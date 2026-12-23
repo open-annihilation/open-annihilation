@@ -105,6 +105,13 @@ struct Listing {
 /// @return the layout in `listing`, or null when none has that id
 [[nodiscard]] const Installed* find(const Listing& listing, std::string_view id) noexcept;
 
+/// Finds the player's own changes on a layout, by the folder they are kept in.
+///
+/// @param listing a listing from list_installed
+/// @param base_id the id of the layout they change
+/// @return the changes in `listing`, or null when there are none, or none that reads
+[[nodiscard]] const Installed* find_own(const Listing& listing, std::string_view base_id);
+
 /// Writes the player's own changes for one layout, whole or not at all.
 ///
 /// Creates `keys/own-<base id>/` and writes `oakeys.yaml` and an origin

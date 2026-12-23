@@ -68,7 +68,7 @@ int run(const Launch& launch) {
 namespace {
 
 // [kingdoms-options]
-constexpr std::array<std::string_view, 34> kHonouredOptions{
+constexpr std::array<std::string_view, 36> kHonouredOptions{
     "--game",           "--game-dir",       "--skip-intro",
     "--mute",           "--first-run",      "--preferences-file",
     "--headless-check", "--frames",         "--snapshot",
@@ -80,7 +80,7 @@ constexpr std::array<std::string_view, 34> kHonouredOptions{
     "--game-name",      "--game-password",  "--mod",
     "--mod-dir",        "--check-map-side", "--brain-match",
     "--brain-levels",   "--brain-sides",    "--brain-map",
-    "--language",
+    "--language",       "--keys",           "--keys-reset",
 };
 // [kingdoms-options]
 

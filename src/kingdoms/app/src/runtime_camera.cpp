@@ -138,7 +138,8 @@ void scale_world(
 CameraChoices read_camera_choices(
     const std::optional<std::filesystem::path>& preferences,
     const std::filesystem::path& keys_folder,
-    std::string_view mod
+    std::string_view mod,
+    const RunKeys& run_keys
 ) {
     CameraChoices made;
 #ifdef __APPLE__
@@ -155,6 +156,9 @@ CameraChoices read_camera_choices(
     };
     const auto listing = library::list_installed(keys_folder);
     keys::LoadInput input;
+    input.reset = run_keys.reset;
+    input.asked = run_keys.asked;
+    input.opened = run_keys.opened ? &*run_keys.opened : nullptr;
     const std::string preference(keys::layout_preference);
     input.preferred = stored(preference);
     if (!mod.empty())

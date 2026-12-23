@@ -99,6 +99,13 @@ struct DraftTake {
     oa::ui::key_bindings::Chord chord{}; ///< the chord, as the loser had bound it
 };
 
+/// A row of the game's own key table that no action stands for, and the key
+/// an action takes from it.
+struct GameRow {
+    std::string name{};                  ///< the row, as the table names it
+    oa::ui::key_bindings::Chord chord{}; ///< its key
+};
+
 /// One action in the list.
 struct Row {
     std::string id{};                      ///< the action id
@@ -622,6 +629,22 @@ class Editor {
     /// @return one entry per chord the draft took
     [[nodiscard]] std::vector<DraftTake> draft_takes() const;
 
+    /// The rows of the game's own key table that binding this chord on an
+    /// action would take the key from, or has.
+    ///
+    /// @param id the action the chord would be bound to
+    /// @param chord the chord
+    /// @return the rows, each once, in the table's order
+    [[nodiscard]] std::vector<GameRow>
+    game_rows_losing(std::string_view id, const oa::ui::key_bindings::Chord& chord) const;
+
+    /// The rows of the game's own key table that lost a key to an action, by
+    /// the layout in use or by the draft.
+    ///
+    /// @param id the action id
+    /// @return one entry per key taken
+    [[nodiscard]] std::vector<GameRow> game_rows_lost(std::string_view id) const;
+
     /// The name SHARE… is packing. An empty name keeps SAVE FILE… disabled.
     ///
     /// @param name the name the player typed
@@ -984,6 +1007,9 @@ struct CaptureStatus {
     bool refused{false};    ///< a fixed chord; OK stays disabled
     std::optional<oa::ui::key_bindings::Clash>
         clash{}; ///< the first clash, when the chord is taken
+    /// The line that names the rows of the game's own key table the chord is
+    /// taken from; empty when there are none. `line` holds it too.
+    std::string game_rows{};
 };
 
 /// What applying a capture changed.

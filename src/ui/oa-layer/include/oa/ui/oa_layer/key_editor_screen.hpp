@@ -42,9 +42,9 @@ struct StoredKey {
     std::string setting{}; ///< the name the game stores it under
 };
 
-/// What a game does for the key editor. The screen keeps a copy, so every
-/// context outlives the screen. A null callback is handled as its comment
-/// says.
+/// What a game does for the key editor, and for USE on a layout in the
+/// Library (key_use.hpp). The screen keeps a copy, so every context outlives
+/// the screen. A null callback is handled as its comment says.
 struct KeyEditorHost {
     void* context{}; ///< passed back to every callback of this record
     /// The layer the editor is pushed on. Null opens nothing.
@@ -96,6 +96,27 @@ struct KeyEditorHost {
     /// Puts in effect, and stores, whether the number keys select groups.
     /// Returns why it was not stored. Null does nothing.
     std::optional<std::string> (*set_number_keys)(void* context, bool select_groups){};
+
+    /// Puts settings in effect, and stores what differs from the ones before.
+    /// Returns why they were not stored. Null changes none: a layout's
+    /// helpers then turn nothing on.
+    std::optional<std::string> (*change_settings)(
+        void* context, const oa::ui::engine_settings::EngineSettings& chosen
+    ){};
+
+    /// Shows the layout now in use on the key layout card of Settings, where
+    /// Settings is open. `for_mod` is the choice stored for the played mod
+    /// `mod_id`, "same" where it follows the shared one. Null shows nothing.
+    void (*show_layout)(void* context, std::string_view mod_id, std::string_view for_mod){};
+
+    /// Reads the layouts again as `reload_keys` does, with these actions
+    /// latching and needing a hold for the run, as `KeyResolver::set_helpers`
+    /// reads them. Null is `reload_keys`, for a game with no such action.
+    void (*load_keys)(
+        void* context,
+        const std::vector<std::string>& toggle,
+        const std::optional<std::vector<std::string>>& hold_to_confirm
+    ){};
 
     /// Reads the layouts again and makes the bindings current. Null leaves
     /// the bindings as they were until the game next loads them.

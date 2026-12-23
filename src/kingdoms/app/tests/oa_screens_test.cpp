@@ -11,6 +11,7 @@
 #include "oa_screens_probe.hpp"
 #include "runtime.hpp"
 
+#include "oa/app/content/library.hpp"
 #include "oa/app/shell/user_folder.hpp"
 #include "oa/data/languages.hpp"
 #include "oa/data/languages/interface_text.hpp"
@@ -22,6 +23,7 @@
 #include "oa/test/scratch_directory.hpp"
 #include "oa/ui/engine_settings.hpp"
 #include "oa/ui/game_switch/game_switch.hpp"
+#include "oa/ui/key_bindings/loader.hpp"
 #include "oa/ui/settings/pages.hpp"
 #include "oa/ui/settings/profile.hpp"
 #include "oa/ui/settings/settings.hpp"
@@ -751,6 +753,110 @@ void edit_keys_changes_the_players_layout() {
     OA_CHECK(!run.screens.modal());
 }
 
+/// A shell that uninstalls the packages of the player's folder, as the
+/// program's does.
+struct PackageShell : Shell {
+    using Shell::Shell;
+
+    void serve_packages() {
+        hooks.act_on_package = [](void* context,
+                                  library::Action action,
+                                  const library::Library& model,
+                                  const library::EntryId& entry) {
+            const auto& shell = *static_cast<Shell*>(context);
+            auto values = shell.values();
+            fs::path played;
+            game_switch::PackageActionResult result;
+            result.reload = oa::app::content::act_on_library_package(
+                                shell.files, played, action, model, entry, &values
+            )
+                                .reload;
+            prefs::save(shell.profile, values);
+            return result;
+        };
+        bind();
+    }
+};
+
+/// The Library's Use puts an installed layout in effect from the key layout
+/// card, Undo takes it back, Edit keys opens the editor on it, and
+/// uninstalling it plays OA default again.
+void the_library_uses_a_layout() {
+    PackageShell shell("oa-screens-use-keys", {});
+    const auto folder = shell.files / "Keys" / "ridge-keys";
+    fs::create_directories(folder);
+    std::ofstream(folder / "oakeys.yaml", std::ios::binary)
+        << "oakeys: 1\nid: ridge-keys\nname: \"Ridge keys\"\nversion: \"1.0\"\n"
+           "author: {name: \"Open Annihilation\"}\ndescription: \"Stop on N.\"\n"
+           "tags: [mouse]\nbase: oa-default\nhelpers:\n  sticky-modifiers: true\n"
+           "bindings:\n  order.stop: [\"N\"]\n";
+    shell.serve_packages();
+    app::Launch launch;
+    launch.preferences_file = shell.profile;
+    launch.user_folder = shell.files;
+    Run run;
+    run.runtime.launch = &launch;
+    run.runtime.preferences_file = shell.profile;
+    const auto& probe = run.probe;
+    const std::string choice(oa::ui::key_bindings::layout_preference);
+    const auto use = [&] {
+        OA_CHECK(probe.press("settings.key-layout.change"));
+        OA_CHECK(run.shows("oa_library"));
+        OA_CHECK(probe.press("library.row.ridge-keys"));
+        OA_CHECK(probe.press("library.action.use"));
+        // What moves is worked out from the player's keys.
+        OA_CHECK(probe.shows("Stop"));
+        OA_CHECK(probe.press("prompt.use"));
+        OA_CHECK(probe.shows("Using Ridge keys for every game."));
+    };
+    const auto answer = [&](std::string_view word) {
+        for (const auto& control : probe.list().controls)
+            if (control.name.ends_with(word)) {
+                OA_CHECK(probe.press(control.name));
+                return;
+            }
+        OA_CHECK(false);
+    };
+    // Escape leaves the layout's page first, then the Library.
+    const auto leave_library = [&] {
+        for (int step = 0; step < 2 && run.shows("oa_library"); ++step)
+            OA_CHECK(probe.key(keys::escape));
+        return run.shows("oa_settings");
+    };
+    OA_CHECK(run.screens.open_settings());
+    OA_CHECK(probe.press("settings.nav.controls"));
+
+    use();
+    OA_CHECK(shell.values()[choice] == "ridge-keys");
+    answer(".undo");
+    OA_CHECK(!shell.values().contains(choice));
+    OA_CHECK(!shell.read.current.sticky_modifiers);
+    OA_CHECK(leave_library() && probe.shows("OA default"));
+
+    use();
+    answer(".ok");
+    OA_CHECK(shell.read.current.sticky_modifiers);
+    OA_CHECK(probe.press("library.action.edit-keys"));
+    OA_CHECK(run.shows("oa_key-editor"));
+    OA_CHECK(probe.press("key-editor.row.order.stop"));
+    OA_CHECK(probe.key(keys::enter));
+    OA_CHECK(run.control("key-editor.detail.chord.1").text == "N");
+    for (int step = 0; step < 2 && run.shows("oa_key-editor"); ++step)
+        OA_CHECK(probe.key(keys::escape));
+    OA_CHECK(run.shows("oa_library"));
+    OA_CHECK(leave_library() && probe.shows("Ridge keys"));
+
+    OA_CHECK(probe.press("settings.key-layout.change"));
+    OA_CHECK(probe.press("library.row.ridge-keys"));
+    OA_CHECK(probe.press("library.action.uninstall"));
+    answer(".uninstall");
+    OA_CHECK(!fs::exists(folder) && !shell.values().contains(choice));
+    OA_CHECK(leave_library() && probe.shows("OA default"));
+    // Cancel does not take the layout's helpers back.
+    OA_CHECK(probe.press("settings.cancel"));
+    OA_CHECK(shell.read.current.sticky_modifiers);
+}
+
 /// Kingdoms' page of its own key table opens from Common Tweaks.
 void common_tweaks_asks_for_the_games_own_keys() {
     Shell shell("oa-screens-own-keys", {});
@@ -1019,6 +1125,7 @@ int main() {
     interface_size_scales_the_dialog();
     links_open_their_library_tab();
     edit_keys_changes_the_players_layout();
+    the_library_uses_a_layout();
     common_tweaks_asks_for_the_games_own_keys();
     the_library_button_counts_the_packages();
     the_library_plays_a_package();

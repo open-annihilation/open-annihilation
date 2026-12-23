@@ -452,6 +452,14 @@ const Installed* find(const Listing& listing, std::string_view id) noexcept {
     return nullptr;
 }
 
+const Installed* find_own(const Listing& listing, std::string_view base_id) {
+    const fs::path folder = own_folder_name(base_id);
+    for (const Installed& installed : listing.layouts)
+        if (installed.folder.filename() == folder)
+            return &installed;
+    return nullptr;
+}
+
 Listing list_installed(const fs::path& keys_folder) {
     Listing listing;
     std::error_code exists_error;

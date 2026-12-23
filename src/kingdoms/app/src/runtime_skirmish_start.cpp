@@ -895,7 +895,10 @@ std::string check_match(
     if (!live && pending.empty() && setup->battle_map && setup->software && !setup->camera) {
         setup->camera = std::make_unique<match_calls::MatchCamera>(*setup);
         auto choices = read_camera_choices(
-            std::nullopt, user_folder / std::string(oa::data::key_library::keys_folder_name)
+            std::nullopt,
+            user_folder / std::string(oa::data::key_library::keys_folder_name),
+            {},
+            picture && picture->run_keys ? *picture->run_keys : RunKeys{}
         );
         choices.settings.sun_shadows = picture && picture->sun_shadows;
         setup->camera->choose(choices);

@@ -3753,7 +3753,7 @@ int main(int argc, char** argv) {
         "--net-record, "
         "--mutator, --no-mutators, --user-folder, --host, --join, --player-name, --game-name, "
         "--game-password, --mod, --mod-dir, --check-map-side, --brain-match, --brain-levels, "
-        "--brain-sides, --brain-map and --language.";
+        "--brain-sides, --brain-map, --language, --keys and --keys-reset.";
     // World shots draw through Total Annihilation's renderer, which a Kingdoms
     // match does not have.
     for (const char* word : {"--content", "--record", "--trace-units", "--world-shots"}) {
@@ -3873,6 +3873,8 @@ int main(int argc, char** argv) {
     listed_options.push_back("--brain-sides");
     listed_options.push_back("--brain-map");
     listed_options.push_back("--language");
+    listed_options.push_back("--keys");
+    listed_options.push_back("--keys-reset");
     const auto listed = oa::kingdoms::app::honoured_options();
     OA_CHECK(std::vector<std::string>(listed.begin(), listed.end()) == listed_options);
 
@@ -3886,6 +3888,34 @@ int main(int argc, char** argv) {
     );
     const int named_language = run_options(empty.path(), {"--language", "Pseudo"}, out, err);
     expect_refused(named_language, out, err, "This folder does not hold a Kingdoms installation.");
+
+    // A layout the run cannot use ends it before the game is read.
+    {
+        oa::app::GameStartFacts facts;
+        facts.folder = empty.path();
+        facts.headless = true;
+        facts.user_folder = empty.path();
+        const auto refused = [&](const std::string& layout) {
+            facts.keys = layout;
+            std::ostringstream errors;
+            std::streambuf* const prior = std::cerr.rdbuf(errors.rdbuf());
+            const int status = oa::kingdoms::app::start_from_command_line(facts);
+            std::cerr.rdbuf(prior);
+            OA_CHECK(status == 2);
+            return errors.str();
+        };
+        OA_CHECK(
+            refused("ridge-keys") ==
+            "open-annihilation: keys: --keys: ridge-keys: it is not installed\n"
+        );
+        OA_CHECK(refused("no/such").ends_with("--keys: no/such: the layout cannot be read\n"));
+        facts.keys_reset = true;
+        std::ostringstream errors;
+        std::streambuf* const prior = std::cerr.rdbuf(errors.rdbuf());
+        OA_CHECK(oa::kingdoms::app::start_from_command_line(facts) == 1);
+        std::cerr.rdbuf(prior);
+        OA_CHECK(errors.str().find("--keys") == std::string::npos);
+    }
 
     const int bare = run_options(empty.path(), {"--check-map-side"}, out, err);
     expect_refused(

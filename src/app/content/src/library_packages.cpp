@@ -37,6 +37,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -527,13 +528,182 @@ library::KeyLayoutFacts key_facts_of(
         const oa::ui::key_bindings::Resolved resolved = oa::ui::key_bindings::resolve(input);
         facts.unknown_actions = static_cast<uint32_t>(resolved.unknown.size());
     }
-    const std::string own_id = std::string("own-") + manifest.id;
+    const std::string own_id = data::key_library::own_folder_name(manifest.id);
     if (const data::key_library::Installed* own = data::key_library::find(listing, own_id)) {
-        facts.own_changes =
-            static_cast<uint32_t>(std::min(own->manifest.bindings.size(), std::size_t{2048}));
+        facts.own_changes = own_change_count(listing, manifest.id);
         facts.own_list = own_changes_of(own->manifest);
     }
     return facts;
+}
+
+namespace {
+
+/// A layout and the player's own changes on it, as the Keys folder holds them.
+struct LayoutWithOwn {
+    oa::ui::key_bindings::Base base{oa::ui::key_bindings::Base::oa_default}; ///< its base
+    std::optional<oa::ui::key_bindings::Layout> layout{}; ///< none for OA default
+    std::optional<oa::ui::key_bindings::Layout> own{};    ///< the player's changes, or none
+};
+
+/// Reads one layout of the Keys folder into resolution's form.
+///
+/// @param listing the Keys folder
+/// @param id the layout's id
+/// @return the layout; none when the folder has no readable layout of that id
+std::optional<oa::ui::key_bindings::Layout>
+read_key_layout(const data::key_library::Listing& listing, std::string_view id) {
+    const data::key_library::Installed* found = data::key_library::find(listing, id);
+    if (found == nullptr)
+        return std::nullopt;
+    oa::ui::key_bindings::Layout layout;
+    std::vector<oa::ui::key_bindings::LayoutProblem> problems;
+    if (!oa::ui::key_bindings::layout_from_manifest(found->manifest, nullptr, layout, problems))
+        return std::nullopt;
+    return layout;
+}
+
+/// Each command's first chord and the step that bound it, by command id.
+using FirstChords =
+    std::map<std::string, std::optional<oa::ui::key_bindings::BoundChord>, std::less<>>;
+
+/// Resolves a layout with its own changes and keeps each command's first chord.
+///
+/// @param layout the layout and the own changes on it
+/// @param reading the player's keyboard, the mod's letters and the interface
+/// @return each command's first chord, none for a command with no chord
+FirstChords first_chords(const LayoutWithOwn& layout, const KeyReading& reading) {
+    const bool left_click = reading.left_click;
+    const oa::ui::key_bindings::KeyboardMap& map = reading.map;
+    oa::ui::key_bindings::ResolveInput input;
+    input.base = layout.base;
+    input.game = &reading.game;
+    input.chosen = layout.layout ? &*layout.layout : nullptr;
+    input.own = layout.own ? &*layout.own : nullptr;
+    input.scheme = left_click ? oa::ui::key_bindings::PointerScheme::left_click
+                              : oa::ui::key_bindings::PointerScheme::right_click;
+    input.platform = shown_key_platform();
+    input.keyboard = &map;
+    input.mod = &reading.mod;
+    const oa::ui::key_bindings::Resolved resolved = oa::ui::key_bindings::resolve(input);
+    FirstChords firsts;
+    for (const oa::ui::key_bindings::Bound& bound : resolved.actions) {
+        if (bound.entry == nullptr)
+            continue;
+        if (bound.chords.empty())
+            firsts.emplace(bound.id, std::nullopt);
+        else
+            firsts.emplace(bound.id, bound.chords.front());
+    }
+    return firsts;
+}
+
+/// Lists the commands whose first chord differs between two resolutions, and
+/// those whose chord afterwards is one of the player's own, in the key
+/// editor's order, at most most_key_moves, and counts them all.
+///
+/// @param before the chords now
+/// @param after the chords afterwards
+/// @param map the keyboard the keycaps are read on
+/// @param[out] total how many commands differ
+/// @return the moves
+std::vector<library::KeyMove> moves_between(
+    const FirstChords& before,
+    const FirstChords& after,
+    const oa::ui::key_bindings::KeyboardMap& map,
+    uint32_t& total
+) {
+    std::vector<PlacedKeyMove> listed;
+    for (const auto& [id, chord] : after) {
+        const auto was = before.find(id);
+        const std::optional<oa::ui::key_bindings::BoundChord> old =
+            was != before.end() ? was->second : std::nullopt;
+        // A command on one of the player's own keys is listed whether or not
+        // its key changes, so the list shows that the change is kept.
+        const bool same = old.has_value() == chord.has_value() &&
+                          (!old.has_value() || old->chord == chord->chord);
+        const bool own = chord.has_value() && chord->step == oa::ui::key_bindings::Step::own;
+        if (same && !own)
+            continue;
+        const oa::data::input_actions::Action* action = oa::data::input_actions::find(id);
+        if (action == nullptr)
+            continue;
+        PlacedKeyMove one = placed_key_move(*action);
+        if (old)
+            one.move.before = shown_chord(old->chord, &map);
+        if (chord) {
+            one.move.after = shown_chord(chord->chord, &map);
+            one.move.own = chord->step == oa::ui::key_bindings::Step::own;
+        }
+        listed.push_back(std::move(one));
+    }
+    total = static_cast<uint32_t>(std::min(listed.size(), std::size_t{UINT32_MAX}));
+    return first_key_moves(std::move(listed));
+}
+
+} // namespace
+
+library::KeyMoves key_moves_between(
+    const std::filesystem::path& keys_folder,
+    std::string_view from,
+    std::string_view to,
+    const KeyReading& reading
+) {
+    library::KeyMoves moves;
+    if (keys_folder.empty())
+        return moves;
+    data::key_library::Listing listing;
+    try {
+        listing = data::key_library::list_installed(keys_folder);
+    } catch (const std::exception& error) {
+        std::cerr << "open-annihilation: library: the Keys folder was not read: " << error.what()
+                  << '\n';
+        return moves;
+    }
+    const auto own_of = [&](std::string_view id) {
+        return read_key_layout(listing, data::key_library::own_folder_name(id));
+    };
+    const auto layout_of = [&](std::string_view id, LayoutWithOwn& made) {
+        if (id == "oa-default")
+            return true;
+        made.layout = read_key_layout(listing, id);
+        if (!made.layout)
+            return false;
+        made.base = made.layout->base;
+        return true;
+    };
+    LayoutWithOwn now;
+    LayoutWithOwn clean;
+    if (!layout_of(from, now) || !layout_of(to, clean))
+        return moves;
+    now.own = own_of(from);
+    clean.own = own_of(to);
+    LayoutWithOwn kept = clean;
+    if (!kept.own)
+        kept.own = now.own;
+    const FirstChords before = first_chords(now, reading);
+    moves.kept = moves_between(before, first_chords(kept, reading), reading.map, moves.kept_total);
+    moves.clean =
+        moves_between(before, first_chords(clean, reading), reading.map, moves.clean_total);
+    moves.known = true;
+    return moves;
+}
+
+uint32_t own_change_count(const data::key_library::Listing& listing, std::string_view base_id) {
+    const data::key_library::Installed* own =
+        data::key_library::find(listing, data::key_library::own_folder_name(base_id));
+    if (own == nullptr)
+        return 0;
+    return static_cast<uint32_t>(std::min(own->manifest.bindings.size(), std::size_t{2048}));
+}
+
+bool forget_key_layout(oa::platform::preferences::Values& preferences, std::string_view id) {
+    const std::string_view name = settings::key::keys_layout;
+    return std::erase_if(preferences, [&](const auto& stored) {
+               const std::string_view key = stored.first;
+               const bool names_layout =
+                   key.starts_with(name) && (key.size() == name.size() || key[name.size()] == '.');
+               return names_layout && stored.second == id;
+           }) != 0;
 }
 
 const data::mutator_library::InstalledMutator*
@@ -900,6 +1070,8 @@ LibraryActionResult act_on_library_package(
         if (remembered != nullptr)
             remember_mod_directory(*remembered, {}, kingdoms_mod_directory_preference);
     }
+    if (removal.removed && remembered != nullptr && entry->id.kind == ui::library::Kind::key_layout)
+        std::ignore = forget_key_layout(*remembered, entry->id.key);
     outcome.reload = removal.removed;
     outcome.removal = std::move(removal);
     return outcome;

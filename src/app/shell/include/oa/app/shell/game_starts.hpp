@@ -84,6 +84,11 @@ struct GameStartFacts {
     std::vector<std::string> mutator_versions{};
     /// True when `--no-mutators` was given: the start plays none.
     bool no_mutators{false};
+    /// The key layout `--keys` named for this run: an installed layout's id or
+    /// a path, as written. Empty when the option was not given.
+    std::string keys{};
+    /// True when `--keys-reset` was given: the run plays the built-in layout.
+    bool keys_reset{false};
     /// The folder `--user-folder` named. Empty uses the player's own folder.
     std::optional<std::filesystem::path> user_folder{};
     /// The name `--player-name` gave. Empty when the option was not given.

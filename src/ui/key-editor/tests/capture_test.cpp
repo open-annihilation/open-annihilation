@@ -1202,6 +1202,76 @@ void primary_with_ctrl() {
     }
 }
 
+/// A key of the game's own table that no action stands for is not free: the
+/// capture names the row, and so do the details once the draft has the key.
+/// It is no clash, since no action could be given the key back.
+void game_rows_lose_their_key() {
+    editor::EditorInputs inputs = editor_fixture();
+    inputs.game.bindings.push_back(binding_of("SaveGame", "Ctrl+S"));
+    editor::Editor model(std::move(inputs));
+    const std::string loses = "SaveGame in the game's own key table loses Ctrl+S.";
+    const auto capturing = [&] {
+        editor::Capture capture = begin("order.stop");
+        const keys::InputEvent pressed =
+            key_event("KeyS", static_cast<uint32_t>('s'), keys::ctrl, 20, true);
+        expect(
+            editor::capture_key(capture, model, pressed) == editor::CaptureEvent::changed,
+            "Ctrl+S did not finish the capture"
+        );
+        return capture;
+    };
+    const auto details_name = [&](std::string_view id) {
+        const std::vector<editor::GameRow> lost = model.game_rows_lost(id);
+        return lost.size() == 1 && lost[0].name == "SaveGame";
+    };
+    expect(!details_name("order.stop"), "the row lost its key before anything took it");
+    const std::size_t clashes = model.draft_clashes();
+    editor::Capture capture = capturing();
+    expect(capture.state == editor::CaptureState::complete, "a key of the table asks a question");
+    editor::CaptureStatus status = editor::capture_status(model, capture);
+    expect(status.ok_enabled && !status.clash, "a key of the table cannot be taken");
+    expect(status.line == loses, "the capture says " + status.line);
+
+    editor::ScreenState state;
+    state.prompt = editor::Prompt::capture;
+    state.capture = capture;
+    state.selected = "order.stop";
+    const kit::Frame frame = frame_for(1280, 720, 100);
+    const auto says = [&](const kit::DisplayList& list, std::string_view text) {
+        for (const kit::Item& item : list.items) {
+            if (item.text.find(text) != std::string::npos)
+                return true;
+            for (const std::string& line : item.lines)
+                if (line.find(text) != std::string::npos)
+                    return true;
+        }
+        return false;
+    };
+    const kit::DisplayList asked = editor::editor_layout(model, state, frame, fonts());
+    expect(says(asked, "Ctrl+S is in use"), "the capture's badge calls the key free");
+    expect(says(asked, "SaveGame in the game's own"), "the capture names no row");
+
+    expect(
+        editor::apply_capture(model, capture, editor::ClashChoice::replace).applied,
+        "the key was not bound"
+    );
+    expect(shows_chord(model, "order.stop", "Ctrl+S"), "Stop has no Ctrl+S");
+    expect(details_name("order.stop"), "the details name no row");
+    expect(!details_name("order.attack"), "another action's details name the row");
+    expect(!model.draft_clash("order.stop"), "the row is listed as a clash");
+    expect(model.draft_clashes() == clashes, "the row holds Save back");
+    for (const editor::DraftTake& take : model.draft_takes())
+        expect(take.loser != "SaveGame", "the row is a pair the card settles");
+    state.prompt = editor::Prompt::none;
+    expect(
+        says(editor::editor_layout(model, state, frame, fonts()), "SaveGame in the game's own"),
+        "the details do not show the row"
+    );
+    capture = capturing();
+    status = editor::capture_status(model, capture);
+    expect(status.line == loses, "the key asked for again says " + status.line);
+}
+
 /// A fifth chord is refused, and the fixed Escape cannot be dropped.
 void limits() {
     editor::Editor model(editor_fixture());
@@ -1324,7 +1394,8 @@ int main() {
     card_choices();
     find_by_key();
     primary_with_ctrl();
+    game_rows_lose_their_key();
     limits();
     well_not_the_buttons();
-    return oa::test::failed_checks() == 0 ? 0 : 1;
+    return oa::test::check_exit_status();
 }

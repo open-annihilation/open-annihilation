@@ -51,12 +51,9 @@
 #include "oa/data/key_library/library.hpp"
 #include "oa/data/mutator_library/library.hpp"
 #include "oa/formats/oakeys/manifest.hpp"
-#include "oa/data/input_actions/actions.hpp"
-#include "oa/ui/key_bindings/chord.hpp"
-#include "oa/ui/key_bindings/input.hpp"
 #include "oa/ui/key_bindings/layout.hpp"
-#include "oa/ui/key_bindings/layout_file.hpp"
 #include "oa/ui/library/use_question.hpp"
+#include "oa/ui/oa_layer/key_use.hpp"
 #include "oa/data/script_host/script_host.hpp"
 #include "oa/sim/brains/check.hpp"
 #include "oa/formats/oamod/package_keys.hpp"
@@ -77,7 +74,6 @@
 #include "oa/ui/library/prerequisites.hpp"
 #include "oa/ui/library/screen.hpp"
 #include "oa/ui/library/text.hpp"
-#include "oa/ui/key_editor/text.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -110,8 +106,6 @@ namespace oa::app {
 namespace settings = oa::ui::engine_settings;
 namespace kit = oa::ui::kit;
 namespace library = oa::ui::library;
-namespace key_editor = oa::ui::key_editor;
-namespace key_words = oa::ui::key_editor::words;
 namespace mutators = oa::data::mutators;
 
 namespace {
@@ -427,175 +421,6 @@ ModBadge read_limited_badge(const std::filesystem::path& path) {
     return read_mod_badge(bytes);
 }
 
-/// A layout and the player's own changes on it, as the Keys folder holds them.
-struct LayoutWithOwn {
-    oa::ui::key_bindings::Base base{oa::ui::key_bindings::Base::oa_default}; ///< its base
-    std::optional<oa::ui::key_bindings::Layout> layout{}; ///< none for OA default
-    std::optional<oa::ui::key_bindings::Layout> own{};    ///< the player's changes, or none
-};
-
-/// Reads one layout of the Keys folder into resolution's form.
-///
-/// @param listing the Keys folder
-/// @param id the layout's id
-/// @return the layout; none when the folder has no readable layout of that id
-std::optional<oa::ui::key_bindings::Layout>
-read_key_layout(const data::key_library::Listing& listing, std::string_view id) {
-    const data::key_library::Installed* found = data::key_library::find(listing, id);
-    if (found == nullptr)
-        return std::nullopt;
-    oa::ui::key_bindings::Layout layout;
-    std::vector<oa::ui::key_bindings::LayoutProblem> problems;
-    if (!oa::ui::key_bindings::layout_from_manifest(found->manifest, nullptr, layout, problems))
-        return std::nullopt;
-    return layout;
-}
-
-/// Each command's first chord and the step that bound it, by command id.
-using FirstChords =
-    std::map<std::string, std::optional<oa::ui::key_bindings::BoundChord>, std::less<>>;
-
-/// How the player's keys are read: their keyboard, the game's own key table,
-/// the played mod's letters and the interface.
-struct KeyReading {
-    /// The keyboard the bindings read keys on.
-    oa::ui::key_bindings::KeyboardMap map{oa::ui::key_bindings::KeyboardMap::us()};
-    oa::ui::key_bindings::Layout game{}; ///< the game's own key table (GameSurface::own_keys)
-    oa::ui::key_bindings::ModData mod{}; ///< the played mod's button keys and letters
-    bool left_click{false};              ///< the player uses the left-click interface
-};
-
-/// Resolves a layout with its own changes and keeps each command's first chord.
-///
-/// @param layout the layout and the own changes on it
-/// @param reading the player's keyboard, the mod's letters and the interface
-/// @return each command's first chord, none for a command with no chord
-FirstChords first_chords(const LayoutWithOwn& layout, const KeyReading& reading) {
-    const bool left_click = reading.left_click;
-    const oa::ui::key_bindings::KeyboardMap& map = reading.map;
-    oa::ui::key_bindings::ResolveInput input;
-    input.base = layout.base;
-    input.game = &reading.game;
-    input.chosen = layout.layout ? &*layout.layout : nullptr;
-    input.own = layout.own ? &*layout.own : nullptr;
-    input.scheme = left_click ? oa::ui::key_bindings::PointerScheme::left_click
-                              : oa::ui::key_bindings::PointerScheme::right_click;
-    input.platform = content::shown_key_platform();
-    input.keyboard = &map;
-    input.mod = &reading.mod;
-    const oa::ui::key_bindings::Resolved resolved = oa::ui::key_bindings::resolve(input);
-    FirstChords firsts;
-    for (const oa::ui::key_bindings::Bound& bound : resolved.actions) {
-        if (bound.entry == nullptr)
-            continue;
-        if (bound.chords.empty())
-            firsts.emplace(bound.id, std::nullopt);
-        else
-            firsts.emplace(bound.id, bound.chords.front());
-    }
-    return firsts;
-}
-
-/// Lists the commands whose first chord differs between two resolutions, and
-/// those whose chord afterwards is one of the player's own, in the key
-/// editor's order, at most most_key_moves, and counts them all.
-///
-/// @param before the chords now
-/// @param after the chords afterwards
-/// @param map the keyboard the keycaps are read on
-/// @param[out] total how many commands differ
-/// @return the moves
-std::vector<library::KeyMove> moves_between(
-    const FirstChords& before,
-    const FirstChords& after,
-    const oa::ui::key_bindings::KeyboardMap& map,
-    uint32_t& total
-) {
-    std::vector<content::PlacedKeyMove> listed;
-    for (const auto& [id, chord] : after) {
-        const auto was = before.find(id);
-        const std::optional<oa::ui::key_bindings::BoundChord> old =
-            was != before.end() ? was->second : std::nullopt;
-        // A command on one of the player's own keys is listed whether or not
-        // its key changes, so the list shows that the change is kept.
-        const bool same = old.has_value() == chord.has_value() &&
-                          (!old.has_value() || old->chord == chord->chord);
-        const bool own = chord.has_value() && chord->step == oa::ui::key_bindings::Step::own;
-        if (same && !own)
-            continue;
-        const oa::data::input_actions::Action* action = oa::data::input_actions::find(id);
-        if (action == nullptr)
-            continue;
-        content::PlacedKeyMove one = content::placed_key_move(*action);
-        if (old)
-            one.move.before = content::shown_chord(old->chord, &map);
-        if (chord) {
-            one.move.after = content::shown_chord(chord->chord, &map);
-            one.move.own = chord->step == oa::ui::key_bindings::Step::own;
-        }
-        listed.push_back(std::move(one));
-    }
-    total = static_cast<uint32_t>(std::min(listed.size(), std::size_t{UINT32_MAX}));
-    return content::first_key_moves(std::move(listed));
-}
-
-/// Works out what USE would move, from the layout in use to another, with
-/// the player's own changes kept on top and without them, as
-/// Runtime::apply_library_key_use applies them: kept puts the own changes of
-/// the layout in use on the new one unless it already has its own, and both
-/// keep the new layout's own changes. Nothing is written.
-///
-/// @param keys_folder the player's Keys folder
-/// @param from the layout in use: a package key, or "oa-default"
-/// @param to the layout USE names: a package key, or "oa-default"
-/// @param reading the player's keyboard, the mod's letters and the interface
-/// @return the moves; not known when either layout cannot be read
-library::KeyMoves key_moves_between(
-    const std::filesystem::path& keys_folder,
-    std::string_view from,
-    std::string_view to,
-    const KeyReading& reading
-) {
-    library::KeyMoves moves;
-    if (keys_folder.empty())
-        return moves;
-    data::key_library::Listing listing;
-    try {
-        listing = data::key_library::list_installed(keys_folder);
-    } catch (const std::exception& error) {
-        std::cerr << "open-annihilation: library: the Keys folder was not read: " << error.what()
-                  << '\n';
-        return moves;
-    }
-    const auto own_of = [&](std::string_view id) {
-        return read_key_layout(listing, std::string("own-") + std::string(id));
-    };
-    const auto layout_of = [&](std::string_view id, LayoutWithOwn& made) {
-        if (id == "oa-default")
-            return true;
-        made.layout = read_key_layout(listing, id);
-        if (!made.layout)
-            return false;
-        made.base = made.layout->base;
-        return true;
-    };
-    LayoutWithOwn now;
-    LayoutWithOwn clean;
-    if (!layout_of(from, now) || !layout_of(to, clean))
-        return moves;
-    now.own = own_of(from);
-    clean.own = own_of(to);
-    LayoutWithOwn kept = clean;
-    if (!kept.own)
-        kept.own = now.own;
-    const FirstChords before = first_chords(now, reading);
-    moves.kept = moves_between(before, first_chords(kept, reading), reading.map, moves.kept_total);
-    moves.clean =
-        moves_between(before, first_chords(clean, reading), reading.map, moves.clean_total);
-    moves.known = true;
-    return moves;
-}
-
 /// Copies a catalogue layout's facts. Names stay empty for the caller to fill.
 ///
 /// @param package the catalogue entry
@@ -665,10 +490,7 @@ void search_updates(
             keys = data::key_library::list_installed(
                 folder / std::string(data::key_library::keys_folder_name)
             );
-        if (const data::key_library::Installed* own =
-                data::key_library::find(keys, "own-oa-default"))
-            default_own =
-                static_cast<uint32_t>(std::min(own->manifest.bindings.size(), std::size_t{2048}));
+        default_own = content::own_change_count(keys, "oa-default");
         {
             std::vector<content::InstalledPackage> visible;
             visible.reserve(installed.size());
@@ -1806,7 +1628,7 @@ Runtime::LibraryHost& Runtime::library_host() {
                 user_folder_.empty()
                     ? std::filesystem::path{}
                     : user_folder_ / std::string(data::key_library::keys_folder_name);
-            KeyReading reading;
+            content::KeyReading reading;
             reading.map = key_map();
             {
                 GameKeys own_keys;
@@ -1817,7 +1639,7 @@ Runtime::LibraryHost& Runtime::library_host() {
             }
             reading.mod = key_mod_data();
             reading.left_click = pointer_interface_is_left_click();
-            return key_moves_between(keys_folder, from, to, reading);
+            return content::key_moves_between(keys_folder, from, to, reading);
         };
         // The pictures are kept beside the cached catalogues.
         const std::filesystem::path content_folder = content_service().content_folder();
@@ -3667,42 +3489,18 @@ struct Runtime::LibraryPerformer {
             const std::optional<library::KeyUseResult> used = library::key_use_result(host.model);
             if (!used)
                 return false;
-            const library::Entry* named = library::find_entry(host.model, used->layout);
-            const std::string layout_name =
-                named != nullptr ? std::string(library::entry_name(*named)) : used->layout.key;
-            const std::string mod_name = host.model.key_use.mod_name;
-            Runtime::LibraryKeyUseUndo undo = runtime_.apply_library_key_use(
-                *used, host.model.key_use, host.model.inputs.played.id
+            const oa::ui::oa_layer::KeyUseUndo undo = oa::ui::oa_layer::apply_key_use(
+                runtime_.key_editor_host(), *used, host.model.key_use, host.model.inputs.played.id
             );
-            library::close_key_use(host.model);
-            host.rebuild(runtime_);
             // A notice says where the layout is now used, and Undo puts back
             // everything USE changed.
-            oa::ui::kit::Question told;
-            told.title = std::string(shown_word(nullptr, key_words::keys));
-            oa::ui::kit::Paragraph line;
-            line.text = key_editor::fill(
-                shown_word(
-                    nullptr, used->for_mod ? key_words::using_with_mod : key_words::using_everywhere
-                ),
-                {{"layout", layout_name}, {"mod", mod_name}}
-            );
-            told.paragraphs.push_back(std::move(line));
-            oa::ui::kit::QuestionButton ok;
-            ok.caption = std::string(shown_word(nullptr, key_words::ok));
-            ok.accent = true;
-            ok.id = "ok";
-            told.buttons.push_back(std::move(ok));
-            oa::ui::kit::QuestionButton take_back;
-            take_back.caption = std::string(shown_word(nullptr, key_words::undo));
-            take_back.id = "undo";
-            told.buttons.push_back(std::move(take_back));
-            told.primary_button = 0;
-            told.cancel_button = 0;
+            oa::ui::kit::Question told = oa::ui::oa_layer::key_use_notice(host.model, *used);
+            library::close_key_use(host.model);
+            host.rebuild(runtime_);
             QuestionScreen::Host answers;
-            answers.answer = [&runtime = runtime_, &host, undo = std::move(undo)](int32_t button) {
-                if (button == 1) {
-                    runtime.undo_library_key_use(undo);
+            answers.answer = [&runtime = runtime_, &host, undo](int32_t button) {
+                if (button == oa::ui::oa_layer::key_use_undo_button) {
+                    oa::ui::oa_layer::undo_key_use(runtime.key_editor_host(), undo);
                     host.rebuild(runtime);
                 }
                 return true;

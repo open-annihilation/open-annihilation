@@ -87,6 +87,9 @@ heard, a line under the well says what it would do:
   writes it;
 - "Ctrl+B is in use while playing", with the commands that use it, and
   **Choose what happens…** opens the clash question;
+- "SaveGame in the game's own key table loses Ctrl+S.", in Kingdoms, for
+  a key that a row of the installed table runs. The key is yours to take,
+  and that row then has none;
 - or why that key cannot be used.
 
 A click in the well listens again. More options holds **Same place on

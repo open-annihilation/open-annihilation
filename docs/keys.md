@@ -304,7 +304,11 @@ the table gave it, and a key they take no longer runs its row there. Every
 other row of the table keeps its key. With no layout chosen and no changes
 of your own, the table alone decides. **Edit keys…** under Settings ›
 Controls opens the same key editor in both games, and what you save there
-applies in both. The keys panel does not open in a Kingdoms battle yet.
+applies in both. So does a layout you put in effect with **Use** in
+either game's [Library](library.md). A row of the table that no command
+stands for, such as SaveGame on Ctrl+S, can lose its key too: the editor
+names it, before you take the key and on the command that has it. The keys
+panel does not open in a Kingdoms battle yet.
 
 Your own changes are a layout of their own, `Keys/own-<id>/`, whose base
 is the layout you changed. The card counts them ("4 changes of your

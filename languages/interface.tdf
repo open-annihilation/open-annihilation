@@ -20917,6 +20917,14 @@
 	it={name} la usa. Non cambia nulla finché non scegli.;
 	}
 
+[{name} in the game's own key table loses {chord}.]
+	{
+	de={name} in der Tastentabelle des Spiels verliert {chord}.;
+	fr={name}, dans la table des touches du jeu, perd {chord}.;
+	es={name}, en la tabla de teclas del juego, pierde {chord}.;
+	it={name}, nella tabella dei tasti del gioco, perde {chord}.;
+	}
+
 [1 setting changed]
 	{
 	de=1 Einstellung geändert;

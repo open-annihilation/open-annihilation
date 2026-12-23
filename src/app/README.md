@@ -1031,22 +1031,22 @@ runtime goes).
   When USE's question opens, its `moves` reads the player's Keys folder and
   resolves the layout in use with its own changes, and the new layout with
   the own changes it would hold under Keep them on top and under Start
-  clean, as `apply_library_key_use` would leave them, on the player's
+  clean, as `apply_key_use` would leave them, on the player's
   keyboard (`Runtime::key_map`) with the played mod's letters
   (`Runtime::key_mod_data`) and the pointer interface in use
-  (`key_moves_between`); What moves lists each command whose first key
-  differs, and each command on one of the player's own keys. The answer
-  goes to `Runtime::apply_library_key_use`, which writes the layout
-  preference, shared or for the played mod, switches on the helpers the
-  question left on, and copies the old layout's own changes to the new
+  (`content::key_moves_between`); What moves lists each command whose first
+  key differs, and each command on one of the player's own keys. The answer
+  goes to `oa_layer::apply_key_use`, which every game calls and which writes
+  the layout preference, shared or for the played mod, switches on the
+  helpers the question left on, and copies the old layout's own changes to the new
   one's own folder only under Keep them on top and only when the new
   layout has none; it never deletes or writes over a player's own
-  changes. It returns what it changed (`Runtime::LibraryKeyUseUndo`: the
+  changes. It returns what it changed (`oa_layer::KeyUseUndo`: the
   layout preferences before, the engine settings before, this run's latch
   and hold lists, and the own folder only when USE made it). The Library
   then pushes a question over itself that says where the layout is used
   ("Using Lefty for every game.", or "… with {mod}."), with OK and Undo;
-  Undo calls `Runtime::undo_library_key_use`, which puts all of that back,
+  Undo calls `oa_layer::undo_key_use`, which puts all of that back,
   removes only an own folder USE made, and loads the layout again. EDIT
   KEYS… opens the key editor.
 - **The check.** `native-library` (`--check-library`,

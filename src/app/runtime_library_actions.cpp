@@ -414,21 +414,7 @@ void Runtime::library_uninstall(const library::EntryId& entry) {
         // Uninstalling the layout in use forgets every preference that names
         // it, so the next load plays OA default. Own-change folders stay.
         if (entry.kind == library::Kind::key_layout) {
-            const std::string prefix{oa::ui::engine_settings::key::keys_layout};
-            bool forgot = false;
-            for (auto stored = preference_values_.begin(); stored != preference_values_.end();) {
-                const bool names_layout =
-                    stored->first == prefix ||
-                    (stored->first.size() > prefix.size() && stored->first.starts_with(prefix) &&
-                     stored->first[prefix.size()] == '.');
-                if (names_layout && stored->second == entry.key) {
-                    stored = preference_values_.erase(stored);
-                    forgot = true;
-                } else {
-                    ++stored;
-                }
-            }
-            if (forgot) {
+            if (content::forget_key_layout(preference_values_, entry.key)) {
                 preferences_dirty_ = true;
                 save_preferences();
                 load_key_bindings();

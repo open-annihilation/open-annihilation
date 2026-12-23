@@ -19,11 +19,9 @@
 #include "oa/app/game_directory.hpp"
 #include "oa/app/match_console.hpp"
 #include "oa/app/package_install.hpp"
-#include "oa/app/package_install/oakeys.hpp"
+#include "oa/app/package_install/named_layout.hpp"
 #include "oa_layer.hpp"
 #include "photo_state.hpp"
-
-#include "oa/formats/zip/stream.hpp"
 
 #include "oa/data/defs/layout.hpp"
 #include "oa/data/input_actions/actions.hpp"
@@ -31,7 +29,6 @@
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/data/mod_profile.hpp"
 #include "oa/present/game_text.hpp"
-#include "oa/formats/oamod.hpp"
 #include "oa/formats/oakeys/manifest.hpp"
 #include "oa/formats/oamut/manifest.hpp"
 #include "oa/sim/gameplay_input/order_cursor.hpp"
@@ -44,7 +41,6 @@
 #include "oa/ui/key_editor/model.hpp"
 #include "oa/ui/key_bindings/legacy.hpp"
 #include "oa/ui/kit/text.hpp"
-#include "oa/ui/library/library.hpp"
 #include "oa/ui/oa_layer/key_editor_screen.hpp"
 #include "oa/ui/oa_layer/key_services.hpp"
 #include "oa/ui/touch_hud.hpp"
@@ -57,10 +53,7 @@
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
 #include <iostream>
-#include <iterator>
-#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
@@ -77,7 +70,6 @@ namespace keys = oa::ui::key_bindings;
 namespace actions = oa::data::input_actions;
 namespace console = oa::ui::console;
 namespace install = oa::app::package_install;
-namespace zip = oa::formats::zip;
 using actions::condition_bit;
 using actions::context_bit;
 
@@ -221,21 +213,6 @@ std::string utf8_of(const fs::path& path) {
     return std::string(text.begin(), text.end());
 }
 
-/// Returns a text with its ASCII letters lowered.
-///
-/// @param text the text
-/// @return the text
-std::string folded(std::string_view text) {
-    std::string out;
-    out.reserve(text.size());
-    for (const unsigned char byte : text) {
-        const unsigned char lower =
-            byte >= 'A' && byte <= 'Z' ? static_cast<unsigned char>(byte - 'A' + 'a') : byte;
-        out.push_back(static_cast<char>(lower));
-    }
-    return out;
-}
-
 /// Reads a preference value. An absent key is empty, and the map is not changed.
 ///
 /// @param values the preferences
@@ -247,168 +224,6 @@ preference_text(const std::map<std::string, std::string>& values, std::string_vi
     if (found == values.end())
         return {};
     return found->second;
-}
-
-/// Tells whether a name ends in `.oakeys`, in any case.
-///
-/// @param value the option's value
-/// @return true when the folded name ends in `.oakeys`
-bool ends_oakeys(const std::string& value) {
-    const std::string name = folded(value);
-    constexpr std::string_view extension = ".oakeys";
-    return name.size() >= extension.size() &&
-           name.compare(name.size() - extension.size(), extension.size(), extension) == 0;
-}
-
-/// Tells whether `--keys` names a path rather than an installed id.
-///
-/// A separator, an absolute path, a name that is already there, or a name
-/// that ends in oakeys.yaml or `.oakeys` is a path. A missing `.oakeys`
-/// file is still a path, so it fails as unreadable rather than as an id.
-///
-/// @param value the option's value
-/// @return true when it is a path
-bool names_a_path(const std::string& value) {
-    if (value.find('/') != std::string::npos || value.find('\\') != std::string::npos)
-        return true;
-    const fs::path path = path_from_utf8(value);
-    if (path.is_absolute())
-        return true;
-    const std::string name = folded(value);
-    constexpr std::string_view manifest = "oakeys.yaml";
-    if (name.size() >= manifest.size() &&
-        name.compare(name.size() - manifest.size(), manifest.size(), manifest) == 0)
-        return true;
-    if (ends_oakeys(value))
-        return true;
-    std::error_code exists_error;
-    return fs::exists(path, exists_error) && !exists_error;
-}
-
-/// Reads bytes of a package for the streamed zip reader.
-///
-/// @param context the open file (`std::ifstream`)
-/// @param offset where the read starts
-/// @param bytes where the bytes go
-/// @return true when every byte was read
-bool read_package_at(void* context, uint64_t offset, std::span<uint8_t> bytes) {
-    auto* input = static_cast<std::ifstream*>(context);
-    if (input == nullptr)
-        return false;
-    if (offset > static_cast<uint64_t>(std::numeric_limits<std::streamoff>::max()))
-        return false;
-    input->clear();
-    input->seekg(static_cast<std::streamoff>(offset));
-    if (!*input)
-        return false;
-    input->read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-    return input->gcount() == static_cast<std::streamsize>(bytes.size());
-}
-
-/// Reads a package's manifest entry into a manifest.
-///
-/// The kind's check already ran in open_package. This reads the same entry
-/// again, in memory, so `--keys` can use the layout without installing it.
-///
-/// @param package the opened package
-/// @param[out] manifest the manifest
-/// @param[out] lines why it could not be read
-/// @return true when the manifest was read
-bool read_opened_manifest(
-    const install::Package& package, oakeys::Manifest& manifest, std::vector<std::string>& lines
-) {
-    if (package.manifest_entry >= package.directory.entries.size()) {
-        lines.push_back(utf8_of(package.file) + ": it cannot be read");
-        return false;
-    }
-    std::ifstream input(package.file, std::ios::binary);
-    if (!input) {
-        lines.push_back(utf8_of(package.file) + ": it cannot be read");
-        return false;
-    }
-    zip::SourceHooks source;
-    source.context = &input;
-    source.read_at = &read_package_at;
-    std::vector<uint8_t> bytes;
-    zip::ZipError error{};
-    const bool read = zip::read_stream_entry(
-        source,
-        package.archive_bytes,
-        package.directory.entries[package.manifest_entry],
-        oa::formats::oamod::max_input_bytes,
-        bytes,
-        error
-    );
-    if (!read) {
-        lines.push_back(utf8_of(package.file) + ": it cannot be read");
-        return false;
-    }
-    std::vector<oakeys::Problem> problems;
-    if (!oakeys::read_manifest(bytes, manifest, problems)) {
-        if (problems.empty())
-            lines.push_back(utf8_of(package.file) + ": it cannot be read");
-        for (const oakeys::Problem& problem : problems)
-            lines.push_back(oakeys::describe(problem));
-        return false;
-    }
-    return true;
-}
-
-/// Reads a file up to one byte past a bound.
-///
-/// @param file the file
-/// @param most the most bytes that still count as read
-/// @param[out] bytes the file, when it fits
-/// @return true when the file was read and fits
-bool read_bounded(const fs::path& file, std::size_t most, std::vector<uint8_t>& bytes) {
-    std::error_code size_error;
-    const uintmax_t size = fs::file_size(file, size_error);
-    if (size_error || size > most)
-        return false;
-    std::ifstream in(file, std::ios::binary);
-    if (!in)
-        return false;
-    bytes.clear();
-    for (std::istreambuf_iterator<char> at{in}, end; at != end && bytes.size() <= most; ++at)
-        bytes.push_back(static_cast<uint8_t>(*at));
-    if (!in && !in.eof())
-        return false;
-    return bytes.size() <= most;
-}
-
-/// One manifest read, and the lines that describe why it failed.
-struct ReadLayout {
-    bool ok{};
-    oakeys::Manifest manifest{};
-    std::vector<std::string> lines{};
-};
-
-/// Reads oakeys.yaml, or the oakeys.yaml inside a folder.
-///
-/// @param path a file or a folder
-/// @return the manifest, or the lines that say why it cannot be read
-ReadLayout read_layout_file(const fs::path& path) {
-    ReadLayout read;
-    std::error_code status_error;
-    const fs::file_status status = fs::symlink_status(path, status_error);
-    fs::path file = path;
-    if (!status_error && fs::is_directory(status))
-        file = path / std::string(oakeys::manifest_file);
-    std::vector<uint8_t> bytes;
-    if (!read_bounded(file, oa::formats::oamod::max_input_bytes, bytes)) {
-        read.lines.push_back(utf8_of(file) + ": it cannot be read");
-        return read;
-    }
-    std::vector<oakeys::Problem> problems;
-    if (!oakeys::read_manifest(bytes, read.manifest, problems)) {
-        if (problems.empty())
-            read.lines.push_back(utf8_of(file) + ": it cannot be read");
-        for (const oakeys::Problem& problem : problems)
-            read.lines.push_back(oakeys::describe(problem));
-        return read;
-    }
-    read.ok = true;
-    return read;
 }
 
 /// Prints one keys line on standard error.
@@ -1101,36 +916,18 @@ void Runtime::load_key_bindings() {
         input.preferred_for_mod =
             preference_text(preference_values_, std::string(layout_preference) + "." + mod_id);
     input.listing = &listing;
-    oakeys::Manifest opened_manifest;
-    const auto refuse = [&](const std::vector<std::string>& lines, const std::string& why) {
-        for (const std::string& line : lines)
+    install::oakeys::NamedLayout named;
+    if (!options_.keys_reset)
+        named = install::oakeys::open_named_layout(options_.keys);
+    if (!named.refusal.empty()) {
+        for (const std::string& line : named.lines)
             log_keys(line);
-        key_bindings_refusal_ = "--keys: " + options_.keys + ": " + why;
+        key_bindings_refusal_ = named.refusal;
         log_keys(key_bindings_refusal_);
-    };
-    if (!options_.keys_reset && !options_.keys.empty() && names_a_path(options_.keys)) {
-        if (ends_oakeys(options_.keys)) {
-            const install::PackageResult opened =
-                install::open_package(path_from_utf8(options_.keys));
-            if (!opened.package) {
-                refuse(opened.problem.lines, install::oakeys::refusal_text(opened.problem));
-                return;
-            }
-            std::vector<std::string> lines;
-            if (!read_opened_manifest(*opened.package, opened_manifest, lines)) {
-                refuse(lines, "the layout cannot be read");
-                return;
-            }
-        } else {
-            ReadLayout read = read_layout_file(path_from_utf8(options_.keys));
-            if (!read.ok) {
-                refuse(read.lines, "the layout cannot be read");
-                return;
-            }
-            opened_manifest = std::move(read.manifest);
-        }
-        input.opened = &opened_manifest;
+        return;
     }
+    if (named.manifest)
+        input.opened = &*named.manifest;
     keys::LoadedKeys loaded = keys::load_key_bindings(input);
     for (const std::string& line : loaded.log)
         log_keys(line);
@@ -1373,7 +1170,7 @@ void Runtime::fill_mod_option_keys(
         keys_folder / library::own_folder_name(edit.base_id) / std::string(oakeys::manifest_file);
     std::error_code exists_error;
     if (fs::exists(own_file, exists_error) && !exists_error) {
-        const ReadLayout read = read_layout_file(own_file);
+        const install::oakeys::LayoutFile read = install::oakeys::read_layout_file(own_file);
         if (read.ok) {
             edit.original = read.manifest;
         } else {
@@ -1587,6 +1384,17 @@ void Runtime::reload_key_bindings() {
     if (key_bindings_state_ != nullptr)
         key_bindings_state_->signature.clear();
     load_key_bindings();
+    ensure_key_bindings(false);
+}
+
+void Runtime::reload_key_bindings(
+    std::vector<std::string> toggle, std::optional<std::vector<std::string>> hold_to_confirm
+) {
+    if (key_bindings_state_ != nullptr)
+        key_bindings_state_->signature.clear();
+    load_key_bindings();
+    if (key_bindings_state_ != nullptr)
+        key_bindings_state_->resolver.set_helpers(std::move(toggle), std::move(hold_to_confirm));
     ensure_key_bindings(false);
 }
 
@@ -3166,269 +2974,6 @@ uint32_t Runtime::latched_action_count() const {
             ++count;
     }
     return count;
-}
-
-Runtime::LibraryKeyUseUndo Runtime::apply_library_key_use(
-    const oa::ui::library::KeyUseResult& used,
-    const oa::ui::library::KeyUse& question,
-    std::string_view played_mod_id
-) {
-    const std::string layout_id = oa::ui::library::is_built_in_layout(used.layout)
-                                      ? std::string("oa-default")
-                                      : used.layout.key;
-    const fs::path keys_folder = user_folder_ / std::string(library::keys_folder_name);
-    LibraryKeyUseUndo undo;
-    undo.mod_id = std::string(played_mod_id);
-    {
-        const auto shared = preference_values_.find(std::string(layout_preference));
-        if (shared != preference_values_.end())
-            undo.layout_before = shared->second;
-        if (!played_mod_id.empty()) {
-            const auto per = preference_values_.find(
-                std::string(layout_preference) + "." + std::string(played_mod_id)
-            );
-            if (per != preference_values_.end())
-                undo.mod_layout_before = per->second;
-        }
-    }
-    undo.settings_before = engine_settings();
-    if (key_bindings_state_ != nullptr) {
-        undo.toggle_before = key_bindings_state_->resolver.toggle();
-        undo.hold_before = key_bindings_state_->resolver.hold_to_confirm();
-    }
-    undo.applied = true;
-
-    // Keep copies the own file of the layout in use onto the new one. Aside,
-    // and a new layout that already has its own file, write nothing. The old
-    // own folder stays either way.
-    if (used.keep && keys::safe_layout_id(layout_id)) {
-        std::string source;
-        if (!played_mod_id.empty()) {
-            const std::string per = preference_text(
-                preference_values_,
-                std::string(layout_preference) + "." + std::string(played_mod_id)
-            );
-            if (!per.empty() && per != "same")
-                source = per;
-        }
-        if (source.empty())
-            source = preference_text(preference_values_, layout_preference);
-        if (source.empty() || source == "oa-default" || source == "same")
-            source = "oa-default";
-        if (source != layout_id) {
-            const fs::path own_file =
-                keys_folder / library::own_folder_name(source) / std::string(oakeys::manifest_file);
-            const ReadLayout read = read_layout_file(own_file);
-            const fs::path made = keys_folder / library::own_folder_name(layout_id);
-            std::error_code there;
-            const bool existed = fs::exists(made, there);
-            if (read.ok) {
-                oakeys::Manifest manifest = read.manifest;
-                manifest.id = std::string("own-") + layout_id;
-                std::string error;
-                if (library::write_own(keys_folder, layout_id, manifest, error)) {
-                    if (!existed)
-                        undo.created_own = layout_id;
-                } else if (!error.empty()) {
-                    std::cerr << "open-annihilation: library: " << error << '\n';
-                }
-            }
-        }
-    }
-
-    // Helpers left on write the K25 setting. Off leaves that setting as it is.
-    // Latch and hold-to-confirm action lists are applied after the load.
-    {
-        const oa::ui::engine_settings::EngineSettings opened = engine_settings();
-        oa::ui::engine_settings::EngineSettings chosen = opened;
-        bool changed = false;
-        for (const oa::ui::library::KeyHelperSwitch& one : question.helpers) {
-            if (!one.on)
-                continue;
-            if (one.token == "sticky-modifiers") {
-                if (!chosen.sticky_modifiers) {
-                    chosen.sticky_modifiers = true;
-                    changed = true;
-                }
-            } else if (one.token == "pointer-keys") {
-                if (!chosen.pointer_keys) {
-                    chosen.pointer_keys = true;
-                    changed = true;
-                }
-            } else if (
-                one.token == "hold-to-confirm" || one.token.starts_with("hold-to-confirm:")
-            ) {
-                if (!chosen.hold_to_confirm) {
-                    chosen.hold_to_confirm = true;
-                    changed = true;
-                }
-            } else if (one.token == "edge-scroll" || one.token == "edge-scroll:off") {
-                if (chosen.edge_scroll) {
-                    chosen.edge_scroll = false;
-                    changed = true;
-                }
-            } else if (one.token == "radial-orders" || one.token == "radial-orders:hold-right") {
-                if (chosen.order_wheel != oa::ui::engine_settings::OrderWheel::hold_right) {
-                    chosen.order_wheel = oa::ui::engine_settings::OrderWheel::hold_right;
-                    changed = true;
-                }
-            } else if (one.token == "radial-orders:hold-middle") {
-                if (chosen.order_wheel != oa::ui::engine_settings::OrderWheel::hold_middle) {
-                    chosen.order_wheel = oa::ui::engine_settings::OrderWheel::hold_middle;
-                    changed = true;
-                }
-            }
-        }
-        if (changed) {
-            undo.settings_changed = true;
-            apply_engine_settings(chosen);
-            if (const std::optional<std::string> problem =
-                    save_engine_settings(opened, chosen, false))
-                std::cerr << "open-annihilation: library: " << *problem << '\n';
-        }
-    }
-
-    // Every game writes the shared preference and drops this mod's override,
-    // which would still win. Only with the mod writes that override alone.
-    if (used.for_mod && !played_mod_id.empty()) {
-        const std::string key = std::string(layout_preference) + "." + std::string(played_mod_id);
-        if (preference_text(preference_values_, key) != layout_id) {
-            preference_values_[key] = layout_id;
-            preferences_dirty_ = true;
-        }
-    } else {
-        if (preference_text(preference_values_, layout_preference) != layout_id) {
-            preference_values_[std::string(layout_preference)] = layout_id;
-            preferences_dirty_ = true;
-        }
-        if (!played_mod_id.empty()) {
-            const std::string key =
-                std::string(layout_preference) + "." + std::string(played_mod_id);
-            if (preference_values_.erase(key) != 0)
-                preferences_dirty_ = true;
-        }
-    }
-    if (preferences_dirty_)
-        save_preferences();
-
-    std::vector<std::string> toggle_before;
-    std::optional<std::vector<std::string>> hold_before;
-    if (key_bindings_state_ != nullptr) {
-        toggle_before = key_bindings_state_->resolver.toggle();
-        hold_before = key_bindings_state_->resolver.hold_to_confirm();
-        key_bindings_state_->signature.clear();
-    }
-    load_key_bindings();
-    if (key_bindings_state_ == nullptr)
-        return undo;
-
-    const auto listed = [](const std::vector<std::string>& ids, std::string_view id) {
-        for (const std::string& have : ids)
-            if (have == id)
-                return true;
-        return false;
-    };
-    const auto drop_id = [](std::vector<std::string>& ids, std::string_view id) {
-        std::vector<std::string> kept;
-        kept.reserve(ids.size());
-        for (std::string& have : ids)
-            if (have != id)
-                kept.push_back(std::move(have));
-        ids = std::move(kept);
-    };
-    // A latch left off is not written into a new own folder. It is taken off
-    // the set for this run when the layout is what introduced it.
-    std::vector<std::string> toggle = toggle_before;
-    std::optional<std::vector<std::string>> holds = hold_before;
-    for (const oa::ui::library::KeyHelperSwitch& one : question.helpers) {
-        constexpr std::string_view latch = "toggle:";
-        constexpr std::string_view hold = "hold-to-confirm:";
-        if (one.token.starts_with(latch)) {
-            const std::string_view id{std::string_view{one.token}.substr(latch.size())};
-            if (id.empty())
-                continue;
-            if (one.on) {
-                if (!listed(toggle, id))
-                    toggle.emplace_back(id);
-            } else if (!listed(toggle_before, id)) {
-                drop_id(toggle, id);
-            }
-        } else if (holds && one.token.starts_with(hold)) {
-            const std::string_view id{std::string_view{one.token}.substr(hold.size())};
-            if (id.empty())
-                continue;
-            if (one.on) {
-                if (!listed(*holds, id))
-                    holds->emplace_back(id);
-            } else if (!listed(*hold_before, id)) {
-                drop_id(*holds, id);
-            }
-        }
-    }
-    key_bindings_state_->resolver.set_helpers(std::move(toggle), std::move(holds));
-    ensure_key_bindings(false);
-
-    if (oa::ui::engine_settings::Dialog* open = engine_settings_dialog()) {
-        if (!played_mod_id.empty() && open->played_mod_id == played_mod_id) {
-            const std::string shown = used.for_mod ? layout_id : std::string("same");
-            open->key_layout_for_mod = shown;
-            open->opened.key_layout_for_mod = shown;
-            open->chosen.key_layout_for_mod = shown;
-            engine_settings_state().current.key_layout_for_mod = shown;
-        }
-        refresh_settings_key_layout_summary(*open);
-    }
-    return undo;
-}
-
-void Runtime::undo_library_key_use(const LibraryKeyUseUndo& undo) {
-    if (!undo.applied)
-        return;
-    const auto put_back = [this](const std::string& key, const std::optional<std::string>& before) {
-        const auto found = preference_values_.find(key);
-        if (before) {
-            if (found == preference_values_.end() || found->second != *before) {
-                preference_values_[key] = *before;
-                preferences_dirty_ = true;
-            }
-        } else if (found != preference_values_.end()) {
-            preference_values_.erase(found);
-            preferences_dirty_ = true;
-        }
-    };
-    put_back(std::string(layout_preference), undo.layout_before);
-    if (!undo.mod_id.empty())
-        put_back(std::string(layout_preference) + "." + undo.mod_id, undo.mod_layout_before);
-    if (preferences_dirty_)
-        save_preferences();
-
-    if (undo.settings_changed) {
-        const oa::ui::engine_settings::EngineSettings now = engine_settings();
-        apply_engine_settings(undo.settings_before);
-        if (const std::optional<std::string> problem =
-                save_engine_settings(now, undo.settings_before, false))
-            std::cerr << "open-annihilation: library: " << *problem << '\n';
-    }
-
-    // Only a folder USE made goes; the player's own changes anywhere else stay.
-    if (!undo.created_own.empty() && keys::safe_layout_id(undo.created_own) &&
-        !user_folder_.empty()) {
-        const fs::path keys_folder = user_folder_ / std::string(library::keys_folder_name);
-        std::error_code failed;
-        fs::remove_all(keys_folder / library::own_folder_name(undo.created_own), failed);
-        if (failed)
-            std::cerr << "open-annihilation: library: " << failed.message() << '\n';
-    }
-
-    if (key_bindings_state_ != nullptr)
-        key_bindings_state_->signature.clear();
-    load_key_bindings();
-    if (key_bindings_state_ != nullptr) {
-        key_bindings_state_->resolver.set_helpers(undo.toggle_before, undo.hold_before);
-        ensure_key_bindings(false);
-    }
-    if (oa::ui::engine_settings::Dialog* open = engine_settings_dialog())
-        refresh_settings_key_layout_summary(*open);
 }
 
 oa::ui::key_bindings::KeyboardMap Runtime::key_map() const {

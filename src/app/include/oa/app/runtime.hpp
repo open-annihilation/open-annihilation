@@ -233,8 +233,6 @@ enum class Tab : uint8_t;
 enum class Action : uint8_t;
 struct EntryId;
 struct Inputs;
-struct KeyUse;
-struct KeyUseResult;
 } // namespace oa::ui::library
 
 namespace oa::ui::kit {
@@ -4964,6 +4962,16 @@ class Runtime final : public menu::Host,
     /// taken off stops firing. [runtime_key_bindings.cpp]
     void reload_key_bindings();
 
+    /// Reads the layouts again as reload_key_bindings does, with these actions
+    /// latching and needing a hold for the run. [runtime_key_bindings.cpp]
+    ///
+    /// @param toggle the actions that latch
+    /// @param hold_to_confirm the actions that need a hold; none means every
+    ///        confirmable one
+    void reload_key_bindings(
+        std::vector<std::string> toggle, std::optional<std::vector<std::string>> hold_to_confirm
+    );
+
     /// Counts the changes to what GameSurface::own_keys fills: another side's
     /// order file, other category letters, and the GUI keys gathered again.
     /// [runtime_key_bindings.cpp]
@@ -4986,48 +4994,6 @@ class Runtime final : public menu::Host,
     /// `.oakeys` file the installer refuses, sets key_bindings_refusal_; any other problem is
     /// logged and the built-in layout is used. [runtime_key_bindings.cpp]
     void load_key_bindings();
-
-    /// What USE in the Library changed, so that Undo can put it back.
-    struct LibraryKeyUseUndo {
-        /// The shared layout preference before USE; none when it was not set.
-        std::optional<std::string> layout_before{};
-        /// The played mod's layout preference before USE; none when it was not set.
-        std::optional<std::string> mod_layout_before{};
-        std::string mod_id{}; ///< the mod being played at USE; empty when none was
-        /// The engine settings before USE, which the helpers left on change.
-        oa::ui::engine_settings::EngineSettings settings_before{};
-        bool settings_changed{false}; ///< USE wrote the engine settings
-        /// The layout whose own folder USE created; empty when it created none.
-        /// Only that folder is ever removed; a folder that was there before stays.
-        std::string created_own{};
-        std::vector<std::string> toggle_before{}; ///< this run's latched actions before USE
-        /// This run's hold-to-confirm actions before USE; none means every confirmable one.
-        std::optional<std::vector<std::string>> hold_before{};
-        bool applied{false}; ///< USE changed something Undo can put back
-    };
-
-    /// Applies USE from the Library's question: copies own changes when Keep
-    /// is marked and the new layout has none, writes the helpers left on,
-    /// writes the layout preference, and loads that layout. CANCEL never
-    /// calls this. The interface mode is left as it is.
-    ///
-    /// @param used what USE applies
-    /// @param question the question, still open, including helpers left off
-    /// @param played_mod_id the mod being played; empty when none is
-    /// @return what it changed, for undo_library_key_use
-    LibraryKeyUseUndo apply_library_key_use(
-        const oa::ui::library::KeyUseResult& used,
-        const oa::ui::library::KeyUse& question,
-        std::string_view played_mod_id
-    );
-
-    /// Undoes USE: the layout preferences and the engine settings return to
-    /// what they were, an own folder USE created is removed, the layout in
-    /// use is loaded again and this run's latch and hold lists return. The
-    /// player's own changes in any folder USE did not create are never touched.
-    ///
-    /// @param undo what apply_library_key_use returned
-    void undo_library_key_use(const LibraryKeyUseUndo& undo);
 
     /// The keyboard map the bindings read keys on: the player's keyboard,
     /// as the system reports it.

@@ -74,6 +74,15 @@ def play(command, name, presses, **options):
     return check(command, name, steps, None, **options)
 
 
+def put_layout(folder, layout_id, bindings):
+    """Write a layout, in a folder named for its id."""
+    layout = folder / layout_id
+    layout.mkdir(parents=True)
+    lines = "\n".join(f'  {action}: ["{chord}"]' for action, chord in bindings.items())
+    (layout / "oakeys.yaml").write_text(
+        LAYOUT_TEXT.format(id=layout_id, bindings=lines), encoding="utf-8")
+
+
 def installed(command, name, bindings, presses, shared=False):
     """Play with a layout in the player's Keys folder.
 
@@ -82,11 +91,7 @@ def installed(command, name, bindings, presses, shared=False):
     """
     with tempfile.TemporaryDirectory() as folder:
         user = Path(folder) / "Open Annihilation" if shared else Path(folder)
-        layout = user / "Keys" / "keys-moved"
-        layout.mkdir(parents=True)
-        lines = "\n".join(f'  {action}: ["{chord}"]' for action, chord in bindings.items())
-        (layout / "oakeys.yaml").write_text(
-            LAYOUT_TEXT.format(id="keys-moved", bindings=lines), encoding="utf-8")
+        put_layout(user / "Keys", "keys-moved", bindings)
         return play(command, name, presses, preferences={LAYOUT: "keys-moved"},
                     profile_home=folder, extra=[] if shared else ["--user-folder", folder])
 
@@ -151,6 +156,30 @@ def chosen_layout(command):
     expect(name, report, ["TogglePause"])
 
 
+def named_for_one_run(command):
+    """A layout of the command line plays for one run, without the player's own changes.
+
+    It is an installed layout's id or a folder that is not installed, or the
+    built-in one. The player's own changes put Stop on J, and G is the table's.
+    """
+    stop, guard = "UnitCommand Stop", "UnitCommand Guard"
+    presses = [letter("s"), letter("g"), letter("j")]
+    with tempfile.TemporaryDirectory() as folder:
+        put_layout(Path(folder) / "Keys", "keys-moved", {"order.stop": "N"})
+        put_layout(Path(folder) / "Keys", "own-oa-default", {"order.stop": "J"})
+        put_layout(Path(folder) / "elsewhere", "keys-apart", {"order.stop": "J"})
+        apart = str(Path(folder) / "elsewhere" / "keys-apart")
+        for name, first, named, expected in (
+                ("an installed layout for one run", [letter("n")], ["--keys", "keys-moved"],
+                 [stop, guard]),
+                ("a folder's layout for one run", [], ["--keys", apart], [guard, stop]),
+                ("the built-in layout for one run", [], ["--keys-reset"], [stop, guard]),
+                ("the player's own keys again", [], [], [guard, stop])):
+            report = play(command, name, first + presses, profile_home=folder,
+                          extra=["--user-folder", folder, *named])
+            expect(name, report, expected)
+
+
 def edited_keys(command):
     """Move Stop from S to J in the key editor, then press the keys in battle.
 
@@ -190,9 +219,40 @@ def edited_keys(command):
         expect(name, report, ["UnitCommand Stop", "F2Menu", *expected])
 
 
+def used_from_the_library(command):
+    """Use an installed layout from the key layout card, then play a battle by it.
+
+    Undo on the notice takes the choice back, and the table plays alone.
+    """
+    # Settings' Controls, the card's Change layout, the layout's row, Use, and
+    # Use for every game.
+    use = [click(604, 36), click(153, 121), click(389, 214), click(386, 199), click(116, 383),
+           click(492, 271)]
+    # The notice's button, the layout's page, the Library and Settings' Cancel.
+    leave = [ESCAPE, ESCAPE, click(455, 377)]
+    named = "Key layout in use: Keys moved"
+    for name, button, shown, presses in (
+            ("a layout used from the Library", click(340, 270), [named],
+             [letter("n"), letter("s"), letter("g")]),
+            ("the use undone", click(404, 270), [named, "Key layout in use: OA default"],
+             [letter("s"), letter("g")])):
+        with tempfile.TemporaryDirectory() as folder:
+            put_layout(Path(folder) / "Keys", "keys-moved", {"order.stop": "N"})
+            steps = [None]
+            for press in [*use, button, *leave]:
+                steps += [press, None]
+            steps += [*fixed_start(), KING, None, None]
+            for press in presses:
+                steps += [press, None]
+            report = check(command, name, steps, None,
+                           ordered=["OA screen oa_library", *shown, "Key command at tick "],
+                           profile_home=folder, extra=["--user-folder", folder])
+            expect(name, report, ["UnitCommand Stop", "UnitCommand Guard"])
+
+
 def main(command):
     """Run the battles, two at a time."""
-    parts = (no_layout, chosen_layout, edited_keys)
+    parts = (no_layout, chosen_layout, named_for_one_run, used_from_the_library, edited_keys)
     with ThreadPoolExecutor(max_workers=2) as pool:
         for done in [pool.submit(part, command) for part in parts]:
             done.result()

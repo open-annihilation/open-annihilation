@@ -116,20 +116,15 @@ LoadedKeys load_key_bindings(const LoadInput& input) {
         return loaded;
     // The player's own changes sit in a folder named for the layout they
     // change. One the listing left out names itself in the problems.
-    const std::string own_folder = library::own_folder_name(loaded.base_id);
-    for (const library::Installed& installed : listing.layouts) {
-        if (installed.folder.filename() != own_folder)
-            continue;
-        loaded.own_manifest = installed.manifest;
+    if (const library::Installed* installed = library::find_own(listing, loaded.base_id)) {
+        loaded.own_manifest = installed->manifest;
         Layout own;
-        if (usable_layout(installed.manifest, own, loaded.log))
+        if (usable_layout(installed->manifest, own, loaded.log))
             loaded.own = std::move(own);
         else
             loaded.own_broken = true;
-        break;
-    }
-    if (!loaded.own_manifest) {
-        const std::string left_out = own_folder + ": ";
+    } else {
+        const std::string left_out = library::own_folder_name(loaded.base_id) + ": ";
         for (const std::string& problem : listing.problems) {
             if (!problem.starts_with(left_out))
                 continue;

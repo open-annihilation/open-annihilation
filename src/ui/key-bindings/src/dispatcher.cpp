@@ -636,6 +636,15 @@ void collect(
     }
 }
 
+/// Tells whether a candidate's action is read in a context that is open.
+///
+/// @param state the bindings and the open contexts
+/// @param item the candidate
+/// @return true when one of the action's contexts is open
+bool action_open(const DispatcherState& state, const Candidate& item) {
+    return (state.resolved.actions[item.action_index].contexts & state.contexts.active) != 0;
+}
+
 /// One winner for each pointer target. The same target keeps one binding.
 ///
 /// @param state the tie log
@@ -667,12 +676,14 @@ std::vector<Candidate> pick(DispatcherState& state, const std::vector<Candidate>
                 kept[at] = item;
             continue;
         }
-        log_tie(
-            state,
-            item.action_index < kept[at].action_index ? item.id : kept[at].id,
-            item.action_index < kept[at].action_index ? kept[at].id : item.id
-        );
-        if (item.action_index < kept[at].action_index)
+        const bool earlier = item.action_index < kept[at].action_index;
+        const Candidate& winner = earlier ? item : kept[at];
+        const Candidate& other = earlier ? kept[at] : item;
+        // While text is typed every fixed chord is searched, open or not. One
+        // that is not open does not contest the one that is.
+        if (!action_open(state, winner) || action_open(state, other))
+            log_tie(state, winner.id, other.id);
+        if (earlier)
             kept[at] = item;
     }
     std::vector<Candidate> both = kept;

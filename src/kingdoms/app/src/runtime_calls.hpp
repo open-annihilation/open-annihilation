@@ -761,6 +761,14 @@ void note_pack_help(Runtime& runtime);
 /// The game hooks' shutdown.
 void shutdown_game(void* context);
 
+/// Opens the key layout the launch names for this run and keeps it, once the
+/// launch is bound.
+///
+/// @param[in,out] runtime the run
+/// @return why the run cannot use it, each problem on a line of its own;
+///     empty when it can, or when the launch names none
+[[nodiscard]] std::string open_run_keys(Runtime& runtime);
+
 /// Writes a problem to the error stream, ending it with a new line.
 void write_problem(const std::string& problem);
 

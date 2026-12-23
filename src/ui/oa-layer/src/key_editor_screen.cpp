@@ -909,16 +909,11 @@ void fill_inputs(
     const key_library::Listing listing = key_library::list_installed(keys_folder);
     if (!one_run) {
         // The player's own changes sit in a folder named for the layout they change.
-        const std::string own_folder = key_library::own_folder_name(resolver.layout_id());
-        for (const key_library::Installed& installed : listing.layouts) {
-            if (installed.folder.filename() != own_folder)
-                continue;
-            keys::Layout own_layout;
-            if (use_layout(host, installed.manifest, own_layout)) {
-                inputs.own = std::move(own_layout);
-                inputs.helpers = installed.manifest.helpers;
-            }
-            break;
+        const key_library::Installed* own = key_library::find_own(listing, resolver.layout_id());
+        keys::Layout own_layout;
+        if (own != nullptr && use_layout(host, own->manifest, own_layout)) {
+            inputs.own = std::move(own_layout);
+            inputs.helpers = own->manifest.helpers;
         }
     }
 

@@ -78,6 +78,7 @@ struct BattleKeyboard;
 class LanRoom;
 class GameSound;
 struct MatchMove;
+struct RunKeys;
 
 /// How the battle is drawn, and its picture.
 struct GroundPicture {
@@ -126,6 +127,8 @@ struct GroundPicture {
     /// The order button the preferences chose (UseLeftClickIface) for a battle
     /// started without the menu. Absent keeps the left button.
     std::optional<uint8_t> left_click_orders{};
+    /// The key layout the command line chose for the run. Null for none.
+    const RunKeys* run_keys{};
 
     /// Returns the renderer asked for.
     ///

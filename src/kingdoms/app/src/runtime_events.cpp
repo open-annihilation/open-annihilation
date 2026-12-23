@@ -77,8 +77,9 @@ void apply_pack_choices(const oa::ui::engine_settings::EngineSettings& settings)
 void ready_battle_input(Runtime& runtime) {
     if (battle_camera_ready(*runtime.battle))
         return;
-    const auto choices =
-        read_camera_choices(runtime.preferences_file, keys_folder(runtime), played_mod(runtime));
+    const auto choices = read_camera_choices(
+        runtime.preferences_file, keys_folder(runtime), played_mod(runtime), runtime.run_keys
+    );
     apply_pack_choices(choices.settings);
     // Read once: what the console shows or hides without storing holds for the run.
     if (!runtime.frame_stats.settings_read) {

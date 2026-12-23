@@ -39,6 +39,8 @@ struct NamedStart {
     std::vector<std::string> mutators{};
     std::vector<std::string> mutator_versions{};
     bool no_mutators{false};
+    std::string keys{};
+    bool keys_reset{false};
     bool unattended{};
     bool no_game_files_screen{};
     bool check_game_files{};
@@ -85,6 +87,8 @@ struct Run {
     /// The mod folder and profile file the start handed to Kingdoms.
     fs::path mod_folder{};
     fs::path mod_file{};
+    std::string keys{};
+    bool keys_reset{};
 };
 
 Run run;
@@ -118,6 +122,8 @@ int play(const GameStartFacts& facts) {
     run.frames = facts.frame_limit;
     run.mod_folder = facts.mod_folder;
     run.mod_file = facts.mod_file;
+    run.keys = facts.keys;
+    run.keys_reset = facts.keys_reset;
     return 17;
 }
 
@@ -144,6 +150,8 @@ void explicit_start(const fs::path& root) {
     options.game_dir = root / "named";
     options.command_words = {"--game-dir", "--skip-intro"};
     options.frame_limit = 6;
+    options.keys = "ridge-keys";
+    options.keys_reset = true;
     options.window_resolution = true;
     options.match_width = 640;
     options.match_height = 480;
@@ -156,6 +164,7 @@ void explicit_start(const fs::path& root) {
     OA_CHECK(run.folder == root / "named" && run.words == options.command_words);
     OA_CHECK(run.frames == 6 && run.picture == "menu.ppm" && run.events == "events.json");
     OA_CHECK(!run.seed && run.trace_digest.empty() && !run.give_orders);
+    OA_CHECK(run.keys == "ridge-keys" && run.keys_reset);
     NamedStart join;
     join.game = "kingdoms";
     join.game_dir = options.game_dir;

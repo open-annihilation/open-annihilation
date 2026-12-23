@@ -18,8 +18,9 @@ namespace keys = oa::ui::key_bindings;
 
 void ScreenKeys::reload() {
     using namespace runtime_calls;
-    auto choices =
-        read_camera_choices(runtime_.preferences_file, keys_folder(runtime_), played_mod(runtime_));
+    auto choices = read_camera_choices(
+        runtime_.preferences_file, keys_folder(runtime_), played_mod(runtime_), runtime_.run_keys
+    );
     const auto table = std::make_unique<ui::console::UnitKeys>();
     if (runtime_.store)
         ui::console::tdf_load_keys(*table, *runtime_.store);

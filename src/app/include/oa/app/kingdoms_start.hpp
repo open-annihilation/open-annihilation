@@ -143,6 +143,8 @@ template <class Command, class Choose>
         .mutators = options.mutators,
         .mutator_versions = options.mutator_versions,
         .no_mutators = options.no_mutators,
+        .keys = options.keys,
+        .keys_reset = options.keys_reset,
         .user_folder = options.user_folder,
         .player_name = net_options().direct_game.player_name,
         .game_name = net_options().direct_game.game_name,

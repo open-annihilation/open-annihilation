@@ -12,6 +12,7 @@
 #include "menu_panels.hpp"
 #include "pad_menus.hpp"
 #include "picture_pace.hpp"
+#include "run_keys.hpp"
 #include "runtime_frame_stats.hpp"
 #include "runtime_game_surface.hpp"
 #include "oa/kingdoms/ui/screens_mainmenu/menu_movie.hpp"
@@ -158,6 +159,8 @@ struct Runtime {
     /// F2 is showing the playback menu over the battle.
     bool playback_menu{};
     const Launch* launch{};
+    /// The key layout `--keys` or `--keys-reset` chose for this run.
+    RunKeys run_keys{};
     /// The address typed on the Join screen, including an empty edit.
     std::string join_target{};
     bool join_target_set{false};

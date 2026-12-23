@@ -8,6 +8,7 @@
 // and what a check names in their place.
 
 #include "device_state.hpp"
+#include "engine_settings_state.hpp"
 #include "oa_layer.hpp"
 
 #include "oa/app/game_directory.hpp"
@@ -217,7 +218,35 @@ layer::KeyEditorHost Runtime::key_editor_host() {
         runtime.apply_engine_settings(chosen);
         return runtime.save_engine_settings(opened, chosen, false);
     };
+    host.change_settings = [](void* context, const settings::EngineSettings& chosen) {
+        Runtime& runtime = runtime_of(context);
+        const settings::EngineSettings before = runtime.engine_settings();
+        settings::EngineSettings kept = chosen;
+        // The orders scheme is 3.1c's Interface Type, which is not kept here.
+        kept.left_click_orders = before.left_click_orders;
+        runtime.apply_engine_settings(kept);
+        return runtime.save_engine_settings(before, kept, false);
+    };
+    host.show_layout = [](void* context, std::string_view mod_id, std::string_view for_mod) {
+        Runtime& runtime = runtime_of(context);
+        settings::Dialog* open = runtime.engine_settings_dialog();
+        if (open == nullptr)
+            return;
+        // The row of the played mod's own layout, which OK would store.
+        if (!mod_id.empty() && open->played_mod_id == mod_id) {
+            open->key_layout_for_mod = for_mod;
+            open->opened.key_layout_for_mod = for_mod;
+            open->chosen.key_layout_for_mod = for_mod;
+            runtime.engine_settings_state().current.key_layout_for_mod = for_mod;
+        }
+        runtime.refresh_settings_key_layout_summary(*open);
+    };
     host.reload_keys = [](void* context) { runtime_of(context).reload_key_bindings(); };
+    host.load_keys = [](void* context,
+                        const std::vector<std::string>& toggle,
+                        const std::optional<std::vector<std::string>>& hold_to_confirm) {
+        runtime_of(context).reload_key_bindings(toggle, hold_to_confirm);
+    };
     host.keys_saved = [](void* context) {
         Runtime& runtime = runtime_of(context);
         if (settings::Dialog* open = runtime.engine_settings_dialog())

@@ -16,7 +16,9 @@
 // its session. The runtime's other jobs are in the runtime_*.cpp files.
 
 #include "runtime_calls.hpp"
+#include "runtime_camera.hpp"
 
+#include "oa/app/package_install/named_layout.hpp"
 #include "oa/app/package_install/oagfx.hpp"
 #include "oa/data/key_library/library.hpp"
 
@@ -49,6 +51,32 @@ std::filesystem::path keys_folder(const Runtime& runtime) {
                note
            ) /
            std::string(oa::data::key_library::keys_folder_name);
+}
+
+std::string open_run_keys(Runtime& runtime) {
+    runtime.run_keys = {};
+    if (!runtime.launch)
+        return {};
+    runtime.run_keys.reset = runtime.launch->keys_reset;
+    runtime.run_keys.asked = runtime.launch->keys;
+    if (runtime.run_keys.reset || runtime.run_keys.asked.empty())
+        return {};
+    auto named = oa::app::package_install::oakeys::open_named_layout(runtime.run_keys.asked);
+    auto lines = std::move(named.lines);
+    if (named.refusal.empty()) {
+        runtime.run_keys.opened = std::move(named.manifest);
+        const auto loaded =
+            read_camera_choices(std::nullopt, keys_folder(runtime), {}, runtime.run_keys).keys;
+        if (loaded.refusal.empty())
+            return {};
+        lines = loaded.log;
+    } else {
+        lines.push_back(std::move(named.refusal));
+    }
+    std::string problem;
+    for (const auto& line : lines)
+        problem.append("open-annihilation: keys: ").append(line).append("\n");
+    return problem;
 }
 
 } // namespace runtime_calls
@@ -267,6 +295,11 @@ int started(const Launch& launch, const RunningExtensions* active_extensions) {
     if (!command_mutators.refused.empty())
         write_problem(command_mutators.refused);
     runtime.mutators = std::move(command_mutators.chosen);
+    if (const auto refused = open_run_keys(runtime); !refused.empty()) {
+        write_problem(refused);
+        return 2;
+    }
+    runtime.ground.run_keys = &runtime.run_keys;
     runtime.user_folder = folder;
     runtime.ground.graphics = folder / oa::app::package_install::oagfx::graphics_folder_name;
     runtime.mutators_folder = folder / std::string(oa::data::mutator_library::mutators_folder_name);

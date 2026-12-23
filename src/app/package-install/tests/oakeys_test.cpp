@@ -10,6 +10,7 @@
 // sentence and nothing written. An own folder is left as it was.
 
 #include "oa/app/package_install.hpp"
+#include "oa/app/package_install/named_layout.hpp"
 #include "oa/app/package_install/oakeys.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/data/key_library/library.hpp"
@@ -632,6 +633,38 @@ void test_refusals(const Scratch& scratch) {
     );
 }
 
+/// What `--keys` names: a folder, its oakeys.yaml and a package are read
+/// where they are; an id is left to the Keys folder; what cannot be read is
+/// refused with its problems.
+void test_named_layout(const Scratch& scratch) {
+    const fs::path folder = scratch.path() / "named" / "ridge";
+    const auto text = [](const fs::path& path) { return path.generic_string(); };
+    fs::create_directories(folder);
+    const fs::path file = folder / "oakeys.yaml";
+    const auto manifest = manifest_of(0);
+    std::ofstream(file, std::ios::binary) << files::write_manifest(manifest);
+    const fs::path package = scratch.path() / "named" / "Ridge.OAKEYS";
+    write_zip(package, pieces_of(manifest, png_image(16, 16, png::ColorType::grey)));
+
+    for (const std::string& named : {text(folder), text(file), text(package)}) {
+        const layouts::NamedLayout read = layouts::open_named_layout(named);
+        OA_CHECK(read.refusal.empty() && read.lines.empty());
+        OA_CHECK(read.manifest && read.manifest->id == manifest.id);
+    }
+    for (const char* id : {"", "ridge-keys", "oa-default"}) {
+        const layouts::NamedLayout read = layouts::open_named_layout(id);
+        OA_CHECK(!read.manifest && read.refusal.empty() && read.lines.empty());
+    }
+
+    std::ofstream(file, std::ios::binary) << "oakeys: 1\n";
+    layouts::NamedLayout read = layouts::open_named_layout(text(folder));
+    OA_CHECK(!read.manifest && !read.lines.empty());
+    OA_CHECK(read.refusal == "--keys: " + text(folder) + ": the layout cannot be read");
+    // A package that is not there is a path, not an id.
+    read = layouts::open_named_layout("not-here.oakeys");
+    OA_CHECK(!read.manifest && read.refusal.starts_with("--keys: not-here.oakeys: "));
+}
+
 } // namespace
 
 int main() {
@@ -642,5 +675,6 @@ int main() {
     test_unknown(scratch);
     test_own_folder(scratch);
     test_refusals(scratch);
+    test_named_layout(scratch);
     return oa::test::check_exit_status();
 }

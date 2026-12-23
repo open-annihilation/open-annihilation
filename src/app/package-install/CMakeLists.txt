@@ -17,13 +17,13 @@ add_library(oa-app-package-install src/package.cpp src/names.cpp src/plan_oamod.
   src/plan_oagfx.cpp src/prompts_oagfx.cpp src/plan_oashader.cpp src/prompts_oashader.cpp
   src/origin.cpp src/replay_release.cpp)
 add_library(oa::app::package_install ALIAS oa-app-package-install)
-target_sources(oa-app-package-install PRIVATE src/install_file.cpp)
+target_sources(oa-app-package-install PRIVATE src/install_file.cpp src/named_layout.cpp)
 target_include_directories(oa-app-package-install PUBLIC include)
 target_compile_features(oa-app-package-install PUBLIC cxx_std_20)
 target_link_libraries(oa-app-package-install PUBLIC oa-formats-zip oa-formats-hpi oa-data-mod-profile
   oa-data-brain-library oa-data-map-pack oa-data-map-fit oa-platform-preferences
-  oa-ui-engine-settings oa-base-sha256
-  PRIVATE oa-formats-oamod oa-formats-oamut oa-formats-oabrain oa-formats-oakeys
+  oa-ui-engine-settings oa-base-sha256 oa-formats-oakeys
+  PRIVATE oa-formats-oamod oa-formats-oamut oa-formats-oabrain
   oa-formats-graphics-pack oa-formats-gltf oa-present-shader-packs
   oa-data-mutator-library oa-data-key-library oa-ui-key-bindings
   oa-data-content-bundles oa-formats-png oa-data-languages

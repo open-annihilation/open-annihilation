@@ -6,6 +6,7 @@
 #pragma once
 
 #include "match_turned.hpp"
+#include "run_keys.hpp"
 #include "oa/app/shell/battle_camera.hpp"
 #include "oa/app/shell/live_picture.hpp"
 #include "oa/kingdoms/present/core/render_core_04.hpp"
@@ -42,11 +43,13 @@ struct CameraChoices {
 /// @param preferences the preferences file, or nothing for the defaults
 /// @param keys_folder the folder the key layouts are installed in
 /// @param mod the mod played, whose own choice of layout comes first, or empty
+/// @param run_keys the layout the command line chose
 /// @return the settings and the layouts
 [[nodiscard]] CameraChoices read_camera_choices(
     const std::optional<std::filesystem::path>& preferences,
     const std::filesystem::path& keys_folder,
-    std::string_view mod = {}
+    std::string_view mod = {},
+    const RunKeys& run_keys = {}
 );
 
 /// Tells whether a battle's camera has been given the player's choices.

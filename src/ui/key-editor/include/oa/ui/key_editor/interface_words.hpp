@@ -313,6 +313,7 @@ inline constexpr std::string_view interface_words[] = {
     words::free_badge,
     words::in_use,
     words::in_use_by,
+    words::game_row_loses,
     words::choose_outcome,
     words::already_in_use,
     words::uses_it,

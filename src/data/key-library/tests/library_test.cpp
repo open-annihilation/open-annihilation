@@ -195,6 +195,8 @@ void test_listing(const Scratch& scratch) {
     OA_CHECK(hands != nullptr && hands->folder.filename() == "ridge-hands");
     const lib::Installed* own = lib::find(listing, "own-oa-default");
     OA_CHECK(own != nullptr && own->origin == lib::Origin::own);
+    OA_CHECK(own != nullptr && lib::find_own(listing, "oa-default") == own);
+    OA_CHECK(lib::find_own(listing, "ridge-calm") == nullptr);
     const lib::Installed* filed = lib::find(listing, "file-one");
     OA_CHECK(filed != nullptr && filed->origin == lib::Origin::file);
     OA_CHECK(filed != nullptr && filed->package_sha256 == "kept-sha");

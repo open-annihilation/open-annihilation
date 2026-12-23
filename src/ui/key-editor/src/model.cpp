@@ -1071,11 +1071,40 @@ Listed list_unknown(
     return listed;
 }
 
+/// The layers an action's keys are read in.
+///
+/// @param resolved the bindings in use
+/// @param action the action id
+/// @return its context bits; none for a name that is no action
+uint32_t contexts_in(const keys::Resolved& resolved, std::string_view action) {
+    for (const keys::Bound& row : resolved.actions) {
+        if (row.id == action)
+            return row.contexts;
+    }
+    if (const acts::Action* entry = acts::find(action))
+        return entry->context;
+    return 0;
+}
+
+/// Tells whether a chord was lost by a row of the game's own key table that
+/// no action stands for.
+///
+/// @param resolved the bindings in use
+/// @param lost the chord that did not stay
+/// @return true for such a row
+bool game_row(const keys::Resolved& resolved, const keys::Lost& lost) {
+    return lost.step == keys::Step::game &&
+           std::ranges::none_of(resolved.actions, [&](const keys::Bound& bound) {
+               return bound.id == lost.action;
+           });
+}
+
 /// Chords the draft took, so the other action lost them at resolution.
 ///
 /// Only a later step and an earlier line in the same file are a take. A fixed
 /// key, a fifth chord and the number-key swap are not: those are not a pair
-/// the card gives back.
+/// the card gives back. A row of the game's own table is not either
+/// (`Editor::game_rows_lost`): no action could take the chord back.
 ///
 /// @param resolved the bindings in use, and the chords that lost
 /// @param own the draft
@@ -1089,6 +1118,8 @@ std::vector<DraftTake> takes_of(const keys::Resolved& resolved, const keys::Layo
         if (lost.winner.empty() || lost.action.empty())
             continue;
         if (!draft_names(own, lost.winner) && !draft_names(own, lost.action))
+            continue;
+        if (game_row(resolved, lost))
             continue;
         DraftTake take;
         take.winner = lost.winner;
@@ -2467,16 +2498,7 @@ std::vector<keys::Clash> Editor::clashes_for(std::string_view id, const keys::Ch
                 found.push_back(extra);
         }
     }
-    auto contexts_of = [&](std::string_view action) -> uint32_t {
-        for (const keys::Bound& row : bound.actions) {
-            if (row.id == action)
-                return row.contexts;
-        }
-        if (const acts::Action* entry = acts::find(action))
-            return entry->context;
-        return 0;
-    };
-    const uint32_t mine = contexts_of(id);
+    const uint32_t mine = contexts_in(bound, id);
     auto named = [&](std::string_view other) {
         for (const keys::Clash& have : found) {
             if (have.b == other)
@@ -2490,7 +2512,7 @@ std::vector<keys::Clash> Editor::clashes_for(std::string_view id, const keys::Ch
         auto add_other = [&](const std::string& other) {
             if (other.empty() || other == id || named(other))
                 return;
-            if (!keys::layers_meet(mine, contexts_of(other)))
+            if (!keys::layers_meet(mine, contexts_in(bound, other)))
                 return;
             keys::Clash extra;
             extra.a = std::string(id);
@@ -2502,6 +2524,35 @@ std::vector<keys::Clash> Editor::clashes_for(std::string_view id, const keys::Ch
         add_other(take.loser);
     }
     return found;
+}
+
+std::vector<GameRow> Editor::game_rows_losing(std::string_view id, const keys::Chord& chord) const {
+    const std::shared_ptr<const InUse> kept_now = in_use();
+    const keys::Resolved& bound = kept_now->resolved;
+    const uint32_t mine = contexts_in(bound, id);
+    std::vector<GameRow> losing;
+    const auto add = [&](const std::string& name, const keys::Chord& held) {
+        const bool listed =
+            std::ranges::any_of(losing, [&](const GameRow& row) { return row.name == name; });
+        if (!listed && chords_match(held, chord, inputs_.keyboard, inputs_.platform))
+            losing.push_back({name, held});
+    };
+    for (const GameRow& row : game_rows_lost(id))
+        add(row.name, row.chord);
+    for (const keys::ReservedChord& row : bound.reserved)
+        if (row.action.empty() && keys::layers_meet(mine, row.contexts))
+            add(row.name, row.chord);
+    return losing;
+}
+
+std::vector<GameRow> Editor::game_rows_lost(std::string_view id) const {
+    const std::shared_ptr<const InUse> kept_now = in_use();
+    std::vector<GameRow> rows;
+    for (const keys::Lost& lost : kept_now->resolved.lost)
+        if (lost.winner == id && lost.reason == keys::LostReason::later_step &&
+            game_row(kept_now->resolved, lost))
+            rows.push_back({lost.action, lost.chord});
+    return rows;
 }
 
 std::vector<DraftTake> Editor::draft_takes() const {

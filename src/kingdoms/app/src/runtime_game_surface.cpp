@@ -17,14 +17,17 @@
 #include "oa/app/shell/settings_services.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/data/input_actions/actions.hpp"
+#include "oa/data/key_library/library.hpp"
 #include "oa/kingdoms/present/palette.hpp"
 #include "oa/platform/log_files.hpp"
 #include "oa/platform/trash.hpp"
 #include "oa/ui/oa_layer.hpp"
 #include "oa/ui/library/replays.hpp"
+#include "oa/ui/library/use_question.hpp"
 #include "oa/ui/oa_layer/first_run_screen.hpp"
 #include "oa/ui/oa_layer/key_editor_screen.hpp"
 #include "oa/ui/oa_layer/key_services.hpp"
+#include "oa/ui/oa_layer/key_use.hpp"
 #include "oa/ui/oa_layer/library_screen.hpp"
 #include "oa/ui/replay_shelf/replay_shelf.hpp"
 #include "oa/ui/settings/pages.hpp"
@@ -237,6 +240,7 @@ struct OaScreens::Parts {
     void read_layout_choice();
     void reload_keys();
     void show_layout(graphics::Dialog& dialog);
+    void change_settings(const graphics::EngineSettings& chosen);
     void set_left_click(bool on);
     [[nodiscard]] oa_layer::KeyEditorHost key_editor_host();
 
@@ -244,6 +248,8 @@ struct OaScreens::Parts {
     [[nodiscard]] oa::app::LibraryFacts library_facts() const;
     void read_library();
     LayerAnswer perform(const library::ScreenResult& result);
+    void use_layout();
+    [[nodiscard]] library::KeyMoves layout_moves(std::string_view from, std::string_view to);
     void ask_uninstall(const library::EntryId& entry);
     void uninstall(const library::EntryId& entry);
 
@@ -839,7 +845,7 @@ oa::app::EngineServices OaScreens::Parts::engine_services() {
         if (!runtime.battle)
             return;
         auto camera = read_camera_choices(
-            runtime.preferences_file, keys_folder(runtime), played_mod(runtime)
+            runtime.preferences_file, keys_folder(runtime), played_mod(runtime), runtime.run_keys
         );
         camera.settings = chosen;
         set_battle_camera(*runtime.battle, camera);
@@ -929,18 +935,20 @@ oa_layer::KeyLayoutShown OaScreens::Parts::layout_shown() {
 }
 
 void OaScreens::Parts::read_layout_choice() {
-    // The Library stores the choice too, and the editor compares its own
-    // with what is here.
+    // The shell stores a choice too, and the editor and the Library compare
+    // their own with what is here: the shared one and each mod's.
     const auto request = game_switch::current_request();
     if (request.profile == nullptr)
         return;
     const auto file = prefs::load(*request.profile);
-    const std::string name(keys::layout_preference);
+    const auto names_layout = [](const auto& stored) {
+        return stored.first.starts_with(keys::layout_preference);
+    };
     for (auto* values : {&preferences, &stored_preferences}) {
-        if (const auto stored = file.find(name); stored != file.end())
-            (*values)[name] = stored->second;
-        else
-            values->erase(name);
+        std::erase_if(*values, names_layout);
+        for (const auto& stored : file)
+            if (names_layout(stored))
+                values->insert(stored);
     }
 }
 
@@ -955,25 +963,35 @@ void OaScreens::Parts::show_layout(graphics::Dialog& dialog) {
         shown.name.empty() ? std::string(interface_text(oa::ui::key_editor::words::oa_default))
                            : std::move(shown.name);
     dialog.key_layout_changes = shown.changes;
+    // What a mod chose for itself holds with that mod only.
+    const auto own =
+        preferences.find(std::string(keys::layout_preference) + "." + played_mod(runtime));
+    dialog.key_layout_mod_only =
+        own != preferences.end() && !own->second.empty() && own->second != "same";
+}
+
+void OaScreens::Parts::change_settings(const graphics::EngineSettings& chosen) {
+    const auto before = current;
+    current = chosen;
+    // What else Settings under the screen has changed is not kept before its OK.
+    const auto* open = layer->settings_dialog();
+    const auto kept = open != nullptr ? open->opened : current;
+    apply_rows(before, current, SettingsStep::changed);
+    if (const auto& hooks = game_switch::switch_hooks(); hooks.accept_settings != nullptr)
+        hooks.accept_settings(hooks.context, kept, false);
 }
 
 void OaScreens::Parts::set_left_click(bool on) {
     if (current.left_click_orders == on)
         return;
-    const auto before = current;
-    current.left_click_orders = on;
-    auto kept = current;
-    // Settings under the editor does not put the choice back, and what else
-    // it has changed is not kept before its OK.
-    if (auto* open = layer->settings_dialog(); open != nullptr) {
+    auto chosen = current;
+    chosen.left_click_orders = on;
+    // Settings under the editor does not put the choice back.
+    if (auto* open = layer->settings_dialog(); open != nullptr)
         open->opened.left_click_orders = open->chosen.left_click_orders = on;
-        kept = open->opened;
-    }
     if (opened_options)
         opened_options->set_flag("InterfaceOptions", "UseLeftClickIface", on);
-    apply_rows(before, current, SettingsStep::changed);
-    if (const auto& hooks = game_switch::switch_hooks(); hooks.accept_settings != nullptr)
-        hooks.accept_settings(hooks.context, kept, false);
+    change_settings(chosen);
 }
 
 oa_layer::KeyEditorHost OaScreens::Parts::key_editor_host() {
@@ -992,6 +1010,7 @@ oa_layer::KeyEditorHost OaScreens::Parts::key_editor_host() {
         const auto& mod = of(context).runtime.profile;
         return mod ? mod->name : std::string{};
     };
+    host.one_run = [](void* context) { return of(context).runtime.run_keys.chosen(); };
     host.keys_folder = [](void* context) { return keys_folder(of(context).runtime); };
     host.log = [](void* context, std::string_view line) {
         of(context).runtime.pending.push_back("Keys: " + std::string(line));
@@ -1004,12 +1023,28 @@ oa_layer::KeyEditorHost OaScreens::Parts::key_editor_host() {
     host.set_pointer_scheme = [](void* context, keys::PointerScheme scheme) {
         of(context).set_left_click(scheme == keys::PointerScheme::left_click);
     };
+    host.change_settings = [](void* context, const graphics::EngineSettings& chosen) {
+        of(context).change_settings(chosen);
+        return std::optional<std::string>{};
+    };
+    host.show_layout = [](void* context, std::string_view, std::string_view) {
+        Parts& parts = of(context);
+        const std::string name = parts.layout_shown().name;
+        parts.runtime.pending.push_back(
+            "Key layout in use: " + (name.empty() ? std::string("OA default") : name)
+        );
+        if (auto* open = parts.layer->settings_dialog(); open != nullptr)
+            parts.show_layout(*open);
+    };
     host.reload_keys = [](void* context) { of(context).reload_keys(); };
     host.keys_saved = [](void* context) {
         Parts& parts = of(context);
         parts.runtime.pending.emplace_back("Key layout saved");
         if (auto* open = parts.layer->settings_dialog(); open != nullptr)
             parts.show_layout(*open);
+        // The Library under the editor counts the changes.
+        if (parts.layer->find(oa_layer::library_screen_name) != nullptr)
+            parts.read_library();
     };
     // A run without a window has nobody to ask for a file.
     host.unattended = [](void* context) { return !of(context).runtime.window; };
@@ -1025,6 +1060,9 @@ void OaScreens::Parts::host_library() {
     library_host.match_tabs = true;
     library_host.model.text.shown = [](void*, std::string_view word) {
         return interface_text(word);
+    };
+    library_host.model.key_hooks.moves = [this](std::string_view from, std::string_view to) {
+        return layout_moves(from, to);
     };
     library_host.refreshed = false;
     library_host.prepare = [](void* context, oa_layer::LibraryHost&, bool) {
@@ -1059,6 +1097,15 @@ void OaScreens::Parts::read_library() {
         if (!problems.empty())
             std::cerr << "open-annihilation: library: " << problems << '\n';
     }
+    read_layout_choice();
+    oa::app::content::fill_key_preferences(
+        inputs,
+        preferences,
+        current.left_click_orders,
+        oa::app::content::own_change_count(
+            oa::data::key_library::list_installed(keys_folder(runtime)), keys::builtin_layout_id
+        )
+    );
     inputs.games.only_section = false;
     inputs.replays = library_host.model.inputs.replays;
     library::refresh(library_host.model, std::move(inputs));
@@ -1078,6 +1125,14 @@ LayerAnswer OaScreens::Parts::perform(const library::ScreenResult& result) {
     }
     if (act_on_recordings(result))
         return LayerAnswer::redraw;
+    if (result.action == library::Action::use_layout) {
+        use_layout();
+        return LayerAnswer::redraw;
+    }
+    if (result.action == library::Action::edit_keys) {
+        (void)oa_layer::open_key_editor(key_editor_host(), false, {}, {});
+        return LayerAnswer::redraw;
+    }
     const auto& hooks = game_switch::switch_hooks();
     if (result.action && hooks.act_on_package != nullptr &&
         hooks.act_on_package(hooks.context, *result.action, library_host.model, result.entry)
@@ -1094,6 +1149,35 @@ LayerAnswer OaScreens::Parts::perform(const library::ScreenResult& result) {
         return LayerAnswer::redraw;
     }
     return result.redraw || result.game ? LayerAnswer::redraw : LayerAnswer::none;
+}
+
+void OaScreens::Parts::use_layout() {
+    auto& model = library_host.model;
+    const auto used = library::key_use_result(model);
+    if (!used)
+        return;
+    const auto undo =
+        oa_layer::apply_key_use(key_editor_host(), *used, model.key_use, model.inputs.played.id);
+    auto told = oa_layer::key_use_notice(model, *used);
+    library::close_key_use(model);
+    read_library();
+    show(std::move(told), library_id, [this, undo](int32_t button) {
+        if (button != oa_layer::key_use_undo_button)
+            return;
+        oa_layer::undo_key_use(key_editor_host(), undo);
+        read_library();
+    });
+}
+
+library::KeyMoves OaScreens::Parts::layout_moves(std::string_view from, std::string_view to) {
+    const BattleKeys& now = screen_keys.current();
+    auto own = game_keys(now.rows());
+    oa::app::content::KeyReading reading;
+    reading.map = now.keyboard();
+    reading.game = std::move(own.table);
+    reading.mod = std::move(own.menus);
+    reading.left_click = current.left_click_orders;
+    return oa::app::content::key_moves_between(keys_folder(runtime), from, to, reading);
 }
 
 void OaScreens::Parts::ask_uninstall(const library::EntryId& entry) {
@@ -1141,6 +1225,12 @@ void OaScreens::Parts::uninstall(const library::EntryId& entry) {
         return;
     }
     read_library();
+    // The shell has forgotten the choice of a layout that is gone.
+    if (entry.kind == library::Kind::key_layout) {
+        reload_keys();
+        if (auto* open = layer->settings_dialog(); open != nullptr)
+            show_layout(*open);
+    }
 }
 
 // ---------------------------------------------------------------------------------------------

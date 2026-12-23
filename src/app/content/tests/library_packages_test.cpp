@@ -15,6 +15,7 @@
 #include "oa/app/package_install/inbox.hpp"
 #include "oa/data/map_pack/manifest.hpp"
 #include "oa/formats/zip.hpp"
+#include "oa/platform/preferences.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/scratch_directory.hpp"
 #include "oa/ui/kit/layout.hpp"
@@ -939,6 +940,44 @@ void test_played_mod_fits() {
     OA_CHECK(marked(library, lib::Kind::key_layout, "ridge-keys"));
 }
 
+/// Uninstalling a key layout takes away every choice of it, the shared one
+/// and each mod's, and no other. The player's changes on it stay.
+void test_uninstalled_layout_is_forgotten() {
+    Scratch scratch;
+    Hold hold{scratch.path(), {}};
+    install_fact_packages(hold);
+    const fs::path own = hold.user / "Keys" / "own-ridge-keys";
+    fs::create_directories(own);
+    std::ofstream(own / "oakeys.yaml", std::ios::binary) << keys_text("own-ridge-keys", "*");
+
+    lib::Library library;
+    read_for(library, hold, true, {});
+    const std::string shared = "open-annihilation.keys.layout";
+    oa::platform::preferences::Values values{
+        {shared, "ridge-keys"},
+        {shared + ".tak-ridge", "ridge-keys"},
+        {shared + ".tak-other", "base-keys"},
+        {shared + "s", "ridge-keys"},
+    };
+    const auto uninstall = [&](const char* key) {
+        return content::act_on_library_package(
+            hold.user,
+            hold.played,
+            lib::Action::uninstall,
+            library,
+            lib::EntryId{{}, lib::Kind::key_layout, key},
+            &values
+        );
+    };
+    OA_CHECK(uninstall("ridge-keys").reload);
+    OA_CHECK(!fs::exists(hold.user / "Keys" / "ridge-keys"));
+    OA_CHECK(fs::exists(own / "oakeys.yaml"));
+    const oa::platform::preferences::Values left{
+        {shared + ".tak-other", "base-keys"}, {shared + "s", "ridge-keys"}
+    };
+    OA_CHECK(values == left);
+}
+
 /// A folder outside the player's Mods folder is not removed.
 void test_outside_folder() {
     Scratch scratch;
@@ -1006,6 +1045,8 @@ struct NamedStart {
     std::vector<std::string> mutators{};
     std::vector<std::string> mutator_versions{};
     bool no_mutators{false};
+    std::string keys{};
+    bool keys_reset{false};
     bool unattended{};
     bool no_game_files_screen{};
     bool check_game_files{};
@@ -1300,6 +1341,7 @@ int main() {
         test_graphics_releases();
         test_base_game_in_play();
         test_played_mod_fits();
+        test_uninstalled_layout_is_forgotten();
         test_outside_folder();
         test_kingdoms_start_folder();
         test_map_pack_head_stays();

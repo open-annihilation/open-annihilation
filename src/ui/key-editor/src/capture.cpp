@@ -525,6 +525,14 @@ CaptureStatus capture_status(const Editor& editor, const Capture& capture) {
             fill(show(editor.text(), words::always_fixed), {{"description", description}});
         return status;
     }
+    std::vector<std::string> game_rows;
+    for (const GameRow& row : editor.game_rows_losing(capture.action, chord))
+        game_rows.push_back(row.name);
+    if (!game_rows.empty())
+        status.game_rows = fill(
+            show(editor.text(), words::game_row_loses),
+            {{"name", join_names(game_rows)}, {"chord", shown}}
+        );
     const std::vector<keys::Clash> clashes = editor.clashes_for(capture.action, chord);
     if (!clashes.empty()) {
         std::vector<std::string> names;
@@ -545,9 +553,15 @@ CaptureStatus capture_status(const Editor& editor, const Capture& capture) {
             show(editor.text(), words::clash_line),
             {{"name", join_names(names)}, {"description", other.description}, {"context", context}}
         );
+        if (!status.game_rows.empty())
+            status.line += " " + status.game_rows;
         return status;
     }
     status.ok_enabled = true;
+    if (!status.game_rows.empty()) {
+        status.line = status.game_rows;
+        return status;
+    }
     status.line =
         fill(show(editor.text(), words::chord_free), {{"chord", shown}, {"context", context}});
     return status;

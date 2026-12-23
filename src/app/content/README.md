@@ -22,7 +22,9 @@ copy a manifest's facts, `mutator_at`, `brain_at` and `layout_at` find the
 installed copy in a package's folder, `own_key_layout` tells the player's own
 key changes from a layout, `name_mutator_facts`, `name_brain_facts` and
 `name_key_facts` fill the names those facts show, and `fill_key_preferences`
-copies the layout in use. The game is a parameter: the id packages name its
+copies the layout in use. `key_moves_between` works out what USE would move
+from one layout to another, and `forget_key_layout` takes away every choice of
+one that was uninstalled. The game is a parameter: the id packages name its
 base game by, `LibraryFacts::base_game` (`oa/ui/library/facts.hpp`), copied
 onto `Inputs::base_game`. A works-with entry of that id stays unnamed.
 `fill_library_packages` takes the game's `LibraryFacts`, copies its base game

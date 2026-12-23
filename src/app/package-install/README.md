@@ -368,6 +368,11 @@ layout reader do that. Before anything is written the kind checks, in
   question for a file the player opened lists up to three under "This
   version cannot use:", then "and {n} more".
 
+`open_named_layout` (`oa/app/package_install/named_layout.hpp`) reads what
+`--keys` names for one run of either game: a folder, its `oakeys.yaml`, or a
+package, which is checked as above, read in memory and not installed. An id is
+left to the caller's Keys folder.
+
 `check_staged` is null. The revision is always 0. A file the player opened
 asks "Install the key layout {name} {version}?" before a new folder is made.
 The same version asks to reinstall. Another version asks to update. Nothing
@@ -706,8 +711,8 @@ a replace that fails leaves the previous record as it was.
   folder, a reinstall question for the same package, an update that keeps
   `.backup` and a roll back that swaps them, a catalogue replace from the
   same registry with no question and a question that names another
-  registry, a package inside one top folder, a binding this build does not
-  know listed on the question, and each refusal, including a missing
+  registry, what `--keys` names, a package inside one top folder, a binding
+  this build does not know listed on the question, and each refusal, including a missing
   manifest, a malformed chord, the ids `own-oa-default`, `classic` and
   `con`, a note inside a folder, an icon, an unmet engine, and an own
   folder left as it was. The installed prompt offers no Play now.

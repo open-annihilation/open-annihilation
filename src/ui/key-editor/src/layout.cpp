@@ -1419,6 +1419,18 @@ std::vector<Piece> detail_pieces(
         gap();
     }
 
+    // Each row of the game's own key table that lost its key to this action.
+    for (const GameRow& row : editor.game_rows_lost(state.selected))
+        text(
+            fill(
+                show(editor.text(), words::game_row_loses),
+                {{"name", row.name},
+                 {"chord", keys::display_text(row.chord, editor.keyboard(), editor.platform())}}
+            ),
+            kit::FontRole::small,
+            kit::colour::lock
+        );
+
     // Each chord on a well: the chip, Change… and the remove mark.
     kit::KeyMark row_mark = kit::KeyMark::none;
     for (const Row& row : editor.rows(std::string_view{"all"}, Filter::all, "")) {
@@ -4558,6 +4570,17 @@ kit::DisplayList prompt_layout(
                 joined += names[index];
             }
             under = fill(show(editor.text(), words::in_use_by), {{"name", joined}});
+            if (!status.game_rows.empty())
+                under += " " + status.game_rows;
+        } else if (!status.game_rows.empty()) {
+            badge(
+                fill(
+                    show(editor.text(), words::in_use),
+                    {{"chord", chord_words}, {"context", context}}
+                ),
+                kit::PillState::update
+            );
+            under = status.game_rows;
         } else {
             badge(
                 fill(

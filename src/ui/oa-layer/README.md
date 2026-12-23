@@ -41,6 +41,11 @@ Annihilation, is in [src/app](../../app/README.md#the-oa-layer).
   the installed layouts, resolves its draft over the game's own key table
   (`GameSurface::own_keys`), writes a save into the Keys folder and has the
   game load its layouts again.
+- `oa/ui/oa_layer/key_use.hpp`: USE on a key layout in the Library, for every
+  game. `apply_key_use` does what the question's answer says and returns what
+  it changed, `key_use_notice` says where the layout is now used, and
+  `undo_key_use` is the notice's Undo. The game is reached through its
+  `KeyEditorHost`.
 - `oa/ui/oa_layer/key_services.hpp`: what a game answers the layer from its
   `KeyResolver`: the action a key fires on a screen, the latch chips, the
   layout's name and its count of changes, and the keys overlay's bindings and
@@ -80,6 +85,7 @@ Annihilation, is in [src/app](../../app/README.md#the-oa-layer).
 | `src/game_switch.cpp` | the button that starts the other game, and the notes of open dialogs a check reads (`OA_NOTE_LIBRARY`) |
 | `src/first_run_screen.cpp` | the first-run setup's screen, over the steps of `oa/ui/first_run` |
 | `src/key_editor_screen.cpp` | the key editor's screen, its questions and notices over a match, its fill from the game's resolver and its save |
+| `src/key_use.cpp` | USE on a key layout, and its Undo |
 | `src/setup_pickers.cpp` | the mutator picker, the brain picker and the setup's buttons |
 | `src/picker_lists.cpp` | the lists the two pickers show, and a chosen set as installed packages |
 | `src/overlays.cpp`, `src/window_placement.cpp`, `src/family_ring.cpp` | the rules behind the headers of those names, which read no window and no game |
@@ -104,6 +110,9 @@ they are made for, and the rows marked not compatible.
   and overlays, and the focus ring's pixels.
 - `app-game-surface` (`src/app/game_surface_test.cpp`) runs the layer over a
   game that is only the two records.
+- `app-key-use` (`tests/key_use_test.cpp`) uses key layouts over a made-up
+  game and undoes it: the shared choice, a mod's own, the player's changes and
+  the helpers.
 - `app-setup-pickers` (`tests/setup_pickers_test.cpp`) runs the setup's
   buttons and the two pickers over a made-up game and its feeds.
 - The checks over Total Annihilation are the runtime's:

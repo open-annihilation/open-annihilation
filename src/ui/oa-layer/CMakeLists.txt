@@ -15,6 +15,7 @@ if(OA_BUILD_PLATFORM)
     src/game_switch.cpp
     src/key_editor_screen.cpp
     src/key_services.cpp
+    src/key_use.cpp
     src/library_screen.cpp
     src/oa_layer.cpp
     src/overlays.cpp
@@ -58,6 +59,14 @@ if(OA_BUILD_PLATFORM)
       oa-test-support oa-options)
     add_test(NAME app-overlay-placement COMMAND oa-ui-oa-layer-overlays-test)
     set_tests_properties(app-overlay-placement PROPERTIES TIMEOUT 30)
+
+    # USE on a key layout in the Library, and its Undo, over a made-up game:
+    # the preferences, the player's own changes, the helpers and the notice.
+    add_executable(oa-ui-oa-layer-key-use-test tests/key_use_test.cpp)
+    target_link_libraries(oa-ui-oa-layer-key-use-test PRIVATE oa-ui-oa-layer oa-ui-library
+      oa-ui-key-bindings oa-data-key-library oa-test-support oa-options)
+    add_test(NAME app-key-use COMMAND oa-ui-oa-layer-key-use-test)
+    set_tests_properties(app-key-use PROPERTIES TIMEOUT 30)
 
     # The setup's buttons and the two pickers over a made-up game and its
     # feeds: the Mutators button and a seat's brain button each open their

@@ -281,6 +281,51 @@ struct PlacedKeyMove {
     const oa::ui::key_bindings::Layout& game
 );
 
+/// Counts the player's own changes on a layout.
+///
+/// @param listing the Keys folder
+/// @param base_id the layout's id, `oa-default` for the engine's own
+/// @return how many commands they name; 0 when there are none
+[[nodiscard]] uint32_t
+own_change_count(const oa::data::key_library::Listing& listing, std::string_view base_id);
+
+/// Forgets a layout that was uninstalled: every preference that names it, the
+/// shared one and each mod's, so the next load plays OA default. The
+/// player's own changes on it stay in their folder.
+///
+/// @param[in,out] preferences the stored preferences
+/// @param id the layout's id
+/// @return true when a preference named it
+bool forget_key_layout(oa::platform::preferences::Values& preferences, std::string_view id);
+
+/// How the player's keys are read: their keyboard, the game's own key table,
+/// the played mod's letters and the interface.
+struct KeyReading {
+    /// The keyboard the bindings read keys on.
+    oa::ui::key_bindings::KeyboardMap map{oa::ui::key_bindings::KeyboardMap::us()};
+    oa::ui::key_bindings::Layout game{}; ///< the game's own key table (GameSurface::own_keys)
+    oa::ui::key_bindings::ModData mod{}; ///< the played mod's button keys and letters
+    bool left_click{false};              ///< the player uses the left-click interface
+};
+
+/// Works out what USE would move, from the layout in use to another, with
+/// the player's own changes kept on top and without them, as
+/// oa::ui::oa_layer::apply_key_use applies them: kept puts the own changes of
+/// the layout in use on the new one unless it already has its own, and both
+/// keep the new layout's own changes. Nothing is written.
+///
+/// @param keys_folder the player's Keys folder
+/// @param from the layout in use: a package key, or "oa-default"
+/// @param to the layout USE names: a package key, or "oa-default"
+/// @param reading the player's keyboard, the mod's letters and the interface
+/// @return the moves; not known when either layout cannot be read
+[[nodiscard]] ui::library::KeyMoves key_moves_between(
+    const std::filesystem::path& keys_folder,
+    std::string_view from,
+    std::string_view to,
+    const KeyReading& reading
+);
+
 /// Finds the installed mutator whose folder is a package's folder.
 ///
 /// @param listing the Mutators folder
@@ -399,7 +444,8 @@ struct LibraryActionResult {
 /// @param entry the entry
 /// @param remembered the preferences that store the Kingdoms mod folder;
 ///     null stores nothing. Play now writes the folder, and Switch off and
-///     uninstall of that folder clear it. The Total Annihilation key is not written.
+///     uninstall of that folder clear it. Uninstalling a key layout takes
+///     away every choice of it (forget_key_layout). The Total Annihilation key is not written.
 /// @return whether the Library should be read again, and what Uninstall did
 [[nodiscard]] LibraryActionResult act_on_library_package(
     const std::filesystem::path& user_folder,

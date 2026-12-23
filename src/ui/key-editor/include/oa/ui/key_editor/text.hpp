@@ -547,6 +547,11 @@ inline constexpr std::string_view free_badge = "{chord} is free {context}";
 inline constexpr std::string_view in_use = "{chord} is in use {context}";
 /// Under that badge. `{name}` is every other action.
 inline constexpr std::string_view in_use_by = "{name} uses it. Nothing changes until you choose.";
+/// A row of the game's own key table loses its key: in the capture that would
+/// take it, and in the details of the action that has it. `{name}` is every
+/// such row, as the table names it, and `{chord}` the key.
+inline constexpr std::string_view game_row_loses =
+    "{name} in the game's own key table loses {chord}.";
 /// The capture's primary button for a chord in use.
 inline constexpr std::string_view choose_outcome = "Choose what happens…";
 /// The clash question's title. `{chord}` is the chord.
