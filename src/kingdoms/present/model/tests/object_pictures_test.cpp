@@ -7433,6 +7433,36 @@ void shimmer() {
         model::render_build_shimmer(table, image, row.tick, access);
         OA_CHECK(pixels == expected);
     }
+    // Both waves use the low byte of each entry, even with the high bits set.
+    for (bool stepped : {false, true}) {
+        model::ObjectPictureRecord table{};
+        for (int i = 0; i < 256; ++i) {
+            const int wave = stepped ? i * 7 + (i >> 7) * 3 : i * 17 + 3;
+            table.shimmer[i] = (wave & 0xff) | (0x5a0000 + i * 0x100);
+        }
+        std::array<uint8_t, 12> pixels{
+            0x01, 0x09, 0x7f, 0x00, 0x10, 0xff, 0x20, 0x09, 0x55, 0x02, 0x03, 0x04
+        };
+        Picture frame{};
+        frame.width = 4;
+        frame.height = 3;
+        frame.key = 9;
+        frame.data = 1;
+        oa::kingdoms::present::core::PictureAccess access{};
+        access.context = pixels.data();
+        access.resolve = [](void* p, uint32_t slot) {
+            OA_CHECK(slot == 1);
+            return static_cast<uint8_t*>(p);
+        };
+        model::render_build_shimmer(table, &frame, 0x12345, access);
+        constexpr std::array<uint8_t, 12> first{
+            0x3f, 0x09, 0x82, 0x34, 0x71, 0x23, 0x34, 0x09, 0x23, 0x55, 0x66, 0x98
+        };
+        constexpr std::array<uint8_t, 12> second{
+            0x88, 0x09, 0x47, 0x7f, 0x40, 0x78, 0x7f, 0x09, 0x78, 0x30, 0x37, 0x72
+        };
+        OA_CHECK(pixels == (stepped ? second : first));
+    }
 }
 
 /// Compare all bytes in the block store, including slack and the next free header.

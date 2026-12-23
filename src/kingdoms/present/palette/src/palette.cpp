@@ -1,17 +1,13 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Index-space blends for one Kingdoms picture, and the expansion of that
-// picture onto a 16-bit frame.
+// Palette selection and interface pictures.
 
 #include "oa/kingdoms/present/palette.hpp"
-
-#include "oa/kingdoms/present/blit.hpp"
 
 #include <climits>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
 
 namespace oa::kingdoms::present::palette {
 namespace {
@@ -21,11 +17,6 @@ constexpr int32_t red_shift = 7;
 constexpr int32_t green_shift = 2;
 constexpr int32_t blue_shift = 3;
 constexpr uint16_t opaque_bit = 0x8000;
-constexpr int32_t low_byte = 0xFF;
-constexpr int32_t align_mask = 3;
-constexpr int32_t align_step = 4;
-constexpr int32_t build_x_shift = 1;
-constexpr int32_t build_parameter_shift = 2;
 
 void missing(const char* what) noexcept {
     std::fprintf(stderr, "palette %s\n", what);
@@ -50,15 +41,6 @@ Set ramp_only(const Set* set) noexcept {
     return out;
 }
 
-uint8_t mix_build(const int32_t* noise, int32_t x, int32_t y, int32_t parameter) noexcept {
-    const auto low = [](int32_t entry) noexcept { return entry & low_byte; };
-    const int32_t from_y = low(noise[y & low_byte] + x);
-    const int32_t from_x = low(noise[((parameter + x) >> build_x_shift) & low_byte] + y);
-    const int32_t mixed =
-        (low(noise[from_x]) + low(noise[from_y]) + (parameter >> build_parameter_shift)) & low_byte;
-    return static_cast<uint8_t>((mixed & build_index_mask) + build_index_base);
-}
-
 // `limit` is the exclusive end of the bytes the surface owns.
 bool storage_limit(
     int32_t bytes, int32_t width, int32_t height, int32_t pitch, int64_t& limit
@@ -78,78 +60,6 @@ bool storage_limit(
         return false;
     limit = rows_before * pitch + width;
     return true;
-}
-
-bool box_inside(
-    int32_t origin_x,
-    int32_t origin_y,
-    int32_t width,
-    int32_t height,
-    int32_t plane_width,
-    int32_t plane_height
-) noexcept {
-    if (origin_x < 0 || origin_y < 0 || width <= 0 || height <= 0 || plane_width < 0 ||
-        plane_height < 0)
-        return false;
-    const int64_t right = int64_t(origin_x) + width;
-    const int64_t bottom = int64_t(origin_y) + height;
-    return right <= plane_width && bottom <= plane_height;
-}
-
-bool walk_inside(
-    int32_t pitch, int32_t origin_x, int32_t origin_y, int32_t width, int32_t height, int64_t limit
-) noexcept {
-    if (pitch < 0 || origin_x < 0 || origin_y < 0 || width <= 0 || height <= 0)
-        return false;
-    const int64_t last_x = int64_t(origin_x) + width - 1;
-    const int64_t last_y = int64_t(origin_y) + height - 1;
-    if (pitch != 0 && last_y > (INT64_MAX - last_x) / pitch)
-        return false;
-    const int64_t last = last_y * pitch + last_x;
-    return last >= 0 && last < limit;
-}
-
-bool span_fits(
-    int32_t pitch, int32_t x, int32_t y, int32_t columns, int32_t rows, int64_t limit
-) noexcept {
-    return walk_inside(pitch, x, y, columns, rows, limit);
-}
-
-uint8_t mapped(uint8_t sample, std::span<const uint8_t> table) noexcept {
-    if (std::size_t(sample) >= table.size())
-        return sample;
-    return table[sample];
-}
-
-void blend_row(
-    BlendKind kind,
-    uint8_t* destination,
-    const uint8_t* source,
-    int32_t width,
-    uint8_t key,
-    std::span<const uint8_t> table
-) noexcept {
-    for (int32_t x = 0; x < width; ++x) {
-        const uint8_t sample = source[x];
-        if (sample == key)
-            continue;
-        if (kind == BlendKind::alpha) {
-            const int64_t index = int64_t(sample) * index_stride + destination[x];
-            if (index < 0 || uint64_t(index) >= table.size())
-                continue;
-            destination[x] = table[static_cast<std::size_t>(index)];
-        } else if (kind == BlendKind::shade) {
-            const int32_t row = int32_t(sample) - shade_row_origin;
-            if (row < 0 || row >= static_cast<int32_t>(formats::palette_sets::ramp_rows))
-                continue;
-            const int64_t index = int64_t(row) * index_stride + destination[x];
-            if (index < 0 || uint64_t(index) >= table.size())
-                continue;
-            destination[x] = table[static_cast<std::size_t>(index)];
-        } else if (std::size_t(destination[x]) < table.size()) {
-            destination[x] = table[destination[x]];
-        }
-    }
 }
 
 struct Visible {
@@ -260,47 +170,6 @@ bool clip_picture(
     return true;
 }
 
-bool offsets_fit_i32(const surface::Frame& frame, const Visible& visible) noexcept {
-    const int64_t last_dest_y = int64_t(visible.dest_y) + visible.rows - 1;
-    const int64_t stride = frame.stride();
-    if (stride != 0 && last_dest_y > INT32_MAX / stride)
-        return false;
-    const int64_t dest_product = last_dest_y * stride;
-    if (dest_product < INT32_MIN || dest_product > INT32_MAX)
-        return false;
-    const int64_t last_source_y = int64_t(visible.source_y) + visible.rows - 1;
-    if (visible.pitch != 0 && last_source_y > (INT32_MAX - visible.source_x) / visible.pitch)
-        return false;
-    const int64_t source_product = last_source_y * visible.pitch + visible.source_x;
-    return source_product >= INT32_MIN && source_product <= INT32_MAX;
-}
-
-void draw_software(
-    const IndexedPicture& picture,
-    const uint16_t* ramp,
-    surface::Frame& frame,
-    const Visible& visible
-) {
-    blit::Picture sprite;
-    sprite.width = visible.pitch;
-    sprite.height = picture.height;
-    sprite.indices = picture.indices;
-    sprite.ramp = ramp;
-    blit::Draw draw;
-    draw.dest_x = visible.dest_x;
-    draw.dest_y = visible.dest_y;
-    draw.dest_right = visible.dest_x + visible.columns;
-    draw.dest_bottom = visible.dest_y + visible.rows;
-    draw.source_x = visible.source_x;
-    draw.source_y = visible.source_y;
-    draw.source_right = visible.source_x + visible.columns;
-    draw.keyed = true;
-    draw.key = picture.key;
-    draw.blend = blit::Blend::copy;
-    if (offsets_fit_i32(frame, visible))
-        blit::copy_picture(frame, sprite, draw);
-}
-
 } // namespace
 
 uint16_t pack_sample(uint8_t red, uint8_t green, uint8_t blue) noexcept {
@@ -405,133 +274,6 @@ Set tables_for(Asset asset, const Sources& sources) noexcept {
     }
     }
     return {};
-}
-
-void blend(
-    BlendKind kind,
-    IndexPlane& destination,
-    const IndexPlane& source,
-    IndexWindow window,
-    int32_t dest_x,
-    int32_t dest_y,
-    uint8_t key,
-    std::span<const uint8_t> table
-) {
-    if (window.right < window.left || window.bottom < window.top)
-        return;
-    const int64_t width64 = int64_t(window.right) - int64_t(window.left) + 1;
-    const int64_t height64 = int64_t(window.bottom) - int64_t(window.top) + 1;
-    if (width64 <= 0 || height64 <= 0 || width64 > INT32_MAX || height64 > INT32_MAX)
-        return;
-    const int32_t width = static_cast<int32_t>(width64);
-    const int32_t height = static_cast<int32_t>(height64);
-    if (source.pitch < 0 || destination.pitch < 0)
-        return;
-    if (!box_inside(window.left, window.top, width, height, source.width, source.height))
-        return;
-    if (!box_inside(dest_x, dest_y, width, height, destination.width, destination.height))
-        return;
-    int64_t source_limit = 0;
-    int64_t destination_limit = 0;
-    if (!storage_limit(source.bytes, source.width, source.height, source.pitch, source_limit))
-        return;
-    if (!storage_limit(
-            destination.bytes,
-            destination.width,
-            destination.height,
-            destination.pitch,
-            destination_limit
-        ))
-        return;
-    if (!span_fits(source.pitch, window.left, window.top, width, height, source_limit))
-        return;
-    if (!span_fits(destination.pitch, dest_x, dest_y, width, height, destination_limit))
-        return;
-    if (table.empty() || destination.indices == nullptr || source.indices == nullptr)
-        missing("blend has no table");
-    const int64_t source_at = int64_t(window.top) * source.pitch + window.left;
-    const int64_t destination_at = int64_t(dest_y) * destination.pitch + dest_x;
-    const uint8_t* src = source.indices + source_at;
-    uint8_t* dst = destination.indices + destination_at;
-    for (int32_t y = 0; y < height; ++y) {
-        blend_row(kind, dst, src, width, key, table);
-        src += source.pitch;
-        dst += destination.pitch;
-    }
-}
-
-void remap(IndexPlane& plane, int32_t width, int32_t height, std::span<const uint8_t> table) {
-    if (width <= 0 || height <= 0)
-        return;
-    if (plane.pitch < 0)
-        return;
-    if (!box_inside(0, 0, width, height, plane.width, plane.height))
-        return;
-    int64_t limit = 0;
-    if (!storage_limit(plane.bytes, plane.width, plane.height, plane.pitch, limit))
-        return;
-    if (!span_fits(plane.pitch, 0, 0, width, height, limit))
-        return;
-    if (table.empty() || plane.indices == nullptr)
-        missing("remap has no table");
-    uint8_t* indices = plane.indices;
-    const bool grouped =
-        (reinterpret_cast<uintptr_t>(indices) & static_cast<uintptr_t>(align_mask)) == 0 &&
-        (width & align_mask) == 0;
-    for (int32_t y = 0; y < height; ++y) {
-        if (grouped) {
-            for (int32_t x = width; x >= align_step; x -= align_step) {
-                uint8_t* group = indices + (x - align_step);
-                uint32_t word = 0;
-                std::memcpy(&word, group, sizeof word);
-                const uint8_t bytes[4] = {
-                    mapped(static_cast<uint8_t>(word & low_byte), table),
-                    mapped(static_cast<uint8_t>((word >> 8) & low_byte), table),
-                    mapped(static_cast<uint8_t>((word >> 16) & low_byte), table),
-                    mapped(static_cast<uint8_t>((word >> 24) & low_byte), table),
-                };
-                std::memcpy(group, bytes, sizeof bytes);
-            }
-        } else {
-            for (int32_t x = width; x > 0; --x)
-                indices[x - 1] = mapped(indices[x - 1], table);
-        }
-        indices += plane.pitch;
-    }
-}
-
-void rewrite_build(IndexedPicture& picture, std::span<const int32_t> noise, int32_t parameter) {
-    if (picture.width <= 0 || picture.height <= 0)
-        return;
-    const int32_t pitch = row_pitch(picture);
-    if (pitch < 0)
-        return;
-    int64_t limit = 0;
-    if (!storage_limit(picture.bytes, picture.width, picture.height, pitch, limit))
-        return;
-    if (!span_fits(pitch, 0, 0, picture.width, picture.height, limit))
-        return;
-    if (noise.size() != formats::palette_sets::color_count || picture.indices == nullptr)
-        missing("build rewrite was given a noise table that is not 256 entries");
-    for (int32_t y = 0; y < picture.height; ++y) {
-        uint8_t* row = picture.indices + int64_t(y) * pitch;
-        for (int32_t x = 0; x < picture.width; ++x) {
-            if (row[x] == picture.key)
-                continue;
-            row[x] = mix_build(noise.data(), x, y, parameter);
-        }
-    }
-}
-
-void expand(
-    const IndexedPicture& picture, const uint16_t* ramp, surface::Frame& frame, int32_t x, int32_t y
-) {
-    Visible visible;
-    if (!clip_picture(picture, frame, x, y, visible))
-        return;
-    if (ramp == nullptr || picture.indices == nullptr)
-        missing("expand has no ramp");
-    draw_software(picture, ramp, frame, visible);
 }
 
 void expand_interface(
