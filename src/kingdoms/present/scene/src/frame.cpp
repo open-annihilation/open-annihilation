@@ -157,6 +157,11 @@ void clear_frame(KingdomsFrame& frame) noexcept {
     frame.layers.clear();
     frame.shroud.clear();
     frame.labels.clear();
+    frame.shimmers.clear();
+    frame.pictures.clear();
+    frame.shadow_rows.clear();
+    frame.fog_tiles.clear();
+    frame.fog = {};
     frame.fog_start = std::numeric_limits<std::size_t>::max();
 }
 
@@ -229,11 +234,23 @@ void record_quad(
         append(frame, DrawKind::commit, frame.layers, entry);
         break;
     case QuadList::shroud:
-        if (frame.shroud.empty())
-            frame.fog_start = frame.draws.size();
         frame.shroud.push_back(entry);
         break;
     }
+}
+
+void record_plate(
+    KingdomsFrame& frame, const LeafPicture& plate, core::PicturePoint at, const KingdomsPoint& unit
+) {
+    SpriteDraw draw{};
+    draw.frame = plate.frame;
+    draw.packed = plate.packed;
+    draw.use = plate.use;
+    draw.key = reinterpret_cast<uintptr_t>(&plate);
+    draw.place = {at.x, at.y};
+    draw.world_position = oa::present::scene::FixedPoint{unit.x, unit.y, unit.z};
+    frame.labels.push_back(static_cast<uint32_t>(frame.sprites.size()));
+    append(frame, DrawKind::sprite, frame.sprites, draw);
 }
 
 void record_sprite(

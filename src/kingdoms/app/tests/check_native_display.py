@@ -11,6 +11,11 @@ the same map. Each renderer Settings offers must be the one the battle names
 and the one Settings says is asked for. --resolution must win for its run and
 change nothing stored. With --game-dir, the size and the window's place must
 also survive going to the other game and back.
+
+With --card, battles larger than the old limit of the card's picture are drawn
+in Full 3D and held to Software's. Then the card is made to fail while a battle
+is in play: Software must draw on, Settings must say so, and the renderer
+records beside the player's preferences must hold the failure.
 """
 
 import argparse
@@ -24,7 +29,7 @@ import sys
 import tempfile
 import time
 
-from battle_steps import click
+from battle_steps import CARD_LADDER, check, click
 from check_native_overlay import F1, GEAR, OK, SHORTCUT, SKIRMISH, Shown
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -51,12 +56,12 @@ SLIDER = "settings.screen-size"
 STRIP = "settings.renderer"
 PLAY_TA = "library.games.totala.play"
 # What each renderer's row says here: the named render driver keeps the card
-# out of use, and the processor draws the card's picture.
+# out of use, but for a run that takes it for one that can draw the battle.
 UNUSED = "Not in use: the environment names a driver."
 RENDERERS = {
     "software": ("Software", "Software: the processor draws every frame."),
     "hardware-2d": ("Hardware 2D", UNUSED),
-    "full-3d": ("Full 3D", UNUSED),
+    "full-3d": ("Full 3D", "Full 3D in use: the card draws the view."),
 }
 
 
@@ -82,15 +87,25 @@ def window_sizes(report):
     return re.findall(r"^open-annihilation: window: (\d+x\d+) on a 1024x768 desktop", report, re.M)
 
 
+def own_preferences(home):
+    """Where the game keeps the player's own preferences in one home."""
+    if sys.platform == "darwin":
+        folders = home / "Library" / "Application Support"
+        return folders / "net.coreprime.open-annihilation" / "preferences.conf"
+    return home / "config" / "open-annihilation" / "preferences.conf"
+
+
 class Player:
     """One player's preferences, kept from run to run."""
 
-    def __init__(self, game, folder, keep, name, *stored):
+    def __init__(self, game, folder, keep, name, *stored, own_profile=False):
         self.game = game
         self.home = Path(folder)
         self.keep = keep
         self.name = name
-        self.preferences = self.home / "preferences.conf"
+        self.own_profile = own_profile
+        self.preferences = own_preferences(self.home) if own_profile else self.home / "preferences.conf"
+        self.preferences.parent.mkdir(parents=True, exist_ok=True)
         self.preferences.write_text(
             native_offline.preferences_text() + "".join(line + "\n" for line in stored),
             encoding="utf-8")
@@ -107,12 +122,18 @@ class Player:
         name = f"{self.name}, {what}"
         picture = self.home / "window.ppm"
         picture.unlink(missing_ok=True)
-        run = subprocess.run(
-            [self.game, *game, "--skip-intro", "--mute", *arguments,
-             "--preferences-file", self.preferences, "--input-events", write_steps(self.home, steps),
-             "--frames", str(len(steps) + 3), "--snapshot", picture],
-            env=environment(self.home), capture_output=True, text=True, errors="replace",
-            timeout=120, check=False)
+        command = [self.game, *game, "--skip-intro", "--mute", *arguments,
+                   "--input-events", write_steps(self.home, steps),
+                   "--frames", str(len(steps) + 3), "--snapshot", picture]
+        options = dict(env=environment(self.home), capture_output=True, text=True, errors="replace",
+                       timeout=120, check=False)
+        if self.own_profile:
+            # A run with a named driver keeps no records of drivers.
+            del options["env"]["SDL_RENDER_DRIVER"]
+            options["env"][native_offline.OWN_PROFILE] = "1"
+        else:
+            command += ["--preferences-file", self.preferences]
+        run = subprocess.run(command, **options)
         if run.returncode or not picture.is_file():
             sys.exit(f"{name}: exit status {run.returncode}\n{run.stdout}{run.stderr}")
         drawn = picture.read_bytes()
@@ -221,6 +242,8 @@ def check_renderer(game, keep, word):
     caption, status = RENDERERS[word]
     before = "hardware-2d" if word == "software" else "software"
     with tempfile.TemporaryDirectory() as folder:
+        # Full 3D takes the display's own renderer for a card that can draw it.
+        capable = ("--force-capable",) if word == "full-3d" else ()
         player = Player(game, folder, keep, word, f'{RENDERER_KEY} "{before}"')
         opened = player.play("open", [GEAR])
         page = player.play("graphics", [GEAR, opened.press(GRAPHICS)])
@@ -233,7 +256,7 @@ def check_renderer(game, keep, word):
         if chosen.values.get(STRIP) != caption:
             chosen.fail(f"the strip shows {chosen.values.get(STRIP)}, not {caption}")
         accept = [*choose, opened.press(OK)]
-        fought = player.battle("battle", accept, (640, 480))
+        fought = player.battle("battle", accept, (640, 480), *capable)
         lines = re.findall(r"^Renderer: (\S+) \(", fought.report, re.M)
         if lines != [word]:
             fought.fail(f"the battle names {lines}, not {word}")
@@ -241,7 +264,7 @@ def check_renderer(game, keep, word):
             fought.fail(f"{player.stored(RENDERER_KEY)} is stored")
         # Settings over the battle, on the page it was left on.
         steps = [*SKIRMISH, None, F1, SHORTCUT, opened.press(GRAPHICS)]
-        over = player.play("status", steps)
+        over = player.play("status", steps, *capable)
         last = over.report.rsplit("Dialog oa_settings", 1)[-1]
         if over.values.get(STRIP) != caption or f"Dialog line {status}" not in last:
             over.fail(f"Settings shows {over.values.get(STRIP)}, not {caption} with {status!r}")
@@ -397,20 +420,82 @@ def check_first_start(game, game_dir, keep):
         print(f"{player.name}: no place stored, the other game opens at {sizes[0]}")
 
 
+CARD_SCENE = re.compile(r"^Card scene: (\d+)x(\d+), (\d+) terrain quads, (\d+) sprites, (\d+) meshes, "
+                        r"(\d+) shadows, (\d+) shroud tiles\.$", re.M)
+
+
+def check_card_size(game, keep, size):
+    """A skirmish the card draws at a size in play, and one held to Software's picture there."""
+    asked = "{}x{}".format(*size)
+    # A run without a window has a limit of its own.
+    plain = tuple(min(side, 2048) for side in size)
+    with tempfile.TemporaryDirectory() as folder:
+        player = Player(game, folder, keep, f"full-3d at {asked}", f'{RENDERER_KEY} "full-3d"')
+        fought = player.battle("battle", [], size, "--resolution", asked, "--force-capable")
+        lines = re.findall(r"^Renderer: (\S+) \(", fought.report, re.M)
+        if lines != ["full-3d"]:
+            fought.fail(f"the battle names {lines}, not full-3d")
+        if f"Battle frame: {asked}" not in fought.report.splitlines():
+            fought.fail(f"the battle's frame is not {asked}")
+        report = check([game, "--game", "kingdoms", "--headless-check", "--skip-intro", "--mute",
+                        "--terrain", "Castle", "--resolution", "{}x{}".format(*plain), "--seed", "7", "--match-ticks",
+                        "100", "--renderer=full-3d", "--check-renderer-ladder"],
+                       f"compared at {plain}", [None], None, CARD_LADDER, snapshot=True, size=plain)
+    # The commander and its shadow stand on the ground under the fog.
+    for told, wanted in ((fought.report, size), (report, plain)):
+        drawn = [tuple(map(int, found)) for found in CARD_SCENE.findall(told)]
+        if len(drawn) != 1 or drawn[0][:2] != wanted or 0 in drawn[0]:
+            sys.exit(f"{player.name}: the card's scenes are {drawn}\n{told}")
+        print(f"{player.name}: {drawn[0]}")
+
+
+def check_card_failure(game, keep):
+    """The card fails in play: Software draws on, Settings tells, and the record stays."""
+    with tempfile.TemporaryDirectory() as folder:
+        player = Player(game, folder, keep, "failing card", own_profile=True)
+        opened = player.play("open", [GEAR])
+        records = player.preferences.with_name("renderer-state.conf")
+        steps = [*SKIRMISH, *[None] * 12, F1, SHORTCUT, opened.press(GRAPHICS)]
+        # A run that input drives reads no settings the player stored.
+        asked = "--renderer=full-3d", "--force-capable"
+        capable = player.play("no failure", steps, *asked)
+        shown = player.play("failure", steps, *asked, "--fail-full-3d-check")
+        for run, wanted, status in (
+                (capable, ["full-3d"], "Full 3D in use: the card draws the view."),
+                (shown, ["full-3d", "software"], "Not in use: an error stopped it for this run.")):
+            lines = re.findall(r"^Renderer: (\S+) \(", run.report, re.M)
+            last = run.report.rsplit("Dialog oa_settings", 1)[-1]
+            if lines != wanted or f"Dialog line {status}" not in last:
+                run.fail(f"drawn by {lines}, not {wanted} with {status!r}")
+        told = "the card stopped drawing the battle (SDL_RenderGeometryRaw: failed as asked); Software draws it"
+        if shown.report.count(told) != 1 or told in capable.report:
+            shown.fail("the failure is not told once")
+        kept = records.read_text(encoding="utf-8") if records.is_file() else ""
+        if not re.search(r'^"strike\.software" "card SDL_RenderGeometryRaw ', kept, re.M):
+            shown.fail(f"the renderer records hold {kept!r}")
+        print(f"{player.name}: {kept.splitlines()[-1]}")
+
+
 def main():
     """Run every part, three at a time."""
     reader = argparse.ArgumentParser(description=__doc__)
     reader.add_argument("--keep", type=Path, help="a folder for the windows' pictures")
     reader.add_argument("--game-dir", type=Path, help="Total Annihilation, for the switches")
+    reader.add_argument("--card", action="store_true", help="check battles on the card alone")
     reader.add_argument("game", help="open-annihilation")
     options = reader.parse_args()
     if options.keep:
         options.keep.mkdir(parents=True, exist_ok=True)
     with ThreadPoolExecutor(max_workers=3) as pool:
-        parts = [pool.submit(part, options.game, options.keep)
-                 for part in (check_sizes, check_place_kept)]
-        parts += [pool.submit(check_renderer, options.game, options.keep, word)
-                  for word in RENDERERS]
+        if options.card:
+            parts = [pool.submit(check_card_size, options.game, options.keep, size)
+                     for size in ((1280, 1024), (2560, 1440))]
+            parts += [pool.submit(check_card_failure, options.game, options.keep)]
+        else:
+            parts = [pool.submit(part, options.game, options.keep)
+                     for part in (check_sizes, check_place_kept)]
+            parts += [pool.submit(check_renderer, options.game, options.keep, word)
+                      for word in RENDERERS]
         if options.game_dir:
             parts += [pool.submit(part, options.game, options.game_dir, options.keep)
                       for part in (check_place, check_size_through_games, check_first_start)]

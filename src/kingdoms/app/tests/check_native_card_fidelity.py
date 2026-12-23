@@ -8,7 +8,10 @@ Each representative scene is rendered headlessly in Software, Hardware 2D and
 Full 3D at its native resolution and zoom 1. The check measures the counts from
 docs/kingdoms/rendering.md against the Software frame and fails if:
 
-- Hardware 2D differs from Software by even one pixel before scaling; or
+- Hardware 2D differs from Software by even one pixel before scaling;
+- the game's own comparison finds a pixel of Full 3D's outside its blend rule,
+  or more model pixels than that rule allows;
+- the card drew the scene with less in it than the scene holds; or
 - any measured difference count rises above the stored baseline, or luminance
   SSIM falls below the stored baseline.
 
@@ -25,7 +28,7 @@ from pathlib import Path
 import re
 import sys
 
-from battle_steps import check, darien_steps
+from battle_steps import CARD_LADDER, check, darien_steps
 from check_native_battle import circle_frame
 from check_native_start import ppm_size
 
@@ -44,10 +47,12 @@ SSIM_C2 = (0.03 * 255.0) ** 2
 SSIM_TOLERANCE = 1e-6
 
 # Target thresholds for Full 3D's top-down default view at zoom 1
-# (docs/kingdoms/rendering.md).
+# (docs/kingdoms/rendering.md). The game counts the first three itself: only it
+# knows which pixels a model covers and how often each pixel was blended.
 TARGET_THRESHOLDS = {
     "hardware_2d_differing_pixels": 0,
-    "full_3d_above_two_levels_pct": 0.5,
+    "full_3d_pixels_outside_blend_rule": 0,
+    "full_3d_mesh_pct": 0.5,
     "full_3d_tile_seam_pixels": 0,
     "full_3d_luminance_ssim_min": 0.985,
     "full_3d_aa_luminance_ssim_min": 0.97,
@@ -67,10 +72,13 @@ COUNT_METRICS = (
 # Representative battle scenes: six base scenes plus Iron Plague Creon at 640x480,
 # and one larger-resolution battle at 1024x768.
 # `facts` are lines of the battle's own report that show the scene still holds
-# what its description says.
+# what its description says. `drawn` is the least the card must draw of each kind
+# of thing besides the ground. No scene has a finished structure in
+# it: Software alone smooths those (battle_steps.UNSMOOTHED).
 SCENES = [
     {
         "name": "aramon-castle-640x480",
+        "drawn": {"sprites": 1, "meshes": 1, "shadows": 1, "shroud_tiles": 1},
         "description": "Aramon terrain, commander with shadow, selection drag lines, fog edge and HUD",
         "facts": ["aramon palette", "Model slot 54 at "],
         "terrain": "Castle",
@@ -88,6 +96,7 @@ SCENES = [
     },
     {
         "name": "veruna-construction-640x480",
+        "drawn": {"sprites": 1, "meshes": 2, "shadows": 1, "shroud_tiles": 1},
         "description": "Veruna terrain, building under construction, models with shadows, health plate and fog edge",
         "facts": ["veruna palette", "Viewing seat 0, slot 131, build remaining 0.588897."],
         "terrain": "Abnar's Terrace",
@@ -101,6 +110,7 @@ SCENES = [
     },
     {
         "name": "taros-alkhest-640x480",
+        "drawn": {"sprites": 1, "meshes": 1, "shadows": 1, "shroud_tiles": 1},
         "description": "Taros terrain, Necromancer model with shadow, fog edge and HUD",
         "facts": ["taros palette", "LIVE slot 54 TARNECRO ", "Model slot 54 at "],
         "terrain": "Alkhest Quadrille",
@@ -113,6 +123,7 @@ SCENES = [
     },
     {
         "name": "water-per-mare-640x480",
+        "drawn": {"sprites": 1, "meshes": 1, "shadows": 1, "shroud_tiles": 1},
         "description": "Coastal water terrain, Zhon flying commander with shadow, fog edge and HUD",
         "facts": ["veruna palette", "LIVE slot 54 ZONHUNT ", "Model slot 54 at "],
         "terrain": "Per Mare Per Terras",
@@ -125,6 +136,7 @@ SCENES = [
     },
     {
         "name": "zhon-lightning-640x480",
+        "drawn": {"sprites": 1, "meshes": 2, "shadows": 1, "shroud_tiles": 1},
         "description": "Zhon terrain, monarchs in combat with spell shot in flight, models and fog edge",
         "facts": ["zhon palette"],
         "terrain": "Inner Circle",
@@ -133,6 +145,8 @@ SCENES = [
     },
     {
         "name": "darien-group-640x480",
+        # These units' shadows are pictures of their own, as their rings are.
+        "drawn": {"sprites": 24, "meshes": 12, "shadows": 0, "shroud_tiles": 1},
         "description": "Book of Darien opening group of twelve units with shadows, selection rings, health plates and fog",
         "facts": ["Mission started. Live units: 62.", "Selected local units: 12."],
         "campaign": "darien",
@@ -145,6 +159,7 @@ SCENES = [
     },
     {
         "name": "creon-keep-640x480",
+        "drawn": {"sprites": 1, "meshes": 1, "shadows": 1, "shroud_tiles": 1},
         "description": "Iron Plague Creon terrain, Sage model with shadow, fog edge and HUD",
         "facts": ["creon palette", "LIVE slot 23 CRESAGE ", "Model slot 23 at "],
         "terrain": "Crusader's Keep",
@@ -158,6 +173,7 @@ SCENES = [
     },
     {
         "name": "veruna-construction-1024x768",
+        "drawn": {"sprites": 1, "meshes": 2, "shadows": 1, "shroud_tiles": 1},
         "description": "Larger 1024x768 battle with wider play area, placed HUD, construction, models and fog edge",
         "facts": ["Play area: 896x720 pixels.", "Viewing seat 0, slot 131, build remaining 0.588897."],
         "terrain": "Abnar's Terrace",
@@ -346,6 +362,25 @@ def compare_frames(soft, cand, width, height, play_w, play_h, view_x, view_y):
     }
 
 
+def card_scene(name, scene, report):
+    """Return what the card drew and how its model pixels compare, from the battle's report."""
+    size = "{}x{}".format(*scene["size"])
+    drawn = re.findall(r"^Card scene: (\d+x\d+), (\d+) terrain quads, (\d+) sprites, (\d+) meshes, "
+                       r"(\d+) shadows, (\d+) shroud tiles\.$", report, re.M)
+    rule = re.findall(r"^Blend rule: outside it 0 opaque, 0 blended and (\d+) mesh pixels of (\d+), "
+                      r"0 on a seam\.$", report, re.M)
+    if len(drawn) != 1 or drawn[0][0] != size or len(rule) != 1:
+        sys.exit(f"{name} was not drawn as one card scene at {size}\n{report}")
+    counts = dict(zip(("terrain_quads", "sprites", "meshes", "shadows", "shroud_tiles"), map(int, drawn[0][1:])))
+    for kind, least in {"terrain_quads": 1, **scene["drawn"]}.items():
+        if counts[kind] < least:
+            sys.exit(f"{name} draws {counts[kind]} {kind}, fewer than {least}\n{report}")
+    mesh, field = map(int, rule[0])
+    if 100.0 * mesh > field * TARGET_THRESHOLDS["full_3d_mesh_pct"]:
+        sys.exit(f"{name} has {mesh} model pixels of {field} outside the blend rule")
+    return counts, mesh
+
+
 def render_scene(game, setup, scene, renderer, timeout):
     """Run one headless Kingdoms battle in the requested renderer and return its view and RGB bytes."""
     name = f"{scene['name']} ({renderer})"
@@ -364,9 +399,14 @@ def render_scene(game, setup, scene, renderer, timeout):
         ticks, _, display, _, _ = circle_frame(scene["circle"], setup, facts)
         display["random_start_locations"] = False
     command += ["--match-ticks", str(ticks)]
+    card = renderer == "full-3d"
+    if card:
+        command.append("--check-renderer-ladder")
+        facts.append(CARD_LADDER)
     pictures = []
     report = check(command, name, steps, None, *facts, display=display, snapshot=True,
                    size=size, timeout=timeout, pictures=pictures)
+    counts, mesh = card_scene(name, scene, report) if card else (None, None)
     play = re.search(r"^Play area: (\d+)x(\d+) pixels\.$", report, re.M)
     view = re.search(r"^Battle view: (\d+x\d+) at (-?\d+),(-?\d+) pixels, visible units: (\d+)\.$",
                      report, re.M)
@@ -384,6 +424,8 @@ def render_scene(game, setup, scene, renderer, timeout):
         "view_x": int(view[2]),
         "view_y": int(view[3]),
         "visible_units": int(view[4]),
+        "card_scene": counts,
+        "mesh_pixels": mesh,
     }, body
 
 
@@ -403,6 +445,16 @@ def check_against_baseline(scene_name, renderer, metrics, baseline_entry):
         allowed = baseline_entry[key]
         if actual > allowed:
             failures.append(f"{scene_name} {renderer}: {key} {actual} exceeds baseline {allowed}")
+    if renderer == "full-3d":
+        for text, actual, allowed in (
+                ("model pixels outside the blend rule", metrics["mesh_pixels_outside_blend_rule"],
+                 baseline_entry["mesh_pixels_outside_blend_rule"]),
+                ("differing pixels on the HUD", metrics["hud_differing_pixels"], 0)):
+            if actual > allowed:
+                failures.append(f"{scene_name} full-3d: {actual} {text}, at most {allowed} allowed")
+        if metrics["luminance_ssim"] < TARGET_THRESHOLDS["full_3d_luminance_ssim_min"]:
+            failures.append(f"{scene_name} full-3d: luminance_ssim {metrics['luminance_ssim']:.6f} "
+                            f"below {TARGET_THRESHOLDS['full_3d_luminance_ssim_min']}")
     min_ssim = baseline_entry["luminance_ssim"]
     if metrics["luminance_ssim"] + SSIM_TOLERANCE < min_ssim:
         failures.append(
@@ -503,14 +555,15 @@ def run_check(args):
                 soft_facts["view_x"],
                 soft_facts["view_y"],
             )
+            if renderer == "full-3d":
+                metrics["mesh_pixels_outside_blend_rule"] = cand_facts["mesh_pixels"]
+                print(f"{scene['name']} card scene: "
+                      + ", ".join(f"{count} {kind}" for kind, count in cand_facts["card_scene"].items())
+                      + f"; {cand_facts['mesh_pixels']} model pixels outside the blend rule")
             scene_record["renderers"][renderer] = metrics
             if args.write_baseline:
-                row_failures = []
-                if renderer == "hardware-2d" and metrics["differing_pixels"] != 0:
-                    row_failures.append(
-                        f"{scene['name']} hardware-2d differs from Software before scaling: "
-                        f"{metrics['differing_pixels']} differing pixels"
-                    )
+                # The counts are their own baseline; the thresholds still hold.
+                row_failures = check_against_baseline(scene["name"], renderer, metrics, metrics)
                 status = "RECORDED" if not row_failures else "FAIL"
             else:
                 row_failures = check_against_baseline(

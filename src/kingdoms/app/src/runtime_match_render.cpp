@@ -25,6 +25,9 @@ struct MatchPainter : present::model::IndexedLayers {
     present::scene::MeshRequest request{};
     /// The model's place among the frame's meshes, from 1; 0 until it is recorded.
     uint32_t recorded{};
+    /// That place, once its shadow holds it.
+    std::optional<uint32_t> reserved{};
+    uint8_t build_colours{}; ///< the colour set of the glow over its construction
 
     /// Records the model's pose at this place among the draws, once.
     void record() {
@@ -37,30 +40,78 @@ struct MatchPainter : present::model::IndexedLayers {
         present::model::pose_mesh(
             pose.state, pose.geometry, world.mesh_pieces, world.points.emplace_back()
         );
-        recorded = present::scene::record_mesh(world, request, first) + 1;
+        const auto& object = scene.layers.object;
+        request.shows_cached =
+            scene.layers.unit.build_remaining < 0.5f && object.first_surface.picture;
+        request.shows_moving = object.second_surface.picture != 0;
+        recorded = present::scene::record_mesh(world, request, first, reserved) + 1;
     }
 
-    /// Records the mesh just before the first rectangle of its body, and names
-    /// it on the rectangles it can stand in for when the view turns.
+    /// Finds a finished layer's indices for the frame's record.
+    /// @param layer a layer with a picture
+    /// @param[out] unpacked holds them where the layer keeps packed rows
+    present::scene::LayerPicture
+    layer_picture(const KingdomsModelLayer& layer, std::vector<uint8_t>& unpacked) const {
+        constexpr uint32_t index_runs = 7;
+        const auto image = picture(layer);
+        const auto size = size_t(image.width) * image.height;
+        std::span<const uint8_t> pixels{pose.pixels.pixels(image), size};
+        if (active.software->texture(layer.resource).format == index_runs) {
+            unpacked.resize(size);
+            present::model::render_unpack_model_picture(pixels, image.key, image.width, unpacked);
+            pixels = unpacked;
+        }
+        // A layer drawn a tile at a time keeps its own size.
+        const bool tiled = layer.uploaded_width < layer.picture_width ||
+                           layer.uploaded_height < layer.picture_height;
+        return {
+            pixels,
+            image.width,
+            layer.width,
+            layer.height,
+            image.origin_x,
+            image.origin_y,
+            image.key,
+            tiled ? 1 : std::max<int32_t>(layer.detail_divisor, 1)
+        };
+    }
+
+    /// Records the mesh just before the first rectangle of its body, its
+    /// shadow and its glow each before their own, and names it on the
+    /// rectangles of its body.
     void quad(KingdomsModelLayer& layer, present::core::PicturePoint at, uint8_t alpha) {
-        if (&layer != &scene.layers.object.shadow)
-            record();
         auto& display = *active.software;
+        const auto& unit = scene.layers.unit;
+        std::vector<uint8_t> unpacked;
+        if (&layer != &scene.layers.object.shadow) {
+            record();
+            if (display.recording && &layer == &scene.layers.object.build_shimmer)
+                present::scene::record_shimmer(
+                    display.world,
+                    layer_picture(layer, unpacked),
+                    at,
+                    {unit.pos_x, unit.pos_y, unit.pos_z},
+                    alpha,
+                    build_colours
+                );
+        } else if (display.recording) {
+            const bool fades =
+                (unit.flags & OA_KINGDOMS_UNIT_STRUCTURE) != 0 && unit.build_remaining != 0;
+            reserved = present::scene::record_shadow(
+                display.world,
+                layer_picture(layer, unpacked),
+                std::max<int32_t>(scene.layers.sea, height(unit)),
+                fades ? std::optional(alpha) : std::nullopt
+            );
+        }
         const auto first = display.world.layers.size();
         IndexedLayers::quad(layer, at, alpha);
-        if (!display.deferred() || !active.picture || !active.picture->presenter.turned)
+        const auto& object = scene.layers.object;
+        if (!display.deferred() ||
+            (&layer != &object.first_surface && &layer != &object.second_surface))
             return;
-        const auto& layers = scene.layers;
-        const auto& object = layers.object;
-        const bool cached = &layer == &object.first_surface;
-        if ((!cached && &layer != &object.second_surface) || object.silhouette ||
-            layers.unit.build_remaining != 0 || (layers.unit.pos_y >> 16) < layers.sea ||
-            (layers.traits & OA_KINGDOMS_TRAIT_DIGGER))
-            return;
-        for (auto& rectangle : std::span(display.world.layers).subspan(first)) {
+        for (auto& rectangle : std::span(display.world.layers).subspan(first))
             rectangle.mesh = recorded;
-            rectangle.cached = cached;
-        }
     }
 
     /// Rolls the redraw decision on the picture's own stream. How many models
@@ -378,6 +429,7 @@ void draw_match_model(void* context, present::model::ModelView view) {
     const auto cover = object.is_frozen && object.frozen ? object.frozen
                        : object.is_stone                 ? object.stone
                                                          : oa_ref32{};
+    const bool mixes_half = model::overlay::mixes_half(scene);
     const present::scene::MeshRequest request{
         .model = &geometry.mesh.model,
         .pose = &object,
@@ -396,11 +448,17 @@ void draw_match_model(void* context, present::model::ModelView view) {
         .lit = scene.layers.lit(),
         .structure = (unit.flags & OA_KINGDOMS_UNIT_STRUCTURE) != 0,
         .own = unit.seat_byte == game.local_seat,
-        .translucent = model::overlay::mixes_half(scene),
+        .translucent = mixes_half,
         .scenery = placed || preview || flying,
-        .cover = cover ? model::face_pictures(active.geometry, cover).data() : nullptr
+        .cover = cover ? model::face_pictures(active.geometry, cover).data() : nullptr,
+        .opacity = object.use_opacity && !mixes_half
+                       ? std::optional(model::overlay::alpha(double(object.opacity) * 255))
+                       : std::nullopt,
+        .silhouette = object.silhouette != 0
     };
     MatchPainter painter{indexed, active, request};
+    if (!scenery_colours)
+        painter.build_colours = present::scene::build_colour_set(static_cast<uint8_t>(side_index));
     model::ui_hud_draw_overlay_scene(painter, scene, active.pace->refresh);
     // A model with nothing of its body to show is in the frame too.
     painter.record();
@@ -548,14 +606,11 @@ void draw_shot_model(
             static_cast<uint8_t>(side)
         );
     }
-    const auto start = software.world.layers.size();
     const auto old_key = software.record.index_key;
     present::model::render_project_shot(
         state.game, point, geometry, angles, palette, picture, display
     );
     software.backend.set_color8(old_key);
-    const auto at = present::view::project_world_point(state.game, point);
-    software.anchor_picture(start, at.y, point.y >> 16);
 }
 
 void bind_model_scene(Setup& setup) {

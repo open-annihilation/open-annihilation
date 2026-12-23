@@ -10,9 +10,13 @@ from pathlib import Path
 import sys
 import tempfile
 
-from battle_steps import DARIEN_FRAME, check, click, darien_steps, key
+from battle_steps import (CARD_LADDER, DARIEN_FRAME, UNSMOOTHED, beside_software, check, click,
+                          darien_steps, key)
 from check_native_skirmish import FRAMES, fallen_gate, outcome_orders
 
+
+# Where a finished structure is in view, which Software alone smooths.
+SMOOTHED = ("aramon", "factory", "factory-late", "siege", "duel", "remains", "ruins")
 
 # Camera origin, visible units, mixed sight cells, standing cutouts and posed triangles.
 CIRCLE = {
@@ -107,7 +111,9 @@ def main(scene, setup, renderer, comparison, *args):
     moves = ()
     preferences = None
     without = ()
-    facts = [f"Renderer ladder: {renderer}, 0 differing pixels."]
+    card = renderer == "full-3d" and not turned
+    facts = [CARD_LADDER, "Card scene: 640x480, "] if card else [
+        f"Renderer ladder: {renderer}, 0 differing pixels."]
     ticks = 100
     region = None
     if scene in CIRCLE:
@@ -148,7 +154,7 @@ def main(scene, setup, renderer, comparison, *args):
                 facts.append("Selected local units: 12.")
                 # The selected group fills the command panel. Keep the earlier battlefield crop.
                 frame = "8a82f60494b901209cc0da1d92c3e844e684b72774264f56f9af83f31015c7cd"
-                if not turned:
+                if not turned and not card:
                     region = (0, 0, 512, 432, "1c142bf2149bd6c08693643c22d58794b5b19ccd834416cb8c3424b8d5d91bc1")
             trace = "c7d9e278e3e9180e243afe61d416695c0e1d38aaccfbf4f95d1465481fe89034"
             facts.append("Map ticks: 100, trigger hits: 22, victory checks: 4, defeat checks: 4.")
@@ -221,6 +227,11 @@ def main(scene, setup, renderer, comparison, *args):
         requested = ticks
     facts += [f"Battle view: 640x480 at {view}.", f"Mixed shroud cells: {mixed}.",
               f"Ticks run: {ticks} of {requested}."]
+    if card:
+        # The ladder's rule holds the card's picture, which blends more finely.
+        frame = None
+        if scene in SMOOTHED:
+            preferences = UNSMOOTHED
     if turned:
         facts += [f"Standing pictures: {standing}.", "Turned terrain: stable at the same focus."]
         if triangles:
@@ -230,7 +241,7 @@ def main(scene, setup, renderer, comparison, *args):
         command += ["--match-ticks", str(requested), "--trace-digest", path]
         report = check(command, scene, steps, None if turned else frame, *facts,
                        moves=moves, display=display, turned=turned, region=region,
-                       preferences=preferences, without=without)
+                       preferences=preferences, without=without, snapshot=card)
         if turned and not triangles and "Posed triangles:" in report:
             sys.exit(f"Unexpected models in {scene}\n{report}")
         if not any(f"Renderer: {renderer} ({backend})" in report.splitlines() for backend in backends):
@@ -246,41 +257,63 @@ def main(scene, setup, renderer, comparison, *args):
 
 def play(renderer, backend, *args):
     """Use the menu and the live input clock, keeping the default window's entire picture."""
-    command = [*args, "--seed", "7", f"--renderer={renderer}"]
-    # In play the packed desktop goes straight to the window in Software.
-    path = ("Renderer: software (packed desktop)" if renderer == "software" else
-            f"Renderer: {renderer} ({backend})")
+    # In play Software and Hardware 2D hand the packed desktop to the window.
+    card = renderer == "full-3d"
+    path = f"Renderer: {renderer} ({backend if card else 'packed desktop'})"
+
+    def run(name, steps, digest, *facts, stored=None, plain=None):
+        """Pin Software's picture, and hold the card's to it.
+
+        `stored` starts with a renderer from the player's options. `plain` is
+        the steps and the stored renderer of the same play in Software.
+        """
+        def once(name, steps, digest, chosen, stored, *facts, **options):
+            named = [] if stored else [f"--renderer={chosen}"]
+            preferences = {"open-annihilation.renderer": stored} if stored else None
+            return check([*args, "--seed", "7", *named], name, steps, digest, *facts,
+                         preferences=preferences, **options)
+
+        if not card:
+            return once(name, steps, digest, renderer, stored, *facts)
+        drawn, software = [], []
+        report = once(name, steps, None, renderer, stored, *facts, snapshot=True, pictures=drawn)
+        steps, stored = plain or (steps, None)
+        once(f"{name} in Software", steps, digest, "software", stored, pictures=software)
+        beside_software(name, *drawn, *software)
+        return report
+
     king = [None, click(121, 298), click(563, 432), None, click(256, 185), None, None]
-    walk = check(command, "walk from Play", king + [click(320, 185)] + [None] * 55,
-                 "79f5fac70bbc7874b6d6b56495c9e654cbd445802f85203ca2f97c7d78ef0075",
-                 path, "Selected slot 127", "MOVE slot 127 final XYZ 42555000,4063232,199304480 arrived at tick 46")
-    layered = renderer in ("legacy-3d", "full-3d")
-    if walk.count("Renderer: ") != 1 or walk.count("Mixed shroud cells:") != int(layered):
+    walk = run("walk from Play", king + [click(320, 185)] + [None] * 55,
+               "79f5fac70bbc7874b6d6b56495c9e654cbd445802f85203ca2f97c7d78ef0075",
+               path, "Selected slot 127", "MOVE slot 127 final XYZ 42555000,4063232,199304480 arrived at tick 46")
+    if walk.count("Renderer: ") != 1 or walk.count("Card scene: 640x480, ") != card:
         sys.exit(f"Unexpected presentation during the walk\n{walk}")
     # Includes the Settings icon at (52, 254), across the panel from Resume.
-    check(command, "pause over selection", king + [key(1073741882, 58), None, None],
-          "53271ce76ca369667950e05a81b5cc2b340c41a66ecbfaedcecf0fd96115a5c9",
-          path, "F2Menu at 13,116 opened at tick 5.")
+    run("pause over selection", king + [key(1073741882, 58), None, None],
+        "53271ce76ca369667950e05a81b5cc2b340c41a66ecbfaedcecf0fd96115a5c9",
+        path, "F2Menu at 13,116 opened at tick 5.")
     if renderer in ("software", "full-3d"):
         # Keep the king selected while changing Graphics, then issue the move without restarting.
         # The battle menu uses the shared settings pages. Save and Load sit in that
         # menu, so the renderer row is pressed directly rather than reached by Tab.
-        source, button = ("full-3d", 355) if renderer == "software" else ("software", 516)
-        graphics = [key(1073741882, 58), click(76, 278), click(135, 166), click(button, 202)]
-        resume = [click(518, 377), key(27, 41), click(320, 185)]
-        switched = check([*args, "--seed", "7"], "change renderer in play",
-                         king + graphics + resume + [None] * 100,
-                         "d7897430f2595c63a72ea8e94e5bcd0aa8e547927d2e0b82a3dbca82a7c8da59",
-                         "F2Menu closed at tick 5.", "arrived at tick 47", "Tick 100: state f9aee959",
-                         preferences={"open-annihilation.renderer": source})
+        def switch(button):
+            graphics = [key(1073741882, 58), click(76, 278), click(135, 166), click(button, 202)]
+            return king + graphics + [click(518, 377), key(27, 41), click(320, 185)] + [None] * 100
+
+        to_software = switch(355), "full-3d"
+        steps, source = to_software if renderer == "software" else (switch(516), "software")
+        switched = run("change renderer in play", steps,
+                       "d7897430f2595c63a72ea8e94e5bcd0aa8e547927d2e0b82a3dbca82a7c8da59",
+                       "F2Menu closed at tick 5.", "arrived at tick 47", "Tick 100: state f9aee959",
+                       stored=source, plain=to_software)
         paths = [line for line in switched.splitlines() if line.startswith("Renderer: ")]
-        if (len(paths) != 2 or paths[0].split()[1] != source or paths[1] != path or
-                switched.count("Mixed shroud cells:") != 1 or switched.count("Skirmish battle at tick 1,") != 1):
+        if (len(paths) < 2 or paths[0].split()[1] != source or set(paths[1:]) != {path} or
+                switched.count("Skirmish battle at tick 1,") != 1):
             sys.exit(f"Unexpected renderer change during play\n{switched}")
     chapter = darien_steps() + [key(13, 40), click(192, 216), click(260, 180), None, None]
-    check(command, "move in Darien", chapter,
-          "7f885db6983861a19922969d6f01110047ab1a63346e70f3bddf3d659b8dad0e",
-          path, "Selected slot 72", "MOVE slot 72 Move_Ground target XYZ 81002496,5242880,179044352")
+    run("move in Darien", chapter,
+        "7f885db6983861a19922969d6f01110047ab1a63346e70f3bddf3d659b8dad0e",
+        path, "Selected slot 72", "MOVE slot 72 Move_Ground target XYZ 81002496,5242880,179044352")
 
 
 if __name__ == "__main__":

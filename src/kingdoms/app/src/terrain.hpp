@@ -5,14 +5,17 @@
 
 #include "oa/data/mutators/choice.hpp"
 #include "oa/kingdoms/app/menu_event.hpp"
-#include "oa/app/shell/ground_picture.hpp"
+#include "oa/app/shell/battle_renderer.hpp"
+#include "match_card.hpp"
 #include "oa/kingdoms/present/surface.hpp"
 #include "oa/present/materials/lighting.hpp"
 #include "oa/kingdoms/session/demo.hpp"
+#include "oa/kingdoms/ui/screens_options.hpp"
 
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <iosfwd>
 #include <optional>
 #include <span>
 #include <string>
@@ -39,6 +42,10 @@ struct KingdomsMatchSettings;
 namespace oa::kingdoms::ui::screens_skirmish {
 struct Battle;
 }
+
+namespace oa::present::scene {
+struct TerrainSource;
+} // namespace oa::present::scene
 
 namespace oa::kingdoms::app {
 
@@ -71,9 +78,18 @@ class LanRoom;
 class GameSound;
 struct MatchMove;
 
-/// The selected presenter and its packed display pixels, empty without a presenter.
+/// How the battle is drawn, and its picture.
 struct GroundPicture {
-    oa::app::GroundPresenter presenter{};
+    /// What the shell asks of the renderer; null draws in Software.
+    const oa::app::BattleRendererChoice* choice{};
+    /// The card a Full 3D battle is drawn on.
+    CardPort card{};
+    /// How the last battle frame was drawn; empty before the first.
+    std::optional<BattleShown> shown{};
+    /// The number of the match drawn, whose ground the card holds.
+    uint64_t match{};
+    /// The whole picture of a run with no window, empty where the packed
+    /// frame holds it.
     std::vector<uint32_t> pixels{};
     /// The player's installed graphics packs, which can give a map a sun.
     std::filesystem::path graphics{};
@@ -93,13 +109,39 @@ struct GroundPicture {
     std::span<const MatchMove> moves{};
     /// Button, motion and key events before the indicated battle frame.
     std::vector<std::pair<std::size_t, MenuEvent>> input{};
-    /// Live camera for the draw under way, filled from the shared camera each draw.
-    oa::app::GroundLiveCamera live_camera{};
-    /// The refusal sentence has already been told for this battle.
-    bool told_refusal{};
     /// The order button the preferences chose (UseLeftClickIface) for a battle
     /// started without the menu. Absent keeps the left button.
     std::optional<uint8_t> left_click_orders{};
+
+    /// Returns the renderer asked for.
+    ///
+    /// @return one of those this game draws with; empty for its default,
+    ///     which is Software
+    [[nodiscard]] std::optional<oa::ui::engine_settings::Renderer> renderer() const;
+
+    /// Copies the card's picture into the clear samples of the battlefield,
+    /// for whatever mixes with the frame or keeps it. The frame then holds
+    /// the whole battle. Without a card's picture nothing changes.
+    ///
+    /// @param[in,out] frame the battle's frame, as step_battle left it
+    void settle(present::surface::Frame& frame);
+
+    /// Makes `pixels` from a map's bare ground with the renderer asked for,
+    /// and compares the renderers when the choice says so. Every renderer
+    /// must draw the same ground, pixel for pixel.
+    ///
+    /// @param frame the ground as Software drew it
+    /// @param ground the map's ground
+    /// @param colours its 256 colours, as the frame holds them
+    /// @param camera the map pixel at the frame's top left
+    /// @param[out] report names the renderers and what they drew
+    void show_ground(
+        const present::surface::Frame& frame,
+        const oa::present::scene::TerrainSource& ground,
+        std::span<const uint16_t, 256> colours,
+        std::pair<int32_t, int32_t> camera,
+        std::ostream& report
+    );
 };
 
 /// The side a profile plays: its Kingdoms map side, or null for the side the
@@ -189,7 +231,7 @@ struct WarRoomScoreRead;
     std::string_view map_name = {},
     std::string_view brain_levels = {},
     const session::demo::Watch* watch = nullptr,
-    uint8_t show_blood = 0,
+    const ui::screens_options::BattleVisuals& visuals = {},
     WarRoomScoreRead* scores = nullptr
 );
 

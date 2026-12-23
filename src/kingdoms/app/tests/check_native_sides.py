@@ -10,7 +10,7 @@ from pathlib import Path
 import re
 import sys
 
-from battle_steps import check, click, key
+from battle_steps import LADDER, UNSMOOTHED, check, click, key
 
 
 # Names, prefixes and starting units from the installed side definitions.
@@ -83,8 +83,8 @@ def main(case, *command):
         report = check([*run, "--match-ticks", str(ticks), *options], case, [None], None,
                        f"Terrain: {name}, {size} cells", f"Terrain file: {root}/{name}.tnt,",
                        "Mission load: 100%", "Match phase: 3", f"Ticks run: {ticks} of {ticks}.",
-                       "Battle view: 640x480", "Renderer ladder: software, 0 differing pixels.",
-                       *facts, display=display, moves=moves, snapshot=True)
+                       "Battle view: 640x480", *LADDER,
+                       *facts, display=display, moves=moves, snapshot=True, preferences=UNSMOOTHED)
         local = commander(report, 0, player, first)
         commander(report, 1, computer, second)
         if f"Model slot {local} at " not in report:
@@ -134,7 +134,7 @@ def main(case, *command):
         report = check([*run, "--match-ticks", "300"], "barracks from the build menu",
                        [None], None, "UnitCommand Stop mode 1", f"Place ARAKEEP from slot {local}",
                        f"ORDER slot {local} MobileBuild", "Ticks run: 300 of 300.",
-                       display=display, snapshot=True)
+                       display=display, snapshot=True, preferences=UNSMOOTHED)
         if f"MOVE slot {local} " in report or not re.search(r"^FINAL slot \d+ ARAKEEP ", report, re.M):
             sys.exit(f"The barracks did not start at the chosen site\n{report}")
         display["steps"].extend([
@@ -147,7 +147,7 @@ def main(case, *command):
         ])
         report = check([*run, "--match-ticks", "3850"], "barracks rally point",
                        [None], None, "UnitCommand Move mode 2", "Ticks run: 3850 of 3850.",
-                       display=display, snapshot=True)
+                       display=display, snapshot=True, preferences=UNSMOOTHED)
         rally = re.search(r"^ORDER slot (\d+) QMove target XYZ (\d+),-?\d+,(\d+)", report, re.M)
         if not rally:
             sys.exit(f"The barracks did not receive a rally point\n{report}")

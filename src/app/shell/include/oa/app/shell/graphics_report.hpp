@@ -10,6 +10,7 @@
 
 #include "oa/app/shell/render_policy.hpp"
 #include "oa/platform/render_probe.hpp"
+#include "oa/present/renderer.hpp"
 #include "oa/ui/engine_settings/dialog.hpp"
 
 #include <cstdint>
@@ -18,8 +19,7 @@
 
 namespace oa::app {
 
-/// What every line the game logs about its graphics begins with.
-inline constexpr std::string_view graphics_log_prefix = "open-annihilation: graphics: ";
+using oa::present::renderer::graphics_log_prefix;
 /// The name of the tier in which the processor draws and scales everything:
 /// Hardware acceleration Off.
 inline constexpr std::string_view standard_tier_name = "standard";

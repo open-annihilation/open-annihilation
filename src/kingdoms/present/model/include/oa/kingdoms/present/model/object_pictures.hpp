@@ -94,6 +94,15 @@ void render_model_silhouette(
     const core::Picture& image, const core::PictureAccess& access, std::span<uint8_t> scratch
 );
 
+/// Reads the rows render_pack_model_picture wrote.
+/// @param packed the rows
+/// @param key index of a pixel no row holds
+/// @param width columns in a row
+/// @param[out] pixels every pixel, a row after another
+void render_unpack_model_picture(
+    std::span<const uint8_t> packed, uint8_t key, int32_t width, std::span<uint8_t> pixels
+);
+
 /// Recolours the nontransparent pixels in the unit's construction layer.
 /// @param cache construction wave table
 /// @param picture optional picture whose first plane receives the colour indices

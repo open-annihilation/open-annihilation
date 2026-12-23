@@ -158,14 +158,6 @@ target_compile_features(oa-app-shell-battle-camera PUBLIC cxx_std_20)
 target_link_libraries(oa-app-shell-battle-camera PUBLIC oa-ui-engine-settings oa-ui-key-bindings
   oa-present-live-camera PRIVATE oa-options)
 
-# The posed faces of a recorded frame's models, for the turned ground picture.
-add_library(oa-app-shell-posed-materials src/posed_materials.cpp)
-add_library(oa::app::shell_posed_materials ALIAS oa-app-shell-posed-materials)
-target_include_directories(oa-app-shell-posed-materials PUBLIC include)
-target_compile_features(oa-app-shell-posed-materials PUBLIC cxx_std_20)
-target_link_libraries(oa-app-shell-posed-materials PUBLIC oa-present-scene oa-base-geometry
-  PRIVATE oa-present-model-pipeline oa-present-drawing oa-options)
-
 # The match connects the open saved-game bank to live script machines.
 add_library(oa-app-shell-script-save src/script_save.cpp)
 add_library(oa::app::shell_script_save ALIAS oa-app-shell-script-save)
@@ -278,6 +270,14 @@ if(OA_BUILD_PLATFORM)
     oa-app-shell-acceleration oa-platform-job-pool
     PRIVATE oa-platform-shims oa-base-float-precision SDL3::SDL3 oa-options)
 
+  # The battlefield the card draws, shown as the engine's classic picture.
+  add_library(oa-app-shell-card-picture src/card_picture.cpp)
+  add_library(oa::app::shell_card_picture ALIAS oa-app-shell-card-picture)
+  target_include_directories(oa-app-shell-card-picture PUBLIC include)
+  target_compile_features(oa-app-shell-card-picture PUBLIC cxx_std_20)
+  target_link_libraries(oa-app-shell-card-picture PUBLIC oa-app-card-executor
+    oa-ui-engine-settings SDL3::SDL3 PRIVATE oa-app-shell-render-policy oa-present-renderer oa-options)
+
   # The window's size in points and its drawing surface in pixels, and a
   # canvas point placed in the window.
   add_library(oa-app-shell-window-surface src/window_surface.cpp src/canvas_placement.cpp)
@@ -316,7 +316,7 @@ if(OA_BUILD_PLATFORM)
     oa-platform-text-font SDL3::SDL3)
 
   list(APPEND oa_app_shell_parts oa-app-shell-input oa-app-shell-folder-open oa-app-shell-web-link
-    oa-app-shell-capture oa-app-shell-render-host oa-app-shell-window-surface oa-app-shell-screen
+    oa-app-shell-capture oa-app-shell-render-host oa-app-shell-card-picture oa-app-shell-window-surface oa-app-shell-screen
     oa-app-shell-game-surface)
 endif()
 

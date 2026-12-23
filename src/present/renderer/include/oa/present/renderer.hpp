@@ -16,6 +16,9 @@
 
 namespace oa::present::renderer {
 
+/// What every line the game logs about its graphics begins with.
+inline constexpr std::string_view graphics_log_prefix = "open-annihilation: graphics: ";
+
 /// Which picture draws. Classic is the view the game opens on. Live is a
 /// picture drawn in its place, such as a turned view.
 enum class Path : uint8_t {

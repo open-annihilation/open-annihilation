@@ -802,7 +802,7 @@ bool poll_room(Runtime& runtime) {
             {},
             {},
             nullptr,
-            options::show_blood(runtime.options),
+            options::battle_visuals(runtime.options),
             runtime.war_room_launch_active ? &score_read : nullptr
         );
         if (!problem.empty())

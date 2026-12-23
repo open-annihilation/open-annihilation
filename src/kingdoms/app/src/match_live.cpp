@@ -59,6 +59,11 @@ MatchFinish take_battle_finish(LiveBattle& battle) {
     auto& game = state.game;
     const std::string_view path = state.selected.strings[1];
     const auto name = path.substr(path.find_last_of("/\\") + 1);
+    auto last_picture = state.software->frame;
+    if (battle.ground) {
+        battle.ground->shown = battle.shown;
+        battle.ground->settle(last_picture);
+    }
     return {
         game,
         state.selected,
@@ -68,7 +73,7 @@ MatchFinish take_battle_finish(LiveBattle& battle) {
             return *player_info(context, ref);
         },
         std::move(state.battle_controls),
-        state.software->frame,
+        std::move(last_picture),
         std::string(name.substr(0, name.rfind('.'))),
         (game.link_flags & OA_KINGDOMS_LINK_CLEARED) != 0
     };
@@ -169,11 +174,14 @@ void set_battle_language(LiveBattle& battle, AssetStore& store, const char* lang
     std::swap<Words>(words, battle.state->battle_labels);
 }
 
-void set_battle_blood(LiveBattle& battle, uint8_t show) noexcept {
+void set_battle_visuals(
+    LiveBattle& battle, const ui::screens_options::BattleVisuals& visuals
+) noexcept {
     if (!battle.state)
         return;
-    battle.state->visual.pixel_sampling = show;
-    battle.state->shot_env.spread_extra = show;
+    battle.state->visual.pixel_sampling = visuals.show_blood;
+    battle.state->visual.anti_alias = visuals.anti_alias;
+    battle.state->shot_env.spread_extra = visuals.show_blood;
 }
 
 void set_battle_screenshots(LiveBattle& battle, const std::filesystem::path& folder) {

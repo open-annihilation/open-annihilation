@@ -32,31 +32,12 @@ graphics::ScreenSize setting_size(options::Size size) {
     return {side(size.width), side(size.height)};
 }
 
-/// Returns the renderer the battle asks for now.
-///
-/// @param presenter the shell's presenter
-/// @return the renderer, one of those Kingdoms offers
-graphics::Renderer battle_renderer(const oa::app::GroundPresenter& presenter) {
-    switch (presenter.path()) {
-    case oa::app::GroundPath::automatic:
-    case oa::app::GroundPath::software:
-        return graphics::Renderer::software;
-    case oa::app::GroundPath::texture:
-        return graphics::Renderer::hardware_2d;
-    case oa::app::GroundPath::layered:
-        return graphics::Renderer::full_3d;
-    }
-    return graphics::Renderer::software;
-}
-
 /// Tells Settings which renderer draws, and why not the one asked for.
 ///
 /// @param runtime the running session, with its window open
 void update_acceleration(Runtime& runtime) {
-    const auto& presenter = runtime.ground.presenter;
-    const auto asked = battle_renderer(presenter);
     runtime.overlay.acceleration = runtime.window->acceleration(
-        asked, asked == graphics::Renderer::software ? asked : presenter.drawn
+        runtime.ground.renderer().value_or(graphics::Renderer::software)
     );
 }
 
@@ -68,8 +49,12 @@ void update_battle_size(Runtime& runtime) {
     if (size == options::Size{})
         size = runtime.window ? runtime.window->size()
                               : options::Size{choice.stored.width, choice.stored.height};
-    constexpr int32_t limit = oa::app::GroundView::texture_limit;
-    const int32_t extent = std::max({limit, size.width, size.height});
+    // The battle is as large as the window where the renderer's textures are,
+    // whichever renderer draws it, so changing that leaves its size alone.
+    const auto edge = runtime.window ? static_cast<int32_t>(runtime.window->texture_limit()) : 0;
+    const int32_t longest = std::max(size.width, size.height);
+    const int32_t limit = edge == 0 ? longest : std::min(edge, longest);
+    const int32_t extent = std::max(longest, 1);
     std::pair battle{
         std::max(runtime.screen.width, size.width * limit / extent),
         std::max(runtime.screen.height, size.height * limit / extent)

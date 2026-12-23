@@ -64,6 +64,7 @@ enum class DrawKind : uint8_t {
     line,           ///< a line of one colour (Frame::lines), in frame pixels
     selection_line, ///< a selection box's line (Frame::lines), in map pixels
     model,          ///< a unit or a 3D feature (Frame::meshes)
+    model_shadow,   ///< the shadow a model casts, by itself (Frame::meshes)
     projectile,     ///< a projectile's 3D object (Frame::projectiles)
     debris,         ///< a debris piece (Frame::debris)
     fragment,       ///< a shatter fragment (Frame::fragments)
@@ -282,6 +283,9 @@ struct MeshShadow {
     int32_t ground{}; ///< the height of the ground it falls on, map pixels
     bool softens{};   ///< its edge softens with the model's height: an aircraft's
     ShadowPicture picture{};
+    /// How dark it is, 255 the most: one that fades in. None: half.
+    std::optional<uint8_t> opacity{};
+    bool placed{}; ///< a DrawKind::model_shadow draws it, and the model's own draw does not
 };
 
 // What BuildBands makes of a depth besides a colour.
@@ -349,6 +353,14 @@ struct MeshDraw {
     /// stone or ice. Null where each face shows its own.
     const FacePicture* cover{};
     bool piece_still{}; ///< a piece marked piece_cached shows a running texture's first picture
+    /// The game draws the pieces marked piece_cached, then the others, as two
+    /// pictures over one depth plane, and hands over neither (`image` is
+    /// null). What fades or lets half through does so a picture at a time.
+    bool layered{};
+    /// How much of a layered mesh covers what is under it, 255 the most. None:
+    /// all of it, or half where it is translucent.
+    std::optional<uint8_t> opacity{};
+    std::optional<uint8_t> silhouette{}; ///< a layered mesh shows this one index alone
 };
 
 /// An object of a model drawn by itself, turned.
@@ -454,11 +466,17 @@ struct FogDraw {
     /// The sight cell in whose middle the first tile's top-left corner lies.
     int32_t first_cell_x{};
     int32_t first_cell_z{};
-    int32_t offset_x{}; ///< where the first tile lies from the camera, map pixels, -31 to 0
+    /// Where the first tile lies from the camera, map pixels: -31 to 0, or
+    /// up to 31 where it is stretched to reach the edge (wide_left, wide_top).
+    int32_t offset_x{};
     int32_t offset_z{};
     /// Which variant of its shape a tile takes: its row, its column and this,
     /// added, modulo the variants.
     int32_t variant_phase{};
+    /// The first column's tiles reach a tile further left, stretched, so that
+    /// the map's edge has fog on it; and the first row's a tile further up.
+    bool wide_left{};
+    bool wide_top{};
     int32_t camera_x{}; ///< the map pixel the grid was built for
     int32_t camera_y{};
     std::span<const FogTile> tiles{}; ///< a row after another; empty for a frame without fog

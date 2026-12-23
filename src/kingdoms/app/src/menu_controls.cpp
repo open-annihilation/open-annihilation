@@ -1080,9 +1080,8 @@ void wrap_briefing(
 }
 
 void dim_frame(Frame& frame) {
-    constexpr uint16_t half_mask = 0x3def;
     for (auto& pixel : std::span(frame.pixels(), static_cast<size_t>(frame.pixel_count())))
-        pixel = static_cast<uint16_t>((pixel >> 1) & half_mask);
+        pixel = dimmed(pixel);
 }
 
 DrawnControls draw_controls(oa::AssetStore& store, const gui::Widget& root, Frame& frame) {

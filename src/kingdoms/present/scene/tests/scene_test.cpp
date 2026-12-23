@@ -1,11 +1,14 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Points and lines through the record and back onto the 16-bit device.
+// Points, lines and pictures through the record and back onto the 16-bit
+// device, and what the record keeps for a backend that draws on a card.
 #include "oa/kingdoms/core/unit.h"
 #include "oa/kingdoms/present/core/render_core_03.hpp"
 #include "oa/kingdoms/present/scene.hpp"
 #include "oa/kingdoms/present/view/camera.hpp"
+#include "oa/kingdoms/sim/visibility.hpp"
+#include "oa/present/drawing/rle.hpp"
 #include "oa/test/check.hpp"
 
 #include <algorithm>
@@ -14,6 +17,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <memory>
+#include <random>
 #include <span>
 #include <vector>
 
@@ -984,6 +989,279 @@ void check_rules() {
     OA_CHECK(rules.colours(rules.context, PictureUse::feature, 0).palette.empty());
     OA_CHECK(rules.colours(rules.context, PictureUse::unit, 255).palette.empty());
     OA_CHECK(!rules.minimap && !rules.terrain);
+
+    // What a card needs to draw as the device does.
+    OA_CHECK(rules.model.image_key == uint8_t{9} && rules.model.shot_key == uint8_t{0});
+    OA_CHECK(rules.model.textured_triangles && rules.model.texture_inset == 0);
+    OA_CHECK(rules.model.faced_by_first_corners);
+    OA_CHECK(rules.model.unlit_texture_tie == oa::present::TextureTie::first);
+    OA_CHECK(rules.fog.explored == oa::present::ExploredLook::darkened);
+    OA_CHECK(rules.blend_steps == 32);
+    OA_CHECK(rules.widen_sample && rules.widen_sample(0x7fff) == scene::widen_sample(0x7fff));
+    // The device mixes a tile hidden all round half and half, and a corner
+    // beside other ground by its colour's own weight.
+    OA_CHECK(rules.fog.darkness == 0x80);
+    OA_CHECK(rules.fog.corner_darkness == sim::visibility::shroud_explored >> 24);
+    // The sets of the units, of the map's models and of what the sides build.
+    OA_CHECK(profile.units.size() == 2 * OA_KINGDOMS_SIDE_SLOT_COUNT + 1);
+    OA_CHECK(scene::build_colour_set(0) == scene::feature_colour_set + 1);
+}
+
+/// The fog's tiles cover the frame as the game's own rectangles do.
+void check_shroud() {
+    namespace vis = sim::visibility;
+    using namespace oa::present::scene;
+
+    struct Shown {
+        std::array<vis::ShroudCorner, 4> corners{};
+    };
+
+    struct Walk {
+        scene::KingdomsFrame frame{};
+        KingdomsSoftwareBackend record{};
+        std::vector<Shown> quads{};
+    };
+
+    vis::ShroudDevice device{};
+    device.manager = [](void* context) -> void* { return context; };
+    device.lock = [](void*, void* manager) -> void* { return manager; };
+    device.unlock = [](void*, void*) {};
+    device.set_primitive = [](void*, void*, int32_t) {};
+    device.draw = [](void* context, void*, uint32_t, const vis::ShroudCorner* corners) {
+        auto& walk = *static_cast<Walk*>(context);
+        core::HandlerQuad quad{};
+        static_assert(sizeof(quad) == 4 * sizeof(vis::ShroudCorner));
+        std::memcpy(quad.data(), corners, sizeof(quad));
+        std::copy_n(corners, 4, walk.quads.emplace_back().corners.begin());
+        scene::record_shroud(walk.frame, quad, walk.record);
+    };
+
+    constexpr int32_t cells = 24;
+    constexpr int32_t cell_pixels = vis::shroud_cell_pixels;
+    constexpr int32_t view_width = 200;
+    constexpr int32_t view_height = 168;
+    std::mt19937 random(28); // NOLINT(cert-msc32-c,cert-msc51-cpp): the same grids every run
+    const auto pick = [&](int32_t count) {
+        return static_cast<int32_t>(random() % static_cast<uint32_t>(count));
+    };
+    auto game = std::make_unique<KingdomsGame>();
+    game->map_tiles_x = game->map_tiles_y = 2 * cells;
+    game->map_x = std::bit_cast<float>(view_width);
+    game->map_y = std::bit_cast<float>(view_height);
+    KingdomsPlayer seat{};
+    seat.los_pitch = cells;
+    KingdomsMatchSettings settings{};
+    settings.los_on = 1;
+    int32_t wide_left = 0;
+    int32_t wide_top = 0;
+    int32_t faded = 0;
+    constexpr int32_t rounds = 1600;
+    for (int32_t round = 0; round < rounds; ++round) {
+        // Patches of ground never seen, seen before and in view.
+        std::vector<uint16_t> seen(std::size_t{cells} * cells, 1);
+        std::vector<uint8_t> watched(seen.size(), 1);
+        for (int32_t patch = pick(9); patch >= 0; --patch) {
+            const int32_t left = pick(cells);
+            const int32_t upper = pick(cells);
+            const bool black = pick(2) != 0;
+            for (int32_t z = upper; z < std::min(upper + 1 + pick(6), cells); ++z)
+                for (int32_t x = left; x < std::min(left + 1 + pick(8), cells); ++x) {
+                    const auto at = static_cast<std::size_t>(z * cells + x);
+                    seen[at] = black ? 0 : 1;
+                    watched[at] = 0;
+                }
+        }
+        // Every third view lies on the map's north-west corner or an edge by it.
+        const bool west = round % 3 == 0;
+        const bool north = round % 3 == 0 || round % 3 == 1;
+        game->view_x = west ? pick(20) : pick(cells * cell_pixels - 2 * view_width);
+        const int32_t row = north ? pick(20) : pick(cells * cell_pixels - 2 * view_height);
+        game->view_y = row - 0x40; // the walk counts its rows from 64 pixels above
+        Walk walk;
+        walk.frame.view.width = view_width;
+        walk.frame.view.height = view_height;
+        walk.frame.view.camera_x = game->view_x;
+        walk.frame.view.camera_y = row;
+        walk.frame.draws.resize(3);
+        device.context = &walk;
+        vis::draw_shroud_cells(*game, settings, seat, seen.data(), watched.data(), {}, device);
+        const auto& fog = walk.frame.fog;
+        OA_CHECK(walk.frame.shroud.size() == walk.quads.size());
+        if (walk.quads.empty()) {
+            OA_CHECK(fog.tiles.empty());
+            continue;
+        }
+        OA_CHECK(walk.frame.fog_start == 3);
+        OA_CHECK(fog.tiles.size() == static_cast<std::size_t>(fog.width * fog.height));
+        wide_left += fog.wide_left;
+        wide_top += fog.wide_top;
+        for (int32_t y = 0; y < view_height; y += 3)
+            for (int32_t x = 0; x < view_width; x += 3) {
+                const auto shown = std::ranges::find_if(walk.quads, [&](const Shown& quad) {
+                    return quad.corners[0].x <= static_cast<float>(x) &&
+                           static_cast<float>(x) < quad.corners[2].x &&
+                           quad.corners[0].y <= static_cast<float>(y) &&
+                           static_cast<float>(y) < quad.corners[2].y;
+                });
+                int32_t column = (x - fog.offset_x + cell_pixels) / cell_pixels - 1;
+                int32_t line = (y - fog.offset_z + cell_pixels) / cell_pixels - 1;
+                column = std::max(column, fog.wide_left ? 0 : column);
+                line = std::max(line, fog.wide_top ? 0 : line);
+                OA_CHECK(column >= 0 && line >= 0 && column < fog.width && line < fog.height);
+                if (column < 0 || line < 0 || column >= fog.width || line >= fog.height)
+                    return;
+                const auto tile = fog.at(column, line);
+                if (shown == walk.quads.end()) {
+                    OA_CHECK(!tile.unmapped && !tile.unseen);
+                    continue;
+                }
+                constexpr std::array<uint8_t, 4> corners{
+                    fog_corner_top_left,
+                    fog_corner_top_right,
+                    fog_corner_bottom_right,
+                    fog_corner_bottom_left
+                };
+                for (std::size_t corner = 0; corner < corners.size(); ++corner) {
+                    const auto colour = shown->corners[corner].color;
+                    OA_CHECK(
+                        ((tile.unmapped & corners[corner]) != 0) == (colour == vis::shroud_unseen)
+                    );
+                    OA_CHECK(
+                        ((tile.unseen & corners[corner]) != 0) == (colour == vis::shroud_explored)
+                    );
+                }
+                if (tile.unmapped == fog_mask_full || tile.unseen == fog_mask_full)
+                    continue;
+                ++faded;
+                // A tile that fades spans just what the game's rectangle spans.
+                const auto left =
+                    fog.offset_x + (column - (fog.wide_left && column == 0 ? 1 : 0)) * cell_pixels;
+                const auto upper =
+                    fog.offset_z + (line - (fog.wide_top && line == 0 ? 1 : 0)) * cell_pixels;
+                OA_CHECK(shown->corners[0].x == static_cast<float>(left));
+                OA_CHECK(shown->corners[0].y == static_cast<float>(upper));
+                const auto cell = static_cast<std::size_t>(
+                    (fog.first_cell_z + line) * cells + fog.first_cell_x + column
+                );
+                OA_CHECK((seen[cell] == 0) == ((tile.unmapped & fog_corner_top_left) != 0));
+            }
+    }
+    // The rounds reach the tiles that stretch, and the ones that fade across.
+    OA_CHECK(wide_left > 20 && wide_top > 50 && faded > 100000);
+}
+
+/// A small picture of the match's, its rows further apart than it is wide.
+struct SmallPicture {
+    std::array<uint8_t, 15> pixels{7, 9, 9, 3, 0xee, 9, 9, 9, 9, 0xee, 1, 2, 9, 9, 0xee};
+
+    [[nodiscard]] scene::LayerPicture layer(int32_t scale) const {
+        return {pixels, 5, 4, 3, 1, -2, 9, scale};
+    }
+
+    [[nodiscard]] uint8_t at(int32_t x, int32_t y, int32_t scale) const {
+        return pixels[static_cast<std::size_t>(y / scale * 5 + x / scale)];
+    }
+};
+
+/// A unit's shadow keeps its place under the unit, and its rows decode to the
+/// picture they were made from.
+void check_shadows() {
+    const SmallPicture small;
+    for (const int32_t scale : {1, 2}) {
+        scene::KingdomsFrame frame;
+        const auto place = scene::record_shadow(frame, small.layer(scale), 41, uint8_t{90});
+        OA_CHECK(scene::record_shadow(frame, small.layer(scale), 12, {}) == place + 1);
+        scene::MeshRequest request{};
+        request.id = 77;
+        const auto drawn = scene::record_mesh(frame, request, 0, place);
+        OA_CHECK(drawn == place && frame.meshes.size() == 2 && frame.meshes[place].id == 77);
+        using oa::present::scene::DrawKind;
+        OA_CHECK(frame.draws.size() == 3);
+        OA_CHECK(frame.draws[0].kind == DrawKind::model_shadow && frame.draws[0].index == place);
+        OA_CHECK(frame.draws[2].kind == DrawKind::model && frame.draws[2].index == place);
+        const auto& shadow = frame.meshes[place].shadow;
+        OA_CHECK(shadow.placed && shadow.ground == 41 && shadow.opacity == uint8_t{90});
+        OA_CHECK(!frame.meshes[place + 1].shadow.opacity);
+        const auto& picture = shadow.picture;
+        OA_CHECK(picture.width == 4 * scale && picture.height == 3 * scale);
+        OA_CHECK(picture.origin_x == scale && picture.origin_y == -2 * scale);
+
+        struct Rect {
+            int32_t x1{}, y1{}, x2{}, y2{};
+        };
+
+        const Rect all{0, 0, picture.width - 1, picture.height - 1};
+        std::vector<uint8_t> pixels(static_cast<std::size_t>(picture.width * picture.height), 9);
+        OA_CHECK(
+            oa::present::drawing::decode_rle_rows(
+                pixels.data(), picture.width, all, picture.rows, all
+            )
+        );
+        for (int32_t y = 0; y < picture.height; ++y)
+            for (int32_t x = 0; x < picture.width; ++x)
+                OA_CHECK(
+                    pixels[static_cast<std::size_t>(y * picture.width + x)] == small.at(x, y, scale)
+                );
+    }
+}
+
+/// The glow over what a side builds is a picture of its own, which the device
+/// does not draw.
+void check_shimmers() {
+    SmallPicture small;
+    scene::KingdomsFrame frame;
+    const KingdomsPoint unit{3 << 16, 4 << 16, 5 << 16};
+    scene::record_shimmer(frame, small.layer(2), {30, 40}, unit, 200, 12);
+    scene::record_shimmer(frame, small.layer(2), {31, 40}, unit, 100, 12);
+    small.pixels[0] = 8;
+    scene::record_shimmer(frame, small.layer(2), {30, 40}, unit, 200, 12);
+    OA_CHECK(frame.sprites.size() == 3 && frame.shimmers.size() == 3 && frame.labels.empty());
+    const auto& glow = frame.sprites.front();
+    OA_CHECK(glow.opacity == uint8_t{200} && glow.colour_set == 12);
+    OA_CHECK(glow.place.x == 30 && glow.place.y == 40);
+    OA_CHECK(glow.world_position && glow.world_position->z == 5 << 16);
+    OA_CHECK(glow.frame && glow.frame->width == 8 && glow.frame->height == 6);
+    // One number for one picture, however often it is made, and another for another.
+    OA_CHECK(glow.key == frame.sprites[1].key && glow.key != frame.sprites[2].key);
+    if (glow.frame)
+        for (int32_t y = 0; y < 6; ++y)
+            for (int32_t x = 0; x < 8; ++x) {
+                const auto at = static_cast<std::size_t>(y * 8 + x);
+                const auto index = x < 2 && y < 2 ? uint8_t{7} : small.at(x, y, 2);
+                OA_CHECK(glow.frame->pixels[at] == index);
+                OA_CHECK((glow.frame->coverage[at] != 0) == (index != 9));
+            }
+    constexpr int32_t bounds[4]{0, 0, columns, rows};
+    Device device(bounds);
+    scene::replay_draws(frame, 0, frame.draws.size(), device.backend, {});
+    OA_CHECK(device.matches());
+}
+
+/// A model shows the pieces of the layers the device draws.
+void check_mesh_layers() {
+    using namespace oa::present::scene;
+    for (int32_t shown = 0; shown < 4; ++shown) {
+        scene::KingdomsFrame frame;
+        frame.mesh_pieces.resize(3);
+        for (auto& piece : frame.mesh_pieces)
+            piece.flags = piece_visible;
+        frame.mesh_pieces[0].flags |= piece_cached;
+        frame.mesh_pieces[1].flags |= piece_cached;
+        scene::MeshRequest request{};
+        request.shows_cached = (shown & 1) != 0;
+        request.shows_moving = (shown & 2) != 0;
+        request.opacity = uint8_t{64};
+        request.silhouette = shown == 0;
+        const auto place = scene::record_mesh(frame, request, 1);
+        const auto visible = [&](std::size_t piece) {
+            return (frame.mesh_pieces[piece].flags & piece_visible) != 0;
+        };
+        OA_CHECK(visible(0)); // another model's
+        OA_CHECK(visible(1) == request.shows_cached && visible(2) == request.shows_moving);
+        const auto& mesh = frame.meshes[place];
+        OA_CHECK(mesh.layered && mesh.opacity == uint8_t{64});
+        OA_CHECK(mesh.silhouette.has_value() == (shown == 0));
+    }
 }
 
 } // namespace
@@ -993,5 +1271,9 @@ int main() {
     check_batches();
     check_outlines();
     check_rules();
+    check_shroud();
+    check_shadows();
+    check_shimmers();
+    check_mesh_layers();
     return oa::test::check_exit_status();
 }

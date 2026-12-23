@@ -1077,6 +1077,9 @@ void draw_world_band(
             if (draw.index < list.beams.size())
                 blend_beam(target, list.beams[draw.index]);
             break;
+        // No world of this game's draws a shadow apart from its model.
+        case WorldDrawKind::model_shadow:
+            break;
         }
     }
 }

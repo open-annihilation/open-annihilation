@@ -440,7 +440,7 @@ frame_pacing::FrameStatsRenderer Runtime::frame_stats_renderer() {
     renderer.adapter = renderer_adapter_;
     // The full tier's pages holding as much as they may, which leaves out of
     // a frame what it needs past them.
-    if (full_presentation() && full_->page_memory_full)
+    if (full_presentation() && full_->stage.page_memory_full())
         renderer.limit = "sprite memory full";
     // The graphics device the turned view draws on, which may be on another
     // adapter than the window's renderer: named when it opens, and again

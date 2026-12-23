@@ -17,6 +17,27 @@ namespace oa::kingdoms::app {
 
 namespace runtime_calls {
 
+namespace {
+
+/// Tells how a skirmish started, and enters its battle when it did.
+///
+/// @param[in,out] runtime the run
+/// @param problem why it did not start; empty when it did
+/// @param report what the start told
+/// @param battle the battle, entered once its match is on
+void finish_start(
+    Runtime& runtime,
+    const std::string& problem,
+    std::string report,
+    std::shared_ptr<LiveBattle> battle
+) {
+    runtime.pending.push_back(problem.empty() ? std::move(report) : problem);
+    if (problem.empty() && runtime.match_completed)
+        enter_battle(runtime, std::move(battle));
+}
+
+} // namespace
+
 bool resume_skirmish(Runtime& runtime, const char* path) {
     release_menu_pictures(runtime);
     auto battle = begin_battle(runtime.options, runtime.saves != nullptr, live_pace(runtime));
@@ -54,15 +75,9 @@ bool resume_skirmish(Runtime& runtime, const char* path) {
         {},
         {},
         nullptr,
-        options::show_blood(runtime.options)
+        options::battle_visuals(runtime.options)
     );
-    if (!problem.empty()) {
-        runtime.pending.push_back(problem);
-        return true;
-    }
-    runtime.pending.push_back(std::move(report));
-    if (runtime.match_completed)
-        enter_battle(runtime, std::move(battle));
+    finish_start(runtime, problem, std::move(report), std::move(battle));
     return true;
 }
 
@@ -103,15 +118,9 @@ bool start_skirmish(Runtime& runtime) {
         edited ? edited->map : runtime.maps.at(runtime.map_list.selection),
         {},
         nullptr,
-        options::show_blood(runtime.options)
+        options::battle_visuals(runtime.options)
     );
-    if (!problem.empty()) {
-        runtime.pending.push_back(problem);
-        return true;
-    }
-    runtime.pending.push_back(std::move(report));
-    if (runtime.match_completed)
-        enter_battle(runtime, std::move(battle));
+    finish_start(runtime, problem, std::move(report), std::move(battle));
     return true;
 }
 
@@ -240,7 +249,7 @@ std::string check_match(
     std::string_view brain_levels,
     const oa::data::mod_profile::ModProfile* played_profile,
     const session::demo::Watch* watch,
-    uint8_t show_blood,
+    const ui::screens_options::BattleVisuals& visuals,
     WarRoomScoreRead* scores
 ) {
     completed = false;
@@ -257,7 +266,8 @@ std::string check_match(
     auto setup = std::make_unique<Setup>(store, lan ? lan->state() : *state);
     setup->owned_state = std::move(state);
     setup->map_side = map_side;
-    setup->visual.pixel_sampling = show_blood;
+    setup->visual.pixel_sampling = visuals.show_blood;
+    setup->visual.anti_alias = visuals.anti_alias;
     setup->castle_check = castle_check;
     setup->castle_whole = castle_whole;
     const auto pointer_flag = oa::platform::environment_value("OA_KINGDOMS_POINTER_CURSOR");
@@ -514,8 +524,13 @@ std::string check_match(
     setup->trace_path = trace_digest;
     setup->report = &out;
     setup->snapshot_tick = ticks;
-    if ((snapshot || live) && picture &&
-        picture->presenter.path() == oa::app::GroundPath::layered) {
+    // The card holds one match's ground: this is another.
+    if (picture)
+        ++picture->match;
+    // A snapshot is made of the recorded battlefield, whichever renderer
+    // draws it. A battle in play chooses frame by frame (step_battle).
+    if (picture && picture->choice &&
+        (snapshot || (live && picture->renderer() == oa::ui::engine_settings::Renderer::full_3d))) {
         setup->picture = picture;
         setup->visual.damage_bars = picture->show_damage;
         if (picture->pointer) {
@@ -802,15 +817,8 @@ std::string check_match(
         setup->camera = std::make_unique<match_calls::MatchCamera>(*setup);
         setup->camera->choose(read_camera_choices(std::nullopt, user_folder));
         setup->camera->start_battle();
-        if (picture && picture->presenter.path() == oa::app::GroundPath::layered)
-            setup->live_ground = picture;
-        setup->picture = setup->camera->turned()
-                             ? setup->live_ground
-                             : (setup->camera->zoomed() ? nullptr : setup->live_ground);
-        setup->camera->set_turned_drawable(
-            setup->live_ground != nullptr && setup->live_ground->presenter.graphics &&
-            !setup->live_ground->told_refusal
-        );
+        setup->camera->set_turned_drawable(false);
+        setup->picture = picture && picture->choice && !setup->camera->zoomed() ? picture : nullptr;
     }
     const auto missing = ticks || snapshot || live ? pending_tick(*setup, output) : std::string{};
     if (snapshot && !ticks && pending.empty() && missing.empty()) {

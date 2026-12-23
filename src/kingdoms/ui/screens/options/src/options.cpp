@@ -135,16 +135,19 @@ int32_t battle_binding_code(int32_t key, bool shift, bool control, bool alt) noe
     return key;
 }
 
-uint8_t show_blood(const platform::Options& preferences) {
+BattleVisuals battle_visuals(const platform::Options& preferences) {
     messages::VisualSettings visual{};
     const auto language = preferences.language();
     defs_init_language_defaults(visual, language == "german" || language == "German");
-    for (const auto& rule : platform::option_rules)
-        if (rule.section == "VisualOptions" && rule.name == "PixelSamplingRate")
-            return static_cast<uint8_t>(
-                platform::option_value(preferences, rule, visual.pixel_sampling)
-            );
-    throw std::runtime_error("Unknown Kingdoms preference.");
+    const auto saved = [&](std::string_view name, uint8_t fallback) {
+        for (const auto& rule : platform::option_rules)
+            if (rule.section == "VisualOptions" && rule.name == name)
+                return static_cast<uint8_t>(platform::option_value(preferences, rule, fallback));
+        throw std::runtime_error("Unknown Kingdoms preference.");
+    };
+    return {
+        saved("PixelSamplingRate", visual.pixel_sampling), saved("AntiAlias", visual.anti_alias)
+    };
 }
 
 void bind_music(frontend::MusicMenu& page, Ref options, const screens::ScreenHooks& panels) {

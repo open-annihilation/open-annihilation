@@ -14,6 +14,8 @@
 #include <fstream>
 #include <iostream>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -207,6 +209,85 @@ void write_preferences(const std::filesystem::path& path, bool sun) {
     OA_CHECK(static_cast<bool>(out));
 }
 
+/// Runs the game without a screen or sound, and with the sun's shadows.
+std::vector<std::pair<std::string, std::string>> quiet_drivers() {
+    return {
+        {"OA_SUN_SHADOWS", "1"},
+        {"SDL_AUDIO_DRIVER", "dummy"},
+        {"SDL_VIDEO_DRIVER", "dummy"},
+    };
+}
+
+/// A Kingdoms battle's turned view draws the sun's shadows too.
+///
+/// @param game the program
+/// @param data the Kingdoms folder
+/// @param scratch takes what the run writes
+/// @param preferences the run's preferences file, written here
+/// @param data_dir the run's own data folder; empty for the player's
+void check_kingdoms(
+    const std::filesystem::path& game,
+    const std::filesystem::path& data,
+    const std::filesystem::path& scratch,
+    const std::filesystem::path& preferences,
+    const std::filesystem::path& data_dir
+) {
+    write_preferences(preferences, true);
+    const std::filesystem::path snapshot = scratch / "kingdoms-snapshot.ppm";
+    oa::app::GameLaunch launch;
+    launch.game = game;
+    launch.args = {
+        "--game",
+        "kingdoms",
+        "--game-dir",
+        data.string(),
+        "--headless-check",
+        "--terrain",
+        "Abnar's Terrace",
+        "--match-ticks",
+        "100",
+        "--seed",
+        "7",
+        "--give-orders",
+        "--renderer=full-3d",
+        "--check-live-renderer",
+        "--snapshot",
+        snapshot.string(),
+        "--resolution",
+        "640x480",
+        "--skip-intro",
+        "--mute",
+        "--user-folder",
+        scratch.string(),
+        "--preferences-file",
+        preferences.string(),
+    };
+    if (!data_dir.empty()) {
+        launch.args.push_back("--data-dir");
+        launch.args.push_back(data_dir.string());
+    }
+    launch.env = quiet_drivers();
+    const int status = oa::app::run_game(launch);
+    show_shadow_lines(launch.output);
+    if (status != 0)
+        std::cerr << launch.output;
+    OA_CHECK(status == 0);
+    // The split has to outlive the sample. A temporary would free the line
+    // before the comparisons read it.
+    const std::vector<std::string> lines = split_lines(launch.output);
+    const std::string* line = first_line(lines, "sun shadow kingdoms: ");
+    OA_CHECK(line != nullptr);
+    if (line != nullptr) {
+        OA_CHECK(number_after(*line, "draw ") == 1);
+        OA_CHECK(number_after(*line, "casters ") > 0);
+        OA_CHECK(number_after(*line, "mask ") == 0);
+        OA_CHECK(number_after(*line, "columns ") >= 1);
+        OA_CHECK(number_after(*line, "columns ") <= 128);
+        OA_CHECK(number_after(*line, "rows ") >= 1);
+        OA_CHECK(number_after(*line, "rows ") <= 128);
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -234,9 +315,14 @@ int main(int argc, char** argv) {
     const std::filesystem::path preferences = preferences_flag != nullptr
                                                   ? std::filesystem::path(preferences_flag)
                                                   : scratch / "preferences.conf";
-    write_preferences(preferences, false);
     const std::filesystem::path data_dir =
         data_flag != nullptr ? std::filesystem::path(data_flag) : std::filesystem::path{};
+
+    if (argc > 3 && std::string_view(argv[3]) == "--kingdoms") {
+        check_kingdoms(game, data, scratch, preferences, data_dir);
+        return oa::test::check_exit_status();
+    }
+    write_preferences(preferences, false);
 
     oa::app::GameLaunch launch;
     launch.game = game;
@@ -255,11 +341,7 @@ int main(int argc, char** argv) {
         launch.args.push_back("--data-dir");
         launch.args.push_back(data_dir.string());
     }
-    launch.env = {
-        {"OA_SUN_SHADOWS", "1"},
-        {"SDL_AUDIO_DRIVER", "dummy"},
-        {"SDL_VIDEO_DRIVER", "dummy"},
-    };
+    launch.env = quiet_drivers();
     const int status = oa::app::run_game(launch);
     show_shadow_lines(launch.output);
     if (status != 0)
@@ -270,62 +352,6 @@ int main(int argc, char** argv) {
     require_frame(lines, "legacy");
     require_timing(lines);
     require_readback(lines);
-
-    const char* kingdoms_dir = std::getenv("OA_KINGDOMS_GAME_DIR");
-    if (kingdoms_dir != nullptr && kingdoms_dir[0] != '\0' &&
-        std::filesystem::is_directory(kingdoms_dir)) {
-        const std::filesystem::path kingdoms_preferences = scratch / "kingdoms-preferences.conf";
-        write_preferences(kingdoms_preferences, true);
-        const std::filesystem::path snapshot = scratch / "kingdoms-snapshot.ppm";
-        oa::app::GameLaunch kingdoms;
-        kingdoms.game = game;
-        kingdoms.args = {
-            "--game",
-            "kingdoms",
-            "--game-dir",
-            kingdoms_dir,
-            "--headless-check",
-            "--terrain",
-            "Abnar's Terrace",
-            "--match-ticks",
-            "100",
-            "--seed",
-            "7",
-            "--give-orders",
-            "--renderer=full-3d",
-            "--check-live-renderer",
-            "--snapshot",
-            snapshot.string(),
-            "--resolution",
-            "640x480",
-            "--skip-intro",
-            "--mute",
-            "--user-folder",
-            scratch.string(),
-            "--preferences-file",
-            kingdoms_preferences.string(),
-        };
-        kingdoms.env = launch.env;
-        const int kingdoms_status = oa::app::run_game(kingdoms);
-        show_shadow_lines(kingdoms.output);
-        if (kingdoms_status != 0)
-            std::cerr << kingdoms.output;
-        OA_CHECK(kingdoms_status == 0);
-        // The split has to outlive the sample. A temporary would free the line
-        // before the comparisons read it.
-        const std::vector<std::string> kingdoms_lines = split_lines(kingdoms.output);
-        const std::string* line = first_line(kingdoms_lines, "sun shadow kingdoms: ");
-        OA_CHECK(line != nullptr);
-        if (line != nullptr) {
-            OA_CHECK(number_after(*line, "draw ") == 1);
-            OA_CHECK(number_after(*line, "casters ") > 0);
-            OA_CHECK(number_after(*line, "mask ") == 0);
-            OA_CHECK(number_after(*line, "columns ") >= 1);
-            OA_CHECK(number_after(*line, "columns ") <= 128);
-            OA_CHECK(number_after(*line, "rows ") >= 1);
-            OA_CHECK(number_after(*line, "rows ") <= 128);
-        }
-    }
 #endif
     return oa::test::check_exit_status();
 }

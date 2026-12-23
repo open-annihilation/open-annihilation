@@ -1038,6 +1038,82 @@ void test_palette_and_gray_changes() {
     OA_CHECK(pages.memory().page_bytes == 0 && pages.memory().frame_bytes == 0);
 }
 
+/// One frame in two colour sets keeps a cell for each, and a set's palette or
+/// gray table changes only its own.
+void test_colour_sets() {
+    constexpr uint64_t frame_id = 7;
+    constexpr oa::present::gpu_world::ColourSet other = 3;
+    SpritePages pages;
+    const Palette first = test_palette();
+    Palette second = first;
+    for (auto& entry : second.entries)
+        std::swap(entry.r, entry.b);
+    const RenderedFrame source = covered_frame(5, 3, 11);
+    pages.set_palette(first, plain_gamma);
+    OA_CHECK(
+        pages.frame(frame_id, DrawMode::opaque, source, other).status == FrameStatus::no_palette
+    );
+    pages.set_palette(second, plain_gamma, other);
+    const FrameResult own = pages.frame(frame_id, DrawMode::opaque, source);
+    const FrameResult others = pages.frame(frame_id, DrawMode::opaque, source, other);
+    OA_CHECK(own.status == FrameStatus::ok && others.status == FrameStatus::ok);
+    OA_CHECK(!overlap(slot_of(own.record), slot_of(others.record)));
+    OA_CHECK(mismatched_texels(pages, own.record, source, first, plain_gamma, nullptr) == 0);
+    OA_CHECK(mismatched_texels(pages, others.record, source, second, plain_gamma, nullptr) == 0);
+    const auto gray = test_gray_table();
+    OA_CHECK(
+        pages.frame(frame_id, DrawMode::greyed, source, other).status == FrameStatus::no_gray_table
+    );
+    pages.set_gray_table(gray, other);
+    OA_CHECK(!pages.has_gray_table() && pages.has_gray_table(other));
+    const FrameResult greyed = pages.frame(frame_id, DrawMode::greyed, source, other);
+    OA_CHECK(greyed.status == FrameStatus::ok);
+    OA_CHECK(mismatched_texels(pages, greyed.record, source, second, plain_gamma, &gray) == 0);
+    second.entries[12].g ^= 0x55;
+    pages.set_palette(second, plain_gamma, other);
+    OA_CHECK(pages.holds(frame_id, DrawMode::opaque));
+    OA_CHECK(!pages.holds(frame_id, DrawMode::opaque, other));
+    OA_CHECK(!pages.holds(frame_id, DrawMode::greyed, other));
+    OA_CHECK(pages.frame(frame_id, DrawMode::opaque, source, other).status == FrameStatus::ok);
+    pages.forget(frame_id);
+    OA_CHECK(pages.memory().frames == 0);
+}
+
+/// Ready texels are on the page as they are given, behind their gutter, and
+/// need no palette.
+void test_ready_texels() {
+    constexpr uint64_t picture_id = 9;
+    constexpr uint16_t width = 3;
+    constexpr uint16_t height = 2;
+    std::vector<uint8_t> texels(size_t{width} * height * texel_bytes);
+    for (size_t at = 0; at < texels.size(); ++at)
+        texels[at] = static_cast<uint8_t>(at * 5 + 1);
+    SpritePages pages;
+    const std::span<const uint8_t> given(texels);
+    OA_CHECK(
+        pages.texels(picture_id, width, height, 0, 0, given.first(4)).status ==
+        FrameStatus::malformed
+    );
+    const FrameResult placed = pages.texels(picture_id, width, height, 4, -2, given);
+    OA_CHECK(placed.status == FrameStatus::ok);
+    OA_CHECK(placed.record.origin_x == 4 && placed.record.origin_y == -2);
+    const TexelRect slot = slot_of(placed.record);
+    for (uint32_t y = 0; y < slot.height; ++y)
+        for (uint32_t x = 0; x < slot.width; ++x) {
+            const bool inside =
+                x >= gutter && y >= gutter && x < gutter + width && y < gutter + height;
+            Texel expected = transparent;
+            if (inside)
+                std::memcpy(
+                    expected.data(),
+                    texels.data() + ((y - gutter) * width + x - gutter) * texel_bytes,
+                    texel_bytes
+                );
+            OA_CHECK(texel_at(pages, placed.record.page, slot.x + x, slot.y + y) == expected);
+        }
+    OA_CHECK(pages.find(picture_id, DrawMode::opaque).status == FrameStatus::ok);
+}
+
 void test_dirty_and_revisions() {
     const Palette palette = test_palette();
     SpritePages pages;
@@ -1210,6 +1286,8 @@ int main(int argc, char** argv) {
         test_held_frames_and_growth();
         test_slot_reuse();
         test_palette_and_gray_changes();
+        test_colour_sets();
+        test_ready_texels();
         test_dirty_and_revisions();
     }
     return oa::test::check_exit_status();

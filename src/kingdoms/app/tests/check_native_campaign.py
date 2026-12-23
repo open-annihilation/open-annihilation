@@ -10,7 +10,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from battle_steps import DARIEN_FRAME, check, click, darien_steps, key, leave_battle, secondary
+from battle_steps import DARIEN_FRAME, LADDER, check, click, darien_steps, key, leave_battle, secondary
 
 
 def scroll(scan, cells):
@@ -212,8 +212,7 @@ def main(command):
           DARIEN_FRAME,
           "Map ticks: 100, trigger hits: 22, victory checks: 4, defeat checks: 4.",
           "Battle view: 640x480 at 976,2512 pixels, visible units: 12.",
-          *(f"Renderer ladder: {name}, 0 differing pixels."
-            for name in ("software", "hardware-2d", "legacy-3d", "full-3d")))
+          *LADDER)
     chapter = darien_steps() + [key(13, 40), click(192, 216), click(260, 180)]
     pause = key(1073741882, 58)
     # F2, the installed briefing key, covers the battle with the chapter's game

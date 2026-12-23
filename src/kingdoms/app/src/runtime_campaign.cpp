@@ -401,7 +401,7 @@ bool start_chapter(Runtime& runtime, const char* saved) {
         {},
         {},
         nullptr,
-        options::show_blood(runtime.options)
+        options::battle_visuals(runtime.options)
     );
     runtime.showing_battle = error.empty() && runtime.match_completed && runtime.match_ticks &&
                              !runtime.snapshot.empty();
@@ -608,7 +608,7 @@ bool open_battle_briefing(Runtime& runtime) {
         return true;
     }
     auto& story = *runtime.story;
-    story.battle_picture = *runtime.frame;
+    story.battle_picture = whole_battle(runtime);
     runtime.battle_briefing = true;
     runtime.showing_battle = false;
     story.journal.brief(

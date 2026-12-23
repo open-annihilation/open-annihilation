@@ -851,6 +851,7 @@ std::vector<uint8_t> card_draw_mask(
         case WorldDrawKind::ring:
         case WorldDrawKind::bolt:
         case WorldDrawKind::beam:
+        case WorldDrawKind::model_shadow:
             break;
         }
     }
@@ -2591,7 +2592,10 @@ void Runtime::check_full_render_tier(
         const auto& full = *full_;
         return "terrain quads " + std::to_string(full.drawn_quads) + ", fog quads " +
                std::to_string(full.drawn_fog_quads) + ", " +
-               std::to_string(full.sprites.sprites + full.sprites.squares + full.sprites.lines) +
+               std::to_string(
+                   full.stage.sprites().sprites + full.stage.sprites().squares +
+                   full.stage.sprites().lines
+               ) +
                " sprite draws, " + std::to_string(full.drawn_batches) +
                " batches; processor cost: build " + std::to_string(full.build_ns / 1000) +
                " us, card " + std::to_string(full.execute_ns / 1000) + " us, overlay " +
@@ -2681,7 +2685,7 @@ void Runtime::check_full_render_tier(
         const auto single_flash_mask = flash_mask(zoom, read, false);
         const auto stacked_flash_mask = flash_mask(zoom, read, true);
         const std::string full_cost = cost();
-        const auto stage = full_->sprites;
+        const auto stage = full_->stage.sprites();
         if (stage.pages_overflowed)
             fail("the sprite pages overflowed at zoom " + zoom_text(zoom));
         const auto expected = standard();
@@ -3118,9 +3122,9 @@ void Runtime::check_full_render_tier(
         set_level(HardwareAcceleration::full);
         for (const float zoom : {1.0F, 0.5F, 1.0F / 3.0F, 0.25F, kMinFullBattlefieldZoom}) {
             at_zoom(zoom);
-            const uint64_t before = full_->models.counts().shadows;
+            const uint64_t before = full_->stage.models().counts().shadows;
             const auto read = full_frame();
-            const uint64_t cast = full_->models.counts().shadows - before;
+            const uint64_t cast = full_->stage.models().counts().shadows - before;
             const WorldDrawList& list = match_models().draws;
             const uint32_t level = oa::present::model::shadow_level(zoom);
             if (list.shadow_level != level)
@@ -4396,7 +4400,7 @@ void Runtime::check_full_render_tier(
             if (full.world_target == card::TargetHandle{} ||
                 full.world_target_factor != plan.factor)
                 fail("the world target is not alive at the factor drawn");
-            if (full.sprites.sprites == 0)
+            if (full.stage.sprites().sprites == 0)
                 fail(
                     "the sprite stage drew nothing into the world target at zoom " + zoom_text(zoom)
                 );
@@ -4616,12 +4620,11 @@ void Runtime::check_full_models(const fs::path& report_directory) {
     if (!executor.open(sdl_.renderer, render_texture_limit()))
         fail("the card executor cannot open on the renderer: " + executor.error());
     full::ModelStage stage;
-    stage.set_palette(models.display.palette, 1.0F);
+    stage.set_colours(0, picture_colours(oa::present::PictureUse::unit), 1.0F);
     // The processor's frame was planned without them.
     describe_meshes(models.draws, models.renderer);
     full::ModelFrameInputs inputs;
     inputs.draws = &models.draws;
-    inputs.shade = picture_colours(oa::present::PictureUse::unit).shade;
     inputs.policy = render_profile().model;
     full::SceneView view;
     view.zoom = 1.0F;
@@ -5082,6 +5085,7 @@ void Runtime::check_full_overlays(
             case WorldDrawKind::ring:
             case WorldDrawKind::bolt:
             case WorldDrawKind::beam:
+            case WorldDrawKind::model_shadow:
                 break;
             }
         }

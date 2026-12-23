@@ -12,7 +12,7 @@ import re
 import sys
 import tempfile
 
-from battle_steps import check, click, key, leave_battle, secondary
+from battle_steps import LADDER, UNSMOOTHED, check, click, key, leave_battle, secondary
 
 
 def fixed_start():
@@ -539,6 +539,11 @@ FRAMES = {
 }
 
 
+# The views of these with a finished structure in them (UNSMOOTHED).
+SMOOTHED = ("aramon", "factory", "siege", "duel", "remains", "ruins", "target-tower",
+            "target-cleared")
+
+
 def frame(command, name, moves, *facts, terrain="Inner Circle", **options):
     """The camera can change without changing a single tick of either route."""
     ticks, focus, picture, digest = FRAMES[name]
@@ -549,14 +554,19 @@ def frame(command, name, moves, *facts, terrain="Inner Circle", **options):
     requested = 8000 if name in ("Victory", "Defeat") else ticks
     if focus is not None:
         display["view_unit"] = focus
-    ladder = [f"Renderer ladder: {mode}, 0 differing pixels."
-              for mode in ("software", "hardware-2d", "legacy-3d", "full-3d")]
+    command = [*command, "--terrain", terrain, "--seed", "7", "--resolution", "640x480",
+               "--match-ticks", str(requested)]
+    ladder, compare = LADDER, ["--check-renderer-ladder"]
+    if name in SMOOTHED:
+        ladder, compare = (), []
+        if name.startswith("target-"):
+            # No other check draws these on the card.
+            check([*command, "--check-renderer-ladder"], f"{name} unsmoothed", [None], None, *LADDER,
+                  *facts, display=display, snapshot=True, preferences=UNSMOOTHED)
     with tempfile.TemporaryDirectory() as folder:
         trace = Path(folder) / "battle.oat"
-        report = check([*command, "--terrain", terrain, "--seed", "7", "--check-renderer-ladder",
-                        "--resolution", "640x480", "--match-ticks", str(requested), "--trace-digest", trace],
-                       name, [None], picture, f"Ticks run: {ticks} of {requested}.", *ladder, *facts,
-                       display=display)
+        report = check([*command, *compare, "--trace-digest", trace], name, [None], picture,
+                       f"Ticks run: {ticks} of {requested}.", *ladder, *facts, display=display)
         data = trace.read_bytes()
         actual = hashlib.sha256(data).hexdigest()
         if len(data) != 16 + 144 * ticks or actual != digest:

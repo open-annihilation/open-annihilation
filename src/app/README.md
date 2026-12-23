@@ -2798,7 +2798,8 @@ prompts, Settings › Updates and the headers name one state with one size.
 - The Full tier (`runtime_full.cpp`, `full_presentation.hpp`,
   `runtime_full_overlays.cpp`, and its terrain, sprite, model, fog, effects
   and supersampling stages in
-  [`src/present/card-scene`](../present/card-scene/README.md)): a branch of the
+  [`src/present/card-scene`](../present/card-scene/README.md), which draws
+  Kingdoms' battles too): a branch of the
   accelerated presentation, taken when the tier decided for the frame is
   Full (`set_full_presentation`), in which the graphics card draws the
   whole battlefield and the processor paints the HUD and what the painters

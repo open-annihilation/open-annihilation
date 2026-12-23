@@ -200,6 +200,35 @@ bool render_pack_model_picture(
     return true;
 }
 
+void render_unpack_model_picture(
+    std::span<const uint8_t> packed, uint8_t key, int32_t width, std::span<uint8_t> pixels
+) {
+    constexpr uint8_t extended_length = 128;
+    std::ranges::fill(pixels, key);
+    std::size_t read = 0;
+    const auto next = [&]() -> std::size_t {
+        if (read == packed.size())
+            not_implemented("packed model picture rows");
+        return packed[read++];
+    };
+    for (auto rest = pixels; !rest.empty(); rest = rest.subspan(static_cast<std::size_t>(width))) {
+        auto used = next();
+        if (used & extended_length)
+            used = (used & (extended_length - 1u)) << 8 | next();
+        const auto row = rest.first(static_cast<std::size_t>(width));
+        const auto end = read + used;
+        for (std::size_t x = 0; read < end;) {
+            x += next();
+            const auto count = next();
+            if (count > row.size() - std::min(x, row.size()) || count > packed.size() - read)
+                not_implemented("packed model picture run");
+            std::copy_n(packed.data() + read, count, row.data() + x);
+            read += count;
+            x += count;
+        }
+    }
+}
+
 void render_build_shimmer(
     const ObjectPictureRecord& record,
     const core::Picture* picture,

@@ -6,7 +6,6 @@
 #include "match_keys.hpp"
 #include "skirmish.hpp"
 #include "terrain.hpp"
-#include "oa/app/shell/posed_materials.hpp"
 #include "oa/base/bytes.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/formats/hpi.hpp"
@@ -17,6 +16,7 @@
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
 #include "oa/test/scratch_directory.hpp"
+#include "oa/ui/engine_settings.hpp"
 
 #include <algorithm>
 #include <iostream>
@@ -98,68 +98,42 @@ void check_shadows(const oa::AssetStore& store) {
     }
 }
 
-/// At the end of this move a mixed sight cell crosses the upper right of the
-/// commander's rectangular picture, clear of the actual posed faces.
-void inspect_battle(
-    void* context, const oa::app::GroundView& view, std::span<uint32_t> pixels, std::ostream&
-) {
-    *static_cast<bool*>(context) = true;
-    view.software(view.context, pixels);
-    std::vector<uint32_t> page(pixels.size());
-    std::vector<oa::app::GroundMaterial> materials;
-    std::vector<oa::app::PosedLayer> posed;
-    view.finish(view.context, page, {.standing = &materials, .posed = &posed});
-    OA_CHECK(view.world && view.profile);
-    if (!view.world || !view.profile)
-        return;
-    std::ranges::move(
-        oa::app::posed_materials(*view.world, *view.profile, posed).materials,
-        std::back_inserter(materials)
-    );
-    size_t corners = 0, standing = 0;
-    bool textured = false;
-    for (const auto& m : materials) {
-        OA_CHECK(m.pixels.size() == static_cast<size_t>(m.width) * m.height);
-        OA_CHECK(m.triangles.size() % 3 == 0);
-        if (m.triangles.empty()) {
-            ++standing;
-            continue;
-        }
-        corners += m.triangles.size();
-        textured |= m.pixels.size() > 1;
-        for (const auto& v : m.triangles) {
-            OA_CHECK(v.u >= 0 && v.u < static_cast<float>(m.width));
-            OA_CHECK(v.v >= 0 && v.v < static_cast<float>(m.height));
-            const float y = v.z - v.elevation * 0.5F;
-            OA_CHECK(v.x >= 0 && v.x < static_cast<float>(view.window->width));
-            OA_CHECK(y >= 0 && y < static_cast<float>(view.window->height));
-        }
+using oa::kingdoms::app::CardView;
+using oa::kingdoms::present::scene::KingdomsFrame;
+
+using oa::ui::engine_settings::Renderer;
+
+/// Asks for a battle's picture in Software by name.
+constexpr oa::app::BattleRendererChoice in_software{.renderer = Renderer::software};
+
+/// Stands in for the card a Full 3D battle is drawn on, and looks at the
+/// recorded frame it is handed.
+struct FrameWatch {
+    void (*look)(const KingdomsFrame& frame, const CardView& view){};
+    bool looked{};
+    oa::app::BattleRendererChoice choice{.renderer = Renderer::full_3d};
+
+    /// Has a picture's battle drawn on this card.
+    void bind(oa::kingdoms::app::GroundPicture& picture) {
+        picture.choice = &choice;
+        picture.card.context = this;
+        picture.card.name = "test card";
+        picture.card.ready = [](void*) { return true; };
+        picture.card.draw = [](void* context, const CardView& view, auto&) {
+            auto& self = *static_cast<FrameWatch*>(context);
+            self.looked = true;
+            self.look(static_cast<const KingdomsFrame&>(*view.frame), view);
+            return oa::kingdoms::app::CardResult{};
+        };
+        picture.card.read_back = [](void*, std::span<uint32_t>) { return true; };
     }
-    OA_CHECK(standing == 3);
-    OA_CHECK(corners == 241 * 3);
-    OA_CHECK(textured);
-    OA_CHECK(std::any_of(materials.begin(), materials.end(), [](const auto& m) {
-        return !m.triangles.empty() &&
-               std::any_of(m.pixels.begin(), m.pixels.end(), [](uint32_t colour) {
-                   return (colour >> 24) != 0;
-               });
-    }));
-}
+};
 
 /// Holds each shot of the recorded frame against the picture the software
 /// painter made of it, which is submitted straight after it.
-void inspect_shots(
-    void* context, const oa::app::GroundView& view, std::span<uint32_t> pixels, std::ostream&
-) {
+void inspect_shots(const KingdomsFrame& frame, const CardView&) {
     namespace battle = oa::kingdoms::sim::core::battle;
     namespace scene = oa::present::scene;
-    *static_cast<bool*>(context) = true;
-    view.software(view.context, pixels);
-    OA_CHECK(view.world);
-    if (!view.world)
-        return;
-    const auto& frame =
-        static_cast<const oa::kingdoms::present::scene::KingdomsFrame&>(*view.world);
     size_t shots = 0;
     for (size_t i = 0; i < frame.draws.size(); ++i) {
         if (frame.draws[i].kind != scene::DrawKind::projectile)
@@ -214,8 +188,10 @@ void chapter_shots(oa::AssetStore& store) {
     story.journal.resume_page("book of darien.tdf", 1);
     OA_CHECK(story.read_orders(store).empty());
     const app::MatchMove moves[]{{1, 72, 81, 116}};
-    bool inspected = false, completed = false;
-    app::GroundPicture picture{{&inspected, inspect_shots, true}};
+    bool completed = false;
+    app::GroundPicture picture{};
+    FrameWatch watch{inspect_shots};
+    watch.bind(picture);
     story.moves = moves;
     picture.view_unit = 72;
     app::BattleKeyboard keyboard{};
@@ -238,51 +214,39 @@ void chapter_shots(oa::AssetStore& store) {
     );
     if (!problem.empty())
         std::cerr << problem << '\n';
-    OA_CHECK(problem.empty() && completed && inspected);
+    OA_CHECK(problem.empty() && completed && watch.looked);
     OA_CHECK(report.find("Linked shot pictures: 4.") != std::string::npos);
-}
-
-/// Hash the displayed samples in BGRA order on every host.
-void check_colours(std::span<const uint32_t> pixels, std::string_view expected) {
-    std::vector<uint8_t> samples(pixels.size_bytes());
-    for (size_t i = 0; i < pixels.size(); ++i)
-        oa::base::bytes::store_le32(samples.data() + i * sizeof(uint32_t), pixels[i]);
-    OA_CHECK(oa::base::sha256::digest_of(samples) == oa::base::sha256::parse_hex(expected));
 }
 
 enum class Encounter { flight, fire, shore, yard };
 
-/// Inspect the layered spell pictures, shadows and unit plates.
-template <Encounter scene>
-void inspect_effects(
-    void* context, const oa::app::GroundView& view, std::span<uint32_t> pixels, std::ostream&
-) {
-    *static_cast<bool*>(context) = true;
-    view.software(view.context, pixels);
-    std::vector<uint32_t> page(pixels.size());
-    std::vector<oa::app::GroundMaterial> materials;
-    std::vector<oa::app::GroundLabel> labels;
-    std::vector<oa::app::PosedLayer> posed;
-    view.finish(view.context, page, {.standing = &materials, .labels = &labels, .posed = &posed});
-    if constexpr (scene == Encounter::yard) {
+/// Checks the spell pictures and unit plates that stand over the battlefield,
+/// at their places in the world and in the frame.
+template <Encounter encounter>
+void inspect_effects(const KingdomsFrame& frame, const CardView&) {
+    namespace scene = oa::present::scene;
+    const auto& labels = frame.labels;
+    if constexpr (encounter == Encounter::yard) {
         // The shot at the coast is outside the shipyard camera.
         OA_CHECK(labels.empty());
         return;
     }
+    const auto stands_at = [&](size_t index, int x, int elevation, int z) {
+        const auto& place = frame.sprites.at(labels[index]).world_position;
+        OA_CHECK(place && place->x >> 16 == x);
+        OA_CHECK(place && place->y >> 16 == elevation && place->z >> 16 == z);
+    };
     // A shot crosses the shore toward the ship. Its half-blended shadow at
-    // ground height must stay in the terrain page, below both flight layers.
-    // The shot comes over the shore from the Taros monarch in the east, which
-    // has closed with the ship by now, and the second layer is the fire of
-    // an earlier hit on the ship's deck.
-    if constexpr (scene == Encounter::shore) {
-        check_colours(pixels, "c390a5bdf4dcaae34709533ec468a5d16b306591b02d50cb8d89d49ed15b7f2c");
-        check_colours(page, "e73c4c3a3f0e930ae28beb80db45b1a12641d8a2d377ec5336a82e5606e93df6");
+    // ground height lies flat, below both flight layers. The shot comes over
+    // the shore from the Taros monarch in the east, which has closed with the
+    // ship by now.
+    if constexpr (encounter == Encounter::shore) {
         OA_CHECK(labels.size() == 1);
         if (labels.size() == 1)
-            OA_CHECK(labels[0].x == 1449 && labels[0].elevation == 86 && labels[0].z == 3826);
+            stands_at(0, 1449, 86, 3826);
         return;
     }
-    constexpr bool burning = scene == Encounter::fire;
+    constexpr bool burning = encounter == Encounter::fire;
     // The shot and its glow, or the four flames of the burning gate, then
     // the gate's plate and the king's.
     constexpr size_t layers = burning ? 6 : 4;
@@ -295,56 +259,43 @@ void inspect_effects(
                                  int z,
                                  int left,
                                  int top,
-                                 unsigned width,
-                                 unsigned height,
+                                 int width,
+                                 int height,
                                  int covered,
-                                 unsigned alpha = 255) {
-        const auto& label = labels[index];
-        OA_CHECK(label.x == x && label.elevation == elevation && label.z == z);
-        const auto& m = label.picture;
-        OA_CHECK(m.left == left && m.top == top && m.width == width && m.height == height);
-        OA_CHECK(std::count_if(m.pixels.begin(), m.pixels.end(), [](auto c) {
-                     return c != 0;
-                 }) == covered);
-        OA_CHECK(std::all_of(m.pixels.begin(), m.pixels.end(), [alpha](auto c) {
-            return !c || (c >> 24) == alpha;
+                                 bool half = false) {
+        stands_at(index, x, elevation, z);
+        const auto& sprite = frame.sprites.at(labels[index]);
+        const auto check = [&](const auto& shown, std::ptrdiff_t texels) {
+            OA_CHECK(sprite.place.x - shown.origin_x == left);
+            OA_CHECK(sprite.place.y - shown.origin_y == top);
+            OA_CHECK(shown.width == width && shown.height == height && texels == covered);
+        };
+        if (sprite.frame)
+            check(*sprite.frame, std::ranges::count_if(sprite.frame->coverage, [](uint8_t covers) {
+                return covers != 0;
+            }));
+        else if (sprite.packed)
+            check(
+                *sprite.packed,
+                std::count_if(
+                    sprite.packed->pixels,
+                    sprite.packed->pixels + width * height,
+                    [](uint16_t sample) { return sample != 0; }
+                )
+            );
+        OA_CHECK(sprite.frame || sprite.packed);
+        const auto kind = half ? scene::DrawKind::blended_sprite : scene::DrawKind::sprite;
+        OA_CHECK(std::ranges::any_of(frame.draws, [&](const auto& draw) {
+            return draw.kind == kind && draw.index == labels[index];
         }));
     };
-    // Check the full software frame, the ground draws isolated on black,
-    // then the sight-shaded pictures in submission order. Equal coverage
-    // alone would miss a flame blended twice or a damaged bar still green.
-    constexpr std::string_view flight[]{
-        "a49bea0851318790448aa6fb14493fd58116622f91e34c32e0d8b4e1a3bb1554",
-        "6d8ae855319141e6c173b957d1d32ec15cf622d2a179fce2e63878ad410e026c",
-        "488320d5b818e786f91c765ec0aaea66d226a3f058f1594a1ae816a3fa8021be",
-        "cc7861fdfa20d12c14e20d7efc92b2f5b15d66d5c3ae23749e1bf6e7dd116326",
-        "1fbd55a9f3a387f73e5a719241871cdaf0456894e22aa1fa2cb00ffb4234d292",
-        "7fd16c0e44e3bd6b40dd8d62353812f804170b386917a02cf59d0d0f878cb592"
-    };
-    constexpr std::string_view fire[]{
-        "2f8c189a42b7597d761a4c0290f6380a4a4a95138dbc68ccb6e9ad36c21ca9fc",
-        "7cb5face4dc1c45eecea2b6d633b80de5b82a92e56647b04d0780c0002ff0438",
-        "217693116b31c80fffbc603e4000c0d85b60c3aaad1f88c1e4662f712346b37f",
-        "a7bd591d3cc7f03d1cb5571d42ccee3cc3b7214deae2136eaffad442d8d84f7e",
-        "217693116b31c80fffbc603e4000c0d85b60c3aaad1f88c1e4662f712346b37f",
-        "a7bd591d3cc7f03d1cb5571d42ccee3cc3b7214deae2136eaffad442d8d84f7e",
-        "cb9dc28a681b4bfac3ef6aa4bc8a9050c42411adad2e1b4a5f13388fb9c7dce7",
-        "ffb7ad5bb5fefa4b74a25ae01d3cb157025a21e9c30e6b4f8316cef6aabe6ff3"
-    };
-    const std::span<const std::string_view> colours =
-        burning ? std::span<const std::string_view>(fire)
-                : std::span<const std::string_view>(flight);
-    check_colours(pixels, colours[0]);
-    check_colours(page, colours[1]);
-    for (size_t i = 0; i < labels.size(); ++i)
-        check_colours(labels[i].picture.pixels, colours[i + 2]);
     if constexpr (burning) {
         // Four separate half-blended flames along the gate, from its west
         // tower to its east tower, in two sizes.
-        check_layer(0, 2178, 100, 601, 168, 179, 21, 49, 545, 128);
-        check_layer(1, 2211, 138, 571, 209, 143, 9, 33, 165, 128);
-        check_layer(2, 2299, 138, 571, 289, 130, 21, 49, 545, 128);
-        check_layer(3, 2336, 161, 553, 334, 114, 9, 33, 165, 128);
+        check_layer(0, 2178, 100, 601, 168, 179, 21, 49, 545, true);
+        check_layer(1, 2211, 138, 571, 209, 143, 9, 33, 165, true);
+        check_layer(2, 2299, 138, 571, 289, 130, 21, 49, 545, true);
+        check_layer(3, 2336, 161, 553, 334, 114, 9, 33, 165, true);
         // The king has stepped west of the gate.
         check_layer(4, 2256, 63, 576, 240, 225, 32, 5, 160);
         check_layer(5, 2128, 63, 568, 112, 217, 32, 5, 160);
@@ -359,21 +310,6 @@ void inspect_effects(
     }
 }
 
-/// Draw the packed ground the way the snapshot capture does, so the
-/// present that repacks it runs.
-void draw_sample(
-    void* context, const oa::app::GroundView& view, std::span<uint32_t> pixels, std::ostream&
-) {
-    *static_cast<bool*>(context) = true;
-    view.software(view.context, pixels);
-}
-
-/// Draw the packed ground the way the shell's software presenter does:
-/// the ground pass, then the window overlay carrying the panels over it.
-void draw_sample_presented(
-    void* context, const oa::app::GroundView& view, std::span<uint32_t> pixels, std::ostream&
-);
-
 /// The original's packed words keep bit 15 as their writers left it: clear
 /// from the terrain ramps (its palette pack stores no high bit) and set
 /// only where a writer marks a word opaque, as its copy-mode fill stores
@@ -384,8 +320,8 @@ void check_sample_bits(oa::AssetStore& store) {
     app::BattleKeyboard keyboard{};
     std::optional<present::surface::Frame> frame{std::in_place, 640, 480};
     std::string report;
-    bool completed = false, drawn = false;
-    app::GroundPicture picture{{&drawn, draw_sample, true}};
+    bool completed = false;
+    app::GroundPicture picture{&in_software};
     const auto problem = app::check_terrain(
         keyboard,
         store,
@@ -403,7 +339,7 @@ void check_sample_bits(oa::AssetStore& store) {
     );
     if (!problem.empty())
         std::cerr << problem << '\n';
-    OA_CHECK(problem.empty() && completed && drawn);
+    OA_CHECK(problem.empty() && completed);
     OA_CHECK(frame && frame->width() == 640 && frame->height() == 480);
     if (!frame)
         return;
@@ -440,8 +376,7 @@ void check_sample_bits(oa::AssetStore& store) {
 void check_build_grid(oa::AssetStore& store) {
     using namespace oa::kingdoms;
     app::BattleKeyboard keyboard{};
-    bool drawn = false;
-    app::GroundPicture picture{{&drawn, draw_sample_presented, true}};
+    app::GroundPicture picture{&in_software};
     // The corpus build scene's own clicks: the monarch's build bar, then
     // the ground where the Watch Tower rises, then the pointer at rest.
     const auto click = [](std::size_t tick, int32_t x, int32_t y) {
@@ -484,7 +419,7 @@ void check_build_grid(oa::AssetStore& store) {
     );
     if (!problem.empty())
         std::cerr << problem << '\n';
-    OA_CHECK(problem.empty() && completed && drawn);
+    OA_CHECK(problem.empty() && completed);
     OA_CHECK(frame && frame->width() == 640 && frame->height() == 480);
     if (!frame)
         return;
@@ -499,21 +434,6 @@ void check_build_grid(oa::AssetStore& store) {
     OA_CHECK(grid_set == 7872);
 }
 
-/// Draw the packed ground the way the shell's software presenter does:
-/// the ground pass, then the window overlay carrying the panels over it.
-void draw_sample_presented(
-    void* context, const oa::app::GroundView& view, std::span<uint32_t> pixels, std::ostream&
-) {
-    *static_cast<bool*>(context) = true;
-    view.software(view.context, pixels);
-    if (view.window) {
-        const auto overlay = view.window->overlay;
-        for (std::size_t i = 0; i < overlay.size() && i < pixels.size(); ++i)
-            if (overlay[i] >> 24)
-                pixels[i] = overlay[i];
-    }
-}
-
 /// Taros's narrow end cap pulls its unit-info group left when the bottom
 /// bar aligns it, so its gauge backgrounds land seven pixels left of their
 /// file positions; the other sides' caps clamp the group back to the file
@@ -521,8 +441,7 @@ void draw_sample_presented(
 void check_taros_gauges(oa::AssetStore& store) {
     using namespace oa::kingdoms;
     app::BattleKeyboard keyboard{};
-    bool drawn = false;
-    app::GroundPicture picture{{&drawn, draw_sample_presented, true}};
+    app::GroundPicture picture{&in_software};
     const app::SkirmishSides sides{"Taros", "Aramon"};
     std::optional<present::surface::Frame> frame{std::in_place, 640, 480};
     std::string report;
@@ -546,7 +465,7 @@ void check_taros_gauges(oa::AssetStore& store) {
     );
     if (!problem.empty())
         std::cerr << problem << '\n';
-    OA_CHECK(problem.empty() && completed && drawn);
+    OA_CHECK(problem.empty() && completed);
     OA_CHECK(frame && frame->width() == 640 && frame->height() == 480);
     if (!frame)
         return;
@@ -637,8 +556,8 @@ int main() {
     monarch_loss(store);
     chapter_shots(store);
     app::BattleKeyboard keyboard{};
-    bool inspected = false, completed = false;
-    app::GroundPicture picture{{&inspected, inspect_battle, true}};
+    bool completed = false;
+    app::GroundPicture picture{&in_software};
     std::optional<present::surface::Frame> frame{std::in_place, 640, 480};
     std::string report;
     const auto problem = app::check_terrain(
@@ -659,7 +578,7 @@ int main() {
     if (!problem.empty())
         std::cerr << problem << '\n';
     OA_CHECK(problem.empty());
-    OA_CHECK(completed && inspected);
+    OA_CHECK(completed);
     OA_CHECK(report.find("Mixed shroud cells: 58.") != std::string::npos);
     OA_CHECK(frame && frame->width() == 640 && frame->height() == 480);
 
@@ -683,13 +602,15 @@ int main() {
         {1, 127, 108, 169, "VERASY"}, {2040, 131, 115, 185, "VERMAN"}, {3900, 108, 95, 245}
     };
     const app::SkirmishSides sides{"Veruna", "Taros"};
-    const auto replay = [&](size_t tick, auto draw, std::optional<size_t> navy = {}) {
+    FrameWatch watch{};
+    watch.bind(picture);
+    const auto replay = [&](size_t tick, auto look, std::optional<size_t> navy = {}) {
         picture.moves =
             navy ? std::span<const app::MatchMove>(shore) : std::span<const app::MatchMove>(gate);
         picture.view_unit = navy.value_or(31);
         picture.show_damage = !navy;
-        inspected = completed = false;
-        picture.presenter.draw = draw;
+        watch.looked = completed = false;
+        watch.look = look;
         frame.emplace(640, 480);
         const auto failure = app::check_terrain(
             keyboard,
@@ -714,7 +635,7 @@ int main() {
         if (!failure.empty())
             std::cerr << failure << '\n';
         OA_CHECK(failure.empty());
-        OA_CHECK(completed && inspected);
+        OA_CHECK(completed && watch.looked);
     };
     // The gate is slot 31. A shot from the monarch is in flight toward it
     // from tick 4417 to 4422. By tick 5770 four flames burn along it, and

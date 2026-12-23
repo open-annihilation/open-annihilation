@@ -126,10 +126,8 @@ surface maps (Legacy 3D reads only a pack's map `suns`), the build preview
 in its palette colours (Legacy 3D's outline is a fixed green), and model
 vertices placed on the card.
 
-Code outside the module that Full 3D uses and Legacy 3D names: one line.
-`src/app/ground_picture.cpp:468-469` takes the atlas limit as the smaller of
-`renderer_legacy_gpu::largest_edge` and `renderer_live_gpu::largest_edge`;
-it becomes Full 3D's alone. Nothing else needs to move before deletion.
+Code outside the module that Full 3D uses and Legacy 3D names: none.
+Nothing needs to move before deletion.
 
 ## Who steps down to Legacy 3D today
 
@@ -193,15 +191,9 @@ Machines without a usable card fall to Software through the tier, never
 through Legacy 3D.
 
 Total Annihilation: Kingdoms never offers Legacy 3D on its Graphics page
-(`src/ui/settings/src/settings_dialog.cpp:262`) and runs no self-check. Its
-`--renderer=legacy-3d` reaches the turned ground snapshot of
-`--check-live-renderer` through `renderer_legacy_gpu::render`
-(`src/app/ground_picture.cpp:722-730`, the ground renderer case
-`legacy-3d-turned`) and its renderer ladder cases
-(`src/kingdoms/app/CMakeLists.txt:1093` and the other "Renderer ladder:
-legacy-3d" lines), and four native checks name it
-(`check_native_battle.py:257`, `check_native_campaign.py:219`,
-`check_native_skirmish.py:544`, `check_native_switch.py:266`).
+(`src/ui/settings/src/settings_dialog.cpp:262`) and runs no self-check. It has
+no picture of its own there: `--renderer=legacy-3d` draws a Kingdoms battle as
+Full 3D does, and no native check of Kingdoms' draws with it.
 
 ## The step down after Legacy 3D
 
@@ -329,9 +321,8 @@ after.
 
 **Second: the module is deleted.**
 
-1. `ground_picture.cpp:468-469` takes Full 3D's `largest_edge` alone, and
-   its Legacy 3D route (l.722-730) goes, unless the Kingdoms card work has
-   removed the file first.
+1. Kingdoms needs no change: its card work removed the ground picture that
+   had a Legacy 3D route.
 2. `runtime_live_renderer.cpp`: `LegacyTurned`, the `legacy` member of
    `LiveRenderer`, `turned(visit)`'s second arm, every
    `if constexpr (Parts::legacy)` branch (keeping the Full 3D side),

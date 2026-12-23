@@ -31,6 +31,11 @@ _LEAVE_UPDATE = (
     "--check-setup-window",
 )
 
+# Set in a launch's environment by a check that wrote the offline preferences
+# (ensure) where its private home keeps the player's own, so that the game runs
+# as a player's does and keeps its records beside them.
+OWN_PROFILE = "OA_CHECK_OWN_PROFILE"
+
 
 def preferences_text(catalogue="never"):
     """The preferences text for a launch that must not fetch a catalogue."""
@@ -99,6 +104,8 @@ def apply(command, env=None):
     if "--version" in arguments and "--game-dir" not in arguments:
         return command
     if any(flag in arguments for flag in ("--check-first-run", "--check-setup-window")):
+        return command
+    if env and env.get(OWN_PROFILE):
         return command
     catalogue = _catalogue(arguments)
     leave_update = any(flag in arguments for flag in _LEAVE_UPDATE)

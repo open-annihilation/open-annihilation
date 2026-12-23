@@ -13,7 +13,7 @@ if(OA_BUILD_PLATFORM)
   # updated and destroyed on SDL's renderer, and a frame run on it with
   # SDL_RenderGeometryRaw and the renderer's blend modes, one call for each
   # run of batches that share their state. Only the Full tier reaches it.
-  add_library(oa-app-card-executor src/executor.cpp)
+  add_library(oa-app-card-executor src/executor.cpp src/pixel_runs.cpp)
   add_library(oa::app::card_executor ALIAS oa-app-card-executor)
   target_link_libraries(oa-app-card-executor PUBLIC oa-app-card SDL3::SDL3
     PRIVATE oa-options)

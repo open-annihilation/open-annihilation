@@ -190,6 +190,39 @@ def changed_box(left, right):
     return (min(across), min(down), max(across), max(down)), len(spots)
 
 
+def require_dimmed(open_line, idle_line):
+    """The open line dims the battle behind it to half, on the map and on the side panel."""
+    for name, area in (("map", (150, 60, 200, 150)), ("panel", (520, 140, 110, 240))):
+        light = [sum(region_bytes(data, *area)) for data in (open_line, idle_line)]
+        if not 0.4 < light[0] / light[1] < 0.55:
+            sys.exit(f"the open line leaves the {name} at {light[0] / light[1]:.2f} of its light")
+
+
+def check_card(command):
+    """The open line dims a battle the card draws, in a window and without one."""
+    opened = fixed_start() + [ENTER, typed("hello"), None]
+    idle = fixed_start() + [None] * 3
+    card = [*command, "--renderer=full-3d", "--force-capable"]
+    shown = windowed(card)
+    drawn = "Card scene: 640x480, "
+    pictures = together(
+        lambda: run(shown, "console line on the card", opened, drawn),
+        lambda: run(shown, "console idle on the card", idle, drawn),
+        lambda: run(card, "console line on the card without a window", opened, drawn),
+        lambda: run(card, "console idle on the card without a window", idle, drawn),
+        lambda: run(card, "console closed on the card",
+                    opened[:-1] + [ESCAPE, None], drawn, "Console line closed at tick "),
+    )
+    (_, open_shown), (_, idle_shown), (_, open_line), (_, idle_line), (_, closed) = pictures
+    require_dimmed(open_shown, idle_shown)
+    require_dimmed(open_line, idle_line)
+    # The next picture is as light as before.
+    area = (150, 60, 200, 150)
+    light = [sum(region_bytes(data, *area)) for data in (closed, idle_line)]
+    if not 0.95 < light[0] / light[1] < 1.05:
+        sys.exit(f"the closed line leaves the map at {light[0] / light[1]:.2f} of its light")
+
+
 def check_line(command):
     """The line, chat, the frame-rate meter, +atm and Escape, with and without a window."""
     start = fixed_start()
@@ -234,11 +267,7 @@ def check_line(command):
     band = lambda data: region_bytes(data, left, top, box_w, box_h)
     require_different("open console line", band(open_line), band(idle_line))
     require_same("Escape closed the console line", band(closed_line), band(idle_line))
-    # The open line dims the battle behind it to half, on the map and on the side panel.
-    for name, area in (("map", (150, 60, 200, 150)), ("panel", (520, 140, 110, 240))):
-        light = [sum(region_bytes(data, *area)) for data in (open_line, idle_line)]
-        if not 0.4 < light[0] / light[1] < 0.55:
-            sys.exit(f"the open line leaves the {name} at {light[0] / light[1]:.2f} of its light")
+    require_dimmed(open_line, idle_line)
     message = lambda data: region_bytes(data, 0, 20, 220, 18)
     require_different("chat hello", message(sent), message(idle_sent))
     require_frame_rate(rate_report)
@@ -446,6 +475,7 @@ def check_profile(command):
 
 
 CHECKS = {
+    "--card": check_card,
     "--commands": check_commands, "--names": check_names, "--radar": check_radar,
     "--poster": check_poster, "--profile": check_profile,
 }

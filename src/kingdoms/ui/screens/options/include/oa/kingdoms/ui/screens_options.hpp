@@ -35,11 +35,17 @@ inline constexpr int32_t function_key_1 = 0x4000003a;
 /// and Alt. Pause uses its own binding. Every other key is unchanged.
 [[nodiscard]] int32_t battle_binding_code(int32_t key, bool shift, bool control, bool alt) noexcept;
 
-/// Reads the Visual page's show-blood choice as a battle plays it: the saved
-/// choice, or on by default except in German.
+/// The Visual page's choices a battle plays by.
+struct BattleVisuals {
+    uint8_t show_blood{};  ///< one to spray and draw blood, zero for none
+    uint8_t anti_alias{1}; ///< one to draw finished structures smoothed, zero for not
+};
+
+/// Reads the Visual page's choices as a battle plays them: the saved ones, or
+/// the language's defaults, which show no blood in German.
 /// @param preferences the player's saved options and interface language
-/// @return one to draw blood, zero to draw none
-[[nodiscard]] uint8_t show_blood(const platform::Options& preferences);
+/// @return the choices
+[[nodiscard]] BattleVisuals battle_visuals(const platform::Options& preferences);
 
 /// Two columns of a read-only information list, in display order.
 struct Row {

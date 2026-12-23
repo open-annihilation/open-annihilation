@@ -11,6 +11,7 @@
 #include "device_events.hpp"
 
 #include "oa/app/shell/full_screen.hpp"
+#include "oa/app/shell/memory_guard.hpp"
 #include "oa/app/shell/render_host.hpp"
 #include "oa/app/shell/scaled_world.hpp"
 #include "oa/ui/kit/input.hpp"
@@ -62,6 +63,47 @@ struct Window::Parts {
     uint64_t last_present{};
     /// The machine's physical memory in bytes; 0 when the system does not say.
     uint64_t memory{};
+    /// The renderer the battle asks for; null for the game's default.
+    const oa::app::BattleRendererChoice* battle_renderer{};
+    /// Says whether the machine has room for the card's pictures.
+    oa::app::render_policy::MemoryGuard guard{};
+    /// The battle's card. It goes before the renderer it is open on.
+    BattleCard card{};
+    /// The packed frame over the card's picture.
+    oa::app::TiledTexture over_card{};
+    uint32_t card_frames{}; ///< battle frames the card was given
+    /// The renderer that drew the last battle frame shown.
+    std::optional<oa::ui::engine_settings::Renderer> last_drawn{};
+
+    /// Fills what the window knows of the tier's facts.
+    ///
+    /// @param[in,out] inputs the host's facts
+    /// @param asked the renderer the battle asks for
+    void fill_tier(
+        oa::app::render_policy::TierInputs& inputs, oa::ui::engine_settings::Renderer asked
+    ) const;
+
+    /// Tells whether the card may draw the next battle frame, opening it the
+    /// first time (CardPort::ready).
+    bool card_ready();
+
+    /// Stops the card for the run: strikes a failed call against the driver,
+    /// ends the stage of its first frames and gives its pictures back.
+    ///
+    /// @param failure why it stops
+    /// @param drop the same for the render policy
+    void drop_card(const CardResult& failure, oa::app::render_policy::FullDrop drop);
+
+    /// Draws the card's picture and the packed frame over it.
+    ///
+    /// @param frame the packed frame
+    /// @param battle the battlefield in it
+    /// @param scale_mode how both are scaled to the window
+    void draw_over_card(
+        const oa::kingdoms::present::surface::Frame& frame,
+        const BattleShown& battle,
+        SDL_ScaleMode scale_mode
+    );
 
     /// Whether the pixel-art scale mode works, probed once on a renderer
     /// that is not SDL's software renderer.

@@ -50,6 +50,8 @@ struct BatchKey {
     card::Sampling sampling{card::Sampling::nearest};
     /// The batch draws a feature's frames, cut off where the map ends.
     bool on_map{};
+    /// The batch's corners lie between pixels (card::Batch::keeps_fractions).
+    bool keeps_fractions{};
 
     friend bool operator==(const BatchKey&, const BatchKey&) = default;
 };
@@ -167,7 +169,9 @@ class Emitter {
     /// @param width pixels across the line
     /// @param colour the line's colour
     void line(float x0, float y0, float x1, float y1, float width, const card::Colour& colour) {
-        open(BatchKey{});
+        BatchKey key;
+        key.keeps_fractions = view_.keeps_fractions;
+        open(key);
         append_line_quad(frame_, x0, y0, x1, y1, width, colour);
         frame_.batches[last_].index_count += indices_per_quad;
     }
@@ -211,6 +215,7 @@ class Emitter {
         batch.scissor = key.on_map ? map_scissor_ : scissor_;
         batch.first_index = static_cast<card::Index>(frame_.indices.size());
         batch.index_count = 0;
+        batch.keeps_fractions = key.keeps_fractions;
         frame_.batches.push_back(batch);
         open_ = true;
         key_ = key;
@@ -235,8 +240,43 @@ class Emitter {
 struct Placed {
     uint64_t key{};
     gpu::DrawMode mode{};
+    gpu::ColourSet colours{};
     gpu::FrameRecord record{};
 };
+
+/// The size and the hotspot of a sprite's picture, texels.
+struct PictureSize {
+    int32_t width{};
+    int32_t height{};
+    int32_t origin_x{};
+    int32_t origin_y{};
+};
+
+/// Returns the size of a sprite's picture, from its frame or its samples.
+///
+/// @param sprite the sprite
+/// @return the size; none for a sprite with neither, or with samples that
+///     mix by a fan, which no sprite does
+std::optional<PictureSize> size_of(const SpriteDraw& sprite) noexcept {
+    if (const auto* frame = sprite.frame)
+        return PictureSize{frame->width, frame->height, frame->origin_x, frame->origin_y};
+    const PackedPicture* packed = sprite.packed;
+    constexpr auto largest = static_cast<int32_t>(gpu::max_page_size);
+    if (packed == nullptr || packed->pixels == nullptr ||
+        packed->format != oa::present::scene::PackedFormat::argb1555 || packed->width <= 0 ||
+        packed->height <= 0 || packed->width > largest || packed->height > largest)
+        return std::nullopt;
+    return PictureSize{packed->width, packed->height, packed->origin_x, packed->origin_y};
+}
+
+/// Widens a texel of 5 bits a channel by repeating its highest bits.
+std::array<uint8_t, 3> widen_by_repeating(uint16_t sample) noexcept {
+    const auto channel = [&](int shift) {
+        const uint32_t five = (uint32_t{sample} >> shift) & 0x1FU;
+        return static_cast<uint8_t>(five << 3 | five >> 2);
+    };
+    return {channel(10), channel(5), channel(0)};
+}
 
 } // namespace
 
@@ -279,6 +319,7 @@ bool sprite_kind(WorldDrawKind kind) noexcept {
     case WorldDrawKind::commit:
     case WorldDrawKind::commit_always:
     case WorldDrawKind::model:
+    case WorldDrawKind::model_shadow:
     case WorldDrawKind::projectile:
     case WorldDrawKind::debris:
     case WorldDrawKind::fragment:
@@ -291,6 +332,7 @@ bool sprite_kind(WorldDrawKind kind) noexcept {
 bool model_kind(WorldDrawKind kind) noexcept {
     switch (kind) {
     case WorldDrawKind::model:
+    case WorldDrawKind::model_shadow:
     case WorldDrawKind::projectile:
     case WorldDrawKind::debris:
     case WorldDrawKind::fragment:
@@ -389,7 +431,10 @@ struct SpriteFrame::Impl {
     card::Sampling sampling{card::Sampling::nearest};
     float zoom{1.0F};
     float width{1.0F}; ///< a line's width in target pixels
-    bool greys{};      ///< the pages hold a gray table
+    /// The fog greys the map sprites it lies on, where their colours have a
+    /// gray table.
+    bool fog_greys{};
+    std::vector<uint8_t> packed_texels{}; ///< a packed picture's texels as the pages hold them
     /// The greyed pass's pieces over the sprite drawn last, kept so that a
     /// frame's sprites reuse its storage.
     std::vector<full_fog::CoverPiece> cover_pieces{};
@@ -428,7 +473,58 @@ struct SpriteFrame::Impl {
         sampling = sprite_sampling(inputs.view.zoom);
         zoom = inputs.view.zoom;
         width = line_width(inputs.view);
-        greys = pages.has_gray_table();
+        fog_greys = inputs.profile == nullptr ||
+                    inputs.profile->fog.explored == oa::present::ExploredLook::greyed;
+    }
+
+    /// Returns the colour set a sprite is read through.
+    ///
+    /// @param sprite the sprite
+    /// @return the pages' number of it
+    [[nodiscard]] gpu::ColourSet colours_of(const SpriteDraw& sprite) const {
+        return hooks.colours != nullptr
+                   ? hooks.colours(hooks.context, sprite.use, sprite.colour_set)
+                   : gpu::ColourSet{0};
+    }
+
+    /// Places a sprite's picture on the pages.
+    ///
+    /// @param sprite the sprite, which has a picture (size_of)
+    /// @param mode how it is drawn; a picture of samples has one way
+    /// @param colours the set its indices are read through
+    /// @return where it lies, or why it is not there
+    gpu::FrameResult place(const SpriteDraw& sprite, gpu::DrawMode mode, gpu::ColourSet colours) {
+        if (sprite.frame != nullptr)
+            return pages.frame(sprite.key, mode, *sprite.frame, colours);
+        const gpu::FrameResult held = pages.find(sprite.key, gpu::DrawMode::opaque);
+        if (held.status != gpu::FrameStatus::not_held)
+            return held;
+        const PackedPicture& picture = *sprite.packed;
+        const auto count =
+            static_cast<std::size_t>(picture.width) * static_cast<std::size_t>(picture.height);
+        const auto widen = inputs.profile != nullptr && inputs.profile->widen_sample != nullptr
+                               ? inputs.profile->widen_sample
+                               : widen_by_repeating;
+        packed_texels.assign(count * gpu::texel_bytes, 0);
+        for (std::size_t index = 0; index < count; ++index) {
+            const uint16_t sample = picture.pixels[index];
+            if (sample == 0)
+                continue;
+            const std::array<uint8_t, 3> colour = widen(sample);
+            uint8_t* texel = packed_texels.data() + index * gpu::texel_bytes;
+            for (std::size_t channel = 0; channel < colour.size(); ++channel)
+                texel[channel] =
+                    inputs.gamma != nullptr ? (*inputs.gamma)[colour[channel]] : colour[channel];
+            texel[colour.size()] = gpu::opaque_alpha;
+        }
+        return pages.texels(
+            sprite.key,
+            static_cast<uint16_t>(picture.width),
+            static_cast<uint16_t>(picture.height),
+            static_cast<int16_t>(picture.origin_x),
+            static_cast<int16_t>(picture.origin_y),
+            packed_texels
+        );
     }
 
     /// Emits a sprite's quad from its cell on the pages.
@@ -441,25 +537,26 @@ struct SpriteFrame::Impl {
         if ((sprite.shadow && !shadows_drawn(*inputs.list)) ||
             (sprite.on_map && !emitter.map_shown()))
             return;
-        if (sprite.frame == nullptr || hooks.card_page == nullptr) {
+        const std::optional<PictureSize> size = size_of(sprite);
+        if (!size || hooks.card_page == nullptr) {
             ++result.refused;
             return;
         }
+        const gpu::ColourSet colours = colours_of(sprite);
+        const bool greys = fog_greys && sprite.frame != nullptr && pages.has_gray_table(colours);
         const SceneView& view = inputs.view;
         // The frame lies over the map pixels from its place less its
         // origin, where the terrain draws them at the zoom.
         const float left =
-            static_cast<float>(sprite.place.x - sprite.frame->origin_x * sprite.effect_scale) *
-            zoom;
+            static_cast<float>(sprite.place.x - size->origin_x * sprite.effect_scale) * zoom;
         const float top =
-            static_cast<float>(sprite.place.y - sprite.frame->origin_y * sprite.effect_scale) *
-            zoom;
+            static_cast<float>(sprite.place.y - size->origin_y * sprite.effect_scale) * zoom;
         const float x = emitter.place_x(left);
         const float y = emitter.place_y(top);
         const float wide =
-            static_cast<float>(sprite.frame->width) * sprite.effect_scale * zoom * view.scale;
+            static_cast<float>(size->width) * sprite.effect_scale * zoom * view.scale;
         const float high =
-            static_cast<float>(sprite.frame->height) * sprite.effect_scale * zoom * view.scale;
+            static_cast<float>(size->height) * sprite.effect_scale * zoom * view.scale;
         // A feature's opaque frame takes the fog's greyed pass pixel by
         // pixel, as the ground under it does; any other sprite takes the
         // fog's state where it is drawn: the map pixel under its place, as
@@ -489,15 +586,15 @@ struct SpriteFrame::Impl {
         }
         const bool greyed = cover == full_fog::Cover::whole;
         const auto mode = greyed ? gpu::DrawMode::greyed : gpu::DrawMode::opaque;
-        const uint64_t key = sprite.key;
         const auto cell = [&](gpu::DrawMode drawn) -> std::optional<Cell> {
-            const gpu::FrameResult found = pages.frame(key, drawn, *sprite.frame);
+            const gpu::FrameResult found = place(sprite, drawn, colours);
             if (found.status != gpu::FrameStatus::ok)
                 return std::nullopt;
             const card::PageHandle page = hooks.card_page(hooks.context, found.record.page);
             if (page == card::PageHandle{})
                 return std::nullopt;
-            placed.push_back({key, drawn, found.record});
+            const gpu::ColourSet held = sprite.frame != nullptr ? colours : gpu::ColourSet{0};
+            placed.push_back({sprite.key, drawn, held, found.record});
             const auto size = static_cast<float>(pages.pages()[found.record.page].size);
             const gpu::TexelRect& rect = found.record.rect;
             return Cell{
@@ -516,10 +613,16 @@ struct SpriteFrame::Impl {
         // A feature's shadow frame draws as dark as the list's shadow
         // level: under the premultiplied blend, a vertex colour and alpha of
         // the level's strength mix that much of the frame (or of its blend)
-        // into what is under it.
-        const float strength =
-            sprite.shadow ? oa::present::model::shadow_level_strength(inputs.list->shadow_level)
-                          : sprite.effect_opacity;
+        // into what is under it. A picture that fades by a strength of its
+        // own is mixed the same way.
+        float strength = sprite.shadow
+                             ? oa::present::model::shadow_level_strength(inputs.list->shadow_level)
+                             : sprite.effect_opacity;
+        if (sprite.opacity)
+            strength *= oa::present::blend_strength(
+                *sprite.opacity,
+                inputs.profile != nullptr ? inputs.profile->blend_steps : uint8_t{0}
+            );
         const card::Colour opaque{strength, strength, strength, strength};
         const float level = translucent_level * strength;
         const card::Colour translucent{level, level, level, level};
@@ -602,7 +705,8 @@ struct SpriteFrame::Impl {
             return;
         }
         const uint64_t key = sprite.key;
-        const gpu::FrameResult found = pages.frame(key, gpu::DrawMode::lit, *sprite.frame);
+        const gpu::ColourSet colours = colours_of(sprite);
+        const gpu::FrameResult found = pages.frame(key, gpu::DrawMode::lit, *sprite.frame, colours);
         if (found.status != gpu::FrameStatus::ok) {
             ++result.refused;
             return;
@@ -612,7 +716,7 @@ struct SpriteFrame::Impl {
             ++result.refused;
             return;
         }
-        placed.push_back({key, gpu::DrawMode::lit, found.record});
+        placed.push_back({key, gpu::DrawMode::lit, colours, found.record});
         const SceneView& view = inputs.view;
         const auto size = static_cast<float>(pages.pages()[found.record.page].size);
         const gpu::TexelRect& rect = found.record.rect;
@@ -860,6 +964,7 @@ struct SpriteFrame::Impl {
         case WorldDrawKind::commit:
         case WorldDrawKind::commit_always:
         case WorldDrawKind::model:
+        case WorldDrawKind::model_shadow:
         case WorldDrawKind::projectile:
         case WorldDrawKind::debris:
         case WorldDrawKind::fragment:
@@ -882,7 +987,7 @@ struct SpriteFrame::Impl {
         // draws nothing.
         if (pages.statistics().evictions != evictions_before)
             for (const Placed& sprite : placed) {
-                const gpu::FrameResult held = pages.find(sprite.key, sprite.mode);
+                const gpu::FrameResult held = pages.find(sprite.key, sprite.mode, sprite.colours);
                 if (held.status == gpu::FrameStatus::ok && held.record.page == sprite.record.page &&
                     held.record.rect.x == sprite.record.rect.x &&
                     held.record.rect.y == sprite.record.rect.y)

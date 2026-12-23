@@ -540,6 +540,10 @@ class Executor {
     std::vector<Target> targets_{};
     std::vector<std::size_t> free_targets_{};
     std::vector<Vertex> scratch_{}; ///< the darken fallback's copy of a batch's vertices
+    /// A batch that keeps its fractions, cut into whole pixels for a
+    /// renderer that drops them.
+    std::vector<Vertex> run_vertices_{};
+    std::vector<Index> run_indices_{};
     /// Texel bytes written to the pages since the last frame ran or the
     /// renderer was last flushed.
     uint64_t unflushed_update_bytes_{};

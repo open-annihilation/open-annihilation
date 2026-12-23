@@ -4,12 +4,15 @@
 // Running card command lists on SDL's renderer.
 #include "oa/app/card/executor.hpp"
 
+#include "pixel_runs.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <span>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -103,7 +106,7 @@ bool mergeable(const Batch& first, const Batch& second, Index next_index) noexce
     return second.operation == Operation::draw && second.target == first.target &&
            second.page == first.page && second.level == first.level &&
            second.blend == first.blend && second.sampling == first.sampling &&
-           second.scissored == first.scissored &&
+           second.keeps_fractions == first.keeps_fractions && second.scissored == first.scissored &&
            (!first.scissored || same_rect(first.scissor, second.scissor)) &&
            second.first_index == next_index;
 }
@@ -819,13 +822,50 @@ bool Executor::run_draw(
     }
     constexpr auto stride = static_cast<int>(sizeof(Vertex));
     bool drawn = false;
+    std::span<const Vertex> vertices = frame.vertices;
+    std::span<const Index> indices(frame.indices.data() + first_index, index_count);
+    if (batch.keeps_fractions && capabilities_.geometry_truncates) {
+        RunPage page;
+        if (batch.page != PageHandle{}) {
+            const Level& level = find_page(batch.page)->levels[batch.level];
+            page = {level.width, level.height};
+        }
+        SDL_Rect within{};
+        if (target != nullptr) {
+            within.w = static_cast<int>(target->width * target->factor);
+            within.h = static_cast<int>(target->height * target->factor);
+        } else if (!SDL_GetRenderOutputSize(renderer_, &within.w, &within.h)) {
+            return fail("SDL_GetRenderOutputSize");
+        }
+        if (batch.scissored) {
+            const SDL_Rect scissor{
+                batch.scissor.x, batch.scissor.y, batch.scissor.width, batch.scissor.height
+            };
+            if (!SDL_GetRectIntersection(&within, &scissor, &within))
+                return true;
+        }
+        run_vertices_.clear();
+        run_indices_.clear();
+        append_pixel_runs(
+            vertices,
+            indices,
+            page,
+            {within.x, within.y, within.w, within.h},
+            run_vertices_,
+            run_indices_
+        );
+        if (run_indices_.empty())
+            return true;
+        vertices = run_vertices_;
+        indices = run_indices_;
+    }
     if (batch.blend == Blend::darken && !capabilities_.darken_composed) {
         // The multiply mode reads the source colour, so the fallback draws
         // a copy of the batch's vertices with their colours black, which
         // leaves what is under them times one less the alpha.
-        scratch_.resize(index_count);
-        for (uint32_t at = 0; at < index_count; ++at) {
-            Vertex copy = frame.vertices[frame.indices[std::size_t{first_index} + at]];
+        scratch_.resize(indices.size());
+        for (std::size_t at = 0; at < indices.size(); ++at) {
+            Vertex copy = vertices[indices[at]];
             copy.colour.red = 0.0F;
             copy.colour.green = 0.0F;
             copy.colour.blue = 0.0F;
@@ -840,13 +880,12 @@ bool Executor::run_draw(
             stride,
             &scratch_[0].u,
             stride,
-            static_cast<int>(index_count),
+            static_cast<int>(indices.size()),
             nullptr,
             0,
             0
         );
     } else {
-        const Vertex* vertices = frame.vertices.data();
         drawn = SDL_RenderGeometryRaw(
             renderer_,
             texture,
@@ -856,9 +895,9 @@ bool Executor::run_draw(
             stride,
             &vertices[0].u,
             stride,
-            static_cast<int>(frame.vertices.size()),
-            frame.indices.data() + first_index,
-            static_cast<int>(index_count),
+            static_cast<int>(vertices.size()),
+            indices.data(),
+            static_cast<int>(indices.size()),
             static_cast<int>(sizeof(Index))
         );
     }
@@ -946,8 +985,26 @@ bool Executor::run_resolve(Run& run, const Batch& batch) {
         static_cast<float>(batch.destination.width),
         static_cast<float>(batch.destination.height)
     };
-    if (!SDL_RenderTexture(renderer_, picture, nullptr, &landed))
+    // The colours are multiplied by their alpha already, so both take the
+    // opacity.
+    const bool faded = batch.opacity != 1.0F;
+    const float share = batch.opacity;
+    if (faded && (!SDL_SetTextureColorModFloat(picture, share, share, share) ||
+                  !SDL_SetTextureAlphaModFloat(picture, share)))
+        return fail("setting the opacity of a render target");
+    const bool drawn = SDL_RenderTexture(renderer_, picture, nullptr, &landed);
+    // Put back whatever the draw did, so that a later resolve or halving
+    // reads the target whole.
+    bool put_back = true;
+    if (faded) {
+        const bool colour = SDL_SetTextureColorModFloat(picture, 1.0F, 1.0F, 1.0F);
+        const bool alpha = SDL_SetTextureAlphaModFloat(picture, 1.0F);
+        put_back = colour && alpha;
+    }
+    if (!drawn)
         return fail("SDL_RenderTexture of a render target");
+    if (!put_back)
+        return fail("putting back the opacity of a render target");
     ++counts_.resolves;
     return true;
 }

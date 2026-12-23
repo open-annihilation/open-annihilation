@@ -467,7 +467,7 @@ bool take_options_dialog(Runtime& runtime, const MenuEvent& event) {
                     *runtime.battle,
                     runtime.options.flag("InterfaceOptions", "UseLeftClickIface", true)
                 );
-                set_battle_blood(*runtime.battle, options::show_blood(runtime.options));
+                set_battle_visuals(*runtime.battle, options::battle_visuals(runtime.options));
             }
         }
         if (runtime.information)
@@ -488,7 +488,8 @@ bool take_settings_input(Runtime& runtime, const MenuEvent& event) {
         take_screen_choice(runtime, *size);
     if (const auto* chosen = runtime.overlay.take_game_settings()) {
         // Another renderer may draw from now on.
-        runtime.ground.presenter.drawn.reset();
+        if (runtime.window)
+            runtime.window->forget_drawn();
         set_game_options(runtime.options, *chosen);
         runtime.sound->apply(runtime.options);
         if (runtime.battle) {

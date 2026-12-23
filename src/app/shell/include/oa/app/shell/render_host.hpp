@@ -34,6 +34,7 @@
 #pragma once
 
 #include "oa/app/shell/acceleration_status.hpp"
+#include "oa/app/shell/records_place.hpp"
 #include "oa/app/shell/render_policy.hpp"
 #include "oa/app/shell/renderer_state.hpp"
 #include "oa/platform/render_probe.hpp"
@@ -105,18 +106,6 @@ struct RenderFaultHooks {
     /// read, as a driver that describes the adapter in words of its own
     /// would; empty keeps what it read.
     std::string adapter{};
-};
-
-/// Where a start keeps the renderer records.
-struct RecordsPlace {
-    /// The folder of the player's own preferences file, which holds both
-    /// files of the records; empty keeps the records and the sentinel in
-    /// memory for the run, as with a named --preferences-file.
-    std::filesystem::path folder{};
-    /// The running engine's build: its version and the commit it was built
-    /// from, which strikes, records and remembered rungs are written under,
-    /// so that those of another build are dropped as the file is read.
-    std::string engine_build{};
 };
 
 /// The clock the stages of the sentinel are timed by.

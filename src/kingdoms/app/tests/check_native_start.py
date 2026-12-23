@@ -12,10 +12,16 @@ one of the --stdout files, but for the line naming the window's size, and
 standard error the whole of the --stderr file (no file: nothing at all), and
 the file --absent names was not written. With
 --picture, the game must write that file (it is removed first): a binary
-PPM picture of --size, whose SHA-256 is --sha256.
+PPM picture of --size, whose SHA-256 is --sha256. --preference saves one of
+the player's options before the start.
+
+What a battle drew on the card and how many model pixels differ from
+Software's depend on more than the scene, so those counts are read as N. A
+battle with no ground, and a pixel outside the rule, are not.
 """
 import argparse
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -80,6 +86,29 @@ def picture_failures(args):
     return failures
 
 
+def without_counts(out):
+    """The report with the card's counts of drawn things and model pixels as N."""
+    out = re.sub(r"^(Card scene: \d+x\d+), [1-9]\d* terrain quads, \d+ sprites, \d+ meshes, "
+                 r"\d+ shadows, \d+ shroud tiles\.$",
+                 r"\1, N terrain quads, N sprites, N meshes, N shadows, N shroud tiles.", out, flags=re.M)
+    return re.sub(r"^(Blend rule: outside it 0 opaque, 0 blended and )\d+( mesh pixels of )\d+(, 0 on a seam\.)$",
+                  r"\1N\2N\3", out, flags=re.M)
+
+
+def saved_preferences(home, preferences):
+    """Writes the player's options and returns the words that name their file."""
+    if not preferences:
+        return []
+    sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tools"))
+    import native_offline
+
+    profile = native_offline.ensure(home / "preferences.conf")
+    with profile.open("a", encoding="utf-8") as file:
+        for option, value in preferences:
+            print(json.dumps(option), json.dumps(value), file=file)
+    return ["--preferences-file", str(profile)]
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     parser.add_argument("--status", type=int, required=True, help="the exit status the game must end with")
@@ -91,6 +120,8 @@ def main(argv=None):
     parser.add_argument("--home", required=True, help="the game's HOME, emptied first")
     parser.add_argument("--unset", action="append", default=[], help="an environment variable the game runs without")
     parser.add_argument("--set", action="append", default=[], help="NAME=VALUE the game runs with")
+    parser.add_argument("--preference", nargs=2, action="append", default=[], metavar=("OPTION", "VALUE"),
+                        help="an option of the player's the game starts with")
     parser.add_argument("--picture", help="a picture the game must write")
     parser.add_argument("--size", help="the picture's WIDTHxHEIGHT")
     parser.add_argument("--region", nargs=5, metavar=("X", "Y", "WIDTH", "HEIGHT", "SHA256"),
@@ -117,12 +148,14 @@ def main(argv=None):
     for pair in args.set:
         name, _, value = pair.partition("=")
         environment[name] = value
+    command = [*command, *saved_preferences(home, args.preference)]
     run = subprocess.run(command, capture_output=True, env=environment, timeout=110, check=False)
     out = run.stdout.decode("utf-8", "replace")
     # A window's size comes first on standard output, wherever it opens.
     # check_native_display.py holds the line to the size asked for.
     out = re.sub(r"^open-annihilation: window: \d+x\d+ on a \d+x\d+ desktop, "
                  r"outside Steam's Game Mode\n", "", out, count=1)
+    out = without_counts(out)
     # The line naming the machine's budgets comes on every start.
     err = re.sub(r"^open-annihilation: device budget: [^\n]*\n", "",
                  run.stderr.decode("utf-8", "replace"), count=1, flags=re.M)

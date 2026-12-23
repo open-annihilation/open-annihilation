@@ -2435,16 +2435,23 @@ int main() {
         "--force-capable goes with --check-largest-map"
     );
     expect(
+        parse({"--game", "kingdoms", "--input-events", "steps.json", "--force-capable"})
+            .force_capable,
+        "--force-capable goes with a Kingdoms run of scripted input"
+    );
+    expect(
         rejection({"--force-capable"}) ==
                 "--force-capable is accepted only with --check-render-tiers, "
                 "--check-build-preview, --check-dialog-backdrop, --check-render-corpus, "
                 "--check-engine-settings, --check-kill-board, --check-photo, "
-                "--check-underwater-features and --check-largest-map" &&
+                "--check-underwater-features and --check-largest-map, and with "
+                "--input-events in Kingdoms" &&
             rejection({"--force-capable", "--check-navigation"}) ==
                 "--force-capable is accepted only with --check-render-tiers, "
                 "--check-build-preview, --check-dialog-backdrop, --check-render-corpus, "
                 "--check-engine-settings, --check-kill-board, --check-photo, "
-                "--check-underwater-features and --check-largest-map",
+                "--check-underwater-features and --check-largest-map, and with "
+                "--input-events in Kingdoms",
         "--force-capable is refused without a check that takes it"
     );
     // A made-up monitor for checks: kept as named, for unattended runs only.
@@ -3416,7 +3423,8 @@ int main() {
             "--force-capable is accepted only with --check-render-tiers, "
             "--check-build-preview, --check-dialog-backdrop, --check-render-corpus, "
             "--check-engine-settings, --check-kill-board, --check-photo, "
-            "--check-underwater-features and --check-largest-map",
+            "--check-underwater-features and --check-largest-map, and with "
+            "--input-events in Kingdoms",
         "--force-capable alone is refused"
     );
     expect(
@@ -3424,7 +3432,8 @@ int main() {
             "--force-capable is accepted only with --check-render-tiers, "
             "--check-build-preview, --check-dialog-backdrop, --check-render-corpus, "
             "--check-engine-settings, --check-kill-board, --check-photo, "
-            "--check-underwater-features and --check-largest-map",
+            "--check-underwater-features and --check-largest-map, and with "
+            "--input-events in Kingdoms",
         "--force-capable with another check is refused"
     );
     // --native-density opens the window at the display's own density for

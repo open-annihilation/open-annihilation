@@ -15,12 +15,12 @@
 
 #include "oa/app/runtime.hpp"
 
+#include "oa/present/card_scene/battle_stage.hpp"
 #include "oa/present/card_scene/full_fog.hpp"
 #include "oa/present/card_scene/full_effects.hpp"
 #include "oa/present/card_scene/full_supersampling.hpp"
 #include "oa/present/card_scene/full_terrain.hpp"
 #include "oa/app/card/executor.hpp"
-#include "oa/present/gpu_world/sprite_pages.hpp"
 #include "oa/present/world_renderer/world_fog.hpp"
 #include "oa/present/card_scene/runtime_full.hpp"
 
@@ -44,36 +44,16 @@ using FullCardError = full::CardError;
 /// (full::FrameRefusedError).
 using FullFrameRefusedError = full::FrameRefusedError;
 
-/// The atlas levels the Full tier uploads and draws from: the tile levels
-/// 0 to 2, the last of which the zoom floor of one sixth draws
-/// (full_terrain::plan_terrain_draw).
-inline constexpr uint8_t full_terrain_levels = 3;
+/// The atlas levels, the page plumbing and the vertices' counts are the shared
+/// stage's.
+using card_scene::full_terrain_levels;
+using card_scene::FullFrameVertices;
 
 /// The target a zoom above 1 that is not whole is drawn through, where the
 /// renderer lacks the pixel-art sampling mode, is sized to a multiple of
 /// this, so that it holds a whole number of map pixels at every
 /// whole-number zoom up to the largest (2, 3 and 4 divide it).
 inline constexpr uint32_t full_target_grain = 12;
-
-/// Side of an ordinary sprite page, in texels, and of the largest page a
-/// frame too big for one may have of its own.
-inline constexpr uint32_t full_sprite_page_side = 1024;
-inline constexpr uint32_t full_largest_sprite_page_side = 2048;
-/// Texel memory the sprite pages start a match with: sixteen ordinary pages.
-inline constexpr std::size_t full_sprite_page_memory = std::size_t{64} * 1024 * 1024;
-/// The most the sprite pages, and each of the model stage's page sets, grow
-/// to where one frame's sprites fill them, as far as the memory guard allows
-/// (FullPresentation::allow_page_growth).
-inline constexpr std::size_t full_largest_page_memory = std::size_t{512} * 1024 * 1024;
-
-/// The vertices of a Full frame, by what made them.
-struct FullFrameVertices {
-    std::size_t total{};   ///< every vertex the frame held
-    std::size_t shadows{}; ///< the model stage's shadows
-    std::size_t models{};  ///< the units, 3D features, projectiles, debris and fragments
-    std::size_t sprites{}; ///< sprites, particle squares and lines
-    float zoom{};          ///< the zoom the frame was drawn at
-};
 
 /// The overlay canvas the Full tier's overlay was converted from, with the
 /// key and the display gamma it was converted at, against which the next
@@ -85,15 +65,6 @@ struct FullOverlaySource {
     std::array<uint8_t, 256> gamma{};   ///< the display gamma's table, where gamma_on
     bool gamma_on{};                    ///< the overlay went through `gamma`; else no table
     std::vector<uint8_t> changed_bands; ///< the bands the last upload converted
-};
-
-/// The card's page that holds a page of the sprite pages.
-struct FullCardPage {
-    card::PageHandle handle{}; ///< none for a page not made
-    uint32_t size{};           ///< texels a side it was made with
-    /// The sprite page's revision whose texels it holds; 0 for none
-    /// uploaded yet, which uploads the whole page.
-    uint64_t revision{};
 };
 
 /// A quad a painter after the fog asked the card to draw over the world
@@ -170,12 +141,13 @@ struct Runtime::FullPresentation {
 
     bool on{};               ///< the tier decided for the frame is Full (set_full_presentation)
     card::Executor executor; ///< open on the renderer while Full holds pages
+    /// The sprite pages, the model stage and the order a frame's draws are
+    /// emitted in, which both games share.
+    card_scene::BattleStage stage{executor};
     /// The texture the frame is presented into in place of the window, as a
     /// director's renderer with no window has it; null for the window.
     SDL_Texture* final_target{};
-    bool function_tested{};    ///< the Full function test ran on this executor and passed
-    bool overflow_logged{};    ///< the sprite pages overflowing a frame has been logged
-    bool stage_error_logged{}; ///< a model stage error has been logged
+    bool function_tested{}; ///< the Full function test ran on this executor and passed
     /// A failed effects pass has been logged; frames whose pass fails are
     /// drawn without the effects, and Full stays.
     bool effects_failure_logged{};
@@ -287,85 +259,10 @@ struct Runtime::FullPresentation {
     /// are, for ensure_full_world_target to decide.
     void destroy_world_target() noexcept;
 
-    card::CardFrame frame;              ///< the frame being built, its memory kept between frames
-    FullFrameVertices frame_vertices{}; ///< the vertices of the frame being built, or the last
+    card::CardFrame frame; ///< the frame being built, its memory kept between frames
     /// The match's frame of the most vertices, which the log names as the
     /// match ends.
     FullFrameVertices busiest_frame{};
-
-    // The sprite stage: the pages, with the match's palette and gray table,
-    // and the card's pages that hold them.
-    oa::present::gpu_world::SpritePages sprite_pages{oa::present::gpu_world::Limits{
-        full_sprite_page_side,
-        full_largest_sprite_page_side,
-        full_sprite_page_memory,
-        full_largest_page_memory
-    }};
-    std::vector<FullCardPage> card_pages; ///< the card's pages, by the sprite pages' index
-    /// Packed pictures of the frame's beams, filled as they are drawn and
-    /// retired at the start of the next frame.
-    std::vector<card::PageHandle> beam_pages;
-    full::SpriteStageResult sprites{}; ///< what the sprite stage did on the last frame built
-
-    /// Sets the sprite pages' palette and gray table to the match's.
-    ///
-    /// @param colours the map sprites' colours (GameRenderProfile::colours)
-    /// @param gamma the display gamma
-    void ensure_sprite_colours(const oa::present::ColourTables& colours, float gamma);
-
-    /// Returns the card's page for a sprite page, making it when the page
-    /// is new or has a new size; the page at its old size is destroyed once
-    /// the frame has run.
-    ///
-    /// Throws FullCardError when the card cannot make it.
-    ///
-    /// @param page index into the sprite pages
-    /// @return the handle; none for a page the sprite pages do not hold
-    [[nodiscard]] card::PageHandle card_page(uint32_t page);
-
-    /// Returns the card's page for a sprite page (card_page), as the sprite
-    /// stage asks for it (full::SpritePageHooks::card_page).
-    ///
-    /// @param context the presentation
-    /// @param page index into the sprite pages
-    /// @return the handle
-    [[nodiscard]] static card::PageHandle card_page_hook(void* context, uint32_t page);
-
-    /// Makes a page for one beam's packed picture and fills it now. The page
-    /// is retired at the start of the next frame.
-    ///
-    /// Throws FullCardError when the card cannot make or fill it.
-    ///
-    /// @param width texels across
-    /// @param height texels down
-    /// @param texels the picture, tightly packed
-    /// @return the handle; none when the picture is empty
-    [[nodiscard]] card::PageHandle
-    packed_page(int32_t width, int32_t height, const card::Texel* texels);
-
-    /// Returns that page (packed_page), as the sprite stage asks for it.
-    ///
-    /// @param context the presentation
-    /// @param width texels across
-    /// @param height texels down
-    /// @param texels the picture
-    /// @return the handle
-    [[nodiscard]] static card::PageHandle
-    packed_page_hook(void* context, int32_t width, int32_t height, const card::Texel* texels);
-
-    /// Retires the beam pages of the frame that has run.
-    void retire_beam_pages() noexcept;
-
-    /// Uploads what the sprite pages changed since the card's pages last
-    /// took their texels: a page made this frame whole, another its dirty
-    /// rectangle; a page released is destroyed once the frame has run
-    /// (card::Executor::retire_page).
-    ///
-    /// Throws FullCardError when a page cannot be filled.
-    void upload_sprite_pages();
-
-    /// Destroys the card's pages of the sprite pages.
-    void destroy_sprite_card_pages() noexcept;
 
     /// Says whether the sprite or model pages may grow by some bytes of
     /// texels (gpu_world::GrowthHooks::allow): whether the memory guard lets
@@ -375,27 +272,6 @@ struct Runtime::FullPresentation {
     /// @param bytes the texel bytes the pages would grow by
     /// @return true when the memory allows them
     [[nodiscard]] static bool allow_page_growth(void* context, std::size_t bytes);
-
-    /// Logs the sprite pages and the model stage's pages growing, and, once
-    /// a match, their leaving out what a frame needs past what they may
-    /// hold (page_memory_full).
-    void note_page_memory();
-
-    /// The memory limits of the sprite pages and of the model stage's pages
-    /// together, as the log last named them in this match: what they
-    /// started with, until they grow; 0 before the match's first frame.
-    std::size_t logged_page_memory{};
-    /// The pages left sprites or textures out of a frame in this match,
-    /// holding as much as they may, which the "+stats" renderer row names
-    /// and the log says once.
-    bool page_memory_full{};
-    /// The pages' held_refusals counts together when last looked at.
-    uint64_t held_refusals_seen{};
-
-    // The model stage, and what it was given.
-    full::ModelStage models;
-    oa::PaletteBytes models_palette{}; ///< the palette the stage was last set to
-    float models_gamma{};              ///< and the gamma; 0 before the first
 
     /// What the card's fog passes draw the frame's fog (Frame::fog) with,
     /// noted with it (note_full_fog_grid).

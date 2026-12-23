@@ -6,7 +6,6 @@
 #pragma once
 
 #include "oa/app/shell/battle_camera.hpp"
-#include "oa/app/shell/ground_picture.hpp"
 #include "oa/kingdoms/present/core/render_core_04.hpp"
 #include "oa/kingdoms/present/surface.hpp"
 #include "oa/ui/engine_settings.hpp"
@@ -214,6 +213,7 @@ class MatchCamera {
     float pointer_y_{};
     float shown_zoom_{1.0F};
     float told_zoom_{1.0F}; ///< the scale the report last named
+    bool told_refusal_{};   ///< the report names the turn this battle cannot show
     bool was_turned_{};
     uint64_t frames_{};
     bool focused_{true};
@@ -240,12 +240,6 @@ class MapPointer {
 ///
 /// @return true when the event must not reach the battle
 bool take_camera_input(Setup& state, const MenuEvent& event);
-
-/// Fills a picture's live camera from the shared camera for one draw.
-void fill_picture_camera(const Setup& state, oa::app::GroundLiveCamera& camera);
-
-/// Refuses the shared camera's turn for a picture that could not draw it.
-void refuse_picture_camera(Setup& state);
 
 /// The size of a desktop picture whose playfield shows a whole area at map scale.
 ///

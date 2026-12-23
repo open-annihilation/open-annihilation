@@ -907,6 +907,172 @@ uint32_t append_unseen_dither(
     );
 }
 
+namespace {
+
+/// The steps a fading tile's shares are worked out in.
+constexpr uint32_t fade_steps = 32;
+constexpr uint32_t fade_full = 255;
+/// Marks the numbers of the fading tiles' pictures, which no address has.
+constexpr uint64_t fade_number_mark = uint64_t{1} << 63;
+
+/// The part of a fading tile that shows, by how black each corner is.
+struct FadingTile {
+    std::array<uint8_t, fog_tile_corners> dark{}; ///< as corner_alphas orders the corners
+    int32_t width{};
+    int32_t height{};
+};
+
+/// Returns how much of the ground shows at one side of a row: from the
+/// corner above to the one below, truncated.
+[[nodiscard]] int32_t shown_at(uint8_t above, uint8_t below, int32_t row, int32_t height) {
+    return static_cast<int32_t>(
+               (fade_full - above) * static_cast<uint32_t>(height - row) +
+               (fade_full - below) * static_cast<uint32_t>(row)
+           ) /
+           height;
+}
+
+/// Writes a fading tile's black, its alpha the share it hides.
+void write_fading_tile(const void* tile, std::span<uint8_t> texels) {
+    // 16 fractional bits, and the 3 low bits of a share out of 256.
+    constexpr int fraction_bits = 16;
+    constexpr int step_shift = 19;
+    const auto& part = *static_cast<const FadingTile*>(tile);
+    const int32_t together = (part.width & 1) == 0 ? 2 : 1;
+    std::size_t at = 0;
+    for (int32_t row = 0; row < part.height; ++row) {
+        const int32_t left = shown_at(part.dark[0], part.dark[2], row, part.height);
+        const int32_t right = shown_at(part.dark[1], part.dark[3], row, part.height);
+        const int32_t step = (right - left) * (1 << fraction_bits) / part.width;
+        int32_t shown = left * (1 << fraction_bits);
+        for (int32_t column = 0; column < part.width; column += together) {
+            const auto steps = static_cast<uint32_t>(shown >> step_shift);
+            const uint32_t hidden =
+                ((fade_steps - steps) * fade_full + fade_steps / 2) / fade_steps;
+            for (int32_t pixel = 0; pixel < together; ++pixel, at += card::texel_bytes) {
+                texels[at] = texels[at + 1] = texels[at + 2] = 0;
+                texels[at + 3] = static_cast<uint8_t>(hidden);
+            }
+            shown += together * step;
+        }
+    }
+}
+
+} // namespace
+
+ShroudCounts append_shroud(
+    card::CardFrame& frame,
+    const scene::FogDraw& grid,
+    const oa::present::FogLook& look,
+    const scene::FrameArea& clip,
+    const FogPlacement& placement,
+    const TilePictures& pictures,
+    card::TargetHandle target,
+    const card::Rect* scissor
+) {
+    ShroudCounts counts;
+    if (grid.tiles.empty())
+        return counts;
+    constexpr float channel_full = 255.0F;
+    constexpr float darkness_full = 256.0F;
+    const card::Colour never_seen{
+        static_cast<float>(look.unexplored[0]) / channel_full,
+        static_cast<float>(look.unexplored[1]) / channel_full,
+        static_cast<float>(look.unexplored[2]) / channel_full,
+        1.0F
+    };
+    const card::Colour seen_before{
+        0.0F, 0.0F, 0.0F, static_cast<float>(look.darkness) / darkness_full
+    };
+    card::Batch* batch = nullptr;
+    card::PageHandle batch_page{};
+    // A quad over the map pixels of an area, cut to those that show.
+    const auto append = [&](const scene::FrameArea& area,
+                            const TileCell& cell,
+                            const card::Colour& colour) {
+        open_batch(
+            frame, batch, batch_page, cell.page, 0, card::Sampling::nearest, target, scissor
+        );
+        const auto across =
+            placed_edges(placement, true, placement.camera_x + area.left, area.right - area.left);
+        const auto down =
+            placed_edges(placement, false, placement.camera_z + area.top, area.bottom - area.top);
+        card::append_quad(
+            frame,
+            across.first,
+            down.first,
+            across.second - across.first,
+            down.second - down.first,
+            cell.u0,
+            cell.v0,
+            cell.u1,
+            cell.v1,
+            colour
+        );
+        batch->index_count += quad_indices;
+    };
+    for (int32_t row = 0; row < grid.height; ++row) {
+        const int32_t tile_top = grid.offset_z + row * tile_pixels;
+        const int32_t top =
+            std::max(clip.top, tile_top - (row == 0 && grid.wide_top ? tile_pixels : 0));
+        const int32_t bottom = std::min(clip.bottom, tile_top + tile_pixels);
+        if (top >= bottom)
+            continue;
+        for (int32_t column = 0; column < grid.width;) {
+            const scene::FogTile& tile = grid.at(column, row);
+            const int32_t tile_left = grid.offset_x + column * tile_pixels;
+            const int32_t left =
+                std::max(clip.left, tile_left - (column == 0 && grid.wide_left ? tile_pixels : 0));
+            const bool unseen = tile.unmapped == wr::fog_mask_full;
+            const bool explored = tile.unmapped == 0 && tile.unseen == wr::fog_mask_full;
+            int32_t end = column + 1;
+            if (unseen || explored)
+                while (end < grid.width && grid.at(end, row).unmapped == tile.unmapped &&
+                       (unseen || grid.at(end, row).unseen == tile.unseen))
+                    ++end;
+            const int32_t right = std::min(clip.right, grid.offset_x + end * tile_pixels);
+            column = end;
+            if (left >= right)
+                continue;
+            const scene::FrameArea area{left, top, right, bottom};
+            if (unseen) {
+                append(area, {}, never_seen);
+                ++counts.unseen;
+            } else if (explored) {
+                append(area, {}, seen_before);
+                ++counts.explored;
+            } else if ((tile.unmapped | tile.unseen) != 0) {
+                ++counts.mixed;
+                FadingTile part;
+                part.width = right - left;
+                part.height = bottom - top;
+                uint64_t key = fade_number_mark | static_cast<uint32_t>(part.width) << 8 |
+                               static_cast<uint32_t>(part.height);
+                for (std::size_t corner = 0; corner < part.dark.size(); ++corner) {
+                    const uint8_t bit = static_cast<uint8_t>(1U << corner);
+                    part.dark[corner] = (tile.unmapped & bit) != 0 ? uint8_t{fade_full}
+                                        : (tile.unseen & bit) != 0 ? look.corner_darkness
+                                                                   : uint8_t{0};
+                    key |= uint64_t{part.dark[corner]} << (24 + 8 * corner);
+                }
+                const std::optional<TileCell> cell = pictures.cell(
+                    pictures.context,
+                    key,
+                    static_cast<uint16_t>(part.width),
+                    static_cast<uint16_t>(part.height),
+                    write_fading_tile,
+                    &part
+                );
+                if (cell)
+                    append(area, *cell, {1.0F, 1.0F, 1.0F, 1.0F});
+                else
+                    ++counts.refused;
+            }
+        }
+    }
+    return counts;
+}
+
 uint32_t append_unmapped(
     card::CardFrame& frame,
     const scene::FogDraw& grid,

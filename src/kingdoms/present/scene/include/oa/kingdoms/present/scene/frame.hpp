@@ -5,11 +5,12 @@
 //
 // Pictures, lines and points go into the shared record
 // (oa/present/scene/frame.hpp), and so do the posed models and the shots.
-// What the game's 16-bit device draws of them, and of the terrain, the health
-// plates and the shroud, is kept beside it as textured rectangles with the
-// device state each was drawn in.
+// What the game's 16-bit device draws of them, and of the terrain and the
+// shroud, is kept beside it as textured rectangles with the device state each
+// was drawn in.
 #pragma once
 
+#include "oa/formats/gaf.hpp"
 #include "oa/kingdoms/core/combat/point.h"
 #include "oa/kingdoms/core/game.h"
 #include "oa/kingdoms/present/core/picture_tiles.hpp"
@@ -18,6 +19,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <optional>
 #include <span>
 #include <vector>
@@ -37,21 +39,14 @@ struct DeviceQuad {
     uint8_t keyed{};              ///< nonzero to leave the key out
     uint8_t index_key{};          ///< the key of an indexed texture
     uint16_t sample_key{};        ///< the key of a texture of samples
-    /// A standing body, which keeps its foot and its elevation when the
-    /// camera turns.
-    bool upright{};
-    int32_t foot{};                        ///< the row it stands on, frame pixels
-    int32_t elevation{};                   ///< its height above the map, map pixels
-    std::optional<KingdomsPoint> anchor{}; ///< the map pixel a screen picture goes with
     /// Which of the frame's `meshes` can stand in for it, from 1; 0 for none.
     uint32_t mesh{};
-    bool cached{}; ///< it holds that mesh's pieces marked piece_cached, or else the others
 };
 
 /// Which of the frame's lists a rectangle belongs to.
 enum class QuadList : uint8_t {
     ground, ///< the terrain, under every draw
-    layers, ///< a model, a shot or a health plate, at its place among the draws
+    layers, ///< a model or a shot, at its place among the draws
     shroud, ///< the fog of war
 };
 
@@ -67,6 +62,14 @@ struct KingdomsFrame : oa::present::scene::Frame {
     /// The standing sprites that stay level over their world position as the
     /// view turns: indices into `sprites`, ascending.
     std::vector<uint32_t> labels{};
+    /// The sprites that stand for a commit the device draws, just after them:
+    /// indices into `sprites`, ascending.
+    std::vector<uint32_t> shimmers{};
+    /// The pictures of those, each at one address as the list grows.
+    std::deque<oa::formats::gaf::RenderedFrame> pictures{};
+    /// The rows of ShadowPicture, a buffer for each shadow.
+    std::deque<std::vector<uint8_t>> shadow_rows{};
+    std::vector<oa::present::scene::FogTile> fog_tiles{}; ///< what `fog` shows
     /// The points of `mesh_pieces`, a buffer for each mesh. A buffer keeps its
     /// place as the list grows.
     std::vector<std::vector<oa::present::scene::FixedPoint>> points{};
@@ -121,6 +124,22 @@ struct MeshRequest {
     bool translucent{};
     bool scenery{};
     const oa::present::scene::FacePicture* cover{}; ///< as MeshDraw::cover
+    std::optional<uint8_t> opacity{};               ///< as MeshDraw::opacity
+    bool silhouette{};                              ///< it dies, and shows one index
+    bool shows_cached{true};                        ///< the device draws its cached pieces
+    bool shows_moving{true};                        ///< and the others
+};
+
+/// An indexed picture the match keeps no longer than the walk.
+struct LayerPicture {
+    std::span<const uint8_t> pixels{}; ///< rows of `pitch` indices
+    int32_t pitch{};
+    int32_t width{};
+    int32_t height{};
+    int32_t origin_x{}; ///< its hotspot
+    int32_t origin_y{};
+    uint8_t key{};    ///< the index it leaves out
+    int32_t scale{1}; ///< frame pixels to each of its own
 };
 
 /// Widens a sample to 8 bits a channel, as the player sees it.
@@ -171,8 +190,7 @@ void record_lines(
 /// Records a rectangle with the device's current state.
 ///
 /// @param[in,out] frame the frame
-/// @param list where it belongs; one of `layers` also takes a place in the draws, and
-///     the first of `shroud` marks where the fog starts
+/// @param list where it belongs; one of `layers` also takes a place in the draws
 /// @param texture its texture, zero for none
 /// @param quad clockwise corners
 /// @param record the device state
@@ -200,13 +218,73 @@ void record_sprite(
     const DevicePictures& pictures
 );
 
+/// Records a unit's health plate, a standing picture that stays level.
+///
+/// @param[in,out] frame the frame
+/// @param plate the picture of its step
+/// @param at where the plate's hotspot lies, frame pixels
+/// @param unit where the unit is in the world
+void record_plate(
+    KingdomsFrame& frame, const LeafPicture& plate, core::PicturePoint at, const KingdomsPoint& unit
+);
+
+/// Records a rectangle of the fog of war, for the device and as the tiles of
+/// Frame::fog it covers. The battlefield starts in the frame's top left corner.
+///
+/// @param[in,out] frame the frame, whose view is set; the first marks where the fog starts
+/// @param quad a tile, or a row of tiles alike, whose corners' colours are black by how
+///     hidden the ground is
+/// @param record the device state
+void record_shroud(
+    KingdomsFrame& frame, const core::HandlerQuad& quad, const KingdomsSoftwareBackend& record
+);
+
+/// Records the shadow of a model that is recorded later in the walk, at its
+/// place among the draws.
+///
+/// @param[in,out] frame the frame
+/// @param picture the shadow; every index but the key is dark
+/// @param ground the height it falls on, map pixels
+/// @param opacity how dark, 255 the most, for one that fades in; none for half
+/// @return the model's place in Frame::meshes, for record_mesh
+[[nodiscard]] uint32_t record_shadow(
+    KingdomsFrame& frame,
+    const LayerPicture& picture,
+    int32_t ground,
+    std::optional<uint8_t> opacity
+);
+
 /// Records a posed model at its place among the draws.
 ///
 /// @param[in,out] frame the frame, whose last pieces are the model's
 /// @param request what the match knows of it
 /// @param first_piece the first of those pieces in Frame::mesh_pieces
+/// @param reserved the place record_shadow gave it, if it casts one
 /// @return its place in Frame::meshes
-uint32_t record_mesh(KingdomsFrame& frame, const MeshRequest& request, std::size_t first_piece);
+uint32_t record_mesh(
+    KingdomsFrame& frame,
+    const MeshRequest& request,
+    std::size_t first_piece,
+    std::optional<uint32_t> reserved = {}
+);
+
+/// Records the glow over a unit under construction. The device draws the
+/// commit that follows it instead.
+///
+/// @param[in,out] frame the frame
+/// @param picture the glow's own copy of the unit's picture
+/// @param at where its hotspot lies, frame pixels
+/// @param unit where the unit is in the world
+/// @param opacity how strongly it covers the unit, 255 the most
+/// @param colour_set the set of the side's construction colours
+void record_shimmer(
+    KingdomsFrame& frame,
+    const LayerPicture& picture,
+    core::PicturePoint at,
+    const KingdomsPoint& unit,
+    uint8_t opacity,
+    uint8_t colour_set
+);
 
 /// Records a shot's model at its place among the draws. Only the root object
 /// of a shot is drawn.

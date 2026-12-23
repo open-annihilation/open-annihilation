@@ -12,6 +12,7 @@
 #include "oa/kingdoms/session/demo.hpp"
 #include "oa/kingdoms/sim/scenario/mission_state.hpp"
 #include "oa/kingdoms/platform/options.hpp"
+#include "oa/kingdoms/ui/screens_options.hpp"
 #include "oa/ui/touch_hud.hpp"
 
 #include <cstddef>
@@ -370,10 +371,12 @@ void set_battle_order_button(LiveBattle& battle, bool left) noexcept;
 /// @param language interface language, as the installation names it
 void set_battle_language(LiveBattle& battle, AssetStore& store, const char* language);
 
-/// Applies the Visual page's show-blood choice to a running match from its next hit on.
-/// @param[in,out] battle match receiving the choice
-/// @param show one to spray and draw blood, zero for none
-void set_battle_blood(LiveBattle& battle, uint8_t show) noexcept;
+/// Applies the Visual page's choices to a running match, blood from its next hit on.
+/// @param[in,out] battle match receiving the choices
+/// @param visuals the choices
+void set_battle_visuals(
+    LiveBattle& battle, const ui::screens_options::BattleVisuals& visuals
+) noexcept;
 
 /// Chooses the folder a running match writes its posters to.
 /// @param[in,out] battle match that takes the console's poster command
@@ -529,7 +532,7 @@ void set_battle_screenshots(LiveBattle& battle, const std::filesystem::path& fol
     std::string_view brain_levels = {},
     const oa::data::mod_profile::ModProfile* played_profile = nullptr,
     const session::demo::Watch* watch = nullptr,
-    uint8_t show_blood = 0,
+    const ui::screens_options::BattleVisuals& visuals = {},
     WarRoomScoreRead* scores = nullptr
 );
 

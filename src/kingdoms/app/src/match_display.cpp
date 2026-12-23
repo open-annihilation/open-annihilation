@@ -7,9 +7,11 @@
 #include "oa/kingdoms/present/core/render_core_14.hpp"
 #include "oa/kingdoms/ui/hud.hpp"
 #include "oa/kingdoms/ui/hud/plates.hpp"
+#include "oa/base/game_math.hpp"
 #include "oa/base/geometry.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace oa::kingdoms::app {
@@ -57,6 +59,8 @@ MatchSoftware::MatchSoftware(
 MatchSoftware::~MatchSoftware() {
     if (health_texture)
         backend.release_surface(health_texture);
+    for (auto& plate : health_plates)
+        backend.release_surface(plate.binding.handle);
     if (effect_owner) {
         auto black = effect_owner->fx_black_texture;
         auto white = effect_owner->fx_white_texture;
@@ -124,6 +128,42 @@ void MatchSoftware::bind_health(ui::hud::BattleFrameDisplay& target) {
         const auto device = acquire();
         health_texture =
             draw.bind_surface(this, device, rgb555, width, stride_rows, health_samples, 0);
+        const auto& pixels = backend.hooks.pixels;
+        constexpr int16_t middle = columns / 2;
+        constexpr int16_t above = 2;
+        constexpr uint8_t keyed = 5;
+        health_plates.resize(steps + 1);
+        for (std::size_t step = 0; step < health_plates.size(); ++step) {
+            auto& plate = health_plates[step];
+            for (std::size_t y = step * rows; y < (step + 1) * rows; ++y) {
+                const auto* row = health_samples.data() + y * static_cast<std::size_t>(width);
+                plate.samples.insert(plate.samples.end(), row, row + columns);
+            }
+            auto& binding = plate.binding;
+            binding.width = columns;
+            binding.height = rows;
+            binding.handle = backend.bind_surface(
+                rgb555, columns, rows, pixels.refer(pixels.context, plate.samples.data()), 0
+            );
+            binding.owns_texture = 1;
+            auto& picture = plate.picture;
+            picture.width = columns;
+            picture.height = rows;
+            picture.origin_x = middle;
+            picture.origin_y = above;
+            picture.encoding = keyed;
+            picture.after_child_draw_mode = pixels.refer(pixels.context, &binding);
+            plate.packed = {
+                plate.samples.data(),
+                columns,
+                rows,
+                middle,
+                above,
+                false,
+                oa::present::scene::PackedFormat::argb1555
+            };
+            plate.leaf = {&picture, nullptr, &plate.packed, oa::present::PictureUse::effect};
+        }
         leave();
     }
     target.bar_texture = health_texture;
@@ -287,17 +327,6 @@ void MatchSoftware::draw_message_logo(
     record.sample_key = uncovered_sample;
     ui::hud::ui_hud_draw_message_logo(game, seat, x, y, hooks);
     record.sample_key = saved_key;
-}
-
-void MatchSoftware::anchor_picture(std::size_t start, int32_t foot, int32_t elevation) {
-    // Blended layers, including the shadow of a shot, stay on the ground.
-    for (auto& command : std::span(world.layers).subspan(start)) {
-        if (command.texture && command.keyed && !command.blend) {
-            command.upright = true;
-            command.foot = foot;
-            command.elevation = elevation;
-        }
-    }
 }
 
 oa_ref32 MatchSoftware::acquire() {
@@ -575,10 +604,21 @@ void MatchSoftware::bind_view(
                 std::span<const KingdomsDrawVertex, 4> corners,
                 const KingdomsUnit* unit) {
         auto& active = display(context, device);
-        draw_quad(active, texture, corners.data(), QuadList::layers);
-        if (active.recording && unit)
-            active.world.layers.back().anchor =
-                KingdomsPoint{unit->pos_x >> 16, unit->pos_y >> 16, unit->pos_z >> 16};
+        if (!active.recording || !unit) {
+            draw_quad(active, texture, corners.data(), QuadList::layers);
+            return;
+        }
+        // A unit's rectangle is its health plate, whose row tells the step.
+        const auto step =
+            static_cast<std::size_t>(std::lround(corners.front().v / active.health_scale));
+        const auto& plate = active.health_plates.at(step);
+        present::scene::record_plate(
+            active.world,
+            plate.leaf,
+            {base::game_math::truncate_low32(corners.front().x) + plate.picture.origin_x,
+             base::game_math::truncate_low32(corners.front().y) + plate.picture.origin_y},
+            {unit->pos_x, unit->pos_y, unit->pos_z}
+        );
     };
     h.lines = draw.lines;
 

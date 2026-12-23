@@ -6,6 +6,8 @@ The battle's view, its angles, its zoom and its reset are the shared battle came
 
 While the camera rests on the classic projection, a frame may differ from the reference only where `frame_allowance` lists a pixel. That list is empty.
 
+The battle draws the top-down view with the shared card scene and does not turn it, so the native tests of a turned battle are registered but disabled until that scene has a camera. What follows describes the turned view they hold.
+
 Full 3D is drawn when a graphics device passes the shared Full 3D check. Without that device the battle says "Full 3D needs graphics support this machine does not have. The classic view is used." and draws the classic view. The decision is the device, so a release build can still turn the picture when the device is there.
 
 With the camera turned, the pointer pick, the selection box, an order's ground cell, the minimap rectangle and edge scrolling follow the turned projection. Legacy 3D is not offered as a Kingdoms picture. A 3D mode other than Full 3D still draws through the legacy device path.

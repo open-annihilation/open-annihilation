@@ -311,7 +311,8 @@ struct MeshBuildError {
 /// are the prepared model's, so the mesh draws what today's raster draws:
 /// a primitive whose texture is missing is a colour primitive of
 /// missing_texture_color, and a textured primitive of other than four
-/// corners adds nothing. Positions are the 3DO's 16.16 coordinates in world
+/// corners adds nothing, unless it has three and the game's policy draws
+/// those (ModelPolicy::textured_triangles). Positions are the 3DO's 16.16 coordinates in world
 /// units, negated in x and z as the game loads them. Colours are the
 /// palette's entries with `gamma` applied as the display applies it (each
 /// channel truncated and clamped at 255).
@@ -328,13 +329,15 @@ struct MeshBuildError {
 /// @param palette game palette
 /// @param gamma display gamma; 1 applies the palette unchanged
 /// @param[out] mesh the mesh; emptied first
+/// @param policy the rules the game draws its models by
 /// @return a null message, or why the model was refused
 MeshBuildError build_model_mesh(
     const formats::objects3d::Model& model,
     const scene::MeshModel& prepared,
     const Palette& palette,
     float gamma,
-    ModelMesh& mesh
+    ModelMesh& mesh,
+    const ModelPolicy& policy = {}
 );
 
 /// Returns the bytes a mesh holds in its arrays.

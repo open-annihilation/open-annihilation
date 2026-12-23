@@ -2,17 +2,18 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/kingdoms/present/model/mesh.hpp"
-#include "oa/app/shell/posed_materials.hpp"
 #include "oa/formats/objects3d.hpp"
 #include "oa/kingdoms/present/scene/frame.hpp"
 #include "oa/kingdoms/present/scene/render_profile.hpp"
 #include "oa/test/check.hpp"
+#include "oa/test/scene_card.hpp"
 
 #include <array>
 #include <bit>
 #include <cstring>
 #include <memory>
-#include <string_view>
+#include <optional>
+#include <string>
 #include <type_traits>
 #include <vector>
 
@@ -1658,24 +1659,53 @@ struct NamedColours {
     ~NamedColours() = default;
 };
 
-/// Reads which palette index a sample of NamedColours shows.
-uint8_t shown_index(uint32_t sample) {
-    OA_CHECK((sample & 0xff00ffffu) == 0xff000000u);
-    return static_cast<uint8_t>(sample >> 16);
-}
+/// A map pixel in a posed point's units.
+constexpr int32_t map_pixel = 65536;
 
-/// The orbiting camera receives original posed points, even for the face
-/// culled from behind by the classic projection in the reverse winding case.
-void check_pose(const BodyMeshCase& c, const ModelMesh& model) {
+/// A card for models drawn in the colours of NamedColours.
+struct ModelCard : oa::test::SceneCard {
+    static constexpr int32_t side = 64;
+    /// The pixel a model stands on, across and down.
+    static constexpr int32_t stand = side / 2;
+    /// A colour none of the palette's.
+    static constexpr oa::test::CardColour ground{0, 0, 255};
+
+    ModelCard() : SceneCard(side, side) {}
+
+    /// Draws a recorded model.
+    void draw(scene::KingdomsFrame& frame, const oa::present::GameRenderProfile& rules) {
+        fit(frame);
+        // The models stand clear of the water.
+        constexpr int32_t dry = -100;
+        frame.view.sea_level = dry;
+        auto read = inputs(frame, rules);
+        read.sprites.view.keeps_fractions = true;
+        SceneCard::draw(read, ground);
+    }
+
+    /// Returns the index a pixel shows, counted from where the model stands;
+    /// none where nothing was drawn.
+    [[nodiscard]] std::optional<uint8_t> index_at(int32_t x, int32_t y) const {
+        const auto shown = at(stand + x, stand + y);
+        if (shown == ground)
+            return std::nullopt;
+        OA_CHECK(shown[1] == 0 && shown[2] == 0);
+        return shown[0];
+    }
+};
+
+/// The card draws a recorded model of one face as the game does: the pixels
+/// of the case's picture, each in its colour.
+void check_card(const BodyMeshCase& c, const ModelMesh& model) {
     namespace objects3d = oa::formats::objects3d;
     // The decoded model the packed one stands for: only the counts and the
     // corners' numbers are read from it.
     objects3d::Model decoded;
     auto& object = decoded.objects.emplace_back();
     object.vertices.resize(static_cast<size_t>(c.node_vertices));
-    object.primitives.emplace_back().vertex_indices.assign(
-        c.indices_order, c.indices_order + c.face_corners
-    );
+    auto& face = object.primitives.emplace_back();
+    face.vertex_indices.assign(c.indices_order, c.indices_order + c.face_corners);
+    face.texture_name = "texture";
     oa::formats::gaf::Sequence film{};
     auto& cel = film.frames.emplace_back();
     cel.width = c.source_width;
@@ -1692,6 +1722,9 @@ void check_pose(const BodyMeshCase& c, const ModelMesh& model) {
     scene::MeshRequest request{};
     request.model = &tree.mesh.model;
     request.lit = c.lighting != 0;
+    request.shows_cached = c.layer != 0;
+    request.shows_moving = c.layer == 0;
+    request.position = {ModelCard::stand * map_pixel, 0, ModelCard::stand * map_pixel};
     OA_CHECK(scene::record_mesh(frame, request, 0) == 0);
     OA_CHECK(frame.mesh_pieces.size() == 1);
     OA_CHECK(frame.mesh_pieces.front().points.size() == 4);
@@ -1706,75 +1739,80 @@ void check_pose(const BodyMeshCase& c, const ModelMesh& model) {
         policy.texture_key = model.key;
         return policy;
     }());
-    const oa::app::PosedLayer layer{0, c.layer != 0};
-    const auto posed = oa::app::posed_materials(frame, colours.rules, {&layer, 1});
-    OA_CHECK(posed.foundations.empty());
-    const auto name = std::string_view(c.name);
-    const bool seen = c.change_count != 0 || name == "reverse";
-    OA_CHECK(posed.materials.size() == (seen ? 1u : 0u));
-    if (posed.materials.size() != 1)
-        return;
-    const auto& material = posed.materials.front();
-    OA_CHECK(material.triangles.size() == 6);
-    if (material.triangles.size() != 6)
-        return;
-    // Two triangles from the first corner name the outline in order.
-    constexpr size_t outline[]{0, 1, 2, 5};
-    for (size_t i = 0; i < std::size(outline); ++i) {
-        const auto& corner = material.triangles[outline[i]];
-        const auto* xyz = c.points_xyz + 3 * c.indices_order[i];
-        OA_CHECK(corner.x * 65536 == static_cast<float>(xyz[0]));
-        OA_CHECK(corner.elevation * 65536 == static_cast<float>(xyz[1]));
-        OA_CHECK(corner.z * -65536 == static_cast<float>(xyz[2]));
-    }
-    if (name == "texture") {
-        OA_CHECK(material.width == c.source_width && material.height == c.source_height);
-        OA_CHECK(material.pixels.size() == cel.pixels.size());
-        for (size_t i = 0; i < material.pixels.size() && i < cel.pixels.size(); ++i)
-            if (cel.pixels[i] == c.display_key)
-                OA_CHECK(material.pixels[i] == 0);
-            else
-                OA_CHECK(shown_index(material.pixels[i]) == cel.pixels[i]);
-        return;
-    }
-    OA_CHECK(material.width == 1 && material.height == 1 && material.pixels.size() == 1);
-    const auto index = shown_index(material.pixels.front());
-    if (!c.lighting) {
-        OA_CHECK(index == c.face_colour);
-        return;
-    }
+    ModelCard card;
+    card.draw(frame, colours.rules);
+
+    const int32_t width = c.picture_dimensions[0];
+    const int32_t height = c.picture_dimensions[1];
+    std::vector<std::optional<uint8_t>> wanted(static_cast<size_t>(width) * height);
+    std::optional<uint8_t> last;
     for (uint32_t i = 0; i < c.change_count; ++i) {
         const auto& change = body_mesh_changes[c.first_change + i];
         if (change.buffer == body_mesh_colour)
-            OA_CHECK(index == change.value);
+            wanted.at(change.offset) = last = change.value;
     }
+    if (c.model_body_scale > 1) {
+        // The game draws this model's picture smaller and enlarges it. The
+        // card draws it at the frame's size, in the same one colour.
+        int drawn = 0;
+        for (int32_t y = 0; y < height; ++y)
+            for (int32_t x = 0; x < width; ++x)
+                if (const auto shown = card.index_at(x - width / 2, y - height / 2)) {
+                    ++drawn;
+                    OA_CHECK(shown == last);
+                }
+        OA_CHECK(drawn > 0);
+        return;
+    }
+    for (int32_t y = 0; y < height; ++y)
+        for (int32_t x = 0; x < width; ++x)
+            OA_CHECK(
+                card.index_at(x - c.picture_origin[0], y - c.picture_origin[1]) ==
+                wanted[static_cast<size_t>(y) * width + x]
+            );
 }
 
 /// A running texture stands still on a kept piece and runs on a moving one,
 /// a team's shows the team, and stone or ice covers all of them.
 void check_shown_pictures() {
     namespace shared = oa::present::scene;
-    oa::formats::objects3d::Model decoded;
-    auto& object = decoded.objects.emplace_back();
-    object.vertices.resize(3);
-    for (int i = 0; i < 3; ++i)
-        object.primitives.emplace_back().vertex_indices = {0, 1, 2};
+    // Square faces beside each other, one for each kind of picture.
+    constexpr int32_t square = 8;
+    constexpr int faces_shown = 4;
+    const auto decoded = std::make_shared<oa::formats::objects3d::Model>();
+    auto& object = decoded->objects.emplace_back();
+    std::vector<shared::FixedPoint> posed;
+    for (int i = 0; i < faces_shown; ++i) {
+        auto& face = object.primitives.emplace_back();
+        face.texture_name = "face" + std::to_string(i);
+        constexpr int32_t corners[][2]{{0, 0}, {square, 0}, {square, square}, {0, square}};
+        for (const auto& [x, y] : corners) {
+            face.vertex_indices.push_back(static_cast<uint16_t>(posed.size()));
+            posed.push_back({(i * square + x) * map_pixel, 0, -y * map_pixel});
+            object.vertices.push_back({-posed.back().x, 0, -posed.back().z});
+        }
+    }
     constexpr uint8_t samples[]{20, 21, 22, 23};
     shared::FacePicture pictures[4]{};
     for (size_t i = 0; i < std::size(pictures); ++i)
         pictures[i] = {&samples[i], 1, 1};
-    const oa::sim::sprite_animation::Cursor cursor{1};
+    const oa::formats::gaf::Sequence film{};
+    const oa::sim::sprite_animation::Cursor cursor{1, 0, 0, &film};
     const shared::MeshFace faces[]{
         {0, shared::face_animated, 0, nullptr, std::span(pictures).first(3), &cursor},
         {1, shared::face_animated | shared::face_team, 0, nullptr, std::span(pictures).first(3)},
-        {2, shared::face_colored, 30}
+        {2, shared::face_colored, 30},
+        // One picture is every team's, though the face is marked as a team's.
+        {3, shared::face_team, 0, &pictures[0]}
     };
     const shared::MeshObject objects[]{{faces, false}};
-    const shared::MeshModel model{&decoded, {}, objects};
-    const NamedColours colours({}, {});
+    const shared::MeshModel model{decoded.get(), decoded, objects};
+    const std::array<uint8_t, 8192> shades{};
+    const NamedColours colours(shades, scene::model_policy({}));
+    ModelCard card;
     const auto shown = [&](bool cached, const shared::FacePicture* cover) {
         scene::KingdomsFrame frame;
-        auto& points = frame.points.emplace_back(3);
+        const auto& points = frame.points.emplace_back(posed);
         frame.mesh_pieces.push_back(
             {0,
              static_cast<uint8_t>(shared::piece_visible | (cached ? shared::piece_cached : 0)),
@@ -1784,18 +1822,18 @@ void check_shown_pictures() {
         request.model = &model;
         request.team = 2;
         request.cover = cover;
+        request.position = {ModelCard::stand * map_pixel, 0, ModelCard::stand * map_pixel};
         scene::record_mesh(frame, request, 0);
-        const oa::app::PosedLayer layer{0, cached};
+        card.draw(frame, colours.rules);
         std::vector<int> indices;
-        for (const auto& material :
-             oa::app::posed_materials(frame, colours.rules, {&layer, 1}).materials)
-            indices.push_back(shown_index(material.pixels.at(0)));
+        for (int i = 0; i < faces_shown; ++i)
+            indices.push_back(card.index_at(i * square + square / 2, square / 2).value_or(0));
         return indices;
     };
-    OA_CHECK((shown(true, nullptr) == std::vector<int>{20, 22, 30}));
-    OA_CHECK((shown(false, nullptr) == std::vector<int>{21, 22, 30}));
-    OA_CHECK((shown(true, &pictures[3]) == std::vector<int>{23}));
-    OA_CHECK((shown(false, &pictures[3]) == std::vector<int>{23}));
+    OA_CHECK((shown(true, nullptr) == std::vector<int>{20, 22, 30, 20}));
+    OA_CHECK((shown(false, nullptr) == std::vector<int>{21, 22, 30, 20}));
+    OA_CHECK((shown(true, &pictures[3]) == std::vector<int>{23, 23, 23, 23}));
+    OA_CHECK((shown(false, &pictures[3]) == std::vector<int>{23, 23, 23, 23}));
 }
 
 /// Checks the complete picture and depth planes, including all untouched pixels.
@@ -1902,7 +1940,7 @@ void check_mesh(const Case& c, const Change* changes, int colour, int depth) {
     }
     if constexpr (!std::is_same_v<Case, ShadowMeshCase>) {
         if constexpr (std::is_same_v<Case, BodyMeshCase>)
-            check_pose(c, model);
+            check_card(c, model);
         ui_hud_build_overlay_mesh(target, model, c.lighting != 0, c.layer != 0);
     } else
         ui_hud_project_overlay_point(target, model);

@@ -17,7 +17,10 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <span>
 #include <sstream>
+#include <utility>
+#include <vector>
 
 #ifndef _WIN32
 #include <sys/wait.h>
@@ -7704,8 +7707,8 @@ shroud_cell(int32_t x, int32_t y, int32_t width, int32_t height, uint32_t left, 
     }};
 }
 
-/// Recombine a standing material at the classic angle. Both the alpha mask
-/// and the graded pixels must agree with a direct scene draw before projection.
+/// A picture that stands before its owner is recorded at its height, over the
+/// ground, by the front pass alone.
 void check_standing(
     oa::kingdoms::app::MatchSoftware& display, oa::kingdoms::ui::hud::BattleView& view
 ) {
@@ -7714,7 +7717,6 @@ void check_standing(
     oa::formats::gaf::Sequence sequence{};
     sequence.frames.push_back(indexed_frame(c));
     TestColours colours;
-    const TestGround land(display, view, colours.rules);
     display.profile = &colours.rules;
     display.backend.fast_fill = true;
     display.begin_picture(true);
@@ -7774,52 +7776,6 @@ void check_standing(
     const auto& body = display.world.sprites.back();
     OA_CHECK(!body.terrain_decal && body.place.y == c.y);
     OA_CHECK(body.world_position && body.world_position->y >> 16 == 8);
-    const auto cell = shroud_cell(
-        body.place.x - c.frame_dx, body.place.y - c.frame_dy, c.frame_w, c.frame_h, 0, 0xff000000u
-    );
-    display.backend.set_state(6);
-    display.submit(0, cell, present::scene::QuadList::shroud);
-    app::GroundPicture picture{};
-    bool hidden = false;
-    picture.presenter.context = &hidden;
-    picture.presenter.draw = [](void* context,
-                                const oa::app::GroundView& ground,
-                                std::span<uint32_t> pixels,
-                                std::ostream&) {
-        ground.software(ground.context, pixels);
-        std::vector<uint32_t> page(pixels.size());
-        std::vector<oa::app::GroundMaterial> sprites;
-        ground.finish(ground.context, page, {.standing = &sprites});
-        if (*static_cast<bool*>(context)) {
-            OA_CHECK(sprites.empty());
-            return;
-        }
-        OA_CHECK(sprites.size() == 1);
-        if (sprites.size() != 1)
-            return;
-        const auto& sprite = sprites.front();
-        OA_CHECK(sprite.elevation == 8 && sprite.foot == indexed_scene_cases[0].y);
-        OA_CHECK(sprite.pixels.size() == 8);
-        if (sprite.pixels.size() != 8)
-            return;
-        OA_CHECK(sprite.pixels[0] == 0xff000000u && !sprite.pixels[1]);
-        OA_CHECK(sprite.pixels[3] > 0xff000000u && sprite.pixels[3] < 0xffffffffu);
-        for (uint32_t y = 0; y < sprite.height; ++y)
-            for (uint32_t x = 0; x < sprite.width; ++x) {
-                const auto sample = sprite.pixels[y * sprite.width + x];
-                if (sample)
-                    OA_CHECK(
-                        sample ==
-                        pixels[(sprite.top + y) * ground.window->screen_width + sprite.left + x]
-                    );
-            }
-    };
-    std::ostringstream report;
-    display.present(picture, view, report);
-    hidden = true;
-    display.backend.set_state(4);
-    display.submit(0, cell, present::scene::QuadList::shroud);
-    display.present(picture, view, report);
     display.recording = false;
     display.profile = nullptr;
 }
@@ -8178,6 +8134,8 @@ void check_health_texture() {
         app::MatchSoftware screen(64, 64, pictures.access());
         ui::hud::BattleFrameDisplay display{};
         screen.bind_health(display);
+        // The sheet of every step, and each step's plate on its own.
+        constexpr int32_t made = 1 + 31;
         const auto first = display.bar_texture;
         const auto& texture = screen.texture(first);
         const auto calls = std::span{health_texture_calls}.subspan(c.first_call, c.call_count);
@@ -8208,7 +8166,7 @@ void check_health_texture() {
         OA_CHECK(display.bar_scale == std::bit_cast<float>(scale));
         display = {};
         screen.bind_health(display);
-        OA_CHECK(display.bar_texture == first && screen.counts.textures == 1);
+        OA_CHECK(display.bar_texture == first && screen.counts.textures == made);
         OA_CHECK(display.bar_scale == std::bit_cast<float>(scale));
     }
 }
@@ -8443,18 +8401,97 @@ bool capture_refused_camera(char* got, std::size_t capacity, int* count, unsigne
 }
 #endif
 
-/// A nonnegative camera with no recorded terrain quads is still a desktop.
-/// The map tiles and the blitted frame are what the picture draws. A negative
-/// origin is still refused out loud.
-void check_open_camera(
+/// What the card is handed for a frame: the recorded battlefield, the map
+/// under it, the camera and the sizes. Its picture shows through the samples
+/// of 0 inside the battlefield once something reads the whole frame.
+void check_card_view(
     oa::kingdoms::app::MatchSoftware& display, oa::kingdoms::ui::hud::BattleView& view
 ) {
     using namespace oa::kingdoms;
 
-    struct Seen {
-        bool tiles{};
-        bool desktop{};
-    } seen{};
+    struct Card {
+        app::MatchSoftware& display;
+        app::CardView view{};
+        app::CardStop stop{};
+        int reads{};
+    } card{display};
+
+    app::GroundPicture picture{};
+    picture.match = 7;
+    picture.card.context = &card;
+    picture.card.name = "test card";
+    picture.card.draw = [](void* context, const app::CardView& shown, app::CardCounts& counts) {
+        auto& self = *static_cast<Card*>(context);
+        self.view = shown;
+        OA_CHECK(shown.frame == &self.display.world);
+        const auto* ground = shown.profile ? shown.profile->terrain : nullptr;
+        OA_CHECK(ground != nullptr);
+        if (ground != nullptr) {
+            const auto* square = ground->indices(ground->context, 0);
+            OA_CHECK(square[0] == 1 && square[1] == 2);
+        }
+        counts.sprites = 3;
+        return app::CardResult{self.stop, "a call"};
+    };
+    picture.card.read_back = [](void* context, std::span<uint32_t> pixels) {
+        auto& self = *static_cast<Card*>(context);
+        ++self.reads;
+        std::ranges::fill(pixels, 0xffff0000u);
+        return true;
+    };
+    TestColours colours;
+    const TestGround land(display, view, colours.rules);
+    display.profile = &colours.rules;
+    display.begin_picture(true);
+    auto& game = view.game;
+    using Extent = decltype(game.map_x);
+    const auto map_x = std::exchange(game.map_x, std::bit_cast<Extent>(int32_t{20}));
+    const auto map_y = std::exchange(game.map_y, std::bit_cast<Extent>(int32_t{10}));
+    game.view_x = 4;
+    game.view_y = 6;
+
+    std::ostringstream report;
+    OA_CHECK(display.draw_on_card(picture, game, &report).stop == app::CardStop::none);
+    OA_CHECK(card.view.match == 7);
+    OA_CHECK(card.view.width == 36 && card.view.height == 32);
+    OA_CHECK(card.view.view_width == 20 && card.view.view_height == 10);
+    OA_CHECK(card.view.camera_x == 4 && card.view.camera_y == 6);
+    OA_CHECK(report.str().find("Renderer: full-3d (test card)\n") != std::string::npos);
+    OA_CHECK(report.str().find("Card scene: 36x32, ") != std::string::npos);
+    OA_CHECK(report.str().find(" 3 sprites,") != std::string::npos);
+    OA_CHECK(picture.shown && picture.shown->card_width == 20 && picture.shown->card_height == 10);
+
+    auto* const frame = display.frame.pixels();
+    const auto stride = display.frame.stride();
+    constexpr uint16_t ink = 0x1357;
+    frame[stride + 1] = ink;
+    picture.settle(display.frame);
+    OA_CHECK(frame[0] == 0xfc00 && frame[stride + 1] == ink && frame[9 * stride + 19] == 0xfc00);
+    OA_CHECK(frame[20] == 0 && frame[10 * stride] == 0);
+    // The frame holds the whole battle now, so nothing is read twice.
+    picture.settle(display.frame);
+    OA_CHECK(card.reads == 1);
+
+    // A failed call says why, and draws nothing in the report.
+    card.stop = app::CardStop::call;
+    std::ostringstream failed;
+    const auto result = display.draw_on_card(picture, game, &failed);
+    OA_CHECK(result.stop == app::CardStop::call && result.reason == "a call");
+    OA_CHECK(failed.str().empty());
+
+    game.map_x = map_x;
+    game.map_y = map_y;
+    display.recording = false;
+    display.for_card = false;
+    display.profile = nullptr;
+}
+
+/// A battlefield with nothing recorded shows the frame as it was drawn. A
+/// negative origin is refused out loud.
+void check_open_camera(
+    oa::kingdoms::app::MatchSoftware& display, oa::kingdoms::ui::hud::BattleView& view
+) {
+    using namespace oa::kingdoms;
 
     display.recording = false;
     present::scene::clear_frame(display.world);
@@ -8476,35 +8513,16 @@ void check_open_camera(
     );
     OA_CHECK(display.world.ground.empty());
     OA_CHECK(display.world.draws.empty());
-    oa::kingdoms::app::GroundPicture picture{};
-    picture.presenter.context = &seen;
-    picture.presenter.draw = [](void* context,
-                                const oa::app::GroundView& ground,
-                                std::span<uint32_t> pixels,
-                                std::ostream&) {
-        auto& found = *static_cast<Seen*>(context);
-        ground.software(ground.context, pixels);
-        const auto* window = ground.window;
-        // The square's indices, 1 and then 2, in the profile's colours.
-        found.tiles = !ground.tiles.empty() && ground.colour && ground.tiles[0] &&
-                      ground.tiles[0][0] == 0x4210 && ground.tiles[0][1] == 0x7fff &&
-                      (ground.colour(ground.tiles[0][0]) >> 24) == 0xff;
-        if (!window)
-            return;
-        for (uint32_t row = 0; row < window->height && !found.desktop; ++row) {
-            for (uint32_t column = 0; column < window->width; ++column) {
-                if (window->overlay[row * window->screen_width + column] >> 24)
-                    found.desktop = true;
-            }
-        }
-    };
+    const std::vector<uint16_t> before(
+        display.frame.pixels(), display.frame.pixels() + display.frame.pixel_count()
+    );
+    OA_CHECK(std::ranges::any_of(before, [](uint16_t sample) { return sample != 0; }));
+    app::GroundPicture picture{};
     std::ostringstream report;
-    TestColours colours;
-    const TestGround land(display, view, colours.rules);
-    display.profile = &colours.rules;
     display.present(picture, view, report);
-    OA_CHECK(report.str().find("Mixed shroud cells: 0.\n") != std::string::npos);
-    OA_CHECK(seen.tiles && seen.desktop);
+    OA_CHECK(report.str() == "Mixed shroud cells: 0.\n");
+    OA_CHECK(std::ranges::equal(before, std::span(display.frame.pixels(), before.size())));
+    OA_CHECK(picture.pixels.size() == before.size());
 
 #ifndef _WIN32
     int pipe_fds[2] = {-1, -1};
@@ -8553,7 +8571,6 @@ void check_open_camera(
     }
     OA_CHECK(line == "not implemented: battle camera\n");
 #endif
-    display.profile = nullptr;
 }
 } // namespace
 
@@ -8739,6 +8756,7 @@ int main() {
     check_standing(display, view);
     check_walk(display, view);
     check_open_camera(display, view);
+    check_card_view(display, view);
     display.backend.release_surface(handle);
     OA_CHECK(handle == 0);
     check_holder(display);

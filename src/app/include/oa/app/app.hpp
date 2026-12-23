@@ -1260,8 +1260,8 @@ struct Options {
     /// Renderer and game rules remain selected separately; this request is never saved.
     bool prototype_root_prefix{};
     // --force-capable, which only --check-render-tiers, --check-build-preview,
-    // --check-dialog-backdrop, --check-engine-settings and --check-kill-board
-    // take: the renderer
+    // --check-dialog-backdrop, --check-engine-settings, --check-kill-board and
+    // Kingdoms' --input-events take: the renderer
     // counts as one the graphics card could scale the frames on, so that the
     // accelerated tier runs on SDL's software renderer, and neither the
     // environment's render driver nor SDL's software renderer locks Hardware

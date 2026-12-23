@@ -273,7 +273,7 @@ std::string check_terrain(
     std::string_view map_name,
     std::string_view brain_levels,
     const session::demo::Watch* watch,
-    uint8_t show_blood,
+    const ui::screens_options::BattleVisuals& visuals,
     WarRoomScoreRead* scores
 ) {
     match_completed = false;
@@ -378,7 +378,7 @@ std::string check_terrain(
             brain_levels,
             profile,
             watch,
-            show_blood,
+            visuals,
             scores
         );
         if (!problem.empty()) {
@@ -438,44 +438,18 @@ std::string check_terrain(
             samples.push_back(tile.data());
         }
     }
-    auto paint = [&](std::span<uint32_t> pixels) {
-        Frame tile(tile_pixels, tile_pixels);
-        auto next = samples.begin();
-        for (int32_t y = 0; y < frame->height(); y += tile_pixels) {
-            for (int32_t x = 0; x < frame->width(); x += tile_pixels) {
-                std::copy_n(*next++, tile_pixels * tile_pixels, tile.pixels());
-                present::output::draw_picture(*frame, tile, x, y);
-            }
+    Frame tile(tile_pixels, tile_pixels);
+    auto next = samples.begin();
+    for (int32_t y = 0; y < frame->height(); y += tile_pixels) {
+        for (int32_t x = 0; x < frame->width(); x += tile_pixels) {
+            std::copy_n(*next++, tile_pixels * tile_pixels, tile.pixels());
+            present::output::draw_picture(*frame, tile, x, y);
         }
-        if (!pixels.empty())
-            present::output::convert_xrgb(
-                *frame,
-                0,
-                0,
-                frame->width(),
-                frame->height(),
-                reinterpret_cast<uint8_t*>(pixels.data()),
-                static_cast<std::size_t>(frame->width()) * sizeof(uint32_t)
-            );
-    };
-    if (picture && picture->presenter.draw && !match_ticks) {
-        oa::app::GroundView view{};
-        view.context = &paint;
-        view.software = [](void* context, std::span<uint32_t> pixels) {
-            (*static_cast<decltype(paint)*>(context))(pixels);
-        };
-        view.colour = present::output::display_colour;
-        view.tiles = samples;
-        view.width = static_cast<uint32_t>(frame->width());
-        view.height = static_cast<uint32_t>(frame->height());
-        view.left = static_cast<uint32_t>(left * tile_pixels);
-        view.top = static_cast<uint32_t>(top * tile_pixels);
-        view.terrain = &source;
-        picture->pixels.resize(static_cast<std::size_t>(frame->pixel_count()));
-        picture->presenter.draw(picture->presenter.context, view, picture->pixels, out);
-    } else {
-        paint({});
     }
+    if (picture && picture->choice && !match_ticks)
+        picture->show_ground(
+            *frame, source, colour_samples, {left * tile_pixels, top * tile_pixels}, out
+        );
 
     out << "View: " << frame->width() << 'x' << frame->height() << " at " << left * tile_pixels
         << ',' << top * tile_pixels << " pixels\n"

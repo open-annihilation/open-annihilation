@@ -256,8 +256,11 @@ std::string step_battle(
         const bool closed = ended && (!plays_on || state.room->scores_settled());
         if (closed)
             victory = match_result(game);
-        else if (!plays_on)
+        else if (!plays_on) {
             frame = state.software->frame;
+            if (battle.ground)
+                battle.ground->shown = battle.shown;
+        }
         if (closed || !plays_on)
             return {};
     }
@@ -268,21 +271,17 @@ std::string step_battle(
         state.battle_controls->pulse_cards(
             fixed ? battle.display_frames : display_clock(state), battle_cursor(battle)
         );
-    // Choose before the world walk so capture and presentation use the same settings.
-    const auto path =
-        battle.ground ? battle.ground->presenter.path() : oa::app::GroundPath::automatic;
-    const bool changed = path != battle.path;
-    battle.path = path;
-    state.live_ground = path == oa::app::GroundPath::layered ? battle.ground : nullptr;
-    // A zoomed classic view is drawn whole, as the other renderers draw it.
-    state.picture = state.camera && state.camera->turned()
-                        ? state.live_ground
-                        : (state.camera && state.camera->zoomed() ? nullptr : state.live_ground);
+    // The world walk records for the card or draws for Software, so the card
+    // is asked before it. Software draws a zoomed view whole and scales it.
+    using oa::ui::engine_settings::Renderer;
+    auto* const ground = battle.ground;
+    const auto asked = ground ? ground->renderer() : std::nullopt;
+    const bool zoomed = state.camera && state.camera->zoomed();
+    const bool card = asked == Renderer::full_3d && !zoomed && ground->card.ready &&
+                      ground->card.ready(ground->card.context);
+    state.picture = card ? ground : nullptr;
     if (state.camera)
-        state.camera->set_turned_drawable(
-            state.live_ground != nullptr && state.live_ground->presenter.graphics &&
-            !state.live_ground->told_refusal
-        );
+        state.camera->set_turned_drawable(false);
     const bool first = !state.presenting;
     const bool had_arrived = state.arrived.has_value();
     if (first) {
@@ -326,23 +325,40 @@ std::string step_battle(
             " battle at tick " + std::to_string(game.sim_tick) + ", visible units " +
             std::to_string(game.hot_index) + "."
         );
-    auto* output = path == oa::app::GroundPath::texture ? battle.ground : state.picture;
-    const bool report_picture = finished || ((first || changed) && output);
-    if (!report_picture && !battle.report.view().empty())
+    // The view may have been zoomed since the card was asked.
+    const auto drawn = state.picture                    ? Renderer::full_3d
+                       : asked == Renderer::hardware_2d ? Renderer::hardware_2d
+                                                        : Renderer::software;
+    const bool changed = battle.drawn != drawn;
+    battle.drawn = drawn;
+    if (!battle.report.view().empty()) {
         messages.push_back(battle.report.str());
+        battle.report.str({});
+    }
     if (auto problem = draw_battle_panels(state, store, state.picture); !problem.empty())
         return problem;
     if (!state.leader_board.news.empty())
         messages.push_back(std::exchange(state.leader_board.news, {}));
-    if (output) {
-        state.software->present(*output, state.battle, battle.report);
-        // Live snapshots use the final window frame, including its colour expansion.
-        output->pixels.clear();
+    const bool report_picture = asked && (changed || finished);
+    battle.shown = BattleShown{.drawn = drawn};
+    if (state.picture) {
+        const auto result =
+            state.software->draw_on_card(*ground, game, report_picture ? &battle.report : nullptr);
+        battle.shown = ground->shown;
+        if (result.stop != CardStop::none) {
+            // The frame before stays on the screen, and Software draws the next.
+            battle.drawn.reset();
+            return {};
+        }
+    } else if (report_picture) {
+        battle.report << "Renderer: " << oa::ui::engine_settings::renderer_text(drawn)
+                      << " (packed desktop)\n";
     }
+    if (ground)
+        ground->shown = battle.shown;
     frame = state.software->frame;
-    if (path == oa::app::GroundPath::software && (first || changed || finished))
-        messages.emplace_back("Renderer: software (packed desktop)");
-    if (report_picture)
+    // The panels name what the last picture shows, the result over it too.
+    if (report_picture || finished)
         messages.push_back(battle.report.str());
     battle.report.str({});
     return {};

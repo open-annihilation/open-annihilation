@@ -57,11 +57,14 @@ if(BUILD_TESTING)
     PRIVATE oa-kingdoms-present-model oa-test-support oa-options)
   add_test(NAME kingdoms-present-model-layers COMMAND oa-kingdoms-present-model-layers-test)
 
-  add_executable(oa-kingdoms-present-model-mesh-test tests/mesh_test.cpp)
-  target_link_libraries(oa-kingdoms-present-model-mesh-test
-    PRIVATE oa-kingdoms-present-model oa-kingdoms-present-scene oa-app-shell-posed-materials
-            oa-formats-objects3d oa-test-support oa-options)
-  add_test(NAME kingdoms-present-model-mesh COMMAND oa-kingdoms-present-model-mesh-test)
+  if(OA_BUILD_PLATFORM)
+    # The pictures the game's own drawing makes, and the same models on a card.
+    add_executable(oa-kingdoms-present-model-mesh-test tests/mesh_test.cpp)
+    target_link_libraries(oa-kingdoms-present-model-mesh-test
+      PRIVATE oa-kingdoms-present-model oa-kingdoms-present-scene oa-present-card-scene-test-card
+              oa-formats-objects3d oa-test-support oa-options)
+    add_test(NAME kingdoms-present-model-mesh COMMAND oa-kingdoms-present-model-mesh-test)
+  endif()
 
   add_executable(oa-kingdoms-present-model-scene-test tests/scene_test.cpp)
   target_link_libraries(oa-kingdoms-present-model-scene-test

@@ -32,10 +32,13 @@
 #include "oa/app/runtime.hpp"
 
 #include "live_picture_replacements.hpp"
+#include "oa/present/card_scene/battle_stage.hpp"
 #include "oa/present/card_scene/full_fog.hpp"
+#include "oa/present/card_scene/function_test.hpp"
 #include "oa/present/card_scene/full_effects.hpp"
 #include "renderer_effect_sources.hpp"
 #include "full_presentation.hpp"
+#include "oa/app/shell/card_picture.hpp"
 #include "oa/app/shell/graphics_report.hpp"
 #include "bench_timers.hpp"
 #include "match_models.hpp"
@@ -47,10 +50,8 @@
 #include "oa/sim/visibility_state.hpp"
 #include "oa/app/shell/xrgb_conversion.hpp"
 
-#include "oa/app/shell/renderer_picture.hpp"
 #include "oa/app/shell/renderer_records.hpp"
 #include "oa/present/materials/picture_effects.hpp"
-#include "oa/present/renderer.hpp"
 
 #include "oa/base/float_precision.hpp"
 #include "oa/platform/machine.hpp"
@@ -92,40 +93,6 @@ constexpr std::string_view forced_effects_failure =
 /// Bytes a texel of a page or a target holds.
 constexpr uint64_t bytes_per_texel = card::texel_bytes;
 
-/// The edge of the page the Full function test draws, and of the target,
-/// which holds the test's four batches: the page's level 0 at the top
-/// left, the blended quad right of it, the page's level 1 enlarged below
-/// it and the triangle over the rest.
-constexpr uint32_t test_page_edge = 8;
-constexpr uint32_t test_target_edge = 64;
-/// Most a channel of the function test's blended quad may differ from the
-/// blend computed exactly, and a channel of its level 1 drawn LINEAR from
-/// the enlargement computed exactly: the renderer rounds its own way.
-constexpr int test_blend_most_difference = 2;
-/// The colour the function test clears its target to, and the alpha of the
-/// quad it blends over it.
-constexpr card::Colour test_clear_colour{0.2F, 0.4F, 0.6F, 1.0F};
-constexpr float test_blend_alpha = 0.5F;
-/// The corners of the function test's triangle, on whole pixels past the
-/// page's and the blended quad's squares, with red at the first, green at
-/// the second and blue at the third. The pixel at (test_centroid_x,
-/// test_centroid_y) holds their centroid and is to show their mean, a
-/// third of full in every channel, within test_centroid_most_difference:
-/// the pixel's centre lies a sixth of a pixel from the centroid, so the
-/// triangle's legs are long enough, 56 pixels, that the colours change by
-/// under 2 levels over that, and a renderer that keeps whole levels, as
-/// SDL's software renderer does, truncates one more at most.
-constexpr std::array<std::array<float, 2>, 3> test_triangle{
-    {{8.0F, 8.0F}, {64.0F, 8.0F}, {8.0F, 64.0F}}
-};
-constexpr uint32_t test_centroid_x = 26;
-constexpr uint32_t test_centroid_y = 26;
-constexpr int test_centroid_mean = 85;
-constexpr int test_centroid_most_difference = 4;
-/// Levels of the test page: level 0 and its exact box, level 1.
-constexpr uint8_t test_page_levels = 2;
-/// Channels of a texel the read-back compares: red, green and blue.
-constexpr std::size_t compared_channels = 3;
 /// Indices a quad adds to a frame.
 constexpr uint32_t quad_indices = 6;
 
@@ -146,346 +113,6 @@ constexpr uint32_t quad_indices = 6;
 /// @return the multiple
 [[nodiscard]] uint32_t target_extent(uint32_t pixels) noexcept {
     return (pixels + full_target_grain - 1U) / full_target_grain * full_target_grain;
-}
-
-/// Appends an untextured triangle, each corner in its own colour.
-///
-/// @param[in,out] frame the frame
-/// @param corners the corners, in pixels of the target
-/// @param colours the corners' colours
-void append_triangle(
-    card::CardFrame& frame,
-    const std::array<std::array<float, 2>, 3>& corners,
-    const std::array<card::Colour, 3>& colours
-) {
-    const auto first = static_cast<card::Index>(frame.vertices.size());
-    for (std::size_t corner = 0; corner < corners.size(); ++corner)
-        frame.vertices.push_back(
-            {corners[corner][0], corners[corner][1], colours[corner], 0.0F, 0.0F}
-        );
-    frame.indices.push_back(first);
-    frame.indices.push_back(first + 1);
-    frame.indices.push_back(first + 2);
-}
-
-/// Returns a channel of a small picture enlarged twice as the card's LINEAR
-/// sampling enlarges it: the pixel's centre lands a quarter of a texel
-/// before the texel's centre or after it, and the two texels around it are
-/// weighted by that quarter, clamped at the edge, rounded to the nearest.
-///
-/// @param texels the picture, texel_bytes a texel, row by row
-/// @param edge the picture's texels a side
-/// @param x the pixel's column in the enlargement, below 2 * edge
-/// @param y the pixel's row in the enlargement
-/// @param channel the channel
-/// @return the level
-[[nodiscard]] int enlarged_twice_linear(
-    const uint8_t* texels, uint32_t edge, uint32_t x, uint32_t y, std::size_t channel
-) {
-    const auto last = static_cast<double>(edge - 1U);
-    const auto axis = [&](uint32_t pixel, uint32_t& first, uint32_t& second, double& toward) {
-        const double sample = std::clamp(static_cast<double>(pixel) / 2.0 - 0.25, 0.0, last);
-        first = static_cast<uint32_t>(std::floor(sample));
-        second = std::min(first + 1U, edge - 1U);
-        toward = sample - static_cast<double>(first);
-    };
-    uint32_t x0 = 0;
-    uint32_t x1 = 0;
-    uint32_t y0 = 0;
-    uint32_t y1 = 0;
-    double fx = 0.0;
-    double fy = 0.0;
-    axis(x, x0, x1, fx);
-    axis(y, y0, y1, fy);
-    const auto at = [&](uint32_t tx, uint32_t ty) {
-        return static_cast<double>(texels[(ty * edge + tx) * card::texel_bytes + channel]);
-    };
-    const double top = at(x0, y0) + (at(x1, y0) - at(x0, y0)) * fx;
-    const double bottom = at(x0, y1) + (at(x1, y1) - at(x0, y1)) * fx;
-    return static_cast<int>(std::lround(top + (bottom - top) * fy));
-}
-
-/// The classic picture's frame while the card draws the battlefield: the
-/// arguments of Executor::execute. The registered context is the executor.
-struct ExecutorFrame {
-    const card::CardFrame* frame{};
-    SDL_Texture* target{};
-    bool* ran{};
-};
-
-/// The card picture's own draw.
-void draw_executor(void* context, const oa::present::renderer::Scene& scene) {
-    auto* executor = static_cast<card::Executor*>(context);
-    const auto* prepared = static_cast<const ExecutorFrame*>(scene.prepared);
-    if (executor == nullptr || prepared == nullptr || prepared->frame == nullptr ||
-        prepared->ran == nullptr)
-        return;
-    *prepared->ran = executor->execute(*prepared->frame, prepared->target);
-}
-
-/// The target's size, or no size when there is no target. No size does not
-/// resize the session.
-oa::present::renderer::View target_view(SDL_Texture* target) {
-    if (target == nullptr)
-        return {};
-    float width = 0.0F;
-    float height = 0.0F;
-    if (!SDL_GetTextureSize(target, &width, &height) || width <= 0.0F || height <= 0.0F)
-        return {};
-    return {static_cast<uint32_t>(width), static_cast<uint32_t>(height)};
-}
-
-/// Registers the executor as the classic picture and draws `frame` through it.
-bool present_card(
-    oa::ui::engine_settings::Renderer renderer,
-    card::Executor& executor,
-    const card::CardFrame& frame,
-    SDL_Texture* target
-) {
-    const oa::ui::engine_settings::Renderer claimed =
-        picture_path(renderer) == oa::present::renderer::Path::live
-            ? renderer
-            : oa::ui::engine_settings::Renderer::full_3d;
-    oa::present::renderer::Hooks hooks;
-    hooks.context = &executor;
-    hooks.create_resources = picture_resources;
-    hooks.resize = picture_resize;
-    hooks.draw = draw_executor;
-    hooks.teardown = picture_teardown;
-    bind_engine_path(oa::present::renderer::Path::classic, claimed, hooks);
-    bool ran = false;
-    const ExecutorFrame prepared{&frame, target, &ran};
-    if (!oa::present::renderer::present(
-            oa::present::renderer::Path::classic, target_view(target), &prepared
-        ))
-        return false;
-    return ran;
-}
-
-/// Runs the Full function test on an executor, four batches into one
-/// target read back once: (i) an opaque page of two levels drawn 1:1
-/// NEAREST reads back equal to the page; (ii) the page's level 1 drawn
-/// twice its size LINEAR reads back within test_blend_most_difference of
-/// the enlargement computed exactly, or, on SDL's software renderer, which
-/// may sample geometry NEAREST, exactly as NEAREST; (iii) a white quad at
-/// alpha one half blended over a known colour reads back within
-/// test_blend_most_difference of the blend; and (iv) a triangle with red,
-/// green and blue corners shows their mean at its centroid pixel within
-/// test_centroid_most_difference. Its page and target are destroyed and the
-/// render target set back to the window when it ends.
-///
-/// @param[in,out] executor the executor, open
-/// @param renderer the renderer the executor is open on
-/// @param software_renderer the renderer is SDL's software renderer
-/// @return what failed; empty when it passed
-std::string
-run_full_function_test(card::Executor& executor, SDL_Renderer* renderer, bool software_renderer) {
-    card::PageDescription description;
-    description.width = test_page_edge;
-    description.height = test_page_edge;
-    description.level_count = test_page_levels;
-    const card::PageHandle page = executor.create_page(description);
-    if (page == card::PageHandle{})
-        return "the test page: " + executor.error();
-    const card::TargetHandle target = executor.create_target(test_target_edge, test_target_edge, 1);
-    if (target == card::TargetHandle{}) {
-        executor.destroy_page(page);
-        return "the test target: " + executor.error();
-    }
-    const auto finish = [&](std::string failure) {
-        executor.destroy_target(target);
-        executor.destroy_page(page);
-        return failure;
-    };
-    // Level 0: a pattern of channels that differ in every texel; level 1 its
-    // exact box.
-    std::array<uint8_t, test_page_edge * test_page_edge * card::texel_bytes> level_0{};
-    for (uint32_t y = 0; y < test_page_edge; ++y)
-        for (uint32_t x = 0; x < test_page_edge; ++x) {
-            uint8_t* texel = &level_0[(y * test_page_edge + x) * card::texel_bytes];
-            texel[0] = static_cast<uint8_t>(x * 32U);
-            texel[1] = static_cast<uint8_t>(y * 32U);
-            texel[2] = static_cast<uint8_t>((x ^ y) * 16U + 8U);
-            texel[3] = 255;
-        }
-    constexpr uint32_t half_edge = test_page_edge / 2;
-    std::array<uint8_t, half_edge * half_edge * card::texel_bytes> level_1{};
-    for (uint32_t y = 0; y < half_edge; ++y)
-        for (uint32_t x = 0; x < half_edge; ++x)
-            for (uint32_t channel = 0; channel < card::texel_bytes; ++channel) {
-                const auto at = [&](uint32_t dx, uint32_t dy) {
-                    return static_cast<uint32_t>(
-                        level_0
-                            [((2U * y + dy) * test_page_edge + 2U * x + dx) * card::texel_bytes +
-                             channel]
-                    );
-                };
-                level_1[(y * half_edge + x) * card::texel_bytes + channel] =
-                    static_cast<uint8_t>((at(0, 0) + at(1, 0) + at(0, 1) + at(1, 1) + 2U) / 4U);
-            }
-    if (!executor.update_page(
-            page, 0, nullptr, level_0.data(), test_page_edge * card::texel_bytes
-        ) ||
-        !executor.update_page(page, 1, nullptr, level_1.data(), half_edge * card::texel_bytes))
-        return finish("filling the test page: " + executor.error());
-    card::CardFrame frame;
-    card::Batch clear;
-    clear.operation = card::Operation::clear;
-    clear.target = target;
-    clear.colour = test_clear_colour;
-    frame.batches.push_back(clear);
-    // (i) The page 1:1 NEAREST, at the top left.
-    card::Batch quad;
-    quad.target = target;
-    quad.page = page;
-    quad.level = 0;
-    quad.sampling = card::Sampling::nearest;
-    quad.first_index = 0;
-    card::append_quad(
-        frame,
-        0.0F,
-        0.0F,
-        static_cast<float>(test_page_edge),
-        static_cast<float>(test_page_edge),
-        0.0F,
-        0.0F,
-        1.0F,
-        1.0F,
-        card::Colour{}
-    );
-    quad.index_count = static_cast<uint32_t>(frame.indices.size());
-    frame.batches.push_back(quad);
-    // (iii) The blended quad, at the top right.
-    card::Batch blended;
-    blended.target = target;
-    blended.blend = card::Blend::alpha;
-    blended.first_index = static_cast<card::Index>(frame.indices.size());
-    card::append_quad(
-        frame,
-        static_cast<float>(test_page_edge),
-        0.0F,
-        static_cast<float>(test_page_edge),
-        static_cast<float>(test_page_edge),
-        0.0F,
-        0.0F,
-        0.0F,
-        0.0F,
-        card::Colour{1.0F, 1.0F, 1.0F, test_blend_alpha}
-    );
-    blended.index_count = static_cast<uint32_t>(frame.indices.size()) - blended.first_index;
-    frame.batches.push_back(blended);
-    // (ii) Level 1 twice its size LINEAR, at the bottom left.
-    card::Batch enlarged;
-    enlarged.target = target;
-    enlarged.page = page;
-    enlarged.level = 1;
-    enlarged.sampling = card::Sampling::linear;
-    enlarged.first_index = static_cast<card::Index>(frame.indices.size());
-    card::append_quad(
-        frame,
-        0.0F,
-        static_cast<float>(test_page_edge),
-        static_cast<float>(test_page_edge),
-        static_cast<float>(test_page_edge),
-        0.0F,
-        0.0F,
-        1.0F,
-        1.0F,
-        card::Colour{}
-    );
-    enlarged.index_count = static_cast<uint32_t>(frame.indices.size()) - enlarged.first_index;
-    frame.batches.push_back(enlarged);
-    // (iv) The triangle, over the rest of the target.
-    card::Batch triangle;
-    triangle.target = target;
-    triangle.first_index = static_cast<card::Index>(frame.indices.size());
-    append_triangle(
-        frame,
-        test_triangle,
-        {card::Colour{1.0F, 0.0F, 0.0F, 1.0F},
-         card::Colour{0.0F, 1.0F, 0.0F, 1.0F},
-         card::Colour{0.0F, 0.0F, 1.0F, 1.0F}}
-    );
-    triangle.index_count = static_cast<uint32_t>(frame.indices.size()) - triangle.first_index;
-    frame.batches.push_back(triangle);
-    if (!present_card(oa::ui::engine_settings::Renderer::full_3d, executor, frame, nullptr))
-        return finish("the test frame: " + executor.error());
-    // The target read back once: the page's texels, the enlargement, the
-    // blend and the centroid.
-    SDL_Texture* texture = executor.target_texture(target);
-    if (texture == nullptr || !SDL_SetRenderTarget(renderer, texture))
-        return finish(std::string("SDL_SetRenderTarget of the test target: ") + SDL_GetError());
-    SDL_Surface* read = SDL_RenderReadPixels(renderer, nullptr);
-    const bool back = SDL_SetRenderTarget(renderer, nullptr);
-    SDL_Surface* pixels =
-        read != nullptr ? SDL_ConvertSurface(read, SDL_PIXELFORMAT_RGBA32) : nullptr;
-    SDL_DestroySurface(read);
-    if (pixels == nullptr || !back) {
-        SDL_DestroySurface(pixels);
-        return finish(std::string("reading the test target back: ") + SDL_GetError());
-    }
-    std::string failure;
-    const auto pixel = [&](uint32_t x, uint32_t y) {
-        return static_cast<const uint8_t*>(pixels->pixels) +
-               static_cast<std::ptrdiff_t>(y) * pixels->pitch +
-               static_cast<std::ptrdiff_t>(x) * card::texel_bytes;
-    };
-    for (uint32_t y = 0; y < test_page_edge && failure.empty(); ++y)
-        for (uint32_t x = 0; x < test_page_edge && failure.empty(); ++x)
-            if (std::memcmp(
-                    pixel(x, y),
-                    &level_0[(y * test_page_edge + x) * card::texel_bytes],
-                    compared_channels
-                ) != 0)
-                failure = "the page drawn 1:1 did not read back as its texels";
-    // The enlargement: LINEAR within the tolerance, or NEAREST exactly where
-    // the software renderer samples geometry so.
-    bool linear_within = true;
-    bool nearest_exact = true;
-    for (uint32_t y = 0; y < test_page_edge; ++y)
-        for (uint32_t x = 0; x < test_page_edge; ++x) {
-            const uint8_t* shown = pixel(x, test_page_edge + y);
-            const uint8_t* nearest = &level_1[((y / 2U) * half_edge + x / 2U) * card::texel_bytes];
-            if (std::memcmp(shown, nearest, compared_channels) != 0)
-                nearest_exact = false;
-            for (std::size_t channel = 0; channel < compared_channels; ++channel)
-                if (std::abs(
-                        int{shown[channel]} -
-                        enlarged_twice_linear(level_1.data(), half_edge, x, y, channel)
-                    ) > test_blend_most_difference)
-                    linear_within = false;
-        }
-    if (failure.empty() && !linear_within && !(software_renderer && nearest_exact))
-        failure = "the page's level 1 drawn twice its size LINEAR did not read back as the "
-                  "enlargement";
-    const std::array<float, compared_channels> cleared{
-        test_clear_colour.red, test_clear_colour.green, test_clear_colour.blue
-    };
-    for (uint32_t y = 0; y < test_page_edge && failure.empty(); ++y)
-        for (uint32_t x = test_page_edge; x < 2U * test_page_edge && failure.empty(); ++x)
-            for (std::size_t channel = 0; channel < compared_channels; ++channel) {
-                const double expected =
-                    255.0 * (test_blend_alpha + (1.0 - test_blend_alpha) * cleared[channel]);
-                if (std::abs(static_cast<double>(pixel(x, y)[channel]) - expected) >
-                    test_blend_most_difference) {
-                    failure = "the quad at alpha one half did not read back as the blend";
-                    break;
-                }
-            }
-    if (failure.empty()) {
-        const uint8_t* centroid = pixel(test_centroid_x, test_centroid_y);
-        for (std::size_t channel = 0; channel < compared_channels; ++channel)
-            if (std::abs(int{centroid[channel]} - test_centroid_mean) >
-                test_centroid_most_difference) {
-                failure = "the triangle's centroid pixel is not the mean of its corners' "
-                          "colours: it read back " +
-                          std::to_string(centroid[0]) + ", " + std::to_string(centroid[1]) + ", " +
-                          std::to_string(centroid[2]);
-                break;
-            }
-    }
-    SDL_DestroySurface(pixels);
-    return finish(failure);
 }
 
 /// Converts the overlay canvas by its key colour into ARGB8888 words, and
@@ -589,71 +216,6 @@ uint64_t upload_keyed_overlay(
     uploaded_bands = opaque_bands;
     uploaded = true;
     return bytes;
-}
-
-/// Returns the texel bytes the pages of an atlas take at the levels the
-/// Full tier uploads, which the memory guard counts before they are made.
-///
-/// @param atlas the atlas
-/// @return the bytes
-[[nodiscard]] uint64_t atlas_page_bytes(const gw::TerrainAtlas& atlas) noexcept {
-    uint64_t bytes = 0;
-    for (const auto& atlas_page : atlas.pages)
-        for (std::size_t level = 0;
-             level < std::min<std::size_t>(full_terrain_levels, atlas_page.levels.size());
-             ++level)
-            bytes += uint64_t{atlas_page.levels[level].width} * atlas_page.levels[level].height *
-                     bytes_per_texel;
-    return bytes;
-}
-
-/// Uploads levels 0 to full_terrain_levels - 1 of an atlas's pages as the
-/// executor's pages, and lets each page's texels go once the card holds
-/// them: the atlas keeps its grid and its pages' sizes and levels, which
-/// the builder reads.
-///
-/// Throws FullCardError when a page cannot be made or filled.
-///
-/// @param[in,out] executor the executor
-/// @param[in,out] atlas the atlas, whose texels are freed
-/// @param[out] pages the executor's page for each page of the atlas, in order
-/// @param[in,out] bytes the texel bytes uploaded, added to
-/// @param what the atlas, for the error
-void upload_atlas_pages(
-    card::Executor& executor,
-    gw::TerrainAtlas& atlas,
-    std::vector<card::PageHandle>& pages,
-    uint64_t& bytes,
-    const char* what
-) {
-    for (auto& atlas_page : atlas.pages) {
-        card::PageDescription description;
-        description.width = atlas_page.width;
-        description.height = atlas_page.height;
-        description.level_count = static_cast<uint8_t>(
-            std::min<std::size_t>(full_terrain_levels, atlas_page.levels.size())
-        );
-        const card::PageHandle page = executor.create_page(description);
-        if (page == card::PageHandle{})
-            throw FullCardError(
-                std::string("a ") + what + " page could not be made: " + executor.error()
-            );
-        pages.push_back(page);
-        for (uint8_t level = 0; level < description.level_count; ++level) {
-            const auto& atlas_level = atlas_page.levels[level];
-            const uint32_t pitch = atlas_level.width * card::texel_bytes;
-            if (!executor.update_page(
-                    page, level, nullptr, atlas_page.texels.data() + atlas_level.offset, pitch
-                ))
-                throw FullCardError(
-                    std::string("a ") + what + " page could not be filled: " + executor.error()
-                );
-            bytes += uint64_t{pitch} * atlas_level.height;
-        }
-        // The card holds the page now; the processor keeps the page's
-        // sizes and levels, which the builder reads, and lets its texels go.
-        std::vector<uint8_t>().swap(atlas_page.texels);
-    }
 }
 
 /// Returns the texel bytes a level's mosaic takes on the card.
@@ -866,159 +428,8 @@ void Runtime::destroy_full_presentation(FullPresentation* full) noexcept {
     delete full;
 }
 
-void Runtime::FullPresentation::ensure_sprite_colours(
-    const oa::present::ColourTables& colours, float gamma
-) {
-    const oa::Palette palette = oa::present::palette_from_bytes(palette_bytes(colours));
-    sprite_pages.set_palette(palette, gamma);
-    if (colours.gray.size() >= gw::gray_table_entries)
-        sprite_pages.set_gray_table(colours.gray.first<gw::gray_table_entries>());
-}
-
-card::PageHandle Runtime::FullPresentation::card_page(uint32_t page) {
-    const auto held = sprite_pages.pages();
-    if (page >= held.size())
-        return {};
-    if (card_pages.size() <= page)
-        card_pages.resize(std::size_t{page} + 1);
-    FullCardPage& slot = card_pages[page];
-    const uint32_t size = held[page].size;
-    if (slot.handle != card::PageHandle{} && slot.size == size && executor.page_alive(slot.handle))
-        return slot.handle;
-    // The page at its old size may be named by batches of the frame being
-    // built, so it goes once the frame has run.
-    if (slot.handle != card::PageHandle{})
-        executor.retire_page(slot.handle);
-    slot = {};
-    card::PageDescription description;
-    description.width = size;
-    description.height = size;
-    description.level_count = 1;
-    slot.handle = executor.create_page(description);
-    if (slot.handle == card::PageHandle{})
-        throw FullCardError(
-            "a sprite page of " + std::to_string(size) +
-            " texels a side could not be made: " + executor.error()
-        );
-    slot.size = size;
-    return slot.handle;
-}
-
-card::PageHandle Runtime::FullPresentation::card_page_hook(void* context, uint32_t page) {
-    return static_cast<FullPresentation*>(context)->card_page(page);
-}
-
-card::PageHandle
-Runtime::FullPresentation::packed_page(int32_t width, int32_t height, const card::Texel* texels) {
-    if (width < 1 || height < 1 || texels == nullptr)
-        return {};
-    card::PageDescription description;
-    description.width = static_cast<uint32_t>(width);
-    description.height = static_cast<uint32_t>(height);
-    description.level_count = 1;
-    const card::PageHandle handle = executor.create_page(description);
-    if (handle == card::PageHandle{})
-        throw FullCardError("a beam page could not be made: " + executor.error());
-    const uint32_t pitch = static_cast<uint32_t>(width) * card::texel_bytes;
-    if (!executor.update_page(handle, 0, nullptr, reinterpret_cast<const uint8_t*>(texels), pitch))
-        throw FullCardError("a beam page could not be filled: " + executor.error());
-    beam_pages.push_back(handle);
-    return handle;
-}
-
-card::PageHandle Runtime::FullPresentation::packed_page_hook(
-    void* context, int32_t width, int32_t height, const card::Texel* texels
-) {
-    return static_cast<FullPresentation*>(context)->packed_page(width, height, texels);
-}
-
-void Runtime::FullPresentation::retire_beam_pages() noexcept {
-    for (const card::PageHandle handle : beam_pages)
-        executor.retire_page(handle);
-    beam_pages.clear();
-}
-
-void Runtime::FullPresentation::upload_sprite_pages() {
-    const auto held = sprite_pages.pages();
-    for (uint32_t index = 0; index < card_pages.size() && index < held.size(); ++index) {
-        FullCardPage& slot = card_pages[index];
-        if (slot.handle == card::PageHandle{})
-            continue;
-        const gw::Page& page = held[index];
-        if (page.size == 0 || page.size != slot.size) {
-            // Batches of the frame being built may name it still.
-            executor.retire_page(slot.handle);
-            slot = {};
-            continue;
-        }
-        if (slot.revision == page.revision)
-            continue;
-        const uint32_t pitch = page.size * card::texel_bytes;
-        bool uploaded = true;
-        if (slot.revision == 0) {
-            uploaded = executor.update_page(slot.handle, 0, nullptr, page.texels.data(), pitch);
-        } else if (!page.dirty.empty()) {
-            const card::Rect part{page.dirty.x, page.dirty.y, page.dirty.width, page.dirty.height};
-            const uint8_t* first =
-                page.texels.data() +
-                (std::size_t{page.dirty.y} * page.size + page.dirty.x) * card::texel_bytes;
-            uploaded = executor.update_page(slot.handle, 0, &part, first, pitch);
-        }
-        if (!uploaded)
-            throw FullCardError("a sprite page could not be filled: " + executor.error());
-        sprite_pages.clear_dirty(index);
-        slot.revision = page.revision;
-    }
-}
-
 bool Runtime::FullPresentation::allow_page_growth(void* context, std::size_t bytes) {
     return static_cast<Runtime*>(context)->accelerated_buffer_fits(bytes);
-}
-
-void Runtime::FullPresentation::note_page_memory() {
-    const gw::SpritePages* const sets[] = {
-        &sprite_pages, &models.pages(), &models.bright_pages(), &models.body_image_pages()
-    };
-    std::size_t limit = 0;
-    std::size_t largest = 0;
-    uint64_t held_refusals = 0;
-    for (const gw::SpritePages* set : sets) {
-        limit += set->limits().memory_limit;
-        largest += set->limits().largest_memory_limit;
-        // An optional cached body image refused admission still draws its
-        // geometry, so it does not report missing sprite or material art.
-        if (set != &models.body_image_pages())
-            held_refusals += set->statistics().held_refusals;
-    }
-    if (logged_page_memory == 0)
-        logged_page_memory = limit;
-    if (limit > logged_page_memory) {
-        logged_page_memory = limit;
-        std::cout << graphics_log_prefix << "the sprite and texture pages grew to "
-                  << mebibytes(limit) << " MiB for this match\n"
-                  << std::flush;
-    }
-    if (held_refusals == held_refusals_seen)
-        return;
-    held_refusals_seen = held_refusals;
-    if (page_memory_full)
-        return;
-    page_memory_full = true;
-    std::cout << graphics_log_prefix << "the sprite and texture pages hold " << mebibytes(limit)
-              << " MiB, "
-              << (limit >= largest ? "the most they grow to" : "as much as the memory allows")
-              << "; what one frame needs past that is left out of it\n"
-              << std::flush;
-}
-
-void Runtime::FullPresentation::destroy_sprite_card_pages() noexcept {
-    for (FullCardPage& slot : card_pages)
-        if (slot.handle != card::PageHandle{})
-            executor.destroy_page(slot.handle);
-    card_pages.clear();
-    for (const card::PageHandle handle : beam_pages)
-        executor.destroy_page(handle);
-    beam_pages.clear();
 }
 
 void Runtime::FullPresentation::destroy_moved_targets() noexcept {
@@ -1051,7 +462,7 @@ void Runtime::FullPresentation::destroy_world_target() noexcept {
 void Runtime::drop_full_team_frames() {
     if (full_ == nullptr)
         return;
-    full_->models.drop_frames();
+    full_->stage.models().drop_frames();
 }
 
 void Runtime::free_full_match_state() noexcept {
@@ -1067,13 +478,7 @@ void Runtime::free_full_match_state() noexcept {
                   << "ground, the fog and the painters, at zoom " << busiest.zoom << '\n'
                   << std::flush;
     full.busiest_frame = {};
-    full.sprite_pages.clear();
-    full.sprite_pages.reset_memory_limit();
-    full.logged_page_memory = 0;
-    full.page_memory_full = false;
-    full.sprites = {};
-    full.models_palette = {};
-    full.models_gamma = 0.0F;
+    full.stage.end_match();
     full.fog = {};
     if (match_models_)
         match_models_->draws.fog = {};
@@ -1146,8 +551,7 @@ void Runtime::free_full_match_textures() noexcept {
     full.overlay_source = {};
     full.overlay_uploaded = false;
     // The stages' pages and targets go with the match too.
-    full.destroy_sprite_card_pages();
-    full.models.close(full.executor);
+    full.stage.destroy_pages();
     full.world_quads.clear();
     full.drawn = false;
     full.drawn_covered = false;
@@ -1438,7 +842,7 @@ void Runtime::ensure_full_executor() {
         full.fog_mask_page_height = 0;
         full.fog_mask_held = {};
         full.dither_page = {};
-        full.card_pages.clear();
+        full.stage.forget_card_pages();
         full.pages_from_load = false;
         full.atlas_source = {};
         full.target = {};
@@ -1465,7 +869,8 @@ void Runtime::ensure_full_executor() {
         const bool software =
             render_run_ && render_run_->host != nullptr &&
             render_run_->host->facts().renderer == oa::platform::render_probe::software_renderer;
-        const std::string failure = run_full_function_test(full.executor, sdl_.renderer, software);
+        const std::string failure =
+            card_scene::run_full_function_test(full.executor, sdl_.renderer, software);
         oa::base::float_precision::restore_program_float_control();
         if (!failure.empty()) {
             // Not capable of Full: no strike, since the card drew nothing
@@ -1548,7 +953,8 @@ void Runtime::ensure_full_terrain_pages(const oa::present::ColourTables& colours
         throw FullCardError("the greyed terrain atlas does not share the terrain's slots");
     // The pages' memory, both atlases', counted by the memory guard before
     // they are made.
-    const uint64_t atlas_bytes = atlas_page_bytes(full.atlas) + atlas_page_bytes(greyed);
+    const uint64_t atlas_bytes =
+        card_scene::atlas_page_bytes(full.atlas) + card_scene::atlas_page_bytes(greyed);
     if (!accelerated_buffer_allowed(policy::AcceleratedBuffer::card_pages, atlas_bytes))
         throw FullCardError("the terrain pages: too little memory");
     const auto upload_start = std::chrono::steady_clock::now();
@@ -1578,8 +984,12 @@ void Runtime::ensure_full_terrain_pages(const oa::present::ColourTables& colours
             );
         full.mosaics[index] = std::move(mosaic);
     }
-    upload_atlas_pages(full.executor, full.atlas, full.pages, full.page_bytes, "terrain");
-    upload_atlas_pages(full.executor, greyed, full.greyed_pages, full.page_bytes, "greyed terrain");
+    card_scene::upload_atlas_pages(
+        full.executor, full.atlas, full.pages, full.page_bytes, "terrain"
+    );
+    card_scene::upload_atlas_pages(
+        full.executor, greyed, full.greyed_pages, full.page_bytes, "greyed terrain"
+    );
     full.page_upload_ns = nanoseconds_since(upload_start);
     full.atlas_source = source;
     full.atlas_page_edge = page_edge;
@@ -1618,17 +1028,6 @@ void Runtime::ensure_full_match_textures() {
     auto& full = *full_;
     ensure_full_executor();
     ensure_full_terrain_pages(picture_colours(oa::present::PictureUse::terrain));
-    // The sprite pages and the model stage, at the match's palette.
-    full.ensure_sprite_colours(picture_colours(oa::present::PictureUse::feature), display_gamma_);
-    if (match_models_) {
-        const oa::PaletteBytes palette =
-            palette_bytes(picture_colours(oa::present::PictureUse::unit));
-        if (full.models_gamma != display_gamma_ || full.models_palette != palette) {
-            full.models.set_palette(oa::present::palette_from_bytes(palette), display_gamma_);
-            full.models_palette = palette;
-            full.models_gamma = display_gamma_;
-        }
-    }
     // The overlay, at the battlefield's size: the world layer's, or before
     // the first frame the match layout's.
     const uint32_t bf_w =
@@ -1936,18 +1335,21 @@ bool Runtime::present_full_match_layers(bool dialogs) {
         // and the sight the sprite stage tells the fog's state from; none
         // when the match cannot say, which draws every sprite in colour.
         auto& models = match_models();
-        full::ModelFrameInputs model_inputs;
+        card_scene::StageInputs inputs;
+        full::ModelFrameInputs& model_inputs = inputs.models;
         // Each of the frame's vertices' world height where the model stage
         // drew it at one: what the ships' reflections mirror.
         std::vector<float> vertex_heights;
         model_inputs.draws = &models.draws;
-        model_inputs.shade = picture_colours(oa::present::PictureUse::unit).shade;
         model_inputs.moving_pieces_once_built = models.renderer.moving_pieces_once_built;
         model_inputs.policy = render_profile().model;
         model_inputs.new_unit_shadows = engine_settings().new_unit_shadows;
         model_inputs.share_solid_materials = true;
-        full::SpriteStageInputs sprite_inputs;
+        full::SpriteStageInputs& sprite_inputs = inputs.sprites;
+        inputs.gamma = display_gamma_;
+        inputs.pool = draw_pool_.get();
         sprite_inputs.list = &models.draws;
+        sprite_inputs.profile = &render_profile();
         std::span<const uint16_t> coverage;
         try {
             coverage = match_->player_coverage(match_view_player());
@@ -1972,21 +1374,11 @@ bool Runtime::present_full_match_layers(bool dialogs) {
         // pixel by pixel: the processor greys the features with the ground.
         sprite_inputs.fog_shapes = classic ? &full.fog_shapes : nullptr;
         sprite_inputs.gamma = gamma;
-        const full::SpritePageHooks hooks{
-            &full, &FullPresentation::card_page_hook, &FullPresentation::packed_page_hook
-        };
         // The frame's sprites and textures stay on their pages until it has
         // run, and the pages grow where those alone fill them, as far as the
         // memory guard allows.
         const gw::GrowthHooks growth{this, &FullPresentation::allow_page_growth};
-        full.sprite_pages.set_growth_hooks(growth);
-        full.models.set_growth_hooks(growth);
-        full.retire_beam_pages();
-        full.sprite_pages.begin_frame();
-        full.models.set_body_lod_enabled(frame_presentation().body_detail);
-        full.models.begin_frame();
-        full.sprites = {};
-        full.frame_vertices = {};
+        full.stage.begin_frame(growth, frame_presentation().body_detail);
         full.stage_ns = 0;
         // Emits the stages into the frame through a view: straight to the
         // window at the battlefield's corner, or into the world target at
@@ -2090,85 +1482,47 @@ bool Runtime::present_full_match_layers(bool dialogs) {
                     water_rules
                 );
             };
-            full.models.prepare_body_images(model_inputs, scene, full.executor);
-            // Every model draw's polygons gathered on the drawing threads,
-            // which the emission below then takes in the list's order.
-            full.models.prepare_draws(model_inputs, scene, full.executor, draw_pool_.get());
-            {
-                full::SpriteFrame sprites(sprite_inputs, full.sprite_pages, hooks, frame);
-                std::size_t before = frame.vertices.size();
-                const auto emit_draw = [&](const WorldDraw& draw) {
-                    before = frame.vertices.size();
-                    const auto first_water_index = frame.indices.size();
-                    if (full::sprite_kind(draw.kind)) {
-                        sprites.emit(draw);
-                        full.frame_vertices.sprites += frame.vertices.size() - before;
-                    } else if (full::model_kind(draw.kind)) {
-                        // Only finished naval hulls consume model heights for reflections.
-                        // Underwater shimmer keeps its own per-corner height calculation.
-                        model_inputs.vertex_heights =
-                            renderer_water_classic::needs_vertex_heights(water, models.draws, draw)
-                                ? &vertex_heights
-                                : nullptr;
-                        full.models.emit_draw(model_inputs, scene, draw, full.executor, frame);
-                        model_inputs.vertex_heights = nullptr;
-                        full.frame_vertices.models += frame.vertices.size() - before;
-                    }
-                    water.vertex_heights = vertex_heights;
-                    renderer_water_classic::objects(
-                        frame, water, models.draws, draw, before, first_water_index
-                    );
-                };
-                // What lies on the sea bed first, under the water's foam,
-                // rings and splashes; then the rest of what the list draws
-                // before its ground pass, the effects and the features lying
-                // on the ground; the model stage's shadows over all of it,
-                // as the game's own shadows fall on it; the water's surface;
-                // then everything else in the list's order over them.
-                const bool water_surface_drawn = renderer_water_classic::surface_drawn(water);
-                const auto lies_on_sea_bed = [&](const WorldDraw& draw) {
-                    return water_surface_drawn &&
-                           renderer_water_classic::on_sea_bed(water, models.draws, draw);
-                };
-                const std::span<const WorldDraw> list_draws(models.draws.draws);
-                const std::size_t ground_pass =
-                    std::min(models.draws.ground_pass_start, list_draws.size());
-                for (const WorldDraw& draw : list_draws)
-                    if (lies_on_sea_bed(draw))
-                        emit_draw(draw);
-                for (const WorldDraw& draw : list_draws.first(ground_pass))
-                    if (!lies_on_sea_bed(draw))
-                        emit_draw(draw);
-                before = frame.vertices.size();
-                full.models.emit_shadows(model_inputs, scene, full.executor, frame);
-                full.frame_vertices.shadows += frame.vertices.size() - before;
-                renderer_water_classic::surface(frame, water);
-                for (const WorldDraw& draw : list_draws.subspan(ground_pass))
-                    if (!lies_on_sea_bed(draw))
-                        emit_draw(draw);
-                full.sprites = sprites.finish();
-            }
-            if (full.sprites.pages_overflowed && !full.overflow_logged) {
-                full.overflow_logged = true;
-                std::cout << graphics_log_prefix
-                          << "the frame's sprites do not fit the sprite pages; the card draws "
-                             "none of them this frame\n"
-                          << std::flush;
-            }
-            if (!full.models.error().empty() && !full.stage_error_logged) {
-                full.stage_error_logged = true;
-                std::cout << graphics_log_prefix
-                          << "the full tier's model stage: " << full.models.error()
-                          << "; it draws on without what it could not make\n"
-                          << std::flush;
-            }
-            full.note_page_memory();
-            full.upload_sprite_pages();
-            if (!full.models.upload(full.executor))
-                throw FullCardError(
-                    "the model stage's pages could not be uploaded: " + full.models.error()
+            // The water among the frame's draws: what lies on the sea bed
+            // under it, the hulls it mirrors, its rings and foam round each
+            // draw, and its surface under the draws after the shadows.
+            struct WaterHook {
+                renderer_water_classic::Inputs& water;
+                const WorldDrawList& list;
+                std::vector<float>& heights;
+                bool surface_drawn;
+            } water_hook{
+                water, models.draws, vertex_heights, renderer_water_classic::surface_drawn(water)
+            };
+            inputs.hook.context = &water_hook;
+            inputs.hook.on_sea_bed = [](void* context, const WorldDraw& draw) {
+                const auto& hook = *static_cast<WaterHook*>(context);
+                return hook.surface_drawn &&
+                       renderer_water_classic::on_sea_bed(hook.water, hook.list, draw);
+            };
+            inputs.hook.vertex_heights = [](void* context, const WorldDraw& draw) {
+                // Only finished naval hulls consume model heights for reflections.
+                // Underwater shimmer keeps its own per-corner height calculation.
+                auto& hook = *static_cast<WaterHook*>(context);
+                return renderer_water_classic::needs_vertex_heights(hook.water, hook.list, draw)
+                           ? &hook.heights
+                           : nullptr;
+            };
+            inputs.hook.drawn = [](void* context,
+                                   card::CardFrame& drawn,
+                                   const WorldDraw& draw,
+                                   std::size_t first_vertex,
+                                   std::size_t first_index) {
+                auto& hook = *static_cast<WaterHook*>(context);
+                hook.water.vertex_heights = hook.heights;
+                renderer_water_classic::objects(
+                    drawn, hook.water, hook.list, draw, first_vertex, first_index
                 );
-            bench_timers::body_counts = full.models.body_lod_counts();
+            };
+            inputs.hook.surface = [](void* context, card::CardFrame& drawn) {
+                renderer_water_classic::surface(drawn, static_cast<WaterHook*>(context)->water);
+            };
+            full.stage.emit(inputs, frame);
+            bench_timers::body_counts = full.stage.models().body_lod_counts();
             full.stage_ns += nanoseconds_since(stage_start);
         };
         // The Classic dither's page, made and filled the first time it is
@@ -2799,10 +2153,11 @@ bool Runtime::present_full_match_layers(bool dialogs) {
         full.drawn_world_quads = world_quads;
         full.drawn_batches = static_cast<uint32_t>(frame.batches.size());
         full.drawn_through_target = through_target;
-        full.frame_vertices.total = frame.vertices.size();
-        full.frame_vertices.zoom = zoom;
-        if (full.frame_vertices.total > full.busiest_frame.total)
-            full.busiest_frame = full.frame_vertices;
+        FullFrameVertices vertices = full.stage.vertices();
+        vertices.total = frame.vertices.size();
+        vertices.zoom = zoom;
+        if (vertices.total > full.busiest_frame.total)
+            full.busiest_frame = vertices;
         ++full.frames;
 
         // What the painters painted, over the card's picture, 1:1: into the

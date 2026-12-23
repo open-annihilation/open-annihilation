@@ -63,4 +63,6 @@ The app registers four pictures
 
 The megamap, the fog passes, the HUD, the far view, `compose_overlay`, and
 the rest of the presentation outside those four pictures stay where they
-are. The seam does not read them.
+are. The seam does not read them. Kingdoms registers only the
+card's battlefield, the second of them
+([src/kingdoms/app](../../kingdoms/app/README.md)).

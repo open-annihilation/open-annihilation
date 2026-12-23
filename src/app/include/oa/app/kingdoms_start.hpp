@@ -64,7 +64,9 @@ inline constexpr GameStartHooks kingdoms_start_hooks{
 /// @param environment the folder named by OA_KINGDOMS_GAME_DIR
 /// @param choose opens the folder chooser if no usable folder was found
 /// @param output where the check reports its copy
-/// @param ground optional offscreen terrain presenter
+/// @param battle_renderer the renderer the battle is drawn with, which must
+///     outlive the call; null for the game's default
+/// @param renderer_records where the game's window keeps its renderer records
 /// @return the exit status, or nothing to continue with Total Annihilation
 template <class Command, class Choose>
 [[nodiscard]] std::optional<int> start_named_game(
@@ -74,7 +76,8 @@ template <class Command, class Choose>
     std::string_view environment,
     Choose choose,
     std::ostream& output = std::cout,
-    GroundPresenter ground = {}
+    const BattleRendererChoice* battle_renderer = nullptr,
+    const RecordsPlace& renderer_records = {}
 ) {
     const GameStart* chosen = find_game_start(starts, options.game);
     if (!chosen)
@@ -127,7 +130,8 @@ template <class Command, class Choose>
         .input_events = options.input_events,
         .frame_limit = options.frame_limit,
         .terrain_map = options.terrain_map,
-        .ground = ground,
+        .battle_renderer = battle_renderer,
+        .renderer_records = renderer_records,
         .match_ticks = options.match_ticks,
         .seed = options.seed,
         .trace_digest = options.trace_digest,

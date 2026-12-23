@@ -5,7 +5,7 @@
 
 #include "match_terrain.hpp"
 
-#include "oa/app/shell/ground_picture.hpp"
+#include "match_card.hpp"
 #include "oa/base/geometry.hpp"
 #include "oa/formats/gaf.hpp"
 #include "oa/kingdoms/core/combat/model.h"
@@ -56,9 +56,23 @@ struct MatchSoftware {
     /// @param[out] game match that keeps both handles until the display closes
     void load_effect_textures(KingdomsGame& game);
 
+    struct AnimationFrame {
+        present::core::Picture picture{};
+        present::core::PictureTexture binding{};
+        /// Direct samples from a decoded indexed frame and its match palette.
+        std::vector<uint16_t> samples{};
+        std::vector<oa_ref32> children{};
+        /// What a recorded frame draws: the decoded indices, or the file's colours.
+        formats::gaf::RenderedFrame rendered{};
+        oa::present::scene::PackedPicture packed{};
+        present::scene::LeafPicture leaf{};
+    };
+
     /// One five-row health plate for each of the 31 damage steps.
     std::vector<uint16_t> health_samples{};
     oa_ref32 health_texture{};
+    /// The same plates one by one, as a recorded frame names them.
+    std::vector<AnimationFrame> health_plates{};
     float health_scale{};
 
     /// Binds the match's health plates to the live desktop.
@@ -79,8 +93,8 @@ struct MatchSoftware {
 
     /// The walk is under way, so draws go into `world`.
     bool recording{};
-    /// A picture of the frame is made after the walk (BattlePicture), and this
-    /// display holds only what lies over the battlefield.
+    /// A picture of the frame is made after the walk (draw_on_card, present),
+    /// and this display holds only what lies over the battlefield.
     bool for_card{};
 
     /// Whether the walk's draws are kept until a picture is made of them.
@@ -119,23 +133,27 @@ struct MatchSoftware {
         present::scene::QuadList list = present::scene::QuadList::layers
     );
 
-    /// Presents the complete desktop texture or the frozen world with its screen layer.
-    /// @param[out] picture selected renderer and output pixels
-    /// @param view active camera, sections and plot grid
+    /// Draws the recorded battlefield on the card, for the desktop to lie
+    /// over. A picture the card could not draw is still named in
+    /// GroundPicture::shown: the window keeps what it shows until the next.
+    /// @param[in,out] picture the card and what it was last asked to show
+    /// @param game the match, for the camera and the battlefield's size
+    /// @param[out] report names the renderer and what it drew; null for nothing
+    /// @return CardStop::none once it is drawn
+    [[nodiscard]] CardResult
+    draw_on_card(GroundPicture& picture, const KingdomsGame& game, std::ostream* report);
+
+    /// Writes how many cells of the shroud fade.
+    void report_shroud(std::ostream& report) const;
+
+    /// Makes the picture a run without a window writes, of the recorded
+    /// battlefield and the desktop over it, with the renderer asked for. With
+    /// --check-renderer-ladder the others are drawn too and compared with
+    /// Software's; one outside its rule throws std::runtime_error.
+    /// @param[in,out] picture the renderer asked for, the card and the pixels
+    /// @param view active camera
     /// @param[out] report renderer diagnostics
     void present(GroundPicture& picture, const ui::hud::BattleView& view, std::ostream& report);
-
-    struct AnimationFrame {
-        present::core::Picture picture{};
-        present::core::PictureTexture binding{};
-        /// Direct samples from a decoded indexed frame and its match palette.
-        std::vector<uint16_t> samples{};
-        std::vector<oa_ref32> children{};
-        /// What a recorded frame draws: the decoded indices, or the file's colours.
-        formats::gaf::RenderedFrame rendered{};
-        oa::present::scene::PackedPicture packed{};
-        present::scene::LeafPicture leaf{};
-    };
 
     /// Decoded frames stay at fixed addresses until the match cache is released.
     std::map<const formats::gaf::Frame*, AnimationFrame> animations{};
@@ -176,12 +194,6 @@ struct MatchSoftware {
         int32_t y,
         ui::hud::LogoHooks& hooks
     );
-
-    /// Keeps opaque cutouts at the world position of their picture on camera turns.
-    /// @param start how many rectangles the frame's layers held before them
-    /// @param foot projected vertical anchor in playfield pixels
-    /// @param elevation world height in map pixels
-    void anchor_picture(std::size_t start, int32_t foot, int32_t elevation);
 
     /// Draws an uploaded frame at its hotspot, or records it during the walk.
     /// @param cel selected animation frame

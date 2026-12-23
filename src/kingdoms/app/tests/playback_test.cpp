@@ -80,8 +80,7 @@ std::string play_to(
         {},
         {},
         {},
-        &watch,
-        0
+        &watch
     );
 }
 

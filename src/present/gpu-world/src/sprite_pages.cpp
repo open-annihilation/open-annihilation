@@ -87,45 +87,66 @@ SpritePages::SpritePages(const Limits& limits) : limits_(limits) {
     made_memory_limit_ = limits.memory_limit;
 }
 
-void SpritePages::set_palette(const Palette& palette, float gamma) {
-    if (has_palette_ && gamma == gamma_ && std::memcmp(&palette, &palette_, sizeof(Palette)) == 0)
-        return;
-    palette_ = palette;
-    gamma_ = gamma;
-    has_palette_ = true;
-    ++palette_generation_;
-    rebuild_colours();
-    clear();
+SpritePages::Colours& SpritePages::colours_of(ColourSet set) {
+    if (sets_.size() <= set)
+        sets_.resize(size_t{set} + 1);
+    return sets_[set];
 }
 
-void SpritePages::set_gray_table(std::span<const uint8_t, gray_table_entries> table) {
-    if (has_gray_table_ && std::equal(table.begin(), table.end(), gray_table_.begin()))
+void SpritePages::set_palette(const Palette& palette, float gamma, ColourSet set) {
+    Colours& colours = colours_of(set);
+    if (colours.has_palette && gamma == colours.gamma &&
+        std::memcmp(&palette, &colours.palette, sizeof(Palette)) == 0)
         return;
-    std::copy(table.begin(), table.end(), gray_table_.begin());
-    has_gray_table_ = true;
-    rebuild_colours();
-    // The greyed records' texels would change: drop them.
+    colours.palette = palette;
+    colours.gamma = gamma;
+    colours.has_palette = true;
+    ++palette_generation_;
+    rebuild_colours(colours);
+    drop(set);
+}
+
+void SpritePages::drop(ColourSet set) noexcept {
     for (uint32_t entry = 0; entry < entries_.size(); ++entry) {
-        if (entries_[entry].live && entries_[entry].record.mode == DrawMode::greyed)
+        if (entries_[entry].live && entries_[entry].name.set == set)
             remove_entry(entry);
     }
 }
 
-void SpritePages::rebuild_colours() noexcept {
+void SpritePages::set_gray_table(
+    std::span<const uint8_t, gray_table_entries> table, ColourSet set
+) {
+    Colours& colours = colours_of(set);
+    if (colours.has_gray_table &&
+        std::equal(table.begin(), table.end(), colours.gray_table.begin()))
+        return;
+    std::copy(table.begin(), table.end(), colours.gray_table.begin());
+    colours.has_gray_table = true;
+    rebuild_colours(colours);
+    // The greyed records' texels would change: drop them.
+    for (uint32_t entry = 0; entry < entries_.size(); ++entry) {
+        if (entries_[entry].live && entries_[entry].name.set == set &&
+            entries_[entry].record.mode == DrawMode::greyed)
+            remove_entry(entry);
+    }
+}
+
+void SpritePages::rebuild_colours(Colours& colours) noexcept {
+    const float gamma = colours.gamma;
     for (size_t index = 0; index < OA_PALETTE_COLORS; ++index) {
-        const PaletteEntry& entry = palette_.entries[index];
+        const PaletteEntry& entry = colours.palette.entries[index];
         const Texel device{
-            gamma_channel(entry.r, gamma_),
-            gamma_channel(entry.g, gamma_),
-            gamma_channel(entry.b, gamma_),
+            gamma_channel(entry.r, gamma),
+            gamma_channel(entry.g, gamma),
+            gamma_channel(entry.b, gamma),
             opaque_alpha
         };
-        colours_[mode_index(DrawMode::opaque)][index] = device;
-        const PaletteEntry& gray = palette_.entries[gray_table_[index]];
-        colours_[mode_index(DrawMode::greyed)][index] = {
-            gamma_channel(gray.r, gamma_),
-            gamma_channel(gray.g, gamma_),
-            gamma_channel(gray.b, gamma_),
+        colours.modes[mode_index(DrawMode::opaque)][index] = device;
+        const PaletteEntry& gray = colours.palette.entries[colours.gray_table[index]];
+        colours.modes[mode_index(DrawMode::greyed)][index] = {
+            gamma_channel(gray.r, gamma),
+            gamma_channel(gray.g, gamma),
+            gamma_channel(gray.b, gamma),
             opaque_alpha
         };
         // A light row's share of white, rounded to the nearest level.
@@ -144,7 +165,7 @@ void SpritePages::rebuild_colours() noexcept {
                 0
             };
         }
-        colours_[mode_index(DrawMode::lit)][index] = light;
+        colours.modes[mode_index(DrawMode::lit)][index] = light;
     }
 }
 
@@ -153,32 +174,46 @@ FrameResult SpritePages::refuse(FrameStatus status) noexcept {
     return FrameResult{status, FrameRecord{}};
 }
 
-FrameResult
-SpritePages::frame(uint64_t frame_id, DrawMode mode, const formats::gaf::RenderedFrame& source) {
-    return place_frame(frame_id, mode, source, false);
+FrameResult SpritePages::frame(
+    uint64_t frame_id, DrawMode mode, const formats::gaf::RenderedFrame& source, ColourSet set
+) {
+    return place_frame(
+        {frame_id, set},
+        mode,
+        {&source, {}, source.width, source.height, source.origin_x, source.origin_y}
+    );
+}
+
+FrameResult SpritePages::texels(
+    uint64_t frame_id,
+    uint16_t width,
+    uint16_t height,
+    int16_t origin_x,
+    int16_t origin_y,
+    std::span<const uint8_t> texels
+) {
+    if (width != 0 && height != 0 && texels.size() != size_t{width} * height * texel_bytes)
+        return refuse(FrameStatus::malformed);
+    return place_frame(
+        {frame_id, 0}, DrawMode::opaque, {nullptr, texels, width, height, origin_x, origin_y}
+    );
 }
 
 FrameResult SpritePages::white_frame(uint64_t frame_id, uint32_t page) {
     if (page >= pages_.size() || pages_[page].size == 0)
         return refuse(FrameStatus::no_room);
-    formats::gaf::RenderedFrame source;
-    source.width = white_frame_side;
-    source.height = white_frame_side;
-    return place_frame(frame_id, DrawMode::opaque, source, true, page);
+    const FrameSource white{nullptr, {}, white_frame_side, white_frame_side, 0, 0};
+    return place_frame({frame_id, 0}, DrawMode::opaque, white, page);
 }
 
 FrameResult SpritePages::place_frame(
-    uint64_t frame_id,
-    DrawMode mode,
-    const formats::gaf::RenderedFrame& source,
-    bool white,
-    uint32_t page
+    const FrameName& name, DrawMode mode, const FrameSource& source, uint32_t page
 ) {
-    if (!white && !has_palette_)
+    if (source.frame != nullptr && !has_palette(name.set))
         return refuse(FrameStatus::no_palette);
-    if (mode == DrawMode::greyed && !has_gray_table_)
+    if (mode == DrawMode::greyed && !has_gray_table(name.set))
         return refuse(FrameStatus::no_gray_table);
-    if (const auto found = index_.find(frame_id);
+    if (const auto found = index_.find(name);
         found != index_.end() && found->second[mode_index(mode)] != none) {
         const uint32_t entry = found->second[mode_index(mode)];
         if (page != none && entries_[entry].record.page != page)
@@ -191,7 +226,8 @@ FrameResult SpritePages::place_frame(
     if (source.width == 0 || source.height == 0)
         return refuse(FrameStatus::empty);
     const size_t pixel_count = size_t{source.width} * source.height;
-    if (!white && (source.pixels.size() != pixel_count || source.coverage.size() != pixel_count))
+    if (source.frame != nullptr && (source.frame->pixels.size() != pixel_count ||
+                                    source.frame->coverage.size() != pixel_count))
         return refuse(FrameStatus::malformed);
     const uint32_t slot_width = cell_side(source.width);
     const uint32_t slot_height = cell_side(source.height);
@@ -236,7 +272,7 @@ FrameResult SpritePages::place_frame(
     }
 
     Entry& placed = entries_[entry];
-    placed.frame_id = frame_id;
+    placed.name = name;
     placed.slot = {
         placement.x,
         placement.y,
@@ -257,17 +293,17 @@ FrameResult SpritePages::place_frame(
     link_newest(entry);
     std::array<uint32_t, draw_mode_count> no_modes{};
     no_modes.fill(none);
-    const auto held = index_.try_emplace(frame_id, no_modes).first;
+    const auto held = index_.try_emplace(name, no_modes).first;
     held->second[mode_index(mode)] = entry;
-    write_slot(entry, source, white);
+    write_slot(entry, source);
     frame_bytes_ += slot_texel_bytes(placed.slot);
     ++frames_alive_;
     ++statistics_.decodes;
     return FrameResult{FrameStatus::ok, placed.record};
 }
 
-FrameResult SpritePages::find(uint64_t frame_id, DrawMode mode) {
-    const auto found = index_.find(frame_id);
+FrameResult SpritePages::find(uint64_t frame_id, DrawMode mode, ColourSet set) {
+    const auto found = index_.find({frame_id, set});
     if (found == index_.end() || found->second[mode_index(mode)] == none)
         return FrameResult{FrameStatus::not_held, FrameRecord{}};
     const uint32_t entry = found->second[mode_index(mode)];
@@ -277,19 +313,21 @@ FrameResult SpritePages::find(uint64_t frame_id, DrawMode mode) {
     return FrameResult{FrameStatus::ok, entries_[entry].record};
 }
 
-bool SpritePages::holds(uint64_t frame_id, DrawMode mode) const noexcept {
-    const auto found = index_.find(frame_id);
+bool SpritePages::holds(uint64_t frame_id, DrawMode mode, ColourSet set) const noexcept {
+    const auto found = index_.find({frame_id, set});
     return found != index_.end() && found->second[mode_index(mode)] != none;
 }
 
 void SpritePages::forget(uint64_t frame_id) {
-    const auto found = index_.find(frame_id);
-    if (found == index_.end())
-        return;
-    const std::array<uint32_t, draw_mode_count> modes = found->second;
-    for (const uint32_t entry : modes) {
-        if (entry != none)
-            remove_entry(entry);
+    for (size_t set = 0; set < std::max<size_t>(sets_.size(), 1); ++set) {
+        const auto found = index_.find({frame_id, static_cast<ColourSet>(set)});
+        if (found == index_.end())
+            continue;
+        const std::array<uint32_t, draw_mode_count> modes = found->second;
+        for (const uint32_t entry : modes) {
+            if (entry != none)
+                remove_entry(entry);
+        }
     }
 }
 
@@ -524,7 +562,7 @@ void SpritePages::release_slot(uint32_t entry) noexcept {
 
 void SpritePages::remove_entry(uint32_t entry) noexcept {
     Entry& removed = entries_[entry];
-    if (const auto found = index_.find(removed.frame_id); found != index_.end()) {
+    if (const auto found = index_.find(removed.name); found != index_.end()) {
         found->second[mode_index(removed.record.mode)] = none;
         if (std::all_of(found->second.begin(), found->second.end(), [](uint32_t held) {
                 return held == none;
@@ -576,9 +614,7 @@ void SpritePages::unlink(uint32_t entry) noexcept {
     unlinked.older = none;
 }
 
-void SpritePages::write_slot(
-    uint32_t entry, const formats::gaf::RenderedFrame& source, bool white
-) noexcept {
+void SpritePages::write_slot(uint32_t entry, const FrameSource& source) noexcept {
     const Entry& written = entries_[entry];
     Page& page = pages_[written.record.page];
     const size_t row_bytes = size_t{page.size} * texel_bytes;
@@ -593,25 +629,33 @@ void SpritePages::write_slot(
             size_t{slot.width} * texel_bytes
         );
     }
-    const ModeColours& colours = colours_[mode_index(written.record.mode)];
     const TexelRect& rect = written.record.rect;
-    // Plain pointers keep the per-texel loop free of calls in unoptimised builds.
-    const uint8_t* const pixels = source.pixels.data();
-    const uint8_t* const coverage = source.coverage.data();
-    for (uint32_t y = 0; y < rect.height; ++y) {
-        uint8_t* out = texels + (size_t{rect.y} + y) * row_bytes + size_t{rect.x} * texel_bytes;
-        const size_t source_row = size_t{y} * rect.width;
-        for (uint32_t x = 0; x < rect.width; ++x, out += texel_bytes) {
-            if (white) {
-                std::fill_n(out, texel_bytes, uint8_t{white_level});
-                continue;
+    const auto row_of = [&](uint32_t y) {
+        return texels + (size_t{rect.y} + y) * row_bytes + size_t{rect.x} * texel_bytes;
+    };
+    const size_t rect_bytes = size_t{rect.width} * texel_bytes;
+    if (source.frame != nullptr) {
+        const ModeColours& colours = sets_[written.name.set].modes[mode_index(written.record.mode)];
+        // Plain pointers keep the per-texel loop free of calls in unoptimised builds.
+        const uint8_t* const pixels = source.frame->pixels.data();
+        const uint8_t* const coverage = source.frame->coverage.data();
+        for (uint32_t y = 0; y < rect.height; ++y) {
+            uint8_t* out = row_of(y);
+            const size_t source_row = size_t{y} * rect.width;
+            for (uint32_t x = 0; x < rect.width; ++x, out += texel_bytes) {
+                const size_t offset = source_row + x;
+                if (coverage[offset] == 0)
+                    continue;
+                const Texel& texel = colours[pixels[offset]];
+                std::memcpy(out, texel.data(), texel_bytes);
             }
-            const size_t offset = source_row + x;
-            if (coverage[offset] == 0)
-                continue;
-            const Texel& texel = colours[pixels[offset]];
-            std::memcpy(out, texel.data(), texel_bytes);
         }
+    } else if (!source.texels.empty()) {
+        for (uint32_t y = 0; y < rect.height; ++y)
+            std::memcpy(row_of(y), source.texels.data() + size_t{y} * rect_bytes, rect_bytes);
+    } else {
+        for (uint32_t y = 0; y < rect.height; ++y)
+            std::memset(row_of(y), white_level, rect_bytes);
     }
     cover(page.dirty, slot);
     ++page.revision;

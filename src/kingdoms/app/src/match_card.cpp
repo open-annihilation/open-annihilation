@@ -1,0 +1,397 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+#include "match_card.hpp"
+
+#include "oa/app/card.hpp"
+#include "oa/app/card/executor.hpp"
+#include "oa/app/shell/card_picture.hpp"
+#include "oa/app/shell/scaled_world.hpp"
+#include "oa/base/float_precision.hpp"
+#include "oa/present/card_scene/battle_stage.hpp"
+#include "oa/present/card_scene/full_terrain.hpp"
+#include "oa/present/card_scene/function_test.hpp"
+#include "oa/present/gpu_world/terrain_atlas.hpp"
+#include "oa/present/scene/frame.hpp"
+#include "oa/present/scene/render_profile.hpp"
+#include "oa/present/scene/terrain_source.hpp"
+#include "oa/ui/engine_settings.hpp"
+
+#include <SDL3/SDL.h>
+
+#include <algorithm>
+#include <ostream>
+#include <stdexcept>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+namespace oa::kingdoms::app {
+
+namespace {
+
+namespace card = oa::app::card;
+namespace scene = oa::app::card_scene;
+namespace full = oa::app::full;
+namespace ft = oa::app::full_terrain;
+namespace gw = oa::present::gpu_world;
+
+constexpr uint64_t bytes_per_pixel = 4;
+
+/// A picture given up, with the reason its caller acts on.
+struct Stopped {
+    CardResult result{};
+};
+
+/// Frees what SDL made.
+struct Release {
+    void operator()(SDL_Renderer* renderer) const noexcept { SDL_DestroyRenderer(renderer); }
+
+    void operator()(SDL_Surface* surface) const noexcept { SDL_DestroySurface(surface); }
+};
+
+} // namespace
+
+struct BattleCard::Parts {
+    /// A windowless run's own renderer and the surface under it. They go
+    /// after the executor, which holds textures of the renderer.
+    std::unique_ptr<SDL_Surface, Release> surface{};
+    std::unique_ptr<SDL_Renderer, Release> own_renderer{};
+    SDL_Renderer* renderer{};
+    uint32_t texture_limit{};
+    CardMemory memory{};
+    card::Executor executor{};
+    scene::BattleStage stage{executor};
+    gw::TerrainAtlas atlas{};
+    std::vector<card::PageHandle> ground{};
+    uint64_t match{}; ///< the match whose ground the pages hold; 0 for none
+    card::TargetHandle target{};
+    int32_t width{};
+    int32_t height{};
+    bool drawn{}; ///< the target holds a whole picture
+    card::CardFrame frame{};
+    CardCounts counts{};
+
+    /// Tells whether the machine has room for more.
+    static bool fits(void* context, std::size_t bytes) {
+        const auto& asked = static_cast<const Parts*>(context)->memory;
+        return asked.fits == nullptr || asked.fits(asked.context, bytes);
+    }
+
+    /// Gives up the picture unless the machine has room for `bytes` more.
+    void require(uint64_t bytes, const char* what) {
+        if (!fits(this, bytes))
+            throw Stopped{{CardStop::memory, std::string("no memory for ") + what}};
+    }
+
+    void free_ground() noexcept {
+        for (const card::PageHandle page : ground)
+            executor.destroy_page(page);
+        ground.clear();
+        atlas = {};
+        match = 0;
+    }
+
+    void free_target() noexcept {
+        executor.destroy_target(target);
+        target = {};
+        drawn = false;
+    }
+
+    void ensure_ground(const CardView& view);
+    void ensure_target(const CardView& view);
+    void draw(const CardView& view);
+};
+
+void BattleCard::Parts::ensure_ground(const CardView& view) {
+    if (match == view.match)
+        return;
+    free_ground();
+    stage.destroy_pages();
+    stage.end_match();
+    const auto* terrain = view.profile->terrain;
+    if (terrain == nullptr)
+        throw Stopped{{CardStop::refused, "the match has no map"}};
+    const auto colours =
+        view.profile->colours(view.profile->context, oa::present::PictureUse::terrain, 0);
+    oa::PaletteBytes palette{};
+    if (colours.palette.size() != palette.size())
+        throw Stopped{{CardStop::refused, "the map has no colours"}};
+    std::copy(colours.palette.begin(), colours.palette.end(), palette.begin());
+    const uint32_t edge =
+        gw::fit_page_edge(texture_limit == 0 ? gw::page_edge_limit : texture_limit);
+    const auto error = gw::build_terrain_atlas(
+        *terrain,
+        static_cast<uint32_t>(terrain->cells_x),
+        static_cast<uint32_t>(terrain->cells_y),
+        palette,
+        nullptr,
+        edge,
+        atlas
+    );
+    if (error != gw::TerrainAtlasError::none)
+        throw Stopped{
+            {CardStop::refused,
+             std::string("the ground could not be laid out: ") +
+                 gw::terrain_atlas_error_text(error)}
+        };
+    require(scene::atlas_page_bytes(atlas), "the map's ground");
+    uint64_t bytes{};
+    scene::upload_atlas_pages(executor, atlas, ground, bytes, "the ground");
+    match = view.match;
+}
+
+void BattleCard::Parts::ensure_target(const CardView& view) {
+    if (executor.target_alive(target) && width == view.width && height == view.height)
+        return;
+    free_target();
+    require(
+        static_cast<uint64_t>(view.width) * static_cast<uint64_t>(view.height) * bytes_per_pixel,
+        "the battle's picture"
+    );
+    target = executor.create_target(
+        static_cast<uint32_t>(view.width), static_cast<uint32_t>(view.height), 1
+    );
+    if (!executor.target_alive(target))
+        throw full::CardError(executor.error() + ", making the battle's picture");
+    width = view.width;
+    height = view.height;
+}
+
+void BattleCard::Parts::draw(const CardView& view) {
+    ensure_ground(view);
+    ensure_target(view);
+    frame.reset();
+    card::Batch clear;
+    clear.operation = card::Operation::clear;
+    clear.target = target;
+    clear.colour = card::Colour{0.0F, 0.0F, 0.0F, 1.0F};
+    frame.batches.push_back(clear);
+
+    const card::Rect battlefield{0, 0, view.view_width, view.view_height};
+    ft::TerrainView land{};
+    land.camera_x = view.camera_x;
+    land.camera_y = view.camera_y;
+    land.width = static_cast<uint32_t>(view.view_width);
+    land.height = static_cast<uint32_t>(view.view_height);
+    const auto pass = ft::plan_terrain_draw(1.0F, false).passes[0];
+    counts = {};
+    counts.terrain =
+        ft::append_terrain_tiles(frame, atlas, ground, land, pass, target, &battlefield);
+
+    scene::StageInputs inputs{};
+    auto& sprites = inputs.sprites;
+    sprites.list = view.frame;
+    sprites.profile = view.profile;
+    sprites.view.width = view.view_width;
+    sprites.view.height = view.view_height;
+    sprites.view.camera_x = view.camera_x;
+    sprites.view.camera_y = view.camera_y;
+    sprites.view.target = target;
+    sprites.view.truncate_geometry = executor.capabilities().geometry_truncates;
+    sprites.view.keeps_fractions = true;
+    inputs.models.draws = view.frame;
+    inputs.models.policy = view.profile->model;
+    inputs.models.blend_steps = view.profile->blend_steps;
+    inputs.models.new_unit_shadows = false;
+    inputs.models.share_solid_materials = true;
+    const auto before = stage.models().counts();
+    stage.begin_frame({this, &Parts::fits}, false);
+    stage.emit(inputs, frame);
+    const auto& after = stage.models().counts();
+    counts.sprites = stage.sprites().sprites;
+    counts.meshes = (after.units - before.units) + (after.projectiles - before.projectiles);
+    counts.shadows = after.shadows - before.shadows;
+    const auto& fog = stage.shroud();
+    counts.shroud = fog.unseen + fog.explored + fog.mixed;
+
+    // A picture is whole or not there: a frame that fails half way leaves
+    // nothing to show.
+    drawn = false;
+    if (!oa::app::present_card(
+            oa::ui::engine_settings::Renderer::full_3d, executor, frame, nullptr
+        )) {
+        if (executor.frame_refused())
+            throw Stopped{{CardStop::refused, executor.error()}};
+        throw full::CardError(executor.error() + ", running the battle");
+    }
+    drawn = true;
+}
+
+BattleCard::BattleCard() : parts_(std::make_unique<Parts>()) {
+}
+
+BattleCard::~BattleCard() {
+    close();
+}
+
+CardResult
+BattleCard::open(SDL_Renderer* renderer, uint32_t texture_limit, bool software, CardMemory memory) {
+    auto& parts = *parts_;
+    if (parts.executor.is_open())
+        close();
+    if (!parts.executor.open(renderer, texture_limit))
+        return {CardStop::call, parts.executor.error()};
+    parts.renderer = renderer;
+    parts.texture_limit = texture_limit;
+    parts.memory = memory;
+    auto failure = scene::run_full_function_test(parts.executor, renderer, software);
+    oa::base::float_precision::restore_program_float_control();
+    if (failure.empty())
+        return {};
+    close();
+    return {CardStop::function_test, std::move(failure)};
+}
+
+CardResult BattleCard::open_offscreen() {
+    auto& parts = *parts_;
+    close();
+    // The battle is drawn into a target of its own, so the surface only
+    // gives the renderer something to stand on.
+    constexpr int side = 64;
+    parts.surface.reset(SDL_CreateSurface(side, side, SDL_PIXELFORMAT_ARGB8888));
+    if (!parts.surface)
+        return {CardStop::call, std::string("SDL_CreateSurface: ") + SDL_GetError()};
+    parts.own_renderer.reset(SDL_CreateSoftwareRenderer(parts.surface.get()));
+    if (!parts.own_renderer)
+        return {CardStop::call, std::string("SDL_CreateSoftwareRenderer: ") + SDL_GetError()};
+    return open(parts.own_renderer.get(), 0, true, {});
+}
+
+bool BattleCard::is_open() const noexcept {
+    return parts_->executor.is_open();
+}
+
+CardResult BattleCard::draw(const CardView& view) {
+    auto& parts = *parts_;
+    CardResult result{};
+    try {
+        parts.draw(view);
+    } catch (const Stopped& stopped) {
+        result = stopped.result;
+    } catch (const full::CardError& error) {
+        result = {CardStop::call, error.what()};
+    }
+    oa::base::float_precision::restore_program_float_control();
+    return result;
+}
+
+SDL_Texture* BattleCard::picture() const noexcept {
+    const auto& parts = *parts_;
+    return parts.drawn ? parts.executor.target_texture(parts.target) : nullptr;
+}
+
+const CardCounts& BattleCard::counts() const noexcept {
+    return parts_->counts;
+}
+
+std::string BattleCard::read_back(std::span<uint32_t> pixels) {
+    auto& parts = *parts_;
+    SDL_Texture* picture = this->picture();
+    if (picture == nullptr || pixels.size() != static_cast<std::size_t>(parts.width) *
+                                                   static_cast<std::size_t>(parts.height))
+        return "The battle has no picture of that size.";
+    SDL_Texture* before = SDL_GetRenderTarget(parts.renderer);
+    if (!SDL_SetRenderTarget(parts.renderer, picture))
+        return std::string("SDL_SetRenderTarget: ") + SDL_GetError();
+    const std::unique_ptr<SDL_Surface, Release> read{SDL_RenderReadPixels(parts.renderer, nullptr)};
+    std::string problem;
+    if (!read)
+        problem = std::string("SDL_RenderReadPixels: ") + SDL_GetError();
+    else if (!SDL_ConvertPixels(
+                 parts.width,
+                 parts.height,
+                 read->format,
+                 read->pixels,
+                 read->pitch,
+                 SDL_PIXELFORMAT_XRGB8888,
+                 pixels.data(),
+                 parts.width * static_cast<int>(bytes_per_pixel)
+             ))
+        problem = std::string("SDL_ConvertPixels: ") + SDL_GetError();
+    if (!SDL_SetRenderTarget(parts.renderer, before) && problem.empty())
+        problem = std::string("SDL_SetRenderTarget: ") + SDL_GetError();
+    constexpr uint32_t opaque = 0xff000000U;
+    for (uint32_t& pixel : pixels)
+        pixel |= opaque;
+    return problem;
+}
+
+void BattleCard::close() noexcept {
+    auto& parts = *parts_;
+    if (parts.executor.is_open()) {
+        parts.free_ground();
+        parts.stage.destroy_pages();
+        parts.free_target();
+        parts.executor.close();
+        parts.stage.forget_card_pages();
+    }
+    parts.renderer = nullptr;
+    parts.own_renderer.reset();
+    parts.surface.reset();
+}
+
+CardPort offscreen_port(BattleCard& card) noexcept {
+    return {
+        &card,
+        [](void* context) {
+            auto& own = *static_cast<BattleCard*>(context);
+            if (own.is_open())
+                return true;
+            const auto opened = own.open_offscreen();
+            if (opened.stop != CardStop::none)
+                throw std::runtime_error("The battle card could not be opened: " + opened.reason);
+            return true;
+        },
+        [](void* context, const CardView& view, CardCounts& counts) {
+            auto& own = *static_cast<BattleCard*>(context);
+            auto result = own.draw(view);
+            if (result.stop != CardStop::none)
+                throw std::runtime_error("The card could not draw the battle: " + result.reason);
+            counts = own.counts();
+            return result;
+        },
+        [](void* context, std::span<uint32_t> pixels) {
+            const auto problem = static_cast<BattleCard*>(context)->read_back(pixels);
+            if (!problem.empty())
+                throw std::runtime_error(problem);
+            return true;
+        },
+        "SDL software card executor"
+    };
+}
+
+std::vector<uint32_t>
+through_texture(std::span<const uint32_t> pixels, int32_t width, int32_t height) {
+    std::vector<uint32_t> shown(pixels.size());
+    const int pitch = width * static_cast<int>(bytes_per_pixel);
+    const std::unique_ptr<SDL_Surface, Release> surface{
+        SDL_CreateSurfaceFrom(width, height, SDL_PIXELFORMAT_ARGB8888, shown.data(), pitch)
+    };
+    if (!surface)
+        oa::app::throw_present_error("SDL_CreateSurfaceFrom");
+    const std::unique_ptr<SDL_Renderer, Release> renderer{
+        SDL_CreateSoftwareRenderer(surface.get())
+    };
+    if (!renderer)
+        oa::app::throw_present_error("SDL_CreateSoftwareRenderer");
+    oa::app::TiledTexture texture;
+    std::ignore = texture.ensure(
+        renderer.get(), SDL_PIXELFORMAT_ARGB8888, width, height, 0, SDL_BLENDMODE_NONE
+    );
+    texture.update(
+        reinterpret_cast<const uint8_t*>(pixels.data()), pitch, static_cast<int>(bytes_per_pixel)
+    );
+    oa::app::draw_one_to_one(renderer.get(), texture, nullptr, nullptr, SDL_SCALEMODE_NEAREST);
+    if (!SDL_FlushRenderer(renderer.get()))
+        oa::app::throw_present_error("SDL_FlushRenderer");
+    return shown;
+}
+
+void report_card(std::ostream& report, const CardView& view, const CardCounts& counts) {
+    report << "Card scene: " << view.width << 'x' << view.height << ", " << counts.terrain
+           << " terrain quads, " << counts.sprites << " sprites, " << counts.meshes << " meshes, "
+           << counts.shadows << " shadows, " << counts.shroud << " shroud tiles.\n";
+}
+
+} // namespace oa::kingdoms::app

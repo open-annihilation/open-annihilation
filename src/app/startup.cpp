@@ -2962,12 +2962,14 @@ void write_startup_line(std::string_view text) {
     if (result.force_capable && !result.check_render_tiers && !result.check_build_preview &&
         !result.check_dialog_backdrop && result.check_render_corpus.empty() &&
         !result.check_engine_settings && !result.check_kill_board && !result.check_photo &&
-        !result.check_underwater_features && !result.check_largest_map)
+        !result.check_underwater_features && !result.check_largest_map &&
+        (result.game != "kingdoms" || result.input_events.empty()))
         throw std::runtime_error(
             "--force-capable is accepted only with --check-render-tiers, "
             "--check-build-preview, --check-dialog-backdrop, --check-render-corpus, "
             "--check-engine-settings, --check-kill-board, --check-photo, "
-            "--check-underwater-features and --check-largest-map"
+            "--check-underwater-features and --check-largest-map, and with "
+            "--input-events in Kingdoms"
         );
     if (result.render_fault && !result.check_renderer_ladder)
         throw std::runtime_error("--render-fault needs --check-renderer-ladder");

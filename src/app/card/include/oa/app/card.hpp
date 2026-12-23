@@ -243,6 +243,15 @@ struct Batch {
     /// part's half is whole pixels of the texture's half and no renderer
     /// truncates a fraction.
     Rect source_part{};
+    /// How much of its source a resolve lays down, 0 to 1: every colour
+    /// channel and the alpha are multiplied by it, so that a picture of
+    /// colours multiplied by their alpha stays one. 1 on every other batch.
+    float opacity{1.0F};
+    /// A draw's corners lie between pixels and between texels, and every
+    /// pixel must show what lies at its centre: a renderer that drops the
+    /// fractions of a corner is handed whole pixels instead. Such a draw
+    /// reads the nearest texel.
+    bool keeps_fractions{};
     Colour colour{}; ///< what a clear fills with
 };
 
@@ -298,9 +307,10 @@ void append_quad(
 /// above the texture or is not on even pixels, or at a scale across or
 /// down outside smallest_blend_reduce_scale to 1, a shift that is not a
 /// number or lies a whole pixel or more from 0, or one on a batch that is
-/// neither a resolve nor a blend_reduce, or a vertex that is not finite or
-/// lies beyond largest_coordinate. The executor refuses such a
-/// frame whole and draws nothing of it.
+/// neither a resolve nor a blend_reduce, an opacity outside 0 to 1, or one
+/// but 1 on a batch that is not a resolve blending by alpha_premultiplied,
+/// or a vertex that is not finite or lies beyond largest_coordinate. The
+/// executor refuses such a frame whole and draws nothing of it.
 ///
 /// @param frame the frame
 /// @return what is wrong, naming the batch, index or vertex; empty when nothing is

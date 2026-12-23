@@ -49,6 +49,36 @@ def leave_battle(across=0, down=0):
     return [key(1073741882, 58), click(256 + across, 204 + down), click(256 + across, 200 + down)]
 
 
+# What --check-renderer-ladder reports where every renderer's picture is right:
+# Software and Hardware 2D are the same, and Full 3D differs by its blends.
+CARD_LADDER = "Renderer ladder: full-3d, 0 pixels outside the blend rule."
+LADDER = ("Renderer ladder: software, 0 differing pixels.",
+          "Renderer ladder: hardware-2d, 0 differing pixels.", CARD_LADDER)
+
+# Software smooths a finished structure while this option is on, as it is by
+# default, and the card does not. A scene that shows one keeps Software's
+# picture with the option on, and compares the card with it off.
+UNSMOOTHED = {r"VisualOptions\AntiAlias": 0}
+
+# The most a channel can differ where the card blended what Software blended,
+# and the share of pixels a model's edges may differ on besides.
+BLEND_LEVELS = 38
+MESH_SHARE = 0.005
+
+
+def beside_software(name, picture, software):
+    """Hold a window's picture from the card to the one Software drew."""
+    columns, rows = map(int, picture.split(maxsplit=3)[1:3])
+    if len(picture) != len(software) or picture.split(maxsplit=3)[:3] != software.split(maxsplit=3)[:3]:
+        sys.exit(f"{name} has another size than Software's picture")
+    apart = {at // 3 for at, (card, plain) in enumerate(zip(picture[-columns * rows * 3:],
+                                                            software[-columns * rows * 3:]))
+             if abs(card - plain) > BLEND_LEVELS}
+    if len(apart) > columns * rows * MESH_SHARE:
+        sys.exit(f"{name} differs from Software's picture on {len(apart)} pixels")
+    print(f"{name}: {len(apart)} pixels beyond a blend's difference from Software")
+
+
 # The display expands RGB565 samples with a zero low green bit.
 DARIEN_FRAME = "316d9dfe8ae491ce6782b505640f03b2259dae35aead24e858a6780b09f332a0"
 

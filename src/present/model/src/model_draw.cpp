@@ -1883,8 +1883,8 @@ bool ground_shadow(
     shadow.left = shadow.top = shadow.width = shadow.height = 0;
     shadow.coverage.clear();
     const bool leaning = mesh.shadow.shape == scene::ShadowShape::leaning;
-    if (mesh.image.indices == nullptr || mesh.shadow.shape == scene::ShadowShape::none ||
-        (leaning && mesh.shadow.picture.rows.empty()))
+    if (mesh.shadow.shape == scene::ShadowShape::none ||
+        (leaning ? mesh.shadow.picture.rows.empty() : mesh.image.indices == nullptr))
         return false;
     const int32_t width = leaning ? mesh.shadow.picture.width : mesh.image.width;
     const int32_t height = leaning ? mesh.shadow.picture.height : mesh.image.height;

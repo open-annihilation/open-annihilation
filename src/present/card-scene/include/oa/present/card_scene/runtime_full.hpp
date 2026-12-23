@@ -149,6 +149,9 @@ struct SceneView {
     /// The card's renderer truncates a vertex times the target's factor
     /// toward zero before it draws. SDL's software renderer does.
     bool truncate_geometry{false};
+    /// Models' faces and lines are to show at each pixel what lies at its
+    /// centre on such a renderer too (card::Batch::keeps_fractions).
+    bool keeps_fractions{false};
 };
 
 /// The pixel a photo tile submits so a renderer that truncates
@@ -319,6 +322,13 @@ struct SpritePageHooks {
     card::PageHandle (*packed_page)(
         void* context, int32_t width, int32_t height, const card::Texel* texels
     ){};
+    /// Returns the pages' colour set a sprite's indices are read through
+    /// (SpriteDraw::use, SpriteDraw::colour_set), giving the pages its
+    /// palette first. Null: every sprite is in set 0, whose palette the host
+    /// has set.
+    oa::present::gpu_world::ColourSet (*colours)(
+        void* context, oa::present::PictureUse use, uint8_t colour_set
+    ){};
 };
 
 /// What the sprite stage reads.
@@ -337,6 +347,8 @@ struct SpriteStageInputs {
     /// The display gamma's table, applied to every flat colour as the
     /// pages apply it to their texels; null for a gamma of 1.
     const std::array<uint8_t, 256>* gamma{};
+    /// The game's rules for its pictures; null leaves every one at its default.
+    const oa::present::GameRenderProfile* profile{};
 };
 
 /// What the sprite stage did.
@@ -498,9 +510,6 @@ inline constexpr std::size_t team_colour_players = 10;
 struct ModelFrameInputs {
     /// The frame, its models described in Frame::meshes.
     const oa::present::scene::Frame* draws{};
-    /// The models' shade table (ColourTables::shade), which gives the flat
-    /// polygons of a lit building their colours. Empty draws them unlit.
-    std::span<const uint8_t> shade{};
     /// Where given, the stage keeps beside the frame's vertices each one's
     /// world height in map pixels where it draws a unit's polygon at one, and
     /// NaN for every other: the heights Naval reflections mirror a ship by.
@@ -519,6 +528,7 @@ struct ModelFrameInputs {
     /// How the shaded builder lights its models: the game's model policy,
     /// as its render profile holds it.
     oa::present::ModelPolicy policy{};
+    uint8_t blend_steps{}; ///< GameRenderProfile::blend_steps, for a model that fades
     /// The shadows of models and shots as Open Annihilation draws them (New
     /// unit shadows): every unit's and wreck's silhouette and every shot's
     /// shadow sprite laid on the ground and over what the list draws before
@@ -556,7 +566,8 @@ struct ModelStageCounts {
     uint64_t meshes_built{};     ///< meshes built from models
     uint64_t frames_placed{};    ///< texture frames placed on the pages
     uint64_t page_uploads{};     ///< page rectangles uploaded
-    uint64_t target_creations{}; ///< shadow targets made
+    uint64_t target_creations{}; ///< shadow and layer targets made
+    uint64_t blended_layers{};   ///< pictures of a model that fades, each laid down once
     /// Regions the polygons of a unit's picture filled with the image key
     /// clear of the polygons drawn before them, each found once a draw
     /// whatever the polygons under it.
@@ -582,7 +593,7 @@ class ModelStage {
     /// The stage's state, defined with the stage.
     struct Impl;
 
-    /// Makes a stage with empty pages, no meshes and no palette.
+    /// Makes a stage with empty pages, no meshes and no colours.
     ModelStage();
     ModelStage(const ModelStage&) = delete;
     ModelStage& operator=(const ModelStage&) = delete;
@@ -590,17 +601,18 @@ class ModelStage {
     /// freed by close.
     ~ModelStage();
 
-    /// Sets the palette and the display gamma the pages, the meshes and
-    /// every flat colour are built from; a value that differs empties the
-    /// pages and the meshes, which are built again on their next use.
+    /// Sets what the models of one colour set are drawn in (MeshDraw::colour_set).
+    /// A value that differs drops what the pages hold of the set, which is
+    /// placed again on its next use; the other sets' frames stay.
     ///
-    /// @param palette the match's palette
+    /// @param colour_set the set
+    /// @param colours the unit pictures' colours of it
     /// @param gamma channel multiplier; 1 applies the palette unchanged
-    void set_palette(const Palette& palette, float gamma);
+    void set_colours(uint8_t colour_set, const oa::present::ColourTables& colours, float gamma);
 
     /// Forgets the cached model frames so the next frame takes new texels.
     ///
-    /// The palette stays. The meshes go with the pages, because they keep
+    /// The colours stay. The meshes go with the pages, because they keep
     /// places into the pages that a new packing would not reuse.
     void drop_frames();
 

@@ -21,6 +21,7 @@
 #include "oa/audio/sound_output.hpp"
 #include "oa/kingdoms/present/output.hpp"
 #include "oa/platform/machine.hpp"
+#include "oa/platform/memory_status.hpp"
 #include "oa/platform/display_modes/sdl.hpp"
 #include "oa/kingdoms/present/palette.hpp"
 #include "oa/platform/render_probe.hpp"
@@ -35,8 +36,10 @@
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
 #include <cmath>
 #include <deque>
+#include <iostream>
 #include <map>
 #include <optional>
 #include <stdexcept>
@@ -115,6 +118,29 @@ void write_read_back(SDL_Renderer* renderer, const std::filesystem::path& path) 
         throw std::runtime_error("The snapshot could not be written.");
 }
 
+/// The card's frame that fails under --fail-full-3d-check: late enough for
+/// the battle to be in play.
+constexpr uint32_t failing_card_frame = 10;
+
+/// Returns the render policy's word for why the card stopped.
+///
+/// @param stop why, as the card says it
+/// @return the reason the run keeps
+policy::FullDrop card_drop(CardStop stop) {
+    switch (stop) {
+    case CardStop::function_test:
+        return policy::FullDrop::function_test;
+    case CardStop::memory:
+        return policy::FullDrop::memory;
+    case CardStop::refused:
+        return policy::FullDrop::frame_refused;
+    case CardStop::call:
+    case CardStop::none:
+        break;
+    }
+    return policy::FullDrop::card_failure;
+}
+
 } // namespace
 
 Window::Window() : parts_(std::make_unique<Parts>()) {
@@ -166,10 +192,12 @@ void Window::open(
     );
     // A check asks for a denser display than the dummy driver has.
     oa::app::apply_asked_pixel_density(parts.window);
-    parts.host.create(parts.window);
+    parts.host.create(parts.window, {}, settings.records);
+    parts.battle_renderer = settings.battle_renderer;
     parts.display = display;
     parts.last_present = 0;
     parts.memory = oa::platform::read_machine_traits().memory;
+    parts.guard = policy::make_memory_guard(parts.memory);
     (void)SDL_SetRenderVSync(parts.host.renderer(), display.sync ? 1 : 0);
     // The game draws the pointer's cursor into its frame.
     if (!SDL_HideCursor())
@@ -201,25 +229,36 @@ bool Window::full_screen() const {
     return (SDL_GetWindowFlags(parts_->window) & SDL_WINDOW_FULLSCREEN) != 0;
 }
 
-oa::ui::engine_settings::AccelerationStatus Window::acceleration(
-    oa::ui::engine_settings::Renderer asked, std::optional<oa::ui::engine_settings::Renderer> active
+void Window::Parts::fill_tier(
+    policy::TierInputs& inputs, oa::ui::engine_settings::Renderer asked
 ) const {
-    const auto& host = parts_->host;
-    const auto& wanted = oa::ui::engine_settings::renderer_info(asked);
-    // Before a battle is drawn, the card at most shows the menu's frames.
-    using oa::ui::engine_settings::Renderer;
-    const auto& drawn = oa::ui::engine_settings::renderer_info(
-        active.value_or(wanted.can.uses_card ? Renderer::hardware_2d : Renderer::software)
-    );
     // The host reads the renderer as it makes one. The rest it learns only
     // where it chooses the tier, which this game's battle does for itself.
-    policy::TierInputs inputs = host.tier_inputs();
+    const bool named = battle_renderer != nullptr && battle_renderer->named;
+    const auto level = oa::ui::engine_settings::renderer_info(asked).acceleration;
     inputs.renderer = host.renderer() != nullptr;
-    inputs.memory = parts_->memory;
+    inputs.memory = memory;
     inputs.render_driver_named = host.named();
     const char* driver = SDL_GetCurrentVideoDriver();
     inputs.virtual_video_driver = policy::windowless_video_driver(driver ? driver : "");
-    inputs.setting = wanted.acceleration;
+    inputs.setting = level;
+    inputs.flag = policy::acceleration_flag(named ? std::optional(level) : std::nullopt);
+    inputs.force_capable = battle_renderer != nullptr && battle_renderer->force_capable;
+}
+
+oa::ui::engine_settings::AccelerationStatus
+Window::acceleration(oa::ui::engine_settings::Renderer asked) const {
+    const auto& host = parts_->host;
+    using oa::ui::engine_settings::Renderer;
+    const auto& wanted = oa::ui::engine_settings::renderer_info(asked);
+    // Software is drawn by the processor whatever drew last.
+    const auto active = asked == Renderer::software ? std::optional(asked) : parts_->last_drawn;
+    // Before a battle is drawn, the card at most shows the menu's frames.
+    const auto& drawn = oa::ui::engine_settings::renderer_info(
+        active.value_or(wanted.can.uses_card ? Renderer::hardware_2d : Renderer::software)
+    );
+    policy::TierInputs inputs = host.tier_inputs();
+    parts_->fill_tier(inputs, asked);
     auto facts = oa::app::tier_acceleration_facts(
         inputs,
         host.start_rung(),
@@ -229,8 +268,112 @@ oa::ui::engine_settings::AccelerationStatus Window::acceleration(
     );
     facts.renderer_asked = asked;
     facts.renderer_active = active;
+    // Software takes over here where the card stops, not Hardware 2D, so
+    // what stopped Full 3D is what keeps the card out of use.
+    using policy::FullDrop;
+    facts.engine_error |=
+        inputs.full_drop == FullDrop::card_failure || inputs.full_drop == FullDrop::frame_refused;
+    facts.memory_dropped |= inputs.full_drop == FullDrop::memory;
+    facts.trial_unwritten |= inputs.full_drop == FullDrop::trial_unwritten;
     host.fill_record_facts(facts);
     return oa::app::report_acceleration(facts).status;
+}
+
+void Window::forget_drawn() {
+    parts_->last_drawn.reset();
+}
+
+uint32_t Window::texture_limit() const {
+    return parts_->host.texture_limit();
+}
+
+bool Window::Parts::card_ready() {
+    auto& inputs = host.tier_inputs();
+    fill_tier(inputs, oa::ui::engine_settings::Renderer::full_3d);
+    const auto step = policy::step_tier(inputs, card.is_open(), host.function_test_hooks());
+    if (step.decision.tier != policy::RenderTier::full)
+        return false;
+    // The trial of the card's first use stands before anything is drawn on
+    // it, so that a crash in the test or the first frames outlives the run.
+    if (!host.begin_path(oa::app::renderer_state::AcceleratedPath::full)) {
+        drop_card(
+            {CardStop::memory, std::string(oa::app::path_trial_unwritten_reason)},
+            policy::FullDrop::trial_unwritten
+        );
+        return false;
+    }
+    if (card.is_open())
+        return true;
+    const auto opened = card.open(
+        host.renderer(),
+        host.texture_limit(),
+        host.facts().renderer == oa::platform::render_probe::software_renderer,
+        {this, [](void* context, uint64_t bytes) {
+             oa::platform::SystemMemorySample sample{};
+             (void)oa::platform::sample_system_memory(&sample);
+             return policy::memory_guard_allows(
+                 static_cast<const Parts*>(context)->guard, sample, bytes
+             );
+         }}
+    );
+    if (opened.stop == CardStop::none)
+        return true;
+    drop_card(opened, card_drop(opened.stop));
+    return false;
+}
+
+void Window::Parts::drop_card(const CardResult& failure, policy::FullDrop drop) {
+    std::cout << "open-annihilation: graphics: the card stopped drawing the battle ("
+              << failure.reason << "); Software draws it from now on\n"
+              << std::flush;
+    if (failure.stop == CardStop::call) {
+        oa::app::renderer_state::Strike strike;
+        strike.stage = oa::app::renderer_state::StrikeStage::card;
+        strike.call = oa::app::failing_call_name(failure.reason);
+        std::ignore = host.note_running_failure(strike);
+    }
+    auto& inputs = host.tier_inputs();
+    if (inputs.full_drop == policy::FullDrop::none)
+        inputs.full_drop = drop;
+    // Another path's stage stands.
+    const auto& sentinel = host.records().sentinel();
+    if (sentinel && sentinel->stage == oa::app::renderer_state::SentinelStage::path &&
+        sentinel->path == oa::app::renderer_state::AcceleratedPath::full)
+        host.end_path_stage();
+    over_card.reset();
+    card.close();
+}
+
+CardPort Window::card() {
+    return {
+        parts_.get(),
+        [](void* context) { return static_cast<Parts*>(context)->card_ready(); },
+        [](void* context, const CardView& view, CardCounts& counts) {
+            auto& parts = *static_cast<Parts*>(context);
+            CardResult result{};
+            if (parts.battle_renderer != nullptr && parts.battle_renderer->fail_card &&
+                parts.card_frames == failing_card_frame)
+                result = {CardStop::call, "SDL_RenderGeometryRaw: failed as asked"};
+            else
+                result = parts.card.draw(view);
+            ++parts.card_frames;
+            counts = parts.card.counts();
+            if (result.stop != CardStop::none)
+                parts.drop_card(result, card_drop(result.stop));
+            return result;
+        },
+        [](void* context, std::span<uint32_t> pixels) {
+            auto& parts = *static_cast<Parts*>(context);
+            if (parts.card.picture() == nullptr)
+                return false;
+            auto problem = parts.card.read_back(pixels);
+            if (problem.empty())
+                return true;
+            parts.drop_card({CardStop::call, std::move(problem)}, policy::FullDrop::card_failure);
+            return false;
+        },
+        "SDL card executor"
+    };
 }
 
 oa::ui::kit::Viewport Window::canvas() const {
@@ -358,6 +501,8 @@ void Window::accept_text(bool on) {
 }
 
 void Window::Parts::drop_textures() noexcept {
+    card.close();
+    over_card.reset();
     texture.reset();
     dialog.reset();
     dialog_revision.reset();
@@ -439,22 +584,72 @@ void Window::Parts::draw_dialog(const DialogLayer& layer, const SDL_FRect& frame
         oa::app::throw_present_error("SDL cursor");
 }
 
+void Window::Parts::draw_over_card(
+    const oa::kingdoms::present::surface::Frame& frame,
+    const BattleShown& battle,
+    SDL_ScaleMode scale_mode
+) {
+    SDL_Renderer* renderer = host.renderer();
+    SDL_Texture* picture = card.picture();
+    const float light = battle.dimmed ? 0.5F : 1.0F;
+    if (!SDL_SetTextureScaleMode(picture, scale_mode) ||
+        !SDL_SetTextureColorModFloat(picture, light, light, light) ||
+        !SDL_RenderTexture(renderer, picture, nullptr, nullptr))
+        oa::app::throw_present_error("SDL battle texture");
+    // Premultiplied, so that no edge of the panels takes black from the
+    // clear samples beside it when the frame is scaled.
+    std::ignore = over_card.ensure(
+        renderer,
+        SDL_PIXELFORMAT_ARGB8888,
+        frame.width(),
+        frame.height(),
+        host.texture_limit(),
+        SDL_BLENDMODE_BLEND_PREMULTIPLIED
+    );
+    over_card.upload([&](const SDL_Rect& part, uint8_t* pixels, int pitch) {
+        output::convert_xrgb(
+            frame, part.x, part.y, part.w, part.h, pixels, static_cast<std::size_t>(pitch)
+        );
+        const int right = std::min(part.x + part.w, battle.card_width);
+        const int bottom = std::min(part.y + part.h, battle.card_height);
+        for (int y = part.y; y < bottom; ++y) {
+            const auto* samples = frame.pixels() + static_cast<std::ptrdiff_t>(y) * frame.stride();
+            auto* row = pixels + static_cast<std::ptrdiff_t>(y - part.y) * pitch;
+            constexpr std::ptrdiff_t pixel_bytes = 4;
+            for (int x = part.x; x < right; ++x)
+                if (samples[x] == 0)
+                    std::fill_n(row + (x - part.x) * pixel_bytes, pixel_bytes, uint8_t{});
+        }
+    });
+    oa::app::draw_frame(renderer, over_card, scale_mode);
+}
+
 void Window::present(
     const oa::kingdoms::present::surface::Frame& frame,
     bool changed,
     const std::filesystem::path* snapshot,
-    const DialogLayer* dialog
+    const DialogLayer* dialog,
+    const BattleShown* battle
 ) {
     Parts& parts = *parts_;
     SDL_Renderer* renderer = parts.host.renderer();
     const int width = frame.width();
     const int height = frame.height();
+    const bool on_card = battle != nullptr && battle->card_width > 0;
+    // The renderer was made again since the battle was drawn, and its picture
+    // went with the old one: the window keeps what it shows until the next.
+    if (on_card && parts.card.picture() == nullptr)
+        return;
     const SDL_PixelFormat format = texture_format(parts.host.opaque_format());
-    if (parts.texture.ensure(
-            renderer, format, width, height, parts.host.texture_limit(), SDL_BLENDMODE_NONE
-        ))
+    if (on_card)
         parts.uploaded = false;
-    if (changed || !parts.uploaded) {
+    else if (
+        parts.texture.ensure(
+            renderer, format, width, height, parts.host.texture_limit(), SDL_BLENDMODE_NONE
+        )
+    )
+        parts.uploaded = false;
+    if (!on_card && (changed || !parts.uploaded)) {
         parts.texture.upload([&](const SDL_Rect& part, uint8_t* pixels, int pitch) {
             if (format == SDL_PIXELFORMAT_RGB565)
                 output::convert_rgb565(
@@ -486,7 +681,10 @@ void Window::present(
     // The bars beside the frame are black.
     if (!SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255) || !SDL_RenderClear(renderer))
         oa::app::throw_present_error("SDL render");
-    oa::app::draw_frame(renderer, parts.texture, scale_mode);
+    if (on_card)
+        parts.draw_over_card(frame, *battle, scale_mode);
+    else
+        oa::app::draw_frame(renderer, parts.texture, scale_mode);
     if (dialog != nullptr) {
         // The dialog's pixels are the window's: the frame's presentation is
         // set aside for it, then restored for the events that follow.
@@ -507,6 +705,10 @@ void Window::present(
     parts.last_present = SDL_GetTicksNS();
     if (!SDL_RenderPresent(renderer))
         oa::app::throw_present_error("SDL_RenderPresent");
+    if (battle != nullptr)
+        parts.last_drawn = battle->drawn;
+    using oa::app::renderer_state::AcceleratedPath;
+    parts.host.note_presented_frame(on_card ? oa::app::path_bit(AcceleratedPath::full) : 0);
 }
 
 oa::app::WebAddressOpener
@@ -530,6 +732,9 @@ void Window::close() noexcept {
     Parts& parts = *parts_;
     parts.drop_textures();
     parts.pads.clear();
+    // A run that ends here leaves no trial behind for the next start.
+    if (parts.host.renderer() != nullptr)
+        parts.host.finish_records();
     parts.host.close();
     if (parts.window != nullptr) {
         oa::app::remember_open_window(parts.window);

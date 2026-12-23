@@ -292,7 +292,7 @@ void Runtime::draw_director_card_frame(std::span<uint8_t> rgb) {
         );
     const oa::app::card::Counts counts_before =
         full_ ? full_->executor.counts() : oa::app::card::Counts{};
-    const uint64_t polygons_before = full_ ? full_->models.counts().polygons : 0;
+    const uint64_t polygons_before = full_ ? full_->stage.models().counts().polygons : 0;
     const auto present_start = std::chrono::steady_clock::now();
     if (!full_presentation() || !present_full_match_layers(false))
         throw std::runtime_error(
@@ -340,7 +340,7 @@ void Runtime::draw_director_card_frame(std::span<uint8_t> rgb) {
         );
         times[FrameTimePart::units] += static_cast<double>(frame_draws_.units_drawn - units_before);
         times[FrameTimePart::polygons] +=
-            static_cast<double>(full.models.counts().polygons - polygons_before);
+            static_cast<double>(full.stage.models().counts().polygons - polygons_before);
         const auto wait_start = std::chrono::steady_clock::now();
         const SDL_Rect one_pixel{area.x, area.y, 1, 1};
         const SurfaceOwner waited(

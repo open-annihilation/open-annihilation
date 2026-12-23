@@ -125,6 +125,17 @@
 
 namespace oa::kingdoms::app {
 
+/// Returns the battle's frame, with the card's picture in it where the card
+/// drew the battle: what mixes with the frame, or keeps it, needs all of it.
+///
+/// @param[in,out] runtime the running session, which shows the frame
+/// @return its frame
+inline present::surface::Frame& whole_battle(Runtime& runtime) {
+    if (runtime.showing_battle)
+        runtime.ground.settle(*runtime.frame);
+    return *runtime.frame;
+}
+
 /// The setup or book under the match, and the last battle frame under F2.
 struct PausedBattle {
     std::shared_ptr<MenuInput> menu;
@@ -137,7 +148,7 @@ struct PausedBattle {
     /// stops showing the battle.
     explicit PausedBattle(Runtime& runtime)
         : menu(std::move(runtime.menu)), panel(std::move(runtime.panel_root)),
-          story(std::move(runtime.story)), background(*runtime.frame), room(runtime.in_room),
+          story(std::move(runtime.story)), background(whole_battle(runtime)), room(runtime.in_room),
           setup(runtime.in_setup) {
         runtime.showing_battle = false;
     }
@@ -151,10 +162,10 @@ struct PausedBattle {
         runtime.in_multiplayer = room;
         runtime.in_setup = setup;
         runtime.showing_battle = true;
-        // The options dialog may have changed show blood while the match was paused.
+        // The options dialog may have changed the visuals while the match was paused.
         if (runtime.battle)
-            set_battle_blood(
-                *runtime.battle, oa::kingdoms::ui::screens_options::show_blood(runtime.options)
+            set_battle_visuals(
+                *runtime.battle, oa::kingdoms::ui::screens_options::battle_visuals(runtime.options)
             );
     }
 };

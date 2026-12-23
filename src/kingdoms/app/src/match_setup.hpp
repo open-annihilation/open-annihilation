@@ -862,8 +862,6 @@ struct Setup {
     formats::gui::Widget build_panel{};
     PictureCache panel_pictures{};
     GroundPicture* picture{};
-    /// The live picture of a Full 3D battle, kept while a zoomed view is drawn without it.
-    GroundPicture* live_ground{};
     bool focused{};
     ui::hud::HudSelection panel_selection{};
     bool trace_failed{};
@@ -2821,9 +2819,12 @@ struct LiveBattle {
     std::optional<data::persist::SavedGame> resume{};
     bool external_saves{};
     bool use_left_click{};
-    PicturePace* pace{};        ///< the window's pace, absent without one
-    GroundPicture* ground{};    ///< shell choice, including changes accepted during play
-    oa::app::GroundPath path{}; ///< path used for the previous frame
+    PicturePace* pace{};     ///< the window's pace, absent without one
+    GroundPicture* ground{}; ///< shell choice, including changes accepted during play
+    /// The renderer that drew the previous frame; empty before the first.
+    std::optional<oa::ui::engine_settings::Renderer> drawn{};
+    /// How the software frame's battlefield is held, for each copy of it.
+    std::optional<BattleShown> shown{};
     uint32_t display_frames{};
     std::ostringstream report{};
     std::unique_ptr<Setup> state{};

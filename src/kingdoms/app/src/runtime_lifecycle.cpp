@@ -146,7 +146,7 @@ bool create_game(void* context) {
             runtime.launch != nullptr ? std::string_view{runtime.launch->brain_levels}
                                       : std::string_view{},
             runtime.watch.get(),
-            options::show_blood(runtime.options)
+            options::battle_visuals(runtime.options)
         );
         if (!runtime.problem.empty())
             return false;
@@ -177,8 +177,11 @@ bool create_game(void* context) {
             {.preferences = runtime.preferences_file.value_or(std::filesystem::path{}),
              .resolution = {choice.resolution.x, choice.resolution.y},
              .stored = choice.stored,
-             .remember = choice.remember}
+             .remember = choice.remember,
+             .battle_renderer = runtime.ground.choice,
+             .records = runtime.renderer_records}
         );
+        runtime.ground.card = runtime.window->card();
         // A battle can start before the first events are read.
         follow_window(runtime);
         // A notice composed before the window opened is in the menu's picture:
@@ -316,7 +319,7 @@ void shutdown_game(void* context) {
     if (runtime.headless && runtime.reported && !runtime.snapshot.empty()) {
         const auto& frame = !runtime.showing_battle && setup_visible(runtime) && runtime.composed
                                 ? *runtime.composed
-                                : *runtime.frame;
+                                : whole_battle(runtime);
         const auto& pixels = runtime.ground.pixels;
         const bool written = (pixels.empty() || runtime.paused ||
                               (runtime.battle && battle_menu_open(*runtime.battle)))

@@ -487,7 +487,9 @@ void MatchCamera::fit() {
     const auto box = ui::hud::radar_camera_box(game, panel);
     panel.camera_width = box.width;
     panel.camera_height = box.height;
-    state_.picture = turned() ? state_.live_ground : (zoomed() ? nullptr : state_.live_ground);
+    // Software draws a zoomed view whole and scales it.
+    if (zoomed())
+        state_.picture = nullptr;
 }
 
 bool MatchCamera::zoomed() const {
@@ -667,13 +669,9 @@ bool MatchCamera::take(const MenuEvent& event) {
         input.kind = keys::InputKind::button;
         input.down = event.kind == Kind::press;
         // The refusal at the press is Kingdoms': the shared camera stays silent.
-        if (event.kind == Kind::press && action == "pointer.camera-orbit" && state_.live_ground &&
-            !state_.live_ground->presenter.graphics) {
-            auto* picture = state_.live_ground;
-            if (!picture->told_refusal) {
-                picture->told_refusal = true;
+        if (event.kind == Kind::press && action == "pointer.camera-orbit" && state_.picture) {
+            if (!std::exchange(told_refusal_, true))
                 *state_.report << present::live::refused_message << '\n';
-            }
             return true;
         }
         if (camera_.take_drag(&input, pointer)) {
@@ -803,30 +801,6 @@ MapPointer::MapPointer(Setup& state) {
 MapPointer::~MapPointer() {
     if (camera_ != nullptr)
         camera_->release_pointer();
-}
-
-void fill_picture_camera(const Setup& state, oa::app::GroundLiveCamera& camera) {
-    camera = {};
-    if (!state.camera || !state.camera->turned())
-        return;
-    const auto& pose = state.camera->pose();
-    camera.yaw_degrees = pose.yaw_degrees;
-    camera.pitch_degrees = pose.pitch_degrees;
-    camera.unlocked = pose.unlocked;
-    camera.zoom = state.camera->zoom();
-    const auto& area = state.camera->screen_area();
-    const int32_t width = area.x2 - area.x1 + 1;
-    const int32_t height = area.y2 - area.y1 + 1;
-    const auto view = state.camera->camera_view_for_picture();
-    camera.focus_dx = static_cast<float>(state.game.view_x + width / 2 - view[0]);
-    camera.focus_dz = static_cast<float>(state.game.view_y + height / 2 - view[1]);
-}
-
-void refuse_picture_camera(Setup& state) {
-    if (!state.camera)
-        return;
-    state.camera->refuse_turn();
-    state.camera->set_turned_drawable(false);
 }
 
 bool take_camera_input(Setup& state, const MenuEvent& event) {

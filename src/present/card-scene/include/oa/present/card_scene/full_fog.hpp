@@ -48,11 +48,13 @@
 #include "oa/app/card.hpp"
 #include "oa/present/gpu_world/terrain_atlas.hpp"
 #include "oa/present/scene/frame.hpp"
+#include "oa/present/scene/render_profile.hpp"
 #include "oa/present/world_renderer/world_fog.hpp"
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -273,6 +275,76 @@ uint32_t append_unmapped(
     const oa::present::scene::FogDraw& grid,
     const card::Colour& colour,
     const FogPlacement& placement,
+    card::TargetHandle target,
+    const card::Rect* scissor
+);
+
+/// A picture's cell on a page of the card, by its texture coordinates.
+struct TileCell {
+    card::PageHandle page{};
+    float u0{};
+    float v0{};
+    float u1{};
+    float v1{};
+};
+
+/// Keeps the pictures of the tiles a shroud hides in part.
+struct TilePictures {
+    void* context{};
+    /// Returns a picture's cell, making the picture when no page holds it.
+    ///
+    /// @param context TilePictures::context
+    /// @param key the picture's number, the same for the same picture and
+    ///     distinct from every address
+    /// @param width texels across
+    /// @param height and down
+    /// @param write fills the texels, 4 bytes each, a row after another
+    /// @param tile handed to `write`
+    /// @return the cell; none when it has no room
+    std::optional<TileCell> (*cell)(
+        void* context,
+        uint64_t key,
+        uint16_t width,
+        uint16_t height,
+        void (*write)(const void* tile, std::span<uint8_t> texels),
+        const void* tile
+    ){};
+};
+
+/// What a shroud's pass drew.
+struct ShroudCounts {
+    uint32_t unseen{};   ///< quads over ground never seen
+    uint32_t explored{}; ///< quads over ground out of sight
+    uint32_t mixed{};    ///< tiles that fade from corner to corner
+    uint32_t refused{};  ///< of those, tiles whose picture found no room, not drawn
+};
+
+/// Appends the fog of a game that darkens what is out of sight
+/// (ExploredLook::darkened), over everything drawn so far: never seen ground
+/// in its own colour, ground seen before under FogLook::darkness of black, a
+/// quad for each run of a row, and each tile whose corners differ as a black
+/// picture whose alpha falls from corner to corner.
+///
+/// Such a tile's shares are worked out in 32nds along each row of the part of
+/// it that shows, as FogLook::corner_darkness and the game's own corners give
+/// them, one step for each two pixels where that part is an even number wide.
+///
+/// @param[in,out] frame the frame
+/// @param grid the frame's fog, built for the placement's camera
+/// @param look the game's fog
+/// @param clip the pixels that show the world, map pixels from the camera
+/// @param placement where the grid lands in the target
+/// @param pictures keeps the fading tiles' pictures
+/// @param target the target the quads are drawn into; none for the window
+/// @param scissor the pixels of the target the draw may write; null for all
+/// @return what was drawn
+ShroudCounts append_shroud(
+    card::CardFrame& frame,
+    const oa::present::scene::FogDraw& grid,
+    const oa::present::FogLook& look,
+    const oa::present::scene::FrameArea& clip,
+    const FogPlacement& placement,
+    const TilePictures& pictures,
     card::TargetHandle target,
     const card::Rect* scissor
 );

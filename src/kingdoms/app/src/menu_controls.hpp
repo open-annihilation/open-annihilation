@@ -182,6 +182,14 @@ void wrap_caption(
     std::string& text
 );
 
+/// Halves each colour channel of a sample.
+/// @param sample the sample; its top bit is dropped
+/// @return the darker sample
+[[nodiscard]] constexpr uint16_t dimmed(uint16_t sample) noexcept {
+    constexpr uint16_t half_mask = 0x3def;
+    return static_cast<uint16_t>((sample >> 1) & half_mask);
+}
+
 /// Halves each colour channel of the picture beneath a dialog.
 /// @param[in,out] frame the picture, complete but for the dialog
 void dim_frame(present::surface::Frame& frame);

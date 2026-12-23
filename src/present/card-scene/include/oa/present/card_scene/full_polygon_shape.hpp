@@ -35,6 +35,20 @@ required_words(std::span<const Polygon> polygons, size_t limit) noexcept {
     return required;
 }
 
+/// Returns the word a polygon's corners start with: how many there are, and
+/// above them what else of it the plane's order depends on.
+///
+/// Polygon supplies corner_count, and order_traits where it has any.
+/// @param polygon the polygon
+/// @return the word
+template <class Polygon>
+[[nodiscard]] constexpr int64_t polygon_word(const Polygon& polygon) {
+    if constexpr (requires { polygon.order_traits; })
+        return static_cast<int64_t>(polygon.corner_count) | int64_t{polygon.order_traits} << 32;
+    else
+        return static_cast<int64_t>(polygon.corner_count);
+}
+
 /// Writes every exact normalized shape word into reusable, independently owned storage.
 ///
 /// Corner supplies x, y and depth; Polygon supplies first_corner and corner_count.
@@ -71,7 +85,7 @@ template <class Corner, class Polygon>
         return digest;
     const auto& origin = corners[polygons.front().first_corner];
     for (const auto& polygon : polygons) {
-        fold(polygon.corner_count);
+        fold(polygon_word(polygon));
         for (const auto& corner : corners.subspan(polygon.first_corner, polygon.corner_count)) {
             fold(int64_t{corner.x} - origin.x);
             fold(int64_t{corner.y} - origin.y);

@@ -4,16 +4,13 @@
 #pragma once
 
 #include "oa/kingdoms/core/game.hpp"
+#include "oa/kingdoms/present/surface.hpp"
 
 #include <memory>
 #include <string>
 
 namespace oa {
 class AssetStore;
-}
-
-namespace oa::kingdoms::present::surface {
-class Frame;
 }
 
 namespace oa::kingdoms::sim::scenario::mission_state {
@@ -31,7 +28,7 @@ class MenuInput;
 open_battle_desktop(const AssetStore& files, const std::string& side);
 
 /// The match owner's handoff when play stops, before the finish wait begins.
-/// References belong to the running game. The picture excludes the pointer.
+/// References belong to the running game. The picture is its own, and excludes the pointer.
 struct MatchFinish {
     KingdomsGame& game;
     const sim::scenario::mission_state::Mission& mission;
@@ -39,7 +36,7 @@ struct MatchFinish {
     void* players{};
     const KingdomsPlayerInfo& (*resolve)(void*, oa_ref32){};
     std::shared_ptr<MenuInput> desktop{};
-    const present::surface::Frame& picture;
+    present::surface::Frame picture{0, 0};
     std::string map{};
     bool victory{};
 };

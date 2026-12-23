@@ -39,9 +39,19 @@ bool Window::full_screen() const {
     return false;
 }
 
-oa::ui::engine_settings::AccelerationStatus Window::acceleration(
-    oa::ui::engine_settings::Renderer, std::optional<oa::ui::engine_settings::Renderer>
-) const {
+oa::ui::engine_settings::AccelerationStatus
+Window::acceleration(oa::ui::engine_settings::Renderer) const {
+    return {};
+}
+
+void Window::forget_drawn() {
+}
+
+uint32_t Window::texture_limit() const {
+    return 0;
+}
+
+CardPort Window::card() {
     return {};
 }
 
@@ -78,7 +88,8 @@ void Window::present(
     const oa::kingdoms::present::surface::Frame&,
     bool,
     const std::filesystem::path*,
-    const DialogLayer*
+    const DialogLayer*,
+    const BattleShown*
 ) {
 }
 

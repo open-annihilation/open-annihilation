@@ -38,6 +38,10 @@ void check_invalid_finish() {
         return *static_cast<KingdomsPlayerInfo*>(p);
     };
     app::MatchFinish finish{*game, mission, rules, &info, resolve, {}, frame, "Castle", false};
+    // The match draws on, or is gone, while the finish shows its last picture.
+    constexpr uint16_t drawn_later = 0x7fff;
+    frame.pixels()[0] = drawn_later;
+    OA_CHECK(finish.picture.pixels()[0] == 0);
     app::Launch launch;
     launch.headless = launch.skip_intro = launch.mute = true;
     launch.finish = &finish;

@@ -395,6 +395,7 @@ std::vector<uint8_t> classify_battlefield_pixels(
         case WorldDrawKind::ring:
         case WorldDrawKind::bolt:
         case WorldDrawKind::beam:
+        case WorldDrawKind::model_shadow:
             break;
         }
     }

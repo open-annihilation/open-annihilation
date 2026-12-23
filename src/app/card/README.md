@@ -197,7 +197,8 @@ alpha as it does, with the half made once a run. It checks malformed
 frames, a two-level reduction's among them, and frames naming destroyed
 pages or a target made without its half refused with nothing drawn, a
 retired page drawn in the next frame and gone after it, a frame of more
-than a million vertices run whole, pages and targets beyond the limit
+than a million vertices run whole, triangles with corners between pixels
+filled by their pixels' centres, pages and targets beyond the limit
 refused with an error naming both, batches merged into one call, and the
 renderer's state put back; and it measures
 and prints the processor cost of frames of 5,000 and 20,000 quads, sprite
@@ -211,6 +212,11 @@ bytes of the supersampled targets, which it never checks.
   the executor, the terrain from the terrain atlas's pages, the fog's
   passes, the sprite and model stages' batches and the painters'
   darkening quads, with the painters' overlay canvas laid over it.
+- A renderer that drops the fraction of a corner's place, as SDL's
+  software renderer does, moves an edge by up to a pixel. A batch with
+  `keeps_fractions` is handed to it as rows of whole pixels instead
+  (`src/pixel_runs.hpp`), which costs processor time and reads the nearest
+  texel; a graphics card gets the triangles as they are.
 - The frames the Full tier runs here are held to the processor's
   picture on SDL's software renderer alone (`native-render-tiers`,
   `src/app/README.md`); the golden images of whole frames the design

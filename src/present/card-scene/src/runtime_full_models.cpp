@@ -47,6 +47,7 @@
 #include "oa/present/gpu_world/model_meshes.hpp"
 #include "oa/present/model/model_draw.hpp"
 #include "oa/present/model/shadow_fade.hpp"
+#include "oa/present/model_pipeline.hpp"
 #include "oa/present/palette_tables.hpp"
 #include "oa/present/polygon.hpp"
 #include "oa/sim/effect_particles.hpp"
@@ -110,6 +111,14 @@ constexpr float half_colour = 0.5F;
 /// centre, so that the filter blends the neighbours evenly about it.
 constexpr float texel_edge = 1.0F / 64.0F;
 constexpr float texel_centre = 0.5F;
+/// How far before a texel's edge a pixel that lands on it reads, in texels,
+/// so that it shows the texel before (Emitter::emit_texture_rows), and how
+/// far into a frame's first texel one that lands on the frame's edge does:
+/// each over what a page coordinate's rounding moves it by.
+constexpr double texel_tie_margin = 1.0 / 32.0;
+constexpr double first_texel_margin = 1.0 / 4096.0;
+/// Steps of a texture coordinate to a texel in the game's own walk.
+constexpr double texel_steps = 65536.0;
 /// The blue table halves a colour and lifts its blue channel by this much.
 constexpr uint8_t underwater_blue_lift = 0x32;
 /// The corners of a textured primitive the image fills.
@@ -203,17 +212,25 @@ card::Sampling game_shadow_sampling(float zoom) noexcept {
     return zoom < 1.0F ? card::Sampling::linear : card::Sampling::pixel_art;
 }
 
-/// The keyed and flat frame variants, followed by both coverage variants
-/// of every indexed shade row.
-constexpr uint64_t variants = 2 + 2 * renderer_model_shading::shade_rows;
-constexpr uint64_t first_shade_variant = 2;
-constexpr uint64_t flat_variant = 1;
+/// A texture's frames: as it is, in each shade row, both of those read
+/// through the table under water, and filled with each index.
+constexpr uint64_t first_shade_variant = 1;
+constexpr uint64_t blue_variants = first_shade_variant + renderer_model_shading::shade_rows;
+constexpr uint64_t first_solid_variant = 2 * blue_variants;
+constexpr uint64_t variants = first_solid_variant + OA_PALETTE_COLORS;
+/// The key of a texture drawn with every texel it has (Polygon::texel_key).
+constexpr int16_t every_texel = -1;
 /// Memory the texture pages start with: the installed game's texture
 /// library is 1.35 MB of indices, 753 frames.
 constexpr size_t page_memory_limit = size_t{32} * 1024 * 1024;
 /// The most the texture pages grow to where one frame's textures fill them,
 /// as far as the growth hooks allow: a mod's library many times the game's.
 constexpr size_t largest_page_memory_limit = size_t{512} * 1024 * 1024;
+
+/// Where on its texture each corner of a face lies, 0 to 1 across and down.
+constexpr std::array<std::pair<float, float>, 4> texture_corners{
+    std::pair{0.0F, 0.0F}, std::pair{1.0F, 0.0F}, std::pair{1.0F, 1.0F}, std::pair{0.0F, 1.0F}
+};
 
 /// One corner of a polygon: a frame pixel at zoom 1, where on its frame the
 /// corner lies and its colour.
@@ -226,6 +243,18 @@ struct Corner {
     float shade{};        ///< interpolated indexed shade row
     float world_height{}; ///< physical height, independent of cached piece depth bytes
     int32_t depth{};      ///< the depth plane's value at the corner; units' polygons alone
+};
+
+// What a unit's depth plane needs of a polygon beside its corners
+// (Polygon::order_traits).
+constexpr uint8_t order_second_layer = 0x1; ///< of the picture drawn over the first
+constexpr uint8_t order_yields = 0x2;       ///< loses to an earlier one of its height
+
+/// What a polygon's colours are turned to once they are shaded.
+enum class Recolour : uint8_t {
+    none,
+    blue,  ///< read through ColourTables::blue
+    solid, ///< one index (Polygon::solid)
 };
 
 /// One polygon to emit, in the order and the look the processor draws it.
@@ -248,8 +277,16 @@ struct Polygon {
     /// row: cut along the rows' lines as its textured neighbours are, so
     /// that the edges they share meet at the same points.
     bool split_rows{};
-    bool bright{};    ///< drawn from the bright page
-    bool flat_page{}; ///< the flat variant of its frame: the image key a colour
+    bool bright{}; ///< drawn from the bright page
+    /// The texel its texture leaves out, or every_texel for none.
+    int16_t texel_key{every_texel};
+    uint8_t colour_set{};   ///< the set its texture and its colours are read in
+    uint8_t order_traits{}; ///< order_second_layer and order_yields
+    Recolour recolour{};
+    uint8_t solid{};       ///< Recolour::solid's index
+    uint8_t flat_colour{}; ///< the index its corners' colours are, where they share one
+    /// A texel that is the image key once shaded is left out too.
+    bool image_keyed{};
     /// The mesh whose fan splits the polygon, with the primitive; a null
     /// mesh fans from the first corner. A textured quad is drawn as strips
     /// across its rows instead where it is not a parallelogram on screen.
@@ -413,15 +450,16 @@ struct BodyImage {
     int32_t origin_x{}, origin_y{};
     uint8_t player{};
     uint8_t team{};
+    uint8_t colour_set{};
 };
 
 /// Values whose changes invalidate image preparation for this view.
-[[nodiscard]] auto
-body_image_batch_key(const ModelFrameInputs& in, const SceneView& view) noexcept {
+[[nodiscard]] auto body_image_batch_key(
+    const ModelFrameInputs& in, const SceneView& view, uint64_t colour_revision
+) noexcept {
     return std::tuple{
         in.draws,
-        in.shade.data(),
-        in.shade.size(),
+        colour_revision,
         in.vertex_heights,
         in.water_shimmer,
         in.water_sea_level,
@@ -464,7 +502,7 @@ struct BodyImagePageReady {
 
 /// A preparation remains active even when an image or its page was refused.
 struct BodyImageBatch {
-    decltype(body_image_batch_key(ModelFrameInputs{}, SceneView{})) key{};
+    decltype(body_image_batch_key(ModelFrameInputs{}, SceneView{}, uint64_t{})) key{};
     uint64_t frame{};
     uint64_t serial{};
     const card::Executor* executor{};
@@ -576,20 +614,19 @@ int32_t classify_depth(const BuildBands& bands, uint8_t depth) noexcept {
 }
 
 /// Renders a texture frame of the library as the pages take a frame: its
-/// indices with every texel covered, or, keyed, every texel but the image
-/// key's.
-void render_texture(const FacePicture& picture, bool flat, oa::formats::gaf::RenderedFrame& out) {
+/// indices with every texel covered, or every texel but the key's.
+void render_texture(const FacePicture& picture, int16_t key, oa::formats::gaf::RenderedFrame& out) {
     out.width = static_cast<uint16_t>(picture.width);
     out.height = static_cast<uint16_t>(picture.height);
     out.origin_x = 0;
     out.origin_y = 0;
-    out.transparency_index = draw::image_key;
+    out.transparency_index = static_cast<uint8_t>(std::max<int16_t>(key, 0));
     const auto size = static_cast<size_t>(picture.width) * static_cast<size_t>(picture.height);
     out.pixels.assign(picture.indices, picture.indices + size);
     out.coverage.assign(size, 1);
-    if (!flat)
+    if (key != every_texel)
         for (size_t i = 0; i < size; ++i)
-            if (out.pixels[i] == draw::image_key)
+            if (out.pixels[i] == key)
                 out.coverage[i] = 0;
 }
 
@@ -1002,7 +1039,7 @@ uint64_t polygon_shape(
         return digest;
     const Corner& origin = corners[polygons.front().first_corner];
     for (const Polygon& polygon : polygons) {
-        fold(polygon.corner_count);
+        fold(polygon_shapes::polygon_word(polygon));
         for (const Corner& corner : corners.subspan(polygon.first_corner, polygon.corner_count)) {
             fold(int64_t{corner.x} - origin.x);
             fold(int64_t{corner.y} - origin.y);
@@ -1021,17 +1058,44 @@ uint64_t polygon_shape(
 /// by all but the rounding of the interpolation; over a slope, sloping, by
 /// half a depth, between where the floors could take either.
 ///
+/// One that yields (order_yields) shows from a whole depth higher up.
+///
 /// @param earlier the earlier polygon's extent
 /// @param later the later's
-/// @return the margin, from 0 down to just above -1
-double shown_margin(const PolygonExtent& earlier, const PolygonExtent& later) noexcept {
+/// @param step 1 where the later yields, else 0
+/// @return the margin, from 0 down to just above -1, plus the step
+double
+shown_margin(const PolygonExtent& earlier, const PolygonExtent& later, int32_t step) noexcept {
     const bool earlier_flat = earlier.lowest == earlier.highest;
     const bool later_flat = later.lowest == later.highest;
     if (earlier_flat && !later_flat)
-        return -depth_rounding_allowance;
+        return step - depth_rounding_allowance;
     if (later_flat && !earlier_flat)
-        return depth_rounding_allowance - 1.0;
-    return sloped_shown_margin;
+        return step + depth_rounding_allowance - 1.0;
+    return step + sloped_shown_margin;
+}
+
+/// Returns 1 for a polygon that yields to an earlier one of its height.
+[[nodiscard]] constexpr int32_t yield_step(const Polygon& polygon) noexcept {
+    return (polygon.order_traits & order_yields) != 0 ? 1 : 0;
+}
+
+/// Tells whether a polygon is of the picture drawn over the first.
+[[nodiscard]] constexpr bool in_second_layer(const Polygon& polygon) noexcept {
+    return (polygon.order_traits & order_second_layer) != 0;
+}
+
+/// Moves the polygons of a unit's second picture after the first's, each
+/// picture in the order found, so that what the first hides of the second is
+/// cut out of it (find_plane_cuts) and nothing of the first is.
+///
+/// @param polygons the unit's polygons
+/// @param[in,out] order their order
+void part_layers(std::span<const Polygon> polygons, std::vector<uint32_t>& order) {
+    if (std::ranges::any_of(polygons, in_second_layer))
+        std::stable_partition(order.begin(), order.end(), [&](uint32_t index) {
+            return !in_second_layer(polygons[index]);
+        });
 }
 
 /// Finds the order a unit's depth plane shows its polygons in.
@@ -1117,10 +1181,11 @@ void find_plane_order(
             const PolygonExtent& over = extents[later];
             if (under.bottom <= over.top || over.bottom <= under.top)
                 continue;
+            const int32_t step = yield_step(polygons[later]);
             bool later_shows = false;
-            if (under.highest <= over.lowest) {
+            if (under.highest + step <= over.lowest) {
                 later_shows = true;
-            } else if (over.highest < under.lowest) {
+            } else if (over.highest < under.lowest + step) {
                 later_shows = false;
             } else {
                 PlanePoint centre;
@@ -1132,7 +1197,7 @@ void find_plane_order(
                     !depth_at(corners_of(earlier), origin, centre, earlier_depth) ||
                     !depth_at(corners_of(later), origin, centre, later_depth))
                     continue;
-                later_shows = later_depth - earlier_depth >= shown_margin(under, over);
+                later_shows = later_depth - earlier_depth >= shown_margin(under, over, step);
             }
             edges.emplace_back(later_shows ? earlier : later, later_shows ? later : earlier);
         }
@@ -1198,6 +1263,7 @@ void find_plane_order(
             }
         }
     }
+    part_layers(polygons, order);
 }
 
 /// Gathers the faces of a polygon of positive winding across which its
@@ -1317,14 +1383,15 @@ void find_plane_cuts(
         const uint32_t later = std::max(under, over);
         const PolygonExtent& earlier_extent = scratch.extents[earlier];
         const PolygonExtent& later_extent = scratch.extents[later];
-        const bool agrees_throughout = earlier_extent.highest <= later_extent.lowest ||
-                                       later_extent.highest < earlier_extent.lowest;
+        const int32_t step = yield_step(polygons[later]);
+        const bool agrees_throughout = earlier_extent.highest + step <= later_extent.lowest ||
+                                       later_extent.highest < earlier_extent.lowest + step;
         const bool drawn_in_order = places[under] < places[over];
         if (agrees_throughout && drawn_in_order)
             continue;
         const uint32_t first = drawn_in_order ? under : over;
         const uint32_t second = drawn_in_order ? over : under;
-        const double margin = shown_margin(earlier_extent, later_extent);
+        const double margin = shown_margin(earlier_extent, later_extent, step);
         // Where the polygon drawn first shows: below the margin when it is
         // the earlier, at or above it when it is the later.
         const double first_side = first == later ? 1.0 : -1.0;
@@ -1611,6 +1678,7 @@ struct ModelEmissionBuffers {
     std::vector<card::Index> indices;
     std::vector<card::Vertex> wet_vertices;
     std::vector<card::Index> wet_indices;
+    std::vector<oa::present::drawing::PolygonSpanRow> texture_rows;
     std::vector<card::Vertex> strip_vertices;
     std::vector<float> strip_shades;
     std::vector<card::Index> strip_indices;
@@ -1644,6 +1712,7 @@ struct ModelEmissionBuffers {
         indices.clear();
         wet_vertices.clear();
         wet_indices.clear();
+        texture_rows.clear();
         strip_vertices.clear();
         strip_shades.clear();
         strip_indices.clear();
@@ -1669,6 +1738,7 @@ struct ModelEmissionBuffers {
                 hole_vertices.capacity() + hole_points.capacity() + hole_next_points.capacity() +
                 hole_rest.capacity() + hole_inner.capacity() + band_corners.capacity()) *
                    sizeof(card::Vertex) +
+               texture_rows.capacity() * sizeof(oa::present::drawing::PolygonSpanRow) +
                (indices.capacity() + wet_indices.capacity() + strip_indices.capacity() +
                 hole_indices.capacity() + shaded_indices.capacity()) *
                    sizeof(card::Index) +
@@ -1850,10 +1920,67 @@ struct PreparedModelDraw {
     KeptPlaneOrder order{};
 };
 
-struct ModelStage::Impl {
+/// What the models of one colour set are drawn in.
+struct StageColours {
     Palette palette{};
     float gamma{1.0F};
-    bool has_palette{};
+    bool set{};                 ///< set_colours gave it
+    std::vector<uint8_t> shade; ///< ColourTables::shade, or empty
+    std::vector<uint8_t> blue;  ///< ColourTables::blue, or empty
+};
+
+/// Returns the first of a texture's variants for the look of a polygon.
+[[nodiscard]] uint64_t look_variant(const Polygon& polygon) noexcept {
+    switch (polygon.recolour) {
+    case Recolour::none:
+        break;
+    case Recolour::blue:
+        return blue_variants;
+    case Recolour::solid:
+        return first_solid_variant + polygon.solid;
+    }
+    return 0;
+}
+
+/// Turns a rendered texture's texels, once shaded, to a polygon's look.
+///
+/// @param polygon the polygon
+/// @param colours its set's colours
+/// @param[in,out] rendered the texture
+void recolour_texture(
+    const Polygon& polygon, const StageColours& colours, oa::formats::gaf::RenderedFrame& rendered
+) {
+    if (polygon.recolour == Recolour::solid)
+        std::ranges::fill(rendered.pixels, polygon.solid);
+    if (polygon.recolour == Recolour::blue)
+        for (uint8_t& index : rendered.pixels)
+            index = colours.blue[index];
+}
+
+/// A texture as the pages number it: its frame in the library and the texel
+/// it leaves out.
+struct TextureName {
+    const void* picture{};
+    int16_t key{every_texel};
+
+    friend bool operator==(const TextureName&, const TextureName&) = default;
+};
+
+/// Spreads a texture's name over a table's buckets.
+struct TextureNameHash {
+    /// @param name the name
+    /// @return its hash
+    [[nodiscard]] size_t operator()(const TextureName& name) const noexcept {
+        return std::hash<const void*>{}(name.picture) + static_cast<size_t>(name.key + 1);
+    }
+};
+
+struct ModelStage::Impl {
+    /// The colour sets by number; one no call has set is black, unshaded.
+    std::vector<StageColours> colour_sets{1};
+    /// Counts the changes of any set, so that what was prepared before one is
+    /// not drawn after it.
+    uint64_t colour_revision{};
     std::vector<PageSlot> slots;
     std::vector<PageSlot> bright_slots;
     /// The frames of lit textures remapped through the shade table's rows
@@ -1865,17 +1992,11 @@ struct ModelStage::Impl {
         gw::max_page_size, gw::max_page_size, page_memory_limit, largest_page_memory_limit
     }};
     std::vector<PageSlot> shade_slots;
-    std::vector<uint8_t> texture_shade; ///< table used by the cached row textures
-    /// The frame (frame) the shade table was last compared with
-    /// texture_shade in, once a frame; none before the first.
-    std::optional<uint64_t> shade_checked_frame;
-    /// Each texture frame's number on the pages, by the frame's address in
-    /// the library, and the next number to give.
-    std::unordered_map<const void*, uint64_t> numbers;
+    /// Each texture's number on the pages, and the next number to give.
+    std::unordered_map<TextureName, uint64_t, TextureNameHash> numbers;
     uint64_t next_number{first_texture_number};
-    /// Whether each texture frame has a texel of the image key, by the
-    /// frame's address in the library.
-    std::unordered_map<const void*, bool> keyed_texels;
+    /// Whether each texture has a texel of its key.
+    std::unordered_map<TextureName, bool, TextureNameHash> keyed_texels;
     std::unordered_map<const Model*, MeshEntry> meshes;
     bool body_lod_enabled{};
     BodyLodCounts body_lod_counts{};
@@ -1907,6 +2028,11 @@ struct ModelStage::Impl {
     /// longest ago to a new aircraft.
     uint64_t aircraft_shadow_frame{};
     card::PageHandle solid_page{};
+    /// Where a layered model that does not cover all under it is drawn, a
+    /// picture at a time (Emitter::blend_layers), of the battlefield's size.
+    card::TargetHandle layer_target{};
+    uint32_t layer_width{};
+    uint32_t layer_height{};
     card::TargetHandle shadow_target{};
     uint32_t shadow_width{};
     uint32_t shadow_height{};
@@ -1934,6 +2060,15 @@ struct ModelStage::Impl {
     std::vector<gw::PixelPoint> projected;
     oa::formats::gaf::RenderedFrame rendered;
     ModelEmissionBuffers emission;
+
+    /// Returns what the models of a colour set are drawn in.
+    ///
+    /// @param set the set
+    /// @return its colours; those of a set never set are black, unshaded
+    [[nodiscard]] const StageColours& colours_of(uint8_t set) const noexcept {
+        static const StageColours unset{};
+        return set < colour_sets.size() ? colour_sets[set] : unset;
+    }
 
     /// Forgets the pages' and meshes' state, keeping the executor's handles
     /// for close or upload to free.
@@ -2067,23 +2202,12 @@ class Emitter {
           view_(view), executor_(executor), frame_(frame), scale_(pixels_per_map_pixel(view)),
           whole_scale_(std::floor(scale_) == scale_),
           texel_offset_(whole_scale_ ? texel_edge : texel_centre),
+          corner_shift_(in_.policy.sampled_at_corner && scale_ == 1.0F ? pixel_centre : 0.0F),
           camera_x_(fixed_of_pixels(view.camera_x)), camera_z_(fixed_of_pixels(view.camera_y)) {
         // A drawing thread's emitter gathers one draw into its own scratch
-        // and leaves the stage's own state alone: the pages and the shade
-        // table the row textures were made from are the stage's.
-        if (prepared_ == nullptr) {
+        // and leaves the stage's own state alone.
+        if (prepared_ == nullptr)
             impl_.emission.clear();
-            // The table changes with the game's data alone: once a frame is
-            // enough, and keeps its 8 KiB from being compared at every draw.
-            if (inputs.shade.size() >= static_cast<size_t>(oa::present::shade_table_size) &&
-                impl_.shade_checked_frame != impl_.frame) {
-                impl_.shade_checked_frame = impl_.frame;
-                if (!std::ranges::equal(impl_.texture_shade, inputs.shade)) {
-                    impl_.shade_pages.clear();
-                    impl_.texture_shade.assign(inputs.shade.begin(), inputs.shade.end());
-                }
-            }
-        }
         // A photo tile projects in the whole photo's map pixels, then
         // subtracts the tile's draw origin. A frame leaves both at zero.
         whole_photo_tile_ = view.strip_anchor_x != 0.0F || view.strip_anchor_y != 0.0F ||
@@ -2222,27 +2346,30 @@ class Emitter {
     }
 
     // Pages and meshes.
-    [[nodiscard]] uint64_t frame_number(const void* key);
+    [[nodiscard]] uint64_t frame_number(const TextureName& name);
     [[nodiscard]] bool place_frame(
         gw::SpritePages& pages,
         std::vector<PageSlot>& slots,
         uint64_t frame_id,
-        const FacePicture* picture,
-        bool flat,
-        const oa::formats::gaf::RenderedFrame* rendered,
+        uint8_t colour_set,
+        const oa::formats::gaf::RenderedFrame& rendered,
         PlacedFrame& out
     );
-    [[nodiscard]] bool
-    place_texture(const FacePicture& picture, bool flat, bool bright, PlacedFrame& out);
-    /// Places one shade-table row while retaining the source texture's coverage.
+    /// Places a polygon's texture as it is.
     ///
-    /// @param sprite the original indexed texture
-    /// @param flat whether source image-key texels have coverage
-    /// @param row the indexed shading row
-    /// @param out receives the cached frame's page and rectangle
+    /// @param polygon the polygon, which has a texture
+    /// @param bright true for the bright pages
+    /// @param[out] out the cached frame's page and rectangle
     /// @return false when the frame cannot be placed
-    [[nodiscard]] bool
-    place_shaded_texture(const FacePicture& picture, bool flat, uint8_t row, PlacedFrame& out);
+    [[nodiscard]] bool place_texture(const Polygon& polygon, bool bright, PlacedFrame& out);
+    /// Places a polygon's texture read through one row of its colour set's
+    /// shade table, with the texture's own coverage.
+    ///
+    /// @param polygon the polygon, which has a texture
+    /// @param row the shade row
+    /// @param[out] out the cached frame's page and rectangle
+    /// @return false when the frame cannot be placed
+    [[nodiscard]] bool place_shaded_texture(const Polygon& polygon, uint8_t row, PlacedFrame& out);
 
     /// Remembers an atlas page that a neighbouring body polygon draws from.
     /// @param page the polygon's executor page
@@ -2288,6 +2415,9 @@ class Emitter {
     /// @param drawn the model
     /// @return the placement
     [[nodiscard]] Placement flat_placement(const MeshDraw& drawn) const noexcept;
+    /// Tells whether the game leaves out a face of a model for the way its
+    /// first three corners turn, and counts it.
+    [[nodiscard]] bool turned_away(std::span<const Corner> corners);
     void add_piece_polygons(
         const MeshDraw& drawn,
         const gw::ModelMesh& mesh,
@@ -2296,7 +2426,7 @@ class Emitter {
         bool first_frame,
         Shading shading,
         float alpha,
-        bool flat_page
+        int16_t texel_key
     );
     void add_unit_pieces(
         const MeshDraw& drawn,
@@ -2307,7 +2437,7 @@ class Emitter {
         bool first_frame,
         Shading shading,
         float alpha,
-        bool flat_page
+        int16_t texel_key
     );
     /// Colours a model being built by its bands and outlines it; a finished
     /// one is left as it is.
@@ -2316,15 +2446,45 @@ class Emitter {
     apply_water_and_digger(size_t first_polygon, int32_t lift_threshold, bool own, bool digger);
     void cut_under_nearer(const PlaneCuts& cuts);
     void cut_under_clearing(size_t first_polygon, size_t end_polygon);
+    /// Gathers a mesh the game draws as two pictures over one depth plane.
+    void
+    gather_layers(const MeshDraw& drawn, const gw::ModelMesh& mesh, const Placement& placement);
+    /// Leaves out what of the unit's polygons lies at a height of the depth
+    /// plane or below it, or reads it through the table under water, cutting
+    /// the polygons that cross the line.
+    void split_at_depth(int32_t threshold, bool leave_out);
+    /// Turns a polygon's colours, and those of its cut pieces, to another look.
+    void recolour(Polygon& polygon, Recolour look, uint8_t solid);
+    /// Draws a gathered layered mesh a picture at a time, each laid down once.
+    void blend_layers(const Canvas& surface, float share);
+    /// Finds the shade row of a face from the normal of its first corners.
+    [[nodiscard]] int32_t face_row(
+        const gw::ModelMesh& mesh,
+        const gw::MeshPrimitive& run,
+        std::span<const FixedVector3> points
+    ) const;
     void pieces_of(const Polygon& polygon, std::vector<std::vector<CutPoint>>& pieces) const;
     void keep_pieces(Polygon& polygon, std::span<const std::vector<CutPoint>> pieces);
     void leave_out_holes(const Canvas& surface, const Polygon& polygon);
+    /// Gathers the faces of one free object: a projectile, a flying piece or a
+    /// fragment.
+    ///
+    /// @param object the object
+    /// @param faces its faces as they are drawn
+    /// @param projected its vertices in frame pixels
+    /// @param picture_of gives a textured face's picture
+    /// @param team the team colour it is drawn in
+    /// @param colour_set the set its colours are read in
+    /// @param texel_key the texel its textures leave out, or every_texel
+    /// @param world_points its vertices in the world, for the waterline
     void add_flat_object(
         const Object& object,
         const oa::present::scene::MeshObject& faces,
         std::span<const gw::PixelPoint> projected,
         const FacePicture* (*picture_of)(const MeshFace&, uint8_t),
         uint8_t team,
+        uint8_t colour_set,
+        int16_t texel_key,
         std::span<const FixedVector3> world_points = {}
     );
 
@@ -2349,7 +2509,7 @@ class Emitter {
         uint32_t count,
         std::optional<card::Sampling> sampling = std::nullopt
     );
-    void emit_polygons(const Canvas& surface);
+    void emit_polygons(const Canvas& surface, size_t first = 0, size_t end = SIZE_MAX);
     void emit_polygon(const Canvas& surface, const Polygon& polygon);
     /// Appends a dry face directly once the frame can no longer use texture strips.
     /// @return true when the face was emitted without intermediate geometry
@@ -2412,6 +2572,10 @@ class Emitter {
     void emit_cut_polygon(
         const Canvas& surface, const Polygon& polygon, const PlacedFrame& placed, bool banded
     );
+    void emit_texture_rows(
+        const Canvas& surface, const Polygon& polygon, const PlacedFrame& placed, bool banded
+    );
+    void keep_in_pieces(const Canvas& surface, const Polygon& polygon);
     [[nodiscard]] card::Vertex body_vertex(
         const Canvas& surface,
         const Polygon& polygon,
@@ -2422,8 +2586,8 @@ class Emitter {
         double v,
         const card::Colour& colour
     ) const;
-    void lift_under_water(const Canvas& surface);
-    [[nodiscard]] bool has_keyed_texels(const FacePicture& picture);
+    void lift_under_water(const Canvas& surface, float gamma);
+    [[nodiscard]] bool has_keyed_texels(const FacePicture& picture, int16_t key);
     [[nodiscard]] bool walk_strips(const Canvas& surface, std::span<const Corner> corners);
     void emit_outline(const Canvas& surface);
     void emit_silhouettes(const Canvas& surface, card::Blend blend, const card::Colour& shade);
@@ -2544,8 +2708,11 @@ class Emitter {
     float scale_{1.0F};
     bool whole_scale_{true};
     float texel_offset_{texel_edge}; ///< where a corner lies within its texel
-    card::Rect scissor_{};           ///< the battlefield in the target, every batch's scissor
-    card::Rect map_scissor_{};       ///< the part of scissor_ over the map the view shows
+    /// How far faces are moved, in map pixels, for the card's sample at a
+    /// pixel's centre to be the game's at its corner.
+    double corner_shift_{};
+    card::Rect scissor_{};     ///< the battlefield in the target, every batch's scissor
+    card::Rect map_scissor_{}; ///< the part of scissor_ over the map the view shows
     /// The part of the shadow target over the map the view shows.
     card::Rect shadow_map_scissor_{};
     float origin_x_{}; ///< where the frame's pixel (0, 0) lands in the target
@@ -2593,7 +2760,10 @@ class Emitter {
     /// they hold: the polygons of a draw that read one texture, as a lit
     /// piece's faces often do, place each row once.
     const FacePicture* row_frames_texture_{};
-    bool row_frames_flat_{};
+    int16_t row_frames_key_{every_texel};
+    uint8_t row_frames_set_{};
+    Recolour row_frames_look_{};
+    uint8_t row_frames_solid_{};
     uint32_t row_frames_held_{};
     /// The polygon being emitted reads shade rows it could not be cut into:
     /// it is drawn with them as a multiplier (corner_colour), from the bright
@@ -2631,12 +2801,12 @@ class Emitter {
     std::vector<HoleBox>& hole_boxes_{impl_.emission.hole_boxes};
 };
 
-uint64_t Emitter::frame_number(const void* key) {
-    const auto found = impl_.numbers.find(key);
+uint64_t Emitter::frame_number(const TextureName& name) {
+    const auto found = impl_.numbers.find(name);
     if (found != impl_.numbers.end())
         return found->second;
     const uint64_t number = impl_.next_number++;
-    impl_.numbers.emplace(key, number);
+    impl_.numbers.emplace(name, number);
     return number;
 }
 
@@ -2644,18 +2814,13 @@ bool Emitter::place_frame(
     gw::SpritePages& pages,
     std::vector<PageSlot>& slots,
     uint64_t frame_id,
-    const FacePicture* picture,
-    bool flat,
-    const oa::formats::gaf::RenderedFrame* rendered,
+    uint8_t colour_set,
+    const oa::formats::gaf::RenderedFrame& rendered,
     PlacedFrame& out
 ) {
-    gw::FrameResult result = pages.find(frame_id, gw::DrawMode::opaque);
+    gw::FrameResult result = pages.find(frame_id, gw::DrawMode::opaque, colour_set);
     if (result.status == gw::FrameStatus::not_held) {
-        if (rendered == nullptr) {
-            render_texture(*picture, flat, impl_.rendered);
-            rendered = &impl_.rendered;
-        }
-        result = pages.frame(frame_id, gw::DrawMode::opaque, *rendered);
+        result = pages.frame(frame_id, gw::DrawMode::opaque, rendered, colour_set);
         if (result.status == gw::FrameStatus::ok)
             ++counts_.frames_placed;
     }
@@ -2668,30 +2833,46 @@ bool Emitter::place_frame(
     return true;
 }
 
-bool Emitter::place_texture(const FacePicture& picture, bool flat, bool bright, PlacedFrame& out) {
+bool Emitter::place_texture(const Polygon& polygon, bool bright, PlacedFrame& out) {
+    const FacePicture& picture = *polygon.texture;
     if (picture.indices == nullptr || picture.width == 0 || picture.height == 0)
         return false;
-    const uint64_t frame_id = frame_number(&picture) * variants + (flat ? flat_variant : 0);
-    return bright ? place_frame(
-                        bright_pages_, impl_.bright_slots, frame_id, &picture, flat, nullptr, out
-                    )
-                  : place_frame(pages_, impl_.slots, frame_id, &picture, flat, nullptr, out);
+    const uint64_t frame_id =
+        frame_number({&picture, polygon.texel_key}) * variants + look_variant(polygon);
+    auto& pages = bright ? bright_pages_ : pages_;
+    if (!pages.holds(frame_id, gw::DrawMode::opaque, polygon.colour_set)) {
+        render_texture(picture, polygon.texel_key, impl_.rendered);
+        recolour_texture(polygon, impl_.colours_of(polygon.colour_set), impl_.rendered);
+    }
+    return place_frame(
+        pages,
+        bright ? impl_.bright_slots : impl_.slots,
+        frame_id,
+        polygon.colour_set,
+        impl_.rendered,
+        out
+    );
 }
 
-bool Emitter::place_shaded_texture(
-    const FacePicture& picture, bool flat, uint8_t row, PlacedFrame& out
-) {
-    const uint64_t frame_id = frame_number(&picture) * variants + first_shade_variant +
-                              uint64_t{row} * 2 + (flat ? flat_variant : 0);
+bool Emitter::place_shaded_texture(const Polygon& polygon, uint8_t row, PlacedFrame& out) {
+    const FacePicture& picture = *polygon.texture;
+    const uint64_t frame_id = frame_number({&picture, polygon.texel_key}) * variants +
+                              look_variant(polygon) +
+                              (polygon.recolour == Recolour::solid ? 0 : first_shade_variant + row);
     auto& pages = impl_.shade_pages;
-    if (pages.find(frame_id, gw::DrawMode::opaque).status == gw::FrameStatus::not_held) {
-        render_texture(picture, flat, impl_.rendered);
+    if (!pages.holds(frame_id, gw::DrawMode::opaque, polygon.colour_set)) {
+        render_texture(picture, polygon.texel_key, impl_.rendered);
+        const StageColours& colours = impl_.colours_of(polygon.colour_set);
         const auto offset = static_cast<size_t>(row) * OA_PALETTE_COLORS;
-        for (auto& index : impl_.rendered.pixels)
-            index = impl_.texture_shade[offset + index];
-        return place_frame(pages, impl_.shade_slots, frame_id, nullptr, flat, &impl_.rendered, out);
+        for (size_t at = 0; at < impl_.rendered.pixels.size(); ++at) {
+            uint8_t& index = impl_.rendered.pixels[at];
+            index = colours.shade[offset + index];
+            if (polygon.image_keyed && index == in_.policy.image_key)
+                impl_.rendered.coverage[at] = 0;
+        }
+        recolour_texture(polygon, colours, impl_.rendered);
     }
-    return place_frame(pages, impl_.shade_slots, frame_id, &picture, flat, nullptr, out);
+    return place_frame(pages, impl_.shade_slots, frame_id, polygon.colour_set, impl_.rendered, out);
 }
 
 bool Emitter::shade_rows_of(const Polygon& polygon, renderer_model_shading::BandRows& rows) {
@@ -2723,18 +2904,21 @@ bool Emitter::shade_rows_of(const Polygon& polygon, renderer_model_shading::Band
 }
 
 bool Emitter::place_rows(const Polygon& polygon, renderer_model_shading::BandRows rows) {
-    if (polygon.texture != row_frames_texture_ || polygon.flat_page != row_frames_flat_) {
+    if (polygon.texture != row_frames_texture_ || polygon.texel_key != row_frames_key_ ||
+        polygon.colour_set != row_frames_set_ || polygon.recolour != row_frames_look_ ||
+        polygon.solid != row_frames_solid_) {
         row_frames_texture_ = polygon.texture;
-        row_frames_flat_ = polygon.flat_page;
+        row_frames_key_ = polygon.texel_key;
+        row_frames_set_ = polygon.colour_set;
+        row_frames_look_ = polygon.recolour;
+        row_frames_solid_ = polygon.solid;
         row_frames_held_ = 0;
     }
     for (unsigned row = rows.first; row <= rows.last; ++row) {
         const uint32_t bit = uint32_t{1} << row;
         if ((row_frames_held_ & bit) != 0)
             continue;
-        if (!place_shaded_texture(
-                *polygon.texture, polygon.flat_page, static_cast<uint8_t>(row), row_frames_[row]
-            ))
+        if (!place_shaded_texture(polygon, static_cast<uint8_t>(row), row_frames_[row]))
             return false;
         row_frames_held_ |= bit;
     }
@@ -2822,8 +3006,10 @@ const gw::ModelMesh* Emitter::mesh_of(const MeshDraw& drawn) {
         entry.body_sources = {};
         entry.owner = drawn.model->owner;
         entry.refused = false;
+        // The stage reads a flat face's colour from its draw's set, so the
+        // mesh's own colours are left black.
         const gw::MeshBuildError error =
-            gw::build_model_mesh(source, *drawn.model, impl_.palette, impl_.gamma, entry.mesh);
+            gw::build_model_mesh(source, *drawn.model, Palette{}, 1.0F, entry.mesh, in_.policy);
         if (error.message != nullptr) {
             entry.refused = true;
             entry.mesh = {};
@@ -2917,9 +3103,10 @@ bool Emitter::body_materials(const MeshDraw& drawn, const gw::ModelMesh& mesh) {
             const auto& primitive = mesh.primitives[at];
             if ((primitive.flags & gw::primitive_flag_textured) != 0) {
                 const auto* texture = frame_of(mesh, primitive, prepared, first, drawn.team);
-                if (texture == nullptr || (!flat && has_keyed_texels(*texture)))
+                if (texture == nullptr ||
+                    (!flat && has_keyed_texels(*texture, in_.policy.texture_key)))
                     return false;
-            } else if (!flat && primitive.palette_index == draw::image_key) {
+            } else if (!flat && primitive.palette_index == in_.policy.image_key) {
                 return false;
             }
         }
@@ -3105,8 +3292,8 @@ const gw::ModelMesh& Emitter::body_mesh(const MeshDraw& drawn, const gw::ModelMe
     if (reuse_choice && impl_.body_image_batch &&
         impl_.body_image_batch->frame == impl_.body_frame) {
         const auto& batch = *impl_.body_image_batch;
-        reuse_choice =
-            choice.prepared_serial == batch.serial && batch.key == body_image_batch_key(in_, view_);
+        reuse_choice = choice.prepared_serial == batch.serial &&
+                       batch.key == body_image_batch_key(in_, view_, impl_.colour_revision);
     }
     if (reuse_choice && choice.frame == impl_.body_frame && choice.draw == &drawn &&
         choice.pose == drawn.pose && choice.zoom == view_.zoom &&
@@ -3170,7 +3357,7 @@ const gw::ModelMesh& Emitter::body_mesh(const MeshDraw& drawn, const gw::ModelMe
 void Emitter::prepare_body_images() {
     impl_.body_image_batch.emplace();
     auto& batch = *impl_.body_image_batch;
-    batch.key = body_image_batch_key(in_, view_);
+    batch.key = body_image_batch_key(in_, view_, impl_.colour_revision);
     batch.frame = impl_.body_frame;
     batch.executor = &executor_;
     if (++impl_.body_prepare_serial == 0) {
@@ -3262,7 +3449,8 @@ bool Emitter::body_image(const MeshDraw& drawn, const Canvas& surface) try {
                             ? &*impl_.body_image_batch
                             : nullptr;
     if (batch != nullptr && !preparing_body_images_ &&
-        (batch->executor != &executor_ || batch->key != body_image_batch_key(in_, view_)))
+        (batch->executor != &executor_ ||
+         batch->key != body_image_batch_key(in_, view_, impl_.colour_revision)))
         return false;
     // This guard precedes reuse of a shadow pass's distance choice too.
     if (!stands_for_body(in_, drawn))
@@ -3276,7 +3464,7 @@ bool Emitter::body_image(const MeshDraw& drawn, const Canvas& surface) try {
         choice.pixels > full_body_pixels)
         return false;
     const auto& image = drawn.image;
-    if (image.key != draw::image_key || image.width <= 0 || image.height <= 0 ||
+    if (image.key != in_.policy.image_key || image.width <= 0 || image.height <= 0 ||
         uint32_t(image.width) > maximum_body_image_side ||
         uint32_t(image.height) > maximum_body_image_side ||
         size_t(image.width) * size_t(image.height) > maximum_body_image_pixels)
@@ -3292,27 +3480,28 @@ bool Emitter::body_image(const MeshDraw& drawn, const Canvas& surface) try {
     const auto size = size_t(image.width) * size_t(image.height);
     for (size_t at = 0; at < size; ++at) {
         fingerprint = (fingerprint ^ pixels[at]) * shape_digest_multiplier;
-        covered = covered || pixels[at] != draw::image_key;
+        covered = covered || pixels[at] != image.key;
     }
     if (!covered)
         return false;
     const auto old = impl_.body_image_records.find(drawn.id);
     const auto owner = old != impl_.body_image_records.end() ? old->second.owner.lock() : nullptr;
-    const bool same = old != impl_.body_image_records.end() && owner.get() == drawn.model->model &&
-                      old->second.pose == drawn.pose && old->second.pixels == image.indices &&
-                      old->second.fingerprint == fingerprint &&
-                      old->second.revision == image.revision && old->second.type == drawn.type &&
-                      old->second.player == drawn.owner && old->second.team == drawn.team &&
-                      old->second.width == image.width && old->second.height == image.height &&
-                      old->second.origin_x == image.origin_x &&
-                      old->second.origin_y == image.origin_y;
+    const bool same =
+        old != impl_.body_image_records.end() && owner.get() == drawn.model->model &&
+        old->second.pose == drawn.pose && old->second.pixels == image.indices &&
+        old->second.fingerprint == fingerprint && old->second.revision == image.revision &&
+        old->second.type == drawn.type && old->second.player == drawn.owner &&
+        old->second.team == drawn.team && old->second.colour_set == drawn.colour_set &&
+        old->second.width == image.width && old->second.height == image.height &&
+        old->second.origin_x == image.origin_x && old->second.origin_y == image.origin_y;
     // A packet already admitted for this slot must retain its original cell
     // until the frame executes, including when the slot's owner changes.
     if (!same && old != impl_.body_image_records.end() &&
         old->second.used_frame == impl_.body_frame)
         return false;
     const uint64_t frame_id = uint64_t{drawn.id} + 1;
-    auto placed = same ? impl_.body_images.find(frame_id, gw::DrawMode::opaque) : gw::FrameResult{};
+    auto placed = same ? impl_.body_images.find(frame_id, gw::DrawMode::opaque, drawn.colour_set)
+                       : gw::FrameResult{};
     const bool prepared_draw = batch != nullptr && !preparing_body_images_;
     if (prepared_draw) {
         if (!same || old->second.prepared_serial != batch->serial ||
@@ -3351,8 +3540,10 @@ bool Emitter::body_image(const MeshDraw& drawn, const Canvas& surface) try {
                 return false;
             if (!same)
                 impl_.body_images.forget(frame_id);
-            render_texture({image.indices, image.width, image.height}, false, impl_.rendered);
-            placed = impl_.body_images.frame(frame_id, gw::DrawMode::opaque, impl_.rendered);
+            render_texture({image.indices, image.width, image.height}, image.key, impl_.rendered);
+            placed = impl_.body_images.frame(
+                frame_id, gw::DrawMode::opaque, impl_.rendered, drawn.colour_set
+            );
             if (placed.status != gw::FrameStatus::ok)
                 return false;
             ++counts_.frames_placed;
@@ -3371,6 +3562,7 @@ bool Emitter::body_image(const MeshDraw& drawn, const Canvas& surface) try {
         admitted.origin_y = image.origin_y;
         admitted.player = drawn.owner;
         admitted.team = drawn.team;
+        admitted.colour_set = drawn.colour_set;
         // Associate the CPU atlas cell with its new identity even if the GPU
         // upload fails. A later reversion must not find these pixels under the
         // previous identity. A failed record allocation drops only this unused cell.
@@ -3500,6 +3692,13 @@ gw::PixelPoint Emitter::place_vertex(const FixedVector3& v, const Placement& pla
     return point;
 }
 
+bool Emitter::turned_away(std::span<const Corner> corners) {
+    if (!in_.policy.faced_by_first_corners || corners.size() < 3 || winding(corners.first(3)) >= 0)
+        return false;
+    ++counts_.culled;
+    return true;
+}
+
 void Emitter::add_piece_polygons(
     const MeshDraw& drawn,
     const gw::ModelMesh& mesh,
@@ -3508,22 +3707,21 @@ void Emitter::add_piece_polygons(
     bool first_frame,
     Shading shading,
     float alpha,
-    bool flat_page
+    int16_t texel_key
 ) {
     if (state.object >= mesh.pieces.size() || state.object >= drawn.model->objects.size())
         return;
     const gw::MeshPiece& piece = mesh.pieces[state.object];
     const MeshObject& prepared = drawn.model->objects[state.object];
     const bool lit = shading == Shading::rows && (state.flags & piece_lit) != 0;
-    if (lit)
+    const bool by_face = in_.policy.shading == oa::present::ModelShading::face_ambient;
+    if (lit && !by_face)
         gw::vertex_normals(
             drawn.model->model->objects[state.object], prepared, state.points, s_.normals
         );
+    const StageColours& colours = impl_.colours_of(drawn.colour_set);
     const uint8_t* shade_table =
-        shading == Shading::rows &&
-                in_.shade.size() >= static_cast<size_t>(oa::present::shade_table_size)
-            ? in_.shade.data()
-            : nullptr;
+        shading == Shading::rows && !colours.shade.empty() ? colours.shade.data() : nullptr;
     const auto& points = state.points;
     for (uint32_t p = piece.first_primitive; p < piece.first_primitive + piece.primitive_count;
          ++p) {
@@ -3532,13 +3730,17 @@ void Emitter::add_piece_polygons(
         const gw::MeshPrimitive& run = mesh.primitives[p];
         if (run.corner_count < 3)
             continue;
-        const bool textured = (run.flags & gw::primitive_flag_textured) != 0;
+        const FacePicture* const cover = drawn.cover;
+        const bool textured = (run.flags & gw::primitive_flag_textured) != 0 || cover != nullptr;
         const FacePicture* texture = nullptr;
         if (textured) {
-            texture = frame_of(mesh, run, prepared, first_frame, drawn.team);
-            if (texture == nullptr)
+            texture =
+                cover != nullptr ? cover : frame_of(mesh, run, prepared, first_frame, drawn.team);
+            if (texture == nullptr || (cover != nullptr && run.corner_count > quad_corner_count))
                 continue;
         }
+        const int32_t row_of_face =
+            lit && by_face ? face_row(mesh, run, points) : draw::unlit_shade;
         Polygon polygon;
         polygon.first_corner = static_cast<uint32_t>(s_.corners.size());
         polygon.corner_count = run.corner_count;
@@ -3546,8 +3748,18 @@ void Emitter::add_piece_polygons(
         polygon.primitive = p;
         polygon.texture = texture;
         polygon.indexed_shading = textured && shade_table != nullptr;
-        polygon.flat_page = flat_page;
+        polygon.texel_key = texel_key;
+        polygon.colour_set = drawn.colour_set;
         polygon.clears = !textured;
+        if (drawn.layered) {
+            polygon.image_keyed = true;
+            if ((state.flags & piece_cached) == 0)
+                polygon.order_traits |= order_second_layer;
+            if (textured && !drawn.lit &&
+                in_.policy.unlit_texture_tie == oa::present::TextureTie::first &&
+                std::has_single_bit(static_cast<uint32_t>(texture->width)))
+                polygon.order_traits |= order_yields;
+        }
         int64_t depth_sum = 0;
         int32_t highest_row = 0;
         int32_t lowest_row = draw::unlit_shade;
@@ -3574,11 +3786,11 @@ void Emitter::add_piece_polygons(
                 corner.world_height = points[source].y / 65536.0F + drawn.position.y / 65536.0F;
                 submerged_corner = submerged_corner || corner.world_height < in_.water_sea_level;
             }
-            corner.u = vertex.u;
-            corner.v = vertex.v;
+            corner.u = cover != nullptr ? texture_corners[k].first : vertex.u;
+            corner.v = cover != nullptr ? texture_corners[k].second : vertex.v;
             depth_sum += placed.depth;
-            int32_t row = draw::unlit_shade;
-            if (lit && source < s_.normals.size()) {
+            int32_t row = row_of_face;
+            if (lit && !by_face && source < s_.normals.size()) {
                 const gw::VertexNormal& normal = s_.normals[source];
                 row = gw::shade_row(normal.x, normal.y, normal.z, in_.policy);
             }
@@ -3592,18 +3804,23 @@ void Emitter::add_piece_polygons(
                                              ? static_cast<float>(row) * shade_row_scale
                                              : 1.0F;
                 corner.colour = {multiplier, multiplier, multiplier, alpha};
-            } else if (shade_table != nullptr) {
-                const uint8_t remapped = shade_table
-                    [static_cast<size_t>(row) * OA_PALETTE_COLORS + vertex.palette_index];
-                corner.colour = palette_colour(impl_.palette, impl_.gamma, remapped, alpha);
-                polygon.clears = polygon.clears && remapped == draw::image_key;
             } else {
-                corner.colour = {level(vertex.red), level(vertex.green), level(vertex.blue), alpha};
-                polygon.clears = polygon.clears && vertex.palette_index == draw::image_key;
+                const uint8_t index =
+                    shade_table != nullptr
+                        ? shade_table
+                              [static_cast<size_t>(row) * OA_PALETTE_COLORS + vertex.palette_index]
+                        : vertex.palette_index;
+                corner.colour = palette_colour(colours.palette, colours.gamma, index, alpha);
+                polygon.clears = polygon.clears && index == in_.policy.image_key;
+                polygon.flat_colour = index;
             }
             s_.corners.push_back(corner);
         }
         if (!valid) {
+            s_.corners.resize(polygon.first_corner);
+            continue;
+        }
+        if (turned_away(std::span(s_.corners).subspan(polygon.first_corner))) {
             s_.corners.resize(polygon.first_corner);
             continue;
         }
@@ -3639,7 +3856,7 @@ void Emitter::add_unit_pieces(
     bool first_frame,
     Shading shading,
     float alpha,
-    bool flat_page
+    int16_t texel_key
 ) {
     const auto pieces = oa::present::scene::pieces_of(*in_.draws, drawn);
     for (size_t n = pieces.size(); n != 0; --n) {
@@ -3649,7 +3866,7 @@ void Emitter::add_unit_pieces(
         const bool cached = (state.flags & piece_cached) != 0;
         if (!(cached ? cached_pieces : moving_pieces))
             continue;
-        add_piece_polygons(drawn, mesh, state, placement, first_frame, shading, alpha, flat_page);
+        add_piece_polygons(drawn, mesh, state, placement, first_frame, shading, alpha, texel_key);
     }
 }
 
@@ -3659,6 +3876,8 @@ void Emitter::apply_nanoframe(
     if (!drawn.build)
         return;
     const BuildBands& bands = *drawn.build;
+    const StageColours& colours = impl_.colours_of(drawn.colour_set);
+    const uint8_t image_key = in_.policy.image_key;
     for (size_t i = first_polygon; i < s_.polygons.size(); ++i) {
         Polygon& polygon = s_.polygons[i];
         // The bands leave the image key's pixels as they are.
@@ -3675,7 +3894,7 @@ void Emitter::apply_nanoframe(
         for (uint32_t k = 0; k < polygon.corner_count; ++k) {
             card::Colour& colour = s_.corners[polygon.first_corner + k].colour;
             colour = palette_colour(
-                impl_.palette, impl_.gamma, static_cast<uint8_t>(value), colour.alpha
+                colours.palette, colours.gamma, static_cast<uint8_t>(value), colour.alpha
             );
         }
     }
@@ -3716,9 +3935,8 @@ void Emitter::apply_nanoframe(
             s_.outline_primitives.emplace_back(static_cast<uint32_t>(corners.size()), fills);
             if (bands.scan)
                 s_.outline_surface_marks.push_back(
-                    (face.flags & oa::present::scene::face_colored) != 0 &&
-                            face.color == draw::image_key
-                        ? draw::image_key
+                    (face.flags & oa::present::scene::face_colored) != 0 && face.color == image_key
+                        ? image_key
                         : surface_mark
                 );
         }
@@ -3747,7 +3965,7 @@ void Emitter::apply_nanoframe(
     }
     const auto size = static_cast<size_t>(wide * high);
     s_.outline_depth.assign(size, 0);
-    s_.outline_marks.assign(size, bands.scan ? draw::image_key : 0);
+    s_.outline_marks.assign(size, bands.scan ? image_key : 0);
     Sprite plane{};
     plane.width = static_cast<uint16_t>(wide);
     plane.height = static_cast<uint16_t>(high);
@@ -3773,10 +3991,10 @@ void Emitter::apply_nanoframe(
     // hides the line on a face behind it.
     if (bands.scan) {
         const auto& scan = *bands.scan;
-        const auto colour = palette_colour(impl_.palette, impl_.gamma, scan.colour, 1.0F);
+        const auto colour = palette_colour(colours.palette, colours.gamma, scan.colour, 1.0F);
         const auto lights = [&](int32_t x, int32_t y) {
             const auto at = static_cast<size_t>(y) * plane.width + x;
-            if (s_.outline_marks[at] == draw::image_key)
+            if (s_.outline_marks[at] == image_key)
                 return false;
             const float ground_x = static_cast<float>(x - shift_x - placement.dx);
             const int32_t height = int32_t{s_.outline_depth[at]} - placement.depth_base;
@@ -3814,7 +4032,7 @@ void Emitter::apply_nanoframe(
         );
         first += count;
     }
-    const card::Colour colour = palette_colour(impl_.palette, impl_.gamma, bands.outline, 1.0F);
+    const card::Colour colour = palette_colour(colours.palette, colours.gamma, bands.outline, 1.0F);
     for (int32_t y = 0; y < plane.height; ++y) {
         const uint8_t* row = s_.outline_marks.data() + static_cast<size_t>(y) * plane.width;
         for (int32_t x = 0; x < plane.width;) {
@@ -3998,7 +4216,8 @@ void Emitter::cut_under_clearing(size_t first_polygon, size_t end_polygon) {
         bool cut = false;
         for (size_t j = i + 1; j < end_polygon && !(cut && left.empty()); ++j) {
             const Polygon& over = polygons[j];
-            if (!clearing(over))
+            // A face of the second picture clears nothing of the first.
+            if (!clearing(over) || (in_second_layer(over) && !in_second_layer(polygon)))
                 continue;
             const std::span<const Corner> over_corners = corners_of(over);
             PlanePoint centre;
@@ -4032,11 +4251,11 @@ void Emitter::add_flat_object(
     std::span<const gw::PixelPoint> projected,
     const FacePicture* (*picture_of)(const MeshFace&, uint8_t),
     uint8_t team,
+    uint8_t colour_set,
+    int16_t texel_key,
     std::span<const FixedVector3> world_points
 ) {
-    constexpr std::array<std::pair<float, float>, 4> quad_corners{
-        std::pair{0.0F, 0.0F}, std::pair{1.0F, 0.0F}, std::pair{1.0F, 1.0F}, std::pair{0.0F, 1.0F}
-    };
+    const StageColours& colours = impl_.colours_of(colour_set);
     for (size_t i = faces.skips_first ? 1 : 0; i < faces.faces.size(); ++i) {
         const MeshFace& face = faces.faces[i];
         if (face.primitive >= object.primitives.size())
@@ -4048,7 +4267,8 @@ void Emitter::add_flat_object(
             if (indices.size() < 3)
                 continue;
         } else {
-            if (indices.size() != quad_corners.size())
+            if (indices.size() != quad_corner_count &&
+                !(in_.policy.textured_triangles && indices.size() == 3))
                 continue;
             texture = picture_of(face, team);
             if (texture == nullptr)
@@ -4058,7 +4278,8 @@ void Emitter::add_flat_object(
         polygon.first_corner = static_cast<uint32_t>(s_.corners.size());
         polygon.corner_count = static_cast<uint16_t>(indices.size());
         polygon.texture = texture;
-        polygon.flat_page = true;
+        polygon.texel_key = texel_key;
+        polygon.colour_set = colour_set;
         bool valid = true;
         bool submerged = false;
         for (size_t k = 0; k < indices.size(); ++k) {
@@ -4075,11 +4296,11 @@ void Emitter::add_flat_object(
                 submerged = submerged || corner.world_height < in_.water_sea_level;
             }
             if (texture != nullptr) {
-                corner.u = quad_corners[k].first;
-                corner.v = quad_corners[k].second;
+                corner.u = texture_corners[k].first;
+                corner.v = texture_corners[k].second;
                 corner.colour = {1.0F, 1.0F, 1.0F, 1.0F};
             } else {
-                corner.colour = palette_colour(impl_.palette, impl_.gamma, face.color, 1.0F);
+                corner.colour = palette_colour(colours.palette, colours.gamma, face.color, 1.0F);
             }
             s_.corners.push_back(corner);
         }
@@ -4140,6 +4361,7 @@ void Emitter::append_batch(
         if (last.operation == card::Operation::draw && last.target == surface.target &&
             last.page == page && last.level == 0 && last.blend == blend &&
             last.sampling == sampling && last.scissored == surface.scissored &&
+            last.keeps_fractions == (view_.keeps_fractions && whole_scale_) &&
             last.scissor.x == surface.scissor.x && last.scissor.y == surface.scissor.y &&
             last.scissor.width == surface.scissor.width &&
             last.scissor.height == surface.scissor.height &&
@@ -4159,20 +4381,25 @@ void Emitter::append_batch(
     batch.scissor = surface.scissor;
     batch.first_index = first;
     batch.index_count = count;
+    batch.keeps_fractions = view_.keeps_fractions && whole_scale_;
     frame_.batches.push_back(batch);
 }
 
-/// Tells whether a texture frame has a texel of the image key, which the
-/// frame's keyed variant leaves transparent. A frame is read once.
+/// Tells whether a texture frame has a texel of the key it is drawn with,
+/// which leaves it transparent there. A frame is read once for each key.
 ///
 /// @param picture the frame
-/// @return true when one of its texels is the image key
-bool Emitter::has_keyed_texels(const FacePicture& picture) {
-    const auto [found, added] = impl_.keyed_texels.try_emplace(&picture, false);
+/// @param key the texel it leaves out, or every_texel
+/// @return true when one of its texels is the key
+bool Emitter::has_keyed_texels(const FacePicture& picture, int16_t key) {
+    if (key == every_texel)
+        return false;
+    const auto [found, added] = impl_.keyed_texels.try_emplace(TextureName{&picture, key}, false);
     if (added && picture.indices != nullptr) {
         const uint8_t* pixels = picture.indices;
         const auto size = static_cast<size_t>(picture.width) * static_cast<size_t>(picture.height);
-        found->second = std::find(pixels, pixels + size, draw::image_key) != pixels + size;
+        found->second =
+            std::find(pixels, pixels + size, static_cast<uint8_t>(key)) != pixels + size;
     }
     return found->second;
 }
@@ -4474,7 +4701,9 @@ void Emitter::leave_out_holes(const Canvas& surface, const Polygon& polygon) {
         const PlaneCut& hole = s_.holes[h];
         HoleBox box{static_cast<uint32_t>(edges.size()), 0};
         const auto placed = [&](uint32_t k) {
-            const PlanePoint& point = s_.hole_points[hole.first_point + k % hole.point_count];
+            PlanePoint point = s_.hole_points[hole.first_point + k % hole.point_count];
+            point.x += corner_shift_;
+            point.y += corner_shift_;
             // A frame places the hole from the tile. A photo tile places it
             // where the whole photo places it: the map shift is added in
             // double before the scale, and the draw origin is not added
@@ -4721,7 +4950,7 @@ void Emitter::append_row_backing(const Canvas& surface, const Polygon& polygon) 
     }
     append_body(surface, polygon, frame.page);
     if (polygon.underwater)
-        lift_under_water(surface);
+        lift_under_water(surface, impl_.colours_of(polygon.colour_set).gamma);
 }
 
 void Emitter::append_row_bands(const Canvas& surface, const Polygon& polygon, bool backing) {
@@ -4857,7 +5086,7 @@ void Emitter::append_row_bands(const Canvas& surface, const Polygon& polygon, bo
             continue;
         append_body(surface, polygon, page);
         if (polygon.underwater)
-            lift_under_water(surface);
+            lift_under_water(surface, impl_.colours_of(polygon.colour_set).gamma);
     }
 }
 
@@ -5004,12 +5233,8 @@ void Emitter::emit_polygon(const Canvas& surface, const Polygon& polygon) {
         };
         prefer_body_page(row_frames_[bands.first].page);
     } else if (
-        polygon.texture != nullptr && !place_texture(
-                                          *polygon.texture,
-                                          polygon.flat_page,
-                                          shade_fallback_ ? fallback_bright_ : polygon.bright,
-                                          placed
-                                      )
+        polygon.texture != nullptr &&
+        !place_texture(polygon, shade_fallback_ ? fallback_bright_ : polygon.bright, placed)
     ) {
         ++counts_.culled;
         return;
@@ -5017,6 +5242,12 @@ void Emitter::emit_polygon(const Canvas& surface, const Polygon& polygon) {
         prefer_body_page(placed.page);
     } else if (in_.share_solid_materials) {
         (void)place_body_white(placed);
+    }
+    if (corner_shift_ != 0.0 && polygon.texture != nullptr &&
+        frame_.vertices.size() < most_strip_frame_vertices &&
+        frame_.indices.size() < most_strip_frame_indices) {
+        emit_texture_rows(surface, polygon, placed, banded);
+        return;
     }
     if (polygon.cut) {
         emit_cut_polygon(surface, polygon, placed, banded);
@@ -5065,7 +5296,7 @@ void Emitter::emit_polygon(const Canvas& surface, const Polygon& polygon) {
     const auto opaque = [&]() {
         const auto opaque_corner = [](const Corner& corner) { return corner.colour.alpha >= 1.0F; };
         return std::ranges::all_of(corners, opaque_corner) &&
-               (polygon.flat_page || !has_keyed_texels(*polygon.texture));
+               !has_keyed_texels(*polygon.texture, polygon.texel_key);
     };
     // A textured quad is drawn as strips across its rows. Where a strip's
     // end meets another polygon's edge between that edge's corners, the
@@ -5094,7 +5325,189 @@ void Emitter::emit_polygon(const Canvas& surface, const Polygon& polygon) {
         append_body(surface, polygon, placed.page);
     ++counts_.polygons;
     if (polygon.underwater && !banded)
-        lift_under_water(surface);
+        lift_under_water(surface, impl_.colours_of(polygon.colour_set).gamma);
+}
+
+/// Draws a textured polygon as the rows of pixels the game's own walk fills
+/// at zoom 1 (drawing::scan_polygon), each a rectangle whose texels step from
+/// its first pixel to its last as that walk steps them. A polygon cut into
+/// pieces keeps the parts of its rows inside them.
+///
+/// @param surface the canvas the polygon is drawn on
+/// @param polygon the polygon, shaded as a whole
+/// @param placed where its frame lies on its page
+/// @param banded whether its texels are read from its shade row's frame
+void Emitter::emit_texture_rows(
+    const Canvas& surface, const Polygon& polygon, const PlacedFrame& placed, bool banded
+) {
+    namespace drawing = oa::present::drawing;
+    const std::span<const Corner> corners(
+        s_.corners.data() + polygon.first_corner, polygon.corner_count
+    );
+    vertices_.clear();
+    vertex_shades_.clear();
+    indices_.clear();
+    const auto count = static_cast<int32_t>(corners.size());
+    const Corner& front = corners.front();
+    const auto bounds =
+        drawing::polygon_bounds(corners.data(), count, {front.x, front.x, front.y, front.y});
+    int32_t top = bounds.min_y;
+    int32_t bottom = bounds.max_y;
+    if (surface.scissored) {
+        const float above = static_cast<float>(surface.scissor.y) - surface.origin_y;
+        const float below = above + static_cast<float>(surface.scissor.height);
+        top = std::max(top, static_cast<int32_t>(std::floor(above)));
+        bottom = std::min(bottom, static_cast<int32_t>(std::ceil(below)));
+    }
+    if (top >= bottom)
+        return;
+    auto& rows = impl_.emission.texture_rows;
+    rows.assign(static_cast<size_t>(bottom) - static_cast<size_t>(top), {});
+
+    struct Texel {
+        uint32_t u{};
+        uint32_t v{};
+    };
+
+    // A far corner is the last place inside its frame, not the frame's end.
+    const auto inside = [](float share, int32_t edge) {
+        const auto place = static_cast<int64_t>(double{share} * edge * texel_steps);
+        return static_cast<uint32_t>(std::max<int64_t>(0, place - 1));
+    };
+    // Each step is rounded down, so that a texel's edge reached on the way
+    // still shows the texel before it.
+    const auto floored = [](int32_t extent) {
+        return [extent](int32_t delta) {
+            return static_cast<int32_t>(std::floor(static_cast<double>(delta) / extent));
+        };
+    };
+    drawing::scan_polygon(
+        std::span(rows), corners.data(), count, bounds, top, bottom, floored, [&](int32_t k) {
+            const Corner& corner = corners[static_cast<size_t>(k)];
+            return Texel{inside(corner.u, placed.rect.width), inside(corner.v, placed.rect.height)};
+        }
+    );
+    const float shade = front.shade;
+    const card::Colour colour = [&] {
+        card::Colour made = corner_colour(front.colour, shade);
+        if (polygon.underwater) {
+            made.red *= half_colour;
+            made.green *= half_colour;
+            made.blue *= half_colour;
+        }
+        return made;
+    }();
+    const auto page = static_cast<double>(placed.page_size);
+    for (size_t at = 0; at < rows.size(); ++at) {
+        const drawing::PolygonSpanRow& row = rows[at];
+        const int32_t width = row.right - row.left;
+        if (width <= 0)
+            continue;
+        const auto step = floored(width);
+        // The texel coordinate of the rectangle's two ends, half a pixel out
+        // from its first and its last pixel's.
+        const auto ends = [&](int32_t from, int32_t to, int32_t origin) {
+            const auto shown = [](int64_t place) {
+                return std::max(
+                    static_cast<double>(place) / texel_steps - texel_tie_margin, first_texel_margin
+                );
+            };
+            const double first = shown(from);
+            const double last = shown(from + int64_t{step(to - from)} * (width - 1));
+            const double half = width > 1 ? (last - first) / (2.0 * (width - 1)) : 0.0;
+            return std::pair{
+                static_cast<float>((origin + first - half) / page),
+                static_cast<float>((origin + last + half) / page)
+            };
+        };
+        const auto [left_u, right_u] = ends(row.left_u, row.right_u, placed.rect.x);
+        const auto [left_v, right_v] = ends(row.left_v, row.right_v, placed.rect.y);
+        const float y = place_y(surface.origin_y, top + static_cast<double>(at));
+        const float left = place_x(surface.origin_x, row.left);
+        const float right = place_x(surface.origin_x, row.right);
+        const auto base = static_cast<card::Index>(vertices_.size());
+        vertices_.push_back({left, y, colour, left_u, left_v});
+        vertices_.push_back({right, y, colour, right_u, right_v});
+        vertices_.push_back({right, y + 1.0F, colour, right_u, right_v});
+        vertices_.push_back({left, y + 1.0F, colour, left_u, left_v});
+        vertex_shades_.insert(vertex_shades_.end(), quad_corner_count, shade);
+        for (const card::Index corner : {0U, 1U, 2U, 0U, 2U, 3U})
+            indices_.push_back(base + corner);
+    }
+    if (polygon.cut)
+        keep_in_pieces(surface, polygon);
+    if (indices_.empty())
+        return;
+    if (banded)
+        append_row_bands(surface, polygon, false);
+    else
+        append_body(surface, polygon, placed.page);
+    ++counts_.polygons;
+    ++counts_.strip_quads;
+    if (polygon.underwater && !banded)
+        lift_under_water(surface, impl_.colours_of(polygon.colour_set).gamma);
+}
+
+/// Keeps of the triangles vertices_ and indices_ hold the parts inside the
+/// pieces a polygon was cut into, the vertices on the cuts taken in
+/// proportion along the edges. The polygon has one shade.
+///
+/// @param surface the canvas the polygon is drawn on
+/// @param polygon the cut polygon
+void Emitter::keep_in_pieces(const Canvas& surface, const Polygon& polygon) {
+    auto& kept = hole_vertices_;
+    auto& kept_indices = hole_indices_;
+    auto& part = hole_rest_;
+    auto& next = hole_inner_;
+    kept.clear();
+    kept_indices.clear();
+    const auto pieces = std::span(s_.cut_pieces).subspan(polygon.first_piece, polygon.piece_count);
+    for (size_t t = 0; t + 2 < indices_.size(); t += 3)
+        for (const CutPiece& piece : pieces) {
+            const auto points =
+                std::span(s_.cut_points).subspan(piece.first_point, piece.point_count);
+            const auto placed = [&](size_t k) {
+                const CutPoint& point = points[k % points.size()];
+                return PlanePoint{
+                    place_x(surface.origin_x, point.x + corner_shift_),
+                    place_y(surface.origin_y, point.y + corner_shift_)
+                };
+            };
+            part.assign(
+                {vertices_[indices_[t]], vertices_[indices_[t + 1]], vertices_[indices_[t + 2]]}
+            );
+            for (size_t k = 0; k < points.size() && part.size() >= 3; ++k) {
+                const PlanePoint from = placed(k);
+                const PlanePoint to = placed(k + 1);
+                const auto side = [&](const card::Vertex& at) {
+                    return (to.x - from.x) * (at.y - from.y) - (to.y - from.y) * (at.x - from.x);
+                };
+                next.clear();
+                for (size_t m = 0; m < part.size(); ++m) {
+                    const card::Vertex& here = part[m];
+                    const card::Vertex& after = part[(m + 1) % part.size()];
+                    const double here_side = side(here);
+                    const double after_side = side(after);
+                    if (here_side >= 0.0)
+                        next.push_back(here);
+                    if ((here_side >= 0.0) != (after_side >= 0.0)) {
+                        const auto along = static_cast<float>(here_side / (here_side - after_side));
+                        next.push_back(mix_shaded({here, 0.0F}, {after, 0.0F}, along).vertex);
+                    }
+                }
+                part.swap(next);
+            }
+            if (part.size() < 3)
+                continue;
+            const auto base = static_cast<card::Index>(kept.size());
+            kept.insert(kept.end(), part.begin(), part.end());
+            for (card::Index k = 1; k + 1 < part.size(); ++k)
+                kept_indices.insert(kept_indices.end(), {base, base + k, base + k + 1});
+        }
+    const float shade = vertex_shades_.empty() ? 0.0F : vertex_shades_.front();
+    vertices_.swap(kept);
+    indices_.swap(kept_indices);
+    vertex_shades_.assign(vertices_.size(), shade);
 }
 
 /// Emits the pieces a polygon keeps where polygons that clear lie over it
@@ -5143,7 +5556,7 @@ void Emitter::emit_cut_polygon(
     if (banded) {
         renderer_model_shading::BandRows bands{};
         (void)shade_rows_of(polygon, bands);
-        bool opaque = polygon.flat_page || !has_keyed_texels(*polygon.texture);
+        bool opaque = !has_keyed_texels(*polygon.texture, polygon.texel_key);
         for (uint32_t p = polygon.first_piece; p < end_piece && opaque; ++p) {
             const CutPiece& piece = s_.cut_pieces[p];
             for (uint32_t k = 0; k < piece.point_count; ++k)
@@ -5155,7 +5568,7 @@ void Emitter::emit_cut_polygon(
     }
     ++counts_.polygons;
     if (polygon.underwater && !banded)
-        lift_under_water(surface);
+        lift_under_water(surface, impl_.colours_of(polygon.colour_set).gamma);
 }
 
 /// Makes the vertex of a point of a polygon's body: placed on the surface,
@@ -5186,11 +5599,11 @@ card::Vertex Emitter::body_vertex(
     // whole photo's corner, the map shift added before the conversion to
     // float, then subtracts the tile's draw origin.
     if (!whole_photo_tile_) {
-        vertex.x = surface.origin_x + static_cast<float>(x) * scale_;
-        vertex.y = surface.origin_y + static_cast<float>(y) * scale_;
+        vertex.x = surface.origin_x + static_cast<float>(x + corner_shift_) * scale_;
+        vertex.y = surface.origin_y + static_cast<float>(y + corner_shift_) * scale_;
     } else {
-        vertex.x = place_x(surface.origin_x, x);
-        vertex.y = place_y(surface.origin_y, y);
+        vertex.x = place_x(surface.origin_x, x + corner_shift_);
+        vertex.y = place_y(surface.origin_y, y + corner_shift_);
     }
     vertex.colour = colour;
     if (polygon.underwater) {
@@ -5200,11 +5613,14 @@ card::Vertex Emitter::body_vertex(
     }
     if (polygon.texture != nullptr) {
         const auto page = static_cast<float>(placed.page_size);
+        // Read by filter, the far corners stay at the last texels' centres.
+        const float inset =
+            whole_scale_ ? static_cast<float>(in_.policy.texture_inset) : 2.0F * texel_offset_;
         vertex.u = (static_cast<float>(placed.rect.x) + texel_offset_ +
-                    static_cast<float>(u) * static_cast<float>(placed.rect.width - 1)) /
+                    static_cast<float>(u) * (static_cast<float>(placed.rect.width) - inset)) /
                    page;
         vertex.v = (static_cast<float>(placed.rect.y) + texel_offset_ +
-                    static_cast<float>(v) * static_cast<float>(placed.rect.height - 1)) /
+                    static_cast<float>(v) * (static_cast<float>(placed.rect.height) - inset)) /
                    page;
     } else if (placed.page != card::PageHandle{}) {
         // A constant point between the plateau's texel centres stays white
@@ -5224,11 +5640,12 @@ card::Vertex Emitter::body_vertex(
 /// whose vertices and indices vertices_ and indices_ still hold.
 ///
 /// @param surface the canvas the body was drawn on
-void Emitter::lift_under_water(const Canvas& surface) {
+/// @param gamma the display gamma of the body's colours
+void Emitter::lift_under_water(const Canvas& surface, float gamma) {
     if (!ensure_solid_page())
         return;
     const card::Colour lift{
-        0.0F, 0.0F, level(oa::present::gamma_channel(underwater_blue_lift, impl_.gamma)), 1.0F
+        0.0F, 0.0F, level(oa::present::gamma_channel(underwater_blue_lift, gamma)), 1.0F
     };
     for (card::Vertex& vertex : vertices_) {
         vertex.colour = lift;
@@ -5238,7 +5655,7 @@ void Emitter::lift_under_water(const Canvas& surface) {
     append(surface, impl_.solid_page, card::Blend::additive, vertices_, indices_);
 }
 
-void Emitter::emit_polygons(const Canvas& surface) {
+void Emitter::emit_polygons(const Canvas& surface, size_t first, size_t end) {
     body_page_.reset();
     body_white_ = {};
     body_white_checked_ = false;
@@ -5249,19 +5666,14 @@ void Emitter::emit_polygons(const Canvas& surface) {
             if (polygon.texture) {
                 PlacedFrame placed;
                 renderer_model_shading::BandRows rows{};
-                if (polygon.indexed_shading
-                        ? shade_rows_of(polygon, rows) &&
-                              place_shaded_texture(
-                                  *polygon.texture, polygon.flat_page, rows.first, placed
-                              )
-                        : place_texture(
-                              *polygon.texture, polygon.flat_page, polygon.bright, placed
-                          ))
+                if (polygon.indexed_shading ? shade_rows_of(polygon, rows) &&
+                                                  place_shaded_texture(polygon, rows.first, placed)
+                                            : place_texture(polygon, polygon.bright, placed))
                     prefer_body_page(placed.page);
                 break;
             }
-    for (const Polygon& polygon : s_.polygons)
-        emit_polygon(surface, polygon);
+    for (size_t index = first; index < std::min(end, s_.polygons.size()); ++index)
+        emit_polygon(surface, s_.polygons[index]);
 }
 
 void Emitter::emit_outline(const Canvas& surface) {
@@ -5433,9 +5845,10 @@ void Emitter::draw_model(const MeshDraw& drawn) {
     if (mesh == nullptr)
         return;
     const auto* prior_mesh = mesh;
-    mesh = &body_mesh(drawn, *mesh);
+    if (!drawn.layered)
+        mesh = &body_mesh(drawn, *mesh);
     body_lod_mesh_ = mesh != prior_mesh ? mesh : nullptr;
-    if (body_image(drawn, canvas))
+    if (!drawn.layered && body_image(drawn, canvas))
         return;
     const BodyEmission emission{
         impl_.body_lod_counts,
@@ -5447,6 +5860,14 @@ void Emitter::draw_model(const MeshDraw& drawn) {
     };
     if (!take_prepared(drawn, *mesh))
         gather_model(drawn, *mesh);
+    if (drawn.layered && (drawn.opacity || drawn.translucent)) {
+        blend_layers(
+            canvas,
+            drawn.opacity ? oa::present::blend_strength(*drawn.opacity, in_.blend_steps)
+                          : half_alpha
+        );
+        return;
+    }
     emit_polygons(canvas);
     emit_outline(canvas);
 }
@@ -5466,10 +5887,22 @@ void Emitter::gather_model(const MeshDraw& drawn, const gw::ModelMesh& mesh) {
     const Shading image_shading = drawn.lit ? Shading::rows : Shading::none;
     const Placement image_placement{false, image_x, unit_y, 0, 0, 0, 0, base};
     ++counts_.units;
+    if (drawn.layered) {
+        gather_layers(drawn, mesh, image_placement);
+        return;
+    }
     if (drawn.image.indices == nullptr) {
         // No cached image: every visible piece flat, as draw_model draws it.
         add_unit_pieces(
-            drawn, mesh, flat_placement(drawn), true, true, drawn.still, Shading::none, 1.0F, true
+            drawn,
+            mesh,
+            flat_placement(drawn),
+            true,
+            true,
+            drawn.still,
+            Shading::none,
+            1.0F,
+            every_texel
         );
         return;
     }
@@ -5477,11 +5910,27 @@ void Emitter::gather_model(const MeshDraw& drawn, const gw::ModelMesh& mesh) {
         // The image's cached pieces, blended whole when translucent; the
         // moving pieces flat over it; then the carried units flat.
         add_unit_pieces(
-            drawn, mesh, image_placement, true, false, true, image_shading, body_alpha, false
+            drawn,
+            mesh,
+            image_placement,
+            true,
+            false,
+            true,
+            image_shading,
+            body_alpha,
+            in_.policy.texture_key
         );
         cut_under_clearing(0, s_.polygons.size());
         add_unit_pieces(
-            drawn, mesh, flat_placement(drawn), false, true, drawn.still, Shading::none, 1.0F, true
+            drawn,
+            mesh,
+            flat_placement(drawn),
+            false,
+            true,
+            drawn.still,
+            Shading::none,
+            1.0F,
+            every_texel
         );
         for (const MeshDraw& child : drawn.carried) {
             const gw::ModelMesh* carried_mesh = mesh_of(child);
@@ -5497,7 +5946,7 @@ void Emitter::gather_model(const MeshDraw& drawn, const gw::ModelMesh& mesh) {
                 drawn.still,
                 Shading::none,
                 1.0F,
-                true
+                every_texel
             );
         }
         return;
@@ -5513,16 +5962,40 @@ void Emitter::gather_model(const MeshDraw& drawn, const gw::ModelMesh& mesh) {
         // for it to be built as a building's do.
         const bool framed = drawn.structure || in_.moving_pieces_once_built;
         add_unit_pieces(
-            drawn, mesh, image_placement, true, true, framed, image_shading, body_alpha, false
+            drawn,
+            mesh,
+            image_placement,
+            true,
+            true,
+            framed,
+            image_shading,
+            body_alpha,
+            in_.policy.texture_key
         );
         if (framed)
             apply_nanoframe(0, drawn, image_placement);
     } else {
         add_unit_pieces(
-            drawn, mesh, image_placement, true, false, true, image_shading, body_alpha, false
+            drawn,
+            mesh,
+            image_placement,
+            true,
+            false,
+            true,
+            image_shading,
+            body_alpha,
+            in_.policy.texture_key
         );
         add_unit_pieces(
-            drawn, mesh, image_placement, false, true, false, Shading::none, body_alpha, false
+            drawn,
+            mesh,
+            image_placement,
+            false,
+            true,
+            false,
+            Shading::none,
+            body_alpha,
+            in_.policy.texture_key
         );
     }
     for (const MeshDraw& child : drawn.carried) {
@@ -5553,7 +6026,7 @@ void Emitter::gather_model(const MeshDraw& drawn, const gw::ModelMesh& mesh) {
             true,
             child.lit ? Shading::rows : Shading::none,
             body_alpha,
-            false
+            in_.policy.texture_key
         );
         apply_nanoframe(first_polygon, child, composed);
     }
@@ -5563,6 +6036,220 @@ void Emitter::gather_model(const MeshDraw& drawn, const gw::ModelMesh& mesh) {
     );
     cut_under_nearer(depth_plane_cuts());
     cut_under_clearing(0, s_.polygons.size());
+}
+
+void Emitter::gather_layers(
+    const MeshDraw& drawn, const gw::ModelMesh& mesh, const Placement& placement
+) {
+    const Shading shading = drawn.lit ? Shading::rows : Shading::none;
+    const auto add = [&](bool cached, bool first_frame) {
+        add_unit_pieces(
+            drawn,
+            mesh,
+            placement,
+            cached,
+            !cached,
+            first_frame,
+            shading,
+            1.0F,
+            in_.policy.texture_key
+        );
+    };
+    add(true, drawn.piece_still);
+    add(false, false);
+    cut_under_nearer(depth_plane_cuts());
+    cut_under_clearing(0, s_.polygons.size());
+    // One of these alone, in this order: a dying unit shows no water line,
+    // and a digger's lower part shows once the sea covers it.
+    const int32_t under_sea = in_.draws->view.sea_level - hi(drawn.position.y);
+    if (drawn.silhouette)
+        for (Polygon& polygon : s_.polygons)
+            recolour(polygon, Recolour::solid, *drawn.silhouette);
+    else if (under_sea > 0)
+        split_at_depth(static_cast<uint8_t>(under_sea + placement.depth_base), false);
+    else if (drawn.digger)
+        split_at_depth(draw::digger_clip_depth, true);
+}
+
+void Emitter::recolour(Polygon& polygon, Recolour look, uint8_t solid) {
+    const StageColours& colours = impl_.colours_of(polygon.colour_set);
+    if (look == Recolour::blue && colours.blue.empty()) {
+        polygon.underwater = true;
+        return;
+    }
+    polygon.recolour = look;
+    polygon.solid = solid;
+    if (polygon.texture != nullptr)
+        return;
+    const uint8_t index = look == Recolour::solid ? solid : colours.blue[polygon.flat_colour];
+    const card::Colour colour = palette_colour(colours.palette, colours.gamma, index, 1.0F);
+    for (uint32_t k = 0; k < polygon.corner_count; ++k)
+        s_.corners[polygon.first_corner + k].colour = colour;
+    if (!polygon.cut)
+        return;
+    for (const CutPiece& piece :
+         std::span(s_.cut_pieces).subspan(polygon.first_piece, polygon.piece_count))
+        for (CutPoint& point :
+             std::span(s_.cut_points).subspan(piece.first_point, piece.point_count))
+            point.colour = colour;
+}
+
+void Emitter::split_at_depth(int32_t threshold, bool leave_out) {
+    // The plane holds a height floored, so what lies under a line a whole
+    // height above the threshold is at it or below.
+    const double line = threshold + 1;
+    auto& faces = s_.plane_order.earlier_faces;
+    auto& face_points = s_.plane_order.earlier_points;
+    auto& result = s_.plane_order.ordered;
+    auto& above = s_.cut_kept;
+    auto& below = s_.cut_clears;
+    const auto keep_level = [&](std::span<const CutPoint> piece,
+                                const DepthFace& face,
+                                const Corner& origin,
+                                bool upper,
+                                std::vector<std::vector<CutPoint>>& kept) {
+        const auto level = [&](const CutPoint& point) {
+            const double height = depth_on(face, {point.x - origin.x, point.y - origin.y}) - line;
+            return upper ? height : -height;
+        };
+        std::vector<CutPoint> part;
+        for (size_t m = 0; m < piece.size(); ++m) {
+            const CutPoint& here = piece[m];
+            const CutPoint& next = piece[(m + 1) % piece.size()];
+            const double here_level = level(here);
+            const double next_level = level(next);
+            if (here_level >= 0.0)
+                part.push_back(here);
+            if ((here_level >= 0.0) != (next_level >= 0.0))
+                part.push_back(
+                    cut_point_between(here, next, here_level / (here_level - next_level))
+                );
+        }
+        if (part.size() >= 3 && twice_cut_area(part) >= 2.0 * least_shared_area)
+            kept.push_back(std::move(part));
+    };
+    result.clear();
+    for (const Polygon& polygon : s_.polygons) {
+        const std::span<const Corner> corners(
+            s_.corners.data() + polygon.first_corner, polygon.corner_count
+        );
+        if (polygon.corner_count < 3 || winding(corners) <= 0)
+            continue;
+        const auto [lowest, highest] = std::ranges::minmax(corners, {}, &Corner::depth);
+        if (lowest.depth >= line) {
+            result.push_back(polygon);
+            continue;
+        }
+        if (highest.depth < line) {
+            if (!leave_out)
+                recolour(result.emplace_back(polygon), Recolour::blue, 0);
+            continue;
+        }
+        const Corner origin = corners.front();
+        depth_faces(corners, origin, faces, face_points);
+        pieces_of(polygon, s_.cut_left);
+        above.clear();
+        below.clear();
+        for (const DepthFace& face : faces)
+            for (const std::vector<CutPoint>& piece : s_.cut_left) {
+                s_.cut_rest = piece;
+                for (uint32_t k = 0; faces.size() > 1 && k < face.point_count; ++k) {
+                    const PlanePoint& from = face_points[face.first_point + k];
+                    const PlanePoint& to =
+                        face_points[face.first_point + (k + 1) % face.point_count];
+                    keep_side(
+                        s_.cut_rest,
+                        {from.x + origin.x, from.y + origin.y},
+                        {to.x + origin.x, to.y + origin.y},
+                        true,
+                        s_.cut_side
+                    );
+                    s_.cut_rest.swap(s_.cut_side);
+                }
+                keep_level(s_.cut_rest, face, origin, true, above);
+                if (!leave_out)
+                    keep_level(s_.cut_rest, face, origin, false, below);
+            }
+        if (!above.empty())
+            keep_pieces(result.emplace_back(polygon), above);
+        if (!below.empty()) {
+            // The two parts have corners of their own, for their colours.
+            Polygon& under = result.emplace_back(polygon);
+            keep_pieces(under, below);
+            under.first_corner = static_cast<uint32_t>(s_.corners.size());
+            for (uint32_t k = 0; k < polygon.corner_count; ++k)
+                s_.corners.push_back(Corner{s_.corners[polygon.first_corner + k]});
+            recolour(under, Recolour::blue, 0);
+        }
+    }
+    s_.polygons.swap(result);
+}
+
+int32_t Emitter::face_row(
+    const gw::ModelMesh& mesh, const gw::MeshPrimitive& run, std::span<const FixedVector3> points
+) const {
+    if (uint64_t{run.first_vertex} + 3 > mesh.source_vertex.size())
+        return draw::unlit_shade;
+    const uint16_t first = mesh.source_vertex[run.first_vertex];
+    const uint16_t second = mesh.source_vertex[run.first_vertex + 1];
+    const uint16_t third = mesh.source_vertex[run.first_vertex + 2];
+    if (std::max({first, second, third}) >= points.size())
+        return draw::unlit_shade;
+    // A face that names a corner twice faces straight up.
+    if (first == second || second == third || third == first)
+        return gw::shade_row(0.0F, 1.0F, 0.0F, in_.policy);
+    const FixedVector3& a = points[first];
+    const FixedVector3& b = points[second];
+    const FixedVector3& c = points[third];
+    const auto normal =
+        oa::present::model_pipeline::face_normal(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+    return gw::shade_row(normal.x, normal.y, normal.z, in_.policy);
+}
+
+void Emitter::blend_layers(const Canvas& surface, float share) {
+    const auto width = static_cast<uint32_t>(std::max(scissor_.width, 1));
+    const auto height = static_cast<uint32_t>(std::max(scissor_.height, 1));
+    if (impl_.layer_target != card::TargetHandle{} &&
+        (impl_.layer_width != width || impl_.layer_height != height ||
+         !executor_.target_alive(impl_.layer_target))) {
+        executor_.destroy_target(impl_.layer_target);
+        impl_.layer_target = {};
+    }
+    if (impl_.layer_target == card::TargetHandle{}) {
+        impl_.layer_target = executor_.create_target(width, height, 1);
+        if (impl_.layer_target == card::TargetHandle{}) {
+            error_ = "model stage: cannot make the layer target: " + executor_.error();
+            return;
+        }
+        ++counts_.target_creations;
+        impl_.layer_width = width;
+        impl_.layer_height = height;
+    }
+    const Canvas layer{impl_.layer_target, false, {}, pan_x_, pan_y_};
+    const auto second = std::ranges::find_if(s_.polygons, in_second_layer);
+    const auto boundary = static_cast<size_t>(second - s_.polygons.begin());
+    for (const auto& [first, end] :
+         {std::pair{size_t{0}, boundary}, std::pair{boundary, s_.polygons.size()}}) {
+        if (first == end)
+            continue;
+        card::Batch clear;
+        clear.operation = card::Operation::clear;
+        clear.target = impl_.layer_target;
+        clear.colour = {0.0F, 0.0F, 0.0F, 0.0F};
+        frame_.batches.push_back(clear);
+        emit_polygons(layer, first, end);
+        card::Batch compose;
+        compose.operation = card::Operation::resolve;
+        compose.target = surface.target;
+        compose.source = impl_.layer_target;
+        compose.destination = scissor_;
+        compose.blend = card::Blend::alpha_premultiplied;
+        compose.opacity = share;
+        compose.scissored = true;
+        compose.scissor = surface.scissored ? surface.scissor : scissor_;
+        frame_.batches.push_back(compose);
+        ++counts_.blended_layers;
+    }
 }
 
 PlaneCuts Emitter::depth_plane_cuts() {
@@ -5720,7 +6407,14 @@ void Emitter::draw_projectile(const ProjectileDraw& shot) {
             );
         }
         add_flat_object(
-            *part.object, part.faces, impl_.projected, running_picture, 0, impl_.points
+            *part.object,
+            part.faces,
+            impl_.projected,
+            running_picture,
+            0,
+            shot.colour_set,
+            in_.policy.shot_key ? int16_t{*in_.policy.shot_key} : every_texel,
+            impl_.points
         );
     };
     place_object(shot.body);
@@ -5760,7 +6454,15 @@ void Emitter::draw_debris(const DebrisDraw& piece) {
             )
         );
     }
-    add_flat_object(object, piece.body.faces, impl_.projected, team_picture, piece.team);
+    add_flat_object(
+        object,
+        piece.body.faces,
+        impl_.projected,
+        team_picture,
+        piece.team,
+        piece.colour_set,
+        every_texel
+    );
     emit_polygons(battlefield());
 }
 
@@ -5810,7 +6512,9 @@ void Emitter::draw_fragment(const FragmentDraw& fragment) {
             )
         );
     }
-    add_flat_object(slab, {faces}, impl_.projected, running_picture, 0);
+    add_flat_object(
+        slab, {faces}, impl_.projected, running_picture, 0, fragment.colour_set, every_texel
+    );
     emit_polygons(battlefield());
 }
 
@@ -5962,7 +6666,7 @@ void Emitter::shadow_of_model(
             true,
             Shading::none,
             1.0F,
-            false
+            in_.policy.texture_key
         );
         if (clear_at_or_below >= 0)
             for (Polygon& polygon : s_.polygons)
@@ -6004,7 +6708,7 @@ void Emitter::shadow_of_model(
                     corner.y = hi(wrap_sub(0, v.z)) - lean + shadow_y;
                     s_.corners.push_back(corner);
                 }
-                if (!valid) {
+                if (!valid || turned_away(std::span(s_.corners).subspan(polygon.first_corner))) {
                     s_.corners.resize(polygon.first_corner);
                     continue;
                 }
@@ -6034,7 +6738,7 @@ void Emitter::shadow_of_model(
             true,
             Shading::none,
             1.0F,
-            false
+            in_.policy.texture_key
         );
         emit_silhouettes(surface, card::Blend::none, {0.0F, 0.0F, 0.0F, 0.0F});
     }
@@ -6045,9 +6749,7 @@ void Emitter::shadow_of_projectile(const ProjectileDraw& shot, const Canvas& sur
     if (!shot.shadow || shadow == nullptr || shadow->width == 0 || shadow->height == 0)
         return;
     PlacedFrame placed;
-    if (!place_frame(
-            pages_, impl_.slots, projectile_shadow_number * variants, nullptr, false, shadow, placed
-        ))
+    if (!place_frame(pages_, impl_.slots, projectile_shadow_number * variants, 0, *shadow, placed))
         return;
     const oa::formats::gaf::RenderedFrame& sprite = *shadow;
     float left = 0.0F;
@@ -6135,9 +6837,8 @@ void Emitter::game_shadow_of_model(const MeshDraw& drawn) {
             pages_,
             impl_.slots,
             game_shadow_number_mark | (digest >> 1),
-            nullptr,
-            false,
-            &frame,
+            drawn.colour_set,
+            frame,
             placed
         ))
         return;
@@ -6165,7 +6866,9 @@ void Emitter::game_shadow_of_model(const MeshDraw& drawn) {
     // Under the premultiplied blend a colour and alpha of the shadows'
     // alpha mix that much of colour 0 into what is under it, as a
     // feature's translucent shadow frame is drawn.
-    const float alpha = shadow_alpha();
+    const float alpha = drawn.shadow.opacity
+                            ? oa::present::blend_strength(*drawn.shadow.opacity, in_.blend_steps)
+                            : shadow_alpha();
     const card::Colour shade{alpha, alpha, alpha, alpha};
     vertices_.clear();
     for (const auto& [x, y, u, v] :
@@ -6249,7 +6952,7 @@ void Emitter::shadows(bool& through_target) {
                 entry.index >= in_.draws->meshes.size() || before_ground_pass(*in_.draws, entry))
                 continue;
             const MeshDraw& drawn = in_.draws->meshes[entry.index];
-            if (drawn.on_map && !map_shown())
+            if (drawn.shadow.placed || (drawn.on_map && !map_shown()))
                 continue;
             shadow_of_model(
                 drawn, drawn.on_map ? on_map(surface) : surface, blend, unfinished_pass
@@ -6277,10 +6980,15 @@ void Emitter::emit(const WorldDraw& entry) {
         if (entry.index < list.meshes.size()) {
             // With New unit shadows on, a model drawn before the ground pass
             // casts the game's shadow too (shadows).
-            if (!in_.new_unit_shadows || before_ground_pass(list, entry))
+            if ((!in_.new_unit_shadows || before_ground_pass(list, entry)) &&
+                !list.meshes[entry.index].shadow.placed)
                 game_shadow_of_model(list.meshes[entry.index]);
             draw_model(list.meshes[entry.index]);
         }
+        break;
+    case WorldDrawKind::model_shadow:
+        if (entry.index < list.meshes.size())
+            game_shadow_of_model(list.meshes[entry.index]);
         break;
     case WorldDrawKind::projectile:
         if (entry.index < list.projectiles.size()) {
@@ -6340,18 +7048,42 @@ ModelStage::ModelStage()
 
 ModelStage::~ModelStage() = default;
 
-void ModelStage::set_palette(const Palette& palette, float gamma) {
-    if (impl_->has_palette && gamma == impl_->gamma &&
-        std::memcmp(&palette, &impl_->palette, sizeof(Palette)) == 0)
-        return;
-    impl_->palette = palette;
-    impl_->gamma = gamma;
-    impl_->has_palette = true;
-    pages_.set_palette(palette, gamma);
-    bright_pages_.set_palette(doubled(palette), gamma);
-    impl_->shade_pages.set_palette(palette, gamma);
-    impl_->body_images.set_palette(palette, gamma);
-    impl_->forget_contents();
+void ModelStage::set_colours(
+    uint8_t colour_set, const oa::present::ColourTables& colours, float gamma
+) {
+    if (impl_->colour_sets.size() <= colour_set)
+        impl_->colour_sets.resize(size_t{colour_set} + 1);
+    StageColours& held = impl_->colour_sets[colour_set];
+    if (colours.palette.size() >= sizeof(oa::PaletteBytes)) {
+        const Palette palette =
+            oa::present::palette_from_bytes(colours.palette.first(sizeof(oa::PaletteBytes)));
+        if (!held.set || gamma != held.gamma ||
+            std::memcmp(&palette, &held.palette, sizeof(Palette)) != 0) {
+            held.palette = palette;
+            held.gamma = gamma;
+            held.set = true;
+            pages_.set_palette(palette, gamma, colour_set);
+            bright_pages_.set_palette(doubled(palette), gamma, colour_set);
+            impl_->shade_pages.set_palette(palette, gamma, colour_set);
+            impl_->body_images.set_palette(palette, gamma, colour_set);
+            ++impl_->colour_revision;
+        }
+    }
+    const bool shaded = colours.shade.size() >= static_cast<size_t>(oa::present::shade_table_size);
+    const auto shade = shaded ? colours.shade : std::span<const uint8_t>{};
+    if (!std::ranges::equal(held.shade, shade)) {
+        held.shade.assign(shade.begin(), shade.end());
+        impl_->shade_pages.drop(colour_set);
+        ++impl_->colour_revision;
+    }
+    const auto blue = colours.blue.size() >= OA_PALETTE_COLORS
+                          ? colours.blue.first(OA_PALETTE_COLORS)
+                          : std::span<const uint8_t>{};
+    if (!std::ranges::equal(held.blue, blue)) {
+        held.blue.assign(blue.begin(), blue.end());
+        pages_.drop(colour_set);
+        impl_->shade_pages.drop(colour_set);
+    }
 }
 
 void ModelStage::drop_frames() {
@@ -6379,6 +7111,9 @@ void ModelStage::close(card::Executor& executor) noexcept {
             executor.destroy_page(shadow.page);
     }
     impl_->aircraft_shadows.clear();
+    if (impl_->layer_target != card::TargetHandle{})
+        executor.destroy_target(impl_->layer_target);
+    impl_->layer_target = {};
     if (impl_->shadow_target != card::TargetHandle{})
         executor.destroy_target(impl_->shadow_target);
     impl_->shadow_target = {};

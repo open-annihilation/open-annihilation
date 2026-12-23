@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstring>
 #include <span>
+#include <vector>
 
 namespace {
 namespace model = oa::kingdoms::present::model;
@@ -7393,6 +7394,14 @@ void packed_rows() {
             const auto smaller = model::render_pack_model_picture(frame, access, tile);
             OA_CHECK(static_cast<uint8_t>(smaller) == static_cast<uint8_t>(sample.result));
             OA_CHECK(tile == packed);
+            if (!smaller)
+                return;
+            // Each row reads back as it was, its key wherever no run lies.
+            const auto size = static_cast<std::size_t>(frame.width) * frame.height;
+            std::vector<uint8_t> unpacked(size, 0xa5);
+            model::render_unpack_model_picture(tile, frame.key, frame.width, unpacked);
+            const auto& first = sample.pixels_values;
+            OA_CHECK(std::equal(unpacked.begin(), unpacked.end(), std::begin(first)));
         });
 }
 

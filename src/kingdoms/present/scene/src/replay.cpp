@@ -5,7 +5,12 @@
 
 #include "device_state.hpp"
 
+#include "oa/kingdoms/present/core/render_core_03.hpp"
+#include "oa/kingdoms/present/core/render_core_19.hpp"
+
 #include <algorithm>
+#include <cstddef>
+#include <optional>
 
 namespace oa::kingdoms::present::scene {
 namespace {
@@ -50,13 +55,13 @@ class StateHold {
 struct Replay {
     core::SoftwareBackend& backend;
     const DevicePictures& pictures;
-    bool isolate{};
+    bool isolate{}; ///< what would mix covers instead
     KingdomsDrawHolder holder{0, 0, 1};
 
     void quad(const DeviceQuad& command) const {
         auto& record = backend.record;
         record.blend_enabled = isolate ? 0 : command.blend;
-        record.weighted_blend = command.weighted;
+        record.weighted_blend = isolate ? 0 : command.weighted;
         record.key_enabled = command.keyed;
         record.index_key = command.index_key;
         record.sample_key = command.sample_key;
@@ -95,7 +100,7 @@ struct Replay {
             *leaf_of(draw).bound,
             {draw.place.x, draw.place.y},
             half && !isolate,
-            draw.opacity.has_value(),
+            draw.opacity.has_value() && !isolate,
             draw.opacity.value_or(0)
         );
     }
@@ -114,18 +119,133 @@ struct Replay {
     }
 };
 
+/// What a draw does to the pixels it reaches.
+enum class Mix : uint8_t { cover, half, weighted, faded_tile };
+
+/// Finds which pixels a draw reaches, by drawing it without its mix over two
+/// clears: a pixel that comes out the same over both is the draw's own.
+class Tracer {
+  public:
+
+    /// @param map what is found goes here
+    /// @param backend the device the frame is drawn on, whose clip and
+    ///     textures the draws keep
+    /// @param pictures the match's textures
+    Tracer(BlendMap& map, const core::SoftwareBackend& backend, const DevicePictures& pictures)
+        : map_(map), from_(backend), pictures_(pictures), dark_(cleared(backend.frame)),
+          light_(cleared(backend.frame)) {}
+
+    /// Notes one draw.
+    ///
+    /// @param mix what it does
+    /// @param under what it leaves on a pixel it covers
+    /// @param pair_left the first column of the pairs a faded tile is shaded
+    ///     in; none where the device shades each pixel by itself
+    /// @param draw draws it on the device it is given
+    template <class Draw>
+    void
+    note(Mix mix, const BlendMap::Pixel& under, std::optional<int32_t> pair_left, Draw&& draw) {
+        paint(dark_, dark_clear, draw);
+        paint(light_, light_clear, draw);
+        for (int32_t y = dark_.clip_top(); y < dark_.clip_bottom(); ++y) {
+            const auto row = static_cast<std::ptrdiff_t>(y) * dark_.stride();
+            for (int32_t x = dark_.clip_left(); x < dark_.clip_right(); ++x) {
+                if (dark_.pixels()[row + x] != light_.pixels()[row + x])
+                    continue;
+                auto& pixel =
+                    map_.pixels
+                        [static_cast<std::size_t>(y) * static_cast<std::size_t>(map_.width) +
+                         static_cast<std::size_t>(x)];
+                switch (mix) {
+                case Mix::cover:
+                    pixel = under;
+                    break;
+                case Mix::half:
+                    ++pixel.half;
+                    pixel.mesh = pixel.mesh || under.mesh;
+                    break;
+                case Mix::weighted:
+                    ++pixel.weighted;
+                    pixel.mesh = pixel.mesh || under.mesh;
+                    break;
+                case Mix::faded_tile:
+                    pixel.faded_tile = true;
+                    pixel.pair_first = pair_left && (x - *pair_left) % 2 == 0;
+                    break;
+                }
+            }
+        }
+    }
+
+    /// Notes a rectangle.
+    void quad(const DeviceQuad& quad) {
+        const bool tile = quad.texture == 0 && quad.blend != 0 && quad.weighted != 0;
+        const auto mix = quad.blend == 0      ? Mix::cover
+                         : tile               ? Mix::faded_tile
+                         : quad.weighted != 0 ? Mix::weighted
+                                              : Mix::half;
+        std::optional<int32_t> pair_left;
+        if (tile) {
+            const auto left =
+                std::max(from_.frame.clip_left(), static_cast<int32_t>(quad.vertices[0].x));
+            const auto right =
+                std::min(from_.frame.clip_right(), static_cast<int32_t>(quad.vertices[2].x));
+            if ((right - left) % 2 == 0)
+                pair_left = left;
+        }
+        BlendMap::Pixel under{};
+        under.mesh = quad.mesh != 0;
+        note(mix, under, pair_left, [&](Replay& device) { device.quad(quad); });
+    }
+
+  private:
+
+    static constexpr uint16_t dark_clear = 0;
+    static constexpr uint16_t light_clear = 0x7fff;
+
+    static surface::Frame cleared(const surface::Frame& like) {
+        surface::Frame frame(like.width(), like.height());
+        frame.set_clip(like.clip_left(), like.clip_top(), like.clip_right(), like.clip_bottom());
+        return frame;
+    }
+
+    template <class Draw>
+    void paint(surface::Frame& frame, uint16_t clear, Draw& draw) {
+        std::fill_n(frame.pixels(), frame.pixel_count(), clear);
+        KingdomsSoftwareBackend record = from_.record;
+        core::ImageBuffers buffers{};
+        core::TextureCounts counts{};
+        core::SoftwareBackend backend{record, frame, buffers, counts, from_.hooks};
+        backend.fast_fill = from_.fast_fill;
+        Replay device{backend, pictures_, true};
+        draw(device);
+    }
+
+    BlendMap& map_;
+    const core::SoftwareBackend& from_;
+    const DevicePictures& pictures_;
+    surface::Frame dark_;
+    surface::Frame light_;
+};
+
 } // namespace
 
 void replay_quads(
     std::span<const DeviceQuad> quads,
     core::SoftwareBackend& backend,
     const DevicePictures& pictures,
-    bool isolate
+    BlendMap* map
 ) {
     const StateHold hold(backend.record);
-    const Replay device{backend, pictures, isolate};
-    for (const auto& quad : quads)
+    const Replay device{backend, pictures};
+    std::optional<Tracer> tracer;
+    if (map != nullptr)
+        tracer.emplace(*map, backend, pictures);
+    for (const auto& quad : quads) {
+        if (tracer)
+            tracer->quad(quad);
         device.quad(quad);
+    }
 }
 
 void replay_draws(
@@ -134,28 +254,49 @@ void replay_draws(
     std::size_t last,
     core::SoftwareBackend& backend,
     const DevicePictures& pictures,
-    bool isolate
+    BlendMap* map
 ) {
     const StateHold hold(backend.record);
-    Replay device{backend, pictures, isolate};
+    Replay device{backend, pictures};
+    std::optional<Tracer> tracer;
+    if (map != nullptr)
+        tracer.emplace(*map, backend, pictures);
     for (std::size_t i = first; i < last; ++i) {
         const auto& draw = frame.draws[i];
         switch (draw.kind) {
         case DrawKind::commit:
+            if (tracer)
+                tracer->quad(frame.layers[draw.index]);
             device.quad(frame.layers[draw.index]);
             break;
         case DrawKind::sprite:
         case DrawKind::blended_sprite:
+            if (std::ranges::binary_search(frame.shimmers, draw.index))
+                break;
+            if (tracer) {
+                const auto& sprite = frame.sprites[draw.index];
+                const auto mix = sprite.opacity                          ? Mix::weighted
+                                 : draw.kind == DrawKind::blended_sprite ? Mix::half
+                                                                         : Mix::cover;
+                tracer->note(mix, {}, {}, [&](Replay& scratch) { scratch.sprite(sprite, false); });
+            }
             device.sprite(frame.sprites[draw.index], draw.kind == DrawKind::blended_sprite);
             break;
         case DrawKind::line:
+            if (tracer) {
+                BlendMap::Pixel under{};
+                under.line = true;
+                tracer->note(Mix::cover, under, {}, [&](const Replay& scratch) {
+                    scratch.line(frame.lines[draw.index]);
+                });
+            }
             device.line(frame.lines[draw.index]);
             break;
         case DrawKind::pixel_square:
             device.point(frame.squares[draw.index]);
             break;
         default:
-            // A model or a shot: the device draws its rectangles instead.
+            // A model, its shadow or a shot: the device draws its rectangles instead.
             break;
         }
     }

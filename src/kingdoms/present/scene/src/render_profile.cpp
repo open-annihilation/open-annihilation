@@ -4,6 +4,7 @@
 #include "oa/kingdoms/present/scene/render_profile.hpp"
 
 #include "oa/kingdoms/present/output.hpp"
+#include "oa/kingdoms/present/scene/frame.hpp"
 #include "oa/present/model_pipeline.hpp"
 
 #include <span>
@@ -56,12 +57,20 @@ std::span<const uint8_t> table(const uint8_t* bytes, std::size_t size) noexcept 
 } // namespace
 
 oa::present::ModelPolicy model_policy(const ModelLight& light) noexcept {
-    return {
-        {light.direction.x, light.direction.y, light.direction.z},
-        static_cast<float>(light.diffuse),
-        oa::present::ModelShading::face_ambient,
-        light.ambient
-    };
+    oa::present::ModelPolicy policy{};
+    policy.light = {light.direction.x, light.direction.y, light.direction.z};
+    policy.light_scale = static_cast<float>(light.diffuse);
+    policy.shading = oa::present::ModelShading::face_ambient;
+    policy.ambient = light.ambient;
+    constexpr uint8_t hole = 9;
+    policy.image_key = hole;
+    policy.shot_key = uint8_t{0};
+    policy.texture_inset = 0;
+    policy.sampled_at_corner = true;
+    policy.textured_triangles = true;
+    policy.faced_by_first_corners = true;
+    policy.unlit_texture_tie = oa::present::TextureTie::first;
+    return policy;
 }
 
 KingdomsRenderProfile::KingdomsRenderProfile() noexcept {
@@ -71,6 +80,16 @@ KingdomsRenderProfile::KingdomsRenderProfile() noexcept {
     };
     rules.team_sequence = team_sequence;
     rules.model = model_policy({});
+    rules.fog.explored = oa::present::ExploredLook::darkened;
+    // Ground out of sight all round is mixed half and half with black. Beside
+    // other ground its corners' own weight counts, a little less.
+    constexpr uint8_t half = 0x80;
+    constexpr uint8_t explored_corner = 0x78;
+    rules.fog.darkness = half;
+    rules.fog.corner_darkness = explored_corner;
+    constexpr uint8_t channel_steps = 32;
+    rules.blend_steps = channel_steps;
+    rules.widen_sample = widen_sample;
 }
 
 oa::present::ColourTables KingdomsRenderProfile::colours(PictureUse use, uint8_t colour_set) {
@@ -96,6 +115,7 @@ oa::present::ColourTables KingdomsRenderProfile::colours(PictureUse use, uint8_t
     tables.shade = table(set.shade, sets::shade_bytes);
     tables.light = table(set.light, sets::light_bytes);
     tables.gray = table(set.gray, sets::gray_bytes);
+    tables.blue = table(set.blue, sets::blue_bytes);
     return tables;
 }
 

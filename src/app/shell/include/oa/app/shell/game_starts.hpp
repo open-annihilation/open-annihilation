@@ -7,7 +7,8 @@
 // it for the game that --game names.
 #pragma once
 
-#include "oa/app/shell/ground_picture.hpp"
+#include "oa/app/shell/battle_renderer.hpp"
+#include "oa/app/shell/records_place.hpp"
 #include "oa/data/limits.hpp"
 #include <cstddef>
 #include <cstdint>
@@ -51,7 +52,11 @@ struct GameStartFacts {
     std::optional<std::size_t> frame_limit{};
     /// The map named by `--terrain`, empty for a normal start.
     std::string terrain_map{};
-    GroundPresenter ground{};
+    /// The renderer the battle is drawn with. Borrowed for the start: Settings
+    /// may change it while the game runs. Null draws with the game's default.
+    const BattleRendererChoice* battle_renderer{};
+    /// Where the game's window keeps its renderer records.
+    RecordsPlace renderer_records{};
     /// Ticks requested for a headless match, including zero for the start alone.
     std::optional<std::size_t> match_ticks{};
     /// Seed for both match generators, including zero. Empty uses the clocks.

@@ -14,12 +14,14 @@ add_library(oa-kingdoms-present-scene
   src/mesh_draws.cpp
   src/render_profile.cpp
   src/replay.cpp
+  src/shroud.cpp
   src/terrain_source.cpp)
 add_library(oa::kingdoms::present::scene ALIAS oa-kingdoms-present-scene)
 target_include_directories(oa-kingdoms-present-scene PUBLIC include)
 target_link_libraries(oa-kingdoms-present-scene
   PUBLIC oa-present-scene oa-present-materials oa-kingdoms-present-core oa-kingdoms-present-palette
          oa-kingdoms-core-game oa-kingdoms-core-combat oa-formats-palette-sets oa-base-geometry
+         oa-formats-gaf
   PRIVATE oa-kingdoms-present-output oa-kingdoms-core-unit oa-present-model-pipeline
           oa-base-game-math oa-options)
 target_compile_features(oa-kingdoms-present-scene PUBLIC cxx_std_20)
@@ -28,7 +30,8 @@ if(BUILD_TESTING)
   add_executable(oa-kingdoms-present-scene-test tests/scene_test.cpp)
   target_link_libraries(oa-kingdoms-present-scene-test
     PRIVATE oa-kingdoms-present-scene oa-kingdoms-present-view oa-kingdoms-core-unit
-            oa-kingdoms-sim-orders oa-kingdoms-present-output oa-test-support oa-options)
+            oa-kingdoms-sim-orders oa-kingdoms-sim-visibility oa-kingdoms-present-output
+            oa-present-drawing oa-test-support oa-options)
   add_test(NAME kingdoms-present-scene COMMAND oa-kingdoms-present-scene-test)
 
   add_executable(oa-kingdoms-present-scene-install tests/install.cpp)

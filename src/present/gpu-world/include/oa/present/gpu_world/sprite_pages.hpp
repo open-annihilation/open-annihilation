@@ -28,6 +28,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <span>
 #include <unordered_map>
 #include <vector>
@@ -82,12 +83,18 @@ inline constexpr size_t draw_mode_count = 3;
 /// brightness: row r scales it by 1 + r / 30.
 inline constexpr uint32_t light_rows_per_doubling = 30;
 
+/// Names one of the sets of colours the pages decode frames through. A game
+/// that draws every picture in one palette uses set 0 alone; another gives
+/// each of its palettes a number. A frame decoded through two sets is on the
+/// pages twice.
+using ColourSet = uint16_t;
+
 /// Whether a frame was placed, and why not.
 enum class FrameStatus : uint8_t {
     ok,
-    /// set_palette has not been called.
+    /// set_palette has not been called for the frame's colour set.
     no_palette,
-    /// A greyed frame was asked for before set_gray_table.
+    /// A greyed frame was asked for before set_gray_table of its colour set.
     no_gray_table,
     /// find: the frame is not on a page in that mode.
     not_held,
@@ -229,21 +236,23 @@ class SpritePages {
     ///
     /// Each channel becomes the truncated channel * gamma, clamped at 255,
     /// as the display's device palette has it. A palette or gamma that
-    /// differs from the current one empties the pages and starts a new
-    /// palette generation; the same values again change nothing.
+    /// differs from the set's current one drops the set's frames and starts
+    /// a new palette generation; the same values again change nothing.
     ///
     /// @param palette game palette of the match
     /// @param gamma channel multiplier
-    void set_palette(const Palette& palette, float gamma);
+    /// @param set the colour set the palette is
+    void set_palette(const Palette& palette, float gamma, ColourSet set = 0);
 
-    /// Sets the gray table greyed frames are decoded through.
+    /// Sets the gray table a colour set's greyed frames are decoded through.
     ///
-    /// A table that differs from the current one drops the greyed frames
-    /// already on a page, since their texels would change, and leaves the
-    /// opaque ones; the same table again changes nothing.
+    /// A table that differs from the set's current one drops the set's greyed
+    /// frames already on a page, since their texels would change, and leaves
+    /// the opaque ones; the same table again changes nothing.
     ///
     /// @param table the palette index each index grays to
-    void set_gray_table(std::span<const uint8_t, gray_table_entries> table);
+    /// @param set the colour set the table belongs to
+    void set_gray_table(std::span<const uint8_t, gray_table_entries> table, ColourSet set = 0);
 
     /// Returns the frame in a mode, decoding and placing it when no page
     /// holds it.
@@ -261,8 +270,36 @@ class SpritePages {
     ///     first
     /// @param mode how the frame is drawn
     /// @param source the frame as the GAF reader renders it
+    /// @param set the colour set its indices are read through
     /// @return the record, or why there is none
-    FrameResult frame(uint64_t frame_id, DrawMode mode, const formats::gaf::RenderedFrame& source);
+    FrameResult frame(
+        uint64_t frame_id,
+        DrawMode mode,
+        const formats::gaf::RenderedFrame& source,
+        ColourSet set = 0
+    );
+
+    /// Returns a picture whose texels are ready, placing it when no page holds
+    /// it, as frame does a frame of the opaque mode. No palette is read, and
+    /// none that changes drops it but set 0's.
+    ///
+    /// @param frame_id the caller's number for the picture, distinct from
+    ///     every frame's
+    /// @param width texels across
+    /// @param height and down
+    /// @param origin_x hotspot in the picture's texels
+    /// @param origin_y and down
+    /// @param texels its texels a row after another, texel_bytes each, red,
+    ///     green and blue multiplied by the alpha
+    /// @return the record, or why there is none
+    FrameResult texels(
+        uint64_t frame_id,
+        uint16_t width,
+        uint16_t height,
+        int16_t origin_x,
+        int16_t origin_y,
+        std::span<const uint8_t> texels
+    );
 
     /// Returns a two-by-two opaque white frame on one existing page.
     ///
@@ -282,17 +319,24 @@ class SpritePages {
     ///
     /// @param frame_id the caller's number for the frame
     /// @param mode how the frame is drawn
+    /// @param set the colour set it was decoded through
     /// @return the record, or not_held
-    FrameResult find(uint64_t frame_id, DrawMode mode);
+    FrameResult find(uint64_t frame_id, DrawMode mode, ColourSet set = 0);
 
     /// Reports whether a page holds the frame in a mode, without counting a use.
     ///
     /// @param frame_id the caller's number for the frame
     /// @param mode how the frame is drawn
+    /// @param set the colour set it was decoded through
     /// @return true when find would answer ok
-    [[nodiscard]] bool holds(uint64_t frame_id, DrawMode mode) const noexcept;
+    [[nodiscard]] bool holds(uint64_t frame_id, DrawMode mode, ColourSet set = 0) const noexcept;
 
-    /// Drops every mode of a frame from the pages.
+    /// Drops every frame decoded through one colour set.
+    ///
+    /// @param set the colour set
+    void drop(ColourSet set) noexcept;
+
+    /// Drops a frame from the pages in every mode and colour set.
     ///
     /// @param frame_id the caller's number for the frame; one no page holds
     ///     changes nothing
@@ -332,15 +376,21 @@ class SpritePages {
     ///     from the one before; 0 before the first set_palette
     [[nodiscard]] uint64_t palette_generation() const noexcept { return palette_generation_; }
 
-    /// Reports whether a palette has been set.
+    /// Reports whether a colour set has its palette.
     ///
-    /// @return true after the first set_palette
-    [[nodiscard]] bool has_palette() const noexcept { return has_palette_; }
+    /// @param set the colour set
+    /// @return true after its first set_palette
+    [[nodiscard]] bool has_palette(ColourSet set = 0) const noexcept {
+        return set < sets_.size() && sets_[set].has_palette;
+    }
 
-    /// Reports whether a gray table has been set.
+    /// Reports whether a colour set has its gray table.
     ///
-    /// @return true after the first set_gray_table
-    [[nodiscard]] bool has_gray_table() const noexcept { return has_gray_table_; }
+    /// @param set the colour set
+    /// @return true after its first set_gray_table
+    [[nodiscard]] bool has_gray_table(ColourSet set = 0) const noexcept {
+        return set < sets_.size() && sets_[set].has_gray_table;
+    }
 
   private:
 
@@ -355,10 +405,49 @@ class SpritePages {
     /// The texel of every palette index in one draw mode.
     using ModeColours = std::array<Texel, OA_PALETTE_COLORS>;
 
+    /// One set of colours: its palette, its gray table and what they make of
+    /// every index in every mode.
+    struct Colours {
+        Palette palette{};
+        float gamma{};
+        std::array<uint8_t, gray_table_entries> gray_table{};
+        bool has_palette{};
+        bool has_gray_table{};
+        std::array<ModeColours, draw_mode_count> modes{};
+    };
+
+    /// What a frame is found by: the caller's number and its colour set.
+    struct FrameName {
+        uint64_t id{};
+        ColourSet set{};
+
+        friend bool operator==(const FrameName&, const FrameName&) = default;
+    };
+
+    /// Spreads a frame's name over the index's buckets.
+    struct FrameNameHash {
+        /// @param name the name
+        /// @return its hash; set 0's is the number's own
+        [[nodiscard]] std::size_t operator()(const FrameName& name) const noexcept {
+            constexpr uint64_t spread = 0x9e3779b97f4a7c15ULL;
+            return std::hash<uint64_t>{}(name.id ^ (name.set * spread));
+        }
+    };
+
+    /// What a frame's texels are written from: one of the three.
+    struct FrameSource {
+        const formats::gaf::RenderedFrame* frame{}; ///< indices, read through the colour set
+        std::span<const uint8_t> texels{};          ///< texels as the page holds them
+        uint16_t width{};                           ///< both empty: a white frame of this size
+        uint16_t height{};
+        int16_t origin_x{};
+        int16_t origin_y{};
+    };
+
     /// A frame on a page, with its place in the least-recently-used order.
     struct Entry {
         FrameRecord record{};
-        uint64_t frame_id{};
+        FrameName name{};
         TexelRect slot{};   ///< the frame's cell: the frame with its gutter, aligned
         uint32_t newer{};   ///< the entry used after this one, or none
         uint32_t older{};   ///< the entry used before this one, or none
@@ -402,8 +491,16 @@ class SpritePages {
         return static_cast<size_t>(mode);
     }
 
-    /// Recomputes the texel of every palette index in every mode.
-    void rebuild_colours() noexcept;
+    /// Recomputes the texel of every palette index in every mode of a set.
+    ///
+    /// @param[in,out] colours the set
+    static void rebuild_colours(Colours& colours) noexcept;
+
+    /// Returns a colour set, making those up to it when they are new.
+    ///
+    /// @param set the set's number
+    /// @return the set
+    Colours& colours_of(ColourSet set);
 
     /// Finds or makes room for a slot on a live page and takes it.
     ///
@@ -423,18 +520,13 @@ class SpritePages {
 
     /// Places a decoded or generated frame through the common cell allocator.
     ///
-    /// @param frame_id the caller's distinct frame number
+    /// @param name the caller's distinct frame number, and its colour set
     /// @param mode the frame's drawing mode
-    /// @param source dimensions, hotspot and, unless white, palette pixels
-    /// @param white true to generate exact white texels instead of palette pixels
+    /// @param source its size, its hotspot and what its texels come from
     /// @param page the required page, or none to permit allocation and eviction
     /// @return the record or why it could not be placed
     FrameResult place_frame(
-        uint64_t frame_id,
-        DrawMode mode,
-        const formats::gaf::RenderedFrame& source,
-        bool white,
-        uint32_t page = none
+        const FrameName& name, DrawMode mode, const FrameSource& source, uint32_t page = none
     );
 
     /// Returns the side of the page a slot needs: the ordinary page, or a
@@ -507,11 +599,8 @@ class SpritePages {
     /// Writes a frame's texels into its slot, the gutter transparent.
     ///
     /// @param entry the entry whose slot is written
-    /// @param source the frame as the GAF reader renders it
-    /// @param white true to generate exact white texels instead of palette pixels
-    void write_slot(
-        uint32_t entry, const formats::gaf::RenderedFrame& source, bool white = false
-    ) noexcept;
+    /// @param source what its texels come from
+    void write_slot(uint32_t entry, const FrameSource& source) noexcept;
 
     /// Counts a refusal.
     ///
@@ -522,20 +611,15 @@ class SpritePages {
     Limits limits_{};
     size_t made_memory_limit_{}; ///< the memory limit the pages were made with
     GrowthHooks growth_{};
-    uint64_t frame_serial_{}; ///< frames begun; 0 before the first
-    Palette palette_{};
-    float gamma_{};
-    std::array<uint8_t, gray_table_entries> gray_table_{};
-    bool has_palette_{};
-    bool has_gray_table_{};
+    uint64_t frame_serial_{};   ///< frames begun; 0 before the first
+    std::vector<Colours> sets_; ///< the colour sets by number
     uint64_t palette_generation_{};
-    std::array<ModeColours, draw_mode_count> colours_{};
     std::vector<Page> pages_;
     std::vector<PageLayout> layouts_;
     std::vector<uint32_t> released_pages_;
     std::vector<Entry> entries_;
     std::vector<uint32_t> free_entries_;
-    std::unordered_map<uint64_t, std::array<uint32_t, draw_mode_count>> index_;
+    std::unordered_map<FrameName, std::array<uint32_t, draw_mode_count>, FrameNameHash> index_;
     uint32_t newest_{none};
     uint32_t oldest_{none};
     size_t page_bytes_{};

@@ -215,6 +215,14 @@ std::string check_frame(const CardFrame& frame) {
             batch.operation != Operation::blend_reduce)
             return batch_name(position) + "a shift on a batch that is neither a resolve nor a "
                                           "two-level reduction";
+        if (!(batch.opacity >= 0.0F && batch.opacity <= 1.0F))
+            return batch_name(position) + "an opacity outside 0 to 1, or not a number";
+        // Only colours multiplied by their alpha stay right when both are
+        // scaled together.
+        if (batch.opacity != 1.0F &&
+            (batch.operation != Operation::resolve || batch.blend != Blend::alpha_premultiplied))
+            return batch_name(position) + "an opacity on a batch that is not a resolve by "
+                                          "premultiplied alpha";
         std::string fault;
         switch (batch.operation) {
         case Operation::draw:

@@ -63,7 +63,7 @@ start_watch(Runtime& runtime, std::unique_ptr<oa::kingdoms::session::demo::Watch
         watch->map,
         {},
         watch.get(),
-        options::show_blood(runtime.options)
+        options::battle_visuals(runtime.options)
     );
     if (!report.empty())
         runtime.pending.push_back(std::move(report));

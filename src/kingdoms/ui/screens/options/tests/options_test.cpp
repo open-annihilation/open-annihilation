@@ -796,6 +796,24 @@ std::string label(const Screen& screen, std::string_view name) {
     return w.texts.at(static_cast<size_t>(w.state)).text.text;
 }
 
+/// A battle plays the saved choices of the Visual page, and the language's
+/// own where none is saved.
+void visuals_of_a_battle() {
+    const auto played = [](const Options& prefs) {
+        const auto visuals = opt::battle_visuals(prefs);
+        return std::pair<int, int>(visuals.show_blood, visuals.anti_alias);
+    };
+    Options prefs;
+    OA_CHECK(played(prefs) == std::pair(1, 1));
+    prefs.set_dword("VisualOptions", "AntiAlias", 0);
+    OA_CHECK(played(prefs) == std::pair(1, 0));
+    prefs.set_text("InterfaceOptions", "Language", "German");
+    OA_CHECK(played(prefs) == std::pair(0, 0));
+    prefs.set_dword("VisualOptions", "PixelSamplingRate", 1);
+    prefs.set_dword("VisualOptions", "AntiAlias", 1);
+    OA_CHECK(played(prefs) == std::pair(1, 1));
+}
+
 void click(Screen& s, int x, int y) {
     s.move(x, y);
     s.press(x, y);
@@ -5034,6 +5052,7 @@ int main(int argc, char** argv) {
         binding_route(store);
     } else {
         defaults();
+        visuals_of_a_battle();
         music_controls();
         pool_bounds();
     }

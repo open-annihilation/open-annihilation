@@ -850,9 +850,12 @@ struct Reference {
                              py >= int64_t{batch.scissor.y} + batch.scissor.height))
                             continue;
                         const Pixel& pixel = reduced.at(x, y);
+                        const auto faded = [&](uint8_t channel) {
+                            return quantise(level(channel) * batch.opacity);
+                        };
                         blend_pixel(
                             batch.blend,
-                            {pixel[0], pixel[1], pixel[2], pixel[3]},
+                            {faded(pixel[0]), faded(pixel[1]), faded(pixel[2]), faded(pixel[3])},
                             image.at(static_cast<uint32_t>(px), static_cast<uint32_t>(py))
                         );
                     }
@@ -1019,6 +1022,87 @@ card::Index next_index(const card::CardFrame& frame) {
 
 // ---------------------------------------------------------------------------
 // Cases
+
+/// A corner between pixels: eighths of a pixel, and the texel it holds.
+struct FineCorner {
+    int64_t x{};
+    int64_t y{};
+    int64_t s{};
+    int64_t t{};
+};
+
+/// Triangles whose corners lie between pixels, on a renderer that drops the
+/// fractions: a batch that keeps them fills the pixels whose centre a
+/// triangle holds, each with the texel at that centre.
+void test_corners_between_pixels() {
+    constexpr uint32_t page_edge = 64;
+    constexpr int64_t steps = 8;
+    const std::array<std::array<FineCorner, 3>, 5> triangles{{
+        {{{83, 45, 0, 0}, {450, 131, 64, 0}, {201, 387, 0, 64}}},
+        {{{450, 131, 64, 0}, {508, 490, 64, 64}, {201, 387, 0, 64}}},
+        // The other way round, partly off the canvas.
+        {{{1100, 700, 3, 60}, {1290, 610, 60, 9}, {1011, 509, 9, 2}}},
+        // Edges on the pixels' centres: the left and the top one take them.
+        {{{804, 84, 10, 10}, {1004, 84, 35, 10}, {804, 284, 10, 35}}},
+        // A sliver that holds few centres.
+        {{{560, 60, 0, 0}, {790, 75, 64, 32}, {563, 66, 0, 40}}},
+    }};
+    const Image texels = seeded(seed_page, page_edge, page_edge);
+    for (const bool keeps : {true, false}) {
+        Fixture fixture;
+        const card::PageHandle page = fixture.make_page({texels});
+        card::CardFrame frame;
+        Image wanted = cleared_canvas();
+        for (const auto& corners : triangles) {
+            std::array<card::Vertex, 3> vertices{};
+            for (std::size_t k = 0; k < corners.size(); ++k) {
+                vertices[k].x = static_cast<float>(corners[k].x) / steps;
+                vertices[k].y = static_cast<float>(corners[k].y) / steps;
+                vertices[k].u = static_cast<float>(corners[k].s) / page_edge;
+                vertices[k].v = static_cast<float>(corners[k].t) / page_edge;
+            }
+            append_triangle(frame, vertices);
+            const auto& [a, b, c] = corners;
+            const int64_t area = cross(a.x, a.y, b.x, b.y, c.x, c.y);
+            const int64_t turn = area > 0 ? 1 : -1;
+            for (uint32_t y = 0; y < wanted.height; ++y)
+                for (uint32_t x = 0; x < wanted.width; ++x) {
+                    const int64_t px = steps * x + steps / 2;
+                    const int64_t py = steps * y + steps / 2;
+                    const std::array<int64_t, 3> weights{
+                        turn * cross(b.x, b.y, c.x, c.y, px, py),
+                        turn * cross(c.x, c.y, a.x, a.y, px, py),
+                        turn * cross(a.x, a.y, b.x, b.y, px, py)
+                    };
+                    const auto holds = [&](std::size_t at,
+                                           const FineCorner& from,
+                                           const FineCorner& to) {
+                        return weights[at] > 0 ||
+                               (weights[at] == 0 && top_left(from.x, from.y, to.x, to.y, area > 0));
+                    };
+                    if (!holds(0, b, c) || !holds(1, c, a) || !holds(2, a, b))
+                        continue;
+                    const auto texel = [&](int64_t first, int64_t second, int64_t third) {
+                        const int64_t sum =
+                            weights[0] * first + weights[1] * second + weights[2] * third;
+                        return static_cast<uint32_t>(
+                            std::min<int64_t>(sum / (area * turn), page_edge - 1)
+                        );
+                    };
+                    wanted.at(x, y) = texels.at(texel(a.s, b.s, c.s), texel(a.t, b.t, c.t));
+                }
+        }
+        card::Batch& batch = draw_since(frame, 0, page, card::Blend::none);
+        batch.keeps_fractions = keeps;
+        OA_CHECK(card::check_frame(frame).empty());
+        OA_CHECK(fixture.executor.execute(frame, nullptr));
+        const Image shown = fixture.canvas.read();
+        if (keeps)
+            expect_match("corners between pixels", shown, wanted, true, true);
+        else if (fixture.executor.capabilities().geometry_truncates)
+            OA_CHECK(shown.pixels != wanted.pixels);
+    }
+}
 
 /// Opaque draws, textured and not, quads and a triangle with a colour
 /// gradient: the read-back equals the reference.
@@ -1401,6 +1485,45 @@ void test_a_transparent_target_resolves_by_premultiplied_alpha() {
         OA_CHECK(std::abs(int{half_covered[channel]} - int{expected[channel]}) <= most_difference);
     // The next column is covered whole: red, with nothing of the canvas.
     OA_CHECK((read.at(53, 43) == Pixel{255, 0, 0, 255}));
+}
+
+/// A resolve's opacity lays down that share of a premultiplied target: an
+/// opaque texel leaves the rest of the canvas under it, a clear one the whole
+/// canvas, and the next resolve of the same target is whole again.
+void test_a_resolve_lays_down_a_share_of_its_target() {
+    Fixture fixture;
+    const card::TargetHandle target = fixture.make_target(16, 16, 1);
+    card::CardFrame frame;
+    card::Batch clear;
+    clear.operation = card::Operation::clear;
+    clear.target = target;
+    clear.colour = {0.0F, 0.0F, 0.0F, 0.0F};
+    frame.batches.push_back(clear);
+    const card::Index first = next_index(frame);
+    card::append_quad(
+        frame, 0.0F, 0.0F, 8.0F, 16.0F, 0.0F, 0.0F, 0.0F, 0.0F, {1.0F, 0.0F, 0.0F, 1.0F}
+    );
+    draw_since(frame, first, {}, card::Blend::alpha_premultiplied, target);
+    card::Batch over;
+    over.operation = card::Operation::resolve;
+    over.source = target;
+    over.blend = card::Blend::alpha_premultiplied;
+    over.opacity = 0.25F;
+    over.destination = {10, 10, 16, 16};
+    frame.batches.push_back(over);
+    over.opacity = 1.0F;
+    over.destination = {40, 10, 16, 16};
+    frame.batches.push_back(over);
+    OA_CHECK(card::check_frame(frame).empty());
+    fixture.run("a share of a target", frame, false);
+    // A quarter of red over three quarters of the canvas's 20, 40, 60.
+    const Image read = fixture.canvas.read();
+    const Pixel share = read.at(12, 12);
+    const Pixel expected{79, 30, 45, 255};
+    for (std::size_t channel = 0; channel < 3; ++channel)
+        OA_CHECK(std::abs(int{share[channel]} - int{expected[channel]}) <= most_difference);
+    OA_CHECK((read.at(20, 12) == Pixel{20, 40, 60, 255}));
+    OA_CHECK((read.at(42, 12) == Pixel{255, 0, 0, 255}));
 }
 
 /// A draw's sampling mode is its own: the same page is drawn by nearest,
@@ -1892,6 +2015,19 @@ void test_malformed_frames_are_refused() {
     clear.colour.red = std::nanf("");
     frame.batches.push_back(clear);
     refused("a clear colour that is not a number", frame, "clear colour");
+    frame = good;
+    resolve.source = target;
+    resolve.blend = card::Blend::alpha_premultiplied;
+    resolve.opacity = 0.5F;
+    frame.batches.push_back(resolve);
+    OA_CHECK(card::check_frame(frame).empty());
+    frame.batches.back().opacity = 1.5F;
+    refused("an opacity above 1", frame, "outside 0 to 1");
+    frame.batches.back().opacity = std::nanf("");
+    refused("an opacity that is not a number", frame, "outside 0 to 1");
+    frame.batches.back().opacity = 0.5F;
+    frame.batches.back().blend = card::Blend::alpha;
+    refused("an opacity on a resolve by alpha", frame, "not a resolve by premultiplied alpha");
     // The two-level reduction: a well-formed one of the target's whole
     // 32x32 texture into 16x16, then each fault.
     card::Batch two_level;
@@ -2399,10 +2535,12 @@ int main() {
         return EXIT_FAILURE;
     }
     test_opaque_draws_are_exact();
+    test_corners_between_pixels();
     test_blended_draws_match_the_reference();
     test_scissor_limits_the_pixels();
     test_render_targets_resolve_with_a_downscale();
     test_a_transparent_target_resolves_by_premultiplied_alpha();
+    test_a_resolve_lays_down_a_share_of_its_target();
     test_sampling_is_the_draws_own();
     test_a_target_written_again_resolves_again();
     test_a_resolve_into_a_target_at_its_factor_lands_texel_for_texel();
@@ -2418,8 +2556,7 @@ int main() {
     test_the_renderers_state_is_put_back();
     benchmark_quads();
     SDL_Quit();
-    const int status = oa::test::check_exit_status();
-    if (status == 0)
+    if (oa::test::check_exit_status() == 0)
         std::puts("card frame: command lists draw on the software renderer as the reference does");
-    return status;
+    return oa::test::check_exit_status();
 }

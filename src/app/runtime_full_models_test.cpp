@@ -966,6 +966,7 @@ struct Scene {
     /// New unit shadows; false casts each model's shadow as the game does.
     bool new_unit_shadows{true};
     bool share_solid_materials{};
+    std::vector<uint8_t> colour_sets; ///< MeshDraw::colour_set by mesh; empty for all 0
 
     explicit Scene(
         oa::Palette scene_palette = gray_palette(),
@@ -1195,8 +1196,9 @@ struct Scene {
     [[nodiscard]] full::ModelFrameInputs inputs(bool with_shadow_sprite = true) const {
         full::ModelFrameInputs in;
         oa::app::describe_meshes(list, renderer);
+        for (std::size_t at = 0; at < std::min(colour_sets.size(), list.meshes.size()); ++at)
+            list.meshes[at].colour_set = colour_sets[at];
         in.draws = &list;
-        in.shade = display.shade;
         in.policy = renderer.policy;
         in.water_shimmer = water_shimmer;
         in.water_sea_level = world->game.sea_level;
@@ -1209,6 +1211,26 @@ struct Scene {
         return in;
     }
 };
+
+/// Gives a stage the scene's colours, as the battle's stage does each frame.
+///
+/// @param[in,out] stage the stage
+/// @param scene the scene
+/// @param gamma the display gamma
+void set_colours(full::ModelStage& stage, const Scene& scene, float gamma) {
+    oa::PaletteBytes bytes{};
+    for (std::size_t index = 0; index < OA_PALETTE_COLORS; ++index) {
+        const oa::PaletteEntry& entry = scene.palette.entries[index];
+        bytes[index * 4] = entry.r;
+        bytes[index * 4 + 1] = entry.g;
+        bytes[index * 4 + 2] = entry.b;
+        bytes[index * 4 + 3] = entry.flags;
+    }
+    oa::present::ColourTables colours;
+    colours.palette = bytes;
+    colours.shade = scene.display.shade;
+    stage.set_colours(0, colours, gamma);
+}
 
 /// The card's side of a scene: an executor on a canvas and the stage.
 struct Card {
@@ -1223,7 +1245,7 @@ struct Card {
               static_cast<int>(std::ceil(static_cast<float>(scene.height) * zoom))
           ) {
         OA_CHECK(executor.open(canvas.renderer, texture_limit));
-        stage.set_palette(scene.palette, scene.gamma);
+        set_colours(stage, scene, scene.gamma);
     }
 
     ~Card() { stage.close(executor); }
@@ -1253,6 +1275,7 @@ struct Card {
         frame.vertices.resize(initial_vertices);
         frame.indices.resize(initial_indices);
         const auto inputs = scene.inputs(with_shadow_sprite);
+        set_colours(stage, scene, scene.gamma);
         if (prepare_images)
             stage.prepare_body_images(inputs, view, executor);
         if (pool != nullptr)
@@ -1525,6 +1548,54 @@ void test_square() {
     scene.raster_processor(processor);
     const CardPicture turned = card.raster(scene);
     check_exact("square turned", compare(turned, processor, scene), edge_pixels_allowed);
+}
+
+/// Two units of one model in different colour sets each take their own set's
+/// colours, flat faces and textures alike, and one set's change leaves the
+/// other's textures on the pages.
+void test_colour_sets() {
+    // The textured model's three squares span 30 pixels left of it and 26
+    // right; the pairs stand one below the other.
+    constexpr int32_t second_x = unit_x + 24;
+    constexpr int32_t down = 24;
+    TextureFixture textures;
+    Scene scene(gray_palette(), std::move(textures.library));
+    SceneUnit& first = scene.add_unit(square_model(), 1, unit_x, unit_z);
+    SceneUnit& flat = scene.add_unit(square_model(), 2, second_x, unit_z);
+    SceneUnit& quads = scene.add_unit(textured_model(), 3, unit_x, unit_z - 2 * down);
+    SceneUnit& other_quads = scene.add_unit(textured_model(), 4, unit_x, unit_z - down);
+    scene.colour_sets = {0, 2, 0, 2};
+    Card card(scene);
+    ProcessorPicture processor;
+    scene.begin_frame(processor, 0);
+    for (SceneUnit* unit : {&first, &flat, &quads, &other_quads})
+        scene.plan_unit(*unit);
+    // Set 2's palette holds each grey's red alone.
+    oa::PaletteBytes red{};
+    for (std::size_t index = 0; index < OA_PALETTE_COLORS; ++index)
+        red[index * 4] = scene.palette.entries[index].r;
+    oa::present::ColourTables colours;
+    colours.palette = red;
+    colours.shade = scene.display.shade;
+    card.stage.set_colours(2, colours, 1.0F);
+    const CardPicture drawn = card.raster(scene);
+    const uint8_t* grey = drawn.at(unit_x, unit_z);
+    OA_CHECK(grey[0] == ink && grey[1] == ink && grey[2] == ink && grey[3] == 255);
+    const uint8_t* reddened = drawn.at(second_x, unit_z);
+    OA_CHECK(reddened[0] == ink && reddened[1] == 0 && reddened[2] == 0 && reddened[3] == 255);
+    std::size_t textured = 0;
+    for (int32_t y = unit_z - 2 * down - half_side; y < unit_z - 2 * down + half_side; ++y)
+        for (int32_t x = unit_x - 32; x < unit_x + 32; ++x) {
+            const uint8_t* plain = drawn.at(x, y);
+            const uint8_t* own = drawn.at(x, y + down);
+            OA_CHECK(own[3] == plain[3] && own[0] == plain[0] && own[1] == 0 && own[2] == 0);
+            textured += plain[3] != 0 && plain[1] != 0 ? 1 : 0;
+        }
+    OA_CHECK(textured > 0);
+    const auto held = card.stage.pages().memory().frames;
+    red[4] ^= 0x20;
+    card.stage.set_colours(2, colours, 1.0F);
+    OA_CHECK(card.stage.pages().memory().frames * 2 == held);
 }
 
 /// Reuses geometry storage across the per-draw entry point used by a match frame.
@@ -4196,9 +4267,9 @@ void test_pages_and_gamma() {
     OA_CHECK(card.stage.counts().frames_placed == 3);
     OA_CHECK(card.executor.counts().pages_alive >= 1);
     // Another gamma empties the pages: the frames are placed again.
-    card.stage.set_palette(scene.palette, 1.0F);
+    set_colours(card.stage, scene, 1.0F);
     OA_CHECK(card.stage.pages().memory().frames == 0);
-    card.stage.set_palette(scene.palette, 1.0F);
+    set_colours(card.stage, scene, 1.0F);
     scene.gamma = 1.0F;
     scene.key = key_colour(scene.palette, 1.0F, scene.display);
     scene.begin_frame(processor, 0);
@@ -4206,7 +4277,8 @@ void test_pages_and_gamma() {
     scene.raster_processor(processor);
     check_textured("textured after the change", compare(card.raster(scene), processor, scene));
     OA_CHECK(card.stage.counts().frames_placed == 6);
-    OA_CHECK(card.stage.counts().meshes_built == 2);
+    // A mesh holds palette indices, so the change leaves it as it is.
+    OA_CHECK(card.stage.counts().meshes_built == 1);
     // Closed, nothing of the stage's is left on the executor.
     card.stage.close(card.executor);
     OA_CHECK(card.executor.counts().pages_alive == 0);
@@ -4832,7 +4904,7 @@ void test_cached_body_image_identity() {
     candidate.stage.begin_frame();
     const auto original = candidate.raster(scene, zoom);
     scene.gamma = 1.5F;
-    candidate.stage.set_palette(scene.palette, scene.gamma);
+    set_colours(candidate.stage, scene, scene.gamma);
     plan_cached_body(scene, actor, processor);
     candidate.stage.begin_frame();
     const auto gamma = candidate.raster(scene, zoom);
@@ -5640,6 +5712,7 @@ int main(int argc, char** argv) {
         test_plane_order_digest_collisions();
         test_plane_order_memory_bound();
         test_square();
+        test_colour_sets();
         test_repeated_draw_storage();
         test_offscreen_body_emission();
         test_visible_animated_body_beyond_anchor();

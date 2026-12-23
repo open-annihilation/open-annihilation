@@ -206,6 +206,7 @@ struct Builder {
     const Palette& palette;
     float gamma{};
     ModelMesh& mesh;
+    bool textured_triangles{}; ///< ModelPolicy::textured_triangles
     std::unordered_map<std::string, uint32_t> texture_index;
     std::vector<FixedVector3> points;
     std::vector<VertexNormal> normals;
@@ -307,7 +308,11 @@ struct Builder {
         for (const scene::FacePicture& frame : texture.frames)
             if (frame.width != first.width || frame.height != first.height)
                 texture.frame_sizes_vary = true;
-        if ((face.flags & scene::face_team) != 0)
+        // A face with one picture shows it whatever the side: only a sequence
+        // holds a picture for each team.
+        if (face.picture != nullptr)
+            texture.kind = TextureKind::fixed;
+        else if ((face.flags & scene::face_team) != 0)
             texture.kind = TextureKind::team;
         else if ((face.flags & scene::face_animated) != 0)
             texture.kind = TextureKind::animated;
@@ -375,7 +380,7 @@ struct Builder {
                     ++mesh.dropped_invisible_primitives;
                     continue;
                 }
-                if (count != quad_corners) {
+                if (count != quad_corners && !(textured_triangles && count == 3)) {
                     ++mesh.dropped_textured_primitives;
                     continue;
                 }
@@ -530,7 +535,8 @@ MeshBuildError build_model_mesh(
     const scene::MeshModel& prepared,
     const Palette& palette,
     float gamma,
-    ModelMesh& mesh
+    ModelMesh& mesh,
+    const ModelPolicy& policy
 ) {
     mesh = {};
     if (model.objects.empty())
@@ -543,7 +549,9 @@ MeshBuildError build_model_mesh(
         return Builder::refuse("prepared model's model has been freed", 0, 0);
     if (prepared.objects.size() != model.objects.size())
         return Builder::refuse("prepared model does not match the model", 0, 0);
-    Builder builder{model, prepared, palette, gamma, mesh, {}, {}, {}, {}};
+    Builder builder{
+        model, prepared, palette, gamma, mesh, policy.textured_triangles, {}, {}, {}, {}
+    };
     if (const char* fault = builder.hierarchy_fault(); fault != nullptr)
         return Builder::refuse(fault, 0, 0);
     for (uint32_t oi = 0; oi < model.objects.size(); ++oi) {

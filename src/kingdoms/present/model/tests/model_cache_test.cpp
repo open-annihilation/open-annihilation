@@ -2392,17 +2392,19 @@ void installed() {
     }
 }
 
-/// Counts the outlines the shared mesh leaves out of the installed models.
-struct LeftOut {
+/// Counts the outlines of the installed models with fewer corners than four.
+struct Outlines {
     uint32_t triangles{};       ///< on three corners, with a texture's name
     uint32_t triangle_models{}; ///< models with one
-    uint32_t plain{};           ///< of them, those the game ships no texture for: not left out
+    uint32_t plain{};           ///< of them, those the game ships no texture for
     uint32_t edges{};           ///< of one colour, on two corners
     uint32_t edge_models{};     ///< models with one
 };
 
 /// Holds a prepared model against the packed tree the software painter reads.
-void compare_prepared(model::LoadedGeometry& geometry, LeftOut& left_out) {
+void compare_prepared(
+    model::LoadedGeometry& geometry, const oa::present::ModelPolicy& policy, Outlines& outlines
+) {
     namespace scene = oa::present::scene;
     const auto& source = *geometry.source.model;
     const auto hooks = geometry.pieces();
@@ -2441,21 +2443,22 @@ void compare_prepared(model::LoadedGeometry& geometry, LeftOut& left_out) {
             edges += coloured && corners.size() < 3;
         }
     }
-    left_out.triangles += triangles + plain;
-    left_out.triangle_models += triangles + plain != 0;
-    left_out.plain += plain;
-    left_out.edges += edges;
-    left_out.edge_models += edges != 0;
+    outlines.triangles += triangles + plain;
+    outlines.triangle_models += triangles + plain != 0;
+    outlines.plain += plain;
+    outlines.edges += edges;
+    outlines.edge_models += edges != 0;
 
     namespace gpu = oa::present::gpu_world;
     gpu::ModelMesh built;
-    const auto error = gpu::build_model_mesh(source, geometry.mesh.model, oa::Palette{}, 1, built);
+    const auto error =
+        gpu::build_model_mesh(source, geometry.mesh.model, oa::Palette{}, 1, built, policy);
     if (error.message)
         std::cerr << error.message << '\n';
     OA_CHECK(!error.message);
     OA_CHECK(built.dropped_invisible_primitives == 0);
     OA_CHECK(built.dropped_short_primitives == edges);
-    OA_CHECK(built.dropped_textured_primitives == triangles);
+    OA_CHECK(built.dropped_textured_primitives == 0);
 }
 
 /// Every model of the game can be recorded: the decoded model and its
@@ -2469,7 +2472,7 @@ void every_model() {
     model::TextureFiles files;
     model::render_load_logo_textures(*game, files, store);
     model::ModelCache cache;
-    LeftOut left_out;
+    Outlines outlines;
     size_t running = 0;
     for (const auto& entry : store.find("objects3d/*.3do")) {
         const auto file = "objects3d/" + entry.name;
@@ -2481,7 +2484,7 @@ void every_model() {
         auto& geometry = cache.models.at(root);
         model::load_source_model(store, geometry);
         model::prepare_mesh_model(cache, root);
-        compare_prepared(geometry, left_out);
+        compare_prepared(geometry, profile.rules.model, outlines);
         for (const auto& texture : geometry.mesh.running) {
             auto& live = cache.cursor(texture.link);
             OA_CHECK(texture.cursor.frame_index == live.frame);
@@ -2494,11 +2497,11 @@ void every_model() {
     }
     OA_CHECK(cache.models.size() == 447);
     OA_CHECK(running != 0);
-    // Software fills a textured triangle, which the shared mesh does not have
-    // yet. Neither draws a model's two-corner faces.
-    OA_CHECK(left_out.triangles == 3913 && left_out.triangle_models == 342);
-    OA_CHECK(left_out.plain == 47);
-    OA_CHECK(left_out.edges == 1342 && left_out.edge_models == 229);
+    // The shared mesh fills a textured triangle, as Software does. Neither
+    // draws a model's two-corner faces.
+    OA_CHECK(outlines.triangles == 3913 && outlines.triangle_models == 342);
+    OA_CHECK(outlines.plain == 47);
+    OA_CHECK(outlines.edges == 1342 && outlines.edge_models == 229);
 }
 
 /// Face indices need not follow vertex order or start on a word boundary.

@@ -14,6 +14,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string_view>
 
@@ -36,6 +37,9 @@ struct ColourTables {
     /// 256 indices: the entry each index of the ground and the map sprites
     /// takes out of sight. Empty: they are drawn there as they are.
     std::span<const uint8_t> gray{};
+    /// 256 indices: the entry each index of a unit's part under the sea takes.
+    /// Empty: the card halves such a part's colours and lifts their blue.
+    std::span<const uint8_t> blue{};
 };
 
 /// Writes a picture's palette as it looks out of sight: each index takes the
@@ -58,6 +62,13 @@ enum class ModelShading : uint8_t {
     face_ambient,   ///< the face's own normal, facing away from the light, over an ambient row
 };
 
+/// Which of two of a model's faces shows where their heights are the same and
+/// the one drawn later is an unlit texture a power of two wide.
+enum class TextureTie : uint8_t {
+    later, ///< the later one, as for every other face
+    first, ///< the earlier one
+};
+
 /// How the game's lit models are lit.
 struct ModelPolicy {
     std::array<float, 3> light{}; ///< x, height and z of the light's direction
@@ -65,12 +76,53 @@ struct ModelPolicy {
     ModelShading shading{};       ///< which normal and row the shade takes
     int32_t ambient{};            ///< first shade row of a face lit by its own normal
     uint8_t texture_key{1};       ///< the index a model texture leaves out
+    /// The index of a face or a texel, after the shade, that leaves a hole in
+    /// the model instead of a colour.
+    uint8_t image_key{1};
+    /// The index a projectile's texture leaves out. None: it draws every texel.
+    std::optional<uint8_t> shot_key{};
+    /// Texels the far corners of a face's texture lie short of its far edge.
+    uint8_t texture_inset{1};
+    /// A pixel at zoom 1 shows what a face holds at the pixel's top left
+    /// corner, not at its centre.
+    bool sampled_at_corner{};
+    bool textured_triangles{}; ///< a face of three corners shows its texture too
+    /// A model's face whose first three corners turn away is not drawn,
+    /// whichever way the whole of it turns.
+    bool faced_by_first_corners{};
+    TextureTie unlit_texture_tie{};
+};
+
+/// What the fog makes of ground seen before and out of sight now.
+enum class ExploredLook : uint8_t {
+    greyed,   ///< read through ColourTables::gray, the map sprites on it too
+    darkened, ///< mixed with black, and all that stands on it with it
 };
 
 /// The look of the fog of war.
 struct FogLook {
     std::array<uint8_t, 3> unexplored{}; ///< red, green and blue of ground never seen
+    ExploredLook explored{};
+    /// How much black ExploredLook::darkened mixes in, in 256ths: 0x80 is
+    /// exactly half.
+    uint8_t darkness{};
+    /// How black such ground is at the corner of a tile it shares with other
+    /// ground, 255 the most: ExploredLook::darkened fades across the tile
+    /// from corner to corner, from none in sight to all never seen.
+    uint8_t corner_darkness{};
 };
+
+/// Returns how much of a picture that fades covers what is under it.
+///
+/// @param opacity the strength the draw names, 255 the most
+/// @param steps GameRenderProfile::blend_steps
+/// @return 0 to 1; with steps, a whole number of them below 1
+[[nodiscard]] constexpr float blend_strength(uint8_t opacity, uint8_t steps) noexcept {
+    constexpr uint32_t opacities = 256;
+    if (steps == 0)
+        return static_cast<float>(opacity) / static_cast<float>(opacities - 1);
+    return static_cast<float>(uint32_t{opacity} * steps / opacities) / static_cast<float>(steps);
+}
 
 /// One game's rules for its pictures.
 struct GameRenderProfile {
@@ -101,6 +153,18 @@ struct GameRenderProfile {
 
     ModelPolicy model{}; ///< left alone, no light: every lit face reads row 0
     FogLook fog{};       ///< left alone, ground never seen is black
+
+    /// The steps a strength of a draw's own (SpriteDraw::opacity) is lowered
+    /// to before it is mixed, 32 in a game whose frame holds 5 bits a channel.
+    /// 0: none. A picture mixed half and half is exactly half in every game.
+    uint8_t blend_steps{};
+
+    /// Widens a texel of PackedFormat::argb1555 to the colour the player
+    /// sees. Null: each 5 bits repeat their highest ones below them.
+    ///
+    /// @param sample the texel; its highest bit is not a colour's
+    /// @return red, green and blue
+    std::array<uint8_t, 3> (*widen_sample)(uint16_t sample) noexcept {};
 
     /// The game's minimap picture and radar colours, read by the shared
     /// radar compositor. Null: the game has no minimap.

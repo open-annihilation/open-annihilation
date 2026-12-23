@@ -22,6 +22,9 @@ void bind_picture_colours(Setup& setup) {
     profile.sources.cursors = &setup.cursor_colours.set;
     for (std::size_t side = 0; side < setup.model_colours.size(); ++side)
         profile.units[side] = &setup.model_colours[side].set;
+    for (std::size_t side = 0; side < setup.build_colours.size(); ++side)
+        profile.units[scene::build_colour_set(static_cast<uint8_t>(side))] =
+            &setup.build_colours[side].set;
     profile.units[scene::feature_colour_set] = &setup.scenery_colours.set;
 }
 

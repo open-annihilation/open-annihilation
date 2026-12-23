@@ -21,6 +21,14 @@ namespace oa::kingdoms::present::scene {
 /// The colour set of the map's own models. The sets before it are the sides'.
 inline constexpr uint8_t feature_colour_set = OA_KINGDOMS_SIDE_SLOT_COUNT;
 
+/// Returns the colour set of the glow over what a side builds.
+///
+/// @param side the side's place, below OA_KINGDOMS_SIDE_SLOT_COUNT
+/// @return the set, after the map's own
+[[nodiscard]] constexpr uint8_t build_colour_set(uint8_t side) noexcept {
+    return static_cast<uint8_t>(feature_colour_set + 1 + side);
+}
+
 /// Direction of the incoming light and the two contributions to a shade row.
 struct ModelLight {
     base::geometry::Vec3f direction{-0.464991f, 0.813733f, -0.348743f};
@@ -42,9 +50,10 @@ struct KingdomsRenderProfile {
     /// The palettes of one kind of picture each. The match sets them and keeps
     /// them; `side` is not read, for a unit's palette is in `units`.
     palette::Sources sources{};
-    /// The palettes of the sides' units and then of the map's models, by
-    /// colour set. A palette may be loaded after its place here is set.
-    std::array<const palette::Set*, feature_colour_set + 1> units{};
+    /// The palettes of the sides' units, of the map's models and of what each
+    /// side builds, by colour set. A palette may be loaded after its place
+    /// here is set.
+    std::array<const palette::Set*, feature_colour_set + 1 + OA_KINGDOMS_SIDE_SLOT_COUNT> units{};
     /// The game's minimap source. The match fills it and points `rules.minimap`
     /// to it once it has a radar.
     oa::present::scene::MinimapSource minimap_source{};

@@ -574,7 +574,7 @@ namespace {
 /// Paints the touch or pad overlay into the battle frame, and into the ground
 /// picture when that picture is what a headless snapshot writes.
 void paint_touch_overlay(Runtime& runtime) {
-    auto& frame = *runtime.frame;
+    auto& frame = whole_battle(runtime);
     auto& picture = runtime.ground.pixels;
     const auto wide = static_cast<std::size_t>(frame.width());
     const auto high = static_cast<std::size_t>(frame.height());
@@ -667,17 +667,17 @@ bool step_game(void* context) {
             (runtime.touch_finger || runtime.touch_pad))
             paint_touch_overlay(runtime);
         if (runtime.chooser) {
-            if (!draw_chooser(runtime, *runtime.frame)) {
+            if (!draw_chooser(runtime, whole_battle(runtime))) {
                 runtime.failed = true;
                 return false;
             }
         } else if (runtime.options_dialog) {
-            if (!draw_options(runtime, *runtime.frame)) {
+            if (!draw_options(runtime, whole_battle(runtime))) {
                 runtime.failed = true;
                 return false;
             }
         } else if (battle_menu_open(*runtime.battle)) {
-            draw_overlay(runtime, *runtime.frame);
+            draw_overlay(runtime, whole_battle(runtime));
         }
         if (runtime.window_dialog.shown) {
             // The window draws the cursor over its dialog.
@@ -748,8 +748,13 @@ void produce_frame(void* context) {
         std::optional<DialogLayer> dialog;
         if (runtime.window_dialog.shown && runtime.overlay.dialog_open())
             dialog = window_layer(runtime);
+        const auto& shown = runtime.ground.shown;
         runtime.window->present(
-            *runtime.frame, runtime.changed, last ? snapshot : nullptr, dialog ? &*dialog : nullptr
+            *runtime.frame,
+            runtime.changed,
+            last ? snapshot : nullptr,
+            dialog ? &*dialog : nullptr,
+            runtime.showing_battle && shown ? &*shown : nullptr
         );
         if (!main_buttons_visible(runtime) || runtime.options_dialog)
             runtime.window->read_menu({}, -1);

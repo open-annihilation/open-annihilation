@@ -14,9 +14,9 @@ is one library,
 own header under `include/oa/present/gpu_world/`, its own source and its
 own test, so that the parts land separately, and `texel.hpp` holds what
 they share: `texel_bytes`, the four bytes of an RGBA8 texel. Nothing in
-this module touches SDL or a graphics API. The Full tier
-(`src/app/runtime_full.cpp`) draws from the terrain atlas, the sprite pages
-and the model meshes; the standard tier is unchanged. The face frame is for
+this module touches SDL or a graphics API. The Full tier's stages
+([`src/present/card-scene`](../card-scene/README.md)) draw from the terrain
+atlas, the sprite pages and the model meshes; the standard tier is unchanged. The face frame is for
 a picture that takes a replacement. Full 3D, when it claims programmable
 materials, packs an installed picture into the card's model pages. The
 classic model image does not call it.
@@ -235,8 +235,15 @@ one-minus-source-alpha blend and may filter the texels without dark fringes.
 What is drawn follows the frame's coverage exactly as today's drawers do: a
 raw frame's pixels equal to the transparent index are not drawn, while a
 row-RLE literal or run equal to it is drawn in that colour. A changed palette
-or gamma means new texels: `set_palette` with a value that differs empties
-the pages and starts a new `palette_generation()`.
+or gamma means new texels: `set_palette` with a value that differs drops the
+frames decoded through it and starts a new `palette_generation()`.
+
+**Colour sets.** A game that draws its pictures in several palettes gives each
+a number (`ColourSet`), with a palette and a gray table of its own. The set is
+part of what a frame is found by, so one frame shown in two palettes is on the
+pages twice and changing one palette leaves the other's frames alone. Set 0 is
+the only one of a game with one palette. `texels` places a picture whose texels
+are ready, for a file that holds colours instead of palette indices.
 
 **Draw modes.** The mode is part of the frame's identity on the pages, since
 it decides the texels:

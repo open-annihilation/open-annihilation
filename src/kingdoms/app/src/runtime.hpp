@@ -119,7 +119,11 @@ struct Runtime {
     std::filesystem::path trace_digest{};
     bool give_orders{};
     std::string terrain_report{};
+    /// The card of a run with no window, opened when a battle asks for it.
+    BattleCard windowless_card{};
     GroundPicture ground{};
+    /// Where the window keeps its renderer records.
+    oa::app::RecordsPlace renderer_records{};
     bool match_completed{};
     bool showing_battle{};
     /// The chapter's game information covers the battle; closing it resumes play.

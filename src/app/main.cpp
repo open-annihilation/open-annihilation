@@ -21,7 +21,6 @@
 #include "game_files_screen.hpp"
 #include "game_locate.hpp"
 #include "oa/app/kingdoms_start.hpp"
-#include "ground_picture.hpp"
 #include "oa/app/kingdoms_check.hpp"
 #include "mod_install_watch.hpp"
 #include "pad_state.hpp"
@@ -31,6 +30,9 @@
 #include "renderer_proof.hpp"
 #endif
 #include "screen_size.hpp"
+#include "sun_shadow_check.hpp"
+#include "oa/app/shell/battle_renderer.hpp"
+#include "oa/formats/graphics_pack/names.hpp"
 #include "oa/app/extension_list.hpp"
 #include "oa/app/shell/full_screen.hpp"
 #include "oa/app/game_directory.hpp"
@@ -292,6 +294,42 @@ RenderFaultHooks start_faults(const Options& options) {
         options.render_fault->point == RenderFaultPoint::create)
         faults.refuse_driver = refuse_all_but_software;
     return faults;
+}
+
+/// Fills what the shell asks of the renderer of a game with a battle of its
+/// own, and takes the command line's words for it out of those the game
+/// checks. A run that draws no battle keeps the words, for the game to refuse.
+///
+/// @param[in,out] options the parsed command line
+/// @param[out] choice the renderer asked for and the checks of it
+/// @return true when the run draws with `choice`
+bool battle_renderer_choice(Options& options, BattleRendererChoice& choice) {
+    // The game reads the map's sun as the match starts, so the check's pack
+    // is there first.
+    std::string checked_map;
+    if (sun_shadow_check_on() && options.user_folder &&
+        oa::formats::graphics_pack::canonical_archive_name(options.terrain_map, checked_map))
+        sun_shadow_write_pack(sun_shadow_pack_folder(*options.user_folder), checked_map);
+    const bool chapter = options.match_ticks && !options.input_events.empty();
+    const bool playing =
+        !options.match_ticks && !options.check_live_renderer && !options.check_renderer_ladder;
+    if ((!chapter && !playing && options.terrain_map.empty()) ||
+        (options.match_ticks && options.snapshot.empty()))
+        return false;
+    const auto names_renderer = [](std::string_view word) {
+        return word.starts_with("--renderer=") || word.starts_with("--hardware-acceleration=") ||
+               word == "--hardware-acceleration" || word == "--no-hardware-acceleration";
+    };
+    choice.renderer = options.renderer;
+    choice.named = std::ranges::any_of(options.command_words, names_renderer);
+    choice.check_ladder = options.check_renderer_ladder;
+    choice.fail_card = options.fail_full_3d_check;
+    choice.force_capable = options.force_capable;
+    std::erase_if(options.command_words, [&](std::string_view word) {
+        return names_renderer(word) || word == "--check-renderer-ladder" ||
+               word == "--fail-full-3d-check" || word == "--force-capable";
+    });
+    return true;
 }
 
 /// Returns where the start keeps the renderer records: beside the player's
@@ -1970,6 +2008,7 @@ struct GameLibrary {
     fs::path settings_file{};
     oa::ui::settings::ProfileSettings stored{};
     Options* active_options{};
+    BattleRendererChoice* battle_renderer{}; ///< the game being played's, if it has one
     oa::ui::settings::GameOptions game_options{};
     /// The Kingdoms mod this process is playing. It is not written as the
     /// Total Annihilation mod folder.
@@ -2011,8 +2050,14 @@ struct GameLibrary {
         auto& self = *static_cast<GameLibrary*>(context);
         if (oa::ui::settings::accept_kingdoms_settings(
                 self.settings_file, self.stored, chosen, restored, self.game_options
-            ))
+            )) {
             self.active_options->renderer = chosen.renderer;
+            // The battle under the settings draws with it from its next frame.
+            if (self.battle_renderer != nullptr) {
+                self.battle_renderer->renderer = chosen.renderer;
+                self.battle_renderer->named = false;
+            }
+        }
         apply_stored_interface_language(*self.active_options);
     }
 
@@ -3880,6 +3925,9 @@ int main(int argc, char** argv) {
                 }
                 apply_stored_interface_language(options);
                 bool cancelled = false;
+                BattleRendererChoice battle_renderer;
+                const bool own_battle = battle_renderer_choice(options, battle_renderer);
+                games.battle_renderer = &battle_renderer;
                 result = game_files::start_named_game(
                     options,
                     starts,
@@ -3906,8 +3954,10 @@ int main(int argc, char** argv) {
                         return !cancelled;
                     },
                     std::cout,
-                    ground_presenter(options)
+                    own_battle ? &battle_renderer : nullptr,
+                    records_place(options)
                 );
+                games.battle_renderer = nullptr;
                 if (cancelled) {
                     menus::set_switch_hooks({});
                     automation::finish_status_lines(0);

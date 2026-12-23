@@ -4,6 +4,7 @@
 // The 16-bit device's drawing of a recorded frame.
 #pragma once
 
+#include "oa/kingdoms/present/scene/blend_map.hpp"
 #include "oa/kingdoms/present/scene/frame.hpp"
 
 #include <cstddef>
@@ -23,12 +24,13 @@ struct ReplayMark {
 /// @param quads the rectangles, in order
 /// @param[in,out] backend the device
 /// @param pictures the match's textures
-/// @param isolate copies a rectangle that would mix half and half
+/// @param[in,out] map takes what each rectangle mixes on each pixel; null for a frame
+///     that is only drawn, since finding it draws every rectangle twice more
 void replay_quads(
     std::span<const DeviceQuad> quads,
     core::SoftwareBackend& backend,
     const DevicePictures& pictures,
-    bool isolate = false
+    BlendMap* map = nullptr
 );
 
 /// Draws some of a frame's draws, in order. The device's state is put back.
@@ -38,14 +40,14 @@ void replay_quads(
 /// @param last the draw after the last
 /// @param[in,out] backend the device
 /// @param pictures the match's textures
-/// @param isolate copies a picture that would mix half and half
+/// @param[in,out] map takes what each draw mixes on each pixel, as replay_quads fills it
 void replay_draws(
     const KingdomsFrame& frame,
     std::size_t first,
     std::size_t last,
     core::SoftwareBackend& backend,
     const DevicePictures& pictures,
-    bool isolate = false
+    BlendMap* map = nullptr
 );
 
 /// Draws what the frame holds and the mark has not passed: the terrain, the

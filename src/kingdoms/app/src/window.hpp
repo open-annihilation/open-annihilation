@@ -11,7 +11,10 @@
 #include "oa/kingdoms/app/menu_input.hpp"
 
 #include "input_events.hpp"
+#include "match_card.hpp"
 
+#include "oa/app/shell/battle_renderer.hpp"
+#include "oa/app/shell/records_place.hpp"
 #include "oa/app/shell/web_address_opener.hpp"
 
 #include "oa/kingdoms/present/surface.hpp"
@@ -62,6 +65,11 @@ struct WindowSettings {
     oa::ui::engine_settings::ScreenSize stored{};
     /// This run keeps the window's place for the next start.
     bool remember{};
+    /// The renderer the battle is drawn with, borrowed while the window is
+    /// open. Null draws with the game's default.
+    const oa::app::BattleRendererChoice* battle_renderer{};
+    /// Where the renderer's failures are remembered.
+    oa::app::RecordsPlace records{};
 };
 
 /// The game's window, its renderer and the texture its frame is drawn from.
@@ -124,12 +132,24 @@ class Window {
     /// the other game's settings do (oa::app::report_acceleration).
     ///
     /// @param asked the renderer the battle asks for
-    /// @param active the renderer that drew last; empty before any did
     /// @return the status Settings shows
-    [[nodiscard]] oa::ui::engine_settings::AccelerationStatus acceleration(
-        oa::ui::engine_settings::Renderer asked,
-        std::optional<oa::ui::engine_settings::Renderer> active
-    ) const;
+    [[nodiscard]] oa::ui::engine_settings::AccelerationStatus
+    acceleration(oa::ui::engine_settings::Renderer asked) const;
+    /// Forgets which renderer drew the last battle frame, once another is chosen.
+    void forget_drawn();
+    /// Returns the largest texture edge the window's renderer makes, which
+    /// holds the battle's frame.
+    ///
+    /// @return the edge in pixels; 0 for no limit
+    [[nodiscard]] uint32_t texture_limit() const;
+    /// Returns the card the battle is drawn on. Its `ready` asks the render
+    /// tier and the renderer records, which hold a trial of the card's first
+    /// use, and tests the card when it is new. A failure stops the card for
+    /// the rest of the run, and is held against the driver when a call of
+    /// its own failed; Software draws from the next frame on.
+    ///
+    /// @return the card, the window's own
+    [[nodiscard]] CardPort card();
     /// The window's pixels, density and safe insets, which a dialog is laid out on.
     [[nodiscard]] oa::ui::kit::Viewport canvas() const;
     /// Applies a chosen Screen size at once and remembers it
@@ -203,11 +223,14 @@ class Window {
     ///     the window's own pixels before it is shown, is written as a binary
     ///     PPM; null for none
     /// @param dialog the dialog over the frame; null for none
+    /// @param battle how the battle in the frame was drawn; null for a frame
+    ///     without one. The card's picture is drawn under the frame.
     void present(
         const oa::kingdoms::present::surface::Frame& frame,
         bool changed,
         const std::filesystem::path* snapshot,
-        const DialogLayer* dialog = nullptr
+        const DialogLayer* dialog = nullptr,
+        const BattleShown* battle = nullptr
     );
 
     /// Destroys the texture, the renderer and the window, and stops SDL's

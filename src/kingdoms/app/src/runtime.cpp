@@ -267,7 +267,8 @@ int started(const Launch& launch, const RunningExtensions* active_extensions) {
     if (launch.match_width || launch.match_height) {
         ui::hud::HudSize size{};
         ui::hud::reset_hud_size(size);
-        constexpr int limit = oa::app::GroundView::texture_limit;
+        // The largest battle a check asks for, whatever a card could take.
+        constexpr int limit = 2048;
         const int short_side = std::min(launch.match_width, launch.match_height);
         const int long_side = std::max(launch.match_width, launch.match_height);
         const bool phone = short_side < oa::ui::touch_hud::phone_short_side_points;
@@ -289,7 +290,10 @@ int started(const Launch& launch, const RunningExtensions* active_extensions) {
     runtime.seed = launch.seed;
     runtime.trace_digest = launch.trace_digest;
     runtime.give_orders = launch.give_orders;
-    runtime.ground.presenter = launch.ground;
+    runtime.ground.choice = launch.battle_renderer;
+    runtime.renderer_records = launch.renderer_records;
+    if (launch.headless)
+        runtime.ground.card = offscreen_port(runtime.windowless_card);
     runtime.play_demo = launch.play_demo;
     runtime.net_record = launch.net_record;
     runtime.folder = launch.folder;

@@ -4,7 +4,11 @@ The stages that turn one frame's draws into a card command list, for the
 top-down default view every game shares. A game's planner fills a
 `scene::Frame` (see `src/present/scene`), its runtime hands the stages the
 frame and the values of its `GameRenderProfile` the stages read, and
-`src/app/card`'s executor runs the command list the stages build. No stage
+`src/app/card`'s executor runs the command list the stages build.
+`BattleStage` holds what every game keeps for that: the pages the sprites and
+models are placed on, and the order a frame's draws are handed to the stages
+in. A game that draws something of its own among them, as Total Annihilation
+draws its water, hands it a `SceneHook`. No stage
 reads a game's world, its loaded models or its runtime. The rules of sight,
 turns, fragments and palettes it calls still sit in Total Annihilation's
 modules, each listed in `tools/layout-baseline.json`.
@@ -13,6 +17,8 @@ Target `oa-present-card-scene` (`oa::present::card_scene`):
 
 | Header | What it holds |
 |---|---|
+| `oa/present/card_scene/battle_stage.hpp` | one battle's pages, and the order its frame's draws reach the stages |
+| `oa/present/card_scene/function_test.hpp` | what a renderer must draw correctly before a battle is drawn on it |
 | `oa/present/card_scene/runtime_full.hpp` | what the sprite and model stages share, their inputs and counts |
 | `oa/present/card_scene/full_fog.hpp` | the fog of war on the card: greyed, dithered, black and Classic passes |
 | `oa/present/card_scene/full_terrain.hpp` | the terrain stage: levels, quads, truecolour pictures and water art-motion, from an atlas built from a TerrainSource |
@@ -33,4 +39,5 @@ stages. A caller that needs only a header links
 The terrain stage (`terrain_stage.cpp`, `oa/present/card_scene/full_terrain.hpp`) draws the quads of an atlas built from a `scene::TerrainSource`. `app-full-terrain` checks it.
 The tests under `tests/` need no game. `app-full-sprites`, `app-full-models`
 and `app-full-effects` hold the stages to Total Annihilation's own pictures,
-so they stay with it in `src/app`.
+so they stay with it in `src/app`. `kingdoms-app-renderer-ladder` and
+`kingdoms-app-card-models` hold them to Kingdoms' in `src/kingdoms/app`.

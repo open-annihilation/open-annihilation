@@ -63,6 +63,7 @@ bool draws_models(WorldDrawKind kind) noexcept {
     case WorldDrawKind::ring:
     case WorldDrawKind::bolt:
     case WorldDrawKind::beam:
+    case WorldDrawKind::model_shadow:
         return false;
     }
     return false;
