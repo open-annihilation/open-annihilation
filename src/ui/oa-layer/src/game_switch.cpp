@@ -8,6 +8,7 @@
 #include "oa/ui/kit/theme.hpp"
 
 #include <iostream>
+#include <set>
 #include <string>
 #include <variant>
 
@@ -33,6 +34,59 @@ bool layer_notes_requested() {
     const auto value = oa::platform::environment_value("OA_NOTE_LIBRARY");
     return value.has_value() && !value->empty() && value->front() != '0';
 }
+
+namespace {
+
+/// Writes the count a tab shows, and the keys of its installed packages in order.
+///
+/// The packages come in the order the folder gives them, which differs from
+/// one machine to the next.
+///
+/// @param word the kind's word on the line
+/// @param tab the tab that lists the kind
+/// @param kind the kind
+/// @param model the Library
+void note_library_kind(
+    std::string_view word, library::Tab tab, library::Kind kind, const library::Library& model
+) {
+    std::multiset<std::string> keys;
+    for (const library::Installed& row : model.inputs.installed)
+        if (row.kind == kind)
+            keys.insert(row.key);
+    std::cout << "Library " << word << ' ' << library::tab_count(model, tab);
+    for (const std::string& key : keys)
+        std::cout << ' ' << key;
+    std::cout << '\n';
+}
+
+/// Writes the names of the mods the installed packages are made for, each
+/// once, and the keys of the rows marked not compatible.
+///
+/// @param model the Library
+void note_library_fits(const library::Library& model) {
+    std::set<std::string> names;
+    const auto gather = [&](const auto& facts) {
+        if (!facts)
+            return;
+        for (const library::WorksWith& made_for : facts->works_with)
+            if (!made_for.name.empty())
+                names.insert(made_for.name);
+    };
+    for (const library::Installed& row : model.inputs.installed) {
+        gather(row.mutator);
+        gather(row.brain);
+        gather(row.keys);
+    }
+    for (const std::string& name : names)
+        std::cout << "Library works-with " << name << '\n';
+    std::cout << "Library not-compatible";
+    for (const library::Entry& entry : model.entries)
+        if (entry.installed != nullptr && entry.not_compatible)
+            std::cout << ' ' << entry.id.key;
+    std::cout << '\n';
+}
+
+} // namespace
 
 void note_library_tabs(const kit::DisplayList& list, const library::Library& model) {
     if (!layer_notes_requested())
@@ -70,6 +124,10 @@ void note_library_tabs(const kit::DisplayList& list, const library::Library& mod
     }
     std::cout << "Library mods " << mods << '\n';
     std::cout << "Library maps " << maps << '\n';
+    note_library_kind("brains", library::Tab::brains, library::Kind::brain, model);
+    note_library_kind("keys", library::Tab::keys, library::Kind::key_layout, model);
+    note_library_kind("mutators", library::Tab::mutators, library::Kind::mutator, model);
+    note_library_fits(model);
 }
 
 void note_dialog_place(

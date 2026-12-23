@@ -2,15 +2,24 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Open the Kingdoms menu's Library and require its Mods tab, one mod and one map pack.
+"""Open the Kingdoms menu's Library and require its Mods tab and a package of every kind.
 
 The game runs with the arguments after --, in a HOME of its own that is
 emptied first. Documents is that HOME's Documents folder: XDG_CONFIG_HOME and
 XDG_DATA_HOME are unset so a user-dirs file cannot point Documents elsewhere.
-One Kingdoms mod and one Kingdoms map pack are written there before the game
-starts. The check fails unless the game exits 0 and its standard output names
-the Mods tab, the mod and the map pack. It sets OA_NOTE_LIBRARY so the
-game prints those lines. A shipped run leaves that unset and prints none.
+One Kingdoms mod, one Kingdoms map pack, a brain, a key layout and a mutator
+made for Kingdoms, a mutator made for Total Annihilation and the player's own
+key changes are written there before the game starts. The check fails unless
+the game exits 0 and its standard output:
+
+- names the Mods tab, the mod and the map pack;
+- counts the brain, the key layout and both mutators, and no layout of the
+  player's own changes;
+- names the mod the brain is also made for;
+- marks the mutator for Total Annihilation, and only that, not compatible.
+
+It sets OA_NOTE_LIBRARY so the game prints those lines. A shipped run leaves
+that unset and prints none.
 """
 import os
 import shutil
@@ -48,6 +57,57 @@ maps:
       - "maps/ridge.tnt"
 """
 
+MUTATOR = """oamut: 1
+id: {id}
+name: "Long Range"
+version: "1.0"
+author:
+  name: "Keep"
+tags: ["gameplay"]
+works-with: ["{game}"]
+layers: ["units"]
+"""
+
+MUTATOR_SCRIPT = "function mutate(ctx)\n  return {}\nend\n"
+
+BRAIN = """oabrain: 1
+id: tak-brain
+name: "Steady"
+version: "1.0"
+author:
+  name: "Ridge Maker"
+description: "A made-up brain."
+tags: ["classic"]
+works-with: ["tak-30bb", "tak-ridge"]
+levels:
+  - id: steady
+    name: "Steady"
+    difficulty: easy
+entry: "brain.lua"
+"""
+
+KEYS = """oakeys: 1
+id: {id}
+name: "Keys"
+version: "1.0"
+author: {{name: "Open Annihilation"}}
+description: "Keys for one game."
+tags: [selection]
+works-with: ["tak-30bb"]
+base: oa-default
+bindings:
+  select.tag-kbot: [J]
+"""
+
+# Whole lines the game prints of the seeded packages.
+LINES = (
+    "Library brains 1 tak-brain",
+    "Library keys 1 tak-keys",
+    "Library mutators 2 ta-range tak-range",
+    "Library works-with Tak Ridge",
+    "Library not-compatible ta-range",
+)
+
 CLICK = (
     '{"steps":['
     '{"frame":5,"events":[{"kind":"button_down","x":544,"y":36,"button":"left"}]},'
@@ -57,7 +117,7 @@ CLICK = (
 
 
 def seed(home):
-    """Writes one Kingdoms mod and one Kingdoms map pack under Documents."""
+    """Writes the mod, the map pack, the brain, the key layouts and the mutators."""
     root = home / "Documents" / "Open Annihilation"
     mod = root / "Mods" / "tak-ridge"
     pack = root / "Maps" / "tak-ridge-maps"
@@ -68,6 +128,22 @@ def seed(home):
     (pack / "maps").mkdir()
     (pack / "maps" / "ridge.ota").write_bytes(b"")
     (pack / "maps" / "ridge.tnt").write_bytes(b"")
+    packages = {
+        "Mutators/tak-range/oamut.yaml": MUTATOR.format(id="tak-range", game="tak-30bb"),
+        "Mutators/tak-range/mutator.lua": MUTATOR_SCRIPT,
+        "Mutators/ta-range/oamut.yaml": MUTATOR.format(id="ta-range", game="ta-3.1c"),
+        "Mutators/ta-range/mutator.lua": MUTATOR_SCRIPT,
+        "Brains/tak-brain/oabrain.yaml": BRAIN,
+        "Brains/tak-brain/brain.lua": "return {}\n",
+        "Keys/tak-keys/oakeys.yaml": KEYS.format(id="tak-keys"),
+        # The player's own changes, in a folder whose name does not say so: the
+        # installed-package reader lists it, and only its id tells it apart.
+        "Keys/tak-keys-kept/oakeys.yaml": KEYS.format(id="own-tak-keys"),
+    }
+    for name, text in packages.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
 
 
 def main(argv=None):
@@ -107,6 +183,8 @@ def main(argv=None):
     for needle in ("library.tab.mods", "Library mods tak-ridge", "Library maps tak-ridge-maps"):
         if needle not in out:
             missing.append(needle)
+    printed = out.splitlines()
+    missing += [line for line in LINES if line not in printed]
     if missing:
         print("native-kingdoms-library failed:", ", ".join(missing), file=sys.stderr)
         print(out, file=sys.stderr)

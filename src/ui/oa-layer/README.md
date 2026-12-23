@@ -79,6 +79,12 @@ Annihilation, is in [src/app](../../app/README.md#the-oa-layer).
 | `src/picker_lists.cpp` | the lists the two pickers show, and a chosen set as installed packages |
 | `src/overlays.cpp`, `src/window_placement.cpp`, `src/family_ring.cpp` | the rules behind the headers of those names, which read no window and no game |
 
+With `OA_NOTE_LIBRARY` set to 1 the layer prints each dialog it places: its
+controls, their values, the parts of a strip and the lines of text. For an
+open Library it prints the installed mods and map packs, the count the tab
+shows and the installed keys of the brains, key layouts and mutators, the mods
+they are made for, and the rows marked not compatible.
+
 ## Invariants
 
 - The layer keeps a copy of each record; their contexts outlive it.
