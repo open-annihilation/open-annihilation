@@ -77,15 +77,6 @@ void ui_hud_format_path_debug(
 /// @quirk The width times the percentage wraps in 32 bits before division.
 void ui_hud_draw_percent_bar(const ReadoutRect& rect, int32_t percent, const ReadoutHooks& hooks);
 
-/// Classifies a corner against the inclusive screen limits.
-///
-/// @param x horizontal position in pixels
-/// @param y vertical position in pixels
-/// @param max_x last visible column
-/// @param max_y last visible row
-/// @return combined left, right, top and bottom mask for edges outside the screen
-[[nodiscard]] uint32_t ui_hud_clip_mask(int32_t x, int32_t y, int32_t max_x, int32_t max_y);
-
 /// Samples network traffic and draws the send and receive labels and bars.
 ///
 /// @param[in,out] stats match counters and the last sample in bytes per second

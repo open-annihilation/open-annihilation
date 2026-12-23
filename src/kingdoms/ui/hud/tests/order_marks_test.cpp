@@ -6,6 +6,7 @@
 // the pips along a path, the cursor at an order's target and a unit's
 // range circles.
 #include "oa/kingdoms/ui/hud/order_marks.hpp"
+#include "oa/present/drawing/lines.hpp"
 #include "oa/test/check.hpp"
 #include "oa/ui/order_marks.hpp"
 
@@ -2647,7 +2648,11 @@ Point point_of(const std::vector<uint8_t>& bytes) {
 
 void check_outcode() {
     for (const auto& c : outcode_cases)
-        OA_CHECK(view::render_screen_outcode(c.x, c.y, c.game_right, c.game_bottom) == c.result);
+        OA_CHECK(
+            oa::present::drawing::clip_outcode(
+                0, 0, int64_t{c.game_right} + 1, int64_t{c.game_bottom} + 1, c.x, c.y
+            ) == c.result
+        );
 }
 
 void check_range_ring() {

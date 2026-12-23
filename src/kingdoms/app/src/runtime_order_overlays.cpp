@@ -265,10 +265,6 @@ void bind_order_marks(Setup& active) {
     outline.unit = [](void* owner, oa_ref32 ref) -> const KingdomsUnit& {
         return *match(owner).pieces.hooks.unit_for_ref(owner, ref);
     };
-    outline.outcode = [](void* owner, int32_t x, int32_t y) {
-        const auto& box = match(owner).play_area;
-        return present::view::render_screen_outcode(x, y, box.x2, box.y2);
-    };
     outline.draw = active.software->drawing();
     outline.state = [](void* owner, oa_ref32 device, uint32_t mode, uint32_t value) {
         software_render_property(

@@ -3,6 +3,7 @@
 
 // Check camera reset, saved views, screenshot requests and clipped order rectangles.
 #include "oa/kingdoms/present/view/camera.hpp"
+#include "oa/present/drawing/lines.hpp"
 #include "oa/test/check.hpp"
 
 #include <algorithm>
@@ -2161,13 +2162,19 @@ void check_outlines() {
             OA_CHECK(mode == call.arguments[1].offset);
             OA_CHECK(value == call.arguments[2].offset);
             OA_CHECK(r.holder.use_count == 1);
-        };
-        hooks.outcode = [](void* context, int32_t x, int32_t y) {
-            auto& r = *static_cast<OutlineRun*>(context);
-            const auto& call = r.calls.take(outline_calls_code);
-            OA_CHECK(x == static_cast<int32_t>(call.arguments[0].offset));
-            OA_CHECK(y == static_cast<int32_t>(call.arguments[1].offset));
-            return static_cast<uint32_t>(call.result.offset);
+            // The four corner codes are now computed inside the drawing operation.
+            for (int i = 0; i < 4; ++i) {
+                const auto& corner = r.calls.take(outline_calls_code);
+                const auto code = oa::present::drawing::clip_outcode(
+                    0,
+                    0,
+                    int64_t{r.sample.game_width} + 1,
+                    int64_t{r.sample.game_height} + 1,
+                    static_cast<int32_t>(corner.arguments[0].offset),
+                    static_cast<int32_t>(corner.arguments[1].offset)
+                );
+                OA_CHECK(code == corner.result.offset);
+            }
         };
         hooks.submit =
             [](void* context, oa_ref32 backend, uint32_t mode, std::span<const Vertex> points) {

@@ -7,6 +7,7 @@
 
 #include "oa/base/geometry/camera.hpp"
 #include "oa/base/game_math.hpp"
+#include "oa/kingdoms/present/view/camera.hpp"
 #include "oa/kingdoms/ui/hud.hpp"
 #include "oa/kingdoms/ui/hud/desktop.hpp"
 #include "oa/ui/traffic_readout.hpp"
@@ -130,13 +131,6 @@ void ui_hud_format_bandwidth(
         }
     );
     end_text(hooks);
-}
-
-uint32_t ui_hud_clip_mask(int32_t x, int32_t y, int32_t max_x, int32_t max_y) {
-    constexpr uint32_t left = 1, right = 2, top = 4, bottom = 8;
-    const uint32_t horizontal = x < 0 ? left : x > max_x ? right : 0;
-    const uint32_t vertical = y < 0 ? top : y > max_y ? bottom : 0;
-    return horizontal | vertical;
 }
 
 void ui_hud_draw_percent_bar(const ReadoutRect& rect, int32_t percent, const ReadoutHooks& hooks) {
@@ -559,56 +553,12 @@ void draw_band(
 ) {
     constexpr uint32_t texture_stage = 1;
     constexpr uint32_t line_list = 2;
-    constexpr std::size_t vertices_per_side = 4;
-    constexpr std::size_t sides = 4;
-    int32_t left = box.x1, top = box.y1, right = box.x2, bottom = box.y2;
-    if (right < left)
-        std::swap(left, right);
-    if (bottom < top)
-        std::swap(top, bottom);
     required(hooks.texture, "texture")(hooks.context, device, texture_stage, 0);
-    const auto mask = [&](int32_t x, int32_t y) {
-        return ui_hud_clip_mask(x, y, view.max_x, view.max_y);
-    };
-    const auto tl = mask(left, top), tr = mask(right, top), br = mask(right, bottom),
-               bl = mask(left, bottom);
-    const auto clip = [](int32_t x, int32_t limit) { return x < 0 ? 0 : x > limit ? limit : x; };
-    left = clip(left, view.max_x);
-    right = clip(right, view.max_x);
-    top = clip(top, view.max_y);
-    bottom = clip(bottom, view.max_y);
-    std::array<present::core::HandlerVertex, vertices_per_side * sides> vertices{};
-    std::size_t count = 0;
-    const auto edge = [&](int32_t x,
-                          int32_t y,
-                          int32_t end_x,
-                          int32_t end_y,
-                          int32_t dx,
-                          int32_t dy,
-                          int32_t end_dx,
-                          int32_t end_dy) {
-        const auto vertex = [&](int32_t px, int32_t py, uint32_t colour) {
-            vertices[count++] = {
-                static_cast<float>(px), static_cast<float>(py), 0, 1, colour, 0, 0, 0
-            };
-        };
-        vertex(x, y, outer);
-        vertex(end_x, end_y, outer);
-        vertex(pixel_difference(x, -dx), pixel_difference(y, -dy), inner);
-        vertex(pixel_difference(end_x, -end_dx), pixel_difference(end_y, -end_dy), inner);
-    };
-    if (!(tl & tr))
-        edge(left, top, right, top, 1, 1, -1, 1);
-    if (!(tr & br))
-        edge(right, top, right, bottom, -1, 1, -1, -1);
-    if (!(br & bl))
-        edge(left, bottom, right, bottom, 1, -1, -1, -1);
-    if (!(tl & bl))
-        edge(left, top, left, bottom, 1, 1, 1, -1);
-    if (count >= 2)
-        required(hooks.lines, "lines")(
-            hooks.context, device, line_list, std::span(vertices).first(count)
-        );
+    present::view::OutlineVertices vertices{};
+    const auto lines =
+        present::view::clipped_outline(box, view.max_x, view.max_y, outer, inner, vertices);
+    if (!lines.empty())
+        required(hooks.lines, "lines")(hooks.context, device, line_list, lines);
 }
 
 /// Populates the preview unit even when its centre falls outside the playfield.

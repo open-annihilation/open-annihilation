@@ -7,6 +7,7 @@
 #include "oa/base/geometry/camera.hpp"
 #include "oa/base/rand15.hpp"
 #include "oa/kingdoms/present/view.hpp"
+#include "oa/present/drawing/lines.hpp"
 
 #include <algorithm>
 #include <array>
@@ -497,18 +498,68 @@ void render_save_camera_presets(const KingdomsGame& game, bank::Bank& saved) {
     }
 }
 
-uint32_t render_screen_outcode(int32_t x, int32_t y, int32_t right, int32_t bottom) noexcept {
-    constexpr uint32_t left_of = 1, right_of = 2, above = 4, below = 8;
-    uint32_t code = 0;
-    if (x < 0)
-        code = left_of;
-    else if (right < x)
-        code = right_of;
-    if (y < 0)
-        return code | above;
-    if (bottom < y)
-        code |= below;
-    return code;
+std::span<const core::HandlerVertex> clipped_outline(
+    core::PictureRect box,
+    int32_t max_x,
+    int32_t max_y,
+    uint32_t outer,
+    uint32_t inner,
+    OutlineVertices& vertices
+) noexcept {
+    const auto left = std::min(box.x1, box.x2);
+    const auto right = std::max(box.x1, box.x2);
+    const auto top = std::min(box.y1, box.y2);
+    const auto bottom = std::max(box.y1, box.y2);
+    const auto code = [=](int32_t x, int32_t y) {
+        return oa::present::drawing::clip_outcode(
+            0, 0, int64_t{max_x} + 1, int64_t{max_y} + 1, x, y
+        );
+    };
+    const auto tl = code(left, top), tr = code(right, top);
+    const auto br = code(right, bottom), bl = code(left, bottom);
+
+    const auto clip = [](int32_t n, int32_t limit) { return n < 0 ? 0 : std::min(n, limit); };
+    const auto x = clip(left, max_x);
+    const auto y = clip(top, max_y);
+    const auto end_x = clip(right, max_x);
+    const auto end_y = clip(bottom, max_y);
+
+    // Move inward in whole pixels before rounding each coordinate to float.
+    const auto inner_left = static_cast<int32_t>(static_cast<uint32_t>(x) + inset);
+    const auto inner_top = static_cast<int32_t>(static_cast<uint32_t>(y) + inset);
+    const auto inner_right = static_cast<int32_t>(static_cast<uint32_t>(end_x) - inset);
+    const auto inner_bottom = static_cast<int32_t>(static_cast<uint32_t>(end_y) - inset);
+    size_t count = 0;
+    const auto point = [&](int32_t column, int32_t row, uint32_t colour) {
+        vertices[count++] = {
+            static_cast<float>(column), static_cast<float>(row), 0.0f, 1.0f, colour, 0, 0.0f, 0.0f
+        };
+    };
+    if (!(tl & tr)) {
+        point(x, y, outer);
+        point(end_x, y, outer);
+        point(inner_left, inner_top, inner);
+        point(inner_right, inner_top, inner);
+    }
+    if (!(tr & br)) {
+        point(end_x, y, outer);
+        point(end_x, end_y, outer);
+        point(inner_right, inner_top, inner);
+        point(inner_right, inner_bottom, inner);
+    }
+    if (!(br & bl)) {
+        point(x, end_y, outer);
+        point(end_x, end_y, outer);
+        point(inner_left, inner_bottom, inner);
+        point(inner_right, inner_bottom, inner);
+    }
+    if (!(tl & bl)) {
+        point(x, y, outer);
+        point(x, end_y, outer);
+        point(inner_left, inner_top, inner);
+        point(inner_left, inner_bottom, inner);
+    }
+    return std::span(vertices).first(count);
 }
 
 void render_draw_clipped_beam(
@@ -529,68 +580,17 @@ void render_draw_clipped_beam(
     const auto finish = project_order_point(b, frame);
     const auto flags = require(hooks.unit, "bound unit")(hooks.context, order.bound).flags;
     const auto ink = (flags & selected) ? yellow : white;
-    const auto [left, right] = std::minmax(start.x, finish.x);
-    const auto [top, bottom] = std::minmax(start.y, finish.y);
 
     const auto& draw = hooks.draw;
     const auto holder = require(draw.holder, "holder");
     auto& target = holder(draw.context);
     const auto backend = require(draw.acquire, "acquire")(draw.context, target);
     require(hooks.state, "state")(hooks.context, backend, outline_mode, 0);
-    const auto code = require(hooks.outcode, "render_screen_outcode");
-    const auto tl = code(hooks.context, left, top);
-    const auto tr = code(hooks.context, right, top);
-    const auto br = code(hooks.context, right, bottom);
-    const auto bl = code(hooks.context, left, bottom);
-
-    const auto clip = [](int32_t n, int32_t limit) { return n < 0 ? 0 : std::min(n, limit); };
-    const auto x = clip(left, width);
-    const auto y = clip(top, height);
-    const auto end_x = clip(right, width);
-    const auto end_y = clip(bottom, height);
-
-    // Move inward in whole pixels before rounding each coordinate to float.
-    const auto inner_left = static_cast<int32_t>(static_cast<uint32_t>(x) + inset);
-    const auto inner_top = static_cast<int32_t>(static_cast<uint32_t>(y) + inset);
-    const auto inner_right = static_cast<int32_t>(static_cast<uint32_t>(end_x) - inset);
-    const auto inner_bottom = static_cast<int32_t>(static_cast<uint32_t>(end_y) - inset);
-
-    // Four sides, each with an outer and an inner pair.
-    std::array<core::HandlerVertex, 16> vertices{};
-    size_t count = 0;
-    const auto point = [&](int32_t column, int32_t row) {
-        vertices[count++] = {
-            static_cast<float>(column), static_cast<float>(row), 0.0f, 1.0f, ink, 0, 0.0f, 0.0f
-        };
-    };
-    if (!(tl & tr)) {
-        point(x, y);
-        point(end_x, y);
-        point(inner_left, inner_top);
-        point(inner_right, inner_top);
-    }
-    if (!(tr & br)) {
-        point(end_x, y);
-        point(end_x, end_y);
-        point(inner_right, inner_top);
-        point(inner_right, inner_bottom);
-    }
-    if (!(br & bl)) {
-        point(x, end_y);
-        point(end_x, end_y);
-        point(inner_left, inner_bottom);
-        point(inner_right, inner_bottom);
-    }
-    if (!(tl & bl)) {
-        point(x, y);
-        point(x, end_y);
-        point(inner_left, inner_top);
-        point(inner_left, inner_bottom);
-    }
-    if (count > 1)
-        require(hooks.submit, "submit")(
-            hooks.context, backend, line_list, std::span(vertices).first(count)
-        );
+    OutlineVertices vertices{};
+    const auto lines =
+        clipped_outline({start.x, start.y, finish.x, finish.y}, width, height, ink, ink, vertices);
+    if (!lines.empty())
+        require(hooks.submit, "submit")(hooks.context, backend, line_list, lines);
     auto& locked = holder(draw.context);
     require(draw.leave, "leave")(draw.context, locked);
 }

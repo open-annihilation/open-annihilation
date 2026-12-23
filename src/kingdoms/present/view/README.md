@@ -71,10 +71,12 @@ map with `all`. The caller supplies the visible cell counts, the command
 reader, directory creation and the tiled bitmap writer. Order rectangles
 report their midpoint even when neither endpoint is visible. Each visible
 side has an inset line. Drawing needs the screen bounds, point visibility,
-unit lookup, edge codes and renderer operations. Missing operations stop
-the program when reached.
+unit lookup and renderer operations. Missing operations stop the program
+when reached.
 
-`render_screen_outcode` gives the edge codes the order rectangles clip with.
+Order rectangles and the HUD selection band use `clipped_outline`. It
+classifies corners with `drawing::clip_outcode` before clipping endpoints,
+then emits each outer line followed by its inset in the second colour.
 
 `kingdoms-present-view` prints the combined list of pending routines,
 including camera movement and order overlays. The unit tests cover the

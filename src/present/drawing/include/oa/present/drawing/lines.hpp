@@ -324,6 +324,8 @@ inline constexpr uint32_t clip_top_side = 4;    ///< above the clip
 inline constexpr uint32_t clip_bottom_side = 8; ///< at or below the clip
 
 /// Returns the sides of the exclusive clip outside which a point lies.
+/// For inclusive 32-bit maxima, widen before adding one to each maximum
+/// so the exclusive edges can reach INT32_MAX + 1.
 ///
 /// @param left clip left edge; points on it are inside
 /// @param top clip top edge; points on it are inside
@@ -333,7 +335,7 @@ inline constexpr uint32_t clip_bottom_side = 8; ///< at or below the clip
 /// @param y row in pixels
 /// @return the clip_*_side bits
 [[nodiscard]] inline uint32_t clip_outcode(
-    int32_t left, int32_t top, int32_t right, int32_t bottom, int32_t x, int32_t y
+    int32_t left, int32_t top, int64_t right, int64_t bottom, int32_t x, int32_t y
 ) noexcept {
     uint32_t code = 0;
     if (x < left)

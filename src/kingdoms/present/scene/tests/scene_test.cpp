@@ -929,14 +929,10 @@ void check_outlines() {
             Device& device;
             KingdomsUnit owner{};
             KingdomsDrawHolder holder{};
-            int32_t width{};
-            int32_t height{};
             std::vector<SceneOutlineCalled> calls{};
         } run{device};
 
         run.owner.flags = c.owner_flags;
-        run.width = c.game_width;
-        run.height = c.game_height;
         view::OutlineHooks hooks{};
         hooks.context = hooks.draw.context = &run;
         hooks.visible = [](void* context, const sim::map::CellPoint&) {
@@ -945,10 +941,6 @@ void check_outlines() {
         };
         hooks.unit = [](void* context, oa_ref32) -> const KingdomsUnit& {
             return static_cast<Run*>(context)->owner;
-        };
-        hooks.outcode = [](void* context, int32_t x, int32_t y) {
-            const auto& r = *static_cast<Run*>(context);
-            return view::render_screen_outcode(x, y, r.width, r.height);
         };
         hooks.draw.holder = [](void* context) -> KingdomsDrawHolder& {
             auto& r = *static_cast<Run*>(context);

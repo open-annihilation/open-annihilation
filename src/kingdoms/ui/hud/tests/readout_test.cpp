@@ -5,6 +5,7 @@
 
 #include "oa/kingdoms/ui/hud/readout.hpp"
 
+#include "oa/present/drawing/lines.hpp"
 #include "oa/test/check.hpp"
 
 #include <algorithm>
@@ -68,7 +69,11 @@ inline constexpr ClipCase clip_cases[] = {
 
 void check_clip() {
     for (const auto& c : clip_cases)
-        OA_CHECK(ui_hud_clip_mask(c.x, c.y, c.game_xmax, c.game_ymax) == c.result);
+        OA_CHECK(
+            oa::present::drawing::clip_outcode(
+                0, 0, int64_t{c.game_xmax} + 1, int64_t{c.game_ymax} + 1, c.x, c.y
+            ) == c.result
+        );
 }
 
 // Reference cases, generated: set hgqvpgqymn, 11 cases. Do not edit by hand.

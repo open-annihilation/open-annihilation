@@ -8,6 +8,7 @@
 #include "oa/kingdoms/core/combat.hpp"
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/media/video/display.hpp"
+#include "oa/kingdoms/present/core/picture_records.hpp"
 #include "oa/kingdoms/present/core/render_core_01.hpp"
 #include "oa/kingdoms/present/core/render_core_05.hpp"
 #include "oa/kingdoms/present/core/render_core_07.hpp"
@@ -323,8 +324,6 @@ struct OutlineHooks {
     int32_t (*visible)(void*, const sim::map::CellPoint&){};
     /// Resolves the order's bound unit for its selection colour.
     const KingdomsUnit& (*unit)(void*, oa_ref32){};
-    /// Returns the screen edge bits for a pixel, with inclusive maxima.
-    uint32_t (*outcode)(void*, int32_t x, int32_t y){};
     /// Borrows the drawing holder, locks its backend and releases it after drawing.
     core::HandlerDrawHooks draw{};
     /// Sets the backend's drawing state before clipping.
@@ -335,14 +334,25 @@ struct OutlineHooks {
     ){};
 };
 
-/// Returns which edges of the screen a pixel lies beyond.
-/// @param x pixel column
-/// @param y pixel row
-/// @param right inclusive right edge
-/// @param bottom inclusive bottom edge
-/// @return 1 left of column 0, else 2 right of `right`; plus 4 above row 0, else 8 below `bottom`
-[[nodiscard]] uint32_t
-render_screen_outcode(int32_t x, int32_t y, int32_t right, int32_t bottom) noexcept;
+/// Four sides with two pairs of vertices each.
+using OutlineVertices = std::array<core::HandlerVertex, 16>;
+
+/// Builds the visible line pairs in top, right, bottom, left order.
+/// @param box opposite corners in either order
+/// @param max_x inclusive last column, any signed 32-bit value
+/// @param max_y inclusive last row, any signed 32-bit value
+/// @param outer colour of the first pair on each side
+/// @param inner colour of the pair inset by one pixel
+/// @param[out] vertices storage for the line list
+/// @return the occupied prefix of vertices
+[[nodiscard]] std::span<const core::HandlerVertex> clipped_outline(
+    core::PictureRect box,
+    int32_t max_x,
+    int32_t max_y,
+    uint32_t outer,
+    uint32_t inner,
+    OutlineVertices& vertices
+) noexcept;
 
 /// Draws the visible edges of an order rectangle with a one-pixel inset.
 /// @param frame pixel origin for the projected corners
@@ -350,7 +360,7 @@ render_screen_outcode(int32_t x, int32_t y, int32_t right, int32_t bottom) noexc
 /// @param[out] middle midpoint in 16.16 units, also written when both endpoints are hidden
 /// @param width inclusive right edge in pixels
 /// @param height inclusive bottom edge in pixels
-/// @param hooks visibility, unit lookup, clipping and drawing services
+/// @param hooks visibility, unit lookup and drawing services
 void render_draw_clipped_beam(
     const OrderFrame& frame,
     const sim::orders::KingdomsOrder& order,
