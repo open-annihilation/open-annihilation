@@ -37,8 +37,8 @@
 data from your own copy of the original game. It also plays part of
 **Total Annihilation: Kingdoms**: skirmishes against the computer, on every
 skirmish map and with all five sides, and the original game's saves. Its
-campaign missions start and run, but none has yet been shown to play through
-to its end. The [roadmap](#roadmap) says what is missing, and
+campaign missions start and run, but only a few have been shown to play
+through to victory. The [roadmap](#roadmap) says what is missing, and
 [Kingdoms](docs/kingdoms/README.md) describes each part.
 
 Website: [play.coreprime.net](https://play.coreprime.net/) ·
@@ -132,8 +132,9 @@ Total Annihilation: Kingdoms:
   maps, and the original game's skirmish and campaign saves load. Still to
   do:
   - **Campaigns:** all 73 missions of the Book of Darien and The Iron Plague
-    start, but some part from the original within their first ten minutes, and
-    none has yet been played through to victory and on to the next.
+    start, and the engine's own tests win ten of them, each opening the next
+    chapter. The others have not yet been shown to play through to victory,
+    and some missions part from the original within their first ten minutes.
   - **Skirmishes:** they have not yet been shown to match the original in
     every battle.
   - **Films, sound, speech, languages and recordings:** covered so far only by
