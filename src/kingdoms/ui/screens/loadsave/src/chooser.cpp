@@ -10,6 +10,7 @@
 #include "oa/kingdoms/ui/gui/button_edit.hpp"
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
+#include "oa/kingdoms/ui/language.hpp"
 #include "oa/kingdoms/ui/screens_loadsave.hpp"
 #include "oa/platform/files.hpp"
 
@@ -37,6 +38,7 @@ constexpr int32_t view_width = 640;
 constexpr int32_t view_height = 480;
 constexpr size_t name_bytes = 256;
 constexpr int32_t ordinary = 2;
+constexpr int32_t wrapped = 0x10;
 
 void capitalise(char* name) {
     bool initial = true;
@@ -136,6 +138,7 @@ struct Chooser::State {
     oa_ref32 used = sizeof(oa_ref32);
     oa_ref32 row_start{}, movement{}, slider_slot{}, temporary{};
     int32_t row_height{};
+    int32_t pointer_x = -1, pointer_y = -1; ///< in the screen file's coordinates
     bool editing{};
     std::string source{};
 
@@ -467,6 +470,9 @@ struct Chooser::State {
                 if (!doc.ok() || doc.value->roots.size() != 1)
                     throw std::runtime_error("Cannot read saved-game dialog.");
                 s.root = std::move(doc.value->roots.front());
+                gui::panel::word_captions(s.root, [](const char* id) {
+                    return language::wording(nullptr, id);
+                });
             };
         screen.finish_stream = [](void* p, oa_ref32) { self(p).source.clear(); };
         screen.destroy_stream = [](void*, oa_ref32, int32_t) {};
@@ -716,6 +722,8 @@ struct Chooser::State {
         const auto& panel_window = dialog->dialog.help.window;
         event.x -= panel_window.left - root.x;
         event.y -= panel_window.top - root.y;
+        pointer_x = event.x;
+        pointer_y = event.y;
         if (auto* held = gui::desktop_captured(desktop)) {
             button(*held, event);
             return;
@@ -852,6 +860,7 @@ struct Chooser::State {
         shown.children.clear();
         if (!dialog)
             return shown;
+        const std::string help(gui::panel::help_at(root.children, pointer_x, pointer_y));
         for (auto item : root.children) {
             auto& w = control(item.name.text.c_str());
             if (item.kind == Kind::list_box) {
@@ -883,8 +892,12 @@ struct Chooser::State {
             }
             if (item.kind == Kind::button)
                 item.state = w.state_index;
-            if (item.name.text == "HelpText" && !notice.empty())
-                caption(item, notice.c_str(), 1);
+            if (item.name.text == "HelpText") {
+                if (notice.empty())
+                    caption(item, language::wording(nullptr, help.c_str()), wrapped);
+                else
+                    caption(item, language::wording(nullptr, notice.c_str()), 1);
+            }
             shown.children.push_back(std::move(item));
         }
         const auto& window = dialog->dialog.help.window;

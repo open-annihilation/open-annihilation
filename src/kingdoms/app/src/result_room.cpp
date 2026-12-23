@@ -9,6 +9,7 @@
 #include "oa/kingdoms/data/defs_sides.hpp"
 #include "oa/kingdoms/sim/core/phases.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
+#include "oa/kingdoms/ui/language.hpp"
 #include "oa/kingdoms/ui/multiplayer.hpp"
 
 #include <algorithm>
@@ -111,7 +112,8 @@ void ResultRoom::fill(
             {reinterpret_cast<const char*>(file->bytes.data()), file->bytes.size()}
         );
         if (parsed.ok()) {
-            description = parsed.metadata->mission_description;
+            description =
+                ui::language::wording(nullptr, parsed.metadata->mission_description.c_str());
         }
     }
     int32_t slot = 0;

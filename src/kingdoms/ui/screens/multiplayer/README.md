@@ -12,7 +12,9 @@ the player's name, version, expansion and password before joining. The scroll
 buttons move the view. A track press uses the installed step. Holding the
 track repeats it and dragging the thumb keeps capture outside the list.
 Page Up and Page Down also move the selected game.
-The session supplies the language of the connection prompts. Accepting an
+Captions, help lines and prompts are in the interface language. The connection
+screen and the dialogs over it show the help text of the control under the
+pointer, each on its own help line. Accepting an
 offline connection continues online. Acknowledging a failed join searches again.
 
 The War Room's dialogues open over its first console. `Session::war_room_dialogue`

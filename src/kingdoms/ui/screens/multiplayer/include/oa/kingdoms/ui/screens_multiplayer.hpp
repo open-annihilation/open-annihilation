@@ -96,7 +96,6 @@ struct ControlQuestion {
 struct Session {
     netgame::lobby::HostedNames launch{};
     bool expansion{};
-    std::string language{};
     KingdomsMatchSettings settings{};
     /// The unit limit in Settings, which is the most the room's slider offers.
     /// Zero keeps the original game's room.

@@ -3,16 +3,23 @@
 
 // French screens: the navigation menus, one screen of each text path, the
 // exit question from the shipped wording, and a caption that fits.
+#include "input_script.hpp"
 #include "loading.hpp"
+#include "match_end.hpp"
 #include "menu_controls.hpp"
+#include "skirmish.hpp"
 #include "oa/kingdoms/app/menu_input.hpp"
 #include "oa/kingdoms/app/start.hpp"
 #include "oa/kingdoms/present/surface.hpp"
 #include "oa/kingdoms/ui/text/fonts.hpp"
 #include "oa/kingdoms/ui/hud/messages.hpp"
 #include "oa/kingdoms/ui/language.hpp"
+#include "oa/kingdoms/ui/screens_campaign.hpp"
 #include "oa/kingdoms/ui/screens_campaign/briefing.hpp"
+#include "oa/kingdoms/ui/screens_loadsave/save_chooser.hpp"
+#include "oa/kingdoms/ui/screens_multiplayer.hpp"
 #include "oa/kingdoms/ui/screens_options.hpp"
+#include "oa/kingdoms/ui/screens_skirmish/preview.hpp"
 
 #include "oa/data/languages.hpp"
 #include "oa/formats/gui.hpp"
@@ -31,6 +38,8 @@
 #include <filesystem>
 #include <iostream>
 #include <map>
+#include <memory>
+#include <span>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -170,6 +179,119 @@ void note_missing(
     }
 }
 
+/// What a control shows in the state it is in.
+std::string caption_of(std::span<const Widget> controls, std::string_view name) {
+    for (const Widget& control : controls) {
+        if (control.name.text != name || control.state < 0 ||
+            static_cast<std::size_t>(control.state) >= control.texts.size())
+            continue;
+        return control.texts[static_cast<std::size_t>(control.state)].text.text;
+    }
+    return {};
+}
+
+/// The words the installation gives a text id, which must differ from the id.
+std::string installed_words(const std::map<std::string, std::string>& french, const char* id) {
+    const auto found = french.find(id);
+    OA_CHECK(found != french.end() && found->second != id);
+    return found == french.end() ? std::string{} : found->second;
+}
+
+/// The campaign choice and the book.
+void campaign_words(oa::AssetStore& store, const std::map<std::string, std::string>& french) {
+    namespace campaign = oa::kingdoms::ui::screens_campaign;
+    const auto home = oa::test::make_scratch_directory("kingdoms-french-book");
+    auto match = std::make_unique<oa::kingdoms::KingdomsGame>();
+    campaign::Adventure story(store, *match);
+    campaign::BookOptions options{};
+    options.language = "french";
+    story.open(home, options);
+    OA_CHECK(story.screen == campaign::Screen::choice);
+    bool prompt = false;
+    for (const Widget& control : story.root.children)
+        for (const auto& face : control.texts)
+            prompt = prompt || face.text.text == installed_words(french, "Enter Your Name");
+    OA_CHECK(prompt);
+    OA_CHECK(caption_of(story.book.children, "BookOf") == installed_words(french, "Book of"));
+}
+
+/// The connection screen and the forms it opens, with their help lines.
+void multiplayer_words(oa::AssetStore& store, const std::map<std::string, std::string>& french) {
+    oa::kingdoms::ui::screens_multiplayer::Screens screens(store, {});
+    OA_CHECK(caption_of(screens.controls(), "Static") == installed_words(french, "Name"));
+    // The Update List button, then each form's own Cancel button.
+    screens.hover(219, 389);
+    OA_CHECK(caption_of(screens.controls(), "HelpText") == installed_words(french, "Update List"));
+    OA_CHECK(screens.open("hostgame"));
+    OA_CHECK(caption_of(screens.controls(), "Static1") == installed_words(french, "Player Name"));
+    screens.hover(239, 340);
+    OA_CHECK(caption_of(screens.controls(), "HelpText") == installed_words(french, "Cancel"));
+    // An edit has a help text too, and bare parchment has none.
+    screens.hover(300, 286);
+    OA_CHECK(caption_of(screens.controls(), "HelpText") == installed_words(french, "Password"));
+    screens.hover(200, 110);
+    OA_CHECK(caption_of(screens.controls(), "HelpText").empty());
+    OA_CHECK(screens.open("entertcpipaddress"));
+    OA_CHECK(
+        caption_of(screens.controls(), "EnterTCP/IPAddressOrLeaveBlankToSearch") ==
+        installed_words(french, "Enter IP Address")
+    );
+    screens.hover(236, 267);
+    OA_CHECK(caption_of(screens.controls(), "HelpText") == installed_words(french, "Cancel"));
+}
+
+/// Saving a game, with its help line.
+void save_words(oa::AssetStore& store, const std::map<std::string, std::string>& french) {
+    namespace saves = oa::kingdoms::ui::screens_loadsave;
+    saves::SaveSession session;
+    session.folder = oa::test::make_scratch_directory("kingdoms-french-saves");
+    session.accept = [](const saves::SaveRequest&) {};
+    saves::Chooser chooser(store, session, "SaveGame");
+    OA_CHECK(
+        caption_of(chooser.panel().children, "Static9") == installed_words(french, "Game Name:")
+    );
+    OA_CHECK(caption_of(chooser.panel().children, "HelpText").empty());
+    // The panel is centred 71 columns and 42 rows from its place in the file.
+    constexpr int32_t pointer_moved = 0x200;
+    chooser.input({pointer_moved, 0, 156 + 71, 300 + 42, 0});
+    OA_CHECK(
+        caption_of(chooser.panel().children, "HelpText") ==
+        installed_words(french, "Delete selected game")
+    );
+    chooser.input({pointer_moved, 0, 20 + 71, 200 + 42, 0});
+    OA_CHECK(caption_of(chooser.panel().children, "HelpText").empty());
+}
+
+/// The defeat screen of a skirmish.
+void defeat_words(oa::AssetStore& store, const std::map<std::string, std::string>& french) {
+    namespace app = oa::kingdoms::app;
+    app::SkirmishFinish position{};
+    position.side = "Ara";
+    position.enemy_units = 1;
+    auto battle = std::make_unique<app::SkirmishMatch>();
+    battle->resume(store, position);
+    battle->game.finish_clock = 0;
+    const app::MatchFinish finish{
+        battle->game,
+        battle->mission,
+        battle->rules,
+        battle.get(),
+        [](void* context, oa::kingdoms::oa_ref32 seat) -> const oa::kingdoms::KingdomsPlayerInfo& {
+            return static_cast<app::SkirmishMatch*>(context)->info[seat - 1];
+        },
+        app::open_battle_desktop(store, position.side),
+        oa::kingdoms::present::surface::Frame(640, 480),
+        position.map,
+        false
+    };
+    std::vector<std::string> reports;
+    app::MatchEnd end(finish, store, reports, nullptr, {}, [](const char*) { return 0; });
+    const Widget shown = end.view();
+    OA_CHECK(shown.name.text == "Defeat");
+    OA_CHECK(caption_of(shown.children, "Static0") == installed_words(french, "Defeat"));
+    OA_CHECK(caption_of(shown.children, "Static3") == installed_words(french, "Kills"));
+}
+
 } // namespace
 
 int main() {
@@ -181,6 +303,14 @@ int main() {
     OA_CHECK(!french.empty());
     language::bind_word("french");
     language::bind_files(&store);
+
+    campaign_words(store, french);
+    multiplayer_words(store, french);
+    save_words(store, french);
+    defeat_words(store, french);
+    oa::kingdoms::ui::screens_skirmish::Preview preview;
+    preview.read(store, "Abnar's Terrace", nullptr);
+    OA_CHECK(preview.description == installed_words(french, "9 x 7  4 Player  32MB"));
 
     const std::string machine = shown_for("Play the Machine");
     OA_CHECK(machine == french["Play the Machine"]);

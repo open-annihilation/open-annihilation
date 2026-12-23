@@ -294,15 +294,21 @@ void Choice::refresh(Widget& root) {
     if (auto* campaigns = find_control(root, "CampaignList")) {
         if (auto* label = find_control(*campaigns, "CampaignName"); label && label->height > 0) {
             const Widget model = *label;
+            const auto title = [this](std::string_view book) {
+                const std::string id(book);
+                return std::string(
+                    words_ ? data::languages::translate(words_, id.c_str()) : id.c_str()
+                );
+            };
             viewport(*campaigns, books_, model.height);
             if (books_.first_visible == 0 && books_.last_visible >= 0)
-                row(root, model, 0, "BookOfDarien", base_book, !iron, true);
+                row(root, model, 0, "BookOfDarien", title(base_book), !iron, true);
             if (books_.last_visible == 1)
                 row(root,
                     model,
                     1 - books_.first_visible,
                     "IronPlague",
-                    installed_ ? expansion_book : missing_book,
+                    title(installed_ ? expansion_book : missing_book),
                     iron,
                     installed_);
         }

@@ -601,6 +601,8 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         if (runtime.headless && !runtime.preferences_file) {
             namespace prefs = oa::platform::preferences;
             options.restore(prefs::load(prefs::default_file()));
+            // The run keeps the language it started in, which the file does not name.
+            options.set_text("InterfaceOptions", "Language", ui::language::active_word());
         }
         const campaign::BookOptions settings{
             options.language(),

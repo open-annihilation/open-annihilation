@@ -837,6 +837,8 @@ if(BUILD_TESTING)
     oa-kingdoms-ui-hud oa-kingdoms-ui-screens-movies
     oa-kingdoms-data-languages oa-formats-gui oa-formats-hpi oa-formats-tdf oa-formats-fnt
     oa-kingdoms-ui-screens-options oa-kingdoms-ui-screens-campaign oa-kingdoms-platform
+    oa-kingdoms-ui-screens-endgame oa-kingdoms-ui-screens-loadsave oa-kingdoms-ui-screens-multiplayer
+    oa-kingdoms-netgame-lobby oa-kingdoms-netgame-match-status oa-kingdoms-sim-core oa-kingdoms-sim-scenario oa-app-automation-input
     oa-platform-preferences oa-data-languages
     oa-test-support oa-test-game-data ${oa_kingdoms_app_test_pattern} oa-options)
   oa_add_kingdoms_game_data_test(kingdoms-app-language-data oa-kingdoms-app-language-test)

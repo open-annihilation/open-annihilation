@@ -112,6 +112,27 @@ bool recaption(Widget& root, std::string_view name, std::string_view text) {
     return true;
 }
 
+void word_captions(Widget& root, const std::function<const char*(const char*)>& wording) {
+    for (auto& face : root.texts) {
+        if (face.text.text.empty())
+            continue;
+        std::string words = wording(face.text.text.c_str());
+        face.text.length = static_cast<int32_t>(words.size());
+        face.text.text = std::move(words);
+    }
+    for (auto& child : root.children)
+        word_captions(child, wording);
+}
+
+std::string_view help_at(std::span<const Widget> controls, int32_t x, int32_t y) {
+    std::string_view help;
+    for (const auto& w : controls)
+        if (w.enabled && !w.help.text.text.empty() && x >= w.x && y >= w.y &&
+            int64_t{x} - w.x < w.width && int64_t{y} - w.y < w.height)
+            help = w.help.text.text;
+    return help;
+}
+
 void append(Widget& root, Widget w) {
     auto children = std::exchange(w.children, {});
     root.children.push_back(std::move(w));

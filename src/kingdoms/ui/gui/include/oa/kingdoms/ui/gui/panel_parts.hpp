@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -85,6 +86,28 @@ void caption_existing(
 /// @return true when the caption changed; false when it was already there,
 ///     the panel has no such control or its state holds no caption
 bool recaption(formats::gui::Widget& root, std::string_view name, std::string_view text);
+
+/// Gives every caption of a panel just read, and of the controls inside it,
+/// the words a player reads.
+///
+/// A screen file names a caption by its text id. Each caption keeps its place
+/// in its control, and one the lookup does not know stays as it is. Help texts
+/// are left as they are: they are looked up when they are shown.
+///
+/// @param[in,out] root the panel
+/// @param wording gives the words for a text id, or the id itself
+void word_captions(
+    formats::gui::Widget& root, const std::function<const char*(const char*)>& wording
+);
+
+/// The help text of the last control under a point.
+///
+/// @param controls a panel's own controls
+/// @param x the point's column, measured as the controls are
+/// @param y the point's row
+/// @return its text id; empty when no enabled control with a help text is there
+[[nodiscard]] std::string_view
+help_at(std::span<const formats::gui::Widget> controls, int32_t x, int32_t y);
 
 /// Adds a control to a panel with the controls inside it after it.
 ///

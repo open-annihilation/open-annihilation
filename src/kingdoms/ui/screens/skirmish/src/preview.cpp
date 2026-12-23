@@ -10,6 +10,7 @@
 #include "oa/formats/ota.hpp"
 #include "oa/kingdoms/present/blit.hpp"
 #include "oa/kingdoms/present/palette.hpp"
+#include "oa/kingdoms/ui/language.hpp"
 #include "oa/kingdoms/ui/screens_skirmish.hpp"
 
 #include <algorithm>
@@ -61,7 +62,7 @@ void Preview::read(
         formats::ota::parse({reinterpret_cast<const char*>(data.data()), data.size()});
     if (!parsed.ok())
         return;
-    description = parsed.metadata->mission_description;
+    description = language::wording(nullptr, parsed.metadata->mission_description.c_str());
     if (parsed.metadata->kingdoms_map) {
         for (const auto& marker : parsed.metadata->kingdoms_map->specials) {
             constexpr std::string_view prefix = "startpos";

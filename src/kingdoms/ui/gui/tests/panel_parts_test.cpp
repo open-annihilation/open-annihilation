@@ -732,10 +732,54 @@ void check_list() {
     OA_CHECK(list.item_count == 500 && list.children.size() == 500);
 }
 
+/// Every face gets its words and keeps its place, inner controls included.
+void check_words() {
+    Widget root;
+    root.children.push_back(control(Kind::group_box, "Row", 0, 40));
+    auto& row = root.children.front();
+    row.children.push_back(control(Kind::static_widget, "Label", 4, 20));
+    auto& label = row.children.front();
+    label.texts.resize(3);
+    label.texts[1].text.text = "Kills";
+    label.texts[1].alignment = 2;
+    label.texts[2].text.text = "Ada";
+    panel::word_captions(root, [](const char* id) {
+        return std::strcmp(id, "Kills") == 0 ? "Treffer" : id;
+    });
+    const auto& worded = root.children.front().children.front();
+    OA_CHECK(worded.texts[0].text.text.empty());
+    OA_CHECK(worded.texts[1].text.text == "Treffer" && worded.texts[1].text.length == 7);
+    OA_CHECK(worded.texts[1].alignment == 2);
+    OA_CHECK(worded.texts[2].text.text == "Ada");
+}
+
+/// The last control under the point speaks. One that is off or has no help is passed over.
+void check_help() {
+    std::vector<Widget> controls{
+        control(Kind::button, "Under", 100, 20),
+        control(Kind::button, "Over", 110, 20),
+        control(Kind::static_widget, "Silent", 100, 40),
+        control(Kind::button, "Off", 100, 40)
+    };
+    for (auto& w : controls)
+        w.enabled = 1;
+    controls[0].help.text.text = "first";
+    controls[1].help.text.text = "second";
+    controls[3].help.text.text = "never";
+    controls[3].enabled = 0;
+    OA_CHECK(panel::help_at(controls, 360, 100) == "first");
+    OA_CHECK(panel::help_at(controls, 375, 110) == "second");
+    OA_CHECK(panel::help_at(controls, 376, 110).empty());
+    OA_CHECK(panel::help_at(controls, 360, 99).empty());
+    OA_CHECK(panel::help_at(controls, 360, 130).empty());
+}
+
 } // namespace
 
 int main() {
     check_captions();
+    check_words();
+    check_help();
     check_order();
     check_menu();
     check_typing();

@@ -1067,9 +1067,8 @@ void network_room(const fs::path& folder, bool hosting) {
     click(136, 420);
     OA_CHECK(game.oa_screens->screen_id() == (hosting ? "choosemap" : "viewmap"));
     OA_CHECK(game.menu->pointer_x() == 136 && game.menu->pointer_y() == 420);
-    OA_CHECK(
-        game.map_picture && game.map_picture->description == "10 x 6  2 Player  32MB (Scripted)"
-    );
+    // The map's file says "10 x 6  2 Player  32MB (Scripted)". The English table words it so.
+    OA_CHECK(game.map_picture && game.map_picture->description == "Scripted Multiplayer Only");
     OA_CHECK(fields("MapView").size() == 1);
     send({Kind::key, 0, 0, escape});
     OA_CHECK(game.oa_screens->screen_id() == "battlemenumulti");

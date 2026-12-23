@@ -1826,6 +1826,52 @@ void credits_return_to_menu() {
     OA_CHECK(read_all(shot) == menu);
 }
 
+/// A run without a window takes the story's preferences from their usual
+/// file. The campaign's titles stay in the language the run started in.
+void story_language() {
+    using oa::kingdoms::app::stand_in::picture_menu_text;
+    auto panel = picture_menu_text(0, 0, 640, 480, 1, "Pics.tsf", "AShown");
+    constexpr std::string_view story = "PlayStory ";
+    panel.replace(panel.find(story) + story.size(), 3, "2 8");
+    const ControlsFolder folder;
+    const auto root = folder.path();
+    write_bytes(root / "guis" / "mainmenu1.gui", panel);
+    std::filesystem::create_directories(root / "camps");
+    std::filesystem::create_directories(root / "translate");
+    write_bytes(
+        root / "camps" / "first.tdf",
+        "[MISSION0]\n{\nmissionname=Chapter;\nmissionfile=one.ota;\n}\n"
+    );
+    write_bytes(
+        root / "translate" / "titles.tdf",
+        "[first.tdf]{english=First Book; french=Premier Livre;}"
+        "[Chapter]{english=Chapter; french=Chapitre;}"
+    );
+    for (const auto* name : {"bod.gui", "playerdialogue.gui"})
+        write_bytes(
+            root / "guis" / name, picture_menu_text(0, 0, 640, 480, 1, "Knobs.gaf", "Knob")
+        );
+    oa::kingdoms::app::Launch launch;
+    launch.folder = root;
+    launch.skip_intro = true;
+    launch.mute = true;
+    launch.headless = true;
+    launch.interface_language = "french";
+    launch.input_events = root / "story.json";
+    launch.frame_limit = 1;
+    write_bytes(
+        launch.input_events,
+        R"({"steps":[{"frame":1,"events":[{"kind":"pointer_move","x":320,"y":300},)"
+        R"({"kind":"button_down"},{"kind":"button_up"}]}]})"
+    );
+    std::string out, err;
+    const int status = run_launch(launch, out, err);
+    if (status != 0)
+        std::fprintf(stderr, "story language:\n%s%s", out.c_str(), err.c_str());
+    OA_CHECK(status == 0);
+    OA_CHECK(out.find("Premier Livre: 1 chapters\n1. Chapitre (one.ota)\n") != std::string::npos);
+}
+
 #ifdef OA_KINGDOMS_TEST_WINDOW
 /// Start with a menu list whose first play selects track five. The other
 /// selection after draining the first track must play track 250.
@@ -4002,6 +4048,7 @@ int main(int argc, char** argv) {
     pause_uses_its_own_panel();
     an_incomplete_battle_panel_does_not_open();
     credits_return_to_menu();
+    story_language();
     startup_and_hover();
 #ifdef OA_KINGDOMS_TEST_WINDOW
     menu_soundtrack();

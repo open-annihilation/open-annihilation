@@ -262,6 +262,13 @@ struct Adventure::State {
 
     /// Returns the current language's wording, or the key itself.
     const char* word(const char* key) const { return language::translate(&words, key); }
+
+    /// Opens an installed panel with its captions in the current language.
+    Widget open(const char* path, std::string& problem) const {
+        auto root = screens_campaign::panel(store, path, problem);
+        gui::panel::word_captions(root, [this](const char* id) { return word(id); });
+        return root;
+    }
 };
 
 Adventure::Adventure(const AssetStore& store, KingdomsGame& game)
@@ -282,7 +289,7 @@ void Adventure::open(const std::filesystem::path& folder, const BookOptions& opt
         problem = "Cannot read campaign captions";
         return;
     }
-    book = panel(s.store, "guis/bod.gui", problem);
+    book = s.open("guis/bod.gui", problem);
     if (!problem.empty())
         return;
     s.multiple = multiple_books(s.store, options.suppress_expansion);
@@ -411,8 +418,7 @@ void Adventure::choose(std::string_view player, bool expansion) {
     auto& s = *state_;
     lists = {};
     const char* combined = "guis/playercampaigndialogue.gui";
-    root = panel(
-        s.store,
+    root = s.open(
         (s.multiple && s.store.file_size(combined)) || !s.store.file_size("guis/playerdialogue.gui")
             ? combined
             : "guis/playerdialogue.gui",
@@ -625,7 +631,7 @@ void Adventure::dispatch(std::string_view name) {
     };
     hooks.saved_games = [](void* context, int32_t) {
         auto& owner = Journal::get(context).owner;
-        owner.root = panel(owner.state_->store, "guis/loadgame.gui", owner.problem);
+        owner.root = owner.state_->open("guis/loadgame.gui", owner.problem);
         owner.screen = Screen::saves;
     };
     load_hooks.prepare_session = [](void* context, reader::SessionMarker*) {
@@ -816,7 +822,7 @@ void Adventure::dispatch(std::string_view name) {
 
 void Adventure::load() {
     auto& s = *state_;
-    root = panel(s.store, "guis/loadscreen.gui", problem);
+    root = s.open("guis/loadscreen.gui", problem);
     if (!problem.empty())
         return;
     const auto path = "missions/" + s.selected;
@@ -977,8 +983,7 @@ void Adventure::brief(
     bool information, void (*wrap)(void*, const Widget&, std::string&), void* context
 ) {
     auto& s = *state_;
-    auto page =
-        panel(s.store, information ? "guis/gameinfobriefing.gui" : "guis/briefing.gui", problem);
+    auto page = s.open(information ? "guis/gameinfobriefing.gui" : "guis/briefing.gui", problem);
     if (!problem.empty())
         return;
     if (!find_control(page, information ? "BriefingText" : "Line2")) {
@@ -987,7 +992,7 @@ void Adventure::brief(
     }
     const auto orders = s.body.empty() ? std::string_view{} : std::string_view{s.body};
     if (information) {
-        auto parent = panel(s.store, "guis/gameinformation.gui", problem);
+        auto parent = s.open("guis/gameinformation.gui", problem);
         if (!problem.empty())
             return;
         if (!fill_game_info(parent, std::move(page), rows, orders, display, wrap, context)) {

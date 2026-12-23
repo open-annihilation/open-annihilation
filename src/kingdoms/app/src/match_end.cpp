@@ -13,7 +13,9 @@
 #include "oa/kingdoms/sim/ai/knowledge.hpp"
 #include "oa/kingdoms/sim/features/objects.hpp"
 #include "oa/kingdoms/sim/scenario/mission_units.hpp"
+#include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
+#include "oa/kingdoms/ui/language.hpp"
 #include "oa/platform/files.hpp"
 
 #include <algorithm>
@@ -205,6 +207,9 @@ void MatchEnd::decode() {
     if (!decoded.ok() || decoded.value->roots.empty())
         throw std::runtime_error("Could not read " + path);
     root = std::move(decoded.value->roots.front());
+    ui::gui::panel::word_captions(root, [](const char* id) {
+        return ui::language::wording(nullptr, id);
+    });
     reports.push_back("Opened " + path);
 }
 

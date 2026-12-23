@@ -18,6 +18,7 @@
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 #include "oa/kingdoms/ui/ingame_menus.hpp"
 #include "oa/kingdoms/ui/console/unit_commands.hpp"
+#include "oa/kingdoms/ui/language.hpp"
 #include "oa/kingdoms/ui/text/fonts.hpp"
 #include "oa/base/text.hpp"
 #include "oa/base/text/line_break.hpp"
@@ -553,7 +554,7 @@ struct Screens::State {
         options.set_text("GameOptions", "GameName", session.saved_game);
         options.set_text("GameOptions", "GamePassword", session.saved_password);
         if (!data::languages::load_translation_table(
-                &translations, store, session.language.c_str()
+                &translations, store, ui::language::active_word()
             ))
             frontend::not_implemented("menu translations");
         wire.join_version_word = static_cast<uint16_t>(netgame::transport::net_join_version_word());
@@ -2212,18 +2213,26 @@ void Screens::hover(int x, int y) {
         return;
     }
     if (s.on_dialogue()) {
-        std::string_view help, name;
+        std::string_view help;
+        std::string_view name;
         for (const auto& w : controls())
             if ((w.kind == Kind::button || w.kind == Kind::radio_button ||
                  w.kind == Kind::check_box) &&
                 x >= w.x && y >= w.y && int64_t(x) - w.x < w.width && int64_t(y) - w.y < w.height)
                 help = w.help.text.text, name = w.name.text;
         if (auto* line = find(s.active(), "HelpText"))
-            caption(*line, help);
+            caption(*line, s.translated(std::string(help)));
         if (auto* shown = s.dialogue()) {
             shown->pointed(s.active(), std::string(name));
             shown->moved(s.active(), x, y);
         }
+        return;
+    }
+    // The forms over the game list have a help line of their own.
+    if (current() == host || current() == address || current() == password) {
+        const auto help = gui::panel::help_at(controls(), x, y);
+        if (auto* line = find(s.active(), "HelpText"))
+            caption(*line, s.translated(std::string(help)));
         return;
     }
     if (current() != connection)
@@ -2237,7 +2246,7 @@ void Screens::hover(int x, int y) {
         s.hovered_button = w.name.text;
         help = w.help.text.text;
     }
-    s.label("HelpText", help);
+    s.label("HelpText", s.translated(help));
 }
 
 Action Screens::pointer(int x, int y, bool down, bool secondary) {

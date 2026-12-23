@@ -13,6 +13,7 @@
 #endif
 #include "oa/kingdoms/data/languages.hpp"
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
+#include "oa/kingdoms/ui/language.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
 #include "oa/test/scratch_directory.hpp"
@@ -1379,8 +1380,9 @@ void read_notice(Screens& s, std::string_view key) {
 void search_and_join(oa::AssetStore& store) {
     auto offline = settings();
     offline.connected = [](void*) { return false; };
-    offline.language = "french";
+    ui::language::bind_word("french");
     Screens consent(store, offline);
+    ui::language::bind_word(nullptr);
     data::languages::TranslationTable translations{};
     OA_CHECK(data::languages::load_translation_table(&translations, store, "french"));
     OA_CHECK(tap(consent, 450, 43) == Action::none);

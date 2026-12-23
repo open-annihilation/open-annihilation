@@ -79,17 +79,6 @@ void set_caption(Widget& child, const char* text) {
     }
 }
 
-/// The installed panel can name translation entries in place of captions.
-void translate(const ComputerNames& names, Widget& panel) {
-    for (auto& face : panel.texts) {
-        const auto* text = names.label(face.text.text.c_str());
-        if (text != face.text.text.c_str())
-            face.text = {static_cast<int32_t>(std::strlen(text)), text};
-    }
-    for (auto& child : panel.children)
-        translate(names, child);
-}
-
 /// Opens the panel stream over the mounted file. Cursor and text belong to
 /// the enclosing menu on the same thread, so no separate hold is needed.
 struct Panel {
@@ -445,7 +434,7 @@ struct Room::State {
     /// The map caller has one local seat, plus the host when viewing as a guest.
     bool bind(const std::string* local = nullptr, bool viewer = false) {
         auto& root = *panel.root;
-        translate(names, root);
+        gui::panel::word_captions(root, [&](const char* id) { return names.label(id); });
         if (!row(0) || !row(1))
             return false;
         for (size_t i = 0; i < OA_KINGDOMS_PLAYER_COUNT; ++i) {
