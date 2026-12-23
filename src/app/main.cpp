@@ -3873,6 +3873,10 @@ int start_unlisted_game(
 ) {
     extensions.deactivate(ExtensionGame::totala);
     set_game_files_overlay(nullptr);
+    // The command line chose this game, so the Library offers no other.
+    game_switch::SwitchHooks hooks;
+    hooks.request.command_line_chose = true;
+    game_switch::set_switch_hooks(hooks);
     const StartedBattle battle(options);
     const auto status = game_files::start_named_game(
         options,
@@ -3886,6 +3890,7 @@ int start_unlisted_game(
         battle.given(),
         records_place(options)
     );
+    game_switch::set_switch_hooks({});
     if (!status)
         throw std::runtime_error("This build cannot start " + options.game + ".");
     automation::finish_status_lines(*status);

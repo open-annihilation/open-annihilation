@@ -64,6 +64,23 @@ void bind_library_services(oa::app::EngineServices& engine, LibraryHost* host) n
     engine.game_switch_text = game_switch_text;
 }
 
+library::Games library_games(const LibraryHost& host) {
+    library::Games games = oa::ui::game_switch::current_games();
+    if (host.layer == nullptr || host.layer->game().library_facts == nullptr)
+        return games;
+    oa::app::LibraryFacts facts;
+    host.layer->game().library_facts(host.layer->game().context, facts);
+    if (facts.unlisted_name.empty())
+        return games;
+    // The shell knows only the games that have a row, so one of them stood as
+    // the one being played, and as installed because it was.
+    for (library::GameRow& row : games.rows)
+        if (row.playing)
+            row = {};
+    games.running = {std::string(facts.base_game), std::string(facts.unlisted_name)};
+    return games;
+}
+
 void open_library(void* raw, std::optional<library::Tab> tab) {
     if (raw == nullptr)
         return;
@@ -87,7 +104,7 @@ void open_library(void* raw, std::optional<library::Tab> tab) {
         return;
     if (host.prepare != nullptr)
         host.prepare(host.context, host, paused);
-    host.model.inputs.games = oa::ui::game_switch::current_games();
+    host.model.inputs.games = library_games(host);
     host.model.inputs.games.only_section = paused && !host.match_tabs;
     host.model.inputs.in_match = paused;
     if (layer->find(library_screen_name) != nullptr) {

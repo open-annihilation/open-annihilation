@@ -90,6 +90,15 @@ struct LibraryHost {
     void (*show_rows)(void* context, const oa::ui::kit::DisplayList& list){};
 };
 
+/// Returns the Library's Games section for the game that is running: the
+/// rows game_switch::current_games gives, and, for a game that has none of
+/// them (LibraryFacts::unlisted_name), that game as the one being played.
+/// A game's rebuild and every open fill the model's games with this.
+///
+/// @param host the Library's host
+/// @return the section
+[[nodiscard]] oa::ui::library::Games library_games(const LibraryHost& host);
+
 /// Opens the Library on the host's layer, at a tab or on Games.
 ///
 /// Opens on the main menu, where the game's library_allowed_here says so, or

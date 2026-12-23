@@ -6,7 +6,7 @@
 // size, the text settings written and read back, and the field's place
 // through a stub.
 #include "oa/app/extension.hpp"
-#include "text_input_area.hpp"
+#include "oa/app/shell/text_input_area.hpp"
 
 #include "oa/base/threads.hpp"
 #include "oa/platform/preferences.hpp"

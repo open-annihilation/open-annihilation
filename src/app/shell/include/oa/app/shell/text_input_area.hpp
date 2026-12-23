@@ -1,17 +1,30 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Where a focused text field is handed to the system: the canvas rectangle
-// converted to the window's coordinates, then an area the caller gives. An
-// extension does not see this. It calls set_focused_text_field in
-// extension.hpp, and that hands the rectangle to SDL.
+// Where a focused text field is handed to the system, for every game: the
+// canvas rectangle converted to the window's coordinates, then given to SDL
+// or to an area the caller gives. An extension calls set_focused_text_field
+// (oa/app/extension.hpp), which hands the field on.
 #pragma once
 
-#include <SDL3/SDL.h>
+struct SDL_Renderer;
+struct SDL_Window;
 
 namespace oa::app {
 
-struct TextField;
+/// A text field in canvas pixels, and the caret's distance from its left.
+///
+/// The caret's distance is in the same pixels as the field. 0 is the field's
+/// start, which is where the game's own fields keep the caret. An extension
+/// whose caret stands further along the line passes that distance, so the
+/// input method's candidates stand beside the caret.
+struct TextField {
+    int x{};
+    int y{};
+    int width{};
+    int height{};
+    int cursor{};
+};
 
 /// The field's place in the window's own coordinates, and the caret's
 /// distance from its left.
@@ -51,5 +64,14 @@ struct TextInputAreaTarget {
 [[nodiscard]] bool set_text_input_area_with(
     const TextField* field, SDL_Renderer* renderer, const TextInputAreaTarget& target
 );
+
+/// Tells the system where a window's text field is, so that an on-screen
+/// keyboard stands clear of it and an input method's candidates beside it.
+///
+/// @param window the window
+/// @param renderer the renderer whose output the canvas is; null takes the
+///        canvas as the window's coordinates
+/// @param field the field, in canvas pixels; null clears the place
+void set_window_text_field(SDL_Window* window, SDL_Renderer* renderer, const TextField* field);
 
 } // namespace oa::app

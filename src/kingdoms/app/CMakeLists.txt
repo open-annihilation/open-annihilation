@@ -11,11 +11,11 @@
 if(OA_BUILD_PLATFORM)
   add_library(oa-kingdoms-app src/runtime.cpp src/extensions.cpp src/menu_controls.cpp
     src/demo.cpp src/menu_input.cpp src/input_script.cpp src/window.cpp src/window_events.cpp
-    src/match_card.cpp src/library_offers.cpp src/runtime_game_surface.cpp src/screen_keys.cpp)
+    src/library_offers.cpp src/runtime_game_surface.cpp src/screen_keys.cpp)
 else()
   add_library(oa-kingdoms-app src/runtime.cpp src/extensions.cpp src/menu_controls.cpp
     src/demo.cpp src/menu_input.cpp src/input_script.cpp src/window_none.cpp
-    src/match_card_none.cpp src/runtime_game_surface_none.cpp)
+    src/runtime_game_surface_none.cpp)
 endif()
 # The runtime's jobs, one file each, as the other game's runtime is split.
 target_sources(oa-kingdoms-app PRIVATE src/runtime_startup.cpp src/runtime_present.cpp
@@ -58,7 +58,7 @@ add_library(oa-kingdoms-app-headers INTERFACE)
 add_library(oa::kingdoms::app::headers ALIAS oa-kingdoms-app-headers)
 target_include_directories(oa-kingdoms-app-headers INTERFACE include)
 target_compile_features(oa-kingdoms-app-headers INTERFACE cxx_std_20)
-target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-kingdoms-sim-brains oa-kingdoms-session-demo
+target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-app-battle-card oa-kingdoms-sim-brains oa-kingdoms-session-demo
   oa-data-mutators oa-netgame-room-loadout oa-formats-hpi oa-formats-gui
   oa-kingdoms-ui-gui oa-kingdoms-ui-screens-skirmish oa-kingdoms-ui-screens-mainmenu
   oa-kingdoms-ui-text oa-kingdoms-ui-touch oa-kingdoms-present-model oa-kingdoms-present-scene
@@ -121,7 +121,7 @@ if(OA_BUILD_PLATFORM)
     oa-app-shell-render-host oa-app-shell-card-picture oa-ui-engine-settings oa-app-shell-folder-open oa-app-shell-web-link oa-app-shell-user-folder
     oa-platform-display-modes-sdl oa-platform-render-probe oa-app-automation-device-events oa-platform-screen-reader
     oa-app-shell-window-surface oa-app-shell-screen oa-app-shell-game-window oa-app-shell-acceleration oa-ui-paint oa-ui-kit
-    oa-app-shell-hardware-cursor oa-app-shell-game-surface oa-app-shell-settings-services
+    oa-app-shell-hardware-cursor oa-app-shell-game-surface oa-app-shell-settings-services oa-app-shell-window-services
     oa-ui-oa-layer oa-ui-library oa-ui-replay-shelf oa-ui-display-layout oa-ui-touch-hud SDL3::SDL3)
 endif()
 target_compile_features(oa-kingdoms-app PUBLIC cxx_std_20)
@@ -443,12 +443,6 @@ if(BUILD_TESTING)
     target_link_libraries(oa-kingdoms-app-renderer-ladder-test PRIVATE oa-kingdoms-present-scene
       oa-kingdoms-sim-visibility oa-kingdoms-present-core oa-present-card-scene-test-card oa-test-support oa-options)
     add_test(NAME kingdoms-app-renderer-ladder COMMAND oa-kingdoms-app-renderer-ladder-test)
-
-    add_executable(oa-kingdoms-app-match-card-test tests/match_card_test.cpp)
-    target_include_directories(oa-kingdoms-app-match-card-test PRIVATE src)
-    target_link_libraries(oa-kingdoms-app-match-card-test PRIVATE oa-kingdoms-app
-      oa-test-support oa-options SDL3::SDL3)
-    add_test(NAME kingdoms-app-match-card COMMAND oa-kingdoms-app-match-card-test)
 
     # The installed models, by the game's own layers and by the shared card
     # scene, and a pack's model as the turned view's builder draws it.

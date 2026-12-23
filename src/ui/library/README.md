@@ -543,6 +543,8 @@ recordings, or has none on Core Prime, clears `export_offered` or
     explains why in the footer. A host that provides only Games sets
     `Inputs::games.only_section` to omit the other sections and refresh.
     The host supplies the four rows and handles `ScreenResult::game`.
+    A running game that is none of the four (`Inputs::games.running`) has a
+    card of its own above them, with its name and Playing and no button.
   - **The Replays section** (`library.tab.replays`, third in the section
     list, its film frame drawn as a picture of its own at the canvas's
     pixels): its four filters under the divider (`library.filter.this-month`,

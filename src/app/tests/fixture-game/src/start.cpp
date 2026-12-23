@@ -14,11 +14,12 @@ namespace {
 
 /// The command words the fixture takes. The program itself reads the
 /// renderer's words and the data folder.
-constexpr std::array<std::string_view, 8> honoured{
+constexpr std::array<std::string_view, 9> honoured{
     "--game",
     "--skip-intro",
     "--mute",
     "--preferences-file",
+    "--user-folder",
     "--data-dir",
     "--frames",
     "--snapshot",

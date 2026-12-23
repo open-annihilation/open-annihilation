@@ -344,8 +344,9 @@ if(OA_BUILD_PLATFORM)
     oa-ui-engine-settings SDL3::SDL3 PRIVATE oa-app-shell-render-policy oa-present-renderer oa-options)
 
   # The window's size in points and its drawing surface in pixels, and a
-  # canvas point placed in the window.
-  add_library(oa-app-shell-window-surface src/window_surface.cpp src/canvas_placement.cpp)
+  # canvas point and a text field placed in the window.
+  add_library(oa-app-shell-window-surface src/window_surface.cpp src/canvas_placement.cpp
+    src/text_input_area.cpp)
   add_library(oa::app::shell_window_surface ALIAS oa-app-shell-window-surface)
   target_include_directories(oa-app-shell-window-surface PUBLIC include)
   target_compile_features(oa-app-shell-window-surface PUBLIC cxx_std_20)
@@ -423,10 +424,20 @@ if(OA_BUILD_PLATFORM)
     oa-data-languages oa-platform-file-types oa-platform-preferences
     PRIVATE oa-platform-screen-reader oa-app-shell-window-icon oa-options)
 
+  # The window members of EngineServices for whichever game is running
+  # (window_services.hpp): the window, its renderer, the gamma, the pointer,
+  # touch and the system's text input, over how the game's window stands.
+  add_library(oa-app-shell-window-services src/window_services.cpp)
+  add_library(oa::app::shell_window_services ALIAS oa-app-shell-window-services)
+  target_include_directories(oa-app-shell-window-services PUBLIC include)
+  target_compile_features(oa-app-shell-window-services PUBLIC cxx_std_20)
+  target_link_libraries(oa-app-shell-window-services PUBLIC oa-app-shell-game-surface SDL3::SDL3
+    PRIVATE oa-app-shell-game-window oa-app-shell-window-surface oa-app-shell-render-host oa-options)
+
   list(APPEND oa_app_shell_parts oa-app-shell-input oa-app-shell-folder-open oa-app-shell-web-link
     oa-app-shell-capture oa-app-shell-render-host oa-app-shell-card-picture oa-app-shell-window-surface oa-app-shell-screen
     oa-app-shell-game-window oa-app-shell-game-surface oa-app-shell-hardware-cursor
-    oa-app-shell-settings-sink oa-app-shell-settings-services)
+    oa-app-shell-settings-sink oa-app-shell-settings-services oa-app-shell-window-services)
 endif()
 
 add_library(oa-app-shell INTERFACE)
@@ -682,6 +693,22 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME app-game-window COMMAND oa-app-game-window-test)
     set_tests_properties(app-game-window PROPERTIES TIMEOUT 60
+      ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
+
+    # The window members of EngineServices over a window and without one: the
+    # renderer, the gamma, the pointer and a field's text input.
+    add_executable(oa-app-window-services-test tests/window_services_test.cpp)
+    target_link_libraries(oa-app-window-services-test PRIVATE oa-app-shell-window-services
+      oa-app-shell-game-window oa-test-support SDL3::SDL3 oa-options)
+    if(CMAKE_CXX_LINK_GROUP_USING_RESCAN_SUPPORTED OR CMAKE_LINK_GROUP_USING_RESCAN_SUPPORTED)
+      target_link_libraries(oa-app-window-services-test PRIVATE
+        "$<LINK_GROUP:RESCAN,oa-app-shell-render-host,oa-app-render-pattern>")
+    else()
+      target_link_libraries(oa-app-window-services-test PRIVATE
+        "$<LINK_LIBRARY:WHOLE_ARCHIVE,oa-app-shell-render-host,oa-app-render-pattern>")
+    endif()
+    add_test(NAME app-window-services COMMAND oa-app-window-services-test)
+    set_tests_properties(app-window-services PROPERTIES TIMEOUT 60
       ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
 
     # Window-size textures beyond the renderer's texture limit, as tiles with

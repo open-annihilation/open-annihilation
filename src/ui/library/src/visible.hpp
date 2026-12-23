@@ -9,6 +9,7 @@
 #include "oa/ui/library/games.hpp"
 #include "oa/ui/library/library.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <span>
 #include <string>
@@ -66,6 +67,10 @@ void update_visible(Library& library);
 games_fit(std::span<const std::string> games, std::string_view playing, Kind kind) {
     if (games.empty() && (kind == Kind::mutator || kind == Kind::brain || kind == Kind::key_layout))
         return true;
+    // The catalogue's check refuses nothing for a game it does not know, which
+    // takes the packages that name it.
+    if (!playing.empty() && !oa::formats::content_needs::known_base_game(playing))
+        return std::find(games.begin(), games.end(), playing) != games.end();
     return oa::formats::content_needs::package_game_refusal(games, playing).empty();
 }
 

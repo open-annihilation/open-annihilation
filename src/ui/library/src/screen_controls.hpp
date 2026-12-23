@@ -156,6 +156,9 @@ inline constexpr kit::ControlId active_keys_change = 79;
 /// The line under a replay card's buttons: where a Watch was left.
 /// It takes no press.
 inline constexpr kit::ControlId replays_watched = 80;
+/// The name and the status of a running game that has no row of its own.
+inline constexpr kit::ControlId running_game_name = 56;
+inline constexpr kit::ControlId running_game_state = 57;
 /// The first game name, status and action. Each set follows GameSlot order.
 inline constexpr kit::ControlId first_game_name = 81;
 inline constexpr kit::ControlId first_game_state = 85;

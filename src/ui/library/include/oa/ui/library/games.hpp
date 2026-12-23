@@ -29,11 +29,15 @@ namespace oa::ui::library {
     return (index % 2) == 0 ? game.id : game.demo_bundle_id;
 }
 
-/// The game the Library is showing: the playing row, else the stored base, else the first record.
+/// The game the Library is showing: the running game without a row, else the
+/// playing row, else the stored base, else the first record.
 ///
 /// @param inputs the inputs
-/// @return that game's catalogue id; a view of a stored base lasts as long as `inputs` does
+/// @return that game's id; a view of the running game's or a stored base's
+///     lasts as long as `inputs` does
 [[nodiscard]] inline std::string_view library_game_id(const Inputs& inputs) noexcept {
+    if (!inputs.games.running.id.empty())
+        return inputs.games.running.id;
     for (std::size_t index = 0; index < inputs.games.rows.size(); ++index)
         if (inputs.games.rows[index].playing)
             return slot_game_id(index);

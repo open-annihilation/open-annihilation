@@ -6,6 +6,7 @@
 // display gamma and the clock, and the check that drives them.
 #include "oa/app/runtime.hpp"
 #include "oa/app/match_console.hpp"
+#include "oa/app/shell/window_services.hpp"
 
 #include "oa/formats/fnt.hpp"
 #include "oa/present/palette_tables.hpp"
@@ -65,13 +66,7 @@ void Runtime::apply_saved_gamma() {
 }
 
 void Runtime::apply_gamma_rgb(uint8_t* rgb, std::size_t pixels, std::size_t stride) const {
-    if (gamma_identity_)
-        return;
-    for (std::size_t i = 0; i < pixels; ++i, rgb += stride) {
-        rgb[0] = gamma_table_[rgb[0]];
-        rgb[1] = gamma_table_[rgb[1]];
-        rgb[2] = gamma_table_[rgb[2]];
-    }
+    correct_gamma({gamma_table_, gamma_identity_}, rgb, pixels, stride);
 }
 
 // A step of the self-checks (runtime_checks.cpp), which a build without them

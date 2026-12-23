@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "match_card.hpp"
+#include "oa/app/battle_card.hpp"
 
 #include "oa/app/card.hpp"
 #include "oa/app/card/executor.hpp"
@@ -30,17 +30,15 @@
 #include <utility>
 #include <vector>
 
-namespace oa::kingdoms::app {
+namespace oa::app {
 
 namespace {
 
-namespace card = oa::app::card;
-namespace scene = oa::app::card_scene;
-namespace full = oa::app::full;
-namespace ft = oa::app::full_terrain;
+namespace scene = card_scene;
+namespace ft = full_terrain;
 namespace gw = oa::present::gpu_world;
-namespace policy = oa::app::render_policy;
-namespace supersampling = oa::app::full_supersampling;
+namespace policy = render_policy;
+namespace supersampling = full_supersampling;
 
 constexpr uint64_t bytes_per_pixel = 4;
 
@@ -383,9 +381,7 @@ void BattleCard::Parts::draw(const CardView& view) {
     // A picture is whole or not there: a frame that fails half way leaves
     // nothing to show.
     drawn = false;
-    if (!oa::app::present_card(
-            oa::ui::engine_settings::Renderer::full_3d, executor, frame, nullptr
-        )) {
+    if (!present_card(oa::ui::engine_settings::Renderer::full_3d, executor, frame, nullptr)) {
         if (executor.frame_refused())
             throw Stopped{{CardStop::refused, executor.error()}};
         throw full::CardError(executor.error() + ", running the battle");
@@ -551,22 +547,22 @@ through_texture(std::span<const uint32_t> pixels, int32_t width, int32_t height)
         SDL_CreateSurfaceFrom(width, height, SDL_PIXELFORMAT_ARGB8888, shown.data(), pitch)
     };
     if (!surface)
-        oa::app::throw_present_error("SDL_CreateSurfaceFrom");
+        throw_present_error("SDL_CreateSurfaceFrom");
     const std::unique_ptr<SDL_Renderer, Release> renderer{
         SDL_CreateSoftwareRenderer(surface.get())
     };
     if (!renderer)
-        oa::app::throw_present_error("SDL_CreateSoftwareRenderer");
-    oa::app::TiledTexture texture;
+        throw_present_error("SDL_CreateSoftwareRenderer");
+    TiledTexture texture;
     std::ignore = texture.ensure(
         renderer.get(), SDL_PIXELFORMAT_ARGB8888, width, height, 0, SDL_BLENDMODE_NONE
     );
     texture.update(
         reinterpret_cast<const uint8_t*>(pixels.data()), pitch, static_cast<int>(bytes_per_pixel)
     );
-    oa::app::draw_one_to_one(renderer.get(), texture, nullptr, nullptr, SDL_SCALEMODE_NEAREST);
+    draw_one_to_one(renderer.get(), texture, nullptr, nullptr, SDL_SCALEMODE_NEAREST);
     if (!SDL_FlushRenderer(renderer.get()))
-        oa::app::throw_present_error("SDL_FlushRenderer");
+        throw_present_error("SDL_FlushRenderer");
     return shown;
 }
 
@@ -581,4 +577,4 @@ void report_card(std::ostream& report, const CardView& view, const CardCounts& c
            << " shroud tiles.\n";
 }
 
-} // namespace oa::kingdoms::app
+} // namespace oa::app

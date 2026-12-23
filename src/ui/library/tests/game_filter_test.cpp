@@ -384,10 +384,32 @@ void test_tones() {
     OA_CHECK(kit::active_tone_set() == kit::ToneSet::neutral);
 }
 
+/// A running game with none of the rows is the game the lists are for: a mod
+/// of another game, or of none it names, is off them, and the running game's
+/// and a package for every game are on.
+void test_game_without_a_row() {
+    lib::Inputs inputs;
+    play(inputs, false);
+    inputs.games.running = {"towers", "Two towers"};
+    inputs.installed.push_back(package(lib::Kind::mod, "ta-mod", {"totala"}));
+    inputs.installed.push_back(package(lib::Kind::mod, "old-mod", {}));
+    inputs.installed.push_back(package(lib::Kind::mod, "tower-mod", {"towers"}));
+    inputs.installed.push_back(package(lib::Kind::key_layout, "plain-keys", {}));
+    OA_CHECK(lib::library_game_id(inputs) == "towers");
+    lib::Library library;
+    lib::refresh(library, std::move(inputs));
+    lib::set_tab(library, lib::Tab::mods);
+    OA_CHECK(!shows(library, "ta-mod") && !shows(library, "old-mod"));
+    OA_CHECK(shows(library, "tower-mod"));
+    lib::set_tab(library, lib::Tab::keys);
+    OA_CHECK(shows(library, "plain-keys"));
+}
+
 } // namespace
 
 int main() {
     test_swap();
+    test_game_without_a_row();
     test_graphics();
     test_slot_ids();
     test_tones();

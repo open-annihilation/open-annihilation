@@ -1838,6 +1838,40 @@ void games_are_the_first_section() {
     }
 }
 
+/// A running game that is none of the four has its own card above theirs: its
+/// name and that it is playing, and no button. The four move down for it,
+/// keep their buttons and none of them is said to play.
+void a_game_without_a_row_is_the_one_playing() {
+    for (const auto& size : fixture::frames()) {
+        lib::Library library = with_ridge();
+        lib::set_tab(library, lib::Tab::games);
+        library.inputs.games = {};
+        for (lib::GameRow& row : library.inputs.games.rows)
+            row.installed = true;
+        lib::ScreenState state;
+        const kit::DisplayList four = laid_out(library, state, size.frame);
+        OA_CHECK(fixture::named(four, "library.games.towers.name") == nullptr);
+        library.inputs.games.running = {"towers", "Two towers"};
+        const kit::DisplayList list = laid_out(library, state, size.frame);
+        const kit::Control* name = fixture::named(list, "library.games.towers.name");
+        const kit::Control* status = fixture::named(list, "library.games.towers.state");
+        const kit::Control* first = fixture::named(list, "library.games.totala.name");
+        const kit::Control* play = fixture::named(list, "library.games.totala.play");
+        OA_CHECK(name != nullptr && status != nullptr && first != nullptr && play != nullptr);
+        if (name == nullptr || status == nullptr || first == nullptr || play == nullptr)
+            continue;
+        OA_CHECK(name->text == "Two towers");
+        OA_CHECK(status->text == "Playing");
+        OA_CHECK(status->rect.y + status->rect.height <= first->rect.y);
+        OA_CHECK(fixture::named(list, "library.games.towers.play") == nullptr);
+        const kit::Control* last = fixture::named(list, "library.games.kingdoms-demo.state");
+        const kit::Control* close = fixture::named(list, "library.close");
+        OA_CHECK(last != nullptr && close != nullptr);
+        if (last != nullptr && close != nullptr)
+            OA_CHECK(last->rect.y + last->rect.height <= close->rect.y);
+    }
+}
+
 /// At Compact, with no mod played, a click on the base-game row opens its
 /// details on Back. A pointer move hides the ring, and Return still presses
 /// Back.
@@ -9456,6 +9490,7 @@ void composites_group_the_stops() {
 
 int main() {
     games_are_the_first_section();
+    a_game_without_a_row_is_the_one_playing();
     every_frame_holds_its_invariants();
     mutators_tab_holds_its_invariants();
     brains_tab_holds_its_invariants();

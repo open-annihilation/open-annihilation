@@ -11,6 +11,7 @@
 #include "device_events.hpp"
 #include "input_steps.hpp"
 
+#include "oa/app/battle_card.hpp"
 #include "oa/app/shell/battle_camera.hpp"
 #include "oa/app/shell/battle_renderer.hpp"
 #include "oa/app/shell/engine_services.hpp"
@@ -21,6 +22,7 @@
 #include "oa/app/shell/render_host.hpp"
 #include "oa/app/shell/scaled_world.hpp"
 #include "oa/app/shell/settings_services.hpp"
+#include "oa/app/shell/window_services.hpp"
 #include "oa/platform/preferences.hpp"
 #include "oa/present/drawing/radar.hpp"
 #include "oa/ui/engine_settings.hpp"
@@ -104,6 +106,13 @@ class Session {
     /// @return its settings' servers
     static oa::app::SettingsServices& services_of(void* context);
 
+    /// @param context the session
+    /// @return how its window stands now, for the layer over it
+    static oa::app::LayerWindow window_of(void* context);
+
+    /// Fills the Library with this game and the player's installed packages.
+    void fill_library();
+
     /// Opens the shared window at the frame's size.
     void open_window();
 
@@ -146,6 +155,12 @@ class Session {
     /// @param target the battlefield's part of the frame
     void draw_battle(Picture target);
 
+    /// Draws the planned frame from above on the graphics card.
+    ///
+    /// @param target the battlefield's part of the frame
+    /// @return false when it could not be drawn
+    [[nodiscard]] bool draw_on_card(Picture target);
+
     /// Draws the planned frame through the shared turned view.
     ///
     /// @param target the battlefield's part of the frame
@@ -155,14 +170,20 @@ class Session {
     /// Draws the map's picture on the radar, and a mark for each tower.
     void draw_radar();
 
-    /// Lays the layer's buttons and screens over the frame.
+    /// Lays what the layer draws in the frame over it: its buttons and the
+    /// backdrop on the front end, and all of it in a match, whose layout is
+    /// the frame's and not the window's.
     void draw_layer();
 
-    /// Draws the cursor at the pointer.
+    /// Draws the cursor at the pointer, over everything in the window.
     void draw_cursor();
 
-    /// Shows the frame in the window, and writes the last one's snapshot.
+    /// Shows the frame in the window with the front end's screens and the
+    /// cursor over it, and writes the last one's snapshot.
     void present();
+
+    /// Drops everything made with the renderer, before it goes.
+    void drop_drawings() noexcept;
 
     /// Writes what the last frame showed on standard output.
     void report() const;
@@ -196,7 +217,10 @@ class Session {
     oa::app::RendererHost host_{};
     oa::app::GameWindow window_{};
     oa::app::TiledTexture texture_{};
-    bool video_{}; ///< SDL's video was started here
+    oa::app::TiledTexture cursor_{};
+    oa::app::BattleCard card_{};
+    bool card_refused_{}; ///< the card could not draw the battle, so the rasteriser does
+    bool video_{};        ///< SDL's video was started here
 
     std::unique_ptr<oa::app::SettingsServices> services_{};
     oa::ui::oa_layer::LibraryHost library_{};
@@ -220,6 +244,8 @@ class Session {
     /// What the last battle frame's turned picture was drawn from; none for a
     /// frame fixture_replay_frame drew.
     std::optional<oa::app::LiveCounts> live_{};
+    /// What the card drew of the last battle frame; none for another's.
+    std::optional<oa::app::CardCounts> drawn_{};
 };
 
 } // namespace oa::fixture_game

@@ -23,6 +23,10 @@ struct LibraryFacts {
     /// The id packages name the base game by. Total Annihilation is
     /// "ta-3.1c". The view must outlive the call that fills this.
     std::string_view base_game{};
+    /// The game's name as the player sees it, from a game that has no row on
+    /// Games (oa::ui::library::GameSlot). Games then shows it above the rows,
+    /// with `base_game` as its id. Empty for a game that has a row.
+    std::string_view unlisted_name{};
     oa::ui::library::PlayedMod played{}; ///< the mod being played
     /// The mod being played when no installed package is marked playing.
     std::optional<oa::ui::library::PlayingMod> playing_mod{};

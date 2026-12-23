@@ -8,6 +8,18 @@
 
 namespace oa::app::automation {
 
+WindowPlacement placement_of(SDL_Window* window) {
+    WindowPlacement placement;
+    if (window == nullptr)
+        return placement;
+    placement.window = window;
+    placement.window_id = SDL_GetWindowID(window);
+    placement.renderer = SDL_GetRenderer(window);
+    if (const float density = SDL_GetWindowPixelDensity(window); density > 0.0F)
+        placement.density = density;
+    return placement;
+}
+
 bool canvas_to_window(
     const WindowPlacement& placement, float x, float y, float& window_x, float& window_y
 ) {

@@ -1904,6 +1904,34 @@ void check_shared_library() {
     other.base_game = "tak-30bb";
     open_one(other, "Total Annihilation", false);
 
+    // A game with no row on Games is named there as the one being played, by
+    // every open, and the row the shell took for it is not.
+    {
+        World world;
+        world.place = GamePlace::main_menu;
+        GameSurface game = whole_game(world);
+        game.library_facts = [](void*, LibraryFacts& facts) {
+            facts.base_game = "towers";
+            facts.unlisted_name = "Two towers";
+        };
+        LibraryHost host;
+        OaLayer layer(game, whole_engine(world));
+        host.layer = &layer;
+        const auto rows = oa::ui::game_switch::current_games().rows;
+        const auto stood = std::ranges::find_if(rows, [](const auto& row) { return row.playing; });
+        OA_CHECK(stood != rows.end() && stood->installed);
+        open_library(&host, oa::ui::library::Tab::games);
+        const auto& shown = host.model.inputs.games;
+        OA_CHECK(shown.running.id == "towers" && shown.running.name == "Two towers");
+        OA_CHECK(std::ranges::none_of(shown.rows, [](const auto& row) { return row.playing; }));
+        // Nothing says that game is installed; the other one still is.
+        for (size_t row = 0; stood != rows.end() && row < rows.size(); ++row)
+            OA_CHECK(
+                shown.rows.at(row).installed == (rows.at(row).installed && !rows.at(row).playing)
+            );
+        layer.destroy_textures();
+    }
+
     // Over a match's menu a game has Games alone, unless its host opens
     // every tab there; the Library goes with the menu in both.
     const auto open_in_match = [](bool every_tab) {

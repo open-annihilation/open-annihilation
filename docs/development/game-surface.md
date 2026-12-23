@@ -27,10 +27,11 @@ every seam ([conventions](conventions.md#seams-between-modules)):
 | `GameSurface` | facts only a game can know: where the player is, where its menus leave room for the OA buttons, how its match lies in the window, the rows of Settings that are its own, its sounds, its own screens | **each game** |
 | `EngineServices` | what the engine owns whichever game runs: the window and renderer, gamma, touch, text input, key layouts, preferences, the shared settings, the downloads and updates, the Library | **the engine, once**; a game never writes it |
 
-Until one shared window host and one shared settings step exist, the code that
-owns the window and the settings is Total Annihilation's, so its runtime fills
-`EngineServices` too. That is the only thing that changes when they are
-shared: the record stays the same, and a game still does not write it.
+A game binds the shared parts of `EngineServices` with one call each:
+`bind_window_services` for the window, `bind_settings_services` for Settings
+and `bind_library_services` for the Library. Members that no shared function
+serves yet are filled by Total Annihilation's runtime. When one is shared, the
+record stays the same, and a game still does not write it.
 
 The check and the copy of a game's files are the engine's for the same reason.
 They take the bundles to look for and the folder that holds them, so a game
@@ -125,6 +126,19 @@ A null member of the host is a row the game does not have, and the header
 says what the servers then do. Total Annihilation fills the host in
 `Runtime::settings_host`
 ([`runtime_engine_settings.cpp`](../../src/app/runtime_engine_settings.cpp)).
+
+## The window's members serve every game
+
+`bind_window_services`
+([`window_services.hpp`](../../src/app/shell/include/oa/app/shell/window_services.hpp))
+fills the members for the window, its renderer, the gamma, the pointer, touch
+and text input. The game gives it one function, which returns a `LayerWindow`:
+how the window stands now. `layer_window` fills the window, the renderer and
+the texture limit from a `GameWindow`. A field of the layer starts the system's
+text input, and the system is told the field's place first.
+
+Three members stay the game's, which measures its own drawing for them:
+`one_to_one_scale_mode`, `touch_phone_class` and `finger_reach`.
 
 ## What a game writes: `GameSurface`
 
@@ -294,7 +308,7 @@ header says the rest.
 
 | Members | From |
 |---|---|
-| `window`, `renderer`, `texture_limit`, `one_to_one_scale_mode`, `gamma`, `apply_gamma`, `frame_without_cursor`, `pointer`, `start_text_input`, `stop_text_input` | the window and its renderer |
+| `window`, `renderer`, `texture_limit`, `one_to_one_scale_mode`, `gamma`, `apply_gamma`, `frame_without_cursor`, `pointer`, `start_text_input`, `stop_text_input` | the window and its renderer, through `bind_window_services` but for `one_to_one_scale_mode` |
 | `menu_scaling`, `window_placement` | how a frame is fitted to the window |
 | `touch_controls_active`, `touch_phone_class`, `finger_pointer`, `finger_reach` | the touch controls |
 | `screen_action_for_key`, `action_events`, `latch_chips`, `fill_keys_overlay`, `keys_overlay_place` | the player's key layout |

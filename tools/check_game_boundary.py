@@ -85,8 +85,8 @@ ALLOWED = {
 # name ending in / is a directory.
 FIXTURE_HEADERS = (
     # The shell: the start, the window, the frame's size, the renderer, the
-    # camera, and the two records the OA layer is made from with the servers of
-    # its settings.
+    # camera, the two records the OA layer is made from and the functions that
+    # fill them, and the player's own folder.
     "oa/app/shell/battle_camera.hpp",
     "oa/app/shell/battle_camera_state.hpp",
     "oa/app/shell/battle_renderer.hpp",
@@ -102,18 +102,25 @@ FIXTURE_HEADERS = (
     "oa/app/shell/scaled_world.hpp",
     "oa/app/shell/screen_size.hpp",
     "oa/app/shell/settings_services.hpp",
+    "oa/app/shell/user_folder.hpp",
+    "oa/app/shell/window_services.hpp",
     "oa/app/shell/window_surface.hpp",
+    # The battle on the graphics card, seen from above.
+    "oa/app/battle_card.hpp",
     "oa/app/card/executor.hpp",
-    # The OA layer, its Library, the settings and preferences a game keeps for
-    # them, and the rectangles both records speak in.
+    # The OA layer, its Library with what fills the lists, the settings the
+    # game keeps for them, and the rectangles both records speak in.
     "oa/ui/oa_layer.hpp",
     "oa/ui/oa_layer/front_buttons.hpp",
     "oa/ui/oa_layer/library_screen.hpp",
+    "oa/ui/library/library.hpp",
+    "oa/app/content/library.hpp",
     "oa/ui/engine_settings.hpp",
     "oa/ui/kit/layout.hpp",
     "oa/platform/preferences.hpp",
-    # The display a window opens on.
+    # The display a window opens on, and the name of SDL's software renderer.
     "oa/platform/display_modes/sdl.hpp",
+    "oa/platform/render_probe.hpp",
     # The keys as the camera takes them.
     "oa/ui/key_bindings/input.hpp",
     "oa/ui/key_bindings/layout.hpp",
@@ -253,10 +260,9 @@ def uses_in(path, text, fixture_sources=()):
 def sources(root):
     """Returns every source the check reads, as a path under the root, in order."""
     found = set()
-    for directory in (*SHARED, KINGDOMS):
+    for directory in (*SHARED, KINGDOMS, FIXTURE):
         if not (root / directory).is_dir():
             raise OSError(f"{directory} is missing under {root}")
-    for directory in (*SHARED, KINGDOMS, FIXTURE):
         for path in (root / directory).rglob("*"):
             if path.suffix in SOURCE_SUFFIXES and path.is_file():
                 found.add(path.relative_to(root).as_posix())
@@ -345,7 +351,7 @@ def self_test():
     def run(name, files, allowed, expected):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            for module in (*SHARED, KINGDOMS):
+            for module in (*SHARED, KINGDOMS, FIXTURE):
                 (root / module).mkdir(parents=True)
             for path, text in files.items():
                 (root / path).parent.mkdir(parents=True, exist_ok=True)

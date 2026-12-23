@@ -116,10 +116,11 @@ The planner never asks which renderer draws. The same frame goes to all.
   `BattleRendererChoice::live`: ask `ready`, then `prepare` with the camera's
   pose, then `draw` (`Session::draw_turned`). When it cannot draw, call
   `BattleCamera::refuse_turn` and draw the unturned view.
-- **Full 3D from above** goes through `BattleStage`
-  ([card scene](../../src/present/card-scene/README.md)). The class that keeps
-  the card's target and ground for it is still in `src/kingdoms/app`, so a
-  third game cannot use it yet.
+- **Full 3D from above** is drawn by a [`BattleCard`](../../src/app/battle-card/README.md).
+  Open it on the window's renderer, give it the frame, the profile, the camera
+  and the samples to a pixel in a `CardView`, and show its picture or read it
+  back (`Session::draw_on_card`). When it cannot draw, draw with Software.
+  Close it before the renderer goes.
 
 The cursor is drawn by `paint_cursor` from the game's `CursorSet`, and
 `place_radar_picture` fits the minimap to the panel and calls the game's
@@ -156,12 +157,18 @@ back. On the front end it also hands them to `front_buttons`, and opens the
 screen they answer with.
 
 `EngineServices` is the engine's record, not the game's. A game binds it:
+`bind_window_services` for the window, its renderer, the gamma, the pointer,
+touch and text input, with a `LayerWindow` that says how the window stands now;
 `bind_settings_services` for Settings, with a `SettingsHost` that says where
-the settings and the preferences are kept, and `bind_library_services` for the
-Library. The members for the window have no such function yet, and what the
-Library lists is still gathered by Total Annihilation's runtime; the
-[fixture's README](../../src/app/tests/fixture-game/README.md#what-the-seams-do-not-give-yet)
-says what that leaves out.
+the settings and the preferences are kept; and `bind_library_services` for the
+Library. On the front end the layer then draws in the window with
+`OaLayer::present`, after the frame and before the cursor (`Session::present`).
+
+The Library lists what `Session::fill_library` gathers from shared code:
+`library_games` for the Games section and `fill_library_packages` for the
+player's packages. A game that is not one of the four on Games gives its name
+in `LibraryFacts::unlisted_name`, and Games shows it above them as the one
+being played.
 
 ## 10. Check it
 

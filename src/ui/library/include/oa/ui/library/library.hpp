@@ -881,11 +881,22 @@ struct GameRow {
     bool operator==(const GameRow&) const = default;
 };
 
+/// The running game, where it is none of the four of GameSlot.
+struct UnlistedGame {
+    std::string id{};   ///< the id packages name it by; empty when the running game has a row
+    std::string name{}; ///< its name, as the player sees it
+
+    /// Compares the fields that determine the Games screen.
+    bool operator==(const UnlistedGame&) const = default;
+};
+
 /// The Games section, as supplied by the running game.
 struct Games {
     std::array<GameRow, 4> rows{}; ///< indexed by GameSlot
-    bool command_line_chose{};     ///< the launch fixed the game for this run
-    bool only_section{};           ///< the host has no package or replay sections
+    /// The game being played when no row is. Games shows it above the rows.
+    UnlistedGame running{};
+    bool command_line_chose{}; ///< the launch fixed the game for this run
+    bool only_section{};       ///< the host has no package or replay sections
 
     /// Compares the fields that determine the Games screen.
     bool operator==(const Games&) const = default;

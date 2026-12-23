@@ -3,16 +3,20 @@
 
 #include "session.hpp"
 
+#include "oa/app/content/library.hpp"
 #include "oa/app/shell/battle_camera_state.hpp"
 #include "oa/app/shell/frame_policy.hpp"
 #include "oa/app/shell/full_screen.hpp"
 #include "oa/app/shell/screen_size.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/app/shell/window_surface.hpp"
 #include "oa/platform/display_modes/sdl.hpp"
+#include "oa/platform/render_probe.hpp"
 #include "oa/present/output.hpp"
 #include "oa/ui/key_bindings/input.hpp"
 #include "oa/ui/key_bindings/layout.hpp"
 #include "oa/ui/kit/layout.hpp"
+#include "oa/ui/library/library.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -51,6 +55,8 @@ constexpr kit::Rect match_button{4, 400, 248, 72};
 /// The numbers of the fixture's two screens, for the layer.
 constexpr shell::ScreenId front_screen = 1;
 constexpr shell::ScreenId match_screen = 2;
+/// The number the renderers know the run's one match by.
+constexpr uint64_t match_number = 1;
 
 Session& session_of(void* context) {
     return *static_cast<Session*>(context);
@@ -95,6 +101,21 @@ std::optional<ScreenInput> screen_input(const SDL_Event& event, float x, float y
     default:
         return std::nullopt;
     }
+}
+
+/// Copies a battlefield's picture into its part of the frame.
+void lay_down(const Picture& target, std::vector<uint32_t>& words) {
+    const Picture drawn{words.data(), target.width * word_bytes, target.width, target.height};
+    drawing::copy_plane_clipped(target, drawn, 0, 0, [](uint32_t* out, uint32_t word) {
+        *out = word;
+    });
+}
+
+/// Room for a battlefield's picture.
+std::vector<uint32_t> room_for(const Picture& target) {
+    return std::vector<uint32_t>(
+        static_cast<std::size_t>(target.width) * static_cast<std::size_t>(target.height)
+    );
 }
 
 } // namespace
@@ -167,7 +188,10 @@ shell::GameSurface Session::surface() {
             match_button.x, match_button.y, match_button.width, match_button.height
         };
     };
-    game.library_facts = [](void*, shell::LibraryFacts& facts) { facts.base_game = "fixture"; };
+    game.library_facts = [](void*, shell::LibraryFacts& facts) {
+        facts.base_game = "fixture";
+        facts.unlisted_name = "Fixture";
+    };
     return game;
 }
 
@@ -175,12 +199,40 @@ shell::SettingsServices& Session::services_of(void* context) {
     return *session_of(context).services_;
 }
 
+shell::LayerWindow Session::window_of(void* context) {
+    auto& self = session_of(context);
+    auto shown = shell::layer_window(&self.window_);
+    shown.menu_scaling = self.settings_.menu_scaling;
+    shown.pointer = {static_cast<int32_t>(self.pointer_x_), static_cast<int32_t>(self.pointer_y_)};
+    return shown;
+}
+
+void Session::fill_library() {
+    oa::ui::library::Inputs inputs;
+    inputs.in_match = match_;
+    inputs.games = oa::ui::oa_layer::library_games(library_);
+    shell::LibraryFacts facts;
+    layer_->game().library_facts(layer_->game().context, facts);
+    std::string note;
+    const auto file = facts_.preferences_file ? *facts_.preferences_file
+                                              : oa::platform::preferences::default_file();
+    const auto folder = shell::own_user_folder(
+        facts_.user_folder, facts_.preferences_file, file, preferences_, note
+    );
+    const auto problems =
+        shell::content::fill_library_packages(inputs, folder, {}, facts_.folder, facts);
+    if (!problems.empty())
+        std::cout << "fixture: packages that were not installed: " << problems << '\n';
+    oa::ui::library::refresh(library_.model, std::move(inputs));
+    library_.refreshed = true;
+    ++library_.model_revision;
+}
+
 shell::EngineServices Session::engine() {
-    // Both records are filled by the code that serves them to every game. The
-    // layer is given no window or renderer, for which there is no such filler
-    // yet, so it composes its screens into the frame.
+    // Every record is filled by the code that serves it to every game.
     shell::EngineServices engine;
     engine.context = this;
+    shell::bind_window_services<&Session::window_of>(engine);
     shell::bind_settings_services<&Session::services_of>(engine);
     oa::ui::oa_layer::bind_library_services(engine, &library_);
     return engine;
@@ -239,6 +291,14 @@ bool Session::create() {
     services_ = std::make_unique<shell::SettingsServices>(settings_host());
     layer_ = std::make_unique<oa::ui::oa_layer::OaLayer>(surface(), engine());
     library_.layer = layer_.get();
+    library_.context = this;
+    library_.refreshed = false;
+    library_.rebuild = [](void* context, oa::ui::oa_layer::LibraryHost&) {
+        session_of(context).fill_library();
+    };
+    library_.prepare = [](void* context, oa::ui::oa_layer::LibraryHost&, bool) {
+        session_of(context).fill_library();
+    };
     camera_ = std::make_unique<shell::BattleCamera>(camera_adapter());
     try {
         open_window();
@@ -287,7 +347,8 @@ bool Session::receive_input() {
     while (window_.poll(event, input, 0)) {
         if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
             return false;
-        std::ignore = window_.take_render(event);
+        if (window_.take_render(event))
+            drop_drawings();
         std::ignore = window_.place_points(input, event);
         take_event(event, input);
     }
@@ -406,26 +467,29 @@ bool Session::step() {
 
 void Session::produce_frame() {
     live_.reset();
+    drawn_.reset();
     if (match_)
         draw_match();
     else
         draw_front_end();
     draw_layer();
-    draw_cursor();
     present();
 }
 
-void Session::shutdown() {
-    if (facts_.battle_renderer != nullptr) {
-        const auto& live = facts_.battle_renderer->live;
-        if (live.forget != nullptr)
-            live.forget(live.context);
-        if (live.release != nullptr)
-            live.release(live.context);
-    }
+void Session::drop_drawings() noexcept {
+    card_.close();
+    if (facts_.battle_renderer != nullptr && facts_.battle_renderer->live.release != nullptr)
+        facts_.battle_renderer->live.release(facts_.battle_renderer->live.context);
     if (layer_)
         layer_->destroy_textures();
     texture_.reset();
+    cursor_.reset();
+}
+
+void Session::shutdown() {
+    if (facts_.battle_renderer != nullptr && facts_.battle_renderer->live.forget != nullptr)
+        facts_.battle_renderer->live.forget(facts_.battle_renderer->live.context);
+    drop_drawings();
     if (host_.renderer() != nullptr)
         host_.finish_records();
     host_.close();
@@ -486,7 +550,44 @@ void Session::draw_battle(Picture target) {
     );
     if (camera_->turned() && draw_turned(target))
         return;
+    if (renderer_ == settings::Renderer::full_3d && !card_refused_ && draw_on_card(target))
+        return;
     fixture_replay_frame(plan_, profile_->rules(), target);
+}
+
+bool Session::draw_on_card(Picture target) {
+    const auto refused = [&](const std::string& reason) {
+        std::cout << "fixture: the card did not draw the battle: " << reason << '\n';
+        card_.close();
+        card_refused_ = true;
+        return false;
+    };
+    if (!card_.is_open()) {
+        const bool software =
+            host_.facts().renderer == oa::platform::render_probe::software_renderer;
+        const auto opened = card_.open(host_.renderer(), host_.texture_limit(), software, {});
+        if (opened.stop != shell::CardStop::none)
+            return refused(opened.reason);
+    }
+    shell::CardView view;
+    view.frame = &plan_;
+    view.profile = &profile_->rules();
+    view.match = match_number;
+    view.width = view.view_width = target.width;
+    view.height = view.view_height = target.height;
+    view.zoom = plan_.view.scale;
+    view.supersample = static_cast<uint32_t>(settings_.anti_aliasing);
+    view.camera_x = plan_.view.camera_x;
+    view.camera_y = plan_.view.camera_y;
+    const auto result = card_.draw(view);
+    if (result.stop != shell::CardStop::none)
+        return refused(result.reason);
+    auto words = room_for(target);
+    if (const auto problem = card_.read_back(words); !problem.empty())
+        return refused(problem);
+    drawn_ = card_.counts();
+    lay_down(target, words);
+    return true;
 }
 
 bool Session::draw_turned(Picture target) {
@@ -511,7 +612,7 @@ bool Session::draw_turned(Picture target) {
     shell::LiveView view;
     view.frame = &plan_;
     view.profile = &profile_->rules();
-    view.match = 1;
+    view.match = match_number;
     view.camera = *through;
     view.zoom = camera_->zoom();
     view.width = target.width;
@@ -519,9 +620,7 @@ bool Session::draw_turned(Picture target) {
     view.tick = static_cast<uint32_t>(frame_);
     view.supersample = static_cast<uint32_t>(settings_.anti_aliasing);
     view.name = "fixture";
-    std::vector<uint32_t> words(
-        static_cast<std::size_t>(target.width) * static_cast<std::size_t>(target.height)
-    );
+    auto words = room_for(target);
     shell::LiveCounts counts;
     std::string reason;
     if (live.draw(live.context, view, words, counts, reason) != shell::LiveStop::none) {
@@ -530,10 +629,7 @@ bool Session::draw_turned(Picture target) {
         return false;
     }
     live_ = counts;
-    const Picture drawn{words.data(), target.width * word_bytes, target.width, target.height};
-    drawing::copy_plane_clipped(target, drawn, 0, 0, [](uint32_t* out, uint32_t word) {
-        *out = word;
-    });
+    lay_down(target, words);
     return true;
 }
 
@@ -581,7 +677,7 @@ void Session::draw_layer() {
         layer_->compose_match(picture);
     } else {
         layer_->front_buttons().draw(&picture);
-        layer_->compose_front_end(picture);
+        layer_->darken_front_end(picture);
     }
     for (std::size_t at = 0; at < pixels_.size(); ++at)
         pixels_[at] = 0xff000000U | uint32_t{picture.rgb[at * 3]} << 16 |
@@ -592,19 +688,39 @@ void Session::draw_cursor() {
     const auto& rules = profile_->rules();
     const auto picture = rules.cursors->frame(rules.cursors->context, oa::present::shown_cursor, 0);
     const auto colours = rules.colours(rules.context, oa::present::PictureUse::cursor, 0);
-    auto frame = part({0, 0, frame_width, frame_height});
+    std::vector<uint32_t> words(
+        static_cast<std::size_t>(picture.width) * static_cast<std::size_t>(picture.height)
+    );
+    const int32_t pitch = picture.width * word_bytes;
+    Picture arrow{words.data(), pitch, picture.width, picture.height};
     drawing::paint_cursor(
-        frame,
+        arrow,
         drawing::Plane<const uint8_t>{
             picture.indices.data(), picture.width, picture.width, picture.height
         },
-        static_cast<int32_t>(pointer_x_) - picture.hot_x,
-        static_cast<int32_t>(pointer_y_) - picture.hot_y,
+        0,
+        0,
         [&](uint32_t* out, uint8_t index) {
             if (index != picture.key)
                 *out = word_of(colours, index);
         }
     );
+    std::ignore = cursor_.ensure(
+        window_.renderer(),
+        SDL_PIXELFORMAT_ARGB8888,
+        picture.width,
+        picture.height,
+        host_.texture_limit(),
+        SDL_BLENDMODE_BLEND
+    );
+    cursor_.update(reinterpret_cast<const uint8_t*>(words.data()), pitch, word_bytes);
+    const SDL_FRect place{
+        std::floor(pointer_x_) - static_cast<float>(picture.hot_x),
+        std::floor(pointer_y_) - static_cast<float>(picture.hot_y),
+        static_cast<float>(picture.width),
+        static_cast<float>(picture.height)
+    };
+    cursor_.draw(window_.renderer(), nullptr, &place);
 }
 
 void Session::present() {
@@ -624,6 +740,19 @@ void Session::present() {
     if (!window_.set_presented_frame(settings_.menu_scaling, frame_width, frame_height))
         throw std::runtime_error(std::string("SDL logical presentation: ") + SDL_GetError());
     window_.draw_presented_frame(texture_, SDL_SCALEMODE_NEAREST, nullptr, true);
+    SDL_FRect placed{};
+    if (!match_ && SDL_GetRenderLogicalPresentationRect(renderer, &placed)) {
+        // The layer draws in the window's own pixels, so the frame's
+        // presentation is set aside for it.
+        if (!SDL_SetRenderLogicalPresentation(renderer, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED))
+            shell::throw_present_error("SDL logical presentation");
+        layer_->present(&placed);
+        if (!shell::set_frame_presentation(
+                renderer, settings_.menu_scaling, frame_width, frame_height
+            ))
+            shell::throw_present_error("SDL logical presentation");
+    }
+    draw_cursor();
     const bool last = facts_.frame_limit && frame_ >= *facts_.frame_limit;
     if (last && !facts_.snapshot.empty()) {
         const auto words = window_.read_back();
@@ -656,6 +785,10 @@ void Session::report() const {
                   << live_->models << " models, " << live_->lines << " lines, " << live_->particles
                   << " particles, " << live_->supersample << " samples along a pixel"
                   << (live_->by_processor ? ", by the processor" : "") << '\n';
+    else if (drawn_)
+        std::cout << "fixture: view from above: " << drawn_->terrain << " ground quads, "
+                  << drawn_->meshes << " models, " << plan_.lines.size() << " lines, "
+                  << drawn_->supersample << " samples along a pixel, by the card\n";
     else if (match_)
         std::cout << "fixture: unturned view: " << plan_.meshes.size() << " models, "
                   << plan_.lines.size() << " lines, by the fixture's rasteriser\n";
@@ -665,6 +798,18 @@ void Session::report() const {
                   << placed.shown.y << ' ' << placed.shown.width << ' ' << placed.shown.height
                   << ", " << placed.scale_percent << "%\n";
     }
+    if (layer_->find(oa::ui::oa_layer::library_screen_name) != nullptr) {
+        const auto& model = library_.model;
+        const auto& games = model.inputs.games;
+        std::cout << "fixture: library: playing " << games.running.name << " and "
+                  << std::ranges::count_if(games.rows, [](const auto& row) { return row.playing; })
+                  << " of the four games, installed";
+        for (const auto& package : model.inputs.installed)
+            std::cout << ' ' << package.key;
+        std::cout << ", " << model.visible.size() << " rows, search '" << model.query << "'\n";
+    }
+    std::cout << "fixture: text input " << (SDL_TextInputActive(window_.window()) ? "on" : "off")
+              << '\n';
     if (match_)
         std::cout << "fixture: radar at " << radar_.x << ' ' << radar_.y << ' ' << radar_.width
                   << ' ' << radar_.height << '\n';

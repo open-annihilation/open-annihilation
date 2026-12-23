@@ -13,8 +13,13 @@ map pixels wide and 40 high, a height shows as half as many rows, and the
 view starts at map pixel 64,32. The picture's names are the colours.
 
 - The front end shows the layer's buttons. They open Settings and the Library.
+- The Library names the fixture as the game being played, and none of the
+  games it knows. It lists an installed key layout, and the letters typed into
+  its search narrow the list, through the system's text input.
 - Software draws the towers, each top in its team's colour, the selection box,
   the hill, the cursor and the radar. Hardware 2D shows the same picture.
+- Full 3D draws the same view on the card, as near Software's as the limits of
+  docs/kingdoms/rendering.md ask, plain and with Enhanced anti-aliasing at 2x.
 - The wheel zooms in and out, and the towers grow and shrink by as much.
 - A drag with Alt held turns the view in Full 3D: the tops are no longer
   upright squares. With Enhanced anti-aliasing at 2x the turned picture is the
@@ -66,8 +71,27 @@ MATCH_SETTINGS = (128, 436)
 # A drop-down of Settings and its list lie at the left end of their row.
 DROP_DOWN = 10
 
-# The match's first frame, as Software and Hardware 2D draw it.
+# The match's first frame, as every renderer draws it: at the map's own scale
+# the fixture's models, lines and ground come out the same on the card.
 MATCH_FRAME = "0000ee1f37cec61531e30a6d84fe608fd0467bb708bc35cc9c6ecccef33fe0e4"
+
+# How near Full 3D's view from above is to Software's (docs/kingdoms/rendering.md):
+# the SSIM of the plain picture and of the one at 2x, the levels a channel may
+# differ by, and the share of the battlefield that may differ by more at a model.
+FULL_SSIM, FULL_2X_SSIM = 0.985, 0.97
+LEVELS, MODEL_SHARE = 2, 0.005
+
+# A key layout, the package that every game can use.
+LAYOUT = "tower-keys"
+LAYOUT_MANIFEST = f"""oakeys: 1
+id: "{LAYOUT}"
+name: "Tower keys"
+version: "1"
+author:
+  name: "Ada"
+tags: [grid]
+base: oa-default
+"""
 
 # What Enhanced anti-aliasing leaves of the plain turned picture: the bound
 # the Kingdoms check of the same drawing holds it to (check_native_aa.py).
@@ -93,6 +117,11 @@ def wheel(notches):
     """Turns the wheel over the resting pointer, a notch in each event."""
     step = 1 if notches > 0 else -1
     return [{"kind": "wheel", "x": REST[0], "y": REST[1], "dx": 0, "dy": step}] * abs(notches)
+
+
+def typed(words):
+    """Types words, as the system's text input gives them."""
+    return [{"kind": "text", "text": words}]
 
 
 def turn():
@@ -196,6 +225,9 @@ def play(game, name, steps, *arguments, settle=4, **options):
         preferences.write_text(native_offline.preferences_text() + "".join(
             f'"open-annihilation.{option.replace("_", "-")}" "{value}"\n'
             for option, value in options.items()), encoding="utf-8")
+        layout = home / "player" / "Keys" / LAYOUT / "oakeys.yaml"
+        layout.parent.mkdir(parents=True)
+        layout.write_text(LAYOUT_MANIFEST, encoding="utf-8")
         picture = home / "frame.ppm"
         environment = dict(
             os.environ, HOME=folder, XDG_DATA_HOME=str(home / "data"),
@@ -204,7 +236,8 @@ def play(game, name, steps, *arguments, settle=4, **options):
         run = subprocess.run(
             [game, "--game", "fixture", "--skip-intro", "--mute", *arguments,
              "--preferences-file", preferences, "--data-dir", home / "data",
-             "--input-events", inputs, "--frames", str(len(steps) + 1 + settle),
+             "--user-folder", home / "player", "--input-events", inputs,
+             "--frames", str(len(steps) + 1 + settle),
              "--snapshot", picture],
             env=environment, capture_output=True, text=True, errors="replace", timeout=120,
             check=False)
@@ -290,6 +323,69 @@ def check_battle(battle):
     battle.require(digest == MATCH_FRAME, f"the frame is {digest}, not {MATCH_FRAME}")
 
 
+def check_from_above(full, battle, samples):
+    """The card drew the view from above: every model, line and square of ground."""
+    full.require(full.says(r"place match, renderer (.+), zoom \S+, turn 0 0") == "full-3d",
+                 "another renderer drew")
+    ground, models, lines, drawn = map(int, full.says(
+        r"view from above: (\d+) ground quads, (\d+) models, (\d+) lines, "
+        r"(\d+) samples along a pixel, by the card"))
+    full.require(ground > 0, "no ground was drawn")
+    full.require((models, lines, drawn) == (len(TOWERS), 4, samples),
+                 f"{models} models and {lines} lines were drawn at {drawn} samples")
+    return luminance_ssim(battle, full)
+
+
+def check_full(full, battle):
+    """Full 3D's default frame is Software's, but for what a model and a line may differ by."""
+    likeness = check_from_above(full, battle, 1)
+    left, top, width, height = FIELD
+    across, down = left - VIEW[0], top - VIEW[1]
+    boxes = []
+    reach = TOWER_SIDE // 2 + 1
+    for x, z, ground, _ in TOWERS:
+        column, foot = x + across, z + down - ground // 2
+        boxes.append((column - reach, foot - TOWER_HEIGHT // 2 - reach,
+                      column + reach, foot + reach))
+    near = [(right, below) for right in (-1, 0, 1) for below in (-1, 0, 1)]
+    models = seams = 0
+    for y in range(top, top + height):
+        for x in range(left, left + width):
+            wanted, given = battle.at(x, y), full.at(x, y)
+            if wanted == BOX:
+                full.require(any(full.at(x + right, y + below) == BOX for right, below in near),
+                             f"the selection box's pixel {x},{y} is not within a pixel")
+            if wanted == given:
+                continue
+            if BOX in (wanted, given) and any(battle.at(x + right, y + below) == BOX
+                                              for right, below in near):
+                continue
+            full.require(any(box[0] <= x < box[2] and box[1] <= y < box[3] for box in boxes),
+                         f"pixel {x},{y} is {given}, not Software's {wanted}, and no model's")
+            if max(abs(a - b) for a, b in zip(wanted, given)) > LEVELS:
+                models += 1
+                seams += (x - across) % 32 in (0, 31) or (y - down) % 32 in (0, 31)
+    print(f"Full 3D from above: SSIM {likeness:.4f} with Software, {models} pixels of models "
+          f"over {LEVELS} levels, {seams} of them on a seam")
+    full.require(likeness >= FULL_SSIM, f"SSIM is {likeness:.4f} with Software's picture")
+    full.require(models <= MODEL_SHARE * width * height, f"{models} pixels of models differ")
+    full.require(seams == 0, f"{seams} pixels differ on a tile seam")
+    digest = hashlib.sha256(full.picture).hexdigest()
+    full.require(digest == MATCH_FRAME, f"the frame is {digest}, not {MATCH_FRAME}")
+
+
+def check_full_smooth(smooth, battle, near, near_battle):
+    """At 2x the view from above is Software's, and zoomed in its edges are blended."""
+    likeness = check_from_above(smooth, battle, 2)
+    smooth.require(likeness >= FULL_2X_SSIM, f"SSIM is {likeness:.4f} with Software's picture")
+    # At the map's own scale every edge of the fixture lies between two pixels,
+    # so there is none to blend; the limit on the SSIM is for that scale alone.
+    near_likeness, mixed = check_from_above(near, near_battle, 2), blended(near)
+    print(f"Full 3D from above at 2x: SSIM {likeness:.4f} with Software; zoomed in "
+          f"{near_likeness:.4f}, and {mixed} blended pixels")
+    near.require(mixed > 1000, f"{mixed} pixels are blended")
+
+
 def check_zoom(shown, notches):
     """The first tower's top is as wide and as high as the scale says."""
     scale = NOTCH ** notches
@@ -336,6 +432,38 @@ def check_screen(shown, screen, behind):
                   f"{screen} is not drawn at its place")
 
 
+def check_library(game, opened):
+    """The Library is the running game's: its name, its packages, and typing in the search."""
+    said = (r"library: playing (.*) and (\d) of the four games, installed(.*), "
+            r"(\d+) rows, search '(.*)'")
+    name, others, installed, _, _ = opened.says(said)
+    opened.require((name, others) == ("Fixture", "0"),
+                   f"the Library says that {name or 'no other game'} is playing, and {others} rows")
+    opened.require(installed.split() == [LAYOUT], f"the installed packages are {installed}")
+    # The game's card is the first one, over Total Annihilation's.
+    first, second = (opened.place(f"library.games.{row}.name") for row in ("fixture", "totala"))
+    opened.require(first[1] + first[3] <= second[1], "the fixture's card is not the first")
+    faces = {opened.at(first[0] + across, first[1] + down)
+             for across in range(0, 60, 2) for down in range(0, first[3], 2)}
+    opened.require(len(faces) > 1, "the fixture's name is not drawn")
+
+    steps = [click(LIBRARY_BUTTON), [], opened.press("library.tab.keys"), []]
+    keys = play(game, "Library keys", steps)
+    steps += [keys.press("library.search"), []]
+    ready = play(game, "Library search", steps)
+    full = play(game, "Library search typed", [*steps, typed("tower")])
+    for shown, words in ((ready, ""), (full, "tower")):
+        shown.require(shown.says(r"text input (\w+)") == "on", "the field takes no text")
+        shown.require(shown.says(said)[4] == words, f"the search does not hold '{words}'")
+    before, after = int(ready.says(said)[3]), int(full.says(said)[3])
+    full.require(before > after == 1, f"the list has {after} rows of {before}")
+    x, y, width, height = full.place("library.search")
+    full.require(any(ready.at(column, row) != full.at(column, row)
+                     for row in range(y, y + height) for column in range(x, x + width)),
+                 "the letters are not drawn in the field")
+    opened.require(opened.says(r"text input (\w+)") == "off", "text input runs with no field")
+
+
 def check_interface_size(game, opened):
     """Chooses 200% in the match's Settings, and OK stores it."""
     steps = [*MATCH, ESCAPE, click(MATCH_SETTINGS), None]
@@ -376,6 +504,10 @@ def main():
         "Settings": lambda name: play(game, name, [click(SETTINGS_BUTTON)]),
         "Software": lambda name: play(game, name, MATCH, software),
         "Hardware 2D": lambda name: play(game, name, MATCH, "--renderer=hardware-2d"),
+        "Full 3D": lambda name: play(game, name, MATCH, full),
+        "Full 3D at 2x": lambda name: play(game, name, MATCH, full, anti_aliasing=2),
+        "Full 3D at 2x, zoomed in": lambda name: play(
+            game, name, [*MATCH, wheel(3)], full, settle=50, anti_aliasing=2),
         "zoom in": lambda name: play(game, name, [*MATCH, wheel(3)], software, settle=50),
         "zoom out": lambda name: play(game, name, [*MATCH, wheel(-3)], software, settle=50),
         "turned": lambda name: play(game, name, [*MATCH, *turn()], full),
@@ -393,6 +525,10 @@ def main():
     flat.require(flat.says(r"place match, renderer (.+), zoom 1, turn 0 0") == "hardware-2d",
                  "another renderer drew")
     flat.require(flat.picture == battle.picture, "the picture is not Software's")
+    check_full(shown["Full 3D"], battle)
+    check_full_smooth(shown["Full 3D at 2x"], battle, shown["Full 3D at 2x, zoomed in"],
+                      shown["zoom in"])
+    check_library(game, shown["Library"])
     check_zoom(shown["zoom in"], 3)
     check_zoom(shown["zoom out"], -3)
     plain, smooth = shown["turned"], shown["turned at 2x"]

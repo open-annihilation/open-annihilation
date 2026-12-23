@@ -20,6 +20,7 @@
 #include "oa/app/shell/graphics_packs.hpp"
 #include "oa/app/shell/settings_services.hpp"
 #include "oa/app/shell/web_address.hpp"
+#include "oa/app/shell/window_services.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/data/input_actions/actions.hpp"
 #include "oa/data/key_library/library.hpp"
@@ -251,6 +252,9 @@ struct OaScreens::Parts {
 
     /// Returns the parts of a record's context.
     static Parts& of(void* context) { return *static_cast<Parts*>(context); }
+
+    /// Returns the window of a record's context as it stands now.
+    static oa::app::LayerWindow window_of(void* context);
 
     /// Returns the settings' servers of a record's context.
     static oa::app::SettingsServices& servers_of(void* context) { return *of(context).servers; }
@@ -854,30 +858,21 @@ oa::app::GameSurface OaScreens::Parts::game_surface() {
     return game;
 }
 
+oa::app::LayerWindow OaScreens::Parts::window_of(void* context) {
+    Parts& parts = of(context);
+    const Runtime& runtime = parts.runtime;
+    auto shown = oa::app::layer_window(runtime.window ? runtime.window->shell() : nullptr);
+    shown.menu_scaling = parts.current.menu_scaling;
+    shown.touch_controls = parts.touch || game_switch::current_request().phone;
+    shown.finger = parts.finger;
+    shown.typing = &parts.wants_text;
+    return shown;
+}
+
 oa::app::EngineServices OaScreens::Parts::engine_services() {
     oa::app::EngineServices engine{};
     engine.context = this;
-    static constexpr auto shell_of = [](void* context) -> oa::app::GameWindow* {
-        const Runtime& runtime = of(context).runtime;
-        return runtime.window ? runtime.window->shell() : nullptr;
-    };
-    engine.window = [](void* context) -> SDL_Window* {
-        const auto* shell = shell_of(context);
-        return shell != nullptr ? shell->window() : nullptr;
-    };
-    engine.renderer = [](void* context) -> SDL_Renderer* {
-        const auto* shell = shell_of(context);
-        return shell != nullptr ? shell->renderer() : nullptr;
-    };
-    engine.texture_limit = [](void* context) {
-        const Runtime& runtime = of(context).runtime;
-        return runtime.window ? runtime.window->texture_limit() : 0U;
-    };
-    engine.menu_scaling = [](void* context) { return of(context).current.menu_scaling; };
-    engine.touch_controls_active = [](void* context) {
-        return of(context).touch || game_switch::current_request().phone;
-    };
-    engine.finger_pointer = [](void* context) { return of(context).finger; };
+    oa::app::bind_window_services<&Parts::window_of>(engine);
     engine.finger_reach = [](void* context, double canvas_per_pixel) {
         // The pick distance in the display's points, as the window's pixels,
         // then as the picture's, which the layer measures the scale in.
@@ -892,14 +887,6 @@ oa::app::EngineServices OaScreens::Parts::engine_services() {
         const double per_pixel = canvas_per_pixel > 0.0 ? canvas_per_pixel : 1.0;
         return std::max(int32_t{1}, static_cast<int32_t>(std::lround(canvas / per_pixel)));
     };
-    engine.start_text_input = [](void* context, layout::Rect field) {
-        of(context).wants_text = true;
-        if (const auto* shell = shell_of(context); shell != nullptr && shell->window() != nullptr) {
-            const SDL_Rect area{field.x, field.y, field.width, field.height};
-            (void)SDL_SetTextInputArea(shell->window(), &area, 0);
-        }
-    };
-    engine.stop_text_input = [](void* context) { of(context).wants_text = false; };
     engine.preferences = [](void* context) { return &of(context).preferences; };
     engine.write_preferences = [](void* context) { of(context).write_preferences(); };
     oa::app::bind_settings_services<&Parts::servers_of>(engine);

@@ -5,9 +5,9 @@
 // graphics card to give the battle to: opening it says so, and Software
 // draws the battle.
 
-#include "match_card.hpp"
+#include "oa/app/battle_card.hpp"
 
-namespace oa::kingdoms::app {
+namespace oa::app {
 
 namespace {
 
@@ -66,4 +66,4 @@ std::vector<uint32_t> through_texture(std::span<const uint32_t> pixels, int32_t,
 void report_card(std::ostream&, const CardView&, const CardCounts&) {
 }
 
-} // namespace oa::kingdoms::app
+} // namespace oa::app

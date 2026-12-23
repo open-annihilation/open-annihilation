@@ -30,17 +30,24 @@ it as the example.
 
 `fixture-game` runs the real program with `--game fixture` under SDL's dummy
 drivers and gives it a mouse and keys through `--input-events`. It needs no
-installed game and takes about five seconds. It checks the front end and its
-two OA buttons, the battle in Software and Hardware 2D, the zoom, the turned
-view in Full 3D plain and at Enhanced anti-aliasing 2x, the cursor, the radar,
-Settings, the Library and a change of Interface size. The expected places and
+installed game and takes about ten seconds. It checks the front end and its
+two OA buttons, the battle in Software and Hardware 2D, the zoom, the cursor,
+the radar, Settings and a change of Interface size. The expected places and
 colours come from the map and the art, and the match's first frame is pinned as
 well.
 
+Full 3D from above is held to Software's frame by the
+[fidelity thresholds](../../../../docs/kingdoms/rendering.md#fidelity-thresholds),
+plain and at Enhanced anti-aliasing 2x, and its plain frame is pinned: it is
+Software's, pixel for pixel. The turned view is checked plain and at 2x. In the
+Library the check wants the fixture named as the game being played and no other,
+an installed key layout listed, and letters typed into the search to narrow the
+list, through the system's text input.
+
 The last frame of a run with `--frames` also writes a few lines that start with
-`fixture:`: the place, the renderer, the zoom and the turn, what the turned
-view was drawn from, the layer's top screen, and how often each rule of the
-profile was read.
+`fixture:`: the place, the renderer, the zoom and the turn, what the battle was
+drawn from and by what, the layer's top screen, what the Library holds, whether
+the system's text input is on, and how often each rule of the profile was read.
 
 On a machine without a graphics device the turned view is drawn by the
 processor, which only a build with the self-checks can do. The line then ends
@@ -53,10 +60,11 @@ These are all the headers of the engine it includes.
 | Seam | Headers |
 |---|---|
 | Start and run | `oa/app/shell/game_starts.hpp`, `oa/app/shell/game_hooks.hpp` |
-| Window and renderer | `oa/app/shell/game_window.hpp`, `oa/app/shell/render_host.hpp`, `oa/app/shell/frame_policy.hpp`, `oa/app/shell/full_screen.hpp`, `oa/app/shell/screen_size.hpp`, `oa/app/shell/window_surface.hpp`, `oa/app/shell/scaled_world.hpp`, `oa/platform/display_modes/sdl.hpp` |
-| Battle's renderer and turned view | `oa/app/shell/battle_renderer.hpp` |
+| Window and renderer | `oa/app/shell/game_window.hpp`, `oa/app/shell/render_host.hpp`, `oa/app/shell/frame_policy.hpp`, `oa/app/shell/full_screen.hpp`, `oa/app/shell/screen_size.hpp`, `oa/app/shell/window_surface.hpp`, `oa/app/shell/scaled_world.hpp`, `oa/platform/display_modes/sdl.hpp`, `oa/platform/render_probe.hpp` |
+| Battle's renderer, from above and turned | `oa/app/battle_card.hpp`, `oa/app/shell/battle_renderer.hpp` |
 | Camera | `oa/app/shell/battle_camera.hpp`, `oa/app/shell/battle_camera_state.hpp` |
-| OA layer | `oa/app/shell/game_surface.hpp`, `oa/app/shell/engine_services.hpp`, `oa/ui/oa_layer.hpp`, `oa/ui/oa_layer/library_screen.hpp`, `oa/ui/kit/layout.hpp` |
+| OA layer | `oa/app/shell/game_surface.hpp`, `oa/app/shell/engine_services.hpp`, `oa/app/shell/window_services.hpp`, `oa/ui/oa_layer.hpp`, `oa/ui/kit/layout.hpp` |
+| Library | `oa/ui/oa_layer/library_screen.hpp`, `oa/ui/library/library.hpp`, `oa/app/content/library.hpp`, `oa/app/shell/user_folder.hpp` |
 | Settings | `oa/app/shell/settings_services.hpp`, `oa/ui/engine_settings.hpp`, `oa/platform/preferences.hpp` |
 | Keys and scripted input | `oa/ui/key_bindings/input.hpp`, `oa/ui/key_bindings/layout.hpp`, `device_events.hpp` and `input_steps.hpp` of `src/app/automation` |
 | Profile and frame | `oa/present/scene/render_profile.hpp`, `oa/present/scene/frame.hpp` |
@@ -65,20 +73,13 @@ These are all the headers of the engine it includes.
 
 `oa/test/three_do_bytes.hpp` is the tests' own writer of 3DO bytes.
 
-## What the seams do not give yet
+## What the fixture leaves out
 
 The fixture leaves these out rather than writing its own.
 
-- **Full 3D from above.** The class that holds the card's executor, its target
-  and the ground's pages for a battle seen from above, `BattleCard`, uses only
-  shared code but lies in `src/kingdoms/app`. Until it is shared, the fixture's
-  own rasteriser draws that view when Full 3D is chosen, at one sample to a
-  pixel, and its report says so. The turned view is drawn from the scene.
-- **The layer's window.** `EngineServices` has shared functions that fill its
-  settings and its Library, and none for its window, renderer, gamma, touch and
-  text input. The fixture leaves those null, so the layer composes its screens
-  into the frame, and the system's text input is not started for its fields.
-- **The Library's list.** The Library opens over any game, but what it lists is
-  gathered by Total Annihilation's runtime (`LibraryHost::rebuild`). Over the
-  fixture its lists are empty, and its Games tab shows Total Annihilation as
-  the game being played.
+- **The Library's actions.** Its lists show what is installed. Getting, removing
+  and choosing packages goes through `LibraryHost::perform`, which each game
+  fills with its own.
+- **The match's layer in the window's pixels.** The match is one frame of a
+  fixed size, so the layer composes its screens into that frame
+  (`OaLayer::compose_match`). On the front end the layer draws in the window.

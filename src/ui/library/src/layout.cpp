@@ -4661,12 +4661,18 @@ std::string game_state(const TextHooks& text, const GameRow& row, bool demo) {
     return filled(text, words::fact_join, {{"left", status}, {"right", row.version}});
 }
 
+/// The numbers of a game card's two labels.
+struct GameLabels {
+    kit::ControlId name{};  ///< its title's
+    kit::ControlId state{}; ///< its status line's
+};
+
 /// Appends the title and its smaller status line. The playing pill takes
 /// the place of the status word. The version stays in the hint ink.
 void add_game_words(
     Building& building,
     const kit::Rect& area,
-    kit::ControlId index,
+    const GameLabels& labels,
     const GameRow& row,
     const std::string& prefix,
     const std::string& title,
@@ -4702,14 +4708,10 @@ void add_game_words(
         );
         y += line_height;
     }
-    add_label(
-        building.detail, controls::first_game_name + index, name, prefix + "name", title, {}, -1
-    );
+    add_label(building.detail, labels.name, name, prefix + "name", title, {}, -1);
 
     kit::Rect state{area.x, y + gap, area.width, state_height};
-    add_label(
-        building.detail, controls::first_game_state + index, state, prefix + "state", status, {}, -1
-    );
+    add_label(building.detail, labels.state, state, prefix + "state", status, {}, -1);
     building.detail.back().live = row.error.empty() ? 1 : 2;
     if (row.playing) {
         kit::PillLook pill;
@@ -4752,7 +4754,27 @@ void add_game_words(
     }
 }
 
-/// Appends the four game cards, leaving room for a title and a state pill.
+/// Appends the card of a running game that has no row. It says that the game
+/// is playing, and has no button.
+void add_running_game(Building& building, const kit::Rect& card, int32_t inset) {
+    const UnlistedGame& running = building.library->inputs.games.running;
+    GameRow row;
+    row.installed = true;
+    row.playing = true;
+    add_card_face(building, card);
+    add_game_words(
+        building,
+        {card.x + inset, card.y, card.width - 2 * inset, card.height},
+        {controls::running_game_name, controls::running_game_state},
+        row,
+        named("games." + running.id + "."),
+        running.name,
+        game_state(building.library->text, row, false)
+    );
+}
+
+/// Appends the game cards, leaving room for a title and a state pill: the
+/// four rows, under the running game's own card when it is none of them.
 void add_games(Building& building, const kit::Rect& area) {
     const Library& library = *building.library;
     const kit::Metrics& metrics = *building.metrics;
@@ -4763,13 +4785,16 @@ void add_games(Building& building, const kit::Rect& area) {
     const int32_t gap = metrics.row_gap;
     const int32_t inset = 2 * metrics.space;
     const int32_t content = metrics.regular_line + metrics.space + chip_height(metrics);
-    const auto count = static_cast<int32_t>(rows.size());
+    const int32_t above = library.inputs.games.running.id.empty() ? 0 : 1;
+    const auto count = static_cast<int32_t>(rows.size()) + above;
     const int32_t height = std::min(content + 2 * inset, (area.height + gap) / count - gap);
+    if (above != 0)
+        add_running_game(building, {area.x, area.y, area.width, height}, inset);
     for (std::size_t index = 0; index < rows.size(); ++index) {
         const GameRow& row = rows[index];
         const GameChoice& choice = game_choices[index];
         const auto place = static_cast<int32_t>(index);
-        const int32_t top = area.y + place * (height + gap);
+        const int32_t top = area.y + (place + above) * (height + gap);
         const kit::Rect card{area.x, top, area.width, height};
         add_card_face(building, card);
         const std::string_view key = row.installing  ? words::action_cancel
@@ -4788,7 +4813,15 @@ void add_games(Building& building, const kit::Rect& area) {
         const std::string prefix = named("games." + std::string(choice.id) + ".");
         const std::string title(shown(library.text, choice.title));
         const std::string status = game_state(library.text, row, choice.demo);
-        add_game_words(building, body, place, row, prefix, title, status);
+        add_game_words(
+            building,
+            body,
+            {controls::first_game_name + place, controls::first_game_state + place},
+            row,
+            prefix,
+            title,
+            status
+        );
         if (row.playing)
             continue;
         const auto action = row.installing  ? "cancel"

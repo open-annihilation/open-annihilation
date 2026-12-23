@@ -9,7 +9,7 @@
 // SDL's software renderer stands for the window's, and textures made on it
 // for the pictures of the turned view.
 
-#include "match_card.hpp"
+#include "oa/app/battle_card.hpp"
 
 #include "oa/app/shell/live_picture.hpp"
 #include "oa/test/check.hpp"
@@ -26,10 +26,10 @@
 
 namespace {
 
-using oa::kingdoms::app::BattleCard;
-using oa::kingdoms::app::CardResult;
-using oa::kingdoms::app::CardStop;
-using oa::kingdoms::app::CardView;
+using oa::app::BattleCard;
+using oa::app::CardResult;
+using oa::app::CardStop;
+using oa::app::CardView;
 
 constexpr uint32_t opaque = 0xff000000U;
 

@@ -591,6 +591,7 @@ add_library(oa-app-render-pattern src/app/render_pattern.cpp)
 add_library(oa::app::render_pattern ALIAS oa-app-render-pattern)
 target_link_libraries(oa-app-render-pattern PRIVATE oa-present-world-renderer oa-options)
 add_subdirectory(src/app/shell)
+add_subdirectory(src/app/battle-card)
 target_link_libraries(oa-app-headers INTERFACE oa-app-shell-includes)
 # The OA layer: Open Annihilation's own screens over a game, through the
 # shell's two records (oa-app-shell-game-surface), so it comes after the shell.
@@ -1346,9 +1347,9 @@ if(BUILD_TESTING)
     # An extension reads the modern text faces at a size, the text settings
     # written and read back, and the focused field's place through a stub.
     add_executable(oa-app-extension-text-test src/app/extension_text_test.cpp
-      src/app/modern_text.cpp src/app/text_input_area.cpp)
+      src/app/modern_text.cpp)
     # It also draws from several threads at once, so it links the threads.
-    target_link_libraries(oa-app-extension-text-test PRIVATE oa-app-headers oa-platform-text-font
+    target_link_libraries(oa-app-extension-text-test PRIVATE oa-app-headers oa-app-shell-window-surface oa-platform-text-font
       oa-present oa-base-threads SDL3::SDL3 oa-test-support oa-options)
     oa_copy_text_fonts(oa-app-extension-text-test "$<TARGET_FILE_DIR:oa-app-extension-text-test>")
     add_test(NAME app-extension-text COMMAND oa-app-extension-text-test)
@@ -1417,7 +1418,7 @@ set(oa_game_sources src/app/main.cpp src/app/ta_shell.cpp
   src/app/runtime_play_host.cpp
   src/app/runtime_notices.cpp
   src/app/game_file.cpp
-  src/app/modern_text.cpp src/app/text_input_area.cpp
+  src/app/modern_text.cpp
   src/app/runtime_user_folder.cpp
   src/app/runtime_mod_warning.cpp
   src/app/runtime_presence_card.cpp

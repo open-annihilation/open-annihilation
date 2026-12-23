@@ -140,6 +140,7 @@
 #include "oa/ui/screen_registry/kit.hpp"
 
 #include "oa/app/shell/extension.hpp"
+#include "oa/app/shell/text_input_area.hpp"
 #include "oa/app/shell/web_address.hpp"
 
 #include <array>
@@ -1458,20 +1459,6 @@ inline constexpr int32_t default_game_text_size = 80;
 struct GameTextPreferences {
     bool modern_fonts{};
     int32_t text_size{default_game_text_size};
-};
-
-/// A text field in canvas pixels, and the caret's distance from its left.
-///
-/// The caret's distance is in the same pixels as the field. 0 is the field's
-/// start, which is where the game's own fields keep the caret. An extension
-/// whose caret stands further along the line passes that distance, so the
-/// input method's candidates stand beside the caret.
-struct TextField {
-    int x{};
-    int y{};
-    int width{};
-    int height{};
-    int cursor{};
 };
 
 /// Gives the modern faces a line looks in at a size, and the line's rows.

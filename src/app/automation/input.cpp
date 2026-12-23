@@ -196,16 +196,9 @@ void let_go(const Endpoint& endpoint, InputState& state) {
 } // namespace
 
 WindowPlacement window_placement(const CheckHost& check) {
-    WindowPlacement placement;
-    placement.window_id = check.window_id(check.context);
-    placement.window =
-        placement.window_id != 0 ? SDL_GetWindowFromID(placement.window_id) : nullptr;
-    placement.renderer = placement.window != nullptr ? SDL_GetRenderer(placement.window) : nullptr;
-    if (placement.window != nullptr) {
-        const float density = SDL_GetWindowPixelDensity(placement.window);
-        if (density > 0.0F)
-            placement.density = density;
-    }
+    const SDL_WindowID id = check.window_id(check.context);
+    auto placement = placement_of(id != 0 ? SDL_GetWindowFromID(id) : nullptr);
+    placement.window_id = id;
     return placement;
 }
 

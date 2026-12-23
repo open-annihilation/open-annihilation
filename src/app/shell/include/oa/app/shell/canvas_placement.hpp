@@ -19,6 +19,12 @@ struct WindowPlacement {
     float density{1.0F};      ///< the window's pixels to a window coordinate
 };
 
+/// Returns where a window shows its canvas.
+///
+/// @param window the window; null for none
+/// @return the window, its renderer, its id and its density
+[[nodiscard]] WindowPlacement placement_of(SDL_Window* window);
+
 /// Places a canvas point in the window, in window coordinates, as the
 /// game's own mapping of the pointer takes it back.
 ///

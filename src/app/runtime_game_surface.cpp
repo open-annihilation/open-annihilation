@@ -28,6 +28,7 @@
 #include "oa/app/shell/graphics_packs.hpp"
 #include "oa/app/shell/live_picture_replacements.hpp"
 #include "oa/app/shell/settings_services.hpp"
+#include "oa/app/shell/window_services.hpp"
 #include "oa/app/mcp_badge.hpp"
 #include "oa/app/runtime.hpp"
 #include "oa/app/shell/user_folder.hpp"
@@ -671,52 +672,45 @@ GameSurface Runtime::game_surface() {
 EngineServices Runtime::engine_services() {
     EngineServices engine{};
     engine.context = this;
-    // The window and the frame.
-    engine.window = [](void* context) { return runtime_of(context).sdl_.window; };
-    engine.renderer = [](void* context) { return runtime_of(context).sdl_.renderer; };
-    engine.texture_limit = [](void* context) { return runtime_of(context).render_texture_limit(); };
+
+    // The window, the pointer and text input: the members every game shares,
+    // over how this game's window stands. A check may draw with a renderer of
+    // its own, so the renderer is the runtime's.
+    struct Shown {
+        /// Returns the window of a record's context.
+        ///
+        /// @param context EngineServices::context
+        /// @return the window as it stands now
+        static LayerWindow of(void* context) {
+            Runtime& runtime = runtime_of(context);
+            LayerWindow shown = layer_window(runtime.sdl_.game);
+            shown.window = runtime.sdl_.window;
+            shown.renderer = runtime.sdl_.renderer;
+            shown.menu_scaling = runtime.menu_scaling();
+            shown.gamma = {runtime.gamma_table_, runtime.gamma_identity_};
+            shown.frame_without_cursor = runtime.frame_without_cursor_;
+            // The pixel that holds the point: the coordinate truncated.
+            shown.pointer = {
+                static_cast<int32_t>(runtime.pointer_x_), static_cast<int32_t>(runtime.pointer_y_)
+            };
+            shown.touch_controls = runtime.touch_controls_active();
+            shown.finger = runtime.engine_settings_state().finger_pointer;
+            shown.composition = &runtime.text_composition_;
+            return shown;
+        }
+    };
+
+    bind_window_services<&Shown::of>(engine);
+    // What this game measures of its own drawing.
     engine.one_to_one_scale_mode = [](void* context) {
         return runtime_of(context).one_to_one_scale_mode();
-    };
-    engine.gamma = [](void* context) {
-        const Runtime& runtime = runtime_of(context);
-        return PresentGamma{runtime.gamma_table_, runtime.gamma_identity_};
-    };
-    engine.apply_gamma = [](void* context, uint8_t* rgb, std::size_t pixels, std::size_t stride) {
-        runtime_of(context).apply_gamma_rgb(rgb, pixels, stride);
-    };
-    engine.menu_scaling = [](void* context) { return runtime_of(context).menu_scaling(); };
-    engine.frame_without_cursor = [](void* context) {
-        return runtime_of(context).frame_without_cursor_;
-    };
-    engine.window_placement = [](void* context, automation::WindowPlacement& placement) {
-        placement = automation::window_placement(check_host(runtime_of(context)));
-        return placement.window != nullptr;
-    };
-    // Pointers, touch and text.
-    engine.touch_controls_active = [](void* context) {
-        return runtime_of(context).touch_controls_active();
     };
     engine.touch_phone_class = [](void* context) {
         return runtime_of(context).touch_phone_class();
     };
-    engine.finger_pointer = [](void* context) {
-        return runtime_of(context).engine_settings_state().finger_pointer;
-    };
     engine.finger_reach = [](void* context, double canvas_per_pixel) {
         return EngineSettingsState::finger_reach(runtime_of(context), canvas_per_pixel);
     };
-    engine.pointer = [](void* context) {
-        // The pixel that holds the point: the coordinate truncated.
-        const Runtime& runtime = runtime_of(context);
-        return layout::Point{
-            static_cast<int32_t>(runtime.pointer_x_), static_cast<int32_t>(runtime.pointer_y_)
-        };
-    };
-    engine.start_text_input = [](void* context, layout::Rect field) {
-        runtime_of(context).start_text_input(field);
-    };
-    engine.stop_text_input = [](void* context) { runtime_of(context).stop_text_input(); };
     // The keys the player's layout names.
     engine.screen_action_for_key = [](void* context, uint32_t sdl_key, uint16_t modifiers) {
         return runtime_of(context).screen_action_for_key(sdl_key, modifiers);
