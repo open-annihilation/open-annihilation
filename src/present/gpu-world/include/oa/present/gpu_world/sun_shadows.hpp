@@ -266,7 +266,7 @@ void publish_sun_shadow_card(const SunShadowGrid& grid, std::span<const uint8_t>
 }
 
 /// A pack is read for a picture with programmable materials, or any card picture,
-/// so Legacy 3D can take the map's sun without taking its face pictures.
+/// so a card picture can take the map's sun without taking its face pictures.
 [[nodiscard]] inline bool sun_shadow_reads_pack(bool programmable, bool card) noexcept {
     if (programmable)
         return true;
@@ -274,14 +274,6 @@ void publish_sun_shadow_card(const SunShadowGrid& grid, std::span<const uint8_t>
         return true;
     return false;
 }
-
-/// Records whether the next picture bind keeps face pictures.
-///
-/// Legacy passes false, so the sun is still read and the faces are not.
-/// The bind reads this once.
-///
-/// @param keep true when the picture keeps its face pictures
-void sun_shadow_note_faces(bool keep) noexcept;
 
 /// The half-open box of a posed model. `positions` is local x, y, z.
 /// World is the origin plus that point. A short list casts nothing.
@@ -385,8 +377,7 @@ inline int32_t sun_shadow_pixels(oa_fixed coordinate) noexcept {
 
 /// Drops the frame's cast quads once a mask is published.
 ///
-/// Full 3D lists a type, a depth, corners and groups beside each cast.
-/// Legacy 3D lists indices, runs and a shadow stream beside each cast.
+/// A scene lists a type, a depth, corners and groups beside each cast.
 /// Whichever of those the scene keeps are cleared with the casts, so the
 /// lists still agree and the cast pass is not drawn.
 template <typename Cards>
@@ -394,10 +385,6 @@ void drop_published_casts(Cards& cards) {
     cards.casts.clear();
     if constexpr (requires { cards.cast_types.clear(); })
         cards.cast_types.clear();
-    if constexpr (requires { cards.cast_indices.clear(); })
-        cards.cast_indices.clear();
-    if constexpr (requires { cards.cast_runs.clear(); })
-        cards.cast_runs.clear();
     if constexpr (requires { cards.cast_listed.clear(); })
         cards.cast_listed.clear();
     if constexpr (requires { cards.cast_groups.clear(); })
@@ -406,17 +393,6 @@ void drop_published_casts(Cards& cards) {
         cards.cast_corners = 0;
     if constexpr (requires { cards.cast_depths = 0; })
         cards.cast_depths = 0;
-    if constexpr (requires { cards.shadow_indices.indices.clear(); }) {
-        auto& shadow = cards.shadow_indices;
-        shadow.enabled = false;
-        shadow.procedural = false;
-        shadow.patterns.reset();
-        shadow.indices.clear();
-        shadow.runs.clear();
-        shadow.casts.clear();
-        shadow.logical_indices = 0;
-        shadow.candidate_count = 0;
-    }
 }
 
 /// Projects `field` and darkens a built Total Annihilation scene.

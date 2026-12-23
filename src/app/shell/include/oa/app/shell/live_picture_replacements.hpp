@@ -17,11 +17,9 @@ namespace oa::app {
 /// models, with their pictures and the owner's colour; the other parts are
 /// Full 3D's.
 ///
-/// Full 3D binds the packs whole, with the standalone Shaders; its turned
-/// view's other module, which only checks still ask for, skips the shaders
-/// and keeps only the sun. Software and Hardware 2D
-/// read only the packs' models and the pictures their surfaces name
-/// (oa::present::materials::PackParts::models), and bind those for the
+/// Full 3D binds the packs whole, with the standalone Shaders. Software and
+/// Hardware 2D read only the packs' models and the pictures their surfaces
+/// name (oa::present::materials::PackParts::models), and bind those for the
 /// units the processor draws; with no pack that gives a model they bind
 /// nothing, and a call that finds the folders already read opens no file
 /// and allocates nothing.
@@ -41,14 +39,12 @@ namespace oa::app {
 /// @param carried the pack folders the mod being played carries; empty for none
 /// @param game the id of the game the packs must list; empty for the game
 ///             the program plays when no other is named
-/// @param other_module the turned view's other module builds Full 3D's frame
 void bind_live_picture_replacements(
     oa::ui::engine_settings::Renderer renderer,
     const std::filesystem::path& user,
     std::string_view played_map = {},
     std::span<const std::filesystem::path> carried = {},
-    std::string_view game = {},
-    bool other_module = false
+    std::string_view game = {}
 );
 
 /// Forgets the player's installed pictures and shaders and the mod's

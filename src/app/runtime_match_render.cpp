@@ -27,7 +27,6 @@
 #include "renderer_live_sight.hpp"
 #include "renderer_live_frame.hpp"
 #include "renderer_live_scene.hpp"
-#include "renderer_legacy_scene.hpp"
 #include "root_prefix_model_plan.hpp"
 #include "renderer_weapon_style.hpp"
 #include "ta_render_profile.hpp"
@@ -1760,14 +1759,6 @@ void resolve_refused_root_prefixes(MatchModels& models, const Supported& support
 void resolve_root_prefix_fallbacks(MatchModels& models, const renderer_live_scene::Inputs& inputs) {
     resolve_refused_root_prefixes(models, [&inputs](const auto& draw, const auto& recipe) {
         return renderer_live_scene::root_prefix_supported(inputs, draw, recipe);
-    });
-}
-
-void resolve_root_prefix_fallbacks(
-    MatchModels& models, const renderer_legacy_scene::Inputs& inputs
-) {
-    resolve_refused_root_prefixes(models, [&inputs](const auto& draw, const auto& recipe) {
-        return renderer_legacy_scene::root_prefix_supported(inputs, draw, recipe);
     });
 }
 

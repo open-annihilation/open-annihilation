@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The picture bind reads the player's Graphics folder and the mod's own
-// packs once, leaves out a pack the player turned off, the turned view's
-// other module binds none, and Software and Hardware 2D bind a pack's models
-// alone and cost nothing where no pack gives one.
+// packs once, leaves out a pack the player turned off, and Software and
+// Hardware 2D bind a pack's models alone and cost nothing where no pack gives
+// one.
 #include "oa/app/shell/live_picture_replacements.hpp"
 
 #include "oa/app/shell/graphics_packs.hpp"
@@ -113,8 +113,8 @@ bool panel_bound() {
 }
 
 /// Full 3D binds the installed picture and keeps it for the same folder. A
-/// second folder is read again. The turned view's other module binds none,
-/// including when the live picture already claims programmable materials.
+/// second folder is read again. A live picture registered with other claims
+/// takes Full 3D's own again.
 void check_the_bind() {
     namespace fs = std::filesystem;
     oa::app::clear_engine_live_picture();
@@ -219,13 +219,6 @@ void check_the_bind() {
     install_panel(first);
     oa::app::bind_live_picture_replacements(Renderer::full_3d, first);
     OA_CHECK(panel_bound());
-    oa::app::bind_live_picture_replacements(Renderer::full_3d, first, {}, {}, {}, true);
-    OA_CHECK(!panel_bound());
-    // The other module keeps the installed pictures off through a rebind.
-    oa::app::set_graphics_packs_off(another_off);
-    oa::app::rebind_live_picture_replacements();
-    OA_CHECK(!panel_bound());
-    oa::app::set_graphics_packs_off({});
 
     // A mod's own pack, in a sub-folder of the mod, binds with an empty
     // Graphics folder; the list of another mod, or none, reads again.
@@ -243,40 +236,19 @@ void check_the_bind() {
     oa::app::bind_live_picture_replacements(Renderer::full_3d, second);
     OA_CHECK(!panel_bound());
 
-    // The other module binds nothing even when the live picture already
-    // claims programmable materials, and its frame is still Full 3D's.
+    // A live picture registered with other claims takes Full 3D's own at the
+    // next bind.
     oa::present::renderer::Hooks hooks;
     hooks.capabilities = [](void*) {
         oa::present::renderer::Capabilities claims;
-        claims.programmable_materials = true;
         claims.uses_card = true;
         claims.draws_on_card = true;
         return claims;
     };
     oa::present::renderer::engine_session().add(oa::present::renderer::Path::live, hooks);
     install_panel(first);
-    oa::app::bind_live_picture_replacements(Renderer::full_3d, first, {}, {}, {}, true);
-    OA_CHECK(!panel_bound());
-    OA_CHECK(
-        oa::present::renderer::engine_session().claims(oa::present::renderer::Path::live) ==
-        oa::app::other_turned_module_claims()
-    );
-    OA_CHECK(!oa::app::other_turned_module_claims().programmable_materials);
-    OA_CHECK(!oa::app::other_turned_module_claims().turned_on_card);
-    OA_CHECK(oa::app::other_turned_module_claims().turned_view);
-    OA_CHECK(!oa::app::other_turned_module_claims().replacement_models);
-
-    // The module that places on the card takes the picture back with Full
-    // 3D's own claims.
     oa::app::bind_live_picture_replacements(Renderer::full_3d, first);
     OA_CHECK(panel_bound());
-    oa::present::renderer::Hooks other;
-    oa::app::bind_engine_live_path(other, true);
-    OA_CHECK(
-        oa::present::renderer::engine_session().claims(oa::present::renderer::Path::live) ==
-        oa::app::other_turned_module_claims()
-    );
-    oa::app::bind_engine_live_path(other, false);
     OA_CHECK(
         oa::present::renderer::engine_session()
             .claims(oa::present::renderer::Path::live)
@@ -427,12 +399,9 @@ void check_the_models_of_a_processor_drawn_picture() {
     if (gpu::bound_model_replacements() != nullptr)
         OA_CHECK(gpu::bound_model_replacements()->texture_count() == 1);
 
-    // The turned view's other module binds the map's sun and no faces; a
-    // processor-drawn frame after it takes the sun away too.
-    oa::app::bind_live_picture_replacements(
-        Renderer::full_3d, player, "maps/some map.tnt", {}, {}, true
-    );
-    OA_CHECK(gpu::bound_drawing_replacements() == nullptr);
+    // Full 3D binds the map's sun with the faces; a processor-drawn frame
+    // after it takes the sun away too.
+    oa::app::bind_live_picture_replacements(Renderer::full_3d, player, "maps/some map.tnt");
     OA_CHECK(oa::present::materials::draw_light().enabled);
     oa::app::bind_live_picture_replacements(Renderer::software, player, "maps/some map.tnt");
     OA_CHECK(!oa::present::materials::draw_light().enabled);

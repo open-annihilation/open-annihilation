@@ -61,7 +61,6 @@ void Runtime::check_shader_install() {
         options_.headless_check = true;
         settings.set_renderer(Renderer::full_3d);
         apply_engine_settings(settings);
-        set_live_renderer_legacy(false);
         constexpr float yaw = 20, pitch = -53;
         if (!turn_live_camera(yaw, pitch))
             throw std::runtime_error("The shader check could not turn the camera.");
@@ -91,11 +90,6 @@ void Runtime::check_shader_install() {
         unit.damage_countdown = shaders::damage_countdown_ticks;
         picture("damaged.ppm");
         unit.damage_countdown = 0;
-        unit.state_flags = static_cast<uint8_t>(solid | OA_UNIT_STATE_CLOAKED);
-        set_live_renderer_legacy(true);
-        if (!turn_live_camera(yaw, pitch))
-            throw std::runtime_error("The shader check could not turn the Legacy 3D camera.");
-        picture("legacy.ppm");
         return;
     }
     auto& state = mod_install_state();

@@ -111,7 +111,6 @@ int Runtime::check_graphics_pack_switch(
     require(selected_match_unit_ != 0, "the match has no commander");
     match_layout_ = lay_out_match(640, 480);
     match_zoom_ = match_zoom_target_ = 1.0F;
-    set_live_renderer_legacy(false);
 
     // Software's battlefield as it was first drawn without the pack's model,
     // and with it; no tick passes between the frames.

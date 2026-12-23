@@ -49,21 +49,6 @@ void bind_engine_path(
     oa::present::renderer::Hooks hooks
 );
 
-/// What the turned view's other module draws, which only checks still build
-/// frames with: Full 3D's row without the materials a pack programs and
-/// without the turned view placed on the card or a pack's models.
-///
-/// @return the claims
-[[nodiscard]] oa::present::renderer::Capabilities other_turned_module_claims() noexcept;
-
-/// Registers the turned view on the live picture of the engine session, as
-/// bind_engine_path does for Full 3D.
-///
-/// @param hooks context, resources, draw and teardown; capabilities is replaced
-/// @param other_module the turned view's other module builds the frame, and
-///     the capabilities hook reports other_turned_module_claims
-void bind_engine_live_path(oa::present::renderer::Hooks hooks, bool other_module);
-
 /// Registers `renderer` on the engine session's picture for it, when the
 /// renderer has changed. Software and Hardware 2D also drop the live slot.
 ///

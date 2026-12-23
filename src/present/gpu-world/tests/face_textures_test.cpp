@@ -1828,17 +1828,6 @@ void check_the_played_map_sun() {
         OA_CHECK(lit[3] == 255);
     }
 
-    // Legacy still takes this sun and does not keep the face, even while the
-    // picture claims programmable materials. The note applies to one bind.
-    sun_shadow_note_faces(false);
-    bind_drawing_replacements(&lookup, "dry");
-    const materials::MapLight legacy_sun = materials::draw_light();
-    OA_CHECK(legacy_sun.enabled);
-    OA_CHECK(legacy_sun.sun_x == 255);
-    OA_CHECK(legacy_sun.sun_y == 128);
-    OA_CHECK(legacy_sun.sun_z == 128);
-    OA_CHECK(!card_face_picture("panel", false, 0).truecolour);
-    OA_CHECK(materials::card_lookup() == nullptr);
     bind_drawing_replacements(&lookup, "dry");
     OA_CHECK(card_face_picture("panel", false, 0).truecolour);
     OA_CHECK(materials::draw_light().enabled);
@@ -1851,6 +1840,18 @@ void check_the_played_map_sun() {
     bind_drawing_replacements(nullptr, "dry");
     OA_CHECK(!materials::draw_light().enabled);
     OA_CHECK(materials::card_lookup() == nullptr);
+
+    // A lookup of a sun alone binds the sun and no faces. A picture the
+    // processor draws after it has no sun either.
+    materials::Lookup only_sun;
+    OA_CHECK(
+        only_sun.install_sun("dry", 255, 128, 128).status == materials::InstallStatus::installed
+    );
+    bind_drawing_replacements(&only_sun, "dry");
+    OA_CHECK(bound_drawing_replacements() == nullptr);
+    OA_CHECK(materials::draw_light().enabled);
+    bind_model_replacements(nullptr);
+    OA_CHECK(!materials::draw_light().enabled);
 }
 
 } // namespace

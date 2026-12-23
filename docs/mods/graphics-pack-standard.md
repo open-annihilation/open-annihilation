@@ -760,8 +760,8 @@ material names no team range.
 
 Each sun is a mapping. One sun per `map`. The map name is a stored name,
 under the same rules as an `original`. Full 3D's card bake lights a face
-when the map being played has a sun here. Software, Hardware 2D and Legacy
-3D do not read it. With no sun for that map, the face is not lit. A base
+when the map being played has a sun here. Software and Hardware 2D do not
+read it. With no sun for that map, the face is not lit. A base
 map, a base colour, a tiling or a palette team range can still change it.
 
 | Key | Required | What it holds |

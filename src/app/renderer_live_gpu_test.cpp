@@ -6253,8 +6253,8 @@ void pack_effect_readback(SDL_GPUDevice* card, oa::present::materials::Lookup& l
 
 /// A Full 3D picture draws an installed replacement on a model's faces.
 ///
-/// Nothing installed leaves the palette frame. Legacy 3D, and a live picture
-/// that is not registered, do not keep the lookup. The card's pixels are held
+/// Nothing installed leaves the palette frame. A live picture that is not
+/// registered does not keep the lookup. The card's pixels are held
 /// to draw_unit_frame for the same posed unit.
 void replacement_on_the_card() {
     namespace object = oa::formats::objects3d;

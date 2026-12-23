@@ -597,9 +597,7 @@ built them. Model and sprite brightness is darkened before the upload.
 Feature vertices, terrain size -6 and -7, are left for that ground pass,
 so they are not darkened twice. While the mask is published, units do not
 also draw their original shadow quads. Full 3D clears those quads with
-their types, depths, groups and corners. The turned view's other module,
-which only checks still build frames with, clears them with their
-indices, runs, depths and shadow stream. Feature shadow
+their types, depths, groups and corners. Feature shadow
 sprites are dropped from the frame's draw list for the same reason.
 Kingdoms standing pictures are not those sprites; the mask is the only
 shadow they take. With no pack the frame is unchanged. A stored 0, a light

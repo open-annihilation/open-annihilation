@@ -254,7 +254,6 @@ int Runtime::check_pack_limits() {
     settings.allow_full_3d = true;
     settings.set_renderer(oa::ui::engine_settings::Renderer::full_3d);
     apply_engine_settings(settings);
-    set_live_renderer_legacy(false);
     // A frame's units are planned before the installed packs are read again, so
     // the first turned frame after a pack changed still draws the models of
     // the packs before it. The second draws the packs' as they are. Each is
@@ -536,7 +535,6 @@ int Runtime::check_mod_packs() {
     settings.allow_full_3d = true;
     settings.set_renderer(oa::ui::engine_settings::Renderer::full_3d);
     apply_engine_settings(settings);
-    set_live_renderer_legacy(false);
     auto render_turned = [this, &need] {
         need(turn_live_camera(20.0F, -53.0F), "the camera did not turn");
         center_camera_on_unit(selected_match_unit_);

@@ -1045,40 +1045,6 @@ void test_unit_quads() {
     lay_frame(level, reach, true);
     expect_casts_kept(level.cards);
     OA_CHECK(brightness_byte(level.vertices[0].brightness) == 255);
-
-    // Legacy lists indices and runs beside each cast, and has no type list.
-    struct LegacyCards {
-        std::vector<ShadowUnit> units;
-        std::vector<ShadowInstance> instances;
-        std::vector<float> positions;
-        std::vector<int> casts;
-        std::vector<int> cast_indices;
-        std::vector<int> cast_runs;
-        uint32_t cast_depths = 0;
-    };
-
-    struct LegacyScene {
-        std::vector<ShadowVertex> vertices;
-        std::vector<ShadowVertex> translucent_vertices;
-        std::size_t terrain_vertex_count = 0;
-        LegacyCards cards;
-    };
-
-    LegacyScene legacy;
-    legacy.cards.casts.push_back(1);
-    legacy.cards.cast_indices.push_back(2);
-    legacy.cards.cast_runs.push_back(3);
-    legacy.cards.cast_depths = 7;
-    ShadowInputs legacy_view;
-    legacy_view.right = 32;
-    legacy_view.bottom = 32;
-    bind_sun(128, 255, 128);
-    lay_frame(legacy, legacy_view, true);
-    OA_CHECK(legacy.cards.casts.empty());
-    OA_CHECK(legacy.cards.cast_indices.empty());
-    OA_CHECK(legacy.cards.cast_runs.empty());
-    OA_CHECK(legacy.cards.cast_depths == 0);
-    OA_CHECK(gw::sun_shadow_card().draw);
 }
 
 void test_boxes_and_card() {

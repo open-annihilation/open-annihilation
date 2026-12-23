@@ -42,16 +42,8 @@ src/app/renderer_live_shaders.inc. The card's piece transforms
   card_transform_compute.glsl each vertex placed through its pieces as the
                               model runtime places it, in 32-bit integers
 
-in src/app/card_transform_shaders.inc, made the same way. Legacy 3D
-(src/app/renderer_legacy_gpu.cpp), the turned view as 0.9.3 drew it, keeps
-0.9.3's stages in src/app/shaders/legacy-3d/, with
-
-  live_shadow_procedural_vertex.glsl
-                              the units' shadows cast from mixed retained
-                              corner patterns
-
-beside its own copies of the stages above, in
-src/app/renderer_legacy_shaders.inc. Each file is made the same way:
+in src/app/card_transform_shaders.inc, made the same way. Each file is
+made the same way:
 
   SPIR-V    glslangValidator compiles the source for Vulkan 1.0, its
             functions inlined (-Os) so that no form names the copies of
@@ -88,8 +80,6 @@ ROOT = Path(__file__).resolve().parents[1]
 SHADERS = ROOT / "src" / "app" / "shaders"
 OUTPUT = ROOT / "src" / "app" / "renderer_live_shaders.inc"
 CARD_OUTPUT = ROOT / "src" / "app" / "card_transform_shaders.inc"
-LEGACY_SHADERS = SHADERS / "legacy-3d"
-LEGACY_OUTPUT = ROOT / "src" / "app" / "renderer_legacy_shaders.inc"
 # Each stage: the source's name, its stage for glslangValidator, and the
 # name of the arrays the file gives it.
 STAGES = (
@@ -109,16 +99,12 @@ STAGES = (
     ("live_shadow_fragment", "frag"),
 )
 CARD_STAGES = (("card_transform_compute", "comp"),)
-# Legacy 3D's stages: 0.9.3's, in its order.
-LEGACY_STAGES = STAGES[:12] + (("live_shadow_procedural_vertex", "vert"),) + STAGES[12:]
 # Each file: where it goes, its stages, what its first lines say of it and
 # the folder its sources are in.
 OUTPUTS = (
     (OUTPUT, STAGES, ("The live renderer's shaders", "renderer_live_gpu.cpp", SHADERS)),
     (CARD_OUTPUT, CARD_STAGES,
      ("The card transform's shaders", "card_transform_gpu.cpp", SHADERS)),
-    (LEGACY_OUTPUT, LEGACY_STAGES,
-     ("Legacy 3D's shaders", "renderer_legacy_gpu.cpp", LEGACY_SHADERS)),
 )
 TOOLS = ("glslangValidator", "spirv-val", "spirv-cross")
 # The Metal shading language version spirv-cross writes, as it takes it:
@@ -145,7 +131,7 @@ SPIRV_CAPABILITY_INT64_ATOMICS = 12
 SPIRV_WIDE_CAPABILITIES = frozenset((SPIRV_CAPABILITY_FLOAT64, SPIRV_CAPABILITY_INT64,
                                     SPIRV_CAPABILITY_INT64_ATOMICS))
 ROOT_PREFIX_STAGES = frozenset(("live_model_vertex", "live_shadow_cast_vertex",
-                                "live_shadow_procedural_vertex", "card_transform_compute"))
+                                "card_transform_compute"))
 SPIRV_DECORATION_BINDING = 33
 SPIRV_DECORATION_DESCRIPTOR_SET = 34
 
@@ -303,19 +289,14 @@ def compile_stage(name, stage, scratch, sources=SHADERS):
          "--msl-decoration-binding", "--output", str(msl)],
     ):
         # Each vertex stage with uniform blocks and storage buffers: Metal's
-        # first buffer after its uniform slots, and its storage buffers.
+        # first buffer after its uniform slots, and its storage buffers. The
+        # model and shadow cast stages take the draw's own uniform slot after
+        # the camera's and the markers'.
         metal_storage = {
             "live_marker_vertex": (2, 1),
+            "live_model_vertex": (3, 2),
+            "live_shadow_cast_vertex": (3, 2),
         }
-        # The live renderer's model and shadow cast stages take the draw's
-        # own uniform slot after the camera's and the markers'; Legacy 3D's
-        # copies of them, as 0.9.3 made them, take none, and its procedural
-        # shadow stage has its own.
-        if sources == SHADERS:
-            metal_storage["live_model_vertex"] = (3, 2)
-            metal_storage["live_shadow_cast_vertex"] = (3, 2)
-        else:
-            metal_storage["live_shadow_procedural_vertex"] = (1, 3)
         # Each compute stage's read-only storage buffers.
         metal_compute = {
             "card_transform_compute": 4,

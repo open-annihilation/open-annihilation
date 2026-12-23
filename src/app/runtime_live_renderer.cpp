@@ -24,9 +24,6 @@
 #include "renderer_live_overlay.hpp"
 #include "renderer_live_picking.hpp"
 #include "renderer_live_scene.hpp"
-#include "renderer_legacy_gpu.hpp"
-#include "renderer_legacy_picking.hpp"
-#include "renderer_legacy_scene.hpp"
 #include "runtime_ground_query_check.hpp"
 #include "renderer_water_surface.hpp"
 #include "ta_camera_adapter.hpp"
@@ -140,27 +137,19 @@ uint64_t ground_query_frame_digest(const Parts& parts, const Live& live) noexcep
     range(cards.positions);
     range(cards.root_prefix_points);
     range(cards.root_prefix_poses);
-    if constexpr (!Parts::legacy) {
-        range(cards.type_vertices);
-        word(cards.type_vertices_revision);
-        range(cards.piece_records);
-        range(cards.placements);
-    }
+    range(cards.type_vertices);
+    word(cards.type_vertices_revision);
+    range(cards.piece_records);
+    range(cards.placements);
     range(cards.piece_frames);
     range(cards.textures);
     range(cards.indices);
     range(cards.runs);
-    if constexpr (Parts::legacy) {
-        range(cards.casts);
-        range(cards.cast_indices);
-        range(cards.cast_runs);
-    } else {
-        range(cards.listed);
-        range(cards.groups);
-        range(cards.casts);
-        range(cards.cast_listed);
-        range(cards.cast_groups);
-    }
+    range(cards.listed);
+    range(cards.groups);
+    range(cards.casts);
+    range(cards.cast_listed);
+    range(cards.cast_groups);
     word(cards.shadow_map.left);
     word(cards.shadow_map.top);
     word(cards.shadow_map.scale);
@@ -367,9 +356,8 @@ void Runtime::drop_live_team_frames() {
         parts.scene.materials.clear();
         ++parts.scene.texture_revision;
     });
-    // Full 3D's installed faces name rectangles in the atlas just cleared.
-    if (!live_renderer_->legacy)
-        live_renderer_->full.scene.installed_faces.clear();
+    // The installed faces name rectangles in the atlas just cleared.
+    live_renderer_->full.scene.installed_faces.clear();
 }
 
 void Runtime::destroy_live_renderer(LiveRenderer* renderer) noexcept {
@@ -380,8 +368,6 @@ Runtime::LiveRenderer& Runtime::ensure_live_renderer() {
     if (!live_renderer_) {
         camera_->reset_pose();
         live_renderer_.reset(new LiveRenderer{{}, camera_state_});
-        if (live_renderer_legacy_)
-            live_renderer_->legacy = std::make_unique<TurnedParts<LegacyTurned>>();
         // A turned view in the game's window draws on the device the window
         // can present through; a check, a director or a headless run draws
         // on a device of its own and reads its pictures back.
@@ -392,14 +378,6 @@ Runtime::LiveRenderer& Runtime::ensure_live_renderer() {
         }
     }
     return *live_renderer_;
-}
-
-void Runtime::set_live_renderer_legacy(bool legacy) {
-    if (legacy == live_renderer_legacy_)
-        return;
-    live_renderer_legacy_ = legacy;
-    // The next turned frame makes the renderer again, with the module chosen.
-    release_live_renderer();
 }
 
 void Runtime::release_live_renderer() noexcept {
@@ -959,15 +937,7 @@ bool Runtime::live_geometry_shadow_type(const oa::present::model::ModelRef& mode
            });
 }
 
-void Runtime::use_turned_module(bool on_card) {
-    // A change lets the live renderer go, the other module's device with it,
-    // so the next turned frame makes the chosen module afresh.
-    set_live_renderer_legacy(!on_card);
-}
-
 SDL_GPUDevice* Runtime::open_turned_view_device() {
-    // Full 3D's own parts: the self-check runs only while Full 3D places the
-    // turned view.
     return renderer_live_gpu::device(ensure_live_renderer().full.gpu);
 }
 
@@ -975,8 +945,6 @@ void Runtime::set_live_models_on_card(bool allowed) noexcept {
     if (!live_renderer_) {
         camera_->reset_pose();
         live_renderer_.reset(new LiveRenderer{{}, camera_state_});
-        if (live_renderer_legacy_)
-            live_renderer_->legacy = std::make_unique<TurnedParts<LegacyTurned>>();
     }
     live_renderer_->turned([allowed](auto& parts) { parts.gpu.models_allowed = allowed; });
 }
@@ -1279,23 +1247,8 @@ bool Runtime::render_live_match_surface() {
             inputs.palette = &palette;
             inputs.gray_table = terrain_colours.gray;
             inputs.shade_table = picture_colours(oa::present::PictureUse::unit).shade;
-            if constexpr (Parts::legacy) {
-                inputs.map = &map;
-                inputs.draws = &models.draws;
-                inputs.graphics_flags = models.renderer.graphics_flags;
-                inputs.moving_pieces_once_built = models.renderer.moving_pieces_once_built;
-                inputs.sea_level = map.sea_level;
-                inputs.camera_x = models.renderer.camera_x;
-                inputs.camera_y = models.renderer.camera_y;
-                std::copy_n(
-                    models.renderer.team_colors,
-                    full::team_colour_players,
-                    inputs.team_colors.begin()
-                );
-            } else {
-                inputs.terrain = render_profile().terrain;
-                name_planned_frame(inputs, models.draws, models.renderer);
-            }
+            inputs.terrain = render_profile().terrain;
+            name_planned_frame(inputs, models.draws, models.renderer);
             inputs.policy = render_profile().model;
             inputs.detail_scale = zoom;
             // The sliders' strengths, which a lava sea leaves at none.
@@ -1332,29 +1285,18 @@ bool Runtime::render_live_match_surface() {
             // The face check still packs the commander's face. The sun-shadow
             // check still packs the posed bodies it samples. The device draw
             // is unchanged and, with no device, falls back.
-            if constexpr (!Parts::legacy) {
-                if (installed_face_check_)
-                    inputs.models_on_card = true;
-            }
+            if (installed_face_check_)
+                inputs.models_on_card = true;
             if (sun_shadow_check_on())
                 inputs.models_on_card = true;
-            if constexpr (Parts::legacy) {
-                // Legacy 3D's shadow index encodings, which 0.9.3 took wherever
-                // it took the bodies' detail.
-                inputs.shadow_index_templates = drawing.body_detail;
-                parts.gpu.shadow_templates_allowed = inputs.shadow_index_templates;
-                inputs.shadow_index_procedural = drawing.body_detail;
-                parts.gpu.shadow_procedural_allowed = inputs.shadow_index_procedural;
-            } else {
-                // The card places the vertices of the models it draws where
-                // it can. A card that failed Full 3D's self-check places
-                // none: the processor places them, and the card draws the
-                // rest of the view as it does.
-                parts.gpu.placement_allowed =
-                    turned_view() != renderer_registry::TurnedView::by_processor;
-                inputs.models_placed_on_card =
-                    inputs.models_on_card && renderer_live_gpu::draws_placements(parts.gpu);
-            }
+            // The card places the vertices of the models it draws where
+            // it can. A card that failed Full 3D's self-check places
+            // none: the processor places them, and the card draws the
+            // rest of the view as it does.
+            parts.gpu.placement_allowed =
+                turned_view() != renderer_registry::TurnedView::by_processor;
+            inputs.models_placed_on_card =
+                inputs.models_on_card && renderer_live_gpu::draws_placements(parts.gpu);
             inputs.body_lod_enabled = drawing.body_detail;
             inputs.root_prefix_enabled = drawing.root_prefix && inputs.models_on_card;
             // Keep this policy enabled through a resource failure: any image
@@ -1411,21 +1353,15 @@ bool Runtime::render_live_match_surface() {
                 oa::ui::engine_settings::Renderer::full_3d,
                 user_folder(),
                 played_map_name(),
-                played_mod_graphics_packs(),
-                {},
-                Parts::legacy
+                played_mod_graphics_packs()
             );
-            // Full 3D draws the units the installed packs' shaders choose;
-            // Legacy 3D draws none.
-            if constexpr (Parts::legacy)
-                unbind_live_unit_shading();
-            else
-                inputs.unit_shading = bind_live_unit_shading(
-                    oa::present::gpu_world::bound_drawing_replacements(),
-                    match_->state(),
-                    unit_table_.tables.categories,
-                    match_->rules_view()
-                );
+            // The units the installed packs' shaders choose.
+            inputs.unit_shading = bind_live_unit_shading(
+                oa::present::gpu_world::bound_drawing_replacements(),
+                match_->state(),
+                unit_table_.tables.categories,
+                match_->rules_view()
+            );
             const bool light_machine =
                 engine_settings_ != nullptr && engine_settings_->light_machine;
             const auto picture_caps =
@@ -1451,14 +1387,7 @@ bool Runtime::render_live_match_surface() {
             // While this frame publishes a mask, a feature keeps the sun
             // shadow and not its own drawn shadow as well.
             const bool sun_replaces = shadows_enabled && sun_casts && !reuse_scene;
-            if constexpr (!Parts::legacy)
-                inputs.drawn_shadows = !sun_replaces;
-            else if (sun_replaces) {
-                std::erase_if(models.draws.sprites, [](const auto& sprite) {
-                    return sprite.shadow;
-                });
-                models.draws.shadow_level = 0;
-            }
+            inputs.drawn_shadows = !sun_replaces;
             const int shadows_after = sun_replaces ? 0 : shadows_before;
             std::string error;
             Span building(Stage::scene_build);
@@ -1507,7 +1436,7 @@ bool Runtime::render_live_match_surface() {
             }
             if (checking_shadows && lay_now) {
                 sun_shadow_report_frame(
-                    Parts::legacy ? "legacy" : "full",
+                    "full",
                     static_cast<int>(inputs.clip_width),
                     static_cast<int>(inputs.clip_height),
                     match_layout_.width,
@@ -1529,9 +1458,7 @@ bool Runtime::render_live_match_surface() {
                 installed_face_atlas_ = parts.scene.texture_rgba;
                 installed_face_atlas_width_ = parts.scene.texture_width;
                 installed_face_atlas_height_ = parts.scene.texture_height;
-                // Legacy 3D keeps no replacement atlas. Full 3D does.
-                if constexpr (!Parts::legacy)
-                    installed_face_slots_ = parts.scene.installed_faces.size();
+                installed_face_slots_ = parts.scene.installed_faces.size();
             }
             // The windowless native check must reach a real hot kept-ground
             // producer, rather than accepting a compact path only in fixtures.
@@ -1703,8 +1630,7 @@ bool Runtime::render_live_match_surface() {
                 const Span drawing(Stage::gpu_total);
                 if (!built)
                     return Parts::Result::failed;
-                // The turned view enters the live picture. Legacy 3D and Full 3D
-                // share that slot; the module that is up is the one registered.
+                // The turned view enters the live picture.
                 TurnedFrame<typename Parts::Drawn> frame;
                 frame.vertices = parts.scene.vertices;
                 frame.texture_rgba = parts.scene.texture_rgba;
@@ -1727,10 +1653,8 @@ bool Runtime::render_live_match_surface() {
                 frame.lights = &card_lights;
                 frame.models = &model_draws;
                 frame.depth = depth_ptr;
-                if constexpr (!Parts::legacy) {
-                    parts.gpu.pack_shaded = parts.scene.shaded_ranges;
-                    parts.gpu.pack_shading = oa::present::shader_packs::bound_unit_shading();
-                }
+                parts.gpu.pack_shaded = parts.scene.shaded_ranges;
+                parts.gpu.pack_shading = oa::present::shader_packs::bound_unit_shading();
                 return present_turned(parts, frame);
             };
             auto result = draw();
@@ -1779,7 +1703,7 @@ bool Runtime::render_live_match_surface() {
                 }
             }
             if (result == Parts::Result::success) {
-                ++turned_module_frames_[Parts::legacy ? 1 : 0];
+                ++turned_frames_drawn_;
                 live.root_prefix_source_frame = plan_work::source_frame();
                 bench_timers::body_counts = parts.scene.body_lod_counts;
                 bench_timers::scene_model_work_counts = parts.scene.model_work_counts;
@@ -1834,13 +1758,8 @@ bool Runtime::render_live_match_surface() {
                         } else {
                             if (check != nullptr)
                                 ++check->api_calls;
-                            bool queries_prepared{};
-                            if constexpr (Parts::legacy)
-                                queries_prepared = renderer_legacy_scene::prepare_ground_queries(
-                                    parts.scene, inputs.view_direction, inputs.pool
-                                );
-                            else
-                                queries_prepared = renderer_live_scene::prepare_ground_queries(
+                            const bool queries_prepared =
+                                renderer_live_scene::prepare_ground_queries(
                                     parts.scene, inputs.pool
                                 );
                             if (check != nullptr) {
@@ -2777,10 +2696,6 @@ int Runtime::check_sun_shadows() {
         std::cout << "sun shadow readback: moved " << still << ' ' << moved << " pan " << panned
                   << '\n';
     }
-    // The turned view's other module, which only checks still draw with.
-    set_live_renderer_legacy(true);
-    draw_turned(oa::ui::engine_settings::Renderer::full_3d, 1.0F);
-    set_live_renderer_legacy(false);
     match_layout_ = lay_out_match(sun_shadow_timed_width, sun_shadow_timed_height);
     draw_turned(oa::ui::engine_settings::Renderer::full_3d, 1.0F);
     return 0;
@@ -3099,13 +3014,6 @@ int Runtime::check_installed_face() {
     };
 
     use_renderer(oa::ui::engine_settings::Renderer::full_3d);
-    set_live_renderer_legacy(true);
-    render_turned();
-    const std::vector<uint8_t> legacy_rgb = match_world_cpu_.rgb;
-    if (oa::present::gpu_world::card_face_picture(face_name, false, 0).truecolour)
-        throw std::runtime_error("installed face: Legacy 3D bound a picture with no pack");
-
-    set_live_renderer_legacy(false);
     render_turned();
     if (oa::present::gpu_world::card_face_picture(face_name, false, 0).truecolour)
         throw std::runtime_error("installed face: Full 3D bound a picture with no pack");
@@ -3182,15 +3090,7 @@ int Runtime::check_installed_face() {
     if (installed_face_slots_ == low_sun_slots)
         throw std::runtime_error("installed face: two suns shared one atlas place");
 
-    set_live_renderer_legacy(true);
-    render_turned();
-    if (!same_frame(legacy_rgb, match_world_cpu_.rgb))
-        throw std::runtime_error("installed face: Legacy 3D changed when a pack was installed");
-    if (oa::present::gpu_world::card_face_picture(face_name, false, 0).truecolour)
-        throw std::runtime_error("installed face: Legacy 3D kept the replacement");
-
     std::ignore = turn_live_camera(0.0F, 0.0F);
-    set_live_renderer_legacy(false);
     if (live_renderer_active())
         throw std::runtime_error("installed face: the camera did not return to the classic view");
     // The turned frames may have pulled the view. The classic snapshots were
@@ -3209,7 +3109,6 @@ int Runtime::check_installed_face() {
 
     // The places the commander's unlit faces take in an emptied atlas.
     use_renderer(oa::ui::engine_settings::Renderer::full_3d);
-    set_live_renderer_legacy(false);
     write_pack(true, false);
     forget_live_picture_replacements();
     drop_live_team_frames();
@@ -3258,7 +3157,6 @@ int Runtime::check_installed_face() {
         throw std::runtime_error("installed face: the second team was not placed");
     placed->unit->object_present = true;
     use_renderer(oa::ui::engine_settings::Renderer::full_3d);
-    set_live_renderer_legacy(false);
     const auto shades_one_team = oa::present::materials::lit_shade_count();
     render_turned();
     if (count_texel(

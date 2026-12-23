@@ -6,8 +6,8 @@
 // The unit shaders installed for the game in play, which one draws each
 // unit, and the block of inputs it is handed. The inputs are read from the
 // unit as it is drawn and are never written back. Full 3D binds the set
-// while it draws; nothing else binds one, so Software, Hardware 2D and
-// Legacy 3D never shade a unit.
+// while it draws; nothing else binds one, so Software and Hardware 2D
+// never shade a unit.
 
 #include "oa/present/shader_packs.hpp"
 

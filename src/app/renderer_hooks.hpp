@@ -11,9 +11,8 @@
 // that. Switching from one renderer to another detaches, from the top down,
 // every renderer up that the new one does not build on, then attaches, from
 // the bottom up, every one it builds on that is not up. Hardware 2D adds the
-// accelerated presentation over Software, Legacy 3D the battlefield drawn on
-// the card over Hardware 2D, Full 3D the turned view placed on the card over
-// Legacy 3D's processor placement.
+// accelerated presentation over Software, and Full 3D the battlefield drawn
+// on the card and the turned view over Hardware 2D.
 #pragma once
 
 #include "oa/app/shell/renderer_registry.hpp"

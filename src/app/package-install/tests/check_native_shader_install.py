@@ -70,7 +70,7 @@ def main():
                 raise RuntimeError(f"{label}: expected shaders {list(expected)}, got {bound}")
             names = ["software", "hardware"]
             if b"Shader check: no device or shader compiler" not in run.stdout:
-                names.extend(["solid", "cloaked", "damaged", "legacy"])
+                names.extend(["solid", "cloaked", "damaged"])
             return {name: (pictures / f"{name}.ppm").read_bytes() for name in names}
 
         plain = draw("plain", [])
@@ -95,7 +95,7 @@ def main():
         for name in ("cloaked", "damaged"):
             if installed[name] == plain[name]:
                 raise RuntimeError(f"The shader did not change the {name} commander")
-        for name in ("solid", "software", "hardware", "legacy"):
+        for name in ("solid", "software", "hardware"):
             if installed[name] != plain[name]:
                 raise RuntimeError(f"The shader changed the {name} frame")
         print("Only the cloaked and damaged Full 3D frames changed")

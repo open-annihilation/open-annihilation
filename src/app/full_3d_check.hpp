@@ -7,8 +7,8 @@
 // with the turned view's compute placement (card_transform_gpu.hpp), and
 // every vertex is held, bit for bit, to where the model runtime's
 // rebuild_transforms places it, as 16.16 words and as the turned view's
-// floats. A card that places them otherwise, or cannot place them, leaves
-// Full 3D for Legacy 3D, whose turned view the processor places.
+// floats. A card that places them otherwise, or cannot place them, keeps
+// Full 3D with its turned view's models placed by the processor.
 
 #include <SDL3/SDL_gpu.h>
 

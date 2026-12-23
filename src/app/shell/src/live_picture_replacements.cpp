@@ -28,10 +28,6 @@ oa::present::renderer::Capabilities claims_of_full_picture(void*) {
     return oa::ui::engine_settings::renderer_info(oa::ui::engine_settings::Renderer::full_3d).can;
 }
 
-oa::present::renderer::Capabilities claims_of_other_module(void*) {
-    return oa::app::other_turned_module_claims();
-}
-
 } // namespace
 
 namespace oa::app {
@@ -45,8 +41,6 @@ struct Held {
     std::filesystem::path user{};
     std::string playing_id{};
     oa::ui::engine_settings::Renderer renderer{};
-    /// The turned view's other module built the frame it was read for.
-    bool other_module{false};
     /// The mod's packs the lookup was read with.
     std::vector<std::filesystem::path> carried{};
     /// The packs that were off when the lookup was read.
@@ -95,11 +89,10 @@ bool switches_as_read(const Held& held) {
 /// @param[in,out] held what the folders are read with, and the lookup made
 void read_installed(Held& held) {
     namespace gpu = oa::present::gpu_world;
-    // What the module that builds the frame claims, and not what the live
-    // picture does: a rebind may come while nothing is registered there.
+    // What the renderer claims, and not what the live picture does: a rebind
+    // may come while nothing is registered there.
     const oa::present::renderer::Capabilities can =
-        held.other_module ? other_turned_module_claims()
-                          : oa::ui::engine_settings::renderer_info(held.renderer).can;
+        oa::ui::engine_settings::renderer_info(held.renderer).can;
     const std::filesystem::path graphics =
         held.user / std::filesystem::path(package_install::oagfx::graphics_folder_name);
     const std::span<const std::string> off = graphics_packs_off();
@@ -107,7 +100,7 @@ void read_installed(Held& held) {
     held.off.assign(off.begin(), off.end());
     std::vector<std::string> notes;
     std::filesystem::path shaders;
-    if (can.draws_on_card && !held.other_module) {
+    if (can.draws_on_card) {
         const auto* kind = package_install::find_kind("oashader");
         if (kind)
             shaders = held.user / kind->root_folder;
@@ -137,8 +130,7 @@ void bind_live_picture_replacements(
     const std::filesystem::path& user,
     std::string_view played_map,
     std::span<const std::filesystem::path> carried,
-    std::string_view game,
-    bool other_module
+    std::string_view game
 ) {
     namespace gpu = oa::present::gpu_world;
     using oa::ui::engine_settings::Renderer;
@@ -149,14 +141,13 @@ void bind_live_picture_replacements(
     // Reads the folders, unless they were read for this renderer, player,
     // game and mod with the same packs off.
     const auto read = [&]() {
-        if (held.resolved && held.renderer == renderer && held.other_module == other_module &&
-            held.user == user && held.playing_id == playing_id && switches_as_read(held) &&
+        if (held.resolved && held.renderer == renderer && held.user == user &&
+            held.playing_id == playing_id && switches_as_read(held) &&
             std::equal(held.carried.begin(), held.carried.end(), carried.begin(), carried.end()))
             return;
         held.user = user;
         held.playing_id = std::string(playing_id);
         held.renderer = renderer;
-        held.other_module = other_module;
         held.carried.assign(carried.begin(), carried.end());
         read_installed(held);
     };
@@ -171,14 +162,11 @@ void bind_live_picture_replacements(
         gpu::bind_model_replacements(held.lookup.get());
         return;
     }
-    // Either module's frame is Full 3D's picture.
     note_engine_picture(Renderer::full_3d);
-    // The module still decides after the note: the one that builds the frame
-    // claims what it draws, and the other's claims must not stand in for
-    // them. A classic frame clears the live picture without forgetting the
-    // note, so the claims are registered again before the lookup is bound.
+    // A classic frame clears the live picture without forgetting the note,
+    // so the claims are registered again before the lookup is bound.
     auto& session = oa::present::renderer::engine_session();
-    const auto claims = other_module ? claims_of_other_module : claims_of_full_picture;
+    const auto claims = claims_of_full_picture;
     if (!session.registered(oa::present::renderer::Path::live) ||
         !(session.claims(oa::present::renderer::Path::live) == claims(nullptr))) {
         // The frame's own registration follows and brings its draw.
@@ -189,8 +177,7 @@ void bind_live_picture_replacements(
     }
     const bool materials =
         gpu::replacements_apply(session.claims(oa::present::renderer::Path::live));
-    gpu::sun_shadow_note_faces(!other_module);
-    if (!other_module && !materials) {
+    if (!materials) {
         held.bound = false;
         gpu::bind_drawing_replacements(nullptr, played_map);
         return;
@@ -212,15 +199,12 @@ void rebind_live_picture_replacements() {
     if (!oa::present::renderer::engine_session().registered(oa::present::renderer::Path::live)) {
         // The processor drew the last frame of a card's renderer, as it does
         // far out, and binds nothing before the next one. Such a frame takes
-        // the models alone; the turned view's other module takes none.
-        if (held.other_module)
-            return;
+        // the models alone.
         read_installed(held);
         gpu::bind_model_replacements(held.lookup.get());
         return;
     }
     read_installed(held);
-    gpu::sun_shadow_note_faces(!held.other_module);
     gpu::bind_drawing_replacements(held.lookup.get(), held.map);
 }
 

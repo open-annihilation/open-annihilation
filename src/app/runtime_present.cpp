@@ -1049,9 +1049,9 @@ void Runtime::present_match_layers() {
         match_hud_tex_w_,
         match_hud_tex_h_
     );
-    // The HUD strips of a turned view the card keeps, which Legacy 3D and
-    // Full 3D present here, are drawn by the chrome's filter, as those
-    // renderers draw them over a view that is not turned; the standard
+    // The HUD strips of a turned view the card keeps, which Full 3D
+    // presents here, are drawn by the chrome's filter, as that renderer
+    // draws them over a view that is not turned; the standard
     // tier's by its filter for the HUD, found before any of the frame is
     // drawn. In placed mode the HUD's pieces are drawn after the world
     // (finish_match_layers).

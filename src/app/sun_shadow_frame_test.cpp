@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // One program starts the game and reads the mask and the brightness that
-// frame published. Full 3D and Legacy 3D each lay a mask, including where
-// no card opened. A Kingdoms frame does the same when that game is installed.
+// frame published. Full 3D lays a mask, including where no card opened. A
+// Kingdoms frame does the same when that game is installed.
 #include "oa/test/check.hpp"
 #include "oa/test/scratch_directory.hpp"
 #include "spawn_game_check.hpp"
@@ -348,7 +348,6 @@ int main(int argc, char** argv) {
     OA_CHECK(status == 0);
     const std::vector<std::string> lines = split_lines(launch.output);
     require_frame(lines, "full");
-    require_frame(lines, "legacy");
     require_timing(lines);
     require_readback(lines);
 #endif

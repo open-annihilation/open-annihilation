@@ -550,8 +550,7 @@ if(BUILD_TESTING)
   add_test(NAME app-renderer-registry COMMAND oa-app-renderer-registry-test)
 
   # The picture bind reads the player's Graphics folder and a mod's own packs
-  # once, binds none for Legacy 3D, and binds the models alone for the
-  # renderers the processor draws.
+  # once, and binds the models alone for the renderers the processor draws.
   add_executable(oa-app-live-picture-replacements-test tests/live_picture_replacements_test.cpp)
   target_link_libraries(oa-app-live-picture-replacements-test PRIVATE
     oa-app-shell-picture-replacements oa-app-shell-graphics-packs oa-app-shell-render-policy

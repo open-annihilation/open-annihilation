@@ -331,7 +331,6 @@ int Runtime::check_pack_surfaces(const fs::path& example) {
         chosen.anti_aliasing = oa::ui::engine_settings::AntiAliasing::off;
         apply_engine_settings(chosen);
     }
-    set_live_renderer_legacy(false);
     load(Screen::main_menu);
     start_benchmark_skirmish();
     require(match_ != nullptr && selected_tnt_.has_value(), "the match did not start");

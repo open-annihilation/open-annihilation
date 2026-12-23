@@ -32,7 +32,7 @@ present::shader_packs::UnitShading* bind_live_unit_shading(
     const data::match_rules::MatchRulesView& rules
 );
 
-/// Binds no unit shaders: Legacy 3D, Software and Hardware 2D draw none.
+/// Binds no unit shaders: Software and Hardware 2D draw none.
 void unbind_live_unit_shading() noexcept;
 
 } // namespace oa::app

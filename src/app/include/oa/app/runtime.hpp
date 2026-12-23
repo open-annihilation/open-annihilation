@@ -743,23 +743,6 @@ class Runtime final : public menu::Host,
     /// from what the start left.
     void release_renderer_textures();
 
-    /// Selects the module that draws the turned view: Full 3D's
-    /// (renderer_live_scene.hpp, renderer_live_gpu.hpp), which the game
-    /// always draws with, or the one kept beside it
-    /// (renderer_legacy_scene.hpp, renderer_legacy_gpu.hpp), the turned
-    /// view as 0.9.3 drew it, which only checks select. A change lets the
-    /// live renderer go, so the next turned frame starts the module chosen
-    /// afresh.
-    ///
-    /// @param legacy true for the module kept beside Full 3D's
-    void set_live_renderer_legacy(bool legacy);
-
-    /// Reports which module draws the turned view.
-    ///
-    /// @return true for the module kept beside Full 3D's
-    ///     (set_live_renderer_legacy)
-    [[nodiscard]] bool live_renderer_legacy() const noexcept { return live_renderer_legacy_; }
-
     /// Returns the mod profile the game plays (--mod), which every view of
     /// the rules starts from: the lobby, the HUD, the console, network play
     /// and saves read it here, and each match is built with its rules.
@@ -11709,11 +11692,11 @@ class Runtime final : public menu::Host,
     /// @return zero on success, 77 for an unavailable GPU backend
     int check_live_renderer();
     /// One windowless match with a picture installed in the player's Graphics
-    /// folder. Full 3D draws that picture on a face; Legacy 3D draws the palette.
+    /// folder. Full 3D draws that picture on a face.
     /// @return zero when the running frame bound the picture
     int check_installed_face();
-    /// One windowless match with a pack that stores a sun. Full 3D and Legacy
-    /// 3D each publish a mask when a card is open. No card prints and returns.
+    /// One windowless match with a pack that stores a sun. Full 3D publishes
+    /// a mask when a card is open. No card prints and returns.
     /// @return zero when the frames that could draw did publish a mask
     int check_sun_shadows();
     /// One windowless match with graphics packs past the old limits: a
@@ -12253,13 +12236,6 @@ class Runtime final : public menu::Host,
     /// Runs each frame hook of the chosen renderer and those it builds on,
     /// from Software up, before the frame is composed.
     void run_renderer_frames();
-
-    /// Places the turned view with Full 3D's module, on the graphics card,
-    /// or with Legacy 3D's (set_live_renderer_legacy): the one call that
-    /// joins the modules to the registry.
-    ///
-    /// @param on_card true for Full 3D's module
-    void use_turned_module(bool on_card);
 
     /// Returns the graphics device the turned view draws on, opening it
     /// where it is not yet open (renderer_live_gpu::device).
@@ -25725,8 +25701,6 @@ class Runtime final : public menu::Host,
     std::unique_ptr<LiveRenderer, void (*)(LiveRenderer*) noexcept> live_renderer_{
         nullptr, &destroy_live_renderer
     };
-    /// Legacy 3D draws the turned view (set_live_renderer_legacy).
-    bool live_renderer_legacy_{};
     /// The card atlas copied while the installed-face check is drawing, so
     /// the check can read the texels a Full 3D frame packed. Empty otherwise.
     std::vector<uint8_t> installed_face_atlas_{};
@@ -25753,9 +25727,9 @@ class Runtime final : public menu::Host,
     std::string installed_effect_failure_{};
     /// The heat pass ran on this frame. A pack is not required for it.
     bool installed_heat_ran_{};
-    /// The turned frames each module drew in the run, Full 3D's then
-    /// Legacy 3D's, which the director render check reads.
-    std::array<uint64_t, 2> turned_module_frames_{};
+    /// The turned frames drawn in the run, which the director render check
+    /// reads.
+    uint64_t turned_frames_drawn_{};
     /// The Full tier's presentation; null until the tier first switches on
     /// in the run. Declared after sdl_, so its pages and targets go before
     /// the renderer.

@@ -6,6 +6,7 @@
 #include "oa/app/shell/graphics_report.hpp"
 #include "oa/app/shell/render_host.hpp"
 #include "oa/app/shell/renderer_picture.hpp"
+#include "oa/ui/engine_settings.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -60,7 +61,9 @@ typename Module::Result present_turned(TurnedParts<Module>& parts, TurnedFrame<M
     hooks.resize = picture_resize;
     hooks.draw = &draw_turned<Module>;
     hooks.teardown = picture_teardown;
-    bind_engine_live_path(hooks, Module::legacy);
+    bind_engine_path(
+        oa::present::renderer::Path::live, oa::ui::engine_settings::Renderer::full_3d, hooks
+    );
     // Opening the session brings the classic picture up. A turned
     // frame can be the first picture, before the card or the bands
     // have registered, so an empty classic registration stands in
@@ -80,8 +83,6 @@ typename Module::Result present_turned(TurnedParts<Module>& parts, TurnedFrame<M
 
 template FullTurned::Result
 present_turned<FullTurned>(TurnedParts<FullTurned>&, TurnedFrame<FullTurned>&);
-template LegacyTurned::Result
-present_turned<LegacyTurned>(TurnedParts<LegacyTurned>&, TurnedFrame<LegacyTurned>&);
 
 void LivePicture::rebuild_picking(
     const renderer_live_camera::Matrix& projection, const PickFacts& facts
@@ -292,17 +293,14 @@ uint16_t LivePicture::unit_under(
             for (; next_held < held.size() && cards.units[held[next_held]].vertex <= before;
                  ++next_held) {
                 const auto& drawn = cards.units[held[next_held]];
-                // Full 3D draws some in their types' groups, whose corners
-                // card_unit_corners finds again; Legacy 3D gives every draw its
+                // Some are drawn in their types' groups, whose corners
+                // card_unit_corners finds again; the rest give their
                 // triangles' index words.
-                bool listed = false;
-                if constexpr (!Parts::legacy) {
-                    listed = drawn.listed;
-                    if (listed)
-                        renderer_live_scene::card_unit_corners(
-                            parts.scene.card_types, cards, drawn, listed_corners
-                        );
-                }
+                const bool listed = drawn.listed;
+                if (listed)
+                    renderer_live_scene::card_unit_corners(
+                        parts.scene.card_types, cards, drawn, listed_corners
+                    );
                 const auto indices = listed ? std::span<const uint32_t>(listed_corners)
                                             : std::span<const uint32_t>(cards.indices)
                                                   .subspan(drawn.first_index, drawn.index_count);

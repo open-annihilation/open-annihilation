@@ -354,10 +354,6 @@ Corner place_corner(
     return corner;
 }
 
-// The next bind keeps face pictures unless Legacy noted otherwise.
-// One drawing thread. The bind clears it.
-bool keep_drawn_faces = true;
-
 } // namespace
 
 bool replacements_apply(const renderer::Capabilities& capabilities) noexcept {
@@ -372,18 +368,10 @@ std::unique_ptr<materials::Lookup> enhanced_lookup(const renderer::Capabilities&
     return materials::make_lookup(replacements_apply(capabilities));
 }
 
-void sun_shadow_note_faces(bool keep) noexcept {
-    keep_drawn_faces = keep;
-}
-
 void bind_drawing_replacements(
     const materials::Lookup* lookup, std::string_view played_map
 ) noexcept {
     const materials::Lookup* bound = lookup;
-    // Legacy noted that the faces stay off. The sun below is still read.
-    if (!keep_drawn_faces)
-        bound = nullptr;
-    keep_drawn_faces = true;
     if (bound && (!bound->has_replacements() ||
                   !replacements_apply(renderer::engine_session().claims(renderer::Path::live))))
         bound = nullptr;
@@ -401,7 +389,6 @@ void bind_model_replacements(const materials::Lookup* lookup) noexcept {
     // A picture drawn by the processor takes no face picture, sun or shader
     // of a pack, whatever a card's picture bound before it. A pack that gives
     // only a sun binds no lookup, so the sun is cleared on its own account.
-    keep_drawn_faces = true;
     bound_replacements = nullptr;
     materials::bind_draw_light(materials::map_light(nullptr, {}));
     materials::bind_card_lookup(nullptr);

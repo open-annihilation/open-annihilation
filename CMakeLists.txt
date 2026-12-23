@@ -754,7 +754,7 @@ if(OA_BUILD_PLATFORM)
       COMMAND oa-app-renderer-live-pack-shaders-test)
     set_tests_properties(app-renderer-live-pack-shaders PROPERTIES TIMEOUT 60
       SKIP_RETURN_CODE 77)
-    # The bands of shade rows the Full tier and both turned views cut a lit
+    # The bands of shade rows the Full tier and the turned view cut a lit
     # building's faces into (renderer_model_shading.hpp): their areas and
     # rows, the polygons refused, the cuts two bands and two faces share,
     # and every pixel covered once under a graphics card's edge rule.
@@ -763,36 +763,6 @@ if(OA_BUILD_PLATFORM)
       oa-test-support oa-options)
     add_test(NAME app-model-shading COMMAND oa-app-model-shading-test)
     set_tests_properties(app-model-shading PROPERTIES TIMEOUT 30)
-  endif()
-  # Legacy 3D: the turned view as 0.9.3 drew it, its scene, model cards,
-  # card renderer and shaders (src/app/shaders/legacy-3d) kept apart from
-  # the live renderer's. It shares the live renderer's camera, lights and
-  # overlay.
-  add_library(oa-app-renderer-legacy src/app/renderer_legacy_gpu.cpp
-    src/app/renderer_legacy_models.cpp src/app/renderer_legacy_scene.cpp)
-  add_library(oa::app::renderer_legacy ALIAS oa-app-renderer-legacy)
-  target_include_directories(oa-app-renderer-legacy PUBLIC src/app)
-  target_link_libraries(oa-app-renderer-legacy PUBLIC SDL3::SDL3 oa-app-headers
-    oa-app-renderer-live oa-present-card-scene oa-formats-tnt oa-app-renderer-water
-    oa-platform-job-pool oa-app-renderer-effects
-    PRIVATE oa-present oa-present-photo oa-present-scene oa-sim-visibility-state
-    oa-base-float-precision oa-platform-render-probe oa-options)
-  if(BUILD_TESTING)
-    foreach(oa_legacy_part scene gpu)
-      add_executable(oa-app-renderer-legacy-${oa_legacy_part}-test
-        src/app/renderer_legacy_${oa_legacy_part}_test.cpp)
-      target_link_libraries(oa-app-renderer-legacy-${oa_legacy_part}-test PRIVATE
-        oa-app-renderer-legacy oa-test-support oa-options)
-      add_test(NAME app-renderer-legacy-${oa_legacy_part}
-        COMMAND oa-app-renderer-legacy-${oa_legacy_part}-test)
-      set_tests_properties(app-renderer-legacy-${oa_legacy_part} PROPERTIES TIMEOUT 60)
-    endforeach()
-    set_tests_properties(app-renderer-legacy-gpu PROPERTIES SKIP_RETURN_CODE 77)
-    # As the live scene's: Debug runs its cases about eight times slower.
-    set_tests_properties(app-renderer-legacy-scene PROPERTIES
-      TIMEOUT $<IF:$<CONFIG:Debug>,180,60>)
-    target_link_libraries(oa-app-renderer-legacy-scene-test PRIVATE oa-sim-unit-movement
-      oa-app-ta-render-profile)
   endif()
   # The card's piece transforms: a compute pass that places model vertices
   # on the graphics card as the model runtime does; and Full 3D's
@@ -823,8 +793,9 @@ if(OA_BUILD_PLATFORM AND OA_SELF_CHECKS)
     src/app/renderer_proof_backend.cpp src/app/renderer_proof_gpu.cpp)
   add_library(oa::app::renderer_proof ALIAS oa-app-renderer-proof)
   target_include_directories(oa-app-renderer-proof PUBLIC src/app)
+  # The proof's scene is built in the live renderer's library.
   target_link_libraries(oa-app-renderer-proof PUBLIC SDL3::SDL3 oa-present-live-camera PRIVATE
-    oa-app-renderer-projection oa-formats-png oa-formats-hpi oa-formats-tnt oa-formats-gaf
+    oa-app-renderer-live oa-app-renderer-projection oa-formats-png oa-formats-hpi oa-formats-tnt oa-formats-gaf
     oa-formats-objects3d oa-present-world-renderer oa-sim-model-runtime oa-options)
   if(BUILD_TESTING)
     add_executable(oa-app-renderer-proof-backend-test src/app/renderer_proof_backend_test.cpp)
@@ -1805,7 +1776,7 @@ if(OA_BUILD_PLATFORM)
   # The window asks the output stage where a frame sits, so both games share one place.
   target_link_libraries(oa-game PRIVATE oa-present-output)
   target_link_libraries(oa-game PRIVATE oa-present-effects-shared)
-  target_link_libraries(oa-game PRIVATE oa-app-renderer-live oa-app-renderer-legacy
+  target_link_libraries(oa-game PRIVATE oa-app-renderer-live
     oa-app-card-transform oa-app-renderer-effects oa-app-water-classic
     oa-app-bench)
   if(OA_SELF_CHECKS)

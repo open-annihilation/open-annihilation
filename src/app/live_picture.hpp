@@ -8,9 +8,6 @@
 #pragma once
 
 #include "full_3d_check.hpp"
-#include "renderer_legacy_gpu.hpp"
-#include "renderer_legacy_picking.hpp"
-#include "renderer_legacy_scene.hpp"
 #include "renderer_live_camera.hpp"
 #include "renderer_live_gpu.hpp"
 #include "renderer_live_picking.hpp"
@@ -25,11 +22,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
-#include <memory>
 #include <optional>
 #include <span>
 #include <string>
-#include <utility>
 #include <vector>
 
 namespace oa::app {
@@ -61,9 +56,8 @@ inline constexpr std::size_t pick_band_blocks = 512;
 }
 
 /// Full 3D, the turned view on the card: its scene (renderer_live_scene),
-/// card renderer (renderer_live_gpu) and pick (renderer_live_picking).
-/// Legacy 3D (LegacyTurned) gives the same names for its own, so that one
-/// body of the runtime drives either (LivePicture::turned).
+/// card renderer (renderer_live_gpu) and pick (renderer_live_picking), by
+/// the names the runtime's turned view asks for (LivePicture::turned).
 struct FullTurned {
     using Scene = renderer_live_scene::Scene;
     using Inputs = renderer_live_scene::Inputs;
@@ -78,7 +72,6 @@ struct FullTurned {
     using KeptGround = renderer_live_gpu::KeptGround;
     using ModelDraws = renderer_live_gpu::ModelDraws;
     using Overlay = renderer_live_gpu::Overlay;
-    static constexpr bool legacy = false;
     static constexpr auto largest_vertex_count = renderer_live_gpu::largest_vertex_count;
     static constexpr auto build = &renderer_live_scene::build;
     static constexpr auto card_draws = &renderer_live_scene::card_draws;
@@ -105,54 +98,10 @@ struct FullTurned {
     static constexpr auto project_block = &renderer_live_picking::project_block;
 };
 
-/// Legacy 3D, the turned view as 0.9.3 drew it: its scene
-/// (renderer_legacy_scene), card renderer (renderer_legacy_gpu) and pick
-/// (renderer_legacy_picking), by FullTurned's names.
-struct LegacyTurned {
-    using Scene = renderer_legacy_scene::Scene;
-    using Inputs = renderer_legacy_scene::Inputs;
-    using CardCorner = renderer_legacy_scene::CardCorner;
-    using Context = renderer_legacy_gpu::Context;
-    using Vertex = renderer_legacy_gpu::Vertex;
-    using Result = renderer_legacy_gpu::Result;
-    using Lights = renderer_legacy_gpu::Lights;
-    using DepthCue = renderer_legacy_gpu::DepthCue;
-    using AtlasUpdate = renderer_legacy_gpu::AtlasUpdate;
-    using WaterEffects = renderer_legacy_gpu::WaterEffects;
-    using KeptGround = renderer_legacy_gpu::KeptGround;
-    using ModelDraws = renderer_legacy_gpu::ModelDraws;
-    using Overlay = renderer_legacy_gpu::Overlay;
-    static constexpr bool legacy = true;
-    static constexpr auto largest_vertex_count = renderer_legacy_gpu::largest_vertex_count;
-    static constexpr auto build = &renderer_legacy_scene::build;
-    static constexpr auto card_draws = &renderer_legacy_scene::card_draws;
-
-    /// Starts a frame's root-prefix bounds, at the scene's default byte limit.
-    static void begin_root_prefix_bounds(Inputs& inputs, Scene& scene) noexcept {
-        renderer_legacy_scene::begin_root_prefix_bounds(inputs, scene);
-    }
-
-    static constexpr auto cached_card_type = &renderer_legacy_scene::cached_card_type;
-    static constexpr auto card_corner = &renderer_legacy_scene::card_corner;
-    static constexpr auto render = &renderer_legacy_gpu::render;
-    static constexpr auto read_picture = &renderer_legacy_gpu::read_picture;
-    static constexpr auto compose_overlay = &renderer_legacy_gpu::compose_overlay;
-    static constexpr auto composed = &renderer_legacy_gpu::composed;
-    static constexpr auto read_composed = &renderer_legacy_gpu::read_composed;
-    static constexpr auto device = &renderer_legacy_gpu::device;
-    static constexpr auto opened_device = &renderer_legacy_gpu::opened_device;
-    static constexpr auto device_multisamples = &renderer_legacy_gpu::device_multisamples;
-    static constexpr auto draws_lights = &renderer_legacy_gpu::draws_lights;
-    static constexpr auto draws_markers = &renderer_legacy_gpu::draws_markers;
-    static constexpr auto draws_models = &renderer_legacy_gpu::draws_models;
-    static constexpr auto ground_coordinates = &renderer_legacy_picking::ground_coordinates;
-    static constexpr auto project_block = &renderer_legacy_picking::project_block;
-};
-
 /// A turned view module's scene, the window's scene set aside while a
 /// turned photo packs its own from a fresh one, and its card renderer.
 ///
-/// @tparam Module FullTurned or LegacyTurned
+/// @tparam Module FullTurned
 template <class Module>
 struct TurnedParts : Module {
     using Drawn = Module; ///< the module, for its TurnedFrame
@@ -188,7 +137,7 @@ struct TurnedFrame {
 
 /// Draws a prepared frame as the engine's live picture.
 ///
-/// @tparam Module FullTurned or LegacyTurned
+/// @tparam Module FullTurned
 /// @param[in,out] parts the module's scene and card renderer
 /// @param[in,out] frame the arguments of its render; the result is set here
 /// @return what the card renderer gave, failed where the session refused it
@@ -210,13 +159,10 @@ struct PickFacts {
 /// A battle's scenes, card renderer and last drawn triangles.
 struct LivePicture {
     /// Full 3D's scene, set-aside scene and card renderer, which draw the
-    /// turned view unless Legacy 3D's do. The window's scene is set aside
-    /// while a turned photo packs its own from a fresh one, and put back
-    /// before the window's frame is drawn.
+    /// turned view. The window's scene is set aside while a turned photo
+    /// packs its own from a fresh one, and put back before the window's
+    /// frame is drawn.
     TurnedParts<FullTurned> full{};
-    /// Legacy 3D's, which draw the turned view in Full 3D's place: made
-    /// with the renderer while Runtime::set_live_renderer_legacy selects it.
-    std::unique_ptr<TurnedParts<LegacyTurned>> legacy{};
     std::vector<uint8_t> rgba{};
     std::vector<std::array<float, 3>> projected{};
     std::vector<uint16_t> triangle_units{};
@@ -280,26 +226,21 @@ struct LivePicture {
         bool (*takes)(const void* context, uint16_t id)
     ) const;
 
-    /// Calls visit with the parts of the module that draws the turned view:
-    /// Legacy 3D's when it is made, Full 3D's otherwise.
+    /// Calls visit with the parts of the module that draws the turned view.
     ///
-    /// @param visit takes the module's TurnedParts; it returns the same type for either
+    /// @param visit takes the module's TurnedParts
     /// @return what visit returns
     template <class Visit>
     decltype(auto) turned(Visit&& visit) {
-        if (legacy)
-            return visit(*legacy);
         return visit(full);
     }
 
     /// Calls visit with the parts of the module that draws the turned view.
     ///
-    /// @param visit takes the module's TurnedParts; it returns the same type for either
+    /// @param visit takes the module's TurnedParts
     /// @return what visit returns
     template <class Visit>
     decltype(auto) turned(Visit&& visit) const {
-        if (legacy)
-            return visit(std::as_const(*legacy));
         return visit(full);
     }
 };

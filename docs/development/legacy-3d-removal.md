@@ -1,11 +1,13 @@
 # Removing Legacy 3D
 
-This note is the design that the removal of Legacy 3D follows. It records
-what Legacy 3D still draws, which machines fall to it, where Full 3D steps
-down to once it is gone, how stored settings and flags move, and the order
-in which the code goes. Line numbers are those of the tree the note was
-written against (20 December 2026); a later reader looks up the named
-routine, not the number.
+This note is the design that the removal of Legacy 3D followed, kept as the
+record of it. It says what Legacy 3D drew, which machines fell to it, where
+Full 3D steps down to now that it is gone, how stored settings and flags
+moved, and the order in which the code went. Both changes are made: the
+game has three renderers and one turned-view module. The note speaks of
+Legacy 3D as it stood when it was written (20 December 2026), and its line
+numbers are those of that tree; a later reader looks up the named routine,
+not the number, and finds none of Legacy 3D's own.
 
 The short answer: **Legacy 3D draws nothing that Full 3D does not draw, and
 no machine measured falls to it except when the fall is forced.** Every
@@ -38,17 +40,17 @@ Legacy 3D is the third. It is two things at once:
    on the card" (`turned_attach`, `use_turned_module(true)`). So Full 3D today
    *contains* Legacy 3D's rung, and the default (top-down) view of both is the
    same Full tier: their frames at the default camera are identical.
-2. **A second turned-view module.** `src/app/renderer_legacy_*` (28 files,
-   55,278 lines, 33,263 of them outside tests) and
-   `src/app/shaders/legacy-3d` (15 stages, 1,862 lines) are the turned view
-   as release 0.9.3 drew it, kept beside Full 3D's `renderer_live_*` so that
-   Full 3D could change without moving its pixels. The runtime drives either
-   through one body: `FullTurned` and `LegacyTurned`
-   (`src/app/runtime_live_renderer.cpp:291` and l.335) give the two modules'
-   types and routines the same names, and `if constexpr (Parts::legacy)`
-   branches (l.140, 150, 1796, 1802, 1873, 1990, 2187, 2325, 2765) hold
-   where they differ. `Runtime::use_turned_module` (l.1298) chooses the
-   module; `live_renderer_legacy_` holds the choice.
+2. **A second turned-view module.** Legacy 3D's own scene, model cards,
+   card renderer and pick in `src/app` (28 files, 55,278 lines, 33,263 of
+   them outside tests) and its own folder of shaders (15 stages, 1,862
+   lines) are the turned view as release 0.9.3 drew it, kept beside Full
+   3D's `renderer_live_*` so that Full 3D could change without moving its
+   pixels. The runtime drives either through one body: `FullTurned` and a
+   twin of it for Legacy 3D (`src/app/runtime_live_renderer.cpp:291` and
+   l.335) give the two modules' types and routines the same names, and
+   compile-time branches (l.140, 150, 1796, 1802, 1873, 1990, 2187, 2325,
+   2765) hold where they differ. `Runtime::use_turned_module` (l.1298)
+   chooses the module, and a flag of the runtime holds the choice.
 
 Legacy 3D reuses Full 3D's camera, frame crop, sight, lights layout and
 overlay (`renderer_live_camera`, `renderer_live_frame`, `renderer_live_sight`,
@@ -67,28 +69,27 @@ draws, where Legacy 3D draws it and where Full 3D does.
 
 | What is drawn | Legacy 3D | Full 3D | Legacy 3D only |
 |---|---|---|---|
-| Ground, its tiles, structures' levelled plots, the ground drawn ahead of a moving camera | `renderer_legacy_scene.cpp` (`GroundBand`, `GroundCutBand`, `GroundAhead`) | `renderer_live_scene.cpp`, the same records | none |
-| Water and its reflections | `renderer_legacy_gpu.cpp`, `WaterEffects` | `renderer_live_gpu.cpp`, the same | none |
-| Unit and feature models, opaque and translucent | three index words a triangle, from the processor (`renderer_legacy_scene.cpp:7504-7588`) | instanced type groups (`group_card_listings`, `renderer_live_models.cpp:1089`) and runs | none |
-| Body detail levels (low and medium bodies) | `body_lod_enabled`, `renderer_legacy_scene.hpp:813` | `plan_body_detail`, `renderer_live_scene.cpp:6677`; the same low and medium types (l.7737-7740) | none |
+| Ground, its tiles, structures' levelled plots, the ground drawn ahead of a moving camera | its own scene (`GroundBand`, `GroundCutBand`, `GroundAhead`) | `renderer_live_scene.cpp`, the same records | none |
+| Water and its reflections | its own card renderer, `WaterEffects` | `renderer_live_gpu.cpp`, the same | none |
+| Unit and feature models, opaque and translucent | three index words a triangle, from the processor | instanced type groups (`group_card_listings`, `renderer_live_models.cpp:1089`) and runs | none |
+| Body detail levels (low and medium bodies) | `body_lod_enabled` in its own scene | `plan_body_detail`, `renderer_live_scene.cpp:6677`; the same low and medium types (l.7737-7740) | none |
 | Distance and budget markers | `UnitDetail::marker` | the same | none (see the budget rule below) |
-| Unit shadows cast on the card | three index encodings: expanded, compact templates, procedural (`renderer_legacy_gpu.cpp:622-884`, l.1449-1607) | one instanced cast a type group (`group_card_casts`, `renderer_live_models.cpp:1131`); the same pieces and polygons cast | none |
+| Unit shadows cast on the card | three index encodings: expanded, compact templates, procedural | one instanced cast a type group (`group_card_casts`, `renderer_live_models.cpp:1131`); the same pieces and polygons cast | none |
 | Sun shadows from a map's `suns` | `lay_sun_shadows` (shared) | the same | none |
 | Lights, effects, depth cues, heat distortion, the overlay | shared code (`renderer_live_lights`, `renderer_live_overlay`) and the same shader stages | the same | none |
-| Ground queries of the effect cards | a second ground index along the cards' axes (`GroundIndex`, `renderer_legacy_scene.cpp:8625`; `prepare_ground_queries` with the view direction, l.12204) | the world index, each triangle tested along the cards' axes (`renderer_live_scene.cpp:9374-9404`) | none: the greatest lift is kept either way |
-| The pick under the pointer | every draw's index words (`renderer_legacy_picking.hpp`) | listed corners found again (`card_unit_corners`) | none: picking draws nothing |
+| Ground queries of the effect cards | a second ground index along the cards' axes (`GroundIndex`; `prepare_ground_queries` with the view direction) | the world index, each triangle tested along the cards' axes (`renderer_live_scene.cpp:9374-9404`) | none: the greatest lift is kept either way |
+| The pick under the pointer | every draw's index words (its own pick) | listed corners found again (`card_unit_corners`) | none: picking draws nothing |
 
 Differences that change how the same picture is reached, which the
 deletion takes with the module:
 
 - **Face culling.** Legacy 3D drops a polygon whose averaged normal faces away
-  on the processor (`renderer_legacy_scene.cpp:7562`) and draws with culling
-  off (`renderer_legacy_gpu.cpp:1262`). Full 3D culls each triangle on the
+  on the processor and draws with culling off. Full 3D culls each triangle on the
   card (`SDL_GPU_CULLMODE_BACK`, `renderer_live_gpu.cpp:1083`). The view
   is orthographic, so they agree except on a twisted four-cornered polygon,
   where one fan triangle may differ.
 - **Model vertex placement.** Legacy 3D places and projects every model
-  vertex on the processor (`CardVertexCache`, `renderer_legacy_scene.cpp:7368`).
+  vertex on the processor (`CardVertexCache`).
   Full 3D places them on the card with a compute pass
   (`card_transform_compute.glsl`) where the card can, and on the processor
   where it cannot (below).
@@ -96,16 +97,13 @@ deletion takes with the module:
   Full 3D casts by type group with a not-equal test
   (`renderer_live_gpu.cpp:1230`), each cast at its own depth. A texel takes
   each cast's light once either way.
-- **Parallel model cards** (`renderer_legacy_parallel_cards.hpp`) and the
-  shadow index's own validation and counters
-  (`renderer_legacy_shadow_index_validation.hpp`,
-  `renderer_legacy_shadow_index_counts.hpp`) serve only those encodings.
+- **Parallel model cards** and the shadow index's own validation and
+  counters, each a header of Legacy 3D's, serve only those encodings.
 
 One rule differs in what a crowded frame shows:
 
 - **Which units keep their whole model when the frame is over its budget.**
-  Legacy 3D ranks units by their size on screen
-  (`renderer_legacy_scene.cpp:6509-6515`) and charges a shadow cast on the
+  Legacy 3D ranks units by their size on screen and charges a shadow cast on the
   card against the shadows' allowance (l.6273-6274). Full 3D ranks the
   nearer first, then the larger (`keeps_model_before`,
   `renderer_live_scene.cpp:6772`), and a card-cast shadow takes nothing of
@@ -159,7 +157,7 @@ never set by the product: only the registry's own test sets it.
 
 A device that cannot be made gives Legacy 3D no turned view either: both
 modules make their device with the same `render_probe::create_gpu_device`
-call (`renderer_legacy_gpu.cpp:2563`, `renderer_live_gpu.cpp:2286`), and
+call (`renderer_live_gpu.cpp:2286` for Full 3D), and
 where none is made the turned view's keys stay the game's
 (`Runtime::answer_live_view_key`, `runtime_live_renderer.cpp:1353`). So the
 only machine Legacy 3D serves is one whose card makes a device but places
@@ -264,7 +262,7 @@ goes.
 - **The renderer's number.** `Renderer` (`engine_settings.hpp:808`) is
   numbered in the order of `renderer_table`, `kBuiltIn` is indexed by it
   (`renderer_hooks`, `runtime_renderers.cpp:144`) and the Graphics page's
-  stepper follows `renderers` (l.892). Taking out `legacy_3d` renumbers
+  stepper follows `renderers` (l.892). Taking out Legacy 3D's value renumbers
   `full_3d`; nothing stores the number, but every table indexed by it changes
   in the same commit.
 
@@ -323,38 +321,39 @@ after.
 
 1. Kingdoms needs no change: its card work removed the ground picture that
    had a Legacy 3D route.
-2. `runtime_live_renderer.cpp`: `LegacyTurned`, the `legacy` member of
-   `LiveRenderer`, `turned(visit)`'s second arm, every
-   `if constexpr (Parts::legacy)` branch (keeping the Full 3D side),
-   `set_live_renderer_legacy`, `use_turned_module` and `live_renderer_legacy_`
-   (`runtime.hpp`), and `turned_module_frames_`' second counter. The
-   generic lambdas may stay generic or take Full 3D's parts directly.
+2. The turned view's runtime (`runtime_live_renderer.cpp`, and
+   `live_picture.hpp` and `live_picture.cpp`, which hold what moved out of
+   it) loses Legacy 3D's twin of `FullTurned`, its parts in the live
+   picture, `turned(visit)`'s second arm, every compile-time branch on the
+   module (the Full 3D side stays), the two routines that chose the module
+   and the flag that held the choice (`runtime.hpp`), and the second count
+   of turned frames.
 3. The Legacy 3D overload of `resolve_root_prefix_fallbacks`
-   (`match_models.hpp:46` and l.303-307, `runtime_match_render.cpp:28` and
-   l.1775-1781), `bind_live_picture_replacements`' `legacy` parameter
-   (`live_picture_replacements.hpp:23`) and `unbind_live_unit_shading`'s
-   Legacy 3D call.
-4. `runtime_director.cpp` (l.1850-1853), `runtime_render_tier.cpp` (l.40),
-   `runtime.cpp` (l.387-388), `runtime_pack_limits_check.cpp`,
-   `runtime_map_side_check.cpp` and `runtime_renderer_ladder_check.cpp` lose
-   their Legacy 3D cases; `director_output_test.cpp` its "Legacy 3D"
+   (`match_models.hpp`, `runtime_match_render.cpp`) goes, with the
+   parameter of `bind_live_picture_replacements` that named the module
+   (`live_picture_replacements.hpp`) and the registration on the engine's
+   live picture that claimed what Legacy 3D drew
+   (`src/app/shell`, `renderer_picture.hpp`).
+4. The checks that drew a second frame with Legacy 3D draw Full 3D's alone:
+   the director render check (`runtime_director.cpp`), the installed face,
+   sun shadow and pack limits checks, and the shader install check with its
+   picture of a Legacy 3D frame; `director_output_test.cpp` names a Full 3D
    picture.
-5. Every `src/app/renderer_legacy_*` file, `src/app/shaders/legacy-3d`, the
-   Legacy 3D part of `tools/make_live_shaders.py` (l.45-54, l.91-121), the
-   library `oa-app-renderer-legacy`, its tests `app-renderer-legacy-scene`
-   and `app-renderer-legacy-gpu`, and `native-live-renderer-legacy` and
-   `native-director-render-legacy` (root `CMakeLists.txt`, l.775-802, the
-   `oa-game` link at l.1871, l.2143-2149, l.4599-4606).
-6. Comments that name Legacy 3D: `full_3d_check.hpp`, `renderer_hooks.hpp`,
-   `runtime_engine_settings.cpp`, `runtime_present.cpp`,
-   `live_unit_shading.hpp`, `live_picture_replacements_test.cpp`,
-   `renderer_live_gpu_test.cpp`, `sun_shadow_frame_test.cpp`,
-   `src/app/CMakeLists.txt`, `frame_pacing.hpp`, `renderer_picture.hpp`,
-   `renderer_records.hpp`, `renderer_registry.hpp`, `graphics_report.cpp`,
+5. Every file of the module and its shader folder goes, with the Legacy 3D
+   part of `tools/make_live_shaders.py`, the module's library and its two
+   unit tests (root `CMakeLists.txt`) and its place in the `oa-game` link.
+   `native-live-renderer-legacy` went with the first change;
+   `native-director-render-legacy-flag` stays as the check that
+   `--renderer=legacy-3d` renders as Full 3D.
+6. Comments that named Legacy 3D follow: `full_3d_check.hpp`,
+   `renderer_hooks.hpp`, `runtime_engine_settings.cpp`,
+   `runtime_present.cpp`, `live_unit_shading.hpp`,
+   `live_picture_replacements_test.cpp`, `renderer_live_gpu_test.cpp`,
+   `sun_shadow_frame_test.cpp`, `src/app/CMakeLists.txt`,
    `src/present/renderer/include/oa/present/renderer.hpp`,
-   `src/present/gpu-world/include/oa/present/gpu_world/sun_shadows.hpp`
-   (l.227, l.347) and
+   `src/present/gpu-world/include/oa/present/gpu_world/sun_shadows.hpp` and
    `src/present/shader-packs/include/oa/present/shader_packs/unit_shading.hpp`.
 
-After both, `git grep -n "legacy_3d\|renderer_legacy\|live_renderer_legacy_"`
-over `src`, `tools` and `docs` finds only the migration and its tests.
+After both, the sources, tools and documents name Legacy 3D only where the
+migration does: the stored word, the two flags, their tests, and the
+documents that tell a player what became of the renderer.
