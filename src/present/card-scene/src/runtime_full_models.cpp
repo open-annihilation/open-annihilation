@@ -2652,6 +2652,7 @@ class Emitter {
     void pieces_of(const Polygon& polygon, std::vector<std::vector<CutPoint>>& pieces) const;
     void keep_pieces(Polygon& polygon, std::span<const std::vector<CutPoint>> pieces);
     void leave_out_holes(const Canvas& surface, const Polygon& polygon);
+    [[nodiscard]] bool has_cut_holes(const Polygon& polygon) const;
     /// Gathers the faces of one free object: a projectile, a flying piece or a
     /// fragment.
     ///
@@ -4976,6 +4977,19 @@ bool Emitter::walk_strips(const Canvas& surface, std::span<const Corner> corners
     return true;
 }
 
+/// Tells whether a polygon has a hole to cut out of its triangles. One of no
+/// points only names a nearer polygon for the rows (mark_nearer_rows), and
+/// cuts nothing where the polygon is not drawn as rows: on a target with
+/// more samples a pixel, or in a frame past the strips' limits.
+///
+/// @param polygon the polygon, with its holes
+/// @return whether leave_out_holes would cut its triangles
+bool Emitter::has_cut_holes(const Polygon& polygon) const {
+    const auto holes =
+        std::span<const Hole>(s_.holes).subspan(polygon.first_hole, polygon.hole_count);
+    return std::ranges::any_of(holes, [](const Hole& hole) { return hole.part.point_count != 0; });
+}
+
 /// Leaves out of the triangles vertices_ and indices_ hold the holes of a
 /// polygon (cut_under_nearer), placed on the surface: each triangle keeps
 /// its parts outside every hole, the vertices on the cuts taken in
@@ -5422,7 +5436,7 @@ void Emitter::append_row_bands(const Canvas& surface, const Polygon& polygon, bo
 }
 
 void Emitter::append_body(const Canvas& surface, const Polygon& polygon, card::PageHandle page) {
-    if (polygon.hole_count != 0)
+    if (has_cut_holes(polygon))
         leave_out_holes(surface, polygon);
     if (!polygon.over_lit) {
         append_coat(surface, polygon, page, card::Blend::alpha);
@@ -5534,11 +5548,11 @@ bool Emitter::append_dry_polygon(
     const bool direct_triangle = impl_.body_lod_enabled && polygon.corner_count == 3;
     const bool dry_body_triangle =
         direct_triangle && body_lod_mesh_ != nullptr && polygon.mesh == body_lod_mesh_;
-    if (polygon.cut || polygon.hole_count != 0 || polygon.underwater || polygon.water_geometry ||
-        polygon.over_lit || (in_.water_shimmer > 0 && !dry_body_triangle) ||
-        in_.vertex_heights != nullptr ||
+    if (polygon.cut || polygon.underwater || polygon.water_geometry || polygon.over_lit ||
+        (in_.water_shimmer > 0 && !dry_body_triangle) || in_.vertex_heights != nullptr ||
         (!direct_triangle && frame_.vertices.size() < most_strip_frame_vertices &&
-         frame_.indices.size() < most_strip_frame_indices))
+         frame_.indices.size() < most_strip_frame_indices) ||
+        has_cut_holes(polygon))
         return false;
     const gw::MeshPrimitive* run = nullptr;
     if (polygon.mesh != nullptr && polygon.primitive < polygon.mesh->primitives.size()) {

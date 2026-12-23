@@ -21,7 +21,7 @@
       "full-3d": {
         "drawn_by": "SDL software card executor",
         "sha256": "42b792c830fde9ae21efe2b65377115335c5835aaa60e96f2f032e405f42ebd7",
-        "approved": false
+        "approved": true
       },
       "turned": {
         "drawn_by": "CPU depth fallback",
@@ -38,7 +38,7 @@
       "full-3d": {
         "drawn_by": "SDL software card executor",
         "sha256": "51903a9a8d4289a986e65df1a08246beabd8a502a5b1330cbbb77ed3ea089b87",
-        "approved": false
+        "approved": true
       },
       "turned": {
         "drawn_by": "CPU depth fallback",
@@ -55,7 +55,7 @@
       "full-3d": {
         "drawn_by": "SDL software card executor",
         "sha256": "38c17518346289d5e29b181624b83c244be5c615b549d1b7e0ac71b8a6658759",
-        "approved": false
+        "approved": true
       },
       "turned": {
         "drawn_by": "CPU depth fallback",
@@ -72,7 +72,7 @@
       "full-3d": {
         "drawn_by": "SDL software card executor",
         "sha256": "6434e2cd23c688ce7c678ce1286ea07df748c7d53f98338e2dff6f6f5a2e7e86",
-        "approved": false
+        "approved": true
       },
       "turned": {
         "drawn_by": "CPU depth fallback",
@@ -89,7 +89,7 @@
       "full-3d": {
         "drawn_by": "SDL software card executor",
         "sha256": "c1f47b826f193e11f059e4aa07471ec3766e2c93851b91c67394c4e3ebc17716",
-        "approved": false
+        "approved": true
       },
       "turned": {
         "drawn_by": "CPU depth fallback",
@@ -106,7 +106,7 @@
       "full-3d": {
         "drawn_by": "SDL software card executor",
         "sha256": "ef42fa0ff073086793dd3c210c6f9334381ec02d1d9a714afa317655d8555b85",
-        "approved": false
+        "approved": true
       },
       "turned": {
         "drawn_by": "CPU depth fallback",
@@ -123,7 +123,7 @@
       "full-3d": {
         "drawn_by": "SDL software card executor",
         "sha256": "27026364ca3c7b7f85787063427eb6342f54064ccdd29f07d0f47d60a6995e3b",
-        "approved": false
+        "approved": true
       },
       "turned": {
         "drawn_by": "CPU depth fallback",
@@ -140,7 +140,7 @@
       "full-3d": {
         "drawn_by": "SDL software card executor",
         "sha256": "ea3e67c20b21679ae5092db07838de9ba9b96b326fdc6d5401bc64148240133c",
-        "approved": false
+        "approved": true
       },
       "turned": {
         "drawn_by": "CPU depth fallback",
@@ -157,7 +157,7 @@
       "full-3d": {
         "drawn_by": "SDL software card executor",
         "sha256": "b83f9d0d5fef2d0b9ff0e01dd569a97b2d5f2d088b10c7fcfdd588eb436cb3f1",
-        "approved": false
+        "approved": true
       },
       "turned": {
         "drawn_by": "CPU depth fallback",
@@ -174,7 +174,7 @@
       "full-3d": {
         "drawn_by": "SDL software card executor",
         "sha256": "5805db62453614dd6459a26cc31357cbf88b0298258811b554a188ce6cd7f219",
-        "approved": false
+        "approved": true
       },
       "turned": {
         "drawn_by": "CPU depth fallback",
@@ -191,7 +191,7 @@
       "full-3d": {
         "drawn_by": "SDL software card executor",
         "sha256": "f7904e9e09ae79e972614c650bf7a8b52bfeb48b9932d36bd31bfca61c7716d5",
-        "approved": false
+        "approved": true
       },
       "turned": {
         "drawn_by": "CPU depth fallback",

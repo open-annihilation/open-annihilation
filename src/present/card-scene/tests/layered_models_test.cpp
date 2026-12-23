@@ -231,6 +231,7 @@ struct Fixture : oa::test::SceneCard {
     scene::Frame frame;
     bool new_unit_shadows{};
     oa::app::full_supersampling::WorldTarget world;
+    std::size_t sampled_vertices{}; ///< the vertices draw_sampled handed the card last
 
     Fixture() : SceneCard(canvas_width, canvas_height) { fit(frame); }
 
@@ -301,6 +302,7 @@ struct Fixture : oa::test::SceneCard {
         OA_CHECK(card::check_frame(built).empty());
         OA_CHECK(executor.execute(built, nullptr));
         OA_CHECK(SDL_FlushRenderer(renderer));
+        sampled_vertices = built.vertices.size();
     }
 
     /// Returns a pixel of the canvas counted from the model's position.
@@ -984,6 +986,34 @@ void test_overlaps() {
     }
 }
 
+/// With anti-aliasing no face is drawn as rows. A plate that a corner rises
+/// through by less than a quarter of a pixel, which only the rows would show,
+/// is then drawn from its own four corners, as where the corner lies clear of
+/// it.
+void test_overlaps_smoothed() {
+    std::array<std::array<uint8_t, 64>, 2> indices{};
+    std::array<scene::FacePicture, 2> pictures{};
+    for (std::size_t at = 0; at < pictures.size(); ++at) {
+        indices[at].fill(at == 0 ? body : part);
+        pictures[at] = {indices[at].data(), 8, 8};
+    }
+    Fixture fixture;
+    fixture.rules.profile.model.sampled_at_corner = true;
+    for (const int32_t aside : {24, 0}) {
+        Plate plate{4, 4, 24, 24, 10, 0};
+        plate.picture = &pictures[0];
+        Plate corner{10 + aside, 10, 15 + aside, 12, 12, 0, 2};
+        corner.triangle = true;
+        corner.picture = &pictures[1];
+        const Layers layers({plate, corner}, {});
+        fixture.stand(layers);
+        fixture.draw_sampled(2);
+        OA_CHECK(near(fixture.at(6, 6), colour_of(body)));
+        OA_CHECK(near(fixture.at(20, 20), colour_of(body)));
+        OA_CHECK(fixture.sampled_vertices == 4 + 3);
+    }
+}
+
 /// A stone or ice cover replaces every face's own look.
 void test_cover() {
     std::array<uint8_t, 64> texels{};
@@ -1081,6 +1111,7 @@ int main() {
     test_pack_light();
     test_pack_texels();
     test_overlaps();
+    test_overlaps_smoothed();
     test_cover();
     test_shadow();
     return oa::test::check_exit_status();
