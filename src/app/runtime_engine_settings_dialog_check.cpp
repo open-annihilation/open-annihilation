@@ -1794,6 +1794,72 @@ void Runtime::check_engine_settings_dialog() {
     require(!renderer_waits(sdl_.renderer), "Restore defaults and OK left the renderer waiting");
     require(saved_general_number("SwitchAlt") == 0, "Restore defaults did not save SwitchAlt off");
 
+    // Skirmish players is the skirmish setup's own count: OK stores it when
+    // the slider moved, Cancel stores nothing, and a slider left alone leaves
+    // the stored count as it is, also one the slider has no stop for.
+    {
+        constexpr const char* kCountKey = "NumSkirmishPlayers";
+        const auto set_up = [&](const char* stored) {
+            const std::string key = preference_key(init::general_section, kCountKey);
+            if (stored != nullptr)
+                preference_values_[key] = stored;
+            else
+                preference_values_.erase(key);
+            oa::platform::preferences::save(preference_path_, preference_values_);
+            init::load_preferences(state_, skirmish_settings_, preferences_, *this);
+        };
+        const auto one_fewer = [&] {
+            click(
+                settings::page_control(settings::Page::common_tweaks), {}, "Engine Limits' entry"
+            );
+            focus(control_named("settings.skirmish-players"), "Skirmish players");
+            tap(SDLK_LEFT);
+            require(
+                engine_settings_dialog()->chosen.skirmish_players ==
+                    settings::default_skirmish_players - 1,
+                "Left did not take Skirmish players one stop down"
+            );
+        };
+        set_up(nullptr);
+        open("with no count of skirmish players stored");
+        click(settings::ok_control, "OK", "OK");
+        require(
+            saved_general_number(kCountKey) == -1,
+            "OK stored a count of skirmish players nobody chose"
+        );
+        open("for Skirmish players and Cancel");
+        one_fewer();
+        click(settings::cancel_control, "Cancel", "Cancel");
+        require(
+            saved_general_number(kCountKey) == -1 &&
+                skirmish_settings_.slot_count == settings::default_skirmish_players,
+            "Cancel changed the skirmish setup's count of players"
+        );
+        open("for Skirmish players and OK");
+        one_fewer();
+        click(settings::ok_control, "OK", "OK");
+        require(
+            saved_general_number(kCountKey) == settings::default_skirmish_players - 1 &&
+                skirmish_settings_.slot_count == settings::default_skirmish_players - 1,
+            "OK did not store the skirmish setup's count of players"
+        );
+        set_up("1");
+        open("over a stored count below the slider's stops");
+        click(settings::ok_control, "OK", "OK");
+        require(
+            saved_general_number(kCountKey) == 1 && skirmish_settings_.slot_count == 1,
+            "OK changed a stored count of skirmish players the slider was not moved from"
+        );
+        // Back to no stored count, which the settings take as the dialog opens.
+        set_up(nullptr);
+        open("to take the skirmish setup's count again");
+        tap(SDLK_ESCAPE);
+        require(
+            same_settings(engine_settings(), defaults),
+            "the settings did not go back to their defaults after Skirmish players"
+        );
+    }
+
     // Developer Mode: off, its list shows the profile and takes no change;
     // on, an override of a rule (sim-scope) hack plays at once with no
     // match running and one of a display (view-scope) hack shows at once;
