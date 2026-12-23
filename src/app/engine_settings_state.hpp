@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The Open Annihilation settings in effect, and what the open dialog's
-// session keeps (Runtime::EngineSettingsState). runtime_engine_settings.cpp
-// reads, applies and saves them; the dialog itself is the OA layer's
+// The Open Annihilation settings in effect, and what this game keeps beside
+// them (Runtime::EngineSettingsState). The servers every game shares apply
+// and save them and keep the open dialog's session
+// (oa/app/shell/settings_services.hpp); the dialog itself is the OA layer's
 // (OaLayer::settings_dialog). The places a setting takes effect call the
 // static members below.
 #pragma once
@@ -49,9 +50,6 @@ struct Runtime::EngineSettingsState {
     };
 
     oa::ui::engine_settings::EngineSettings current{}; ///< in effect
-    /// The settings in effect as the OA layer reads them
-    /// (Runtime::shown_engine_settings), while that differs from them.
-    oa::ui::engine_settings::EngineSettings shown{};
     /// The installation's totala.ini, as read; empty when it has none or
     /// --preferences-file names the preferences file.
     std::string installation_ini;
@@ -91,23 +89,9 @@ struct Runtime::EngineSettingsState {
     /// The machine's physical memory in bytes, as read once at start; 0 when
     /// the system does not say.
     uint64_t physical_memory{};
-    /// The open dialog's requests to try the graphics card afresh
-    /// (Dialog::forget_renderer_failures) that the run has acted on.
-    uint32_t retries_taken{};
-    /// The renderer host whose records the open dialog's retries cleared,
-    /// which OK writes and Cancel puts back; it outlives the runtime. Null
-    /// when no retry cleared them.
-    RendererHost* records_host{};
     /// The section the dialog showed when it last closed; it opens there,
     /// and on its first section, Controls, the first time.
     oa::ui::engine_settings::Page last_page{oa::ui::engine_settings::Page::controls};
-    /// What OK last asked of the eight file-type switches, on a Mac; none
-    /// before OK asked. The hint under File Type Registration names a type
-    /// this copy still opens that was asked off, until a later opening's
-    /// read-back matches this.
-    std::optional<oa::platform::file_types::TypeSet> file_type_asked{};
-    /// That hint, kept for this run. Empty once every switch matches.
-    std::string file_type_kept_hint{};
     /// The pointer event being taken comes from a finger: its mouse is
     /// SDL_TOUCH_MOUSEID, as the touch controls' clicks and SDL's own are.
     /// A finger's press takes the nearest control of the dialog within the
@@ -119,10 +103,6 @@ struct Runtime::EngineSettingsState {
     /// The zoom was no longer that as OK or Cancel was pressed, so Cancel
     /// eases it back.
     bool zoom_moved_at_close{};
-    /// The open dialog's Screen size opened at the window's own size
-    /// (Dialog::window_screen_size), as it does in a window: its knob moved
-    /// once that size is no longer shown.
-    bool window_screen_size_shown{};
     /// The unit limit of the next game when the dialog opened, which Cancel
     /// puts back; a loaded game may have set it apart from the setting.
     uint16_t opened_run_unit_limit{};
@@ -208,12 +188,6 @@ struct Runtime::EngineSettingsState {
     /// @param runtime the runtime
     /// @return true while a number key alone selects its group
     [[nodiscard]] static bool live_switch_alt(const Runtime& runtime);
-
-    /// Takes into the settings in effect what the console changes without
-    /// the dialog: SwitchAlt and the frame statistics.
-    ///
-    /// @param runtime the runtime
-    static void take_live_settings(Runtime& runtime);
 
     /// Writes the preferences file now.
     ///

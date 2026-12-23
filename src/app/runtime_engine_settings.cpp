@@ -18,7 +18,7 @@
 #include "oa/app/shell/engine_services.hpp"
 #include "oa/app/shell/game_files_hooks.hpp"
 #include "oa/app/shell/game_surface.hpp"
-#include "oa/app/shell/settings_sink.hpp"
+#include "oa/app/shell/settings_services.hpp"
 #include "oa/app/mod_profile_loader.hpp"
 #include "oa/app/mod_summary.hpp"
 #include "oa/app/shell/user_folder.hpp"
@@ -869,9 +869,6 @@ bool refill_updates(const update::CheckSnapshot& snapshot, settings::Dialog& dia
     return true;
 }
 
-/// What the player is told when the preferences file could not be written.
-constexpr std::string_view kSaveFailedText = "Settings were not saved.";
-
 /// The widest the main menu's message box about a failed save is, in source pixels.
 constexpr int32_t kSaveFailedMessageWidth = 300;
 
@@ -938,15 +935,6 @@ bool Runtime::EngineSettingsState::live_switch_alt(const Runtime& runtime) {
     const uint16_t flags = runtime.match_ ? runtime.match_->state().game.graphics_flags
                                           : runtime.preferences_.graphics_flags;
     return (flags & init::preference_flags::switch_alt) != 0;
-}
-
-void Runtime::EngineSettingsState::take_live_settings(Runtime& runtime) {
-    auto& current = runtime.engine_settings_state().current;
-    current.switch_alt = live_switch_alt(runtime);
-    current.frame_stats = runtime.frame_stats_shown_;
-    // Other parts of the game write these two keys into the preferences
-    // (the Library's Turn on recording), so the dialog shows what they hold.
-    settings::read_replays_settings(runtime.preference_values_, current);
 }
 
 std::optional<std::string> Runtime::EngineSettingsState::flush(Runtime& runtime) {
@@ -1078,19 +1066,7 @@ void Runtime::EngineSettingsState::save_frame_stats(Runtime& runtime, bool shown
 }
 
 void Runtime::EngineSettingsState::report_failed_save(Runtime& runtime, const std::string& reason) {
-    std::cerr << "open-annihilation: settings were not saved: " << reason << '\n';
-    // The engine's own words, in the player's language when the interface
-    // catalogue has them.
-    const std::string_view text = oa::data::languages::interface_text(kSaveFailedText);
-    if (runtime.screen_ == Screen::match && runtime.match_)
-        runtime.post_match_message(text, oa::sim::messages::kind_status);
-    else if (runtime.screen_ == Screen::main_menu)
-        runtime.show_frontend_message(
-            std::string(text),
-            kSaveFailedMessageWidth,
-            entry::message_show_ok,
-            entry::message_fit_width
-        );
+    runtime.settings_services().report_failed_save(reason);
 }
 
 uint16_t Runtime::EngineSettingsState::run_unit_limit(Runtime& runtime) {
@@ -1171,10 +1147,6 @@ Runtime::EngineSettingsState::finger_reach(const Runtime& runtime, double canvas
 }
 
 void Runtime::destroy_engine_settings_state(EngineSettingsState* state) noexcept {
-    // A retry the player never confirmed is put back before the run ends,
-    // so that its clean exit writes the records the dialog opened with.
-    if (state != nullptr && state->records_host != nullptr)
-        state->records_host->restore_records();
     delete state;
 }
 
@@ -1456,19 +1428,11 @@ int32_t Runtime::cursor_size_percent() const noexcept {
 }
 
 const settings::EngineSettings& Runtime::engine_settings() {
-    EngineSettingsState::take_live_settings(*this);
-    return engine_settings_state().current;
+    return settings_services().taken_live();
 }
 
 const settings::EngineSettings& Runtime::shown_engine_settings() {
-    auto& state = engine_settings_state();
-    // The game keeps how the left button gives orders as its interface type.
-    const bool left_click = pointer_interface_is_left_click();
-    if (state.current.left_click_orders == left_click)
-        return state.current;
-    state.shown = state.current;
-    state.shown.left_click_orders = left_click;
-    return state.shown;
+    return settings_services().in_effect();
 }
 
 void Runtime::apply_engine_settings(const settings::EngineSettings& chosen) {
@@ -1476,13 +1440,9 @@ void Runtime::apply_engine_settings(const settings::EngineSettings& chosen) {
 }
 
 void Runtime::apply_engine_settings(const settings::EngineSettings& chosen, SettingsStep step) {
-    auto& state = engine_settings_state();
-    const settings::EngineSettings before = state.current;
-    // The settings in effect first: what serves the rows reads them there.
-    state.current = chosen;
     // The shared rows through engine_services(), then this game's own
     // (take_game_settings_rows).
-    apply_settings(engine_services(), game_surface(), before, chosen, step);
+    settings_services().apply(chosen, step);
 }
 
 const oa::data::mod_profile::ModProfile* Runtime::mod_profile() const noexcept {
@@ -1809,31 +1769,11 @@ AccelerationFacts Runtime::acceleration_facts() const {
 }
 
 void Runtime::take_renderer_retry(const settings::Dialog& dialog) {
-    auto& state = engine_settings_state();
-    if (dialog.forget_renderer_failures == state.retries_taken)
-        return;
-    state.retries_taken = dialog.forget_renderer_failures;
-    if (render_run_ && render_run_->host != nullptr) {
-        // The host keeps what the dialog opened with for Cancel, not what an
-        // earlier retry in it left.
-        state.records_host = render_run_->host;
-        std::ignore = state.records_host->clear_records();
-    }
-    forget_render_failures();
+    settings_services().take_renderer_retry(dialog);
 }
 
 void Runtime::keep_renderer_records() {
-    auto& state = engine_settings_state();
-    if (state.records_host != nullptr)
-        state.records_host->keep_cleared_records();
-    state.records_host = nullptr;
-}
-
-void Runtime::restore_renderer_records() {
-    auto& state = engine_settings_state();
-    if (state.records_host != nullptr)
-        state.records_host->restore_records();
-    state.records_host = nullptr;
+    settings_services().keep_renderer_records();
 }
 
 AccelerationReport Runtime::acceleration_report() const {
@@ -1869,39 +1809,7 @@ float Runtime::display_refresh_rate() const {
 std::optional<std::string> Runtime::save_engine_settings(
     const settings::EngineSettings& opened, const settings::EngineSettings& chosen, bool restored
 ) {
-    // A mod folder the start dropped is still stored: what is chosen now
-    // replaces it, No Mod included.
-    auto& state = engine_settings_state();
-    settings::EngineSettings stored = opened;
-    if (!state.dropped_mod_folder.empty()) {
-        stored.mod_folder = std::move(state.dropped_mod_folder);
-        state.dropped_mod_folder.clear();
-    }
-    const std::string mode_key(settings::key::enhanced_mode);
-    const auto mode = preference_values_.find(mode_key);
-    const std::optional<std::string> stored_mode =
-        mode != preference_values_.end() ? std::optional<std::string>{mode->second} : std::nullopt;
-    settings::write_settings(
-        preference_values_,
-        stored,
-        chosen,
-        settings::default_settings(EngineSettingsState::inputs(*this)),
-        restored,
-        engine_settings_state().profile_id
-    );
-    // A command-line mode lasts for this run, including when Restore
-    // defaults writes the other settings back to the preferences file.
-    if (options_.enhanced_mode.has_value()) {
-        if (stored_mode)
-            preference_values_[mode_key] = *stored_mode;
-        else
-            preference_values_.erase(mode_key);
-    }
-    // SwitchAlt keeps 3.1c's own key, written only when it changed.
-    if (chosen.switch_alt != opened.switch_alt || restored)
-        write_number(init::general_section, "SwitchAlt", chosen.switch_alt ? 1U : 0U);
-    preferences_dirty_ = true;
-    return EngineSettingsState::flush(*this);
+    return settings_services().save(opened, chosen, restored);
 }
 
 bool Runtime::choose_enhanced_mode(bool on) {
@@ -1932,14 +1840,6 @@ bool Runtime::choose_enhanced_mode(bool on) {
         EngineSettingsState::report_failed_save(*this, *failure);
     return true;
 }
-
-std::optional<oa::platform::file_types::OpenerReport> show_system_openers(settings::Dialog& dialog);
-
-void show_replay_opener(settings::Dialog& dialog);
-
-std::string kept_opener_hint_for(
-    oa::platform::file_types::TypeSet asked, oa::platform::file_types::TypeSet open
-);
 
 namespace {
 
@@ -2071,30 +1971,6 @@ bool base_game_profile(std::string_view id) {
     return id.empty() || id == oa::data::mod_profile::base_game_id || id == "base-game";
 }
 
-/// Tells the screen reader the preference the file now holds. A change
-/// forgets the last spoken focus. The bridge attaches on the next frame.
-///
-/// @param values the preferences
-void note_screen_reader_preference(const oa::platform::preferences::Values& values) {
-    const auto found = values.find(std::string{bridge::preference_key});
-    const std::string_view stored =
-        found == values.end() ? std::string_view{} : std::string_view{found->second};
-    bridge::set_preference(bridge::preference_of(stored));
-}
-
-/// The two keys colour vision reads, as the preferences hold them now.
-///
-/// @param values the preferences
-/// @return the mode's text and the shape cues' text, each empty when absent
-std::pair<std::string, std::string>
-colour_vision_keys(const oa::platform::preferences::Values& values) {
-    const auto text_of = [&values](std::string_view key) {
-        const auto found = values.find(std::string{key});
-        return found == values.end() ? std::string{} : found->second;
-    };
-    return {text_of(settings::key::colour_vision), text_of(settings::key::shape_cues)};
-}
-
 } // namespace
 
 void Runtime::fill_settings_key_layout(settings::Dialog& dialog) {
@@ -2185,22 +2061,6 @@ void Runtime::apply_key_layout_preference(settings::Dialog& dialog) {
     refresh_settings_key_layout_summary(dialog);
 }
 
-void Runtime::fill_settings_opening(SettingsOpening& opening) {
-    auto& state = engine_settings_state();
-    state.retries_taken = 0;
-    state.records_host = nullptr;
-    opening.defaults = settings::default_settings(EngineSettingsState::inputs(*this));
-    opening.state = settings_lock_state();
-    opening.version = kVersionText;
-    opening.acceleration = acceleration_report().status;
-    opening.system_language = &system_language();
-    opening.touch = touch_controls_active();
-    opening.controller = pad_used();
-    opening.game_files = game_files_import_offered(game_files_hooks());
-    opening.page = state.last_page;
-    opening.developer = state.last_developer_list;
-}
-
 void Runtime::fill_mod_options(ModOptionsFacts& facts) {
     const auto& ui = ui_rules();
     facts.current = view_rules::dialog_options(view_settings_, ui);
@@ -2217,22 +2077,6 @@ void Runtime::fill_mod_options(ModOptionsFacts& facts) {
 
 void Runtime::fill_settings_rows(settings::Dialog& dialog) {
     auto& state = engine_settings_state();
-    // Nothing can speak when this build leaves the bridge out and the
-    // system has no voice. The status line is that fact, and only then.
-    dialog.speech_unavailable = !oa::platform::screen_reader::compiled_in() &&
-                                !oa::platform::screen_reader::voice_available();
-    dialog.access_at_open = settings::capture_access_preferences(preference_values_);
-    // Screen size offers Desktop and the display's own sizes. In a window it
-    // opens at the window's own size, shown as Custom where the display
-    // offers no such size; in full screen, and without a window, at the
-    // setting, listed where the display does not offer it.
-    std::optional<settings::ScreenSize> window;
-    if (sdl_.window != nullptr && (SDL_GetWindowFlags(sdl_.window) & SDL_WINDOW_FULLSCREEN) == 0)
-        if (const auto now = EngineSettingsState::screen_size_now(*this);
-            now != settings::desktop_screen_size)
-            window = now;
-    settings::set_screen_sizes(dialog, EngineSettingsState::offered_screen_sizes(*this), window);
-    state.window_screen_size_shown = window.has_value();
     // Controller's Steam Input notice, and Maximum frame rate's line naming
     // a Steam Deck's screen rate.
     dialog.steam_input = pad_steam_input();
@@ -2261,123 +2105,6 @@ void Runtime::fill_settings_rows(settings::Dialog& dialog) {
     std::ignore = refresh_settings_languages(dialog);
 }
 
-void Runtime::finish_settings_rows(settings::Dialog& dialog) {
-    auto& state = engine_settings_state();
-    // On macOS the six switches show what the system reports now, not the
-    // stored preference. A start does not change an opener; only a switch
-    // that moves, at OK, does.
-    if (const std::optional<oa::platform::file_types::OpenerReport> report =
-            show_system_openers(dialog)) {
-        if (state.file_type_asked && report->error.empty())
-            state.file_type_kept_hint = kept_opener_hint_for(*state.file_type_asked, report->open);
-        dialog.file_type_kept_hint = state.file_type_kept_hint;
-    }
-    show_replay_opener(dialog);
-    fill_settings_key_layout(dialog);
-}
-
-/// Writes what a file-type change did.
-///
-/// @param result what the change did
-void log_file_type_change(const oa::platform::file_types::Registration& result) {
-    for (const auto& line : result.lines)
-        std::cerr << "open-annihilation: file types: " << line << '\n';
-    if (!result.error.empty())
-        std::cerr << "open-annihilation: file types: " << result.error << '\n';
-}
-
-/// The sentence for types OK asked off that this copy still opens. Empty when
-/// none stayed.
-///
-/// @param asked what OK asked
-/// @param open what the system reports now
-/// @return the hint; empty when nothing stayed
-std::string kept_opener_hint_for(
-    const oa::platform::file_types::TypeSet asked, const oa::platform::file_types::TypeSet open
-) {
-    const std::vector<std::string> stayed =
-        oa::platform::file_types::extensions_still_opened(asked, open);
-    std::vector<std::string_view> dotted;
-    dotted.reserve(stayed.size());
-    for (const std::string& extension : stayed)
-        dotted.emplace_back(extension);
-    return settings::kept_opener_hint(dotted);
-}
-
-/// Sets the six switches from what the system reports, where a switch is the
-/// default opener. A question that fails leaves that switch as the dialog
-/// already shows it and is logged. The hint under File Type Registration
-/// names a type this copy still opens that OK asked off, and clears when the
-/// read-back matches what was asked.
-///
-/// @param dialog the dialog just opened
-/// @return what the system reported; nullopt where a switch is not the opener
-std::optional<oa::platform::file_types::OpenerReport>
-show_system_openers(settings::Dialog& dialog) {
-    namespace file_types = oa::platform::file_types;
-    if (!file_types::default_opener_is_a_setting() || !dialog.file_type_switches)
-        return std::nullopt;
-    const file_types::Handler application = file_types::running_application();
-    if (application.bundle_id.empty())
-        return std::nullopt;
-    const file_types::OpenerReport report = file_types::reported_openers(
-        file_types::system_handler_calls(),
-        application.bundle_id,
-        settings::file_type_set(dialog.chosen)
-    );
-    if (!report.error.empty())
-        std::cerr << "open-annihilation: file types: " << report.error << '\n';
-    settings::set_file_type_switches(dialog.opened, report.open);
-    settings::set_file_type_switches(dialog.chosen, report.open);
-    return report;
-}
-
-/// Sets Open replay files from whether this copy opens .oademo, where a
-/// switch is the default opener. A question that fails leaves the switch as
-/// the preferences had it. .tad has no default-opener switch.
-///
-/// @param dialog the dialog just opened
-void show_replay_opener(settings::Dialog& dialog) {
-    namespace file_types = oa::platform::file_types;
-    if (!file_types::default_opener_is_a_setting() || !dialog.file_type_switches)
-        return;
-    const file_types::Handler application = file_types::running_application();
-    if (application.bundle_id.empty())
-        return;
-    const file_types::ReplayOpenerReport report = file_types::reported_replay_opener(
-        file_types::system_handler_calls(), application.bundle_id, dialog.chosen.replays_open_files
-    );
-    if (!report.error.empty()) {
-        std::cerr << "open-annihilation: file types: " << report.error << '\n';
-        return;
-    }
-    dialog.opened.replays_open_files = report.open;
-    dialog.chosen.replays_open_files = report.open;
-}
-
-/// Registers or withdraws replay files, or on macOS asks whether this copy
-/// opens .oademo. The eight types are not touched.
-///
-/// @param open this copy should open replay files
-void apply_replay_file_choice(bool open) {
-    namespace file_types = oa::platform::file_types;
-    if (file_types::default_opener_is_a_setting()) {
-        log_file_type_change(
-            file_types::apply_replay_opener(
-                file_types::system_handler_calls(), file_types::running_application(), open
-            )
-        );
-        return;
-    }
-    const auto executable = file_types::running_executable();
-    if (!executable)
-        return;
-    if (open)
-        log_file_type_change(file_types::register_replay_files(*executable, window_icon_png(), {}));
-    else
-        log_file_type_change(file_types::withdraw_replay_files());
-}
-
 /// On macOS, a check, a snapshot and any other run that is not someone
 /// playing must not change the opener a player chose in Finder.
 ///
@@ -2395,70 +2122,8 @@ bool openers_follow_ok(const Options& options) {
     return true;
 }
 
-/// Registers the file types `chosen` leaves on and withdraws the rest, where
-/// this system takes a registration at run time. On macOS, asks the system to
-/// change only the switches that moved. A registration that skips or fails
-/// withdraws nothing.
-///
-/// @param opened the settings the dialog opened with
-/// @param chosen the settings OK is keeping
-/// @return true when macOS was asked and this copy is an application
-bool apply_chosen_file_types(
-    const settings::EngineSettings& opened, const settings::EngineSettings& chosen
-) {
-    namespace file_types = oa::platform::file_types;
-    if (file_types::default_opener_is_a_setting()) {
-        const std::vector<file_types::OpenerChange> changes =
-            settings::moved_file_type_switches(opened, chosen);
-        if (changes.empty())
-            return false;
-        const file_types::Registration done = file_types::apply_opener_changes(
-            file_types::system_handler_calls(), file_types::running_application(), changes
-        );
-        log_file_type_change(done);
-        // A run that is not an application never asked the system, so it
-        // does not claim the opener stayed.
-        bool skipped = !done.supported;
-        for (const std::string& line : done.lines)
-            skipped = skipped || line.rfind("skipped:", 0) == 0;
-        return !skipped;
-    }
-    const auto executable = file_types::running_executable();
-    if (!executable)
-        return false;
-    const file_types::TypeSet enabled = settings::file_type_set(chosen);
-    const auto done = file_types::register_file_types(*executable, window_icon_png(), {}, enabled);
-    log_file_type_change(done);
-    if (!done.supported || !done.error.empty())
-        return false;
-    for (const auto& line : done.lines)
-        if (line.rfind("skipped:", 0) == 0)
-            return false;
-    log_file_type_change(file_types::withdraw_file_types(enabled.complement()));
-    return false;
-}
-
 bool Runtime::refresh_settings_rows(settings::Dialog& dialog) {
-    bool changed = settings::set_acceleration_status(dialog, acceleration_report().status) ==
-                   settings::DialogAction::redraw;
-    // The machine's graphics cards for the Graphics card row, asked of the
-    // system once in the run: one card locks the row with its name. The row
-    // also says when the window is drawn on a card other than the one the
-    // setting asked the drivers for.
-    changed = settings::set_graphics_cards(
-                  dialog,
-                  settings::GraphicsCards{
-                      machine_graphics_cards().names, window_card_elsewhere(renderer_adapter_)
-                  }
-              ) == settings::DialogAction::redraw ||
-              changed;
-    changed = settings::set_touch_controls(dialog, touch_controls_active()) ==
-                  settings::DialogAction::redraw ||
-              changed;
-    changed = settings::set_controller_section(dialog, pad_used(), pad_steam_input()) ==
-                  settings::DialogAction::redraw ||
-              changed;
-    changed = refresh_settings_languages(dialog) || changed;
+    const bool changed = refresh_settings_languages(dialog);
     return refresh_game_content(dialog) || changed;
 }
 
@@ -2551,125 +2216,248 @@ void Runtime::remove_stray_archive(const settings::GameContentStray& stray) {
     request_content_check(managed_content(user_folder_));
 }
 
-void Runtime::apply_changed_settings(settings::Dialog& dialog) {
-    // A Screen size moved to applies when OK is pressed; until then
-    // it stays as it was. The check for content updates does too,
-    // and so does which file types the game opens. An Interface size
-    // applies as it is chosen, and the open dialog and every OA
-    // screen are laid out at it. Cancel puts back the size the
-    // dialog opened with.
-    settings::EngineSettings live = dialog.chosen;
-    live.screen_size = dialog.opened.screen_size;
-    live.content_check = dialog.opened.content_check;
-    live.update_check = dialog.opened.update_check;
-    live.update_download = dialog.opened.update_download;
-    live.update_install = dialog.opened.update_install;
-    apply_engine_settings(live);
-    apply_key_layout_preference(dialog);
+void Runtime::follow_settings_change(settings::Dialog& dialog) {
     if (dialog.page == settings::Page::updates)
         paint_updates(dialog, update_snapshot(), release_version(dialog.version));
     apply_update_download(dialog);
 }
 
-void Runtime::apply_access_choices(const settings::EngineSettings& chosen) {
-    // Colour vision and the screen reader follow the row at once.
-    // The keys are what those readers look at between frames. Only
-    // a change of the colour keys repaints the team pictures, so
-    // another row, a slider dragged in a match among them, does not.
-    const auto colours_before = colour_vision_keys(preference_values_);
-    settings::store_access_preferences(preference_values_, chosen);
-    if (colour_vision_keys(preference_values_) != colours_before)
-        apply_colour_vision();
-    note_screen_reader_preference(preference_values_);
-}
-
-KeptSettings Runtime::keep_settings(settings::Dialog& dialog) {
-    auto& state = engine_settings_state();
-    KeptSettings kept;
-    keep_renderer_records();
-    // A Screen size moved to is stored (as Desktop for the desktop's own
-    // in full screen) and applied at once, also where it is the setting
-    // already, as a window sized by hand snaps back to it.
-    settings::EngineSettings chosen = dialog.chosen;
-    const bool screen_size_moved = chosen.screen_size != dialog.opened.screen_size ||
-                                   (state.window_screen_size_shown && !dialog.window_screen_size);
-    if (screen_size_moved)
-        chosen.screen_size = EngineSettingsState::stored_screen_size(*this, chosen.screen_size);
-    const bool check_changed = chosen.content_check != dialog.opened.content_check;
-    const bool updates_never = chosen.update_check == settings::UpdateCheck::never;
-    const bool channel_changed = chosen.update_channel != dialog.opened.update_channel;
-    const settings::ContentCheck chosen_check = chosen.content_check;
-    const bool file_types_changed =
-        !settings::moved_file_type_switches(dialog.opened, chosen).empty();
-    const bool replay_files_changed = chosen.replays_open_files != dialog.opened.replays_open_files;
-    const std::vector<settings::InstallIdChoice> switches_opened = dialog.install_id_opened;
-    const std::vector<settings::InstallIdChoice> switches_chosen = dialog.install_id_chosen;
-    // The switches are stored before the settings, so one save writes both.
-    store_install_switches(preference_values_, switches_opened, switches_chosen);
-    // The game's own rows are stored with this step: the skirmish setup's
-    // count of players, by the same NumSkirmishPlayers its key codes store.
-    apply_engine_settings(chosen, SettingsStep::kept);
-    // The registration follows the settings OK kept, at once. Cancel
-    // never reaches here, and a switch moved before OK does not either.
-    if (replay_files_changed && openers_follow_ok(options_))
-        apply_replay_file_choice(chosen.replays_open_files);
-    if (file_types_changed && openers_follow_ok(options_) &&
-        apply_chosen_file_types(dialog.opened, chosen)) {
-        const oa::platform::file_types::TypeSet asked = settings::file_type_set(chosen);
-        state.file_type_asked = asked;
-        const oa::platform::file_types::Handler application =
-            oa::platform::file_types::running_application();
-        const oa::platform::file_types::OpenerReport report =
-            oa::platform::file_types::reported_openers(
-                oa::platform::file_types::system_handler_calls(), application.bundle_id, asked
-            );
-        if (report.error.empty())
-            state.file_type_kept_hint = kept_opener_hint_for(asked, report.open);
+void Runtime::keep_settings_rows(
+    settings::Dialog& dialog, const settings::EngineSettings& chosen, KeepMoment moment
+) {
+    switch (moment) {
+    case KeepMoment::before_apply:
+        // The switches are stored before the settings, so one save writes both.
+        store_install_switches(
+            preference_values_, dialog.install_id_opened, dialog.install_id_chosen
+        );
+        return;
+    case KeepMoment::before_save:
+        // SHOW AGAIN is kept only when OK is pressed. The key is erased
+        // before the settings are written, so the same flush records it.
+        if (dialog.welcome_again)
+            forget_first_run();
+        return;
+    case KeepMoment::after_save:
+        tell_install_switches(
+            content_downloads(), dialog.install_id_opened, dialog.install_id_chosen
+        );
+        if (chosen.content_check != dialog.opened.content_check)
+            content_service().set_check_for_updates(check_mode(chosen.content_check));
+        if (chosen.update_check == settings::UpdateCheck::never)
+            cancel_update_check();
+        // Another channel is looked at once, as Check now looks.
+        else if (chosen.update_channel != dialog.opened.update_channel)
+            start_update_check(true);
+        return;
     }
-    // Changed registered keys join the values write_settings keeps, and
-    // their owners are told once the flush succeeds.
-    kept.registered = settings::registered_writes(dialog);
-    for (const settings::RegisteredWrite& write : kept.registered)
-        preference_values_[write.key] = write.value;
-    // SHOW AGAIN is kept only when OK is pressed. The key is erased
-    // before the settings are written, so the same flush records it.
-    if (dialog.welcome_again)
-        forget_first_run();
-    // A row changed while the dialog was open wrote the access keys for
-    // the live colours and the reader. OK writes against the file as it
-    // was when the dialog opened, then those readers follow what was kept.
-    settings::restore_access_preferences(preference_values_, dialog.access_at_open);
-    kept.failure = save_engine_settings(dialog.opened, chosen, dialog.restored);
-    apply_colour_vision();
-    note_screen_reader_preference(preference_values_);
-    tell_install_switches(content_downloads(), switches_opened, switches_chosen);
-    if (check_changed)
-        content_service().set_check_for_updates(check_mode(chosen_check));
-    if (updates_never)
-        cancel_update_check();
-    // Another channel is looked at once, as Check now looks.
-    else if (channel_changed)
-        start_update_check(true);
-    if (screen_size_moved)
-        kept.screen_size = chosen.screen_size;
-    return kept;
-}
-
-void Runtime::put_back_settings(settings::Dialog& dialog) {
-    restore_renderer_records();
-    // Cancel put the opened choice back. Write that, and load it, when
-    // the choice had already been stored.
-    apply_key_layout_preference(dialog);
-    apply_engine_settings(dialog.opened);
-    // Cancel puts the access keys back as the file held them, and the
-    // colours and the reader follow that.
-    settings::restore_access_preferences(preference_values_, dialog.access_at_open);
-    apply_colour_vision();
-    note_screen_reader_preference(preference_values_);
 }
 
 void Runtime::end_settings_work() {
     finish_content_workers();
+}
+
+// ---------------------------------------------------------------------------------------------
+// What Total Annihilation gives the settings' servers (settings_services.hpp): the run's facts,
+// and the rows whose work is this program's
+
+void Runtime::destroy_settings_services(SettingsServices* services) noexcept {
+    delete services;
+}
+
+SettingsServices& Runtime::settings_services() {
+    if (!settings_services_)
+        settings_services_.reset(new SettingsServices(settings_host()));
+    return *settings_services_;
+}
+
+SettingsHost Runtime::settings_host() {
+    static constexpr auto of = [](void* context) -> Runtime& {
+        return *static_cast<Runtime*>(context);
+    };
+    SettingsHost host{};
+    host.context = this;
+    // The settings in effect and where they are stored.
+    host.settings = [](void* context) { return &of(context).engine_settings_state().current; };
+    host.preferences = [](void* context) { return &of(context).preference_values_; };
+    host.write_preferences = [](void* context) {
+        Runtime& runtime = of(context);
+        runtime.preferences_dirty_ = true;
+        return EngineSettingsState::flush(runtime);
+    };
+    host.inputs = [](void* context) { return EngineSettingsState::inputs(of(context)); };
+    host.engine = [](void* context) { return of(context).engine_services(); };
+    host.game = [](void* context) { return of(context).game_surface(); };
+    // The game keeps how the left button gives orders as its interface type.
+    host.left_click_orders = [](void* context) {
+        return of(context).pointer_interface_is_left_click();
+    };
+    // What the console changes without the dialog: SwitchAlt and the frame
+    // statistics.
+    host.take_live = [](void* context, settings::EngineSettings& current) {
+        current.switch_alt = EngineSettingsState::live_switch_alt(of(context));
+    };
+    host.frame_stats_shown = [](void* context) { return of(context).frame_stats_shown_; };
+    // A command-line mode lasts for this run, including when Restore
+    // defaults writes the other settings back to the preferences file.
+    host.run_held_keys = [](void* context) {
+        std::vector<std::string> keys;
+        if (of(context).options_.enhanced_mode.has_value())
+            keys.emplace_back(settings::key::enhanced_mode);
+        return keys;
+    };
+    // A mod folder the start dropped is still stored: what is chosen now
+    // replaces it, No Mod included.
+    host.amend_stored = [](void* context, settings::EngineSettings& stored) {
+        auto& state = of(context).engine_settings_state();
+        if (state.dropped_mod_folder.empty())
+            return;
+        stored.mod_folder = std::move(state.dropped_mod_folder);
+        state.dropped_mod_folder.clear();
+    };
+    // SwitchAlt keeps 3.1c's own key, written only when it changed.
+    host.write_game_keys = [](void* context,
+                              const settings::EngineSettings& opened,
+                              const settings::EngineSettings& chosen,
+                              bool restored) {
+        if (chosen.switch_alt != opened.switch_alt || restored)
+            of(context).write_number(
+                init::general_section, "SwitchAlt", chosen.switch_alt ? 1U : 0U
+            );
+    };
+    // What the dialog opens with. The checks set where it was last left.
+    host.last_page = [](void* context) { return &of(context).engine_settings_state().last_page; };
+    host.last_developer = [](void* context) {
+        return &of(context).engine_settings_state().last_developer_list;
+    };
+    host.lock_state = [](void* context) { return of(context).settings_lock_state(); };
+    host.version = [](void* /*context*/) { return std::string_view(kVersionText); };
+    host.acceleration = [](void* context) { return of(context).acceleration_report().status; };
+    host.system_language = [](void* context) { return &of(context).system_language(); };
+    host.touch = [](void* context) { return of(context).touch_controls_active(); };
+    host.controller = [](void* context) { return of(context).pad_used(); };
+    host.steam_input = [](void* context) { return of(context).pad_steam_input(); };
+    host.game_files_offered = [](void* /*context*/) {
+        return game_files_import_offered(game_files_hooks());
+    };
+    host.screen_sizes = [](void* context,
+                           std::vector<settings::ScreenSize>& offered,
+                           std::optional<settings::ScreenSize>& window) {
+        const Runtime& runtime = of(context);
+        if (runtime.sdl_.window != nullptr &&
+            (SDL_GetWindowFlags(runtime.sdl_.window) & SDL_WINDOW_FULLSCREEN) == 0)
+            if (const auto now = EngineSettingsState::screen_size_now(runtime);
+                now != settings::desktop_screen_size)
+                window = now;
+        offered = EngineSettingsState::offered_screen_sizes(runtime);
+    };
+    // Desktop for the desktop's own size in full screen.
+    host.stored_screen_size = [](void* context, settings::ScreenSize size) {
+        return EngineSettingsState::stored_screen_size(of(context), size);
+    };
+    // The machine's cards are asked of the system once in the run.
+    host.graphics_cards = [](void* context) {
+        return settings::GraphicsCards{
+            machine_graphics_cards().names, window_card_elsewhere(of(context).renderer_adapter_)
+        };
+    };
+    host.renderer_host = [](void* context) -> RendererHost* {
+        const Runtime& runtime = of(context);
+        return runtime.render_run_ ? runtime.render_run_->host : nullptr;
+    };
+    host.openers_follow_ok = [](void* context) { return openers_follow_ok(of(context).options_); };
+    // The rows whose work is this program's.
+    host.fill_rows = [](void* context, settings::Dialog& dialog) {
+        of(context).fill_settings_rows(dialog);
+    };
+    host.fill_key_layout = [](void* context, settings::Dialog& dialog) {
+        of(context).fill_settings_key_layout(dialog);
+    };
+    host.refresh_rows = [](void* context, settings::Dialog& dialog) {
+        return of(context).refresh_settings_rows(dialog);
+    };
+    host.end_work = [](void* context) { of(context).end_settings_work(); };
+    host.forget_render_failures = [](void* context) { of(context).forget_render_failures(); };
+    host.apply_key_layout = [](void* context, settings::Dialog& dialog) {
+        of(context).apply_key_layout_preference(dialog);
+    };
+    host.follow_change = [](void* context, settings::Dialog& dialog) {
+        of(context).follow_settings_change(dialog);
+    };
+    host.apply_colour_vision = [](void* context) { of(context).apply_colour_vision(); };
+    host.keep_rows = [](void* context,
+                        settings::Dialog& dialog,
+                        const settings::EngineSettings& chosen,
+                        KeepMoment moment) {
+        of(context).keep_settings_rows(dialog, chosen, moment);
+    };
+    host.apply_screen_size = [](void* context, settings::ScreenSize size) {
+        of(context).apply_screen_size(size);
+    };
+    // A message box on the main menu, a line in the message log in a match.
+    host.tell_player = [](void* context, std::string_view text) {
+        Runtime& runtime = of(context);
+        if (runtime.screen_ == Screen::match && runtime.match_)
+            runtime.post_match_message(text, oa::sim::messages::kind_status);
+        else if (runtime.screen_ == Screen::main_menu)
+            runtime.show_frontend_message(
+                std::string(text),
+                kSaveFailedMessageWidth,
+                entry::message_show_ok,
+                entry::message_fit_width
+            );
+    };
+    host.take_request = [](void* context, settings::Dialog& dialog, settings::DialogAction action) {
+        of(context).take_settings_request(dialog, action);
+    };
+    host.open_folder = [](void* context, const std::filesystem::path& folder) {
+        return of(context).open_player_folder(folder);
+    };
+    // The shared rows this program draws or stores.
+    host.max_frame_rate_given = [](void* context) {
+        return of(context).options_.max_frames_per_second_given;
+    };
+    host.max_frame_rate = [](void* context) { return &of(context).options_.max_frames_per_second; };
+    host.apply_render_tier = [](void* context,
+                                settings::Renderer /*renderer*/,
+                                settings::HardwareAcceleration /*acceleration*/) {
+        // Off applies at once; so do the renderers that use the card, but in
+        // a shared game or a replay, which keeps the tier it began with until
+        // it ends. Legacy 3D and Full 3D share a tier and switch the turned
+        // view's module between them.
+        Runtime& runtime = of(context);
+        runtime.update_render_tier();
+        if (!runtime.full_presentation() && !runtime.options_.headless_check)
+            runtime.reset_live_renderer();
+    };
+    host.apply_output_mode = [](void* context,
+                                settings::MenuScaling /*menu*/,
+                                bool /*hud_scaled*/,
+                                bool menu_moved,
+                                bool hud_moved) {
+        Runtime& runtime = of(context);
+        // Menu scaling applies at once to a screen drawn as one frame, and to
+        // a match drawn at a screen size and scaled to the screen: whole
+        // steps set the window's presentation, and every frame takes its
+        // filter.
+        if (menu_moved && (runtime.screen_ != Screen::match || runtime.scaled_frame_width_ > 0))
+            runtime.apply_output_mode();
+        // HUD scaling lays a game out again at once.
+        else if (hud_moved && runtime.screen_ == Screen::match)
+            runtime.apply_output_mode();
+    };
+    host.show_frame_stats = [](void* context, bool shown) { of(context).show_frame_stats(shown); };
+    // Windows' own value for the game is written now, so that the next
+    // start already has it.
+    host.write_graphics_card = [](void* /*context*/, settings::GraphicsCard card) {
+        note_graphics_card_change(card, true);
+    };
+    // Include in device backups takes effect at once, on the game files
+    // themselves.
+    host.apply_game_files_backups = [](void* context, bool backed_up) {
+        EngineSettingsState::apply_game_files_backups(of(context), backed_up);
+    };
+    return host;
 }
 
 void Runtime::take_settings_request(settings::Dialog& dialog, settings::DialogAction action) {

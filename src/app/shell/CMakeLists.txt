@@ -336,9 +336,21 @@ if(OA_BUILD_PLATFORM)
   target_link_libraries(oa-app-shell-settings-sink PUBLIC oa-app-shell-game-surface
     PRIVATE oa-options)
 
+  # The servers of the Settings members of EngineServices for whichever game
+  # is running (settings_services.hpp): the settings in effect, the open
+  # dialog's session, OK, a change that applies at once, Cancel, and the
+  # shared rows the program draws or stores, over what the program gives them.
+  add_library(oa-app-shell-settings-services src/settings_services.cpp)
+  add_library(oa::app::shell_settings_services ALIAS oa-app-shell-settings-services)
+  target_include_directories(oa-app-shell-settings-services PUBLIC include)
+  target_compile_features(oa-app-shell-settings-services PUBLIC cxx_std_20)
+  target_link_libraries(oa-app-shell-settings-services PUBLIC oa-app-shell-settings-sink
+    oa-data-languages oa-platform-file-types oa-platform-preferences
+    PRIVATE oa-platform-screen-reader oa-app-shell-window-icon oa-options)
+
   list(APPEND oa_app_shell_parts oa-app-shell-input oa-app-shell-folder-open oa-app-shell-web-link
     oa-app-shell-capture oa-app-shell-render-host oa-app-shell-card-picture oa-app-shell-window-surface oa-app-shell-screen
-    oa-app-shell-game-surface oa-app-shell-settings-sink)
+    oa-app-shell-game-surface oa-app-shell-settings-sink oa-app-shell-settings-services)
 endif()
 
 add_library(oa-app-shell INTERFACE)
@@ -564,6 +576,17 @@ if(BUILD_TESTING)
     target_link_libraries(oa-app-settings-sink-test PRIVATE oa-app-shell-settings-sink
       oa-test-support oa-options)
     add_test(NAME app-settings-sink COMMAND oa-app-settings-sink-test)
+
+    # The settings' servers over a program made up in the test: a change
+    # applies at once and is not stored, Cancel puts back, OK keeps and
+    # stores, a failed save is reported, and each of the six shared rows the
+    # servers own reaches the program's row.
+    add_executable(oa-app-settings-services-test tests/settings_services_test.cpp)
+    # The servers put back the renderer host's records, so the test links the
+    # pattern the host checks a renderer with, as the program does.
+    target_link_libraries(oa-app-settings-services-test PRIVATE oa-app-shell-settings-services
+      oa-app-shell-render-host oa-app-render-pattern oa-test-support oa-options)
+    add_test(NAME app-settings-services COMMAND oa-app-settings-services-test)
 
     if(TARGET SDL3::SDL3)
       # The frame's conversion into the window's 32-bit pixels: each pixel

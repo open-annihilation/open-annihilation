@@ -504,7 +504,10 @@ struct MatchButtonFace;
 struct MatchButtonLook;
 struct ModOptionsFacts;
 struct SettingsFacts;
+struct SettingsHost;
 struct SettingsOpening;
+class SettingsServices;
+enum class KeepMoment : uint8_t;
 enum class SettingsStep : uint8_t;
 
 /// How a recorded file stem was taken.
@@ -7365,6 +7368,24 @@ class Runtime final : public menu::Host,
     /// @return the state
     EngineSettingsState& engine_settings_state();
 
+    /// Frees the settings' servers.
+    ///
+    /// @param services the servers to free; null is allowed
+    static void destroy_settings_services(SettingsServices* services) noexcept;
+
+    /// Returns the servers of the Settings members of EngineServices, which
+    /// every game shares (oa/app/shell/settings_services.hpp), made on first
+    /// use over settings_host().
+    ///
+    /// @return the servers
+    SettingsServices& settings_services();
+
+    /// Fills what the settings' servers ask of this program: the run's
+    /// facts, and the rows whose work is this program's.
+    ///
+    /// @return the record, its context this runtime
+    [[nodiscard]] SettingsHost settings_host();
+
     /// Reads the settings from the preferences and the installation and puts
     /// them in effect; the frontend's preferences are loaded first. A picked
     /// folder's key that no longer names the mod stored is erased, and
@@ -11819,15 +11840,8 @@ class Runtime final : public menu::Host,
     /// @return the state
     [[nodiscard]] oa::ui::engine_settings::GameState settings_lock_state() const;
 
-    // The engine's part of the settings dialog's session, one function for
-    // each member of EngineServices that names it. [runtime_engine_settings.cpp]
-
-    /// Fills what the engine knows before the dialog is made
-    /// (EngineServices::settings_opening), and starts the session's count of
-    /// renderer retries afresh.
-    ///
-    /// @param[out] opening the facts
-    void fill_settings_opening(SettingsOpening& opening);
+    // This program's rows of the settings dialog's session, which the
+    // settings' servers call through settings_host(). [runtime_engine_settings.cpp]
 
     /// Fills the options of the mod being played from its profile
     /// (EngineServices::mod_options).
@@ -11835,56 +11849,44 @@ class Runtime final : public menu::Host,
     /// @param[out] facts the options, their defaults and their locks
     void fill_mod_options(ModOptionsFacts& facts);
 
-    /// Fills the rows the engine keeps beside its settings
-    /// (EngineServices::fill_settings).
+    /// Fills the rows this program keeps beside the settings: the gamepad,
+    /// the game files, the downloads, the updates and the languages
+    /// (SettingsHost::fill_rows).
     ///
     /// @param[in,out] dialog the dialog just made
     void fill_settings_rows(oa::ui::engine_settings::Dialog& dialog);
 
-    /// Fills the file types this copy opens and the key layout
-    /// (EngineServices::finish_filling_settings).
-    ///
-    /// @param[in,out] dialog the dialog, its registered pages in
-    void finish_settings_rows(oa::ui::engine_settings::Dialog& dialog);
-
-    /// Brings the open dialog up to date with the renderer, the touch
-    /// controls, a gamepad, the languages and the game files
-    /// (EngineServices::refresh_settings).
+    /// Brings the open dialog up to date with the languages and the game
+    /// files (SettingsHost::refresh_rows).
     ///
     /// @param[in,out] dialog the open dialog
     /// @return true when it shows something else
     bool refresh_settings_rows(oa::ui::engine_settings::Dialog& dialog);
 
-    /// Puts a change of the open dialog in effect, but for what waits for OK
-    /// (EngineServices::apply_changed_settings).
+    /// Follows a change that was just put in effect on the updates' rows
+    /// (SettingsHost::follow_change).
     ///
     /// @param[in,out] dialog the open dialog
-    void apply_changed_settings(oa::ui::engine_settings::Dialog& dialog);
+    void follow_settings_change(oa::ui::engine_settings::Dialog& dialog);
 
-    /// Puts the dialog's colour vision and screen reader choices in effect
-    /// (EngineServices::apply_access_choices).
-    ///
-    /// @param chosen the dialog's choices
-    void apply_access_choices(const oa::ui::engine_settings::EngineSettings& chosen);
-
-    /// Puts what OK kept in effect and saves it (EngineServices::keep_settings).
+    /// Acts at a moment of OK on the install switches, the welcome, the
+    /// content check and the update checks (SettingsHost::keep_rows).
     ///
     /// @param[in,out] dialog the open dialog
-    /// @return what takes effect once the dialog has gone
-    KeptSettings keep_settings(oa::ui::engine_settings::Dialog& dialog);
-
-    /// Puts the settings the dialog opened with back
-    /// (EngineServices::put_back_settings).
-    ///
-    /// @param[in,out] dialog the open dialog
-    void put_back_settings(oa::ui::engine_settings::Dialog& dialog);
+    /// @param chosen the settings OK keeps
+    /// @param moment the moment of OK
+    void keep_settings_rows(
+        oa::ui::engine_settings::Dialog& dialog,
+        const oa::ui::engine_settings::EngineSettings& chosen,
+        KeepMoment moment
+    );
 
     /// Stops a check and a copy of the game files and waits for both
-    /// (EngineServices::end_settings_work).
+    /// (SettingsHost::end_work).
     void end_settings_work();
 
-    /// Takes a button of the dialog whose work is the engine's
-    /// (EngineServices::take_settings_request).
+    /// Takes a button of the dialog whose work is this program's
+    /// (SettingsHost::take_request).
     ///
     /// @param[in,out] dialog the open dialog
     /// @param action the button
@@ -12214,27 +12216,15 @@ class Runtime final : public menu::Host,
     /// switch-on or, where the tier stays on, at once.
     void forget_render_failures();
 
-    /// Acts on the dialog's requests to try the graphics card afresh, as
-    /// Hardware acceleration passing from Off to On and Restore defaults
-    /// make them (Dialog::forget_renderer_failures): once for any new
-    /// request since the dialog opened, the renderer records' strikes and
-    /// failure records are cleared in memory (RendererHost::clear_records),
-    /// those the dialog opened with kept for Cancel, and the run forgets
-    /// what failed (forget_render_failures). OK writes the cleared records
-    /// (keep_renderer_records); Cancel puts them back
-    /// (restore_renderer_records).
+    /// Acts on the dialog's requests to try the graphics card afresh
+    /// (SettingsServices::take_renderer_retry).
     ///
     /// @param dialog the open dialog
     void take_renderer_retry(const oa::ui::engine_settings::Dialog& dialog);
 
-    /// Writes the renderer records the dialog's retries cleared, as OK does,
-    /// best effort (RendererHost::keep_cleared_records).
+    /// Writes the renderer records the dialog's retries cleared, as OK does
+    /// (SettingsServices::keep_renderer_records).
     void keep_renderer_records();
-
-    /// Puts back the renderer records the dialog's retries cleared, as
-    /// Cancel does, with what was struck or recorded since
-    /// (RendererHost::restore_records).
-    void restore_renderer_records();
 
     /// Tells the player at the main menu of a renderer record the main
     /// menu's notice has not shown yet, one at a time: once the main menu,
@@ -26272,6 +26262,10 @@ class Runtime final : public menu::Host,
     // The Open Annihilation settings in effect and their dialog; null until first used.
     std::unique_ptr<EngineSettingsState, void (*)(EngineSettingsState*) noexcept> engine_settings_{
         nullptr, destroy_engine_settings_state
+    };
+    // The servers of the Settings members of EngineServices; null until first used.
+    std::unique_ptr<SettingsServices, void (*)(SettingsServices*) noexcept> settings_services_{
+        nullptr, destroy_settings_services
     };
     // The language the game shows its text in; null until start_language.
     std::unique_ptr<LanguageState, void (*)(LanguageState*) noexcept> language_{

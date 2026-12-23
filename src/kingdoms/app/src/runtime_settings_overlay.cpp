@@ -322,9 +322,10 @@ bool take_settings_input(Runtime& runtime, const MenuEvent& event) {
     if (const auto size = runtime.overlay.take_screen_size())
         take_screen_choice(runtime, *size);
     if (const auto* chosen = runtime.overlay.take_game_settings()) {
-        // Another renderer may draw from now on.
-        if (runtime.window)
-            runtime.window->forget_drawn();
+        // The two rows of the shared apply step that change at once over
+        // this game, through the servers its engine services bind. Another
+        // renderer may draw from now on.
+        apply_render_tier(&runtime, chosen->renderer, chosen->hardware_acceleration);
         set_game_options(runtime.options, *chosen);
         runtime.sound->apply(runtime.options);
         if (runtime.battle) {
@@ -336,7 +337,7 @@ bool take_settings_input(Runtime& runtime, const MenuEvent& event) {
         runtime.touch_left = chosen->touch_left_handed;
         runtime.pad_left = chosen->pad_left_handed;
         if (runtime.overlay.take_language_change())
-            change_interface_language(runtime, chosen->language);
+            set_language_choice(&runtime, chosen->language);
     }
     return true;
 }

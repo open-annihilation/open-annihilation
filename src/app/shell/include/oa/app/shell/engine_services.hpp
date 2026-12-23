@@ -211,6 +211,10 @@ struct EngineServices {
     const oa::ui::engine_settings::EngineSettings* (*settings_taken_live)(void* context){};
 
     // -- The open settings dialog, which is the layer's ---------------------------
+    //
+    // The settings in effect above and the members of this section are served
+    // for every game by the settings' servers (settings_services.hpp), which
+    // bind_settings_services fills them from.
 
     /// Fills what the engine knows before the dialog is made. Null leaves
     /// SettingsOpening's defaults.
@@ -295,7 +299,10 @@ struct EngineServices {
     // apply_settings (settings_sink.hpp) calls these, in this order, for
     // whichever game is running. One that says "moved" is called only when
     // its row differs from the settings that were in effect; the others are
-    // called for every change. A null member is a row that does nothing.
+    // called for every change. A null member is a row that does nothing. The
+    // settings' servers own six of them for every game: the graphics card,
+    // the maximum frame rate, the frame statistics, the renderer and hardware
+    // acceleration, menu and HUD scaling, and the device backups.
 
     /// Tells the battle camera the settings: the zoom and its limits, the
     /// view past the map's edge, the pans and the drags' directions.

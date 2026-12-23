@@ -458,6 +458,29 @@ void follow_window(Runtime& runtime);
 /// @param size the size; desktop_screen_size for Desktop
 void take_screen_choice(Runtime& runtime, oa::ui::engine_settings::ScreenSize size);
 
+/// Applies a Screen size to the window at once and to the next battle,
+/// without storing it: this game's row of the settings servers
+/// (oa::app::SettingsHost::apply_screen_size).
+///
+/// @param context the running session, a Runtime
+/// @param size the size; desktop_screen_size for Desktop
+void apply_screen_choice(void* context, oa::ui::engine_settings::ScreenSize size);
+
+/// Lets another renderer draw from the next battle picture on: this game's
+/// server of the renderer and hardware acceleration row of the shared apply
+/// step (oa::app::EngineServices::apply_render_tier). The battle asks the
+/// settings in effect which renderer draws each picture, so only the
+/// renderer the window says drew the last one is forgotten.
+///
+/// @param context the running session, a Runtime
+/// @param renderer the renderer chosen
+/// @param acceleration the hardware acceleration chosen
+void apply_render_tier(
+    void* context,
+    oa::ui::engine_settings::Renderer renderer,
+    oa::ui::engine_settings::HardwareAcceleration acceleration
+);
+
 /// Returns the sizes the installed options offer, the same as Settings, and
 /// the size they open at: the stored one, or the window's own where that is
 /// another.
@@ -788,6 +811,15 @@ std::optional<bool> take_pad_menu(Runtime& runtime, const MenuEvent& event);
 /// Shows the menu's words in the language the player chose. Open menus are
 /// built again, since their captions were looked up when they opened.
 void change_interface_language(Runtime& runtime, const std::string& choice);
+
+/// Shows the language chosen: this game's server of the language row of the
+/// shared apply step (oa::app::EngineServices::set_language_choice). A
+/// choice that is the one stored changes nothing. With none stored, any
+/// choice is stored and shown, so a caller names only a choice that moved.
+///
+/// @param context the running session, a Runtime
+/// @param choice "system" or a tag
+void set_language_choice(void* context, std::string_view choice);
 
 // Defined in runtime_map_side_check.cpp.
 

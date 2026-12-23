@@ -92,11 +92,39 @@ It is given the settings that were in effect and the settings chosen.
    when OK stores the settings next, with the same two settings. The game
    compares them and applies the rows only it has.
 
-The engine's code that owns the settings in effect calls it: `changed` from
+The settings' servers call it (`SettingsServices::apply`): `changed` from
 `apply_changed_settings`, from `put_back_settings` with the settings the dialog
 opened with, and from every change made outside the dialog; `kept` from
 `keep_settings`, before it saves. The screen size is not a row of this step:
 `apply_screen_size` applies it once the dialog has gone.
+
+## The settings' servers serve every game
+
+The Settings members of `EngineServices` are served by one class whichever
+game is running, `SettingsServices`
+([`settings_services.hpp`](../../src/app/shell/include/oa/app/shell/settings_services.hpp)).
+It holds no game. It keeps the open dialog's session, puts a change in effect
+at once, stores what OK keeps and puts back what Cancel leaves, and owns six
+shared rows of the apply step: the maximum frame rate, the renderer and
+hardware acceleration, menu and HUD scaling, the frame statistics, the
+graphics card and the device backups.
+
+A game binds it with one call, `bind_settings_services`, which fills those
+members of its `EngineServices` the same way for every game. What the servers
+need of the program is one record, `SettingsHost`:
+
+- the run's facts: where the settings in effect and the preferences are kept,
+  what the defaults depend on, what the command line holds, the renderer's
+  status, the screen sizes the display offers;
+- the rows whose work lies outside the shell: the program's own rows of the
+  dialog (the game files, the downloads, the updates, the key layout), its
+  window's size, the line it tells the player, and what draws or stores each
+  of the six rows.
+
+A null member of the host is a row the game does not have, and the header
+says what the servers then do. Total Annihilation fills the host in
+`Runtime::settings_host`
+([`runtime_engine_settings.cpp`](../../src/app/runtime_engine_settings.cpp)).
 
 ## What a game writes: `GameSurface`
 
@@ -175,10 +203,11 @@ header says the rest.
 | `touch_controls_active`, `touch_phone_class`, `finger_pointer`, `finger_reach` | the touch controls |
 | `screen_action_for_key`, `action_events`, `latch_chips`, `fill_keys_overlay`, `keys_overlay_place` | the player's key layout |
 | `preferences`, `write_preferences` | the one preferences file |
-| `settings_in_effect`, `settings_taken_live`, and the dialog's services above | the shared settings; `left_click_orders` in them is the orders scheme in use |
-| `fill_settings`, `refresh_settings`, `take_settings_request`, `end_settings_work` | among the rest, the check and the copy of the game's files, over the bundles and the folder the running game names |
-| `open_folder` | the system's file manager |
-| `apply_battle_camera`, `apply_live_camera`, `apply_sticky_modifiers`, `apply_pointer_keys`, `cancel_hold_confirm`, `cancel_order_wheel`, `note_graphics_card_change`, `max_frame_rate_given`, `set_max_frame_rate`, `set_unit_supersampling`, `show_frame_stats`, `set_frame_graph_seconds`, `apply_render_tier`, `apply_vertical_sync`, `apply_output_mode`, `apply_hack_overrides`, `set_language_choice`, `apply_game_files_backups`, `apply_key_timings` | what puts each shared row of Settings in effect, as `apply_settings` asks: the camera, the keys, the frame's pacing and statistics, the renderer, the rules played, the language and the game files |
+| `settings_in_effect`, `settings_taken_live`, and the dialog's services above | the settings' servers; `left_click_orders` in them is the orders scheme in use |
+| `fill_settings`, `refresh_settings`, `take_settings_request`, `end_settings_work` | the settings' servers and, through their host, the program's own rows: among them the check and the copy of the game's files, over the bundles and the folder the running game names |
+| `open_folder` | the settings' servers, through their host: the system's file manager |
+| `note_graphics_card_change`, `max_frame_rate_given`, `set_max_frame_rate`, `show_frame_stats`, `apply_render_tier`, `apply_output_mode`, `apply_game_files_backups` | the settings' servers: the six shared rows they own, each drawn or stored by a row of their host |
+| `apply_battle_camera`, `apply_live_camera`, `apply_sticky_modifiers`, `apply_pointer_keys`, `cancel_hold_confirm`, `cancel_order_wheel`, `set_unit_supersampling`, `set_frame_graph_seconds`, `apply_vertical_sync`, `apply_hack_overrides`, `set_language_choice`, `apply_key_timings` | what puts each other shared row of Settings in effect, as `apply_settings` asks: the camera, the keys, the frame's graph, the rules played and the language |
 | `mod_options_offered`, `mod_options` | the profile of the mod being played |
 | `follow_language_fonts` | the language packs |
 | `open_library`, `library_mark`, `library_update_count`, `game_switch_text` | the shared Library host, for every game |

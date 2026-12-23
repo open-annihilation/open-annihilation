@@ -95,9 +95,22 @@ void follow_window(Runtime& runtime) {
 
 void take_screen_choice(Runtime& runtime, graphics::ScreenSize size) {
     oa::app::shell::choose_screen_size(size);
+    apply_screen_choice(&runtime, size);
+}
+
+void apply_screen_choice(void* context, graphics::ScreenSize size) {
+    Runtime& runtime = *static_cast<Runtime*>(context);
     if (runtime.window)
         runtime.window->resize(size);
     update_battle_size(runtime);
+}
+
+void apply_render_tier(
+    void* context, graphics::Renderer /*renderer*/, graphics::HardwareAcceleration /*acceleration*/
+) {
+    Runtime& runtime = *static_cast<Runtime*>(context);
+    if (runtime.window)
+        runtime.window->forget_drawn();
 }
 
 options::ScreenSizes offered_sizes(const Runtime& runtime) {

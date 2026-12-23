@@ -59,6 +59,14 @@ void change_interface_language(Runtime& runtime, const std::string& choice) {
         rebuild(runtime.covered_menu, true);
 }
 
+void set_language_choice(void* context, std::string_view choice) {
+    Runtime& runtime = *static_cast<Runtime*>(context);
+    const auto shown = runtime.options.text("", oa::ui::engine_settings::key::language);
+    if (shown && *shown == choice)
+        return;
+    change_interface_language(runtime, std::string(choice));
+}
+
 } // namespace runtime_calls
 
 /// Offers the language packs this game can use. A pack that names only

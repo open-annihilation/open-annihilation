@@ -3,8 +3,10 @@
 
 // What Total Annihilation gives the OA layer: its GameSurface (where the
 // player is, its menus, its match's layout, its rows of Settings) and, while
-// the window and the settings are still the runtime's, the engine's
-// EngineServices. docs/development/game-surface.md describes both records.
+// the window is still the runtime's, the engine's EngineServices, whose
+// Settings members are the servers every game shares
+// (oa/app/shell/settings_services.hpp). docs/development/game-surface.md
+// describes both records.
 // The runtime's own ways to the layer are here too: making it, registering
 // its overlay, and the settings dialog, which is the layer's.
 
@@ -14,7 +16,6 @@
 #include "brain_seats_room.hpp"
 #include "engine_settings_menu_host.hpp"
 #include "engine_settings_state.hpp"
-#include "graphics_card.hpp"
 #include "library_host.hpp"
 #include "oa_layer.hpp"
 
@@ -24,6 +25,7 @@
 #include "oa/app/shell/engine_services.hpp"
 #include "oa/app/extension.hpp"
 #include "oa/app/shell/game_surface.hpp"
+#include "oa/app/shell/settings_services.hpp"
 #include "oa/app/mcp_badge.hpp"
 #include "oa/app/runtime.hpp"
 #include "oa/app/shell/user_folder.hpp"
@@ -705,61 +707,22 @@ EngineServices Runtime::engine_services() {
         runtime.preferences_dirty_ = true;
         runtime.flush_preferences();
     };
-    engine.settings_in_effect = [](void* context) {
-        return &runtime_of(context).shown_engine_settings();
+
+    // The settings in effect, the open settings dialog and the shared rows
+    // this program draws or stores: the servers every game shares, over what
+    // this game gives them (Runtime::settings_host).
+    struct Servers {
+        /// Returns the settings' servers of a record's context.
+        ///
+        /// @param context EngineServices::context
+        /// @return the servers
+        static SettingsServices& of(void* context) {
+            return runtime_of(context).settings_services();
+        }
     };
-    engine.settings_taken_live = [](void* context) {
-        return &runtime_of(context).engine_settings();
-    };
-    // The open settings dialog.
-    engine.settings_opening = [](void* context, SettingsOpening& opening) {
-        runtime_of(context).fill_settings_opening(opening);
-    };
-    engine.fill_settings = [](void* context, settings::Dialog& dialog) {
-        runtime_of(context).fill_settings_rows(dialog);
-    };
-    engine.finish_filling_settings = [](void* context, settings::Dialog& dialog) {
-        runtime_of(context).finish_settings_rows(dialog);
-    };
-    engine.refresh_settings = [](void* context, settings::Dialog& dialog) {
-        return runtime_of(context).refresh_settings_rows(dialog);
-    };
-    engine.end_settings_work = [](void* context) { runtime_of(context).end_settings_work(); };
-    engine.take_renderer_retry = [](void* context, settings::Dialog& dialog) {
-        runtime_of(context).take_renderer_retry(dialog);
-    };
-    engine.apply_changed_settings = [](void* context, settings::Dialog& dialog) {
-        runtime_of(context).apply_changed_settings(dialog);
-    };
-    engine.apply_access_choices = [](void* context, const settings::EngineSettings& chosen) {
-        runtime_of(context).apply_access_choices(chosen);
-    };
-    engine.keep_settings = [](void* context, settings::Dialog& dialog) {
-        return runtime_of(context).keep_settings(dialog);
-    };
-    engine.note_settings_left =
-        [](void* context, settings::Page page, const settings::DeveloperList& developer) {
-            auto& state = runtime_of(context).engine_settings_state();
-            state.last_page = page;
-            state.last_developer_list = developer;
-        };
-    engine.apply_screen_size = [](void* context, settings::ScreenSize size) {
-        runtime_of(context).apply_screen_size(size);
-    };
-    engine.report_failed_save = [](void* context, const std::string& reason) {
-        EngineSettingsState::report_failed_save(runtime_of(context), reason);
-    };
-    engine.put_back_settings = [](void* context, settings::Dialog& dialog) {
-        runtime_of(context).put_back_settings(dialog);
-    };
-    engine.take_settings_request =
-        [](void* context, settings::Dialog& dialog, settings::DialogAction action) {
-            runtime_of(context).take_settings_request(dialog, action);
-        };
-    engine.open_folder = [](void* context, const std::filesystem::path& folder) {
-        return runtime_of(context).open_player_folder(folder);
-    };
-    // The shared rows of Settings, as apply_settings puts them in effect.
+
+    bind_settings_services<&Servers::of>(engine);
+    // The other shared rows of Settings, as apply_settings puts them in effect.
     engine.apply_battle_camera = [](void* context, const settings::EngineSettings& /*chosen*/) {
         // The camera reads the settings in effect, which are the chosen ones.
         runtime_of(context).tell_camera();
@@ -775,17 +738,6 @@ EngineServices Runtime::engine_services() {
     };
     engine.cancel_hold_confirm = [](void* context) { runtime_of(context).cancel_hold_confirm(); };
     engine.cancel_order_wheel = [](void* context) { runtime_of(context).cancel_order_wheel(); };
-    engine.note_graphics_card_change = [](void* context, settings::GraphicsCard card) {
-        // Windows' own value for the game is written now, so that the next
-        // start already has it.
-        note_graphics_card_change(card, !runtime_of(context).options_.preferences_file.has_value());
-    };
-    engine.max_frame_rate_given = [](void* context) {
-        return runtime_of(context).options_.max_frames_per_second_given;
-    };
-    engine.set_max_frame_rate = [](void* context, uint32_t frames_per_second) {
-        runtime_of(context).options_.max_frames_per_second = frames_per_second;
-    };
     engine.set_unit_supersampling = [](void* context, uint32_t factor) {
         // In Full the row's level asks the graphics card's world target for
         // its factor instead, which the next Full frame takes
@@ -795,49 +747,13 @@ EngineServices Runtime::engine_services() {
                 oa::present::model::UnitSupersampling::off
             );
     };
-    engine.show_frame_stats = [](void* context, bool shown) {
-        runtime_of(context).show_frame_stats(shown);
-    };
     engine.set_frame_graph_seconds = [](void* context, uint32_t seconds) {
         frame_pacing::set_frame_history_seconds(runtime_of(context).frame_stats_.history, seconds);
     };
-    engine.apply_render_tier = [](void* context,
-                                  settings::Renderer /*renderer*/,
-                                  settings::HardwareAcceleration /*acceleration*/) {
-        // Off applies at once; so do the renderers that use the card, but in
-        // a shared game or a replay, which keeps the tier it began with until
-        // it ends. Legacy 3D and Full 3D share a tier and switch the turned
-        // view's module between them.
-        Runtime& runtime = runtime_of(context);
-        runtime.update_render_tier();
-        if (!runtime.full_presentation() && !runtime.options_.headless_check)
-            runtime.reset_live_renderer();
-    };
     engine.apply_vertical_sync = [](void* context) { runtime_of(context).apply_vertical_sync(); };
-    engine.apply_output_mode = [](void* context,
-                                  settings::MenuScaling /*menu*/,
-                                  bool /*hud_scaled*/,
-                                  bool menu_moved,
-                                  bool hud_moved) {
-        Runtime& runtime = runtime_of(context);
-        // Menu scaling applies at once to a screen drawn as one frame, and to
-        // a match drawn at a screen size and scaled to the screen: whole
-        // steps set the window's presentation, and every frame takes its
-        // filter.
-        if (menu_moved && (runtime.screen_ != Screen::match || runtime.scaled_frame_width_ > 0))
-            runtime.apply_output_mode();
-        // HUD scaling lays a game out again at once.
-        else if (hud_moved && runtime.screen_ == Screen::match)
-            runtime.apply_output_mode();
-    };
     engine.apply_hack_overrides = [](void* context) { runtime_of(context).apply_hack_overrides(); };
     engine.set_language_choice = [](void* context, std::string_view choice) {
         runtime_of(context).set_language_choice(choice);
-    };
-    engine.apply_game_files_backups = [](void* context, bool backed_up) {
-        // Include in device backups takes effect at once, on the game files
-        // themselves.
-        EngineSettingsState::apply_game_files_backups(runtime_of(context), backed_up);
     };
     engine.apply_key_timings = [](void* context) { runtime_of(context).apply_key_timings(); };
     engine.mod_options_offered = [](void* context) {
