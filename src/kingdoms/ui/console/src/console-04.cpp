@@ -199,26 +199,38 @@ void console_set_fallback_handler(CommandTable& table, oa_ref32 handler, uint32_
 }
 
 uint32_t console_dispatch_command(CommandContext& state, const CommandLine& line, uint32_t mask) {
-    if (line.tokens.count < 1)
-        return 0;
     const auto& table = state.table;
-    const auto* word = console_get_token(line, 0, "");
-    const auto pos = lower_bound(table, word);
-    auto handler = table.fallback;
-    auto classes = table.fallback_mask;
-    if (pos < table.count && compare(word, name_of(table, table.rows[pos].name)) == 0 &&
-        (table.rows[pos].mask & mask)) {
-        handler = table.rows[pos].handler;
-        classes = table.rows[pos].mask;
-    } else if (!handler || !(classes & mask))
-        return 0;
-    if (!handler || handler > table.handlers.size())
-        not_implemented("command handler");
-    const auto call = table.handlers[handler - 1];
-    if (!call)
-        return 0;
-    call(state, line);
-    return classes;
+    return services::command_dispatch_choice<oa_ref32>(
+        line.tokens.count < 1,
+        mask,
+        [&](services::CommandChoice<oa_ref32>& chosen) {
+            const auto* word = console_get_token(line, 0, "");
+            const auto pos = lower_bound(table, word);
+            if (pos >= table.count || compare(word, name_of(table, table.rows[pos].name)) != 0)
+                return false;
+            const oa_ref32 handler = table.rows[pos].handler;
+            const uint32_t classes = table.rows[pos].mask;
+            chosen.handler = handler;
+            chosen.mask = classes;
+            return true;
+        },
+        [&](services::CommandChoice<oa_ref32>& chosen) {
+            if (!table.fallback)
+                return false;
+            chosen.handler = table.fallback;
+            chosen.mask = table.fallback_mask;
+            return true;
+        },
+        [&](const services::CommandChoice<oa_ref32>& chosen) {
+            if (!chosen.handler || chosen.handler > table.handlers.size())
+                not_implemented("command handler");
+            const auto call = table.handlers[chosen.handler - 1];
+            if (!call)
+                return false;
+            call(state, line);
+            return true;
+        }
+    );
 }
 
 uint32_t console_exec_script(

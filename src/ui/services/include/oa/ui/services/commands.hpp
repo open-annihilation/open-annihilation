@@ -6,8 +6,11 @@
 // Whitespace token lines and the named-command table that console input and
 // command scripts are dispatched through.
 
+#include "oa/base/text.hpp"
+
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <span>
 
 namespace oa::ui::services {
@@ -120,16 +123,45 @@ void token_line_expand_arguments(TokenLine* line, const TokenLine* arguments) no
 [[nodiscard]] std::size_t
 text_line_offset(const char* text, std::size_t length, int32_t line) noexcept;
 
+/// Folds one ASCII capital. Every other byte is returned unchanged.
+[[nodiscard]] char lower_ascii(char c) noexcept;
+
+/// Compares two terminated names for equality, ignoring ASCII capitals.
+[[nodiscard]] bool equal_nocase(const char* a, const char* b) noexcept;
+
+/// Orders two terminated names, ignoring ASCII capitals.
+///
+/// @return negative when `a` sorts first, zero when they match, positive otherwise
+[[nodiscard]] int compare_nocase(const char* a, const char* b) noexcept;
+
 using CommandHandler = void (*)(TokenLine* line);
 
 inline constexpr std::size_t command_name_capacity = 48;
 inline constexpr std::size_t command_table_capacity = 256;
 
-struct CommandEntry {
+/// One named command. `Handler` is the game's function: a token line for one
+/// game, the match and the command line for the other.
+template <class Handler>
+struct GameCommand {
     char name[command_name_capacity]{};
-    CommandHandler handler;
+    Handler handler{};
     uint32_t mask{}; // command classes the handler accepts
 };
+
+/// A fixed table of named commands for one handler type.
+///
+/// Lookup walks the entries in registration order and treats capitals as the
+/// same letter. A second registration of the same name replaces that entry.
+template <class Handler>
+struct GameCommandTable {
+    GameCommand<Handler> entries[command_table_capacity]{};
+    std::size_t count{};
+    Handler fallback{};
+    uint32_t fallback_mask{};
+};
+
+using CommandEntry = GameCommand<CommandHandler>;
+using CommandTable = GameCommandTable<CommandHandler>;
 
 // Registration record of the static command lists: {name, handler, mask},
 // terminated by a null name.
@@ -137,14 +169,6 @@ struct CommandRegistration {
     const char* name{};
     CommandHandler handler;
     uint32_t mask{};
-};
-
-// Case-insensitive name -> (handler, mask) map plus an optional fallback.
-struct CommandTable {
-    CommandEntry entries[command_table_capacity];
-    std::size_t count{};
-    CommandHandler fallback;
-    uint32_t fallback_mask{};
 };
 
 /// Both match command lists bind this name under their own command class.
@@ -177,16 +201,83 @@ void register_match_commands(
     finish(command_class::developer);
 }
 
+/// Finds the first entry whose name matches, ignoring ASCII capitals.
+template <class Handler>
+[[nodiscard]] const GameCommand<Handler>*
+find_command(const GameCommandTable<Handler>* table, const char* name) noexcept {
+    for (std::size_t index = 0; index < table->count; ++index) {
+        if (equal_nocase(table->entries[index].name, name))
+            return &table->entries[index];
+    }
+    return nullptr;
+}
+
+/// First sorted position whose name is not before `word`.
+///
+/// `name_of` reads the caller's record. Sorted rows keep two entries when the
+/// names differ in capitals; lookup still treats those capitals as equal.
+template <class Record, class NameOf>
+[[nodiscard]] std::size_t
+command_lower_bound(const Record* rows, std::size_t count, const char* word, NameOf name_of) {
+    std::size_t first = 0;
+    std::size_t last = count;
+    while (first < last) {
+        const std::size_t middle = first + (last - first) / 2;
+        if (compare_nocase(name_of(rows[middle]), word) < 0)
+            first = middle + 1;
+        else
+            last = middle;
+    }
+    return first;
+}
+
+/// Inserts `row` in name order, or replaces handler and mask when the name
+/// matches including capitals. Returns false when the storage is full.
+template <class Record, class NameOf>
+bool command_insert_sorted(
+    Record* rows, std::size_t& count, std::size_t capacity, const Record& row, NameOf name_of
+) {
+    const char* key = name_of(row);
+    const std::size_t pos = command_lower_bound(rows, count, key, name_of);
+    if (pos < count && std::strcmp(name_of(rows[pos]), key) == 0) {
+        rows[pos].handler = row.handler;
+        rows[pos].mask = row.mask;
+        return true;
+    }
+    if (count == capacity)
+        return false;
+    for (std::size_t index = count; index > pos; --index)
+        rows[index] = rows[index - 1];
+    rows[pos] = row;
+    ++count;
+    return true;
+}
+
 /// Inserts one command, or replaces the entry with the same name ignoring case.
 ///
-/// @param[in,out] table command table
+/// @param[in,out] table command table for the game's handler
 /// @param name command name, shorter than command_name_capacity
 /// @param handler function run when the command is dispatched
 /// @param mask command classes the handler accepts
 /// @return false when the name is too long or the table is full
+template <class Handler, class Callable>
 bool command_table_set(
-    CommandTable* table, const char* name, CommandHandler handler, uint32_t mask
-) noexcept;
+    GameCommandTable<Handler>* table, const char* name, Callable handler, uint32_t mask
+) noexcept {
+    if (std::strlen(name) >= command_name_capacity)
+        return false;
+    auto* entry = const_cast<GameCommand<Handler>*>(find_command(table, name));
+    if (entry == nullptr) {
+        if (table->count >= command_table_capacity)
+            return false;
+        entry = &table->entries[table->count++];
+        oa::base::text::copy_terminated(entry->name, name);
+    }
+    entry->handler = handler;
+    entry->mask = mask;
+    return true;
+}
+
 /// Registers a null-name-terminated list of commands in order.
 ///
 /// @param[in,out] table command table
@@ -205,6 +296,60 @@ void command_table_set_fallback(
 ///
 /// @param[in,out] table command table
 void command_table_clear_fallback(CommandTable* table) noexcept;
+
+/// Writes `body` into the catalogue slot of the sorted row named `name`.
+///
+/// `name_of` reads a row's name. `index_of` reads its one-based slot number.
+/// Capitals in the name do not matter. Returns false when no row matches or
+/// the slot number is outside the catalogue.
+template <class Record, class NameOf, class IndexOf, class Handler>
+bool command_bind_named(
+    const Record* rows,
+    std::size_t count,
+    NameOf name_of,
+    IndexOf index_of,
+    Handler* slots,
+    std::size_t slot_count,
+    const char* name,
+    Handler body
+) {
+    const std::size_t pos = command_lower_bound(rows, count, name, name_of);
+    if (pos >= count || compare_nocase(name_of(rows[pos]), name) != 0)
+        return false;
+    const auto number = index_of(rows[pos]);
+    if (number == 0 || static_cast<std::size_t>(number) > slot_count)
+        return false;
+    slots[static_cast<std::size_t>(number - 1)] = body;
+    return true;
+}
+
+/// One handler the dispatcher may run, and the classes it accepts.
+template <class Handler>
+struct CommandChoice {
+    Handler handler{};
+    uint32_t mask{};
+};
+
+/// Looks up a line's first word, tests the class mask, and runs one handler.
+///
+/// `primary` fills the command the word names. `fallback` fills the handler
+/// used when that command is missing or its mask does not overlap `allow`.
+/// `run` calls the chosen handler and returns false when there is nothing to
+/// call. An empty line returns 0. Otherwise the result is the chosen mask,
+/// or 0 when nothing ran.
+template <class Handler, class Primary, class Fallback, class Run>
+uint32_t
+command_dispatch_choice(bool empty, uint32_t allow, Primary primary, Fallback fallback, Run run) {
+    if (empty)
+        return 0;
+    CommandChoice<Handler> chosen{};
+    bool have = primary(chosen) && (allow & chosen.mask) != 0;
+    if (!have)
+        have = fallback(chosen) && (allow & chosen.mask) != 0;
+    if (!have || !run(chosen))
+        return 0;
+    return chosen.mask;
+}
 
 /// Runs the command named by a line's first token.
 ///

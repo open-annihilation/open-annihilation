@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/ui/services/commands.hpp"
-#include "oa/base/text.hpp"
 
 #include <cstdint>
 #include <cstdlib>
@@ -23,6 +22,8 @@ bool is_digit(char c) noexcept {
     return c >= '0' && c <= '9';
 }
 
+} // namespace
+
 char lower_ascii(char c) noexcept {
     return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
 }
@@ -38,16 +39,17 @@ bool equal_nocase(const char* a, const char* b) noexcept {
     }
 }
 
-const CommandEntry* find_command(const CommandTable* table, const char* name) noexcept {
-    for (std::size_t i = 0; i < table->count; ++i) {
-        if (equal_nocase(table->entries[i].name, name)) {
-            return &table->entries[i];
-        }
+int compare_nocase(const char* a, const char* b) noexcept {
+    auto left = static_cast<unsigned char>(lower_ascii(*a));
+    auto right = static_cast<unsigned char>(lower_ascii(*b));
+    while (*a != '\0' && left == right) {
+        ++a;
+        ++b;
+        left = static_cast<unsigned char>(lower_ascii(*a));
+        right = static_cast<unsigned char>(lower_ascii(*b));
     }
-    return nullptr;
+    return static_cast<int>(left) - static_cast<int>(right);
 }
-
-} // namespace
 
 void token_line_clear(TokenLine* line) noexcept {
     line->count = 0;
@@ -199,25 +201,6 @@ std::size_t text_line_offset(const char* text, std::size_t length, int32_t line)
     return offset;
 }
 
-bool command_table_set(
-    CommandTable* table, const char* name, CommandHandler handler, uint32_t mask
-) noexcept {
-    if (std::strlen(name) >= command_name_capacity) {
-        return false;
-    }
-    CommandEntry* entry = const_cast<CommandEntry*>(find_command(table, name));
-    if (entry == nullptr) {
-        if (table->count >= command_table_capacity) {
-            return false;
-        }
-        entry = &table->entries[table->count++];
-        oa::base::text::copy_terminated(entry->name, name);
-    }
-    entry->handler = handler;
-    entry->mask = mask;
-    return true;
-}
-
 bool command_table_register(CommandTable* table, const CommandRegistration* list) noexcept {
     bool all = true;
     for (; list->name != nullptr; ++list) {
@@ -239,19 +222,29 @@ void command_table_clear_fallback(CommandTable* table) noexcept {
 }
 
 uint32_t command_dispatch(const CommandTable* table, TokenLine* line, uint32_t mask) noexcept {
-    if (line->count <= 0) {
-        return 0;
-    }
-    const CommandEntry* entry = find_command(table, token_line_get(line, 0, ""));
-    if (entry != nullptr && (mask & entry->mask) != 0) {
-        entry->handler(line);
-        return entry->mask;
-    }
-    if (table->fallback != nullptr && (mask & table->fallback_mask) != 0) {
-        table->fallback(line);
-        return table->fallback_mask;
-    }
-    return 0;
+    return command_dispatch_choice<CommandHandler>(
+        line->count <= 0,
+        mask,
+        [&](CommandChoice<CommandHandler>& chosen) {
+            const CommandEntry* entry = find_command(table, token_line_get(line, 0, ""));
+            if (entry == nullptr)
+                return false;
+            chosen.handler = entry->handler;
+            chosen.mask = entry->mask;
+            return true;
+        },
+        [&](CommandChoice<CommandHandler>& chosen) {
+            if (table->fallback == nullptr)
+                return false;
+            chosen.handler = table->fallback;
+            chosen.mask = table->fallback_mask;
+            return true;
+        },
+        [&](const CommandChoice<CommandHandler>& chosen) {
+            chosen.handler(line);
+            return true;
+        }
+    );
 }
 
 uint32_t command_run_script(

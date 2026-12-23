@@ -25,6 +25,11 @@ if(BUILD_TESTING)
     PRIVATE oa-kingdoms-ui-console oa-formats-hpi oa-ui-services oa-test-support oa-options)
   add_test(NAME kingdoms-ui-console-startup COMMAND oa-kingdoms-ui-console-startup-test)
 
+  add_executable(oa-kingdoms-ui-console-dispatch-test tests/command_dispatch_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-console-dispatch-test
+    PRIVATE oa-kingdoms-ui-console oa-formats-hpi oa-ui-services oa-test-support oa-options)
+  add_test(NAME kingdoms-ui-console-dispatch COMMAND oa-kingdoms-ui-console-dispatch-test)
+
   add_executable(oa-kingdoms-ui-console-unit-commands-test tests/unit_commands_test.cpp)
   target_link_libraries(oa-kingdoms-ui-console-unit-commands-test
     PRIVATE oa-kingdoms-ui-console oa-kingdoms-data-defs-misc oa-formats-hpi

@@ -24,6 +24,8 @@ namespace {
 
 namespace services = oa::ui::services;
 using services::TokenLine;
+using services::equal_nocase;
+using services::lower_ascii;
 
 // Handlers take only the token line; the console being dispatched is held
 // here for the duration of the call.
@@ -71,15 +73,6 @@ const ConsoleHost& host() noexcept {
     return g_active->host != nullptr ? *g_active->host : kNoHost;
 }
 
-/// Returns a token of the command line, or "" when the line has fewer tokens.
-///
-/// @param line Command tokens.
-/// @param index Token index; 0 is the command word.
-/// @return The token text.
-const char* token(const TokenLine* line, int32_t index) noexcept {
-    return services::token_line_get(line, index, kEmpty);
-}
-
 /// Returns a token of the command line read as a decimal integer.
 ///
 /// @param line Command tokens.
@@ -88,28 +81,6 @@ const char* token(const TokenLine* line, int32_t index) noexcept {
 /// @return The token's value, or `fallback`.
 int32_t token_int(const TokenLine* line, int32_t index, int32_t fallback) noexcept {
     return services::token_line_get_int(line, index, fallback);
-}
-
-/// Lowers an ASCII capital letter; other characters are returned unchanged.
-///
-/// @param c Character.
-/// @return The lower-case character.
-char lower_ascii(char c) noexcept {
-    return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
-}
-
-/// Compares two strings for equality, ignoring ASCII case.
-///
-/// @param a First string.
-/// @param b Second string.
-/// @return Whether the strings are equal.
-bool equal_nocase(const char* a, const char* b) noexcept {
-    for (;; ++a, ++b) {
-        if (lower_ascii(*a) != lower_ascii(*b))
-            return false;
-        if (*a == '\0')
-            return true;
-    }
 }
 
 /// Tests whether a player index names an active player slot of the game.
@@ -277,13 +248,15 @@ void give_resource(TokenLine* line) {
     if (!slot_active(static_cast<uint8_t>(token_int(line, 1, 0))))
         return;
     const auto from = game().local_player_index;
-    if (equal_nocase(token(line, 3), "metal") && host().transfer_metal != nullptr) {
+    if (equal_nocase(services::token_line_get(line, 3, kEmpty), "metal") &&
+        host().transfer_metal != nullptr) {
         const auto amount = static_cast<float>(token_int(line, 2, 0));
         host().transfer_metal(
             host().context, from, static_cast<uint8_t>(token_int(line, 1, 0)), amount
         );
     }
-    if (equal_nocase(token(line, 3), "energy") && host().transfer_energy != nullptr) {
+    if (equal_nocase(services::token_line_get(line, 3, kEmpty), "energy") &&
+        host().transfer_energy != nullptr) {
         const auto amount = static_cast<float>(token_int(line, 2, 0));
         host().transfer_energy(
             host().context, from, static_cast<uint8_t>(token_int(line, 1, 0)), amount
@@ -555,7 +528,7 @@ void check_passphrase(TokenLine* line) {
     constexpr int32_t kPhraseTokens = 6;
     bool accepted = line->count == kPhraseTokens;
     for (int32_t i = 0; accepted && i < kPhraseTokens - 1; ++i)
-        accepted = std::strcmp(token(line, i + 1), kPhrase[i]) == 0;
+        accepted = std::strcmp(services::token_line_get(line, i + 1, kEmpty), kPhrase[i]) == 0;
     const uint16_t flags = console_flags(game());
     set_console_flags(
         game(),
@@ -828,7 +801,7 @@ void make_poster(TokenLine* line) {
         g.map_pixel_height,
         line->count,
         [&](int32_t index) { return token_int(line, index, 0); },
-        [&](int32_t index) { return token(line, index); }
+        [&](int32_t index) { return services::token_line_get(line, index, kEmpty); }
     );
     // The folder is kept whole, however long it is; with no memory to spell
     // it, no poster is made.
@@ -1015,7 +988,9 @@ void set_output_directory(TokenLine* line) {
     if (line->count <= 1)
         return;
     char* directory = game_bytes(game(), game_offset::output_directory);
-    std::snprintf(directory, kOutputDirectoryBytes, "%s", token(line, 1));
+    std::snprintf(
+        directory, kOutputDirectoryBytes, "%s", services::token_line_get(line, 1, kEmpty)
+    );
     const size_t length = std::strlen(directory);
     if (length > 0 && (directory[length - 1] == '\\' || directory[length - 1] == '/'))
         directory[length - 1] = '\0';
@@ -1048,7 +1023,8 @@ void ignore_command(TokenLine* /*line*/) {
 ///
 /// @param line Command tokens: the mission name and the second mission word.
 void assign_mission(TokenLine* line) {
-    const uint8_t mission = oa::data::mission_types::index_for_name(token(line, 1));
+    const uint8_t mission =
+        oa::data::mission_types::index_for_name(services::token_line_get(line, 1, kEmpty));
     if (mission == oa::data::mission_types::unknown_mission ||
         host().issue_group_mission == nullptr)
         return;
@@ -1121,7 +1097,7 @@ void set_map_edge(TokenLine* line) {
 ///
 /// @param line Command tokens.
 void include_script(TokenLine* line) {
-    console_run_debug_script(&active(), token(line, 0), line);
+    console_run_debug_script(&active(), services::token_line_get(line, 0, kEmpty), line);
 }
 
 /// Has the host touch memdump.txt ("MemDump").
@@ -1138,7 +1114,7 @@ void touch_memory_dump(TokenLine* /*line*/) {
 ///
 /// @param line Command tokens: the x and z steps (default 0).
 void move_cursor(TokenLine* line) {
-    if (!equal_nocase(token(line, 0), "move"))
+    if (!equal_nocase(services::token_line_get(line, 0, kEmpty), "move"))
         return;
     FixedVec3 position = cursor_position();
     position.x = static_cast<int32_t>(
@@ -1164,7 +1140,7 @@ void print_ai_weights(TokenLine* line) {
     const auto player = static_cast<uint8_t>(token_int(line, 1, 0));
     if (!slot_active(player) || host().write_ai_weights == nullptr)
         return;
-    host().write_ai_weights(host().context, player, token(line, 2));
+    host().write_ai_weights(host().context, player, services::token_line_get(line, 2, kEmpty));
 }
 
 /// Toggles Game.profiling, which shows the profiling bar graph ("Profile").
@@ -1182,7 +1158,8 @@ void toggle_profiling(TokenLine* /*line*/) {
 void reload_unit_type(TokenLine* line) {
     if (line->count <= 1 || host().find_unit_type == nullptr)
         return;
-    const uint16_t type = host().find_unit_type(host().context, token(line, 1));
+    const uint16_t type =
+        host().find_unit_type(host().context, services::token_line_get(line, 1, kEmpty));
     if (type == 0)
         return;
     if (host().kill_units_of_type != nullptr)
@@ -1209,7 +1186,7 @@ void save_game(TokenLine* line) {
     if (line->count <= 1)
         return;
     char path[kPathBytes];
-    std::snprintf(path, sizeof path, "savegame\\%s.sav", token(line, 1));
+    std::snprintf(path, sizeof path, "savegame\\%s.sav", services::token_line_get(line, 1, kEmpty));
     if (host().create_directories != nullptr)
         host().create_directories(host().context, "savegame");
     if (host().save_game != nullptr)
@@ -1234,7 +1211,8 @@ void set_search_limits(TokenLine* line) {
         host().set_search_node_credit(host().context, token_int(line, 1, 0));
     if (line->count != 3)
         return;
-    const double weight = services::parse_double(token(line, 2)) * kSearchWeightScale;
+    const double weight =
+        services::parse_double(services::token_line_get(line, 2, kEmpty)) * kSearchWeightScale;
     if (host().set_search_heuristic != nullptr)
         host().set_search_heuristic(
             host().context, static_cast<int32_t>(static_cast<int64_t>(weight))
@@ -1260,7 +1238,12 @@ void toggle_tree_death(TokenLine* /*line*/) {
 /// @param line Command tokens; token 1 is the feature name.
 void place_feature(TokenLine* line) {
     if (host().place_feature_at != nullptr)
-        host().place_feature_at(host().context, token(line, 1), cursor_cell_x(), cursor_cell_z());
+        host().place_feature_at(
+            host().context,
+            services::token_line_get(line, 1, kEmpty),
+            cursor_cell_x(),
+            cursor_cell_z()
+        );
 }
 
 // --- AI profile directives --------------------------------------------------
@@ -1278,16 +1261,19 @@ void ai_plan(TokenLine* line) {
     Console& console = active();
     console.ai_plan_matches = false;
     for (int32_t i = 1; i < line->count; ++i) {
-        if (equal_nocase(token(line, 1), "any"))
+        if (equal_nocase(services::token_line_get(line, 1, kEmpty), "any"))
             console.ai_plan_matches = true;
         const int32_t difficulty = data::match_rules::difficulty_name_index(
             host().difficulty_names, static_cast<int32_t>(game().difficulty)
         );
-        if (difficulty == OA_DIFFICULTY_EASY && equal_nocase(token(line, i), "easy"))
+        if (difficulty == OA_DIFFICULTY_EASY &&
+            equal_nocase(services::token_line_get(line, i, kEmpty), "easy"))
             console.ai_plan_matches = true;
-        if (difficulty == OA_DIFFICULTY_MEDIUM && equal_nocase(token(line, i), "medium"))
+        if (difficulty == OA_DIFFICULTY_MEDIUM &&
+            equal_nocase(services::token_line_get(line, i, kEmpty), "medium"))
             console.ai_plan_matches = true;
-        if (difficulty == OA_DIFFICULTY_HARD && equal_nocase(token(line, i), "hard"))
+        if (difficulty == OA_DIFFICULTY_HARD &&
+            equal_nocase(services::token_line_get(line, i, kEmpty), "hard"))
             console.ai_plan_matches = true;
     }
 }
@@ -1301,7 +1287,7 @@ void ai_plan(TokenLine* line) {
 void ai_weight(TokenLine* line) {
     if (!active().ai_plan_matches || host().apply_ai_weight == nullptr)
         return;
-    const char* unit_type = token(line, 1);
+    const char* unit_type = services::token_line_get(line, 1, kEmpty);
     const auto percent = static_cast<float>(services::token_line_get_double(line, 2, 0.0f));
     for (uint8_t i = 0; i < OA_PLAYER_COUNT; ++i) {
         if (oa::sim::ai::player_has_controller(game().players[i]))
@@ -1317,7 +1303,7 @@ void ai_weight(TokenLine* line) {
 void ai_limit(TokenLine* line) {
     if (!active().ai_plan_matches || host().apply_ai_limit == nullptr)
         return;
-    const char* unit_type = token(line, 1);
+    const char* unit_type = services::token_line_get(line, 1, kEmpty);
     const int32_t limit = token_int(line, 2, 0);
     for (uint8_t i = 0; i < OA_PLAYER_COUNT; ++i) {
         const Player& player = game().players[i];
@@ -1333,7 +1319,7 @@ void ai_limit(TokenLine* line) {
 ///
 /// @param line Command tokens; token 0 is the script name.
 void spawn_fallback(TokenLine* line) {
-    console_run_debug_script(&active(), token(line, 0), line);
+    console_run_debug_script(&active(), services::token_line_get(line, 0, kEmpty), line);
 }
 
 constexpr uint32_t kOptionList = command_class::option | command_class::private_echo;
@@ -1570,13 +1556,8 @@ bool registered_without_developer(const Console* console, const char* body) noex
         ++length;
     }
     name[length] = '\0';
-    for (std::size_t index = 0; index < console->commands.count; ++index) {
-        const auto& entry = console->commands.entries[index];
-        if (!equal_nocase(entry.name, name))
-            continue;
-        return (entry.mask & command_class::developer) == 0;
-    }
-    return false;
+    const auto* entry = services::find_command(&console->commands, name);
+    return entry != nullptr && (entry->mask & command_class::developer) == 0;
 }
 
 /// Tests whether the first token of a command body is a registered command.
@@ -1592,10 +1573,7 @@ bool command_registered(const Console* console, const char* body) noexcept {
         ++length;
     }
     name[length] = '\0';
-    for (std::size_t index = 0; index < console->commands.count; ++index)
-        if (equal_nocase(console->commands.entries[index].name, name))
-            return true;
-    return false;
+    return services::find_command(&console->commands, name) != nullptr;
 }
 
 /// Tests whether a chat line is a universal command whose effect is shared.

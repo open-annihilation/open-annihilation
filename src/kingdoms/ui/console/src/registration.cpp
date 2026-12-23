@@ -4,20 +4,14 @@
 #include "oa/kingdoms/ui/console/registration.hpp"
 
 #include "command_lookup.hpp"
-
-#include <cstring>
+#include "oa/ui/services/commands.hpp"
 
 namespace oa::kingdoms::ui::console {
 namespace command_lookup {
 
 /// Orders command names without regard to ASCII case.
 int compare(const char* a, const char* b) {
-    const auto lower = [](unsigned char c) { return c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c; };
-    while (*a && lower(*a) == lower(*b)) {
-        ++a;
-        ++b;
-    }
-    return lower(*a) - lower(*b);
+    return oa::ui::services::compare_nocase(a, b);
 }
 
 /// Resolves a one-based name in the registration catalogue.
@@ -29,36 +23,25 @@ const char* name_of(const CommandTable& table, oa_ref32 id) {
 
 /// Finds the first name that does not sort before the requested word.
 size_t lower_bound(const CommandTable& table, const char* word) {
-    size_t first = 0, last = table.count;
-    while (first < last) {
-        const auto middle = first + (last - first) / 2;
-        if (compare(name_of(table, table.rows[middle].name), word) < 0)
-            first = middle + 1;
-        else
-            last = middle;
-    }
-    return first;
+    return oa::ui::services::command_lower_bound(
+        table.rows.data(), table.count, word, [&](const CommandBinding& row) {
+            return name_of(table, row.name);
+        }
+    );
 }
 
 } // namespace command_lookup
 
-using command_lookup::lower_bound;
 using command_lookup::name_of;
 
 void console_register_command(CommandTable& table, CommandBinding binding) {
-    const char* key = name_of(table, binding.name);
-    const size_t pos = lower_bound(table, key);
-    if (pos < table.count && std::strcmp(name_of(table, table.rows[pos].name), key) == 0) {
-        table.rows[pos].handler = binding.handler;
-        table.rows[pos].mask = binding.mask;
-        return;
-    }
-    if (table.count == table.rows.size())
+    const bool stored = oa::ui::services::command_insert_sorted(
+        table.rows.data(), table.count, table.rows.size(), binding, [&](const CommandBinding& row) {
+            return name_of(table, row.name);
+        }
+    );
+    if (!stored)
         not_implemented("command table full");
-    for (size_t i = table.count; i > pos; --i)
-        table.rows[i] = table.rows[i - 1];
-    table.rows[pos] = binding;
-    ++table.count;
 }
 
 void console_register_command_list(CommandTable& table, std::span<const CommandBinding> rows) {

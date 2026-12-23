@@ -124,19 +124,35 @@ void battle_numbered_command(
         Action(&tokens, hooks);
 }
 
+/// Attaches one battle command body to the sorted row of that name.
+void bind_command(Setup& setup, const char* name, ui::console::CommandHandler handler) {
+    auto& commands = setup.commands;
+    auto& table = commands.state.table;
+    const bool stored = oa::ui::services::command_bind_named(
+        table.rows.data(),
+        table.count,
+        [&](const ui::console::CommandBinding& row) {
+            const oa_ref32 id = row.name;
+            if (!id || id > table.names.size() || table.names[id - 1] == nullptr)
+                records::not_implemented("command name");
+            return table.names[id - 1];
+        },
+        [](const ui::console::CommandBinding& row) {
+            const oa_ref32 handler_number = row.handler;
+            return handler_number;
+        },
+        commands.handlers.data(),
+        commands.handlers.size(),
+        name,
+        handler
+    );
+    if (!stored)
+        records::not_implemented("battle command");
+}
+
 /// Binds category filters to the definitions and selection of this match.
 void bind_selection_filters(Setup& setup) {
     namespace console = ui::console;
-    constexpr size_t select_units = 6, add_units = 7, matching_units = 9, visible_units = 10,
-                     add_visible = 11, matching_visible = 12;
-    auto& handlers = setup.commands.handlers;
-    handlers[select_units] = console::console_select_units;
-    handlers[add_units] = console::console_select_units_add;
-    handlers[visible_units] = console::console_select_units_on_screen;
-    handlers[add_visible] = console::console_select_units_on_screen_add;
-    handlers[matching_units] = console::console_select_all_units_selected_type;
-    handlers[matching_visible] = console::console_select_units_on_screen_selected_type;
-
     auto& filters = setup.commands.state.unit_filters;
     filters.context = &setup;
     filters.token_count = [](void*, const void* source) {
@@ -688,7 +704,11 @@ ui::console::DialogHooks console_dialog_hooks(Setup& state) {
     };
     hooks.dispatch_command = [](void* context, const char* text, int32_t) -> int32_t {
         auto& active = match(context);
+        // A typed battle command uses the same desktop a key binding installs.
+        BattleGesture input(active);
+        active.commands.state.desktop = &input.desktop;
         const auto mask = ui::console::console_exec_typed_line(active.commands.state, text, 0);
+        active.commands.state.desktop = nullptr;
         float level = 0;
         float cap = 0;
         const auto seat = active.game.local_seat;
@@ -924,136 +944,6 @@ void bind_profile(Setup& setup) {
         else
             open_console_line(active);
     };
-    constexpr size_t unit_command = 0, toggle_pause = 1, select_all = 8;
-    setup.commands.handlers[unit_command] = battle_unit_command;
-    namespace knowledge = sim::ai::knowledge;
-    constexpr size_t create_squad = 2, recall_squad = 3, add_squad = 4;
-    setup.commands.handlers[create_squad] =
-        battle_numbered_command<knowledge::sim_command_create_squad>;
-    setup.commands.handlers[recall_squad] =
-        battle_numbered_command<knowledge::sim_command_select_squad>;
-    setup.commands.handlers[add_squad] = battle_numbered_command<knowledge::sim_command_add_squad>;
-    constexpr size_t store_view = 15, recall_view = 16;
-    setup.commands.handlers[store_view] =
-        battle_numbered_command<present::view::sim_command_select_group>;
-    setup.commands.handlers[recall_view] = [](console::CommandContext& command,
-                                              const console::CommandLine& line) {
-        auto& active = match(command.hooks.context);
-        const auto hooks = numbered_command_hooks(command);
-        const present::view::SavedViewPlace place{
-            &active, [](void* context, int32_t x, int32_t z) {
-                auto& state = *static_cast<Setup*>(context);
-                present::view::render_clear_view_focus(state.game);
-                if (state.camera)
-                    state.camera->set_position(x, z);
-                else
-                    present::view::render_set_view_or_target(state.game, x, z, 0, state.view_radar);
-            }
-        };
-        auto tokens = line;
-        present::view::sim_command_recall_saved_view(&tokens, active.game, hooks, place);
-    };
-    constexpr size_t toggle_damage_bars = 19, f2_menu = 21, clear_chat = 27;
-    setup.commands.handlers[toggle_damage_bars] = console::console_toggle_damage_bars;
-    setup.commands.handlers[clear_chat] = console::console_clear_chat;
-    setup.commands.handlers[f2_menu] = [](console::CommandContext& command,
-                                          const console::CommandLine&) {
-        auto& active = match(command.hooks.context);
-        auto& root = active.pause_root;
-        root = formats::gui::Widget{};
-        const auto* screen = active.chapter ? "f2menusingleplayer"
-                             : active.room  ? "f2menumultiplayer"
-                                            : "f2menuskirmish";
-        if (auto problem = read_panel(*active.catalogue.files, screen, root); !problem.empty())
-            throw std::runtime_error(problem);
-        const auto left = root.x;
-        const auto top = root.y;
-        active.pause_menu = active.battle_controls->open_battle_menu(
-            root,
-            active.game,
-            active.rules,
-            *command.desktop,
-            active.software->frame,
-            !active.room,
-            !active.room
-        );
-        if (active.pause_menu) {
-            active.pause_shift = {root.x - left, root.y - top};
-            active.pause_menu->update_battle_hold(
-                *active.battle_controls,
-                *command.desktop,
-                active.hooks.session_kind(&active, active.game.mission)
-            );
-            *active.report << "F2Menu at " << root.x << ',' << root.y << " opened at tick "
-                           << active.game.sim_tick << ".\n";
-        }
-    };
-    bind_selection_filters(setup);
-    setup.commands.handlers[select_all] = console::console_select_all_units;
-    constexpr size_t track_unit = 13, track_back = 14;
-    setup.commands.handlers[track_unit] = [](console::CommandContext& command,
-                                             const console::CommandLine&) {
-        render_cycle_focus_unit(command, false);
-    };
-    setup.commands.handlers[track_back] = [](console::CommandContext& command,
-                                             const console::CommandLine&) {
-        render_cycle_focus_unit(command, true);
-    };
-    constexpr size_t self_destruct = 5, last_report = 17, next_unit = 18, scorecard = 26,
-                     faster = 28, slower = 29;
-    setup.commands.handlers[self_destruct] = battle_self_destruct;
-    setup.commands.handlers[last_report] = [](console::CommandContext& command,
-                                              const console::CommandLine&) {
-        move_to_last_report(command);
-    };
-    setup.commands.handlers[next_unit] = [](console::CommandContext& command,
-                                            const console::CommandLine&) {
-        move_to_next_unit(command);
-    };
-    setup.commands.handlers[scorecard] = [](console::CommandContext& command,
-                                            const console::CommandLine&) {
-        constexpr uint16_t scorecard_shown = 0x8;
-        auto& active = match(command.hooks.context);
-        active.game.link_flags = static_cast<uint16_t>(active.game.link_flags ^ scorecard_shown);
-        *active.report << "Scorecard "
-                       << ((active.game.link_flags & scorecard_shown) ? "on" : "off") << " at tick "
-                       << active.game.sim_tick << ".\n";
-    };
-    constexpr size_t diplomacy = 22;
-    setup.commands.handlers[diplomacy] = [](console::CommandContext& command,
-                                            const console::CommandLine&) {
-        battle_open_diplomacy(command);
-    };
-    constexpr size_t briefing = 23;
-    setup.commands.handlers[briefing] = [](console::CommandContext& command,
-                                           const console::CommandLine&) {
-        // A mission with a briefing shows its game information, in a network
-        // game only while map scripts are switched off.
-        constexpr int32_t network = 3;
-        auto& active = match(command.hooks.context);
-        if (!active.selected.briefing)
-            return;
-        if (active.hooks.session_kind(&active, active.game.mission) == network &&
-            !active.rules.disable_map_script)
-            return;
-        active.requested = BattleAction::information;
-        *active.report << "Briefing at tick " << active.game.sim_tick << ".\n";
-    };
-    setup.commands.handlers[faster] = [](console::CommandContext& command,
-                                         const console::CommandLine&) {
-        battle_step_speed(command, 1);
-    };
-    setup.commands.handlers[slower] = [](console::CommandContext& command,
-                                         const console::CommandLine&) {
-        battle_step_speed(command, -1);
-    };
-    setup.commands.handlers[toggle_pause] = [](console::CommandContext& command,
-                                               const console::CommandLine&) {
-        records::net_broadcast_pause_toggle(*command.session);
-        auto& active = match(command.hooks.context);
-        *active.report << ((active.game.pause_bit & OA_KINGDOMS_PAUSE_BIT) ? "Paused" : "Resumed")
-                       << " at tick " << active.game.sim_tick << ".\n";
-    };
     commands.parse_mask = [](void* owner, console::UnitMask& mask, const char* text) -> int32_t {
         auto& state = match(owner);
         return defs::defs_or_name_into_bitset(
@@ -1135,6 +1025,174 @@ void bind_profile(Setup& setup) {
         auto& state = match(owner);
         downloadable_profile(state, state.picture_storage.at(seat).limit_locked);
     };
+    bind_selection_filters(setup);
+}
+
+/// Attaches the battle's command bodies once the unit rows exist.
+///
+/// Session setup runs bind_profile before the mission-start service registers
+/// those rows, so a lookup by name here is the first one that can succeed.
+void bind_battle_commands(Setup& setup) {
+    namespace console = ui::console;
+    namespace knowledge = sim::ai::knowledge;
+    bind_command(setup, "UnitCommand", battle_unit_command);
+    bind_command(
+        setup, "CreateSquad", battle_numbered_command<knowledge::sim_command_create_squad>
+    );
+    bind_command(
+        setup, "RetrieveSquad", battle_numbered_command<knowledge::sim_command_select_squad>
+    );
+    bind_command(
+        setup, "RetrieveSquadAdd", battle_numbered_command<knowledge::sim_command_add_squad>
+    );
+    bind_command(
+        setup, "MapBookmarkStore", battle_numbered_command<present::view::sim_command_select_group>
+    );
+    bind_command(
+        setup,
+        "MapBookmarkRetrieve",
+        [](console::CommandContext& command, const console::CommandLine& line) {
+            auto& active = match(command.hooks.context);
+            const auto hooks = numbered_command_hooks(command);
+            const present::view::SavedViewPlace place{
+                &active, [](void* context, int32_t x, int32_t z) {
+                    auto& state = *static_cast<Setup*>(context);
+                    present::view::render_clear_view_focus(state.game);
+                    if (state.camera)
+                        state.camera->set_position(x, z);
+                    else
+                        present::view::render_set_view_or_target(
+                            state.game, x, z, 0, state.view_radar
+                        );
+                }
+            };
+            auto tokens = line;
+            present::view::sim_command_recall_saved_view(&tokens, active.game, hooks, place);
+        }
+    );
+    bind_command(setup, "ToggleDamageBars", console::console_toggle_damage_bars);
+    bind_command(setup, "ClearChat", console::console_clear_chat);
+    bind_command(setup, "SelectUnits", console::console_select_units);
+    bind_command(setup, "SelectUnitsAdd", console::console_select_units_add);
+    bind_command(setup, "SelectUnitsOnScreen", console::console_select_units_on_screen);
+    bind_command(setup, "SelectUnitsOnScreenAdd", console::console_select_units_on_screen_add);
+    bind_command(
+        setup, "SelectAllUnitsSelectedType", console::console_select_all_units_selected_type
+    );
+    bind_command(
+        setup,
+        "SelectUnitsOnScreenSelectedType",
+        console::console_select_units_on_screen_selected_type
+    );
+    bind_command(setup, "SelectAllUnits", console::console_select_all_units);
+    bind_command(
+        setup, "F2Menu", [](console::CommandContext& command, const console::CommandLine&) {
+            auto& active = match(command.hooks.context);
+            auto& root = active.pause_root;
+            root = formats::gui::Widget{};
+            const auto* screen = active.chapter ? "f2menusingleplayer"
+                                 : active.room  ? "f2menumultiplayer"
+                                                : "f2menuskirmish";
+            if (auto problem = read_panel(*active.catalogue.files, screen, root); !problem.empty())
+                throw std::runtime_error(problem);
+            const auto left = root.x;
+            const auto top = root.y;
+            active.pause_menu = active.battle_controls->open_battle_menu(
+                root,
+                active.game,
+                active.rules,
+                *command.desktop,
+                active.software->frame,
+                !active.room,
+                !active.room
+            );
+            if (active.pause_menu) {
+                active.pause_shift = {root.x - left, root.y - top};
+                active.pause_menu->update_battle_hold(
+                    *active.battle_controls,
+                    *command.desktop,
+                    active.hooks.session_kind(&active, active.game.mission)
+                );
+                *active.report << "F2Menu at " << root.x << ',' << root.y << " opened at tick "
+                               << active.game.sim_tick << ".\n";
+            }
+        }
+    );
+    bind_command(
+        setup, "TrackUnit", [](console::CommandContext& command, const console::CommandLine&) {
+            render_cycle_focus_unit(command, false);
+        }
+    );
+    bind_command(
+        setup,
+        "TrackUnitReverse",
+        [](console::CommandContext& command, const console::CommandLine&) {
+            render_cycle_focus_unit(command, true);
+        }
+    );
+    bind_command(setup, "SelfDestruct", battle_self_destruct);
+    bind_command(
+        setup,
+        "MoveToLastReport",
+        [](console::CommandContext& command, const console::CommandLine&) {
+            move_to_last_report(command);
+        }
+    );
+    bind_command(
+        setup, "MoveToNextUnit", [](console::CommandContext& command, const console::CommandLine&) {
+            move_to_next_unit(command);
+        }
+    );
+    bind_command(
+        setup, "NetScorecard", [](console::CommandContext& command, const console::CommandLine&) {
+            constexpr uint16_t scorecard_shown = 0x8;
+            auto& active = match(command.hooks.context);
+            active.game.link_flags =
+                static_cast<uint16_t>(active.game.link_flags ^ scorecard_shown);
+            *active.report << "Scorecard "
+                           << ((active.game.link_flags & scorecard_shown) ? "on" : "off")
+                           << " at tick " << active.game.sim_tick << ".\n";
+        }
+    );
+    bind_command(
+        setup, "DiplomacyMenu", [](console::CommandContext& command, const console::CommandLine&) {
+            battle_open_diplomacy(command);
+        }
+    );
+    bind_command(
+        setup, "Briefing", [](console::CommandContext& command, const console::CommandLine&) {
+            // A mission with a briefing shows its game information, in a network
+            // game only while map scripts are switched off.
+            constexpr int32_t network = 3;
+            auto& active = match(command.hooks.context);
+            if (!active.selected.briefing)
+                return;
+            if (active.hooks.session_kind(&active, active.game.mission) == network &&
+                !active.rules.disable_map_script)
+                return;
+            active.requested = BattleAction::information;
+            *active.report << "Briefing at tick " << active.game.sim_tick << ".\n";
+        }
+    );
+    bind_command(
+        setup, "IncreaseSpeed", [](console::CommandContext& command, const console::CommandLine&) {
+            battle_step_speed(command, 1);
+        }
+    );
+    bind_command(
+        setup, "DecreaseSpeed", [](console::CommandContext& command, const console::CommandLine&) {
+            battle_step_speed(command, -1);
+        }
+    );
+    bind_command(
+        setup, "TogglePause", [](console::CommandContext& command, const console::CommandLine&) {
+            records::net_broadcast_pause_toggle(*command.session);
+            auto& active = match(command.hooks.context);
+            *active.report << ((active.game.pause_bit & OA_KINGDOMS_PAUSE_BIT) ? "Paused"
+                                                                               : "Resumed")
+                           << " at tick " << active.game.sim_tick << ".\n";
+        }
+    );
 }
 
 } // namespace match_calls

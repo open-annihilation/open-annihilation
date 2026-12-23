@@ -193,6 +193,7 @@ void bind_terrain(Setup& setup) {
         ui::console::register_unit_commands(
             active.commands.state.table, active.keys, *active.catalogue.files
         );
+        bind_battle_commands(active);
     };
     services.register_startup = [](void* owner) {
         auto& active = match(owner);

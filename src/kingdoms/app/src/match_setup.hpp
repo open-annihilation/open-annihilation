@@ -2165,6 +2165,9 @@ records::SpeedHooks speed_hooks(Setup& state);
 /// Binds the installed computer profile to the same filters, seats and command table as play.
 void bind_profile(Setup& setup);
 
+/// Attaches the battle command bodies to rows already registered under their names.
+void bind_battle_commands(Setup& setup);
+
 // Defined in runtime_saveload.cpp.
 
 /// The open saved game the match resumes from. Any other reference ends the

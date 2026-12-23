@@ -32,12 +32,13 @@ and 55 developer entries, then sets the developer fallback to try unit names
 and command files. The page shortcut shares the handler for page. The three
 effect reload commands belong to the developer list but use the option mask.
 
-The console supplies its 29 command handlers and the fallback. The host can
-fill the other slots in `handlers` in registration order. A command whose
+`core_register_startup_hooks` stores a body for each match command that has
+one, then sets the developer fallback. After the unit rows exist, the battle
+attaches its own bodies to those rows by command name. A command whose
 handler is missing does nothing, and the match plays on. The `kingdoms-ui-console-startup` test
 checks traffic, all 158 bindings, handler sharing and fallback dispatch.
 
-`console/registration.hpp` holds the sorted command table. Registration inserts before names that match without regard to case and updates an exact first match. The caller owns the name, handler and row storage. A zero name ends a registration list.
+`console/registration.hpp` holds the sorted command rows. `command_lower_bound` and `command_insert_sorted` find and insert them, and `command_dispatch_choice` chooses the handler from the row or the fallback. Registration inserts before names that match without regard to case and updates an exact first match. The caller owns the name, handler and row storage. A zero name ends a registration list. Dispatch looks up one row and runs the body that row names.
 
 `console/unit_commands.hpp` adds 44 names to the match table. The 43 handlers follow the order of `unit_command_names()` with one shared slot for Facing and FacingQueue. The first 33 names use mask 16. The debug and clipboard commands use mask 4.
 
@@ -60,7 +61,8 @@ dispatch returns. Dropping even part of a line clears the count.
 The owner supplies command names, handlers and space for the sorted rows.
 Registration replaces an exact match at the first case-insensitive match.
 A different spelling goes before that row. An unavailable command can still
-reach the fallback. Dispatch returns the whole mask of the chosen handler.
+reach the fallback. `command_dispatch_choice` returns the whole mask of the
+handler that ran.
 
 `kingdoms-ui-console-commands` exercises parsing, registration, scripts, keys,
 view and display settings, profiling, movie settings, AI directives, unit

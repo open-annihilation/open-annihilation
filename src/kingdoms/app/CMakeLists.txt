@@ -1367,7 +1367,7 @@ Ticks run: 3000 of 3000.
       $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)
     # Each of these runs its battles together, up to four at once.
     set(console_checks native-kingdoms-skirmish-console)
-    foreach(part commands names radar poster profile card stats)
+    foreach(part commands names radar poster profile card battle stats)
       oa_add_kingdoms_native_check(native-kingdoms-skirmish-console-${part} ${Python3_EXECUTABLE}
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_console.py" --${part}
         $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)

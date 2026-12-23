@@ -6,9 +6,9 @@
 
 Without a word: the line, chat, the frame rate and +atm. With one: --commands types every name,
 --names names a selected unit, --radar and --poster read the two pictures those cheats change,
-and --profile plays on under the profile bars. --stats shows and hides the
-performance statistics from Settings and with +stats, over a small battle and a large one;
-`--stats --keep DIR` keeps its pictures.
+--profile plays on under the profile bars, --battle types each unit command, and --stats shows
+and hides the performance statistics from Settings and with +stats, over a small battle and a
+large one; `--stats --keep DIR` keeps its pictures.
 """
 
 from concurrent.futures import ThreadPoolExecutor
@@ -478,6 +478,60 @@ def check_profile(command):
     require_different("frame rate with the profile bars", meter(both), meter(idle))
 
 
+# Unit commands the battle attaches, in catalogue order, and the ones it leaves empty.
+BATTLE_BODIES = (
+    "UnitCommand", "TogglePause", "CreateSquad", "RetrieveSquad", "RetrieveSquadAdd",
+    "SelfDestruct", "SelectUnits", "SelectUnitsAdd", "SelectAllUnits",
+    "SelectAllUnitsSelectedType", "SelectUnitsOnScreen", "SelectUnitsOnScreenAdd",
+    "SelectUnitsOnScreenSelectedType", "TrackUnit", "TrackUnitReverse", "MapBookmarkStore",
+    "MapBookmarkRetrieve", "MoveToLastReport", "MoveToNextUnit", "ToggleDamageBars",
+    "F2Menu", "DiplomacyMenu", "Briefing", "NetScorecard", "ClearChat", "IncreaseSpeed",
+    "DecreaseSpeed",
+)
+BATTLE_EMPTY = (
+    "UnitInfo", "SaveGame", "LoadGame", "FullScreenRadar", "Facing", "FacingQueue",
+    "DebugToggleMovie",
+)
+
+
+def same_frame(*lines):
+    """Submit several console lines before the next scripted frame.
+
+    The headless clock only advances while speed is 10 and the match is not
+    paused, so a change and its reverse have to share one frame.
+    """
+    events = []
+    for line in lines:
+        events += [*ENTER, {"kind": "text", "text": line}, *ENTER]
+    return [events]
+
+
+def check_battle(command):
+    """Each battle body runs, and a unit command with none does nothing."""
+    held = {"TogglePause", "F2Menu", "IncreaseSpeed", "DecreaseSpeed"}
+    steps = fixed_start()
+    for name in BATTLE_EMPTY:
+        steps += say(f"+{name}")
+    for name in BATTLE_BODIES:
+        if name in held:
+            continue
+        steps += say(f"+{name}")
+    steps += same_frame("+DecreaseSpeed", "+IncreaseSpeed")
+    steps += same_frame("+TogglePause", "+TogglePause")
+    steps += say("+F2Menu")
+    report, _ = run(
+        command, "console battle commands", steps + [None] * 40,
+        "F2Menu at ", "SelfDestruct for ", "Scorecard ", "Game speed ",
+        timeout=300, picture=False,
+    )
+    for name in BATTLE_BODIES:
+        if f"Console command {name} mask 16" not in report:
+            sys.exit(f"+{name} did not run\n{report}")
+    for name in BATTLE_EMPTY:
+        if f"Console command {name} mask 0" not in report:
+            sys.exit(f"+{name} was not empty\n{report}")
+
+
 STATS_KEY = '"open-annihilation.kingdoms.frame-stats"'
 DEVELOPER = "settings.nav.developer"
 # A section in view at the top of the list, and turns of the wheel that reach the list's end.
@@ -606,7 +660,7 @@ def check_stats(command):
 CHECKS = {
     "--card": check_card, "--stats": check_stats,
     "--commands": check_commands, "--names": check_names, "--radar": check_radar,
-    "--poster": check_poster, "--profile": check_profile,
+    "--poster": check_poster, "--profile": check_profile, "--battle": check_battle,
 }
 
 
