@@ -296,6 +296,7 @@ of range is clamped. A switch is On for any number above 0: a word such as
 | `open-annihilation.language` | `system`, or a language's BCP-47 tag (`en`, `de`, `es`, `fr`, `it`) | `system` with the player's own file, else `en` |
 | `open-annihilation.language-notice-dismissed` | comma-separated BCP-47 tags of languages the player chose Use English for, when the game asked about a language the operating system wanted that was not installed | none dismissed; each such language is still asked about |
 | `open-annihilation.first-run` | `done` when the welcome setup is finished or skipped; absent, or any other word, means it has not been finished. Show again erases the key | absent, so the welcome shows once |
+| `open-annihilation.kingdoms.first-run` | `done` when the welcome tour over the main menu of Total Annihilation: Kingdoms is finished or skipped; absent, or any other word, means it has not been finished. Show again in Kingdoms erases the key | absent, so the tour shows once |
 | `open-annihilation.content-updates` | `automatically`, `library` (only when the Library opens) or `never`; any other text reads as `automatically` | `automatically` |
 | `open-annihilation.update-check` | `automatically`, `when-asked` (only when asked) or `never`; any other text reads as `automatically` | `automatically` |
 | `open-annihilation.update-checked` | seconds since 1970 of the last check for a new release that reached the server; absent, or any text that is not a whole number, means that has not happened | absent |

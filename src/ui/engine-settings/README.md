@@ -914,7 +914,8 @@ settings host sets) the layout does not apply to that game: the card reads
 "Applies to Total Annihilation only. Kingdoms uses its own keys.", names no
 keys shortcut, shows no Change layout…, and its one button reads "Kingdoms
 key bindings…" and still returns `DialogAction::edit_keys`, which that host
-opens on Kingdoms' own key bindings page.
+opens on Kingdoms' own key bindings page. Welcome setup's hint then leaves
+out the language, which Kingdoms' tour has no step for.
 
 ### The practice pad
 

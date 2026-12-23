@@ -39,8 +39,10 @@
 #ifdef OA_KINGDOMS_TEST_WINDOW
 #include "cinema.hpp"
 #include "runtime.hpp"
+#include "runtime_calls.hpp"
 #include "skirmish.hpp"
 #include "oa/ui/engine_settings.hpp"
+#include "oa/ui/first_run/first_run.hpp"
 #include "oa/ui/paint/painter.hpp"
 #include "oa/ui/settings/profile.hpp"
 #include "menu_audio.hpp"
@@ -3625,6 +3627,42 @@ void recordings_of_a_mod_are_listed() {
     OA_CHECK(out.find("Recorded battle at tick 1,", battle + 1) != std::string::npos);
 }
 
+#ifdef OA_KINGDOMS_TEST_WINDOW
+/// A start a player watches shows the welcome tour without --first-run. A
+/// start that checks something, or that nobody watches, does not.
+void a_watched_start_shows_the_tour() {
+    using oa::ui::first_run::Hold;
+    const SavedVariable automation("CI");
+    const SavedVariable driver("SDL_VIDEO_DRIVER");
+    const auto hold = [](const oa::kingdoms::app::Launch& launch) {
+        return oa::ui::first_run::decide(oa::kingdoms::app::runtime_calls::tour_facts(launch));
+    };
+    const oa::kingdoms::app::Launch played;
+    OA_CHECK(hold(played) == Hold::show);
+
+    auto headless = played;
+    headless.headless = true;
+    OA_CHECK(hold(headless) == Hold::headless_check);
+    auto profiled = played;
+    profiled.preferences_file = "preferences.conf";
+    OA_CHECK(hold(profiled) == Hold::preferences_file);
+    auto counted = played;
+    counted.frame_limit = 1;
+    OA_CHECK(hold(counted) == Hold::unattended);
+    auto scripted = played;
+    scripted.input_events = "events.json";
+    OA_CHECK(hold(scripted) == Hold::unattended);
+    scripted.first_run = true;
+    OA_CHECK(hold(scripted) == Hold::show);
+
+    set_environment("SDL_VIDEO_DRIVER", "dummy");
+    OA_CHECK(hold(played) == Hold::unattended);
+    set_environment("SDL_VIDEO_DRIVER", nullptr);
+    set_environment("CI", "true");
+    OA_CHECK(hold(played) == Hold::unattended);
+}
+#endif
+
 int main(int argc, char** argv) {
     if (oa::test::game_data_requested(argc, argv)) {
         missing_options_artwork();
@@ -3638,6 +3676,9 @@ int main(int argc, char** argv) {
         return oa::test::check_exit_status();
     }
     edition_selection();
+#ifdef OA_KINGDOMS_TEST_WINDOW
+    a_watched_start_shows_the_tour();
+#endif
     terrain_failures();
     std::string out;
     std::string err;

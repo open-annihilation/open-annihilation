@@ -370,7 +370,8 @@ tour writes neither, and the next start shows it again.
 
 **SHOW AGAIN** in Kingdoms' Settings clears Kingdoms' mark alone, and the
 tour opens over the main menu once Settings has closed. It has no language
-step: [the language](languages.md) is chosen in Settings.
+step: [the language](languages.md) is chosen in Settings. The hint there says
+"Walk through online features and the OA buttons again."
 
 `--first-run` shows the tour even when it is done. Without it, the tour
 stays hidden in a headless check, in a run that names `--preferences-file`,

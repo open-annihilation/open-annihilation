@@ -46,6 +46,7 @@ START = "first-run.buttons.start"
 BACK = "first-run.buttons.back"
 # The title of each button's card.
 CARDS = ("Library", "Settings")
+HINT = "Walk through online features and the OA buttons again."
 # The drawn icon is this many points in from the button's edge, and the ring
 # around it is drawn on the icon's outer points.
 INSET = 10
@@ -237,6 +238,13 @@ def check_ways(command, keep):
                     tour=["showing step online"])
     require_marks(skipped, TOTALA, KINGDOMS, '"open-annihilation.update-check" "never"')
 
+    # Next stores the whole choice where only part of it was stored.
+    partly = run("ways: partly on", online.press(NEXT), stored="".join(
+        (native_offline.preferences_text("library"), TOTALA, "\n")))
+    partly.require(tour=["showing step online", "showing step buttons"])
+    require_marks(partly, '"open-annihilation.content-updates" "automatically"',
+                  '"open-annihilation.update-check" "automatically"')
+
     # Escape has nothing to go back to on the first step and ends the last.
     walk = [ESCAPE, online.press(NEXT)]
     last = run("ways: keys", *walk, ESCAPE)
@@ -259,6 +267,9 @@ def check_again(command, keep):
     pages = run("again: settings", GEAR, **done)
     system = pages.press("settings.nav.system")
     page = run("again: system", GEAR, system, **done)
+    # The row's hint names the tour's own two steps.
+    if HINT not in " ".join(page.lines):
+        page.fail(f"Welcome setup's hint is not {HINT!r}")
     # The row's button is at its right.
     show = page.press("settings.first-run", from_right=20)
     accepted = run("again: show", GEAR, system, show, page.press("settings.ok"), [], **done)

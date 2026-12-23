@@ -551,7 +551,8 @@ if(BUILD_TESTING)
   # texture filled again only when needed, its bars and its events.
   if(OA_BUILD_PLATFORM)
     target_compile_definitions(oa-kingdoms-app-test PRIVATE OA_KINGDOMS_TEST_WINDOW=1)
-    target_include_directories(oa-kingdoms-app-test PRIVATE src)
+    target_include_directories(oa-kingdoms-app-test PRIVATE src
+      $<TARGET_PROPERTY:oa-kingdoms-app,INCLUDE_DIRECTORIES>)
     target_link_libraries(oa-kingdoms-app-test PRIVATE SDL3::SDL3 oa-kingdoms-ui-screens-skirmish oa-ui-key-bindings
       oa-kingdoms-ui-screens-ingame-menus oa-kingdoms-ui-screens-dialogs
       oa-kingdoms-ui-screens-options oa-kingdoms-ui-screens-loadsave oa-kingdoms-audio-sound

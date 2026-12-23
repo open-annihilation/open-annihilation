@@ -5751,6 +5751,20 @@ uint64_t parts_digest(const std::vector<settings::LayoutPart>& parts) {
     return digest;
 }
 
+/// Welcome setup's hint names the steps the running game's welcome has:
+/// Kingdoms' has no language step.
+void welcome_setup_names_the_games_steps() {
+    settings::Dialog dialog = opened(Page::system);
+    constexpr std::string_view kTotala =
+        "Walk through the language, online features and the OA buttons again.";
+    constexpr std::string_view kKingdoms = "Walk through online features and the OA buttons again.";
+    CHECK(shows_wrapped(settings::dialog_layout(dialog), kTotala, dialog));
+    CHECK(!shows_wrapped(settings::dialog_layout(dialog), kKingdoms, dialog));
+    dialog.kingdoms_key_bindings = true;
+    CHECK(shows_wrapped(settings::dialog_layout(dialog), kKingdoms, dialog));
+    CHECK(!shows_wrapped(settings::dialog_layout(dialog), kTotala, dialog));
+}
+
 /// UI kit gallery, Developer's fourth row: its label, its hint (two lines at
 /// Compact, one at Regular and Large) and SHOW, which asks for the gallery;
 /// the list under the rows moved down by exactly that row's height at every
@@ -13810,6 +13824,7 @@ int main(int argc, char** argv) {
         the_graphics_page_draws_its_locked_rows();
         the_dialog_draws_on_the_smooth_form_on_whole_pixels();
         developer_mode_lists_every_hack_by_area_closed_at_first();
+        welcome_setup_names_the_games_steps();
         the_kit_gallery_row_moves_only_developers_list();
         update_channel_shows_and_changes();
         frame_graph_shows_and_changes();

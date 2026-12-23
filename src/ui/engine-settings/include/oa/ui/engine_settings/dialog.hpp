@@ -1480,8 +1480,9 @@ struct Dialog {
     /// The game shown uses its own key bindings page, so the layout does
     /// not apply to it: the card says it applies to Total Annihilation
     /// only, offers that game's key bindings page instead of the key
-    /// editor, and does not name the keys shortcut. The host that shows
-    /// that game sets it as the dialog opens.
+    /// editor, and does not name the keys shortcut. Welcome setup's hint
+    /// names no language, which that game's tour does not ask for. The host
+    /// that shows that game sets it as the dialog opens.
     bool kingdoms_key_bindings{};
     /// The modifier Key layout's hint names in "{primary}+/". The host gives
     /// Cmd on macOS; elsewhere, and in the tests and their pins, it is Ctrl.

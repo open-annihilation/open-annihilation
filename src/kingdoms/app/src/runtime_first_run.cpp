@@ -112,8 +112,8 @@ void note_step(Runtime& runtime) {
     runtime.tour.told = step;
 }
 
-/// Stores the online features choice where it changes what is stored, and
-/// gives the running game's Settings the same.
+/// Stores the online features choice, as Total Annihilation's welcome does,
+/// and gives the running game's Settings the same.
 ///
 /// @param runtime the runtime
 /// @param on Turn on online features was chosen
@@ -121,8 +121,6 @@ void apply_online(const Runtime& runtime, bool on) {
     namespace content = oa::app::content;
     namespace update = oa::app::update;
     namespace engine_settings = oa::ui::engine_settings;
-    if (content::online_features_on(stored_values(runtime)) == on)
-        return;
     const auto& hooks = game_switch::switch_hooks();
     if (hooks.accept_settings) {
         auto chosen = settings::active_settings(hooks, hooks.request.profile);
