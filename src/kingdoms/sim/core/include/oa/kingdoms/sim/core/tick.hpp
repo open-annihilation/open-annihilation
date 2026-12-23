@@ -187,6 +187,12 @@ struct TickHooks {
     /// Optional observation after advancing the tick and before the unit scan.
     void (*sample_tick)(void* context){};
 
+    /// Optional answer, after each step, to whether the work that follows a
+    /// frame's steps is due: sight, the message ring and the radar's plot. When
+    /// it is set, that work does not depend on how many steps a frame takes.
+    /// Without it, the work is done once at the end of each frame.
+    bool (*ends_frame)(void* context){};
+
     /// Scans live units. No arguments. The result is ignored.
     void (*scan_units)(void* context){};
 

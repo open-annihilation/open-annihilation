@@ -510,6 +510,98 @@ static void render_stamp_piece(ModelView state, oa_ref32 root) {
     } while (root);
 }
 
+namespace {
+
+/// Composes a held piece with everything it hangs from.
+ModelBasis
+held_basis(const HeldPose& pose, ModelState& state, size_t index, const PieceHooks& hooks) {
+    const auto& piece = state.pieces.at(index);
+    ModelBasis parent{};
+    if (piece.parent) {
+        const auto above = static_cast<size_t>(&state.piece(piece.parent) - state.pieces.data());
+        parent = held_basis(pose, state, above, hooks);
+    } else {
+        ModelBasis identity{};
+        if (hooks.identity)
+            hooks.identity(hooks.context, identity);
+        else
+            core::render_write_identity_matrix(identity);
+        compose(
+            hooks,
+            parent,
+            radians(pose.pitch),
+            -radians(pose.heading),
+            radians(pose.bank),
+            0,
+            0,
+            0,
+            identity
+        );
+    }
+    const auto& node =
+        require_hook(hooks.node, "model node", not_implemented)(hooks.context, piece.model);
+    const auto& held = pose.pieces.at(index);
+    ModelBasis composed{};
+    compose(
+        hooks,
+        composed,
+        radians(held.pitch),
+        -radians(held.heading),
+        radians(held.bank),
+        displacement(node.offset.x, held.offset.x),
+        displacement(node.offset.y, held.offset.y),
+        displacement(node.offset.z, held.offset.z),
+        parent
+    );
+    return composed;
+}
+
+} // namespace
+
+void hold_pose(HeldPose& pose, const ModelState& state, const KingdomsUnit& unit) {
+    if (turn(pose.pitch, unit.pitch) >= turn_threshold ||
+        turn(pose.heading, unit.heading) >= turn_threshold ||
+        turn(pose.bank, unit.bank) >= turn_threshold) {
+        pose.pitch = static_cast<int16_t>(unit.pitch);
+        pose.heading = static_cast<int16_t>(unit.heading);
+        pose.bank = static_cast<int16_t>(unit.bank);
+    }
+    pose.asked = 0;
+    pose.pieces.resize(state.pieces.size());
+    for (size_t i = 0; i < state.pieces.size(); ++i) {
+        const auto& piece = state.pieces[i];
+        pose.pieces[i] = {piece.offset, piece.pitch, piece.heading, piece.bank};
+    }
+}
+
+const KingdomsPoint*
+held_points(HeldPose& pose, ModelState& state, oa_ref32 vertices, const PieceHooks& hooks) {
+    if (vertices && pose.asked == vertices)
+        return pose.points.data();
+    const auto piece = std::ranges::find(state.pieces, vertices, &KingdomsModelPiece::vertices);
+    if (piece == state.pieces.end())
+        not_implemented("held piece points");
+    const auto& node =
+        require_hook(hooks.node, "model node", not_implemented)(hooks.context, piece->model);
+    const auto* source = require_hook(hooks.vertices, "model vertices", not_implemented)(
+        hooks.context, node.vertices
+    );
+    if (pose.pieces.empty())
+        return source;
+    const auto basis =
+        held_basis(pose, state, static_cast<size_t>(piece - state.pieces.begin()), hooks);
+    pose.points.resize(static_cast<size_t>(std::max(node.vertex_count, 0)));
+    for (size_t i = 0; i < pose.points.size(); ++i)
+        pose.points[i] = transformed(source[i], basis);
+    pose.asked = vertices;
+    return pose.points.data();
+}
+
+KingdomsPoint
+held_centre(const HeldPose& pose, ModelState& state, size_t index, const PieceHooks& hooks) {
+    return transformed({}, held_basis(pose, state, index, hooks));
+}
+
 std::span<const std::string_view> pieces_not_implemented() noexcept {
     return {};
 }

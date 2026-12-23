@@ -341,7 +341,7 @@ def play(renderer, backend, *args):
         steps, source = to_software if renderer == "software" else (switch(516), "software")
         switched = run("change renderer in play", steps,
                        "e1ec2d7a0c7e0198774bfa0b8628a49c6a4d69fd2523743f1613f5b3cb29a6d7",
-                       "F2Menu closed at tick 5.", "arrived at tick 47", "Tick 100: state f9aee959",
+                       "F2Menu closed at tick 5.", "arrived at tick 47", "Tick 100: state 891be1fa",
                        stored=source, plain=to_software)
         paths = [line for line in switched.splitlines() if line.startswith("Renderer: ")]
         if (len(paths) < 2 or paths[0].split()[1] != source or set(paths[1:]) != {path} or

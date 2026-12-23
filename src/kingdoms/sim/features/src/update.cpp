@@ -225,7 +225,10 @@ void net_tick_map_features(FeatureUpdate& update) {
             tick_cursor(update, def.shadow_cursor);
         }
     }
-    net_scan_feature_cells(objects, update.scan);
+    if (update.hear)
+        update.hear(update);
+    else
+        net_scan_feature_cells(objects, update.scan);
     shared::tick_active(
         objects.game.sim_tick,
         objects.game.feature_index,

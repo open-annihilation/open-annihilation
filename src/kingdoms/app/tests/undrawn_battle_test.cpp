@@ -147,7 +147,7 @@ void test_bolts_start_at_their_casters_weapon() {
         shot.ready_tick = i == waiting ? 51 : 50;
         shot.burst_left = i == bursting ? 1 : 0;
     }
-    match_calls::start_viewed_bolts(match);
+    match_calls::step_viewed_shots(match);
     const auto start = near_end(match.shots.shots[flying]);
     OA_CHECK(start.x == casters[0].pos_x);
     OA_CHECK(start.y == casters[0].pos_y);

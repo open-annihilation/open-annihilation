@@ -696,8 +696,7 @@ int main() {
 
     // With fixed starts on the riverbed the flying monarch helps build the first Handler.
     // Both Handlers should reach full health without orders from the human.
-    // Both stand at full health at tick 7000; by tick 8500 one has walked
-    // into the human's base and fallen.
+    // The second is raised near tick 6000 and is whole by tick 7300.
     const app::SkirmishSides riverbed{"Aramon", "Zhon"};
     completed = false;
     const auto assistance = app::check_terrain(
@@ -705,7 +704,7 @@ int main() {
         store,
         "The Old Riverbed",
         false,
-        7000,
+        7500,
         frame,
         report,
         completed,

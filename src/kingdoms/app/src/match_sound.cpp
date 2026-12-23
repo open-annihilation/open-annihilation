@@ -132,6 +132,50 @@ int32_t register_match_sound(void* owner, const char* file) {
     );
 }
 
+namespace {
+
+/// How one class sound is chosen and where it is heard.
+struct CategorySound {
+    Setup& state;
+    const sim::map::CellPoint* position{};
+    bool silent{};
+};
+
+void choose_category(
+    CategorySound request,
+    int32_t category,
+    const char* name,
+    int32_t mode,
+    int32_t volume,
+    uint32_t& rolls
+) {
+    audio::sound::SoundHooks sound{};
+    sound.context = &request;
+    sound.register_file = [](void* context, const char* file) {
+        return static_cast<uint32_t>(
+            register_match_sound(&static_cast<CategorySound*>(context)->state, file)
+        );
+    };
+    sound.world = [](
+                      void* context, uint32_t index, int32_t priority, uint8_t repeat, int32_t level
+                  ) {
+        auto& current = *static_cast<CategorySound*>(context);
+        if (current.silent)
+            return 0;
+        if (current.position)
+            return play_at(current.state, static_cast<int32_t>(index), priority, *current.position);
+        return audio::sound::audio_play_world_sound(
+            match_playback(current.state), static_cast<int32_t>(index), priority, repeat, level
+        );
+    };
+    auto& state = request.state;
+    audio::sound::audio_play_weighted_category_sound(
+        state.sounds, category, name, mode, volume, rolls, state.sound_weights, sound
+    );
+}
+
+} // namespace
+
 void play_category(
     Setup& state,
     int32_t category,
@@ -140,31 +184,18 @@ void play_category(
     int32_t volume,
     const sim::map::CellPoint* position
 ) {
-    struct Request {
-        Setup& state;
-        const sim::map::CellPoint* position;
-    } request{state, position};
+    choose_category({state, position}, category, name, mode, volume, state.runtime_seed);
+}
 
-    audio::sound::SoundHooks sound{};
-    sound.context = &request;
-    sound.register_file = [](void* context, const char* file) {
-        return static_cast<uint32_t>(
-            register_match_sound(&static_cast<Request*>(context)->state, file)
-        );
-    };
-    sound.world = [](
-                      void* context, uint32_t index, int32_t priority, uint8_t repeat, int32_t level
-                  ) {
-        auto& current = *static_cast<Request*>(context);
-        if (current.position)
-            return play_at(current.state, static_cast<int32_t>(index), priority, *current.position);
-        return audio::sound::audio_play_world_sound(
-            match_playback(current.state), static_cast<int32_t>(index), priority, repeat, level
-        );
-    };
-    audio::sound::audio_play_weighted_category_sound(
-        state.sounds, category, name, mode, volume, state.runtime_seed, state.sound_weights, sound
-    );
+void roll_category(Setup& state, int32_t category, const char* name) {
+    choose_category({state, nullptr, true}, category, name, 0, 0, state.runtime_seed);
+}
+
+void play_heard_sound(
+    void* owner, int32_t category, const char* name, int32_t mode, int32_t volume
+) {
+    auto& state = match(owner);
+    choose_category({state}, category, name, mode, volume, state.heard_seed);
 }
 
 void play_map_sound(void* owner, int32_t category, const char* name, int32_t mode, int32_t volume) {
@@ -285,14 +316,9 @@ void tick_map_features(void* owner) {
     update.smoke = spawn_attached_smoke<sim::map::CellPoint, int32_t, int32_t>;
     auto& scan = update.scan;
     scan.settings = &state.rules;
-    scan.los_bytes = state.los.at(state.game.periodic_seat);
     scan.sight_grid = state.sight_words;
     scan.random_state = &state.runtime_seed;
-    scan.context = owner;
-    scan.voices = [](void* context, oa_ref32) {
-        return audio::sound::audio_available_voices(match(context).sound_device->mixer);
-    };
-    scan.play = play_map_sound;
+    update.hear = hear_features;
     sim::features::net_tick_map_features(update);
 }
 

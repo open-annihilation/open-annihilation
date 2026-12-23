@@ -35,7 +35,7 @@ target_sources(oa-kingdoms-app PRIVATE src/match_setup.cpp src/match_story.cpp s
   src/match_owner_stream.cpp src/match_death.cpp src/match_victory.cpp src/match_playback.cpp
   src/match_start.cpp src/match_start_world.cpp src/match_start_services.cpp
   src/match_start_terrain.cpp src/match_start_session.cpp
-  src/match_sides.cpp src/match_live.cpp src/runtime_effects.cpp
+  src/match_fixed_view.cpp src/match_sides.cpp src/match_live.cpp src/runtime_effects.cpp
   src/runtime_radar.cpp src/runtime_pointer_roles.cpp src/runtime_match_render.cpp
   src/runtime_order_overlays.cpp src/runtime_hud.cpp src/runtime_messages.cpp
   src/runtime_console.cpp src/runtime_saveload.cpp src/runtime_loading.cpp
@@ -1493,6 +1493,15 @@ Ticks run: 3000 of 3000.
     foreach(match IN ITEMS huntress construction early-tower march defeat)
       oa_add_kingdoms_native_check(native-kingdoms-match-trace-${match} ${Python3_EXECUTABLE}
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_match_trace.py" ${match} $<TARGET_FILE:oa-game>)
+    endforeach()
+    # A battle, a network match and a recording are the same wherever their players look.
+    foreach(view IN ITEMS skirmish network)
+      oa_add_kingdoms_native_check(native-kingdoms-view-${view} ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_view.py" ${view}
+        $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute)
+      if(TEST native-kingdoms-view-${view})
+        set_tests_properties(native-kingdoms-view-${view} PROPERTIES TIMEOUT 600)
+      endif()
     endforeach()
     # Openings of campaign missions beside the original game's traces.
     foreach(opening IN ITEMS sight yard effects height pose)

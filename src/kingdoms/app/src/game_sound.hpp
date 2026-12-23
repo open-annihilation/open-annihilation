@@ -29,6 +29,9 @@ class GameSound {
     /// @param options saved levels and language
     void open(const AssetStore& files, const platform::Options& options);
 
+    /// Whether anything can be heard.
+    [[nodiscard]] bool is_open() const noexcept { return device_ != nullptr; }
+
     /// Applies the accepted sound settings to the current device and playlist.
     /// @param options the session's sound and music choices
     void apply(const platform::Options& options);

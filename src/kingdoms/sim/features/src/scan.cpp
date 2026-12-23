@@ -95,19 +95,30 @@ void net_scan_feature_cells(FeatureObjects& objects, FeatureScan& scan) {
             const auto& definition = objects.definitions[plot.feature];
             if (definition.sound_class < 0 || !visible(game, scan, x, z))
                 continue;
-            int32_t timer = plot.marks & timer_mask;
+            if (!scan.timers.empty() && index >= scan.timers.size())
+                not_implemented("feature sound countdown");
+            const auto held = scan.timers.empty() ? plot.marks : scan.timers[index];
+            const auto keep = [&](int32_t count) {
+                const auto word =
+                    static_cast<uint16_t>((held & ~timer_mask) | (count & timer_mask));
+                if (scan.timers.empty())
+                    plot.marks = word;
+                else
+                    scan.timers[index] = word;
+            };
+            int32_t timer = held & timer_mask;
             if (timer > 0 && --timer == 0) {
                 if (!scan.play)
                     not_implemented("audio_play_weighted_category_sound");
                 scan.play(scan.context, definition.sound_class, nullptr, playback_mode, volume);
                 if (--remaining == 0) {
-                    plot.marks &= static_cast<uint16_t>(~timer_mask);
+                    keep(0);
                     return;
                 }
             }
             if (!timer)
                 timer = delay(definition, scan);
-            plot.marks = static_cast<uint16_t>((plot.marks & ~timer_mask) | (timer & timer_mask));
+            keep(timer);
         }
     }
 }

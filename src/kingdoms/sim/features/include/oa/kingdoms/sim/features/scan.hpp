@@ -25,6 +25,9 @@ struct FeatureScan {
     /// Plays a weighted sound in the category, selecting the first entry for
     /// a null name. The last two arguments select the mode and volume.
     void (*play)(void*, int32_t category, const char* name, int32_t mode, int32_t volume){};
+    /// One countdown for each plot, for a listener whose view is not the
+    /// battle's own. Empty keeps the countdowns in the plots' marks.
+    std::span<uint16_t> timers{};
 };
 
 /// Advances ambient sound timers once every ten ticks, visiting the bottom

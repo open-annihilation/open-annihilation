@@ -705,7 +705,7 @@ void bind_models(Setup& setup) {
                 names,
                 state.animations.sequence(definition.shadow),
                 true,
-                state.pace->refresh.detail_limit,
+                state.fixed_view.pace.pace.refresh.detail_limit,
                 present::model::ModelRefresh::detail_end
             };
             auto& build = reserve_emitter(state, slot);
@@ -724,6 +724,7 @@ void bind_models(Setup& setup) {
         if (!model)
             records::not_implemented("unit model release");
         state.models.at(link - 1).drawn.reset();
+        state.models.at(link - 1).held = {};
         if (auto& pack = state.models.at(link - 1).pack)
             state.pack_spare.push_back(std::move(pack));
         present::model::PieceHooks release{};
@@ -875,6 +876,7 @@ void script_effect(void* owner, KingdomsUnit& unit, uint32_t piece, int32_t code
         Setup& state;
         MatchModel& model;
         oa_ref32 slot{};
+        KingdomsModelPiece piece{}; ///< the one asked for, in its present pose
     } source{state, model, unit.script_machine};
 
     hooks.context = &source;
@@ -883,9 +885,12 @@ void script_effect(void* owner, KingdomsUnit& unit, uint32_t piece, int32_t code
     };
     hooks.transform =
         [](void* context, const KingdomsUnit& actor, uint32_t index) -> const KingdomsModelPiece& {
-        auto& live = static_cast<Source*>(context)->model;
-        present::model::render_build_object_rotation(*live.state, actor, live.geometry->pieces());
-        return live.state->pieces.at(index);
+        auto& [active, live, slot, piece] = *static_cast<Source*>(context);
+        present::model::hold_pose(live.held, *live.state, actor);
+        piece = live.state->pieces.at(index);
+        piece.centre =
+            present::model::held_centre(live.held, *live.state, index, live.geometry->pieces());
+        return piece;
     };
     hooks.vertices = [](void* context, oa_ref32 ref) -> const KingdomsPoint* {
         const auto links = static_cast<Source*>(context)->model.table().links;

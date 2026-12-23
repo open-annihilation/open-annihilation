@@ -475,26 +475,35 @@ void render_draw_side_model(ModelScene& scene, ModelView model) {
     ++model.object.draw_count;
 }
 
-bool prepare_unit_models(ModelScene& scene, const KingdomsUnit& unit) {
+bool visit_posed_units(
+    const ModelScene& scene,
+    const KingdomsUnit& unit,
+    void* context,
+    void (*visit)(void* context, const KingdomsUnit& unit)
+) {
     if (unit.carrier)
         return false;
-    if (!scene.model)
-        not_implemented("unit model");
-    const auto rotate = [&](const KingdomsUnit& current) {
-        auto instance = scene.model(scene.context, current.script_machine);
-        render_build_object_rotation(instance.state, current, instance.geometry);
-    };
-    rotate(unit);
+    visit(context, unit);
     auto link = unit.chain;
     while (link) {
         if (!scene.unit)
             not_implemented("attached unit");
         const auto& child = scene.unit(scene.context, link);
         if (!(child.flags & hidden_attachment))
-            rotate(child);
+            visit(context, child);
         link = child.chain_next;
     }
     return true;
+}
+
+bool prepare_unit_models(ModelScene& scene, const KingdomsUnit& unit) {
+    return visit_posed_units(scene, unit, &scene, [](void* owner, const KingdomsUnit& current) {
+        auto& drawn = *static_cast<ModelScene*>(owner);
+        if (!drawn.model)
+            not_implemented("unit model");
+        auto instance = drawn.model(drawn.context, current.script_machine);
+        render_build_object_rotation(instance.state, current, instance.geometry);
+    });
 }
 
 void render_draw_unit_models(ModelScene& scene, const KingdomsUnit& unit) {

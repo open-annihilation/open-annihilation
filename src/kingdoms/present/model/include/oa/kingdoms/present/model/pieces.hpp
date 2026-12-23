@@ -48,6 +48,26 @@ struct ModelState {
     [[nodiscard]] KingdomsModelPiece& piece(oa_ref32 slot);
 };
 
+/// The turns and shifts of a model's pieces at one moment, kept apart from the
+/// model that is drawn. The points follow from them, so only those asked for
+/// are worked out.
+struct HeldPose {
+    /// What a script has set on one piece.
+    struct Piece {
+        KingdomsPoint offset{};
+        int16_t pitch{};
+        int16_t heading{};
+        int16_t bank{};
+    };
+
+    int16_t pitch{};
+    int16_t heading{};
+    int16_t bank{};
+    std::vector<Piece> pieces{};         ///< in storage order; empty until a pose is held
+    std::vector<KingdomsPoint> points{}; ///< the points asked for last
+    oa_ref32 asked{};                    ///< whose they are; zero once the pose has changed
+};
+
 /// Operations on loaded geometry, live effects and transforms. A missing operation
 /// stops the program when requested.
 struct PieceHooks {
@@ -100,6 +120,32 @@ struct UnitModel {
 /// @param hooks lookup of validated nodes
 /// @return number of live pieces required
 [[nodiscard]] uint32_t render_count_model_pieces(oa_ref32 root, const PieceHooks& hooks);
+
+/// Holds a unit's present pose. As when it is drawn, a turn of the unit smaller
+/// than the drawing threshold keeps the turn held before.
+/// @param[in,out] pose the pose held before, or an empty one
+/// @param state the unit's model, whose pieces are read
+/// @param unit owner of the model
+void hold_pose(HeldPose& pose, const ModelState& state, const KingdomsUnit& unit);
+
+/// Works out one piece's points in the held pose, as drawing the model then
+/// would have left them.
+/// @param[in,out] pose receives the points, which stay until the next call
+/// @param state the same model, for the links between its pieces
+/// @param vertices the point array the piece names
+/// @param hooks lookup of loaded nodes and vertices
+/// @return the points, or the model's own while no pose is held
+[[nodiscard]] const KingdomsPoint*
+held_points(HeldPose& pose, ModelState& state, oa_ref32 vertices, const PieceHooks& hooks);
+
+/// Works out where one piece's origin lies in the held pose.
+/// @param pose a pose that is held
+/// @param state the same model, for the links between its pieces
+/// @param index the piece, in storage order
+/// @param hooks lookup of loaded nodes
+/// @return the origin, relative to the unit
+[[nodiscard]] KingdomsPoint
+held_centre(const HeldPose& pose, ModelState& state, size_t index, const PieceHooks& hooks);
 
 /// Copies each piece's original points and builds the initial links in tree order.
 /// @param[in,out] state object and pieces reserved for this tree

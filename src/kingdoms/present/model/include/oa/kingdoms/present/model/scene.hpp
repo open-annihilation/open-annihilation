@@ -194,6 +194,19 @@ struct ModelScene {
 /// @param[in,out] model live object, counted after drawing
 void render_draw_side_model(ModelScene& scene, ModelView model);
 
+/// Visits a free unit and then its visible attachments, which are posed together.
+/// @param scene lookup of attached units
+/// @param unit head of the attachment chain
+/// @param context passed to `visit`
+/// @param visit called for each unit
+/// @return false for a carried unit, whose parent owns its pose
+bool visit_posed_units(
+    const ModelScene& scene,
+    const KingdomsUnit& unit,
+    void* context,
+    void (*visit)(void* context, const KingdomsUnit& unit)
+);
+
 /// Poses a unit and its visible attachments before measurement or drawing.
 /// @param[in,out] scene live piece transforms and unit links
 /// @param unit head of the attachment chain

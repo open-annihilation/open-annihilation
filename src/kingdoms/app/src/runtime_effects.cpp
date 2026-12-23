@@ -369,7 +369,31 @@ sim::combat::BeamHooks beam_area(Setup& state) {
     return hooks;
 }
 
-void draw_bolt(Setup& state, const defs::WeaponAssets& assets, KingdomsShot& shot) {
+namespace {
+
+/// Finds the picture's own copy of an area bolt, which keeps the target it is
+/// drawn to from one picture to the next.
+KingdomsShot& drawn_area_bolt(Setup& state, const KingdomsShot& shot) {
+    auto& kept = state.drawn_bolts;
+    const auto same = [](const KingdomsShot& a, const KingdomsShot& b) {
+        return a.owner == b.owner && a.weapon == b.weapon && a.ready_tick == b.ready_tick;
+    };
+    const auto found =
+        std::ranges::find_if(kept, [&](const KingdomsShot& bolt) { return same(bolt, shot); });
+    if (found != kept.end())
+        return *found;
+    const auto flying = std::span{state.shots.shots}.first(static_cast<size_t>(state.shots.count));
+    std::erase_if(kept, [&](const KingdomsShot& bolt) {
+        return std::ranges::none_of(flying, [&](const KingdomsShot& live) {
+            return same(bolt, live);
+        });
+    });
+    return kept.emplace_back(shot);
+}
+
+} // namespace
+
+void draw_bolt(Setup& state, const defs::WeaponAssets& assets, const KingdomsShot& shot) {
     auto* owner = &state;
     const auto* caster = sim::combat::unit_from(state.shot_env.units, shot.owner);
     if (!caster)
@@ -423,26 +447,38 @@ void draw_bolt(Setup& state, const defs::WeaponAssets& assets, KingdomsShot& sho
         effects::render_subdivide_lightning(points, first, last, amplitude, seed);
     };
     const auto& calls = state.announcements;
-    bolt.pieces = calls.calls.pieces(owner, *caster);
+    bolt.pieces = match_model(owner, caster->script_machine).drawn_table();
     bolt.scripts = calls.scripts;
     bolt.settings = &state.rules;
     bolt.sight_grid = state.sight.buffers.grid;
     bolt.seat_sight = state.los.at(state.game.periodic_seat).data();
 
-    if (assets.kind == defs::BehaviorKind::lightning)
-        return effects::render_draw_textured_beam(assets.lightning, shot, bolt);
+    // Drawing notes where a bolt starts and ends in the shot. The battle's own
+    // record keeps what the battle put there.
+    if (assets.kind == defs::BehaviorKind::lightning) {
+        auto shown = shot;
+        return effects::render_draw_textured_beam(assets.lightning, shown, bolt);
+    }
     bolt.area = beam_area(state);
+    auto& shown = drawn_area_bolt(state, shot);
     if (assets.kind == defs::BehaviorKind::remote_mind)
-        return effects::render_draw_mind_control_lightning(assets.bolt, shot, bolt);
-    effects::render_draw_freeze_lightning(assets.bolt, shot, bolt);
+        return effects::render_draw_mind_control_lightning(assets.bolt, shown, bolt);
+    effects::render_draw_freeze_lightning(assets.bolt, shown, bolt);
 }
 
-void start_viewed_bolts(Setup& state) {
-    sim::combat::FlightHooks bolts{};
-    bolts.context = &state;
-    bolts.step = [](void* owner, oa_ref32 behavior, KingdomsShot& shot) {
+void step_viewed_shots(Setup& state) {
+    sim::combat::FlightHooks shots{};
+    shots.context = &state;
+    shots.step = [](void* owner, oa_ref32 behavior, KingdomsShot& shot) {
         auto& active = match(owner);
-        if (active.walk_state.spell_kind(behavior) != defs::BehaviorKind::lightning)
+        const auto kind = active.walk_state.spell_kind(behavior);
+        if (kind == defs::BehaviorKind::wandering && active.game.sim_tick >= shot.ready_tick) {
+            const auto ground = sim::map::map_ground_height(
+                active.game, active.env.plots, {shot.live_x, shot.live_y, shot.live_z}
+            );
+            shot.live_y = static_cast<int32_t>(static_cast<uint32_t>(ground) << 16);
+        }
+        if (kind != defs::BehaviorKind::lightning)
             return;
         const auto* caster = sim::combat::unit_from(active.shot_env.units, shot.owner);
         if (!caster)
@@ -452,7 +488,7 @@ void start_viewed_bolts(Setup& state) {
         bolt.scripts = active.announcements.scripts;
         (void)effects::start_beam_at_muzzle(shot, bolt);
     };
-    sim::combat::sim_step_idle_shots(state.shot_env, bolts);
+    sim::combat::sim_step_idle_shots(state.shot_env, shots);
 }
 
 void launch_hail(

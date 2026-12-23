@@ -318,6 +318,7 @@ void bind_session(Setup& setup) {
     };
     script.set_view = [](void* owner, int32_t x, int32_t y, int32_t glide) {
         auto& state = match(owner);
+        move_fixed_view(state, x, y, glide);
         if (glide) {
             present::view::render_set_view_or_target(state.game, x, y, glide, state.view_radar);
             return;
@@ -381,8 +382,11 @@ void bind_session(Setup& setup) {
         const int32_t x = state.game.view_x;
         const int32_t y = state.game.view_y;
         const bool tracking = state.game.focus_unit != 0;
+        // The player's view shakes by the battle's rolls and spends none of them.
+        auto rolls = state.runtime_seed;
+        chase_fixed_view(state);
         present::view::render_chase_focus(
-            state.game, state.slots, state.shots.shots, state.runtime_seed, state.view_radar
+            state.game, state.slots, state.shots.shots, rolls, state.view_radar
         );
         if (state.camera)
             state.camera->note_chase(x, y);
@@ -539,8 +543,14 @@ void bind_session(Setup& setup) {
     };
     hooks.before_tick = [](void* owner) {
         auto& state = match(owner);
+        look_fixed_view(state);
         if (state.give_due_orders)
             state.give_due_orders();
+    };
+    hooks.ends_frame = [](void* owner) {
+        const auto& state = match(owner);
+        return state.sampled % FixedView::ticks_a_picture == 0 ||
+               state.sampled == state.fixed_view.last_tick;
     };
     hooks.sample_tick = [](void* owner) {
         auto& state = match(owner);
@@ -768,7 +778,6 @@ void bind_session(Setup& setup) {
                 sprite,
                 effect_pictures(state)
             );
-            shot.live_y = sprite.position.y;
             return;
         }
         auto draw = sim::visibility::draw_timed_effect;

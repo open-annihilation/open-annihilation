@@ -531,9 +531,8 @@ enemies in this seat's sight. `unit:build`, `unit:queue`, `unit:move`,
 `unit:attack`, `unit:attack_ground` and `unit:stop` are the orders.
 
 The package is a starting point for those calls. On Alkhest Quadrille,
-seeds 1 to 4, it does not beat the built-in player. It reaches the tick limit
-once, with seed 2 on seat 1, and loses the other seven matches. The two
-pairings below are seed 2.
+seeds 1 to 4, it does not beat the built-in player. It loses all eight
+matches. The two pairings below are seed 2.
 Each was run twice, and the digest was the same both times.
 
 This match puts the example on seat 1, side 0, against the built-in
@@ -547,16 +546,16 @@ open-annihilation --game kingdoms --game-dir "$OA_KINGDOMS_GAME_DIR" \
   --brain-map "Alkhest Quadrille" --seed 2 --match-ticks 54000
 ```
 
-It exits 0. The tick limit arrives with both monarchs alive:
+It exits 0. The built-in player is last standing:
 
 ```text
 brain match: map Alkhest Quadrille seed 2 ticks 54000
 brain match: seat 1 home-levy 1.0 level levy side 0
 brain match: seat 2 built-in level hard side 1
-brain match: end tick 54000 winner none reason time
-brain match: seat 1 units 1 built 0 lost 0 kills 0 metal 1640 energy 0 metal-produced 0 energy-produced 0 instructions 3479146 status playing
-brain match: seat 2 units 61 built 0 lost 0 kills 0 metal 3 energy 0 metal-produced 0 energy-produced 0 instructions - status built-in
-brain match: digest e52717bc27f96c34
+brain match: end tick 44954 winner seat 2 reason last-standing
+brain match: seat 1 units 0 built 0 lost 0 kills 0 metal 1 energy 0 metal-produced 0 energy-produced 0 instructions 4125933 status playing
+brain match: seat 2 units 54 built 0 lost 0 kills 0 metal 0 energy 0 metal-produced 0 energy-produced 0 instructions - status built-in
+brain match: digest e69efb9ad78ce199
 ```
 
 The same folder on seat 2, side 2, against the built-in player on side
@@ -579,7 +578,7 @@ brain match: seat 2 home-levy 1.0 level levy side 2
 brain match: end tick 34188 winner seat 1 reason last-standing
 brain match: seat 1 units 43 built 0 lost 0 kills 0 metal 0 energy 0 metal-produced 0 energy-produced 0 instructions - status built-in
 brain match: seat 2 units 0 built 0 lost 0 kills 0 metal 1 energy 0 metal-produced 0 energy-produced 0 instructions 3449322 status playing
-brain match: digest f2bfa5e28f30554e
+brain match: digest a5bc8536a78613c3
 ```
 
 `status playing` means the script stayed inside its budget

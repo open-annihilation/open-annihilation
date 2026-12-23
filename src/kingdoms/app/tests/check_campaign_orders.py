@@ -88,10 +88,10 @@ def outpost_steps():
         (1, click(368, 160)), (10, click(288, 403)),
         # Two Aramon swordsmen reach the south bank near tick 5900 and would
         # kill the Mason at the unfinished Cabal. Send the starting army ahead
-        # to stand east of the site, at cell (84, 97), then return the view.
+        # to stand east of the site, at cell (86, 97), then return the view.
         # That order also moves the Cabal's rally point, so give the Cabal a
         # rally point of its own at cell (96.75, 35.75) for the Mason.
-        (20, select_all + scroll(left, 18) + scroll(down, 66) + move + click(384, 224) +
+        (20, select_all + scroll(left, 18) + scroll(down, 66) + move + click(420, 224) +
          scroll(up, 66) + scroll(right, 18)),
         (24, click(368, 160)), (26, move + click(300, 300)),
         (870, scroll(down, 10)),
@@ -288,7 +288,9 @@ def fleet_steps():
     steps[2412] = key(108, 15)
     steps[2413] = [dict(kind="pointer_move", x=155, y=45)]
     steps[2416] = click(155, 45)
-    steps[3600] = drag(10, 10, 500, 280)
+    # Some stand higher up the beach than the ships' view shows.
+    steps[3598] = scroll(82, 5)
+    steps[3600] = drag(10, 10, 500, 360)
     steps[3620] = [dict(kind="pointer_move", x=600, y=10)]
     return [dict(frame=frame, events=events) for frame, events in steps.items()]
 

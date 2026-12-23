@@ -1,107 +1,172 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// A battle that draws no picture still turns the models of the units in view.
-// A shot aims at its target's points as they were last posed, so a model left
-// at an old heading sends the shot somewhere else.
+// A shot aims at its target's points as they were last posed. The battle poses
+// the units in its own view, so neither where the player looks nor what is
+// drawn for them sends a shot somewhere else.
 
 #include "match_setup.hpp"
 #include "match_state.hpp"
 
+#include "oa/kingdoms/present/model/pieces.hpp"
 #include "oa/kingdoms/present/model/scene.hpp"
 #include "oa/test/check.hpp"
 
 #include <array>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <memory>
 
 namespace {
 using namespace oa::kingdoms;
 using namespace oa::kingdoms::app;
+using match_calls::MatchModel;
 using match_calls::Setup;
 namespace model = present::model;
 
 constexpr int32_t one = 1 << 16;
 constexpr int32_t reach = 100 * one;
 constexpr uint16_t quarter_turn = 0x4000;
-constexpr oa_ref32 node_key = 1, vertex_key = 2;
-/// The drawn rows start 32 above the view, so these reach four rows into it.
-constexpr int32_t drawn_rows = 36;
+/// Where the player looks, well clear of the battle's own view.
+constexpr int32_t player_view = 4000;
 
 /// Slot 0 is no unit.
-enum : size_t { none, viewed, out_of_view, below_view, dead, without_script, unit_count };
+enum : size_t { none, viewed, seen_by_player, dead, without_script, unit_count };
 
-/// Five units turned a quarter since their one-point models were last posed.
-struct Models {
-    std::array<model::ModelState, unit_count> states{};
-    KingdomsModelNode node{};
-    KingdomsPoint ahead{0, 0, reach};
+/// Four units turned a quarter since their one-point models were last posed.
+struct Battle {
+    oa::AssetStore artwork{std::filesystem::path{"."}};
+    std::unique_ptr<MatchState> state = std::make_unique<MatchState>();
+    std::unique_ptr<Setup> setup = std::make_unique<Setup>(artwork, *state);
+    model::LoadedGeometry geometry{};
+    oa_ref32 vertices{};
 
-    [[nodiscard]] const KingdomsPoint& point(size_t unit) const {
-        return states.at(unit).points.at(vertex_key)[0];
+    Battle();
+
+    [[nodiscard]] MatchModel& model_of(size_t unit) { return setup->models.at(unit); }
+
+    /// The point a shot aims by.
+    [[nodiscard]] KingdomsPoint aim(size_t unit) {
+        const auto links = model_of(unit).table().links;
+        return links.vertices(links.context, vertices)[0];
+    }
+
+    /// The point a picture shows.
+    [[nodiscard]] KingdomsPoint drawn(size_t unit) {
+        const auto links = model_of(unit).drawn_table().links;
+        return links.vertices(links.context, vertices)[0];
     }
 };
 
-void test_units_in_view_are_posed() {
-    oa::AssetStore artwork{std::filesystem::path{"."}};
-    auto state = std::make_unique<MatchState>();
-    auto setup = std::make_unique<Setup>(artwork, *state);
+Battle::Battle() {
     auto& match = *setup;
-    Models models{};
-    models.node.vertex_count = 1;
-    models.node.vertices = vertex_key;
+    geometry.root = 1;
+    vertices = geometry.root + static_cast<oa_ref32>(sizeof(KingdomsModelNode));
+    KingdomsModelNode node{};
+    node.vertex_count = 1;
+    node.vertices = vertices;
+    const KingdomsPoint ahead{0, 0, reach};
+    geometry.bytes.resize(sizeof node + sizeof ahead);
+    std::memcpy(geometry.bytes.data(), &node, sizeof node);
+    std::memcpy(geometry.bytes.data() + sizeof node, &ahead, sizeof ahead);
+
     match.slots.resize(unit_count);
-    match.game.sort_rows = drawn_rows;
+    match.hot.resize(unit_count);
+    match.models.resize(unit_count);
+    match.definitions.resize(1);
+    match.game.unit_array_begin = sizeof(KingdomsUnit);
+    match.game.unit_array_end = match.game.unit_array_begin +
+                                static_cast<oa_ref32>((unit_count - 1) * sizeof(KingdomsUnit));
+    match.game.screen_div_x = match.game.screen_div_y = 2 * player_view;
+    match.game.view_x = player_view;
+    match.game.map_x = FixedView::columns;
+    match.game.map_y = FixedView::rows;
+    constexpr uint32_t airborne = 1;
     for (size_t i = viewed; i < unit_count; ++i) {
         auto& unit = match.slots[i];
-        unit.flags = i == dead ? 0u : OA_KINGDOMS_UNIT_ALIVE;
+        unit.slot_index = static_cast<uint16_t>(i);
+        unit.flags = airborne | (i == dead ? 0u : OA_KINGDOMS_UNIT_ALIVE);
         unit.script = i == without_script ? 0u : 1u;
         unit.script_machine = static_cast<oa_ref32>(i + 1);
         unit.heading = quarter_turn;
-        unit.pos_z = i == below_view ? reach : 0;
-        auto& shown = models.states.at(i);
-        shown.reference = unit.script_machine;
-        shown.object.root_piece = shown.reference + sizeof(KingdomsModelObject);
-        shown.pieces.resize(1);
-        shown.pieces[0].model = node_key;
-        shown.pieces[0].vertices = vertex_key;
-        shown.pieces[0].transform_stamp = 1;
-        shown.points[vertex_key] = std::make_unique<KingdomsPoint[]>(1);
-        shown.points[vertex_key][0] = models.ahead;
+        unit.pos_x = ((i == seen_by_player ? player_view : 0) + 100) * one;
+        unit.pos_z = 100 * one;
+        auto& shown = model_of(i);
+        shown.geometry = &geometry;
+        shown.state = std::make_unique<model::ModelState>();
+        shown.state->reference = unit.script_machine;
+        shown.state->object.root_piece =
+            unit.script_machine + static_cast<oa_ref32>(sizeof(KingdomsModelObject));
+        shown.state->pieces.resize(1);
+        shown.state->pieces[0].model = geometry.root;
+        shown.state->pieces[0].vertices = vertices;
+        shown.state->points[vertices] = std::make_unique<KingdomsPoint[]>(1);
+        shown.state->points[vertices][0] = ahead;
     }
-    match.hot = {viewed, below_view, dead, without_script};
-    match.game.hot_index = static_cast<int32_t>(match.hot.size());
-    match.scene.context = &models;
-    match.scene.model = [](void* owner, oa_ref32 ref) -> model::SceneModel {
-        auto& shown = *static_cast<Models*>(owner);
-        model::PieceHooks geometry{};
-        geometry.context = owner;
-        geometry.node = [](void* context, oa_ref32) -> const KingdomsModelNode& {
-            return static_cast<Models*>(context)->node;
-        };
-        geometry.vertices = [](void* context, oa_ref32) -> const KingdomsPoint* {
-            return &static_cast<Models*>(context)->ahead;
-        };
-        return {model::ModelView{shown.states.at(ref - 1)}, geometry};
+}
+
+bool straight_ahead(const KingdomsPoint& point) {
+    return point.x == 0 && point.z == reach;
+}
+
+/// A quarter turn takes the point from straight ahead to straight sideways.
+bool turned(const KingdomsPoint& point) {
+    return std::abs(std::abs(point.x) - reach) < one && std::abs(point.z) < one;
+}
+
+void test_shots_aim_by_the_battles_own_view() {
+    Battle battle;
+    match_calls::look_fixed_view(*battle.setup);
+    OA_CHECK(turned(battle.aim(viewed)));
+    for (const size_t still : {seen_by_player, dead, without_script})
+        OA_CHECK(straight_ahead(battle.aim(still)));
+    OA_CHECK(battle.setup->game.view_x == player_view);
+}
+
+void test_a_picture_leaves_the_aim_alone() {
+    Battle battle;
+    auto& shown = battle.model_of(seen_by_player);
+    model::render_build_object_rotation(
+        *shown.state, battle.setup->slots[seen_by_player], battle.geometry.pieces()
+    );
+    OA_CHECK(turned(battle.drawn(seen_by_player)));
+    OA_CHECK(straight_ahead(battle.aim(seen_by_player)));
+}
+
+/// A blast shakes both views, and the player's camera spends none of the
+/// battle's rolls however it is set.
+void test_a_shake_rolls_alike_for_every_player() {
+    constexpr int32_t strength = 20, ticks = 4;
+    const auto rolls_after = [](int32_t view, uint8_t no_shake) {
+        Battle battle;
+        auto& match = *battle.setup;
+        match.game.view_x = view;
+        match.console_settings.no_shake = no_shake;
+        match.fixed_view.blast = {100 * one, 0, 100 * one};
+        match_calls::shake_views(match, strength, ticks);
+        OA_CHECK(match.fixed_view.shake_amplitude == strength);
+        OA_CHECK(
+            match.game.shake_amplitude == (no_shake              ? 0
+                                           : view == player_view ? strength / 2
+                                                                 : strength)
+        );
+        for (int32_t i = 0; i < ticks; ++i)
+            match_calls::chase_fixed_view(match);
+        return match.runtime_seed;
     };
-
-    match_calls::pose_viewed_units(match);
-
-    // A quarter turn takes the point from straight ahead to straight sideways.
-    const auto& turned = models.point(viewed);
-    OA_CHECK(std::abs(std::abs(turned.x) - reach) < one);
-    OA_CHECK(std::abs(turned.z) < one);
-    for (const size_t still : {out_of_view, below_view, dead, without_script}) {
-        OA_CHECK(models.point(still).x == 0);
-        OA_CHECK(models.point(still).z == reach);
-    }
+    const auto rolls = rolls_after(0, 0);
+    OA_CHECK(rolls != Battle{}.setup->runtime_seed);
+    OA_CHECK(rolls_after(player_view, 0) == rolls);
+    OA_CHECK(rolls_after(0, 1) == rolls);
 }
 
 } // namespace
 
 int main() {
-    test_units_in_view_are_posed();
+    test_shots_aim_by_the_battles_own_view();
+    test_a_picture_leaves_the_aim_alone();
+    test_a_shake_rolls_alike_for_every_player();
     return oa::test::check_exit_status();
 }

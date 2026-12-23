@@ -6,7 +6,7 @@
 
 On Alkhest Quadrille, seed 1, Home Levy wins from either seat on side 0
 against the idle brain. Repeat both wins in fresh folders. The example
-loses to the built-in player on side 0 and reaches the limit on side 2.
+loses to the built-in player on side 0 and on side 2.
 """
 
 import argparse
@@ -54,12 +54,12 @@ SEAT_ONE = (
     "brain match: map Alkhest Quadrille seed 2 ticks 54000",
     "brain match: seat 1 home-levy 1.0 level levy side 0",
     "brain match: seat 2 built-in level hard side 1",
-    "brain match: end tick 54000 winner none reason time",
-    "brain match: seat 1 units 1 built 0 lost 0 kills 0 metal 1640 energy 0 "
-    "metal-produced 0 energy-produced 0 instructions 3479146 status playing",
-    "brain match: seat 2 units 61 built 0 lost 0 kills 0 metal 3 energy 0 "
+    "brain match: end tick 44954 winner seat 2 reason last-standing",
+    "brain match: seat 1 units 0 built 0 lost 0 kills 0 metal 1 energy 0 "
+    "metal-produced 0 energy-produced 0 instructions 4125933 status playing",
+    "brain match: seat 2 units 54 built 0 lost 0 kills 0 metal 0 energy 0 "
     "metal-produced 0 energy-produced 0 instructions - status built-in",
-    "brain match: digest e52717bc27f96c34",
+    "brain match: digest e69efb9ad78ce199",
 )
 SEAT_TWO = (
     "brain match: map Alkhest Quadrille seed 2 ticks 54000",
@@ -70,7 +70,7 @@ SEAT_TWO = (
     "metal-produced 0 energy-produced 0 instructions - status built-in",
     "brain match: seat 2 units 0 built 0 lost 0 kills 0 metal 1 energy 0 "
     "metal-produced 0 energy-produced 0 instructions 3449322 status playing",
-    "brain match: digest f2bfa5e28f30554e",
+    "brain match: digest a5bc8536a78613c3",
 )
 
 
@@ -164,7 +164,7 @@ def main():
             if any("stopped" in line for line in report):
                 sys.exit(f"{label} stopped a script")
             require_lines(output, expected, label)
-        print("home levy: repeated wins against idle, timeout and loss against built-in")
+        print("home levy: repeated wins against idle, losses against built-in")
 
 
 if __name__ == "__main__":

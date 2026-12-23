@@ -163,13 +163,12 @@ bool select_types(
     // Doubled and halved damage are the console bytes combat already reads.
     shots.damage_scale = reinterpret_cast<sim::combat::DamageScale*>(&setup.console_settings);
     shots.effects.shake_visible = [](void* owner, const sim::map::CellPoint& pos) -> int32_t {
-        return present::view::console_test_point_in_view(impact_match(owner).game, pos);
+        // Each view weighs the blast by its own place in shake_views.
+        impact_match(owner).fixed_view.blast = pos;
+        return 1;
     };
     shots.effects.shake = [](void* owner, int32_t magnitude, int32_t duration) {
-        auto& state = impact_match(owner);
-        present::view::console_blend_saved_point(
-            state.game, state.console_settings.no_shake, magnitude, duration
-        );
+        shake_views(impact_match(owner), magnitude, duration);
     };
     shots.effects.play_sound =
         [](void* owner, uint16_t index, int32_t channel, const sim::map::CellPoint& pos) {

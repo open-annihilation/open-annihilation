@@ -409,11 +409,14 @@ void sim_tick(
         for (;;) {
             countdown -= 1;
             one_iteration(game, clock, network, original, countdown, records, hooks);
+            if (hooks.ends_frame && hooks.ends_frame(hooks.context))
+                after_iterations(game, records, hooks);
             if (countdown == 0)
                 break;
         }
     }
-    after_iterations(game, records, hooks);
+    if (!hooks.ends_frame)
+        after_iterations(game, records, hooks);
 }
 
 namespace {

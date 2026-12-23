@@ -45,6 +45,9 @@ struct FeatureUpdate {
         int32_t kind,
         int32_t steam
     ){};
+    /// Optional: scans the features heard, for a match whose players hear
+    /// another view than the battle's. Without it, `scan` is run once.
+    void (*hear)(FeatureUpdate& update){};
 };
 
 /// Advances shared picture cursors, ambient sounds and the active feature

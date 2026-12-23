@@ -296,7 +296,7 @@ void bind_death(Setup& setup) {
         auto& model = match_model(owner, unit->script_machine);
         if (!model.state || !model.geometry)
             records::not_implemented("blood model");
-        present::model::render_build_object_rotation(*model.state, *unit, model.geometry->pieces());
+        present::model::hold_pose(model.held, *model.state, *unit);
         state.posed = &model;
     };
     announcements.scripts.resolve_vertices = [](void* owner, oa_ref32 ref) {

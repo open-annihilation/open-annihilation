@@ -150,12 +150,13 @@ def fail(message, logs, lines=40):
     sys.exit(f"{message}\n{tails}")
 
 
-def play(command, scratch, arguments, battle=None, computers=False):
+def play(command, scratch, arguments, battle=(None, None), computers=False):
     """Plays one menu-started match between a host and a guest to its end.
 
     arguments(folder, name) gives each game's arguments after its menu clicks.
     With computers each game seats a computer player before it presses Play:
     the guest first, in the third row, and then the host, in the fourth.
+    battle holds the host's and the guest's battle steps.
     Returns the host's and the guest's output and their log paths; exits when
     a game does not start, does not finish or exits with an error.
     """
@@ -167,7 +168,7 @@ def play(command, scratch, arguments, battle=None, computers=False):
     )
     host, host_log, host_path = start(
         command, host_folder, "host", host_buttons, arguments(host_folder, "host"),
-        {**DRIVERS, "OA_KINGDOMS_BIND_ADDRESS": host_address}, battle,
+        {**DRIVERS, "OA_KINGDOMS_BIND_ADDRESS": host_address}, battle[0],
     )  # fmt: skip
     deadline = time.monotonic() + 120
     while "Kingdoms host listening" not in host_path.read_text(errors="replace"):
@@ -179,7 +180,7 @@ def play(command, scratch, arguments, battle=None, computers=False):
     guest, guest_log, guest_path = start(
         command, guest_folder, "join", join_buttons, arguments(guest_folder, "join"),
         {**DRIVERS, "OA_KINGDOMS_BIND_ADDRESS": guest_address, "OA_KINGDOMS_JOIN_ADDRESS": host_address},
-        battle,
+        battle[1],
     )  # fmt: skip
     logs = [host_path, guest_path]
     try:

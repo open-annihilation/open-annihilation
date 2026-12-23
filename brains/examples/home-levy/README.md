@@ -56,8 +56,8 @@ brain match: digest 45e05c747a109486
 ## Against the built-in player
 
 The check also plays these two matches on the same map and seed.
-With Home Levy on seat 1, side 0, both monarchs survive to the tick
-limit. The built-in player wins when Home Levy plays seat 2, side 2.
+The built-in player wins both: against Home Levy on seat 1, side 0, and
+on seat 2, side 2.
 
 ```sh
 open-annihilation --game kingdoms --game-dir "$OA_KINGDOMS_GAME_DIR" \
@@ -68,8 +68,8 @@ open-annihilation --game kingdoms --game-dir "$OA_KINGDOMS_GAME_DIR" \
 ```
 
 ```text
-brain match: end tick 54000 winner none reason time
-brain match: digest e52717bc27f96c34
+brain match: end tick 44954 winner seat 2 reason last-standing
+brain match: digest e69efb9ad78ce199
 ```
 
 ```sh
@@ -82,7 +82,7 @@ open-annihilation --game kingdoms --game-dir "$OA_KINGDOMS_GAME_DIR" \
 
 ```text
 brain match: end tick 34188 winner seat 1 reason last-standing
-brain match: digest f2bfa5e28f30554e
+brain match: digest a5bc8536a78613c3
 ```
 
 The registered check is `native-kingdoms-example-brain`.

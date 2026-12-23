@@ -256,14 +256,6 @@ void display_unit(Setup& active, const KingdomsUnit& unit) {
     present::model::render_draw_unit_models(active.scene, unit);
 }
 
-void pose_viewed_units(Setup& active) {
-    ui::hud::visit_drawn_units(
-        active.game, active.slots, active.hot, &active, [](void* owner, const KingdomsUnit& unit) {
-            (void)present::model::prepare_unit_models(match(owner).scene, unit);
-        }
-    );
-}
-
 void refresh_unit_panel(void* owner) {
     auto& setup = match(owner);
     auto& selection = setup.panel_selection;

@@ -348,12 +348,9 @@ std::size_t advance_match(Setup& state, std::size_t count, tick::ReplayOutput ou
     const tick::TickRecords records{&state.env, &state.walk, &state.queue, &state.sight};
     auto& game = state.game;
     std::size_t done = 0;
-    // The opening view is drawn before the first tick, so the first shots aim at
-    // units posed as it shows them.
-    if (count && state.sampled == 0 && state.load_failure.empty()) {
+    // The opening view is listed before the first tick.
+    if (count && state.sampled == 0 && state.load_failure.empty())
         state.hooks.list_units(state.hooks.context);
-        pose_viewed_units(state);
-    }
     while (done < count && state.load_failure.empty() && state.order_problem.empty() &&
            plays_on(state)) {
         // A scripted match does not return to the menu, so a live session is
@@ -380,10 +377,6 @@ std::size_t advance_match(Setup& state, std::size_t count, tick::ReplayOutput ou
         );
         if (ran == 0)
             break;
-        if (output == tick::ReplayOutput::simulation) {
-            pose_viewed_units(state);
-            start_viewed_bolts(state);
-        }
         if (time_frame) {
             // This pump simulated its ticks and drew the software battle view.
             // The sample is this process's own processor time, so another job on

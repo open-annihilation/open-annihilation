@@ -156,7 +156,7 @@ def main():
             "--seed", "7", "--match-ticks", str(TICKS), "--headless-check",
             "--net-record", str(folder / "match.tkd"),
         ],
-        battle_steps(),
+        (battle_steps(), battle_steps()),
     )  # fmt: skip
     headless_monarchs = require_click(texts, logs, "headless")
     for log in logs:

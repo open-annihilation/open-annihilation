@@ -356,7 +356,8 @@ std::string check_match(
     if (!story && !lan && solo_rules)
         setup->rules = *solo_rules;
     if (story)
-        setup->fixed_pace.follow_briefing();
+        for (auto* pace : {&setup->fixed_pace, &setup->fixed_view.pace})
+            pace->follow_briefing();
     if (live) {
         if (live->pace)
             setup->pace = live->pace;
@@ -606,7 +607,7 @@ std::string check_match(
     setup->start.seed = seed;
     setup->trace_path = trace_digest;
     setup->report = &out;
-    setup->snapshot_tick = ticks;
+    setup->snapshot_tick = setup->fixed_view.last_tick = ticks;
     setup->play_past_end = picture && picture->play_past_end;
     setup->packs.player = picture;
     // The card holds one match's ground: this is another.
@@ -1166,7 +1167,7 @@ std::string check_match(
         setup->trace.close();
     if (setup->trace_failed || setup->trace.fail())
         return "Could not write the skirmish tick trace.";
-    if (!trace_digest.empty() && !setup->sampled)
+    if (!trace_digest.empty() && !setup->sampled && !live)
         out << "No tick trace written.\n";
     completed = pending.empty() && missing.empty() &&
                 (setup->sampled == ticks || !plays_on(*setup) || brain_done);

@@ -30,6 +30,7 @@
 #include "map_features.hpp"
 #include "match_card.hpp"
 #include "match_display.hpp"
+#include "match_fixed_view.hpp"
 #include "match_keys.hpp"
 #include "match_motion.hpp"
 #include "match_radar.hpp"
@@ -144,6 +145,7 @@
 #include "oa/kingdoms/sim/features/objects.hpp"
 #include "oa/kingdoms/sim/features/placement.hpp"
 #include "oa/kingdoms/sim/features/shore_groups.hpp"
+#include "oa/kingdoms/sim/features/update.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
 #include "oa/kingdoms/sim/map/footprint.hpp"
 #include "oa/kingdoms/sim/map/minimap.hpp"
@@ -505,6 +507,10 @@ struct MatchModel {
     std::unique_ptr<ModelSmoke> smoke{};
     std::unique_ptr<present::model::ModelState> state{};
     present::model::LoadedGeometry* geometry{};
+    /// Its pose as the battle's own view last showed it, which a shot aims at.
+    /// The pieces in `state` are posed by the player's picture. It goes with
+    /// `state`.
+    present::model::HeldPose held{};
     /// Its pose of the model an installed graphics pack gives it, once a
     /// frame has drawn it so. It goes with `state`.
     std::unique_ptr<present::model::DrawnPose> drawn{};
@@ -515,8 +521,21 @@ struct MatchModel {
     /// of it was counted as drawn and was not.
     bool own_picture_skipped{};
 
-    /// Resolves the script's piece numbers and the owning model's local links.
+    /// Resolves the script's piece numbers and the owning model's local links,
+    /// in the pose the battle plays by.
     sim::script::calls::PieceTable table() {
+        auto pose = drawn_table();
+        pose.links.vertices = [](void* context, oa_ref32 link) -> const KingdomsPoint* {
+            auto& model = *static_cast<MatchModel*>(context);
+            return present::model::held_points(
+                model.held, *model.state, link, model.geometry->pieces()
+            );
+        };
+        return pose;
+    }
+
+    /// The same in the pose the player's picture last gave it, for drawing.
+    sim::script::calls::PieceTable drawn_table() {
         sim::script::calls::PieceLinks links{};
         links.context = this;
         links.piece = [](void* context, oa_ref32 link) {
@@ -932,6 +951,14 @@ struct Setup {
     /// Stream of the per-frame redraw rolls. The menus drew from it first: the
     /// order of their music, then the order of the computer players' names.
     uint32_t picture_seed{1};
+    /// The view the battle is played by, whatever the player looks at.
+    FixedView fixed_view{};
+    /// Each plot's countdown to the next sound the player hears from its
+    /// feature, and the stream of those sounds. The battle has its own.
+    std::vector<uint16_t> heard_features{};
+    uint32_t heard_seed{1};
+    /// The area bolts in the picture, each with the target it is drawn to.
+    std::vector<KingdomsShot> drawn_bolts{};
     // Each model owns a list head. Construction particles share the following slots.
     std::vector<effects::EnergyNode> sparks{};
     effects::EnergyStore energy{{}, 0, {}, runtime_seed, {}};
@@ -1513,6 +1540,14 @@ void play_category(
     const sim::map::CellPoint* position
 );
 
+/// Rolls a class's next sound as `play_category` does, without playing it.
+void roll_category(Setup& state, int32_t category, const char* name);
+
+/// Plays a sound at centre pan that only this player hears, on their own rolls.
+void play_heard_sound(
+    void* owner, int32_t category, const char* name, int32_t mode, int32_t volume
+);
+
 /// Plays a map or order cue at centre pan.
 void play_map_sound(void* owner, int32_t category, const char* name, int32_t mode, int32_t volume);
 
@@ -1963,12 +1998,12 @@ std::optional<sim::combat::WaveImpact> wave_impact(defs::BehaviorKind kind);
 sim::combat::BeamHooks beam_area(Setup& state);
 
 /// Line and area spells share the camera, drawing device and caster's muzzle.
-void draw_bolt(Setup& state, const defs::WeaponAssets& assets, KingdomsShot& shot);
+void draw_bolt(Setup& state, const defs::WeaponAssets& assets, const KingdomsShot& shot);
 
-/// Moves the near end of every line-of-sight bolt to its caster's weapon, as a
-/// picture of the battle does. A battle that shows no picture calls this at the
-/// end of each frame, so its shots hold what a shown battle's hold.
-void start_viewed_bolts(Setup& state);
+/// Does to the shots in flight what drawing them does in the original: the near
+/// end of a line-of-sight bolt moves to its caster's weapon, and a wandering
+/// spell settles on the ground. Drawing itself leaves the shots alone.
+void step_viewed_shots(Setup& state);
 
 /// Starts a hail spell's falling pieces for a shot that has just left the unit.
 void launch_hail(
@@ -2155,6 +2190,34 @@ ui::hud::DragHooks placement_drawing(ui::hud::BattleView& view);
 /// battle slot, the hovered unit and the call that draws one unit's marks.
 void bind_order_marks(Setup& active);
 
+// Defined in match_fixed_view.cpp.
+
+/// Moves the battle's view with the player's when a script places it.
+/// @param[in,out] state the match, before its player's view moves
+/// @param x left edge the script asks for, given the player's window
+/// @param y top edge
+/// @param glide nonzero to approach it over the next ticks
+void move_fixed_view(Setup& state, int32_t x, int32_t y, int32_t glide);
+
+/// Takes up the battle's view before every second tick: the units in it are
+/// posed, so that shots aim at them so, and what a picture changes in the
+/// battle is changed.
+void look_fixed_view(Setup& state);
+
+/// Moves the battle's view one tick, by its glide and its shake.
+void chase_fixed_view(Setup& state);
+
+/// Shakes the battle's view and the player's, each by half when the blast lies
+/// outside it. The player's setting against shaking keeps only their own still.
+/// @param[in,out] state the match, holding where the blast fell
+/// @param magnitude full span in pixels
+/// @param duration ticks
+void shake_views(Setup& state, int32_t magnitude, int32_t duration);
+
+/// Counts down the sounds of the features in the battle's view, unheard, and
+/// plays those in the player's own view when there is a sound device.
+void hear_features(sim::features::FeatureUpdate& update);
+
 // Defined in runtime_hud.cpp.
 
 /// The clock of the profile bars. It counts nanoseconds.
@@ -2168,13 +2231,6 @@ std::string load_battle_panels(Setup& setup);
 
 /// Poses the unit and its attachments once before submitting the scene.
 void display_unit(Setup& active, const KingdomsUnit& unit);
-
-/// Turns the models of the units in the view to their present pose, as drawing
-/// them does. A shot aims at its target's pieces as they last were in a
-/// picture. Every battle poses its opening view here before the first tick, and
-/// one that shows no pictures poses them again at the end of each frame, so it
-/// plays out as a shown one.
-void pose_viewed_units(Setup& active);
 
 /// Updates the panel with the number of selected units and the last selected slot.
 void refresh_unit_panel(void* owner);
