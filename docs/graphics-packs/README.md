@@ -1,5 +1,8 @@
 # Graphics packs
 
+[Playing with graphics packs](playing-with-graphics-packs.md) shows how to
+install a pack, see it in battle, turn it off and remove it.
+
 The standard an author reads is
 [the graphics pack standard](../mods/graphics-pack-standard.md). It is the
 one copy of the rules. This note records where the shared fields are read.

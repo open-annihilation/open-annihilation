@@ -1,11 +1,10 @@
 # Writing a graphics pack
 
-A graphics pack replaces pictures and models the game draws in Full 3D. It
-does not change the simulation, a saved game, or what network play
-compares. Software and Hardware 2D ignore graphics packs and draw the
-shipped art unchanged. Legacy 3D also keeps the shipped art, models,
-whole-picture effects and unit shaders, reading only a pack's map `suns`
-for real-time sun shadows. Full 3D draws every part of a pack.
+A graphics pack changes how the game looks. It leaves the simulation,
+saved games and network play alone. Models and their own pictures are
+for every renderer. Full 3D also draws replacement textures, terrain,
+effects and shaders. For installation and the switches in Settings, see
+[Playing with graphics packs](../graphics-packs/playing-with-graphics-packs.md).
 
 This guide walks through replacing one unit from start to finish: finding
 the original unit's model, piece names and face textures, drawing an
@@ -442,6 +441,20 @@ item below:
   [surfaces](graphics-pack-standard.md#surfaces), which are recorded and not
   drawn yet.
 
+### Giving a model its own pictures and team colours
+
+Give each triangle list a named material and a pair of texture coordinates
+(`TEXCOORD_0`) at each vertex. Save the picture separately as an `rgba8`
+texture asset. Give its `original` a name beginning with your pack's
+`id` and a slash, such as `ridge-commander/banner`.
+
+In the model's `surfaces`, match each `material` to its exact name in
+the `.glb` and set `texture` to the picture's `original`. For a banner
+in the owner's team colour, give the cloth its own material and set
+`owner-colour: true` on that surface. Paint the folds dark and the
+highlights light. The game uses the picture's brightness to pick a shade
+of the owner's colour. Leave the flag off the pole to keep its own paint.
+
 ### Geometry budgets
 
 | Limit | Maximum | What happens past it |
@@ -873,9 +886,8 @@ argument.
 Then test it in the game:
 
 1. Open **Settings › Graphics** and set the renderer to **Full 3D**.
-   Software and Hardware 2D ignore graphics packs, Legacy 3D reads only map
-   `suns` for sun shadows while keeping the shipped art, and a machine at
-   the 256 MB graphics floor does not reach Full 3D.
+   This lets you check the replacement textures as well as the model.
+   A machine at the 256 MB graphics floor does not reach Full 3D.
 2. Start a skirmish on **Coast to Coast** playing Arm. The Arm Commander
    spawns immediately with the replacement model: its `torso`,
    `torso_crest` and `nanospray` draw with the replacement `glow` texture,
@@ -1170,8 +1182,8 @@ Metal. Keep these current limits in mind:
   pass after the finished scene (so they can sample `oa_scene`), a unit
   drawn by a shader appears over water rather than beneath it.
 - **Full 3D only, and not yet in Kingdoms.** Software, Hardware 2D and
-  Legacy 3D never run shaders, and Total Annihilation: Kingdoms does not
-  draw graphics packs or run shaders yet.
+  Legacy 3D never run shaders, and Total Annihilation: Kingdoms reads and
+  checks a pack's shaders but does not run them yet.
 
 ## 10. Whole-picture effects and bundling in a mod
 
@@ -1225,12 +1237,17 @@ and HPI v2 archives). Examples of stored names in Kingdoms:
 | Feature or sprite | `aratree01` | `cavbones01` |
 | Map | `maps/inner circle.tnt` | `maps/alkhest quadrille.tnt` |
 
-**Current status in Kingdoms:** Total Annihilation: Kingdoms does not draw
-graphics packs yet. A pack may already name `kingdoms` (and
-`requiredExpansions: [iron-plague]` when needed), and `oa-tool pack`,
-`oa-tool check` and the installer accept and check it, including its
-`shaders` folders; none of its textures, materials, models, covering
-terrain, suns, effects or shaders are loaded or drawn by Kingdoms yet.
+For a Kingdoms example, see
+[Kingdoms enhanced models](../graphics-packs/playing-with-graphics-packs.md#kingdoms-enhanced-models).
+To check a replacement Lodestone, try it in Software, Hardware 2D and
+Full 3D. Check its [team colours](#giving-a-model-its-own-pictures-and-team-colours)
+with two different owners.
+
+**Current status in Kingdoms:** Total Annihilation: Kingdoms draws a
+pack's models and nothing else of it yet. `oa-tool pack`, `oa-tool check`
+and the installer accept and check a Kingdoms pack's texture
+replacements, covering terrain, effects and `shaders` folders, and
+Kingdoms does not draw them.
 
 For a map's covering terrain picture, supply one `rgba8` picture sized
 `(tiles * 32 * scale)` on each side (`scale` 1, 2, 3 or 4) fitting within

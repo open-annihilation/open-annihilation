@@ -67,6 +67,9 @@ Every document in the repository, by what you want to do.
   details, the download queue, updates, which
   downloads ask first and the update question, "Finishes when you leave …",
   offline use and the check that you are a person.
+- [Playing with graphics packs](graphics-packs/playing-with-graphics-packs.md)
+  shows how to install Kingdoms enhanced models, see a Lodestone in
+  battle, switch the pack off and remove it.
 - [playing-with-mutators.md](playing-with-mutators.md): getting a mutator
   and switching it on for a skirmish, a battle room or a campaign: the
   picker, the remembered last set, a start that stops, a crash, playing
