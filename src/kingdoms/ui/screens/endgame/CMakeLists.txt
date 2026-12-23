@@ -19,6 +19,9 @@ if(BUILD_TESTING)
     oa-test-support oa-test-game-data oa-options oa-kingdoms-app oa-formats-tdf)
   if(OA_BUILD_PLATFORM)
     target_link_libraries(oa-kingdoms-ui-screens-endgame-test PRIVATE oa-app-shell-render-host oa-app-render-pattern)
+    # Settings, which its journey opens from the room, draws in the bundled fonts.
+    oa_copy_text_fonts(oa-kingdoms-ui-screens-endgame-test
+      "$<TARGET_FILE_DIR:oa-kingdoms-ui-screens-endgame-test>")
   endif()
   add_test(NAME kingdoms-ui-screens-endgame COMMAND oa-kingdoms-ui-screens-endgame-test)
   add_test(NAME kingdoms-ui-screens-endgame-data COMMAND oa-kingdoms-ui-screens-endgame-test --data)

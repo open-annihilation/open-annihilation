@@ -58,6 +58,7 @@ inline constexpr std::string_view interface_words[] = {
     "CLOAK",
     "CLOSE",
     "Campaigns",
+    "Cannot use this folder",
     "Close",
     "COPY",
     "Colour",

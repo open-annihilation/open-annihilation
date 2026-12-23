@@ -12325,6 +12325,14 @@
 	it=Dimensione del testo;
 	}
 
+[Cannot use this folder]
+	{
+	de=Dieser Ordner lässt sich nicht verwenden;
+	fr=Ce dossier ne peut pas être utilisé;
+	es=Esta carpeta no se puede usar;
+	it=Questa cartella non si può usare;
+	}
+
 [That folder cannot be found.]
 	{
 	de=Dieser Ordner wurde nicht gefunden.;
