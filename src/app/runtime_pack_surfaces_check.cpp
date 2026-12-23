@@ -919,10 +919,11 @@ int Runtime::check_pack_surfaces(const fs::path& example) {
               << kept_faces.size() << " named points of both commanders, " << owners_differ
               << " of them in each owner's colour\n";
 
-    // The turned view, through the table every game's turned battle is drawn
-    // by, of the same two commanders with the surfaces installed again. A
-    // machine without a graphics device draws the picture on the processor
-    // from the triangles the scene lists, each in its atlas texels.
+    // The turned view of the same two commanders with the surfaces installed
+    // again, through the table a Kingdoms battle is drawn by; Runtime draws a
+    // Total Annihilation battle's without it. A machine without a graphics
+    // device draws the picture on the processor from the triangles the scene
+    // lists, each in its atlas texels.
     install(manifest);
     (void)changed_frame();
     LiveBattle battle(LiveMachine{});
