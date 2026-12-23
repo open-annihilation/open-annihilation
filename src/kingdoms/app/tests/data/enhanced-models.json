@@ -1,0 +1,270 @@
+{
+  "pack": {
+    "id": "kingdoms-enhanced-models",
+    "sha256": "04cb8226604005f4e33ba057ab35833cd2767dd797bd83a943328c1103f1aff4"
+  },
+  "owner_colour_hidden": {
+    "taros-lodestone": [
+      "software",
+      "hardware-2d",
+      "full-3d"
+    ]
+  },
+  "outside_the_limit": {
+    "aramon-lodestone": {
+      "astray": 0,
+      "mean": 16.5,
+      "95%": 74,
+      "99%": 148
+    },
+    "taros-lodestone": {
+      "astray": 0,
+      "mean": 16.0,
+      "95%": 36,
+      "99%": 48
+    },
+    "veruna-lodestone": {
+      "astray": 0,
+      "mean": 13.5,
+      "95%": 41,
+      "99%": 108
+    },
+    "zhon-lodestone": {
+      "astray": 0,
+      "mean": 13.2,
+      "95%": 26,
+      "99%": 165
+    },
+    "aramon-divine-lodestone": {
+      "astray": 0,
+      "mean": 15.0,
+      "95%": 58,
+      "99%": 115
+    },
+    "taros-divine-lodestone": {
+      "astray": 0,
+      "mean": 15.7,
+      "95%": 70,
+      "99%": 131
+    },
+    "veruna-divine-lodestone": {
+      "astray": 0,
+      "mean": 14.5,
+      "95%": 43,
+      "99%": 84
+    },
+    "zhon-divine-lodestone": {
+      "astray": 0,
+      "mean": 14.8,
+      "95%": 47,
+      "99%": 99
+    },
+    "sacred-fire": {
+      "astray": 1,
+      "mean": 12.9,
+      "95%": 57,
+      "99%": 83
+    },
+    "death-totem": {
+      "astray": 0,
+      "mean": 10.8,
+      "95%": 32,
+      "99%": 134
+    },
+    "heart-of-thesh": {
+      "astray": 0,
+      "mean": 17.1,
+      "95%": 42,
+      "99%": 132
+    }
+  },
+  "frames": {
+    "aramon-lodestone": {
+      "software": {
+        "drawn_by": "software",
+        "sha256": "d6190ccff81e965c4b427bb7d630a070d07f90720e476460afd05ea3e7c7a2f6",
+        "approved": true
+      },
+      "full-3d": {
+        "drawn_by": "SDL software card executor",
+        "sha256": "3f1cb6f6e6e6dd5fe1981b3e7eef9ddbc7da3291e5640d709605067c7e149fd7",
+        "approved": false
+      },
+      "turned": {
+        "drawn_by": "CPU depth fallback",
+        "sha256": "46d6e2e340ee7d7c347b4fc92f700d818e3561b1347e1d373fc70e7cc1512312",
+        "approved": true
+      }
+    },
+    "taros-lodestone": {
+      "software": {
+        "drawn_by": "software",
+        "sha256": "d7f3c36c0436bfeffef1c25473433ddb074e6b1b4d84f8784459dbe0f3397c4a",
+        "approved": false
+      },
+      "full-3d": {
+        "drawn_by": "SDL software card executor",
+        "sha256": "125aba35b79bb440607a27597f87a65a24f4a218ad17be417e5cc304af637fe9",
+        "approved": false
+      },
+      "turned": {
+        "drawn_by": "CPU depth fallback",
+        "sha256": "b7769e129bf33d9ca32755b9fac6f2c9d90df893b3293fa5d68b46020a184cc0",
+        "approved": true
+      }
+    },
+    "veruna-lodestone": {
+      "software": {
+        "drawn_by": "software",
+        "sha256": "dedcb9eb8ace0c1c22056d88f65264804071707911c4720fd039416e546510a4",
+        "approved": true
+      },
+      "full-3d": {
+        "drawn_by": "SDL software card executor",
+        "sha256": "e1f63b52a13ba85f2684d9d5f7c9a014b8a349713398b97512dab7f6645f72ff",
+        "approved": false
+      },
+      "turned": {
+        "drawn_by": "CPU depth fallback",
+        "sha256": "fb6cfa79d787cbb9234eb6534e934098a8d294ae0cc256a241801d444858b5f2",
+        "approved": true
+      }
+    },
+    "zhon-lodestone": {
+      "software": {
+        "drawn_by": "software",
+        "sha256": "2c3d6b3858a6be20e49e653c43393a95044d47ba9e60c8121fd3aa02de810dfd",
+        "approved": true
+      },
+      "full-3d": {
+        "drawn_by": "SDL software card executor",
+        "sha256": "11856da79988e3b15ea91734f57b73fd37d0c73122221c32bf008d438d761bd4",
+        "approved": false
+      },
+      "turned": {
+        "drawn_by": "CPU depth fallback",
+        "sha256": "1e7eec1f36b4ebf83d7ca1949ac566f349a408cc850d2af21419822217726096",
+        "approved": true
+      }
+    },
+    "aramon-divine-lodestone": {
+      "software": {
+        "drawn_by": "software",
+        "sha256": "f87172ea03532590cc75541bb40003bc702148958e5502b8f188cf82aca892e6",
+        "approved": true
+      },
+      "full-3d": {
+        "drawn_by": "SDL software card executor",
+        "sha256": "f96a414bcbd92a44328b8cf9815e322eb57f947c34584af3414be5f74a9eeffc",
+        "approved": false
+      },
+      "turned": {
+        "drawn_by": "CPU depth fallback",
+        "sha256": "b169c37d72995650084c8ca31161d37bc8fa19d7965d5236bab26b3b2b4238c6",
+        "approved": true
+      }
+    },
+    "taros-divine-lodestone": {
+      "software": {
+        "drawn_by": "software",
+        "sha256": "a103739cb490cf8c6d03169fdeab8941b2ebe15e296e6c84ea1c77ed6197b4ae",
+        "approved": true
+      },
+      "full-3d": {
+        "drawn_by": "SDL software card executor",
+        "sha256": "e1b662db7f0945fa0f9a00d8f7e0c429b35d4b0abf89380270ef19266042980f",
+        "approved": false
+      },
+      "turned": {
+        "drawn_by": "CPU depth fallback",
+        "sha256": "84d18735a22d53d8de2889ec97bfab3dbd3f116832c80db882f2479c7e71a4a8",
+        "approved": true
+      }
+    },
+    "veruna-divine-lodestone": {
+      "software": {
+        "drawn_by": "software",
+        "sha256": "7e6e567f3c0cd18d97144b86b59a491b94cb35dd7d1847144ec8d708060e2ef8",
+        "approved": true
+      },
+      "full-3d": {
+        "drawn_by": "SDL software card executor",
+        "sha256": "627c870f67622a5a42b68995a03f5054a987c711a69f2ba4a32abf1811c88671",
+        "approved": false
+      },
+      "turned": {
+        "drawn_by": "CPU depth fallback",
+        "sha256": "7471bbdca239e9c69b9e632604f2104b0613f2da40fd8492f5d8b9dab74e7917",
+        "approved": true
+      }
+    },
+    "zhon-divine-lodestone": {
+      "software": {
+        "drawn_by": "software",
+        "sha256": "b30b64a4804cd613afabf2bcc7db30c0425b3c883566ff0443be67dd2815167c",
+        "approved": true
+      },
+      "full-3d": {
+        "drawn_by": "SDL software card executor",
+        "sha256": "582d4df4e307ff9b88d9a1792a2c2bed3739f84c3d2e1abac06ffd5521ab1a56",
+        "approved": false
+      },
+      "turned": {
+        "drawn_by": "CPU depth fallback",
+        "sha256": "95cc239558941ace79307edb98ae1c94db40eef1afc1c5287bb447269799294a",
+        "approved": true
+      }
+    },
+    "sacred-fire": {
+      "software": {
+        "drawn_by": "software",
+        "sha256": "a3cf0350800a4620828abbcf3add539fda9a60dad44f9df148d5c3ba0c126df2",
+        "approved": true
+      },
+      "full-3d": {
+        "drawn_by": "SDL software card executor",
+        "sha256": "9c2b180f792ca4af577fd82c328a40e05f72565a0093b4e4228e547708983e60",
+        "approved": false
+      },
+      "turned": {
+        "drawn_by": "CPU depth fallback",
+        "sha256": "7a273b732caab0b5740a38427e807e683ba43713d3d1d839ea83d254b33e7c4c",
+        "approved": true
+      }
+    },
+    "death-totem": {
+      "software": {
+        "drawn_by": "software",
+        "sha256": "e49b24e936edd0444b96dd7d424365fdd49eaaebe11e843e2e78eaae180a5ad0",
+        "approved": true
+      },
+      "full-3d": {
+        "drawn_by": "SDL software card executor",
+        "sha256": "5fde221195459e2b94db4a820e3746941827b831fdbe9f2eeee9a5341a5cd79c",
+        "approved": false
+      },
+      "turned": {
+        "drawn_by": "CPU depth fallback",
+        "sha256": "6fd213d8e6ee66a2ebce2a5cbab605624225661b03787b3b0d7c3e985f61514d",
+        "approved": true
+      }
+    },
+    "heart-of-thesh": {
+      "software": {
+        "drawn_by": "software",
+        "sha256": "04c2c4cc41ea1a0892a9a7207a5d3b9baf457844933fd75b8698375276e26a00",
+        "approved": true
+      },
+      "full-3d": {
+        "drawn_by": "SDL software card executor",
+        "sha256": "eb4e17aacb5c7dd286e607b61d979ed27dfb2544bf899bdf1b8cdbf80e207ce7",
+        "approved": false
+      },
+      "turned": {
+        "drawn_by": "CPU depth fallback",
+        "sha256": "3a193b2d93f0092120d131d1003aa501ecbc884be80172032771eafffbc5264c",
+        "approved": true
+      }
+    }
+  }
+}

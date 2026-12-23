@@ -19,6 +19,13 @@
 # when they find none. A missing corpus stays a skip: recorded games are
 # not required to build. A test that skips because the install lacks
 # optional content still reports skipped.
+#
+# OA_KINGDOMS_ENHANCED_MODELS names the graphics pack of the enhanced Kingdoms
+# models: the built .oagfx file, which is kept out of the repository. It
+# defaults to the environment variable of the same name, and the tests that
+# read the pack receive it through their environment as they receive the
+# installation. Without it each prints one line saying what it skipped and
+# exits with OA_GAME_DATA_SKIP_CODE, also when the installation is required.
 include_guard(GLOBAL)
 include("${CMAKE_CURRENT_LIST_DIR}/OaGameData.cmake")
 
@@ -61,6 +68,19 @@ if(NOT OA_KINGDOMS_CORPUS_DIR STREQUAL "" AND NOT IS_ABSOLUTE "${OA_KINGDOMS_COR
     "or in the OA_KINGDOMS_CORPUS_DIR environment variable")
 endif()
 
+set(OA_KINGDOMS_ENHANCED_MODELS "$ENV{OA_KINGDOMS_ENHANCED_MODELS}" CACHE FILEPATH
+  "Graphics pack of the enhanced Kingdoms models (a built .oagfx file) that the checks of those models read")
+if(OA_KINGDOMS_ENHANCED_MODELS STREQUAL "" AND NOT "$ENV{OA_KINGDOMS_ENHANCED_MODELS}" STREQUAL "")
+  set_property(CACHE OA_KINGDOMS_ENHANCED_MODELS PROPERTY VALUE "$ENV{OA_KINGDOMS_ENHANCED_MODELS}")
+endif()
+if(NOT OA_KINGDOMS_ENHANCED_MODELS STREQUAL "" AND NOT IS_ABSOLUTE "${OA_KINGDOMS_ENHANCED_MODELS}")
+  set(oa_relative_kingdoms_enhanced_models "${OA_KINGDOMS_ENHANCED_MODELS}")
+  set_property(CACHE OA_KINGDOMS_ENHANCED_MODELS PROPERTY VALUE "")
+  message(FATAL_ERROR "OA_KINGDOMS_ENHANCED_MODELS (\"${oa_relative_kingdoms_enhanced_models}\") is a relative path; pass the "
+    "absolute path of the built graphics pack, as -DOA_KINGDOMS_ENHANCED_MODELS=/absolute/path.oagfx "
+    "or in the OA_KINGDOMS_ENHANCED_MODELS environment variable")
+endif()
+
 # Marks registered tests as reading the Kingdoms installation: each sees
 # OA_KINGDOMS_GAME_DIR in its environment, and OA_REQUIRE_KINGDOMS_GAME_DATA=1
 # when that option is on, and reports OA_GAME_DATA_SKIP_CODE (77) as skipped.
@@ -85,6 +105,21 @@ endfunction()
 function(oa_add_kingdoms_game_data_test name)
   add_test(NAME ${name} COMMAND ${ARGN})
   oa_kingdoms_game_data_tests(${name})
+endfunction()
+
+# Marks registered tests as reading the graphics pack of the enhanced
+# Kingdoms models: each sees OA_KINGDOMS_ENHANCED_MODELS in its environment
+# when the build names the pack, and reports OA_GAME_DATA_SKIP_CODE (77) as
+# skipped. With the variable empty the environment ctest runs in is passed
+# through unchanged, so one build serves a pack named when the tests run.
+function(oa_kingdoms_enhanced_models_tests)
+  foreach(test IN LISTS ARGN)
+    if(OA_KINGDOMS_ENHANCED_MODELS)
+      set_property(TEST ${test} APPEND PROPERTY ENVIRONMENT
+        "OA_KINGDOMS_ENHANCED_MODELS=${OA_KINGDOMS_ENHANCED_MODELS}")
+    endif()
+    set_property(TEST ${test} PROPERTY SKIP_RETURN_CODE ${OA_GAME_DATA_SKIP_CODE})
+  endforeach()
 endfunction()
 
 # Marks registered tests as reading recorded Kingdoms games. A missing

@@ -451,6 +451,23 @@ if(BUILD_TESTING)
       oa-present-card-scene-test-card oa-test-game-data oa-test-support oa-options)
     add_test(NAME kingdoms-app-card-models COMMAND oa-kingdoms-app-card-models-test --data)
     oa_kingdoms_game_data_tests(kingdoms-app-card-models)
+
+    # The enhanced Kingdoms models against the installed game: every piece of
+    # each original and of its unit's script has its node in the pack's model,
+    # and at three moments of that script the pose a match makes of the pack's
+    # model has each piece as the unit's own.
+    add_executable(oa-kingdoms-app-enhanced-models-test tests/enhanced_models_test.cpp)
+    target_include_directories(oa-kingdoms-app-enhanced-models-test PRIVATE src
+      $<TARGET_PROPERTY:oa-kingdoms-app,INCLUDE_DIRECTORIES>)
+    target_link_libraries(oa-kingdoms-app-enhanced-models-test PRIVATE oa-kingdoms-app
+      oa-kingdoms-present-model oa-kingdoms-present-scene oa-kingdoms-present-core
+      oa-kingdoms-sim-script oa-present-model-binding oa-present-materials oa-present-scene
+      oa-base-text oa-formats-cob oa-formats-gltf oa-formats-zip
+      oa-test-game-data oa-test-support oa-options)
+    oa_add_kingdoms_game_data_test(kingdoms-enhanced-models-pieces-data
+      oa-kingdoms-app-enhanced-models-test)
+    oa_kingdoms_enhanced_models_tests(kingdoms-enhanced-models-pieces-data)
+    set_tests_properties(kingdoms-enhanced-models-pieces-data PROPERTIES TIMEOUT 120)
   endif()
 
   add_executable(oa-kingdoms-app-battle-picture-test tests/battle_picture_test.cpp)
@@ -524,7 +541,7 @@ if(BUILD_TESTING)
     # check_match shares a file with the runtime's start, which reaches the
     # window, so a test that reaches the battle or its terrain links it as well.
     foreach(oa_battle_test map-side match-motion flying-repair owner-stream-flyer mirror-stop capture playback
-        lan-room launch-rules lan-control match-display battle-picture card-models match-turned)
+        lan-room launch-rules lan-control match-display battle-picture card-models enhanced-models match-turned)
       target_link_libraries(oa-kingdoms-app-${oa_battle_test}-test PRIVATE
         ${oa_kingdoms_app_test_pattern})
     endforeach()
@@ -3064,6 +3081,40 @@ Ticks run: 1470 of 1470.
     if(TEST native-kingdoms-aa)
       set_tests_properties(native-kingdoms-aa PROPERTIES TIMEOUT 600 PROCESSORS 5)
     endif()
+
+    # The enhanced Kingdoms models in a running battle: each unit of the
+    # graphics pack by itself, then a match and a saved battle. The pack is the
+    # file OA_KINGDOMS_ENHANCED_MODELS names; without it each part skips. The
+    # Heart of Thesh stands in a late chapter, which the campaign's own test
+    # program opens and saves.
+    foreach(scene IN ITEMS
+        aramon-lodestone taros-lodestone veruna-lodestone zhon-lodestone
+        aramon-divine-lodestone taros-divine-lodestone veruna-divine-lodestone
+        zhon-divine-lodestone sacred-fire death-totem heart-of-thesh)
+      set(oa_enhanced_options)
+      if(scene STREQUAL "heart-of-thesh")
+        if(NOT TARGET oa-kingdoms-app-data-test)
+          continue()
+        endif()
+        set(oa_enhanced_options --chapters $<TARGET_FILE:oa-kingdoms-app-data-test>)
+      endif()
+      oa_add_kingdoms_native_check(native-kingdoms-enhanced-models-${scene} ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_enhanced_models.py" pictures
+        $<TARGET_FILE:oa-game> --scene ${scene} ${oa_enhanced_options})
+      list(APPEND oa_enhanced_checks native-kingdoms-enhanced-models-${scene})
+    endforeach()
+    foreach(part IN ITEMS match saved)
+      oa_add_kingdoms_native_check(native-kingdoms-enhanced-models-${part} ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_enhanced_models.py" ${part}
+        $<TARGET_FILE:oa-game>)
+      list(APPEND oa_enhanced_checks native-kingdoms-enhanced-models-${part})
+    endforeach()
+    foreach(name IN LISTS oa_enhanced_checks)
+      if(TEST ${name})
+        oa_kingdoms_enhanced_models_tests(${name})
+        set_tests_properties(${name} PROPERTIES TIMEOUT 900 PROCESSORS 4)
+      endif()
+    endforeach()
 
     function(oa_kingdoms_terrain_refusal id status message)
       set(path "${oa_kingdoms_checks}/terrain-${id}")
