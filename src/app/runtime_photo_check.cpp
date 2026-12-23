@@ -8560,30 +8560,16 @@ void Runtime::check_photo_capture() {
                 const fs::path shots = photo_shots_folder();
                 const std::string shots_text = oa::platform::path_to_generic_utf8(shots);
                 require(shots_text.ends_with("Screenshots/default"), shots_text);
-                std::string first_name;
-                std::string second_name;
-                bool paired = false;
-                for (int attempt = 0; attempt < 4 && !paired; ++attempt) {
-                    take_photo();
-                    wait_for_photos();
-                    first_name = saved_name();
-                    take_photo();
-                    wait_for_photos();
-                    second_name = saved_name();
-                    constexpr std::size_t kPrefixCharacters = 25;
-                    if (first_name.size() >= kPrefixCharacters &&
-                        second_name.size() >= kPrefixCharacters &&
-                        first_name.compare(
-                            0, kPrefixCharacters, second_name, 0, kPrefixCharacters
-                        ) == 0) {
-                        paired = true;
-                        break;
-                    }
-                    std::error_code remove_error;
-                    fs::remove(shots / oa::platform::path_from_utf8(first_name), remove_error);
-                    fs::remove(shots / oa::platform::path_from_utf8(second_name), remove_error);
-                }
-                require(paired, "the two photos did not share a second");
+                // One fixed second names both, so the second photo finds its
+                // name taken however long the first took to save.
+                photo_->name_moment = oa::present::photo::LocalMoment{2026, 12, 24, 1, 12, 22};
+                take_photo();
+                wait_for_photos();
+                const std::string first_name = saved_name();
+                take_photo();
+                wait_for_photos();
+                const std::string second_name = saved_name();
+                photo_->name_moment.reset();
                 require(first_name.ends_with(".png"), first_name);
                 require(
                     second_name == first_name.substr(0, first_name.size() - 4) + " 2.png",
