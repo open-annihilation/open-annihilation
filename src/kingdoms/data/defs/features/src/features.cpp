@@ -1,17 +1,21 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Feature definitions from feature files. Pictures and models stay closed
-// unless a host opens them. A repeated picture name reuses the earlier one.
+// Kingdoms' feature definitions: the keys, masks, saved names and host calls
+// of its feature record over the reader both games share. Pictures and models
+// stay closed unless a host opens them.
 
 #include "oa/kingdoms/data/defs_features.hpp"
 
 #include "oa/base/game_math.hpp"
 #include "oa/base/text.hpp"
 #include "oa/data/defs_shared/flag_keys.hpp"
+#include "oa/data/feature_defs/read.hpp"
 #include "oa/formats/hpi.hpp"
 
 #include <cstring>
+#include <iterator>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -21,14 +25,17 @@ namespace oa::kingdoms::data::defs_features {
 namespace {
 
 namespace defs_shared = oa::data::defs_shared;
+namespace feature_defs = oa::data::feature_defs;
 
 using formats::tdf::Block;
 using formats::tdf::Document;
 using formats::tdf::OwnedDocument;
 
 constexpr uint16_t kNone = OA_KINGDOMS_NO_FEATURE;
-constexpr std::size_t kNameBytes = OA_KINGDOMS_FEATURE_NAME_BYTES;
-constexpr std::size_t kFilenameBytes = OA_KINGDOMS_FEATURE_FILENAME_BYTES;
+
+static_assert(kNone == feature_defs::no_feature);
+static_assert(feature_table_limit == feature_defs::no_feature);
+static_assert(feature_text_capacity == feature_defs::text_capacity);
 
 // The keys before and after indestructible, which also decides whether a feature decays.
 constexpr defs_shared::FlagKey flag_keys[] = {
@@ -56,23 +63,6 @@ constexpr defs_shared::FlagKey later_flag_keys[] = {
 void copy_text(char* field, const char* text) noexcept {
     oa::base::text::copy_padded(field, text != nullptr ? text : "", feature_text_capacity);
     field[feature_text_capacity - 1] = '\0';
-}
-
-void terminated_name(const char* field, char* out) noexcept {
-    std::memcpy(out, field, kNameBytes);
-    out[kNameBytes] = '\0';
-}
-
-const FeatureHost* host_of(const FeatureSources* sources) noexcept {
-    return sources != nullptr ? sources->host : nullptr;
-}
-
-const Block* find_section(const FeatureFiles& files, const char* name) noexcept {
-    for (const OwnedDocument& document : files.documents) {
-        if (const Block* found = formats::tdf::find_child(document.root(), name))
-            return found;
-    }
-    return nullptr;
 }
 
 int32_t lookup_sound(const FeatureSources* sources, const char* name) noexcept {
@@ -127,246 +117,211 @@ void match_side(
     feature->palette = sources != nullptr ? sources->feature_palette : 0;
 }
 
-uint32_t
-open_named_sequence(const FeatureHost* host, uint32_t picture, const char* name, bool mark_closed) {
-    uint32_t sequence = 0;
-    if (host != nullptr && host->open_sequence != nullptr)
-        sequence = host->open_sequence(host->user, picture, name);
-    if (mark_closed && sequence != 0 && host != nullptr && host->mark_sequence != nullptr)
-        host->mark_sequence(host->user, sequence, 0);
-    return sequence;
-}
+// Where each of the shared sequence keys keeps its name.
+struct SavedName {
+    char (FeatureText::*saved)[feature_text_capacity]{};
+    uint32_t bit{};
+};
 
-bool read_sequence_key(
-    const Block* section,
-    const char* key,
-    char* saved,
-    uint32_t bit,
-    FeatureText* text,
-    uint32_t picture,
-    const FeatureHost* host,
-    bool mark_closed,
-    uint32_t* stored
-) {
-    char buffer[feature_text_capacity];
-    if (!formats::tdf::get_string(section, key, buffer, sizeof buffer, nullptr))
-        return false;
-    text->present |= bit;
-    copy_text(saved, buffer);
-    *stored = open_named_sequence(host, picture, buffer, mark_closed);
-    return true;
-}
+constexpr SavedName sequence_names[] = {
+    {&FeatureText::sequence, key_sequence},
+    {&FeatureText::shadow, key_shadow},
+    {&FeatureText::burn, key_burn},
+    {&FeatureText::burn_shadow, key_burn_shadow},
+    {&FeatureText::die, key_die},
+    {&FeatureText::die_shadow, key_die_shadow},
+};
 
-void read_flame(
-    const Block* section,
-    const char* key,
-    char* saved,
-    uint32_t bit,
-    FeatureText* text,
-    oa::kingdoms::KingdomsFeature* feature,
-    const FeatureHost* host,
-    uint32_t* stored
-) {
-    char buffer[feature_text_capacity];
-    if (!formats::tdf::get_string(section, key, buffer, sizeof buffer, nullptr))
-        return;
-    text->present |= bit;
-    copy_text(saved, buffer);
-    uint32_t sequence = 0;
-    if (host != nullptr && host->open_flame != nullptr)
-        sequence = host->open_flame(host->user, buffer);
-    *stored = sequence;
-    if (sequence != 0 && host != nullptr && host->mark_sequence != nullptr)
-        host->mark_sequence(host->user, sequence, 0);
-    if (feature->seq_name_burn != 0 && host != nullptr && host->mark_sequence != nullptr)
-        host->mark_sequence(host->user, feature->seq_name_burn, 1);
-}
+static_assert(
+    std::size(sequence_names) ==
+    std::size(feature_defs::sequence_keys<oa::kingdoms::KingdomsFeature>)
+);
 
-void read_picture(
-    oa::kingdoms::KingdomsFeature* feature,
-    FeatureText* text,
-    const Block* section,
-    const FeatureTable* earlier,
-    const FeatureHost* host
-) {
-    feature->flags |= OA_KINGDOMS_FEATURE_PICTURE;
-    char filename[feature_text_capacity];
-    const bool named = formats::tdf::get_string(section, "filename", filename, sizeof filename, "");
-    if (named) {
-        text->present |= key_filename;
-        copy_text(text->filename, filename);
-    } else {
-        filename[0] = '\0';
+constexpr SavedName link_names[] = {
+    {&FeatureText::dead, key_dead},
+    {&FeatureText::burnt, key_burnt},
+};
+
+/// How Kingdoms reads a feature section into a feature record and the names beside it.
+struct Policy {
+    using Record = oa::kingdoms::KingdomsFeature;
+
+    static constexpr uint32_t picture_mask = OA_KINGDOMS_FEATURE_PICTURE;
+    static constexpr uint32_t animating_mask = OA_KINGDOMS_FEATURE_ANIMATING;
+    static constexpr auto file = &Record::filename;
+    static constexpr std::string_view reuse_word = "REUSE";
+    // A name that fills its field has no terminating NUL; a description always has one.
+    static constexpr std::size_t name_limit = OA_KINGDOMS_FEATURE_NAME_BYTES;
+    static constexpr std::size_t description_limit = OA_KINGDOMS_FEATURE_DESCRIPTION_BYTES - 1;
+    // An object key makes a model feature even when its value is empty.
+    static constexpr bool empty_object_is_picture = false;
+    static constexpr bool empty_sequence_opens = true;
+    // A feature or wreck no file defines is the none index.
+    static constexpr bool missing_stops = false;
+    static constexpr bool keeps_names = true;
+    static constexpr feature_defs::LinkKey<Record> links[] = {
+        {"featuredead", [](Record& feature, uint16_t index) { feature.dead_feature = index; }},
+        {"featureburnt", [](Record& feature, uint16_t index) { feature.burnt_feature = index; }},
+    };
+
+    FeatureTable& table;
+    std::vector<Record>& records;
+    std::span<const OwnedDocument> documents;
+    const FeatureSources* sources{};
+    const FeatureHost* host{};
+    /// The names of the record being read, pushed beside it.
+    FeatureText text{};
+
+    Policy(
+        FeatureTable& into, std::span<const OwnedDocument> open, const FeatureSources* from
+    ) noexcept
+        : table(into), records(into.features), documents(open), sources(from),
+          host(from != nullptr ? from->host : nullptr) {}
+
+    static uint32_t archive(const Record& feature) noexcept { return feature.gaf; }
+
+    void keep_picture_name(const char* filename) noexcept {
+        text.present |= key_filename;
+        copy_text(text.filename, filename);
     }
 
-    uint32_t picture = 0;
-    bool reused = false;
-    for (const oa::kingdoms::KingdomsFeature& previous : earlier->features) {
-        if (std::strncmp(previous.filename, filename, kFilenameBytes) == 0) {
-            feature->gaf = 0;
-            std::memcpy(feature->filename, "REUSE", 6);
-            picture = previous.gaf;
-            reused = true;
-            break;
-        }
+    void open_object(Record& feature, const char* object_name) {
+        text.present |= key_object;
+        copy_text(text.object, object_name);
+        if (host != nullptr && host->open_model != nullptr)
+            feature.model = host->open_model(host->user, object_name);
+        match_side(&feature, object_name, sources);
     }
-    if (!reused) {
+
+    uint32_t open_picture(Record& feature, const char* filename) const {
         if (host != nullptr && host->open_picture != nullptr)
-            feature->gaf = host->open_picture(host->user, filename);
-        oa::base::text::copy_padded(feature->filename, filename, kFilenameBytes);
-        picture = feature->gaf;
+            feature.gaf = host->open_picture(host->user, filename);
+        return feature.gaf;
     }
 
-    read_sequence_key(
-        section,
-        "seqname",
-        text->sequence,
-        key_sequence,
-        text,
-        picture,
-        host,
-        false,
-        &feature->seq_name
-    );
-    read_sequence_key(
-        section,
-        "seqnameshad",
-        text->shadow,
-        key_shadow,
-        text,
-        picture,
-        host,
-        false,
-        &feature->seq_name_shadow
-    );
-    read_sequence_key(
-        section,
-        "seqnameburn",
-        text->burn,
-        key_burn,
-        text,
-        picture,
-        host,
-        true,
-        &feature->seq_name_burn
-    );
-    read_sequence_key(
-        section,
-        "seqnameburnshad",
-        text->burn_shadow,
-        key_burn_shadow,
-        text,
-        picture,
-        host,
-        true,
-        &feature->seq_name_burn_shadow
-    );
-    read_sequence_key(
-        section, "seqnamedie", text->die, key_die, text, picture, host, true, &feature->seq_name_die
-    );
-    read_sequence_key(
-        section,
-        "seqnamedieshad",
-        text->die_shadow,
-        key_die_shadow,
-        text,
-        picture,
-        host,
-        true,
-        &feature->seq_name_die_shadow
-    );
-    read_flame(
-        section,
-        "seqnamefrontflame",
-        text->front_flame,
-        key_front_flame,
-        text,
-        feature,
-        host,
-        &feature->seq_name_front_flame
-    );
-    read_flame(
-        section,
-        "seqnamebackflame",
-        text->back_flame,
-        key_back_flame,
-        text,
-        feature,
-        host,
-        &feature->seq_name_back_flame
-    );
-}
-
-void read_object(
-    oa::kingdoms::KingdomsFeature* feature,
-    FeatureText* text,
-    const Block* section,
-    const FeatureSources* sources
-) {
-    char object_name[feature_text_capacity];
-    formats::tdf::get_string(section, "object", object_name, sizeof object_name, "");
-    text->present |= key_object;
-    copy_text(text->object, object_name);
-    feature->flags &= ~OA_KINGDOMS_FEATURE_PICTURE;
-    const FeatureHost* host = host_of(sources);
-    if (host != nullptr && host->open_model != nullptr)
-        feature->model = host->open_model(host->user, object_name);
-    match_side(feature, object_name, sources);
-}
-
-void read_numbers(
-    oa::kingdoms::KingdomsFeature* feature, const Block* section, const FeatureHost* host
-) {
-    feature->spread_chance =
-        static_cast<uint8_t>(formats::tdf::get_int(section, "spreadchance", 0));
-    feature->energy = static_cast<float>(formats::tdf::get_double(section, "energy", 0.0));
-    feature->damage = static_cast<uint16_t>(formats::tdf::get_int(section, "damage", 0));
-    feature->sacred_site = static_cast<float>(formats::tdf::get_double(section, "sacredsite", 0.0));
-
-    feature->flags = defs_shared::read_flags(section, flag_keys, feature->flags);
-    const int32_t indestructible = formats::tdf::get_int(section, "indestructible", 0);
-    if ((indestructible & 1) == 0) {
-        feature->flags &= ~OA_KINGDOMS_FEATURE_INDESTRUCTIBLE;
-        feature->flags |= OA_KINGDOMS_FEATURE_DECAYS;
-    } else {
-        feature->flags |= OA_KINGDOMS_FEATURE_INDESTRUCTIBLE;
-        feature->flags &= ~OA_KINGDOMS_FEATURE_DECAYS;
+    // A sequence that plays once has its mode set to 0 when it opens.
+    uint32_t open_sequence(
+        const feature_defs::SequenceKey<Record>& key, uint32_t picture, const char* name
+    ) {
+        const SavedName& kept = sequence_names[&key - feature_defs::sequence_keys<Record>];
+        text.present |= kept.bit;
+        copy_text(text.*kept.saved, name);
+        uint32_t sequence = 0;
+        if (host != nullptr && host->open_sequence != nullptr)
+            sequence = host->open_sequence(host->user, picture, name);
+        if (key.one_shot && sequence != 0 && host != nullptr && host->mark_sequence != nullptr)
+            host->mark_sequence(host->user, sequence, 0);
+        return sequence;
     }
-    feature->flags = defs_shared::read_flags(section, later_flag_keys, feature->flags);
 
-    feature->spark_time =
-        static_cast<uint16_t>(ticks_of(formats::tdf::get_double(section, "sparktime", 0.0)));
-    feature->decompose_time =
-        static_cast<uint32_t>(ticks_of(formats::tdf::get_double(section, "decomposetime", 0.0))) &
-        0xffffu;
-
-    const Block* burn = formats::tdf::find_child(section, "BurnWeapon");
-    if (burn == nullptr) {
-        feature->burn_weapon = 0;
-    } else {
-        // The bit is recorded by the caller through the text the caller owns.
-        if (host != nullptr && host->open_burn_weapon != nullptr)
-            feature->burn_weapon = host->open_burn_weapon(host->user, burn);
+    // A flame is a picture file and a sequence of one name. Opening one sets the
+    // burn sequence's mode to 1 when that sequence was opened.
+    uint32_t read_flame(
+        const Record& feature, const Block* section, const char* key, const SavedName& kept
+    ) {
+        char buffer[feature_text_capacity];
+        if (!formats::tdf::get_string(section, key, buffer, sizeof buffer, nullptr))
+            return 0;
+        text.present |= kept.bit;
+        copy_text(text.*kept.saved, buffer);
+        uint32_t sequence = 0;
+        if (host != nullptr && host->open_flame != nullptr)
+            sequence = host->open_flame(host->user, buffer);
+        if (sequence != 0 && host != nullptr && host->mark_sequence != nullptr)
+            host->mark_sequence(host->user, sequence, 0);
+        if (feature.seq_name_burn != 0 && host != nullptr && host->mark_sequence != nullptr)
+            host->mark_sequence(host->user, feature.seq_name_burn, 1);
+        return sequence;
     }
-}
 
-void finish_cursors(oa::kingdoms::KingdomsFeature* feature, const FeatureHost* host) {
-    feature->animation_cursor.frame = 0;
-    feature->animation_cursor.remaining = 0;
-    feature->animation_cursor.repeat = 0;
-    feature->animation_cursor.sequence = 0;
-    feature->shadow_cursor.frame = 0;
-    feature->shadow_cursor.remaining = 0;
-    feature->shadow_cursor.repeat = 0;
-    feature->shadow_cursor.sequence = 0;
-    if ((feature->flags & OA_KINGDOMS_FEATURE_ANIMATING) == 0 || host == nullptr ||
-        host->start_cursor == nullptr)
-        return;
-    if (feature->seq_name != 0)
-        host->start_cursor(host->user, &feature->animation_cursor, feature->seq_name);
-    if (feature->seq_name_shadow != 0)
-        host->start_cursor(host->user, &feature->shadow_cursor, feature->seq_name_shadow);
-}
+    void own_sequences(Record& feature, const Block* section, uint32_t) {
+        feature.seq_name_front_flame = read_flame(
+            feature, section, "seqnamefrontflame", {&FeatureText::front_flame, key_front_flame}
+        );
+        feature.seq_name_back_flame = read_flame(
+            feature, section, "seqnamebackflame", {&FeatureText::back_flame, key_back_flame}
+        );
+    }
+
+    static float energy(const Block* section) noexcept {
+        return static_cast<float>(formats::tdf::get_double(section, "energy", 0.0));
+    }
+
+    // A feature that is not indestructible decays.
+    static uint32_t flags(const Block* section, uint32_t word) noexcept {
+        word = defs_shared::read_flags(section, flag_keys, word);
+        const int32_t indestructible = formats::tdf::get_int(section, "indestructible", 0);
+        if ((indestructible & 1) == 0) {
+            word &= ~OA_KINGDOMS_FEATURE_INDESTRUCTIBLE;
+            word |= OA_KINGDOMS_FEATURE_DECAYS;
+        } else {
+            word |= OA_KINGDOMS_FEATURE_INDESTRUCTIBLE;
+            word &= ~OA_KINGDOMS_FEATURE_DECAYS;
+        }
+        return defs_shared::read_flags(section, later_flag_keys, word);
+    }
+
+    void own_keys(Record& feature, const Block* section, std::string_view) {
+        char category[feature_text_capacity];
+        if (formats::tdf::get_string(
+                section, "damagecategory", category, sizeof category, nullptr
+            )) {
+            text.present |= key_damage_category;
+            copy_text(text.damage_category, category);
+            feature.damage_category = category_hash(category);
+        }
+        feature.sound_class = -1;
+        char sound_name[feature_text_capacity];
+        if (formats::tdf::get_string(
+                section, "soundclass", sound_name, sizeof sound_name, nullptr
+            )) {
+            text.present |= key_sound_class;
+            copy_text(text.sound_class, sound_name);
+            feature.sound_class = lookup_sound(sources, sound_name);
+        }
+        if (feature.sound_class >= 0) {
+            const int32_t delay = ticks_of(formats::tdf::get_double(section, "sounddelay", -1.0));
+            feature.sound_delay = delay;
+            if (delay < 1)
+                feature.sound_class = -1;
+            feature.sound_variance =
+                ticks_of(formats::tdf::get_double(section, "soundvariance", 0.0));
+        }
+        feature.sacred_site =
+            static_cast<float>(formats::tdf::get_double(section, "sacredsite", 0.0));
+        feature.decompose_time =
+            static_cast<uint32_t>(
+                ticks_of(formats::tdf::get_double(section, "decomposetime", 0.0))
+            ) &
+            0xffffu;
+    }
+
+    // The burn weapon is a block of the section.
+    uint32_t burn_weapon(const Block* section) {
+        const Block* burn = formats::tdf::find_child(section, "BurnWeapon");
+        if (burn == nullptr)
+            return 0;
+        text.present |= key_burn_weapon;
+        if (host == nullptr || host->open_burn_weapon == nullptr)
+            return 0;
+        return host->open_burn_weapon(host->user, burn);
+    }
+
+    void start_cursor(oa::kingdoms::KingdomsFeatureCursor& cursor, uint32_t sequence) const {
+        if (host != nullptr && host->start_cursor != nullptr)
+            host->start_cursor(host->user, &cursor, sequence);
+    }
+
+    void push_names() {
+        table.text.push_back(text);
+        text = FeatureText{};
+    }
+
+    void keep_link_name(std::size_t index, std::size_t slot, const char* name) noexcept {
+        table.text[index].present |= link_names[slot].bit;
+        copy_text(table.text[index].*link_names[slot].saved, name);
+    }
+};
 
 uint16_t append_section(
     FeatureTable* table,
@@ -374,92 +329,13 @@ uint16_t append_section(
     const char* requested_name,
     const FeatureSources* sources
 ) {
-    if (table->features.size() >= feature_table_limit)
-        return kNone;
-    oa::kingdoms::KingdomsFeature feature{};
-    FeatureText text{};
-    oa::base::text::copy_padded(feature.name, requested_name, kNameBytes);
-    formats::tdf::get_string(
-        section, "description", feature.description, OA_KINGDOMS_FEATURE_DESCRIPTION_BYTES, ""
-    );
-    feature.footprint_x = static_cast<uint16_t>(formats::tdf::get_int(section, "footprintx", 0));
-    feature.footprint_z = static_cast<uint16_t>(formats::tdf::get_int(section, "footprintz", 0));
-    feature.height = static_cast<uint8_t>(formats::tdf::get_int(section, "height", 0));
-
-    char category[feature_text_capacity];
-    if (formats::tdf::get_string(section, "damagecategory", category, sizeof category, nullptr)) {
-        text.present |= key_damage_category;
-        copy_text(text.damage_category, category);
-        feature.damage_category = category_hash(category);
-    }
-    feature.sound_class = -1;
-    char sound_name[feature_text_capacity];
-    if (formats::tdf::get_string(section, "soundclass", sound_name, sizeof sound_name, nullptr)) {
-        text.present |= key_sound_class;
-        copy_text(text.sound_class, sound_name);
-        feature.sound_class = lookup_sound(sources, sound_name);
-    }
-    if (feature.sound_class >= 0) {
-        const int32_t delay = ticks_of(formats::tdf::get_double(section, "sounddelay", -1.0));
-        feature.sound_delay = delay;
-        if (delay < 1)
-            feature.sound_class = -1;
-        feature.sound_variance = ticks_of(formats::tdf::get_double(section, "soundvariance", 0.0));
-    }
-
-    const FeatureHost* host = host_of(sources);
-    if (formats::tdf::find_value(section, "object") != nullptr)
-        read_object(&feature, &text, section, sources);
-    else
-        read_picture(&feature, &text, section, table, host);
-
-    read_numbers(&feature, section, host);
-    if (formats::tdf::find_child(section, "BurnWeapon") != nullptr)
-        text.present |= key_burn_weapon;
-    feature.dead_feature = kNone;
-    feature.burnt_feature = kNone;
-    finish_cursors(&feature, host);
-
-    const auto index = static_cast<uint16_t>(table->features.size());
-    table->features.push_back(feature);
-    table->text.push_back(text);
-    return index;
-}
-
-uint16_t resolve_name(
-    FeatureTable* table, const FeatureFiles& files, const char* name, const FeatureSources* sources
-) {
-    const uint16_t existing = find(table, name);
-    if (existing != kNone)
-        return existing;
-    return load_named_feature(files, name, *table, sources);
+    Policy policy(*table, {}, sources);
+    return feature_defs::append(policy, section, requested_name).index;
 }
 
 void link_wrecks(FeatureTable* table, const FeatureFiles& files, const FeatureSources* sources) {
-    for (uint32_t index = 0; index < table->features.size(); ++index) {
-        const Block* section = feature_section(files, table->features[index]);
-        char dead_name[feature_text_capacity];
-        char burnt_name[feature_text_capacity];
-        const bool has_dead =
-            section != nullptr &&
-            formats::tdf::get_string(section, "featuredead", dead_name, sizeof dead_name, nullptr);
-        const bool has_burnt = section != nullptr &&
-                               formats::tdf::get_string(
-                                   section, "featureburnt", burnt_name, sizeof burnt_name, nullptr
-                               );
-        const uint16_t dead = has_dead ? resolve_name(table, files, dead_name, sources) : kNone;
-        const uint16_t burnt = has_burnt ? resolve_name(table, files, burnt_name, sources) : kNone;
-        table->features[index].dead_feature = dead;
-        table->features[index].burnt_feature = burnt;
-        if (has_dead) {
-            table->text[index].present |= key_dead;
-            copy_text(table->text[index].dead, dead_name);
-        }
-        if (has_burnt) {
-            table->text[index].present |= key_burnt;
-            copy_text(table->text[index].burnt, burnt_name);
-        }
-    }
+    Policy policy(*table, files.documents, sources);
+    (void)feature_defs::link_wrecks(policy);
 }
 
 bool already_seen(const std::vector<uint16_t>& seen, uint16_t index) noexcept {
@@ -568,9 +444,7 @@ void net_list_feature_files(const AssetStore& store, FeatureFiles& files) {
 }
 
 const Block* feature_section(const FeatureFiles& files, const KingdomsFeature& feature) noexcept {
-    char stored[kNameBytes + 1];
-    terminated_name(feature.name, stored);
-    return find_section(files, stored);
+    return feature_defs::find_section(files.documents, feature_defs::stored_name(feature));
 }
 
 void release_feature_files(FeatureFiles& files) noexcept {
@@ -591,13 +465,7 @@ void reset(FeatureTable* table) noexcept {
 uint16_t find(const FeatureTable* table, const char* name) noexcept {
     if (table == nullptr || name == nullptr)
         return kNone;
-    char stored[kNameBytes + 1];
-    for (uint32_t index = 0; index < table->features.size(); ++index) {
-        terminated_name(table->features[index].name, stored);
-        if (formats::tdf::compare_nocase(stored, name) == 0)
-            return static_cast<uint16_t>(index);
-    }
-    return kNone;
+    return feature_defs::find_name(std::span<const KingdomsFeature>(table->features), name);
 }
 
 uint16_t load_feature(
@@ -659,10 +527,10 @@ bool load_names(
 uint16_t load_named_feature(
     const FeatureFiles& files, const char* name, FeatureTable& table, const FeatureSources* sources
 ) {
-    const Block* section = name != nullptr ? find_section(files, name) : nullptr;
-    if (section == nullptr)
+    if (name == nullptr)
         return kNone;
-    return append_section(&table, section, name, sources);
+    Policy policy(table, files.documents, sources);
+    return feature_defs::load(policy, name).index;
 }
 
 bool load_feature_names(

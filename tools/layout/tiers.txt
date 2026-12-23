@@ -63,6 +63,7 @@ src/data/defs totala
 src/data/defs-shared shared
 src/data/engine-feed shared
 src/data/enhanced-mode shared
+src/data/feature-defs shared
 src/data/field-schema totala
 src/data/input-actions shared
 src/data/key-library shared

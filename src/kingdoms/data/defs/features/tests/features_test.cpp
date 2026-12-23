@@ -290,6 +290,43 @@ void object_side_is_the_last_prefix_match() {
     OA_CHECK(table.features[1].stone == 0 && table.features[1].frozen == 0);
 }
 
+// An object key with no value still makes a model feature, and its empty
+// name is kept.
+void an_empty_object_is_still_a_model() {
+    const char text[] = "[Bare]{ object=; filename=Stone; seqname=grow; }\n";
+    const FeatureTable table = load_one(text);
+    const KingdomsFeature& feature = only(table);
+    OA_CHECK((feature.flags & OA_KINGDOMS_FEATURE_PICTURE) == 0);
+    OA_CHECK(feature.filename[0] == '\0');
+    OA_CHECK(table.text[0].present == features::key_object);
+    OA_CHECK(table.text[0].object[0] == '\0');
+}
+
+// Wrecks the table lacks are appended dead first, then burnt, whatever order
+// the section writes the keys in.
+void wrecks_append_dead_then_burnt() {
+    const char text[] = "[Hut]{ featureburnt=HutAsh; featuredead=HutRuin; }\n"
+                        "[HutAsh]{ damage=1; }\n"
+                        "[HutRuin]{ damage=2; }\n";
+    const char* names[] = {"Hut"};
+    FeatureTable table;
+    const FeatureFile file{text, static_cast<uint32_t>(std::strlen(text))};
+    OA_CHECK(
+        features::load_names(
+            std::span<const FeatureFile>(&file, 1), names, &table, nullptr, nullptr
+        )
+    );
+    OA_CHECK(table.features.size() == 3);
+    if (table.features.size() != 3)
+        return;
+    OA_CHECK(same_text(table.features[1].name, "HutRuin"));
+    OA_CHECK(same_text(table.features[2].name, "HutAsh"));
+    OA_CHECK(table.features[0].dead_feature == 1);
+    OA_CHECK(table.features[0].burnt_feature == 2);
+    OA_CHECK(same_text(table.text[0].dead, "HutRuin"));
+    OA_CHECK(same_text(table.text[0].burnt, "HutAsh"));
+}
+
 struct HostLog {
     int pictures = 0;
     int models = 0;
@@ -872,6 +909,8 @@ int main(int argc, char** argv) {
         wrecks_link_and_rot_stops_at_a_permanent_blocker();
         picture_reuse_and_a_long_name();
         object_side_is_the_last_prefix_match();
+        an_empty_object_is_still_a_model();
+        wrecks_append_dead_then_burnt();
         host_opens_pictures_and_a_burn_weapon_block();
         a_joined_damage_line_is_not_damage();
         broken_text_clears_the_table();

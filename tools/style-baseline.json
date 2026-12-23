@@ -381,7 +381,7 @@
    "tier-heap-container": 1
   },
   "src/sim/map-runtime/src/feature_defs.cpp": {
-   "tier-heap-container": 2
+   "tier-heap-container": 1
   },
   "src/sim/map-runtime/src/map_runtime.cpp": {
    "tier-heap-container": 11

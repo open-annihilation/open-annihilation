@@ -2,6 +2,8 @@
 
 Reads feature files into feature records.
 
+The section search, the record's common fields, picture reuse, the six picture sequences and the wreck pass are the reader both games share, `oa-data-feature-defs` (`src/data/feature-defs`). This module supplies Kingdoms' policy for it: the record, its flag keys, the model and side match, the flames, the sound and damage keys, the burn weapon block, the names kept beside each record, and the rule that a wreck no file defines is the none index. It also lists the feature files and clears the rotting mark.
+
 `net_list_feature_files` scans the mounted features directory recursively.
 The match keeps the parsed documents in directory order. `load_feature_names`
 reads the selected names and follows wreck links in that same set of documents.

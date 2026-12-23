@@ -429,6 +429,66 @@ void test_null_host_leaves_refs_clear() {
     require(object_ref == 0, "no host: object ref is null");
 }
 
+// An object key with no value still reads the picture, a sequence key with no
+// value is not looked up, and a name longer than the record's field keeps 127
+// bytes and a terminating zero.
+void test_empty_values_and_a_long_name() {
+    const std::string long_name(130, 'N');
+    const std::string text = "[" + long_name +
+                             "]\n{\n  footprintx=1;\n  footprintz=1;\n  object=;\n  filename=Odd;\n"
+                             "  seqname=odd;\n  seqnameshad=;\n  seqnamedie=;\n}\n";
+    const auto docs = documents({text});
+    Recorder recorder;
+    const auto host = make_host(recorder);
+    FeatureDefTable table;
+    require(load_feature_def(table, docs, long_name, &host).ok(), "the long-named feature loads");
+    if (table.defs.size() != 1)
+        return;
+    const auto& def = table.defs[0];
+    require(
+        name_of(def) == std::string(127, 'N') && def.name[127] == '\0',
+        "a long name keeps 127 bytes and its terminating zero"
+    );
+    require(
+        (def.flags & OA_FEATURE_FLAG_SPRITE) != 0 && recorder.objects.empty() &&
+            recorder.animations == std::vector<std::string>{"Odd"} && def.animation == 101,
+        "an object key with no value reads the picture"
+    );
+    require(
+        recorder.sequences == std::vector<std::string>{"101:odd:0"} && def.seq_name == 101001 &&
+            def.seq_name_shadow == 0 && def.seq_name_die == 0,
+        "a sequence key with no value is not looked up"
+    );
+}
+
+// Wrecks the table lacks are appended in the order dead, reclamate, burnt,
+// whatever order the section writes the keys in.
+void test_wrecks_append_in_link_order() {
+    const auto docs = documents(
+        {"[SHIP]\n{\n  filename=x;\n  featureburnt=SHIP_BURNT;\n  featurereclamate=SHIP_SCRAP;\n"
+         "  featuredead=SHIP_DEAD;\n}\n"
+         "[SHIP_BURNT]\n{\n  filename=x;\n}\n"
+         "[SHIP_SCRAP]\n{\n  filename=x;\n}\n"
+         "[SHIP_DEAD]\n{\n  filename=x;\n}\n"}
+    );
+    FeatureDefTable table;
+    require(load_feature_def(table, docs, "SHIP", nullptr).ok(), "the ship loads");
+    require(!load_feature_links(table, docs, nullptr).has_value(), "the ship's links resolve");
+    require(table.defs.size() == 4, "the three wrecks are appended");
+    if (table.defs.size() != 4)
+        return;
+    require(
+        name_of(table.defs[1]) == "SHIP_DEAD" && name_of(table.defs[2]) == "SHIP_SCRAP" &&
+            name_of(table.defs[3]) == "SHIP_BURNT",
+        "wrecks are appended dead, reclamate, burnt"
+    );
+    require(
+        table.defs[0].dead_feature == 1 && reclamate_feature(table.defs[0]) == 2 &&
+            burnt_feature(table.defs[0]) == 3,
+        "each link names its own wreck"
+    );
+}
+
 } // namespace
 
 int main() {
@@ -438,6 +498,8 @@ int main() {
     test_spark_time_is_stored_in_ticks();
     test_fields_read_as_the_game_reads_them();
     test_null_host_leaves_refs_clear();
+    test_empty_values_and_a_long_name();
+    test_wrecks_append_in_link_order();
     if (failures != 0) {
         std::fprintf(stderr, "%d failure(s)\n", failures);
         return 1;
