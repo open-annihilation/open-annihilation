@@ -48,7 +48,7 @@ namespace toolkit_rules {
 ///
 /// Backspace 8, Delete 0x18e, Home 0x18f, End 0x190, Left 0x193 and Right
 /// 0x195: set stzztzsyrn. Page Up 0x191, Page Down 0x192, Up 0x194 and Down
-/// 0x196: set hgmprsvqmz. Tab 9: set hkmhmgsmyj. Shift 0x198 and Control
+/// 0x196: set hgmprsvqmz. Tab 9: set qrvqytqypn. Shift 0x198 and Control
 /// 0x199: the single edit's set in the access test.
 ///
 /// No key is F6: a window's default key handling passes every key but Tab to
@@ -83,7 +83,7 @@ namespace toolkit_rules {
 /// The message codes a window's dispatch understands.
 ///
 /// Focus gained 4, focus lost 5, key press 6 and release 7, pointer move
-/// 0x200 and the buttons 0x201 to 0x209: sets gtgyrwkxrt and jwqynktzjj.
+/// 0x200 and the buttons 0x201 to 0x209: sets zsktwrxxrp and jwqynktzjj.
 /// Draw 1 and the wheel 0x20a: set hpwstmjqsx.
 [[nodiscard]] constexpr boneyards::ops::DispatchCodes dispatch_codes() noexcept {
     boneyards::ops::DispatchCodes codes{};
@@ -123,19 +123,19 @@ inline constexpr int32_t button_pressed_states[] = {1};
 inline constexpr boneyards::PressRule button_press_rule{button_pressed_states, 1, 2};
 
 /// A plain or animated button plays its sound, then tells its parent:
-/// set jqhywgkqzz.
+/// set xvytsptkgv.
 inline constexpr boneyards::ops::ActivateOrder button_activate_order =
     boneyards::ops::ActivateOrder::sound_first;
 
-/// A stage button tells its parent first, then plays its sound: set qkxhszkpyt.
+/// A stage button tells its parent first, then plays its sound: set pmhqgvrmkv.
 inline constexpr boneyards::ops::ActivateOrder stage_activate_order =
     boneyards::ops::ActivateOrder::notify_first;
 
-/// The state whose sound an activated button plays: sets qkxhszkpyt and jqhywgkqzz.
+/// The state whose sound an activated button plays: sets pmhqgvrmkv and xvytsptkgv.
 inline constexpr int32_t activate_sound_state = 2;
 
 /// The event code an activated control reports to its parent: sets
-/// qkxhszkpyt and jqhywgkqzz.
+/// pmhqgvrmkv and xvytsptkgv.
 inline constexpr int32_t activated_code = 1;
 
 /// Plain controls use fixed sound and caption slots, consume pointer misses
@@ -185,7 +185,7 @@ inline constexpr int32_t desktop_margin = 5;
 inline constexpr int32_t append_child = -1;
 
 /// A window that cannot take the focus asks its parent forwards, whatever
-/// direction it was asked in: set ksxjsthgwk.
+/// direction it was asked in: set jshrnrqzms.
 inline constexpr boneyards::ops::ParentAsk focus_parent_ask = boneyards::ops::ParentAsk::forwards;
 
 /// A single-line edit types a key whatever its state and holds no
@@ -234,7 +234,7 @@ inline constexpr auto window_disposal = toolkit_ops::WindowDisposal::separate;
 inline constexpr int32_t release_window_storage = 1; ///< free the detached child's record
 
 /// A slider's range, index, page step, repeat delay, state count and state
-/// when it is built: set yttyvxkyyw.
+/// when it is built: set tthywtzkwx.
 inline constexpr int32_t slider_initial_range = 100;
 inline constexpr int32_t slider_initial_index = 50;    ///< see slider_initial_range
 inline constexpr int32_t slider_initial_page_step = 1; ///< see slider_initial_range

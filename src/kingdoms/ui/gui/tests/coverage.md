@@ -509,7 +509,7 @@ routines in `gui_test.cpp`. Those checks do not exercise widget behaviour.
 | `util_destroy_node` | `wjnzsysjgn` | 6 | window, parent and child slots, desktop holds | writes, calls | 1404 |
 | `Window::destroy` | `xpjnvhwkpx` | 4 | window, rows, handles, name and children | writes, calls | 1738 |
 | `detach` | `ynvpwwzqgg` | 1 | self, window_table | calls | 2892 |
-| `Dialog::construct` | `rwvnztkzjt` | 1 | self, window_count | result, writes, calls | 640 |
+| `Dialog::construct` | `knjgqysxzm` | 1 | self | result, writes, calls | 1096 |
 | `dispatch` | `hpwstmjqsx` | 5 | self, event, window_table, message_code | result, calls | 2832 |
 | `draw_children` | `rmvrwqxzkm` | 1 | self, window_table, window_begin, window_end, child_table, sibling_table | calls | 2756 |
 | `equal` | `mpphpgwxqm` | 12 | left, right | result | 2238 |
