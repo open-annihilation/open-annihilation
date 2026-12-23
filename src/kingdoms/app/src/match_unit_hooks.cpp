@@ -388,6 +388,7 @@ oa_ref32 start_orders(void* context, KingdomsPlayer& player) {
     ai.enabled = player.status == tick::seat_mode_remote;
     ai.units_per_player = setup.rules.unit_modulus;
     ai.mission_kind = mission::campaign_kind(&setup.selected.header);
+    ai.formation_ready_tick = setup.selected.seats[seat].mass_attack_tick;
     ai.orders.context = context;
     ai.orders.sites.context = context;
     ai.orders.sites.links = links;

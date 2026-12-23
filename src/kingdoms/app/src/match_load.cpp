@@ -74,6 +74,7 @@ namespace oa::kingdoms::app {
 namespace {
 
 constexpr int32_t start_marker = 1;
+constexpr uint32_t ticks_per_second = 30;
 
 /// Shuffles the menu playlist on a private copy of the match's fifteen-bit stream.
 void shuffle_menu_playlist(const AssetStore& store, uint32_t& stream) {
@@ -160,15 +161,16 @@ read_chapter(Setup& setup, const Campaign& story, std::string_view source, std::
         if (!row)
             continue;
         const std::string_view description(row);
-        const auto has = [&](std::string_view token) {
+        const auto find = [&](std::string_view token) {
             return std::search(
-                       description.begin(),
-                       description.end(),
-                       token.begin(),
-                       token.end(),
-                       [](char a, char b) { return same_name({&a, 1}, {&b, 1}); }
-                   ) != description.end();
+                description.begin(),
+                description.end(),
+                token.begin(),
+                token.end(),
+                [](char a, char b) { return same_name({&a, 1}, {&b, 1}); }
+            );
         };
+        const auto has = [&](std::string_view token) { return find(token) != description.end(); };
         const bool active = has("strategic"), passive = has("passive");
         const bool opponent = has("opponent"), ally = has("ally"), neutral = has("neutral");
         seat.present = i == 0 || active + passive + opponent + ally + neutral == 2;
@@ -178,6 +180,13 @@ read_chapter(Setup& setup, const Campaign& story, std::string_view source, std::
         constexpr std::string_view logo = "logo ";
         if (const auto where = description.find(logo); where != std::string_view::npos)
             seat.colour = tdf::parse_int(row + where + logo.size());
+        // The row gives the time of the mass attack in seconds.
+        constexpr std::string_view mass_attack = "massattack ";
+        if (const auto where = find(mass_attack); where != description.end()) {
+            const auto after = where - description.begin() + std::ssize(mass_attack);
+            seat.mass_attack_tick =
+                static_cast<uint32_t>(tdf::parse_int(row + after)) * ticks_per_second;
+        }
     }
     const auto count = [map](const char* name) {
         return tdf::child_count(tdf::find_child(map, name));

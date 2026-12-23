@@ -275,14 +275,16 @@ void sim_start_scenario(
 
 #pragma pack(push, 1)
 
-/// One campaign seat. A negative colour selects the seat's default.
+/// One campaign seat. A negative colour selects the seat's default. From
+/// `mass_attack_tick` on, the seat's computer player gathers its armed mobile
+/// units into the attacking squad; zero means never.
 struct ScenarioSeat {
     uint8_t present{};
     uint8_t units_live{};
     uint8_t alliance{};
     int8_t side{};
     int32_t colour{};
-    uint8_t block_after_colour[4]{};
+    uint32_t mass_attack_tick{};
 };
 
 OA_ASSERT_SIZE(ScenarioSeat, 12);
@@ -291,7 +293,7 @@ OA_ASSERT_OFFSET(ScenarioSeat, units_live, 1);
 OA_ASSERT_OFFSET(ScenarioSeat, alliance, 2);
 OA_ASSERT_OFFSET(ScenarioSeat, side, 3);
 OA_ASSERT_OFFSET(ScenarioSeat, colour, 4);
-OA_ASSERT_OFFSET(ScenarioSeat, block_after_colour, 8);
+OA_ASSERT_OFFSET(ScenarioSeat, mass_attack_tick, 8);
 
 /// The mission header through the campaign seat table, with terminated paths.
 struct ScriptSchema {
