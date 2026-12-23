@@ -29,9 +29,13 @@ struct CardAim {
     present::core::PicturePoint size{}; ///< the battlefield's size on the screen
 };
 
-/// The battlefield as the turned view shows it.
+/// The battlefield as the live renderer shows it: turned, or from above where
+/// a graphics pack's shader draws a unit, which the card scene cannot.
 struct TurnedPicture {
-    bool drawn{};                   ///< `pixels`, or the card by `counts`, holds this frame's
+    bool drawn{};      ///< `pixels`, or the card by `counts`, holds this frame's
+    bool from_above{}; ///< the view was not turned
+    int32_t width{};   ///< the picture's size
+    int32_t height{};
     float zoom{1};                  ///< screen pixels to a map pixel
     std::vector<uint32_t> pixels{}; ///< an opaque XRGB pixel for each of the battlefield's
     oa::app::LiveCounts counts{};   ///< what it was drawn from

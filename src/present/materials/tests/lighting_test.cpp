@@ -184,6 +184,20 @@ void check_a_sun_per_map() {
     );
     OA_CHECK(lookup.sun("maps\\dry").present);
     OA_CHECK(lookup.sun("maps\\dry").z == 64);
+    // A match asks by its map's bare name for the sun a pack stores under the
+    // map's file, and a sun under the bare name itself comes first.
+    OA_CHECK(
+        lookup.install_sun("maps/two words.tnt", 200, 220, 90).status ==
+        materials::InstallStatus::installed
+    );
+    OA_CHECK(materials::map_light(&lookup, "Two Words").enabled);
+    OA_CHECK(materials::map_light(&lookup, "Two Words").sun_x == 200);
+    OA_CHECK(materials::map_light(&lookup, "maps/two words.tnt").sun_z == 90);
+    OA_CHECK(!materials::map_light(&lookup, "Two").enabled);
+    OA_CHECK(
+        lookup.install_sun("two words", 7, 220, 90).status == materials::InstallStatus::installed
+    );
+    OA_CHECK(materials::map_light(&lookup, "Two Words").sun_x == 7);
     OA_CHECK(
         lookup.install_sun("last", 255, 128, 64).status == materials::InstallStatus::installed
     );

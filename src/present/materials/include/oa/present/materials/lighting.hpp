@@ -45,7 +45,8 @@ struct MapLight {
 /// The sun a map's installed pack gives it.
 ///
 /// @param lookup the installed pictures; null has no sun
-/// @param map the map's name, as the pack stores it
+/// @param map the map's name: as the pack stores it, or without the folder
+///     and ending of its file, `maps/NAME.tnt`
 /// @return the map's light, off when no pack gives it a sun
 [[nodiscard]] MapLight map_light(const Lookup* lookup, std::string_view map);
 

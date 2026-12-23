@@ -1766,6 +1766,9 @@ void the_input_file_is_read_step_by_step() {
     const auto edges = read_input_script(R"({"tile_edges":true,"steps":[]})");
     OA_CHECK(edges.problem.empty() && edges.tile_edges && !bars.tile_edges);
     OA_CHECK(!read_input_script(R"({"tile_edges":1,"steps":[]})").problem.empty());
+    const auto above = read_input_script(R"({"from_above":true,"steps":[]})");
+    OA_CHECK(above.problem.empty() && above.from_above && !edges.from_above);
+    OA_CHECK(!read_input_script(R"({"from_above":1,"steps":[]})").problem.empty());
     const auto camera = read_input_script(R"({"view_unit":235,"steps":[]})");
     OA_CHECK(camera.problem.empty() && camera.view_unit == 235);
     OA_CHECK(!read_input_script(R"({"view_unit":0,"steps":[]})").problem.empty());

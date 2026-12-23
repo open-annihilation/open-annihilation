@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
+#include <string>
+#include <string_view>
 #include <vector>
 
 namespace oa::present::materials {
@@ -271,7 +273,10 @@ MapLight map_light(const Lookup* lookup, std::string_view map) {
     MapLight light{};
     if (lookup == nullptr)
         return light;
-    const SunRecord sun = lookup->sun(map);
+    SunRecord sun = lookup->sun(map);
+    // A match knows its map by its bare name, a pack by its file's.
+    if (!sun.present)
+        sun = lookup->sun("maps/" + std::string(map) + ".tnt");
     if (sun.present) {
         light.enabled = true;
         light.sun_x = sun.x;

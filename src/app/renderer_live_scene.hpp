@@ -1038,6 +1038,15 @@ void begin_root_prefix_bounds(
 /// @return true when the frame can be rendered
 [[nodiscard]] bool build(const Inputs& inputs, Scene& scene, std::string& error);
 
+/// Tells whether a ready shader of a graphics pack draws a unit of a frame.
+///
+/// @param frame the frame
+/// @param shading the set the frame would be drawn with
+/// @return true when build() would hold a unit back for one
+[[nodiscard]] bool shaders_draw(
+    const oa::present::scene::Frame& frame, const present::shader_packs::UnitShading& shading
+) noexcept;
+
 /// Prepares the ground-effect query index from one successfully published retained frame.
 ///
 /// This explicit preparation changes only the Scene's owned query cache and its

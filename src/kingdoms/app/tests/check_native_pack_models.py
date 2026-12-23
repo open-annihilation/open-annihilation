@@ -709,20 +709,20 @@ EXPLODING = ((BALLISTIC, b"\ttype = Ballistic;\r\n\tdamagetype = explosion;"),
              (rb"(?m)^\t\tdefault = 213;", b"\t\tdefault = 21300;"))
 
 
-def archers_mod(tool, folder, changes):
-    """A mod folder in which the weapon of Aramon's archers has some lines changed."""
+def changed_unit(tool, folder, unit, changes):
+    """A mod folder in which some lines of a unit's file are changed."""
     install = Path(os.environ["OA_KINGDOMS_GAME_DIR"])
-    empty, stock = folder / "empty", folder / "ARAARCH.fbi"
+    empty, stock = folder / "empty", folder / f"{unit}.fbi"
     empty.mkdir(parents=True)
-    subprocess.run([tool, "asset-extract", empty, "units/ARAARCH.fbi", stock, *archives(install)],
+    subprocess.run([tool, "asset-extract", empty, f"units/{unit}.fbi", stock, *archives(install)],
                    capture_output=True, timeout=120, check=True)
     text = stock.read_bytes()
     for line, changed in changes:
         text, count = re.subn(line, changed, text)
         if count != 1:
-            sys.exit(f"ARAARCH.fbi has {count} lines {line!r}, not one")
+            sys.exit(f"{unit}.fbi has {count} lines {line!r}, not one")
     (folder / "mod" / "units").mkdir(parents=True)
-    (folder / "mod" / "units" / "ARAARCH.fbi").write_bytes(text)
+    (folder / "mod" / "units" / f"{unit}.fbi").write_bytes(text)
     return folder / "mod"
 
 
@@ -832,7 +832,7 @@ def ice(command):
     """A zombie drawn from the pack's model is drawn from it in the ice too, under the ice's own picture."""
     tool, *command = command
     with tempfile.TemporaryDirectory() as folder:
-        mod = archers_mod(tool, Path(folder), FREEZING)
+        mod = changed_unit(tool, Path(folder), "ARAARCH", FREEZING)
         runs = [*((ticks, renderer, True) for ticks in (ALIVE, FROZEN) for renderer in ("software", "hardware-2d")),
                 (FROZEN, "software", False)]
         with ThreadPoolExecutor(max_workers=len(runs)) as pool:
@@ -882,8 +882,8 @@ def scenes(command):
     """Hold Full 3D's pictures of a statue, a lodestone about to be placed and thrown pieces to their rules."""
     tool, *command = command
     with tempfile.TemporaryDirectory() as folder, ThreadPoolExecutor(max_workers=6) as pool:
-        frozen = archers_mod(tool, Path(folder) / "frozen", FREEZING)
-        blown = archers_mod(tool, Path(folder) / "blown", EXPLODING)
+        frozen = changed_unit(tool, Path(folder) / "frozen", "ARAARCH", FREEZING)
+        blown = changed_unit(tool, Path(folder) / "blown", "ARAARCH", EXPLODING)
         runs = [pool.submit(chapter, command, mod, ticks, "full-3d", pack)
                 for mod, ticks in ((frozen, FROZEN), (blown, THROWN)) for pack in (True, False)]
         runs += [pool.submit(held, command, at) for at in (HELD, ASIDE)]

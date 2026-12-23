@@ -96,6 +96,8 @@ struct InputScript {
     bool show_damage{};
     /// Report where the ground's tiles meet in a turned view's picture.
     bool tile_edges{};
+    /// Leave the view as it is where a check of the live renderer turns it.
+    bool from_above{};
     /// Add visible local units to the selection before drawing the last frame.
     bool select_visible{};
     /// The steps, their frames rising.

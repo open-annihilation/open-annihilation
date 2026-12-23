@@ -68,6 +68,7 @@ inline bool sun_shadow_write_pack(const std::filesystem::path& folder, std::stri
                 "author:\n"
                 "  name: The Open Annihilation Authors\n"
                 "licence: Original work.\n"
+                "supportedGames: [totala, kingdoms]\n"
                 "assets:\n"
                 "  - original: sun-mark\n"
                 "    file: sun.rgba\n"

@@ -586,7 +586,8 @@ struct SpriteFrame::Impl {
             return;
         }
         const gpu::ColourSet colours = colours_of(sprite);
-        const auto given = inputs.materials != nullptr
+        // A shadow keeps the game's own picture, as in the turned view.
+        const auto given = inputs.materials != nullptr && !sprite.shadow
                                ? card_scene::MaterialsStage::sprite(sprite.name)
                                : oa::present::materials::Picture{};
         const bool indexed = sprite.frame != nullptr && given.width == 0;

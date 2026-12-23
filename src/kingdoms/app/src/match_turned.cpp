@@ -15,6 +15,8 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstring>
+#include <limits>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -91,25 +93,48 @@ bool type_tagged(const void* context, uint32_t type, const char* tag) {
            ((*mask)[type / word_bits] >> (type % word_bits) & 1U) != 0;
 }
 
-/// Has the turned picture made of the frame just walked.
+/// Has the live renderer's picture made of the frame just walked.
 ///
 /// @param[in,out] state the match
 /// @param[in,out] picture takes the picture
 /// @param[out] reason why it was not drawn
-/// @return LiveStop::none when it was, or when the view is not turned
+/// @return LiveStop::none when it was, or when the card scene draws the view
 oa::app::LiveStop draw_walked(Setup& state, GroundPicture& picture, std::string& reason) {
     auto& turned = picture.turned;
     turned.drawn = false;
     const auto* live = live_table(&picture);
-    const auto* camera = state.camera ? state.camera->turned_camera() : nullptr;
-    if (live == nullptr || camera == nullptr)
+    if (live == nullptr || !state.camera)
         return oa::app::LiveStop::none;
+    auto& software = *state.software;
+    const oa::present::shader_packs::TypeSource types{
+        &state,
+        state.types.units.data(),
+        picture.match,
+        static_cast<uint32_t>(state.types.units.size()),
+        type_facts,
+        type_tagged
+    };
+    const auto* camera = state.camera->turned_camera();
+    turned.from_above = camera == nullptr;
+    std::optional<oa::app::LiveCamera> above;
+    if (turned.from_above) {
+        if (state.camera->zoom() <= state.shaders_refused_zoom || live->shades == nullptr ||
+            software.profile == nullptr || software.profile->terrain == nullptr)
+            return oa::app::LiveStop::none;
+        // The corner the card scene draws from (MatchSoftware::draw_on_card).
+        const auto& recorded = software.world.view;
+        const auto corner = software.aim ? std::pair(recorded.camera_x, recorded.camera_y)
+                                         : std::pair(state.game.view_x, state.game.view_y);
+        above = state.camera->above(*live, *software.profile->terrain, corner);
+        if (!above || !live->shades(live->context, software.world, types))
+            return oa::app::LiveStop::none;
+        camera = &*above;
+    }
     // A check has the first turned frame fail, as a driver would.
     if (picture.choice->fail_card && !std::exchange(state.turn_failed_as_asked, true)) {
         reason = "failed as asked";
         return oa::app::LiveStop::failed;
     }
-    auto& software = *state.software;
     auto& game = state.game;
     const auto& bytes = state.los.at(game.periodic_seat);
     fill_sight(game, state.rules, state.sight_words, bytes, state.turned_sight);
@@ -124,18 +149,14 @@ oa::app::LiveStop draw_walked(Setup& state, GroundPicture& picture, std::string&
     view.height = area.y2 - area.y1 + 1;
     view.sight = state.turned_sight.view;
     view.tick = game.sim_tick;
-    view.sun_shadows = state.camera->sun_shadows();
+    // The card scene lays no shadow of a pack's sun, and a unit with a shader
+    // that comes into view from above changes nothing else of the picture.
+    view.sun_shadows = !turned.from_above && state.camera->sun_shadows();
     view.supersample = picture.supersample;
     view.name = "kingdoms";
-    const oa::present::shader_packs::TypeSource types{
-        &state,
-        state.types.units.data(),
-        picture.match,
-        static_cast<uint32_t>(state.types.units.size()),
-        type_facts,
-        type_tagged
-    };
     view.types = &types;
+    turned.width = view.width;
+    turned.height = view.height;
     turned.pixels.resize(
         static_cast<std::size_t>(view.width) * static_cast<std::size_t>(view.height)
     );
@@ -162,7 +183,7 @@ void aim_turned_view(Setup& state, bool drawing) {
     if (!state.camera)
         return;
     if (drawing && state.picture && state.picture->choice && state.picture->choice->check_turned &&
-        !state.presenting && state.sampled >= state.snapshot_tick)
+        !state.picture->from_above && !state.presenting && state.sampled >= state.snapshot_tick)
         state.camera->turn_for_check();
     const auto* live = live_table(state.picture);
     const auto* profile = state.software ? state.software->profile : nullptr;
@@ -177,8 +198,16 @@ bool draw_turned_view(Setup& state, GroundPicture& picture) {
     std::string reason;
     const auto stop = draw_walked(state, picture, reason);
     if (stop == oa::app::LiveStop::none) {
-        if (picture.turned.drawn)
+        if (picture.turned.drawn && !picture.turned.from_above)
             state.camera->keep_turned();
+        return true;
+    }
+    if (picture.turned.from_above) {
+        state.shaders_refused_zoom = stop == oa::app::LiveStop::room
+                                         ? state.camera->zoom()
+                                         : std::numeric_limits<float>::infinity();
+        *state.report << "A graphics pack's shaders could not draw the view from above (" << reason
+                      << ").\n";
         return true;
     }
     if (stop == oa::app::LiveStop::room && state.camera->return_to_drawn())

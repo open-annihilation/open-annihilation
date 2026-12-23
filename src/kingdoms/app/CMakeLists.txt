@@ -3121,9 +3121,25 @@ Ticks run: 1470 of 1470.
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_packs.py"
       turned $<TARGET_FILE:oa-game>
       --game kingdoms --headless-check --skip-intro --mute --seed 7)
-    foreach(check IN ITEMS native-kingdoms-packs native-kingdoms-packs-turned)
+    # The pack's sun for the map on a unit in both views, and, where SDL
+    # reaches a graphics device, its shadows on the turned ground. Where the
+    # build compiles shaders as well, the pack's unit shader and the reference
+    # shader Predator Cloak in both views.
+    foreach(part IN ITEMS sun shadows shader)
+      oa_add_kingdoms_native_check(native-kingdoms-packs-${part} ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_packs.py"
+        ${part} $<TARGET_FILE:oa-game>
+        --game kingdoms --headless-check --skip-intro --mute --seed 7)
+    endforeach()
+    oa_add_kingdoms_native_check(native-kingdoms-packs-cloak ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_packs.py"
+      cloak $<TARGET_FILE:oa-tool> $<TARGET_FILE:oa-game>
+      --game kingdoms --headless-check --skip-intro --mute --seed 7)
+    foreach(check IN ITEMS native-kingdoms-packs native-kingdoms-packs-turned
+        native-kingdoms-packs-sun native-kingdoms-packs-shadows native-kingdoms-packs-shader
+        native-kingdoms-packs-cloak)
       if(TEST ${check})
-        set_tests_properties(${check} PROPERTIES TIMEOUT 300 PROCESSORS 3)
+        set_tests_properties(${check} PROPERTIES TIMEOUT 300 PROCESSORS 3 SKIP_RETURN_CODE 77)
       endif()
     endforeach()
 

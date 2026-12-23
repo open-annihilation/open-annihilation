@@ -174,6 +174,12 @@ void test_sprites() {
     add(8, &names[0], 1);
     add(24, &names[1], 2);
     add(40, nullptr, 3);
+    // Two shadows a row below, one with a name the pack holds.
+    for (const auto* name : {&names[0], static_cast<const scene::PictureName*>(nullptr)}) {
+        add(name != nullptr ? 8 : 24, name, name != nullptr ? 4 : 5);
+        frame.sprites.back().place.y = 40;
+        frame.sprites.back().shadow = true;
+    }
     MaterialsStage stage;
     OA_CHECK(stage.follow(rules.profile));
     auto inputs = shown.inputs(frame, rules.profile);
@@ -183,6 +189,9 @@ void test_sprites() {
     OA_CHECK(shown.at(9, 22) == quarters[2] && shown.at(14, 22) == quarters[3]);
     OA_CHECK(shown.at(7, 17) == ground && shown.at(16, 17) == ground);
     OA_CHECK(shown.at(26, 18) == own && shown.at(42, 18) == own);
+    // Both shadows are the game's own.
+    OA_CHECK(shown.at(9, 41) != ground && shown.at(9, 41) == shown.at(25, 41));
+    OA_CHECK(shown.at(14, 46) == shown.at(30, 46));
 
     gw::bind_drawing_replacements(nullptr);
     OA_CHECK(stage.follow(rules.profile));

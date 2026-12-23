@@ -60,8 +60,11 @@ Kingdoms the walk of the world records a replaced unit as a mesh with no
 rectangle of the game's own picture, and its display draws that mesh at its
 place among the others (`present::scene::PackDraws`), from planes kept until
 the unit moves or shows otherwise. Kingdoms' Full 3D draws a pack's
-pictures of units, terrain and sprites from both views, and its unit
-shaders with the camera turned. Total Annihilation draws no replacement
+pictures of units, terrain and sprites, and its unit shaders, from both
+views. The card executor has no shader stage, so while a ready shader draws a
+unit of the view from above, the live picture draws that view through an
+unturned camera (`LivePictureHooks::shades`, `MatchCamera::above`), and the
+card lays it down as it does a turned one. Total Annihilation draws no replacement
 sprite yet.
 
 The app owns renderer selection, input and fallback

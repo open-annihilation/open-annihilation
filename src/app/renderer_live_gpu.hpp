@@ -685,6 +685,15 @@ Result render(
 /// @return the device; null where SDL makes none (Context::device_unavailable)
 SDL_GPUDevice* device(Context& context);
 
+/// Compiles the shaders of a set not tried yet for the context's device, as
+/// render() does before it draws with them, so that the first scene built
+/// after it already holds the units they draw. Without an open device it
+/// does nothing.
+///
+/// @param[in,out] context the persistent GPU resources
+/// @param[in,out] shading the bound set, whose states it settles
+void ready_pack_shaders(Context& context, present::shader_packs::UnitShading& shading);
+
 /// Returns the graphics device render() draws on where it is open, without
 /// opening one: Context::shared_device where it is set, else the device
 /// render() or device() opened.

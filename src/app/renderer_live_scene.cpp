@@ -12665,6 +12665,14 @@ bool root_prefix_supported(
     return true;
 }
 
+bool shaders_draw(
+    const oa::present::scene::Frame& frame, const present::shader_packs::UnitShading& shading
+) noexcept {
+    return std::ranges::any_of(frame.meshes, [&](const MeshDraw& mesh) {
+        return mesh.drawn && picked_id(mesh) != 0 && shading.draws(pack_unit_state(mesh));
+    });
+}
+
 bool build(const Inputs& supplied, Scene& scene, std::string& error) {
     Inputs inputs = supplied;
     if (inputs.root_prefix_enabled) {

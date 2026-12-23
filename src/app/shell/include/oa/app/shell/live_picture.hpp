@@ -142,6 +142,20 @@ struct LivePictureHooks {
     /// @return the geometry, or nothing for a camera that shows none
     std::optional<LiveCamera> (*prepare)(void* context, const LivePlace& place){};
 
+    /// Tells whether a shader of an installed graphics pack draws a unit of a
+    /// frame, for a game that otherwise has the frame drawn without shaders.
+    /// It compiles the shaders not tried yet. Only a graphics device runs
+    /// one, so it is false while `ready` found none.
+    ///
+    /// @param context LivePictureHooks::context
+    /// @param frame the frame
+    /// @param types the match's unit types
+    bool (*shades)(
+        void* context,
+        const oa::present::scene::Frame& frame,
+        const oa::present::shader_packs::TypeSource& types
+    ){};
+
     /// Draws a picture. The picks after it answer for it.
     ///
     /// @param context LivePictureHooks::context

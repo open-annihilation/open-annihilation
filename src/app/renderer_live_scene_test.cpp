@@ -2372,10 +2372,12 @@ void model_pack_shading() {
     };
     OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
     OA_CHECK(fixture.scene.shaded_ranges.empty());
+    OA_CHECK(!live::shaders_draw(*live::BoundTestInputs(fixture.inputs).get().frame, shading));
     OA_CHECK(range_of(8).first_vertex < range_of(7).first_vertex);
 
     shading.set_state(0, shaders::ShaderState::ready);
     shading.set_state(1, shaders::ShaderState::ready);
+    OA_CHECK(live::shaders_draw(*live::BoundTestInputs(fixture.inputs).get().frame, shading));
     OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
     const auto& shaded = fixture.scene.shaded_ranges;
     OA_CHECK(shaded.size() == 2);

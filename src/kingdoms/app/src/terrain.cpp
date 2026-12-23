@@ -235,7 +235,7 @@ installed_sun(const std::filesystem::path& graphics, std::string_view map) {
     std::string name;
     if (!formats::graphics_pack::canonical_archive_name(map_stem(map), name))
         return {};
-    const std::string_view playing = oa::platform::game_in_play().id;
+    const std::string_view playing = oa::platform::kingdoms().id;
     auto packs = materials::installed_packs(graphics, playing);
     const auto off = oa::app::graphics_packs_off();
     std::erase_if(packs, [&](const materials::InstalledPack& pack) {

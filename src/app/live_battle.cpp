@@ -111,6 +111,11 @@ struct LiveBattle::Parts {
     uint32_t height{};
 
     bool ready(RendererHost* host);
+    oa::present::shader_packs::UnitShading*
+    bind_shaders(const oa::present::shader_packs::TypeSource* types);
+    bool shades(
+        const oa::present::scene::Frame& frame, const oa::present::shader_packs::TypeSource& types
+    );
     void release();
     LiveStop
     draw(const LiveView& view, std::span<uint32_t> pixels, LiveCounts& counts, std::string& error);
@@ -163,6 +168,32 @@ void LiveBattle::Parts::release() {
     held = std::make_unique<LivePicture>();
     sound.reset();
     window = nullptr;
+}
+
+/// Binds the installed packs' unit shaders over a match's types, compiled
+/// for the open device.
+///
+/// @param types the match's unit types; null binds none
+/// @return the set, or null
+oa::present::shader_packs::UnitShading*
+LiveBattle::Parts::bind_shaders(const oa::present::shader_packs::TypeSource* types) {
+    if (types == nullptr) {
+        unbind_live_unit_shading();
+        return nullptr;
+    }
+    auto* const shading = bind_live_unit_shading(gpu::bound_drawing_replacements(), *types);
+    if (shading != nullptr)
+        renderer_live_gpu::ready_pack_shaders(held->full.gpu, *shading);
+    return shading;
+}
+
+bool LiveBattle::Parts::shades(
+    const oa::present::scene::Frame& frame, const oa::present::shader_packs::TypeSource& types
+) {
+    if (renderer_live_gpu::opened_device(held->full.gpu) == nullptr)
+        return false;
+    const auto* const shading = bind_shaders(&types);
+    return shading != nullptr && live::shaders_draw(frame, *shading);
 }
 
 oa::platform::job_pool::Pool* LiveBattle::Parts::drawing_threads() {
@@ -224,10 +255,7 @@ LiveStop LiveBattle::Parts::draw(
     inputs.ground_picture = ground_picture(*terrain, lookup);
     inputs.pack_sprites = lookup != nullptr;
     inputs.pack_faces_by_profile = true;
-    auto* const shading =
-        view.types != nullptr ? bind_live_unit_shading(lookup, *view.types) : nullptr;
-    if (view.types == nullptr)
-        unbind_live_unit_shading();
+    auto* const shading = bind_shaders(view.types);
     inputs.unit_shading = shading;
     if (inputs.unit_shading != nullptr)
         owner_colours(view, inputs);
@@ -346,6 +374,13 @@ LivePictureHooks LiveBattle::hooks() noexcept {
         if (!prepared.projected)
             return std::nullopt;
         return LiveCamera{prepared.view, prepared.projection, prepared.crop};
+    };
+    hooks.shades = [](void* context,
+                      const oa::present::scene::Frame& frame,
+                      const oa::present::shader_packs::TypeSource& types) {
+        const bool shaded = static_cast<Parts*>(context)->shades(frame, types);
+        oa::base::float_precision::restore_program_float_control();
+        return shaded;
     };
     hooks.draw = [](void* context,
                     const LiveView& view,

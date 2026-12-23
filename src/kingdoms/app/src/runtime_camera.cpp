@@ -391,6 +391,23 @@ void MatchCamera::prepare_turned(
         camera_.note_drawn(turned_camera_->view, turned_camera_->projection);
 }
 
+std::optional<oa::app::LiveCamera> MatchCamera::above(
+    const oa::app::LivePictureHooks& live,
+    const oa::present::scene::TerrainSource& terrain,
+    std::pair<int32_t, int32_t> corner
+) const {
+    if (turned() || !turned_drawable_)
+        return std::nullopt;
+    return live.prepare(
+        live.context,
+        {.terrain = &terrain,
+         .corner = {static_cast<double>(corner.first), static_cast<double>(corner.second)},
+         .zoom = camera_.zoom(),
+         .width = screen_.x2 - screen_.x1 + 1,
+         .height = screen_.y2 - screen_.y1 + 1}
+    );
+}
+
 bool MatchCamera::screen_place(
     const sim::map::CellPoint& point, present::core::PicturePoint& at
 ) const {

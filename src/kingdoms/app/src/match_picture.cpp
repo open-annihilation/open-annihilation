@@ -65,15 +65,15 @@ uint32_t shaded(uint32_t pixel, const CardShade& part) {
     return mixed;
 }
 
-/// Writes the line that names the turned view and what it was drawn from.
+/// Writes the line that names the live renderer's view and what it was drawn from.
 void report_turned(
     std::ostream& report, int32_t width, int32_t height, const TurnedPicture& turned
 ) {
     const auto& counts = turned.counts;
-    report << "Turned view: " << width << 'x' << height << " at zoom " << turned.zoom << ", "
-           << counts.ground << " ground triangles, " << counts.models << " models, "
-           << counts.sprites << " sprites, " << counts.shadows << " shadows, " << counts.particles
-           << " points, " << counts.lines << " lines";
+    report << (turned.from_above ? "View from above: " : "Turned view: ") << width << 'x' << height
+           << " at zoom " << turned.zoom << ", " << counts.ground << " ground triangles, "
+           << counts.models << " models, " << counts.sprites << " sprites, " << counts.shadows
+           << " shadows, " << counts.particles << " points, " << counts.lines << " lines";
     if (counts.shaded > 0)
         report << ", " << counts.shaded << " units by a pack's shader";
     if (counts.supersample > 1)
@@ -482,7 +482,11 @@ CardResult MatchSoftware::draw_on_card(
     if (!profile || !profile->terrain)
         ui::hud::not_implemented("battle terrain");
     auto field = battlefield(frame, game);
-    if (aim) {
+    const auto& turned = picture.turned;
+    if (turned.drawn) {
+        field.width = turned.width;
+        field.height = turned.height;
+    } else if (aim) {
         field.width = aim->size.x;
         field.height = aim->size.y;
     }
@@ -500,7 +504,6 @@ CardResult MatchSoftware::draw_on_card(
     // after the walk, which can move the match's.
     view.camera_x = aim ? world.view.camera_x : game.view_x;
     view.camera_y = aim ? world.view.camera_y : game.view_y;
-    const auto& turned = picture.turned;
     if (turned.drawn) {
         if (turned.counts.on_card)
             view.kept = &picture.choice->live;

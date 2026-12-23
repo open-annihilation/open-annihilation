@@ -6,8 +6,7 @@ for every renderer: Software, Hardware 2D and Full 3D draw a pack's models
 with the pictures their `surfaces` name and their owner's colour. Full 3D
 also draws replacement textures, terrain, effects and shaders, and a
 pack's map `suns`. Kingdoms draws the same parts, except that its Full
-3D runs shaders only while the camera is turned, and draws no
-whole-picture effects yet. For installation and the
+3D draws no whole-picture effects yet. For installation and the
 switches in Settings, see
 [Playing with graphics packs](../graphics-packs/playing-with-graphics-packs.md).
 
@@ -372,7 +371,8 @@ high angled sun.
 Real-time sun shadows from a pack's `suns` entry are on by default in
 Full 3D on machines above the low-memory floor, and are
 controlled by `open-annihilation.sun-shadows` (`1` or `0`) in the
-preferences file ([Settings](../settings.md)).
+preferences file ([Settings](../settings.md)). They are drawn while the
+camera is turned.
 
 ## 5. Building a high-detail replacement model
 
@@ -1195,8 +1195,8 @@ Metal. Keep these current limits in mind:
   pass after the finished scene (so they can sample `oa_scene`), a unit
   drawn by a shader appears over water rather than beneath it.
 - **Full 3D only.** Software and Hardware 2D never run shaders. Total
-  Annihilation: Kingdoms runs them while the camera is turned, and not in
-  its view from straight above at any zoom.
+  Annihilation: Kingdoms runs them from every camera, on a machine that can
+  turn the view. Total Annihilation runs them while the camera is turned.
 
 ## 10. Whole-picture effects and bundling in a mod
 
@@ -1257,9 +1257,9 @@ Full 3D. Check its [team colours](#giving-a-model-its-own-pictures-and-team-colo
 with two different owners.
 
 **Current status in Kingdoms:** Full 3D draws a pack's texture
-replacements, covering terrain and sprite pictures from every camera, and
-its shaders while the camera is turned. A texture that carries
-a team's logo keeps the game's own picture. A sprite takes the name of its
+replacements, covering terrain, sprite pictures and shaders from every
+camera. A map's sun lights units from every camera, and casts shadows
+while the camera is turned. A texture that carries a team's logo keeps the game's own picture. A sprite takes the name of its
 sequence, such as `mediflame` for a flame on a burning tree. The `effects`
 list is accepted and checked, and Kingdoms does not draw it yet.
 

@@ -674,6 +674,10 @@ struct Setup {
     bool picked_drawn_ground{};  ///< the last turned pick found the ground the picture shows
     bool turn_failed_as_asked{}; ///< the turned frame a check has fail was asked for
     bool told_turn_failed{};     ///< the report names a turned view that could not be drawn
+    /// The card scene draws the view from above without a graphics pack's
+    /// shaders at this zoom and further out: the renderer that runs them had
+    /// no room for it, or failed, which refuses every zoom. 0 for none.
+    float shaders_refused_zoom{};
     std::unique_ptr<ui::hud::Radar> battle_map{};
     ui::hud::RadarLoad radar_load{};
     MatchRadar radar_images{};
@@ -1564,8 +1568,9 @@ void load_sections(
     std::span<KingdomsTerrainTexel> texels
 );
 
-/// Points the match's render profile at the loaded map: its sections, its
-/// heights and the sun an installed graphics pack gives it.
+/// Points the match's render profile at the loaded map: its sections and its
+/// heights. The sun of an installed graphics pack comes with each frame's
+/// packs (bind_model_replacements).
 void bind_terrain_picture(Setup& state);
 
 /// Height byte at a map pixel, or zero off the map.
@@ -2022,8 +2027,9 @@ bool turned_place(Setup& state, const sim::map::CellPoint& point, present::core:
 void aim_turned_view(Setup& state, bool drawing);
 
 /// Draws the walked battlefield as the turned view shows it, for the card to
-/// lay down (MatchSoftware::draw_on_card); nothing while the view is not
-/// turned. Where it cannot be drawn the view is straightened, and the card
+/// lay down (MatchSoftware::draw_on_card). While the view is not turned it
+/// draws the view from above, in the same places, where a graphics pack's
+/// shader draws a unit of it, and nothing otherwise. Where a turned view cannot be drawn the view is straightened, and the card
 /// draws the same walk from above; where it needs more room than there is,
 /// the view goes back to where it was last drawn.
 ///

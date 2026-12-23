@@ -2437,6 +2437,13 @@ SDL_GPUDevice* device(Context& context) {
     return open_device(context, error) ? context.state->resources.device : nullptr;
 }
 
+void ready_pack_shaders(Context& context, present::shader_packs::UnitShading& shading) {
+    if (opened_device(context) == nullptr)
+        return;
+    if (SDL_GPUDevice* const opened = device(context))
+        prepare_pack_shaders(context.state->pack, opened, shading);
+}
+
 SDL_GPUDevice* opened_device(const Context& context) noexcept {
     if (context.shared_device)
         return context.shared_device;

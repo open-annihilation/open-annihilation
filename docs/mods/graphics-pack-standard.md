@@ -666,9 +666,10 @@ Full 3D compiles each shader on the machine that runs it, the first time it
 draws, for the graphics interface it draws with: SPIR-V for Vulkan, and
 Metal shading language 2.1 for Metal. Software and Hardware 2D
 never run a shader and draw as they do without one, and a machine that never
-reaches Full 3D never compiles one. Kingdoms' Full 3D runs a pack's shaders
-while the camera is turned; its view from straight above draws those units
-without them, at any zoom. A build made without the shader compiler refuses every
+reaches Full 3D never compiles one. Total Annihilation runs a pack's shaders
+while the camera is turned. Kingdoms runs them from every camera: while a
+shader draws a unit in its view from straight above, the renderer of the
+turned view draws that view, each thing in the same place. A build made without the shader compiler refuses every
 shader with one line in the log.
 
 A shader that cannot be read or checked when the pack is read, or that does
@@ -770,7 +771,7 @@ map, a base colour, a tiling or a palette team range can still change it.
 
 | Key | Required | What it holds |
 | --- | --- | --- |
-| `map` | yes | the played map's stored name |
+| `map` | yes | the played map's stored name, `maps/NAME.tnt`; `NAME` alone is read too, and comes first where both are given |
 | `direction` | yes | three whole numbers from 0 to 255; 128 is zero |
 
 A byte of 255 is the positive end and 0 the negative end. The example pack

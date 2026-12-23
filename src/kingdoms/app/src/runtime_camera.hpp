@@ -133,6 +133,20 @@ class MatchCamera {
         const oa::app::LivePictureHooks& live, const oa::present::scene::TerrainSource& terrain
     );
 
+    /// Works out the picture of the view from above, in the places the card
+    /// scene draws it, for a renderer that draws any side.
+    ///
+    /// @param live the renderer that will draw it
+    /// @param terrain the map
+    /// @param corner the map pixel at the picture's top left
+    /// @return the geometry, or nothing where the view is turned or no turned
+    ///     view can be drawn
+    [[nodiscard]] std::optional<oa::app::LiveCamera> above(
+        const oa::app::LivePictureHooks& live,
+        const oa::present::scene::TerrainSource& terrain,
+        std::pair<int32_t, int32_t> corner
+    ) const;
+
     /// Returns the geometry prepare_turned worked out.
     ///
     /// @return the turned picture's geometry, or null where the view shows none
