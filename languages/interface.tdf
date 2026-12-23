@@ -5109,12 +5109,20 @@
 	it=Fermo;
 	}
 
-[Full 3D could not start on this graphics card, so the game now uses Legacy 3D. You can try it again under Graphics in the OA settings.]
+[Full 3D could not place models on this graphics card, so the processor now places them when the view is turned. You can try it again under Graphics in the OA settings.]
 	{
-	de=Voll-3D konnte auf dieser Grafikkarte nicht starten, darum verwendet das Spiel jetzt Klassik-3D. Du kannst es unter Grafik in den OA-Einstellungen erneut versuchen.;
-	fr=La 3D complète n'a pas pu démarrer sur cette carte graphique, donc le jeu utilise maintenant la 3D ancienne. Tu peux réessayer sous Graphismes dans les réglages d'OA.;
-	es=El 3D completo no pudo iniciarse en esta tarjeta gráfica, así que el juego usa ahora el 3D clásico. Puedes probarlo de nuevo en Gráficos, en los ajustes de OA.;
-	it=Il 3D completo non è potuto partire su questa scheda grafica, quindi ora il gioco usa il 3D classico. Puoi riprovare in Grafica, nelle impostazioni di OA.;
+	de=Voll-3D konnte auf dieser Grafikkarte keine Modelle platzieren, darum platziert sie jetzt der Prozessor, wenn die Ansicht gedreht ist. Du kannst es unter Grafik in den OA-Einstellungen erneut versuchen.;
+	fr=La 3D complète n'a pas pu placer les modèles sur cette carte graphique, donc le processeur les place maintenant quand la vue est tournée. Tu peux réessayer sous Graphismes dans les réglages d'OA.;
+	es=El 3D completo no pudo colocar los modelos en esta tarjeta gráfica, así que ahora los coloca el procesador cuando la vista está girada. Puedes probarlo de nuevo en Gráficos, en los ajustes de OA.;
+	it=Il 3D completo non ha potuto posizionare i modelli su questa scheda grafica, quindi ora li posiziona il processore quando la vista è ruotata. Puoi riprovare in Grafica, nelle impostazioni di OA.;
+	}
+
+[Full 3D could not use this graphics card for a turned view, so the view cannot be turned. You can try it again under Graphics in the OA settings.]
+	{
+	de=Voll-3D konnte diese Grafikkarte nicht für eine gedrehte Ansicht verwenden, darum lässt sich die Ansicht nicht drehen. Du kannst es unter Grafik in den OA-Einstellungen erneut versuchen.;
+	fr=La 3D complète n'a pas pu utiliser cette carte graphique pour une vue tournée, donc la vue ne peut pas être tournée. Tu peux réessayer sous Graphismes dans les réglages d'OA.;
+	es=El 3D completo no pudo usar esta tarjeta gráfica para una vista girada, así que la vista no se puede girar. Puedes probarlo de nuevo en Gráficos, en los ajustes de OA.;
+	it=Il 3D completo non ha potuto usare questa scheda grafica per una vista ruotata, quindi la vista non può essere ruotata. Puoi riprovare in Grafica, nelle impostazioni di OA.;
 	}
 
 [Full awareness]
@@ -5147,6 +5155,22 @@
 	fr=3D complète en cours : la carte dessine la vue.;
 	es=3D completo en uso: la tarjeta dibuja la vista.;
 	it=3D completo in uso: la scheda disegna la vista.;
+	}
+
+[Full 3D in use: the processor places models.]
+	{
+	de=Voll-3D in Verwendung: der Prozessor platziert Modelle.;
+	fr=3D complète en cours : le processeur place les modèles.;
+	es=3D completo en uso: el procesador coloca los modelos.;
+	it=3D completo in uso: il processore posiziona i modelli.;
+	}
+
+[Full 3D in use: the view cannot turn here.]
+	{
+	de=Voll-3D in Verwendung: die Ansicht lässt sich hier nicht drehen.;
+	fr=3D complète en cours : la vue ne peut pas tourner ici.;
+	es=3D completo en uso: la vista no puede girar aquí.;
+	it=3D completo in uso: qui la vista non può ruotare.;
 	}
 
 [Full 3D takes effect from the next game.]
@@ -7685,36 +7709,12 @@
 	it=Vecchio;
 	}
 
-[Legacy 3D]
+[Legacy 3D is now Full 3D, which draws everything Legacy 3D drew. You can choose another renderer under Graphics in the OA settings.]
 	{
-	de=Klassik-3D;
-	fr=3D ancienne;
-	es=3D clásico;
-	it=3D classico;
-	}
-
-[Legacy 3D in use: Full 3D could not start here.]
-	{
-	de=Klassik-3D in Verwendung: Voll-3D konnte hier nicht starten.;
-	fr=3D ancienne en cours : 3D complète n'a pas pu démarrer ici.;
-	es=3D clásico en uso: 3D completo no pudo iniciarse aquí.;
-	it=3D classico in uso: 3D completo non si è potuto avviare qui.;
-	}
-
-[Legacy 3D in use: the card draws the view.]
-	{
-	de=Klassik-3D in Verwendung: die Grafikkarte zeichnet.;
-	fr=3D ancienne en cours : la carte dessine la vue.;
-	es=3D clásico en uso: la tarjeta dibuja la vista.;
-	it=3D classico in uso: la scheda disegna la vista.;
-	}
-
-[Legacy 3D takes effect from the next game.]
-	{
-	de=Klassik-3D wirkt ab der nächsten Partie.;
-	fr=3D ancienne prend effet à la prochaine partie.;
-	es=3D clásico tiene efecto desde la próxima partida.;
-	it=3D classico ha effetto dalla prossima partita.;
+	de=Klassik-3D ist jetzt Voll-3D, das alles zeichnet, was Klassik-3D gezeichnet hat. Du kannst unter Grafik in den OA-Einstellungen einen anderen Renderer wählen.;
+	fr=La 3D ancienne est maintenant la 3D complète, qui dessine tout ce que la 3D ancienne dessinait. Tu peux choisir un autre moteur de rendu sous Graphismes dans les réglages d'OA.;
+	es=El 3D clásico es ahora el 3D completo, que dibuja todo lo que dibujaba el 3D clásico. Puedes elegir otro renderizador en Gráficos, en los ajustes de OA.;
+	it=Il 3D classico è ora il 3D completo, che disegna tutto ciò che disegnava il 3D classico. Puoi scegliere un altro renderer in Grafica, nelle impostazioni di OA.;
 	}
 
 [Level]
@@ -8597,12 +8597,12 @@
 	it=Richiede l'accelerazione completa;
 	}
 
-[Needs Legacy 3D or Full 3D]
+[Needs Full 3D]
 	{
-	de=Braucht Klassik-3D oder Voll-3D;
-	fr=Requiert 3D ancienne ou 3D complète;
-	es=Necesita 3D clásico o 3D completo;
-	it=Richiede 3D classico o 3D completo;
+	de=Braucht Voll-3D;
+	fr=Requiert 3D complète;
+	es=Necesita 3D completo;
+	it=Richiede 3D completo;
 	}
 
 [Needs Open Annihilation {range}]
@@ -13907,6 +13907,14 @@
 	fr=Active-le dans la Bibliothèque.;
 	es=Actívala en la Biblioteca.;
 	it=Attivala nella Biblioteca.;
+	}
+
+[Turning the view needs graphics support this machine does not have.]
+	{
+	de=Das Drehen der Ansicht braucht Grafikunterstützung, die dieser Rechner nicht hat.;
+	fr=Tourner la vue demande une prise en charge graphique que cette machine n'a pas.;
+	es=Girar la vista necesita un soporte gráfico que este equipo no tiene.;
+	it=Ruotare la vista richiede un supporto grafico che questo computer non ha.;
 	}
 
 [Turn off to give orders with a right-click.]

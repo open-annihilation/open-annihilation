@@ -1020,8 +1020,12 @@ bool Runtime::turned_view_open() {
 bool Runtime::answer_live_view_key(std::string_view action) {
     if (action != "camera.classic-view" && action != "camera.unlocked")
         return false;
-    if (!turned_view_open())
+    if (!turned_view_open()) {
+        // The key that frees the camera asks for a turn.
+        if (action == "camera.unlocked")
+            tell_turn_refused(nullptr);
         return false;
+    }
     auto& live = ensure_live_renderer();
     const auto before = engine_settings();
     if (!camera_->take_action(action, nullptr))
@@ -1042,8 +1046,11 @@ bool Runtime::answer_live_view_key(std::string_view action) {
 }
 
 bool Runtime::live_renderer_take_event(SDL_Event& event) {
-    if (!turned_view_open())
+    if (!turned_view_open()) {
+        if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN)
+            tell_turn_refused(&event);
         return false;
+    }
     auto& live = ensure_live_renderer();
     // Losing the focus, or a panel or text entry that owns the pointer, ends
     // the drag. A marker's text takes Alt+R and Alt+U as the letters they type.
@@ -1339,7 +1346,12 @@ bool Runtime::render_live_match_surface() {
                 inputs.shadow_index_procedural = drawing.body_detail;
                 parts.gpu.shadow_procedural_allowed = inputs.shadow_index_procedural;
             } else {
-                // The card places the vertices of the models it draws where it can.
+                // The card places the vertices of the models it draws where
+                // it can. A card that failed Full 3D's self-check places
+                // none: the processor places them, and the card draws the
+                // rest of the view as it does.
+                parts.gpu.placement_allowed =
+                    turned_view() != renderer_registry::TurnedView::by_processor;
                 inputs.models_placed_on_card =
                     inputs.models_on_card && renderer_live_gpu::draws_placements(parts.gpu);
             }
@@ -1396,11 +1408,12 @@ bool Runtime::render_live_match_surface() {
             // again.
             describe_meshes(models.draws, models.renderer);
             bind_live_picture_replacements(
-                Parts::legacy ? oa::ui::engine_settings::Renderer::legacy_3d
-                              : oa::ui::engine_settings::Renderer::full_3d,
+                oa::ui::engine_settings::Renderer::full_3d,
                 user_folder(),
                 played_map_name(),
-                played_mod_graphics_packs()
+                played_mod_graphics_packs(),
+                {},
+                Parts::legacy
             );
             // Full 3D draws the units the installed packs' shaders choose;
             // Legacy 3D draws none.
@@ -2764,7 +2777,10 @@ int Runtime::check_sun_shadows() {
         std::cout << "sun shadow readback: moved " << still << ' ' << moved << " pan " << panned
                   << '\n';
     }
-    draw_turned(oa::ui::engine_settings::Renderer::legacy_3d, 1.0F);
+    // The turned view's other module, which only checks still draw with.
+    set_live_renderer_legacy(true);
+    draw_turned(oa::ui::engine_settings::Renderer::full_3d, 1.0F);
+    set_live_renderer_legacy(false);
     match_layout_ = lay_out_match(sun_shadow_timed_width, sun_shadow_timed_height);
     draw_turned(oa::ui::engine_settings::Renderer::full_3d, 1.0F);
     return 0;

@@ -715,8 +715,8 @@ void check_director_options(Options& options) {
         !oa::ui::engine_settings::renderer_info(*options.renderer).can.draws_on_card)
         throw std::runtime_error(
             "--render-script draws its frames on the processor, or on the graphics card with "
-            "--renderer=legacy-3d or full-3d (--hardware-acceleration=full); Hardware 2D draws "
-            "no frames of its own"
+            "--renderer=full-3d (--hardware-acceleration=full); Hardware 2D draws no frames of "
+            "its own"
         );
     const char* run = "--render-script";
     if (generate)
@@ -1066,6 +1066,14 @@ oa::ui::engine_settings::HardwareAcceleration hardware_acceleration_asked(
 oa::ui::engine_settings::Renderer
 renderer_asked(const Options& options, oa::ui::engine_settings::Renderer setting) noexcept {
     return options.renderer.value_or(setting);
+}
+
+std::string_view retired_renderer_warning(const Options& options) noexcept {
+    if (!options.legacy_3d)
+        return {};
+    return "open-annihilation: --legacy-3d and --renderer=legacy-3d now run as Full 3D "
+           "(--renderer=full-3d): Legacy 3D is no longer a renderer, and a later release "
+           "refuses both flags";
 }
 
 namespace {
@@ -2325,13 +2333,17 @@ void write_startup_line(std::string_view text) {
         if (take_engine_option(argument, cursor, result))
             continue;
         if (argument.starts_with(kRendererFlag) || argument == "--renderer") {
-            const auto renderer = oa::ui::engine_settings::renderer_from_text(
-                argument.substr(std::min(argument.size(), kRendererFlag.size()))
-            );
+            const std::string_view word =
+                argument.substr(std::min(argument.size(), kRendererFlag.size()));
+            auto renderer = oa::ui::engine_settings::renderer_from_text(word);
+            // A renderer the game has no more runs as the one that draws in
+            // its place, and the start says so (retired_renderer_warning).
+            if (const auto* retired = oa::ui::engine_settings::retired_renderer(word)) {
+                renderer = retired->now;
+                result.legacy_3d = true;
+            }
             if (!renderer)
-                throw std::runtime_error(
-                    "--renderer takes software, hardware-2d, legacy-3d or full-3d"
-                );
+                throw std::runtime_error("--renderer takes software, hardware-2d or full-3d");
             take_renderer(argument, *renderer);
         } else if (argument == "--hardware-acceleration") {
             take_renderer(argument, Renderer::full_3d);
@@ -2452,7 +2464,7 @@ void write_startup_line(std::string_view text) {
                   << extension_text(extension, ExtensionText::usage_checks, "")
                   << "[--debug-order-lines] "
                      "[--max-fps N] "
-                     "[--renderer=software|hardware-2d|legacy-3d|full-3d | "
+                     "[--renderer=software|hardware-2d|full-3d | "
                      "--hardware-acceleration[=off|basic|full] | --no-hardware-acceleration] "
                      "[--experimental-3d] [--prototype-root-prefix] "
                      "[--native-density] [--display-modes MODES] "

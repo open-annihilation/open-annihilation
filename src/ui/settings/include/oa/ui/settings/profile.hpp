@@ -79,7 +79,9 @@ inline constexpr std::array<engine_settings::Renderer, 3> kingdoms_renderers{
 [[nodiscard]] std::optional<engine_settings::Renderer>
 starting_renderer(const ProfileSettings& stored, bool own_profile_attended);
 
-/// Writes the settings the player changed in Kingdoms.
+/// Writes the settings the player changed in Kingdoms. A renderer's word the
+/// game has no more is written as the renderer that draws in its place
+/// (engine_settings::move_retired_renderer), whichever setting changed.
 ///
 /// @param[in,out] profile the player's preferences; other entries stay
 /// @param opened the settings before the change

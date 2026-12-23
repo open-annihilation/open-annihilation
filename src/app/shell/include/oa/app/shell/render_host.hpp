@@ -765,12 +765,14 @@ class RendererHost {
     ///     the device on no interface
     [[nodiscard]] std::string_view full_3d_device();
 
-    /// Tells whether the records hold full-3d-unusable against the 3D device
-    /// (full_3d_device). Where they hold no such record of any device, SDL is
-    /// not asked for the device's interface.
+    /// Returns what the records hold as full-3d-unusable against the 3D
+    /// device (full_3d_device). Where they hold no such record of any
+    /// device, SDL is not asked for the device's interface.
     ///
-    /// @return true when the device is recorded full-3d-unusable
-    [[nodiscard]] bool full_3d_recorded() noexcept;
+    /// @return what the record says failed: RecordedFailure::check for the
+    ///     self-check, RecordedFailure::card for a device that could not be
+    ///     made; RecordedFailure::none where the device has no record
+    [[nodiscard]] renderer_state::RecordedFailure full_3d_recorded() noexcept;
 
     /// Tells whether the records cache Full 3D's self-check as passed on the
     /// 3D device made this run: false until note_full_3d_device has noted
@@ -794,9 +796,9 @@ class RendererHost {
     /// @param passed the check passed
     void note_full_3d_check(bool passed);
 
-    /// Records the 3D device full-3d-unusable, as a device or piece
-    /// transforms that could not be made (renderer_state::note_full_3d_unusable),
-    /// and writes the records when they changed.
+    /// Records the 3D device full-3d-unusable, as a device that could not
+    /// be made (renderer_state::note_full_3d_unusable), and writes the
+    /// records when they changed.
     void note_full_3d_unusable();
 
     /// Clears the strikes and the failure records in memory, as switching

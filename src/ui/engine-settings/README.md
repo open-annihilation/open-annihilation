@@ -50,7 +50,7 @@ the locks a running game puts on them (`settings_locks`).
 | | Game text background | Off, On | Off | `open-annihilation.text-background` |
 | | Enable Unicode Multiplayer Chat; On, locked, while a language whose pack asks for it is chosen | Off, On | Off | `open-annihilation.unicode-chat` |
 | Graphics | Graphics mode: the heading of the renderer's rows. It keeps no setting, nor do the five headings after it | | | |
-| | Renderer: what draws the game; its two hint lines are its status, saying which renderer is in use and, if not the one chosen, why | Software, Hardware 2D, Legacy 3D, Full 3D; of them, those the game draws with (`Dialog::offered_renderers`) | Full 3D with the player's own preferences file on every machine; Software with `--preferences-file` | `open-annihilation.renderer` (`software`, `hardware-2d`, `legacy-3d` or `full-3d`); without it, `open-annihilation.hardware-acceleration`'s `off`, `basic` or `full` reads as Software, Hardware 2D or Full 3D |
+| | Renderer: what draws the game; its two hint lines are its status, saying which renderer is in use and, if not the one chosen, why | Software, Hardware 2D, Full 3D; of them, those the game draws with (`Dialog::offered_renderers`) | Full 3D with the player's own preferences file on every machine; Software with `--preferences-file` | `open-annihilation.renderer` (`software`, `hardware-2d` or `full-3d`; `legacy-3d`, a renderer of earlier versions, reads as `full-3d`); without it, `open-annihilation.hardware-acceleration`'s `off`, `basic` or `full` reads as Software, Hardware 2D or Full 3D |
 | | Graphics card, from the next start: the card the game asks the system for; its hint names the cards the host found (`set_graphics_cards`), and with one card the row is locked with its name | Automatic, Power saving, High performance | Automatic | `open-annihilation.graphics-card` (`automatic`, `power-saving` or `high-performance`) |
 | | Enhanced anti-aliasing | Off, 2×, 4×, 8×, 16×; a stored level between reads as the one below it, a stored 3 as 2× | Off, a Raspberry Pi and a light machine included | `open-annihilation.anti-aliasing` |
 | | Display: the heading of the window's and the frames' rows | | | |
@@ -60,22 +60,22 @@ the locks a running game puts on them (`settings_locks`).
 | | Vertical sync | Off, On | Off | `open-annihilation.vertical-sync` |
 | | Smooth motion: whether the frames between two ticks show units, their pieces, projectiles, debris and particles part of the way from one tick to the next, or each frame the latest tick whole | Off, On | On | `open-annihilation.smooth-motion` |
 | | Camera: the heading of the turned view's rows | | | |
-| | 3D camera: whether the camera may turn away from the classic view; locked "Needs Legacy 3D or Full 3D" with Software and Hardware 2D | Off, On | On | `open-annihilation.allow-full-3d` |
-| | Unlocked camera, locked "Needs Legacy 3D or Full 3D" with Software and Hardware 2D, and "Needs 3D camera" while 3D camera is Off | Off, On | Off | `open-annihilation.unlocked-camera` |
+| | 3D camera: whether the camera may turn away from the classic view; locked "Needs Full 3D" with Software and Hardware 2D | Off, On | On | `open-annihilation.allow-full-3d` |
+| | Unlocked camera, locked "Needs Full 3D" with Software and Hardware 2D, and "Needs 3D camera" while 3D camera is Off | Off, On | Off | `open-annihilation.unlocked-camera` |
 | | Units: the heading of how units are drawn | | | |
 | | Zoomed out units: how units are drawn farther out than After zoom | Rendered, Dots; Icons shown faded, not offered | Dots | `open-annihilation.zoomed-out-units` (`rendered` or `dots`; any other word, `icons` among them, reads as Dots) |
 | | After zoom, a drop-down, locked "Needs Dots" while Zoomed out units is Rendered | Unit size; 2x, 1x, 1/2, 1/3, 1/4, 1/6, 1/8, 1/12, 1/16 of normal size | Unit size | `open-annihilation.zoomed-out-after` (`unit-size`, `2`, `1`, `1/2`, `1/3`, `1/4`, `1/6`, `1/8`, `1/12` or `1/16`) |
 | | Lighter far units: in an Enhanced Mode game, far units use simpler animated bodies on the graphics card. Enhanced Mode Off draws nothing from it | Off, On | Off | `open-annihilation.lighter-far-units` (`0` or `1`; absent stays Off) |
-| | New unit shadows: the shadows of units and wrecks Open Annihilation draws where the graphics card draws the battlefield (Legacy 3D or Full 3D), or the game's own; the processor always draws the game's own | Off, On | On | `open-annihilation.new-unit-shadows` (`0` or `1`) |
+| | New unit shadows: the shadows of units and wrecks Open Annihilation draws where the graphics card draws the battlefield (Full 3D), or the game's own; the processor always draws the game's own | Off, On | On | `open-annihilation.new-unit-shadows` (`0` or `1`) |
 | | Effects: the heading of the light, glow and fog effects | | | |
 | | Explosion flash; a mod's profile may draw the flashes lower still (`ui.explosion-flash`), and the lower of the two is drawn | Off, Reduced, Full | Full | `open-annihilation.explosion-flash` (`off`, `reduced` or `full`) |
-| | Fog of War: how the graphics card draws the fog's edges (Legacy 3D or Full 3D); the processor always draws them Classic | Classic, Smooth | Smooth | `open-annihilation.fog-of-war` (`classic` or `smooth`; any other word reads as Smooth) |
-| | Coloured weapon lighting, in the classic and the rotated view | 0–200%, steps of 10% | 20% with Legacy 3D or Full 3D, else 0%; leaving them sets 0%, reaching them 20% | `open-annihilation.weapon-lighting.intensity`; without it, an earlier `open-annihilation.weapon-lighting` switch reads as 0% or 100% |
-| | Nanolathe glow, in the classic and the rotated view | 0–200%, steps of 10% | 20% with Legacy 3D or Full 3D, else 0%; leaving them sets 0%, reaching them 20% | `open-annihilation.nanolathe-lighting.intensity`; without it, an earlier `open-annihilation.nanolathe-lighting` switch reads as 0% or 100% |
-| | Wreck glow, in the classic and the rotated view | 0–200%, steps of 10% | 30% with Legacy 3D or Full 3D, else 0%; leaving them sets 0%, reaching them 30% | `open-annihilation.wreck-glow.intensity`; without it, an earlier `open-annihilation.wreck-glow` switch reads as 0% or 100% |
-| | Heat distortion, in the classic and the rotated view | 0–200%, steps of 10% | 40% with Legacy 3D or Full 3D, else 0%; leaving them sets 0%, reaching them 40% | `open-annihilation.heat-distortion.intensity`; without it, an earlier `open-annihilation.heat-distortion` switch reads as 0% or 100% |
+| | Fog of War: how the graphics card draws the fog's edges (Full 3D); the processor always draws them Classic | Classic, Smooth | Smooth | `open-annihilation.fog-of-war` (`classic` or `smooth`; any other word reads as Smooth) |
+| | Coloured weapon lighting, in the classic and the rotated view | 0–200%, steps of 10% | 20% with Full 3D, else 0%; leaving them sets 0%, reaching them 20% | `open-annihilation.weapon-lighting.intensity`; without it, an earlier `open-annihilation.weapon-lighting` switch reads as 0% or 100% |
+| | Nanolathe glow, in the classic and the rotated view | 0–200%, steps of 10% | 20% with Full 3D, else 0%; leaving them sets 0%, reaching them 20% | `open-annihilation.nanolathe-lighting.intensity`; without it, an earlier `open-annihilation.nanolathe-lighting` switch reads as 0% or 100% |
+| | Wreck glow, in the classic and the rotated view | 0–200%, steps of 10% | 30% with Full 3D, else 0%; leaving them sets 0%, reaching them 30% | `open-annihilation.wreck-glow.intensity`; without it, an earlier `open-annihilation.wreck-glow` switch reads as 0% or 100% |
+| | Heat distortion, in the classic and the rotated view | 0–200%, steps of 10% | 40% with Full 3D, else 0%; leaving them sets 0%, reaching them 40% | `open-annihilation.heat-distortion.intensity`; without it, an earlier `open-annihilation.heat-distortion` switch reads as 0% or 100% |
 | | Water: the heading of the water's effects | | | |
-| | Water ripples, locked "Needs Legacy 3D or Full 3D" with Software and Hardware 2D | 0–200%, steps of 10% | 60% | `open-annihilation.water-ripples.intensity` |
+| | Water ripples, locked "Needs Full 3D" with Software and Hardware 2D | 0–200%, steps of 10% | 60% | `open-annihilation.water-ripples.intensity` |
 | | Coastal waves, locked as Water ripples is | 0–200%, steps of 10% | 30% | `open-annihilation.coastal-waves.intensity` |
 | | Underwater shimmer, locked as Water ripples is | 0–200%, steps of 10% | 100% | `open-annihilation.underwater-shimmer.intensity` |
 | | Naval reflections, locked as Water ripples is | 0–200%, steps of 10% | 100% | `open-annihilation.naval-reflections.intensity` |
@@ -254,20 +254,24 @@ renderer that takes over when it cannot start. Software is the game as it
 always drew: the processor draws and scales every frame, at Off. Hardware
 2D lets the graphics card scale and compose the frames where it is able
 to, at Basic; the processor still draws every pixel the game decides.
-Legacy 3D and Full 3D let the card also draw the battlefield, at Full:
-Legacy 3D draws the turned view as 0.9.3 did, Full 3D places it on the
-card. `EngineSettings::set_renderer` chooses one and keeps
+Full 3D lets the card also draw the battlefield, at Full, and places the
+turned view on the card. Legacy 3D, which earlier versions offered beside
+it, is no longer a renderer: its stored word reads as Full 3D
+(`retired_renderer`), `move_retired_renderer` writes Full 3D's word in its
+place and leaves a note (`key::renderer_note`) until the host has told the
+player once (`RetiredRenderer::notice`, `forget_renderer_note`).
+`EngineSettings::set_renderer` chooses one and keeps
 `EngineSettings::hardware_acceleration` with it; a file without the
 renderer's key reads the hardware acceleration key it had, Off as
 Software, Basic as Hardware 2D and Full as Full 3D, and writing the
 renderer's key erases that one. The Graphics page shows it as a strip on
 the line under its label, of the renderers the game draws with
-(`Dialog::offered_renderers`): all four for Total Annihilation, and
-Software, Hardware 2D and Full 3D for Kingdoms. A stored renderer the game
-does not offer shows as the one that draws in its place
-(`shown_renderer`), and stays stored until another is chosen. Rows a renderer cannot use lock from the
-table: the water's effects, 3D camera and Unlocked camera "Needs Legacy 3D
-or Full 3D". Graphics card (`GraphicsCard`) asks the system for a card from
+(`Dialog::offered_renderers`): Software, Hardware 2D and Full 3D, in
+both games. A stored renderer a game does not offer shows as the one that
+draws in its place (`shown_renderer`), and stays stored until another is
+chosen. Rows a renderer cannot use lock from the
+table: the water's effects, 3D camera and Unlocked camera "Needs Full
+3D". Graphics card (`GraphicsCard`) asks the system for a card from
 the next start; the host names the cards it found with
 `set_graphics_cards`, and with one the row is locked with its name. With
 two or more, its hint names them, and, as a notice, the card the window is
@@ -587,7 +591,7 @@ selected, laid out on Kit 2 ([Sizes](#sizes)):
   (`Dialog::updates_badge`);
 - the open section's heading and rows: a label, a hint of one or two lines,
   and an Off/On switch, a level strip (Off, 2x, 4x, 8x, 16x for Enhanced
-  anti-aliasing; Software, Hardware 2D, Legacy 3D, Full 3D for Renderer; Automatic,
+  anti-aliasing; Software, Hardware 2D, Full 3D for Renderer; Automatic,
   Box, Scroll for One-finger drag; Stay on, One action for QUEUE and ADD;
   Standard, Large, Larger for Control size; and the Controller section's
   Scheme, Right trackpad, Pointer acceleration, Right stick and Haptics),
@@ -838,7 +842,7 @@ thumb at its right edge; the wheel over an open list never scrolls the
 section. Every switch reads
 and sets its value through one table, and every strip through another. Each
 press of Restore defaults, and each time Renderer passes to a later
-renderer, as from Software to Hardware 2D or from Legacy 3D to Full 3D, adds one to
+renderer, as from Software to Hardware 2D or from Hardware 2D to Full 3D, adds one to
 `Dialog::forget_renderer_failures`, the
 player's requests to have the graphics card tried afresh; Restore defaults
 reports a change every time, even when no setting moved, so that the host
@@ -1515,7 +1519,7 @@ It holds Graphics' pack switches too: no heading and no row with no pack
 listed, the heading and a switch for each pack with its name and its
 version, a pack without a name shown by its id, Space and a press where
 the switch is drawn, the 0 OK stores, Cancel, the switches unlocked in
-each of the four renderers and under a game's locks, Restore defaults
+each of the three renderers and under a game's locks, Restore defaults
 turning the listed packs on and keeping another game's pack off, twenty
 packs listed as sixteen, and none in a mod's options.
 

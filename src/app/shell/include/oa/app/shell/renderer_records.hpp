@@ -67,7 +67,8 @@ inline constexpr std::string_view accelerated_unusable_prefix = "accelerated-unu
 /// Full tier off the driver while the Basic tier stands.
 inline constexpr std::string_view full_unusable_prefix = "full-unusable.";
 /// Start of the key of a 3D device's full-3d-unusable record, which keeps
-/// Full 3D's turned view off the graphics card: Full 3D draws as Legacy 3D.
+/// Full 3D's turned view off the graphics card: the processor places its
+/// models, or, where no device could be made, a turn is refused.
 /// The 3D device's name follows (full_3d_device); the value names the
 /// device's adapter, not the window's, and the engine build. A key of this
 /// kind under a window driver's name, as earlier development builds of
@@ -198,7 +199,7 @@ enum class RecordedFailure : uint8_t {
     call,    ///< accelerated-only calls
     lost,    ///< a lost device
     resets,  ///< repeated device resets
-    card,    ///< calls only the Full tier makes, or Full 3D's device and placement
+    card,    ///< calls only the Full tier makes, or Full 3D's device that could not be made
     check,   ///< Full 3D's self-check: the card placed its test scene otherwise
 };
 
@@ -238,9 +239,10 @@ struct DriverRecords {
     /// The driver stays on the Basic tier where Full is asked for: the
     /// graphics card scales the battlefield but does not draw it.
     Record full_unusable{};
-    /// For a 3D device: Full 3D draws as Legacy 3D where it is asked for,
-    /// since its turned view could not be placed on the device
-    /// (RecordedFailure::card) or Full 3D's self-check failed on it
+    /// For a 3D device: where Full 3D is asked for, a turn of its view is
+    /// refused, since no device could be made for it
+    /// (RecordedFailure::card), or the processor places the turned view's
+    /// models, since Full 3D's self-check failed on the device
     /// (RecordedFailure::check).
     Record full_3d_unusable{};
     /// For a 3D device: Full 3D's self-check passed on it, so it does not run
@@ -805,9 +807,14 @@ enum class NoticeKind : uint8_t {
     /// The graphics card could not draw the battlefield, so the game now
     /// uses Hardware 2D: a full-unusable record.
     full_unusable,
-    /// Full 3D could not start on the graphics card, so the game now uses
-    /// Legacy 3D: a full-3d-unusable record.
+    /// Full 3D's self-check failed on the graphics card, so the processor
+    /// places the turned view's models: a full-3d-unusable record of
+    /// RecordedFailure::check.
     full_3d_unusable,
+    /// No graphics device could be made for Full 3D's turned view, so a
+    /// turn of the view is refused: a full-3d-unusable record of
+    /// RecordedFailure::card.
+    full_3d_no_device,
 };
 
 /// A record the main menu's notice has not shown yet.

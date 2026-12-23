@@ -4,9 +4,8 @@ A graphics pack changes how the game looks. It leaves the simulation,
 saved games and network play alone. Models and their own pictures are
 for every renderer: Software, Hardware 2D and Full 3D draw a pack's models
 with the pictures their `surfaces` name and their owner's colour. Full 3D
-also draws replacement textures, terrain, effects and shaders. Legacy 3D
-keeps the shipped art and models, reading only a pack's map `suns` for
-real-time sun shadows. In Kingdoms the same three renderers draw a pack's
+also draws replacement textures, terrain, effects and shaders, and a
+pack's map `suns`. In Kingdoms the same three renderers draw a pack's
 models, and none draws its other parts yet. For installation and the
 switches in Settings, see
 [Playing with graphics packs](../graphics-packs/playing-with-graphics-packs.md).
@@ -368,11 +367,9 @@ overhead, `[255, 128, 128]` is a low side sun, and `[192, 224, 160]` is a
 high angled sun.
 
 Real-time sun shadows from a pack's `suns` entry are on by default in
-Legacy 3D and Full 3D on machines above the low-memory floor, and are
+Full 3D on machines above the low-memory floor, and are
 controlled by `open-annihilation.sun-shadows` (`1` or `0`) in the
-preferences file ([Settings](../settings.md)). Legacy 3D uses the `suns`
-entry for sun shadows alone; replacement textures, materials and surface
-maps still require Full 3D.
+preferences file ([Settings](../settings.md)).
 
 ## 5. Building a high-detail replacement model
 
@@ -899,8 +896,7 @@ Then test it in the game:
    A machine at the 256 MB graphics floor does not reach Full 3D. Software
    and Hardware 2D draw a pack's models, with the pictures their `surfaces`
    name and the owner's colour, in the game's palette colours, and nothing
-   else of it; Legacy 3D reads only map `suns` for sun shadows while
-   keeping the shipped art
+   else of it
    ([What each renderer draws from a pack](graphics-pack-standard.md#what-each-renderer-draws-from-a-pack)).
 2. Start a skirmish on **Coast to Coast** playing Arm. The Arm Commander
    spawns immediately with the replacement model: its `torso`,
@@ -1195,9 +1191,9 @@ Metal. Keep these current limits in mind:
 - **A shaded unit shows above water.** Because shaded units are drawn in a
   pass after the finished scene (so they can sample `oa_scene`), a unit
   drawn by a shader appears over water rather than beneath it.
-- **Full 3D only, and not yet in Kingdoms.** Software, Hardware 2D and
-  Legacy 3D never run shaders, and Total Annihilation: Kingdoms reads and
-  checks a pack's shaders but does not run them yet.
+- **Full 3D only, and not yet in Kingdoms.** Software and Hardware 2D
+  never run shaders, and Total Annihilation: Kingdoms reads and checks a
+  pack's shaders but does not run them yet.
 
 ## 10. Whole-picture effects and bundling in a mod
 
@@ -1207,7 +1203,7 @@ unit shaders:
 - **Whole-picture effects (`effects`).** Up to five named effects
   (`vignette`, `warm`, `cool`, `mono`, `sharpen`), each with an optional
   `strength` from `0` to `1` (default `1`), applied to the battlefield
-  every frame in Full 3D. Software, Hardware 2D and Legacy 3D ignore
+  every frame in Full 3D. Software and Hardware 2D ignore
   `effects`. The highest-priority pack that lists `effects` replaces the
   whole list ([Effects](graphics-pack-standard.md#effects)).
 - **Bundling inside a mod.** A mod profile (`oamod.yaml`) can list up to 16

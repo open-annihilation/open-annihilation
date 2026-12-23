@@ -1227,7 +1227,12 @@ next_notice(const Records& records, const std::vector<std::string>& passed_over)
         if (full_unusable)
             return PendingNotice{entry.driver, NoticeKind::full_unusable};
         if (full_3d_unusable)
-            return PendingNotice{entry.driver, NoticeKind::full_3d_unusable};
+            return PendingNotice{
+                entry.driver,
+                entry.full_3d_unusable.failure == RecordedFailure::check
+                    ? NoticeKind::full_3d_unusable
+                    : NoticeKind::full_3d_no_device
+            };
     }
     return std::nullopt;
 }

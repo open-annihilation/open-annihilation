@@ -1,11 +1,13 @@
 # Pluggable renderers and a classic-first 3D view
 
-Status: the player chooses one of four built-in renderers (Software,
-Hardware 2D, Legacy 3D, Full 3D) under Graphics, from a registry of
+Status: the player chooses one of three built-in renderers (Software,
+Hardware 2D, Full 3D) under Graphics, from a registry of
 renderers with hooks; the game falls back along their order, telling the
 player once, where one cannot start. See
 [The built-in renderers](#the-built-in-renderers) and
-[How to add a renderer](#how-to-add-a-renderer). The four battlefield
+[How to add a renderer](#how-to-add-a-renderer). Legacy 3D, a fourth
+renderer of earlier versions, is no longer one
+([legacy-3d-removal.md](legacy-3d-removal.md)). The battlefield
 pictures are drawn through the renderer seam
 ([src/present/renderer](../../src/present/renderer/README.md)): what the
 renderer can do, the resources it keeps, the draw and the teardown. What
@@ -51,8 +53,8 @@ models draws a unit from the model an installed graphics pack gives, with
 the pack's pictures and the owner's colour: Software and Hardware 2D claim
 it and read nothing else of a pack, the processor drawing the model through
 the raster both games share (`model_pipeline::draw_mesh`); Full 3D claims it
-beside programmable materials, which bring a pack's other parts; Legacy 3D
-does not. Legacy 3D and Full 3D claim depth and heat distortion.
+beside programmable materials, which bring a pack's other parts. Full 3D
+alone claims depth and heat distortion.
 Both games' Software and Hardware 2D draw a pack's models this way. In
 Kingdoms the walk of the world records a replaced unit as a mesh with no
 rectangle of the game's own picture, and its display draws that mesh at its
@@ -70,14 +72,13 @@ change simulation, saved-game layouts, gameplay visibility or random
 streams. The picture's draw reads the prepared frame. The seam does not
 read that frame, and it does not write the simulation.
 
-The four battlefield pictures are registered on the seam by the app. The
+The battlefield pictures are registered on the seam by the app. The
 session holds one classic slot and one live slot. Software and Hardware 2D
-enter the classic slot (the world bands). Legacy 3D and Full 3D enter the
-live slot (that renderer's turned view); switching replaces the slot, so
-the two live pictures are not registered together. While one of those is
-chosen, the card executor is the classic slot beside it. The seam does not
+enter the classic slot (the world bands). Full 3D enters the live slot
+(its turned view). While it is chosen, the card executor is the classic
+slot beside it. The seam does not
 draw the megamap, the fog passes, the HUD, the far view, `compose_overlay`,
-or the rest of the presentation outside those four pictures.
+or the rest of the presentation outside those pictures.
 
 Dynamic library loading and a stable external binary interface stay
 deferred. Future extension registration should use the existing
@@ -107,8 +108,7 @@ and the renderer it falls back to.
 | --- | --- | --- | --- |
 | Software | Off | the processor draws and scales every frame | none |
 | Hardware 2D | Basic | the accelerated presentation and its memory guard | Software |
-| Legacy 3D | Full | the battlefield drawn on the card; the turned view as 0.9.3 drew it | Hardware 2D |
-| Full 3D | Full | the turned view placed on the card | Legacy 3D |
+| Full 3D | Full | the battlefield drawn on the card; the turned view, placed on the card | Hardware 2D |
 
 Selection is pure
 ([renderer_registry.hpp](../../src/app/shell/include/oa/app/shell/renderer_registry.hpp)):
@@ -117,9 +117,11 @@ else the setting); the tier decision (`render_policy::decide_render_tier`,
 for the level the asked renderer presents with) says whether the card can
 present the frames and draw the battlefield; Full 3D's own facts
 (`TurnedCardFacts`: a full-3d-unusable record, the turned view's device,
-its piece transforms, its self-check) say whether the turned view can be
-placed on the card. `select_renderer` takes the asked renderer, or the first
-along its fallback chain whose needs that offer meets.
+its self-check) say whether the turned view can be placed on the card, and
+never take Full 3D off the card (`turned_view`: on the card, its models
+placed by the processor, or refused). `select_renderer` takes the asked
+renderer, or the first along its fallback chain whose needs that offer
+meets.
 
 The runtime's side ([renderer_hooks.hpp](../../src/app/renderer_hooks.hpp),
 [runtime_renderers.cpp](../../src/app/runtime_renderers.cpp)) gives each
@@ -138,16 +140,24 @@ turned view.
 Every step down is a renderer record told once on the main menu
 ([renderer_records.hpp](../../src/app/shell/include/oa/app/shell/renderer_records.hpp)):
 accelerated-unusable (now Software), full-unusable (now Hardware 2D) and
-full-3d-unusable (now Legacy 3D). Full 3D checks itself once per 3D device,
+full-3d-unusable (still Full 3D, with less of its turned view). Full 3D
+checks itself once per 3D device,
 adapter and engine build
 ([full_3d_check.hpp](../../src/app/full_3d_check.hpp)): at the first frame
 of a match in its own window it places a small scene of piece chains with
 the turned view's compute pass, and holds every vertex, bit for bit, to
-where the processor places it. A pass is cached as `full-3d-checked`; a
-failure, or a device or placement that cannot be made, records
-full-3d-unusable and draws as Legacy 3D from that frame.
+where the processor places it. A pass is cached as `full-3d-checked`. A
+failure records full-3d-unusable as `check`, and Full 3D draws on with the
+processor placing the turned view's models
+(`renderer_live_gpu::Context::placement_allowed`); the default view does
+not change. A device that cannot be made records it as `card`, and Full 3D
+draws on with the turn refused: the camera is told that no turned view is
+drawable, and a drag or key that asks for one is answered in the match's
+messages (`Runtime::tell_turn_refused`). Either record is honoured by the
+next start, which says so once on the main menu.
 `--fail-full-3d-check` forces the failure, for checks and for showing the
-fallback.
+step down; under SDL's dummy video driver no device is made, so there it
+shows the refused turn.
 
 Full 3D's two keys belong to the graphics device its turned view draws on,
 not to the window's renderer, which may be another interface on another
@@ -199,8 +209,7 @@ Graphics settings keep is written or removed (see
    whenever it attaches, and `frame` for its part of each frame, or null. Its
    implementation owns its graphics resources; it reads canonical state and
    never changes the simulation, saved games or random streams. A renderer
-   of its own module, like Legacy 3D, is selected from its `attach` and
-   `detach` (as `use_turned_module` selects the turned view's module).
+   of its own module is selected from its `attach` and `detach`.
    The picture itself is drawn through the seam. Register it with
    `bind_picture` on the classic path or the live path, with its own draw
    and its own state as the context, and hand the frame over with `present`.
@@ -298,7 +307,7 @@ changing save bytes.
 ## Sequence and acceptance
 
 1. The renderer seam is in place: Software and Hardware 2D's world bands,
-   the card executor, and Legacy 3D and Full 3D's turned views draw through
+   the card executor, and Full 3D's turned view draw through
    it, and a missing capability refuses the setting. The megamap, the fog
    passes, the HUD, the far view and `compose_overlay` do not. Prove the
    classic projection with effects disabled, and resolve visible alignment

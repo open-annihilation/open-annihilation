@@ -154,7 +154,7 @@ static_assert(kWindowLayouts.size() == kWindowSizes.size(), "one layout for each
 /// Graphics' scroll limit at Compact: its thirty rows in six sections under
 /// their headings, after Menu scaling, Window frame, HUD scaling and
 /// Interface size left for User Interface.
-constexpr int32_t kGraphicsScrollLimit = 1407;
+constexpr int32_t kGraphicsScrollLimit = 1389;
 /// Graphics' scroll limit at Large, whose taller view holds more of its rows.
 constexpr int32_t kGraphicsLargeScrollLimit = 1015;
 /// Interface size's place on User Interface, from the section's first row.

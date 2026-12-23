@@ -269,7 +269,7 @@ Each of these takes effect at once.
   Automatic by default. How far out the wheel, a pinch, the touch zoom
   buttons and a controller zoom the battlefield. Automatic goes as far as
   the units are drawn whole, as the view always has: half the game's scale,
-  or a sixth while Legacy 3D or Full 3D draws the battlefield. Whole
+  or a sixth while Full 3D draws the battlefield. Whole
   map zooms out until the whole map fits the battlefield, filling it one
   way and fitting within it the other; each fraction zooms out to that
   share of the game's scale, or
@@ -550,30 +550,46 @@ while a graphics pack is installed for the game you are playing.
 
 What draws the game, on which graphics card, and how smooth unit edges are.
 
-- **Renderer**, Software, Hardware 2D, Legacy 3D or Full 3D, Full 3D by
+- **Renderer**, Software, Hardware 2D or Full 3D, Full 3D by
   default with your own preferences file and Software with
   `--preferences-file`. It says what draws the game:
   - **Software**: the processor draws and scales every frame, as the game
     always did.
   - **Hardware 2D**: the graphics card scales and composes the frames, so
     the picture fills the window evenly; the processor still draws them.
-  - **Legacy 3D**: the card also draws the battlefield, smoothed at every
+  - **Full 3D**: the card also draws the battlefield, smoothed at every
     zoom, and Maximum zoom out's Automatic reaches a sixth of the game's
     scale, three times as far as the processor's drawing allows. The turned
-    3D view is drawn as 0.9.3 drew it, the processor placing its pieces.
-  - **Full 3D**: as Legacy 3D, with the turned 3D view placed on the
-    graphics card, which keeps it fast with many units on screen.
+    3D view is placed on the graphics card, which keeps it fast with many
+    units on screen.
 
-  Neither 3D renderer yet draws the small lens that a shot of a weapon with
+  Full 3D does not yet draw the small lens that a shot of a weapon with
   render type 2 makes of the ground under it; Hardware 2D and Software do.
-  Rows a renderer cannot use stay in their place, locked with the renderers
-  that can ("Needs Legacy 3D or Full 3D").
+  Rows a renderer cannot use stay in their place, locked with the renderer
+  that can ("Needs Full 3D").
+
+  Earlier versions offered a fourth renderer, Legacy 3D, which drew what
+  Full 3D draws with the processor placing the turned view's models. Full
+  3D draws everything it drew. If you had chosen it, the game now starts
+  with Full 3D and the main menu says so once; `--renderer=legacy-3d` and
+  `--legacy-3d` still start the game, as Full 3D, with a line on the
+  terminal that says so, and a later release refuses them.
 
   The card is used only where it can do the work and the computer has at
   least 2 GB of memory. A renderer that cannot start, or that fails, hands
-  over to the next: Full 3D to Legacy 3D, Legacy 3D to Hardware 2D, and
-  Hardware 2D to Software. The row's two status lines say which is in use
-  and, if not the one chosen, why; the main menu says so once. At each
+  over to the next: Full 3D to Hardware 2D, and Hardware 2D to Software.
+  Full 3D stays in use when only its turned view is in trouble. Before the
+  first match's first frame it has the card place a few known models and
+  compares the result with the processor's; where they differ, the
+  processor places the models whenever the view is turned ("Full 3D in
+  use: the processor places models."), which is slower with many units on
+  screen and draws the same picture. Where the graphics card cannot be
+  used for a turned view at all, the view stays as the game always showed
+  it ("Full 3D in use: the view cannot turn here."), and a drag that would
+  turn it is answered with "Turning the view needs graphics support this
+  machine does not have." The default view is the same in all three cases.
+  The row's two status lines say which renderer is in use and, if not the
+  one chosen, why; the main menu says so once. At each
   start the game first has the card draw a few known patterns and reads
   them back, and it does not use a card that draws them wrongly. A graphics
   driver that stopped the game or failed twice in a row is passed over at
@@ -583,8 +599,7 @@ What draws the game, on which graphics card, and how smooth unit edges are.
   Each change takes effect at once, except during a multiplayer game or a
   replay: there Software applies at once, and the others from the next
   game. Leave it at Full 3D for the smoothest picture and zoom; choose
-  Legacy 3D if the turned view misdraws, and Hardware 2D or Software if the
-  graphics card or its driver misbehaves. A file from an earlier version
+  Hardware 2D or Software if the graphics card or its driver misbehaves. A file from an earlier version
   keeps what it had: Hardware acceleration Off is Software, Basic is
   Hardware 2D, and Full is Full 3D.
 - **Graphics card**, Automatic, Power saving or High performance,
@@ -609,7 +624,7 @@ What draws the game, on which graphics card, and how smooth unit edges are.
   smooths the jagged edges of units. While the processor draws the
   battlefield (Software or Hardware 2D), units are drawn at that
   many times the resolution and scaled down; 8x and 16x need a fast
-  processor. While the graphics card draws it (Legacy 3D or Full 3D), the card draws the
+  processor. While the graphics card draws it (Full 3D), the card draws the
   whole battlefield with that many samples across each pixel, as far as
   the window's size and the card's memory allow, and the hint says when it
   draws fewer. In the turned 3D view the card takes four samples of each
@@ -724,10 +739,10 @@ The window, its frames and how they reach the display.
 
 ### Camera
 
-The turned 3D view, which Legacy 3D and Full 3D draw.
+The turned 3D view, which Full 3D draws.
 
-- **3D camera**, On by default, locked ("Needs Legacy 3D or Full 3D") with
-  Software and Hardware 2D. With Legacy 3D or Full 3D,
+- **3D camera**, On by default, locked ("Needs Full 3D") with
+  Software and Hardware 2D. With Full 3D,
   Alt+drag on the battlefield (Option+drag on a Mac) turns the camera
   about the point under the pointer, and Alt+Shift+drag pans it; Alt or
   Option with the middle button turns it too. Alt+R (Option+R) puts the
@@ -740,7 +755,7 @@ The turned 3D view, which Legacy 3D and Full 3D draw.
   where the card's driver offers Vulkan, but not on Windows XP or 95 to
   Me. Where neither can be used, the first turn fails once and the view
   stays classic, and Alt keeps its other uses for the rest of the run.
-- **Unlocked Camera**, Off by default, locked ("Needs Legacy 3D or Full 3D")
+- **Unlocked Camera**, Off by default, locked ("Needs Full 3D")
   with Software and Hardware 2D, and ("Needs 3D camera") while 3D camera
   is Off. On lets the camera turn beyond the
   angles at which the game's flat art still looks right. Alt+U (Option+U)
@@ -767,11 +782,11 @@ How units, wrecks and their shadows are drawn.
   than this share of the game's scale, units are drawn as dots; closer in,
   as models. 1/6 is about where units stop being told apart. With Maximum
   zoom out at Automatic the view never goes farther out than 1/2, or 1/6
-  with Legacy 3D or Full 3D, so choose a farther Maximum zoom out to
+  with Full 3D, so choose a farther Maximum zoom out to
   see the dots.
 - **New unit shadows**, On by default. It says which shadows units, their
   wrecks and their shots cast where the graphics card draws the
-  battlefield (Legacy 3D or Full 3D). On, Open Annihilation's: every
+  battlefield (Full 3D). On, Open Annihilation's: every
   unit's shadow is laid on the ground, and over the metal patches and
   other flat features lying on it, under everything that stands on it,
   so shadows that overlap darken it once and a shadow never falls across a
@@ -783,9 +798,9 @@ How units, wrecks and their shadows are drawn.
   original game's shadows whatever it says. It changes only what your
   screen shows, never the game, and takes effect at once, in a multiplayer
   game or a replay too.
-- **Sun shadows**. Drawn for Legacy 3D and Full 3D, which keep a depth
+- **Sun shadows**. Drawn for Full 3D, which keeps a depth
   buffer, and not on a light computer. A stored 0 turns them off. A stored
-  1 draws them for those two pictures. A picture the processor draws
+  1 draws them for that picture. A picture the processor draws
   (Software or Hardware 2D) does not draw them, whatever the stored value.
   While they are drawn, a unit the sun casts does not also draw its
   original shadow quad, and a feature does not also draw its own shadow
@@ -814,8 +829,7 @@ The light, glow and fog drawn over the battlefield.
   game, and takes effect at once, in a multiplayer game or a replay too.
   Choose Reduced or Off if flashing light is uncomfortable for you.
 - **Fog of War**, Classic or Smooth, Smooth by default. It says how the
-  graphics card draws the edges of the fog of war (Legacy 3D or
-  Full 3D): the black over ground never seen, and the greyed ground seen
+  graphics card draws the edges of the fog of war (Full 3D): the black over ground never seen, and the greyed ground seen
   before but out of sight now.
   - **Classic**: hard edges that step from sight cell to sight cell, drawn
     through the game's own fog tiles, as the original game drew them. The
@@ -839,7 +853,7 @@ The light, glow and fog drawn over the battlefield.
   is drawn as the even darkening it averages to.
 - **Coloured weapon lighting**, **Nanolathe glow**, **Wreck glow** and
   **Heat distortion**, each from 0% to 200% in steps of 10%. By default
-  with Legacy 3D or Full 3D, Coloured weapon lighting and Nanolathe
+  with Full 3D, Coloured weapon lighting and Nanolathe
   glow are 20%, Wreck glow 30% and Heat distortion 40%; below Full all four
   are 0%, so Off and Basic keep the game's own look. Setting Hardware
   acceleration from Full to Basic or Off turns all four to 0%, and back to
@@ -855,12 +869,12 @@ The light, glow and fog drawn over the battlefield.
 
 ### Water
 
-The sea's own effects, which Legacy 3D and Full 3D draw.
+The sea's own effects, which Full 3D draws.
 
 - **Water ripples**, **Coastal waves**, **Underwater shimmer** and
   **Naval reflections**, each from 0% to 200% in steps of 10%: by default
   Water ripples 60%, Coastal waves 30%, and Underwater shimmer and Naval
-  reflections 100%. They are locked ("Needs Legacy 3D or Full 3D") with
+  reflections 100%. They are locked ("Needs Full 3D") with
   Software and Hardware 2D. They apply in the classic and the
   rotated view, and zero leaves the effect out.
   - **Water ripples** move the map's own water art gently in one direction
@@ -916,7 +930,7 @@ The sea's own effects, which Legacy 3D and Full 3D draw.
   Fine detail fades as the view zooms out, and the reflections of distant
   fleets are kept few. These effects change only what your screen shows,
   never the water's depth, movement or what any player can see. With
-  shadows on, Legacy 3D or Full 3D and **New unit shadows** On, an
+  shadows on, Full 3D and **New unit shadows** On, an
   aircraft's shadow also has a soft edge, a little wider once it climbs to
   cruise height above the ground or water under it; it keeps the place and
   the darkness it has at every other renderer.
@@ -1725,7 +1739,7 @@ mod." and turns Play now and Switch off off.
 | Option | Setting | For the run |
 |---|---|---|
 | `--max-fps N` | Maximum frame rate | N frames a second, 30 to 1000, or 0 for no limit |
-| `--renderer=software`, `=hardware-2d`, `=legacy-3d` or `=full-3d` | Renderer | that renderer |
+| `--renderer=software`, `=hardware-2d` or `=full-3d` | Renderer | that renderer; `=legacy-3d`, which earlier versions took, runs as Full 3D and says so |
 | `--hardware-acceleration=off`, `=basic` or `=full` | Renderer | Software, Hardware 2D or Full 3D, as the setting before the renderer named them; `--hardware-acceleration` alone is Full 3D |
 | `--no-hardware-acceleration` | Renderer | Software |
 | `--enhanced-mode[=on\|off]`, `--no-enhanced-mode` | Enhanced Mode | On or Off; no stored choice changes |
@@ -1755,8 +1769,9 @@ in `Registries.yaml` in your own Open Annihilation folder
 ([where it is all kept](downloads.md#where-it-is-all-kept)).
 To have the processor draw for good without starting the game, for a
 graphics driver that stops it, set `open-annihilation.renderer` to
-`software` in that file; `hardware-2d`, `legacy-3d` and `full-3d` name the
-other renderers. `open-annihilation.graphics-card` takes `automatic`,
+`software` in that file; `hardware-2d` and `full-3d` name the
+other renderers. A file that still holds `legacy-3d` reads as `full-3d`,
+and the game writes `full-3d` in its place the next time it saves the file. `open-annihilation.graphics-card` takes `automatic`,
 `power-saving` or `high-performance`.
 
 `--preferences-file FILE` reads and writes the settings in `FILE` instead.

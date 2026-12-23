@@ -2094,6 +2094,13 @@ void full_3d_has_its_record_and_its_cached_check() {
         !rs::full_3d_checked(run, "gpu-vulkan") && !rs::full_3d_allowed(run, "gpu-vulkan", false)
     );
     OA_CHECK(rs::find_driver(run, "gpu-vulkan")->full_3d_unusable.failure == F::check);
+    // A failed check is told as the processor placing the models; a device
+    // that cannot start, further down, as a view that cannot turn.
+    const auto check_notice = rs::next_notice(run, {});
+    OA_CHECK(
+        check_notice && check_notice->driver == "gpu-vulkan" &&
+        check_notice->kind == rs::NoticeKind::full_3d_unusable
+    );
     // A check on another card starts that card afresh.
     change = rs::note_full_3d_check(run, "gpu-vulkan", "Example Card 10", true);
     OA_CHECK(change.changed && rs::full_3d_allowed(run, "gpu-vulkan", false));
@@ -2119,13 +2126,14 @@ void full_3d_has_its_record_and_its_cached_check() {
     alpha.full_unusable = rs::Record{F::card, false};
     auto notice = rs::next_notice(run, {});
     OA_CHECK(
-        notice && notice->driver == "gpu-vulkan" && notice->kind == rs::NoticeKind::full_3d_unusable
+        notice && notice->driver == "gpu-vulkan" &&
+        notice->kind == rs::NoticeKind::full_3d_no_device
     );
     std::ignore = rs::mark_told(run, "gpu-vulkan");
     OA_CHECK(rs::find_driver(run, "gpu-vulkan")->full_3d_unusable.told);
     notice = rs::next_notice(run, {});
     OA_CHECK(
-        notice && notice->driver == "gpu-none" && notice->kind == rs::NoticeKind::full_3d_unusable
+        notice && notice->driver == "gpu-none" && notice->kind == rs::NoticeKind::full_3d_no_device
     );
     std::ignore = rs::mark_told(run, "gpu-none");
     notice = rs::next_notice(run, {});

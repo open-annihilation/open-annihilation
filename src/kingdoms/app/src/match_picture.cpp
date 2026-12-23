@@ -205,8 +205,7 @@ LadderField battlefield(const present::surface::Frame& frame, const KingdomsGame
 std::optional<Renderer> GroundPicture::renderer() const {
     if (choice == nullptr || !choice->renderer)
         return std::nullopt;
-    // Both 3D renderers draw this game's battle with the same scene.
-    return *choice->renderer == Renderer::legacy_3d ? Renderer::full_3d : *choice->renderer;
+    return *choice->renderer;
 }
 
 void GroundPicture::settle(present::surface::Frame& frame) {

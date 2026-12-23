@@ -29,11 +29,13 @@ Runtime& runtime_of(void* context) {
 } // namespace
 
 CameraRenderer TaCamera::renderer(const Runtime& runtime) noexcept {
-    // Only a renderer with a turned view draws one; a headless check draws
-    // it off screen whatever the tier.
-    const bool turns = engine_picture_supports(
-                           runtime.active_renderer(), oa::present::renderer::Setting::turned_view
-                       ) ||
+    // Only a renderer with a turned view draws one, and Full 3D none where
+    // no graphics device could be made for it; a headless check draws it
+    // off screen whatever the tier.
+    const bool turns = (engine_picture_supports(
+                            runtime.active_renderer(), oa::present::renderer::Setting::turned_view
+                        ) &&
+                        runtime.turned_view() != renderer_registry::TurnedView::refused) ||
                        runtime.options_.headless_check;
     return {turns, runtime.detail_zoom_floor()};
 }

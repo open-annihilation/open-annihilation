@@ -742,20 +742,21 @@ class Runtime final : public menu::Host,
     /// from what the start left.
     void release_renderer_textures();
 
-    /// Selects the module that draws the turned view: Legacy 3D
+    /// Selects the module that draws the turned view: Full 3D's
+    /// (renderer_live_scene.hpp, renderer_live_gpu.hpp), which the game
+    /// always draws with, or the one kept beside it
     /// (renderer_legacy_scene.hpp, renderer_legacy_gpu.hpp), the turned
-    /// view as 0.9.3 drew it, or Full 3D (renderer_live_scene.hpp,
-    /// renderer_live_gpu.hpp). A change lets the live renderer go, so the
-    /// next turned frame starts the module chosen afresh. The renderer
-    /// chosen selects it (use_turned_module); --renderer=legacy-3d, or
-    /// --legacy-3d, selects Legacy 3D from the start.
+    /// view as 0.9.3 drew it, which only checks select. A change lets the
+    /// live renderer go, so the next turned frame starts the module chosen
+    /// afresh.
     ///
-    /// @param legacy true for Legacy 3D, false for Full 3D
+    /// @param legacy true for the module kept beside Full 3D's
     void set_live_renderer_legacy(bool legacy);
 
     /// Reports which module draws the turned view.
     ///
-    /// @return true for Legacy 3D (set_live_renderer_legacy)
+    /// @return true for the module kept beside Full 3D's
+    ///     (set_live_renderer_legacy)
     [[nodiscard]] bool live_renderer_legacy() const noexcept { return live_renderer_legacy_; }
 
     /// Returns the mod profile the game plays (--mod), which every view of
@@ -1618,9 +1619,7 @@ class Runtime final : public menu::Host,
 
     /// Returns the renderer that draws now (renderer_hooks.hpp): Software
     /// where the graphics card presents nothing, Hardware 2D where it
-    /// presents the frames but does not draw the battlefield, else Full 3D
-    /// where the turned view is placed on the card and Legacy 3D where the
-    /// processor places it.
+    /// presents the frames but does not draw the battlefield, else Full 3D.
     ///
     /// @return the renderer
     [[nodiscard]] oa::ui::engine_settings::Renderer active_renderer() const noexcept;
@@ -12225,12 +12224,24 @@ class Runtime final : public menu::Host,
     /// @return the reason; TurnedCardReason::on_card where nothing does
     [[nodiscard]] renderer_registry::TurnedCardReason turned_card_reason() const noexcept;
 
-    /// Tells whether a turned view drawn off screen, by a headless check or
-    /// a director, whatever the tier, is placed on the card: by the module
-    /// of the 3D renderer the run asks for, Full 3D's where it asks for none.
+    /// Returns how Full 3D draws its turned view in this run
+    /// (renderer_registry::turned_view of turned_card_reason): placed on the
+    /// card, its models placed by the processor where the self-check
+    /// failed, or not at all where no graphics device could be made.
     ///
-    /// @return true for Full 3D's module
-    [[nodiscard]] bool off_screen_turned_on_card() const noexcept;
+    /// @return how the turned view is drawn
+    [[nodiscard]] renderer_registry::TurnedView turned_view() const noexcept;
+
+    /// Tells the player that a turn of the view is refused, where one was
+    /// asked and Full 3D has no graphics device for the turned view
+    /// (TurnedView::refused): a line in the match's messages
+    /// (renderer_registry::turn_refused_notice) and one in the log. It says
+    /// nothing where the view may turn, where 3D camera is off, or under a
+    /// renderer without a turned view.
+    ///
+    /// @param press the pointer press that asked, which tells only where it
+    ///     would have begun a turn of the view; null for a key that asked
+    void tell_turn_refused(const SDL_Event* press);
 
     /// Switches from the renderers that are up to `chosen` through their
     /// hooks (renderer_hooks.hpp), and logs a change of renderer.
@@ -12260,18 +12271,36 @@ class Runtime final : public menu::Host,
     /// records hold its result for the 3D device, made then and noted with
     /// its adapter (RendererHost::note_full_3d_device). A check that fails,
     /// or a device that cannot be made, records full-3d-unusable against the
-    /// device and steps down to Legacy 3D at once.
+    /// device and keeps the turned view off the card at once
+    /// (keep_turned_view_off_card).
     void run_full_3d_check_if_due();
 
     /// Notes that Full 3D's turned view cannot be placed on the card in this
-    /// run, records it against the 3D device, logs why and steps down to
-    /// Legacy 3D.
+    /// run, records it against the 3D device and logs why. Full 3D keeps
+    /// drawing, its default view unchanged: after a failed self-check the
+    /// processor places the turned view's models, and without a graphics
+    /// device a turn is refused (renderer_registry::turned_view).
     ///
     /// @param reason why
     /// @param what what failed, for the log
-    void step_down_from_full_3d(renderer_registry::TurnedCardReason reason, std::string_view what);
+    void
+    keep_turned_view_off_card(renderer_registry::TurnedCardReason reason, std::string_view what);
 
     RendererChoice renderer_choice_{};
+
+    /// The main menu's notice of a renderer the game has no more
+    /// (tell_retired_renderer).
+    struct RetiredRendererNotice {
+        uint32_t main_menu_frames{}; ///< settled main-menu frames in a row
+        uint32_t shown{};            ///< the notices shown
+        /// The requests noted rather than shown, as a run nobody watches
+        /// and --check-renderer-ladder do.
+        uint32_t noted{};
+        /// A run nobody watches left the note for a start someone watches.
+        bool left_untold{};
+    };
+
+    RetiredRendererNotice retired_renderer_notice_{};
 
     /// Notes that a match's loading screen begins. A replay decides its tier
     /// first (update_render_tier), so one that is the first scene begins in
@@ -12317,6 +12346,28 @@ class Runtime final : public menu::Host,
     /// would (renderer_state::notice_action); a shown or marked notice
     /// marks the record told and writes the records.
     void tell_renderer_records();
+
+    /// Shows the main menu a notice about the renderer, in the words'
+    /// translation (oa::data::languages::interface_text): the frontend's
+    /// notice with its link to the project's site, or the game's own
+    /// message box where no notice can open.
+    ///
+    /// @param words the notice's English words, one of the interface words
+    void show_renderer_notice(std::string_view words);
+
+    /// Reads a renderer the game has no more out of the preferences as the
+    /// settings are loaded (engine_settings::move_retired_renderer): the
+    /// stored word becomes its successor's, the file is rewritten at the
+    /// next save, and one log line says so.
+    void move_retired_renderer();
+
+    /// Tells the player, once, that the renderer they had chosen is now
+    /// another (engine_settings::noted_retired_renderer): on the main menu
+    /// as tell_renderer_records tells a record, in a notice whose text the
+    /// interface words translate. A shown notice erases the note and saves
+    /// the preferences; a run nobody watches leaves the note for one someone
+    /// does, and --check-renderer-ladder counts the request and erases it.
+    void tell_retired_renderer();
 
     /// Returns the rung the accelerated presentation is switched on at: the
     /// one the memory guard's refusals left, once the ladder has moved in
@@ -25945,8 +25996,7 @@ class Runtime final : public menu::Host,
 
     /// Returns the name of the renderer frames are drawn with, as the
     /// "+stats" overlay's renderer row names it: the active renderer's name
-    /// on the Graphics page ("Software", "Hardware 2D", "Legacy 3D" or
-    /// "Full 3D").
+    /// on the Graphics page ("Software", "Hardware 2D" or "Full 3D").
     ///
     /// @return the name
     [[nodiscard]] std::string_view frame_stats_renderer_name() const noexcept;

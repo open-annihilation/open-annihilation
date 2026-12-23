@@ -1193,6 +1193,20 @@ bool BattleCamera::take_drag(const keys::InputEvent* event, const CameraPointer&
     return true;
 }
 
+bool BattleCamera::asks_orbit(const keys::InputEvent& event, const CameraPointer& pointer) const {
+    const State& now = *state_;
+    if (!now.settings.allow_full_3d || event.kind != keys::InputKind::button || !event.down)
+        return false;
+    if (adapter_.input_owned != nullptr && adapter_.input_owned(adapter_.context))
+        return false;
+    const Viewport shown = viewport();
+    if (!shown.loaded() || !shown.contains(pointer.x, pointer.y))
+        return false;
+    const bool places = event.button == role_button("pointer.select") &&
+                        adapter_.order_armed != nullptr && adapter_.order_armed(adapter_.context);
+    return !places && drag_for(event.button, event.modifiers) == Drag::orbit;
+}
+
 void BattleCamera::drag_to(const CameraPointer& pointer) {
     State& now = *state_;
     // Invert 3D camera rotation and Invert 3D camera pan turn the drag

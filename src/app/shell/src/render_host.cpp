@@ -1276,27 +1276,35 @@ void RendererHost::decide_start_tier(const TierRequest& request) {
         << '\n'
         << std::flush;
     // The renderer the run starts with: the one asked for, or the first
-    // along its fallback order that the tier and the records let draw. Full
-    // 3D's device and self-check are tried when its turned view first draws.
+    // along its fallback order that the tier lets draw. Full 3D's device
+    // and self-check are tried when its turned view first draws.
     const renderer_registry::Renderer asked = renderer_registry::renderer_of(
         request.renderer, render_policy::acceleration_asked(tier_.flag, request.setting)
     );
-    // Full 3D's record is its 3D device's, not the window driver's: before
-    // the device is made its interface is the one SDL would pick.
-    const bool forced = request.flag.has_value() && asked == renderer_registry::Renderer::full_3d;
-    const bool turned_allowed = forced || !full_3d_recorded();
-    const renderer_registry::Selection selection = renderer_registry::select_renderer(
-        asked, renderer_registry::offer_for(decision.tier, turned_allowed)
-    );
+    const renderer_registry::Selection selection =
+        renderer_registry::select_renderer(asked, renderer_registry::offer_for(decision.tier));
     std::cout << graphics_log_prefix
               << "renderer asked: " << oa::ui::engine_settings::renderer_info(asked).caption
               << "; starts as " << oa::ui::engine_settings::renderer_info(selection.chosen).caption;
     if (selection.chosen != asked)
-        std::cout << " ("
-                  << (selection.shortfall == renderer_registry::Shortfall::turned_on_card
-                          ? renderer_registry::describe(renderer_registry::TurnedCardReason::record)
-                          : renderer_registry::describe(selection.shortfall))
-                  << ')';
+        std::cout << " (" << renderer_registry::describe(selection.shortfall) << ')';
+    // Full 3D's record is its 3D device's, not the window driver's: before
+    // the device is made its interface is the one SDL would pick. It keeps
+    // Full 3D, and says how its turned view is drawn.
+    if (selection.chosen == renderer_registry::Renderer::full_3d) {
+        renderer_registry::TurnedCardFacts turned;
+        turned.record = full_3d_recorded();
+        turned.forced = request.flag.has_value();
+        const renderer_registry::TurnedCardReason reason =
+            renderer_registry::decide_turned_on_card(turned);
+        if (reason != renderer_registry::TurnedCardReason::on_card)
+            std::cout << "; "
+                      << (renderer_registry::turned_view(reason) ==
+                                  renderer_registry::TurnedView::refused
+                              ? "turning the view is refused ("
+                              : "the processor places the turned view's models (")
+                      << renderer_registry::describe(reason) << ')';
+    }
     std::cout << '\n' << std::flush;
 }
 
@@ -1522,15 +1530,19 @@ std::string_view RendererHost::full_3d_device() {
     return full_3d_device_;
 }
 
-bool RendererHost::full_3d_recorded() noexcept {
+renderer_state::RecordedFailure RendererHost::full_3d_recorded() noexcept {
     try {
         const renderer_state::Records& records = records_.records();
-        return renderer_state::holds_full_3d_record(records) &&
-               !renderer_state::full_3d_allowed(records, full_3d_device(), false);
+        if (!renderer_state::holds_full_3d_record(records))
+            return renderer_state::RecordedFailure::none;
+        const renderer_state::DriverRecords* const entry =
+            renderer_state::find_driver(records, full_3d_device());
+        return entry == nullptr ? renderer_state::RecordedFailure::none
+                                : entry->full_3d_unusable.failure;
     } catch (const std::exception&) {
         // Short of memory the record is not read: Full 3D is tried, and what
         // it finds decides.
-        return false;
+        return renderer_state::RecordedFailure::none;
     }
 }
 

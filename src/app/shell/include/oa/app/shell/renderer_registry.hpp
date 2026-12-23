@@ -4,16 +4,18 @@
 // The renderers' selection: which of the built-in renderers draws, as pure
 // functions of what the machine and the run offer. The player asks for one
 // (the renderer setting or --renderer); the game uses the first along its
-// fallback order (RendererInfo::fallback: Full 3D, Legacy 3D, Hardware 2D,
-// Software) whose needs the run can meet. The tier decision
+// fallback order (RendererInfo::fallback: Full 3D, Hardware 2D, Software)
+// whose needs the run can meet. The tier decision
 // (render_policy::decide_render_tier) says whether the graphics card can
-// present the frames and draw the battlefield; Full 3D's own facts say
-// whether its turned view can be placed on the card. Nothing here calls SDL
-// or reads a file. The hooks each renderer acts through, and the runtime's
-// part of the selection, are renderer_hooks.hpp's.
+// present the frames and draw the battlefield. Full 3D's own facts never
+// take it off that order: they say how it draws its turned view, placed on
+// the card, placed by the processor, or not at all (turned_view). Nothing
+// here calls SDL or reads a file. The hooks each renderer acts through, and
+// the runtime's part of the selection, are renderer_hooks.hpp's.
 #pragma once
 
 #include "oa/app/shell/render_policy.hpp"
+#include "oa/app/shell/renderer_records.hpp"
 #include "oa/ui/engine_settings.hpp"
 
 #include <cstdint>
@@ -29,24 +31,21 @@ using oa::ui::engine_settings::RendererCapabilities;
 using oa::ui::engine_settings::RendererInfo;
 
 /// What the machine and the run offer the renderers now: the capabilities a
-/// renderer needs (RendererCapabilities::uses_card, draws_on_card and
-/// turned_on_card), each true where it can be had.
+/// renderer needs (RendererCapabilities::uses_card and draws_on_card), each
+/// true where it can be had.
 struct Offer {
     /// The graphics card can present the frames: the tier is Basic or Full.
     bool card_presents{};
     /// The graphics card can draw the battlefield: the tier is Full.
     bool card_draws{};
-    /// The turned view can be placed on the graphics card (TurnedCardFacts).
-    bool turned_on_card{};
 };
 
 /// Why a renderer cannot draw with what is offered: the first of its needs,
 /// in this order, that the offer lacks.
 enum class Shortfall : uint8_t {
-    none,           ///< it can draw
-    card_presents,  ///< the graphics card cannot present the frames
-    card_draws,     ///< the graphics card cannot draw the battlefield
-    turned_on_card, ///< the turned view cannot be placed on the graphics card
+    none,          ///< it can draw
+    card_presents, ///< the graphics card cannot present the frames
+    card_draws,    ///< the graphics card cannot draw the battlefield
 };
 
 /// Returns what keeps a renderer from drawing with what is offered.
@@ -98,7 +97,7 @@ struct Selection {
 /// The picture's name, as the Graphics page shows it.
 ///
 /// @param renderer the built-in renderer
-/// @return its caption, such as "Legacy 3D"
+/// @return its caption, such as "Full 3D"
 [[nodiscard]] std::string_view picture_name(Renderer renderer) noexcept;
 
 /// The name of the picture that draws when `asked` is requested of what the
@@ -114,10 +113,8 @@ struct Selection {
 ///
 /// @param tier the tier decided (render_policy::decide_render_tier) for the
 ///     renderer asked; its own fallbacks along the chain need no more than it
-/// @param turned_on_card the turned view can be placed on the card
-///     (decide_turned_on_card)
 /// @return the offer
-[[nodiscard]] Offer offer_for(render_policy::RenderTier tier, bool turned_on_card) noexcept;
+[[nodiscard]] Offer offer_for(render_policy::RenderTier tier) noexcept;
 
 /// Returns the renderer a kept renderer and a level of hardware
 /// acceleration name together. The level follows the renderer
@@ -141,42 +138,65 @@ enum class SelfCheck : uint8_t {
 
 /// What decides whether the turned view can be placed on the graphics card.
 struct TurnedCardFacts {
-    /// The turned view's 3D device has a full-3d-unusable record
-    /// (renderer_records.hpp).
-    bool record{};
+    /// What the full-3d-unusable record of the turned view's 3D device says
+    /// failed (renderer_records.hpp): RecordedFailure::check for the
+    /// self-check, RecordedFailure::card for a device that could not be
+    /// made, RecordedFailure::none without a record.
+    renderer_state::RecordedFailure record{renderer_state::RecordedFailure::none};
     /// --renderer=full-3d (or --hardware-acceleration=full) was given, which
     /// ignores that record, as the Full flag ignores full-unusable.
     bool forced{};
     /// SDL made no graphics device for the turned view.
     bool device_refused{};
-    /// The card's piece transforms could not be made on the device.
-    bool placement_refused{};
     /// The self-check's result on the device, this run or cached.
     SelfCheck check{SelfCheck::not_run};
 };
 
 /// Why the turned view is placed on the card or not.
 enum class TurnedCardReason : uint8_t {
-    on_card,           ///< nothing keeps it off the card
-    record,            ///< a full-3d-unusable record, without the flag
-    device_refused,    ///< no graphics device
-    placement_refused, ///< no piece transforms on the device
-    check_failed,      ///< the self-check failed
+    on_card,         ///< nothing keeps it off the card
+    check_recorded,  ///< a full-3d-unusable record of a failed self-check, without the flag
+    device_recorded, ///< a full-3d-unusable record of a device not made, without the flag
+    device_refused,  ///< no graphics device
+    check_failed,    ///< the self-check failed
 };
 
 /// Decides whether the turned view can be placed on the graphics card. A
 /// self-check not yet run does not keep it off: it runs before the first
 /// turned frame placed on the card, and what it finds decides from then.
 /// What this run found on the device is named before a record: no device,
-/// no piece transforms, then a failed self-check, which only this run can
-/// find (a cached result is a pass), so that the failure that writes the
-/// record is not named as one from before.
+/// then a failed self-check, which only this run can find (a cached result
+/// is a pass), so that the failure that writes the record is not named as
+/// one from before.
 ///
 /// @param facts the facts
 /// @return the first reason, in that order and then a full-3d-unusable
 ///     record without the flag, that keeps it off, else
 ///     TurnedCardReason::on_card
 [[nodiscard]] TurnedCardReason decide_turned_on_card(const TurnedCardFacts& facts) noexcept;
+
+/// How Full 3D draws its turned view. Nothing here takes Full 3D off the
+/// graphics card: its default view is the card's whatever this says.
+enum class TurnedView : uint8_t {
+    on_card,      ///< drawn, its models placed on the graphics card
+    by_processor, ///< drawn, its models placed by the processor
+    refused,      ///< not drawn: a turn is refused, and the default view stays
+};
+
+/// Returns how Full 3D draws its turned view for a reason. A self-check that
+/// failed, now or as recorded, leaves the processor to place the models,
+/// since the card draws everything else of the view as it should. Without a
+/// graphics device, now or as recorded, nothing can draw the view.
+///
+/// @param reason why the turned view is placed on the card or not
+/// @return TurnedView::on_card for TurnedCardReason::on_card, by_processor
+///     for a failed self-check, refused for a device not made
+[[nodiscard]] TurnedView turned_view(TurnedCardReason reason) noexcept;
+
+/// What a player is told, in English, where a turn of the view is asked and
+/// refused (TurnedView::refused). The interface words translate it.
+inline constexpr std::string_view turn_refused_notice =
+    "Turning the view needs graphics support this machine does not have.";
 
 /// Returns a one-line description of a reason for the log.
 ///

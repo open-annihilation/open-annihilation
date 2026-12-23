@@ -90,7 +90,7 @@ constexpr std::array<Expected, 175> kExpected{{
     {Setting::screen_size, RowKind::slider, "Screen size", 1, 1, 5, 0, 0, false, Lock::none, nullptr},
     {Setting::developer_mode, RowKind::toggle, "Enable Developer Mode", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::frame_stats, RowKind::toggle, "Show performance statistics", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
-    {Setting::renderer, RowKind::levels, "Renderer", 2, 2, 4, 76, 4, true, Lock::none, &Locks::renderer},
+    {Setting::renderer, RowKind::levels, "Renderer", 2, 2, 3, 76, 3, true, Lock::none, &Locks::renderer},
     {Setting::vertical_sync, RowKind::toggle, "Vertical sync", 1, 1, 0, 0, 0, false, Lock::none, &Locks::vertical_sync},
     {Setting::language, RowKind::choice, "Language", 1, 1, 6, 200, 0, false, Lock::none, &Locks::language},
     {Setting::modern_fonts, RowKind::toggle, "Use modern fonts for game text", 1, 1, 0, 0, 0, false, Lock::none, &Locks::modern_fonts},
@@ -1357,7 +1357,6 @@ void pack_switches_work_in_every_renderer() {
     for (const settings::Renderer renderer :
          {settings::Renderer::software,
           settings::Renderer::hardware_2d,
-          settings::Renderer::legacy_3d,
           settings::Renderer::full_3d}) {
         for (const Locks& locks : {Locks{}, in_game}) {
             settings::EngineSettings current{};

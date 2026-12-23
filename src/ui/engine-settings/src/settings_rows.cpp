@@ -1534,8 +1534,6 @@ constexpr std::string_view kNeedsMemory = "Not in use: it needs at least 2 GB of
 
 /// The first line of Full 3D in use.
 constexpr std::string_view kFullInUse = "Full 3D in use: the card draws the view.";
-/// The first line of Legacy 3D in use.
-constexpr std::string_view kLegacyInUse = "Legacy 3D in use: the card draws the view.";
 /// The first line of a state that waits for a shared game to end, with
 /// Software for it; kStatusTexts holds it.
 constexpr std::string_view kSoftwareForSharedGame = "Software for this shared game.";
@@ -1548,7 +1546,7 @@ constexpr std::string_view kTwoDForSharedGame = "Hardware 2D for this shared gam
 constexpr std::string_view kTwoDForReplay = "Hardware 2D for this replay.";
 
 /// Every state's status, in AccelerationState's order.
-constexpr std::array<StatusText, 26> kStatusTexts{{
+constexpr std::array<StatusText, 27> kStatusTexts{{
     {AccelerationState::off_driver_skipped, kOff, kDriverSkipped},
     {AccelerationState::needs_memory_driver_skipped, kNeedsMemory, kDriverSkipped},
     {AccelerationState::needs_memory, kNeedsMemory, kProcessorDraws},
@@ -1590,9 +1588,10 @@ constexpr std::array<StatusText, 26> kStatusTexts{{
     {AccelerationState::full_waiting_for_game_end,
      kTwoDForSharedGame,
      "Full 3D takes effect from the next game."},
-    {AccelerationState::full_3d_fell_back,
-     "Legacy 3D in use: Full 3D could not start here.",
+    {AccelerationState::full_3d_processor_places,
+     "Full 3D in use: the processor places models.",
      kRetry},
+    {AccelerationState::full_3d_no_turning, "Full 3D in use: the view cannot turn here.", kRetry},
     {AccelerationState::in_use_on_another_driver, "Hardware 2D on another driver: one failed.", {}},
     {AccelerationState::in_use_no_smoothing, "Hardware 2D; no smoothing when zoomed out here.", {}},
     {AccelerationState::full_in_use, kFullInUse, {}},
@@ -1614,7 +1613,6 @@ static_assert(status_texts_in_order(), "every state of the renderer has its stat
 /// The second line of the states that wait for a match to end: the
 /// renderer that takes effect after it.
 constexpr std::string_view kTwoDNextGame = "Hardware 2D takes effect from the next game.";
-constexpr std::string_view kLegacyNextGame = "Legacy 3D takes effect from the next game.";
 constexpr std::string_view kFullNextGame = "Full 3D takes effect from the next game.";
 /// The second line of Full in use, by its anti-aliasing: none, and 2, 4, 8
 /// and 16 samples across.
@@ -1662,8 +1660,6 @@ std::string_view next_game_line(const AccelerationStatus& acceleration) noexcept
     case Renderer::software:
     case Renderer::hardware_2d:
         return kTwoDNextGame;
-    case Renderer::legacy_3d:
-        return kLegacyNextGame;
     case Renderer::full_3d:
         return kFullNextGame;
     }
@@ -4228,8 +4224,6 @@ std::string_view status_line(const AccelerationStatus& acceleration, std::size_t
     if (line == 0) {
         if (waiting)
             return waiting_line(acceleration);
-        if (full_in_use(acceleration.state) && asked_renderer(acceleration) == Renderer::legacy_3d)
-            return kLegacyInUse;
         return text.first;
     }
     if (line == 1) {

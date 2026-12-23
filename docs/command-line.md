@@ -241,7 +241,8 @@ with, is [Keys](keys.md). `--keys` and `--keys-reset` together are refused with 
 | `--first-run` | Shows the welcome at the first main menu again, even when it is done ([first run](first-run.md)). In Kingdoms this is the [tour over its menu](first-run.md#in-kingdoms). |
 | `--resolution WxH` | Opens the window at that size, for this run only, such as `--resolution 1280x720`. |
 | `--max-fps N` | The most frames a second, from 30 through 1000, or 0 for no limit, for this run. |
-| `--renderer=software\|hardware-2d\|legacy-3d\|full-3d` | Sets the renderer for this run. |
+| `--renderer=software\|hardware-2d\|full-3d` | Sets the renderer for this run. |
+| `--renderer=legacy-3d`, `--legacy-3d` | Earlier versions' Legacy 3D renderer, which the game no longer has. For this release both start the game as Full 3D (`--renderer=full-3d`) with a warning on the terminal; `--legacy-3d` beside another renderer flag leaves that flag's renderer. A later release refuses both. |
 | `--hardware-acceleration[=off\|basic\|full]` | Sets the renderer for this run as the setting before it named it: `off` is Software, `basic` Hardware 2D, `full` Full 3D; alone it is Full 3D. |
 | `--no-hardware-acceleration` | Sets the Software renderer for this run. |
 | `--experimental-3d` | Accepted for older launch scripts; camera access is now controlled by Graphics → Allow Full 3D Mode, On by default. |

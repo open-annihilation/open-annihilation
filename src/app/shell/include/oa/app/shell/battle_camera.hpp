@@ -250,6 +250,17 @@ class BattleCamera {
     /// @return true when the camera took the event
     bool take_drag(const ui::key_bindings::InputEvent* event, const CameraPointer& pointer);
 
+    /// Tells whether a button press asks to turn the view: with 3D camera
+    /// on, a press on the battlefield that take_drag would begin an orbit
+    /// with, were a turned view drawable, and that places no armed order. A
+    /// renderer that refuses the turn tells the player so by it.
+    ///
+    /// @param event the event
+    /// @param pointer where the pointer is
+    /// @return true for such a press
+    [[nodiscard]] bool
+    asks_orbit(const ui::key_bindings::InputEvent& event, const CameraPointer& pointer) const;
+
     /// Starts, moves or ends a middle-click pan.
     ///
     /// @param event the key, button or wheel event; null for a motion or lost focus

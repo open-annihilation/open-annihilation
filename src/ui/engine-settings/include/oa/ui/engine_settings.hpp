@@ -127,9 +127,15 @@ inline constexpr std::string_view expansions_prefix = "open-annihilation.expansi
 /// went off (the content choice). Absent, no such note is waiting. The
 /// sentence is chosen from this token.
 inline constexpr std::string_view content_note = "open-annihilation.content-note";
-/// "software", "hardware-2d", "legacy-3d" or "full-3d"
-/// (EngineSettings::renderer). Absent, hardware_acceleration decides.
+/// "software", "hardware-2d" or "full-3d" (EngineSettings::renderer).
+/// Absent, hardware_acceleration decides. A file an earlier version wrote
+/// may hold "legacy-3d", which reads as "full-3d" (retired_renderer) and is
+/// rewritten (move_retired_renderer).
 inline constexpr std::string_view renderer = "open-annihilation.renderer";
+/// "legacy-3d" when the renderer stored under that word became Full 3D and
+/// the main menu has not said so yet (move_retired_renderer). Absent, no
+/// such note is waiting. The sentence is chosen from this word.
+inline constexpr std::string_view renderer_note = "open-annihilation.renderer-note";
 /// The setting before the renderer: "off", "basic" or "full". A whole
 /// number reads as the On and Off switch it was before that: 1 or any
 /// number above 0 is "full", 0 or below "off". Read only where renderer is
@@ -815,9 +821,6 @@ inline constexpr std::array<HardwareAcceleration, 3> hardware_acceleration_level
 enum class Renderer : uint8_t {
     software,    ///< the processor draws and scales every frame (Off)
     hardware_2d, ///< the graphics card scales and composes the frames (Basic)
-    /// The graphics card draws the battlefield, and the turned 3D view as
-    /// 0.9.3 drew it: the processor places its pieces.
-    legacy_3d,
     /// The graphics card draws the battlefield, and the turned 3D view
     /// placed on the graphics card.
     full_3d,
@@ -847,7 +850,7 @@ struct RendererInfo {
 };
 
 /// Every renderer, in the order of Renderer and of the Graphics page.
-inline constexpr std::array<RendererInfo, 4> renderer_table{{
+inline constexpr std::array<RendererInfo, 3> renderer_table{{
     {Renderer::software,
      "software",
      "Software",
@@ -860,18 +863,6 @@ inline constexpr std::array<RendererInfo, 4> renderer_table{{
      HardwareAcceleration::basic,
      {.uses_card = true, .replacement_models = true},
      Renderer::software},
-    {Renderer::legacy_3d,
-     "legacy-3d",
-     "Legacy 3D",
-     HardwareAcceleration::full,
-     {.uses_card = true,
-      .draws_on_card = true,
-      .turned_view = true,
-      .effects = true,
-      .depth_buffers = true,
-      .programmable_materials = false,
-      .heat_distortion = true},
-     Renderer::hardware_2d},
     {Renderer::full_3d,
      "full-3d",
      "Full 3D",
@@ -885,7 +876,7 @@ inline constexpr std::array<RendererInfo, 4> renderer_table{{
       .programmable_materials = true,
       .heat_distortion = true,
       .replacement_models = true},
-     Renderer::legacy_3d},
+     Renderer::hardware_2d},
 }};
 
 // renderer_info finds an entry by its renderer's number, and each fallback
@@ -902,10 +893,9 @@ static_assert([] {
 }());
 
 /// The renderers, in the order the Graphics page offers them.
-inline constexpr std::array<Renderer, 4> renderers{
+inline constexpr std::array<Renderer, 3> renderers{
     Renderer::software,
     Renderer::hardware_2d,
-    Renderer::legacy_3d,
     Renderer::full_3d,
 };
 
@@ -951,7 +941,7 @@ shown_renderer(Renderer renderer, std::span<const Renderer> offered) noexcept {
 /// Returns the word the preferences and --renderer keep a renderer as.
 ///
 /// @param renderer the renderer
-/// @return "software", "hardware-2d", "legacy-3d" or "full-3d"
+/// @return "software", "hardware-2d" or "full-3d"
 [[nodiscard]] constexpr std::string_view renderer_text(Renderer renderer) noexcept {
     return renderer_info(renderer).word;
 }
@@ -965,6 +955,34 @@ shown_renderer(Renderer renderer, std::span<const Renderer> offered) noexcept {
         if (info.word == text)
             return info.renderer;
     return std::nullopt;
+}
+
+/// A renderer the game had and has no more: the word the preferences and
+/// --renderer kept it as, and the renderer that draws in its place.
+struct RetiredRenderer {
+    std::string_view word; ///< as renderer_text gave it
+    Renderer now{};        ///< the renderer its word reads as
+    /// What a player who had chosen it is told once, in English (the
+    /// interface words translate it).
+    std::string_view notice;
+};
+
+/// Legacy 3D, which drew the turned view with its models placed by the
+/// processor. Full 3D draws everything it drew.
+inline constexpr RetiredRenderer legacy_3d_retired{
+    "legacy-3d",
+    Renderer::full_3d,
+    "Legacy 3D is now Full 3D, which draws everything Legacy 3D drew. You can choose another "
+    "renderer under Graphics in the OA settings."
+};
+
+/// Returns the retired renderer a word names.
+///
+/// @param text the word, in lower case as the preferences keep it
+/// @return the retired renderer; null for any other text, the words of
+///     renderer_table among them
+[[nodiscard]] constexpr const RetiredRenderer* retired_renderer(std::string_view text) noexcept {
+    return text == legacy_3d_retired.word ? &legacy_3d_retired : nullptr;
 }
 
 /// Which graphics card the game asks the system for, from the next start.
@@ -2439,6 +2457,30 @@ void write_settings(
     std::string_view profile_id = {}
 );
 
+/// Moves a stored renderer the game has no more to the renderer that draws
+/// in its place: "legacy-3d" under key::renderer becomes "full-3d", and
+/// key::renderer_note takes the old word until the player has been told
+/// (noted_retired_renderer, forget_renderer_note). A later call finds
+/// nothing to move.
+///
+/// @param[in,out] values the preferences
+/// @return the retired renderer moved; null where the renderer key holds
+///     no retired word
+const RetiredRenderer* move_retired_renderer(oa::platform::preferences::Values& values);
+
+/// Returns the retired renderer whose move the player has not been told of.
+///
+/// @param values the preferences
+/// @return the renderer key::renderer_note names; null without a note
+[[nodiscard]] const RetiredRenderer*
+noted_retired_renderer(const oa::platform::preferences::Values& values);
+
+/// Erases the note of a retired renderer, once the player has been told.
+///
+/// @param[in,out] values the preferences
+/// @return true when a note was erased
+bool forget_renderer_note(oa::platform::preferences::Values& values);
+
 /// One access preference as the file held it when Settings opened.
 struct AccessPreference {
     bool present{};   ///< the key was in the file
@@ -2698,8 +2740,8 @@ enum class Lock : uint8_t {
     needs_sticky,
     /// The welcome setup is walked through again only from the main menu.
     main_menu,
-    /// The renderer chosen cannot use it: only those that draw the
-    /// battlefield on the graphics card, Legacy 3D and Full 3D, can
+    /// The renderer chosen cannot use it: only one that draws the
+    /// battlefield on the graphics card, Full 3D, can
     /// (RendererCapabilities).
     needs_3d_renderer,
     needs_full_3d, ///< 3D camera is off.

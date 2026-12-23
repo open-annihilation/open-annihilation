@@ -33,12 +33,7 @@ namespace policy = render_policy;
 void Runtime::update_render_tier() {
     if (!render_run_ || render_run_->host == nullptr) {
         // No tier without the game's renderer; a director that draws on the
-        // card switches its presentation itself (open_director_card). A
-        // turned view drawn off screen is placed by the module of the
-        // renderer asked for.
-        const bool on_card = off_screen_turned_on_card();
-        if (live_renderer_legacy_ == on_card)
-            use_turned_module(on_card);
+        // card switches its presentation itself (open_director_card).
         renderer_choice_.chosen = active_renderer();
         return;
     }
@@ -58,18 +53,14 @@ void Runtime::update_render_tier() {
         policy::step_tier(inputs, accelerated_.on, host.function_test_hooks());
     const bool full = step.decision.tier == policy::RenderTier::full;
     // The renderer that draws: the asked one, or the first along its
-    // fallback order the tier and Full 3D's own facts let draw. Switching to
+    // fallback order the tier lets draw. Switching to
     // it switches the accelerated presentation on, with its watch, at the
     // rung render_tier_rung gives, noting the first accelerated frame, or
     // off, closing the stage of a path's first frames; and Full, a branch of
     // the accelerated presentation, on or off from the next frame.
     switch_renderer(
         renderer_registry::select_renderer(
-            asked_renderer(),
-            renderer_registry::offer_for(
-                step.decision.tier,
-                turned_card_reason() == renderer_registry::TurnedCardReason::on_card
-            )
+            asked_renderer(), renderer_registry::offer_for(step.decision.tier)
         )
     );
     // The rung says which tier draws at it, so that the memory guard drops

@@ -213,8 +213,8 @@ enum class Setting : uint8_t {
     screen_size,    ///< Screen size: a slider
     developer_mode, ///< Enable Developer Mode: a switch
     frame_stats,    ///< Show performance statistics: a switch
-    /// Renderer: a strip of Software, Hardware 2D, Legacy 3D and Full 3D
-    /// whose two hint lines are its status
+    /// Renderer: a strip of Software, Hardware 2D and Full 3D whose two
+    /// hint lines are its status
     renderer,
     vertical_sync, ///< Vertical sync: a switch
     /// Language: a drop-down of System default and the languages the game
@@ -690,9 +690,12 @@ enum class AccelerationState : uint8_t {
     /// for this game, and Full takes effect from the next
     /// (AccelerationStatus::replay says which match).
     full_waiting_for_game_end,
-    /// Full 3D, but it could not start on this graphics card, or failed its
-    /// check there: Legacy 3D is in use in its place.
-    full_3d_fell_back,
+    /// Full 3D in use, but its self-check failed on this graphics card: the
+    /// processor places the turned view's models.
+    full_3d_processor_places,
+    /// Full 3D in use, but no graphics device could be made for its turned
+    /// view: turning the view is refused.
+    full_3d_no_turning,
     in_use_on_another_driver, ///< In use, on another graphics driver: one failed
     in_use_no_smoothing,      ///< In use, with no smoothing when zoomed out on this machine
     full_in_use,              ///< Full in use: the graphics card draws the view
@@ -1325,8 +1328,8 @@ struct Dialog {
     /// The times the player asked, since the dialog opened, for the graphics
     /// card to be tried afresh: each press of Restore defaults, and each
     /// time Renderer passed to a later renderer, as from Software to
-    /// Hardware 2D or from Legacy 3D to Full 3D. The count stays if the row
-    /// goes back down.
+    /// Hardware 2D or from Hardware 2D to Full 3D. The count stays if the
+    /// row goes back down.
     uint32_t forget_renderer_failures{};
     int32_t hovered{no_control}; ///< the control under the pointer
     int32_t pressed{no_control}; ///< the control a held press is on

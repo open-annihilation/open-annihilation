@@ -1187,6 +1187,9 @@ void Runtime::load_engine_settings() {
     // The overrides are read under the profile's id, and laid over it as
     // the settings are put in effect.
     load_profile_layers();
+    // A renderer the game has no more reads as the one that draws in its
+    // place, and the file loses its word with the next save.
+    move_retired_renderer();
     const bool switch_alt = (preferences_.graphics_flags & init::preference_flags::switch_alt) != 0;
     auto read =
         settings::read_settings(preference_values_, EngineSettingsState::inputs(*this), switch_alt);
@@ -2431,8 +2434,7 @@ SettingsHost Runtime::settings_host() {
                                 settings::HardwareAcceleration /*acceleration*/) {
         // Off applies at once; so do the renderers that use the card, but in
         // a shared game or a replay, which keeps the tier it began with until
-        // it ends. Legacy 3D and Full 3D share a tier and switch the turned
-        // view's module between them.
+        // it ends.
         Runtime& runtime = of(context);
         runtime.update_render_tier();
         if (!runtime.full_presentation() && !runtime.options_.headless_check)

@@ -3,11 +3,9 @@
 
 // Which picture a built-in renderer enters, and how the game registers it
 // on the renderer seam. The seam holds one classic slot and one live slot.
-// Software and Hardware 2D enter the classic slot. Legacy 3D and Full 3D
-// enter the live slot, and a switch replaces that slot, so the two live
-// pictures are not registered together. While Legacy 3D or Full 3D draws
-// the battlefield on the card, the executor is registered on the classic
-// slot beside the live picture. Capabilities are that renderer's row of
+// Software and Hardware 2D enter the classic slot. Full 3D enters the live
+// slot. While Full 3D draws the battlefield on the card, the executor is
+// registered on the classic slot beside the live picture. Capabilities are that renderer's row of
 // renderer_table; this file holds none of its own.
 
 #pragma once
@@ -19,8 +17,8 @@ namespace oa::app {
 
 /// The picture a built-in renderer enters.
 ///
-/// Software and Hardware 2D enter the classic picture. Legacy 3D and Full 3D
-/// enter the live picture.
+/// Software and Hardware 2D enter the classic picture. Full 3D enters the
+/// live picture.
 ///
 /// @param renderer the built-in renderer
 /// @return the path its picture is registered on
@@ -50,6 +48,21 @@ void bind_engine_path(
     oa::ui::engine_settings::Renderer renderer,
     oa::present::renderer::Hooks hooks
 );
+
+/// What the turned view's other module draws, which only checks still build
+/// frames with: Full 3D's row without the materials a pack programs and
+/// without the turned view placed on the card or a pack's models.
+///
+/// @return the claims
+[[nodiscard]] oa::present::renderer::Capabilities other_turned_module_claims() noexcept;
+
+/// Registers the turned view on the live picture of the engine session, as
+/// bind_engine_path does for Full 3D.
+///
+/// @param hooks context, resources, draw and teardown; capabilities is replaced
+/// @param other_module the turned view's other module builds the frame, and
+///     the capabilities hook reports other_turned_module_claims
+void bind_engine_live_path(oa::present::renderer::Hooks hooks, bool other_module);
 
 /// Registers `renderer` on the engine session's picture for it, when the
 /// renderer has changed. Software and Hardware 2D also drop the live slot.

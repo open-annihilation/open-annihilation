@@ -6,7 +6,6 @@
 #include "oa/app/shell/graphics_report.hpp"
 #include "oa/app/shell/render_host.hpp"
 #include "oa/app/shell/renderer_picture.hpp"
-#include "oa/ui/engine_settings.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -61,10 +60,7 @@ typename Module::Result present_turned(TurnedParts<Module>& parts, TurnedFrame<M
     hooks.resize = picture_resize;
     hooks.draw = &draw_turned<Module>;
     hooks.teardown = picture_teardown;
-    const oa::ui::engine_settings::Renderer which =
-        Module::legacy ? oa::ui::engine_settings::Renderer::legacy_3d
-                       : oa::ui::engine_settings::Renderer::full_3d;
-    bind_engine_path(oa::present::renderer::Path::live, which, hooks);
+    bind_engine_live_path(hooks, Module::legacy);
     // Opening the session brings the classic picture up. A turned
     // frame can be the first picture, before the card or the bands
     // have registered, so an empty classic registration stands in

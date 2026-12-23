@@ -2287,9 +2287,48 @@ int main() {
     expect(
         asks({"--renderer=software"}, Renderer::software, HardwareAcceleration::off) &&
             asks({"--renderer=hardware-2d"}, Renderer::hardware_2d, HardwareAcceleration::basic) &&
-            asks({"--renderer=legacy-3d"}, Renderer::legacy_3d, HardwareAcceleration::full) &&
             asks({"--renderer=full-3d"}, Renderer::full_3d, HardwareAcceleration::full),
         "--renderer names each renderer, at the level it presents with"
+    );
+    // Legacy 3D is no longer a renderer. Its two flags still start the game,
+    // as Full 3D, and the start says so on the terminal.
+    expect(
+        asks({"--renderer=legacy-3d"}, Renderer::full_3d, HardwareAcceleration::full) &&
+            parse({"--renderer=legacy-3d"}).legacy_3d,
+        "--renderer=legacy-3d asks for Full 3D"
+    );
+    expect(
+        !parse({"--legacy-3d"}).renderer && !parse({"--legacy-3d"}).hardware_acceleration &&
+            parse({"--legacy-3d"}).legacy_3d,
+        "--legacy-3d names no renderer of its own"
+    );
+    expect(
+        asks(
+            {"--renderer=full-3d", "--legacy-3d"}, Renderer::full_3d, HardwareAcceleration::full
+        ) &&
+            asks(
+                {"--renderer=hardware-2d", "--legacy-3d"},
+                Renderer::hardware_2d,
+                HardwareAcceleration::basic
+            ),
+        "--legacy-3d leaves the renderer another flag names"
+    );
+    const std::string_view retired_warning =
+        "open-annihilation: --legacy-3d and --renderer=legacy-3d now run as Full 3D "
+        "(--renderer=full-3d): Legacy 3D is no longer a renderer, and a later release refuses "
+        "both flags";
+    expect(
+        oa::app::retired_renderer_warning(parse({"--renderer=legacy-3d"})) == retired_warning &&
+            oa::app::retired_renderer_warning(parse({"--legacy-3d"})) == retired_warning &&
+            oa::app::retired_renderer_warning(parse({"--headless-check", "--legacy-3d"})) ==
+                retired_warning,
+        "either Legacy 3D flag is answered with the warning that names the change"
+    );
+    expect(
+        oa::app::retired_renderer_warning(plain).empty() &&
+            oa::app::retired_renderer_warning(parse({"--renderer=full-3d"})).empty() &&
+            oa::app::retired_renderer_warning(parse({"--hardware-acceleration"})).empty(),
+        "no warning without a Legacy 3D flag"
     );
     expect(
         asks({"--hardware-acceleration"}, Renderer::full_3d, HardwareAcceleration::full),
@@ -2312,15 +2351,12 @@ int main() {
         "--no-hardware-acceleration asks for Software"
     );
     expect(
-        rejection({"--renderer=3d"}) ==
-                "--renderer takes software, hardware-2d, legacy-3d or full-3d" &&
-            rejection({"--renderer="}) ==
-                "--renderer takes software, hardware-2d, legacy-3d or full-3d" &&
-            rejection({"--renderer"}) ==
-                "--renderer takes software, hardware-2d, legacy-3d or full-3d" &&
+        rejection({"--renderer=3d"}) == "--renderer takes software, hardware-2d or full-3d" &&
+            rejection({"--renderer="}) == "--renderer takes software, hardware-2d or full-3d" &&
+            rejection({"--renderer"}) == "--renderer takes software, hardware-2d or full-3d" &&
             rejection({"--renderer=Full-3D"}) ==
-                "--renderer takes software, hardware-2d, legacy-3d or full-3d",
-        "a renderer that is not one of the four is refused"
+                "--renderer takes software, hardware-2d or full-3d",
+        "a renderer that is not one of the three is refused"
     );
     expect(
         rejection({"--hardware-acceleration=high"}) ==
@@ -2351,10 +2387,11 @@ int main() {
         "flags that name different levels are refused"
     );
     expect(
-        rejection({"--renderer=legacy-3d", "--hardware-acceleration=full"}) ==
-                "--hardware-acceleration=full and --renderer=legacy-3d cannot be used together" &&
-            rejection({"--renderer=full-3d", "--renderer=legacy-3d"}) ==
-                "--renderer=full-3d and --renderer=legacy-3d cannot be used together" &&
+        rejection({"--renderer=legacy-3d", "--hardware-acceleration=basic"}) ==
+                "--hardware-acceleration=basic and --renderer=legacy-3d cannot be used "
+                "together" &&
+            rejection({"--renderer=software", "--renderer=legacy-3d"}) ==
+                "--renderer=legacy-3d and --renderer=software cannot be used together" &&
             rejection({"--no-hardware-acceleration", "--renderer=hardware-2d"}) ==
                 "--no-hardware-acceleration and --renderer=hardware-2d cannot be used together",
         "flags that name different renderers are refused"
@@ -2369,13 +2406,16 @@ int main() {
             parse({"--renderer=full-3d", "--hardware-acceleration"}).renderer ==
                 Renderer::full_3d &&
             parse({"--hardware-acceleration=basic", "--renderer=hardware-2d"}).renderer ==
-                Renderer::hardware_2d,
+                Renderer::hardware_2d &&
+            parse({"--renderer=legacy-3d", "--hardware-acceleration=full"}).renderer ==
+                Renderer::full_3d &&
+            parse({"--renderer=full-3d", "--renderer=legacy-3d"}).renderer == Renderer::full_3d,
         "flags that name one renderer are taken"
     );
     expect(
         parse({"--headless-check", "--no-hardware-acceleration"}).renderer == Renderer::software &&
             parse({"--headless-check", "--hardware-acceleration"}).headless_check &&
-            parse({"--headless-check", "--renderer=legacy-3d"}).renderer == Renderer::legacy_3d,
+            parse({"--headless-check", "--renderer=legacy-3d"}).renderer == Renderer::full_3d,
         "a headless run takes any renderer flag"
     );
     expect(
@@ -2383,7 +2423,7 @@ int main() {
                 HardwareAcceleration::basic &&
             oa::app::hardware_acceleration_asked(plain, HardwareAcceleration::off) ==
                 HardwareAcceleration::off &&
-            oa::app::renderer_asked(plain, Renderer::legacy_3d) == Renderer::legacy_3d,
+            oa::app::renderer_asked(plain, Renderer::hardware_2d) == Renderer::hardware_2d,
         "without a flag the setting decides"
     );
     expect(
@@ -2396,8 +2436,10 @@ int main() {
             oa::app::hardware_acceleration_asked(
                 parse({"--no-hardware-acceleration"}), HardwareAcceleration::full
             ) == HardwareAcceleration::off &&
-            oa::app::renderer_asked(parse({"--renderer=legacy-3d"}), Renderer::full_3d) ==
-                Renderer::legacy_3d &&
+            oa::app::renderer_asked(parse({"--renderer=legacy-3d"}), Renderer::software) ==
+                Renderer::full_3d &&
+            oa::app::renderer_asked(parse({"--legacy-3d"}), Renderer::software) ==
+                Renderer::software &&
             oa::app::renderer_asked(parse({"--hardware-acceleration"}), Renderer::software) ==
                 Renderer::full_3d,
         "a flag decides over the setting"
@@ -3773,13 +3815,13 @@ int main() {
         expect(
             rejection({"--render-script", "game.oascript", flag}) ==
                 "--render-script draws its frames on the processor, or on the graphics card "
-                "with --renderer=legacy-3d or full-3d (--hardware-acceleration=full); Hardware "
-                "2D draws no frames of its own",
+                "with --renderer=full-3d (--hardware-acceleration=full); Hardware 2D draws no "
+                "frames of its own",
             "a render is not drawn by Hardware 2D"
         );
     expect(
         rejection({"--render-script", "game.oascript", "--renderer=legacy-3d"}).empty(),
-        "a render may be drawn by Legacy 3D"
+        "a render asked for with Legacy 3D's flag is drawn by Full 3D"
     );
     expect(
         parse({"--render-script", "game.oascript", "--hardware-acceleration=full"})

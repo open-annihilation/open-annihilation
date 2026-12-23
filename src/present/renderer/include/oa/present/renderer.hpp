@@ -70,8 +70,8 @@ constexpr bool operator==(const Capabilities& left, const Capabilities& right) n
 /// Whether sun shadows start on for this machine and picture.
 ///
 /// A light machine starts off. A picture that does not draw the battlefield
-/// on the card, or that keeps no depth buffer, starts off. Legacy 3D and
-/// Full 3D on any other machine start on.
+/// on the card, or that keeps no depth buffer, starts off. Full 3D on any
+/// other machine starts on.
 ///
 /// @param light_machine the machine has one processor, no SSE2, or under 512 MiB
 /// @param picture what the picture claims
@@ -84,8 +84,8 @@ constexpr bool sun_shadows_default(bool light_machine, const Capabilities& pictu
 ///
 /// A stored 0 is off. A light machine is off. A picture that does not draw
 /// the battlefield on the card, or that keeps no depth buffer, is off.
-/// Legacy 3D and Full 3D claim both, so they draw when the stored value is
-/// on, including when no device opened.
+/// Full 3D claims both, so it draws when the stored value is on, including
+/// when no device opened.
 ///
 /// @param stored the preferences value, true when the key is on
 /// @param light_machine the machine has one processor, no SSE2, or under 512 MiB

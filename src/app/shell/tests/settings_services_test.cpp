@@ -334,7 +334,7 @@ void check_the_six_rows() {
     OA_CHECK(world.frame_rate == 75);
     OA_CHECK(
         world.calls ==
-        Calls({"card 2", "stats 1", "tier 3 2", "output 1 0 1 1", "backups 1", "game 75 1"})
+        Calls({"card 2", "stats 1", "tier 2 2", "output 1 0 1 1", "backups 1", "game 75 1"})
     );
     // A frame rate the command line gave holds whatever the setting is.
     world.calls.clear();

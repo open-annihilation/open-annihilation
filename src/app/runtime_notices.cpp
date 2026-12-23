@@ -5,12 +5,15 @@
 // skirmish in the Total Annihilation demo (1997), and the web link the
 // notice's website button opens; and the main menu's notice of a new
 // renderer record, worded for each kind: a driver that failed, a graphics
-// card that could not be used, and one that could not draw the battlefield.
+// card that could not be used, one that could not draw the battlefield, and
+// what a card leaves of Full 3D's turned view; and its notice of a renderer
+// the game has no more, which the player had chosen.
 #include "oa/app/game_directory.hpp"
 #include "oa/app/hook_call.hpp"
 #include "oa/app/runtime.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa_layer.hpp"
+#include "oa/app/shell/graphics_report.hpp"
 #include "oa/app/shell/render_host.hpp"
 #include "oa/app/shell/web_address_opener.hpp"
 #include "render_run.hpp"
@@ -22,6 +25,8 @@
 
 #include <SDL3/SDL.h>
 
+#include <exception>
+#include <iostream>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -56,11 +61,16 @@ constexpr std::string_view kDriverFailedNotice =
 constexpr std::string_view kFullUnusableNotice =
     "The graphics card could not draw the battlefield, so the game now uses Hardware 2D. You "
     "can try it again under Graphics in the OA settings.";
-/// What it says of a full-3d-unusable record: the game steps down from Full
-/// 3D to Legacy 3D.
+/// What it says of a full-3d-unusable record of a failed self-check: Full 3D
+/// stays, and the processor places the turned view's models.
 constexpr std::string_view kFull3dUnusableNotice =
-    "Full 3D could not start on this graphics card, so the game now uses Legacy 3D. You can "
-    "try it again under Graphics in the OA settings.";
+    "Full 3D could not place models on this graphics card, so the processor now places them "
+    "when the view is turned. You can try it again under Graphics in the OA settings.";
+/// What it says of a full-3d-unusable record of a device that could not be
+/// made: Full 3D stays, and a turn of the view is refused.
+constexpr std::string_view kFull3dNoDeviceNotice =
+    "Full 3D could not use this graphics card for a turned view, so the view cannot be turned. "
+    "You can try it again under Graphics in the OA settings.";
 
 /// Returns what the main menu says of a new record.
 ///
@@ -76,6 +86,8 @@ constexpr std::string_view kFull3dUnusableNotice =
         return kFullUnusableNotice;
     case renderer_state::NoticeKind::full_3d_unusable:
         return kFull3dUnusableNotice;
+    case renderer_state::NoticeKind::full_3d_no_device:
+        return kFull3dNoDeviceNotice;
     }
     return kCardUnusableNotice;
 }
@@ -204,7 +216,11 @@ void Runtime::tell_renderer_records() {
     if (action != renderer_state::NoticeAction::show)
         return;
     ++run.notices_shown;
-    const std::string_view text = oa::data::languages::interface_text(notice_text(notice->kind));
+    show_renderer_notice(notice_text(notice->kind));
+}
+
+void Runtime::show_renderer_notice(std::string_view words) {
+    const std::string_view text = oa::data::languages::interface_text(words);
     auto context = screen_context();
     const auto closed = [](void* runtime, dialogs::NoticeChoice choice) {
         if (choice == dialogs::NoticeChoice::website)
@@ -217,6 +233,67 @@ void Runtime::tell_renderer_records() {
     show_frontend_message(
         std::string(text), kMessageWidth, entry::message_show_ok, entry::message_fit_width
     );
+}
+
+void Runtime::move_retired_renderer() {
+    namespace settings = oa::ui::engine_settings;
+    const settings::RetiredRenderer* const retired =
+        settings::move_retired_renderer(preference_values_);
+    if (retired == nullptr)
+        return;
+    // The file takes the new word with the next save; the note it takes
+    // with it waits for the main menu (tell_retired_renderer).
+    preferences_dirty_ = true;
+    std::cout << graphics_log_prefix << "the renderer " << retired->word << " is now "
+              << settings::renderer_text(retired->now)
+              << "; the preferences take it at the next save\n"
+              << std::flush;
+}
+
+void Runtime::tell_retired_renderer() {
+    namespace settings = oa::ui::engine_settings;
+    auto& run = retired_renderer_notice_;
+    if (run.left_untold)
+        return;
+    // Most starts have no note, and cost no more than this.
+    const settings::RetiredRenderer* const retired =
+        settings::noted_retired_renderer(preference_values_);
+    if (retired == nullptr)
+        return;
+    if (!main_menu_settled(screen_, state_, frame_owned_by_package())) {
+        run.main_menu_frames = 0;
+        return;
+    }
+    if (++run.main_menu_frames < kNoticeMenuFrames || dialogs::dialog_count() != 0 ||
+        engine_settings_dialog() != nullptr || saves_notice_shown())
+        return;
+    const char* driver = SDL_GetCurrentVideoDriver();
+    if (driver == nullptr)
+        driver = SDL_GetHint(SDL_HINT_VIDEO_DRIVER);
+    const bool unwatched =
+        options_.unattended ||
+        unattended_environment(text_or_empty(SDL_getenv("CI")), text_or_empty(driver));
+    const auto action = renderer_state::notice_action(unwatched, options_.check_renderer_ladder);
+    if (action != renderer_state::NoticeAction::show)
+        ++run.noted;
+    if (action == renderer_state::NoticeAction::note) {
+        // The note stays in the preferences for a start someone watches.
+        run.left_untold = true;
+        return;
+    }
+    // Told from now on: no later start shows it again.
+    std::ignore = settings::forget_renderer_note(preference_values_);
+    preferences_dirty_ = true;
+    try {
+        flush_preferences();
+    } catch (const std::exception& failure) {
+        std::cerr << "open-annihilation: the notice of the renderer's change is not recorded: "
+                  << failure.what() << '\n';
+    }
+    if (action != renderer_state::NoticeAction::show)
+        return;
+    ++run.shown;
+    show_renderer_notice(retired->notice);
 }
 
 void Runtime::destroy_web_link_state(WebLinkState* state) noexcept {

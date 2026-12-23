@@ -24,8 +24,8 @@ library `oa-formats-graphics-pack`.
   zero. The example pack names no sun. An `effects` list names at most five
   whole-picture effects, `vignette`, `warm`, `cool`, `mono` or `sharpen`,
   each with an optional `strength` from 0 to 1. A key other than `name` or
-  `strength` is refused. Full runs the list. Software, Hardware 2D and
-  Legacy 3D never do, and the 256 MB graphics floor never reaches Full.
+  `strength` is refused. Full runs the list. Software and Hardware 2D
+  never do, and the 256 MB graphics floor never reaches Full.
   The example pack names no effect.
 - A model asset may hold `surfaces`, each a material's name, one of the pack's
   own pictures and whether the part takes the owner's colour, and

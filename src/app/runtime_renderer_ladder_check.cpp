@@ -15,9 +15,13 @@
 // fallbacks, switched on as --hardware-acceleration=full and --force-capable
 // would: a card call that fails, which drops Full to Basic with a strike,
 // the same in the next run recorded full-unusable and told once, and a raise
-// of the row clearing it; Full 3D stepping down to Legacy 3D when its turned
-// view cannot start on the card, recorded full-3d-unusable against its 3D
-// device, honoured by the next start and told once; Full's left-over trial,
+// of the row clearing it; Full 3D staying Full 3D when its turned view
+// cannot start on the card, a turn refused where no graphics device could
+// be made and the processor placing the models where the self-check failed,
+// recorded full-3d-unusable against its 3D device, honoured by the next
+// start and told once; a preferences file that holds Legacy 3D's word
+// starting as Full 3D, rewritten at the next save and told once; Full's
+// left-over trial,
 // struck once and recorded twice, or once where the first counts; its trial
 // that cannot be written; and a shared game, in which a lower tier applies
 // at once, a higher one from the next game, and every page is made as the
@@ -34,6 +38,10 @@
 #include "oa_layer.hpp"
 #include "oa/app/shell/render_host.hpp"
 #include "render_run.hpp"
+#include "ta_camera_adapter.hpp"
+#include "oa/data/languages/interface_text.hpp"
+#include "oa/sim/messages.hpp"
+#include "oa/ui/engine_settings.hpp"
 #include "oa/app/shell/frame_pacing.hpp"
 #include "oa/app/shell/renderer_state.hpp"
 #include "oa/base/float_precision.hpp"
@@ -2622,15 +2630,22 @@ struct Runtime::RendererLadder {
         passed.emplace_back(where);
     }
 
-    /// Full 3D steps down to Legacy 3D when its turned view cannot start on
-    /// the card (--fail-full-3d-check; under SDL's dummy video driver no
-    /// device is made, which steps down the same way): at the first match
-    /// frame Legacy 3D draws and full-3d-unusable is recorded against the
-    /// turned view's 3D device, not the window's driver; the next start
-    /// honours the record where no flag names Full 3D and tells it once; the
-    /// dialog's fresh try clears it.
+    /// Full 3D stays Full 3D when its turned view cannot start on the card
+    /// (--fail-full-3d-check; under SDL's dummy video driver no device is
+    /// made, which is the rung that refuses a turn): at the first match frame
+    /// Full 3D still draws, the card still draws the default view,
+    /// full-3d-unusable is recorded against the turned view's 3D device, not
+    /// the window's driver, the camera is told that no turned view is
+    /// drawable and a turn asked for is answered in the match's messages. A
+    /// self-check that failed, in this run or as recorded, leaves the turned
+    /// view drawable with the processor placing its models. The next start
+    /// honours either record where no flag names Full 3D and tells it once;
+    /// the dialog's fresh try clears it.
     void full_3d_record() {
+        using oa::ui::engine_settings::AccelerationState;
         using oa::ui::engine_settings::Renderer;
+        using renderer_registry::TurnedCardReason;
+        using renderer_registry::TurnedView;
         constexpr std::string_view where = "records-full-3d";
         records_defaults();
         const fs::path folder = records_folder("full-3d");
@@ -2646,26 +2661,122 @@ struct Runtime::RendererLadder {
         // The record goes under the 3D device SDL would make the turned view
         // on: under the dummy video driver, none.
         const std::string device(host().full_3d_device());
-        const auto* stepped = entry(device);
+        const auto* kept = entry(device);
         const auto* window_driver = entry(render_probe::software_renderer);
         expect(
-            runtime.active_renderer() == Renderer::legacy_3d && runtime.live_renderer_legacy() &&
-                rs::is_full_3d_device(device) && stepped != nullptr &&
-                stepped->full_3d_unusable.failure != rs::RecordedFailure::none &&
+            runtime.active_renderer() == Renderer::full_3d && runtime.full_presentation() &&
+                runtime.renderer_choice_.chosen == Renderer::full_3d,
+            where,
+            "Full 3D did not stay the renderer when its turned view could not start"
+        );
+        expect(
+            rs::is_full_3d_device(device) && kept != nullptr &&
+                kept->full_3d_unusable.failure == rs::RecordedFailure::card &&
                 (window_driver == nullptr ||
                  window_driver->full_3d_unusable.failure == rs::RecordedFailure::none),
             where,
-            "Full 3D did not step down to Legacy 3D with a full-3d-unusable record of its 3D "
-            "device"
+            "no full-3d-unusable record of the 3D device that could not be made"
         );
+        expect(
+            runtime.turned_card_reason() == TurnedCardReason::device_refused &&
+                runtime.turned_view() == TurnedView::refused &&
+                !TaCamera::renderer(runtime).turned_drawable,
+            where,
+            "Full 3D without a graphics device for its turned view did not refuse the turn"
+        );
+        expect(
+            status() == AccelerationState::full_3d_no_turning,
+            where,
+            "the settings' status did not say that the view cannot turn"
+        );
+        // The default view is the card's as before: its terrain is drawn
+        // again on the frames after the turned view was refused.
+        full(where).drawn = false;
+        full_frame(where);
+        expect(
+            runtime.active_renderer() == Renderer::full_3d,
+            where,
+            "the default view left Full 3D after the turned view was refused"
+        );
+        // A turn asked for is answered once in the match's messages, in the
+        // words of the language tables, on as many lines as they take;
+        // nothing is said where none is asked.
+        auto& game = runtime.match_->state().game;
+        const std::string_view notice =
+            oa::data::languages::interface_text(renderer_registry::turn_refused_notice);
+        // The letters of the notice on the log's lines, oldest to newest: a
+        // break between two lines may drop the spaces it falls on.
+        const auto letters = [](std::string_view text) {
+            return text.size() -
+                   static_cast<std::size_t>(std::count(text.begin(), text.end(), ' '));
+        };
+        const auto told = [&] {
+            std::size_t found = 0;
+            for (const std::string& text : runtime.match_message_lines())
+                if (!text.empty() && notice.find(text) != std::string_view::npos)
+                    found += letters(text);
+            return found;
+        };
+        oa::sim::messages::clear_messages(game);
+        expect(told() == 0, where, "the turn was refused in the messages before one was asked");
+        runtime.tell_turn_refused(nullptr);
+        expect(
+            told() == letters(notice),
+            where,
+            "a turn asked for was not answered once in the match's messages"
+        );
+        // The game's font never breaks a line of the log, so each line posted
+        // ends inside the battlefield.
+        runtime.ensure_gui_font();
+        for (const std::string& text : runtime.match_message_lines())
+            expect(
+                runtime.gui_text_width(runtime.gui_font_, text) * runtime.hud_text_scale() <=
+                    runtime.message_log_rect(1).w,
+                where,
+                "a line of the refused turn's notice runs past the battlefield: " + text
+            );
+        // The frame that carries the notice is the default view, presented
+        // as before; --snapshot keeps it as <stem>-turn-refused.ppm.
+        renderer::Surface answered{};
+        runtime.capture_frame_ = &answered;
+        runtime.render();
+        runtime.capture_frame_ = nullptr;
+        expect(!answered.rgb.empty(), where, "no frame was presented after the refused turn");
+        if (!answered.rgb.empty() && !runtime.options_.snapshot.empty()) {
+            auto file = runtime.options_.snapshot;
+            file.replace_extension();
+            file += "-turn-refused.ppm";
+            write_ppm(file, answered);
+            std::cout << "renderer ladder check: " << where
+                      << ": the frame after the refused turn is in "
+                      << oa::platform::path_to_utf8(file.filename()) << '\n';
+        }
+        oa::sim::messages::clear_messages(game);
+        // A self-check that failed leaves the turned view drawable: the
+        // processor places its models, and the status says so.
+        const renderer_registry::TurnedCardFacts found = runtime.renderer_choice_.turned;
+        runtime.renderer_choice_.turned = {};
+        runtime.renderer_choice_.turned.check = renderer_registry::SelfCheck::failed;
+        expect(
+            runtime.turned_card_reason() == TurnedCardReason::check_failed &&
+                runtime.turned_view() == TurnedView::by_processor &&
+                TaCamera::renderer(runtime).turned_drawable &&
+                runtime.active_renderer() == Renderer::full_3d &&
+                status() == AccelerationState::full_3d_processor_places,
+            where,
+            "a failed self-check did not leave Full 3D with the processor placing the models"
+        );
+        runtime.tell_turn_refused(nullptr);
+        expect(told() == 0, where, "a turn was refused where the processor places the models");
+        runtime.renderer_choice_.turned = found;
         to_main_menu();
         const rs::Values written = records_file(folder);
+        const std::string device_key = std::string(rs::full_3d_unusable_prefix) + device;
         expect(
-            written.count(std::string(rs::full_3d_unusable_prefix) + device) == 1 &&
-                written.count(
-                    std::string(rs::full_3d_unusable_prefix) +
-                    std::string(render_probe::software_renderer)
-                ) == 0,
+            written.count(device_key) == 1 && written.count(
+                                                  std::string(rs::full_3d_unusable_prefix) +
+                                                  std::string(render_probe::software_renderer)
+                                              ) == 0,
             where,
             "the record did not reach the file under the 3D device"
         );
@@ -2679,14 +2790,15 @@ struct Runtime::RendererLadder {
             "the next start did not name the same 3D device"
         );
         menu_frames(3);
-        expect_notices(where, {rs::NoticeKind::full_3d_unusable});
-        // Asked for by the setting, Full 3D draws as Legacy 3D on the
-        // recorded driver; a flag that names Full 3D tries it again.
+        expect_notices(where, {rs::NoticeKind::full_3d_no_device});
+        // Asked for by the setting, Full 3D refuses the turn on the recorded
+        // device; a flag that names Full 3D tries it again.
         runtime.options_.hardware_acceleration.reset();
         runtime.options_.renderer.reset();
         runtime.engine_settings_state().current.set_renderer(Renderer::full_3d);
         expect(
-            runtime.turned_card_reason() == renderer_registry::TurnedCardReason::record,
+            runtime.turned_card_reason() == TurnedCardReason::device_recorded &&
+                runtime.turned_view() == TurnedView::refused,
             where,
             "the next start did not honour the record"
         );
@@ -2694,12 +2806,39 @@ struct Runtime::RendererLadder {
             oa::ui::engine_settings::HardwareAcceleration::full;
         runtime.options_.renderer = Renderer::full_3d;
         expect(
-            runtime.turned_card_reason() == renderer_registry::TurnedCardReason::on_card,
+            runtime.turned_card_reason() == TurnedCardReason::on_card &&
+                runtime.turned_view() == TurnedView::on_card,
             where,
             "--renderer=full-3d did not try Full 3D again"
         );
         runtime.options_.hardware_acceleration.reset();
         runtime.options_.renderer.reset();
+        // The record of a self-check that failed, as a start on a graphics
+        // card writes it: the next start draws the turned view with the
+        // processor's placement, and tells that once.
+        host().finish_records();
+        rs::Values check_record = records_file(folder);
+        const std::string& card_text = written.at(device_key);
+        expect(
+            card_text.starts_with("card "),
+            where,
+            "the record of the device that could not be made is not worded as the card's"
+        );
+        check_record[device_key] = "check" + card_text.substr(4);
+        preferences::save(folder / rs::records_file_name, check_record);
+        start_on(folder, false);
+        runtime.renderer_choice_.turned = {};
+        menu_frames(3);
+        expect_notices(where, {rs::NoticeKind::full_3d_unusable});
+        runtime.engine_settings_state().current.set_renderer(Renderer::full_3d);
+        expect(
+            entry(device) != nullptr &&
+                entry(device)->full_3d_unusable.failure == rs::RecordedFailure::check &&
+                runtime.turned_card_reason() == TurnedCardReason::check_recorded &&
+                runtime.turned_view() == TurnedView::by_processor,
+            where,
+            "the record of a failed self-check did not leave the processor placing the models"
+        );
         // The dialog's fresh try clears it.
         auto* dialog = &runtime.open_engine_settings_dialog();
         ++dialog->forget_renderer_failures;
@@ -2708,8 +2847,7 @@ struct Runtime::RendererLadder {
         std::ignore =
             runtime.take_engine_settings_action(oa::ui::engine_settings::DialogAction::accepted);
         expect(
-            entry(device) == nullptr &&
-                runtime.turned_card_reason() == renderer_registry::TurnedCardReason::on_card,
+            entry(device) == nullptr && runtime.turned_card_reason() == TurnedCardReason::on_card,
             where,
             "the fresh try did not clear the record"
         );
@@ -2728,11 +2866,88 @@ struct Runtime::RendererLadder {
         runtime.renderer_choice_.turned = {};
         expect(
             entry(render_probe::software_renderer) == nullptr && entry(device) == nullptr &&
-                runtime.turned_card_reason() == renderer_registry::TurnedCardReason::on_card,
+                runtime.turned_card_reason() == TurnedCardReason::on_card,
             where,
             "a record under the window's driver was not dropped"
         );
         runtime.engine_settings_state().current.set_renderer(Renderer::hardware_2d);
+        passed.emplace_back(where);
+    }
+
+    /// Legacy 3D is no longer a renderer. A preferences file that holds its
+    /// word starts as Full 3D; the word is Full 3D's from the next save; and
+    /// the main menu tells the player once, after which no start tells it
+    /// again.
+    void retired_renderer() {
+        namespace settings = oa::ui::engine_settings;
+        constexpr std::string_view where = "retired-renderer";
+        to_main_menu();
+        const std::string key(settings::key::renderer);
+        const std::string note(settings::key::renderer_note);
+        const auto kept_values = runtime.preference_values_;
+        const bool kept_dirty = runtime.preferences_dirty_;
+        const settings::EngineSettings kept_settings = runtime.engine_settings_state().current;
+        // The file as a release that offered Legacy 3D left it.
+        runtime.preference_values_[key] = std::string(settings::legacy_3d_retired.word);
+        runtime.preference_values_.erase(note);
+        preferences::save(runtime.preference_path_, runtime.preference_values_);
+        runtime.preferences_dirty_ = false;
+        runtime.retired_renderer_notice_ = {};
+        runtime.load_engine_settings();
+        const auto& current = runtime.engine_settings_state().current;
+        expect(
+            current.renderer == settings::Renderer::full_3d &&
+                current.hardware_acceleration == settings::HardwareAcceleration::full,
+            where,
+            "a preferences file that holds legacy-3d did not start as Full 3D"
+        );
+        expect(
+            runtime.preference_values_.at(key) == "full-3d" &&
+                runtime.preference_values_.count(note) == 1 && runtime.preferences_dirty_ &&
+                preferences::load(runtime.preference_path_).at(key) == "legacy-3d",
+            where,
+            "the word was not left for the next save to write as full-3d"
+        );
+        // The main menu tells it once: an unwatched run notes the notice
+        // and marks it told, which is the save that rewrites the file.
+        for (uint32_t frame = 0; frame < 4; ++frame) {
+            runtime.tell_retired_renderer();
+            runtime.render();
+        }
+        rs::Values saved = preferences::load(runtime.preference_path_);
+        expect(
+            runtime.retired_renderer_notice_.noted == 1 &&
+                runtime.retired_renderer_notice_.shown == 0,
+            where,
+            "the main menu did not note the notice of the renderer's change once"
+        );
+        expect(
+            saved.count(key) == 1 && saved.at(key) == "full-3d" && saved.count(note) == 0 &&
+                runtime.preference_values_.count(note) == 0 && !runtime.preferences_dirty_,
+            where,
+            "the preferences file was not rewritten with full-3d"
+        );
+        // The next start finds a renderer's own word and has nothing to tell.
+        runtime.retired_renderer_notice_ = {};
+        runtime.load_engine_settings();
+        for (uint32_t frame = 0; frame < 4; ++frame) {
+            runtime.tell_retired_renderer();
+            runtime.render();
+        }
+        saved = preferences::load(runtime.preference_path_);
+        expect(
+            runtime.retired_renderer_notice_.noted == 0 && !runtime.preferences_dirty_ &&
+                saved.at(key) == "full-3d" && saved.count(note) == 0 &&
+                runtime.engine_settings_state().current.renderer == settings::Renderer::full_3d,
+            where,
+            "a later start told the renderer's change again"
+        );
+        // The check's own settings come back.
+        runtime.preference_values_ = kept_values;
+        preferences::save(runtime.preference_path_, runtime.preference_values_);
+        runtime.preferences_dirty_ = kept_dirty;
+        runtime.load_engine_settings();
+        runtime.apply_engine_settings(kept_settings);
         passed.emplace_back(where);
     }
 
@@ -2880,6 +3095,7 @@ struct Runtime::RendererLadder {
             unwritable_full_trial();
             card_failure_record();
             full_3d_record();
+            retired_renderer();
             if (hardware_driver.empty()) {
                 std::cout << "renderer ladder check: SDL has no hardware render driver; the "
                              "cases that record one are left out\n";

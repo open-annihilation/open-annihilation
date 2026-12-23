@@ -8,6 +8,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <tuple>
 
 namespace oa::ui::settings {
 namespace {
@@ -182,6 +183,9 @@ void write_kingdoms_settings(
     const engine_settings::EngineSettings& chosen,
     bool restored
 ) {
+    // Read as the renderer that draws in its place since the start, the word
+    // goes with this save. The other game tells the player who chose it.
+    std::ignore = engine_settings::move_retired_renderer(profile);
     const Values before = kingdoms_values(profile);
     Values after = before;
     engine_settings::write_settings(after, opened.current, chosen, opened.defaults, restored);

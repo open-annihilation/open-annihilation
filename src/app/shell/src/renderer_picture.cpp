@@ -23,6 +23,8 @@ struct Bound {
     bool (*resize)(void*, renderer::View){};
     void (*draw)(void*, const renderer::Scene&){};
     void (*teardown)(void*){};
+    /// The turned view's other module registered it (bind_engine_live_path).
+    bool other_module{};
     bool set{};
 };
 
@@ -45,13 +47,13 @@ renderer::Capabilities hardware_capabilities(void*) {
 }
 
 /// @return the row of `renderer`
-renderer::Capabilities legacy_capabilities(void*) {
-    return settings::renderer_info(Renderer::legacy_3d).can;
-}
-
-/// @return the row of `renderer`
 renderer::Capabilities full_capabilities(void*) {
     return settings::renderer_info(Renderer::full_3d).can;
+}
+
+/// @return what the turned view's other module draws
+renderer::Capabilities other_module_capabilities(void*) {
+    return other_turned_module_claims();
 }
 
 using CapabilityHook = renderer::Capabilities (*)(void*);
@@ -63,8 +65,6 @@ CapabilityHook capabilities_of(Renderer renderer) {
         return software_capabilities;
     case Renderer::hardware_2d:
         return hardware_capabilities;
-    case Renderer::legacy_3d:
-        return legacy_capabilities;
     case Renderer::full_3d:
         return full_capabilities;
     }
@@ -89,7 +89,6 @@ std::string_view drawing_picture_name() noexcept {
 
 renderer::Path picture_path(Renderer renderer) noexcept {
     switch (renderer) {
-    case Renderer::legacy_3d:
     case Renderer::full_3d:
         return renderer::Path::live;
     case Renderer::software:
@@ -104,13 +103,27 @@ void bind_picture(renderer::Session& session, Renderer renderer, renderer::Hooks
     session.add(picture_path(renderer), hooks);
 }
 
-void bind_engine_path(renderer::Path path, Renderer renderer, renderer::Hooks hooks) {
-    hooks.capabilities = capabilities_of(renderer);
+renderer::Capabilities other_turned_module_claims() noexcept {
+    renderer::Capabilities claims = settings::renderer_info(Renderer::full_3d).can;
+    claims.programmable_materials = false;
+    claims.turned_on_card = false;
+    claims.replacement_models = false;
+    return claims;
+}
+
+namespace {
+
+/// Registers `hooks` on `path`, unless the same registration already stands.
+void bind_engine_slot(
+    renderer::Path path, Renderer renderer, renderer::Hooks hooks, bool other_module
+) {
+    hooks.capabilities = other_module ? other_module_capabilities : capabilities_of(renderer);
     Bound& bound = engine_bound[bound_index(path)];
     renderer::Session& session = renderer::engine_session();
-    if (bound.set && bound.renderer == renderer && bound.context == hooks.context &&
-        bound.create_resources == hooks.create_resources && bound.resize == hooks.resize &&
-        bound.draw == hooks.draw && bound.teardown == hooks.teardown && session.registered(path))
+    if (bound.set && bound.renderer == renderer && bound.other_module == other_module &&
+        bound.context == hooks.context && bound.create_resources == hooks.create_resources &&
+        bound.resize == hooks.resize && bound.draw == hooks.draw &&
+        bound.teardown == hooks.teardown && session.registered(path))
         return;
     session.add(path, hooks);
     bound.renderer = renderer;
@@ -119,7 +132,18 @@ void bind_engine_path(renderer::Path path, Renderer renderer, renderer::Hooks ho
     bound.resize = hooks.resize;
     bound.draw = hooks.draw;
     bound.teardown = hooks.teardown;
+    bound.other_module = other_module;
     bound.set = true;
+}
+
+} // namespace
+
+void bind_engine_path(renderer::Path path, Renderer renderer, renderer::Hooks hooks) {
+    bind_engine_slot(path, renderer, hooks, false);
+}
+
+void bind_engine_live_path(renderer::Hooks hooks, bool other_module) {
+    bind_engine_slot(renderer::Path::live, Renderer::full_3d, hooks, other_module);
 }
 
 void note_engine_picture(Renderer renderer) {

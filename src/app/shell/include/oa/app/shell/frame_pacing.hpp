@@ -493,8 +493,8 @@ struct FrameStatsMemory {
 /// each cut to one of the table's texts, never inside a character
 /// (whole_characters).
 struct FrameStatsRenderer {
-    /// The renderer the frames are drawn with: "Software", "Hardware 2D",
-    /// "Legacy 3D" or "Full 3D" (Runtime::frame_stats_renderer_name).
+    /// The renderer the frames are drawn with: "Software", "Hardware 2D" or
+    /// "Full 3D" (Runtime::frame_stats_renderer_name).
     std::string_view tier{};
     /// The anti-aliasing the battlefield is drawn with, the samples a pixel
     /// across by down ("2x2", "4x4"), which the draw target's row notes;

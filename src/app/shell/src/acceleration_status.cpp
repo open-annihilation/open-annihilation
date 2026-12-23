@@ -157,24 +157,28 @@ AccelerationReport report_acceleration(const AccelerationFacts& facts) noexcept 
         renderer_registry::offer_for(
             facts.tier_full          ? render_policy::RenderTier::full
             : facts.tier_accelerated ? render_policy::RenderTier::accelerated
-                                     : render_policy::RenderTier::standard,
-            facts.turned == renderer_registry::TurnedCardReason::on_card
+                                     : render_policy::RenderTier::standard
         )
     );
     report.renderer.active = facts.renderer_active.value_or(selection.chosen);
-    if (report.renderer.active != asked_renderer) {
+    if (report.renderer.active != asked_renderer)
         report.renderer.shortfall = selection.shortfall;
-        if (selection.shortfall == renderer_registry::Shortfall::turned_on_card)
-            report.renderer.turned = facts.turned;
-    }
+    // Full 3D draws whatever keeps its turned view off the card, and the
+    // status says what that leaves of the view.
+    if (report.renderer.active == settings::Renderer::full_3d)
+        report.renderer.turned = facts.turned;
     // The status names the renderer asked for (in use, or after the game it
-    // waits for); where the card draws the battlefield as Legacy 3D because
-    // Full 3D could not start, it says so.
+    // waits for); where Full 3D draws with its turned view's models placed
+    // by the processor, or refuses a turn, it says so.
     report.status.renderer = asked_renderer;
     if (report.status.state == AccelerationState::full_in_use &&
-        asked_renderer == settings::Renderer::full_3d &&
-        report.renderer.active == settings::Renderer::legacy_3d)
-        report.status.state = AccelerationState::full_3d_fell_back;
+        report.renderer.active == settings::Renderer::full_3d) {
+        const renderer_registry::TurnedView view = renderer_registry::turned_view(facts.turned);
+        if (view == renderer_registry::TurnedView::by_processor)
+            report.status.state = AccelerationState::full_3d_processor_places;
+        else if (view == renderer_registry::TurnedView::refused)
+            report.status.state = AccelerationState::full_3d_no_turning;
+    }
     return report;
 }
 

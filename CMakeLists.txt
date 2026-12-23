@@ -2078,15 +2078,6 @@ if(OA_BUILD_PLATFORM)
         --preferences-file "${CMAKE_CURRENT_BINARY_DIR}/native-checks/live-renderer.conf")
       set_tests_properties(native-live-renderer PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
         SKIP_RETURN_CODE 77 ENVIRONMENT "SDL_AUDIO_DRIVER=dummy")
-      # The same check drawn by Legacy 3D (--legacy-3d, which asks for it
-      # with the tier left to the check): its frames, and the pick that
-      # reads its draws' index words, under the same play.
-      add_test(NAME native-live-renderer-legacy COMMAND oa-game --game-dir "${OA_GAME_DIR}"
-        --check-live-renderer --skip-intro --mute --legacy-3d
-        --preferences-file "${CMAKE_CURRENT_BINARY_DIR}/native-checks/live-renderer-legacy.conf")
-      set_tests_properties(native-live-renderer-legacy PROPERTIES
-        TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT} SKIP_RETURN_CODE 77
-        ENVIRONMENT "SDL_AUDIO_DRIVER=dummy")
       # One turned and zoomed frame through the table that draws every game's
       # turned battle, by the processor, so it runs without a graphics card.
       if(Python3_EXECUTABLE)
@@ -4039,6 +4030,7 @@ if(OA_BUILD_PLATFORM)
       file(MAKE_DIRECTORY "${oa_renderer_ladder_dir}")
       add_test(NAME native-renderer-ladder COMMAND oa-game --game-dir "${OA_GAME_DIR}"
         --skip-intro --mute --check-renderer-ladder
+        --snapshot "${oa_renderer_ladder_dir}/renderer-ladder.ppm"
         --preferences-file "${oa_renderer_ladder_dir}/renderer-ladder.conf")
       add_test(NAME native-renderer-ladder-create COMMAND oa-game --game-dir "${OA_GAME_DIR}"
         --skip-intro --mute --check-renderer-ladder --render-fault create
@@ -4048,6 +4040,22 @@ if(OA_BUILD_PLATFORM)
         WORKING_DIRECTORY "${oa_renderer_ladder_dir}"
         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy"
         ENVIRONMENT_MODIFICATION "SDL_RENDER_DRIVER=unset:;SDL_FRAMEBUFFER_ACCELERATION=unset:")
+      # Legacy 3D's two flags, --legacy-3d and --renderer=legacy-3d, still
+      # start the game now that Legacy 3D is no longer a renderer: each start
+      # says on the terminal that it runs as Full 3D, and plays on to the
+      # main menu.
+      add_test(NAME native-legacy-3d-flag COMMAND oa-game --game-dir "${OA_GAME_DIR}"
+        --skip-intro --mute --headless-check --frames 1 --legacy-3d
+        --preferences-file "${oa_renderer_ladder_dir}/legacy-3d-flag.conf")
+      add_test(NAME native-legacy-3d-renderer-flag COMMAND oa-game --game-dir "${OA_GAME_DIR}"
+        --skip-intro --mute --headless-check --frames 1 --renderer=legacy-3d
+        --preferences-file "${oa_renderer_ladder_dir}/legacy-3d-renderer-flag.conf")
+      set_tests_properties(native-legacy-3d-flag native-legacy-3d-renderer-flag PROPERTIES
+        TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+        WORKING_DIRECTORY "${oa_renderer_ladder_dir}"
+        ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy"
+        PASS_REGULAR_EXPRESSION "--legacy-3d and --renderer=legacy-3d now run as Full 3D \\(--renderer=full-3d\\): Legacy 3D is no longer a renderer.*native check: the game offers"
+        FAIL_REGULAR_EXPRESSION "open-annihilation: --renderer takes|Legacy 3D in use")
       # The memory guard's case of the accelerated tier, which the check
       # switches on over the same renderer as --hardware-acceleration and
       # --force-capable would: through the check's own sample of the
@@ -4542,21 +4550,21 @@ if(OA_BUILD_PLATFORM)
         SKIP_RETURN_CODE 77
         PASS_REGULAR_EXPRESSION "director render: frames [0-9a-f]+ sound ${oa_director_render_sound}"
         FAIL_REGULAR_EXPRESSION "director render check:")
-      # The same render with --renderer=legacy-3d: Legacy 3D, the turned view
-      # as 0.9.3 drew it, draws every frame of the turned shot and Full 3D
-      # none, as Full 3D draws them all without it in the render above.
+      # The same render with --renderer=legacy-3d, which runs as Full 3D now
+      # that Legacy 3D is no longer a renderer: Full 3D draws every frame of
+      # the turned shot, as in the render above.
       set(oa_director_render_legacy_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/director-render-legacy")
       file(MAKE_DIRECTORY "${oa_director_render_legacy_dir}")
       file(WRITE "${oa_director_render_legacy_dir}/director-render.conf" "${oa_director_reference_preferences}")
-      add_test(NAME native-director-render-legacy COMMAND oa-game --game-dir "${OA_GAME_DIR}"
+      add_test(NAME native-director-render-legacy-flag COMMAND oa-game --game-dir "${OA_GAME_DIR}"
         --mute --check-director-render --renderer=legacy-3d
         --preferences-file "${oa_director_render_legacy_dir}/director-render.conf")
-      set_tests_properties(native-director-render-legacy PROPERTIES
+      set_tests_properties(native-director-render-legacy-flag PROPERTIES
         TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
         WORKING_DIRECTORY "${oa_director_render_legacy_dir}"
         ENVIRONMENT "SDL_AUDIO_DRIVER=dummy"
         SKIP_RETURN_CODE 77
-        PASS_REGULAR_EXPRESSION "director render: the turned view drew [0-9]+ frames as Legacy 3D"
+        PASS_REGULAR_EXPRESSION "now run as Full 3D .*director render: the turned view drew [0-9]+ frames as Full 3D"
         FAIL_REGULAR_EXPRESSION "director render check:")
       # Frames drawn between ticks over the headless skirmish's fight leave the
       # world and every whole tick's frame as they are, show units, turrets

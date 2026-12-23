@@ -2004,9 +2004,18 @@ struct GameLibrary {
         auto inputs = start_inputs(options, graphics::desktop_screen_size);
         if (const auto* game = find_game_start(registered_game_starts(), "kingdoms"))
             inputs.units_per_player = game->units_per_player;
-        stored = oa::ui::settings::read_kingdoms_settings(
-            use_profile ? prefs::load(settings_file) : prefs::Values{}, inputs
-        );
+        const prefs::Values profile = use_profile ? prefs::load(settings_file) : prefs::Values{};
+        // A renderer's word the game has no more reads as the renderer that
+        // draws in its place, and the next save of the settings writes that
+        // renderer's word (write_kingdoms_settings).
+        if (const auto word = profile.find(std::string(graphics::key::renderer));
+            word != profile.end())
+            if (const auto* retired = graphics::retired_renderer(word->second))
+                std::cout << graphics_log_prefix << "the renderer " << retired->word << " is now "
+                          << graphics::renderer_text(retired->now)
+                          << "; the preferences take it at the next save\n"
+                          << std::flush;
+        stored = oa::ui::settings::read_kingdoms_settings(profile, inputs);
         if (!options.renderer)
             options.renderer = oa::ui::settings::starting_renderer(
                 stored, use_profile && attended && !options.preferences_file
@@ -3904,6 +3913,8 @@ int main(int argc, char** argv) {
         allow_piped_launch();
         Options parsed = parse_options(argc, argv, shell);
         parsed.engine_build = OA_ENGINE_BUILD;
+        if (const auto warning = retired_renderer_warning(parsed); !warning.empty())
+            std::cerr << warning << '\n';
         namespace prefs = oa::platform::preferences;
         const auto starts = registered_game_starts();
         // An invitation, a direct battle room and a recording already name

@@ -30,6 +30,8 @@ struct SmallGame {
     PlacedView placed{};
     int stops{};
     bool claims{};
+    bool owned{}; ///< a panel or text entry owns the input
+    bool armed{}; ///< an order waits for the select button's press
 
     [[nodiscard]] CameraAdapter adapter() {
         CameraAdapter made;
@@ -54,6 +56,8 @@ struct SmallGame {
         made.game_key_claims = [](void* context, const ui::key_bindings::InputEvent&) {
             return static_cast<SmallGame*>(context)->claims;
         };
+        made.input_owned = [](void* context) { return static_cast<SmallGame*>(context)->owned; };
+        made.order_armed = [](void* context) { return static_cast<SmallGame*>(context)->armed; };
         return made;
     }
 };
@@ -213,6 +217,54 @@ void check_turn() {
     OA_CHECK(!camera.pick(400.0F, 300.0F).has_value());
 }
 
+/// A renderer that cannot turn the view still hears the press that asks for
+/// a turn, so that it can tell the player why nothing turned.
+void check_a_press_that_asks_for_a_turn() {
+    SmallGame game;
+    BattleCamera camera(game.adapter());
+    camera.start_battle();
+    const auto down = press(1, true, ui::key_bindings::alt);
+    const CameraPointer at{.x = 400.0F, .y = 300.0F};
+    // No turned view is drawable: no drag starts, and the press still asks.
+    OA_CHECK(!camera.take_drag(&down, at));
+    OA_CHECK(camera.asks_orbit(down, at));
+    OA_CHECK(!camera.turned());
+    // Asking changes nothing: the same press asks again.
+    OA_CHECK(camera.asks_orbit(down, at));
+    // A release, a press with no chord of the orbit's, the pan's button and
+    // a key ask for none; nor does a press off the battlefield.
+    OA_CHECK(!camera.asks_orbit(press(1, false, ui::key_bindings::alt), at));
+    OA_CHECK(!camera.asks_orbit(press(1, true, 0), at));
+    OA_CHECK(!camera.asks_orbit(press(3, true, 0), at));
+    ui::key_bindings::InputEvent key;
+    key.kind = ui::key_bindings::InputKind::key;
+    key.down = true;
+    key.modifiers = ui::key_bindings::alt;
+    OA_CHECK(!camera.asks_orbit(key, at));
+    OA_CHECK(!camera.asks_orbit(down, {.x = 900.0F, .y = 300.0F}));
+    OA_CHECK(!camera.asks_orbit(down, {.x = 400.0F, .y = 700.0F}));
+    // A panel that owns the input takes the press.
+    game.owned = true;
+    OA_CHECK(!camera.asks_orbit(down, at));
+    game.owned = false;
+    // The select button places an armed order; it turns nothing.
+    game.armed = true;
+    OA_CHECK(!camera.asks_orbit(down, at));
+    game.armed = false;
+    OA_CHECK(camera.asks_orbit(down, at));
+    // 3D camera off: nothing asks.
+    ui::engine_settings::EngineSettings chosen;
+    chosen.allow_full_3d = false;
+    camera.configure(chosen);
+    OA_CHECK(!camera.asks_orbit(down, at));
+    chosen.allow_full_3d = true;
+    camera.configure(chosen);
+    OA_CHECK(camera.asks_orbit(down, at));
+    // Where the view can turn, the same press begins the drag it asks for.
+    camera.use_renderer({.turned_drawable = true, .furthest_zoom = 0.5F});
+    OA_CHECK(camera.asks_orbit(down, at) && camera.take_drag(&down, at));
+}
+
 void check_turned_zoom_without_drawn() {
     SmallGame game;
     BattleCamera camera(game.adapter());
@@ -260,6 +312,7 @@ int main() {
     oa::app::check_adapter_members();
     oa::app::check_places();
     oa::app::check_turn();
+    oa::app::check_a_press_that_asks_for_a_turn();
     oa::app::check_turned_zoom_without_drawn();
     oa::app::check_stock_chords();
     return oa::test::check_exit_status();

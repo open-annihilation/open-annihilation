@@ -3472,7 +3472,7 @@ prompts, Settings › Updates and the headers name one state with one size.
   `battle_counts::count_known_units`), noted "+ others", so the panel
   tells no more than the battlefield does; alone, against the computer and
   in a replay it counts every live unit. "Drawing": the renderer, named as
-  the Graphics page names it ("Software", "Hardware 2D", "Legacy 3D",
+  the Graphics page names it ("Software", "Hardware 2D",
   "Full 3D"; `Runtime::frame_stats_renderer_name`) with SDL's render driver, as in
   "Full 3D: metal", and the adapter's name, or "sprite memory full" while
   the card leaves out of a frame what its pages may not hold; the
@@ -3947,7 +3947,7 @@ prompts, Settings › Updates and the headers name one state with one size.
   side column with its minimap and build pictures, and the top and bottom
   bars, by the HUD's filter (`render_policy::hud_filter`). At a
   whole-number scale each pixel is repeated (NEAREST), as the game drew
-  them at 1x. At any other, Hardware 2D, Legacy 3D and Full 3D draw them by
+  them at 1x. At any other, Hardware 2D and Full 3D draw them by
   the chrome's filter, over a turned view the card keeps too
   (`present_match_layers`), and the standard tier by the renderer's
   PIXELART where it works (`standard_hud_scale_mode`), else NEAREST, as

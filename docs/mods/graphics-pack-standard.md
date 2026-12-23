@@ -477,14 +477,14 @@ drawn, so it costs no more each frame than the game's own.
 
 ### What each renderer draws from a pack
 
-| Part of a pack | Software | Hardware 2D | Legacy 3D | Full 3D |
-| --- | --- | --- | --- | --- |
-| Models, with the pictures their `surfaces` name and the owner's colour | yes | yes | no | yes |
-| Pictures for the game's own textures, ground and sprites | no | no | no | yes |
-| Materials | no | no | no | yes |
-| A map's sun | no | no | for its sun shadows | yes |
-| Whole-picture effects | no | no | no | yes |
-| Shaders | no | no | no | yes |
+| Part of a pack | Software | Hardware 2D | Full 3D |
+| --- | --- | --- | --- |
+| Models, with the pictures their `surfaces` name and the owner's colour | yes | yes | yes |
+| Pictures for the game's own textures, ground and sprites | no | no | yes |
+| Materials | no | no | yes |
+| A map's sun | no | no | yes |
+| Whole-picture effects | no | no | yes |
+| Shaders | no | no | yes |
 
 Software and Hardware 2D open only a pack's manifest, its models and the
 pictures those models' `surfaces` name; the pack's other files are not read
@@ -658,7 +658,7 @@ extra draw at most.
 
 Full 3D compiles each shader on the machine that runs it, the first time it
 draws, for the graphics interface it draws with: SPIR-V for Vulkan, and
-Metal shading language 2.1 for Metal. Software, Hardware 2D and Legacy 3D
+Metal shading language 2.1 for Metal. Software and Hardware 2D
 never run a shader and draw as they do without one, and a machine that never
 reaches Full 3D never compiles one. Kingdoms' Full 3D does not yet draw
 units on the graphics card, so a Kingdoms pack's shaders are read and
@@ -725,7 +725,7 @@ the unit's team is part of that place. `normal`, `roughness`, `emissive`,
 [Suns](#suns). `blend`, the material `format`, `frames` and `map-role` are
 recorded, and no picture in this build reads them into a texel. With no sun
 and every colour-changing key at its default, a face stays the texture
-asset. Software, Hardware 2D and Legacy 3D do not read a material.
+asset. Software and Hardware 2D do not read a material.
 
 | Key | Required | What the bake does |
 | --- | --- | --- |
@@ -775,7 +775,7 @@ names no sun, so a face it replaces stays the picture.
 `effects` is a list of at most five mappings. Each name appears once. An
 empty list is refused: leave the key out. Full applies the list to the
 whole battlefield on every frame, in the order written, after heat
-distortion when that is in view. Software, Hardware 2D and Legacy 3D never
+distortion when that is in view. Software and Hardware 2D never
 run effects. A machine at the 256 MB graphics floor never reaches Full, so
 the effects are not forced on there. The names are fixed.
 

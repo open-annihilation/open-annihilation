@@ -50,14 +50,14 @@ The app registers four pictures
 - Software and Hardware 2D enter the classic picture. The draw is the world
   bands. The context is the band drawer, and the prepared frame holds the
   `BandInputs` and the thread pool.
-- While Legacy 3D or Full 3D draws the battlefield on the card, the
+- While Full 3D draws the battlefield on the card, the
   executor is the classic picture. The context is the executor, and the
   prepared frame holds the card frame and its target.
-- Legacy 3D and Full 3D enter the live picture. The draw is that renderer's
-  own `render`. The context is its card context, and the prepared frame
-  holds the arguments of `render`. The two live pictures are not registered
-  together: switching replaces the live slot. They differ where their rows
-  differ, including `turned_on_card`.
+- Full 3D enters the live picture. The draw is its own `render`. The
+  context is its card context, and the prepared frame holds the arguments
+  of `render`. Its row claims `turned_on_card`; what a card leaves of the
+  turned view (the processor's placement, or no turn) is the app's to
+  decide and does not change the row.
 
 ## What it does not draw
 

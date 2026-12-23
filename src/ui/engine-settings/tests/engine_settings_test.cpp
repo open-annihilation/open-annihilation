@@ -253,40 +253,39 @@ void the_renderer_reads_its_words_and_the_earlier_acceleration() {
     // The table: each renderer's word, caption, level and fallback.
     CHECK(settings::renderer_text(Renderer::software) == "software");
     CHECK(settings::renderer_text(Renderer::hardware_2d) == "hardware-2d");
-    CHECK(settings::renderer_text(Renderer::legacy_3d) == "legacy-3d");
     CHECK(settings::renderer_text(Renderer::full_3d) == "full-3d");
     CHECK(settings::renderer_info(Renderer::software).caption == "Software");
     CHECK(settings::renderer_info(Renderer::hardware_2d).caption == "Hardware 2D");
-    CHECK(settings::renderer_info(Renderer::legacy_3d).caption == "Legacy 3D");
     CHECK(settings::renderer_info(Renderer::full_3d).caption == "Full 3D");
     for (const Renderer renderer : settings::renderers) {
         CHECK(settings::renderer_info(renderer).renderer == renderer);
         CHECK(settings::renderer_from_text(settings::renderer_text(renderer)) == renderer);
     }
-    for (const char* text : {"", "Software", "FULL-3D", "full", "3d", " full-3d", "full_3d", "1"})
+    // Three renderers: Legacy 3D's word names none of them.
+    CHECK(settings::renderer_table.size() == 3);
+    CHECK(settings::renderers.size() == 3);
+    for (const char* text :
+         {"", "Software", "FULL-3D", "full", "3d", " full-3d", "full_3d", "1", "legacy-3d"})
         CHECK(!settings::renderer_from_text(text));
     CHECK(settings::renderer_info(Renderer::software).acceleration == HardwareAcceleration::off);
     CHECK(
         settings::renderer_info(Renderer::hardware_2d).acceleration == HardwareAcceleration::basic
     );
-    CHECK(settings::renderer_info(Renderer::legacy_3d).acceleration == HardwareAcceleration::full);
     CHECK(settings::renderer_info(Renderer::full_3d).acceleration == HardwareAcceleration::full);
-    CHECK(settings::renderer_info(Renderer::full_3d).fallback == Renderer::legacy_3d);
-    CHECK(settings::renderer_info(Renderer::legacy_3d).fallback == Renderer::hardware_2d);
+    CHECK(settings::renderer_info(Renderer::full_3d).fallback == Renderer::hardware_2d);
     CHECK(settings::renderer_info(Renderer::hardware_2d).fallback == Renderer::software);
     CHECK(!settings::renderer_info(Renderer::software).fallback);
-    // Only the two 3D renderers turn the view; only Full 3D places it on
-    // the graphics card; only Software leaves the card alone.
+    // Only Full 3D turns the view and places it on the graphics card; only
+    // Software leaves the card alone.
     const auto& software = settings::renderer_info(Renderer::software).can;
     const auto& two_d = settings::renderer_info(Renderer::hardware_2d).can;
-    const auto& legacy = settings::renderer_info(Renderer::legacy_3d).can;
     const auto& full = settings::renderer_info(Renderer::full_3d).can;
-    CHECK(!software.uses_card && two_d.uses_card && legacy.uses_card && full.uses_card);
+    CHECK(!software.uses_card && two_d.uses_card && full.uses_card);
     CHECK(!software.draws_on_card && !two_d.draws_on_card);
-    CHECK(legacy.draws_on_card && full.draws_on_card);
-    CHECK(!software.turned_view && !two_d.turned_view && legacy.turned_view && full.turned_view);
-    CHECK(!legacy.turned_on_card && full.turned_on_card);
-    CHECK(!software.effects && !two_d.effects && legacy.effects && full.effects);
+    CHECK(full.draws_on_card);
+    CHECK(!software.turned_view && !two_d.turned_view && full.turned_view);
+    CHECK(full.turned_on_card);
+    CHECK(!software.effects && !two_d.effects && full.effects);
     CHECK(settings::renderer_for(HardwareAcceleration::off) == Renderer::software);
     CHECK(settings::renderer_for(HardwareAcceleration::basic) == Renderer::hardware_2d);
     CHECK(settings::renderer_for(HardwareAcceleration::full) == Renderer::full_3d);
@@ -328,9 +327,15 @@ void the_renderer_reads_its_words_and_the_earlier_acceleration() {
         CHECK(earlier("0") == Renderer::software);
         CHECK(earlier("Full") == defaults.renderer);
         // The renderer's key decides over the earlier one.
-        Values both = one_key(settings::key::renderer, "legacy-3d");
+        Values both = one_key(settings::key::renderer, "full-3d");
         both[std::string{settings::key::hardware_acceleration}] = "off";
-        CHECK(read(both).renderer == Renderer::legacy_3d);
+        CHECK(read(both).renderer == Renderer::full_3d);
+        // Legacy 3D's word, from a file written before it stopped being a
+        // renderer, reads as Full 3D, over the earlier key too.
+        both[std::string{settings::key::renderer}] = "legacy-3d";
+        CHECK(read(both).renderer == Renderer::full_3d);
+        CHECK(read(both).hardware_acceleration == HardwareAcceleration::full);
+        CHECK(read(one_key(settings::key::renderer, "legacy-3d")).renderer == Renderer::full_3d);
         // A word the renderer's key does not know leaves the earlier key to
         // decide, and with neither the default holds.
         both[std::string{settings::key::renderer}] = "Legacy-3D";
@@ -339,16 +344,16 @@ void the_renderer_reads_its_words_and_the_earlier_acceleration() {
         CHECK(read({}).renderer == defaults.renderer);
     }
 
-    // Legacy 3D written over a file that holds the earlier key: the
+    // Hardware 2D written over a file that holds the earlier key: the
     // renderer's key is written and the earlier one erased, and it reads back.
     const auto own = settings::default_settings(players_own_on_linux);
-    auto legacy_chosen = own;
-    legacy_chosen.set_renderer(Renderer::legacy_3d);
+    auto two_d_chosen = own;
+    two_d_chosen.set_renderer(Renderer::hardware_2d);
     Values values = one_key(settings::key::hardware_acceleration, "full");
-    settings::write_settings(values, own, legacy_chosen, own, false);
-    CHECK(values.size() == 1);
-    CHECK(values.at(std::string{settings::key::renderer}) == "legacy-3d");
-    CHECK(settings::read_settings(values, players_own_on_linux, false) == legacy_chosen);
+    settings::write_settings(values, own, two_d_chosen, own, false);
+    CHECK(values.find(std::string{settings::key::hardware_acceleration}) == values.end());
+    CHECK(values.at(std::string{settings::key::renderer}) == "hardware-2d");
+    CHECK(settings::read_settings(values, players_own_on_linux, false) == two_d_chosen);
     // An unchanged renderer leaves the earlier key, which reads the same.
     values = one_key(settings::key::hardware_acceleration, "basic");
     auto from_basic = settings::read_settings(values, players_own_on_linux, false);
@@ -373,6 +378,79 @@ void the_renderer_reads_its_words_and_the_earlier_acceleration() {
     values.clear();
     settings::write_settings(values, named, full_chosen, named, false);
     CHECK(values.at(std::string{settings::key::renderer}) == "full-3d");
+}
+
+/// Legacy 3D is no longer a renderer. Its stored word reads as Full 3D, is
+/// written as Full 3D's the next time the file is saved, and leaves a note
+/// until the player has been told once.
+void legacy_3ds_stored_word_becomes_full_3ds() {
+    using settings::Renderer;
+    const auto* retired = settings::retired_renderer("legacy-3d");
+    CHECK(retired != nullptr);
+    CHECK(retired == &settings::legacy_3d_retired);
+    CHECK(retired->word == "legacy-3d");
+    CHECK(retired->now == Renderer::full_3d);
+    CHECK(
+        retired->notice ==
+        "Legacy 3D is now Full 3D, which draws everything Legacy 3D drew. You can choose "
+        "another renderer under Graphics in the OA settings."
+    );
+    for (const char* text : {"", "full-3d", "Legacy-3D", "legacy", "legacy-3d ", "software"})
+        CHECK(settings::retired_renderer(text) == nullptr);
+
+    // A file that holds the word: the key is rewritten and the note set.
+    const std::string renderer_key{settings::key::renderer};
+    const std::string note_key{settings::key::renderer_note};
+    CHECK(note_key == "open-annihilation.renderer-note");
+    Values values = one_key(settings::key::renderer, "legacy-3d");
+    values["open-annihilation.vertical-sync"] = "1";
+    CHECK(settings::noted_retired_renderer(values) == nullptr);
+    CHECK(settings::move_retired_renderer(values) == retired);
+    CHECK(values.at(renderer_key) == "full-3d");
+    CHECK(values.at(note_key) == "legacy-3d");
+    CHECK(values.at("open-annihilation.vertical-sync") == "1");
+    CHECK(values.size() == 3);
+    CHECK(settings::noted_retired_renderer(values) == retired);
+    const auto read = settings::read_settings(values, players_own_on_linux, false);
+    CHECK(read.renderer == Renderer::full_3d);
+    CHECK(read.hardware_acceleration == HardwareAcceleration::full);
+    // The move happens once: the file now holds a renderer's own word.
+    const Values moved = values;
+    CHECK(settings::move_retired_renderer(values) == nullptr);
+    CHECK(values == moved);
+    // A setting saved before the player is told keeps the note.
+    auto other = read;
+    other.vertical_sync = !other.vertical_sync;
+    settings::write_settings(values, read, other, read, false);
+    CHECK(values.at(renderer_key) == "full-3d");
+    CHECK(settings::noted_retired_renderer(values) == retired);
+    // Told, the note goes, once.
+    CHECK(settings::forget_renderer_note(values));
+    CHECK(!values.contains(note_key));
+    CHECK(settings::noted_retired_renderer(values) == nullptr);
+    CHECK(!settings::forget_renderer_note(values));
+    CHECK(values.at(renderer_key) == "full-3d");
+
+    // Files that hold no such word are left as they are.
+    for (const char* word : {"full-3d", "hardware-2d", "software", "turned", ""}) {
+        Values kept = one_key(settings::key::renderer, word);
+        const Values before = kept;
+        CHECK(settings::move_retired_renderer(kept) == nullptr);
+        CHECK(kept == before);
+    }
+    Values empty;
+    CHECK(settings::move_retired_renderer(empty) == nullptr && empty.empty());
+    // The earlier key beside the word is not the renderer's, and stays.
+    Values both = one_key(settings::key::renderer, "legacy-3d");
+    both[std::string{settings::key::hardware_acceleration}] = "off";
+    CHECK(settings::move_retired_renderer(both) == retired);
+    CHECK(both.at(renderer_key) == "full-3d");
+    CHECK(both.at(std::string{settings::key::hardware_acceleration}) == "off");
+    CHECK(settings::read_settings(both, players_own_on_linux, false).renderer == Renderer::full_3d);
+    // A note that names no retired renderer tells nothing, and is erased.
+    Values stray{{note_key, "turned"}};
+    CHECK(settings::noted_retired_renderer(stray) == nullptr);
+    CHECK(settings::forget_renderer_note(stray) && stray.empty());
 }
 
 void the_graphics_card_reads_and_writes_its_words() {
@@ -4241,11 +4319,9 @@ void the_sun_shadows_default_follows_the_picture_and_the_machine() {
     CHECK(settings::read_settings({}, light, false) == light_defaults);
     const auto software = settings::renderer_info(settings::Renderer::software).can;
     const auto hardware = settings::renderer_info(settings::Renderer::hardware_2d).can;
-    const auto legacy = settings::renderer_info(settings::Renderer::legacy_3d).can;
     const auto full = settings::renderer_info(settings::Renderer::full_3d).can;
     CHECK(!picture::sun_shadows_default(false, software));
     CHECK(!picture::sun_shadows_default(false, hardware));
-    CHECK(picture::sun_shadows_default(false, legacy));
     CHECK(picture::sun_shadows_default(false, full));
     CHECK(!picture::sun_shadows_default(true, full));
     picture::Capabilities draws_only{};
@@ -4262,7 +4338,6 @@ void the_sun_shadows_default_follows_the_picture_and_the_machine() {
     CHECK(!picture::sun_shadows_for_frame(false, false, card_and_depth));
     CHECK(picture::sun_shadows_for_frame(true, false, card_and_depth));
     CHECK(picture::sun_shadows_for_frame(true, false, full));
-    CHECK(picture::sun_shadows_for_frame(true, false, legacy));
     CHECK(!picture::sun_shadows_for_frame(true, false, software));
     CHECK(!picture::sun_shadows_for_frame(true, false, hardware));
     CHECK(!picture::sun_shadows_for_frame(true, true, full));
@@ -4365,6 +4440,7 @@ void graphics_pack_switches_default_read_and_round_trip() {
 
 int main() {
     the_renderer_reads_its_words_and_the_earlier_acceleration();
+    legacy_3ds_stored_word_becomes_full_3ds();
     the_graphics_card_reads_and_writes_its_words();
     effects_follow_hardware_acceleration();
     effects_take_their_own_defaults();

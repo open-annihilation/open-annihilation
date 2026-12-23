@@ -5,21 +5,28 @@
 // choosing between them: the renderer asked for, what keeps Full 3D's turned
 // view off the graphics card, the switch from one renderer to another
 // through their hooks, each renderer's part of a frame, and Full 3D's
-// self-check with the step down to Legacy 3D it can lead to.
+// self-check with what it leaves of the turned view where it fails: the
+// models placed by the processor, or, without a graphics device, no turn.
 #include "oa/app/runtime.hpp"
 
 #include "engine_settings_state.hpp"
 #include "full_presentation.hpp"
 #include "live_picture.hpp"
+#include "oa/app/shell/frame_coordinates.hpp"
 #include "oa/app/shell/graphics_report.hpp"
 #include "oa/app/shell/render_host.hpp"
+#include "oa/base/text/line_break.hpp"
+#include "oa/data/languages/interface_text.hpp"
 #include "render_run.hpp"
 #include "renderer_hooks.hpp"
+#include "ta_camera_adapter.hpp"
 
 #include "oa/app/shell/renderer_picture.hpp"
 #include "oa/app/shell/renderer_records.hpp"
 #include "oa/app/shell/renderer_state.hpp"
 #include "oa/present/renderer.hpp"
+#include "oa/sim/messages.hpp"
+#include "oa/ui/hud/chat_panel.hpp"
 
 #include <array>
 #include <iostream>
@@ -49,7 +56,7 @@ struct RendererAccess {
 
     static void card_attach(Runtime& runtime) {
         runtime.begin_accelerated_watch();
-        // Legacy 3D sets the rung's Full when it attaches over this.
+        // Full 3D sets the rung's Full when it attaches over this.
         render_policy::LadderState rung = runtime.render_tier_rung();
         rung.full = false;
         runtime.switch_accelerated_presentation(true, rung);
@@ -67,8 +74,8 @@ struct RendererAccess {
             runtime.render_run_->host->end_path_stage();
     }
 
-    // Legacy 3D: the Full tier's presentation, the battlefield drawn on the
-    // card; its turned view is placed by the processor.
+    // Full 3D: the Full tier's presentation, the battlefield drawn on the
+    // card, and the turned view, whose self-check runs with its frames.
 
     static bool battlefield_up(const Runtime& runtime) noexcept {
         return runtime.full_ && runtime.full_->on;
@@ -76,19 +83,9 @@ struct RendererAccess {
 
     static void battlefield_attach(Runtime& runtime) { runtime.set_full_presentation(true); }
 
-    static void battlefield_detach(Runtime& runtime) { runtime.set_full_presentation(false); }
-
-    // Full 3D: the turned view placed on the card.
-
-    static bool turned_up(const Runtime& runtime) noexcept {
-        return !runtime.live_renderer_legacy_;
-    }
-
-    static void turned_attach(Runtime& runtime) { runtime.use_turned_module(true); }
-
     static void turned_frame(Runtime& runtime) { runtime.run_full_3d_check_if_due(); }
 
-    static void turned_detach(Runtime& runtime) { runtime.use_turned_module(false); }
+    static void battlefield_detach(Runtime& runtime) { runtime.set_full_presentation(false); }
 };
 
 namespace {
@@ -101,7 +98,7 @@ bool can_draw(const registry::Offer& offer) noexcept {
 }
 
 /// The built-in renderers, in the order of renderer_table.
-const std::array<RendererHooks, 4> kBuiltIn{{
+const std::array<RendererHooks, 3> kBuiltIn{{
     {&renderer_info(Renderer::software),
      &can_draw<Renderer::software>,
      &RendererAccess::software_up,
@@ -114,18 +111,12 @@ const std::array<RendererHooks, 4> kBuiltIn{{
      &RendererAccess::card_attach,
      &RendererAccess::card_frame,
      &RendererAccess::card_detach},
-    {&renderer_info(Renderer::legacy_3d),
-     &can_draw<Renderer::legacy_3d>,
-     &RendererAccess::battlefield_up,
-     &RendererAccess::battlefield_attach,
-     nullptr,
-     &RendererAccess::battlefield_detach},
     {&renderer_info(Renderer::full_3d),
      &can_draw<Renderer::full_3d>,
-     &RendererAccess::turned_up,
-     &RendererAccess::turned_attach,
+     &RendererAccess::battlefield_up,
+     &RendererAccess::battlefield_attach,
      &RendererAccess::turned_frame,
-     &RendererAccess::turned_detach},
+     &RendererAccess::battlefield_detach},
 }};
 
 /// The records of a run with the game's renderer, and the driver they are
@@ -134,6 +125,22 @@ struct RunRecords {
     renderer_state::RendererState* state{};
     std::string_view driver;
 };
+
+/// Returns the log's words for how Full 3D draws its turned view.
+///
+/// @param view how it is drawn
+/// @return its words, such as "turning the view is refused"
+std::string_view describe_turned_view(registry::TurnedView view) noexcept {
+    switch (view) {
+    case registry::TurnedView::on_card:
+        return "the turned view is placed on the graphics card";
+    case registry::TurnedView::by_processor:
+        return "the processor places the turned view's models";
+    case registry::TurnedView::refused:
+        return "turning the view is refused";
+    }
+    return "";
+}
 
 } // namespace
 
@@ -148,9 +155,7 @@ const RendererHooks& renderer_hooks(Renderer renderer) noexcept {
 Renderer Runtime::active_renderer() const noexcept {
     if (!accelerated_presentation())
         return Renderer::software;
-    if (!full_presentation())
-        return Renderer::hardware_2d;
-    return live_renderer_legacy_ ? Renderer::legacy_3d : Renderer::full_3d;
+    return full_presentation() ? Renderer::full_3d : Renderer::hardware_2d;
 }
 
 Renderer Runtime::asked_renderer() const noexcept {
@@ -166,10 +171,6 @@ Renderer Runtime::asked_renderer() const noexcept {
         asked = registry::renderer_of(
             engine_settings_->current.renderer, engine_settings_->current.hardware_acceleration
         );
-    // --legacy-3d, the checks' older form of --renderer=legacy-3d, asks for
-    // Legacy 3D wherever Full 3D would draw, the tier left as it is.
-    if (options_.legacy_3d && asked == Renderer::full_3d)
-        return Renderer::legacy_3d;
     return asked;
 }
 
@@ -189,15 +190,55 @@ registry::TurnedCardReason Runtime::turned_card_reason() const noexcept {
     return registry::decide_turned_on_card(facts);
 }
 
-bool Runtime::off_screen_turned_on_card() const noexcept {
-    const Renderer asked = asked_renderer();
-    Renderer turned = engine_picture_supports(asked, oa::present::renderer::Setting::turned_view)
-                          ? asked
-                          : Renderer::full_3d;
-    if (options_.legacy_3d)
-        turned = Renderer::legacy_3d;
-    return engine_picture_supports(turned, oa::present::renderer::Setting::turned_on_card) &&
-           turned_card_reason() == registry::TurnedCardReason::on_card;
+registry::TurnedView Runtime::turned_view() const noexcept {
+    return registry::turned_view(turned_card_reason());
+}
+
+void Runtime::tell_turn_refused(const SDL_Event* press) {
+    // Only Full 3D without a graphics device for its turned view refuses a
+    // turn the settings allow: the other renderers have no turned view.
+    if (turned_view() != registry::TurnedView::refused || active_renderer() != Renderer::full_3d ||
+        screen_ != Screen::match || !match_ || !engine_settings().allow_full_3d)
+        return;
+    if (press != nullptr) {
+        SDL_Event converted = *press;
+        if (sdl_.renderer && !convert_event_to_frame(sdl_.renderer, converted))
+            return;
+        ensure_key_bindings(false);
+        const auto input = TaCamera::input(*this, converted);
+        if (!input || !camera_->asks_orbit(*input, TaCamera::pointer(converted)))
+            return;
+    }
+    std::cout << graphics_log_prefix << "a turn of the view is refused ("
+              << registry::describe(turned_card_reason()) << ")\n"
+              << std::flush;
+    // The notice takes as many lines of the match's log as it needs. The log
+    // breaks a line at the battlefield's edge only where the modern fonts
+    // draw it (message_log_rows), so what the game's font draws is posted in
+    // rows that fit. post_wrapped keeps each within a line's 63 characters.
+    const std::string notice{oa::data::languages::interface_text(registry::turn_refused_notice)};
+    const auto post = [&](const std::string& row) {
+        oa::sim::messages::post_wrapped(
+            match_->state(), row.c_str(), oa::sim::messages::kind_status, message_hooks()
+        );
+    };
+    ensure_gui_font();
+    if (!message_log_rows(notice, oa::ui::hud::kMessageLogLeft).empty()) {
+        post(notice);
+        return;
+    }
+    const int scale = hud_text_scale();
+    const int room = message_log_rect(1).w;
+    const auto fits = [&](std::string_view row) {
+        const int width = gui_font_.sequences.empty() ? match_text_width(message_font(), row, scale)
+                                                      : gui_text_width(gui_font_, row) * scale;
+        return width <= room;
+    };
+    for (std::string_view rest = notice; !rest.empty();) {
+        const auto row = oa::base::text::first_row(rest, fits);
+        post(std::string(rest.substr(0, row.bytes)));
+        rest.remove_prefix(row.next);
+    }
 }
 
 void Runtime::switch_renderer(const registry::Selection& selection) {
@@ -205,24 +246,14 @@ void Runtime::switch_renderer(const registry::Selection& selection) {
     // The picture the renderer enters is registered before the frame asks
     // what it can do. The draw is filled in when that picture is drawn.
     note_engine_picture(chosen);
-    // A turned view drawn off screen, by a headless check or a director,
-    // draws whatever the tier, so the module that places it follows the
-    // renderer asked for, not the tier.
-    const bool off_screen = options_.headless_check || director_ != nullptr;
-    const auto managed = [&](const RendererHooks& hooks) {
-        return !(off_screen && hooks.info->can.turned_on_card);
-    };
     // Down from the top: what chosen does not build on goes.
     for (auto entry = kBuiltIn.rbegin(); entry != kBuiltIn.rend(); ++entry)
-        if (managed(*entry) && !registry::builds_on(chosen, entry->info->renderer) &&
-            entry->up(*this))
+        if (!registry::builds_on(chosen, entry->info->renderer) && entry->up(*this))
             entry->detach(*this);
     // Up from the bottom: what it builds on comes.
     for (const RendererHooks& entry : kBuiltIn)
-        if (managed(entry) && registry::builds_on(chosen, entry.info->renderer) && !entry.up(*this))
+        if (registry::builds_on(chosen, entry.info->renderer) && !entry.up(*this))
             entry.attach(*this);
-    if (off_screen && live_renderer_legacy_ == off_screen_turned_on_card())
-        use_turned_module(live_renderer_legacy_);
     renderer_choice_.chosen = chosen;
     // Each change of renderer, and of what keeps Full 3D's turned view off
     // the card, is logged once.
@@ -234,40 +265,41 @@ void Runtime::switch_renderer(const registry::Selection& selection) {
     std::cout << graphics_log_prefix << "renderer " << renderer_info(chosen).caption;
     if (selection.asked != chosen)
         std::cout << " in place of " << renderer_info(selection.asked).caption << ": "
-                  << (selection.shortfall == registry::Shortfall::turned_on_card
-                          ? registry::describe(reason)
-                          : registry::describe(selection.shortfall));
+                  << registry::describe(selection.shortfall);
+    else if (chosen == Renderer::full_3d && reason != registry::TurnedCardReason::on_card)
+        std::cout << ": " << describe_turned_view(registry::turned_view(reason)) << " ("
+                  << registry::describe(reason) << ')';
     std::cout << '\n' << std::flush;
 }
 
 void Runtime::run_renderer_frames() {
-    // A turned view drawn off screen draws whatever the tier, by the module
-    // switch_renderer left it to.
+    // A turned view drawn off screen, by a headless check or a director,
+    // draws whatever the tier, so its renderer's part of the frame runs
+    // whatever renderer is chosen.
     const bool off_screen = options_.headless_check || director_ != nullptr;
     for (const RendererHooks& entry : kBuiltIn)
         if (entry.frame != nullptr &&
             (registry::builds_on(renderer_choice_.chosen, entry.info->renderer) ||
-             (off_screen && entry.info->can.turned_on_card && entry.up(*this))))
+             (off_screen && entry.info->can.turned_on_card)))
             entry.frame(*this);
 }
 
 void Runtime::run_full_3d_check_if_due() {
     auto& turned = renderer_choice_.turned;
-    if (turned.check != registry::SelfCheck::not_run || turned.device_refused ||
-        turned.placement_refused)
+    if (turned.check != registry::SelfCheck::not_run || turned.device_refused)
         return;
     if (turned_card_reason() != registry::TurnedCardReason::on_card)
         return;
     // The game's own window on a graphics card: a headless check, a director
     // and a video driver that draws no window keep Full 3D unchecked, so
     // that what their machine lacks records nothing, unless
-    // --fail-full-3d-check asks for the step down.
+    // --fail-full-3d-check asks for the failure.
     if (!render_run_ || render_run_->host == nullptr ||
         (render_run_->host->tier_inputs().virtual_video_driver && !options_.fail_full_3d_check))
         return;
     // A match that can turn its view: the check runs at its first frame,
-    // before any turn, so that a step down never cuts a turned view short,
-    // and never at the game's first frame.
+    // before any turn, so that what it finds never changes a turned view
+    // part of the way through, and never at the game's first frame.
     if (screen_ != Screen::match || !match_ ||
         (engine_settings_ && !engine_settings_->current.allow_full_3d && !director_draws_on_card()))
         return;
@@ -275,7 +307,7 @@ void Runtime::run_full_3d_check_if_due() {
     SDL_GPUDevice* const device = open_turned_view_device();
     if (device == nullptr) {
         turned.device_refused = true;
-        step_down_from_full_3d(
+        keep_turned_view_off_card(
             registry::TurnedCardReason::device_refused, "no graphics device could be made"
         );
         return;
@@ -283,26 +315,24 @@ void Runtime::run_full_3d_check_if_due() {
     const auto result = LivePicture::check_device(host, device, options_.fail_full_3d_check);
     turned.check = result.passed ? registry::SelfCheck::passed : registry::SelfCheck::failed;
     if (!result.passed)
-        step_down_from_full_3d(registry::TurnedCardReason::check_failed, result.failure);
+        keep_turned_view_off_card(registry::TurnedCardReason::check_failed, result.failure);
 }
 
-void Runtime::step_down_from_full_3d(registry::TurnedCardReason reason, std::string_view what) {
-    std::cout << graphics_log_prefix << "Full 3D stops (" << registry::describe(reason) << ": "
-              << what << "); the game uses Legacy 3D\n"
+void Runtime::keep_turned_view_off_card(registry::TurnedCardReason reason, std::string_view what) {
+    // Full 3D keeps drawing: its default view is the card's as before, and
+    // the turned view loses only what the reason takes from it.
+    std::cout << graphics_log_prefix << "Full 3D stays (" << registry::describe(reason) << ": "
+              << what << "); " << describe_turned_view(registry::turned_view(reason)) << '\n'
               << std::flush;
-    // A check that failed has recorded itself; a device or a placement that
-    // could not be made records full-3d-unusable here, against the 3D
-    // device SDL would have made, or did.
+    // A check that failed has recorded itself; a device that could not be
+    // made records full-3d-unusable here, against the 3D device SDL would
+    // have made.
     if (reason != registry::TurnedCardReason::check_failed && render_run_ &&
         render_run_->host != nullptr)
         render_run_->host->note_full_3d_unusable();
-    // The frame about to be composed already draws as Legacy 3D.
-    if (renderer_choice_.chosen == Renderer::full_3d) {
-        renderer_hooks(Renderer::full_3d).detach(*this);
-        renderer_choice_.chosen = Renderer::legacy_3d;
-    } else if (!live_renderer_legacy_) {
-        use_turned_module(false);
-    }
+    // The camera hears of a turn it can no longer take before the frame
+    // about to be composed.
+    tell_camera();
 }
 
 } // namespace oa::app

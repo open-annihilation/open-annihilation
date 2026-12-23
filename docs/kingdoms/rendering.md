@@ -9,7 +9,8 @@ battle's own size, with the card scene both games share
 A turned view of the same record is the live picture both games share
 ([src/kingdoms/present/live](../../src/kingdoms/present/live/README.md)).
 Software and Hardware 2D scale Software's picture to zoom, and do not turn it.
-Legacy 3D has no Kingdoms picture of its own and draws as Full 3D.
+Kingdoms offers the three renderers the game has; a preferences
+file that still holds Legacy 3D's word reads as Full 3D.
 
 The match records each frame's battlefield once
 ([src/kingdoms/present/scene](../../src/kingdoms/present/scene/README.md)).

@@ -109,13 +109,13 @@ Header `include/oa/present/materials/lighting.hpp`.
   mono and sharpen, each with a strength from 0 to 1. The winning pack's
   list replaces any other list. A later install of that pack that names no
   list drops the one stored before. Effects add no picture bytes. Full
-  applies the bound list to the whole battlefield. Software, Hardware 2D
-  and Legacy 3D never run it, and the 256 MB graphics floor never reaches
+  applies the bound list to the whole battlefield. Software and Hardware 2D
+  never run it, and the 256 MB graphics floor never reaches
   Full, so it is not forced on there. `apply_picture_effects` is that pass.
   Sharpen keeps one copy of the picture and resizes it only when the size
   changes.
 - One drawing thread. The texel shade allocates nothing and writes nothing
-  in the simulation. Software, Hardware 2D and Legacy 3D do not read a sun.
+  in the simulation. Software and Hardware 2D do not read a sun.
 
 ## State
 

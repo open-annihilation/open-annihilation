@@ -10,8 +10,6 @@ Shortfall shortfall(const RendererInfo& info, const Offer& offer) noexcept {
         return Shortfall::card_presents;
     if (info.can.draws_on_card && !offer.card_draws)
         return Shortfall::card_draws;
-    if (info.can.turned_on_card && !offer.turned_on_card)
-        return Shortfall::turned_on_card;
     return Shortfall::none;
 }
 
@@ -62,11 +60,10 @@ std::string_view picture_drawn(Renderer asked, const Offer& offer) noexcept {
     return picture_name(select_renderer(asked, offer).chosen);
 }
 
-Offer offer_for(render_policy::RenderTier tier, bool turned_on_card) noexcept {
+Offer offer_for(render_policy::RenderTier tier) noexcept {
     Offer offer{};
     offer.card_presents = render_policy::card_tier(tier);
     offer.card_draws = tier == render_policy::RenderTier::full;
-    offer.turned_on_card = offer.card_draws && turned_on_card;
     return offer;
 }
 
@@ -81,25 +78,39 @@ TurnedCardReason decide_turned_on_card(const TurnedCardFacts& facts) noexcept {
     // writes would otherwise name it as one from before.
     if (facts.device_refused)
         return TurnedCardReason::device_refused;
-    if (facts.placement_refused)
-        return TurnedCardReason::placement_refused;
     if (facts.check == SelfCheck::failed)
         return TurnedCardReason::check_failed;
-    if (facts.record && !facts.forced)
-        return TurnedCardReason::record;
+    if (facts.record != renderer_state::RecordedFailure::none && !facts.forced)
+        return facts.record == renderer_state::RecordedFailure::check
+                   ? TurnedCardReason::check_recorded
+                   : TurnedCardReason::device_recorded;
     return TurnedCardReason::on_card;
+}
+
+TurnedView turned_view(TurnedCardReason reason) noexcept {
+    switch (reason) {
+    case TurnedCardReason::on_card:
+        return TurnedView::on_card;
+    case TurnedCardReason::check_recorded:
+    case TurnedCardReason::check_failed:
+        return TurnedView::by_processor;
+    case TurnedCardReason::device_recorded:
+    case TurnedCardReason::device_refused:
+        return TurnedView::refused;
+    }
+    return TurnedView::on_card;
 }
 
 std::string_view describe(TurnedCardReason reason) noexcept {
     switch (reason) {
     case TurnedCardReason::on_card:
         return "the turned view is placed on the graphics card";
-    case TurnedCardReason::record:
-        return "Full 3D failed on this graphics card before";
+    case TurnedCardReason::check_recorded:
+        return "the Full 3D self-check failed on this graphics card before";
+    case TurnedCardReason::device_recorded:
+        return "no graphics device could be made for the turned view before";
     case TurnedCardReason::device_refused:
         return "no graphics device for the turned view";
-    case TurnedCardReason::placement_refused:
-        return "the graphics card cannot place the turned view's models";
     case TurnedCardReason::check_failed:
         return "the Full 3D self-check failed";
     }
@@ -114,8 +125,6 @@ std::string_view describe(Shortfall missing) noexcept {
         return "the graphics card cannot present the frames";
     case Shortfall::card_draws:
         return "the graphics card cannot draw the battlefield";
-    case Shortfall::turned_on_card:
-        return "the turned view cannot be placed on the graphics card";
     }
     return "";
 }

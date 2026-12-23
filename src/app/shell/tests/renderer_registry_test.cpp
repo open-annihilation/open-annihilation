@@ -40,32 +40,27 @@ void each_renderer_needs_what_it_uses() {
     const registry::Offer nothing{};
     const registry::Offer presents{.card_presents = true};
     const registry::Offer draws{.card_presents = true, .card_draws = true};
-    const registry::Offer everything{
-        .card_presents = true, .card_draws = true, .turned_on_card = true
-    };
     OA_CHECK(registry::available(renderer_info(Renderer::software), nothing));
     OA_CHECK(!registry::available(renderer_info(Renderer::hardware_2d), nothing));
     OA_CHECK(registry::available(renderer_info(Renderer::hardware_2d), presents));
     OA_CHECK(
-        registry::shortfall(renderer_info(Renderer::legacy_3d), presents) == Shortfall::card_draws
-    );
-    OA_CHECK(registry::available(renderer_info(Renderer::legacy_3d), draws));
-    OA_CHECK(
-        registry::shortfall(renderer_info(Renderer::full_3d), draws) == Shortfall::turned_on_card
+        registry::shortfall(renderer_info(Renderer::full_3d), presents) == Shortfall::card_draws
     );
     OA_CHECK(
         registry::shortfall(renderer_info(Renderer::full_3d), nothing) == Shortfall::card_presents
     );
+    // Three renderers, and the card that draws the battlefield is all Full
+    // 3D needs: nothing about its turned view takes it off the card.
+    OA_CHECK(oa::ui::engine_settings::renderer_table.size() == 3);
+    OA_CHECK(oa::ui::engine_settings::renderers.size() == 3);
     for (const Renderer renderer : oa::ui::engine_settings::renderers)
-        OA_CHECK(registry::available(renderer_info(renderer), everything));
+        OA_CHECK(registry::available(renderer_info(renderer), draws));
 }
 
 void the_chains_end_with_software() {
     OA_CHECK(
         registry::fallback_chain(Renderer::full_3d) ==
-        (std::vector<Renderer>{
-            Renderer::full_3d, Renderer::legacy_3d, Renderer::hardware_2d, Renderer::software
-        })
+        (std::vector<Renderer>{Renderer::full_3d, Renderer::hardware_2d, Renderer::software})
     );
     OA_CHECK(
         registry::fallback_chain(Renderer::hardware_2d) ==
@@ -75,8 +70,8 @@ void the_chains_end_with_software() {
         registry::fallback_chain(Renderer::software) == std::vector<Renderer>{Renderer::software}
     );
     OA_CHECK(registry::builds_on(Renderer::full_3d, Renderer::hardware_2d));
-    OA_CHECK(registry::builds_on(Renderer::legacy_3d, Renderer::legacy_3d));
-    OA_CHECK(!registry::builds_on(Renderer::legacy_3d, Renderer::full_3d));
+    OA_CHECK(registry::builds_on(Renderer::full_3d, Renderer::full_3d));
+    OA_CHECK(!registry::builds_on(Renderer::hardware_2d, Renderer::full_3d));
     OA_CHECK(!registry::builds_on(Renderer::software, Renderer::hardware_2d));
 }
 
@@ -84,69 +79,34 @@ void the_first_that_can_draw_is_chosen() {
     struct Case {
         Renderer asked;
         RenderTier tier;
-        bool turned_on_card;
         Renderer chosen;
         Shortfall shortfall;
     };
 
     constexpr Case cases[] = {
-        {Renderer::full_3d, RenderTier::full, true, Renderer::full_3d, Shortfall::none},
-        {Renderer::full_3d,
-         RenderTier::full,
-         false,
-         Renderer::legacy_3d,
-         Shortfall::turned_on_card},
-        {Renderer::full_3d,
-         RenderTier::accelerated,
-         true,
-         Renderer::hardware_2d,
-         Shortfall::card_draws},
-        {Renderer::full_3d,
-         RenderTier::standard,
-         true,
-         Renderer::software,
-         Shortfall::card_presents},
-        {Renderer::legacy_3d, RenderTier::full, true, Renderer::legacy_3d, Shortfall::none},
-        {Renderer::legacy_3d, RenderTier::full, false, Renderer::legacy_3d, Shortfall::none},
-        {Renderer::legacy_3d,
-         RenderTier::accelerated,
-         false,
-         Renderer::hardware_2d,
-         Shortfall::card_draws},
-        {Renderer::hardware_2d,
-         RenderTier::accelerated,
-         true,
-         Renderer::hardware_2d,
-         Shortfall::none},
-        {Renderer::hardware_2d,
-         RenderTier::standard,
-         true,
-         Renderer::software,
-         Shortfall::card_presents},
-        {Renderer::software, RenderTier::standard, false, Renderer::software, Shortfall::none},
+        {Renderer::full_3d, RenderTier::full, Renderer::full_3d, Shortfall::none},
+        {Renderer::full_3d, RenderTier::accelerated, Renderer::hardware_2d, Shortfall::card_draws},
+        {Renderer::full_3d, RenderTier::standard, Renderer::software, Shortfall::card_presents},
+        {Renderer::hardware_2d, RenderTier::full, Renderer::hardware_2d, Shortfall::none},
+        {Renderer::hardware_2d, RenderTier::accelerated, Renderer::hardware_2d, Shortfall::none},
+        {Renderer::hardware_2d, RenderTier::standard, Renderer::software, Shortfall::card_presents},
+        {Renderer::software, RenderTier::standard, Renderer::software, Shortfall::none},
     };
     for (const Case& test : cases) {
-        const auto selection = registry::select_renderer(
-            test.asked, registry::offer_for(test.tier, test.turned_on_card)
-        );
+        const auto selection =
+            registry::select_renderer(test.asked, registry::offer_for(test.tier));
         OA_CHECK(selection.asked == test.asked);
         OA_CHECK(selection.chosen == test.chosen);
         OA_CHECK(selection.shortfall == test.shortfall);
     }
-    // The turned view on the card is no offer without the battlefield on it.
-    OA_CHECK(!registry::offer_for(RenderTier::accelerated, true).turned_on_card);
 }
 
 void the_level_decides_where_it_moved_alone() {
     OA_CHECK(
-        registry::renderer_of(Renderer::legacy_3d, HardwareAcceleration::full) ==
-        Renderer::legacy_3d
-    );
-    OA_CHECK(
         registry::renderer_of(Renderer::full_3d, HardwareAcceleration::full) == Renderer::full_3d
     );
     OA_CHECK(
-        registry::renderer_of(Renderer::legacy_3d, HardwareAcceleration::basic) ==
+        registry::renderer_of(Renderer::full_3d, HardwareAcceleration::basic) ==
         Renderer::hardware_2d
     );
     OA_CHECK(
@@ -159,19 +119,24 @@ void the_level_decides_where_it_moved_alone() {
 }
 
 void what_keeps_the_turned_view_off_the_card() {
+    using oa::app::renderer_state::RecordedFailure;
     OA_CHECK(registry::decide_turned_on_card({}) == TurnedCardReason::on_card);
-    OA_CHECK(registry::decide_turned_on_card({.record = true}) == TurnedCardReason::record);
+    // A record says what failed before, and so what is left of the view.
     OA_CHECK(
-        registry::decide_turned_on_card({.record = true, .forced = true}) ==
+        registry::decide_turned_on_card({.record = RecordedFailure::check}) ==
+        TurnedCardReason::check_recorded
+    );
+    OA_CHECK(
+        registry::decide_turned_on_card({.record = RecordedFailure::card}) ==
+        TurnedCardReason::device_recorded
+    );
+    OA_CHECK(
+        registry::decide_turned_on_card({.record = RecordedFailure::check, .forced = true}) ==
         TurnedCardReason::on_card
     );
     OA_CHECK(
         registry::decide_turned_on_card({.forced = true, .device_refused = true}) ==
         TurnedCardReason::device_refused
-    );
-    OA_CHECK(
-        registry::decide_turned_on_card({.placement_refused = true}) ==
-        TurnedCardReason::placement_refused
     );
     OA_CHECK(
         registry::decide_turned_on_card({.check = registry::SelfCheck::failed}) ==
@@ -183,16 +148,19 @@ void what_keeps_the_turned_view_off_the_card() {
     );
     // What this run found is named before the record its failure writes.
     OA_CHECK(
-        registry::decide_turned_on_card({.record = true, .check = registry::SelfCheck::failed}) ==
-        TurnedCardReason::check_failed
+        registry::decide_turned_on_card(
+            {.record = RecordedFailure::check, .check = registry::SelfCheck::failed}
+        ) == TurnedCardReason::check_failed
     );
     OA_CHECK(
-        registry::decide_turned_on_card({.record = true, .device_refused = true}) ==
-        TurnedCardReason::device_refused
+        registry::decide_turned_on_card(
+            {.record = RecordedFailure::card, .device_refused = true}
+        ) == TurnedCardReason::device_refused
     );
     OA_CHECK(
-        registry::decide_turned_on_card({.record = true, .check = registry::SelfCheck::passed}) ==
-        TurnedCardReason::record
+        registry::decide_turned_on_card(
+            {.record = RecordedFailure::check, .check = registry::SelfCheck::passed}
+        ) == TurnedCardReason::check_recorded
     );
     // A forced flag does not lift a check that failed.
     OA_CHECK(
@@ -200,7 +168,27 @@ void what_keeps_the_turned_view_off_the_card() {
         TurnedCardReason::check_failed
     );
     OA_CHECK(!registry::describe(TurnedCardReason::check_failed).empty());
-    OA_CHECK(!registry::describe(Shortfall::turned_on_card).empty());
+    OA_CHECK(!registry::describe(TurnedCardReason::device_recorded).empty());
+}
+
+/// Full 3D keeps drawing whatever keeps its turned view off the card: a
+/// failed self-check, now or as recorded, leaves the processor to place the
+/// models, and only a graphics device that could not be made refuses a turn.
+void what_is_left_of_the_turned_view() {
+    using registry::TurnedView;
+    OA_CHECK(registry::turned_view(TurnedCardReason::on_card) == TurnedView::on_card);
+    OA_CHECK(registry::turned_view(TurnedCardReason::check_failed) == TurnedView::by_processor);
+    OA_CHECK(registry::turned_view(TurnedCardReason::check_recorded) == TurnedView::by_processor);
+    OA_CHECK(registry::turned_view(TurnedCardReason::device_refused) == TurnedView::refused);
+    OA_CHECK(registry::turned_view(TurnedCardReason::device_recorded) == TurnedView::refused);
+    // None of them takes Full 3D off the Full tier's card.
+    const auto selection =
+        registry::select_renderer(Renderer::full_3d, registry::offer_for(RenderTier::full));
+    OA_CHECK(selection.chosen == Renderer::full_3d && selection.shortfall == Shortfall::none);
+    OA_CHECK(
+        registry::turn_refused_notice ==
+        "Turning the view needs graphics support this machine does not have."
+    );
 }
 
 namespace renderer = oa::present::renderer;
@@ -255,7 +243,6 @@ void each_picture_enters_its_row() {
     const Expect rows[] = {
         {Renderer::software, renderer::Path::classic},
         {Renderer::hardware_2d, renderer::Path::classic},
-        {Renderer::legacy_3d, renderer::Path::live},
         {Renderer::full_3d, renderer::Path::live},
     };
     for (const Expect& row : rows) {
@@ -273,19 +260,18 @@ void each_picture_enters_its_row() {
         OA_CHECK(session.capabilities() == renderer_info(row.renderer).can);
         OA_CHECK(session.claims(row.path) == renderer_info(row.renderer).can);
     }
-    const auto& legacy = renderer_info(Renderer::legacy_3d).can;
     const auto& full = renderer_info(Renderer::full_3d).can;
-    OA_CHECK(legacy.turned_view && full.turned_view);
-    OA_CHECK(!legacy.turned_on_card && full.turned_on_card);
-    OA_CHECK(legacy.depth_buffers && full.depth_buffers);
-    OA_CHECK(legacy.heat_distortion && full.heat_distortion);
-    OA_CHECK(!legacy.programmable_materials && full.programmable_materials);
+    OA_CHECK(full.turned_view);
+    OA_CHECK(full.turned_on_card);
+    OA_CHECK(full.depth_buffers);
+    OA_CHECK(full.heat_distortion);
+    OA_CHECK(full.programmable_materials);
     OA_CHECK(!renderer_info(Renderer::software).can.depth_buffers);
     OA_CHECK(!renderer_info(Renderer::hardware_2d).can.heat_distortion);
 }
 
 /// Software and Hardware 2D refuse the turned view and the classic picture
-/// draws. Legacy 3D and Full 3D admit it.
+/// draws. Full 3D admits it.
 void the_turned_view_follows_the_registered_renderer() {
     const auto refuse = [](Renderer renderer, char mark) {
         renderer::Session session;
@@ -319,7 +305,6 @@ void the_turned_view_follows_the_registered_renderer() {
         OA_CHECK(session.capabilities() == renderer_info(renderer).can);
         OA_CHECK(!session.refusal().refused);
     };
-    admit(Renderer::legacy_3d);
     admit(Renderer::full_3d);
 }
 
@@ -348,22 +333,15 @@ void a_switch_counts_create_and_teardown() {
 /// Each picture answers with its own name. A picture the machine refuses
 /// answers with the name of the picture that draws in its place.
 void each_picture_is_named_and_a_refusal_names_what_drew() {
-    const registry::Offer everything{
-        .card_presents = true, .card_draws = true, .turned_on_card = true
-    };
+    const registry::Offer everything{.card_presents = true, .card_draws = true};
     OA_CHECK(registry::picture_drawn(Renderer::software, everything) == "Software");
     OA_CHECK(registry::picture_drawn(Renderer::hardware_2d, everything) == "Hardware 2D");
-    OA_CHECK(registry::picture_drawn(Renderer::legacy_3d, everything) == "Legacy 3D");
     OA_CHECK(registry::picture_drawn(Renderer::full_3d, everything) == "Full 3D");
 
-    const registry::Offer no_turn{.card_presents = true, .card_draws = true};
-    OA_CHECK(registry::picture_drawn(Renderer::full_3d, no_turn) == "Legacy 3D");
     const registry::Offer presents{.card_presents = true};
-    OA_CHECK(registry::picture_drawn(Renderer::legacy_3d, presents) == "Hardware 2D");
     OA_CHECK(registry::picture_drawn(Renderer::full_3d, presents) == "Hardware 2D");
     const registry::Offer nothing{};
     OA_CHECK(registry::picture_drawn(Renderer::hardware_2d, nothing) == "Software");
-    OA_CHECK(registry::picture_drawn(Renderer::legacy_3d, nothing) == "Software");
     OA_CHECK(registry::picture_drawn(Renderer::full_3d, nothing) == "Software");
 }
 
@@ -392,22 +370,18 @@ void the_seam_names_the_picture_that_is_drawing() {
     OA_CHECK(session.admit(renderer::Path::classic, renderer::Setting::none));
     OA_CHECK(engine_picture_name() == "Hardware 2D");
 
-    bind_engine_path(renderer::Path::live, Renderer::legacy_3d, resource_hooks());
-    OA_CHECK(session.admit(renderer::Path::live, renderer::Setting::turned_view));
-    OA_CHECK(engine_picture_name() == "Legacy 3D");
-
     bind_engine_path(renderer::Path::live, Renderer::full_3d, resource_hooks());
     OA_CHECK(session.admit(renderer::Path::live, renderer::Setting::turned_on_card));
     OA_CHECK(engine_picture_name() == "Full 3D");
 
     bind_engine_path(renderer::Path::classic, Renderer::software, resource_hooks());
-    bind_engine_path(renderer::Path::live, Renderer::legacy_3d, resource_hooks());
+    bind_engine_path(renderer::Path::live, Renderer::hardware_2d, resource_hooks());
     OA_CHECK(session.admit(renderer::Path::classic, renderer::Setting::none));
     OA_CHECK(!session.admit(renderer::Path::live, renderer::Setting::turned_on_card));
     OA_CHECK(session.drawing() == renderer::Path::classic);
     OA_CHECK(engine_picture_name() == "Software");
 
-    bind_engine_path(renderer::Path::classic, Renderer::legacy_3d, resource_hooks());
+    bind_engine_path(renderer::Path::classic, Renderer::full_3d, resource_hooks());
     OA_CHECK(session.admit(renderer::Path::classic, renderer::Setting::none));
     OA_CHECK(session.drawing() == renderer::Path::classic);
     OA_CHECK(engine_picture_name() == "classic");
@@ -425,6 +399,7 @@ int main() {
     the_first_that_can_draw_is_chosen();
     the_level_decides_where_it_moved_alone();
     what_keeps_the_turned_view_off_the_card();
+    what_is_left_of_the_turned_view();
     each_picture_enters_its_row();
     the_turned_view_follows_the_registered_renderer();
     a_switch_counts_create_and_teardown();

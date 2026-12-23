@@ -156,7 +156,9 @@ struct RendererStatus {
     /// Where active is not asked: the first need of the renderer above it
     /// that was not met (renderer_registry::select_renderer).
     renderer_registry::Shortfall shortfall{renderer_registry::Shortfall::none};
-    /// Where that need is the turned view on the card: why not.
+    /// Where active is Full 3D: what keeps its turned view off the card
+    /// (renderer_registry::turned_view says what that leaves of the view);
+    /// TurnedCardReason::on_card for nothing.
     renderer_registry::TurnedCardReason turned{renderer_registry::TurnedCardReason::on_card};
 
     friend bool operator==(const RendererStatus&, const RendererStatus&) = default;

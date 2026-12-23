@@ -878,34 +878,41 @@ void the_renderer_status_names_what_draws() {
     OA_CHECK(report.renderer.shortfall == Shortfall::none);
     OA_CHECK(report.status.state == State::full_in_use);
     OA_CHECK(report.status.renderer == Renderer::full_3d);
-    // A failed self-check leaves Legacy 3D drawing, and says why; the
-    // status says Full 3D fell back.
-    facts.turned = Reason::check_failed;
-    report = report_acceleration(facts);
-    OA_CHECK(report.renderer.active == Renderer::legacy_3d);
-    OA_CHECK(report.renderer.shortfall == Shortfall::turned_on_card);
-    OA_CHECK(report.renderer.turned == Reason::check_failed);
-    OA_CHECK(report.status.state == State::full_3d_fell_back);
-    OA_CHECK(report.status.renderer == Renderer::full_3d);
-    // Legacy 3D chosen draws as itself, in use.
+    // A failed self-check, now or as recorded, leaves Full 3D drawing with
+    // the processor placing the turned view's models, and the status says so.
+    for (const Reason reason : {Reason::check_failed, Reason::check_recorded}) {
+        facts.turned = reason;
+        report = report_acceleration(facts);
+        OA_CHECK(report.renderer.active == Renderer::full_3d);
+        OA_CHECK(report.renderer.shortfall == Shortfall::none);
+        OA_CHECK(report.renderer.turned == reason);
+        OA_CHECK(report.status.state == State::full_3d_processor_places);
+        OA_CHECK(report.status.renderer == Renderer::full_3d);
+    }
+    // No graphics device for the turned view leaves Full 3D drawing a view
+    // that cannot turn.
+    for (const Reason reason : {Reason::device_refused, Reason::device_recorded}) {
+        facts.turned = reason;
+        report = report_acceleration(facts);
+        OA_CHECK(report.renderer.active == Renderer::full_3d);
+        OA_CHECK(report.renderer.shortfall == Shortfall::none);
+        OA_CHECK(report.renderer.turned == reason);
+        OA_CHECK(report.status.state == State::full_3d_no_turning);
+        OA_CHECK(report.status.renderer == Renderer::full_3d);
+    }
     facts.turned = Reason::on_card;
-    facts.renderer_asked = Renderer::legacy_3d;
-    report = report_acceleration(facts);
-    OA_CHECK(report.status.state == State::full_in_use);
-    OA_CHECK(report.status.renderer == Renderer::legacy_3d);
-    OA_CHECK(report.renderer.active == Renderer::legacy_3d);
-    facts.renderer_asked = Renderer::full_3d;
     // The renderer the runtime says draws is the one named.
     facts.renderer_active = Renderer::hardware_2d;
     facts.tier_full = false;
     report = report_acceleration(facts);
     OA_CHECK(report.renderer.active == Renderer::hardware_2d);
     OA_CHECK(report.renderer.shortfall == Shortfall::card_draws);
-    // Legacy 3D asks for the battlefield on the card as Full 3D does: what
-    // keeps the tier to Basic is said first.
+    // What keeps the tier to Basic is said before anything about the turned
+    // view, which Hardware 2D does not draw.
     facts = able();
     facts.asked = Level::full;
-    facts.renderer_asked = Renderer::legacy_3d;
+    facts.renderer_asked = Renderer::full_3d;
+    facts.turned = Reason::check_recorded;
     facts.tier_accelerated = true;
     facts.full_shortfall = oa::app::FullShortfall::failed_before;
     OA_CHECK(report_acceleration(facts).status.state == State::full_failed_before);

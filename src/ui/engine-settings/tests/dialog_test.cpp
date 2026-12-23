@@ -2395,16 +2395,21 @@ void the_renderer_strip_shows_the_offered_renderers() {
     using settings::Renderer;
     constexpr std::array offered{Renderer::software, Renderer::hardware_2d, Renderer::full_3d};
     static_assert(settings::shown_renderer(Renderer::software, offered) == Renderer::software);
-    static_assert(settings::shown_renderer(Renderer::legacy_3d, offered) == Renderer::full_3d);
-    static_assert(
-        settings::shown_renderer(Renderer::legacy_3d, settings::renderers) == Renderer::legacy_3d
-    );
+    constexpr std::array two{Renderer::software, Renderer::hardware_2d};
+    static_assert(settings::shown_renderer(Renderer::hardware_2d, two) == Renderer::hardware_2d);
+    static_assert(settings::shown_renderer(Renderer::full_3d, two) == Renderer::full_3d);
+    // The game offers three renderers, and the page shows the three before
+    // a game says which it offers. Legacy 3D is not one of them.
+    static_assert(settings::renderers.size() == 3);
+    static_assert(std::ranges::equal(settings::renderers, offered));
     settings::Dialog dialog = opened(Page::graphics);
-    dialog.chosen.set_renderer(Renderer::legacy_3d);
+    dialog.chosen.set_renderer(Renderer::full_3d);
     const auto shows = [&](const char* caption) {
         return find_part(settings::dialog_layout(dialog), caption, settings::no_control) != nullptr;
     };
-    CHECK(shows("Legacy 3D") && shows("Full 3D"));
+    CHECK(std::ranges::equal(dialog.offered_renderers, offered));
+    CHECK(shows("Software") && shows("Hardware 2D") && shows("Full 3D"));
+    CHECK(!shows("Legacy 3D"));
     dialog.offered_renderers.assign(offered.begin(), offered.end());
     CHECK(!shows("Legacy 3D"));
     CHECK(shows("Software") && shows("Hardware 2D") && shows("Full 3D"));
@@ -3886,15 +3891,15 @@ void the_graphics_page_scrolls_its_rows() {
         CHECK(same_rect(heading.label, {158, tops[index] + 9, 309, 16}));
         CHECK(heading.control_area.width == 0 && heading.hint_lines == 0);
     }
-    // Renderer: a strip of Software, Hardware 2D, Legacy 3D and Full 3D, 76
-    // columns a level inside its border, on the line under its label, with
+    // Renderer: a strip of Software, Hardware 2D and Full 3D, 76 columns a
+    // level inside its border, on the line under its label, with
     // two status lines; Graphics card a drop-down under its label with one
     // hint line.
     const auto& renderer_row = open.rows.rows[1];
     CHECK(renderer_row.setting == Setting::renderer);
     CHECK(renderer_row.hint_is_status);
     CHECK(same_rect(renderer_row.label, {158, 98, 309, 16}));
-    CHECK(same_rect(renderer_row.control_area, {161, 116, 306, 16}));
+    CHECK(same_rect(renderer_row.control_area, {237, 116, 230, 16}));
     CHECK(renderer_row.hint_lines == 2);
     CHECK(renderer_row.hints[0].y == 134 && renderer_row.hints[1].y == 146);
     const auto& card = open.rows.rows[2];
@@ -3934,7 +3939,7 @@ void the_graphics_page_scrolls_its_rows() {
     const auto& unlocked = open.rows.rows[12];
     CHECK(unlocked.setting == Setting::unlocked_camera);
     CHECK(unlocked.lock == Lock::needs_3d_renderer);
-    CHECK(same_rect(unlocked.lock_area, {158, 743, 190, 16}));
+    CHECK(same_rect(unlocked.lock_area, {158, 743, 148, 16}));
     // Units: Zoomed out units a strip of Rendered, Dots and Icons, 56
     // columns a level, and After zoom a drop-down under its label.
     const auto& zoomed_out = open.rows.rows[14];
@@ -3987,7 +3992,7 @@ void the_graphics_page_scrolls_its_rows() {
     const auto last = settings::dialog_layout(dialog);
     CHECK(find_part(last, "Coastal waves", settings::no_control) != nullptr);
     CHECK(find_part(last, "Naval reflections", settings::no_control) != nullptr);
-    CHECK(find_part(last, "Needs Legacy 3D or Full 3D", settings::no_control) != nullptr);
+    CHECK(find_part(last, "Needs Full 3D", settings::no_control) != nullptr);
     CHECK(find_part(last, "After zoom", settings::no_control) == nullptr);
     CHECK(find_part(last, "New unit shadows", settings::no_control) == nullptr);
     CHECK(find_part(last, "Window frame", settings::no_control) == nullptr);
@@ -4218,8 +4223,7 @@ void every_switch_reads_and_sets_through_one_table() {
         CHECK(state == before);
     }
     CHECK(switches == 11);
-    // Renderer is a strip of Software, Hardware 2D, Legacy 3D and Full 3D,
-    // no switch: set_switch leaves it, and the strip reads and sets it by
+    // Renderer is a strip of Software, Hardware 2D and Full 3D, no switch: set_switch leaves it, and the strip reads and sets it by
     // level, as Enhanced anti-aliasing's strip does, the level of hardware
     // acceleration following.
     settings::EngineSettings both{};
@@ -4228,7 +4232,7 @@ void every_switch_reads_and_sets_through_one_table() {
     CHECK(geometry::kind_of(Setting::renderer) == geometry::RowKind::levels);
     CHECK(geometry::kind_of(Setting::anti_aliasing) == geometry::RowKind::levels);
     CHECK(geometry::kind_of(Setting::vertical_sync) != geometry::RowKind::levels);
-    CHECK(geometry::strip_of(Setting::renderer).levels == 4);
+    CHECK(geometry::strip_of(Setting::renderer).levels == 3);
     CHECK(geometry::strip_of(Setting::renderer).level_width == geometry::renderer_level_width);
     CHECK(
         geometry::strip_of(Setting::anti_aliasing).levels == settings::anti_aliasing_levels.size()
@@ -4236,17 +4240,17 @@ void every_switch_reads_and_sets_through_one_table() {
     CHECK(geometry::strip_of(Setting::vertical_sync).levels == 0);
     CHECK(geometry::strip_caption(Setting::renderer, 0) == "Software");
     CHECK(geometry::strip_caption(Setting::renderer, 1) == "Hardware 2D");
-    CHECK(geometry::strip_caption(Setting::renderer, 2) == "Legacy 3D");
-    CHECK(geometry::strip_caption(Setting::renderer, 3) == "Full 3D");
-    CHECK(geometry::strip_caption(Setting::renderer, 4).empty());
+    CHECK(geometry::strip_caption(Setting::renderer, 2) == "Full 3D");
+    CHECK(geometry::strip_caption(Setting::renderer, 3).empty());
     CHECK(geometry::strip_caption(Setting::anti_aliasing, 1) == "2x");
+    geometry::set_strip_level(both, Setting::renderer, 1);
+    CHECK(both.renderer == settings::Renderer::hardware_2d);
+    CHECK(both.hardware_acceleration == HardwareAcceleration::basic);
+    CHECK(geometry::strip_level(both, Setting::renderer) == 1);
     geometry::set_strip_level(both, Setting::renderer, 2);
-    CHECK(both.renderer == settings::Renderer::legacy_3d);
-    CHECK(both.hardware_acceleration == HardwareAcceleration::full);
-    CHECK(geometry::strip_level(both, Setting::renderer) == 2);
-    geometry::set_strip_level(both, Setting::renderer, 3);
     CHECK(both.renderer == settings::Renderer::full_3d);
     CHECK(both.hardware_acceleration == HardwareAcceleration::full);
+    CHECK(geometry::strip_level(both, Setting::renderer) == 2);
     geometry::set_strip_level(both, Setting::renderer, 9);
     CHECK(both.renderer == settings::Renderer::full_3d);
     geometry::set_strip_level(both, Setting::renderer, 1);
@@ -4258,18 +4262,16 @@ void every_switch_reads_and_sets_through_one_table() {
     geometry::set_switch(both, Setting::vertical_sync, true);
     CHECK(both.renderer == settings::Renderer::hardware_2d && both.vertical_sync);
     // The column under each level, and the nearest end outside the strip.
-    const renderer::SourceRect strip_area{161, 116, 306, 16};
+    const renderer::SourceRect strip_area{237, 116, 230, 16};
     const auto strip = geometry::strip_of(Setting::renderer);
-    CHECK(geometry::level_at(strip_area, strip, 162) == 0);
-    CHECK(geometry::level_at(strip_area, strip, 237) == 0);
-    CHECK(geometry::level_at(strip_area, strip, 238) == 1);
-    CHECK(geometry::level_at(strip_area, strip, 313) == 1);
-    CHECK(geometry::level_at(strip_area, strip, 314) == 2);
-    CHECK(geometry::level_at(strip_area, strip, 389) == 2);
-    CHECK(geometry::level_at(strip_area, strip, 390) == 3);
-    CHECK(geometry::level_at(strip_area, strip, 466) == 3);
+    CHECK(geometry::level_at(strip_area, strip, 238) == 0);
+    CHECK(geometry::level_at(strip_area, strip, 313) == 0);
+    CHECK(geometry::level_at(strip_area, strip, 314) == 1);
+    CHECK(geometry::level_at(strip_area, strip, 389) == 1);
+    CHECK(geometry::level_at(strip_area, strip, 390) == 2);
+    CHECK(geometry::level_at(strip_area, strip, 465) == 2);
     CHECK(geometry::level_at(strip_area, strip, 0) == 0);
-    CHECK(geometry::level_at(strip_area, strip, 900) == 3);
+    CHECK(geometry::level_at(strip_area, strip, 900) == 2);
 
     // Vertical sync's switch flips on a click anywhere on it, its knob
     // included, and takes the keys; Renderer's strip a click on each level.
@@ -4306,7 +4308,7 @@ void every_switch_reads_and_sets_through_one_table() {
     CHECK(vsync_dialog.forget_renderer_failures == 0);
 
     // The renderer passing to a later one, as Software to Hardware 2D or
-    // Legacy 3D to Full 3D, asks for the graphics card to be tried afresh,
+    // Hardware 2D to Full 3D, asks for the graphics card to be tried afresh,
     // once each time; a renderer kept, and an earlier one, keep the count.
     settings::Dialog dialog = graphics_page();
     const auto rows = geometry::open_rows(dialog).rows.rows;
@@ -4316,14 +4318,18 @@ void every_switch_reads_and_sets_through_one_table() {
     CHECK(dialog.forget_renderer_failures == 1);
     CHECK(click(dialog, level_centre(strip_row, 1)) == DialogAction::redraw);
     CHECK(dialog.forget_renderer_failures == 1);
-    CHECK(click(dialog, level_centre(strip_row, 3)) == DialogAction::changed);
+    CHECK(click(dialog, level_centre(strip_row, 2)) == DialogAction::changed);
     CHECK(dialog.chosen.renderer == settings::Renderer::full_3d);
     CHECK(dialog.chosen.hardware_acceleration == HardwareAcceleration::full);
     CHECK(dialog.forget_renderer_failures == 2);
-    CHECK(click(dialog, level_centre(strip_row, 2)) == DialogAction::changed);
-    CHECK(dialog.chosen.renderer == settings::Renderer::legacy_3d);
+    CHECK(click(dialog, level_centre(strip_row, 1)) == DialogAction::changed);
+    CHECK(dialog.chosen.renderer == settings::Renderer::hardware_2d);
     CHECK(dialog.forget_renderer_failures == 2);
-    CHECK(click(dialog, level_centre(strip_row, 3)) == DialogAction::changed);
+    CHECK(click(dialog, level_centre(strip_row, 2)) == DialogAction::changed);
+    CHECK(dialog.chosen.renderer == settings::Renderer::full_3d);
+    CHECK(dialog.forget_renderer_failures == 3);
+    // Where Legacy 3D's level was there is no level now.
+    CHECK(click(dialog, level_centre(strip_row, 3)) != DialogAction::changed);
     CHECK(dialog.chosen.renderer == settings::Renderer::full_3d);
     CHECK(dialog.forget_renderer_failures == 3);
     CHECK(click(dialog, level_centre(strip_row, 0)) == DialogAction::changed);
@@ -4337,19 +4343,15 @@ void every_switch_reads_and_sets_through_one_table() {
     CHECK(dialog.focused == settings::first_row_control + 1);
     for (const auto& [expected, count] :
          {std::pair{settings::Renderer::hardware_2d, 4U},
-          std::pair{settings::Renderer::legacy_3d, 5U},
-          std::pair{settings::Renderer::full_3d, 6U}}) {
+          std::pair{settings::Renderer::full_3d, 5U}}) {
         CHECK(settings::dialog_key(dialog, DialogKey::right) == DialogAction::changed);
         CHECK(dialog.chosen.renderer == expected);
         CHECK(dialog.forget_renderer_failures == count);
     }
     CHECK(settings::dialog_key(dialog, DialogKey::right) == DialogAction::redraw);
     CHECK(dialog.chosen.renderer == settings::Renderer::full_3d);
-    CHECK(dialog.forget_renderer_failures == 6);
-    for (const auto expected :
-         {settings::Renderer::legacy_3d,
-          settings::Renderer::hardware_2d,
-          settings::Renderer::software}) {
+    CHECK(dialog.forget_renderer_failures == 5);
+    for (const auto expected : {settings::Renderer::hardware_2d, settings::Renderer::software}) {
         CHECK(settings::dialog_key(dialog, DialogKey::left) == DialogAction::changed);
         CHECK(dialog.chosen.renderer == expected);
     }
@@ -4357,7 +4359,7 @@ void every_switch_reads_and_sets_through_one_table() {
     CHECK(settings::dialog_key(dialog, DialogKey::space) == DialogAction::none);
     CHECK(dialog.chosen.renderer == settings::Renderer::software);
     CHECK(settings::dialog_key(dialog, DialogKey::right) == DialogAction::changed);
-    CHECK(dialog.forget_renderer_failures == 7);
+    CHECK(dialog.forget_renderer_failures == 6);
     // Cancel puts it back.
     CHECK(settings::dialog_key(dialog, DialogKey::escape) == DialogAction::cancelled);
     CHECK(
@@ -4426,7 +4428,7 @@ void the_new_rows_lock_in_their_own_forms() {
     settings::Dialog dialog =
         graphics_page(current, locks, {settings::AccelerationState::no_usable_card, {}, false});
     const auto rows = geometry::open_rows(dialog).rows.rows;
-    CHECK(same_rect(rows[1].control_area, {161, 116, 306, 16}));
+    CHECK(same_rect(rows[1].control_area, {237, 116, 230, 16}));
     CHECK(same_rect(rows[1].lock_area, {319, 98, 148, 16}));
     CHECK(same_rect(rows[1].label, {158, 98, 153, 16}));
     CHECK(same_rect(rows[8].control_area, {415, 537, 52, 16}));
@@ -4501,7 +4503,7 @@ void the_new_rows_lock_in_their_own_forms() {
     );
     CHECK(shared.chosen.renderer == settings::Renderer::hardware_2d);
     CHECK(
-        click(shared, {shared_rows[1].control_area.x + 267, shared_rows[1].control_area.y + 8}) ==
+        click(shared, {shared_rows[1].control_area.x + 191, shared_rows[1].control_area.y + 8}) ==
         DialogAction::changed
     );
     CHECK(shared.chosen.renderer == settings::Renderer::full_3d);
@@ -4521,7 +4523,7 @@ void hardware_acceleration_shows_its_status() {
     constexpr std::string_view processor = "The processor draws and scales the view.";
     constexpr std::string_view retry = "Choose Software and back, or restore defaults.";
     constexpr std::string_view needs_memory = "Not in use: it needs at least 2 GB of memory.";
-    const std::array<Expected, 19> fixed{{
+    const std::array<Expected, 20> fixed{{
         {AccelerationState::off_driver_skipped, off, "A failed graphics driver is skipped."},
         {AccelerationState::needs_memory_driver_skipped,
          needs_memory,
@@ -4558,8 +4560,11 @@ void hardware_acceleration_shows_its_status() {
         {AccelerationState::full_waiting_for_game_end,
          "Hardware 2D for this shared game.",
          "Hardware 2D takes effect from the next game."},
-        {AccelerationState::full_3d_fell_back,
-         "Legacy 3D in use: Full 3D could not start here.",
+        {AccelerationState::full_3d_processor_places,
+         "Full 3D in use: the processor places models.",
+         retry},
+        {AccelerationState::full_3d_no_turning,
+         "Full 3D in use: the view cannot turn here.",
          retry},
     }};
     for (const auto& expected : fixed) {
@@ -4585,9 +4590,9 @@ void hardware_acceleration_shows_its_status() {
     CHECK(geometry::status_line(full_wait, 0) == "Software for this shared game.");
     CHECK(geometry::status_line(full_wait, 1) == "Full 3D takes effect from the next game.");
     full_wait.replay = true;
-    full_wait.renderer = settings::Renderer::legacy_3d;
+    full_wait.renderer = settings::Renderer::full_3d;
     CHECK(geometry::status_line(full_wait, 0) == "Software for this replay.");
-    CHECK(geometry::status_line(full_wait, 1) == "Legacy 3D takes effect from the next game.");
+    CHECK(geometry::status_line(full_wait, 1) == "Full 3D takes effect from the next game.");
     // A renderer that does not present at the level asked is passed over.
     full_wait.renderer = settings::Renderer::hardware_2d;
     CHECK(geometry::status_line(full_wait, 1) == "Full 3D takes effect from the next game.");
@@ -4597,8 +4602,8 @@ void hardware_acceleration_shows_its_status() {
     };
     CHECK(geometry::status_line(basic_wait, 0) == "Hardware 2D for this replay.");
     CHECK(geometry::status_line(basic_wait, 1) == "Full 3D takes effect from the next game.");
-    basic_wait.renderer = settings::Renderer::legacy_3d;
-    CHECK(geometry::status_line(basic_wait, 1) == "Legacy 3D takes effect from the next game.");
+    basic_wait.renderer = settings::Renderer::full_3d;
+    CHECK(geometry::status_line(basic_wait, 1) == "Full 3D takes effect from the next game.");
     // Every other state reads the same whichever level was asked for.
     for (const auto& status : acceleration_statuses()) {
         if (status.state == AccelerationState::waiting_for_game_end ||
@@ -5273,15 +5278,15 @@ void the_graphics_page_draws_its_locked_rows() {
         const geometry::Row* strip_row = row_of(drawn, Setting::renderer);
         CHECK(strip_row != nullptr && strip_row->control_area.width > 0);
         if (strip_row != nullptr && strip_row->control_area.width > 0) {
-            // Four levels share the strip inside its border. The caption
+            // Three levels share the strip inside its border. The caption
             // sits in a level's middle, so the fill is the pixel just inside.
             const renderer::SourceRect& strip = strip_row->control_area;
-            const int32_t level_width = (strip.width - 2) / 4;
+            const int32_t level_width = (strip.width - 2) / 3;
             const int32_t mid = strip.y + strip.height / 2;
             const int32_t origin = strip.x + 1;
             CHECK(at_top.at(origin + 2, mid) == kAccent);
             CHECK(at_top.at(origin + level_width + 2, mid) == kWell);
-            CHECK(at_top.at(origin + 3 * level_width + 2, mid) == kWell);
+            CHECK(at_top.at(origin + 2 * level_width + 2, mid) == kWell);
         }
         bool saw_hint = false;
         for (const geometry::Row& row : drawn.rows.rows)
@@ -5352,12 +5357,12 @@ void the_graphics_page_draws_its_locked_rows() {
     CHECK(full != nullptr && full->control_area.width > 0);
     if (full != nullptr && full->control_area.width > 0) {
         const renderer::SourceRect& strip = full->control_area;
-        const int32_t level_width = (strip.width - 2) / 4;
+        const int32_t level_width = (strip.width - 2) / 3;
         const int32_t mid = strip.y + strip.height / 2;
         const int32_t origin = strip.x + 1;
         CHECK(unlocked.at(origin + 2, mid) == kWell);
-        CHECK(unlocked.at(origin + 2 * level_width + 2, mid) == kWell);
-        CHECK(unlocked.at(origin + 3 * level_width + 2, mid) == kAccent);
+        CHECK(unlocked.at(origin + level_width + 2, mid) == kWell);
+        CHECK(unlocked.at(origin + 2 * level_width + 2, mid) == kAccent);
     }
 }
 
@@ -5869,7 +5874,7 @@ void the_kit_gallery_row_moves_only_developers_list() {
         {Page::controls, 0xd493a027214fca9e},
         {Page::common_tweaks, 0x44dc18d94cdd97eb},
         {Page::language, 0xe63020cb8a82f27a},
-        {Page::graphics, 0x522e69ad416f6e76},
+        {Page::graphics, 0x9daf497dcf631475},
         {Page::user_interface, 0xdf73cd4c891b42ca},
         {Page::touch, 0x3b25880baa79dbcf},
         {Page::controller, 0x46f65bde48557898},
@@ -7667,14 +7672,14 @@ void fonts_load_and_every_text_fits_its_place() {
           "Hardware 2D; no smoothing when zoomed out here.",
           "Hardware 2D in use.",
           "Hardware 2D for this shared game.",
-          "Legacy 3D in use: the card draws the view.",
+          "Full 3D in use: the processor places models.",
+          "Full 3D in use: the view cannot turn here.",
           "It smooths the zoomed-out view.",
           "Here the view is drawn as with Software.",
           "Each frame waits for the display: no tearing.",
           "Not available here",
           "Software",
           "Hardware 2D",
-          "Legacy 3D",
           "Full 3D"})
         std::cout << "'" << text << "' is " << small_width(text) << " columns\n";
     // The Graphics page at every offset, under every lock and with every
@@ -9069,8 +9074,7 @@ void smooth_motion_shows_and_changes() {
 
 /// Leaving the renderers that draw the battlefield on the graphics card
 /// turns the four effects off, an effect turned on below them stays on, and
-/// reaching them turns all four on at their own defaults; Full 3D to Legacy
-/// 3D leaves them.
+/// reaching them turns all four on at their own defaults.
 void hardware_acceleration_moves_the_effects() {
     const std::array<uint32_t settings::EngineSettings::*, 4> effects{
         &settings::EngineSettings::weapon_lighting,
@@ -9086,10 +9090,9 @@ void hardware_acceleration_moves_the_effects() {
     dialog.chosen.wreck_glow = 150;
     dialog.focused = acceleration_row;
     dialog.focus_shown = true;
-    CHECK(settings::dialog_key(dialog, DialogKey::left) == DialogAction::changed);
-    CHECK(dialog.chosen.renderer == settings::Renderer::legacy_3d);
     CHECK(dialog.chosen.wreck_glow == 150);
     CHECK(settings::dialog_key(dialog, DialogKey::left) == DialogAction::changed);
+    CHECK(dialog.chosen.renderer == settings::Renderer::hardware_2d);
     CHECK(dialog.chosen.hardware_acceleration == settings::HardwareAcceleration::basic);
     for (const auto field : effects)
         CHECK(dialog.chosen.*field == 0);
@@ -9106,7 +9109,7 @@ void hardware_acceleration_moves_the_effects() {
     CHECK(settings::dialog_key(dialog, DialogKey::left) == DialogAction::changed);
     CHECK(dialog.chosen.hardware_acceleration == settings::HardwareAcceleration::off);
     CHECK(dialog.chosen.wreck_glow == 10);
-    for (int32_t press = 0; press < 3; ++press)
+    for (int32_t press = 0; press < 2; ++press)
         CHECK(settings::dialog_key(dialog, DialogKey::right) == DialogAction::changed);
     CHECK(dialog.chosen.renderer == settings::Renderer::full_3d);
     CHECK(dialog.chosen.hardware_acceleration == settings::HardwareAcceleration::full);
@@ -9172,10 +9175,7 @@ void visual_effects_show_and_change() {
     CHECK(geometry::shown_locks(dialog).water_effects == settings::Lock::needs_3d_renderer);
     CHECK(geometry::shown_locks(dialog).camera_3d == settings::Lock::needs_3d_renderer);
     CHECK(geometry::shown_locks(dialog).unlocked_camera == settings::Lock::needs_3d_renderer);
-    // Legacy 3D and Full 3D draw the water's effects and the turned view.
-    dialog.chosen.set_renderer(settings::Renderer::legacy_3d);
-    CHECK(geometry::shown_locks(dialog).water_effects == settings::Lock::none);
-    CHECK(geometry::shown_locks(dialog).camera_3d == settings::Lock::none);
+    // Full 3D draws the water's effects and the turned view.
     dialog.chosen.set_renderer(settings::renderer_for(settings::HardwareAcceleration::full));
     CHECK(geometry::shown_locks(dialog).water_effects == settings::Lock::none);
     CHECK(geometry::shown_locks(dialog).camera_3d == settings::Lock::none);

@@ -260,16 +260,20 @@ std::optional<HardwareAcceleration> stored_acceleration(std::string_view text) {
     return number->value > 0 ? HardwareAcceleration::full : HardwareAcceleration::off;
 }
 
-/// Returns the renderer the preferences keep: the renderer key's word, else
-/// the renderer the hardware acceleration key the setting was before stood
-/// for (renderer_for).
+/// Returns the renderer the preferences keep: the renderer key's word, a
+/// retired renderer's word read as the renderer that draws in its place,
+/// else the renderer the hardware acceleration key the setting was before
+/// stood for (renderer_for).
 ///
 /// @param values the preferences
 /// @return the renderer; nothing when neither key holds a value read so
 std::optional<Renderer> stored_renderer(const oa::platform::preferences::Values& values) {
-    if (const auto found = values.find(std::string{key::renderer}); found != values.end())
+    if (const auto found = values.find(std::string{key::renderer}); found != values.end()) {
         if (const auto renderer = renderer_from_text(found->second))
             return renderer;
+        if (const RetiredRenderer* const retired = retired_renderer(found->second))
+            return retired->now;
+    }
     if (const auto found = values.find(std::string{key::hardware_acceleration});
         found != values.end())
         if (const auto level = stored_acceleration(found->second))
@@ -1010,6 +1014,27 @@ EngineSettings read_settings(
             settings.graphics_packs_off.emplace_back(id);
     }
     return settings;
+}
+
+const RetiredRenderer* move_retired_renderer(oa::platform::preferences::Values& values) {
+    const auto found = values.find(std::string{key::renderer});
+    if (found == values.end())
+        return nullptr;
+    const RetiredRenderer* const retired = retired_renderer(found->second);
+    if (retired == nullptr)
+        return nullptr;
+    found->second = std::string{renderer_text(retired->now)};
+    values[std::string{key::renderer_note}] = std::string{retired->word};
+    return retired;
+}
+
+const RetiredRenderer* noted_retired_renderer(const oa::platform::preferences::Values& values) {
+    const auto found = values.find(std::string{key::renderer_note});
+    return found == values.end() ? nullptr : retired_renderer(found->second);
+}
+
+bool forget_renderer_note(oa::platform::preferences::Values& values) {
+    return values.erase(std::string{key::renderer_note}) != 0;
 }
 
 bool graphics_pack_on(const EngineSettings& settings, std::string_view id) noexcept {

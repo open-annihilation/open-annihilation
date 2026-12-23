@@ -349,8 +349,6 @@ uint64_t peak_ceiling_bytes(oa::ui::engine_settings::Renderer renderer, uint32_t
     case full_3d:
         measured = base_side ? 1217441792 : 787038208;
         break;
-    case legacy_3d:
-        return 0;
     }
     return measured + peak_ceiling_slack_bytes;
 }

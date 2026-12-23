@@ -191,8 +191,10 @@ inline constexpr std::string_view interface_words[] = {
     "Font shadow",
     "Frozen",
     "Full",
-    "Full 3D could not start on this graphics card, so the game now uses Legacy 3D. You can try it "
-    "again under Graphics in the OA settings.",
+    "Full 3D could not place models on this graphics card, so the processor now places them when "
+    "the view is turned. You can try it again under Graphics in the OA settings.",
+    "Full 3D could not use this graphics card for a turned view, so the view cannot be turned. You "
+    "can try it again under Graphics in the OA settings.",
     "Full in use: the graphics card draws the view.",
     "GAME FOLDER FOUND",
     "Get installs it again.",
@@ -448,6 +450,7 @@ inline constexpr std::string_view interface_words[] = {
     "Touch",
     "Try again",
     "Turn it on in the Library.",
+    "Turning the view needs graphics support this machine does not have.",
     "UI kit gallery",
     "UNDO",
     "UNLOAD",

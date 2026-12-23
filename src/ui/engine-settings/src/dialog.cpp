@@ -1476,7 +1476,7 @@ std::string_view lock_text(Lock lock) noexcept {
     case Lock::needs_sticky:
         return "Needs Sticky";
     case Lock::needs_3d_renderer:
-        return "Needs Legacy 3D or Full 3D";
+        return "Needs Full 3D";
     case Lock::needs_full_3d:
         return "Needs 3D camera";
     case Lock::one_graphics_card:

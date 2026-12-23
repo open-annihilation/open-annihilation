@@ -1185,8 +1185,9 @@ void test_screen_size_is_a_choice() {
     oa::ui::game_switch::set_switch_hooks({});
 }
 
-/// Kingdoms offers three renderers. One it does not offer shows as Full 3D
-/// and stays stored until the player picks another.
+/// Kingdoms offers three renderers, the three the game has. Legacy 3D's
+/// word, stored before it stopped being a renderer, shows as Full 3D and is
+/// written as Full 3D's with the next save, whichever setting changed.
 void test_kingdoms_offers_three_renderers() {
     namespace engine = oa::ui::engine_settings;
     namespace prefs = oa::platform::preferences;
@@ -1218,7 +1219,10 @@ void test_kingdoms_offers_three_renderers() {
     OA_CHECK(pointer.press("settings.vertical-sync"));
     OA_CHECK(pointer.press("settings.ok"));
     auto saved = prefs::load(profile);
-    OA_CHECK(saved[sync] == "1" && saved[key] == "legacy-3d");
+    OA_CHECK(saved[sync] == "1" && saved[key] == "full-3d");
+    // The note stays for the game that offered Legacy 3D to tell the player.
+    OA_CHECK(saved[std::string(engine::key::renderer_note)] == "legacy-3d");
+    OA_CHECK(std::ranges::equal(oa::ui::settings::kingdoms_renderers, engine::renderers));
 
     // A press takes the level drawn under it.
     OA_CHECK(open() == "Full 3D");

@@ -1223,10 +1223,10 @@ struct Options {
     // --frame-times FILE: where --render-script writes how long each drawn
     // frame took, part by part (director_frame_times.hpp); empty for none.
     fs::path director_frame_times;
-    // --legacy-3d: the turned view draws as Legacy 3D
-    // (renderer_legacy_scene.hpp), 0.9.3's turned view, wherever Full 3D
-    // would draw it, the tier left to the other flags and the setting: the
-    // checks' older form of --renderer=legacy-3d (Runtime::asked_renderer).
+    // --legacy-3d or --renderer=legacy-3d was given. Legacy 3D is no longer
+    // a renderer: --renderer=legacy-3d runs as --renderer=full-3d,
+    // --legacy-3d changes nothing, and the start warns of either
+    // (retired_renderer_warning).
     bool legacy_3d = false;
     // --effect NAME=PERCENT, once for each effect it sets: the percent
     // --render-script draws an effect at in place of the run's settings,
@@ -1246,7 +1246,7 @@ struct Options {
     // --max-fps was given: its rate holds for the run whatever the settings
     // say, and is never saved.
     bool max_frames_per_second_given = false;
-    // --renderer=software|hardware-2d|legacy-3d|full-3d, or its older
+    // --renderer=software|hardware-2d|full-3d, or its older
     // forms --hardware-acceleration=off|basic|full (Software, Hardware 2D,
     // Full 3D), --hardware-acceleration (Full 3D) and
     // --no-hardware-acceleration (Software): decides the renderer for the
@@ -1271,7 +1271,8 @@ struct Options {
     bool force_capable = false;
     // --fail-full-3d-check, for checks and the proof of the fallback: Full
     // 3D's self-check fails as on a card that places a vertex otherwise, so
-    // that the game records full-3d-unusable and steps down to Legacy 3D.
+    // that the game records full-3d-unusable and the processor places the
+    // turned view's models.
     bool fail_full_3d_check = false;
     // --display-modes MODES, which only unattended runs take: a made-up
     // monitor in place of the display's own report, for checks on SDL's
@@ -1426,6 +1427,13 @@ void release_launch_window();
 /// @return the renderer
 [[nodiscard]] oa::ui::engine_settings::Renderer
 renderer_asked(const Options& options, oa::ui::engine_settings::Renderer setting) noexcept;
+
+/// Returns what a start says when the command line names a renderer the
+/// game has no more: --legacy-3d and --renderer=legacy-3d run as Full 3D.
+///
+/// @param options the parsed command line (Options::legacy_3d)
+/// @return the warning's line; empty when neither flag was given
+[[nodiscard]] std::string_view retired_renderer_warning(const Options& options) noexcept;
 
 /// Whether two paths name one file: the same file on disk when both are
 /// there, else the same absolute path once normalised.
