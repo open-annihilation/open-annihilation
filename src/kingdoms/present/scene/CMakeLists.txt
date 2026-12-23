@@ -23,7 +23,7 @@ target_link_libraries(oa-kingdoms-present-scene
          oa-kingdoms-core-game oa-kingdoms-core-combat oa-formats-palette-sets oa-base-geometry
          oa-formats-gaf
   PRIVATE oa-kingdoms-present-output oa-kingdoms-core-unit oa-present-model-pipeline
-          oa-base-game-math oa-options)
+          oa-present-effects-shared oa-base-game-math oa-options)
 target_compile_features(oa-kingdoms-present-scene PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

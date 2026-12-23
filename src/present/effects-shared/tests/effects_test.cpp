@@ -3,7 +3,8 @@
 
 // A pixel item takes its colour from the palette it is handed and keeps the
 // square its caller clipped, and a sprite takes its scale and opacity from the
-// style row the item names.
+// style row the item names. A picture left as it is copies where its world
+// place says; one a game mixes keeps its mix, its colours and its lie.
 #include "oa/present/effects_shared/effects.hpp"
 
 #include "oa/test/check.hpp"
@@ -87,6 +88,54 @@ void test_sprite_takes_the_style() {
     OA_CHECK(sprite.surface_effect && sprite.explosion);
     OA_CHECK(sprite.key == 11);
     OA_CHECK(sprite.world_position.has_value() && sprite.world_position->z == 3);
+    // Nothing else was asked for, so the picture is copied, standing, in the
+    // colours a picture takes when no use is named.
+    OA_CHECK(!sprite.packed && !sprite.opacity && !sprite.terrain_decal);
+    OA_CHECK(sprite.use == oa::present::PictureUse::feature);
+}
+
+void test_a_mixed_picture_keeps_its_mix_and_its_colours() {
+    oa::formats::gaf::RenderedFrame indexed;
+    oa::present::scene::PackedPicture colours;
+    // A half mixed picture that lies flat with no place in the world, as a
+    // puff of smoke; a fading one of a file of colours, standing, as a flame.
+    EffectItem puff;
+    puff.kind = EffectKind::sprite;
+    puff.place = {21, 34};
+    puff.picture = &indexed;
+    puff.key = 0x1122334455667788U;
+    puff.use = oa::present::PictureUse::effect;
+    puff.half = true;
+    puff.terrain_decal = true;
+    puff.in_world = false;
+    puff.world = {5, 6, 7};
+    EffectItem flame;
+    flame.kind = EffectKind::sprite;
+    flame.place = {-3, 9};
+    flame.packed = &colours;
+    flame.use = oa::present::PictureUse::effect;
+    flame.opacity = uint8_t{0x60};
+    flame.world = {0x10000, 0x20000, 0x30000};
+    Frame frame;
+    const EffectItem items[]{puff, flame};
+    dispatch_effects(frame, items, {});
+    OA_CHECK(frame.draws.size() == 2 && frame.sprites.size() == 2);
+    if (frame.draws.size() != 2 || frame.sprites.size() != 2)
+        return;
+    OA_CHECK(frame.draws[0].kind == DrawKind::blended_sprite && frame.draws[0].index == 0);
+    OA_CHECK(frame.draws[1].kind == DrawKind::sprite && frame.draws[1].index == 1);
+    const auto& low = frame.sprites[0];
+    OA_CHECK(low.frame == &indexed && !low.packed);
+    OA_CHECK(low.place.x == 21 && low.place.y == 34);
+    OA_CHECK(low.key == 0x1122334455667788U);
+    OA_CHECK(low.use == oa::present::PictureUse::effect);
+    OA_CHECK(low.terrain_decal && !low.opacity && !low.world_position);
+    const auto& high = frame.sprites[1];
+    OA_CHECK(!high.frame && high.packed == &colours);
+    OA_CHECK(high.place.x == -3 && high.place.y == 9);
+    OA_CHECK(high.opacity == uint8_t{0x60} && !high.terrain_decal);
+    OA_CHECK(high.world_position && high.world_position->y == 0x20000);
+    OA_CHECK(frame.spatial_particles.empty() && frame.squares.empty());
 }
 
 void test_a_flash_is_lit_and_a_missing_picture_appends_nothing() {
@@ -94,8 +143,11 @@ void test_a_flash_is_lit_and_a_missing_picture_appends_nothing() {
     EffectItem flash;
     flash.kind = EffectKind::flash;
     flash.picture = &picture;
+    // A flash that is also to be mixed is still a flash.
+    flash.half = true;
     EffectItem missing;
     missing.kind = EffectKind::sprite;
+    missing.half = true;
     Frame frame;
     const EffectItem items[]{flash, missing};
     dispatch_effects(frame, items, {});
@@ -110,6 +162,7 @@ void test_a_flash_is_lit_and_a_missing_picture_appends_nothing() {
 int main() {
     test_pixel_uses_the_palette_and_its_square();
     test_sprite_takes_the_style();
+    test_a_mixed_picture_keeps_its_mix_and_its_colours();
     test_a_flash_is_lit_and_a_missing_picture_appends_nothing();
     return oa::test::check_exit_status();
 }

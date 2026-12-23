@@ -7617,6 +7617,16 @@ void check_indexed_scene() {
         OA_CHECK(binding.width == c.binding_w && binding.height == c.binding_h);
         OA_CHECK(binding.handle == c.binding_handle && !binding.source);
         screen.record.sample_key = 0x2222;
+        // The same picture as one of the effects both games draw: the shared
+        // effect draws append it.
+        scene::SpriteRequest effect{
+            {c.x, c.y}, static_cast<uint8_t>(c.shadow), c.fade, static_cast<uint32_t>(c.alpha), 0
+        };
+        effect.effect = true;
+        screen.begin_picture(true);
+        screen.draw_animation(cel, effect);
+        const auto shared_draws = screen.world.draws;
+        const auto shared_sprites = screen.world.sprites;
         screen.begin_picture(true);
         screen.draw_animation(
             cel,
@@ -7656,6 +7666,28 @@ void check_indexed_scene() {
                 sprite.frame->pixels == cel.pixels && sprite.frame->coverage == cel.coverage &&
                 sprite.frame->origin_x == c.frame_dx && sprite.frame->origin_y == c.frame_dy
             );
+        // What the program's states say of the picture, the shared draw wrote too.
+        OA_CHECK(shared_draws.size() == 1 && shared_sprites.size() == 1);
+        if (shared_draws.size() == 1 && shared_sprites.size() == 1) {
+            const auto& shared = shared_sprites.front();
+            OA_CHECK(
+                shared_draws.front().kind ==
+                (state == 5 ? DrawKind::blended_sprite : DrawKind::sprite)
+            );
+            OA_CHECK(shared.terrain_decal == (state != 4));
+            OA_CHECK(shared.opacity.has_value() == (state == 6));
+            OA_CHECK(!shared.opacity || *shared.opacity == c.alpha);
+            OA_CHECK(shared.place.x == c.x && shared.place.y == c.y);
+            OA_CHECK(shared.use == PictureUse::effect && !shared.packed);
+            OA_CHECK(shared.frame == sprite.frame && shared.key == sprite.key);
+            OA_CHECK(shared.world_position && sprite.world_position);
+            if (shared.world_position && sprite.world_position)
+                OA_CHECK(
+                    shared.world_position->x == sprite.world_position->x &&
+                    shared.world_position->y == sprite.world_position->y &&
+                    shared.world_position->z == sprite.world_position->z
+                );
+        }
         std::fill_n(screen.frame.pixels(), screen.frame.pixel_count(), uint16_t{0x2222});
         scene::replay_draws(screen.world, 0, 1, screen.backend, screen.device_pictures());
         OA_CHECK(screen.record.sample_key == 0x2222);

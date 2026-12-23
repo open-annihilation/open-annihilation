@@ -245,7 +245,7 @@ void draw_flame(Setup& state, const KingdomsShot& shot) {
         const auto& h = active.battle.hooks;
         const auto& box = active.play_area;
         const effects::ParticleView camera{
-            active.game, {box.x1, box.y1, box.x2, box.y2}, active.world_effects.pictures
+            active.game, {box.x1, box.y1, box.x2, box.y2}, effect_pictures(active)
         };
         const effects::ParticleDrawHooks device{h.context, h.holder, h.acquire, h.release};
         effects::render_draw_flame_frames(
@@ -611,7 +611,35 @@ void draw_effect(
     uint32_t alpha,
     bool attached
 ) {
-    draw_world_frame(state, frame, {at, shadow, fade, alpha, elevation, attached, true});
+    draw_world_frame(state, frame, {at, shadow, fade, alpha, elevation, attached, true, true});
+}
+
+present::view::SpriteHooks effect_pictures(Setup& state) {
+    auto pictures = state.world_effects.pictures;
+    pictures.draw = [](void* owner,
+                       const formats::gaf::Frame* frame,
+                       int32_t x,
+                       int32_t y,
+                       uint8_t shadow,
+                       int32_t fade,
+                       uint32_t alpha) {
+        present::scene::SpriteRequest request{{x, y}, shadow, fade, alpha};
+        request.effect = true;
+        draw_world_frame(match(owner), frame, request);
+    };
+    pictures.standing =
+        [](void* owner, const formats::gaf::Frame* frame, int32_t x, int32_t y, int32_t elevation) {
+            present::scene::SpriteRequest request{.at = {x, y}, .elevation = elevation};
+            request.effect = true;
+            draw_world_frame(match(owner), frame, request);
+        };
+    return pictures;
+}
+
+effects::PointPlaces point_places(Setup& state) {
+    return {&state, [](void* owner, const sim::map::CellPoint& position) {
+                match(owner).software->point_places.push_back({position.x, position.y, position.z});
+            }};
 }
 
 } // namespace match_calls

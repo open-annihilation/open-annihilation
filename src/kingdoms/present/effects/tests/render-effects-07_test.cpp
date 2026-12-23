@@ -3348,6 +3348,10 @@ namespace view = oa::kingdoms::present::view;
 struct Draw {
     std::vector<DrawEvent> events{};
     const ParticleVertex* vertices{};
+    /// Where the hooks were told each point of a batch is, and how many
+    /// events there were when they were told the first.
+    std::vector<CellPoint> places{};
+    size_t placed_after{};
     int depth{};
     gaf::Sequence sequence{};
     std::array<int64_t, 4> offsets{};
@@ -3567,10 +3571,42 @@ void check_batch() {
         draw.vertices = storage.vertices.data();
         KingdomsGame game{};
         const ParticleView projection{game, camera(game, c), {}};
-        render_submit_point_batch(storage, nodes, projection, draw.hooks());
-        draw.check(std::span(batch_calls).subspan(c.first_call, c.call_count));
+        auto hooks = draw.hooks();
+        hooks.places = {&draw, [](void* p, const CellPoint& place) {
+                            auto& d = *static_cast<Draw*>(p);
+                            if (d.places.empty())
+                                d.placed_after = d.events.size();
+                            d.places.push_back(place);
+                        }};
+        render_submit_point_batch(storage, nodes, projection, hooks);
+        const auto calls = std::span(batch_calls).subspan(c.first_call, c.call_count);
+        draw.check(calls);
         check_record(storage.vertices, expected);
         check_record(nodes, projected);
+        // A place for each point the program submitted, told before the
+        // batch is drawn: the place of the drop the program projected to that
+        // vertex, in the order of the list.
+        int64_t submitted = 0;
+        for (const auto& call : calls)
+            if (call.called == batch_calls_submit)
+                submitted = call.arguments[3].offset;
+        OA_CHECK(static_cast<int64_t>(draw.places.size()) == submitted);
+        if (submitted)
+            OA_CHECK(draw.placed_after == 2 && draw.events.at(2).kind == batch_calls_mode);
+        size_t told = 0;
+        const auto end = storage.slot.emitter.list.sentinel;
+        for (auto i = storage.slot.sentinel.next; i != end; i = nodes[i].next) {
+            const auto& drop = nodes[i].drop;
+            if (told == draw.places.size())
+                break;
+            const auto& vertex = storage.vertices[told];
+            if (vertex.x != static_cast<float>(drop.screen_x) ||
+                vertex.y != static_cast<float>(drop.screen_y))
+                continue;
+            const auto& place = draw.places[told++];
+            OA_CHECK(place.x == drop.x && place.y == drop.y && place.z == drop.z);
+        }
+        OA_CHECK(told == draw.places.size());
     }
 }
 

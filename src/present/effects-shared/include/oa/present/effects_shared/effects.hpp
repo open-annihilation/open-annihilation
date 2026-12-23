@@ -10,10 +10,12 @@
 
 #include "oa/formats/gaf.hpp"
 #include "oa/present/scene/frame.hpp"
+#include "oa/present/scene/picture_use.hpp"
 
 #include <array>
 #include <cstdint>
 #include <cstdlib>
+#include <optional>
 #include <span>
 
 namespace oa::present::effects {
@@ -39,7 +41,10 @@ struct EffectStyle {
 inline constexpr uint32_t no_effect_style = ~uint32_t{0};
 
 /// One effect a caller has already placed. A pixel's square is the caller's,
-/// already clipped.
+/// already clipped. A picture is `picture` or `packed`, whichever its file
+/// holds. The members from `packed` on describe a picture of a game that
+/// mixes its effects on a 16-bit device; left alone, the picture is copied
+/// where `world` says, as Total Annihilation draws it.
 struct EffectItem {
     EffectKind kind{};
     scene::FramePoint place{};
@@ -56,6 +61,21 @@ struct EffectItem {
     bool emissive{};
     bool surface_effect{};
     bool explosion{};
+    /// The picture of a file that holds colours; `picture` is then null.
+    const scene::PackedPicture* packed{};
+    /// Which of the game's palettes an indexed picture takes its colours from.
+    PictureUse use{PictureUse::feature};
+    /// How strongly a fading picture covers what is under it, 255 the most.
+    /// None copies the picture.
+    std::optional<uint8_t> opacity{};
+    /// The picture is mixed half and half with what is under it. A flash
+    /// stays a flash.
+    bool half{};
+    /// The picture lies on the ground when the camera turns.
+    bool terrain_decal{};
+    /// `world` is the picture's place in the world. A picture without one
+    /// has only its `place` in the frame.
+    bool in_world{true};
 };
 
 /// Where the two games' effect tables differ. A null palette means
@@ -67,9 +87,10 @@ struct EffectTables {
     std::span<const EffectStyle> styles{};
 };
 
-/// Appends each item, in order, as a pixel square, a sprite or a lit sprite.
-/// A pixel also appends one ParticleDraw, in the same order as the squares,
-/// so the two lists stay paired. A sprite or a flash appends no particle.
+/// Appends each item, in order, as a pixel square, a sprite, a blended sprite
+/// or a lit sprite. A pixel also appends one ParticleDraw, in the same order
+/// as the squares, so the two lists stay paired. A sprite or a flash appends
+/// no particle; one with neither `picture` nor `packed` appends nothing.
 /// A flash the caller does not want is left out of `items`.
 ///
 /// @param frame the frame the draws are appended to

@@ -30,15 +30,20 @@ void append_pixel(scene::Frame& frame, const EffectItem& item, const EffectTable
 }
 
 void append_picture(scene::Frame& frame, const EffectItem& item, const EffectTables& tables) {
-    if (item.picture == nullptr)
+    if (item.picture == nullptr && item.packed == nullptr)
         return;
     const EffectStyle* style = nullptr;
     if (item.style != no_effect_style && item.style < tables.styles.size())
         style = &tables.styles[item.style];
     scene::SpriteDraw sprite;
     sprite.frame = item.picture;
+    sprite.packed = item.packed;
+    sprite.use = item.use;
     sprite.place = item.place;
-    sprite.world_position = item.world;
+    if (item.in_world)
+        sprite.world_position = item.world;
+    sprite.terrain_decal = item.terrain_decal;
+    sprite.opacity = item.opacity;
     sprite.surface_effect = item.surface_effect;
     sprite.explosion = item.explosion;
     sprite.key = item.key;
@@ -48,8 +53,9 @@ void append_picture(scene::Frame& frame, const EffectItem& item, const EffectTab
         sprite.soft_effect = style->soft;
     }
     frame.sprites.push_back(sprite);
-    const auto kind =
-        item.kind == EffectKind::flash ? scene::DrawKind::lit_sprite : scene::DrawKind::sprite;
+    const auto kind = item.kind == EffectKind::flash ? scene::DrawKind::lit_sprite
+                      : item.half                    ? scene::DrawKind::blended_sprite
+                                                     : scene::DrawKind::sprite;
     frame.draws.push_back({kind, static_cast<uint32_t>(frame.sprites.size() - 1)});
 }
 

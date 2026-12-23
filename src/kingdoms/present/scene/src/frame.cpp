@@ -7,6 +7,7 @@
 #include "oa/base/game_math.hpp"
 #include "oa/kingdoms/present/output.hpp"
 #include "oa/kingdoms/present/palette.hpp"
+#include "oa/present/effects_shared/effects.hpp"
 
 #include <limits>
 
@@ -18,7 +19,6 @@ using oa::present::scene::Draw;
 using oa::present::scene::DrawKind;
 using oa::present::scene::LineDraw;
 using oa::present::scene::SpriteDraw;
-using oa::present::scene::SquareDraw;
 
 constexpr uint32_t mark_bit = 1u << 31;
 constexpr int32_t fixed_bits = 16;
@@ -41,21 +41,40 @@ oa::present::scene::Rgb ink(uint32_t colour) noexcept {
     );
 }
 
-void record_point(KingdomsFrame& frame, const core::HandlerVertex& vertex) {
+/// Turns map pixels into the shared record's 16.16 with 32-bit wrap.
+int32_t fixed(int32_t pixels) noexcept {
+    return static_cast<int32_t>(static_cast<uint32_t>(pixels) << fixed_bits);
+}
+
+/// Hands a point the device would draw to the shared effect draws, as a
+/// square of one pixel with its place in the world.
+/// @param place where it is in the world, or null for the map's floor under it
+void record_point(
+    KingdomsFrame& frame, const core::HandlerVertex& vertex, const KingdomsPoint* place
+) {
     const auto& clip = frame.view.clip;
     const double x = vertex.x;
     const double y = vertex.y;
     const bool inside = x >= clip.left && x < clip.right && y >= clip.top && y < clip.bottom;
     if (!inside || !(vertex.colour & mark_bit))
         return;
-    const auto left = truncate_low32(x);
-    const auto top = truncate_low32(y);
-    append(
-        frame,
-        DrawKind::pixel_square,
-        frame.squares,
-        SquareDraw{left, top, left + 1, top + 1, ink(vertex.colour), true}
-    );
+    oa::present::effects::EffectItem pixel{};
+    pixel.kind = oa::present::effects::EffectKind::pixel;
+    pixel.left = truncate_low32(x);
+    pixel.top = truncate_low32(y);
+    pixel.right = pixel.left + 1;
+    pixel.bottom = pixel.top + 1;
+    pixel.color = ink(vertex.colour);
+    if (place)
+        pixel.world = {place->x, place->y, place->z};
+    else
+        pixel.world = {
+            fixed(pixel.left + frame.view.camera_x), 0, fixed(pixel.top + frame.view.camera_y)
+        };
+    // The colour is the device's own, and the device draws a point only with its mark.
+    oa::present::effects::EffectTables tables{};
+    tables.marked = true;
+    oa::present::effects::dispatch_effects(frame, {&pixel, 1}, tables);
 }
 
 /// A line takes the colour of the end it arrives at.
@@ -75,11 +94,6 @@ void record_line(
             (to.colour & mark_bit) != 0
         }
     );
-}
-
-/// Turns map pixels into the shared record's 16.16 with 32-bit wrap.
-int32_t fixed(int32_t pixels) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(pixels) << fixed_bits);
 }
 
 /// What the walk of one picture needs at each of its leaves.
@@ -104,6 +118,36 @@ struct SpriteWalk {
         const bool half = mixes && !weighted && state.blend_enabled;
         const bool stands =
             mixes && ((request.elevation && !half && !weighted) || (request.attached && half));
+        std::optional<oa::present::scene::FixedPoint> world;
+        if (request.elevation) {
+            const auto height = *request.elevation;
+            world = oa::present::scene::FixedPoint{
+                fixed(request.at.x + frame.view.camera_x),
+                fixed(height),
+                fixed(request.at.y + frame.view.camera_y + (height >> 1))
+            };
+        }
+        if (stands && request.label)
+            frame.labels.push_back(static_cast<uint32_t>(frame.sprites.size()));
+        if (request.effect) {
+            // A layer of an effect both games draw goes to the frame as theirs do.
+            oa::present::effects::EffectItem item{};
+            item.kind = oa::present::effects::EffectKind::sprite;
+            item.picture = picture.frame;
+            item.packed = picture.packed;
+            item.use = picture.use;
+            item.key = reinterpret_cast<uintptr_t>(&picture);
+            item.place = {request.at.x, request.at.y};
+            item.terrain_decal = !stands;
+            item.half = half;
+            if (weighted)
+                item.opacity = static_cast<uint8_t>(colour >> 24);
+            item.in_world = world.has_value();
+            if (world)
+                item.world = *world;
+            oa::present::effects::dispatch_effects(frame, {&item, 1}, {});
+            return;
+        }
         SpriteDraw draw{};
         draw.frame = picture.frame;
         draw.packed = picture.packed;
@@ -113,16 +157,7 @@ struct SpriteWalk {
         draw.terrain_decal = !stands;
         if (weighted)
             draw.opacity = static_cast<uint8_t>(colour >> 24);
-        if (request.elevation) {
-            const auto height = *request.elevation;
-            draw.world_position = oa::present::scene::FixedPoint{
-                fixed(request.at.x + frame.view.camera_x),
-                fixed(height),
-                fixed(request.at.y + frame.view.camera_y + (height >> 1))
-            };
-        }
-        if (stands && request.label)
-            frame.labels.push_back(static_cast<uint32_t>(frame.sprites.size()));
+        draw.world_position = world;
         append(frame, half ? DrawKind::blended_sprite : DrawKind::sprite, frame.sprites, draw);
     }
 };
@@ -146,6 +181,7 @@ uint16_t pack_colour(const oa::present::scene::Rgb& colour, bool marked) noexcep
 void clear_frame(KingdomsFrame& frame) noexcept {
     frame.draws.clear();
     frame.squares.clear();
+    frame.spatial_particles.clear();
     frame.sprites.clear();
     frame.lines.clear();
     frame.meshes.clear();
@@ -188,15 +224,18 @@ void fill_view(
 }
 
 void record_lines(
-    KingdomsFrame& frame, int32_t primitive, std::span<const core::HandlerVertex> vertices
+    KingdomsFrame& frame,
+    int32_t primitive,
+    std::span<const core::HandlerVertex> vertices,
+    std::span<const KingdomsPoint> places
 ) {
     constexpr int32_t points = 1;
     constexpr int32_t pairs = 2;
     constexpr int32_t strip = 3;
     switch (primitive) {
     case points:
-        for (const auto& vertex : vertices)
-            record_point(frame, vertex);
+        for (std::size_t i = 0; i < vertices.size(); ++i)
+            record_point(frame, vertices[i], i < places.size() ? &places[i] : nullptr);
         break;
     case pairs:
         for (std::size_t i = 1; i < vertices.size(); i += 2)

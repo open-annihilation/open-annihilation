@@ -216,6 +216,8 @@ struct ParticleDrawHooks {
     void (*mode)(void*, oa_ref32, uint32_t, uint32_t){};
     /// Draws the given primitive on the device, reading vertices in order.
     void (*submit)(void*, oa_ref32, uint32_t, std::span<const ParticleVertex>){};
+    /// Told where each point of a batch is in the world, before `submit`.
+    PointPlaces places{};
 };
 
 /// Camera and frame access for projected particles.

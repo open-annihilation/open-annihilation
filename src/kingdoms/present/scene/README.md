@@ -23,6 +23,8 @@ A picture is recorded a leaf at a time, by the same walk that draws it (`core::u
 
 A line or a point keeps the mark of its colour's highest bit. The device draws no point without the mark, and tests a point against the clip before it drops the fraction of its place, so the recorder does both.
 
+The effects both games draw go to the frame through the shared effect draws (`oa::present::effects::dispatch_effects`, `src/present/effects-shared/README.md`), so one function writes a puff of smoke, a flame, an explosion or a wake pixel for either game. A picture whose `SpriteRequest` says `effect` hands each leaf over with the mix the walk settled on: a half mix, a fade, or a copy. A point the device would draw is handed over as a square of one pixel, and the frame keeps its place in the world beside it (`spatial_particles`), which the visit passes to `record_lines`.
+
 Colours are widened to 8 bits a channel by the display's own conversion, and `pack_colour` gives back every sample `widen_sample` took.
 
 A model is recorded twice. `record_mesh` adds a `model` entry where its body draws: its pieces, whose points are copied into `points`, and the faces of its type. Its rectangles follow as `commit` entries. The device draws the rectangles, because the redraw budget lets one show an older pose than the mesh has. A backend that draws meshes passes the rectangles over. `record_shot` adds a `projectile` entry the same way. A passenger has an entry of its own, at the place the game draws it, so `carried` stays empty.

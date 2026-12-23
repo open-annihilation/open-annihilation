@@ -91,6 +91,11 @@ struct MatchSoftware {
     /// How much of the frame this display has drawn itself.
     present::scene::ReplayMark replayed{};
 
+    /// Where the points of the next batch are in the world, 16.16, in the
+    /// order of its vertices. The visit that draws them fills it, and the
+    /// batch empties it.
+    std::vector<KingdomsPoint> point_places{};
+
     /// The walk is under way, so draws go into `world`.
     bool recording{};
     /// A picture of the frame is made after the walk (draw_on_card, present),

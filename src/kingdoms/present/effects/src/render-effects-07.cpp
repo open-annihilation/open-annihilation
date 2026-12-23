@@ -341,6 +341,10 @@ void render_submit_point_batch(
             continue;
         if (count == storage.vertices.size())
             not_implemented("wake vertex list full");
+        if (hooks.places.add) {
+            const CellPoint place = projected.position;
+            hooks.places.add(hooks.places.context, place);
+        }
         auto& v = storage.vertices[count++];
         v.x = static_cast<float>(pixel.screen_x);
         v.y = static_cast<float>(pixel.screen_y);

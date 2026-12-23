@@ -1931,6 +1931,21 @@ void draw_world_frame(
     Setup& active, const formats::gaf::Frame* frame, const present::scene::SpriteRequest& request
 );
 
+/// The picture operations of a visit that draws smoke, flames or the
+/// pictures a script starts. Each picture is recorded as one of the effects
+/// both games draw, so its layers reach the frame through the shared effect
+/// draws.
+/// @param state the match
+/// @return the match's picture operations, drawing effects
+[[nodiscard]] present::view::SpriteHooks effect_pictures(Setup& state);
+
+/// Who a visit that draws wake pixels, drops or the spots they leave tells
+/// where each point is in the world. The display keeps the places for the
+/// batch of points that follows.
+/// @param state the match
+/// @return the receiver for a point draw
+[[nodiscard]] effects::PointPlaces point_places(Setup& state);
+
 // Defined in runtime_order_overlays.cpp.
 
 /// Uses the match's geometry, picture cache and renderer for the pending building.

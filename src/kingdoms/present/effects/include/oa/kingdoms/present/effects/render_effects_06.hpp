@@ -294,6 +294,15 @@ void render_fill_emitter_to_cap(
     ParticleStore<SplashParticle>& spots
 );
 
+/// Who is told where the points of a batch are in the world. A frame that is
+/// recorded keeps a drawn point's place beside its pixel.
+struct PointPlaces {
+    void* context{};
+    /// Receives the place of each point that is in view, in the order of the
+    /// batch's vertices and before the batch is drawn. Optional.
+    void (*add)(void* context, const CellPoint& position){};
+};
+
 /// Draws falling spray as points in list order.
 /// @param emitter capped list
 /// @param[in,out] store particles receiving screen coordinates
@@ -301,13 +310,15 @@ void render_fill_emitter_to_cap(
 /// @param game camera origin in pixels
 /// @param clip inclusive playfield rectangle
 /// @param picture renderer operations
+/// @param places told where each drawn point is in the world
 void render_draw_spray_particles(
     const ParticleChain& emitter,
     ParticleStore<SprayParticle>& store,
     std::span<TerrainVertex> vertices,
     const KingdomsGame& game,
     Rect32 clip,
-    const core::PictureHooks& picture
+    const core::PictureHooks& picture,
+    const PointPlaces& places = {}
 );
 
 /// Draws visible splashes as points in list order.
@@ -317,13 +328,15 @@ void render_draw_spray_particles(
 /// @param game camera origin in pixels
 /// @param clip inclusive playfield rectangle
 /// @param picture renderer operations
+/// @param places told where each drawn point is in the world
 void render_draw_visible_particles(
     const ParticleChain& emitter,
     ParticleStore<SplashParticle>& store,
     std::span<TerrainVertex> vertices,
     const KingdomsGame& game,
     Rect32 clip,
-    const core::PictureHooks& picture
+    const core::PictureHooks& picture,
+    const PointPlaces& places = {}
 );
 
 /// Samples the horizontal then vertical velocity of a spray particle.

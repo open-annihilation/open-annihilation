@@ -896,10 +896,55 @@ void check_batches() {
         std::array<core::HandlerVertex, 6> vertices{};
         static_assert(sizeof(vertices) == sizeof(c.vertices_records));
         std::memcpy(vertices.data(), c.vertices_records, sizeof(vertices));
-        scene::record_lines(
-            device.draws, c.mode, std::span(vertices).first(static_cast<std::size_t>(c.count))
-        );
+        // Each vertex is given a place of its own in the world: its number in
+        // the batch as whole map pixels, over a fraction.
+        std::array<KingdomsPoint, 6> places{};
+        for (int32_t i = 0; i < 6; ++i)
+            places[static_cast<std::size_t>(i)] = {
+                (i << 16) | 0x1234, (i + 40) << 16, (i + 80) << 16
+            };
+        const auto batch = std::span(vertices).first(static_cast<std::size_t>(c.count));
+        scene::record_lines(device.draws, c.mode, batch, places);
         device.check();
+        // A point the program drew has its square, and beside it the place
+        // its vertex was given. The program drew no point of another batch.
+        const auto& squares = device.draws.squares;
+        const auto& particles = device.draws.spatial_particles;
+        constexpr int32_t points = 1;
+        OA_CHECK(particles.size() == squares.size());
+        OA_CHECK(c.mode == points || squares.empty());
+        OA_CHECK(squares.empty() == (c.mode != points || c.change_count == 0));
+        int32_t last = -1;
+        for (std::size_t i = 0; i < squares.size() && i < particles.size(); ++i) {
+            const auto& place = particles[i].position;
+            const auto vertex = place.x >> 16;
+            OA_CHECK(vertex > last && vertex < c.count);
+            if (vertex <= last || vertex >= c.count)
+                break;
+            last = vertex;
+            OA_CHECK(place.x == ((vertex << 16) | 0x1234));
+            OA_CHECK(place.y == (vertex + 40) << 16 && place.z == (vertex + 80) << 16);
+            const auto& from = batch[static_cast<std::size_t>(vertex)];
+            OA_CHECK(squares[i].left == static_cast<int32_t>(from.x));
+            OA_CHECK(squares[i].top == static_cast<int32_t>(from.y));
+            OA_CHECK(squares[i].right == squares[i].left + 1);
+            OA_CHECK(squares[i].bottom == squares[i].top + 1);
+            OA_CHECK(particles[i].color == squares[i].color);
+            OA_CHECK(particles[i].marked && squares[i].marked && !particles[i].emissive);
+        }
+        // A point nobody placed lies on the map's floor under its pixel, and
+        // an emptied frame keeps no place of the frame before.
+        scene::clear_frame(device.draws);
+        OA_CHECK(device.draws.spatial_particles.empty());
+        device.draws.view.camera_x = 100;
+        device.draws.view.camera_y = 200;
+        scene::record_lines(device.draws, c.mode, batch);
+        OA_CHECK(device.draws.spatial_particles.size() == squares.size());
+        for (std::size_t i = 0; i < squares.size() && i < particles.size(); ++i) {
+            const auto& place = particles[i].position;
+            OA_CHECK(place.x == (squares[i].left + 100) << 16 && place.y == 0);
+            OA_CHECK(place.z == (squares[i].top + 200) << 16);
+        }
     }
 }
 

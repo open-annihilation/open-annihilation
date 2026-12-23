@@ -196,7 +196,8 @@ struct MatchPainter : present::model::IndexedLayers {
                 active.spray_points,
                 active.game,
                 {box.x1, box.y1, box.x2, box.y2},
-                point_picture_hooks(active, active.drops_drawn)
+                point_picture_hooks(active, active.drops_drawn),
+                point_places(active)
             );
             return;
         }
@@ -232,7 +233,7 @@ struct MatchPainter : present::model::IndexedLayers {
                     state.game,
                     {box.x1, box.y1, box.x2, box.y2},
                     std::bit_cast<effects::SmokePuff>(puff),
-                    state.world_effects.pictures
+                    effect_pictures(state)
                 );
             };
             smoke_draw.device = active.software->drawing();
@@ -245,7 +246,7 @@ struct MatchPainter : present::model::IndexedLayers {
         const auto& box = active.play_area;
         const auto& hooks = active.battle.hooks;
         const effects::ParticleView camera{
-            active.game, {box.x1, box.y1, box.x2, box.y2}, active.world_effects.pictures
+            active.game, {box.x1, box.y1, box.x2, box.y2}, effect_pictures(active)
         };
         const effects::ParticleDrawHooks device{
             hooks.context, hooks.holder, hooks.acquire, hooks.release

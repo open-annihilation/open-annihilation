@@ -97,7 +97,8 @@ void draw_points(
     std::span<TerrainVertex> vertices,
     const KingdomsGame& game,
     Rect32 clip,
-    const core::PictureHooks& picture
+    const core::PictureHooks& picture,
+    const PointPlaces& places
 ) {
     const auto link = [&](oa_ref32 ref) -> ParticleNode<T>& {
         if (!ref || ref > store.nodes.size())
@@ -120,6 +121,10 @@ void draw_points(
             continue;
         if (count >= vertices.size())
             exhausted("point vertices");
+        if (places.add) {
+            const CellPoint place = particle.position;
+            places.add(places.context, place);
+        }
         auto& v = vertices[count++];
         v.rhw = 1.0f;
         v.colour = particle.colour;
@@ -298,9 +303,10 @@ void render_draw_spray_particles(
     std::span<TerrainVertex> vertices,
     const KingdomsGame& game,
     Rect32 clip,
-    const core::PictureHooks& picture
+    const core::PictureHooks& picture,
+    const PointPlaces& places
 ) {
-    draw_points(emitter, store, vertices, game, clip, picture);
+    draw_points(emitter, store, vertices, game, clip, picture, places);
 }
 
 void render_draw_visible_particles(
@@ -309,9 +315,10 @@ void render_draw_visible_particles(
     std::span<TerrainVertex> vertices,
     const KingdomsGame& game,
     Rect32 clip,
-    const core::PictureHooks& picture
+    const core::PictureHooks& picture,
+    const PointPlaces& places
 ) {
-    draw_points(emitter, store, vertices, game, clip, picture);
+    draw_points(emitter, store, vertices, game, clip, picture, places);
 }
 
 namespace {

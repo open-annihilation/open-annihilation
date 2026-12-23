@@ -429,7 +429,8 @@ present::core::HandlerDrawHooks MatchSoftware::drawing() {
         auto& active = display(context, device);
         constexpr int32_t points = 1;
         if (active.recording)
-            present::scene::record_lines(active.world, primitive, vertices);
+            present::scene::record_lines(active.world, primitive, vertices, active.point_places);
+        active.point_places.clear();
         // A card's picture leaves points to the desktop layer over it.
         if (!active.recording || (active.for_card && primitive == points))
             active.backend.draw_batch(primitive, vertices, static_cast<int32_t>(vertices.size()));

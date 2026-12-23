@@ -13,8 +13,17 @@ Namespace `oa::present::effects`, header
 
 - `dispatch_effects` appends each item in order. A pixel becomes a
   `pixel_square` and one `ParticleDraw`, so the two lists stay paired. A
-  sprite becomes a `sprite`. A flash becomes a `lit_sprite`. A fragment is
-  not an item: the caller draws it in the same visit.
+  sprite becomes a `sprite`, or a `blended_sprite` when the item asks for a
+  half mix. A flash becomes a `lit_sprite`. A fragment is not an item: the
+  caller draws it in the same visit.
+- `EffectItem` describes one placed effect. Left as it is, a picture is
+  copied where its world place says, which is how Total Annihilation draws
+  one. A game that mixes its effects says so on the item: a picture of a
+  file of colours (`packed`), the palette an indexed one takes (`use`), a
+  fade (`opacity`), a half mix (`half`), a picture that lies on the ground
+  (`terrain_decal`) and one with no place in the world (`in_world`).
+  Kingdoms' battle hands its effect pictures and its wake and spray pixels
+  over this way (`src/kingdoms/present/scene/src/frame.cpp`).
 - `EffectTables` is where the games differ: a palette (null when the item's
   colour is already red, green and blue), the mark beside a 16-bit colour, and
   a span of styles (scale, opacity, soft). The caller works out a pixel's
@@ -26,6 +35,7 @@ Namespace `oa::present::effects`, header
 
 ## What this module does not hold
 
-Kingdoms' own emission of these effects, spell rings, hail, lightning
-subdivision and the effect grid stay with their games. So do the light,
+A game's own emission of these effects, and its view test and choice of
+picture, stay with the game. So do Kingdoms' spell rings, hail, lightning
+subdivision and effect grid. So do the light,
 heat and water effects, and the live and legacy particle readers.

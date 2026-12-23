@@ -4923,6 +4923,11 @@ struct Device {
     size_t index{};
     const KingdomsEffect* owner{};
     const TerrainVertex* vertices{};
+    /// How many points the last batch drew, and where the draw said each is,
+    /// for a draw that is told to say.
+    size_t drawn{};
+    std::vector<CellPoint> places{};
+    bool placing{};
     const EffectStore* store{};
 
     template <class Case, class Calls>
@@ -5030,6 +5035,10 @@ struct Device {
         p.fan = [](void* user, int32_t kind, std::span<const TerrainVertex> batch) {
             auto& d = get(user);
             OA_CHECK(batch.data() == d.vertices);
+            // Every place is told before the batch is drawn.
+            if (d.placing)
+                OA_CHECK(d.places.size() == batch.size());
+            d.drawn = batch.size();
             d.take(release_calls_points, {uint32_t(kind), uint32_t(batch.size())});
         };
         return h;
@@ -5072,14 +5081,35 @@ void check_points(const Case& c, const Calls& calls, const Changes& changes) {
     oa::Rect32 clip{c.game_clip[0], c.game_clip[1], c.game_clip[2], c.game_clip[3]};
     const auto old_vertices = vertices;
     const auto old_nodes = nodes;
+    device.placing = true;
+    const PointPlaces places{&device, [](void* user, const CellPoint& place) {
+                                 Device::get(user).places.push_back(place);
+                             }};
     if constexpr (std::is_same_v<T, SprayParticle>) {
-        render_draw_spray_particles(emitter, store, vertices, game, clip, hooks.picture);
+        render_draw_spray_particles(emitter, store, vertices, game, clip, hooks.picture, places);
     } else {
-        render_draw_visible_particles(emitter, store, vertices, game, clip, hooks.picture);
+        render_draw_visible_particles(emitter, store, vertices, game, clip, hooks.picture, places);
     }
     check_bytes(c, changes, c.em_head.buffer, old_nodes, nodes);
     check_bytes(c, changes, c.em_vertices.buffer, old_vertices, vertices);
     device.check();
+    // A place for each point of the batch the program drew: the place of the
+    // particle the program projected to that vertex, in the order of the list.
+    OA_CHECK(device.places.size() == device.drawn);
+    size_t told = 0;
+    for (auto ref = nodes[emitter.sentinel - 1].next; ref != emitter.sentinel;
+         ref = nodes[ref - 1].next) {
+        const auto& particle = nodes[ref - 1].particle;
+        if (told == device.places.size())
+            break;
+        if (vertices[told].x != static_cast<float>(particle.screen_x) ||
+            vertices[told].y != static_cast<float>(particle.screen_y))
+            continue;
+        const CellPoint at = particle.position;
+        const auto& place = device.places[told++];
+        OA_CHECK(place.x == at.x && place.y == at.y && place.z == at.z);
+    }
+    OA_CHECK(told == device.places.size());
 }
 
 /// Draws a ring filled by the spray emitter without rebuilding its links or colours.

@@ -104,6 +104,9 @@ struct SpriteRequest {
     std::optional<int32_t> elevation{};
     bool attached{}; ///< its half mixed layers stand too, as a flame on a body does
     bool label{};    ///< its standing layers go into KingdomsFrame::labels
+    /// One of the effects both games draw: smoke, a flame, an explosion or a
+    /// shot's picture. Its layers are appended by the shared effect draws.
+    bool effect{};
 };
 
 /// What the match knows of a posed unit, feature or thrown piece.
@@ -178,13 +181,21 @@ void fill_view(
 /// Records a batch of points or lines as the device would draw it.
 ///
 /// A point is tested against the view's clip before its place is truncated,
-/// and one without the mark is not drawn, so neither kind is recorded.
+/// and one without the mark is not drawn, so neither kind is recorded. A
+/// point that is drawn is a pixel of an effect (a wake, a spray of drops, the
+/// spots they leave): the shared effect draws append its square and, beside
+/// it, its place in the world.
 ///
 /// @param[in,out] frame the frame
 /// @param primitive 1 for points, 2 for pairs, 3 for a strip; any other draws nothing
 /// @param vertices places in frame pixels and colours; an odd pair's last point is left out
+/// @param places where each point is in the world, 16.16, in the order of `vertices`. A
+///     point past the end of them lies on the map's floor under its pixel.
 void record_lines(
-    KingdomsFrame& frame, int32_t primitive, std::span<const core::HandlerVertex> vertices
+    KingdomsFrame& frame,
+    int32_t primitive,
+    std::span<const core::HandlerVertex> vertices,
+    std::span<const KingdomsPoint> places = {}
 );
 
 /// Records a rectangle with the device's current state.

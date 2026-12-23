@@ -720,7 +720,7 @@ void bind_session(Setup& setup) {
             active.game,
             active.rules,
             active.sight.buffers,
-            active.world_effects.pictures
+            effect_pictures(active)
         );
     };
     battle.key = [](void* context, int32_t code) -> int32_t {
@@ -794,7 +794,8 @@ void bind_session(Setup& setup) {
                 active.splash_vertices,
                 active.game,
                 {box.x1, box.y1, box.x2, box.y2},
-                point_picture_hooks(active, active.spots_drawn)
+                point_picture_hooks(active, active.spots_drawn),
+                point_places(active)
             );
             return;
         }
@@ -832,6 +833,7 @@ void bind_session(Setup& setup) {
                 std::span(points).first(vertices.size())
             );
         };
+        draw.places = point_places(active);
         effects::render_submit_point_batch(wake.storage, wake.nodes, camera, draw);
     };
     battle.model_object = [](void* context, oa_ref32 link) -> const KingdomsModelObject& {
