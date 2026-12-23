@@ -94,6 +94,9 @@ struct Launch : oa::app::GameStartFacts {
     bool campaign_final{false};
     /// Suppress the startup logo.
     bool skip_intro{};
+    /// Show the welcome tour at the main menu, even when it is done and in a
+    /// run nobody watches.
+    bool first_run{};
     /// Leave effects, music and movie sound off.
     bool mute{};
     /// Optional running skirmish at the instant the local outcome is decided.

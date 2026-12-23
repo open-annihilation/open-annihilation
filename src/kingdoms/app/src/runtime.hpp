@@ -370,6 +370,17 @@ struct Runtime {
         std::optional<present::surface::Frame> cursor{};
     } window_dialog{};
 
+    /// The welcome tour over the main menu (runtime_first_run.cpp).
+    struct Tour {
+        /// What the start says of showing it, but for its own mark. Empty
+        /// without a start, and the tour then stays hidden.
+        std::optional<oa::ui::first_run::GateFacts> facts{};
+        /// Whether it shows or why not, once the menu has settled.
+        std::optional<oa::ui::first_run::Hold> hold{};
+        std::optional<oa::ui::first_run::Step> told{}; ///< the step last logged
+        uint32_t ticked{};                             ///< the clock at its last frame
+    } tour{};
+
     menu::MenuFigures hover{};
     menu::Destination destination{menu::Destination::none};
     bool missing_expansion{};

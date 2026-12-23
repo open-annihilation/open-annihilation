@@ -904,11 +904,13 @@ bool receive_input(void* context) {
     if (runtime.window)
         runtime.overlay.place_in(runtime.window->canvas());
     follow_window(runtime);
+    const bool toured = step_tour(runtime);
     const int32_t x = runtime.menu->pointer_x();
     const int32_t y = runtime.menu->pointer_y();
     const bool had_dialog = runtime.behind_dialog.has_value();
     bool changed = !had_dialog && (runtime.match ? runtime.match->advance(runtime.frames_drawn)
                                                  : runtime.overlay.update());
+    changed = toured || changed;
     if (!runtime.match && runtime.searching && runtime.opponents) {
         runtime.searching = false;
         auto& owner = runtime.session;
@@ -971,6 +973,7 @@ bool receive_input(void* context) {
         }
         if (runtime.overlay.take_atlas_request())
             open_darien_atlas(runtime);
+        take_tour_answer(runtime);
         if (runtime.overlay.take_folder_request() && runtime.window) {
             const auto name = runtime.overlay.folder_name();
             const auto request = game_switch::current_request();

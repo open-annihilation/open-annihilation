@@ -324,6 +324,7 @@ int started(const Launch& launch, const RunningExtensions* active_extensions) {
     runtime.campaign_iron = launch.campaign_iron;
     runtime.campaign_final = launch.campaign_final;
     runtime.skip_intro = launch.skip_intro;
+    runtime.tour.facts = tour_facts(launch);
     runtime.cinema.muted = launch.mute;
     runtime.snapshot = launch.snapshot;
     runtime.frame_limit = launch.frame_limit;

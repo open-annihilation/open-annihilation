@@ -20,7 +20,7 @@ endif()
 target_sources(oa-kingdoms-app PRIVATE src/runtime_startup.cpp src/runtime_present.cpp
   src/runtime_events.cpp src/runtime_campaign.cpp src/runtime_frontend_host.cpp
   src/runtime_skirmish_host.cpp src/runtime_skirmish_start.cpp src/runtime_match_menus.cpp
-  src/runtime_settings_overlay.cpp src/runtime_screen_size.cpp src/runtime_notices.cpp src/runtime_lifecycle.cpp
+  src/runtime_settings_overlay.cpp src/runtime_first_run.cpp src/runtime_screen_size.cpp src/runtime_notices.cpp src/runtime_lifecycle.cpp
   src/runtime_save_chooser.cpp
   src/runtime_endgame.cpp src/runtime_recordings.cpp src/runtime_netgame.cpp
   src/runtime_play_host.cpp src/runtime_touch.cpp src/runtime_pad.cpp src/runtime_language.cpp
@@ -106,7 +106,8 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-kingdoms-sim-b
   oa-kingdoms-sim-spells
   oa-data-limits
   oa-app-brain-match oa-app-brain-package oa-sim-brains oa-data-brain-library
-  oa-formats-oamut)
+  oa-formats-oamut
+  oa-ui-first-run oa-app-content oa-app-update)
 if(OA_BUILD_PLATFORM)
   target_sources(oa-kingdoms-app PRIVATE src/score.cpp)
   target_compile_definitions(oa-kingdoms-app PRIVATE OA_KINGDOMS_AUDIO)
@@ -908,6 +909,14 @@ if(BUILD_TESTING)
       -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute)
     if(TEST native-kingdoms-overlay)
       set_tests_properties(native-kingdoms-overlay PROPERTIES TIMEOUT 300 PROCESSORS 3)
+    endif()
+    # The welcome tour over the main menu, in three windows: its two steps,
+    # the OA buttons in their spotlight, the menu after it and the next start.
+    oa_add_kingdoms_native_check(native-kingdoms-tour ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_tour.py"
+      -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute)
+    if(TEST native-kingdoms-tour)
+      set_tests_properties(native-kingdoms-tour PROPERTIES TIMEOUT 300 PROCESSORS 4)
     endif()
     # The screen size and the renderer a player chooses, in the battle they
     # give, and with both games installed the window's size and place from

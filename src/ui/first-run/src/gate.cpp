@@ -5,6 +5,12 @@
 
 #include "oa/ui/first_run/first_run.hpp"
 
+#include <algorithm>
+#include <array>
+#include <iterator>
+#include <optional>
+#include <span>
+
 namespace oa::ui::first_run {
 
 Hold decide(const GateFacts& facts) noexcept {
@@ -79,6 +85,50 @@ std::optional<Step> step_named(std::string_view token) noexcept {
     return std::nullopt;
 }
 
+namespace {
+
+/// The steps of a walk, in order.
+///
+/// @param walk which walk
+/// @return the steps
+std::span<const Step> steps_of(Walk walk) noexcept {
+    static constexpr std::array welcome{Step::language, Step::online, Step::buttons};
+    static constexpr std::array setup{
+        Step::language, Step::game, Step::copying, Step::online, Step::buttons
+    };
+    static constexpr std::array install{Step::game, Step::copying};
+    static constexpr std::array tour{Step::online, Step::buttons};
+    switch (walk) {
+    case Walk::welcome:
+        return welcome;
+    case Walk::setup:
+        return setup;
+    case Walk::install:
+        return install;
+    case Walk::tour:
+        return tour;
+    }
+    return welcome;
+}
+
+} // namespace
+
+std::optional<Step> step_before(Step step, Walk walk) noexcept {
+    const auto steps = steps_of(walk);
+    const auto at = std::ranges::find(steps, step);
+    if (at == steps.end() || at == steps.begin())
+        return std::nullopt;
+    return *std::prev(at);
+}
+
+std::optional<Step> step_after(Step step, Walk walk) noexcept {
+    const auto steps = steps_of(walk);
+    const auto at = std::ranges::find(steps, step);
+    if (at == steps.end() || std::next(at) == steps.end())
+        return std::nullopt;
+    return *std::next(at);
+}
+
 StepPlace step_place(Step step, Walk walk) noexcept {
     if (walk == Walk::welcome) {
         switch (step) {
@@ -92,6 +142,8 @@ StepPlace step_place(Step step, Walk walk) noexcept {
             return {1, 3, "WELCOME"};
         }
     }
+    if (walk == Walk::tour)
+        return step == Step::buttons ? StepPlace{2, 2, "THE MAIN MENU"} : StepPlace{1, 2, "ONLINE"};
     if (walk == Walk::install && step == Step::game)
         return {1, 2, "THE GAME"};
     if (walk == Walk::install && step == Step::copying)

@@ -7,25 +7,28 @@
 #include "oa/ui/first_run/first_run.hpp"
 
 #include "oa/ui/kit/canvas.hpp"
+#include "oa/ui/library/games.hpp"
 #include "oa/ui/library/library.hpp"
 #include "oa/ui/library/screen.hpp"
 #include "oa/ui/library/text.hpp"
 
 #include <algorithm>
 #include <string>
+#include <vector>
 
 namespace oa::ui::first_run {
 namespace {
 
 /// Fills the sample the picture well draws: Ridge playing, one map, and the language in use.
 ///
-/// @param own the language's name in itself
-/// @param english the language's English name
-/// @param text how the Library looks its words up; empty shows English
+/// @param model the game, the language and how the Library looks its words up
 /// @return the Library, on the Active tab
-library::Library
-ridge_library(std::string_view own, std::string_view english, const library::TextHooks& text) {
+library::Library ridge_library(const Model& model) {
+    const auto slot = static_cast<std::size_t>(model.sample_game);
+    const std::vector<std::string> games{std::string(library::slot_game_id(slot))};
     library::Inputs inputs;
+    inputs.games.rows.at(slot).installed = true;
+    inputs.games.rows.at(slot).playing = true;
     library::Registry registry;
     registry.id = "coreprime";
     registry.name = "Core Prime";
@@ -45,6 +48,7 @@ ridge_library(std::string_view own, std::string_view english, const library::Tex
     playing.release = 28;
     playing.playing = true;
     playing.author = "Open Annihilation";
+    playing.supported_games = games;
     inputs.installed.push_back(std::move(playing));
 
     library::MapLine valley;
@@ -56,17 +60,18 @@ ridge_library(std::string_view own, std::string_view english, const library::Tex
     maps.name = "Ridge maps";
     maps.key = "ridge-maps";
     maps.registry = "coreprime";
+    maps.supported_games = games;
     maps.maps.push_back(std::move(valley));
     inputs.map_packs.push_back(std::move(maps));
 
     inputs.engine = {0, 8, 0};
     inputs.version_text = "0.8.0";
-    inputs.language.name = std::string(own);
-    if (english != own)
-        inputs.language.english = std::string(english);
+    inputs.language.name = model.sample_own;
+    if (model.sample_english != model.sample_own)
+        inputs.language.english = model.sample_english;
 
     library::Library library;
-    library.text = text;
+    library.text = model.sample_text;
     library::refresh(library, std::move(inputs));
     library::set_tab(library, library::Tab::active);
     return library;
@@ -75,8 +80,7 @@ ridge_library(std::string_view own, std::string_view english, const library::Tex
 } // namespace
 
 std::string sample_words(const Model& model) {
-    const library::Library sample =
-        ridge_library(model.sample_own, model.sample_english, model.sample_text);
+    const library::Library sample = ridge_library(model);
     std::string words;
     const auto add = [&](std::string_view text) {
         words.append(text);
@@ -87,6 +91,7 @@ std::string sample_words(const Model& model) {
     add(library::state_text(library::State::playing, sample.text));
     add(library::shown(sample.text, library::words::action_unload_mod));
     add(library::shown(sample.text, library::words::registry_built_in));
+    add(library::active_content(sample).name);
     return words;
 }
 
@@ -95,8 +100,7 @@ void draw_sample(
 ) {
     if (canvas.fonts == nullptr || inset.width < 8 || inset.height < 8)
         return;
-    library::Library library =
-        ridge_library(model.sample_own, model.sample_english, model.sample_text);
+    library::Library library = ridge_library(model);
     kit::Frame sample_frame;
     sample_frame.size_class = size_class;
     sample_frame.area = {0, 0, inset.width, inset.height};

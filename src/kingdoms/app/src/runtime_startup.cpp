@@ -68,39 +68,18 @@ int run(const Launch& launch) {
 namespace {
 
 // [kingdoms-options]
-constexpr std::array<std::string_view, 33> kHonouredOptions{
-    "--game",
-    "--game-dir",
-    "--skip-intro",
-    "--mute",
-    "--preferences-file",
-    "--headless-check",
-    "--frames",
-    "--snapshot",
-    "--input-events",
-    "--terrain",
-    "--match-ticks",
-    "--seed",
-    "--trace-digest",
-    "--give-orders",
-    "--resolution",
-    "--play-demo",
-    "--net-record",
-    "--mutator",
-    "--no-mutators",
-    "--user-folder",
-    "--host",
-    "--join",
-    "--player-name",
-    "--game-name",
-    "--game-password",
-    "--mod",
-    "--mod-dir",
-    "--check-map-side",
-    "--brain-match",
-    "--brain-levels",
-    "--brain-sides",
-    "--brain-map",
+constexpr std::array<std::string_view, 34> kHonouredOptions{
+    "--game",           "--game-dir",       "--skip-intro",
+    "--mute",           "--first-run",      "--preferences-file",
+    "--headless-check", "--frames",         "--snapshot",
+    "--input-events",   "--terrain",        "--match-ticks",
+    "--seed",           "--trace-digest",   "--give-orders",
+    "--resolution",     "--play-demo",      "--net-record",
+    "--mutator",        "--no-mutators",    "--user-folder",
+    "--host",           "--join",           "--player-name",
+    "--game-name",      "--game-password",  "--mod",
+    "--mod-dir",        "--check-map-side", "--brain-match",
+    "--brain-levels",   "--brain-sides",    "--brain-map",
     "--language",
 };
 // [kingdoms-options]
@@ -227,6 +206,8 @@ int start_from_command_line(const oa::app::GameStartFacts& facts) {
     launch.skip_intro =
         std::ranges::find(facts.command_words, "--skip-intro") != facts.command_words.end();
     launch.mute = std::ranges::find(facts.command_words, "--mute") != facts.command_words.end();
+    launch.first_run =
+        std::ranges::find(facts.command_words, "--first-run") != facts.command_words.end();
     if (std::ranges::find(facts.command_words, "--play-demo") == facts.command_words.end())
         launch.play_demo.clear();
     launch.check_map_side = check_map_side;

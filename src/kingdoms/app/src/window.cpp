@@ -414,6 +414,20 @@ oa::ui::kit::Viewport Window::canvas() const {
     return canvas;
 }
 
+oa::ui::kit::Rect Window::frame_place() const {
+    SDL_FRect placed{};
+    if (!SDL_GetRenderLogicalPresentationRect(parts_->host.renderer(), &placed))
+        return {};
+    const int left = static_cast<int>(std::lround(placed.x));
+    const int top = static_cast<int>(std::lround(placed.y));
+    return {
+        left,
+        top,
+        static_cast<int>(std::lround(placed.x + placed.w)) - left,
+        static_cast<int>(std::lround(placed.y + placed.h)) - top
+    };
+}
+
 void Window::resize(oa::ui::engine_settings::ScreenSize size) {
     oa::app::apply_window_screen_size(parts_->window, parts_->full_screen, size);
 }

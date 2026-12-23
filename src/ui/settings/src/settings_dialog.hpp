@@ -94,6 +94,11 @@ class SettingsDialog {
         return std::exchange(screen_size_moved_, std::nullopt);
     }
 
+    /// Consumes Welcome setup's SHOW AGAIN, accepted with OK.
+    [[nodiscard]] bool take_welcome_again() noexcept {
+        return std::exchange(welcome_again_, false);
+    }
+
     /// The interface size the dialog shows, as kit::layer_viewport takes it.
     /// It takes effect as it is chosen, and Cancel puts the accepted one back.
     [[nodiscard]] int32_t interface_percent() const;
@@ -163,6 +168,7 @@ class SettingsDialog {
     std::vector<kit::PreferenceRow> mods_{};
     bool options_pending_{};
     bool redraw_{};
+    bool welcome_again_{};
     const game_switch::SwitchHooks* hooks_{};
     kit::Fonts fonts_{};
     engine_settings::EngineSettings active_{};

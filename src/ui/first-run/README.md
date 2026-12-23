@@ -4,7 +4,7 @@ The welcome a player sees at the first main menu: a language, what online featur
 
 ## Entry points
 
-`decide` says whether the setup shows. `lay_out`, `key`, `pointer` and `draw` are one step. `place_coaches` keeps the two coach marks off the OA buttons. `setup_scale_percent` and `setup_frame` give the scale and the room the hosts lay a window out in: the room holds at most `setup_room`, Regular's 960 by 540, and a larger window draws it larger. The preference key is `open-annihilation.first-run`, and `done` means the player finished it or pressed Skip.
+`decide` says whether the setup shows. `lay_out`, `key`, `pointer` and `draw` are one step. `place_coaches` keeps the two coach marks off the OA buttons. `setup_scale_percent` and `setup_frame` give the scale and the room the hosts lay a window out in: the room holds at most `setup_room`, Regular's 960 by 540, and a larger window draws it larger. `step_before` and `step_after` give a walk's order. The preference keys are `open-annihilation.first-run` and, for Kingdoms' tour, `open-annihilation.kingdoms.first-run`; `done` means the player finished it or pressed Skip.
 
 ## State
 
@@ -25,6 +25,7 @@ A `Session` holds the `Model` (the step, the language cards, the online-features
 - The line that says where the copies go sits under the list on both steps and meets nothing else.
 - With one game offered the step is about that game, and offers no **Not now**. With two, each has a card that ticks it, and its ways show while it is ticked.
 - `Walk::install` has the game and copying alone, and nothing before them, so Back is disabled and Escape on the game step leaves.
+- `Walk::tour`, which Kingdoms shows over its main menu, has the online features and the buttons alone. Back is disabled on the first, and Escape does nothing there.
 - The left footer button says **Quit**, **Skip** or **Cancel** for the whole walk, whichever the host set on the model. It does not change from step to step. Copying does not relabel it Cancel. Escape on that step still returns to the game step.
 - While the copy names archives a changed install holds at other sizes, of the base game and of expansions in one list, the copying step draws `changed_question` over itself, under a dim: the kit's question, centred, naming each archive with what it is from and both sizes (past `changed_files_shown` it names one fewer and counts the rest), with **Choose another place** (back to the game step, as Escape) and the walk's **Quit** or **Skip**. Only its buttons take the keys and the pointer, and the step's title stays under the dim.
 - On the language step, a built-in or installed language in the middle shows that step's words in itself. A pack that is not installed yet leaves them in the language in use, and nothing is downloaded to preview it. The other steps stay in the language in use until the player chooses.

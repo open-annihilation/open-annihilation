@@ -17,6 +17,17 @@ platform layer links too.
 
 See [Games](../../../docs/library.md#games) for the controls.
 
+## The welcome tour
+
+`Overlay::open_tour` shows the online features and buttons steps of
+[the first-run setup](../first-run/README.md) over the main menu
+(`src/tour.cpp`). The host says where the menu shows (`TourPlace`), and the
+overlay puts the spotlight on its own Library and Settings buttons there. On
+the buttons step the host draws the menu with `Overlay::draw_marks`, and the
+step dims the menu around them itself (`Overlay::tour_over_menu`). The host
+stores the player's answers (`Overlay::take_tour_answer`) and decides when the
+tour shows. Total Annihilation's menu hosts the same module itself.
+
 ## Settings
 
 The overlay hosts the engine's own

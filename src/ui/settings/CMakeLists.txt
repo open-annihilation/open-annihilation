@@ -3,13 +3,14 @@
 
 # The game switch's screens: the Games section and the OA buttons,
 # with no SDL (settings.hpp). Choose a game is the picker.
-add_library(oa-ui-settings src/settings.cpp src/draw.cpp src/settings_dialog.cpp src/profile.cpp)
+add_library(oa-ui-settings src/settings.cpp src/draw.cpp src/settings_dialog.cpp src/profile.cpp
+  src/tour.cpp)
 add_library(oa::ui::settings ALIAS oa-ui-settings)
 target_include_directories(oa-ui-settings PUBLIC include)
 target_compile_features(oa-ui-settings PUBLIC cxx_std_20)
 set_property(SOURCE src/settings_dialog.cpp APPEND
   PROPERTY COMPILE_DEFINITIONS "OA_ENGINE_VERSION=\"${PROJECT_VERSION}\"")
-target_link_libraries(oa-ui-settings PUBLIC oa-ui-kit oa-ui-library oa-ui-game-picker
+target_link_libraries(oa-ui-settings PUBLIC oa-ui-kit oa-ui-library oa-ui-first-run oa-ui-game-picker
     oa-platform-preferences oa-ui-engine-settings oa-ui-game-switch
   PRIVATE oa-platform-shims oa-data-languages oa-options)
 

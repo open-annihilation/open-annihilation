@@ -523,7 +523,37 @@ void apply_render_tier(
 /// @return the sizes
 options::ScreenSizes offered_sizes(const Runtime& runtime);
 
+// Defined in runtime_first_run.cpp.
+
+/// Reads from a start what keeps the welcome tour hidden, but for its own
+/// mark in the preferences, which is read when the menu first shows.
+///
+/// @param launch the start
+/// @return the gate's facts
+[[nodiscard]] oa::ui::first_run::GateFacts tour_facts(const Launch& launch);
+
+/// Opens the welcome tour once the main menu has settled, when it is to show,
+/// and keeps an open one on the menu.
+///
+/// @param runtime the runtime
+/// @return true when the menu's picture is to be composed again
+bool step_tour(Runtime& runtime);
+
+/// Stores what the player just answered in the tour, and shows it again
+/// after Settings' SHOW AGAIN.
+///
+/// @param runtime the runtime
+void take_tour_answer(Runtime& runtime);
+
 // Defined in runtime_settings_overlay.cpp.
+
+/// Centres a picture in a room, as large as its shape lets it be.
+///
+/// @param room the room's size
+/// @param picture the picture's size
+/// @return the picture's place in the room
+[[nodiscard]] oa::ui::kit::Rect
+frame_in(oa::ui::kit::Point room, oa::ui::kit::Point picture) noexcept;
 
 /// Draws the menu's marks into the frame, or puts the open dialog over it.
 ///

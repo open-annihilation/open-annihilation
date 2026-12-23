@@ -59,6 +59,10 @@ oa::ui::kit::Viewport Window::canvas() const {
     return {};
 }
 
+oa::ui::kit::Rect Window::frame_place() const {
+    return {};
+}
+
 void Window::resize(oa::ui::engine_settings::ScreenSize) {
 }
 

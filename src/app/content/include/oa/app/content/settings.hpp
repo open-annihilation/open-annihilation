@@ -151,6 +151,28 @@ read_check_for_updates(const oa::platform::preferences::Values& values);
 /// @param check the setting
 void write_check_for_updates(oa::platform::preferences::Values& values, CheckForUpdates check);
 
+/// Core Prime's registry id, whose install ID the welcome's online features
+/// step turns on or off.
+inline constexpr std::string_view online_features_registry = "coreprime";
+
+/// Tells whether online features are on, as the welcome's online features
+/// step chooses them.
+///
+/// @param values the preference values
+/// @return false when catalogues are never checked for updates or Core
+///     Prime's install ID is off
+[[nodiscard]] bool online_features_on(const oa::platform::preferences::Values& values);
+
+/// Stores the choice of the welcome's online features step, for either game.
+///
+/// On checks catalogues automatically and forgets that Core Prime's install
+/// ID was off; an ID already made is kept, and none is made here. Off never
+/// checks them and turns that ID off.
+///
+/// @param[in,out] values the preference values
+/// @param on Turn on online features was chosen; false for Not now
+void choose_online_features(oa::platform::preferences::Values& values, bool on);
+
 /// Returns the folder that holds downloaded packages.
 ///
 /// The folder is `downloads` inside the content folder of `data_folder`.

@@ -467,6 +467,13 @@ void check_lookup() {
     OA_CHECK(plain.find("Unload mod\n") != std::string::npos);
     OA_CHECK(plain.find("Built in\n") != std::string::npos);
     OA_CHECK(plain.find("~") == std::string::npos);
+    // The sample plays the game whose menu is behind it.
+    OA_CHECK(plain.find("Total Annihilation\n") != std::string::npos);
+    Model kingdoms;
+    kingdoms.sample_game = oa::ui::library::GameSlot::kingdoms;
+    const std::string other = oa::ui::first_run::sample_words(kingdoms);
+    OA_CHECK(other.find("Total Annihilation: Kingdoms\n") != std::string::npos);
+    OA_CHECK(other.find("Total Annihilation\n") == std::string::npos);
 
     const char* catalogue_text = "[{step} · {index} OF {count}]\n"
                                  "{\n"
@@ -1955,6 +1962,70 @@ void check_install_walk() {
     OA_CHECK(first_run::key(session, scene, oa::ui::kit::Key::escape).ask == first_run::Ask::quit);
 }
 
+/// The welcome tour shows the online step, then the buttons step, and has
+/// nothing before its first step to go back to.
+void check_tour_walk() {
+    namespace first_run = oa::ui::first_run;
+    const auto online = first_run::step_place(Step::online, Walk::tour);
+    OA_CHECK(online.index == 1 && online.count == 2 && online.name == "ONLINE");
+    const auto buttons = first_run::step_place(Step::buttons, Walk::tour);
+    OA_CHECK(buttons.index == 2 && buttons.count == 2 && buttons.name == "THE MAIN MENU");
+    OA_CHECK(!first_run::step_before(Step::online, Walk::tour));
+    OA_CHECK(first_run::step_after(Step::online, Walk::tour) == Step::buttons);
+    OA_CHECK(first_run::step_before(Step::buttons, Walk::tour) == Step::online);
+    OA_CHECK(!first_run::step_after(Step::buttons, Walk::tour));
+    OA_CHECK(std::string(first_run::kingdoms_preference_key) != first_run::preference_key);
+
+    Session session;
+    session.model.step = Step::online;
+    session.model.walk = Walk::tour;
+    const auto frame = first_run::setup_frame(1280, 720, 100, true);
+    const auto first = first_run::lay_out(session, frame, nullptr);
+    OA_CHECK(!footer_of(first).back_enabled);
+    first_run::ensure_focus(session, first.list);
+    OA_CHECK(first_run::key(session, first, oa::ui::kit::Key::escape).ask == Ask::none);
+    session.model.step = Step::buttons;
+    const auto last = first_run::lay_out(session, frame, nullptr);
+    const auto* back = oa::ui::kit::control_of(last.list, first_run::back_id);
+    OA_CHECK(back != nullptr && back->enabled);
+}
+
+/// The other walks' steps, in order.
+void check_walk_order() {
+    using oa::ui::first_run::step_after;
+    using oa::ui::first_run::step_before;
+    OA_CHECK(step_after(Step::language, Walk::welcome) == Step::online);
+    OA_CHECK(step_before(Step::online, Walk::welcome) == Step::language);
+    OA_CHECK(step_after(Step::language, Walk::setup) == Step::game);
+    OA_CHECK(step_after(Step::game, Walk::setup) == Step::copying);
+    OA_CHECK(step_before(Step::online, Walk::setup) == Step::copying);
+    OA_CHECK(!step_before(Step::game, Walk::install));
+    OA_CHECK(!step_after(Step::copying, Walk::install));
+    // A step the walk does not have has no neighbours.
+    OA_CHECK(!step_before(Step::game, Walk::welcome));
+    OA_CHECK(!step_after(Step::game, Walk::tour));
+}
+
+/// The setup's frame on a canvas: its own scale at Auto, in the room the
+/// safe insets leave, and the player's Interface size as it is.
+void check_canvas_frame() {
+    using oa::ui::first_run::setup_frame;
+    oa::ui::kit::Viewport canvas;
+    canvas.width = 1920;
+    canvas.height = 1080;
+    canvas.scale_percent = 100;
+    OA_CHECK(setup_frame(canvas, oa::ui::kit::auto_with_fraction_percent).scale_percent == 200);
+    OA_CHECK(setup_frame(canvas, 100).scale_percent == 100);
+    canvas.height = 720;
+    canvas.width = 1280;
+    OA_CHECK(setup_frame(canvas, oa::ui::kit::auto_with_fraction_percent).scale_percent == 133);
+    OA_CHECK(setup_frame(canvas, 0).scale_percent == 100);
+    canvas.safe.left = 100;
+    canvas.safe.top = 40;
+    const auto inset = setup_frame(canvas, 100);
+    OA_CHECK(inset.area.width == 1180 && inset.area.height == 680);
+}
+
 /// The game step's places scroll between the title and Locate another…, and
 /// follow the place chosen or focused.
 void check_source_list_scrolls() {
@@ -2189,6 +2260,9 @@ int main() {
     check_one_game_ways();
     check_two_games();
     check_install_walk();
+    check_tour_walk();
+    check_walk_order();
+    check_canvas_frame();
     check_source_list_scrolls();
     check_changed_question();
     return oa::test::check_exit_status();

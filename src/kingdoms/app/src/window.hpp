@@ -181,6 +181,11 @@ class Window {
     [[nodiscard]] CardPort card();
     /// The window's pixels, density and safe insets, which a dialog is laid out on.
     [[nodiscard]] oa::ui::kit::Viewport canvas() const;
+    /// Returns where the last frame presented lies in the window, as the
+    /// Menu scaling setting places it.
+    ///
+    /// @return the frame's place, in the window's own pixels; empty before a window is open
+    [[nodiscard]] oa::ui::kit::Rect frame_place() const;
     /// Applies a chosen Screen size at once and remembers it
     /// (oa::app::apply_window_screen_size). Desktop leaves the window at its
     /// own size.

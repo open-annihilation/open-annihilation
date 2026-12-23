@@ -374,6 +374,7 @@ void SettingsDialog::accept() {
     if (chosen.language != before.language)
         command_ = language_changed;
     options_pending_ = dialog_.game_controls;
+    welcome_again_ = dialog_.welcome_again;
 }
 
 bool SettingsDialog::key(kit::Key key) {

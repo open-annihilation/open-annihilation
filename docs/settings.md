@@ -1585,7 +1585,9 @@ of the game's file types this copy opens.
   `open-annihilation.first-run`, and the welcome shows at the next main
   menu. **Cancel** leaves it as it was. During a game the row is locked
   and says "Choose from the main menu." The welcome itself is
-  [the first-run setup](first-run.md).
+  [the first-run setup](first-run.md). In Kingdoms it is
+  [the tour over its main menu](first-run.md#in-kingdoms), which has a mark
+  of its own and no language step.
 - **File Type Registration**, on Windows, Linux and macOS. Eight switches,
   all On at first:
   - **Mod packages (.oamod)**

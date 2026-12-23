@@ -9,6 +9,7 @@
 #pragma once
 
 #include "oa/ui/engine_settings/dialog.hpp"
+#include "oa/ui/first_run/first_run.hpp"
 #include "oa/ui/game_switch/game_switch.hpp"
 #include "oa/ui/game_picker/picker.hpp"
 #include "oa/ui/game_picker/shared_input.hpp"
@@ -186,6 +187,23 @@ struct GameDetails {
     bool expansion{};
 };
 
+/// Where the main menu shows on the canvas the dialogs are laid out on, for
+/// the welcome tour over it.
+struct TourPlace {
+    kit::Rect menu{};          ///< the menu's picture, in the canvas's pixels
+    kit::Point size{640, 480}; ///< the menu's natural size, in points
+    /// The game runs in a window, whose title bar names it.
+    bool windowed{};
+    library::GameSlot game{library::GameSlot::kingdoms}; ///< the game whose menu it is
+};
+
+/// What the player answered in the welcome tour.
+struct TourAnswer {
+    /// Next left the online features step, with this choice.
+    std::optional<bool> online{};
+    bool finished{}; ///< Skip or Start playing ended the tour
+};
+
 /// The controls on a game's menu and the modal screens above it.
 /// An input method returns true when the overlay consumed the event.
 class Overlay {
@@ -309,6 +327,45 @@ class Overlay {
     /// @return the choices until the next edit, or null if there is no change to apply
     [[nodiscard]] const engine_settings::EngineSettings* take_game_settings() noexcept;
 
+    /// Opens the welcome tour over the main menu, on its first step: online
+    /// features, then the menu's OA buttons in their spotlight.
+    ///
+    /// It takes every key and pointer until Skip or Start playing.
+    ///
+    /// @param place where the menu shows
+    /// @param online_on Turn on online features is chosen as it opens
+    void open_tour(const TourPlace& place, bool online_on);
+
+    /// Follows the menu to another place, as when the window is resized.
+    ///
+    /// @param place where the menu shows now
+    /// @return true when the tour was laid out again
+    bool place_tour(const TourPlace& place);
+
+    /// Advances the pulse of the tour's Start playing.
+    ///
+    /// @param elapsed_ms the time since the last call, in milliseconds
+    void tick_tour(uint32_t elapsed_ms);
+
+    /// Returns the tour's step.
+    ///
+    /// @return the step on screen; nothing while the tour is closed
+    [[nodiscard]] std::optional<first_run::Step> tour_step() const noexcept;
+
+    /// Tells whether the tour shows the menu itself, with its buttons drawn
+    /// (draw_marks) and its own dim around them.
+    ///
+    /// @return true on the tour's buttons step
+    [[nodiscard]] bool tour_over_menu() const noexcept {
+        return tour_step() == first_run::Step::buttons;
+    }
+
+    /// Consumes what the player answered in the tour since the last call.
+    [[nodiscard]] TourAnswer take_tour_answer() noexcept;
+
+    /// Consumes a request from Settings to show the tour again.
+    [[nodiscard]] bool take_tour_request() noexcept;
+
     /// Updates installation progress and returns whether the screen changed.
     bool update();
 
@@ -325,7 +382,9 @@ class Overlay {
     [[nodiscard]] const kit::DisplayList& controls() const noexcept { return list_; }
 
     /// True while the game below must not handle input.
-    [[nodiscard]] bool modal() const noexcept { return model_ || settings_open_ || question_; }
+    [[nodiscard]] bool modal() const noexcept {
+        return model_ || settings_open_ || question_ || tour_;
+    }
 
     /// True while a dialog or a notice shows, rather than the menu's marks alone.
     [[nodiscard]] bool dialog_open() const noexcept { return modal() || iron_notice_; }
@@ -350,10 +409,19 @@ class Overlay {
     ///
     /// @param context given back to pixel
     /// @param pixel takes a column, a row, the colour's red, green and blue,
-    ///        and its alpha, by which a mark's soft edges are blended over the
-    ///        menu. It is 255 in a dialog and never 0.
+    ///        and its alpha, by which a mark's soft edges and the tour's dim are
+    ///        blended over the menu. It is 255 in any other dialog and never 0.
     void
     draw(void* context, void (*pixel)(void*, int, int, uint8_t, uint8_t, uint8_t, uint8_t)) const;
+
+    /// Composes the menu's marks alone, with none selected, whatever is open
+    /// over them.
+    ///
+    /// @param context given back to pixel
+    /// @param pixel as draw's
+    void draw_marks(
+        void* context, void (*pixel)(void*, int, int, uint8_t, uint8_t, uint8_t, uint8_t)
+    ) const;
 
     /// Draws the open dialog alone, at the canvas's pixels and the player's
     /// interface size.
@@ -376,6 +444,31 @@ class Overlay {
 
   private:
 
+    /// The open welcome tour.
+    struct Tour {
+        first_run::Session session{}; ///< its step and its controls
+        first_run::Scene scene{};     ///< the step as it is laid out
+        TourPlace place{};            ///< where the menu shows
+        uint32_t waited_ms{};         ///< time since the pulse was last drawn
+    };
+
+    std::optional<Tour> tour_{};
+    TourAnswer tour_answer_{};
+    bool tour_request_{};
+    /// Lays the tour's step out over the canvas, at the setup's own scale.
+    void place_tour_step();
+    /// Lays the tour's step out in the frame the canvas gave it.
+    void lay_out_tour();
+    /// Returns where a menu button is drawn, in the tour's points.
+    ///
+    /// @param id the button's id
+    /// @return the square the button is drawn in; empty without the button
+    [[nodiscard]] kit::Rect tour_button(std::string_view id) const;
+    /// Does what the tour's player asked.
+    ///
+    /// @param outcome what a key or a pointer did
+    /// @return true, as the tour owns every event
+    bool take_tour(const first_run::Outcome& outcome);
     std::unique_ptr<SettingsDialog> settings_{};
     MenuDisplay display_{};
     bool settings_open_{};
@@ -409,6 +502,8 @@ class Overlay {
     ///
     /// @param size the dialog's size, in points
     void centre(kit::Point size);
+    /// Writes where the open dialog lies, for the native window checks.
+    void note_dialog() const;
     /// Lays the open dialog out again, whichever it is.
     void lay_out_dialog();
     /// Centres Settings and builds its controls.

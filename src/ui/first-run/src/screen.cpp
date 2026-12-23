@@ -593,7 +593,7 @@ kit::SetupChromeLook chrome_look(
     const Step step = session.model.step;
     if (step == Step::game) {
         // An install has no step before this one.
-        look.back_enabled = session.model.walk != Walk::install;
+        look.back_enabled = step_before(step, session.model.walk).has_value();
         look.next = show(copies_a_game(session.model) ? "Copy the game" : "Next", language);
         look.next_enabled = games_ready(session.model);
         // The accent's look does not say that a button takes no press.
@@ -1131,7 +1131,9 @@ void lay_online(
     const int32_t width = frame.area.width;
     const int32_t height = frame.area.height;
     std::vector<kit::ControlId> order;
-    add_chrome(scene, order, session, width, height, true, true, nullptr);
+    // The tour opens on this step, so it has no Back there.
+    const bool back_enabled = step_before(Step::online, session.model.walk).has_value();
+    add_chrome(scene, order, session, width, height, back_enabled, true, nullptr);
     const Band band = content_band(width, height);
 
     const std::string heading = show("Downloads, updates and a number only you hold");
@@ -2699,11 +2701,14 @@ void follow_focused_place(Session& session, const Scene& scene, kit::ControlId w
 ///
 /// @param model the model
 /// @return back on the game, online and buttons steps; quit on an install's
-/// game step, which has none before it; none on the other two
+/// game step, which has none before it; none on the copying step and on the
+/// first step of the other walks
 Ask back_ask(const Model& model) noexcept {
-    if (model.step == Step::language || model.step == Step::copying)
+    if (model.step == Step::copying)
         return Ask::none;
-    return model.walk == Walk::install ? Ask::quit : Ask::back;
+    if (step_before(model.step, model.walk))
+        return Ask::back;
+    return model.walk == Walk::install ? Ask::quit : Ask::none;
 }
 
 /// What a control asks for.
@@ -2953,6 +2958,18 @@ kit::Frame setup_frame(
     room.height = std::max(room_height, int32_t{0});
     room.scale_percent = setup_scale_percent(room.width, room.height, least_percent, fractional);
     return kit::frame_of(room);
+}
+
+kit::Frame setup_frame(const kit::Viewport& canvas, int32_t interface_percent) noexcept {
+    const int32_t layer = std::max(canvas.scale_percent, int32_t{100});
+    kit::Viewport room;
+    room.width = std::max(canvas.width - canvas.safe.left - canvas.safe.right, int32_t{0});
+    room.height = std::max(canvas.height - canvas.safe.top - canvas.safe.bottom, int32_t{0});
+    room.scale_percent = layer;
+    if (interface_percent > 0)
+        return kit::frame_of(room);
+    const bool fractional = interface_percent == kit::auto_with_fraction_percent;
+    return setup_frame(room.width, room.height, layer, fractional);
 }
 
 void tick(Session& session, uint32_t dt_ms) noexcept {

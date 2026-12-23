@@ -5,8 +5,10 @@
 // A player who already has the game walks the welcome (language, online
 // features, the OA buttons). A player who does not walks the setup: language,
 // the games, copying, then those two. Installing one more game later walks
-// its game step and copying alone. The host fills the model and applies
-// what the player asks. This module reads no preference, clock or network.
+// its game step and copying alone. TA: Kingdoms shows the welcome tour over its
+// own main menu: online features and the OA buttons. The host fills the model
+// and applies what the player asks. This module reads no preference, clock or
+// network.
 
 #pragma once
 
@@ -28,6 +30,10 @@ namespace oa::ui::first_run {
 /// The preference that records a finished setup. Absent, or any other word, means it
 /// has not been finished.
 inline constexpr std::string_view preference_key = "open-annihilation.first-run";
+
+/// The preference that records Kingdoms' finished tour. Each game has its own,
+/// so a player who has seen one game's welcome still sees the other's.
+inline constexpr std::string_view kingdoms_preference_key = "open-annihilation.kingdoms.first-run";
 
 /// The value a finished setup writes. Show again erases the key.
 inline constexpr std::string_view preference_done = "done";
@@ -84,11 +90,13 @@ enum class Step : uint8_t {
 /// Which walk the step line counts. The welcome is what a player who already
 /// has the game sees, and what SHOW AGAIN runs. The setup is the five steps
 /// a player walks the first time a game is set up. The install is the two
-/// steps that set up one more game from the Library.
+/// steps that set up one more game from the Library. The tour is the two steps
+/// Kingdoms shows over its main menu.
 enum class Walk : uint8_t {
     welcome, ///< language, online features, the OA buttons
     setup,   ///< language, the game, copying, online features, the OA buttons
     install, ///< the game and copying
+    tour,    ///< online features, the OA buttons
 };
 
 /// What the left footer button does on every step of one walk. The host sets
@@ -124,6 +132,20 @@ struct StepPlace {
 /// @param walk which walk
 /// @return the place and the step's catalogue name
 [[nodiscard]] StepPlace step_place(Step step, Walk walk) noexcept;
+
+/// The step a walk shows before another, which Back returns to.
+///
+/// @param step the step
+/// @param walk which walk
+/// @return the step before it; nothing on the walk's first step
+[[nodiscard]] std::optional<Step> step_before(Step step, Walk walk) noexcept;
+
+/// The step a walk shows after another.
+///
+/// @param step the step
+/// @param walk which walk
+/// @return the step after it; nothing on the walk's last step
+[[nodiscard]] std::optional<Step> step_after(Step step, Walk walk) noexcept;
 
 /// Where a language card's language comes from.
 enum class CardKind : uint8_t {
@@ -298,8 +320,10 @@ struct Model {
     kit::Rect library_button{};                   ///< the Library button, in the screen's points
     kit::Rect settings_button{};                  ///< the Settings button, in the screen's points
     int32_t library_count{};                      ///< the number the Library button shows
-    std::string sample_own{};                     ///< the sample Library's language, in itself
-    std::string sample_english{};                 ///< that language's English name
+    /// The game the sample Library plays: its name, its expansions and its colours.
+    library::GameSlot sample_game{library::GameSlot::totala};
+    std::string sample_own{};     ///< the sample Library's language, in itself
+    std::string sample_english{}; ///< that language's English name
     /// How the sample Library looks its words up. The same hook the live
     /// Library uses: each pattern from the Library's texts, whole, then filled.
     /// Empty shows those words in English.
@@ -344,6 +368,19 @@ inline constexpr kit::Point setup_room{960, 540};
 [[nodiscard]] kit::Frame setup_frame(
     int32_t room_width, int32_t room_height, int32_t least_percent, bool fractional
 ) noexcept;
+
+/// Returns the frame the setup lays out in on a canvas, over either game's
+/// main menu.
+///
+/// With the Interface size at Auto the scale is setup_scale_percent's, never
+/// below the canvas's own scale, with fractions while Auto offers them. A
+/// size the player chose is kept as it is.
+///
+/// @param canvas the canvas, its safe insets and the scale of the layer on it
+/// @param interface_percent the Interface size, as kit::layer_viewport takes it
+/// @return the frame, from the top left of the canvas's clear room
+[[nodiscard]] kit::Frame
+setup_frame(const kit::Viewport& canvas, int32_t interface_percent) noexcept;
 
 /// How long a finished, matching copy shows the countdown on Continue.
 inline constexpr int32_t copy_continue_wait_ms = 3000;
@@ -654,7 +691,7 @@ enum class PointerKind : uint8_t {
 /// Takes a key. Escape does nothing on the language step, goes back on the
 /// game step and the online step, and cancels a copy that is still running.
 /// On the game step of an install, which has no step before it, Escape is
-/// Cancel.
+/// Cancel. On the tour's online step, the first of its walk, it does nothing.
 /// On the buttons step Escape and Enter finish the walk. While a list of the
 /// game or copying step does not fit, Page Up, Page Down, Home and End
 /// scroll it, and on the copying step Up and Down do too.
@@ -683,7 +720,7 @@ enum class PointerKind : uint8_t {
 /// The picture well draws the same Library. A hook that marks each text
 /// changes these words; an empty hook leaves them in English.
 ///
-/// @param model the sample's language and its text hook
+/// @param model the sample's game and language and its text hook
 /// @return the looked-up words
 [[nodiscard]] std::string sample_words(const Model& model);
 

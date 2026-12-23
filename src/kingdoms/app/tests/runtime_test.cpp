@@ -3660,13 +3660,12 @@ int main(int argc, char** argv) {
     expect_refused(present, out, err, "This folder does not hold a Kingdoms installation.");
 
     const std::vector<std::string> honoured{
-        "--game",         "--game-dir",         "--skip-intro",
-        "--mute",         "--preferences-file", "--headless-check",
-        "--frames",       "--snapshot",         "--input-events",
-        "--terrain",      "--match-ticks",      "--seed",
-        "--trace-digest", "--give-orders",      "--resolution",
-        "--play-demo",    "--net-record",       "--mutator",
-        "--no-mutators",  "--user-folder",
+        "--game",        "--game-dir",         "--skip-intro",     "--mute",
+        "--first-run",   "--preferences-file", "--headless-check", "--frames",
+        "--snapshot",    "--input-events",     "--terrain",        "--match-ticks",
+        "--seed",        "--trace-digest",     "--give-orders",    "--resolution",
+        "--play-demo",   "--net-record",       "--mutator",        "--no-mutators",
+        "--user-folder",
     };
     const int from_options = run_options(empty.path(), honoured, out, err);
     expect_refused(from_options, out, err, "This folder does not hold a Kingdoms installation.");
@@ -3713,7 +3712,7 @@ int main(int argc, char** argv) {
 
     // Refuse the first unsupported option before looking at the folder.
     const std::string takes_only =
-        " asks yet. This start takes only --game, --game-dir, --skip-intro, --mute, "
+        " asks yet. This start takes only --game, --game-dir, --skip-intro, --mute, --first-run, "
         "--preferences-file, --headless-check, --frames, --snapshot, --input-events, --terrain, "
         "--match-ticks, --seed, --trace-digest, --give-orders, --resolution, --play-demo, "
         "--net-record, "

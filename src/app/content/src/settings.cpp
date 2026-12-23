@@ -254,6 +254,19 @@ void write_check_for_updates(oa::platform::preferences::Values& values, CheckFor
     values[std::string(content_updates_key)] = std::string(word);
 }
 
+bool online_features_on(const oa::platform::preferences::Values& values) {
+    return read_check_for_updates(values) != CheckForUpdates::never &&
+           read_install_id(values, online_features_registry).state != InstallIdState::off;
+}
+
+void choose_online_features(oa::platform::preferences::Values& values, bool on) {
+    write_check_for_updates(values, on ? CheckForUpdates::automatically : CheckForUpdates::never);
+    if (!on)
+        turn_install_id_off(values, online_features_registry);
+    else if (read_install_id(values, online_features_registry).state == InstallIdState::off)
+        turn_install_id_on(values, online_features_registry);
+}
+
 std::filesystem::path downloads_folder(const std::filesystem::path& data_folder) {
     return data_folder / std::string(content_folder_name) / std::string(downloads_folder_name);
 }

@@ -243,6 +243,10 @@ void Overlay::centre(kit::Point size) {
     place_.x = safe.left + (canvas_.width - safe.left - safe.right - place_.width) / 2;
     place_.y = safe.top + (canvas_.height - safe.top - safe.bottom - place_.height) / 2;
     ++revision_;
+    note_dialog();
+}
+
+void Overlay::note_dialog() const {
     note_dialog_place(screen_.id, canvas_, place_, list_);
 }
 
@@ -255,6 +259,8 @@ void Overlay::lay_out_dialog() {
         place_iron_notice();
     else if (model_)
         layout();
+    else if (tour_)
+        place_tour_step();
 }
 
 void Overlay::place_settings() {
@@ -281,6 +287,7 @@ void Overlay::show_menu() {
     if (model_)
         count_packages(model_->inputs);
     model_.reset();
+    tour_.reset();
     settings_open_ = false;
     question_.reset();
     iron_notice_.reset();
@@ -392,6 +399,7 @@ bool Overlay::refresh_settings(bool close) {
         }
     }
     if (close) {
+        tour_request_ = settings_->take_welcome_again() || tour_request_;
         display_ = settings_->display();
         show_menu();
     } else if (settings_->take_redraw())
@@ -728,6 +736,8 @@ bool Overlay::key(Key key) {
             return refresh_settings(settings_->key(key));
         if (question_)
             return answer(kit::question_key(*question_, key));
+        if (tour_)
+            return take_tour(first_run::key(tour_->session, tour_->scene, key));
         return take(library::library_key(*model_, state_, list_, key));
     }
     if (screen_.control_count == 0)
@@ -782,6 +792,12 @@ bool Overlay::pointer(library::PointerKind kind, int x, int y) {
                                                                        : kit::notice_pointer_move;
         return take_notice(handle_pointer(*iron_notice_, point, notice_height_));
     }
+    if (tour_) {
+        const auto phase = kind == library::PointerKind::down ? first_run::PointerKind::down
+                           : kind == library::PointerKind::up ? first_run::PointerKind::up
+                                                              : first_run::PointerKind::move;
+        return take_tour(first_run::pointer(tour_->session, tour_->scene, phase, point, 0));
+    }
     return take(library::library_pointer(*model_, state_, list_, kind, 1, point, 0));
 }
 
@@ -789,6 +805,8 @@ bool Overlay::wheel(int x, int y, float notches) {
     const kit::Point point = dialog_point(x, y);
     if (settings_open_)
         return refresh_settings(settings_->wheel(point.x, point.y, notches));
+    if (tour_)
+        return take_tour(first_run::wheel(tour_->session, tour_->scene, notches));
     if (!model_ || question_)
         return false;
     return take(library::library_wheel(*model_, state_, list_, point, notches));

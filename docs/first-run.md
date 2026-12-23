@@ -8,7 +8,8 @@ fonts, and the language chosen at the first step is the language the later
 steps speak. A player who already has the game copied, or who named a
 folder with `--game-dir`, sees only the welcome: the language, online
 features, and the two buttons, over the main menu, as 1 of 3, 2 of 3 and
-3 of 3.
+3 of 3. Total Annihilation: Kingdoms shows the last two of them over its
+own main menu ([in Kingdoms](#in-kingdoms)).
 
 The first start of all, when neither Total Annihilation nor Total
 Annihilation: Kingdoms nor a demo of either is found and `--game` names
@@ -205,9 +206,9 @@ other. The language chosen on the first step is kept for both games.
 With both games set up, the game picker asks which to play.
 With one, that game starts. A game left out can be added from the Library.
 Total Annihilation's online features and buttons steps follow over its
-main menu. Kingdoms has neither step, and does not write
-`open-annihilation.first-run`. **Quit** closes the program with the games
-not yet set up left for the next start.
+main menu, and Kingdoms' over its own, the first time each game reaches it.
+**Quit** closes the program with the games not yet set up left for the next
+start.
 
 ### Install in the Library
 
@@ -350,11 +351,36 @@ between the steps. A switch that skips the movies skips them on this start
 too. A start that does not show the setup plays the movies first, before
 the menu, as it always has.
 
+## In Kingdoms
+
+The first time a player reaches the main menu of Total Annihilation:
+Kingdoms, the online features step and the buttons step show over it, as
+1 of 2 and 2 of 2. They are the same two steps, with the same words, in
+Kingdoms' colours, and the sample Library plays Kingdoms. The online
+features step fills the window. On the buttons step the menu shows, dimmed,
+and the spotlight is around Kingdoms' own Library and Settings buttons, where the
+menu draws them at the window's size.
+
+The first step has no **Back**, and Escape does nothing there. **Skip**,
+or **Start playing** at the end, writes
+`open-annihilation.kingdoms.first-run` as `done`. Total Annihilation keeps
+its own mark, `open-annihilation.first-run`, so a player who has finished
+one game's welcome still sees the other's once. Closing the game during the
+tour writes neither, and the next start shows it again.
+
+**SHOW AGAIN** in Kingdoms' Settings clears Kingdoms' mark alone, and the
+tour opens over the main menu once Settings has closed. It has no language
+step: [the language](languages.md) is chosen in Settings.
+
+`--first-run` shows the tour even when it is done. Without it, the tour
+stays hidden in a headless check, in a run that names `--preferences-file`,
+`--frames` or `--input-events`, and in an unattended run.
+
 ## Keys and controllers
 
 Tab and the arrows move between the controls. Enter, or A on a controller,
 presses the one with the focus. Escape, or B, is **Back** on the online
-step, and does nothing on the first step. On the last step Escape and Enter
+step, and does nothing on the first step of a walk. On the last step Escape and Enter
 finish the walk, as **Start playing** does. On the language step the
 cards are one stop, so Tab and Shift+Tab leave them. The shoulder
 buttons, the wheel and the arrows still move the carousel one card,

@@ -226,6 +226,39 @@ void check_updates() {
     OA_CHECK(downloads_folder(data) == data / "content" / "downloads");
 }
 
+/// The welcome's online features choice: Not now stops the checks and turns
+/// Core Prime's install ID off; Turn on undoes both and keeps an ID already made.
+void check_online_features() {
+    using oa::app::content::choose_online_features;
+    using oa::app::content::online_features_on;
+    using oa::app::content::online_features_registry;
+    Values values;
+    OA_CHECK(online_features_on(values));
+    choose_online_features(values, false);
+    OA_CHECK(!online_features_on(values));
+    OA_CHECK(read_check_for_updates(values) == CheckForUpdates::never);
+    OA_CHECK(read_install_id(values, online_features_registry).state == InstallIdState::off);
+
+    choose_online_features(values, true);
+    OA_CHECK(online_features_on(values));
+    OA_CHECK(read_check_for_updates(values) == CheckForUpdates::automatically);
+    OA_CHECK(read_install_id(values, online_features_registry).state != InstallIdState::off);
+
+    bool changed = false;
+    static_cast<void>(ensure_install_id(values, online_features_registry, changed));
+    OA_CHECK(changed);
+    const auto made = values;
+    choose_online_features(values, true);
+    OA_CHECK(values == made);
+
+    // Either one stored off is off.
+    write_check_for_updates(values, CheckForUpdates::never);
+    OA_CHECK(!online_features_on(values));
+    write_check_for_updates(values, CheckForUpdates::automatically);
+    turn_install_id_off(values, online_features_registry);
+    OA_CHECK(!online_features_on(values));
+}
+
 /// Only package files in the folder itself are measured, and only those not in use go.
 void check_downloads() {
     const std::filesystem::path temporary =
@@ -310,6 +343,7 @@ int main() {
         check_off_reset_and_on();
         check_malformed();
         check_updates();
+        check_online_features();
         check_downloads();
     } catch (const std::exception& error) {
         std::cerr << "settings test: " << error.what() << '\n';

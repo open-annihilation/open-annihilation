@@ -63,7 +63,7 @@ void note_first_run_preview_fonts(std::vector<PackFontFile> fonts);
 constexpr std::string_view kScreenName = "first-run";
 
 /// Core Prime's registry id.
-constexpr std::string_view kCorePrime = "coreprime";
+constexpr std::string_view kCorePrime = content::online_features_registry;
 
 /// The registry `--check-first-run` serves. A played start never reads it.
 constexpr std::string_view kCheckRegistry = "ridge";
@@ -854,28 +854,16 @@ class FirstRunScreen final : public LayerScreen {
     }
 
     /// The frame the setup lays out in over the front end: the layer's room,
-    /// at the setup's own scale.
-    ///
-    /// With the Interface size at Auto that scale is first_run::setup_frame's:
-    /// the room holding first_run::setup_room, never below the layer's scale,
-    /// with fractions while the layer offers them (the modern fonts are on
-    /// and open). A size the player chose is kept as it is.
+    /// at the setup's own scale (first_run::setup_frame).
     ///
     /// @param seen what the screen is placed on
     /// @return the frame
     [[nodiscard]] static kit::Frame front_frame(const LayerView& seen) noexcept {
-        const int32_t layer = std::max(seen.scale_percent, int32_t{100});
-        kit::Frame given{};
-        if (seen.interface_percent > 0) {
-            kit::Viewport room;
-            room.width = std::max(seen.room.width, int32_t{0});
-            room.height = std::max(seen.room.height, int32_t{0});
-            room.scale_percent = layer;
-            given = kit::frame_of(room);
-        } else {
-            const bool fractional = seen.interface_percent == kit::auto_with_fraction_percent;
-            given = first_run::setup_frame(seen.room.width, seen.room.height, layer, fractional);
-        }
+        kit::Viewport room;
+        room.width = seen.room.width;
+        room.height = seen.room.height;
+        room.scale_percent = seen.scale_percent;
+        kit::Frame given = first_run::setup_frame(room, seen.interface_percent);
         given.reduced_motion = seen.frame.reduced_motion;
         return given;
     }
@@ -1040,6 +1028,13 @@ class FirstRunScreen final : public LayerScreen {
         return changed || session_.carousel.selected != selected_before;
     }
 
+    /// Moves to the walk's next step, whose focus is placed anew.
+    void go_on() {
+        session_.model.step = first_run::step_after(session_.model.step, session_.model.walk)
+                                  .value_or(session_.model.step);
+        session_.focus_ready = false;
+    }
+
     /// Does what a key or a pointer asked, then lays the step out again.
     ///
     /// @param outcome what the setup asked
@@ -1071,8 +1066,9 @@ class FirstRunScreen final : public LayerScreen {
             leave = true;
             break;
         case first_run::Ask::back:
-            if (session_.model.step == first_run::Step::online) {
-                if (session_.model.walk == first_run::Walk::setup) {
+            if (const auto before =
+                    first_run::step_before(session_.model.step, session_.model.walk)) {
+                if (*before == first_run::Step::copying) {
                     first_run::CopyView view;
                     static_cast<void>(setup_pull_copy(view));
                     if (!view.bundles.empty() || view.checked)
@@ -1080,15 +1076,9 @@ class FirstRunScreen final : public LayerScreen {
                     session_.model.copy.checked = true;
                     session_.model.copy.running = false;
                     session_.model.copy.paused = false;
-                    session_.model.step = first_run::Step::copying;
                     first_run::reset_copy_continue(session_);
-                } else {
-                    session_.model.step = first_run::Step::language;
                 }
-            } else if (session_.model.step == first_run::Step::buttons) {
-                session_.model.step = first_run::Step::online;
-            } else if (session_.model.step == first_run::Step::game) {
-                session_.model.step = first_run::Step::language;
+                session_.model.step = *before;
             }
             session_.focus_ready = false;
             break;
@@ -1102,20 +1092,15 @@ class FirstRunScreen final : public LayerScreen {
                     if (known != nullptr && languages::playable(*known))
                         FirstRunHost::switch_language(runtime_, card.tag);
                 }
-                if (session_.model.walk == first_run::Walk::setup) {
-                    session_.model.step = first_run::Step::game;
-                    if (runtime_.options_.check_first_run)
-                        setup_install_check_source(runtime_.user_folder(), session_.model);
-                } else {
-                    session_.model.step = first_run::Step::online;
-                }
-                session_.focus_ready = false;
+                go_on();
+                if (session_.model.step == first_run::Step::game &&
+                    runtime_.options_.check_first_run)
+                    setup_install_check_source(runtime_.user_folder(), session_.model);
             } else if (session_.model.step == first_run::Step::game) {
                 if (setup_begin_copy(runtime_.user_folder(), session_.model.games.front())) {
-                    session_.model.step = first_run::Step::copying;
+                    go_on();
                     first_run::reset_copy_continue(session_);
                     session_.copy_continue_armed = true;
-                    session_.focus_ready = false;
                     if (!copy_woke_screen_) {
                         SDL_DisableScreenSaver();
                         copy_woke_screen_ = true;
@@ -1127,13 +1112,11 @@ class FirstRunScreen final : public LayerScreen {
                         SDL_EnableScreenSaver();
                         copy_woke_screen_ = false;
                     }
-                    session_.model.step = first_run::Step::online;
-                    session_.focus_ready = false;
+                    go_on();
                 }
             } else if (session_.model.step == first_run::Step::online) {
                 FirstRunHost::apply_online(runtime_, session_.model.online_on);
-                session_.model.step = first_run::Step::buttons;
-                session_.focus_ready = false;
+                go_on();
             } else {
                 FirstRunHost::finish(runtime_);
                 leave = true;
@@ -1259,28 +1242,18 @@ void FirstRunHost::finish(Runtime& runtime) {
 }
 
 void FirstRunHost::apply_online(Runtime& runtime, bool online_on) {
+    content::choose_online_features(runtime.preference_values_, online_on);
     if (online_on) {
-        content::write_check_for_updates(
-            runtime.preference_values_, content::CheckForUpdates::automatically
-        );
         if (runtime.engine_settings_)
             runtime.engine_settings_->current.content_check = settings::ContentCheck::automatically;
-        const content::InstallId held =
-            content::read_install_id(runtime.preference_values_, kCorePrime);
-        if (held.state == content::InstallIdState::off)
-            content::turn_install_id_on(runtime.preference_values_, kCorePrime);
         const content::InstallId after =
             content::read_install_id(runtime.preference_values_, kCorePrime);
         if (after.state == content::InstallIdState::on)
             runtime.content_install_ids_changed();
         runtime.content_service().set_check_for_updates(content::CheckForUpdates::automatically);
     } else {
-        content::write_check_for_updates(
-            runtime.preference_values_, content::CheckForUpdates::never
-        );
         if (runtime.engine_settings_)
             runtime.engine_settings_->current.content_check = settings::ContentCheck::never;
-        content::turn_install_id_off(runtime.preference_values_, kCorePrime);
         runtime.content_install_ids_changed();
         runtime.content_service().set_check_for_updates(content::CheckForUpdates::never);
     }

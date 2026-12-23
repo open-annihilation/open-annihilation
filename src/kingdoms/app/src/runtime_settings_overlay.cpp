@@ -21,10 +21,21 @@ oa::ui::kit::Point overlay_point(const Runtime& runtime, const MenuEvent& event)
     return {event.x, event.y};
 }
 
+oa::ui::kit::Rect frame_in(oa::ui::kit::Point room, oa::ui::kit::Point picture) noexcept {
+    const int width = std::min(room.x, room.y * picture.x / picture.y);
+    const int height = width * picture.y / picture.x;
+    return {(room.x - width) / 2, (room.y - height) / 2, width, height};
+}
+
 void draw_overlay(Runtime& runtime, Frame& frame) {
     const auto& overlay = runtime.overlay;
+    // The tour's last step shows the menu's own buttons, and dims the menu
+    // around them itself.
+    const bool dimmed = overlay.modal() && !overlay.tour_over_menu();
+    if (overlay.tour_over_menu())
+        overlay.draw_marks(&frame, draw_pixel);
     if (runtime.window && overlay.dialog_open()) {
-        if (overlay.modal())
+        if (dimmed)
             dim_frame(frame);
         runtime.window_dialog.shown = true;
         return;
@@ -33,19 +44,17 @@ void draw_overlay(Runtime& runtime, Frame& frame) {
         const auto size = overlay.viewport();
         if (frame.width() != size.x || frame.height() != size.y) {
             Frame behind(size.x, size.y);
-            const int width = std::min(size.x, size.y * frame.width() / frame.height());
-            const int height = width * frame.height() / frame.width();
-            const int left = (size.x - width) / 2;
-            const int top = (size.y - height) / 2;
-            for (int y = 0; y < height; ++y) {
-                const auto* row = frame.pixels() + (y * frame.height() / height) * frame.stride();
-                auto* dest = behind.pixels() + (y + top) * behind.stride() + left;
-                for (int x = 0; x < width; ++x)
-                    dest[x] = row[x * frame.width() / width];
+            const auto place = frame_in(size, {frame.width(), frame.height()});
+            for (int y = 0; y < place.height; ++y) {
+                const auto* row =
+                    frame.pixels() + (y * frame.height() / place.height) * frame.stride();
+                auto* dest = behind.pixels() + (y + place.y) * behind.stride() + place.x;
+                for (int x = 0; x < place.width; ++x)
+                    dest[x] = row[x * frame.width() / place.width];
             }
             frame = std::move(behind);
         }
-        if (overlay.modal())
+        if (dimmed)
             dim_frame(frame);
     }
     overlay.draw(&frame, draw_pixel);
