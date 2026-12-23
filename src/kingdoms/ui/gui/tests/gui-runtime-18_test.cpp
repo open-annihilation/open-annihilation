@@ -178,7 +178,7 @@ inline constexpr CheckBoxSetFourFramesCall check_box_set_four_frames_calls[] = {
 
 // End of reference cases svghrvqrzh.
 
-// Reference cases, generated: set xpygrgkygg, 2 cases. Do not edit by hand.
+// Reference cases, generated: set sjhqmpzjzj, 2 cases. Do not edit by hand.
 enum CheckBoxRightDoubleBuffer : int8_t {
     check_box_right_double_widget,
     check_box_right_double_table,
@@ -208,14 +208,14 @@ inline constexpr CheckBoxRightDoubleCase check_box_right_double_cases[] = {
      {check_box_right_double_widget, 0},
      {check_box_right_double_event, 0},
      {check_box_right_double_table, 0},
-     5752784u,
+     16306448u,
      0,
      1},
     {"forwards a null event",
      {check_box_right_double_widget, 0},
      {-1, 0},
      {check_box_right_double_table, 0},
-     5752784u,
+     16306448u,
      1,
      1},
 };
@@ -242,9 +242,9 @@ inline constexpr CheckBoxRightDoubleCall check_box_right_double_calls[] = {
      {-1, 7}},
 };
 
-// End of reference cases xpygrgkygg.
+// End of reference cases sjhqmpzjzj.
 
-// Reference cases, generated: set pjysghjzmh, 1 case. Do not edit by hand.
+// Reference cases, generated: set msrqthynpn, 1 case. Do not edit by hand.
 enum CheckBoxLeftDoubleBuffer : int8_t {
     check_box_left_double_widget,
     check_box_left_double_table,
@@ -274,7 +274,7 @@ inline constexpr CheckBoxLeftDoubleCase check_box_left_double_cases[] = {
      {check_box_left_double_widget, 0},
      {check_box_left_double_event, 0},
      {check_box_left_double_table, 0},
-     5752512u,
+     10896400u,
      0,
      1},
 };
@@ -296,9 +296,9 @@ inline constexpr CheckBoxLeftDoubleCall check_box_left_double_calls[] = {
      {{check_box_left_double_widget, 0}, {check_box_left_double_event, 0}},
      {-1, 7}},
 };
-// End of reference cases pjysghjzmh.
+// End of reference cases msrqthynpn.
 
-// Reference cases, generated: set ypvqwhnnnt, 1 case. Do not edit by hand.
+// Reference cases, generated: set jkjxkypygq, 1 case. Do not edit by hand.
 enum CheckBoxRightDownBuffer : int8_t {
     check_box_right_down_widget,
     check_box_right_down_table,
@@ -328,7 +328,7 @@ inline constexpr CheckBoxRightDownCase check_box_right_down_cases[] = {
      {check_box_right_down_widget, 0},
      {check_box_right_down_event, 0},
      {check_box_right_down_table, 0},
-     5752512u,
+     10896400u,
      0,
      1},
 };
@@ -350,9 +350,9 @@ inline constexpr CheckBoxRightDownCall check_box_right_down_calls[] = {
      {{check_box_right_down_widget, 0}, {check_box_right_down_event, 0}},
      {-1, 7}},
 };
-// End of reference cases ypvqwhnnnt.
+// End of reference cases jkjxkypygq.
 
-// Reference cases, generated: set xxjhtwgkwt, 1 case. Do not edit by hand.
+// Reference cases, generated: set gpxjqnrqgz, 1 case. Do not edit by hand.
 enum CheckBoxRightUpBuffer : int8_t {
     check_box_right_up_widget,
     check_box_right_up_table,
@@ -382,7 +382,7 @@ inline constexpr CheckBoxRightUpCase check_box_right_up_cases[] = {
      {check_box_right_up_widget, 0},
      {check_box_right_up_event, 0},
      {check_box_right_up_table, 0},
-     5752592u,
+     10742032u,
      0,
      1},
 };
@@ -404,7 +404,7 @@ inline constexpr CheckBoxRightUpCall check_box_right_up_calls[] = {
      {{check_box_right_up_widget, 0}, {check_box_right_up_event, 0}},
      {-1, 7}},
 };
-// End of reference cases xxjhtwgkwt.
+// End of reference cases gpxjqnrqgz.
 
 struct FrameRun {
     KingdomsCheckBox* box{};

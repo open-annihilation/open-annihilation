@@ -142,7 +142,7 @@ inline constexpr ClearFramesCall clear_frames_calls[] = {
 };
 
 // End of reference cases rqwjhjsrpg.
-// Reference cases, generated: set jkgwxhzmxm, 1 case. Do not edit by hand.
+// Reference cases, generated: set ykpzrjyvmn, 1 case. Do not edit by hand.
 enum ConstructBuffer : int8_t { construct_file };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -172,7 +172,7 @@ struct ConstructChange {
 };
 
 inline constexpr ConstructChange construct_changes[] = {
-    {construct_file, 0, 0x20},     {construct_file, 1, 0x4d},     {construct_file, 2, 0x5f},
+    {construct_file, 0, 0x10},     {construct_file, 1, 0x78},     {construct_file, 2, 0xf9},
     {construct_file, 3, 0x00},     {construct_file, 4, 0x00},     {construct_file, 5, 0x00},
     {construct_file, 6, 0x00},     {construct_file, 7, 0x00},     {construct_file, 8, 0x00},
     {construct_file, 12, 0x00},    {construct_file, 13, 0x00},    {construct_file, 14, 0x00},
@@ -200,8 +200,8 @@ inline constexpr ConstructChange construct_changes[] = {
     {construct_file, 65898, 0x00}, {construct_file, 65899, 0x00}, {construct_file, 65900, 0x00},
 };
 
-// End of reference cases jkgwxhzmxm.
-// Reference cases, generated: set zpnqyygtmj, 4 cases. Do not edit by hand.
+// End of reference cases ykpzrjyvmn.
+// Reference cases, generated: set kvxyytyknw, 4 cases. Do not edit by hand.
 enum DestroyBuffer : int8_t { destroy_file, destroy_frames, destroy_pixels };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -244,7 +244,7 @@ inline constexpr DestroyCase destroy_cases[] = {
      0u,
      0u,
      0,
-     2,
+     3,
      0,
      1},
     {{destroy_file, 0},
@@ -258,8 +258,8 @@ inline constexpr DestroyCase destroy_cases[] = {
      {destroy_pixels, 16},
      3u,
      4u,
-     2,
-     12,
+     3,
+     13,
      1,
      1},
     {{destroy_file, 0},
@@ -273,8 +273,8 @@ inline constexpr DestroyCase destroy_cases[] = {
      {destroy_pixels, 16},
      3u,
      4u,
-     14,
-     14,
+     16,
+     15,
      2,
      3},
     {{destroy_file, 0},
@@ -288,8 +288,8 @@ inline constexpr DestroyCase destroy_cases[] = {
      {destroy_pixels, 16},
      3u,
      4u,
-     28,
-     14,
+     31,
+     15,
      5,
      4},
 };
@@ -302,20 +302,22 @@ struct DestroyChange {
 };
 
 inline constexpr DestroyChange destroy_changes[] = {
-    {destroy_file, 1, 0x4d},  {destroy_file, 2, 0x5f},  {destroy_file, 1, 0x4d},
-    {destroy_file, 2, 0x5f},  {destroy_file, 13, 0x00}, {destroy_file, 14, 0x00},
-    {destroy_file, 15, 0x00}, {destroy_file, 17, 0x00}, {destroy_file, 18, 0x00},
-    {destroy_file, 19, 0x00}, {destroy_file, 20, 0x00}, {destroy_file, 21, 0x00},
-    {destroy_file, 22, 0x00}, {destroy_file, 23, 0x00}, {destroy_file, 1, 0x4d},
-    {destroy_file, 2, 0x5f},  {destroy_file, 4, 0x00},  {destroy_file, 13, 0x00},
+    {destroy_file, 0, 0x10},  {destroy_file, 1, 0x26},  {destroy_file, 2, 0xd5},
+    {destroy_file, 0, 0x10},  {destroy_file, 1, 0x26},  {destroy_file, 2, 0xd5},
+    {destroy_file, 13, 0x00}, {destroy_file, 14, 0x00}, {destroy_file, 15, 0x00},
+    {destroy_file, 17, 0x00}, {destroy_file, 18, 0x00}, {destroy_file, 19, 0x00},
+    {destroy_file, 20, 0x00}, {destroy_file, 21, 0x00}, {destroy_file, 22, 0x00},
+    {destroy_file, 23, 0x00}, {destroy_file, 0, 0x10},  {destroy_file, 1, 0x26},
+    {destroy_file, 2, 0xd5},  {destroy_file, 4, 0x00},  {destroy_file, 13, 0x00},
     {destroy_file, 14, 0x00}, {destroy_file, 15, 0x00}, {destroy_file, 16, 0x00},
     {destroy_file, 17, 0x00}, {destroy_file, 18, 0x00}, {destroy_file, 19, 0x00},
     {destroy_file, 20, 0x00}, {destroy_file, 21, 0x00}, {destroy_file, 22, 0x00},
-    {destroy_file, 23, 0x00}, {destroy_file, 1, 0x4d},  {destroy_file, 2, 0x5f},
-    {destroy_file, 4, 0x00},  {destroy_file, 13, 0x00}, {destroy_file, 14, 0x00},
-    {destroy_file, 15, 0x00}, {destroy_file, 16, 0x00}, {destroy_file, 17, 0x00},
-    {destroy_file, 18, 0x00}, {destroy_file, 19, 0x00}, {destroy_file, 20, 0x00},
-    {destroy_file, 21, 0x00}, {destroy_file, 22, 0x00}, {destroy_file, 23, 0x00},
+    {destroy_file, 23, 0x00}, {destroy_file, 0, 0x10},  {destroy_file, 1, 0x26},
+    {destroy_file, 2, 0xd5},  {destroy_file, 4, 0x00},  {destroy_file, 13, 0x00},
+    {destroy_file, 14, 0x00}, {destroy_file, 15, 0x00}, {destroy_file, 16, 0x00},
+    {destroy_file, 17, 0x00}, {destroy_file, 18, 0x00}, {destroy_file, 19, 0x00},
+    {destroy_file, 20, 0x00}, {destroy_file, 21, 0x00}, {destroy_file, 22, 0x00},
+    {destroy_file, 23, 0x00},
 };
 
 enum DestroyCalled : uint8_t { destroy_calls_free_block };
@@ -341,7 +343,7 @@ inline constexpr DestroyCall destroy_calls[] = {
     {destroy_calls_free_block, 1, {{destroy_frames, 0}}, {-1, 0}},
 };
 
-// End of reference cases zpnqyygtmj.
+// End of reference cases kvxyytyknw.
 // Reference cases, generated: set vgnvvhshxj, 6 cases. Do not edit by hand.
 enum ReleasePathBuffer : int8_t { release_path_path };
 

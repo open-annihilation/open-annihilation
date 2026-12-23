@@ -554,7 +554,7 @@ void check_writer() {
     OA_CHECK(std::remove(filename.c_str()) == 0);
 }
 
-// Reference cases, generated: set jgnptqyhwh, 2 cases. Do not edit by hand.
+// Reference cases, generated: set vyqszwmtmm, 2 cases. Do not edit by hand.
 enum LoadPictureFileBuffer : int8_t {
     load_picture_file_file,
     load_picture_file_table,
@@ -598,7 +598,7 @@ inline constexpr LoadPictureFileCase load_picture_file_cases[] = {
      0u,
      0u,
      {load_picture_file_table, 0},
-     5755840u,
+     8751632u,
      4,
      2,
      12,
@@ -614,7 +614,7 @@ inline constexpr LoadPictureFileCase load_picture_file_cases[] = {
      0u,
      0u,
      {load_picture_file_table, 0},
-     5755840u,
+     8751632u,
      3,
      2,
      16,
@@ -711,7 +711,7 @@ inline constexpr LoadPictureFileCall load_picture_file_calls[] = {
     {load_picture_file_calls_free_decoded, 1, {{load_picture_file_decoded, 0}}, {-1, 0}},
     {load_picture_file_calls_free_bytes, 1, {{load_picture_file_bytes, 0}}, {-1, 0}},
 };
-// End of reference cases jgnptqyhwh.
+// End of reference cases vyqszwmtmm.
 
 // The decoded rows each recorded load was given: red, green, blue, rows
 // load_picture_file_cases[].decoded_stride bytes apart.
@@ -1126,7 +1126,7 @@ inline constexpr JpgClearCall jpg_clear_calls[] = {
 };
 
 // End of reference cases wgztvwjhzy.
-// Reference cases, generated: set hxtyqkgywn, 5 cases. Do not edit by hand.
+// Reference cases, generated: set myvprxgjkt, 5 cases. Do not edit by hand.
 enum JpgDestroyBuffer : int8_t { jpg_destroy_image, jpg_destroy_path, jpg_destroy_copy };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1156,7 +1156,7 @@ struct JpgDestroyCase {
 };
 
 inline constexpr JpgDestroyCase jpg_destroy_cases[] = {
-    {"empty", {jpg_destroy_image, 0}, {-1, 0}, 0u, 0u, 0u, 0, 0, 0u, {0u, 0u, 0u}, 0, 2, 0, 1},
+    {"empty", {jpg_destroy_image, 0}, {-1, 0}, 0u, 0u, 0u, 0, 0, 0u, {0u, 0u, 0u}, 0, 3, 0, 1},
     {"owners 0",
      {jpg_destroy_image, 0},
      {jpg_destroy_path, 1},
@@ -1167,8 +1167,8 @@ inline constexpr JpgDestroyCase jpg_destroy_cases[] = {
      85,
      0u,
      {97u, 98u, 99u},
-     2,
-     11,
+     3,
+     12,
      1,
      2},
     {"owners 1",
@@ -1181,8 +1181,8 @@ inline constexpr JpgDestroyCase jpg_destroy_cases[] = {
      85,
      1u,
      {97u, 98u, 99u},
-     13,
-     13,
+     15,
+     14,
      3,
      3},
     {"owners 254",
@@ -1195,8 +1195,8 @@ inline constexpr JpgDestroyCase jpg_destroy_cases[] = {
      85,
      254u,
      {97u, 98u, 99u},
-     26,
-     13,
+     29,
+     14,
      6,
      3},
     {"owners 255",
@@ -1209,8 +1209,8 @@ inline constexpr JpgDestroyCase jpg_destroy_cases[] = {
      85,
      255u,
      {97u, 98u, 99u},
-     39,
-     11,
+     43,
+     12,
      9,
      2},
 };
@@ -1223,23 +1223,25 @@ struct JpgDestroyChange {
 };
 
 inline constexpr JpgDestroyChange jpg_destroy_changes[] = {
-    {jpg_destroy_image, 1, 0x4d},  {jpg_destroy_image, 2, 0x5f},  {jpg_destroy_image, 1, 0x4d},
-    {jpg_destroy_image, 2, 0x5f},  {jpg_destroy_image, 8, 0x00},  {jpg_destroy_image, 9, 0x00},
-    {jpg_destroy_image, 11, 0x00}, {jpg_destroy_image, 12, 0x00}, {jpg_destroy_image, 16, 0x00},
-    {jpg_destroy_image, 20, 0x00}, {jpg_destroy_image, 24, 0x00}, {jpg_destroy_image, 28, 0x00},
-    {jpg_destroy_path, 1, 0x00},   {jpg_destroy_image, 1, 0x4d},  {jpg_destroy_image, 2, 0x5f},
+    {jpg_destroy_image, 0, 0x10},  {jpg_destroy_image, 1, 0x26},  {jpg_destroy_image, 2, 0xd5},
+    {jpg_destroy_image, 0, 0x10},  {jpg_destroy_image, 1, 0x26},  {jpg_destroy_image, 2, 0xd5},
+    {jpg_destroy_image, 8, 0x00},  {jpg_destroy_image, 9, 0x00},  {jpg_destroy_image, 11, 0x00},
+    {jpg_destroy_image, 12, 0x00}, {jpg_destroy_image, 16, 0x00}, {jpg_destroy_image, 20, 0x00},
+    {jpg_destroy_image, 24, 0x00}, {jpg_destroy_image, 28, 0x00}, {jpg_destroy_path, 1, 0x00},
+    {jpg_destroy_image, 0, 0x10},  {jpg_destroy_image, 1, 0x26},  {jpg_destroy_image, 2, 0xd5},
     {jpg_destroy_image, 8, 0x00},  {jpg_destroy_image, 9, 0x00},  {jpg_destroy_image, 11, 0x00},
     {jpg_destroy_image, 12, 0x00}, {jpg_destroy_image, 16, 0x00}, {jpg_destroy_image, 20, 0x00},
     {jpg_destroy_image, 24, 0x00}, {jpg_destroy_image, 28, 0x00}, {jpg_destroy_path, 0, 0x00},
-    {jpg_destroy_copy, 2, 0x62},   {jpg_destroy_copy, 3, 0x63},   {jpg_destroy_image, 1, 0x4d},
-    {jpg_destroy_image, 2, 0x5f},  {jpg_destroy_image, 8, 0x00},  {jpg_destroy_image, 9, 0x00},
-    {jpg_destroy_image, 11, 0x00}, {jpg_destroy_image, 12, 0x00}, {jpg_destroy_image, 16, 0x00},
-    {jpg_destroy_image, 20, 0x00}, {jpg_destroy_image, 24, 0x00}, {jpg_destroy_image, 28, 0x00},
-    {jpg_destroy_path, 0, 0xfd},   {jpg_destroy_copy, 2, 0x62},   {jpg_destroy_copy, 3, 0x63},
-    {jpg_destroy_image, 1, 0x4d},  {jpg_destroy_image, 2, 0x5f},  {jpg_destroy_image, 8, 0x00},
+    {jpg_destroy_copy, 2, 0x62},   {jpg_destroy_copy, 3, 0x63},   {jpg_destroy_image, 0, 0x10},
+    {jpg_destroy_image, 1, 0x26},  {jpg_destroy_image, 2, 0xd5},  {jpg_destroy_image, 8, 0x00},
     {jpg_destroy_image, 9, 0x00},  {jpg_destroy_image, 11, 0x00}, {jpg_destroy_image, 12, 0x00},
     {jpg_destroy_image, 16, 0x00}, {jpg_destroy_image, 20, 0x00}, {jpg_destroy_image, 24, 0x00},
-    {jpg_destroy_image, 28, 0x00}, {jpg_destroy_path, 1, 0x00},
+    {jpg_destroy_image, 28, 0x00}, {jpg_destroy_path, 0, 0xfd},   {jpg_destroy_copy, 2, 0x62},
+    {jpg_destroy_copy, 3, 0x63},   {jpg_destroy_image, 0, 0x10},  {jpg_destroy_image, 1, 0x26},
+    {jpg_destroy_image, 2, 0xd5},  {jpg_destroy_image, 8, 0x00},  {jpg_destroy_image, 9, 0x00},
+    {jpg_destroy_image, 11, 0x00}, {jpg_destroy_image, 12, 0x00}, {jpg_destroy_image, 16, 0x00},
+    {jpg_destroy_image, 20, 0x00}, {jpg_destroy_image, 24, 0x00}, {jpg_destroy_image, 28, 0x00},
+    {jpg_destroy_path, 1, 0x00},
 };
 
 enum JpgDestroyCalled : uint8_t { jpg_destroy_calls_release, jpg_destroy_calls_allocate };
@@ -1267,7 +1269,7 @@ inline constexpr JpgDestroyCall jpg_destroy_calls[] = {
     {jpg_destroy_calls_release, 1, {{jpg_destroy_path, 0}}, {-1, 0}},
 };
 
-// End of reference cases hxtyqkgywn.
+// End of reference cases myvprxgjkt.
 // Reference cases, generated: set vktgjmnnzj, 5 cases. Do not edit by hand.
 enum JpgLoadBuffer : int8_t {
     jpg_load_image,

@@ -22,7 +22,7 @@
 namespace oa::app::effect_cases {
 
 // clang-format off
-// Reference cases, generated: set wztwkwkxhm, 1 case. Do not edit by hand.
+// Reference cases, generated: set smrzttnvhz, 1 case. Do not edit by hand.
 enum FxRingBuffer : int8_t { fx_ring_frame, fx_ring_centre, fx_ring_label, fx_ring_game, fx_ring_verts, fx_ring_holder, fx_ring_device, fx_ring_methods, fx_ring_fonts, fx_ring_ui };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -59,7 +59,7 @@ struct FxRingCase {
     uint32_t call_count{};
 };
 inline constexpr FxRingCase fx_ring_cases[] = {
-    {"small ring", {fx_ring_frame, 0}, {fx_ring_centre, 0}, 8, 4293927008u, {-1, 0}, 0, 0, 0, 2097152, 0, 2097152, 0, 0, 63, 63, {fx_ring_methods, 0}, 5067136u, 5068464u, {fx_ring_game, 0}, 0, 116, 0, 33},
+    {"small ring", {fx_ring_frame, 0}, {fx_ring_centre, 0}, 8, 4293927008u, {-1, 0}, 0, 0, 0, 2097152, 0, 2097152, 0, 0, 63, 63, {fx_ring_methods, 0}, 12225808u, 10700560u, {fx_ring_game, 0}, 0, 116, 0, 33},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct FxRingChange {
@@ -229,7 +229,7 @@ inline constexpr FxRingCall fx_ring_calls[] = {
     {fx_ring_calls_leave, 1, {{fx_ring_holder, 0}}, {-1, 0}},
     {fx_ring_calls_release, 1, {{fx_ring_verts, 0}}, {-1, 0}},
 };
-// End of reference cases wztwkwkxhm.
+// End of reference cases smrzttnvhz.
 
 // Reference cases, generated: set rxxwsxmxxt, 1 case. Do not edit by hand.
 enum FxBoltBuffer : int8_t { fx_bolt_start, fx_bolt_end, fx_bolt_style, fx_bolt_game, fx_bolt_points, fx_bolt_device, fx_bolt_holder };

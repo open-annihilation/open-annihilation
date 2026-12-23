@@ -1699,7 +1699,7 @@ inline constexpr BarSlotsCall bar_slots_calls[] = {
 };
 
 // End of reference cases jjpxmjtvss.
-// Reference cases, generated: set nsnnrxwhqk, 1 case. Do not edit by hand.
+// Reference cases, generated: set gpssgpqrjn, 1 case. Do not edit by hand.
 enum BottomBuffer : int8_t { bottom_bar, bottom_loaded, bottom_desk };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1736,9 +1736,9 @@ struct BottomChange {
 };
 
 inline constexpr BottomChange bottom_changes[] = {
-    {bottom_bar, 0, 0xec},
-    {bottom_bar, 1, 0x13},
-    {bottom_bar, 2, 0x5f},
+    {bottom_bar, 0, 0x10},
+    {bottom_bar, 1, 0xc3},
+    {bottom_bar, 2, 0xb8},
     {bottom_bar, 121, 0x00},
     {bottom_bar, 122, 0x00},
     {bottom_loaded, 23, 0x01},
@@ -1777,8 +1777,8 @@ inline constexpr BottomCall bottom_calls[] = {
     {bottom_calls_end, 1, {{-2, 0}}, {-1, 0}},
 };
 
-// End of reference cases nsnnrxwhqk.
-// Reference cases, generated: set pxynmnwnzv, 7 cases. Do not edit by hand.
+// End of reference cases gpssgpqrjn.
+// Reference cases, generated: set syxmkhjstg, 7 cases. Do not edit by hand.
 enum DragHitBuffer : int8_t { drag_hit_game };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1804,20 +1804,20 @@ struct DragHitCase {
 };
 
 inline constexpr DragHitCase drag_hit_cases[] = {
-    {5u, 8, 17, 20, 30, {drag_hit_game, 0}, {-1, 6357008}, {-1, 6357024}, 1u, 0, 2},
-    {5u, 9, 17, 20, 30, {drag_hit_game, 0}, {-1, 6357008}, {-1, 6357024}, 0u, 2, 2},
-    {5u, -1, 18, 8, 26, {drag_hit_game, 0}, {-1, 6357008}, {-1, 6357024}, 0u, 4, 2},
-    {5u, -1, 0, 8, 17, {drag_hit_game, 0}, {-1, 6357008}, {-1, 6357024}, 1u, 6, 2},
-    {5u, -1, 0, 7, 19, {drag_hit_game, 0}, {-1, 6357008}, {-1, 6357024}, 0u, 8, 2},
-    {5u, -1, 0, 10, 16, {drag_hit_game, 0}, {-1, 6357008}, {-1, 6357024}, 0u, 10, 2},
+    {5u, 8, 17, 20, 30, {drag_hit_game, 0}, {-1, 14706960}, {-1, 16228624}, 1u, 0, 2},
+    {5u, 9, 17, 20, 30, {drag_hit_game, 0}, {-1, 14706960}, {-1, 16228624}, 0u, 2, 2},
+    {5u, -1, 18, 8, 26, {drag_hit_game, 0}, {-1, 14706960}, {-1, 16228624}, 0u, 4, 2},
+    {5u, -1, 0, 8, 17, {drag_hit_game, 0}, {-1, 14706960}, {-1, 16228624}, 1u, 6, 2},
+    {5u, -1, 0, 7, 19, {drag_hit_game, 0}, {-1, 14706960}, {-1, 16228624}, 0u, 8, 2},
+    {5u, -1, 0, 10, 16, {drag_hit_game, 0}, {-1, 14706960}, {-1, 16228624}, 0u, 10, 2},
     {5u,
      2147483528,
      2147483578,
      2147483528,
      2147483578,
      {drag_hit_game, 0},
-     {-1, 6357008},
-     {-1, 6357024},
+     {-1, 14706960},
+     {-1, 16228624},
      1u,
      12,
      2},
@@ -1851,7 +1851,7 @@ inline constexpr DragHitCall drag_hit_calls[] = {
     {drag_hit_calls_cursor, 1, {{-2, 0}}, {-1, 1}},
 };
 
-// End of reference cases pxynmnwnzv.
+// End of reference cases syxmkhjstg.
 // Reference cases, generated: set xznnrhzrwk, 2 cases. Do not edit by hand.
 enum EndChatBuffer : int8_t { end_chat_chat, end_chat_guard, end_chat_desk };
 

@@ -1816,7 +1816,7 @@ inline constexpr EmptySequenceCall empty_sequence_calls[] = {
 };
 // End of reference cases zjrgjrwttz.
 
-// Reference cases, generated: set nyzrztzgqr, 1 case. Do not edit by hand.
+// Reference cases, generated: set mstgqtzkvz, 1 case. Do not edit by hand.
 enum StartBrushBuffer : int8_t { start_brush_obj };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1846,9 +1846,9 @@ struct StartBrushChange {
 };
 
 inline constexpr StartBrushChange start_brush_changes[] = {
-    {start_brush_obj, 0, 0x84},
-    {start_brush_obj, 1, 0x57},
-    {start_brush_obj, 2, 0x5f},
+    {start_brush_obj, 0, 0x10},
+    {start_brush_obj, 1, 0x46},
+    {start_brush_obj, 2, 0xa6},
     {start_brush_obj, 3, 0x00},
     {start_brush_obj, 4, 0x00},
     {start_brush_obj, 8, 0x00},
@@ -1864,9 +1864,9 @@ inline constexpr StartBrushChange start_brush_changes[] = {
     {start_brush_obj, 18, 0x00},
     {start_brush_obj, 19, 0x00},
 };
-// End of reference cases nyzrztzgqr.
+// End of reference cases mstgqtzkvz.
 
-// Reference cases, generated: set trknwvjgnh, 1 case. Do not edit by hand.
+// Reference cases, generated: set skrtrrxrwh, 1 case. Do not edit by hand.
 enum StartCursorBuffer : int8_t { start_cursor_obj, start_cursor_names };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1899,7 +1899,7 @@ struct StartCursorChange {
 };
 
 inline constexpr StartCursorChange start_cursor_changes[] = {
-    {start_cursor_obj, 0, 0x1c},    {start_cursor_obj, 1, 0x57},    {start_cursor_obj, 2, 0x5f},
+    {start_cursor_obj, 0, 0x10},    {start_cursor_obj, 1, 0x39},    {start_cursor_obj, 2, 0xe8},
     {start_cursor_obj, 3, 0x00},    {start_cursor_obj, 4, 0x00},    {start_cursor_obj, 5, 0x15},
     {start_cursor_obj, 6, 0x00},    {start_cursor_obj, 7, 0x38},    {start_cursor_obj, 8, 0x01},
     {start_cursor_obj, 9, 0x15},    {start_cursor_obj, 10, 0x00},   {start_cursor_obj, 11, 0x38},
@@ -2316,9 +2316,9 @@ inline constexpr StartCursorCall start_cursor_calls[] = {
     {start_cursor_calls_alloc, 1, {{-1, 1}}, {start_cursor_names, 62}},
     {start_cursor_calls_alloc, 1, {{-1, 1}}, {start_cursor_names, 63}},
 };
-// End of reference cases trknwvjgnh.
+// End of reference cases skrtrrxrwh.
 
-// Reference cases, generated: set hgrrggrwpw, 2 cases. Do not edit by hand.
+// Reference cases, generated: set zhgvvggtgv, 2 cases. Do not edit by hand.
 enum StopBrushBuffer : int8_t { stop_brush_obj, stop_brush_colors };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -2361,12 +2361,12 @@ struct StopBrushChange {
 };
 
 inline constexpr StopBrushChange stop_brush_changes[] = {
-    {stop_brush_obj, 0, 0xd8},
-    {stop_brush_obj, 1, 0x56},
-    {stop_brush_obj, 2, 0x5f},
-    {stop_brush_obj, 0, 0xd8},
-    {stop_brush_obj, 1, 0x56},
-    {stop_brush_obj, 2, 0x5f},
+    {stop_brush_obj, 0, 0x10},
+    {stop_brush_obj, 1, 0xcb},
+    {stop_brush_obj, 2, 0xf5},
+    {stop_brush_obj, 0, 0x10},
+    {stop_brush_obj, 1, 0xcb},
+    {stop_brush_obj, 2, 0xf5},
     {stop_brush_obj, 9, 0x00},
     {stop_brush_obj, 11, 0x00},
     {stop_brush_obj, 12, 0x00},
@@ -2392,9 +2392,9 @@ inline constexpr StopBrushCall stop_brush_calls[] = {
     {stop_brush_calls_dispose, 1, {{-1, 0}}, {-1, 0}},
     {stop_brush_calls_dispose, 1, {{stop_brush_colors, 0}}, {-1, 0}},
 };
-// End of reference cases hgrrggrwpw.
+// End of reference cases zhgvvggtgv.
 
-// Reference cases, generated: set qkgkvphjmk, 1 case. Do not edit by hand.
+// Reference cases, generated: set yhvwnzhsnn, 1 case. Do not edit by hand.
 enum StopCursorBuffer : int8_t {
     stop_cursor_obj,
     stop_cursor_images,
@@ -2460,7 +2460,7 @@ struct StopCursorChange {
 };
 
 inline constexpr StopCursorChange stop_cursor_changes[] = {
-    {stop_cursor_obj, 0, 0xd8},    {stop_cursor_obj, 1, 0x56},    {stop_cursor_obj, 2, 0x5f},
+    {stop_cursor_obj, 0, 0x10},    {stop_cursor_obj, 1, 0xcb},    {stop_cursor_obj, 2, 0xf5},
     {stop_cursor_obj, 24, 0x00},   {stop_cursor_obj, 25, 0x00},   {stop_cursor_obj, 27, 0x00},
     {stop_cursor_obj, 28, 0x00},   {stop_cursor_obj, 29, 0x00},   {stop_cursor_obj, 31, 0x00},
     {stop_cursor_obj, 32, 0x00},   {stop_cursor_obj, 33, 0x00},   {stop_cursor_obj, 35, 0x00},
@@ -2582,7 +2582,7 @@ inline constexpr StopCursorCall stop_cursor_calls[] = {
     {stop_cursor_calls_dispose, 1, {{-1, 0}}, {-1, 0}},
     {stop_cursor_calls_dispose, 1, {{stop_cursor_frames, 12}}, {-1, 0}},
 };
-// End of reference cases qkgkvphjmk.
+// End of reference cases yhvwnzhsnn.
 
 // Reference cases, generated: set jkmmnpvpyw, 7 cases. Do not edit by hand.
 enum WriteColorBuffer : int8_t {

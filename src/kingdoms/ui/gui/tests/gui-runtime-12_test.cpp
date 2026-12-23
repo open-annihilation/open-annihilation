@@ -55,7 +55,7 @@ inline constexpr DialogClassNameCase dialog_class_name_cases[] = {
 };
 // End of reference cases gpnwjwwjvz.
 
-// Reference cases, generated: set hnjwvstjwn, 4 cases. Do not edit by hand.
+// Reference cases, generated: set mtkwysggqh, 4 cases. Do not edit by hand.
 enum AddSliderChildBuffer : int8_t {
     add_slider_child_parent,
     add_slider_child_parent_calls,
@@ -101,9 +101,9 @@ inline constexpr AddSliderChildCase add_slider_child_cases[] = {
      33,
      10,
      3,
-     5744896u,
+     12194064u,
      {add_slider_child_slider_calls, 0},
-     5743904u,
+     15642640u,
      0,
      1,
      0,
@@ -117,9 +117,9 @@ inline constexpr AddSliderChildCase add_slider_child_cases[] = {
      33,
      3,
      3,
-     5744896u,
+     12194064u,
      {add_slider_child_slider_calls, 0},
-     5743904u,
+     15642640u,
      1,
      0,
      7,
@@ -133,9 +133,9 @@ inline constexpr AddSliderChildCase add_slider_child_cases[] = {
      100,
      5,
      0,
-     5744896u,
+     12194064u,
      {add_slider_child_slider_calls, 0},
-     5743904u,
+     15642640u,
      1,
      1,
      14,
@@ -149,9 +149,9 @@ inline constexpr AddSliderChildCase add_slider_child_cases[] = {
      3,
      8,
      -1,
-     5744896u,
+     12194064u,
      {add_slider_child_slider_calls, 0},
-     5743904u,
+     15642640u,
      2,
      4,
      21,
@@ -268,9 +268,9 @@ inline constexpr AddSliderChildCall add_slider_child_calls[] = {
      {-1, 0}},
     {add_slider_child_calls_clamp, 1, {{add_slider_child_parent, 0}}, {-1, 0}},
 };
-// End of reference cases hnjwvstjwn.
+// End of reference cases mtkwysggqh.
 
-// Reference cases, generated: set rnnjwsmxkm, 1 case. Do not edit by hand.
+// Reference cases, generated: set qypmjxyxvj, 1 case. Do not edit by hand.
 enum LoadChatRoomListBuffer : int8_t {
     load_chat_room_list_window,
     load_chat_room_list_slots,
@@ -300,7 +300,7 @@ inline constexpr LoadChatRoomListCase load_chat_room_list_cases[] = {
      {load_chat_room_list_window, 0},
      {load_chat_room_list_origin, 0},
      {load_chat_room_list_slots, 0},
-     5717632u,
+     15724560u,
      0,
      8},
 };
@@ -341,9 +341,9 @@ inline constexpr LoadChatRoomListCall load_chat_room_list_calls[] = {
     {load_chat_room_list_calls_release_buffer, 1, {{-2, 0}}, {-1, 0}},
     {load_chat_room_list_calls_release_stream, 1, {{-2, 0}}, {-1, 0}},
 };
-// End of reference cases rnnjwsmxkm.
+// End of reference cases qypmjxyxvj.
 
-// Reference cases, generated: set ytvzkksghp, 1 case. Do not edit by hand.
+// Reference cases, generated: set jhhvzsryvt, 1 case. Do not edit by hand.
 enum LoadBattleListBuffer : int8_t {
     load_battle_list_window,
     load_battle_list_slots,
@@ -373,7 +373,7 @@ inline constexpr LoadBattleListCase load_battle_list_cases[] = {
      {load_battle_list_window, 0},
      {load_battle_list_origin, 0},
      {load_battle_list_slots, 0},
-     5717632u,
+     15724560u,
      0,
      8},
 };
@@ -408,9 +408,9 @@ inline constexpr LoadBattleListCall load_battle_list_calls[] = {
     {load_battle_list_calls_release_buffer, 1, {{-2, 0}}, {-1, 0}},
     {load_battle_list_calls_release_stream, 1, {{-2, 0}}, {-1, 0}},
 };
-// End of reference cases ytvzkksghp.
+// End of reference cases jhhvzsryvt.
 
-// Reference cases, generated: set xstmqznwts, 1 case. Do not edit by hand.
+// Reference cases, generated: set jsrznzkpsg, 1 case. Do not edit by hand.
 enum LoadLocatorListBuffer : int8_t {
     load_locator_list_window,
     load_locator_list_slots,
@@ -440,7 +440,7 @@ inline constexpr LoadLocatorListCase load_locator_list_cases[] = {
      {load_locator_list_window, 0},
      {load_locator_list_origin, 0},
      {load_locator_list_slots, 0},
-     5717632u,
+     15724560u,
      0,
      8},
 };
@@ -478,9 +478,9 @@ inline constexpr LoadLocatorListCall load_locator_list_calls[] = {
     {load_locator_list_calls_release_buffer, 1, {{-2, 0}}, {-1, 0}},
     {load_locator_list_calls_release_stream, 1, {{-2, 0}}, {-1, 0}},
 };
-// End of reference cases xstmqznwts.
+// End of reference cases jsrznzkpsg.
 
-// Reference cases, generated: set mmvvjtktxx, 1 case. Do not edit by hand.
+// Reference cases, generated: set xyqnqnmzqp, 1 case. Do not edit by hand.
 enum WriteControlStreamBuffer : int8_t {
     write_control_stream_stream,
     write_control_stream_stream_calls,
@@ -517,7 +517,7 @@ inline constexpr WriteControlStreamCase write_control_stream_cases[] = {
      {write_control_stream_stream_calls, 0},
      0u,
      {write_control_stream_origin_calls, 0},
-     5744064u,
+     10330128u,
      5744192u,
      939528192u,
      0,
@@ -550,7 +550,7 @@ inline constexpr WriteControlStreamCall write_control_stream_calls[] = {
      {{write_control_stream_origin, 0}, {write_control_stream_stream, 0}},
      {-1, 0}},
 };
-// End of reference cases mmvvjtktxx.
+// End of reference cases xyqnqnmzqp.
 
 struct Seen {
     const void* first{};

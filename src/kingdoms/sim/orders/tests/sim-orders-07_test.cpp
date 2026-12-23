@@ -35,7 +35,7 @@ namespace strike_tests {
 using namespace oa::kingdoms::sim::orders;
 
 // clang-format off
-// Reference cases, generated: set tgrjrjtzgv, 1 case. Do not edit by hand.
+// Reference cases, generated: set jwhvsjzvtj, 1 case. Do not edit by hand.
 enum MakeStrikeBuffer : int8_t { make_strike_helper, make_strike_table, make_strike_state };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -69,9 +69,9 @@ struct MakeStrikeChange {
     uint8_t value{};
 };
 inline constexpr MakeStrikeChange make_strike_changes[] = {
-    {make_strike_helper, 0, 0x50},
-    {make_strike_helper, 1, 0xbb},
-    {make_strike_helper, 2, 0x5e},
+    {make_strike_helper, 0, 0x10},
+    {make_strike_helper, 1, 0x91},
+    {make_strike_helper, 2, 0x84},
     {make_strike_helper, 3, 0x00},
     {make_strike_helper, 4, 0x00},
     {make_strike_helper, 5, 0x11},
@@ -126,8 +126,8 @@ struct MakeStrikeCall {
 inline constexpr MakeStrikeCall make_strike_calls[] = {
     {make_strike_calls_init, 3, {{make_strike_helper, 0}, {make_strike_table, 0}, {make_strike_state, 0}}, {-1, 0}},
 };
-// End of reference cases tgrjrjtzgv.
-// Reference cases, generated: set nvgjhtnkhy, 1 case. Do not edit by hand.
+// End of reference cases jwhvsjzvtj.
+// Reference cases, generated: set yssmqjzrgj, 1 case. Do not edit by hand.
 enum MakeBackupBuffer : int8_t { make_backup_helper, make_backup_table, make_backup_state };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -160,9 +160,9 @@ struct MakeBackupChange {
     uint8_t value{};
 };
 inline constexpr MakeBackupChange make_backup_changes[] = {
-    {make_backup_helper, 0, 0x60},
-    {make_backup_helper, 1, 0xbb},
-    {make_backup_helper, 2, 0x5e},
+    {make_backup_helper, 0, 0x10},
+    {make_backup_helper, 1, 0x6d},
+    {make_backup_helper, 2, 0xda},
     {make_backup_helper, 3, 0x00},
     {make_backup_helper, 4, 0x00},
     {make_backup_helper, 5, 0x11},
@@ -197,8 +197,8 @@ struct MakeBackupCall {
 inline constexpr MakeBackupCall make_backup_calls[] = {
     {make_backup_calls_init, 3, {{make_backup_helper, 0}, {make_backup_table, 0}, {make_backup_state, 0}}, {-1, 0}},
 };
-// End of reference cases nvgjhtnkhy.
-// Reference cases, generated: set zpspnwqmhw, 1 case. Do not edit by hand.
+// End of reference cases yssmqjzrgj.
+// Reference cases, generated: set qmgkzsvzgx, 1 case. Do not edit by hand.
 enum MakeVtolBuffer : int8_t { make_vtol_helper, make_vtol_table, make_vtol_state };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -230,9 +230,9 @@ struct MakeVtolChange {
     uint8_t value{};
 };
 inline constexpr MakeVtolChange make_vtol_changes[] = {
-    {make_vtol_helper, 0, 0x70},
-    {make_vtol_helper, 1, 0xbb},
-    {make_vtol_helper, 2, 0x5e},
+    {make_vtol_helper, 0, 0x10},
+    {make_vtol_helper, 1, 0xc1},
+    {make_vtol_helper, 2, 0xcd},
     {make_vtol_helper, 3, 0x00},
     {make_vtol_helper, 4, 0x00},
     {make_vtol_helper, 5, 0x11},
@@ -263,7 +263,7 @@ struct MakeVtolCall {
 inline constexpr MakeVtolCall make_vtol_calls[] = {
     {make_vtol_calls_init, 3, {{make_vtol_helper, 0}, {make_vtol_table, 0}, {make_vtol_state, 0}}, {-1, 0}},
 };
-// End of reference cases zpspnwqmhw.
+// End of reference cases qmgkzsvzgx.
 // Reference cases, generated: set vpzqnnjqgg, 34 cases. Do not edit by hand.
 enum StrikeTickBuffer : int8_t { strike_tick_helper, strike_tick_ops, strike_tick_table, strike_tick_game, strike_tick_player, strike_tick_units, strike_tick_list, strike_tick_paired, strike_tick_builder, strike_tick_other_ops, strike_tick_def, strike_tick_weapon, strike_tick_motion, strike_tick_order, strike_tick_kind, strike_tick_script, strike_tick_scratch };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,

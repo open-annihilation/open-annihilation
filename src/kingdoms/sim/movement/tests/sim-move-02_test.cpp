@@ -4486,7 +4486,7 @@ inline constexpr PathTraceWaypointsChange path_trace_waypoints_changes[] = {
 };
 // End of reference cases smhtppqhxh.
 
-// Reference cases, generated: set ktrqwkxzgp, 8 cases. Do not edit by hand.
+// Reference cases, generated: set jrkhqmyzmq, 8 cases. Do not edit by hand.
 enum PathPrepareSearchBuffer : int8_t {
     path_prepare_search_search,
     path_prepare_search_nav,
@@ -4574,8 +4574,8 @@ inline constexpr PathPrepareSearchCase path_prepare_search_cases[] = {
      100,
      0,
      {path_prepare_search_object, 0},
-     5131936u,
-     5121136u,
+     15997968u,
+     14433040u,
      {path_prepare_search_motion, 0},
      1,
      1,
@@ -4621,8 +4621,8 @@ inline constexpr PathPrepareSearchCase path_prepare_search_cases[] = {
      100,
      0,
      {path_prepare_search_object, 0},
-     5131936u,
-     5121136u,
+     15997968u,
+     14433040u,
      {path_prepare_search_motion, 0},
      1,
      1,
@@ -4668,8 +4668,8 @@ inline constexpr PathPrepareSearchCase path_prepare_search_cases[] = {
      100,
      0,
      {path_prepare_search_object, 0},
-     5131936u,
-     5121136u,
+     15997968u,
+     14433040u,
      {path_prepare_search_motion, 0},
      1,
      1,
@@ -4715,8 +4715,8 @@ inline constexpr PathPrepareSearchCase path_prepare_search_cases[] = {
      100,
      0,
      {path_prepare_search_object, 0},
-     5131936u,
-     5121136u,
+     15997968u,
+     14433040u,
      {path_prepare_search_motion, 0},
      1,
      1,
@@ -4762,8 +4762,8 @@ inline constexpr PathPrepareSearchCase path_prepare_search_cases[] = {
      100,
      0,
      {path_prepare_search_object, 0},
-     5131936u,
-     5121136u,
+     15997968u,
+     14433040u,
      {path_prepare_search_motion, 0},
      1,
      1,
@@ -4809,8 +4809,8 @@ inline constexpr PathPrepareSearchCase path_prepare_search_cases[] = {
      100,
      27,
      {path_prepare_search_object, 0},
-     5131936u,
-     5121136u,
+     15997968u,
+     14433040u,
      {path_prepare_search_motion, 0},
      1,
      1,
@@ -4856,8 +4856,8 @@ inline constexpr PathPrepareSearchCase path_prepare_search_cases[] = {
      100,
      0,
      {path_prepare_search_object, 0},
-     5131936u,
-     5121136u,
+     15997968u,
+     14433040u,
      {path_prepare_search_motion, 0},
      1,
      1,
@@ -4903,8 +4903,8 @@ inline constexpr PathPrepareSearchCase path_prepare_search_cases[] = {
      100,
      0,
      {path_prepare_search_object, 0},
-     5131936u,
-     5121136u,
+     15997968u,
+     14433040u,
      {path_prepare_search_motion, 0},
      1,
      1,
@@ -5169,7 +5169,7 @@ inline constexpr PathPrepareSearchCall path_prepare_search_calls[] = {
      {-1, 42}},
     {path_prepare_search_calls_list_free, 1, {{-1, 0}}, {-1, 0}},
 };
-// End of reference cases ktrqwkxzgp.
+// End of reference cases jrkhqmyzmq.
 
 // Reference cases, generated: set zrqpqwkyyx, 9 cases. Do not edit by hand.
 enum PathAdvanceSeatSearchesBuffer : int8_t {

@@ -7,7 +7,7 @@
 
 namespace control_cases {
 
-// Reference cases, generated: set qtvsykmypz, 1 case. Do not edit by hand.
+// Reference cases, generated: set tvmyhzzyjn, 1 case. Do not edit by hand.
 enum ButtonCreateBuffer : int8_t { button_create_widget };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -40,9 +40,9 @@ struct ButtonCreateChange {
 };
 
 inline constexpr ButtonCreateChange button_create_changes[] = {
-    {button_create_widget, 0, 0x20},
-    {button_create_widget, 1, 0x4f},
-    {button_create_widget, 2, 0x5f},
+    {button_create_widget, 0, 0x10},
+    {button_create_widget, 1, 0x0a},
+    {button_create_widget, 2, 0x8f},
 };
 
 enum ButtonCreateCalled : uint8_t {
@@ -65,7 +65,7 @@ inline constexpr ButtonCreateCall button_create_calls[] = {
     {button_create_calls_count, 2, {{button_create_widget, 0}, {-1, 3}}, {-1, 0}},
     {button_create_calls_state, 2, {{button_create_widget, 0}, {-1, 2}}, {-1, 0}},
 };
-// End of reference cases qtvsykmypz.
+// End of reference cases tvmyhzzyjn.
 
 // Reference cases, generated: set wjnsywtpty, 4 cases. Do not edit by hand.
 enum ButtonIsClassBuffer : int8_t { button_is_class_widget, button_is_class_word };
@@ -1019,7 +1019,7 @@ inline constexpr ButtonStateNameCase button_state_name_cases[] = {
 };
 // End of reference cases zynnprhyxz.
 
-// Reference cases, generated: set zxryyttrxx, 1 case. Do not edit by hand.
+// Reference cases, generated: set xyytzswgqm, 1 case. Do not edit by hand.
 enum CheckBoxCreateBuffer : int8_t { check_box_create_widget };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1052,9 +1052,9 @@ struct CheckBoxCreateChange {
 };
 
 inline constexpr CheckBoxCreateChange check_box_create_changes[] = {
-    {check_box_create_widget, 0, 0x3c},
-    {check_box_create_widget, 1, 0x4c},
-    {check_box_create_widget, 2, 0x5f},
+    {check_box_create_widget, 0, 0x10},
+    {check_box_create_widget, 1, 0x50},
+    {check_box_create_widget, 2, 0xc7},
     {check_box_create_widget, 121, 0x06},
     {check_box_create_widget, 122, 0x00},
     {check_box_create_widget, 123, 0x00},
@@ -1081,7 +1081,7 @@ inline constexpr CheckBoxCreateCall check_box_create_calls[] = {
     {check_box_create_calls_count, 2, {{check_box_create_widget, 0}, {-1, 5}}, {-1, 0}},
     {check_box_create_calls_state, 2, {{check_box_create_widget, 0}, {-1, 3}}, {-1, 0}},
 };
-// End of reference cases zxryyttrxx.
+// End of reference cases xyytzswgqm.
 
 // Reference cases, generated: set shrvytmkys, 4 cases. Do not edit by hand.
 enum CheckBoxIsClassBuffer : int8_t { check_box_is_class_widget, check_box_is_class_word };
@@ -2544,7 +2544,7 @@ inline constexpr CheckBoxStateNameCase check_box_state_name_cases[] = {
 };
 // End of reference cases vtkttxxkpj.
 
-// Reference cases, generated: set rmwsyspjwg, 1 case. Do not edit by hand.
+// Reference cases, generated: set hhzppztqhs, 1 case. Do not edit by hand.
 enum GadgetCreateBuffer : int8_t { gadget_create_widget };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -2577,9 +2577,9 @@ struct GadgetCreateChange {
 };
 
 inline constexpr GadgetCreateChange gadget_create_changes[] = {
-    {gadget_create_widget, 0, 0xf8},
-    {gadget_create_widget, 1, 0x47},
-    {gadget_create_widget, 2, 0x5f},
+    {gadget_create_widget, 0, 0x10},
+    {gadget_create_widget, 1, 0x82},
+    {gadget_create_widget, 2, 0xf4},
 };
 
 enum GadgetCreateCalled : uint8_t {
@@ -2600,7 +2600,7 @@ struct GadgetCreateCall {
 inline constexpr GadgetCreateCall gadget_create_calls[] = {
     {gadget_create_calls_base, 1, {{gadget_create_widget, 0}}, {gadget_create_widget, 0}},
 };
-// End of reference cases rmwsyspjwg.
+// End of reference cases hhzppztqhs.
 
 // Reference cases, generated: set jgwrwxxkqp, 4 cases. Do not edit by hand.
 enum GadgetIsClassBuffer : int8_t { gadget_is_class_widget, gadget_is_class_word };
@@ -2737,7 +2737,7 @@ inline constexpr ProgressStateNameCase progress_state_name_cases[] = {
 };
 // End of reference cases ytsnnqvxyk.
 
-// Reference cases, generated: set jtzrgxzwmy, 1 case. Do not edit by hand.
+// Reference cases, generated: set skghxwrgyp, 1 case. Do not edit by hand.
 enum RadioButtonCreateBuffer : int8_t { radio_button_create_widget };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -2770,9 +2770,9 @@ struct RadioButtonCreateChange {
 };
 
 inline constexpr RadioButtonCreateChange radio_button_create_changes[] = {
-    {radio_button_create_widget, 0, 0xc4},
-    {radio_button_create_widget, 1, 0x4f},
-    {radio_button_create_widget, 2, 0x5f},
+    {radio_button_create_widget, 0, 0x10},
+    {radio_button_create_widget, 1, 0x37},
+    {radio_button_create_widget, 2, 0xf5},
 };
 
 enum RadioButtonCreateCalled : uint8_t {
@@ -2798,7 +2798,7 @@ inline constexpr RadioButtonCreateCall radio_button_create_calls[] = {
     {radio_button_create_calls_count, 2, {{radio_button_create_widget, 0}, {-1, 3}}, {-1, 0}},
     {radio_button_create_calls_state, 2, {{radio_button_create_widget, 0}, {-1, 2}}, {-1, 0}},
 };
-// End of reference cases jtzrgxzwmy.
+// End of reference cases skghxwrgyp.
 
 // Reference cases, generated: set zrzzvnthzr, 4 cases. Do not edit by hand.
 enum RadioIsClassBuffer : int8_t { radio_is_class_widget, radio_is_class_word };
@@ -5581,7 +5581,7 @@ inline constexpr StageStateNameCase stage_state_name_cases[] = {
 };
 // End of reference cases rmptzgnzkg.
 
-// Reference cases, generated: set xzgjynkrxs, 1 case. Do not edit by hand.
+// Reference cases, generated: set wypyswgkkm, 1 case. Do not edit by hand.
 enum StaticCreateBuffer : int8_t { static_create_widget };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -5614,9 +5614,9 @@ struct StaticCreateChange {
 };
 
 inline constexpr StaticCreateChange static_create_changes[] = {
-    {static_create_widget, 0, 0xe8},
-    {static_create_widget, 1, 0x4a},
-    {static_create_widget, 2, 0x5f},
+    {static_create_widget, 0, 0x10},
+    {static_create_widget, 1, 0xa4},
+    {static_create_widget, 2, 0xc1},
     {static_create_widget, 21, 0x00},
 };
 
@@ -5638,7 +5638,7 @@ struct StaticCreateCall {
 inline constexpr StaticCreateCall static_create_calls[] = {
     {static_create_calls_base, 1, {{static_create_widget, 0}}, {static_create_widget, 0}},
 };
-// End of reference cases xzgjynkrxs.
+// End of reference cases wypyswgkkm.
 
 // Reference cases, generated: set tyyjrhnmrz, 4 cases. Do not edit by hand.
 enum StaticIsClassBuffer : int8_t { static_is_class_widget, static_is_class_word };

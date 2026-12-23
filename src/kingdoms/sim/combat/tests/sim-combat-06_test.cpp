@@ -1392,7 +1392,7 @@ inline constexpr ParalyzeCall paralyze_calls[] = {
 };
 
 // End of reference cases qvtswgxngg.
-// Reference cases, generated: set jnhptpwkwt, 4 cases. Do not edit by hand.
+// Reference cases, generated: set mhxgqyppnn, 4 cases. Do not edit by hand.
 enum EnqueueBuffer : int8_t {
     enqueue_units,
     enqueue_seat,
@@ -1586,34 +1586,34 @@ struct EnqueueChange {
 
 inline constexpr EnqueueChange enqueue_changes[] = {
     {enqueue_units, 408, 0xe4},  {enqueue_units, 409, 0x18},  {enqueue_units, 411, 0x38},
-    {enqueue_orders, 228, 0x14}, {enqueue_orders, 229, 0x28}, {enqueue_orders, 230, 0x5f},
+    {enqueue_orders, 228, 0x10}, {enqueue_orders, 229, 0xa5}, {enqueue_orders, 230, 0xc7},
     {enqueue_orders, 232, 0x08}, {enqueue_orders, 238, 0xff}, {enqueue_orders, 239, 0xff},
     {enqueue_orders, 240, 0xff}, {enqueue_orders, 241, 0xff}, {enqueue_orders, 242, 0x38},
-    {enqueue_orders, 243, 0x11}, {enqueue_orders, 245, 0x38}, {enqueue_orders, 246, 0xf4},
-    {enqueue_orders, 247, 0x31}, {enqueue_orders, 248, 0x5f}, {enqueue_orders, 258, 0xe4},
+    {enqueue_orders, 243, 0x11}, {enqueue_orders, 245, 0x38}, {enqueue_orders, 246, 0x10},
+    {enqueue_orders, 247, 0x57}, {enqueue_orders, 248, 0xcd}, {enqueue_orders, 258, 0xe4},
     {enqueue_orders, 259, 0x18}, {enqueue_orders, 261, 0x38}, {enqueue_orders, 306, 0x13},
-    {enqueue_orders, 318, 0x01}, {enqueue_units, 408, 0xe4},  {enqueue_orders, 228, 0x14},
-    {enqueue_orders, 229, 0x28}, {enqueue_orders, 230, 0x5f}, {enqueue_orders, 232, 0x08},
+    {enqueue_orders, 318, 0x01}, {enqueue_units, 408, 0xe4},  {enqueue_orders, 228, 0x10},
+    {enqueue_orders, 229, 0xa5}, {enqueue_orders, 230, 0xc7}, {enqueue_orders, 232, 0x08},
     {enqueue_orders, 238, 0xff}, {enqueue_orders, 239, 0xff}, {enqueue_orders, 240, 0xff},
     {enqueue_orders, 241, 0xff}, {enqueue_orders, 242, 0x38}, {enqueue_orders, 243, 0x11},
-    {enqueue_orders, 245, 0x38}, {enqueue_orders, 246, 0xf4}, {enqueue_orders, 247, 0x31},
-    {enqueue_orders, 248, 0x5f}, {enqueue_orders, 258, 0xe4}, {enqueue_orders, 259, 0x18},
+    {enqueue_orders, 245, 0x38}, {enqueue_orders, 246, 0x10}, {enqueue_orders, 247, 0x57},
+    {enqueue_orders, 248, 0xcd}, {enqueue_orders, 258, 0xe4}, {enqueue_orders, 259, 0x18},
     {enqueue_orders, 261, 0x38}, {enqueue_orders, 306, 0x13}, {enqueue_orders, 318, 0x01},
     {enqueue_orders, 330, 0x72}, {enqueue_orders, 331, 0x18}, {enqueue_orders, 333, 0x38},
     {enqueue_units, 408, 0xe4},  {enqueue_units, 409, 0x18},  {enqueue_units, 411, 0x38},
-    {enqueue_orders, 228, 0x14}, {enqueue_orders, 229, 0x28}, {enqueue_orders, 230, 0x5f},
+    {enqueue_orders, 228, 0x10}, {enqueue_orders, 229, 0xa5}, {enqueue_orders, 230, 0xc7},
     {enqueue_orders, 232, 0x08}, {enqueue_orders, 238, 0xff}, {enqueue_orders, 239, 0xff},
     {enqueue_orders, 240, 0xff}, {enqueue_orders, 241, 0xff}, {enqueue_orders, 242, 0x38},
-    {enqueue_orders, 243, 0x11}, {enqueue_orders, 245, 0x38}, {enqueue_orders, 246, 0xf4},
-    {enqueue_orders, 247, 0x31}, {enqueue_orders, 248, 0x5f}, {enqueue_orders, 258, 0xe4},
+    {enqueue_orders, 243, 0x11}, {enqueue_orders, 245, 0x38}, {enqueue_orders, 246, 0x10},
+    {enqueue_orders, 247, 0x57}, {enqueue_orders, 248, 0xcd}, {enqueue_orders, 258, 0xe4},
     {enqueue_orders, 259, 0x18}, {enqueue_orders, 261, 0x38}, {enqueue_orders, 306, 0xff},
     {enqueue_orders, 307, 0xff}, {enqueue_orders, 308, 0xff}, {enqueue_orders, 309, 0xff},
-    {enqueue_orders, 318, 0x01}, {enqueue_units, 408, 0xe4},  {enqueue_orders, 228, 0x14},
-    {enqueue_orders, 229, 0x28}, {enqueue_orders, 230, 0x5f}, {enqueue_orders, 232, 0x08},
+    {enqueue_orders, 318, 0x01}, {enqueue_units, 408, 0xe4},  {enqueue_orders, 228, 0x10},
+    {enqueue_orders, 229, 0xa5}, {enqueue_orders, 230, 0xc7}, {enqueue_orders, 232, 0x08},
     {enqueue_orders, 238, 0xff}, {enqueue_orders, 239, 0xff}, {enqueue_orders, 240, 0xff},
     {enqueue_orders, 241, 0xff}, {enqueue_orders, 242, 0x38}, {enqueue_orders, 243, 0x11},
-    {enqueue_orders, 245, 0x38}, {enqueue_orders, 246, 0xf4}, {enqueue_orders, 247, 0x31},
-    {enqueue_orders, 248, 0x5f}, {enqueue_orders, 258, 0xe4}, {enqueue_orders, 259, 0x18},
+    {enqueue_orders, 245, 0x38}, {enqueue_orders, 246, 0x10}, {enqueue_orders, 247, 0x57},
+    {enqueue_orders, 248, 0xcd}, {enqueue_orders, 258, 0xe4}, {enqueue_orders, 259, 0x18},
     {enqueue_orders, 261, 0x38}, {enqueue_orders, 309, 0x80}, {enqueue_orders, 318, 0x01},
     {enqueue_orders, 330, 0x72}, {enqueue_orders, 331, 0x18}, {enqueue_orders, 333, 0x38},
 };
@@ -1640,7 +1640,7 @@ inline constexpr EnqueueCall enqueue_calls[] = {
     {enqueue_calls_alloc, 1, {{-1, 114}}, {enqueue_orders, 228}},
 };
 
-// End of reference cases jnhptpwkwt.
+// End of reference cases mhxgqyppnn.
 // Reference cases, generated: set xzsjyxzrwr, 47 cases. Do not edit by hand.
 enum HitBuffer : int8_t {
     hit_record,

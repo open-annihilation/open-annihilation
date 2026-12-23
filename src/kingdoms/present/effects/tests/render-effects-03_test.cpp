@@ -17,7 +17,7 @@ namespace {
 using namespace oa::kingdoms;
 namespace effects = oa::kingdoms::present::effects;
 
-// Reference cases, generated: set kyhmnxnygq, 3 cases. Do not edit by hand.
+// Reference cases, generated: set pggqyztvrg, 3 cases. Do not edit by hand.
 enum BaseCopyBuffer : int8_t { base_copy_out, base_copy_input };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -87,7 +87,7 @@ struct BaseCopyChange {
 };
 
 inline constexpr BaseCopyChange base_copy_changes[] = {
-    {base_copy_out, 0, 0xf8},  {base_copy_out, 1, 0x2b},  {base_copy_out, 2, 0x5f},
+    {base_copy_out, 0, 0x10},  {base_copy_out, 1, 0xa9},  {base_copy_out, 2, 0xbd},
     {base_copy_out, 3, 0x00},  {base_copy_out, 4, 0x62},  {base_copy_out, 5, 0x75},
     {base_copy_out, 6, 0x72},  {base_copy_out, 7, 0x73},  {base_copy_out, 8, 0x74},
     {base_copy_out, 9, 0x00},  {base_copy_out, 36, 0xff}, {base_copy_out, 37, 0xd7},
@@ -95,15 +95,15 @@ inline constexpr BaseCopyChange base_copy_changes[] = {
     {base_copy_out, 41, 0xff}, {base_copy_out, 42, 0x54}, {base_copy_out, 43, 0x76},
     {base_copy_out, 44, 0x1d}, {base_copy_out, 45, 0x00}, {base_copy_out, 46, 0x00},
     {base_copy_out, 47, 0x00}, {base_copy_out, 48, 0x00}, {base_copy_out, 49, 0x00},
-    {base_copy_out, 50, 0x00}, {base_copy_out, 51, 0x00}, {base_copy_out, 0, 0xf8},
-    {base_copy_out, 1, 0x2b},  {base_copy_out, 2, 0x5f},  {base_copy_out, 3, 0x00},
+    {base_copy_out, 50, 0x00}, {base_copy_out, 51, 0x00}, {base_copy_out, 0, 0x10},
+    {base_copy_out, 1, 0xa9},  {base_copy_out, 2, 0xbd},  {base_copy_out, 3, 0x00},
     {base_copy_out, 4, 0x00},  {base_copy_out, 36, 0xff}, {base_copy_out, 37, 0xd7},
     {base_copy_out, 38, 0xe8}, {base_copy_out, 39, 0xff}, {base_copy_out, 40, 0x00},
     {base_copy_out, 41, 0xff}, {base_copy_out, 42, 0x54}, {base_copy_out, 43, 0x76},
     {base_copy_out, 44, 0x1d}, {base_copy_out, 45, 0x00}, {base_copy_out, 46, 0x00},
     {base_copy_out, 47, 0x00}, {base_copy_out, 48, 0x00}, {base_copy_out, 49, 0x00},
-    {base_copy_out, 50, 0x00}, {base_copy_out, 51, 0x00}, {base_copy_out, 0, 0xf8},
-    {base_copy_out, 1, 0x2b},  {base_copy_out, 2, 0x5f},  {base_copy_out, 3, 0x00},
+    {base_copy_out, 50, 0x00}, {base_copy_out, 51, 0x00}, {base_copy_out, 0, 0x10},
+    {base_copy_out, 1, 0xa9},  {base_copy_out, 2, 0xbd},  {base_copy_out, 3, 0x00},
     {base_copy_out, 4, 0x42},  {base_copy_out, 5, 0x42},  {base_copy_out, 6, 0x42},
     {base_copy_out, 7, 0x42},  {base_copy_out, 8, 0x42},  {base_copy_out, 9, 0x42},
     {base_copy_out, 10, 0x42}, {base_copy_out, 11, 0x42}, {base_copy_out, 12, 0x42},
@@ -122,7 +122,7 @@ inline constexpr BaseCopyChange base_copy_changes[] = {
     {base_copy_out, 49, 0x00}, {base_copy_out, 50, 0x00}, {base_copy_out, 51, 0x00},
 };
 
-// End of reference cases kyhmnxnygq.
+// End of reference cases pggqyztvrg.
 // Reference cases, generated: set prgyntkttv, 3 cases. Do not edit by hand.
 enum ColoursBuffer : int8_t { colours_texture };
 
@@ -788,7 +788,7 @@ inline constexpr ColoursChange colours_changes[] = {
 };
 
 // End of reference cases prgyntkttv.
-// Reference cases, generated: set mptnxqjqqq, 2 cases. Do not edit by hand.
+// Reference cases, generated: set gnxxvvztjj, 2 cases. Do not edit by hand.
 enum LineCopyBuffer : int8_t { line_copy_out, line_copy_input };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -859,7 +859,7 @@ struct LineCopyChange {
 };
 
 inline constexpr LineCopyChange line_copy_changes[] = {
-    {line_copy_out, 0, 0x2c},  {line_copy_out, 1, 0x2c},  {line_copy_out, 2, 0x5f},
+    {line_copy_out, 0, 0x10},  {line_copy_out, 1, 0x26},  {line_copy_out, 2, 0xa8},
     {line_copy_out, 3, 0x00},  {line_copy_out, 4, 0x6c},  {line_copy_out, 5, 0x69},
     {line_copy_out, 6, 0x6e},  {line_copy_out, 7, 0x65},  {line_copy_out, 8, 0x20},
     {line_copy_out, 9, 0x6c},  {line_copy_out, 10, 0x69}, {line_copy_out, 11, 0x67},
@@ -875,7 +875,7 @@ inline constexpr LineCopyChange line_copy_changes[] = {
     {line_copy_out, 56, 0xd1}, {line_copy_out, 57, 0x03}, {line_copy_out, 58, 0x00},
     {line_copy_out, 59, 0x00}, {line_copy_out, 60, 0x01}, {line_copy_out, 61, 0x10},
     {line_copy_out, 62, 0x32}, {line_copy_out, 63, 0x54}, {line_copy_out, 64, 0x76},
-    {line_copy_out, 0, 0x2c},  {line_copy_out, 1, 0x2c},  {line_copy_out, 2, 0x5f},
+    {line_copy_out, 0, 0x10},  {line_copy_out, 1, 0x26},  {line_copy_out, 2, 0xa8},
     {line_copy_out, 3, 0x00},  {line_copy_out, 4, 0x62},  {line_copy_out, 5, 0x65},
     {line_copy_out, 6, 0x61},  {line_copy_out, 7, 0x6d},  {line_copy_out, 8, 0x00},
     {line_copy_out, 36, 0xff}, {line_copy_out, 37, 0xd7}, {line_copy_out, 38, 0xe8},
@@ -890,8 +890,8 @@ inline constexpr LineCopyChange line_copy_changes[] = {
     {line_copy_out, 63, 0x00}, {line_copy_out, 64, 0x00},
 };
 
-// End of reference cases mptnxqjqqq.
-// Reference cases, generated: set jgvtmtzvvj, 20 cases. Do not edit by hand.
+// End of reference cases gnxxvvztjj.
+// Reference cases, generated: set sqnpqvrpnx, 20 cases. Do not edit by hand.
 enum MakeEmitterBuffer : int8_t { make_emitter_out, make_emitter_input, make_emitter_label };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1251,21 +1251,21 @@ struct MakeEmitterChange {
 };
 
 inline constexpr MakeEmitterChange make_emitter_changes[] = {
-    {make_emitter_out, 0, 0x40},  {make_emitter_out, 1, 0x2c},  {make_emitter_out, 2, 0x5f},
-    {make_emitter_out, 3, 0x00},  {make_emitter_out, 0, 0x2c},  {make_emitter_out, 1, 0x2c},
-    {make_emitter_out, 2, 0x5f},  {make_emitter_out, 3, 0x00},  {make_emitter_out, 61, 0x10},
+    {make_emitter_out, 0, 0x10},  {make_emitter_out, 1, 0x26},  {make_emitter_out, 2, 0x8b},
+    {make_emitter_out, 3, 0x00},  {make_emitter_out, 0, 0x10},  {make_emitter_out, 1, 0x26},
+    {make_emitter_out, 2, 0xa8},  {make_emitter_out, 3, 0x00},  {make_emitter_out, 61, 0x10},
     {make_emitter_out, 62, 0x32}, {make_emitter_out, 63, 0x54}, {make_emitter_out, 64, 0x76},
-    {make_emitter_out, 0, 0x0c},  {make_emitter_out, 1, 0x2c},  {make_emitter_out, 2, 0x5f},
-    {make_emitter_out, 3, 0x00},  {make_emitter_out, 0, 0x40},  {make_emitter_out, 1, 0x2c},
-    {make_emitter_out, 2, 0x5f},  {make_emitter_out, 3, 0x00},  {make_emitter_out, 4, 0x63},
+    {make_emitter_out, 0, 0x10},  {make_emitter_out, 1, 0xae},  {make_emitter_out, 2, 0xa2},
+    {make_emitter_out, 3, 0x00},  {make_emitter_out, 0, 0x10},  {make_emitter_out, 1, 0x26},
+    {make_emitter_out, 2, 0x8b},  {make_emitter_out, 3, 0x00},  {make_emitter_out, 4, 0x63},
     {make_emitter_out, 5, 0x6f},  {make_emitter_out, 6, 0x70},  {make_emitter_out, 7, 0x79},
     {make_emitter_out, 8, 0x00},  {make_emitter_out, 36, 0xff}, {make_emitter_out, 37, 0xd7},
     {make_emitter_out, 38, 0xe8}, {make_emitter_out, 39, 0xff}, {make_emitter_out, 40, 0x00},
     {make_emitter_out, 41, 0xff}, {make_emitter_out, 42, 0x54}, {make_emitter_out, 43, 0x76},
     {make_emitter_out, 44, 0x1d}, {make_emitter_out, 45, 0x00}, {make_emitter_out, 46, 0x00},
     {make_emitter_out, 47, 0x00}, {make_emitter_out, 48, 0x00}, {make_emitter_out, 49, 0x00},
-    {make_emitter_out, 50, 0x00}, {make_emitter_out, 51, 0x00}, {make_emitter_out, 0, 0x2c},
-    {make_emitter_out, 1, 0x2c},  {make_emitter_out, 2, 0x5f},  {make_emitter_out, 3, 0x00},
+    {make_emitter_out, 50, 0x00}, {make_emitter_out, 51, 0x00}, {make_emitter_out, 0, 0x10},
+    {make_emitter_out, 1, 0x26},  {make_emitter_out, 2, 0xa8},  {make_emitter_out, 3, 0x00},
     {make_emitter_out, 4, 0x63},  {make_emitter_out, 5, 0x6f},  {make_emitter_out, 6, 0x70},
     {make_emitter_out, 7, 0x79},  {make_emitter_out, 8, 0x00},  {make_emitter_out, 36, 0xff},
     {make_emitter_out, 37, 0xd7}, {make_emitter_out, 38, 0xe8}, {make_emitter_out, 39, 0xff},
@@ -1277,8 +1277,8 @@ inline constexpr MakeEmitterChange make_emitter_changes[] = {
     {make_emitter_out, 55, 0x6c}, {make_emitter_out, 56, 0x6c}, {make_emitter_out, 57, 0x6c},
     {make_emitter_out, 58, 0x6c}, {make_emitter_out, 59, 0x6c}, {make_emitter_out, 60, 0x6c},
     {make_emitter_out, 61, 0x10}, {make_emitter_out, 62, 0x32}, {make_emitter_out, 63, 0x54},
-    {make_emitter_out, 64, 0x76}, {make_emitter_out, 0, 0x0c},  {make_emitter_out, 1, 0x2c},
-    {make_emitter_out, 2, 0x5f},  {make_emitter_out, 3, 0x00},  {make_emitter_out, 4, 0x63},
+    {make_emitter_out, 64, 0x76}, {make_emitter_out, 0, 0x10},  {make_emitter_out, 1, 0xae},
+    {make_emitter_out, 2, 0xa2},  {make_emitter_out, 3, 0x00},  {make_emitter_out, 4, 0x63},
     {make_emitter_out, 5, 0x6f},  {make_emitter_out, 6, 0x70},  {make_emitter_out, 7, 0x79},
     {make_emitter_out, 8, 0x00},  {make_emitter_out, 36, 0xff}, {make_emitter_out, 37, 0xd7},
     {make_emitter_out, 38, 0xe8}, {make_emitter_out, 39, 0xff}, {make_emitter_out, 40, 0x00},
@@ -1319,7 +1319,7 @@ inline constexpr MakeEmitterCall make_emitter_calls[] = {
     {make_emitter_calls_allocate, 1, {{-1, 68}}, {-1, 0}},
 };
 
-// End of reference cases jgvtmtzvvj.
+// End of reference cases sqnpqvrpnx.
 // Reference cases, generated: set zywpnrvxmk, 9 cases. Do not edit by hand.
 enum PictureBuffer : int8_t { picture_texture, picture_memory };
 
@@ -1494,7 +1494,7 @@ inline constexpr PictureChange picture_changes[] = {
 };
 
 // End of reference cases zywpnrvxmk.
-// Reference cases, generated: set vzxwxnrwyj, 1 case. Do not edit by hand.
+// Reference cases, generated: set mhjnjhyvnp, 1 case. Do not edit by hand.
 enum SprayCopyBuffer : int8_t { spray_copy_out, spray_copy_input };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1549,7 +1549,7 @@ struct SprayCopyChange {
 };
 
 inline constexpr SprayCopyChange spray_copy_changes[] = {
-    {spray_copy_out, 0, 0x0c},  {spray_copy_out, 1, 0x2c},  {spray_copy_out, 2, 0x5f},
+    {spray_copy_out, 0, 0x10},  {spray_copy_out, 1, 0xae},  {spray_copy_out, 2, 0xa2},
     {spray_copy_out, 3, 0x00},  {spray_copy_out, 4, 0x73},  {spray_copy_out, 5, 0x70},
     {spray_copy_out, 6, 0x72},  {spray_copy_out, 7, 0x61},  {spray_copy_out, 8, 0x79},
     {spray_copy_out, 9, 0x00},  {spray_copy_out, 36, 0xff}, {spray_copy_out, 37, 0xd7},
@@ -1564,7 +1564,7 @@ inline constexpr SprayCopyChange spray_copy_changes[] = {
     {spray_copy_out, 62, 0xff}, {spray_copy_out, 63, 0xff}, {spray_copy_out, 64, 0xff},
     {spray_copy_out, 65, 0xff}, {spray_copy_out, 66, 0xff}, {spray_copy_out, 67, 0x7f},
 };
-// End of reference cases vzxwxnrwyj.
+// End of reference cases mhjnjhyvnp.
 
 /// Applies all changed bytes to a copy of the initial state, leaving padding intact.
 template <class Buffer, class Case, class Change>

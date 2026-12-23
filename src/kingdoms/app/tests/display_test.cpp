@@ -6541,7 +6541,7 @@ inline constexpr PlayfieldContainsCase playfield_contains_cases[] = {
 // clang-format on
 
 // clang-format off
-// Reference cases, generated: set qqrjvhyvvq, 7 cases. Do not edit by hand.
+// Reference cases, generated: set rswvqjhgkv, 7 cases. Do not edit by hand.
 enum DisplayTakeBuffer : int8_t { display_take_holder };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -6566,13 +6566,13 @@ struct DisplayTakeCase {
     uint32_t call_count{};
 };
 inline constexpr DisplayTakeCase display_take_cases[] = {
-    {{display_take_holder, 0}, 0, 0, 1u, 5960704u, 1u, false, 0, 0, 2, 0, 1},
-    {{display_take_holder, 0}, 1, 1, 27u, 5960704u, 27u, false, 0, 2, 1, 1, 1},
-    {{display_take_holder, 0}, 41, 0, 0u, 5960704u, 0u, false, 0, 3, 2, 2, 1},
-    {{display_take_holder, 0}, 1, 11, 42u, 5960704u, 42u, false, 0, 5, 1, 3, 1},
-    {{display_take_holder, 0}, -2, -1, 2u, 5960704u, 2u, false, 0, 6, 4, 4, 1},
-    {{display_take_holder, 0}, 1, 2147483647, 4294967295u, 5960704u, 4294967295u, false, 0, 10, 4, 5, 1},
-    {{display_take_holder, 0}, 1, (-2147483647 - 1), 17u, 5960704u, 17u, false, 0, 14, 1, 6, 1},
+    {{display_take_holder, 0}, 0, 0, 1u, 14852368u, 1u, false, 0, 0, 2, 0, 1},
+    {{display_take_holder, 0}, 1, 1, 27u, 14852368u, 27u, false, 0, 2, 1, 1, 1},
+    {{display_take_holder, 0}, 41, 0, 0u, 14852368u, 0u, false, 0, 3, 2, 2, 1},
+    {{display_take_holder, 0}, 1, 11, 42u, 14852368u, 42u, false, 0, 5, 1, 3, 1},
+    {{display_take_holder, 0}, -2, -1, 2u, 14852368u, 2u, false, 0, 6, 4, 4, 1},
+    {{display_take_holder, 0}, 1, 2147483647, 4294967295u, 14852368u, 4294967295u, false, 0, 10, 4, 5, 1},
+    {{display_take_holder, 0}, 1, (-2147483647 - 1), 17u, 14852368u, 17u, false, 0, 14, 1, 6, 1},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct DisplayTakeChange {
@@ -6615,8 +6615,8 @@ inline constexpr DisplayTakeCall display_take_calls[] = {
     {display_take_calls_mutex, 1, {{-3, 0}}, {-1, 0}},
     {display_take_calls_mutex, 1, {{-3, 0}}, {-1, 0}},
 };
-// End of reference cases qqrjvhyvvq.
-// Reference cases, generated: set mhrsqrtpty, 7 cases. Do not edit by hand.
+// End of reference cases rswvqjhgkv.
+// Reference cases, generated: set hgtzwvjjhk, 7 cases. Do not edit by hand.
 enum DisplayDropBuffer : int8_t { display_drop_holder };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -6640,13 +6640,13 @@ struct DisplayDropCase {
     uint32_t call_count{};
 };
 inline constexpr DisplayDropCase display_drop_cases[] = {
-    {{display_drop_holder, 0}, 0, 0, 1u, 5960704u, false, 0, 0, 4, 0, 1},
-    {{display_drop_holder, 0}, 1, 1, 27u, 5960704u, false, 0, 4, 2, 1, 1},
-    {{display_drop_holder, 0}, 41, 0, 0u, 5960704u, false, 0, 6, 4, 2, 1},
-    {{display_drop_holder, 0}, 1, 11, 42u, 5960704u, false, 0, 10, 1, 3, 1},
-    {{display_drop_holder, 0}, -2, -1, 2u, 5960704u, false, 0, 11, 1, 4, 1},
-    {{display_drop_holder, 0}, 1, 2147483647, 4294967295u, 5960704u, false, 0, 12, 1, 5, 1},
-    {{display_drop_holder, 0}, 1, (-2147483647 - 1), 17u, 5960704u, false, 0, 13, 4, 6, 1},
+    {{display_drop_holder, 0}, 0, 0, 1u, 14852368u, false, 0, 0, 4, 0, 1},
+    {{display_drop_holder, 0}, 1, 1, 27u, 14852368u, false, 0, 4, 2, 1, 1},
+    {{display_drop_holder, 0}, 41, 0, 0u, 14852368u, false, 0, 6, 4, 2, 1},
+    {{display_drop_holder, 0}, 1, 11, 42u, 14852368u, false, 0, 10, 1, 3, 1},
+    {{display_drop_holder, 0}, -2, -1, 2u, 14852368u, false, 0, 11, 1, 4, 1},
+    {{display_drop_holder, 0}, 1, 2147483647, 4294967295u, 14852368u, false, 0, 12, 1, 5, 1},
+    {{display_drop_holder, 0}, 1, (-2147483647 - 1), 17u, 14852368u, false, 0, 13, 4, 6, 1},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct DisplayDropChange {
@@ -6691,7 +6691,7 @@ inline constexpr DisplayDropCall display_drop_calls[] = {
     {display_drop_calls_mutex, 1, {{-3, 0}}, {-1, 0}},
     {display_drop_calls_mutex, 1, {{-3, 0}}, {-1, 0}},
 };
-// End of reference cases mhrsqrtpty.
+// End of reference cases hgtzwvjjhk.
 // Reference cases, generated: set zztvgwwhnq, 4 cases. Do not edit by hand.
 enum FrameDragBuffer : int8_t { frame_drag_drag };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,

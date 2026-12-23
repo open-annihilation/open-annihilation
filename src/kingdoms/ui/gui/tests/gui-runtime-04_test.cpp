@@ -92,7 +92,7 @@ inline constexpr AdvanceLinesChange advance_lines_changes[] = {
 // clang-format on
 
 // clang-format off
-// Reference cases, generated: set ptwrykvxpp, 4 cases. Do not edit by hand.
+// Reference cases, generated: set kvtzkgmrhz, 4 cases. Do not edit by hand.
 enum DrawLinesBuffer : int8_t { draw_lines_display, draw_lines_nodes, draw_lines_line, draw_lines_controls, draw_lines_table };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -141,10 +141,10 @@ struct DrawLinesCase {
     uint32_t call_count{};
 };
 inline constexpr DrawLinesCase draw_lines_cases[] = {
-    {{draw_lines_display, 0}, 0x44614000u, 1u, {draw_lines_controls, 0}, {draw_lines_controls, 64}, {draw_lines_controls, 128}, {draw_lines_nodes, 0}, {draw_lines_nodes, 12}, {-1, 0}, {draw_lines_nodes, 0}, {draw_lines_line, 0}, 1, 0x40200000u, 0x40c80000u, 0xc2840000u, 0x635c00ceu, 0xc0308e6bu, 0x40732f7fu, {draw_lines_table, 0}, 300, {draw_lines_table, 0}, 111, {draw_lines_table, 0}, 222, {-1, 5716112}, 0, 10, 0, 4},
-    {{draw_lines_display, 0}, 0x3f400000u, 1u, {draw_lines_controls, 0}, {draw_lines_controls, 64}, {draw_lines_controls, 128}, {draw_lines_nodes, 0}, {draw_lines_nodes, 12}, {-1, 0}, {draw_lines_nodes, 0}, {draw_lines_line, 0}, 4, 0x40878f7bu, 0x42c80000u, 0xc31a0000u, 0xc2b00000u, 0x3f800000u, 0x40c00000u, {draw_lines_table, 0}, 801, {draw_lines_table, 0}, 111, {draw_lines_table, 0}, 222, {-1, 5716112}, 10, 5, 4, 4},
-    {{draw_lines_display, 0}, 0x00000000u, 1u, {draw_lines_controls, 0}, {draw_lines_controls, 64}, {draw_lines_controls, 128}, {draw_lines_nodes, 0}, {draw_lines_nodes, 12}, {-1, 0}, {draw_lines_nodes, 0}, {draw_lines_line, 0}, 1, 0x40a00000u, 0x00000000u, 0x442f0000u, 0x41a00000u, 0x00000000u, 0x00000000u, {draw_lines_table, 0}, 100, {draw_lines_table, 0}, 111, {draw_lines_table, 0}, 222, {-1, 5716112}, 15, 0, 8, 7},
-    {{draw_lines_display, 0}, 0x00000000u, 1u, {draw_lines_controls, 0}, {draw_lines_controls, 64}, {draw_lines_controls, 128}, {draw_lines_nodes, 0}, {draw_lines_nodes, 12}, {-1, 0}, {draw_lines_nodes, 0}, {draw_lines_line, 0}, 1, 0x40a00000u, 0x00000000u, 0x442f0000u, 0x41a00000u, 0x00000000u, 0x00000000u, {draw_lines_table, 0}, 101, {draw_lines_table, 0}, 111, {draw_lines_table, 0}, 222, {-1, 5716112}, 15, 0, 15, 9},
+    {{draw_lines_display, 0}, 0x44614000u, 1u, {draw_lines_controls, 0}, {draw_lines_controls, 64}, {draw_lines_controls, 128}, {draw_lines_nodes, 0}, {draw_lines_nodes, 12}, {-1, 0}, {draw_lines_nodes, 0}, {draw_lines_line, 0}, 1, 0x40200000u, 0x40c80000u, 0xc2840000u, 0x635c00ceu, 0xc0308e6bu, 0x40732f7fu, {draw_lines_table, 0}, 300, {draw_lines_table, 0}, 111, {draw_lines_table, 0}, 222, {-1, 12508944}, 0, 10, 0, 4},
+    {{draw_lines_display, 0}, 0x3f400000u, 1u, {draw_lines_controls, 0}, {draw_lines_controls, 64}, {draw_lines_controls, 128}, {draw_lines_nodes, 0}, {draw_lines_nodes, 12}, {-1, 0}, {draw_lines_nodes, 0}, {draw_lines_line, 0}, 4, 0x40878f7bu, 0x42c80000u, 0xc31a0000u, 0xc2b00000u, 0x3f800000u, 0x40c00000u, {draw_lines_table, 0}, 801, {draw_lines_table, 0}, 111, {draw_lines_table, 0}, 222, {-1, 12508944}, 10, 5, 4, 4},
+    {{draw_lines_display, 0}, 0x00000000u, 1u, {draw_lines_controls, 0}, {draw_lines_controls, 64}, {draw_lines_controls, 128}, {draw_lines_nodes, 0}, {draw_lines_nodes, 12}, {-1, 0}, {draw_lines_nodes, 0}, {draw_lines_line, 0}, 1, 0x40a00000u, 0x00000000u, 0x442f0000u, 0x41a00000u, 0x00000000u, 0x00000000u, {draw_lines_table, 0}, 100, {draw_lines_table, 0}, 111, {draw_lines_table, 0}, 222, {-1, 12508944}, 15, 0, 8, 7},
+    {{draw_lines_display, 0}, 0x00000000u, 1u, {draw_lines_controls, 0}, {draw_lines_controls, 64}, {draw_lines_controls, 128}, {draw_lines_nodes, 0}, {draw_lines_nodes, 12}, {-1, 0}, {draw_lines_nodes, 0}, {draw_lines_line, 0}, 1, 0x40a00000u, 0x00000000u, 0x442f0000u, 0x41a00000u, 0x00000000u, 0x00000000u, {draw_lines_table, 0}, 101, {draw_lines_table, 0}, 111, {draw_lines_table, 0}, 222, {-1, 12508944}, 15, 0, 15, 9},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct DrawLinesChange {
@@ -204,7 +204,7 @@ inline constexpr DrawLinesCall draw_lines_calls[] = {
     {draw_lines_calls_lock, 0, {}, {-1, 41}},
     {draw_lines_calls_leave, 1, {{-1, 41}}, {-1, 0}},
 };
-// End of reference cases ptwrykvxpp.
+// End of reference cases kvtzkgmrhz.
 // clang-format on
 
 // clang-format off
@@ -242,7 +242,7 @@ inline constexpr PaneStateChange pane_state_changes[] = {
 // clang-format on
 
 // clang-format off
-// Reference cases, generated: set wzzgpqrpwy, 5 cases. Do not edit by hand.
+// Reference cases, generated: set wpsgprnhxq, 5 cases. Do not edit by hand.
 enum HelpPopupBuffer : int8_t { help_popup_popup, help_popup_words, help_popup_heap, help_popup_renderer, help_popup_rtable };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -270,11 +270,11 @@ struct HelpPopupCase {
     uint32_t call_count{};
 };
 inline constexpr HelpPopupCase help_popup_cases[] = {
-    {{help_popup_popup, 0}, {help_popup_words, 0}, 3215, 716, 266u, 199u, 1u, {help_popup_rtable, 0}, {-1, 4684736}, {-1, 4646272}, {help_popup_popup, 0}, 0, 173, 0, 36},
-    {{help_popup_popup, 0}, {help_popup_words, 0}, 100, 200, 670u, 199u, 0u, {help_popup_rtable, 0}, {-1, 4684736}, {-1, 4646272}, {help_popup_popup, 0}, 173, 191, 36, 36},
-    {{help_popup_popup, 0}, {help_popup_words, 0}, 100, 50, 200u, 199u, 0u, {help_popup_rtable, 0}, {-1, 4684736}, {-1, 4646272}, {help_popup_popup, 0}, 364, 191, 72, 36},
-    {{help_popup_popup, 0}, {help_popup_words, 0}, 100, 51, 200u, 199u, 0u, {help_popup_rtable, 0}, {-1, 4684736}, {-1, 4646272}, {help_popup_popup, 0}, 555, 191, 108, 36},
-    {{help_popup_popup, 0}, {help_popup_words, 0}, 400, 200, 19u, 199u, 1u, {help_popup_rtable, 0}, {-1, 4684736}, {-1, 4646272}, {help_popup_popup, 0}, 746, 191, 144, 36},
+    {{help_popup_popup, 0}, {help_popup_words, 0}, 3215, 716, 266u, 199u, 1u, {help_popup_rtable, 0}, {-1, 11658256}, {-1, 12542224}, {help_popup_popup, 0}, 0, 173, 0, 36},
+    {{help_popup_popup, 0}, {help_popup_words, 0}, 100, 200, 670u, 199u, 0u, {help_popup_rtable, 0}, {-1, 11658256}, {-1, 12542224}, {help_popup_popup, 0}, 173, 191, 36, 36},
+    {{help_popup_popup, 0}, {help_popup_words, 0}, 100, 50, 200u, 199u, 0u, {help_popup_rtable, 0}, {-1, 11658256}, {-1, 12542224}, {help_popup_popup, 0}, 364, 191, 72, 36},
+    {{help_popup_popup, 0}, {help_popup_words, 0}, 100, 51, 200u, 199u, 0u, {help_popup_rtable, 0}, {-1, 11658256}, {-1, 12542224}, {help_popup_popup, 0}, 555, 191, 108, 36},
+    {{help_popup_popup, 0}, {help_popup_words, 0}, 400, 200, 19u, 199u, 1u, {help_popup_rtable, 0}, {-1, 11658256}, {-1, 12542224}, {help_popup_popup, 0}, 746, 191, 144, 36},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct HelpPopupChange {
@@ -283,9 +283,9 @@ struct HelpPopupChange {
     uint8_t value{};
 };
 inline constexpr HelpPopupChange help_popup_changes[] = {
-    {help_popup_popup, 0, 0xd8},
-    {help_popup_popup, 1, 0xf2},
-    {help_popup_popup, 2, 0x5e},
+    {help_popup_popup, 0, 0x10},
+    {help_popup_popup, 1, 0xd4},
+    {help_popup_popup, 2, 0x91},
     {help_popup_popup, 3, 0x00},
     {help_popup_popup, 4, 0x8f},
     {help_popup_popup, 5, 0x0c},
@@ -456,9 +456,9 @@ inline constexpr HelpPopupChange help_popup_changes[] = {
     {help_popup_popup, 335, 0x3f},
     {help_popup_heap, 125, 0x15},
     {help_popup_heap, 151, 0x01},
-    {help_popup_popup, 0, 0xd8},
-    {help_popup_popup, 1, 0xf2},
-    {help_popup_popup, 2, 0x5e},
+    {help_popup_popup, 0, 0x10},
+    {help_popup_popup, 1, 0xd4},
+    {help_popup_popup, 2, 0x91},
     {help_popup_popup, 3, 0x00},
     {help_popup_popup, 4, 0x64},
     {help_popup_popup, 5, 0x00},
@@ -647,9 +647,9 @@ inline constexpr HelpPopupChange help_popup_changes[] = {
     {help_popup_heap, 17, 0xb1},
     {help_popup_heap, 125, 0x03},
     {help_popup_heap, 151, 0x01},
-    {help_popup_popup, 0, 0xd8},
-    {help_popup_popup, 1, 0xf2},
-    {help_popup_popup, 2, 0x5e},
+    {help_popup_popup, 0, 0x10},
+    {help_popup_popup, 1, 0xd4},
+    {help_popup_popup, 2, 0x91},
     {help_popup_popup, 3, 0x00},
     {help_popup_popup, 4, 0x64},
     {help_popup_popup, 5, 0x00},
@@ -838,9 +838,9 @@ inline constexpr HelpPopupChange help_popup_changes[] = {
     {help_popup_heap, 17, 0xb1},
     {help_popup_heap, 125, 0x03},
     {help_popup_heap, 151, 0x01},
-    {help_popup_popup, 0, 0xd8},
-    {help_popup_popup, 1, 0xf2},
-    {help_popup_popup, 2, 0x5e},
+    {help_popup_popup, 0, 0x10},
+    {help_popup_popup, 1, 0xd4},
+    {help_popup_popup, 2, 0x91},
     {help_popup_popup, 3, 0x00},
     {help_popup_popup, 4, 0x64},
     {help_popup_popup, 5, 0x00},
@@ -1029,9 +1029,9 @@ inline constexpr HelpPopupChange help_popup_changes[] = {
     {help_popup_heap, 17, 0xb1},
     {help_popup_heap, 125, 0x03},
     {help_popup_heap, 151, 0x01},
-    {help_popup_popup, 0, 0xd8},
-    {help_popup_popup, 1, 0xf2},
-    {help_popup_popup, 2, 0x5e},
+    {help_popup_popup, 0, 0x10},
+    {help_popup_popup, 1, 0xd4},
+    {help_popup_popup, 2, 0x91},
     {help_popup_popup, 3, 0x00},
     {help_popup_popup, 4, 0x90},
     {help_popup_popup, 5, 0x01},
@@ -1412,11 +1412,11 @@ inline constexpr HelpPopupCall help_popup_calls[] = {
     {help_popup_calls_graphics, 0, {}, {-1, 47}},
     {help_popup_calls_release, 1, {{-1, 47}}, {-1, 0}},
 };
-// End of reference cases wzzgpqrpwy.
+// End of reference cases wpsgprnhxq.
 // clang-format on
 
 // clang-format off
-// Reference cases, generated: set zgmqmjvpsy, 2 cases. Do not edit by hand.
+// Reference cases, generated: set mzhzxtkjnq, 2 cases. Do not edit by hand.
 enum RegistrationConsoleBuffer : int8_t { registration_console_console, registration_console_control, registration_console_table };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -1439,8 +1439,8 @@ struct RegistrationConsoleCase {
     uint32_t call_count{};
 };
 inline constexpr RegistrationConsoleCase registration_console_cases[] = {
-    {{registration_console_console, 0}, {registration_console_control, 0}, 0u, {registration_console_table, 0}, 0u, {-1, 5716112}, 0, 0, 0, 5},
-    {{registration_console_console, 0}, {registration_console_control, 0}, 47338u, {registration_console_table, 0}, 1u, {-1, 5716112}, 0, 1, 5, 5},
+    {{registration_console_console, 0}, {registration_console_control, 0}, 0u, {registration_console_table, 0}, 0u, {-1, 12508944}, 0, 0, 0, 5},
+    {{registration_console_console, 0}, {registration_console_control, 0}, 47338u, {registration_console_table, 0}, 1u, {-1, 12508944}, 0, 1, 5, 5},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct RegistrationConsoleChange {
@@ -1472,11 +1472,11 @@ inline constexpr RegistrationConsoleCall registration_console_calls[] = {
     {registration_console_calls_fill, 5, {{-1, 0}, {-1, 0}, {-1, 1024}, {-1, 0}, {-1, 47338}}, {-1, 0}},
     {registration_console_calls_dialog, 1, {{registration_console_console, 0}}, {-1, 0}},
 };
-// End of reference cases zgmqmjvpsy.
+// End of reference cases mzhzxtkjnq.
 // clang-format on
 
 // clang-format off
-// Reference cases, generated: set jkgnxyxwsg, 2 cases. Do not edit by hand.
+// Reference cases, generated: set nzznmmntny, 2 cases. Do not edit by hand.
 enum UpdateConsoleBuffer : int8_t { update_console_console, update_console_control, update_console_table };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -1499,8 +1499,8 @@ struct UpdateConsoleCase {
     uint32_t call_count{};
 };
 inline constexpr UpdateConsoleCase update_console_cases[] = {
-    {{update_console_console, 0}, {update_console_control, 0}, 0u, {update_console_table, 0}, 1u, {-1, 5716112}, 0, 1, 0, 5},
-    {{update_console_console, 0}, {update_console_control, 0}, 0u, {update_console_table, 0}, 0u, {-1, 5716112}, 1, 0, 5, 5},
+    {{update_console_console, 0}, {update_console_control, 0}, 0u, {update_console_table, 0}, 1u, {-1, 12508944}, 0, 1, 0, 5},
+    {{update_console_console, 0}, {update_console_control, 0}, 0u, {update_console_table, 0}, 0u, {-1, 12508944}, 1, 0, 5, 5},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct UpdateConsoleChange {
@@ -1532,7 +1532,7 @@ inline constexpr UpdateConsoleCall update_console_calls[] = {
     {update_console_calls_fill, 5, {{-1, 0}, {-1, 0}, {-1, 0}, {-1, 768}, {-1, 0}}, {-1, 0}},
     {update_console_calls_dialog, 1, {{update_console_console, 0}}, {-1, 0}},
 };
-// End of reference cases jkgnxyxwsg.
+// End of reference cases nzznmmntny.
 // clang-format on
 
 struct Event {

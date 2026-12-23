@@ -358,7 +358,7 @@ inline constexpr CaretColorCall caret_color_calls[] = {
 };
 
 // End of reference cases mxzzswxjjq.
-// Reference cases, generated: set wqxtqvnsmx, 1 case. Do not edit by hand.
+// Reference cases, generated: set msgjhqxxrg, 1 case. Do not edit by hand.
 enum EditCreateBuffer : int8_t { edit_create_widget };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -392,8 +392,8 @@ struct EditCreateChange {
 };
 
 inline constexpr EditCreateChange edit_create_changes[] = {
-    {edit_create_widget, 0, 0x8c},   {edit_create_widget, 1, 0x4b},
-    {edit_create_widget, 2, 0x5f},   {edit_create_widget, 3, 0x00},
+    {edit_create_widget, 0, 0x10},   {edit_create_widget, 1, 0x40},
+    {edit_create_widget, 2, 0xcd},   {edit_create_widget, 3, 0x00},
     {edit_create_widget, 24, 0x29},  {edit_create_widget, 25, 0x00},
     {edit_create_widget, 26, 0x00},  {edit_create_widget, 27, 0x00},
     {edit_create_widget, 121, 0x38}, {edit_create_widget, 125, 0x00},
@@ -460,8 +460,8 @@ inline constexpr EditCreateCall edit_create_calls[] = {
     {edit_create_calls_color, 4, {{-1, 255}, {-1, 255}, {-1, 255}, {-1, 255}}, {-1, 43}},
 };
 
-// End of reference cases wqxtqvnsmx.
-// Reference cases, generated: set vztnxsvhsr, 7 cases. Do not edit by hand.
+// End of reference cases msgjhqxxrg.
+// Reference cases, generated: set vzwvpjppzg, 7 cases. Do not edit by hand.
 enum EditDestroyBuffer : int8_t { edit_destroy_widget, edit_destroy_word };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -593,44 +593,44 @@ struct EditDestroyChange {
 };
 
 inline constexpr EditDestroyChange edit_destroy_changes[] = {
-    {edit_destroy_widget, 0, 0xf0},   {edit_destroy_widget, 1, 0x47},
-    {edit_destroy_widget, 2, 0x5f},   {edit_destroy_widget, 24, 0xff},
+    {edit_destroy_widget, 0, 0x10},   {edit_destroy_widget, 1, 0x3d},
+    {edit_destroy_widget, 2, 0x98},   {edit_destroy_widget, 24, 0xff},
     {edit_destroy_widget, 25, 0xff},  {edit_destroy_widget, 26, 0xff},
     {edit_destroy_widget, 27, 0xff},  {edit_destroy_widget, 125, 0x00},
     {edit_destroy_widget, 126, 0x00}, {edit_destroy_widget, 128, 0x00},
     {edit_destroy_widget, 129, 0x00}, {edit_destroy_widget, 133, 0x00},
-    {edit_destroy_widget, 0, 0xf0},   {edit_destroy_widget, 1, 0x47},
-    {edit_destroy_widget, 2, 0x5f},   {edit_destroy_widget, 24, 0xff},
+    {edit_destroy_widget, 0, 0x10},   {edit_destroy_widget, 1, 0x3d},
+    {edit_destroy_widget, 2, 0x98},   {edit_destroy_widget, 24, 0xff},
     {edit_destroy_widget, 25, 0xff},  {edit_destroy_widget, 26, 0xff},
     {edit_destroy_widget, 27, 0xff},  {edit_destroy_widget, 125, 0x00},
     {edit_destroy_widget, 126, 0x00}, {edit_destroy_widget, 128, 0x00},
     {edit_destroy_widget, 129, 0x00}, {edit_destroy_widget, 133, 0x00},
-    {edit_destroy_word, 0, 0x00},     {edit_destroy_widget, 0, 0xf0},
-    {edit_destroy_widget, 1, 0x47},   {edit_destroy_widget, 2, 0x5f},
+    {edit_destroy_word, 0, 0x00},     {edit_destroy_widget, 0, 0x10},
+    {edit_destroy_widget, 1, 0x3d},   {edit_destroy_widget, 2, 0x98},
     {edit_destroy_widget, 24, 0xff},  {edit_destroy_widget, 25, 0xff},
     {edit_destroy_widget, 26, 0xff},  {edit_destroy_widget, 27, 0xff},
     {edit_destroy_widget, 125, 0x00}, {edit_destroy_widget, 126, 0x00},
     {edit_destroy_widget, 128, 0x00}, {edit_destroy_widget, 129, 0x00},
     {edit_destroy_widget, 133, 0x00}, {edit_destroy_word, 0, 0x01},
-    {edit_destroy_widget, 0, 0xf0},   {edit_destroy_widget, 1, 0x47},
-    {edit_destroy_widget, 2, 0x5f},   {edit_destroy_widget, 24, 0xff},
+    {edit_destroy_widget, 0, 0x10},   {edit_destroy_widget, 1, 0x3d},
+    {edit_destroy_widget, 2, 0x98},   {edit_destroy_widget, 24, 0xff},
     {edit_destroy_widget, 25, 0xff},  {edit_destroy_widget, 26, 0xff},
     {edit_destroy_widget, 27, 0xff},  {edit_destroy_widget, 125, 0x00},
     {edit_destroy_widget, 126, 0x00}, {edit_destroy_widget, 128, 0x00},
     {edit_destroy_widget, 129, 0x00}, {edit_destroy_widget, 133, 0x00},
-    {edit_destroy_word, 0, 0xfd},     {edit_destroy_widget, 0, 0xf0},
-    {edit_destroy_widget, 1, 0x47},   {edit_destroy_widget, 2, 0x5f},
+    {edit_destroy_word, 0, 0xfd},     {edit_destroy_widget, 0, 0x10},
+    {edit_destroy_widget, 1, 0x3d},   {edit_destroy_widget, 2, 0x98},
     {edit_destroy_widget, 24, 0xff},  {edit_destroy_widget, 25, 0xff},
     {edit_destroy_widget, 26, 0xff},  {edit_destroy_widget, 27, 0xff},
     {edit_destroy_widget, 125, 0x00}, {edit_destroy_widget, 126, 0x00},
     {edit_destroy_widget, 128, 0x00}, {edit_destroy_widget, 129, 0x00},
-    {edit_destroy_widget, 133, 0x00}, {edit_destroy_widget, 0, 0xf0},
-    {edit_destroy_widget, 1, 0x47},   {edit_destroy_widget, 2, 0x5f},
+    {edit_destroy_widget, 133, 0x00}, {edit_destroy_widget, 0, 0x10},
+    {edit_destroy_widget, 1, 0x3d},   {edit_destroy_widget, 2, 0x98},
     {edit_destroy_widget, 24, 0xff},  {edit_destroy_widget, 25, 0xff},
     {edit_destroy_widget, 26, 0xff},  {edit_destroy_widget, 27, 0xff},
     {edit_destroy_widget, 129, 0x00}, {edit_destroy_widget, 133, 0x00},
-    {edit_destroy_widget, 0, 0xf0},   {edit_destroy_widget, 1, 0x47},
-    {edit_destroy_widget, 2, 0x5f},   {edit_destroy_widget, 24, 0xff},
+    {edit_destroy_widget, 0, 0x10},   {edit_destroy_widget, 1, 0x3d},
+    {edit_destroy_widget, 2, 0x98},   {edit_destroy_widget, 24, 0xff},
     {edit_destroy_widget, 25, 0xff},  {edit_destroy_widget, 26, 0xff},
     {edit_destroy_widget, 27, 0xff},  {edit_destroy_widget, 125, 0x00},
     {edit_destroy_widget, 126, 0x00}, {edit_destroy_widget, 128, 0x00},
@@ -703,7 +703,7 @@ inline constexpr EditDestroyCall edit_destroy_calls[] = {
     {edit_destroy_calls_free, 1, {{-1, 0}}, {-1, 0}},
 };
 
-// End of reference cases vztnxsvhsr.
+// End of reference cases vzwvpjppzg.
 // Reference cases, generated: set nrpqzxgntr, 6 cases. Do not edit by hand.
 enum EditIndexBuffer : int8_t { edit_index_widget, edit_index_word };
 
@@ -732,7 +732,7 @@ inline constexpr EditIndexCase edit_index_cases[] = {
 };
 
 // End of reference cases nrpqzxgntr.
-// Reference cases, generated: set mhvrmwkymh, 1 case. Do not edit by hand.
+// Reference cases, generated: set qxmthmygzw, 1 case. Do not edit by hand.
 enum EditInitialBuffer : int8_t { edit_initial_widget };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -766,8 +766,8 @@ struct EditInitialChange {
 };
 
 inline constexpr EditInitialChange edit_initial_changes[] = {
-    {edit_initial_widget, 0, 0x8c},   {edit_initial_widget, 1, 0x4b},
-    {edit_initial_widget, 2, 0x5f},   {edit_initial_widget, 3, 0x00},
+    {edit_initial_widget, 0, 0x10},   {edit_initial_widget, 1, 0x40},
+    {edit_initial_widget, 2, 0xcd},   {edit_initial_widget, 3, 0x00},
     {edit_initial_widget, 24, 0x29},  {edit_initial_widget, 25, 0x00},
     {edit_initial_widget, 26, 0x00},  {edit_initial_widget, 27, 0x00},
     {edit_initial_widget, 121, 0x38}, {edit_initial_widget, 125, 0x00},
@@ -842,7 +842,7 @@ inline constexpr EditInitialCall edit_initial_calls[] = {
      {-1, 0}},
 };
 
-// End of reference cases mhvrmwkymh.
+// End of reference cases qxmthmygzw.
 // Reference cases, generated: set nhpwygrxsy, 6 cases. Do not edit by hand.
 enum EditNameBuffer : int8_t { edit_name_widget };
 

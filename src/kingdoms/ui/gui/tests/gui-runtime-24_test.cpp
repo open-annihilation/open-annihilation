@@ -120,7 +120,7 @@ inline constexpr LabelActivityCall label_activity_calls[] = {
     {label_activity_calls_compose_surface, 3, {{label_activity_marker, 5635}, {label_activity_marker, 5540}, {label_activity_clip, 0}}, {-1, 0}},
 };
 // End of reference cases xvvyknxvtq.
-// Reference cases, generated: set wvyhqmzkkt, 2 cases. Do not edit by hand.
+// Reference cases, generated: set hptnwxwnys, 2 cases. Do not edit by hand.
 enum DestroyInterfaceBuffer : int8_t { destroy_interface_host, destroy_interface_methods, destroy_interface_font, destroy_interface_cursor, destroy_interface_text, destroy_interface_image, destroy_interface_input, destroy_interface_brush, destroy_interface_sound, destroy_interface_graphics, destroy_interface_surface, destroy_interface_children };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -170,12 +170,12 @@ struct DestroyInterfaceChange {
     uint8_t value{};
 };
 inline constexpr DestroyInterfaceChange destroy_interface_changes[] = {
-    {destroy_interface_host, 0, 0xf0},
-    {destroy_interface_host, 1, 0x47},
-    {destroy_interface_host, 2, 0x5f},
-    {destroy_interface_host, 0, 0xf0},
-    {destroy_interface_host, 1, 0x47},
-    {destroy_interface_host, 2, 0x5f},
+    {destroy_interface_host, 0, 0x10},
+    {destroy_interface_host, 1, 0x3d},
+    {destroy_interface_host, 2, 0x98},
+    {destroy_interface_host, 0, 0x10},
+    {destroy_interface_host, 1, 0x3d},
+    {destroy_interface_host, 2, 0x98},
 };
 enum DestroyInterfaceCalled : uint8_t { destroy_interface_calls_release, destroy_interface_calls_delete_handler, destroy_interface_calls_destroy_children, destroy_interface_calls_free_children, destroy_interface_calls_clear_desktop, destroy_interface_calls_clear_text, destroy_interface_calls_clear_font, destroy_interface_calls_clear_cursor, destroy_interface_calls_clear_image, destroy_interface_calls_clear_input, destroy_interface_calls_clear_brush, destroy_interface_calls_clear_sound, destroy_interface_calls_clear_graphics };
 /// Every call a case made to another routine, in order: which one, its arguments as it
@@ -223,7 +223,7 @@ inline constexpr DestroyInterfaceCall destroy_interface_calls[] = {
     {destroy_interface_calls_clear_sound, 1, {{-1, 0}}, {-1, 0}},
     {destroy_interface_calls_clear_graphics, 1, {{-1, 0}}, {-1, 0}},
 };
-// End of reference cases wvyhqmzkkt.
+// End of reference cases hptnwxwnys.
 // Reference cases, generated: set knxwhyqrjg, 1 case. Do not edit by hand.
 enum LoadFromWindowBuffer : int8_t { load_from_window_window, load_from_window_methods, load_from_window_source };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,

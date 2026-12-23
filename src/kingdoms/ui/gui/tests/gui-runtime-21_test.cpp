@@ -258,7 +258,7 @@ inline constexpr GlyphExtentCase glyph_extent_cases[] = {
 };
 // End of reference cases znqxksyxhq.
 
-// Reference cases, generated: set yqmgpnpvzn, 1 case. Do not edit by hand.
+// Reference cases, generated: set jvxxpyrhyr, 1 case. Do not edit by hand.
 enum NofocusConstructBuffer : int8_t { nofocus_construct_button };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -298,9 +298,9 @@ struct NofocusConstructChange {
 };
 
 inline constexpr NofocusConstructChange nofocus_construct_changes[] = {
-    {nofocus_construct_button, 0, 0x68},
-    {nofocus_construct_button, 1, 0x50},
-    {nofocus_construct_button, 2, 0x5f},
+    {nofocus_construct_button, 0, 0x10},
+    {nofocus_construct_button, 1, 0x94},
+    {nofocus_construct_button, 2, 0xef},
     {nofocus_construct_button, 3, 0x00},
 };
 
@@ -318,7 +318,7 @@ struct NofocusConstructCall {
 inline constexpr NofocusConstructCall nofocus_construct_calls[] = {
     {nofocus_construct_calls_construct_button, 1, {{nofocus_construct_button, 0}}, {-1, 0}},
 };
-// End of reference cases yqmgpnpvzn.
+// End of reference cases jvxxpyrhyr.
 
 // Reference cases, generated: set jjsypvjjpz, 2 cases. Do not edit by hand.
 enum LoadStreamBuffer : int8_t { load_stream_button, load_stream_source };
@@ -369,7 +369,7 @@ inline constexpr LoadStreamCall load_stream_calls[] = {
 };
 // End of reference cases jjsypvjjpz.
 
-// Reference cases, generated: set ykprxtknkz, 4 cases. Do not edit by hand.
+// Reference cases, generated: set xrztvwmqks, 4 cases. Do not edit by hand.
 enum WriteStreamBuffer : int8_t {
     write_stream_button,
     write_stream_stream,
@@ -414,7 +414,7 @@ inline constexpr WriteStreamCase write_stream_cases[] = {
      {-1, 0},
      0,
      {write_stream_flush_words, 0},
-     5794016u,
+     10900752u,
      77,
      0,
      4},
@@ -428,7 +428,7 @@ inline constexpr WriteStreamCase write_stream_cases[] = {
      {-1, 0},
      0,
      {write_stream_flush_words, 0},
-     5794016u,
+     10900752u,
      77,
      4,
      4},
@@ -442,7 +442,7 @@ inline constexpr WriteStreamCase write_stream_cases[] = {
      {-1, 0},
      0,
      {write_stream_flush_words, 0},
-     5794016u,
+     10900752u,
      77,
      8,
      6},
@@ -456,7 +456,7 @@ inline constexpr WriteStreamCase write_stream_cases[] = {
      {-1, 0},
      4,
      {write_stream_flush_words, 0},
-     5794016u,
+     10900752u,
      77,
      14,
      4},
@@ -512,7 +512,7 @@ inline constexpr WriteStreamCall write_stream_calls[] = {
      {{write_stream_button, 0}, {write_stream_stream, 0}},
      {-1, 77}},
 };
-// End of reference cases ykprxtknkz.
+// End of reference cases xrztvwmqks.
 
 // Reference cases, generated: set wrqmvzvgrt, 9 cases. Do not edit by hand.
 enum PeekMessageBuffer : int8_t { peek_message_watch, peek_message_message };
@@ -790,7 +790,7 @@ inline constexpr PopMessageCall pop_message_calls[] = {
 };
 // End of reference cases kgyvvxhmpx.
 
-// Reference cases, generated: set vkrpqnnkvy, 1 case. Do not edit by hand.
+// Reference cases, generated: set sssppjgphn, 1 case. Do not edit by hand.
 enum BuildTableBuffer : int8_t { build_table_table, build_table_heap };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -824,8 +824,8 @@ struct BuildTableChange {
 };
 
 inline constexpr BuildTableChange build_table_changes[] = {
-    {build_table_table, 0, 0xec},     {build_table_table, 1, 0x57},
-    {build_table_table, 2, 0x5f},     {build_table_table, 13, 0x57},
+    {build_table_table, 0, 0x10},     {build_table_table, 1, 0xd9},
+    {build_table_table, 2, 0xba},     {build_table_table, 13, 0x57},
     {build_table_table, 15, 0x38},    {build_table_table, 25, 0x57},
     {build_table_table, 27, 0x38},    {build_table_table, 37, 0x57},
     {build_table_table, 39, 0x38},    {build_table_table, 49, 0x57},
@@ -3841,7 +3841,7 @@ inline constexpr BuildTableCall build_table_calls[] = {
     {build_table_calls_allocate, 1, {{-1, 1}}, {build_table_heap, 0}},
     {build_table_calls_allocate, 1, {{-1, 1}}, {build_table_heap, 0}},
 };
-// End of reference cases vkrpqnnkvy.
+// End of reference cases sssppjgphn.
 
 // Reference cases, generated: set ssygjtprjx, 8 cases. Do not edit by hand.
 enum InternTextBuffer : int8_t {
@@ -4202,7 +4202,7 @@ inline constexpr ReleaseTextCall release_text_calls[] = {
 };
 // End of reference cases qyqptnwsqz.
 
-// Reference cases, generated: set qwqnjrznrg, 2 cases. Do not edit by hand.
+// Reference cases, generated: set wmzqyhmhxm, 2 cases. Do not edit by hand.
 enum ApplyZeroBuffer : int8_t { apply_zero_table, apply_zero_text, apply_zero_heap };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -4227,8 +4227,8 @@ struct ApplyZeroCase {
 };
 
 inline constexpr ApplyZeroCase apply_zero_cases[] = {
-    {"stores with zero", {apply_zero_table, 0}, {apply_zero_text, 0}, 6248428u, 0, 0, 5, 0, 2},
-    {"empty", {apply_zero_table, 0}, {apply_zero_text, 0}, 6248428u, -1, 5, 0, 2, 0},
+    {"stores with zero", {apply_zero_table, 0}, {apply_zero_text, 0}, 12245264u, 0, 0, 5, 0, 2},
+    {"empty", {apply_zero_table, 0}, {apply_zero_text, 0}, 12245264u, -1, 5, 0, 2, 0},
 };
 
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
@@ -4261,9 +4261,9 @@ inline constexpr ApplyZeroCall apply_zero_calls[] = {
     {apply_zero_calls_release, 1, {{-1, 0}}, {-1, 0}},
     {apply_zero_calls_allocate, 1, {{-1, 3}}, {apply_zero_heap, 0}},
 };
-// End of reference cases qwqnjrznrg.
+// End of reference cases wmzqyhmhxm.
 
-// Reference cases, generated: set mtnthrnjyq, 3 cases. Do not edit by hand.
+// Reference cases, generated: set xvrqktzmty, 3 cases. Do not edit by hand.
 enum ReadTextBuffer : int8_t { read_text_table, read_text_source, read_text_heap };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -4288,9 +4288,9 @@ struct ReadTextCase {
 };
 
 inline constexpr ReadTextCase read_text_cases[] = {
-    {"old version", {read_text_table, 0}, {read_text_source, 0}, 6248428u, 0, 0, 4, 0, 8},
-    {"with style", {read_text_table, 0}, {read_text_source, 0}, 6248428u, 0, 4, 6, 8, 9},
-    {"blank", {read_text_table, 0}, {read_text_source, 0}, 6248428u, -1, 10, 0, 17, 6},
+    {"old version", {read_text_table, 0}, {read_text_source, 0}, 12245264u, 0, 0, 4, 0, 8},
+    {"with style", {read_text_table, 0}, {read_text_source, 0}, 12245264u, 0, 4, 6, 8, 9},
+    {"blank", {read_text_table, 0}, {read_text_source, 0}, 12245264u, -1, 10, 0, 17, 6},
 };
 
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
@@ -4364,7 +4364,7 @@ inline constexpr ReadTextCall read_text_calls[] = {
      {-1, 0}},
     {read_text_calls_release, 1, {{read_text_heap, 0}}, {-1, 0}},
 };
-// End of reference cases mtnthrnjyq.
+// End of reference cases xvrqktzmty.
 
 // Reference cases, generated: set hnytxjksgq, 7 cases. Do not edit by hand.
 enum WriteTextBuffer : int8_t {
@@ -4569,7 +4569,7 @@ inline constexpr WriteTextCall write_text_calls[] = {
 };
 // End of reference cases hnytxjksgq.
 
-// Reference cases, generated: set yqxrmyjyps, 1 case. Do not edit by hand.
+// Reference cases, generated: set ggvhrvjrtv, 1 case. Do not edit by hand.
 enum ReleaseTableBuffer : int8_t {
     release_table_table,
     release_table_stored,
@@ -4635,9 +4635,9 @@ struct ReleaseTableChange {
 };
 
 inline constexpr ReleaseTableChange release_table_changes[] = {
-    {release_table_table, 0, 0xd8},
-    {release_table_table, 1, 0x56},
-    {release_table_table, 2, 0x5f},
+    {release_table_table, 0, 0x10},
+    {release_table_table, 1, 0xcb},
+    {release_table_table, 2, 0xf5},
     {release_table_table, 8, 0x00},
     {release_table_table, 20, 0x00},
     {release_table_table, 17996, 0x00},
@@ -6158,7 +6158,7 @@ inline constexpr ReleaseTableCall release_table_calls[] = {
     {release_table_calls_find, 1, {{release_table_stored, 0}}, {release_table_shown, 0}},
     {release_table_calls_release, 1, {{release_table_stored, 0}}, {-1, 0}},
 };
-// End of reference cases yqxrmyjyps.
+// End of reference cases ggvhrvjrtv.
 
 // Reference cases, generated: set rvptntnvrj, 4 cases. Do not edit by hand.
 enum LimitWidthBuffer : int8_t { limit_width_fonts, limit_width_text, limit_width_heap };
@@ -8067,14 +8067,6 @@ void check_button() {
     for (const NofocusConstructCase& item : nofocus_construct_cases) {
         KingdomsNoFocusButton button{};
         uint32_t during = 0xffffffffu;
-        TextHooks hooks{};
-        hooks.no_focus_calls = 6246504u;
-        hooks.context = &during;
-        hooks.construct_button = [](void* context, KingdomsNoFocusButton* button) {
-            *static_cast<uint32_t*>(context) = button->calls;
-        };
-        OA_CHECK(construct(button, hooks) == &button);
-        OA_CHECK(during == 0u);
         const uint32_t methods = word_after(
             nofocus_construct_changes,
             item.first_change,
@@ -8083,6 +8075,14 @@ void check_button() {
             0,
             0
         );
+        TextHooks hooks{};
+        hooks.no_focus_calls = methods;
+        hooks.context = &during;
+        hooks.construct_button = [](void* context, KingdomsNoFocusButton* button) {
+            *static_cast<uint32_t*>(context) = button->calls;
+        };
+        OA_CHECK(construct(button, hooks) == &button);
+        OA_CHECK(during == 0u);
         OA_CHECK(button.calls == methods);
         OA_CHECK(item.call_count == 1u);
     }
@@ -8648,7 +8648,7 @@ void check_build_and_release() {
     TextOwner owned;
     TextHooks hooks{};
     arm(hooks);
-    hooks.text_calls = 6248428u;
+    hooks.text_calls = read_text_cases[0].table_methods;
     owned.font_reference = 17;
     std::fill_n(owned.counts.begin(), 1500, 1);
     std::fill_n(owned.styles.begin(), 1500, 2u);
@@ -8706,8 +8706,10 @@ void check_build_and_release() {
         }
         return "Shown";
     };
-    lookup.text_calls = 6248428u;
-    lookup.base_calls = 6248152u;
+    lookup.text_calls = read_text_cases[0].table_methods;
+    lookup.base_calls = word_after(
+        release_table_changes, item.first_change, item.change_count, release_table_table, 0, 0
+    );
     mixed.font_reference = 23;
     destroy(mixed.handler, mixed.spans(), lookup);
     OA_CHECK(mixed.font_reference == 0);

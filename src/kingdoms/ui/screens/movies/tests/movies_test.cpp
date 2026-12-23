@@ -763,7 +763,7 @@ inline constexpr CreditsCall credits_calls[] = {
 };
 // End of reference cases hksgqvvzzj.
 
-// Reference cases, generated: set zsvwqxgnzr, 5 cases. Do not edit by hand.
+// Reference cases, generated: set mgxyjmprrt, 5 cases. Do not edit by hand.
 enum EndingBuffer : int8_t { ending_panel, ending_match, ending_menu };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -792,8 +792,8 @@ inline constexpr EndingCase ending_cases[] = {
     {"played", {ending_panel, 0}, {ending_panel, 0}, 1u, 15u, {ending_match, 0}, 0, 1, 0, 7},
     {"skipped", {ending_panel, 0}, {ending_panel, 0}, 1u, 15u, {ending_match, 0}, 1, 1, 7, 5},
     {"missing", {ending_panel, 0}, {ending_panel, 0}, 1u, 15u, {ending_match, 0}, 2, 1, 12, 7},
-    {"played_open", {ending_panel, 0}, {ending_panel, 0}, 1u, 15u, {ending_match, 0}, 3, 3, 19, 10},
-    {"skipped_open", {ending_panel, 0}, {ending_panel, 0}, 1u, 15u, {ending_match, 0}, 6, 3, 29, 8},
+    {"played_open", {ending_panel, 0}, {ending_panel, 0}, 1u, 15u, {ending_match, 0}, 3, 4, 19, 10},
+    {"skipped_open", {ending_panel, 0}, {ending_panel, 0}, 1u, 15u, {ending_match, 0}, 7, 4, 29, 8},
 };
 
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
@@ -808,11 +808,13 @@ inline constexpr EndingChange ending_changes[] = {
     {ending_panel, 23, 0x01},
     {ending_panel, 23, 0x01},
     {ending_panel, 23, 0x01},
-    {ending_menu, 0, 0xd0},
-    {ending_menu, 2, 0x5f},
+    {ending_menu, 0, 0x10},
+    {ending_menu, 1, 0xd4},
+    {ending_menu, 2, 0x9e},
     {ending_panel, 23, 0x01},
-    {ending_menu, 0, 0xd0},
-    {ending_menu, 2, 0x5f},
+    {ending_menu, 0, 0x10},
+    {ending_menu, 1, 0xd4},
+    {ending_menu, 2, 0x9e},
 };
 
 enum EndingCalled : uint8_t {
@@ -873,7 +875,7 @@ inline constexpr EndingCall ending_calls[] = {
     {ending_calls_open, 3, {{ending_menu, 0}, {-3, 0}, {-1, 1}}, {-1, 0}},
     {ending_calls_choose, 1, {{ending_menu, 0}}, {-1, 0}},
 };
-// End of reference cases zsvwqxgnzr.
+// End of reference cases mgxyjmprrt.
 
 // Reference cases, generated: set mxqqwzngkx, 3 cases. Do not edit by hand.
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,

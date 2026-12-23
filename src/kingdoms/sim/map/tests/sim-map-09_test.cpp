@@ -3784,7 +3784,7 @@ inline constexpr StepSprayListCall step_spray_list_calls[] = {
 };
 // End of reference cases qnnksgqxnt.
 
-// Reference cases, generated: set qhsrnqxtjw, 11 cases. Do not edit by hand.
+// Reference cases, generated: set gqznsmvmmx, 11 cases. Do not edit by hand.
 enum VisitUnitsInWorldRectBuffer : int8_t {
     visit_units_in_world_rect_visitor,
     visit_units_in_world_rect_call_word,
@@ -3843,7 +3843,7 @@ inline constexpr VisitUnitsInWorldRectCase visit_units_in_world_rect_cases[] = {
      100,
      {visit_units_in_world_rect_visitor, 0},
      {visit_units_in_world_rect_call_word, 0},
-     5268908u,
+     10339088u,
      100,
      100,
      {-1, 0},
@@ -3874,7 +3874,7 @@ inline constexpr VisitUnitsInWorldRectCase visit_units_in_world_rect_cases[] = {
      100,
      {visit_units_in_world_rect_visitor, 0},
      {visit_units_in_world_rect_call_word, 0},
-     5268908u,
+     10339088u,
      100,
      100,
      {-1, 0},
@@ -3905,7 +3905,7 @@ inline constexpr VisitUnitsInWorldRectCase visit_units_in_world_rect_cases[] = {
      8388608,
      {visit_units_in_world_rect_visitor, 0},
      {visit_units_in_world_rect_call_word, 0},
-     5268908u,
+     10339088u,
      8388608,
      0,
      {-1, 0},
@@ -3936,7 +3936,7 @@ inline constexpr VisitUnitsInWorldRectCase visit_units_in_world_rect_cases[] = {
      0,
      {visit_units_in_world_rect_visitor, 0},
      {visit_units_in_world_rect_call_word, 0},
-     5268908u,
+     10339088u,
      8388608,
      0,
      {-1, 0},
@@ -3967,7 +3967,7 @@ inline constexpr VisitUnitsInWorldRectCase visit_units_in_world_rect_cases[] = {
      0,
      {visit_units_in_world_rect_visitor, 0},
      {visit_units_in_world_rect_call_word, 0},
-     5268908u,
+     10339088u,
      -80,
      0,
      {-1, 0},
@@ -3998,7 +3998,7 @@ inline constexpr VisitUnitsInWorldRectCase visit_units_in_world_rect_cases[] = {
      200,
      {visit_units_in_world_rect_visitor, 0},
      {visit_units_in_world_rect_call_word, 0},
-     5268908u,
+     10339088u,
      10,
      10,
      {visit_units_in_world_rect_units, 624},
@@ -4029,7 +4029,7 @@ inline constexpr VisitUnitsInWorldRectCase visit_units_in_world_rect_cases[] = {
      200,
      {visit_units_in_world_rect_visitor, 0},
      {visit_units_in_world_rect_call_word, 0},
-     5268908u,
+     10339088u,
      10,
      10,
      {visit_units_in_world_rect_units, 624},
@@ -4060,7 +4060,7 @@ inline constexpr VisitUnitsInWorldRectCase visit_units_in_world_rect_cases[] = {
      200,
      {visit_units_in_world_rect_visitor, 0},
      {visit_units_in_world_rect_call_word, 0},
-     5268908u,
+     10339088u,
      10,
      10,
      {visit_units_in_world_rect_units, 624},
@@ -4091,7 +4091,7 @@ inline constexpr VisitUnitsInWorldRectCase visit_units_in_world_rect_cases[] = {
      100,
      {visit_units_in_world_rect_visitor, 0},
      {visit_units_in_world_rect_call_word, 0},
-     5268908u,
+     10339088u,
      0,
      0,
      {-1, 0},
@@ -4122,7 +4122,7 @@ inline constexpr VisitUnitsInWorldRectCase visit_units_in_world_rect_cases[] = {
      0,
      {visit_units_in_world_rect_visitor, 0},
      {visit_units_in_world_rect_call_word, 0},
-     5268908u,
+     10339088u,
      16777216,
      0,
      {-1, 0},
@@ -4153,7 +4153,7 @@ inline constexpr VisitUnitsInWorldRectCase visit_units_in_world_rect_cases[] = {
      200,
      {visit_units_in_world_rect_visitor, 0},
      {visit_units_in_world_rect_call_word, 0},
-     5268908u,
+     10339088u,
      10,
      10,
      {visit_units_in_world_rect_units, 624},
@@ -4244,7 +4244,7 @@ inline constexpr VisitUnitsInWorldRectCall visit_units_in_world_rect_calls[] = {
      {{visit_units_in_world_rect_visitor, 0}, {visit_units_in_world_rect_units, 624}},
      {-1, 0}},
 };
-// End of reference cases qhsrnqxtjw.
+// End of reference cases gqznsmvmmx.
 
 // Reference cases, generated: set qwnpxnjztt, 11 cases. Do not edit by hand.
 enum ResolveAimPositionBuffer : int8_t {
@@ -7227,7 +7227,7 @@ void on_visit(void* context, KingdomsUnit& unit) {
     seen->slots.push_back(static_cast<uint32_t>(&unit - seen->begin));
 }
 
-// Reference cases, generated: set ptxtzwytzk, 9 cases. Do not edit by hand.
+// Reference cases, generated: set hhxstyhzjj, 9 cases. Do not edit by hand.
 enum GridWalkBuffer : int8_t {
     grid_walk_visitor,
     grid_walk_call_word,
@@ -7290,7 +7290,7 @@ inline constexpr GridWalkCase grid_walk_cases[] = {
      65544u,
      {grid_walk_visitor, 0},
      {grid_walk_call_word, 0},
-     5268908u,
+     10339088u,
      2u,
      65538u,
      {grid_walk_units, 47736},
@@ -7327,7 +7327,7 @@ inline constexpr GridWalkCase grid_walk_cases[] = {
      65537u,
      {grid_walk_visitor, 0},
      {grid_walk_call_word, 0},
-     5268908u,
+     10339088u,
      2u,
      65538u,
      {grid_walk_units, 47736},
@@ -7364,7 +7364,7 @@ inline constexpr GridWalkCase grid_walk_cases[] = {
      65537u,
      {grid_walk_visitor, 0},
      {grid_walk_call_word, 0},
-     5268908u,
+     10339088u,
      2u,
      65538u,
      {grid_walk_units, 47736},
@@ -7401,7 +7401,7 @@ inline constexpr GridWalkCase grid_walk_cases[] = {
      65537u,
      {grid_walk_visitor, 0},
      {grid_walk_call_word, 0},
-     5268908u,
+     10339088u,
      2u,
      65538u,
      {grid_walk_units, 47736},
@@ -7438,7 +7438,7 @@ inline constexpr GridWalkCase grid_walk_cases[] = {
      65537u,
      {grid_walk_visitor, 0},
      {grid_walk_call_word, 0},
-     5268908u,
+     10339088u,
      2u,
      65538u,
      {grid_walk_units, 47736},
@@ -7475,7 +7475,7 @@ inline constexpr GridWalkCase grid_walk_cases[] = {
      65537u,
      {grid_walk_visitor, 0},
      {grid_walk_call_word, 0},
-     5268908u,
+     10339088u,
      2u,
      65538u,
      {grid_walk_units, 47736},
@@ -7512,7 +7512,7 @@ inline constexpr GridWalkCase grid_walk_cases[] = {
      65544u,
      {grid_walk_visitor, 0},
      {grid_walk_call_word, 0},
-     5268908u,
+     10339088u,
      2u,
      65538u,
      {-1, 0},
@@ -7549,7 +7549,7 @@ inline constexpr GridWalkCase grid_walk_cases[] = {
      65544u,
      {grid_walk_visitor, 0},
      {grid_walk_call_word, 0},
-     5268908u,
+     10339088u,
      2u,
      65538u,
      {grid_walk_units, 47736},
@@ -7586,7 +7586,7 @@ inline constexpr GridWalkCase grid_walk_cases[] = {
      65544u,
      {grid_walk_visitor, 0},
      {grid_walk_call_word, 0},
-     5268908u,
+     10339088u,
      2u,
      65538u,
      {grid_walk_units, 47736},
@@ -7648,7 +7648,7 @@ inline constexpr GridWalkCall grid_walk_calls[] = {
     {grid_walk_calls_visit, 2, {{grid_walk_visitor, 0}, {grid_walk_units, 47736}}, {-1, 0}},
     {grid_walk_calls_visit, 2, {{grid_walk_visitor, 0}, {grid_walk_units, 936}}, {-1, 0}},
 };
-// End of reference cases ptxtzwytzk.
+// End of reference cases hhxstyhzjj.
 
 /// In the recordings the unit buffer starts at slot zero. Grid members use
 /// slots and a carrier's list uses byte references, including the next links.

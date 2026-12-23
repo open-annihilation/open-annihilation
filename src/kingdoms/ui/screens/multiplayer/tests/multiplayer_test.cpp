@@ -1689,7 +1689,7 @@ void loose_layouts(oa::AssetStore& installed) {
     fs::remove_all(root);
 }
 
-// Reference cases, generated: set gtxsjyzkzv, 3 cases. Do not edit by hand.
+// Reference cases, generated: set zxyjsvqrtn, 3 cases. Do not edit by hand.
 enum RoomKeyBuffer : int8_t {
     room_key_room,
     room_key_key,
@@ -1734,7 +1734,7 @@ inline constexpr RoomKeyCase room_key_cases[] = {
      13,
      {room_key_packet, 0},
      1u,
-     4335105u,
+     9962512u,
      {room_key_match, 0},
      1u,
      false,
@@ -1750,7 +1750,7 @@ inline constexpr RoomKeyCase room_key_cases[] = {
      13,
      {room_key_packet, 0},
      1u,
-     4335105u,
+     9962512u,
      {room_key_match, 0},
      1u,
      false,
@@ -1766,7 +1766,7 @@ inline constexpr RoomKeyCase room_key_cases[] = {
      13,
      {room_key_packet, 0},
      1u,
-     4335105u,
+     9962512u,
      {room_key_match, 0},
      1u,
      false,
@@ -1839,7 +1839,7 @@ inline constexpr RoomKeyCall room_key_calls[] = {
      {-1, 0}},
     {room_key_calls_echo, 3, {{room_key_room, 0}, {-2, 0}, {-1, 1}}, {-1, 0}},
 };
-// End of reference cases gtxsjyzkzv.
+// End of reference cases zxyjsvqrtn.
 
 // Reference cases, generated: set hsvgrsqxjt, 8 cases. Do not edit by hand.
 enum RoomCommandBuffer : int8_t {

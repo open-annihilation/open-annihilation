@@ -131,7 +131,7 @@ inline constexpr ExpandHelpNewlinesChange expand_help_newlines_changes[] = {
 };
 // End of reference cases swsnmtyrwm.
 
-// Reference cases, generated: set nhkjtnqvmm, 4 cases. Do not edit by hand.
+// Reference cases, generated: set xtyvpsxxkv, 4 cases. Do not edit by hand.
 enum HelpKeywordTokenBuffer : int8_t {
     help_keyword_token_key,
     help_keyword_token_body,
@@ -149,6 +149,38 @@ struct HelpKeywordTokenCase {
     const char* name{};
     HelpKeywordTokenRef key_arg{};
     HelpKeywordTokenRef body_arg{};
+    uint32_t kept0{};
+    uint32_t kept1{};
+    uint32_t kept2{};
+    uint32_t kept3{};
+    uint32_t kept4{};
+    uint32_t kept5{};
+    uint32_t kept6{};
+    uint32_t kept7{};
+    uint32_t kept8{};
+    uint32_t kept9{};
+    uint32_t kept10{};
+    uint32_t kept11{};
+    uint32_t kept12{};
+    uint32_t kept13{};
+    uint32_t kept14{};
+    uint32_t kept15{};
+    uint32_t kept16{};
+    uint32_t kept17{};
+    uint32_t kept18{};
+    uint32_t kept19{};
+    uint32_t kept20{};
+    uint32_t kept21{};
+    uint32_t kept22{};
+    uint32_t kept23{};
+    uint32_t kept24{};
+    uint32_t kept25{};
+    uint32_t kept26{};
+    uint32_t kept27{};
+    uint32_t kept28{};
+    uint32_t kept29{};
+    uint32_t kept30{};
+    uint32_t kept31{};
     uint32_t result{};
     bool kept0_written{};
     uint32_t kept0_after{};
@@ -226,17 +258,49 @@ inline constexpr HelpKeywordTokenCase help_keyword_token_cases[] = {
     {"enter",
      {help_keyword_token_key, 0},
      {help_keyword_token_body, 0},
-     6477458u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     12700694u,
      true,
      1702129253u,
      true,
-     1699217522u,
+     1866989682u,
      true,
-     7302252u,
+     561603703u,
      true,
-     593720165u,
+     1668506880u,
      true,
-     6650178u,
+     1702445603u,
      false,
      0,
      false,
@@ -298,17 +362,49 @@ inline constexpr HelpKeywordTokenCase help_keyword_token_cases[] = {
     {"esc",
      {help_keyword_token_key, 0},
      {help_keyword_token_body, 0},
-     6477468u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     12700705u,
      true,
      1702129253u,
      true,
-     1699217522u,
+     1866989682u,
      true,
-     7302252u,
+     561603703u,
      true,
-     6517605u,
+     1668506880u,
      true,
-     6650178u,
+     1702445568u,
      false,
      0,
      false,
@@ -370,7 +466,39 @@ inline constexpr HelpKeywordTokenCase help_keyword_token_cases[] = {
     {"miss",
      {help_keyword_token_key, 0},
      {help_keyword_token_body, 0},
-     6477452u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     12700688u,
      true,
      1702129152u,
      true,
@@ -442,7 +570,39 @@ inline constexpr HelpKeywordTokenCase help_keyword_token_cases[] = {
     {"case",
      {help_keyword_token_key, 0},
      {help_keyword_token_body, 0},
-     6477458u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     12700694u,
      true,
      1702129253u,
      true,
@@ -521,18 +681,18 @@ struct HelpKeywordTokenChange {
 };
 
 inline constexpr HelpKeywordTokenChange help_keyword_token_changes[] = {
-    {help_keyword_token_state, 24, 0x98},
-    {help_keyword_token_state, 25, 0xd6},
-    {help_keyword_token_state, 26, 0x62},
-    {help_keyword_token_state, 24, 0x9f},
-    {help_keyword_token_state, 25, 0xd6},
-    {help_keyword_token_state, 26, 0x62},
-    {help_keyword_token_state, 24, 0x97},
-    {help_keyword_token_state, 25, 0xd6},
-    {help_keyword_token_state, 26, 0x62},
-    {help_keyword_token_state, 24, 0x94},
-    {help_keyword_token_state, 25, 0xd6},
-    {help_keyword_token_state, 26, 0x62},
+    {help_keyword_token_state, 24, 0x1d},
+    {help_keyword_token_state, 25, 0xcc},
+    {help_keyword_token_state, 26, 0xc1},
+    {help_keyword_token_state, 24, 0x24},
+    {help_keyword_token_state, 25, 0xcc},
+    {help_keyword_token_state, 26, 0xc1},
+    {help_keyword_token_state, 24, 0x1b},
+    {help_keyword_token_state, 25, 0xcc},
+    {help_keyword_token_state, 26, 0xc1},
+    {help_keyword_token_state, 24, 0x18},
+    {help_keyword_token_state, 25, 0xcc},
+    {help_keyword_token_state, 26, 0xc1},
 };
 
 enum HelpKeywordTokenCalled : uint8_t { help_keyword_token_calls_thread_state };
@@ -559,7 +719,7 @@ inline constexpr HelpKeywordTokenCall help_keyword_token_calls[] = {
     {help_keyword_token_calls_thread_state, 0, {}, {help_keyword_token_state, 0}},
     {help_keyword_token_calls_thread_state, 0, {}, {help_keyword_token_state, 0}},
 };
-// End of reference cases nhkjtnqvmm.
+// End of reference cases xtyvpsxxkv.
 
 // Reference cases, generated: set yrhsjkwvhm, 5 cases. Do not edit by hand.
 enum CountOpeningDialogBuffer : int8_t { count_opening_dialog_dialog };
@@ -634,7 +794,7 @@ inline constexpr CountOpeningDialogCall count_opening_dialog_calls[] = {
 };
 // End of reference cases yrhsjkwvhm.
 
-// Reference cases, generated: set txxwkgpxkv, 2 cases. Do not edit by hand.
+// Reference cases, generated: set qhqtjphyxw, 2 cases. Do not edit by hand.
 enum ClickControlBuffer : int8_t { click_control_window, click_control_table };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -663,8 +823,8 @@ inline constexpr ClickControlCase click_control_cases[] = {
      {click_control_table, 0},
      11,
      22,
-     4895152u,
-     4895760u,
+     9131536u,
+     13993744u,
      0,
      2},
     {"absent", {-1, 0}, {-1, 0}, 0, 0, 0u, 0u, 2, 0},
@@ -685,9 +845,9 @@ inline constexpr ClickControlCall click_control_calls[] = {
     {click_control_calls_press, 2, {{click_control_window, 0}, {-2, 0}}, {-1, 0}},
     {click_control_calls_release, 2, {{click_control_window, 0}, {-2, 0}}, {-1, 0}},
 };
-// End of reference cases txxwkgpxkv.
+// End of reference cases qhqtjphyxw.
 
-// Reference cases, generated: set krxnzjhjxp, 1 case. Do not edit by hand.
+// Reference cases, generated: set gtwsmkwvmp, 1 case. Do not edit by hand.
 enum BuildEmptyPanelBuffer : int8_t { build_empty_panel_panel };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -721,8 +881,8 @@ struct BuildEmptyPanelChange {
 };
 
 inline constexpr BuildEmptyPanelChange build_empty_panel_changes[] = {
-    {build_empty_panel_panel, 0, 0x88},   {build_empty_panel_panel, 1, 0x0c},
-    {build_empty_panel_panel, 2, 0x5f},   {build_empty_panel_panel, 3, 0x00},
+    {build_empty_panel_panel, 0, 0x10},   {build_empty_panel_panel, 1, 0x7d},
+    {build_empty_panel_panel, 2, 0x95},   {build_empty_panel_panel, 3, 0x00},
     {build_empty_panel_panel, 121, 0x38}, {build_empty_panel_panel, 125, 0x00},
     {build_empty_panel_panel, 126, 0x00}, {build_empty_panel_panel, 127, 0x00},
     {build_empty_panel_panel, 128, 0x00}, {build_empty_panel_panel, 129, 0x00},
@@ -752,7 +912,7 @@ struct BuildEmptyPanelCall {
 inline constexpr BuildEmptyPanelCall build_empty_panel_calls[] = {
     {build_empty_panel_calls_construct, 1, {{build_empty_panel_panel, 0}}, {-1, 0}},
 };
-// End of reference cases krxnzjhjxp.
+// End of reference cases gtwsmkwvmp.
 
 // Reference cases, generated: set tvnkwrnpyr, 1 case. Do not edit by hand.
 enum OpenNamedScreenFileBuffer : int8_t {
@@ -828,7 +988,7 @@ inline constexpr OpenNamedScreenFileCall open_named_screen_file_calls[] = {
 };
 // End of reference cases tvnkwrnpyr.
 
-// Reference cases, generated: set qhqhzxhqmt, 2 cases. Do not edit by hand.
+// Reference cases, generated: set spjrvqpsrw, 2 cases. Do not edit by hand.
 enum BuildPanelFromFileBuffer : int8_t { build_panel_from_file_panel, build_panel_from_file_title };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -881,8 +1041,8 @@ struct BuildPanelFromFileChange {
 };
 
 inline constexpr BuildPanelFromFileChange build_panel_from_file_changes[] = {
-    {build_panel_from_file_panel, 0, 0x88},   {build_panel_from_file_panel, 1, 0x0c},
-    {build_panel_from_file_panel, 2, 0x5f},   {build_panel_from_file_panel, 3, 0x00},
+    {build_panel_from_file_panel, 0, 0x10},   {build_panel_from_file_panel, 1, 0x7d},
+    {build_panel_from_file_panel, 2, 0x95},   {build_panel_from_file_panel, 3, 0x00},
     {build_panel_from_file_panel, 121, 0x00}, {build_panel_from_file_panel, 125, 0x00},
     {build_panel_from_file_panel, 126, 0x00}, {build_panel_from_file_panel, 127, 0x00},
     {build_panel_from_file_panel, 128, 0x00}, {build_panel_from_file_panel, 129, 0x00},
@@ -896,8 +1056,8 @@ inline constexpr BuildPanelFromFileChange build_panel_from_file_changes[] = {
     {build_panel_from_file_panel, 147, 0x00}, {build_panel_from_file_panel, 148, 0x00},
     {build_panel_from_file_panel, 149, 0x00}, {build_panel_from_file_panel, 150, 0x00},
     {build_panel_from_file_panel, 151, 0x00}, {build_panel_from_file_panel, 152, 0x00},
-    {build_panel_from_file_panel, 0, 0x88},   {build_panel_from_file_panel, 1, 0x0c},
-    {build_panel_from_file_panel, 2, 0x5f},   {build_panel_from_file_panel, 3, 0x00},
+    {build_panel_from_file_panel, 0, 0x10},   {build_panel_from_file_panel, 1, 0x7d},
+    {build_panel_from_file_panel, 2, 0x95},   {build_panel_from_file_panel, 3, 0x00},
     {build_panel_from_file_panel, 121, 0x01}, {build_panel_from_file_panel, 125, 0x00},
     {build_panel_from_file_panel, 126, 0x00}, {build_panel_from_file_panel, 127, 0x00},
     {build_panel_from_file_panel, 128, 0x00}, {build_panel_from_file_panel, 129, 0x00},
@@ -939,9 +1099,9 @@ inline constexpr BuildPanelFromFileCall build_panel_from_file_calls[] = {
      {{build_panel_from_file_panel, 0}, {build_panel_from_file_title, 0}, {-1, 16777216}},
      {-1, 0}},
 };
-// End of reference cases qhqhzxhqmt.
+// End of reference cases spjrvqpsrw.
 
-// Reference cases, generated: set wnnhqzmttw, 2 cases. Do not edit by hand.
+// Reference cases, generated: set hmrjrkstny, 2 cases. Do not edit by hand.
 enum BuildEmptyDialogBuffer : int8_t { build_empty_dialog_dialog };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -997,8 +1157,8 @@ struct BuildEmptyDialogChange {
 };
 
 inline constexpr BuildEmptyDialogChange build_empty_dialog_changes[] = {
-    {build_empty_dialog_dialog, 0, 0x2c},   {build_empty_dialog_dialog, 1, 0x0d},
-    {build_empty_dialog_dialog, 2, 0x5f},   {build_empty_dialog_dialog, 3, 0x00},
+    {build_empty_dialog_dialog, 0, 0x10},   {build_empty_dialog_dialog, 1, 0xba},
+    {build_empty_dialog_dialog, 2, 0xe6},   {build_empty_dialog_dialog, 3, 0x00},
     {build_empty_dialog_dialog, 121, 0x00}, {build_empty_dialog_dialog, 125, 0x00},
     {build_empty_dialog_dialog, 126, 0x00}, {build_empty_dialog_dialog, 127, 0x00},
     {build_empty_dialog_dialog, 128, 0x00}, {build_empty_dialog_dialog, 129, 0x00},
@@ -1016,8 +1176,8 @@ inline constexpr BuildEmptyDialogChange build_empty_dialog_changes[] = {
     {build_empty_dialog_dialog, 155, 0x4d}, {build_empty_dialog_dialog, 156, 0x00},
     {build_empty_dialog_dialog, 157, 0x00}, {build_empty_dialog_dialog, 158, 0x00},
     {build_empty_dialog_dialog, 159, 0x01}, {build_empty_dialog_dialog, 160, 0x01},
-    {build_empty_dialog_dialog, 0, 0x2c},   {build_empty_dialog_dialog, 1, 0x0d},
-    {build_empty_dialog_dialog, 2, 0x5f},   {build_empty_dialog_dialog, 3, 0x00},
+    {build_empty_dialog_dialog, 0, 0x10},   {build_empty_dialog_dialog, 1, 0xba},
+    {build_empty_dialog_dialog, 2, 0xe6},   {build_empty_dialog_dialog, 3, 0x00},
     {build_empty_dialog_dialog, 121, 0x01}, {build_empty_dialog_dialog, 125, 0x00},
     {build_empty_dialog_dialog, 126, 0x00}, {build_empty_dialog_dialog, 127, 0x00},
     {build_empty_dialog_dialog, 128, 0x00}, {build_empty_dialog_dialog, 129, 0x00},
@@ -1063,9 +1223,9 @@ inline constexpr BuildEmptyDialogCall build_empty_dialog_calls[] = {
      {{build_empty_dialog_dialog, 2}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 128}},
      {-1, 77}},
 };
-// End of reference cases wnnhqzmttw.
+// End of reference cases hmrjrkstny.
 
-// Reference cases, generated: set pmvstnzxms, 1 case. Do not edit by hand.
+// Reference cases, generated: set jyknyxqgkk, 1 case. Do not edit by hand.
 enum BuildDialogFromFileBuffer : int8_t {
     build_dialog_from_file_dialog,
     build_dialog_from_file_title
@@ -1116,8 +1276,8 @@ struct BuildDialogFromFileChange {
 };
 
 inline constexpr BuildDialogFromFileChange build_dialog_from_file_changes[] = {
-    {build_dialog_from_file_dialog, 0, 0x2c},   {build_dialog_from_file_dialog, 1, 0x0d},
-    {build_dialog_from_file_dialog, 2, 0x5f},   {build_dialog_from_file_dialog, 3, 0x00},
+    {build_dialog_from_file_dialog, 0, 0x10},   {build_dialog_from_file_dialog, 1, 0xba},
+    {build_dialog_from_file_dialog, 2, 0xe6},   {build_dialog_from_file_dialog, 3, 0x00},
     {build_dialog_from_file_dialog, 121, 0x00}, {build_dialog_from_file_dialog, 125, 0x00},
     {build_dialog_from_file_dialog, 126, 0x00}, {build_dialog_from_file_dialog, 127, 0x00},
     {build_dialog_from_file_dialog, 128, 0x00}, {build_dialog_from_file_dialog, 129, 0x00},
@@ -1163,7 +1323,7 @@ inline constexpr BuildDialogFromFileCall build_dialog_from_file_calls[] = {
      {{build_dialog_from_file_dialog, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 128}},
      {-1, 77}},
 };
-// End of reference cases pmvstnzxms.
+// End of reference cases jyknyxqgkk.
 
 // Reference cases, generated: set tzzznhywxp, 1 case. Do not edit by hand.
 enum UiSubmitHelpLineBuffer : int8_t {
@@ -1460,7 +1620,7 @@ inline constexpr OpenWidgetFileCall open_widget_file_calls[] = {
 };
 // End of reference cases hqpmtzhxvg.
 
-// Reference cases, generated: set qrkrkhrrjs, 1 case. Do not edit by hand.
+// Reference cases, generated: set pgmkwwvhmz, 1 case. Do not edit by hand.
 enum BuildGroupBoxBuffer : int8_t { build_group_box_group, build_group_box_title };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1502,9 +1662,9 @@ struct BuildGroupBoxChange {
 };
 
 inline constexpr BuildGroupBoxChange build_group_box_changes[] = {
-    {build_group_box_group, 0, 0x24},
-    {build_group_box_group, 1, 0x07},
-    {build_group_box_group, 2, 0x5f},
+    {build_group_box_group, 0, 0x10},
+    {build_group_box_group, 1, 0x54},
+    {build_group_box_group, 2, 0xdf},
     {build_group_box_group, 3, 0x00},
     {build_group_box_group, 20, 0x01},
 };
@@ -1535,9 +1695,9 @@ inline constexpr BuildGroupBoxCall build_group_box_calls[] = {
     {build_group_box_calls_active, 2, {{build_group_box_group, 0}, {-1, 0}}, {-1, 0}},
     {build_group_box_calls_close_file, 1, {{-2, 0}}, {-1, 0}},
 };
-// End of reference cases qrkrkhrrjs.
+// End of reference cases pgmkwwvhmz.
 
-// Reference cases, generated: set hhhkrzjtgw, 1 case. Do not edit by hand.
+// Reference cases, generated: set gqqwwhzpnm, 1 case. Do not edit by hand.
 enum BuildHelpStaticBuffer : int8_t {
     build_help_static_created,
     build_help_static_source,
@@ -1585,9 +1745,9 @@ struct BuildHelpStaticChange {
 };
 
 inline constexpr BuildHelpStaticChange build_help_static_changes[] = {
-    {build_help_static_created, 0, 0x04},
-    {build_help_static_created, 1, 0x11},
-    {build_help_static_created, 2, 0x5f},
+    {build_help_static_created, 0, 0x10},
+    {build_help_static_created, 1, 0x3d},
+    {build_help_static_created, 2, 0xcd},
     {build_help_static_created, 3, 0x00},
 };
 
@@ -1629,7 +1789,7 @@ inline constexpr BuildHelpStaticCall build_help_static_calls[] = {
     {build_help_static_calls_finish, 1, {{-2, 0}}, {-1, 0}},
     {build_help_static_calls_drop, 1, {{-2, 0}}, {-1, 0}},
 };
-// End of reference cases hhhkrzjtgw.
+// End of reference cases gqqwwhzpnm.
 
 // Reference cases, generated: set svxpsmktjn, 1 case. Do not edit by hand.
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1667,7 +1827,7 @@ inline constexpr OpenSurrenderOnceCall open_surrender_once_calls[] = {
 };
 // End of reference cases svxpsmktjn.
 
-// Reference cases, generated: set mrqkggxjvt, 1 case. Do not edit by hand.
+// Reference cases, generated: set qvtjrgxptx, 1 case. Do not edit by hand.
 enum UiConfirmSurrenderBuffer : int8_t { ui_confirm_surrender_dialog, ui_confirm_surrender_game };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1723,9 +1883,9 @@ struct UiConfirmSurrenderChange {
 };
 
 inline constexpr UiConfirmSurrenderChange ui_confirm_surrender_changes[] = {
-    {ui_confirm_surrender_dialog, 0, 0x94},
-    {ui_confirm_surrender_dialog, 1, 0x1d},
-    {ui_confirm_surrender_dialog, 2, 0x5f},
+    {ui_confirm_surrender_dialog, 0, 0x10},
+    {ui_confirm_surrender_dialog, 1, 0x39},
+    {ui_confirm_surrender_dialog, 2, 0xb6},
     {ui_confirm_surrender_dialog, 3, 0x00},
     {ui_confirm_surrender_dialog, 161, 0x00},
     {ui_confirm_surrender_dialog, 171, 0x00},
@@ -1755,9 +1915,9 @@ inline constexpr UiConfirmSurrenderCall ui_confirm_surrender_calls[] = {
      {{ui_confirm_surrender_dialog, 0}, {-1, 1}, {-1, 1}, {-1, 1}},
      {-1, 0}},
 };
-// End of reference cases mrqkggxjvt.
+// End of reference cases qvtjrgxptx.
 
-// Reference cases, generated: set jnhgjjtyjp, 1 case. Do not edit by hand.
+// Reference cases, generated: set qjttppytqy, 1 case. Do not edit by hand.
 enum UiBindInterfaceOptionsBuffer : int8_t {
     ui_bind_interface_options_page,
     ui_bind_interface_options_owner,
@@ -1805,8 +1965,8 @@ struct UiBindInterfaceOptionsChange {
 };
 
 inline constexpr UiBindInterfaceOptionsChange ui_bind_interface_options_changes[] = {
-    {ui_bind_interface_options_page, 0, 0x34},      {ui_bind_interface_options_page, 1, 0x20},
-    {ui_bind_interface_options_page, 2, 0x5f},      {ui_bind_interface_options_page, 3, 0x00},
+    {ui_bind_interface_options_page, 0, 0x10},      {ui_bind_interface_options_page, 1, 0x6a},
+    {ui_bind_interface_options_page, 2, 0xa6},      {ui_bind_interface_options_page, 3, 0x00},
     {ui_bind_interface_options_page, 121, 0x38},    {ui_bind_interface_options_page, 125, 0x00},
     {ui_bind_interface_options_page, 126, 0x00},    {ui_bind_interface_options_page, 127, 0x00},
     {ui_bind_interface_options_page, 128, 0x00},    {ui_bind_interface_options_page, 129, 0x00},
@@ -1940,9 +2100,9 @@ inline constexpr UiBindInterfaceOptionsCall ui_bind_interface_options_calls[] = 
      {-1, 0}},
     {ui_bind_interface_options_calls_labels, 1, {{ui_bind_interface_options_page, 0}}, {-1, 0}},
 };
-// End of reference cases jnhgjjtyjp.
+// End of reference cases qjttppytqy.
 
-// Reference cases, generated: set vjzrwntmrj, 1 case. Do not edit by hand.
+// Reference cases, generated: set xhpsrgmjtn, 1 case. Do not edit by hand.
 enum UiOpenSoundOptionsBuffer : int8_t {
     ui_open_sound_options_page,
     ui_open_sound_options_owner,
@@ -1990,8 +2150,8 @@ struct UiOpenSoundOptionsChange {
 };
 
 inline constexpr UiOpenSoundOptionsChange ui_open_sound_options_changes[] = {
-    {ui_open_sound_options_page, 0, 0x84},      {ui_open_sound_options_page, 1, 0x21},
-    {ui_open_sound_options_page, 2, 0x5f},      {ui_open_sound_options_page, 3, 0x00},
+    {ui_open_sound_options_page, 0, 0x10},      {ui_open_sound_options_page, 1, 0x48},
+    {ui_open_sound_options_page, 2, 0xa9},      {ui_open_sound_options_page, 3, 0x00},
     {ui_open_sound_options_page, 121, 0x38},    {ui_open_sound_options_page, 125, 0x00},
     {ui_open_sound_options_page, 126, 0x00},    {ui_open_sound_options_page, 127, 0x00},
     {ui_open_sound_options_page, 128, 0x00},    {ui_open_sound_options_page, 129, 0x00},
@@ -2081,9 +2241,9 @@ inline constexpr UiOpenSoundOptionsCall ui_open_sound_options_calls[] = {
      {-1, 0}},
     {ui_open_sound_options_calls_refresh, 1, {{ui_open_sound_options_page, 0}}, {-1, 0}},
 };
-// End of reference cases vjzrwntmrj.
+// End of reference cases xhpsrgmjtn.
 
-// Reference cases, generated: set tswssgjhsr, 1 case. Do not edit by hand.
+// Reference cases, generated: set ktzswpnhjg, 1 case. Do not edit by hand.
 enum BuildKeyBindingsBuffer : int8_t { build_key_bindings_page, build_key_bindings_control };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -2118,21 +2278,21 @@ struct BuildKeyBindingsChange {
 };
 
 inline constexpr BuildKeyBindingsChange build_key_bindings_changes[] = {
-    {build_key_bindings_page, 0, 0x04},
-    {build_key_bindings_page, 1, 0x1b},
-    {build_key_bindings_page, 2, 0x5f},
+    {build_key_bindings_page, 0, 0x10},
+    {build_key_bindings_page, 1, 0x78},
+    {build_key_bindings_page, 2, 0xd1},
     {build_key_bindings_page, 3, 0x00},
-    {build_key_bindings_page, 153, 0x74},
-    {build_key_bindings_page, 154, 0x08},
-    {build_key_bindings_page, 155, 0x5f},
+    {build_key_bindings_page, 153, 0x10},
+    {build_key_bindings_page, 154, 0x9d},
+    {build_key_bindings_page, 155, 0xd9},
     {build_key_bindings_page, 156, 0x00},
-    {build_key_bindings_page, 161, 0x6c},
-    {build_key_bindings_page, 162, 0x08},
-    {build_key_bindings_page, 163, 0x5f},
+    {build_key_bindings_page, 161, 0x10},
+    {build_key_bindings_page, 162, 0xb3},
+    {build_key_bindings_page, 163, 0xab},
     {build_key_bindings_page, 164, 0x00},
-    {build_key_bindings_page, 245, 0x20},
-    {build_key_bindings_page, 246, 0xc4},
-    {build_key_bindings_page, 247, 0x5e},
+    {build_key_bindings_page, 245, 0x10},
+    {build_key_bindings_page, 246, 0xd3},
+    {build_key_bindings_page, 247, 0xbf},
     {build_key_bindings_page, 248, 0x00},
     {build_key_bindings_control, 23, 0x01},
     {build_key_bindings_control, 150, 0x01},
@@ -2200,7 +2360,7 @@ inline constexpr BuildKeyBindingsCall build_key_bindings_calls[] = {
     {build_key_bindings_calls_count, 1, {{-1, 0}}, {-1, 0}},
     {build_key_bindings_calls_finish, 2, {{build_key_bindings_control, 0}, {-1, 0}}, {-1, 0}},
 };
-// End of reference cases tswssgjhsr.
+// End of reference cases ktzswpnhjg.
 
 struct Note {
     const char* name = nullptr;
@@ -3296,8 +3456,8 @@ void check_help_cases() {
     };
 
     const Sample samples[] = {
-        {"enter", "enter", "enter#Hello#esc#Bye"},
-        {"esc", "esc", "enter#Hello#esc#Bye"},
+        {"enter", "enter", "enter#Howdy!#esc#Bye"},
+        {"esc", "esc", "enter#Howdy!#esc#Bye"},
         {"miss", "none", "enter#Hello"},
         {"case", "Enter", "enter#Hi"},
     };
@@ -4676,7 +4836,7 @@ void require_incoming_scratch(const Stage& stage) {
 }
 
 void pin_recorded_tables() {
-    OA_CHECK(help_keyword_token_changes[0].value == 0x98);
+    OA_CHECK(help_keyword_token_changes[0].value == 0x1d);
     OA_CHECK(help_keyword_token_calls[0].argument_count == 0);
     OA_CHECK(click_control_calls[0].argument_count == 2);
 }

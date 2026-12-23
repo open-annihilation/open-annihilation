@@ -1470,7 +1470,7 @@ inline constexpr AnswerCase answer_cases[] = {
 };
 
 // End of reference cases thzrnhsjnw.
-// Reference cases, generated: set kgzwtgrkvs, 1 case. Do not edit by hand.
+// Reference cases, generated: set ssvjtgwxrz, 1 case. Do not edit by hand.
 enum ArtBuffer : int8_t { art_desk, art_game, art_window };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1536,9 +1536,9 @@ struct ArtChange {
 };
 
 inline constexpr ArtChange art_changes[] = {
-    {art_desk, 0, 0x34},
-    {art_desk, 1, 0x15},
-    {art_desk, 2, 0x5f},
+    {art_desk, 0, 0x10},
+    {art_desk, 1, 0xed},
+    {art_desk, 2, 0xea},
     {art_desk, 182, 0x00},
     {art_desk, 186, 0x00},
     {art_desk, 190, 0x00},
@@ -1587,7 +1587,7 @@ inline constexpr ArtCall art_calls[] = {
     {art_calls_base, 1, {{art_desk, 0}}, {-1, 0}},
 };
 
-// End of reference cases kgzwtgrkvs.
+// End of reference cases ssvjtgwxrz.
 // Reference cases, generated: set zyjjhjkhyz, 5 cases. Do not edit by hand.
 enum BuildClassBuffer : int8_t { build_class_text };
 
@@ -1621,7 +1621,7 @@ inline constexpr BuildClassCase build_class_cases[] = {
 };
 
 // End of reference cases zyjjhjkhyz.
-// Reference cases, generated: set sqmgkjmsmv, 4 cases. Do not edit by hand.
+// Reference cases, generated: set pgmnznhpsm, 4 cases. Do not edit by hand.
 enum ButtonBuffer : int8_t { button_button, button_definition, button_label };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1698,12 +1698,12 @@ struct ButtonChange {
 };
 
 inline constexpr ButtonChange button_changes[] = {
-    {button_button, 0, 0x48},   {button_button, 1, 0x13},   {button_button, 2, 0x5f},
-    {button_button, 122, 0x11}, {button_button, 124, 0x38}, {button_button, 0, 0x48},
-    {button_button, 1, 0x13},   {button_button, 2, 0x5f},   {button_button, 122, 0x11},
-    {button_button, 124, 0x38}, {button_button, 0, 0x48},   {button_button, 1, 0x13},
-    {button_button, 2, 0x5f},   {button_button, 122, 0x11}, {button_button, 124, 0x38},
-    {button_button, 0, 0x48},   {button_button, 1, 0x13},   {button_button, 2, 0x5f},
+    {button_button, 0, 0x10},   {button_button, 1, 0x69},   {button_button, 2, 0xfb},
+    {button_button, 122, 0x11}, {button_button, 124, 0x38}, {button_button, 0, 0x10},
+    {button_button, 1, 0x69},   {button_button, 2, 0xfb},   {button_button, 122, 0x11},
+    {button_button, 124, 0x38}, {button_button, 0, 0x10},   {button_button, 1, 0x69},
+    {button_button, 2, 0xfb},   {button_button, 122, 0x11}, {button_button, 124, 0x38},
+    {button_button, 0, 0x10},   {button_button, 1, 0x69},   {button_button, 2, 0xfb},
     {button_button, 122, 0x11}, {button_button, 124, 0x38},
 };
 
@@ -1733,7 +1733,7 @@ inline constexpr ButtonCall button_calls[] = {
     {button_calls_caption, 2, {{button_button, 0}, {-2, 0}}, {-1, 0}},
 };
 
-// End of reference cases sqmgkjmsmv.
+// End of reference cases pgmnznhpsm.
 // Reference cases, generated: set kkwtthykgv, 3 cases. Do not edit by hand.
 enum CloseBuffer : int8_t { close_overlay, close_panel };
 
@@ -1888,7 +1888,7 @@ inline constexpr DefeatCall defeat_calls[] = {
 };
 
 // End of reference cases pywhkjpqry.
-// Reference cases, generated: set ngmhkhqmzv, 2 cases. Do not edit by hand.
+// Reference cases, generated: set xmmrrhynxr, 2 cases. Do not edit by hand.
 enum DesktopBuffer : int8_t { desktop_desk, desktop_game, desktop_strings };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1956,8 +1956,8 @@ struct DesktopChange {
 };
 
 inline constexpr DesktopChange desktop_changes[] = {
-    {desktop_desk, 0, 0x34},     {desktop_desk, 1, 0x15},     {desktop_desk, 2, 0x5f},
-    {desktop_desk, 0, 0x34},     {desktop_desk, 1, 0x15},     {desktop_desk, 2, 0x5f},
+    {desktop_desk, 0, 0x10},     {desktop_desk, 1, 0xed},     {desktop_desk, 2, 0xea},
+    {desktop_desk, 0, 0x10},     {desktop_desk, 1, 0xed},     {desktop_desk, 2, 0xea},
     {desktop_desk, 125, 0x00},   {desktop_desk, 126, 0x00},   {desktop_desk, 127, 0x00},
     {desktop_desk, 128, 0x00},   {desktop_desk, 141, 0x00},   {desktop_desk, 142, 0x00},
     {desktop_desk, 143, 0x00},   {desktop_desk, 144, 0x00},   {desktop_desk, 300, 0x00},
@@ -2015,7 +2015,7 @@ inline constexpr DesktopCall desktop_calls[] = {
     {desktop_calls_base, 1, {{desktop_desk, 0}}, {-1, 0}},
 };
 
-// End of reference cases ngmhkhqmzv.
+// End of reference cases xmmrrhynxr.
 // Reference cases, generated: set hhvwzvxqxy, 3 cases. Do not edit by hand.
 enum HoverBuffer : int8_t { hover_unit, hover_definition };
 
@@ -2724,7 +2724,7 @@ inline constexpr RadarEndCall radar_end_calls[] = {
 };
 
 // End of reference cases mzpvzrmhnr.
-// Reference cases, generated: set gjpmqkwnpk, 1 case. Do not edit by hand.
+// Reference cases, generated: set zksqtjttxm, 1 case. Do not edit by hand.
 enum RadarInitBuffer : int8_t { radar_init_radar, radar_init_parent, radar_init_fresh };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -2778,9 +2778,9 @@ struct RadarInitChange {
 };
 
 inline constexpr RadarInitChange radar_init_changes[] = {
-    {radar_init_radar, 0, 0xa8},
-    {radar_init_radar, 1, 0x11},
-    {radar_init_radar, 2, 0x5f},
+    {radar_init_radar, 0, 0x10},
+    {radar_init_radar, 1, 0x99},
+    {radar_init_radar, 2, 0x8d},
     {radar_init_radar, 121, 0x00},
     {radar_init_radar, 122, 0x38},
     {radar_init_radar, 127, 0x12},
@@ -2830,7 +2830,7 @@ inline constexpr RadarInitCall radar_init_calls[] = {
     {radar_init_calls_end, 1, {{-2, 0}}, {-1, 0}},
 };
 
-// End of reference cases gjpmqkwnpk.
+// End of reference cases zksqtjttxm.
 // Reference cases, generated: set pwprnmxxkw, 11 cases. Do not edit by hand.
 enum RenameBuffer : int8_t {
     rename_radar,

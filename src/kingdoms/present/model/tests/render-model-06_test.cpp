@@ -2052,7 +2052,7 @@ inline constexpr TransformCall transform_calls[] = {
 };
 // End of reference cases grwjvxgjjw.
 
-// Reference cases, generated: set nvgxrzymjn, 1 case. Do not edit by hand.
+// Reference cases, generated: set pkmxxhtyty, 1 case. Do not edit by hand.
 enum ConstructBuffer : int8_t {
     construct_state,
     construct_nodes,
@@ -2167,8 +2167,8 @@ inline constexpr ConstructChange construct_changes[] = {
     {construct_state, 512, 0x04},  {construct_state, 513, 0x12},  {construct_state, 515, 0x38},
     {construct_state, 517, 0x13},  {construct_state, 519, 0x38},  {construct_state, 552, 0xdf},
     {construct_state, 553, 0x02},  {construct_state, 564, 0xcc},  {construct_state, 565, 0x11},
-    {construct_state, 567, 0x38},  {construct_emitter, 0, 0x58},  {construct_emitter, 1, 0x2b},
-    {construct_emitter, 2, 0x5f},  {construct_emitter, 9, 0x1e},  {construct_emitter, 11, 0x38},
+    {construct_state, 567, 0x38},  {construct_emitter, 0, 0x10},  {construct_emitter, 1, 0x4a},
+    {construct_emitter, 2, 0xc5},  {construct_emitter, 9, 0x1e},  {construct_emitter, 11, 0x38},
     {construct_emitter, 12, 0x00}, {construct_emitter, 16, 0x0a}, {construct_emitter, 21, 0x14},
     {construct_emitter, 23, 0x38}, {construct_emitter, 26, 0x0a}, {construct_emitter, 28, 0x7e},
     {construct_emitter, 29, 0xff}, {construct_emitter, 30, 0xff}, {construct_emitter, 31, 0xff},
@@ -2191,7 +2191,7 @@ inline constexpr ConstructCall construct_calls[] = {
     {construct_calls_state, 2, {{construct_nodes, 0}, {-1, 1680}}, {construct_state, 0}},
     {construct_calls_reserve, 1, {{-1, 32}}, {construct_emitter, 0}},
 };
-// End of reference cases nvgxrzymjn.
+// End of reference cases pkmxxhtyty.
 
 /// Slots of the case buffers. Each buffer has a gap before the next one.
 // clang-format off

@@ -1615,7 +1615,7 @@ inline constexpr UiReadFrontendMissionKeysCall ui_read_frontend_mission_keys_cal
 };
 // End of reference cases gtghpqxqty.
 
-// Reference cases, generated: set jtsrnmzrqj, 1 case. Do not edit by hand.
+// Reference cases, generated: set jrkpgywwgg, 1 case. Do not edit by hand.
 enum UiSignalSevenChildrenBuffer : int8_t {
     ui_signal_seven_children_group,
     ui_signal_seven_children_methods,
@@ -1668,7 +1668,7 @@ inline constexpr UiSignalSevenChildrenCase ui_signal_seven_children_cases[] = {
      {ui_signal_seven_children_k4, 0},
      {ui_signal_seven_children_k5, 0},
      {ui_signal_seven_children_k6, 0},
-     5242928u,
+     10935056u,
      {ui_signal_seven_children_methods, 0},
      {ui_signal_seven_children_methods, 0},
      {ui_signal_seven_children_methods, 0},
@@ -1721,9 +1721,9 @@ inline constexpr UiSignalSevenChildrenCall ui_signal_seven_children_calls[] = {
      {{ui_signal_seven_children_k6, 0}, {-1, 1}, {-1, 0}},
      {-1, 0}},
 };
-// End of reference cases jtsrnmzrqj.
+// End of reference cases jrkpgywwgg.
 
-// Reference cases, generated: set ggkpwgqvkk, 1 case. Do not edit by hand.
+// Reference cases, generated: set tqtxyjkxrs, 1 case. Do not edit by hand.
 enum UiClearSevenChildrenBuffer : int8_t {
     ui_clear_seven_children_group,
     ui_clear_seven_children_methods,
@@ -1776,7 +1776,7 @@ inline constexpr UiClearSevenChildrenCase ui_clear_seven_children_cases[] = {
      {ui_clear_seven_children_k4, 0},
      {ui_clear_seven_children_k5, 0},
      {ui_clear_seven_children_k6, 0},
-     5242928u,
+     10935056u,
      {ui_clear_seven_children_methods, 0},
      {ui_clear_seven_children_methods, 0},
      {ui_clear_seven_children_methods, 0},
@@ -1829,9 +1829,9 @@ inline constexpr UiClearSevenChildrenCall ui_clear_seven_children_calls[] = {
      {{ui_clear_seven_children_k6, 0}, {-1, 0}, {-1, 0}},
      {-1, 0}},
 };
-// End of reference cases ggkpwgqvkk.
+// End of reference cases tqtxyjkxrs.
 
-// Reference cases, generated: set kygppvvjjv, 2 cases. Do not edit by hand.
+// Reference cases, generated: set sygzhvssqy, 2 cases. Do not edit by hand.
 enum UiCreateSevenChildrenBuffer : int8_t {
     ui_create_seven_children_parent,
     ui_create_seven_children_k0,
@@ -1894,32 +1894,32 @@ inline constexpr UiCreateSevenChildrenChange ui_create_seven_children_changes[] 
     {ui_create_seven_children_parent, 17, 0x15}, {ui_create_seven_children_parent, 19, 0x38},
     {ui_create_seven_children_parent, 21, 0x16}, {ui_create_seven_children_parent, 23, 0x38},
     {ui_create_seven_children_parent, 25, 0x17}, {ui_create_seven_children_parent, 27, 0x38},
-    {ui_create_seven_children_k0, 0, 0xcc},      {ui_create_seven_children_k0, 1, 0x04},
-    {ui_create_seven_children_k0, 2, 0x5f},      {ui_create_seven_children_k1, 0, 0xc0},
-    {ui_create_seven_children_k1, 1, 0x04},      {ui_create_seven_children_k1, 2, 0x5f},
-    {ui_create_seven_children_k2, 0, 0xb4},      {ui_create_seven_children_k2, 1, 0x04},
-    {ui_create_seven_children_k2, 2, 0x5f},      {ui_create_seven_children_k3, 0, 0xa8},
-    {ui_create_seven_children_k3, 1, 0x04},      {ui_create_seven_children_k3, 2, 0x5f},
-    {ui_create_seven_children_k4, 0, 0x9c},      {ui_create_seven_children_k4, 1, 0x04},
-    {ui_create_seven_children_k4, 2, 0x5f},      {ui_create_seven_children_k5, 0, 0x90},
-    {ui_create_seven_children_k5, 1, 0x04},      {ui_create_seven_children_k5, 2, 0x5f},
-    {ui_create_seven_children_k6, 0, 0x84},      {ui_create_seven_children_k6, 1, 0x04},
-    {ui_create_seven_children_k6, 2, 0x5f},      {ui_create_seven_children_parent, 1, 0x11},
+    {ui_create_seven_children_k0, 0, 0x10},      {ui_create_seven_children_k0, 1, 0xc1},
+    {ui_create_seven_children_k0, 2, 0x97},      {ui_create_seven_children_k1, 0, 0x10},
+    {ui_create_seven_children_k1, 1, 0x2f},      {ui_create_seven_children_k1, 2, 0xb9},
+    {ui_create_seven_children_k2, 0, 0x10},      {ui_create_seven_children_k2, 1, 0x4f},
+    {ui_create_seven_children_k2, 2, 0xce},      {ui_create_seven_children_k3, 0, 0x10},
+    {ui_create_seven_children_k3, 1, 0xc6},      {ui_create_seven_children_k3, 2, 0x83},
+    {ui_create_seven_children_k4, 0, 0x10},      {ui_create_seven_children_k4, 1, 0xc9},
+    {ui_create_seven_children_k4, 2, 0x96},      {ui_create_seven_children_k5, 0, 0x10},
+    {ui_create_seven_children_k5, 1, 0x8b},      {ui_create_seven_children_k5, 2, 0xd2},
+    {ui_create_seven_children_k6, 0, 0x10},      {ui_create_seven_children_k6, 1, 0x63},
+    {ui_create_seven_children_k6, 2, 0xd8},      {ui_create_seven_children_parent, 1, 0x11},
     {ui_create_seven_children_parent, 3, 0x38},  {ui_create_seven_children_parent, 5, 0x12},
     {ui_create_seven_children_parent, 7, 0x38},  {ui_create_seven_children_parent, 9, 0x13},
     {ui_create_seven_children_parent, 11, 0x38}, {ui_create_seven_children_parent, 13, 0x14},
     {ui_create_seven_children_parent, 15, 0x38}, {ui_create_seven_children_parent, 17, 0x15},
     {ui_create_seven_children_parent, 19, 0x38}, {ui_create_seven_children_parent, 21, 0x16},
-    {ui_create_seven_children_parent, 23, 0x38}, {ui_create_seven_children_k0, 0, 0xcc},
-    {ui_create_seven_children_k0, 1, 0x04},      {ui_create_seven_children_k0, 2, 0x5f},
-    {ui_create_seven_children_k1, 0, 0xc0},      {ui_create_seven_children_k1, 1, 0x04},
-    {ui_create_seven_children_k1, 2, 0x5f},      {ui_create_seven_children_k2, 0, 0xb4},
-    {ui_create_seven_children_k2, 1, 0x04},      {ui_create_seven_children_k2, 2, 0x5f},
-    {ui_create_seven_children_k3, 0, 0xa8},      {ui_create_seven_children_k3, 1, 0x04},
-    {ui_create_seven_children_k3, 2, 0x5f},      {ui_create_seven_children_k4, 0, 0x9c},
-    {ui_create_seven_children_k4, 1, 0x04},      {ui_create_seven_children_k4, 2, 0x5f},
-    {ui_create_seven_children_k5, 0, 0x90},      {ui_create_seven_children_k5, 1, 0x04},
-    {ui_create_seven_children_k5, 2, 0x5f},
+    {ui_create_seven_children_parent, 23, 0x38}, {ui_create_seven_children_k0, 0, 0x10},
+    {ui_create_seven_children_k0, 1, 0xc1},      {ui_create_seven_children_k0, 2, 0x97},
+    {ui_create_seven_children_k1, 0, 0x10},      {ui_create_seven_children_k1, 1, 0x2f},
+    {ui_create_seven_children_k1, 2, 0xb9},      {ui_create_seven_children_k2, 0, 0x10},
+    {ui_create_seven_children_k2, 1, 0x4f},      {ui_create_seven_children_k2, 2, 0xce},
+    {ui_create_seven_children_k3, 0, 0x10},      {ui_create_seven_children_k3, 1, 0xc6},
+    {ui_create_seven_children_k3, 2, 0x83},      {ui_create_seven_children_k4, 0, 0x10},
+    {ui_create_seven_children_k4, 1, 0xc9},      {ui_create_seven_children_k4, 2, 0x96},
+    {ui_create_seven_children_k5, 0, 0x10},      {ui_create_seven_children_k5, 1, 0x8b},
+    {ui_create_seven_children_k5, 2, 0xd2},
 };
 
 enum UiCreateSevenChildrenCalled : uint8_t {
@@ -1954,7 +1954,7 @@ inline constexpr UiCreateSevenChildrenCall ui_create_seven_children_calls[] = {
     {ui_create_seven_children_calls_allocate, 1, {{-1, 33}}, {-1, 0}},
     {ui_create_seven_children_calls_signal, 1, {{ui_create_seven_children_parent, 0}}, {-1, 0}},
 };
-// End of reference cases kygppvvjjv.
+// End of reference cases sygzhvssqy.
 
 // Reference cases, generated: set svrvrtvzzv, 2 cases. Do not edit by hand.
 enum UiFreeSevenChildrenBuffer : int8_t {
@@ -2204,7 +2204,7 @@ inline constexpr PasswordReviewCall password_review_calls[] = {
 };
 // End of reference cases whrwkqhrgk.
 
-// Reference cases, generated: set yphpgrsyrt, 4 cases. Do not edit by hand.
+// Reference cases, generated: set pmxrtzryqn, 4 cases. Do not edit by hand.
 enum UiFillBoneyardsPlayDialogBuffer : int8_t {
     ui_fill_boneyards_play_dialog_dialog,
     ui_fill_boneyards_play_dialog_edit,
@@ -2317,73 +2317,73 @@ struct UiFillBoneyardsPlayDialogChange {
 };
 
 inline constexpr UiFillBoneyardsPlayDialogChange ui_fill_boneyards_play_dialog_changes[] = {
-    {ui_fill_boneyards_play_dialog_dialog, 0, 0x80},
-    {ui_fill_boneyards_play_dialog_dialog, 1, 0x06},
-    {ui_fill_boneyards_play_dialog_dialog, 2, 0x5f},
+    {ui_fill_boneyards_play_dialog_dialog, 0, 0x10},
+    {ui_fill_boneyards_play_dialog_dialog, 1, 0x4c},
+    {ui_fill_boneyards_play_dialog_dialog, 2, 0x98},
     {ui_fill_boneyards_play_dialog_dialog, 162, 0x13},
     {ui_fill_boneyards_play_dialog_dialog, 164, 0x38},
     {ui_fill_boneyards_play_dialog_dialog, 166, 0x12},
     {ui_fill_boneyards_play_dialog_dialog, 168, 0x38},
-    {ui_fill_boneyards_play_dialog_dialog, 169, 0x6c},
-    {ui_fill_boneyards_play_dialog_dialog, 170, 0xc4},
-    {ui_fill_boneyards_play_dialog_dialog, 171, 0x5e},
-    {ui_fill_boneyards_play_dialog_dialog, 177, 0x64},
-    {ui_fill_boneyards_play_dialog_dialog, 178, 0xc4},
-    {ui_fill_boneyards_play_dialog_dialog, 179, 0x5e},
-    {ui_fill_boneyards_play_dialog_dialog, 261, 0x18},
-    {ui_fill_boneyards_play_dialog_dialog, 262, 0xc4},
-    {ui_fill_boneyards_play_dialog_dialog, 263, 0x5e},
+    {ui_fill_boneyards_play_dialog_dialog, 169, 0x10},
+    {ui_fill_boneyards_play_dialog_dialog, 170, 0x1a},
+    {ui_fill_boneyards_play_dialog_dialog, 171, 0xf8},
+    {ui_fill_boneyards_play_dialog_dialog, 177, 0x10},
+    {ui_fill_boneyards_play_dialog_dialog, 178, 0xfb},
+    {ui_fill_boneyards_play_dialog_dialog, 179, 0x8c},
+    {ui_fill_boneyards_play_dialog_dialog, 261, 0x10},
+    {ui_fill_boneyards_play_dialog_dialog, 262, 0xcc},
+    {ui_fill_boneyards_play_dialog_dialog, 263, 0xba},
     {ui_fill_boneyards_play_dialog_group, 23, 0x01},
-    {ui_fill_boneyards_play_dialog_dialog, 0, 0x80},
-    {ui_fill_boneyards_play_dialog_dialog, 1, 0x06},
-    {ui_fill_boneyards_play_dialog_dialog, 2, 0x5f},
+    {ui_fill_boneyards_play_dialog_dialog, 0, 0x10},
+    {ui_fill_boneyards_play_dialog_dialog, 1, 0x4c},
+    {ui_fill_boneyards_play_dialog_dialog, 2, 0x98},
     {ui_fill_boneyards_play_dialog_dialog, 162, 0x13},
     {ui_fill_boneyards_play_dialog_dialog, 164, 0x38},
     {ui_fill_boneyards_play_dialog_dialog, 166, 0x12},
     {ui_fill_boneyards_play_dialog_dialog, 168, 0x38},
-    {ui_fill_boneyards_play_dialog_dialog, 169, 0x6c},
-    {ui_fill_boneyards_play_dialog_dialog, 170, 0xc4},
-    {ui_fill_boneyards_play_dialog_dialog, 171, 0x5e},
-    {ui_fill_boneyards_play_dialog_dialog, 177, 0x64},
-    {ui_fill_boneyards_play_dialog_dialog, 178, 0xc4},
-    {ui_fill_boneyards_play_dialog_dialog, 179, 0x5e},
-    {ui_fill_boneyards_play_dialog_dialog, 261, 0x18},
-    {ui_fill_boneyards_play_dialog_dialog, 262, 0xc4},
-    {ui_fill_boneyards_play_dialog_dialog, 263, 0x5e},
+    {ui_fill_boneyards_play_dialog_dialog, 169, 0x10},
+    {ui_fill_boneyards_play_dialog_dialog, 170, 0x1a},
+    {ui_fill_boneyards_play_dialog_dialog, 171, 0xf8},
+    {ui_fill_boneyards_play_dialog_dialog, 177, 0x10},
+    {ui_fill_boneyards_play_dialog_dialog, 178, 0xfb},
+    {ui_fill_boneyards_play_dialog_dialog, 179, 0x8c},
+    {ui_fill_boneyards_play_dialog_dialog, 261, 0x10},
+    {ui_fill_boneyards_play_dialog_dialog, 262, 0xcc},
+    {ui_fill_boneyards_play_dialog_dialog, 263, 0xba},
     {ui_fill_boneyards_play_dialog_group, 23, 0x01},
-    {ui_fill_boneyards_play_dialog_dialog, 0, 0x80},
-    {ui_fill_boneyards_play_dialog_dialog, 1, 0x06},
-    {ui_fill_boneyards_play_dialog_dialog, 2, 0x5f},
+    {ui_fill_boneyards_play_dialog_dialog, 0, 0x10},
+    {ui_fill_boneyards_play_dialog_dialog, 1, 0x4c},
+    {ui_fill_boneyards_play_dialog_dialog, 2, 0x98},
     {ui_fill_boneyards_play_dialog_dialog, 162, 0x13},
     {ui_fill_boneyards_play_dialog_dialog, 164, 0x38},
     {ui_fill_boneyards_play_dialog_dialog, 166, 0x12},
     {ui_fill_boneyards_play_dialog_dialog, 168, 0x38},
-    {ui_fill_boneyards_play_dialog_dialog, 169, 0x6c},
-    {ui_fill_boneyards_play_dialog_dialog, 170, 0xc4},
-    {ui_fill_boneyards_play_dialog_dialog, 171, 0x5e},
-    {ui_fill_boneyards_play_dialog_dialog, 177, 0x64},
-    {ui_fill_boneyards_play_dialog_dialog, 178, 0xc4},
-    {ui_fill_boneyards_play_dialog_dialog, 179, 0x5e},
-    {ui_fill_boneyards_play_dialog_dialog, 261, 0x18},
-    {ui_fill_boneyards_play_dialog_dialog, 262, 0xc4},
-    {ui_fill_boneyards_play_dialog_dialog, 263, 0x5e},
+    {ui_fill_boneyards_play_dialog_dialog, 169, 0x10},
+    {ui_fill_boneyards_play_dialog_dialog, 170, 0x1a},
+    {ui_fill_boneyards_play_dialog_dialog, 171, 0xf8},
+    {ui_fill_boneyards_play_dialog_dialog, 177, 0x10},
+    {ui_fill_boneyards_play_dialog_dialog, 178, 0xfb},
+    {ui_fill_boneyards_play_dialog_dialog, 179, 0x8c},
+    {ui_fill_boneyards_play_dialog_dialog, 261, 0x10},
+    {ui_fill_boneyards_play_dialog_dialog, 262, 0xcc},
+    {ui_fill_boneyards_play_dialog_dialog, 263, 0xba},
     {ui_fill_boneyards_play_dialog_group, 23, 0x01},
-    {ui_fill_boneyards_play_dialog_dialog, 0, 0x80},
-    {ui_fill_boneyards_play_dialog_dialog, 1, 0x06},
-    {ui_fill_boneyards_play_dialog_dialog, 2, 0x5f},
+    {ui_fill_boneyards_play_dialog_dialog, 0, 0x10},
+    {ui_fill_boneyards_play_dialog_dialog, 1, 0x4c},
+    {ui_fill_boneyards_play_dialog_dialog, 2, 0x98},
     {ui_fill_boneyards_play_dialog_dialog, 162, 0x13},
     {ui_fill_boneyards_play_dialog_dialog, 164, 0x38},
     {ui_fill_boneyards_play_dialog_dialog, 166, 0x12},
     {ui_fill_boneyards_play_dialog_dialog, 168, 0x38},
-    {ui_fill_boneyards_play_dialog_dialog, 169, 0x6c},
-    {ui_fill_boneyards_play_dialog_dialog, 170, 0xc4},
-    {ui_fill_boneyards_play_dialog_dialog, 171, 0x5e},
-    {ui_fill_boneyards_play_dialog_dialog, 177, 0x64},
-    {ui_fill_boneyards_play_dialog_dialog, 178, 0xc4},
-    {ui_fill_boneyards_play_dialog_dialog, 179, 0x5e},
-    {ui_fill_boneyards_play_dialog_dialog, 261, 0x18},
-    {ui_fill_boneyards_play_dialog_dialog, 262, 0xc4},
-    {ui_fill_boneyards_play_dialog_dialog, 263, 0x5e},
+    {ui_fill_boneyards_play_dialog_dialog, 169, 0x10},
+    {ui_fill_boneyards_play_dialog_dialog, 170, 0x1a},
+    {ui_fill_boneyards_play_dialog_dialog, 171, 0xf8},
+    {ui_fill_boneyards_play_dialog_dialog, 177, 0x10},
+    {ui_fill_boneyards_play_dialog_dialog, 178, 0xfb},
+    {ui_fill_boneyards_play_dialog_dialog, 179, 0x8c},
+    {ui_fill_boneyards_play_dialog_dialog, 261, 0x10},
+    {ui_fill_boneyards_play_dialog_dialog, 262, 0xcc},
+    {ui_fill_boneyards_play_dialog_dialog, 263, 0xba},
     {ui_fill_boneyards_play_dialog_group, 23, 0x01},
 };
 
@@ -2707,9 +2707,9 @@ inline constexpr UiFillBoneyardsPlayDialogCall ui_fill_boneyards_play_dialog_cal
      {-1, 0}},
     {ui_fill_boneyards_play_dialog_calls_registry_probe, 1, {{-2, 0}}, {-1, 1}},
 };
-// End of reference cases yphpgrsyrt.
+// End of reference cases pmxrtzryqn.
 
-// Reference cases, generated: set qnrvjmxtnq, 2 cases. Do not edit by hand.
+// Reference cases, generated: set svwvjkwszh, 2 cases. Do not edit by hand.
 enum SelectGameDestroyBuffer : int8_t {
     select_game_destroy_dialog,
     select_game_destroy_block,
@@ -2766,16 +2766,16 @@ struct SelectGameDestroyChange {
 };
 
 inline constexpr SelectGameDestroyChange select_game_destroy_changes[] = {
-    {select_game_destroy_dialog, 0, 0x80},   {select_game_destroy_dialog, 1, 0x06},
-    {select_game_destroy_dialog, 2, 0x5f},   {select_game_destroy_dialog, 169, 0x18},
-    {select_game_destroy_dialog, 170, 0xc4}, {select_game_destroy_dialog, 171, 0x5e},
-    {select_game_destroy_dialog, 172, 0x00}, {select_game_destroy_dialog, 261, 0x60},
-    {select_game_destroy_dialog, 262, 0xc4}, {select_game_destroy_dialog, 263, 0x5e},
-    {select_game_destroy_dialog, 0, 0x80},   {select_game_destroy_dialog, 1, 0x06},
-    {select_game_destroy_dialog, 2, 0x5f},   {select_game_destroy_dialog, 169, 0x18},
-    {select_game_destroy_dialog, 170, 0xc4}, {select_game_destroy_dialog, 171, 0x5e},
-    {select_game_destroy_dialog, 172, 0x00}, {select_game_destroy_dialog, 261, 0x60},
-    {select_game_destroy_dialog, 262, 0xc4}, {select_game_destroy_dialog, 263, 0x5e},
+    {select_game_destroy_dialog, 0, 0x10},   {select_game_destroy_dialog, 1, 0x4c},
+    {select_game_destroy_dialog, 2, 0x98},   {select_game_destroy_dialog, 169, 0x10},
+    {select_game_destroy_dialog, 170, 0xcc}, {select_game_destroy_dialog, 171, 0xba},
+    {select_game_destroy_dialog, 172, 0x00}, {select_game_destroy_dialog, 261, 0x10},
+    {select_game_destroy_dialog, 262, 0xa6}, {select_game_destroy_dialog, 263, 0xe0},
+    {select_game_destroy_dialog, 0, 0x10},   {select_game_destroy_dialog, 1, 0x4c},
+    {select_game_destroy_dialog, 2, 0x98},   {select_game_destroy_dialog, 169, 0x10},
+    {select_game_destroy_dialog, 170, 0xcc}, {select_game_destroy_dialog, 171, 0xba},
+    {select_game_destroy_dialog, 172, 0x00}, {select_game_destroy_dialog, 261, 0x10},
+    {select_game_destroy_dialog, 262, 0xa6}, {select_game_destroy_dialog, 263, 0xe0},
 };
 
 enum SelectGameDestroyCalled : uint8_t {
@@ -2803,7 +2803,7 @@ inline constexpr SelectGameDestroyCall select_game_destroy_calls[] = {
     {select_game_destroy_calls_release_sub, 1, {{select_game_destroy_dialog, 261}}, {-1, 0}},
     {select_game_destroy_calls_release_dialog, 1, {{select_game_destroy_dialog, 0}}, {-1, 0}},
 };
-// End of reference cases qnrvjmxtnq.
+// End of reference cases svwvjkwszh.
 
 // Reference cases, generated: set mqzthrzxpg, 3 cases. Do not edit by hand.
 enum UiOpenSelectGameBuffer : int8_t { ui_open_select_game_found, ui_open_select_game_opened };
@@ -3223,7 +3223,7 @@ inline constexpr UiOpenBattleMenuCall ui_open_battle_menu_calls[] = {
 };
 // End of reference cases tpyzztxnxx.
 
-// Reference cases, generated: set ttqzrsnvjy, 3 cases. Do not edit by hand.
+// Reference cases, generated: set kzykjhnqpn, 3 cases. Do not edit by hand.
 enum UiDestroyBattleMenuBuffer : int8_t {
     ui_destroy_battle_menu_session,
     ui_destroy_battle_menu_panel,
@@ -3265,7 +3265,7 @@ inline constexpr UiDestroyBattleMenuCase ui_destroy_battle_menu_cases[] = {
      3u,
      1u,
      {ui_destroy_battle_menu_methods, 0},
-     5242944u,
+     13293840u,
      0,
      1,
      7,
@@ -3342,9 +3342,9 @@ inline constexpr UiDestroyBattleMenuCall ui_destroy_battle_menu_calls[] = {
     {ui_destroy_battle_menu_calls_begin, 0, {}, {-1, 0}},
     {ui_destroy_battle_menu_calls_show, 1, {{-1, 0}}, {-1, 0}},
 };
-// End of reference cases ttqzrsnvjy.
+// End of reference cases kzykjhnqpn.
 
-// Reference cases, generated: set wwhgnjhyyj, 3 cases. Do not edit by hand.
+// Reference cases, generated: set pymwvrkjnk, 3 cases. Do not edit by hand.
 enum BattleMenuDestroyBuffer : int8_t {
     battle_menu_destroy_menu,
     battle_menu_destroy_owned,
@@ -3439,7 +3439,7 @@ inline constexpr BattleMenuDestroyCase battle_menu_destroy_cases[] = {
      2u,
      {battle_menu_destroy_options, 0},
      {battle_menu_destroy_methods, 0},
-     5242960u,
+     11492368u,
      true,
      0u,
      6,
@@ -3464,7 +3464,7 @@ inline constexpr BattleMenuDestroyCase battle_menu_destroy_cases[] = {
      0u,
      {battle_menu_destroy_options, 0},
      {battle_menu_destroy_methods, 0},
-     5242960u,
+     11492368u,
      true,
      0u,
      30,
@@ -3481,11 +3481,11 @@ struct BattleMenuDestroyChange {
 };
 
 inline constexpr BattleMenuDestroyChange battle_menu_destroy_changes[] = {
-    {battle_menu_destroy_menu, 0, 0x88},   {battle_menu_destroy_menu, 1, 0x08},
-    {battle_menu_destroy_menu, 2, 0x5f},   {battle_menu_destroy_menu, 376, 0x60},
-    {battle_menu_destroy_menu, 377, 0xc4}, {battle_menu_destroy_menu, 378, 0x5e},
-    {battle_menu_destroy_menu, 0, 0x88},   {battle_menu_destroy_menu, 1, 0x08},
-    {battle_menu_destroy_menu, 2, 0x5f},   {battle_menu_destroy_menu, 125, 0x00},
+    {battle_menu_destroy_menu, 0, 0x10},   {battle_menu_destroy_menu, 1, 0xa0},
+    {battle_menu_destroy_menu, 2, 0xb9},   {battle_menu_destroy_menu, 376, 0x10},
+    {battle_menu_destroy_menu, 377, 0xa6}, {battle_menu_destroy_menu, 378, 0xe0},
+    {battle_menu_destroy_menu, 0, 0x10},   {battle_menu_destroy_menu, 1, 0xa0},
+    {battle_menu_destroy_menu, 2, 0xb9},   {battle_menu_destroy_menu, 125, 0x00},
     {battle_menu_destroy_menu, 126, 0x00}, {battle_menu_destroy_menu, 128, 0x00},
     {battle_menu_destroy_menu, 141, 0x00}, {battle_menu_destroy_menu, 142, 0x00},
     {battle_menu_destroy_menu, 144, 0x00}, {battle_menu_destroy_menu, 162, 0x00},
@@ -3493,15 +3493,15 @@ inline constexpr BattleMenuDestroyChange battle_menu_destroy_changes[] = {
     {battle_menu_destroy_menu, 166, 0x00}, {battle_menu_destroy_menu, 168, 0x00},
     {battle_menu_destroy_menu, 178, 0x00}, {battle_menu_destroy_menu, 180, 0x00},
     {battle_menu_destroy_menu, 181, 0x00}, {battle_menu_destroy_menu, 182, 0x00},
-    {battle_menu_destroy_menu, 184, 0x00}, {battle_menu_destroy_menu, 376, 0x60},
-    {battle_menu_destroy_menu, 377, 0xc4}, {battle_menu_destroy_menu, 378, 0x5e},
+    {battle_menu_destroy_menu, 184, 0x00}, {battle_menu_destroy_menu, 376, 0x10},
+    {battle_menu_destroy_menu, 377, 0xa6}, {battle_menu_destroy_menu, 378, 0xe0},
     {battle_menu_destroy_text_a, 0, 0x01}, {battle_menu_destroy_text_b, 0, 0x02},
-    {battle_menu_destroy_menu, 0, 0x88},   {battle_menu_destroy_menu, 1, 0x08},
-    {battle_menu_destroy_menu, 2, 0x5f},   {battle_menu_destroy_menu, 125, 0x00},
+    {battle_menu_destroy_menu, 0, 0x10},   {battle_menu_destroy_menu, 1, 0xa0},
+    {battle_menu_destroy_menu, 2, 0xb9},   {battle_menu_destroy_menu, 125, 0x00},
     {battle_menu_destroy_menu, 126, 0x00}, {battle_menu_destroy_menu, 128, 0x00},
     {battle_menu_destroy_menu, 141, 0x00}, {battle_menu_destroy_menu, 142, 0x00},
-    {battle_menu_destroy_menu, 144, 0x00}, {battle_menu_destroy_menu, 376, 0x60},
-    {battle_menu_destroy_menu, 377, 0xc4}, {battle_menu_destroy_menu, 378, 0x5e},
+    {battle_menu_destroy_menu, 144, 0x00}, {battle_menu_destroy_menu, 376, 0x10},
+    {battle_menu_destroy_menu, 377, 0xa6}, {battle_menu_destroy_menu, 378, 0xe0},
 };
 
 enum BattleMenuDestroyCalled : uint8_t {
@@ -3560,9 +3560,9 @@ inline constexpr BattleMenuDestroyCall battle_menu_destroy_calls[] = {
     {battle_menu_destroy_calls_release, 1, {{battle_menu_destroy_text_b, 0}}, {-1, 0}},
     {battle_menu_destroy_calls_finish, 1, {{battle_menu_destroy_menu, 0}}, {-1, 0}},
 };
-// End of reference cases wwhgnjhyyj.
+// End of reference cases pymwvrkjnk.
 
-// Reference cases, generated: set gvkhknwmqt, 2 cases. Do not edit by hand.
+// Reference cases, generated: set ggtvznhzmk, 2 cases. Do not edit by hand.
 enum ChooseMapMenuDestroyBuffer : int8_t {
     choose_map_menu_destroy_menu,
     choose_map_menu_destroy_label_a,
@@ -3636,12 +3636,12 @@ struct ChooseMapMenuDestroyChange {
 };
 
 inline constexpr ChooseMapMenuDestroyChange choose_map_menu_destroy_changes[] = {
-    {choose_map_menu_destroy_menu, 0, 0x2c},   {choose_map_menu_destroy_menu, 1, 0x09},
-    {choose_map_menu_destroy_menu, 2, 0x5f},   {choose_map_menu_destroy_menu, 253, 0x60},
-    {choose_map_menu_destroy_menu, 254, 0xc4}, {choose_map_menu_destroy_menu, 255, 0x5e},
-    {choose_map_menu_destroy_menu, 0, 0x2c},   {choose_map_menu_destroy_menu, 1, 0x09},
-    {choose_map_menu_destroy_menu, 2, 0x5f},   {choose_map_menu_destroy_menu, 253, 0x60},
-    {choose_map_menu_destroy_menu, 254, 0xc4}, {choose_map_menu_destroy_menu, 255, 0x5e},
+    {choose_map_menu_destroy_menu, 0, 0x10},   {choose_map_menu_destroy_menu, 1, 0x9b},
+    {choose_map_menu_destroy_menu, 2, 0xfb},   {choose_map_menu_destroy_menu, 253, 0x10},
+    {choose_map_menu_destroy_menu, 254, 0xa6}, {choose_map_menu_destroy_menu, 255, 0xe0},
+    {choose_map_menu_destroy_menu, 0, 0x10},   {choose_map_menu_destroy_menu, 1, 0x9b},
+    {choose_map_menu_destroy_menu, 2, 0xfb},   {choose_map_menu_destroy_menu, 253, 0x10},
+    {choose_map_menu_destroy_menu, 254, 0xa6}, {choose_map_menu_destroy_menu, 255, 0xe0},
     {choose_map_menu_destroy_menu, 319, 0x00}, {choose_map_menu_destroy_menu, 321, 0x00},
     {choose_map_menu_destroy_menu, 322, 0x00}, {choose_map_menu_destroy_menu, 323, 0x00},
     {choose_map_menu_destroy_menu, 325, 0x00}, {choose_map_menu_destroy_menu, 326, 0x00},
@@ -3687,7 +3687,7 @@ inline constexpr ChooseMapMenuDestroyCall choose_map_menu_destroy_calls[] = {
     {choose_map_menu_destroy_calls_release_sub, 1, {{choose_map_menu_destroy_menu, 253}}, {-1, 0}},
     {choose_map_menu_destroy_calls_release_dialog, 1, {{choose_map_menu_destroy_menu, 0}}, {-1, 0}},
 };
-// End of reference cases gvkhknwmqt.
+// End of reference cases ggtvznhzmk.
 
 // Reference cases, generated: set xnzhytjzwn, 6 cases. Do not edit by hand.
 enum ChooseMapMenuHandleMapChoiceBuffer : int8_t {
@@ -4572,7 +4572,7 @@ inline constexpr SelectPlayerAndCampaignEditPlayerCall
 };
 // End of reference cases kkqpvwxwtp.
 
-// Reference cases, generated: set tqptknpjgz, 2 cases. Do not edit by hand.
+// Reference cases, generated: set nvxsxpyspw, 2 cases. Do not edit by hand.
 enum SelectPlayerDestroyBuffer : int8_t {
     select_player_destroy_dialog,
     select_player_destroy_methods,
@@ -4626,16 +4626,16 @@ struct SelectPlayerDestroyChange {
 };
 
 inline constexpr SelectPlayerDestroyChange select_player_destroy_changes[] = {
-    {select_player_destroy_dialog, 0, 0x44},   {select_player_destroy_dialog, 1, 0x0a},
-    {select_player_destroy_dialog, 2, 0x5f},   {select_player_destroy_dialog, 161, 0x18},
-    {select_player_destroy_dialog, 162, 0xc4}, {select_player_destroy_dialog, 163, 0x5e},
-    {select_player_destroy_dialog, 164, 0x00}, {select_player_destroy_dialog, 253, 0x60},
-    {select_player_destroy_dialog, 254, 0xc4}, {select_player_destroy_dialog, 255, 0x5e},
-    {select_player_destroy_dialog, 0, 0x44},   {select_player_destroy_dialog, 1, 0x0a},
-    {select_player_destroy_dialog, 2, 0x5f},   {select_player_destroy_dialog, 161, 0x18},
-    {select_player_destroy_dialog, 162, 0xc4}, {select_player_destroy_dialog, 163, 0x5e},
-    {select_player_destroy_dialog, 164, 0x00}, {select_player_destroy_dialog, 253, 0x60},
-    {select_player_destroy_dialog, 254, 0xc4}, {select_player_destroy_dialog, 255, 0x5e},
+    {select_player_destroy_dialog, 0, 0x10},   {select_player_destroy_dialog, 1, 0x28},
+    {select_player_destroy_dialog, 2, 0xbe},   {select_player_destroy_dialog, 161, 0x10},
+    {select_player_destroy_dialog, 162, 0xcc}, {select_player_destroy_dialog, 163, 0xba},
+    {select_player_destroy_dialog, 164, 0x00}, {select_player_destroy_dialog, 253, 0x10},
+    {select_player_destroy_dialog, 254, 0xa6}, {select_player_destroy_dialog, 255, 0xe0},
+    {select_player_destroy_dialog, 0, 0x10},   {select_player_destroy_dialog, 1, 0x28},
+    {select_player_destroy_dialog, 2, 0xbe},   {select_player_destroy_dialog, 161, 0x10},
+    {select_player_destroy_dialog, 162, 0xcc}, {select_player_destroy_dialog, 163, 0xba},
+    {select_player_destroy_dialog, 164, 0x00}, {select_player_destroy_dialog, 253, 0x10},
+    {select_player_destroy_dialog, 254, 0xa6}, {select_player_destroy_dialog, 255, 0xe0},
 };
 
 enum SelectPlayerDestroyCalled : uint8_t {
@@ -4669,9 +4669,9 @@ inline constexpr SelectPlayerDestroyCall select_player_destroy_calls[] = {
     {select_player_destroy_calls_release_sub, 1, {{select_player_destroy_dialog, 253}}, {-1, 0}},
     {select_player_destroy_calls_release_dialog, 1, {{select_player_destroy_dialog, 0}}, {-1, 0}},
 };
-// End of reference cases tqptknpjgz.
+// End of reference cases nvxsxpyspw.
 
-// Reference cases, generated: set vnyswnsvvs, 2 cases. Do not edit by hand.
+// Reference cases, generated: set wgwsmzvggw, 2 cases. Do not edit by hand.
 enum SelectPlayerAndCampaignDestroyBuffer : int8_t {
     select_player_and_campaign_destroy_dialog,
     select_player_and_campaign_destroy_methods,
@@ -4729,40 +4729,40 @@ struct SelectPlayerAndCampaignDestroyChange {
 
 inline constexpr SelectPlayerAndCampaignDestroyChange select_player_and_campaign_destroy_changes[] =
     {
-        {select_player_and_campaign_destroy_dialog, 0, 0xe8},
-        {select_player_and_campaign_destroy_dialog, 1, 0x0a},
-        {select_player_and_campaign_destroy_dialog, 2, 0x5f},
-        {select_player_and_campaign_destroy_dialog, 161, 0x18},
-        {select_player_and_campaign_destroy_dialog, 162, 0xc4},
-        {select_player_and_campaign_destroy_dialog, 163, 0x5e},
+        {select_player_and_campaign_destroy_dialog, 0, 0x10},
+        {select_player_and_campaign_destroy_dialog, 1, 0xbb},
+        {select_player_and_campaign_destroy_dialog, 2, 0xd8},
+        {select_player_and_campaign_destroy_dialog, 161, 0x10},
+        {select_player_and_campaign_destroy_dialog, 162, 0xcc},
+        {select_player_and_campaign_destroy_dialog, 163, 0xba},
         {select_player_and_campaign_destroy_dialog, 164, 0x00},
-        {select_player_and_campaign_destroy_dialog, 253, 0x60},
-        {select_player_and_campaign_destroy_dialog, 254, 0xc4},
-        {select_player_and_campaign_destroy_dialog, 255, 0x5e},
-        {select_player_and_campaign_destroy_dialog, 305, 0x18},
-        {select_player_and_campaign_destroy_dialog, 306, 0xc4},
-        {select_player_and_campaign_destroy_dialog, 307, 0x5e},
+        {select_player_and_campaign_destroy_dialog, 253, 0x10},
+        {select_player_and_campaign_destroy_dialog, 254, 0xa6},
+        {select_player_and_campaign_destroy_dialog, 255, 0xe0},
+        {select_player_and_campaign_destroy_dialog, 305, 0x10},
+        {select_player_and_campaign_destroy_dialog, 306, 0xcc},
+        {select_player_and_campaign_destroy_dialog, 307, 0xba},
         {select_player_and_campaign_destroy_dialog, 308, 0x00},
-        {select_player_and_campaign_destroy_dialog, 397, 0x60},
-        {select_player_and_campaign_destroy_dialog, 398, 0xc4},
-        {select_player_and_campaign_destroy_dialog, 399, 0x5e},
-        {select_player_and_campaign_destroy_dialog, 0, 0xe8},
-        {select_player_and_campaign_destroy_dialog, 1, 0x0a},
-        {select_player_and_campaign_destroy_dialog, 2, 0x5f},
-        {select_player_and_campaign_destroy_dialog, 161, 0x18},
-        {select_player_and_campaign_destroy_dialog, 162, 0xc4},
-        {select_player_and_campaign_destroy_dialog, 163, 0x5e},
+        {select_player_and_campaign_destroy_dialog, 397, 0x10},
+        {select_player_and_campaign_destroy_dialog, 398, 0xa6},
+        {select_player_and_campaign_destroy_dialog, 399, 0xe0},
+        {select_player_and_campaign_destroy_dialog, 0, 0x10},
+        {select_player_and_campaign_destroy_dialog, 1, 0xbb},
+        {select_player_and_campaign_destroy_dialog, 2, 0xd8},
+        {select_player_and_campaign_destroy_dialog, 161, 0x10},
+        {select_player_and_campaign_destroy_dialog, 162, 0xcc},
+        {select_player_and_campaign_destroy_dialog, 163, 0xba},
         {select_player_and_campaign_destroy_dialog, 164, 0x00},
-        {select_player_and_campaign_destroy_dialog, 253, 0x60},
-        {select_player_and_campaign_destroy_dialog, 254, 0xc4},
-        {select_player_and_campaign_destroy_dialog, 255, 0x5e},
-        {select_player_and_campaign_destroy_dialog, 305, 0x18},
-        {select_player_and_campaign_destroy_dialog, 306, 0xc4},
-        {select_player_and_campaign_destroy_dialog, 307, 0x5e},
+        {select_player_and_campaign_destroy_dialog, 253, 0x10},
+        {select_player_and_campaign_destroy_dialog, 254, 0xa6},
+        {select_player_and_campaign_destroy_dialog, 255, 0xe0},
+        {select_player_and_campaign_destroy_dialog, 305, 0x10},
+        {select_player_and_campaign_destroy_dialog, 306, 0xcc},
+        {select_player_and_campaign_destroy_dialog, 307, 0xba},
         {select_player_and_campaign_destroy_dialog, 308, 0x00},
-        {select_player_and_campaign_destroy_dialog, 397, 0x60},
-        {select_player_and_campaign_destroy_dialog, 398, 0xc4},
-        {select_player_and_campaign_destroy_dialog, 399, 0x5e},
+        {select_player_and_campaign_destroy_dialog, 397, 0x10},
+        {select_player_and_campaign_destroy_dialog, 398, 0xa6},
+        {select_player_and_campaign_destroy_dialog, 399, 0xe0},
 };
 
 enum SelectPlayerAndCampaignDestroyCalled : uint8_t {
@@ -4833,9 +4833,9 @@ inline constexpr SelectPlayerAndCampaignDestroyCall select_player_and_campaign_d
      {{select_player_and_campaign_destroy_dialog, 0}},
      {-1, 0}},
 };
-// End of reference cases vnyswnsvvs.
+// End of reference cases wgwsmzvggw.
 
-// Reference cases, generated: set wjgstkwxzg, 3 cases. Do not edit by hand.
+// Reference cases, generated: set zynxmjqpmq, 3 cases. Do not edit by hand.
 enum BodMainDestroyBuffer : int8_t {
     bod_main_destroy_screen,
     bod_main_destroy_text_a,
@@ -4921,18 +4921,18 @@ struct BodMainDestroyChange {
 };
 
 inline constexpr BodMainDestroyChange bod_main_destroy_changes[] = {
-    {bod_main_destroy_screen, 0, 0x8c},   {bod_main_destroy_screen, 1, 0x0b},
-    {bod_main_destroy_screen, 2, 0x5f},   {bod_main_destroy_screen, 129, 0x00},
+    {bod_main_destroy_screen, 0, 0x10},   {bod_main_destroy_screen, 1, 0x99},
+    {bod_main_destroy_screen, 2, 0xa8},   {bod_main_destroy_screen, 129, 0x00},
     {bod_main_destroy_screen, 133, 0x00}, {bod_main_destroy_screen, 145, 0x00},
-    {bod_main_destroy_screen, 149, 0x00}, {bod_main_destroy_screen, 0, 0x8c},
-    {bod_main_destroy_screen, 1, 0x0b},   {bod_main_destroy_screen, 2, 0x5f},
+    {bod_main_destroy_screen, 149, 0x00}, {bod_main_destroy_screen, 0, 0x10},
+    {bod_main_destroy_screen, 1, 0x99},   {bod_main_destroy_screen, 2, 0xa8},
     {bod_main_destroy_screen, 125, 0x00}, {bod_main_destroy_screen, 126, 0x00},
     {bod_main_destroy_screen, 128, 0x00}, {bod_main_destroy_screen, 129, 0x00},
     {bod_main_destroy_screen, 133, 0x00}, {bod_main_destroy_screen, 141, 0x00},
     {bod_main_destroy_screen, 142, 0x00}, {bod_main_destroy_screen, 144, 0x00},
     {bod_main_destroy_screen, 145, 0x00}, {bod_main_destroy_screen, 149, 0x00},
-    {bod_main_destroy_screen, 0, 0x8c},   {bod_main_destroy_screen, 1, 0x0b},
-    {bod_main_destroy_screen, 2, 0x5f},   {bod_main_destroy_screen, 125, 0x00},
+    {bod_main_destroy_screen, 0, 0x10},   {bod_main_destroy_screen, 1, 0x99},
+    {bod_main_destroy_screen, 2, 0xa8},   {bod_main_destroy_screen, 125, 0x00},
     {bod_main_destroy_screen, 126, 0x00}, {bod_main_destroy_screen, 128, 0x00},
     {bod_main_destroy_screen, 129, 0x00}, {bod_main_destroy_screen, 133, 0x00},
     {bod_main_destroy_screen, 141, 0x00}, {bod_main_destroy_screen, 142, 0x00},
@@ -4962,7 +4962,7 @@ inline constexpr BodMainDestroyCall bod_main_destroy_calls[] = {
     {bod_main_destroy_calls_finish, 1, {{bod_main_destroy_screen, 0}}, {-1, 0}},
     {bod_main_destroy_calls_finish, 1, {{bod_main_destroy_screen, 0}}, {-1, 0}},
 };
-// End of reference cases wjgstkwxzg.
+// End of reference cases zynxmjqpmq.
 
 // Reference cases, generated: set nqqjjhsynm, 9 cases. Do not edit by hand.
 enum BodMainRefreshPageBuffer : int8_t {

@@ -297,7 +297,7 @@ inline constexpr CopyFontNameCall copy_font_name_calls[] = {
 };
 
 // End of reference cases xvqqyhwzzz.
-// Reference cases, generated: set nmwstqqzpn, 3 cases. Do not edit by hand.
+// Reference cases, generated: set mvhyryrtvn, 3 cases. Do not edit by hand.
 enum ReloadFontsBuffer : int8_t {
     reload_fonts_iface,
     reload_fonts_fire,
@@ -335,7 +335,7 @@ inline constexpr ReloadFontsCase reload_fonts_cases[] = {
      {reload_fonts_image, 0},
      {reload_fonts_font, 0},
      {reload_fonts_fire_calls, 0},
-     5814272u,
+     12284432u,
      0,
      3},
     {"ordinary",
@@ -345,7 +345,7 @@ inline constexpr ReloadFontsCase reload_fonts_cases[] = {
      {reload_fonts_image, 0},
      {reload_fonts_font, 0},
      {reload_fonts_fire_calls, 0},
-     5814272u,
+     12284432u,
      3,
      3},
     {"negative",
@@ -355,7 +355,7 @@ inline constexpr ReloadFontsCase reload_fonts_cases[] = {
      {reload_fonts_image, 0},
      {reload_fonts_font, 0},
      {reload_fonts_fire_calls, 0},
-     5814272u,
+     12284432u,
      6,
      3},
 };
@@ -387,8 +387,8 @@ inline constexpr ReloadFontsCall reload_fonts_calls[] = {
     {reload_fonts_calls_reload_glyphs, 1, {{reload_fonts_font, 0}}, {-1, 0}},
 };
 
-// End of reference cases nmwstqqzpn.
-// Reference cases, generated: set mknvprhpgg, 3 cases. Do not edit by hand.
+// End of reference cases mvhyryrtvn.
+// Reference cases, generated: set zggpzsvhqq, 3 cases. Do not edit by hand.
 enum LoadDefaultFontBuffer : int8_t {
     load_default_font_iface,
     load_default_font_block,
@@ -458,11 +458,11 @@ inline constexpr LoadDefaultFontCase load_default_font_cases[] = {
      23u,
      29u,
      {load_default_font_fire_calls, 0},
-     5816576u,
+     10532112u,
      {load_default_font_font_calls, 0},
-     5813856u,
+     12180752u,
      {load_default_font_cursor_calls, 0},
-     5808256u,
+     16391696u,
      0,
      5,
      0,
@@ -484,11 +484,11 @@ inline constexpr LoadDefaultFontCase load_default_font_cases[] = {
      23u,
      29u,
      {load_default_font_fire_calls, 0},
-     5816576u,
+     10532112u,
      {load_default_font_font_calls, 0},
-     5813856u,
+     12180752u,
      {load_default_font_cursor_calls, 0},
-     5808256u,
+     16391696u,
      5,
      6,
      17,
@@ -510,11 +510,11 @@ inline constexpr LoadDefaultFontCase load_default_font_cases[] = {
      23u,
      29u,
      {load_default_font_fire_calls, 0},
-     5816576u,
+     10532112u,
      {load_default_font_font_calls, 0},
-     5813856u,
+     12180752u,
      {load_default_font_cursor_calls, 0},
-     5808256u,
+     16391696u,
      11,
      7,
      34,
@@ -649,7 +649,7 @@ inline constexpr LoadDefaultFontCall load_default_font_calls[] = {
     {load_default_font_calls_publish_sound, 1, {{-1, 19}}, {-1, 0}},
     {load_default_font_calls_publish_graphics, 1, {{-1, 29}}, {-1, 0}},
 };
-// End of reference cases mknvprhpgg.
+// End of reference cases zggpzsvhqq.
 
 constexpr char k_letters[] = "ABCDEFGH";
 constexpr char k_copied[] = "FontName";

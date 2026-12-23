@@ -461,7 +461,7 @@ inline constexpr AllocChildOnceCall alloc_child_once_calls[] = {
 };
 // End of reference cases gmhgxjpmmv.
 
-// Reference cases, generated: set sysnhzqqqm, 1 case. Do not edit by hand.
+// Reference cases, generated: set tvnhyhzkvm, 1 case. Do not edit by hand.
 enum PushButtonChildBuffer : int8_t { push_button_child_menu, push_button_child_child, push_button_child_methods, push_button_child_child_slot, push_button_child_line_slot };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -485,7 +485,7 @@ struct PushButtonChildCase {
     uint32_t call_count{};
 };
 inline constexpr PushButtonChildCase push_button_child_cases[] = {
-    {"empty menu", {push_button_child_menu, 0}, 100u, 200u, 300u, {push_button_child_methods, 0}, 4722576u, 0, 27, 0, 10},
+    {"empty menu", {push_button_child_menu, 0}, 100u, 200u, 300u, {push_button_child_methods, 0}, 14720272u, 0, 27, 0, 10},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct PushButtonChildChange {
@@ -543,9 +543,9 @@ inline constexpr PushButtonChildCall push_button_child_calls[] = {
     {push_button_child_calls_allocate, 1, {{-1, 4}}, {push_button_child_line_slot, 0}},
     {push_button_child_calls_release, 1, {{-1, 0}}, {-1, 0}},
 };
-// End of reference cases sysnhzqqqm.
+// End of reference cases tvnhyhzkvm.
 
-// Reference cases, generated: set styhyhjxzs, 11 cases. Do not edit by hand.
+// Reference cases, generated: set jkgnvhskwn, 11 cases. Do not edit by hand.
 enum FillGatheringListsBuffer : int8_t { fill_gathering_lists_gathering, fill_gathering_lists_widget, fill_gathering_lists_menu, fill_gathering_lists_person, fill_gathering_lists_battle, fill_gathering_lists_methods, fill_gathering_lists_match };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -594,11 +594,11 @@ inline constexpr FillGatheringListsCase fill_gathering_lists_cases[] = {
     {"people invite", {fill_gathering_lists_gathering, 0}, 10, 10, 1, {fill_gathering_lists_person, 0}, {-1, 0}, {fill_gathering_lists_widget, 0}, {-1, 0}, {-1, 0}, 2u, 1u, 1515870810, 1515870810, {-1, 0}, 0u, 1u, 0u, 0u, 0u, {-1, 0}, 0u, 0u, 0u, 200, 100, 32, 16, 14, 9},
     {"battle join", {fill_gathering_lists_gathering, 0}, 10, 10, 3, {fill_gathering_lists_battle, 0}, {-1, 0}, {-1, 0}, {fill_gathering_lists_widget, 0}, {-1, 0}, 0u, 0u, 1515870810, 1515870810, {-1, 0}, 0u, 0u, 0u, 0u, 0u, {-1, 0}, 0u, 1u, 0u, 200, 100, 48, 16, 23, 7},
     {"battle view", {fill_gathering_lists_gathering, 0}, 10, 10, 3, {fill_gathering_lists_battle, 0}, {-1, 0}, {-1, 0}, {fill_gathering_lists_widget, 0}, {-1, 0}, 0u, 0u, 1515870810, 1515870810, {-1, 0}, 0u, 0u, 0u, 0u, 0u, {-1, 0}, 0u, 0u, 0u, 200, 100, 64, 16, 30, 7},
-    {"typed profile", {fill_gathering_lists_gathering, 0}, 10, 10, 4, {fill_gathering_lists_person, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {fill_gathering_lists_widget, 0}, 0u, 0u, 1515870810, 1515870810, {fill_gathering_lists_methods, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 0u, 0u, 4749936u, 200, 100, 80, 16, 37, 8},
+    {"typed profile", {fill_gathering_lists_gathering, 0}, 10, 10, 4, {fill_gathering_lists_person, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {fill_gathering_lists_widget, 0}, 0u, 0u, 1515870810, 1515870810, {fill_gathering_lists_methods, 0}, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 0u, 0u, 16602640u, 200, 100, 80, 16, 37, 8},
     {"people locked", {fill_gathering_lists_gathering, 0}, 10, 10, 1, {fill_gathering_lists_person, 0}, {-1, 0}, {fill_gathering_lists_widget, 0}, {-1, 0}, {-1, 0}, 268435456u, 0u, 1515870810, 1515870810, {-1, 0}, 0u, 0u, 1u, 0u, 0u, {-1, 0}, 0u, 0u, 0u, 200, 100, 96, 16, 45, 9},
     {"people at house limit", {fill_gathering_lists_gathering, 0}, 10, 10, 1, {fill_gathering_lists_person, 0}, {-1, 0}, {fill_gathering_lists_widget, 0}, {-1, 0}, {-1, 0}, 268435456u, 1u, 1515870810, 1515870810, {-1, 0}, 0u, 0u, 0u, 0u, 0u, {-1, 0}, 0u, 0u, 0u, 200, 100, 112, 16, 54, 9},
-    {"typed server", {fill_gathering_lists_gathering, 0}, 10, 10, 4, {fill_gathering_lists_person, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {fill_gathering_lists_widget, 0}, 0u, 0u, 1515870810, 1515870810, {fill_gathering_lists_methods, 0}, 0u, 0u, 0u, 0u, 4u, {-1, 0}, 0u, 0u, 4749936u, 200, 100, 128, 16, 63, 8},
-    {"typed darien", {fill_gathering_lists_gathering, 0}, 10, 10, 4, {fill_gathering_lists_person, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {fill_gathering_lists_widget, 0}, 0u, 0u, 1515870810, 1515870810, {fill_gathering_lists_methods, 0}, 0u, 0u, 0u, 8192u, 3u, {-1, 0}, 0u, 0u, 4749936u, 200, 100, 144, 14, 71, 8},
+    {"typed server", {fill_gathering_lists_gathering, 0}, 10, 10, 4, {fill_gathering_lists_person, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {fill_gathering_lists_widget, 0}, 0u, 0u, 1515870810, 1515870810, {fill_gathering_lists_methods, 0}, 0u, 0u, 0u, 0u, 4u, {-1, 0}, 0u, 0u, 16602640u, 200, 100, 128, 16, 63, 8},
+    {"typed darien", {fill_gathering_lists_gathering, 0}, 10, 10, 4, {fill_gathering_lists_person, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {fill_gathering_lists_widget, 0}, 0u, 0u, 1515870810, 1515870810, {fill_gathering_lists_methods, 0}, 0u, 0u, 0u, 8192u, 3u, {-1, 0}, 0u, 0u, 16602640u, 200, 100, 144, 14, 71, 8},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct FillGatheringListsChange {
@@ -611,9 +611,9 @@ inline constexpr FillGatheringListsChange fill_gathering_lists_changes[] = {
     {fill_gathering_lists_gathering, 503, 0x38},
     {fill_gathering_lists_widget, 181, 0x15},
     {fill_gathering_lists_widget, 183, 0x38},
-    {fill_gathering_lists_menu, 0, 0x34},
-    {fill_gathering_lists_menu, 1, 0xd6},
-    {fill_gathering_lists_menu, 2, 0x5e},
+    {fill_gathering_lists_menu, 0, 0x10},
+    {fill_gathering_lists_menu, 1, 0x55},
+    {fill_gathering_lists_menu, 2, 0xdc},
     {fill_gathering_lists_menu, 3, 0x00},
     {fill_gathering_lists_menu, 12, 0x1e},
     {fill_gathering_lists_menu, 13, 0x00},
@@ -627,9 +627,9 @@ inline constexpr FillGatheringListsChange fill_gathering_lists_changes[] = {
     {fill_gathering_lists_gathering, 503, 0x38},
     {fill_gathering_lists_widget, 181, 0x15},
     {fill_gathering_lists_widget, 183, 0x38},
-    {fill_gathering_lists_menu, 0, 0x34},
-    {fill_gathering_lists_menu, 1, 0xd6},
-    {fill_gathering_lists_menu, 2, 0x5e},
+    {fill_gathering_lists_menu, 0, 0x10},
+    {fill_gathering_lists_menu, 1, 0x55},
+    {fill_gathering_lists_menu, 2, 0xdc},
     {fill_gathering_lists_menu, 3, 0x00},
     {fill_gathering_lists_menu, 12, 0x1e},
     {fill_gathering_lists_menu, 13, 0x00},
@@ -643,9 +643,9 @@ inline constexpr FillGatheringListsChange fill_gathering_lists_changes[] = {
     {fill_gathering_lists_gathering, 507, 0x38},
     {fill_gathering_lists_widget, 161, 0x15},
     {fill_gathering_lists_widget, 163, 0x38},
-    {fill_gathering_lists_menu, 0, 0x2c},
-    {fill_gathering_lists_menu, 1, 0x00},
-    {fill_gathering_lists_menu, 2, 0x5f},
+    {fill_gathering_lists_menu, 0, 0x10},
+    {fill_gathering_lists_menu, 1, 0xa8},
+    {fill_gathering_lists_menu, 2, 0xfc},
     {fill_gathering_lists_menu, 3, 0x00},
     {fill_gathering_lists_menu, 12, 0x1e},
     {fill_gathering_lists_menu, 13, 0x00},
@@ -659,9 +659,9 @@ inline constexpr FillGatheringListsChange fill_gathering_lists_changes[] = {
     {fill_gathering_lists_gathering, 511, 0x38},
     {fill_gathering_lists_widget, 161, 0x18},
     {fill_gathering_lists_widget, 163, 0x38},
-    {fill_gathering_lists_menu, 0, 0xd8},
-    {fill_gathering_lists_menu, 1, 0xd6},
-    {fill_gathering_lists_menu, 2, 0x5e},
+    {fill_gathering_lists_menu, 0, 0x10},
+    {fill_gathering_lists_menu, 1, 0x3b},
+    {fill_gathering_lists_menu, 2, 0xb3},
     {fill_gathering_lists_menu, 3, 0x00},
     {fill_gathering_lists_menu, 12, 0x1e},
     {fill_gathering_lists_menu, 13, 0x00},
@@ -675,9 +675,9 @@ inline constexpr FillGatheringListsChange fill_gathering_lists_changes[] = {
     {fill_gathering_lists_gathering, 511, 0x38},
     {fill_gathering_lists_widget, 161, 0x18},
     {fill_gathering_lists_widget, 163, 0x38},
-    {fill_gathering_lists_menu, 0, 0x44},
-    {fill_gathering_lists_menu, 1, 0xe7},
-    {fill_gathering_lists_menu, 2, 0x5e},
+    {fill_gathering_lists_menu, 0, 0x10},
+    {fill_gathering_lists_menu, 1, 0xcf},
+    {fill_gathering_lists_menu, 2, 0x90},
     {fill_gathering_lists_menu, 3, 0x00},
     {fill_gathering_lists_menu, 12, 0x1e},
     {fill_gathering_lists_menu, 13, 0x00},
@@ -691,9 +691,9 @@ inline constexpr FillGatheringListsChange fill_gathering_lists_changes[] = {
     {fill_gathering_lists_gathering, 507, 0x38},
     {fill_gathering_lists_widget, 161, 0x15},
     {fill_gathering_lists_widget, 163, 0x38},
-    {fill_gathering_lists_menu, 0, 0x34},
-    {fill_gathering_lists_menu, 1, 0xd6},
-    {fill_gathering_lists_menu, 2, 0x5e},
+    {fill_gathering_lists_menu, 0, 0x10},
+    {fill_gathering_lists_menu, 1, 0x55},
+    {fill_gathering_lists_menu, 2, 0xdc},
     {fill_gathering_lists_menu, 3, 0x00},
     {fill_gathering_lists_menu, 12, 0x1e},
     {fill_gathering_lists_menu, 13, 0x00},
@@ -707,9 +707,9 @@ inline constexpr FillGatheringListsChange fill_gathering_lists_changes[] = {
     {fill_gathering_lists_gathering, 507, 0x38},
     {fill_gathering_lists_widget, 161, 0x15},
     {fill_gathering_lists_widget, 163, 0x38},
-    {fill_gathering_lists_menu, 0, 0x34},
-    {fill_gathering_lists_menu, 1, 0xd6},
-    {fill_gathering_lists_menu, 2, 0x5e},
+    {fill_gathering_lists_menu, 0, 0x10},
+    {fill_gathering_lists_menu, 1, 0x55},
+    {fill_gathering_lists_menu, 2, 0xdc},
     {fill_gathering_lists_menu, 3, 0x00},
     {fill_gathering_lists_menu, 12, 0x1e},
     {fill_gathering_lists_menu, 13, 0x00},
@@ -723,9 +723,9 @@ inline constexpr FillGatheringListsChange fill_gathering_lists_changes[] = {
     {fill_gathering_lists_gathering, 507, 0x38},
     {fill_gathering_lists_widget, 161, 0x15},
     {fill_gathering_lists_widget, 163, 0x38},
-    {fill_gathering_lists_menu, 0, 0x34},
-    {fill_gathering_lists_menu, 1, 0xd6},
-    {fill_gathering_lists_menu, 2, 0x5e},
+    {fill_gathering_lists_menu, 0, 0x10},
+    {fill_gathering_lists_menu, 1, 0x55},
+    {fill_gathering_lists_menu, 2, 0xdc},
     {fill_gathering_lists_menu, 3, 0x00},
     {fill_gathering_lists_menu, 12, 0x1e},
     {fill_gathering_lists_menu, 13, 0x00},
@@ -739,9 +739,9 @@ inline constexpr FillGatheringListsChange fill_gathering_lists_changes[] = {
     {fill_gathering_lists_gathering, 507, 0x38},
     {fill_gathering_lists_widget, 161, 0x15},
     {fill_gathering_lists_widget, 163, 0x38},
-    {fill_gathering_lists_menu, 0, 0x44},
-    {fill_gathering_lists_menu, 1, 0xe7},
-    {fill_gathering_lists_menu, 2, 0x5e},
+    {fill_gathering_lists_menu, 0, 0x10},
+    {fill_gathering_lists_menu, 1, 0xcf},
+    {fill_gathering_lists_menu, 2, 0x90},
     {fill_gathering_lists_menu, 3, 0x00},
     {fill_gathering_lists_menu, 12, 0x1e},
     {fill_gathering_lists_menu, 13, 0x00},
@@ -753,9 +753,9 @@ inline constexpr FillGatheringListsChange fill_gathering_lists_changes[] = {
     {fill_gathering_lists_menu, 19, 0x00},
     {fill_gathering_lists_gathering, 505, 0x15},
     {fill_gathering_lists_gathering, 507, 0x38},
-    {fill_gathering_lists_menu, 0, 0x44},
-    {fill_gathering_lists_menu, 1, 0xe7},
-    {fill_gathering_lists_menu, 2, 0x5e},
+    {fill_gathering_lists_menu, 0, 0x10},
+    {fill_gathering_lists_menu, 1, 0xcf},
+    {fill_gathering_lists_menu, 2, 0x90},
     {fill_gathering_lists_menu, 3, 0x00},
     {fill_gathering_lists_menu, 12, 0x1e},
     {fill_gathering_lists_menu, 13, 0x00},
@@ -856,9 +856,9 @@ inline constexpr FillGatheringListsCall fill_gathering_lists_calls[] = {
     {fill_gathering_lists_calls_push_button, 4, {{fill_gathering_lists_menu, 0}, {-3, 0}, {-3, 0}, {-3, 0}}, {-1, 0}},
     {fill_gathering_lists_calls_place_menu, 3, {{fill_gathering_lists_menu, 0}, {-1, 10}, {-1, 10}}, {-1, 0}},
 };
-// End of reference cases styhyhjxzs.
+// End of reference cases jkgnvhskwn.
 
-// Reference cases, generated: set mnhxrshntt, 2 cases. Do not edit by hand.
+// Reference cases, generated: set hjjkqkjzgg, 2 cases. Do not edit by hand.
 enum ButtonLineBuffer : int8_t { button_line_menu, button_line_child, button_line_methods, button_line_child_slot, button_line_line_slot, button_line_vec, button_line_lines, button_line_first_child };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -891,8 +891,8 @@ struct ButtonLineCase {
     uint32_t call_count{};
 };
 inline constexpr ButtonLineCase button_line_cases[] = {
-    {"empty menu", {button_line_menu, 0}, 100u, 200u, 300u, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {button_line_methods, 0}, 4722576u, {-1, 2880154539}, 3452816845u, {-1, 0}, 0, 27, 0, 9},
-    {"second line", {button_line_menu, 0}, 101u, 201u, 301u, {button_line_vec, 0}, {button_line_vec, 4}, {-1, 939529480}, {button_line_lines, 0}, {button_line_lines, 4}, {-1, 939529736}, {button_line_methods, 0}, 4722576u, {button_line_first_child, 0}, 3452816845u, {button_line_methods, 0}, 27, 13, 9, 5},
+    {"empty menu", {button_line_menu, 0}, 100u, 200u, 300u, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {button_line_methods, 0}, 14720272u, {-1, 2880154539}, 3452816845u, {-1, 0}, 0, 27, 0, 9},
+    {"second line", {button_line_menu, 0}, 101u, 201u, 301u, {button_line_vec, 0}, {button_line_vec, 4}, {-1, 939529480}, {button_line_lines, 0}, {button_line_lines, 4}, {-1, 939529736}, {button_line_methods, 0}, 14720272u, {button_line_first_child, 0}, 3452816845u, {button_line_methods, 0}, 27, 13, 9, 5},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct ButtonLineChange {
@@ -967,7 +967,7 @@ inline constexpr ButtonLineCall button_line_calls[] = {
     {button_line_calls_set_colour, 5, {{button_line_first_child, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 255}}, {-1, 0}},
     {button_line_calls_label_child, 3, {{button_line_first_child, 0}, {-1, 101}, {-1, 0}}, {-1, 0}},
 };
-// End of reference cases mnhxrshntt.
+// End of reference cases hjjkqkjzgg.
 // clang-format on
 
 namespace {

@@ -132,7 +132,7 @@ inline constexpr SetDesktopHeightCall set_desktop_height_calls[] = {
 };
 // End of reference cases jrtyytsvxj.
 
-// Reference cases, generated: set vvxqwyhshr, 56 cases. Do not edit by hand.
+// Reference cases, generated: set gywqttjwgj, 56 cases. Do not edit by hand.
 enum ReadFrameIdBuffer : int8_t { read_frame_id_pictures };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -154,62 +154,62 @@ struct ReadFrameIdCase {
 };
 
 inline constexpr ReadFrameIdCase read_frame_id_cases[] = {
-    {"absent", 1, 6248488u, {-1, 0}, -1, 0, 0},
-    {"zero stream", 0, 6248488u, {read_frame_id_pictures, 0}, 7, 0, 1},
-    {"closed", 12, 6248488u, {-1, 0}, -1, 1, 0},
-    {"ordinary", 305419896, 6248488u, {read_frame_id_pictures, 0}, 42, 1, 1},
-    {"no frame", 99, 6248488u, {read_frame_id_pictures, 0}, -1, 2, 1},
-    {"high", (-2147483647 - 1), 6248488u, {read_frame_id_pictures, 0}, 2147483647, 3, 1},
-    {"seed 15 case 0", 50056527, 6248488u, {read_frame_id_pictures, 0}, 7, 4, 1},
-    {"seed 15 case 1", 255, 6248488u, {read_frame_id_pictures, 0}, 7, 5, 1},
-    {"seed 15 case 2", 4, 6248488u, {read_frame_id_pictures, 0}, 7, 6, 1},
-    {"seed 15 case 3", 32768, 6248488u, {read_frame_id_pictures, 0}, 7, 7, 1},
-    {"seed 15 case 4", 1205089176, 6248488u, {read_frame_id_pictures, 0}, 7, 8, 1},
-    {"seed 15 case 5", 255, 6248488u, {read_frame_id_pictures, 0}, 7, 9, 1},
-    {"seed 15 case 6", -869232704, 6248488u, {read_frame_id_pictures, 0}, 7, 10, 1},
-    {"seed 15 case 7", (-2147483647 - 1), 6248488u, {read_frame_id_pictures, 0}, 7, 11, 1},
-    {"seed 15 case 8", 1073741824, 6248488u, {read_frame_id_pictures, 0}, 7, 12, 1},
-    {"seed 15 case 9", 344, 6248488u, {read_frame_id_pictures, 0}, 7, 13, 1},
-    {"seed 15 case 10", 45, 6248488u, {read_frame_id_pictures, 0}, 7, 14, 1},
-    {"seed 15 case 11", -466, 6248488u, {read_frame_id_pictures, 0}, 7, 15, 1},
-    {"seed 15 case 12", -692287372, 6248488u, {read_frame_id_pictures, 0}, 7, 16, 1},
-    {"seed 15 case 13", -2147483647, 6248488u, {read_frame_id_pictures, 0}, 7, 17, 1},
-    {"seed 15 case 14", -923529571, 6248488u, {read_frame_id_pictures, 0}, 7, 18, 1},
-    {"seed 15 case 15", 2147483647, 6248488u, {read_frame_id_pictures, 0}, 7, 19, 1},
-    {"seed 15 case 16", 428962598, 6248488u, {read_frame_id_pictures, 0}, 7, 20, 1},
-    {"seed 15 case 17", -450, 6248488u, {read_frame_id_pictures, 0}, 7, 21, 1},
-    {"seed 15 case 18", -337136523, 6248488u, {read_frame_id_pictures, 0}, 7, 22, 1},
-    {"seed 15 case 19", 428, 6248488u, {read_frame_id_pictures, 0}, 7, 23, 1},
-    {"seed 15 case 20", (-2147483647 - 1), 6248488u, {read_frame_id_pictures, 0}, 7, 24, 1},
-    {"seed 15 case 21", 32767, 6248488u, {read_frame_id_pictures, 0}, 7, 25, 1},
-    {"seed 15 case 22", -1, 6248488u, {read_frame_id_pictures, 0}, 7, 26, 1},
-    {"seed 15 case 23", 375, 6248488u, {read_frame_id_pictures, 0}, 7, 27, 1},
-    {"seed 15 case 24", -937036990, 6248488u, {read_frame_id_pictures, 0}, 7, 28, 1},
-    {"seed 15 case 25", -697124497, 6248488u, {read_frame_id_pictures, 0}, 7, 29, 1},
-    {"seed 15 case 26", -364, 6248488u, {read_frame_id_pictures, 0}, 7, 30, 1},
-    {"seed 15 case 27", -569, 6248488u, {read_frame_id_pictures, 0}, 7, 31, 1},
-    {"seed 15 case 28", -1111940509, 6248488u, {read_frame_id_pictures, 0}, 7, 32, 1},
-    {"seed 15 case 29", 1, 6248488u, {read_frame_id_pictures, 0}, 7, 33, 1},
-    {"seed 15 case 30", -238372849, 6248488u, {read_frame_id_pictures, 0}, 7, 34, 1},
-    {"seed 15 case 31", 2147483647, 6248488u, {read_frame_id_pictures, 0}, 7, 35, 1},
-    {"seed 15 case 32", 2140801141, 6248488u, {read_frame_id_pictures, 0}, 7, 36, 1},
-    {"seed 15 case 33", 371, 6248488u, {read_frame_id_pictures, 0}, 7, 37, 1},
-    {"seed 15 case 34", 346, 6248488u, {read_frame_id_pictures, 0}, 7, 38, 1},
-    {"seed 15 case 35", -1746589381, 6248488u, {read_frame_id_pictures, 0}, 7, 39, 1},
-    {"seed 15 case 36", 1097901178, 6248488u, {read_frame_id_pictures, 0}, 7, 40, 1},
-    {"seed 15 case 37", 242276734, 6248488u, {read_frame_id_pictures, 0}, 7, 41, 1},
-    {"seed 15 case 38", -707433763, 6248488u, {read_frame_id_pictures, 0}, 7, 42, 1},
-    {"seed 15 case 39", -486, 6248488u, {read_frame_id_pictures, 0}, 7, 43, 1},
-    {"seed 15 case 40", 38, 6248488u, {read_frame_id_pictures, 0}, 7, 44, 1},
-    {"seed 15 case 41", -457424321, 6248488u, {read_frame_id_pictures, 0}, 7, 45, 1},
-    {"seed 15 case 42", 65535, 6248488u, {read_frame_id_pictures, 0}, 7, 46, 1},
-    {"seed 15 case 43", 12107864, 6248488u, {read_frame_id_pictures, 0}, 7, 47, 1},
-    {"seed 15 case 44", 2147483647, 6248488u, {read_frame_id_pictures, 0}, 7, 48, 1},
-    {"seed 15 case 45", -101, 6248488u, {read_frame_id_pictures, 0}, 7, 49, 1},
-    {"seed 15 case 46", -595, 6248488u, {read_frame_id_pictures, 0}, 7, 50, 1},
-    {"seed 15 case 47", 1460442377, 6248488u, {read_frame_id_pictures, 0}, 7, 51, 1},
-    {"seed 15 case 48", -1540119949, 6248488u, {read_frame_id_pictures, 0}, 7, 52, 1},
-    {"seed 15 case 49", -1186386779, 6248488u, {read_frame_id_pictures, 0}, 7, 53, 1},
+    {"absent", 1, 12055568u, {-1, 0}, -1, 0, 0},
+    {"zero stream", 0, 12055568u, {read_frame_id_pictures, 0}, 7, 0, 1},
+    {"closed", 12, 12055568u, {-1, 0}, -1, 1, 0},
+    {"ordinary", 305419896, 12055568u, {read_frame_id_pictures, 0}, 42, 1, 1},
+    {"no frame", 99, 12055568u, {read_frame_id_pictures, 0}, -1, 2, 1},
+    {"high", (-2147483647 - 1), 12055568u, {read_frame_id_pictures, 0}, 2147483647, 3, 1},
+    {"seed 15 case 0", 50056527, 12055568u, {read_frame_id_pictures, 0}, 7, 4, 1},
+    {"seed 15 case 1", 255, 12055568u, {read_frame_id_pictures, 0}, 7, 5, 1},
+    {"seed 15 case 2", 4, 12055568u, {read_frame_id_pictures, 0}, 7, 6, 1},
+    {"seed 15 case 3", 32768, 12055568u, {read_frame_id_pictures, 0}, 7, 7, 1},
+    {"seed 15 case 4", 1205089176, 12055568u, {read_frame_id_pictures, 0}, 7, 8, 1},
+    {"seed 15 case 5", 255, 12055568u, {read_frame_id_pictures, 0}, 7, 9, 1},
+    {"seed 15 case 6", -869232704, 12055568u, {read_frame_id_pictures, 0}, 7, 10, 1},
+    {"seed 15 case 7", (-2147483647 - 1), 12055568u, {read_frame_id_pictures, 0}, 7, 11, 1},
+    {"seed 15 case 8", 1073741824, 12055568u, {read_frame_id_pictures, 0}, 7, 12, 1},
+    {"seed 15 case 9", 344, 12055568u, {read_frame_id_pictures, 0}, 7, 13, 1},
+    {"seed 15 case 10", 45, 12055568u, {read_frame_id_pictures, 0}, 7, 14, 1},
+    {"seed 15 case 11", -466, 12055568u, {read_frame_id_pictures, 0}, 7, 15, 1},
+    {"seed 15 case 12", -692287372, 12055568u, {read_frame_id_pictures, 0}, 7, 16, 1},
+    {"seed 15 case 13", -2147483647, 12055568u, {read_frame_id_pictures, 0}, 7, 17, 1},
+    {"seed 15 case 14", -923529571, 12055568u, {read_frame_id_pictures, 0}, 7, 18, 1},
+    {"seed 15 case 15", 2147483647, 12055568u, {read_frame_id_pictures, 0}, 7, 19, 1},
+    {"seed 15 case 16", 428962598, 12055568u, {read_frame_id_pictures, 0}, 7, 20, 1},
+    {"seed 15 case 17", -450, 12055568u, {read_frame_id_pictures, 0}, 7, 21, 1},
+    {"seed 15 case 18", -337136523, 12055568u, {read_frame_id_pictures, 0}, 7, 22, 1},
+    {"seed 15 case 19", 428, 12055568u, {read_frame_id_pictures, 0}, 7, 23, 1},
+    {"seed 15 case 20", (-2147483647 - 1), 12055568u, {read_frame_id_pictures, 0}, 7, 24, 1},
+    {"seed 15 case 21", 32767, 12055568u, {read_frame_id_pictures, 0}, 7, 25, 1},
+    {"seed 15 case 22", -1, 12055568u, {read_frame_id_pictures, 0}, 7, 26, 1},
+    {"seed 15 case 23", 375, 12055568u, {read_frame_id_pictures, 0}, 7, 27, 1},
+    {"seed 15 case 24", -937036990, 12055568u, {read_frame_id_pictures, 0}, 7, 28, 1},
+    {"seed 15 case 25", -697124497, 12055568u, {read_frame_id_pictures, 0}, 7, 29, 1},
+    {"seed 15 case 26", -364, 12055568u, {read_frame_id_pictures, 0}, 7, 30, 1},
+    {"seed 15 case 27", -569, 12055568u, {read_frame_id_pictures, 0}, 7, 31, 1},
+    {"seed 15 case 28", -1111940509, 12055568u, {read_frame_id_pictures, 0}, 7, 32, 1},
+    {"seed 15 case 29", 1, 12055568u, {read_frame_id_pictures, 0}, 7, 33, 1},
+    {"seed 15 case 30", -238372849, 12055568u, {read_frame_id_pictures, 0}, 7, 34, 1},
+    {"seed 15 case 31", 2147483647, 12055568u, {read_frame_id_pictures, 0}, 7, 35, 1},
+    {"seed 15 case 32", 2140801141, 12055568u, {read_frame_id_pictures, 0}, 7, 36, 1},
+    {"seed 15 case 33", 371, 12055568u, {read_frame_id_pictures, 0}, 7, 37, 1},
+    {"seed 15 case 34", 346, 12055568u, {read_frame_id_pictures, 0}, 7, 38, 1},
+    {"seed 15 case 35", -1746589381, 12055568u, {read_frame_id_pictures, 0}, 7, 39, 1},
+    {"seed 15 case 36", 1097901178, 12055568u, {read_frame_id_pictures, 0}, 7, 40, 1},
+    {"seed 15 case 37", 242276734, 12055568u, {read_frame_id_pictures, 0}, 7, 41, 1},
+    {"seed 15 case 38", -707433763, 12055568u, {read_frame_id_pictures, 0}, 7, 42, 1},
+    {"seed 15 case 39", -486, 12055568u, {read_frame_id_pictures, 0}, 7, 43, 1},
+    {"seed 15 case 40", 38, 12055568u, {read_frame_id_pictures, 0}, 7, 44, 1},
+    {"seed 15 case 41", -457424321, 12055568u, {read_frame_id_pictures, 0}, 7, 45, 1},
+    {"seed 15 case 42", 65535, 12055568u, {read_frame_id_pictures, 0}, 7, 46, 1},
+    {"seed 15 case 43", 12107864, 12055568u, {read_frame_id_pictures, 0}, 7, 47, 1},
+    {"seed 15 case 44", 2147483647, 12055568u, {read_frame_id_pictures, 0}, 7, 48, 1},
+    {"seed 15 case 45", -101, 12055568u, {read_frame_id_pictures, 0}, 7, 49, 1},
+    {"seed 15 case 46", -595, 12055568u, {read_frame_id_pictures, 0}, 7, 50, 1},
+    {"seed 15 case 47", 1460442377, 12055568u, {read_frame_id_pictures, 0}, 7, 51, 1},
+    {"seed 15 case 48", -1540119949, 12055568u, {read_frame_id_pictures, 0}, 7, 52, 1},
+    {"seed 15 case 49", -1186386779, 12055568u, {read_frame_id_pictures, 0}, 7, 53, 1},
 };
 
 enum ReadFrameIdCalled : uint8_t { read_frame_id_calls_read_slot };
@@ -282,9 +282,9 @@ inline constexpr ReadFrameIdCall read_frame_id_calls[] = {
     {read_frame_id_calls_read_slot, 2, {{read_frame_id_pictures, 0}, {-1, 2754847347}}, {-1, 7}},
     {read_frame_id_calls_read_slot, 2, {{read_frame_id_pictures, 0}, {-1, 3108580517}}, {-1, 7}},
 };
-// End of reference cases vvxqwyhshr.
+// End of reference cases gywqttjwgj.
 
-// Reference cases, generated: set zxwnvzkrgv, 5 cases. Do not edit by hand.
+// Reference cases, generated: set vwgjjpvsnx, 5 cases. Do not edit by hand.
 enum WriteFrameBuffer : int8_t { write_frame_pictures };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -306,11 +306,11 @@ struct WriteFrameCase {
 };
 
 inline constexpr WriteFrameCase write_frame_cases[] = {
-    {"absent", 11, 3, 6248488u, {-1, 0}, 0, 0},
-    {"zeroes", 0, 0, 6248488u, {write_frame_pictures, 0}, 0, 1},
-    {"ordinary", 11, 3, 6248488u, {write_frame_pictures, 0}, 1, 1},
-    {"swapped", 3, 11, 6248488u, {write_frame_pictures, 0}, 2, 1},
-    {"other answer", 8, 2, 6248488u, {write_frame_pictures, 0}, 3, 1},
+    {"absent", 11, 3, 12055568u, {-1, 0}, 0, 0},
+    {"zeroes", 0, 0, 12055568u, {write_frame_pictures, 0}, 0, 1},
+    {"ordinary", 11, 3, 12055568u, {write_frame_pictures, 0}, 1, 1},
+    {"swapped", 3, 11, 12055568u, {write_frame_pictures, 0}, 2, 1},
+    {"other answer", 8, 2, 12055568u, {write_frame_pictures, 0}, 3, 1},
 };
 
 enum WriteFrameCalled : uint8_t { write_frame_calls_write_slot };
@@ -330,9 +330,9 @@ inline constexpr WriteFrameCall write_frame_calls[] = {
     {write_frame_calls_write_slot, 3, {{write_frame_pictures, 0}, {-1, 3}, {-1, 11}}, {-1, 99}},
     {write_frame_calls_write_slot, 3, {{write_frame_pictures, 0}, {-1, 8}, {-1, 2}}, {-1, 17}},
 };
-// End of reference cases zxwnvzkrgv.
+// End of reference cases vwgjjpvsnx.
 
-// Reference cases, generated: set qyxngrznzq, 4 cases. Do not edit by hand.
+// Reference cases, generated: set txgrgjnrzn, 4 cases. Do not edit by hand.
 enum ReadTextIdBuffer : int8_t { read_text_id_text };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -354,10 +354,10 @@ struct ReadTextIdCase {
 };
 
 inline constexpr ReadTextIdCase read_text_id_cases[] = {
-    {"absent", 1, 6248428u, {-1, 0}, -1, 0, 0},
-    {"zero stream", 0, 6248428u, {read_text_id_text, 0}, 5, 0, 1},
-    {"ordinary", 305419896, 6248428u, {read_text_id_text, 0}, 8, 1, 1},
-    {"no text", 4, 6248428u, {read_text_id_text, 0}, -1, 2, 1},
+    {"absent", 1, 12245264u, {-1, 0}, -1, 0, 0},
+    {"zero stream", 0, 12245264u, {read_text_id_text, 0}, 5, 0, 1},
+    {"ordinary", 305419896, 12245264u, {read_text_id_text, 0}, 8, 1, 1},
+    {"no text", 4, 12245264u, {read_text_id_text, 0}, -1, 2, 1},
 };
 
 enum ReadTextIdCalled : uint8_t { read_text_id_calls_read_slot };
@@ -376,9 +376,9 @@ inline constexpr ReadTextIdCall read_text_id_calls[] = {
     {read_text_id_calls_read_slot, 2, {{read_text_id_text, 0}, {-1, 305419896}}, {-1, 8}},
     {read_text_id_calls_read_slot, 2, {{read_text_id_text, 0}, {-1, 4}}, {-1, 4294967295}},
 };
-// End of reference cases qyxngrznzq.
+// End of reference cases txgrgjnrzn.
 
-// Reference cases, generated: set pppqsrgvwr, 4 cases. Do not edit by hand.
+// Reference cases, generated: set wpmrhzqznv, 4 cases. Do not edit by hand.
 enum TextPrefixWidthBuffer : int8_t { text_prefix_width_handler };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -402,10 +402,10 @@ struct TextPrefixWidthCase {
 };
 
 inline constexpr TextPrefixWidthCase text_prefix_width_cases[] = {
-    {"absent", 1, 2, 3, 6248428u, {-1, 0}, 0, 0, 0},
-    {"zeroes", 0, 0, 0, 6248428u, {text_prefix_width_handler, 0}, 0, 0, 1},
-    {"ordinary", 4, 100, 3, 6248428u, {text_prefix_width_handler, 0}, 18, 1, 1},
-    {"order", 3, 4, 100, 6248428u, {text_prefix_width_handler, 0}, -1, 2, 1},
+    {"absent", 1, 2, 3, 12245264u, {-1, 0}, 0, 0, 0},
+    {"zeroes", 0, 0, 0, 12245264u, {text_prefix_width_handler, 0}, 0, 0, 1},
+    {"ordinary", 4, 100, 3, 12245264u, {text_prefix_width_handler, 0}, 18, 1, 1},
+    {"order", 3, 4, 100, 12245264u, {text_prefix_width_handler, 0}, -1, 2, 1},
 };
 
 enum TextPrefixWidthCalled : uint8_t { text_prefix_width_calls_measure_slot };
@@ -433,7 +433,7 @@ inline constexpr TextPrefixWidthCall text_prefix_width_calls[] = {
      {{text_prefix_width_handler, 0}, {-1, 3}, {-1, 4}, {-1, 100}},
      {-1, 4294967295}},
 };
-// End of reference cases pppqsrgvwr.
+// End of reference cases wpmrhzqznv.
 
 enum class Which : uint8_t {
     none,

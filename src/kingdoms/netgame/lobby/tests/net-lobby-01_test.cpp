@@ -186,7 +186,7 @@ inline constexpr AddressValueCall address_value_calls[] = {
 };
 // End of reference cases nvhvykhwjh.
 
-// Reference cases, generated: set zgqnskkjwz, 1 case. Do not edit by hand.
+// Reference cases, generated: set zgpjmytyxh, 1 case. Do not edit by hand.
 enum AskAddressBuffer : int8_t { ask_address_form };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -214,9 +214,9 @@ struct AskAddressChange {
     uint8_t value{};
 };
 inline constexpr AskAddressChange ask_address_changes[] = {
-    {ask_address_form, 0, 0x38},
-    {ask_address_form, 1, 0x05},
-    {ask_address_form, 2, 0x5f},
+    {ask_address_form, 0, 0x10},
+    {ask_address_form, 1, 0xbe},
+    {ask_address_form, 2, 0xdf},
     {ask_address_form, 3, 0x00},
     {ask_address_form, 161, 0x17},
     {ask_address_form, 162, 0x00},
@@ -237,9 +237,9 @@ inline constexpr AskAddressCall ask_address_calls[] = {
     {ask_address_calls_find, 3, {{ask_address_form, 0}, {-3, 0}, {-3, 0}}, {-1, 23}},
     {ask_address_calls_options, 2, {{ask_address_form, 0}, {-1, 1}}, {-1, 0}},
 };
-// End of reference cases zgqnskkjwz.
+// End of reference cases zgpjmytyxh.
 
-// Reference cases, generated: set yyjsymmxnv, 2 cases. Do not edit by hand.
+// Reference cases, generated: set gtnskgvtnv, 2 cases. Do not edit by hand.
 enum BattlePasswordBuffer : int8_t { battle_password_form };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -271,9 +271,9 @@ struct BattlePasswordChange {
     uint8_t value{};
 };
 inline constexpr BattlePasswordChange battle_password_changes[] = {
-    {battle_password_form, 0, 0x78},
-    {battle_password_form, 1, 0xc2},
-    {battle_password_form, 2, 0x5e},
+    {battle_password_form, 0, 0x10},
+    {battle_password_form, 1, 0x2f},
+    {battle_password_form, 2, 0xdd},
     {battle_password_form, 3, 0x00},
     {battle_password_form, 161, 0x82},
     {battle_password_form, 165, 0x00},
@@ -312,9 +312,9 @@ inline constexpr BattlePasswordChange battle_password_changes[] = {
     {battle_password_form, 198, 0x00},
     {battle_password_form, 199, 0x00},
     {battle_password_form, 200, 0x00},
-    {battle_password_form, 0, 0x78},
-    {battle_password_form, 1, 0xc2},
-    {battle_password_form, 2, 0x5e},
+    {battle_password_form, 0, 0x10},
+    {battle_password_form, 1, 0x2f},
+    {battle_password_form, 2, 0xdd},
     {battle_password_form, 3, 0x00},
     {battle_password_form, 161, 0x00},
     {battle_password_form, 165, 0x00},
@@ -373,7 +373,7 @@ inline constexpr BattlePasswordCall battle_password_calls[] = {
     {battle_password_calls_find, 3, {{battle_password_form, 0}, {-3, 0}, {-3, 0}}, {-1, 22}},
     {battle_password_calls_find, 3, {{battle_password_form, 0}, {-3, 0}, {-3, 0}}, {-1, 0}},
 };
-// End of reference cases yyjsymmxnv.
+// End of reference cases gtnskgvtnv.
 
 // Reference cases, generated: set hqzmyxzrnw, 4 cases. Do not edit by hand.
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -408,7 +408,7 @@ inline constexpr ConfirmGameCall confirm_game_calls[] = {
 };
 // End of reference cases hqzmyxzrnw.
 
-// Reference cases, generated: set jpttzxmyym, 2 cases. Do not edit by hand.
+// Reference cases, generated: set ghqpwyjmwm, 2 cases. Do not edit by hand.
 enum HostFormBuffer : int8_t { host_form_form };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -437,9 +437,9 @@ struct HostFormChange {
     uint8_t value{};
 };
 inline constexpr HostFormChange host_form_changes[] = {
-    {host_form_form, 0, 0xcc},
-    {host_form_form, 1, 0x07},
-    {host_form_form, 2, 0x5f},
+    {host_form_form, 0, 0x10},
+    {host_form_form, 1, 0x7f},
+    {host_form_form, 2, 0xc2},
     {host_form_form, 3, 0x00},
     {host_form_form, 161, 0x15},
     {host_form_form, 162, 0x00},
@@ -457,9 +457,9 @@ inline constexpr HostFormChange host_form_changes[] = {
     {host_form_form, 174, 0x00},
     {host_form_form, 175, 0x00},
     {host_form_form, 176, 0x00},
-    {host_form_form, 0, 0xcc},
-    {host_form_form, 1, 0x07},
-    {host_form_form, 2, 0x5f},
+    {host_form_form, 0, 0x10},
+    {host_form_form, 1, 0x7f},
+    {host_form_form, 2, 0xc2},
     {host_form_form, 3, 0x00},
     {host_form_form, 161, 0x15},
     {host_form_form, 162, 0x00},
@@ -503,7 +503,7 @@ inline constexpr HostFormCall host_form_calls[] = {
     {host_form_calls_find, 3, {{host_form_form, 0}, {-3, 0}, {-3, 0}}, {-1, 0}},
     {host_form_calls_options, 2, {{host_form_form, 0}, {-1, 1}}, {-1, 0}},
 };
-// End of reference cases jpttzxmyym.
+// End of reference cases ghqpwyjmwm.
 
 // Reference cases, generated: set jtkgkptnyq, 8 cases. Do not edit by hand.
 enum HostOptionsBuffer : int8_t { host_options_form, host_options_player, host_options_game, host_options_password, host_options_side, host_options_data, host_options_scratch };
@@ -740,7 +740,7 @@ inline constexpr LaunchGameCall launch_game_calls[] = {
 };
 // End of reference cases rnpjvjshkm.
 
-// Reference cases, generated: set tzwxvjyrph, 2 cases. Do not edit by hand.
+// Reference cases, generated: set znrxkwvpxx, 2 cases. Do not edit by hand.
 enum RoomPasswordBuffer : int8_t { room_password_form };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -771,9 +771,9 @@ struct RoomPasswordChange {
     uint8_t value{};
 };
 inline constexpr RoomPasswordChange room_password_changes[] = {
-    {room_password_form, 0, 0xf8},
-    {room_password_form, 1, 0xd1},
-    {room_password_form, 2, 0x5e},
+    {room_password_form, 0, 0x10},
+    {room_password_form, 1, 0x37},
+    {room_password_form, 2, 0xb4},
     {room_password_form, 3, 0x00},
     {room_password_form, 161, 0xfe},
     {room_password_form, 165, 0x00},
@@ -808,9 +808,9 @@ inline constexpr RoomPasswordChange room_password_changes[] = {
     {room_password_form, 194, 0x15},
     {room_password_form, 195, 0x00},
     {room_password_form, 196, 0x00},
-    {room_password_form, 0, 0xf8},
-    {room_password_form, 1, 0xd1},
-    {room_password_form, 2, 0x5e},
+    {room_password_form, 0, 0x10},
+    {room_password_form, 1, 0x37},
+    {room_password_form, 2, 0xb4},
     {room_password_form, 3, 0x00},
     {room_password_form, 161, 0x00},
     {room_password_form, 165, 0x00},
@@ -865,7 +865,7 @@ inline constexpr RoomPasswordCall room_password_calls[] = {
     {room_password_calls_find, 3, {{room_password_form, 0}, {-3, 0}, {-3, 0}}, {-1, 22}},
     {room_password_calls_find, 3, {{room_password_form, 0}, {-3, 0}, {-3, 0}}, {-1, 23}},
 };
-// End of reference cases tzwxvjyrph.
+// End of reference cases znrxkwvpxx.
 
 // Reference cases, generated: set yywvxpzgqw, 2 cases. Do not edit by hand.
 enum SelectGameBuffer : int8_t { select_game_screen };
@@ -909,7 +909,7 @@ inline constexpr SelectGameCall select_game_calls[] = {
 };
 // End of reference cases yywvxpzgqw.
 
-// Reference cases, generated: set kskmynrjqx, 2 cases. Do not edit by hand.
+// Reference cases, generated: set tmtgsxwxmn, 2 cases. Do not edit by hand.
 enum TcpPasswordBuffer : int8_t { tcp_password_form };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -939,9 +939,9 @@ struct TcpPasswordChange {
     uint8_t value{};
 };
 inline constexpr TcpPasswordChange tcp_password_changes[] = {
-    {tcp_password_form, 0, 0xdc},
-    {tcp_password_form, 1, 0x05},
-    {tcp_password_form, 2, 0x5f},
+    {tcp_password_form, 0, 0x10},
+    {tcp_password_form, 1, 0x16},
+    {tcp_password_form, 2, 0xd7},
     {tcp_password_form, 3, 0x00},
     {tcp_password_form, 177, 0x17},
     {tcp_password_form, 178, 0x00},
@@ -949,9 +949,9 @@ inline constexpr TcpPasswordChange tcp_password_changes[] = {
     {tcp_password_form, 180, 0x00},
     {tcp_password_form, 181, 0xed},
     {tcp_password_form, 182, 0xfe},
-    {tcp_password_form, 0, 0xdc},
-    {tcp_password_form, 1, 0x05},
-    {tcp_password_form, 2, 0x5f},
+    {tcp_password_form, 0, 0x10},
+    {tcp_password_form, 1, 0x16},
+    {tcp_password_form, 2, 0xd7},
     {tcp_password_form, 3, 0x00},
     {tcp_password_form, 177, 0x00},
     {tcp_password_form, 178, 0x00},
@@ -975,7 +975,7 @@ inline constexpr TcpPasswordCall tcp_password_calls[] = {
     {tcp_password_calls_build, 5, {{tcp_password_form, 0}, {-3, 0}, {-1, 1}, {-1, 1}, {-1, 1}}, {tcp_password_form, 0}},
     {tcp_password_calls_find, 3, {{tcp_password_form, 0}, {-3, 0}, {-3, 0}}, {-1, 0}},
 };
-// End of reference cases kskmynrjqx.
+// End of reference cases tmtgsxwxmn.
 
 // clang-format on
 
@@ -2994,7 +2994,7 @@ void test_enumeration() {
 namespace menu_tests {
 using namespace oa::kingdoms;
 
-// Reference cases, generated: set wxgwjqnrzt, 5 cases. Do not edit by hand.
+// Reference cases, generated: set pgqxxpmjjv, 5 cases. Do not edit by hand.
 enum OpenMenuBuffer : int8_t { open_menu_menu, open_menu_list, open_menu_nil, open_menu_head };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -3076,7 +3076,7 @@ struct OpenMenuChange {
 };
 
 inline constexpr OpenMenuChange open_menu_changes[] = {
-    {open_menu_menu, 0, 0x88},   {open_menu_menu, 1, 0x08},   {open_menu_menu, 2, 0x5f},
+    {open_menu_menu, 0, 0x10},   {open_menu_menu, 1, 0xa0},   {open_menu_menu, 2, 0xb9},
     {open_menu_menu, 3, 0x00},   {open_menu_menu, 153, 0x29}, {open_menu_menu, 154, 0x00},
     {open_menu_menu, 155, 0x00}, {open_menu_menu, 156, 0x00}, {open_menu_menu, 157, 0x00},
     {open_menu_menu, 161, 0x00}, {open_menu_menu, 162, 0x00}, {open_menu_menu, 163, 0x00},
@@ -3111,11 +3111,11 @@ inline constexpr OpenMenuChange open_menu_changes[] = {
     {open_menu_menu, 255, 0x00}, {open_menu_menu, 256, 0x13}, {open_menu_menu, 257, 0x00},
     {open_menu_menu, 258, 0x38}, {open_menu_menu, 259, 0x00}, {open_menu_menu, 263, 0x00},
     {open_menu_menu, 264, 0x00}, {open_menu_menu, 265, 0x00}, {open_menu_menu, 266, 0x00},
-    {open_menu_menu, 284, 0x74}, {open_menu_menu, 285, 0x08}, {open_menu_menu, 286, 0x5f},
-    {open_menu_menu, 287, 0x00}, {open_menu_menu, 292, 0x6c}, {open_menu_menu, 293, 0x08},
-    {open_menu_menu, 294, 0x5f}, {open_menu_menu, 295, 0x00}, {open_menu_menu, 296, 0x28},
-    {open_menu_menu, 297, 0xc4}, {open_menu_menu, 298, 0x5e}, {open_menu_menu, 299, 0x00},
-    {open_menu_menu, 376, 0x20}, {open_menu_menu, 377, 0xc4}, {open_menu_menu, 378, 0x5e},
+    {open_menu_menu, 284, 0x10}, {open_menu_menu, 285, 0x9d}, {open_menu_menu, 286, 0xd9},
+    {open_menu_menu, 287, 0x00}, {open_menu_menu, 292, 0x10}, {open_menu_menu, 293, 0xb3},
+    {open_menu_menu, 294, 0xab}, {open_menu_menu, 295, 0x00}, {open_menu_menu, 296, 0x10},
+    {open_menu_menu, 297, 0xbf}, {open_menu_menu, 298, 0xcb}, {open_menu_menu, 299, 0x00},
+    {open_menu_menu, 376, 0x10}, {open_menu_menu, 377, 0xd3}, {open_menu_menu, 378, 0xbf},
     {open_menu_menu, 379, 0x00}, {open_menu_menu, 412, 0x00}, {open_menu_menu, 413, 0x00},
     {open_menu_menu, 414, 0x00}, {open_menu_menu, 415, 0x00}, {open_menu_menu, 428, 0x00},
     {open_menu_menu, 429, 0x00}, {open_menu_menu, 430, 0x00}, {open_menu_menu, 431, 0x00},
@@ -3129,16 +3129,16 @@ inline constexpr OpenMenuChange open_menu_changes[] = {
     {open_menu_head, 3, 0x38},   {open_menu_head, 4, 0x00},   {open_menu_head, 5, 0x13},
     {open_menu_head, 6, 0x00},   {open_menu_head, 7, 0x38},   {open_menu_head, 8, 0x00},
     {open_menu_head, 9, 0x14},   {open_menu_head, 10, 0x00},  {open_menu_head, 11, 0x38},
-    {open_menu_head, 32, 0x00},  {open_menu_head, 33, 0x00},  {open_menu_menu, 0, 0x88},
-    {open_menu_menu, 1, 0x08},   {open_menu_menu, 2, 0x5f},   {open_menu_menu, 153, 0x00},
+    {open_menu_head, 32, 0x00},  {open_menu_head, 33, 0x00},  {open_menu_menu, 0, 0x10},
+    {open_menu_menu, 1, 0xa0},   {open_menu_menu, 2, 0xb9},   {open_menu_menu, 153, 0x00},
     {open_menu_menu, 154, 0x00}, {open_menu_menu, 155, 0x00}, {open_menu_menu, 156, 0x00},
     {open_menu_menu, 157, 0x71}, {open_menu_menu, 173, 0x71}, {open_menu_menu, 240, 0x02},
     {open_menu_menu, 247, 0x38}, {open_menu_menu, 248, 0x38}, {open_menu_menu, 252, 0x14},
     {open_menu_menu, 254, 0x38}, {open_menu_menu, 256, 0x13}, {open_menu_menu, 258, 0x38},
-    {open_menu_menu, 284, 0x74}, {open_menu_menu, 285, 0x08}, {open_menu_menu, 286, 0x5f},
-    {open_menu_menu, 292, 0x6c}, {open_menu_menu, 293, 0x08}, {open_menu_menu, 294, 0x5f},
-    {open_menu_menu, 296, 0x28}, {open_menu_menu, 297, 0xc4}, {open_menu_menu, 298, 0x5e},
-    {open_menu_menu, 376, 0x20}, {open_menu_menu, 377, 0xc4}, {open_menu_menu, 378, 0x5e},
+    {open_menu_menu, 284, 0x10}, {open_menu_menu, 285, 0x9d}, {open_menu_menu, 286, 0xd9},
+    {open_menu_menu, 292, 0x10}, {open_menu_menu, 293, 0xb3}, {open_menu_menu, 294, 0xab},
+    {open_menu_menu, 296, 0x10}, {open_menu_menu, 297, 0xbf}, {open_menu_menu, 298, 0xcb},
+    {open_menu_menu, 376, 0x10}, {open_menu_menu, 377, 0xd3}, {open_menu_menu, 378, 0xbf},
     {open_menu_nil, 0, 0x00},    {open_menu_nil, 1, 0x00},    {open_menu_nil, 2, 0x00},
     {open_menu_nil, 3, 0x00},    {open_menu_nil, 4, 0x00},    {open_menu_nil, 5, 0x00},
     {open_menu_nil, 6, 0x00},    {open_menu_nil, 7, 0x00},    {open_menu_nil, 8, 0x00},
@@ -3148,17 +3148,17 @@ inline constexpr OpenMenuChange open_menu_changes[] = {
     {open_menu_head, 4, 0x00},   {open_menu_head, 5, 0x13},   {open_menu_head, 6, 0x00},
     {open_menu_head, 7, 0x38},   {open_menu_head, 8, 0x00},   {open_menu_head, 9, 0x14},
     {open_menu_head, 10, 0x00},  {open_menu_head, 11, 0x38},  {open_menu_head, 32, 0x00},
-    {open_menu_head, 33, 0x00},  {open_menu_menu, 0, 0x88},   {open_menu_menu, 1, 0x08},
-    {open_menu_menu, 2, 0x5f},   {open_menu_menu, 153, 0x29}, {open_menu_menu, 157, 0x23},
+    {open_menu_head, 33, 0x00},  {open_menu_menu, 0, 0x10},   {open_menu_menu, 1, 0xa0},
+    {open_menu_menu, 2, 0xb9},   {open_menu_menu, 153, 0x29}, {open_menu_menu, 157, 0x23},
     {open_menu_menu, 173, 0x23}, {open_menu_menu, 240, 0x01}, {open_menu_menu, 244, 0x01},
     {open_menu_menu, 247, 0x38}, {open_menu_menu, 248, 0x38}, {open_menu_menu, 252, 0x14},
     {open_menu_menu, 254, 0x38}, {open_menu_menu, 256, 0x13}, {open_menu_menu, 258, 0x38},
     {open_menu_menu, 267, 0x66}, {open_menu_menu, 271, 0x65}, {open_menu_menu, 276, 0x12},
     {open_menu_menu, 278, 0x38}, {open_menu_menu, 279, 0x67}, {open_menu_menu, 283, 0x00},
-    {open_menu_menu, 284, 0x74}, {open_menu_menu, 285, 0x08}, {open_menu_menu, 286, 0x5f},
-    {open_menu_menu, 292, 0x6c}, {open_menu_menu, 293, 0x08}, {open_menu_menu, 294, 0x5f},
-    {open_menu_menu, 296, 0x28}, {open_menu_menu, 297, 0xc4}, {open_menu_menu, 298, 0x5e},
-    {open_menu_menu, 376, 0x20}, {open_menu_menu, 377, 0xc4}, {open_menu_menu, 378, 0x5e},
+    {open_menu_menu, 284, 0x10}, {open_menu_menu, 285, 0x9d}, {open_menu_menu, 286, 0xd9},
+    {open_menu_menu, 292, 0x10}, {open_menu_menu, 293, 0xb3}, {open_menu_menu, 294, 0xab},
+    {open_menu_menu, 296, 0x10}, {open_menu_menu, 297, 0xbf}, {open_menu_menu, 298, 0xcb},
+    {open_menu_menu, 376, 0x10}, {open_menu_menu, 377, 0xd3}, {open_menu_menu, 378, 0xbf},
     {open_menu_list, 150, 0x01}, {open_menu_nil, 0, 0x00},    {open_menu_nil, 1, 0x00},
     {open_menu_nil, 2, 0x00},    {open_menu_nil, 3, 0x00},    {open_menu_nil, 4, 0x00},
     {open_menu_nil, 5, 0x00},    {open_menu_nil, 6, 0x00},    {open_menu_nil, 7, 0x00},
@@ -3168,16 +3168,16 @@ inline constexpr OpenMenuChange open_menu_changes[] = {
     {open_menu_head, 3, 0x38},   {open_menu_head, 4, 0x00},   {open_menu_head, 5, 0x13},
     {open_menu_head, 6, 0x00},   {open_menu_head, 7, 0x38},   {open_menu_head, 8, 0x00},
     {open_menu_head, 9, 0x14},   {open_menu_head, 10, 0x00},  {open_menu_head, 11, 0x38},
-    {open_menu_head, 32, 0x00},  {open_menu_head, 33, 0x00},  {open_menu_menu, 0, 0x88},
-    {open_menu_menu, 1, 0x08},   {open_menu_menu, 2, 0x5f},   {open_menu_menu, 153, 0x29},
+    {open_menu_head, 32, 0x00},  {open_menu_head, 33, 0x00},  {open_menu_menu, 0, 0x10},
+    {open_menu_menu, 1, 0xa0},   {open_menu_menu, 2, 0xb9},   {open_menu_menu, 153, 0x29},
     {open_menu_menu, 244, 0x01}, {open_menu_menu, 247, 0x38}, {open_menu_menu, 248, 0x38},
     {open_menu_menu, 252, 0x14}, {open_menu_menu, 254, 0x38}, {open_menu_menu, 256, 0x13},
     {open_menu_menu, 258, 0x38}, {open_menu_menu, 267, 0x66}, {open_menu_menu, 271, 0x65},
     {open_menu_menu, 276, 0x12}, {open_menu_menu, 278, 0x38}, {open_menu_menu, 279, 0x67},
-    {open_menu_menu, 284, 0x74}, {open_menu_menu, 285, 0x08}, {open_menu_menu, 286, 0x5f},
-    {open_menu_menu, 292, 0x6c}, {open_menu_menu, 293, 0x08}, {open_menu_menu, 294, 0x5f},
-    {open_menu_menu, 296, 0x28}, {open_menu_menu, 297, 0xc4}, {open_menu_menu, 298, 0x5e},
-    {open_menu_menu, 376, 0x20}, {open_menu_menu, 377, 0xc4}, {open_menu_menu, 378, 0x5e},
+    {open_menu_menu, 284, 0x10}, {open_menu_menu, 285, 0x9d}, {open_menu_menu, 286, 0xd9},
+    {open_menu_menu, 292, 0x10}, {open_menu_menu, 293, 0xb3}, {open_menu_menu, 294, 0xab},
+    {open_menu_menu, 296, 0x10}, {open_menu_menu, 297, 0xbf}, {open_menu_menu, 298, 0xcb},
+    {open_menu_menu, 376, 0x10}, {open_menu_menu, 377, 0xd3}, {open_menu_menu, 378, 0xbf},
     {open_menu_list, 150, 0x01}, {open_menu_nil, 0, 0x00},    {open_menu_nil, 1, 0x00},
     {open_menu_nil, 2, 0x00},    {open_menu_nil, 3, 0x00},    {open_menu_nil, 4, 0x00},
     {open_menu_nil, 5, 0x00},    {open_menu_nil, 6, 0x00},    {open_menu_nil, 7, 0x00},
@@ -3187,16 +3187,16 @@ inline constexpr OpenMenuChange open_menu_changes[] = {
     {open_menu_head, 3, 0x38},   {open_menu_head, 4, 0x00},   {open_menu_head, 5, 0x13},
     {open_menu_head, 6, 0x00},   {open_menu_head, 7, 0x38},   {open_menu_head, 8, 0x00},
     {open_menu_head, 9, 0x14},   {open_menu_head, 10, 0x00},  {open_menu_head, 11, 0x38},
-    {open_menu_head, 32, 0x00},  {open_menu_head, 33, 0x00},  {open_menu_menu, 0, 0x88},
-    {open_menu_menu, 1, 0x08},   {open_menu_menu, 2, 0x5f},   {open_menu_menu, 153, 0x29},
+    {open_menu_head, 32, 0x00},  {open_menu_head, 33, 0x00},  {open_menu_menu, 0, 0x10},
+    {open_menu_menu, 1, 0xa0},   {open_menu_menu, 2, 0xb9},   {open_menu_menu, 153, 0x29},
     {open_menu_menu, 240, 0x01}, {open_menu_menu, 244, 0x01}, {open_menu_menu, 247, 0x38},
     {open_menu_menu, 248, 0x38}, {open_menu_menu, 252, 0x14}, {open_menu_menu, 254, 0x38},
     {open_menu_menu, 256, 0x13}, {open_menu_menu, 258, 0x38}, {open_menu_menu, 276, 0x12},
-    {open_menu_menu, 278, 0x38}, {open_menu_menu, 284, 0x74}, {open_menu_menu, 285, 0x08},
-    {open_menu_menu, 286, 0x5f}, {open_menu_menu, 292, 0x6c}, {open_menu_menu, 293, 0x08},
-    {open_menu_menu, 294, 0x5f}, {open_menu_menu, 296, 0x28}, {open_menu_menu, 297, 0xc4},
-    {open_menu_menu, 298, 0x5e}, {open_menu_menu, 376, 0x20}, {open_menu_menu, 377, 0xc4},
-    {open_menu_menu, 378, 0x5e}, {open_menu_list, 150, 0x01}, {open_menu_nil, 0, 0x00},
+    {open_menu_menu, 278, 0x38}, {open_menu_menu, 284, 0x10}, {open_menu_menu, 285, 0x9d},
+    {open_menu_menu, 286, 0xd9}, {open_menu_menu, 292, 0x10}, {open_menu_menu, 293, 0xb3},
+    {open_menu_menu, 294, 0xab}, {open_menu_menu, 296, 0x10}, {open_menu_menu, 297, 0xbf},
+    {open_menu_menu, 298, 0xcb}, {open_menu_menu, 376, 0x10}, {open_menu_menu, 377, 0xd3},
+    {open_menu_menu, 378, 0xbf}, {open_menu_list, 150, 0x01}, {open_menu_nil, 0, 0x00},
     {open_menu_nil, 1, 0x00},    {open_menu_nil, 2, 0x00},    {open_menu_nil, 3, 0x00},
     {open_menu_nil, 4, 0x00},    {open_menu_nil, 5, 0x00},    {open_menu_nil, 6, 0x00},
     {open_menu_nil, 7, 0x00},    {open_menu_nil, 8, 0x00},    {open_menu_nil, 9, 0x00},
@@ -3369,7 +3369,7 @@ inline constexpr OpenMenuCall open_menu_calls[] = {
      {-1, 0}},
     {open_menu_calls_options, 1, {{open_menu_menu, 0}}, {-1, 0}},
 };
-// End of reference cases wxgwjqnrzt.
+// End of reference cases pgqxxpmjjv.
 
 struct MenuFixture {
     bool out_of_list_storage{};

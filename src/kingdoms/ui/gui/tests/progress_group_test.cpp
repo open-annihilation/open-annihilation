@@ -57,7 +57,7 @@ inline constexpr PropertyNameCase property_name_cases[] = {
 };
 // End of reference cases vkwjywrhnw.
 
-// Reference cases, generated: set xshwgyppzv, 1 case. Do not edit by hand.
+// Reference cases, generated: set tkmwymhvtm, 1 case. Do not edit by hand.
 enum ProgressConstructBuffer : int8_t { progress_construct_progress };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -97,9 +97,9 @@ struct ProgressConstructChange {
 };
 
 inline constexpr ProgressConstructChange progress_construct_changes[] = {
-    {progress_construct_progress, 0, 0xd4},
-    {progress_construct_progress, 1, 0x4d},
-    {progress_construct_progress, 2, 0x5f},
+    {progress_construct_progress, 0, 0x10},
+    {progress_construct_progress, 1, 0x08},
+    {progress_construct_progress, 2, 0xa1},
     {progress_construct_progress, 3, 0x00},
     {progress_construct_progress, 21, 0x00},
     {progress_construct_progress, 121, 0x00},
@@ -143,7 +143,7 @@ inline constexpr ProgressConstructCall progress_construct_calls[] = {
      {-1, 0}},
     {progress_construct_calls_set_state, 2, {{progress_construct_progress, 0}, {-1, 1}}, {-1, 0}},
 };
-// End of reference cases xshwgyppzv.
+// End of reference cases tkmwymhvtm.
 
 // Reference cases, generated: set hythnzpgxm, 5 cases. Do not edit by hand.
 enum ProgressInputBuffer : int8_t { progress_input_progress, progress_input_stream };

@@ -39,7 +39,7 @@ using oa::kingdoms::ui::gui::panel::find_deep;
 using namespace oa::kingdoms::ui::screens_skirmish;
 using oa::formats::gui::Widget;
 
-// Reference cases, generated: set rwqswtnqzg, 5 cases. Do not edit by hand.
+// Reference cases, generated: set mnhgmgtvnw, 5 cases. Do not edit by hand.
 enum RoomClickBuffer : int8_t {
     room_click_room,
     room_click_event,
@@ -104,7 +104,7 @@ inline constexpr RoomClickCase room_click_cases[] = {
      false,
      0,
      0,
-     4,
+     5,
      5,
      8},
     {"Play",
@@ -114,7 +114,7 @@ inline constexpr RoomClickCase room_click_cases[] = {
      0u,
      false,
      0,
-     4,
+     5,
      0,
      13,
      3},
@@ -125,7 +125,7 @@ inline constexpr RoomClickCase room_click_cases[] = {
      0u,
      false,
      0,
-     4,
+     5,
      0,
      16,
      3},
@@ -141,8 +141,9 @@ struct RoomClickChange {
 inline constexpr RoomClickChange room_click_changes[] = {
     {room_click_room, 23, 0x01},
     {room_click_settings, 29, 0x01},
-    {room_click_screen, 0, 0xd0},
-    {room_click_screen, 2, 0x5f},
+    {room_click_screen, 0, 0x10},
+    {room_click_screen, 1, 0xd4},
+    {room_click_screen, 2, 0x9e},
 };
 
 enum RoomClickCalled : uint8_t {
@@ -213,7 +214,7 @@ inline constexpr RoomClickCall room_click_calls[] = {
      {-1, 0}},
 };
 
-// End of reference cases rwqswtnqzg.
+// End of reference cases mnhgmgtvnw.
 // Reference cases, generated: set ktkkrpnygv, 10 cases. Do not edit by hand.
 enum RoomColourBuffer : int8_t {
     room_colour_room,

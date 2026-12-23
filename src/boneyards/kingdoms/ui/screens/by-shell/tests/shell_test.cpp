@@ -969,7 +969,7 @@ void check_logins_apart(const oa::AssetStore& files) {
 }
 
 // clang-format off
-// Reference cases, generated: set xvyzzswztw, 1 case. Do not edit by hand.
+// Reference cases, generated: set gtpqzmxpwj, 1 case. Do not edit by hand.
 enum OpenRegisterConsoleBuffer : int8_t { open_register_console_console, open_register_console_username, open_register_console_password, open_register_console_key, open_register_console_email, open_register_console_status, open_register_console_okay, open_register_console_cancel, open_register_console_shade, open_register_console_shade_table };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -994,7 +994,7 @@ struct OpenRegisterConsoleCase {
     uint32_t call_count{};
 };
 inline constexpr OpenRegisterConsoleCase open_register_console_cases[] = {
-    {"opened", {open_register_console_console, 0}, {open_register_console_shade_table, 0}, 5736160u, 0u, {open_register_console_console, 0}, true, 939528192u, 0, 23, 0, 26},
+    {"opened", {open_register_console_console, 0}, {open_register_console_shade_table, 0}, 15252240u, 0u, {open_register_console_console, 0}, true, 939528192u, 0, 23, 0, 26},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct OpenRegisterConsoleChange {
@@ -1003,9 +1003,9 @@ struct OpenRegisterConsoleChange {
     uint8_t value{};
 };
 inline constexpr OpenRegisterConsoleChange open_register_console_changes[] = {
-    {open_register_console_console, 0, 0x14},
-    {open_register_console_console, 1, 0xf8},
-    {open_register_console_console, 2, 0x5e},
+    {open_register_console_console, 0, 0x10},
+    {open_register_console_console, 1, 0x8b},
+    {open_register_console_console, 2, 0xb4},
     {open_register_console_console, 162, 0x1e},
     {open_register_console_console, 164, 0x38},
     {open_register_console_console, 166, 0x1c},
@@ -1064,7 +1064,7 @@ inline constexpr OpenRegisterConsoleCall open_register_console_calls[] = {
     {open_register_console_calls_shade_picture, 5, {{open_register_console_shade, 0}, {-3, 0}, {-3, 0}, {-1, 0}, {-1, 18}}, {-1, 0}},
     {open_register_console_calls_make_brush, 4, {{-1, 0}, {-1, 0}, {-1, 0}, {-1, 128}}, {-1, 7}},
 };
-// End of reference cases xvyzzswztw.
+// End of reference cases gtpqzmxpwj.
 // Reference cases, generated: set xgqmvyrrmw, 10 cases. Do not edit by hand.
 enum GateRegisterOkayBuffer : int8_t { gate_register_okay_console, gate_register_okay_username, gate_register_okay_password, gate_register_okay_key, gate_register_okay_email, gate_register_okay_username_letters, gate_register_okay_password_letters, gate_register_okay_key_letters, gate_register_okay_email_letters, gate_register_okay_okay };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1126,7 +1126,7 @@ inline constexpr GateRegisterOkayChange gate_register_okay_changes[] = {
     {gate_register_okay_okay, 60, 0x00},
 };
 // End of reference cases xgqmvyrrmw.
-// Reference cases, generated: set zhzpjxvpzx, 3 cases. Do not edit by hand.
+// Reference cases, generated: set zrsxmkznmn, 3 cases. Do not edit by hand.
 enum PressRegisterButtonBuffer : int8_t { press_register_button_console, press_register_button_username, press_register_button_password, press_register_button_key, press_register_button_email, press_register_button_username_letters, press_register_button_password_letters, press_register_button_key_letters, press_register_button_email_letters, press_register_button_okay, press_register_button_cancel, press_register_button_press, press_register_button_session };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -1172,9 +1172,9 @@ struct PressRegisterButtonCase {
     uint32_t call_count{};
 };
 inline constexpr PressRegisterButtonCase press_register_button_cases[] = {
-    {{press_register_button_console, 0}, {press_register_button_press, 0}, 1u, {press_register_button_cancel, 0}, {press_register_button_okay, 0}, {press_register_button_username, 0}, {press_register_button_email, 0}, {press_register_button_password, 0}, {press_register_button_key, 0}, 0u, {press_register_button_username_letters, 1}, 1u, 31u, {press_register_button_password_letters, 1}, 1u, 31u, {press_register_button_key_letters, 1}, 1u, 31u, {press_register_button_email_letters, 1}, 1u, 31u, 2, 3, {press_register_button_okay, 0}, {press_register_button_session, 0}, 5736160u, false, 0, 0, 2, 0, 5},
-    {{press_register_button_console, 0}, {press_register_button_press, 0}, 1u, {press_register_button_cancel, 0}, {press_register_button_okay, 0}, {press_register_button_username, 0}, {press_register_button_email, 0}, {press_register_button_password, 0}, {press_register_button_key, 0}, 0u, {press_register_button_username_letters, 1}, 1u, 31u, {press_register_button_password_letters, 1}, 1u, 31u, {press_register_button_key_letters, 1}, 1u, 31u, {press_register_button_email_letters, 1}, 1u, 31u, 0, 3, {press_register_button_okay, 0}, {press_register_button_session, 0}, 5736160u, false, 0, 2, 0, 5, 0},
-    {{press_register_button_console, 0}, {press_register_button_press, 0}, 1u, {press_register_button_cancel, 0}, {press_register_button_okay, 0}, {press_register_button_username, 0}, {press_register_button_email, 0}, {press_register_button_password, 0}, {press_register_button_key, 0}, 0u, {press_register_button_username_letters, 1}, 1u, 31u, {press_register_button_password_letters, 1}, 1u, 31u, {press_register_button_key_letters, 1}, 1u, 31u, {press_register_button_email_letters, 1}, 1u, 31u, 2, 3, {press_register_button_cancel, 0}, {press_register_button_session, 0}, 5736160u, false, 0, 2, 1, 5, 2},
+    {{press_register_button_console, 0}, {press_register_button_press, 0}, 1u, {press_register_button_cancel, 0}, {press_register_button_okay, 0}, {press_register_button_username, 0}, {press_register_button_email, 0}, {press_register_button_password, 0}, {press_register_button_key, 0}, 0u, {press_register_button_username_letters, 1}, 1u, 31u, {press_register_button_password_letters, 1}, 1u, 31u, {press_register_button_key_letters, 1}, 1u, 31u, {press_register_button_email_letters, 1}, 1u, 31u, 2, 3, {press_register_button_okay, 0}, {press_register_button_session, 0}, 15252240u, false, 0, 0, 2, 0, 5},
+    {{press_register_button_console, 0}, {press_register_button_press, 0}, 1u, {press_register_button_cancel, 0}, {press_register_button_okay, 0}, {press_register_button_username, 0}, {press_register_button_email, 0}, {press_register_button_password, 0}, {press_register_button_key, 0}, 0u, {press_register_button_username_letters, 1}, 1u, 31u, {press_register_button_password_letters, 1}, 1u, 31u, {press_register_button_key_letters, 1}, 1u, 31u, {press_register_button_email_letters, 1}, 1u, 31u, 0, 3, {press_register_button_okay, 0}, {press_register_button_session, 0}, 15252240u, false, 0, 2, 0, 5, 0},
+    {{press_register_button_console, 0}, {press_register_button_press, 0}, 1u, {press_register_button_cancel, 0}, {press_register_button_okay, 0}, {press_register_button_username, 0}, {press_register_button_email, 0}, {press_register_button_password, 0}, {press_register_button_key, 0}, 0u, {press_register_button_username_letters, 1}, 1u, 31u, {press_register_button_password_letters, 1}, 1u, 31u, {press_register_button_key_letters, 1}, 1u, 31u, {press_register_button_email_letters, 1}, 1u, 31u, 2, 3, {press_register_button_cancel, 0}, {press_register_button_session, 0}, 15252240u, false, 0, 2, 1, 5, 2},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct PressRegisterButtonChange {
@@ -1205,7 +1205,7 @@ inline constexpr PressRegisterButtonCall press_register_button_calls[] = {
     {press_register_button_calls_add_status_line, 1, {{-3, 0}}, {-1, 0}},
     {press_register_button_calls_allocate, 1, {{-1, 351}}, {-1, 0}},
 };
-// End of reference cases zhzpjxvpzx.
+// End of reference cases zrsxmkznmn.
 // clang-format on
 
 constexpr std::string_view kPage = "https://register.coreprime.net";

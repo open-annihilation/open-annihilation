@@ -54,7 +54,7 @@ inline constexpr OutcodeCase outcode_cases[] = {
     {"negative right", 0, 0, -1, -1, {outcode_game, 0}, 10u},
 };
 // End of reference cases nsrmvwknwp.
-// Reference cases, generated: set zhqnztxtwm, 4 cases. Do not edit by hand.
+// Reference cases, generated: set wprsgnpkqy, 4 cases. Do not edit by hand.
 enum TargetRingBuffer : int8_t { target_ring_frame, target_ring_order, target_ring_point, target_ring_unit, target_ring_defs, target_ring_holder, target_ring_device, target_ring_methods };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -90,10 +90,10 @@ struct TargetRingCase {
     uint32_t call_count{};
 };
 inline constexpr TargetRingCase target_ring_cases[] = {
-    {"order point", {target_ring_frame, 0}, {target_ring_order, 0}, {target_ring_point, 0}, 1u, 100, 50, {-1, 0}, 19660800, 1310720, 13107200, 0, 0, 0, {-1, 0}, 0, {target_ring_methods, 0}, 5067136u, 5068464u, 0, 12, 0, 7},
-    {"target unit", {target_ring_frame, 0}, {target_ring_order, 0}, {target_ring_point, 0}, 1u, 100, 50, {target_ring_unit, 0}, 7, 8, 9, 26219060, 2031616, 16384000, {target_ring_defs, 0}, 2981888, {target_ring_methods, 0}, 5067136u, 5068464u, 12, 12, 7, 7},
-    {"negative width", {target_ring_frame, 0}, {target_ring_order, 0}, {target_ring_point, 0}, 1u, 0, 0, {target_ring_unit, 0}, 0, 0, 0, 655360, -196608, 1310720, {target_ring_defs, 0}, -393216, {target_ring_methods, 0}, 5067136u, 5068464u, 24, 12, 14, 7},
-    {"out of view", {target_ring_frame, 0}, {target_ring_order, 0}, {target_ring_point, 0}, 1u, 100, 50, {-1, 0}, 19660800, 1310720, 13107200, 0, 0, 0, {-1, 0}, 0, {target_ring_methods, 0}, 5067136u, 5068464u, 36, 12, 21, 1},
+    {"order point", {target_ring_frame, 0}, {target_ring_order, 0}, {target_ring_point, 0}, 1u, 100, 50, {-1, 0}, 19660800, 1310720, 13107200, 0, 0, 0, {-1, 0}, 0, {target_ring_methods, 0}, 12225808u, 10700560u, 0, 12, 0, 7},
+    {"target unit", {target_ring_frame, 0}, {target_ring_order, 0}, {target_ring_point, 0}, 1u, 100, 50, {target_ring_unit, 0}, 7, 8, 9, 26219060, 2031616, 16384000, {target_ring_defs, 0}, 2981888, {target_ring_methods, 0}, 12225808u, 10700560u, 12, 12, 7, 7},
+    {"negative width", {target_ring_frame, 0}, {target_ring_order, 0}, {target_ring_point, 0}, 1u, 0, 0, {target_ring_unit, 0}, 0, 0, 0, 655360, -196608, 1310720, {target_ring_defs, 0}, -393216, {target_ring_methods, 0}, 12225808u, 10700560u, 24, 12, 14, 7},
+    {"out of view", {target_ring_frame, 0}, {target_ring_order, 0}, {target_ring_point, 0}, 1u, 100, 50, {-1, 0}, 19660800, 1310720, 13107200, 0, 0, 0, {-1, 0}, 0, {target_ring_methods, 0}, 12225808u, 10700560u, 36, 12, 21, 1},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct TargetRingChange {
@@ -184,14 +184,14 @@ inline constexpr TargetRingCall target_ring_calls[] = {
     {target_ring_calls_leave, 1, {{target_ring_holder, 0}}, {-1, 0}},
     {target_ring_calls_visible, 1, {{-2, 0}}, {-1, 0}},
 };
-// End of reference cases zhqnztxtwm.
+// End of reference cases wprsgnpkqy.
 /// The seventeen vertices each drawn ring's submit received in the same recording, x and y.
 constexpr std::array<std::array<float, 2>, 17> target_ring_vertices[] = {
     {{{232.0f, 140.0f}, {230.0f, 151.0f}, {223.0f, 160.0f}, {212.0f, 166.0f}, {200.0f, 168.0f}, {188.0f, 166.0f}, {177.0f, 160.0f}, {170.0f, 151.0f}, {168.0f, 140.0f}, {170.0f, 129.0f}, {177.0f, 120.0f}, {188.0f, 114.0f}, {200.0f, 112.0f}, {212.0f, 114.0f}, {223.0f, 120.0f}, {230.0f, 129.0f}, {232.0f, 140.0f}}},
     {{{345.0f, 185.0f}, {342.0f, 200.0f}, {332.0f, 213.0f}, {317.0f, 222.0f}, {300.0f, 225.0f}, {283.0f, 222.0f}, {268.0f, 213.0f}, {258.0f, 200.0f}, {255.0f, 185.0f}, {258.0f, 170.0f}, {268.0f, 157.0f}, {283.0f, 148.0f}, {300.0f, 145.0f}, {317.0f, 148.0f}, {332.0f, 157.0f}, {342.0f, 170.0f}, {345.0f, 185.0f}}},
     {{{4.0f, 22.0f}, {4.0f, 20.0f}, {6.0f, 18.0f}, {8.0f, 17.0f}, {10.0f, 17.0f}, {12.0f, 17.0f}, {14.0f, 18.0f}, {16.0f, 20.0f}, {16.0f, 22.0f}, {16.0f, 24.0f}, {14.0f, 26.0f}, {12.0f, 27.0f}, {10.0f, 27.0f}, {8.0f, 27.0f}, {6.0f, 26.0f}, {4.0f, 24.0f}, {4.0f, 22.0f}}},
 };
-// Reference cases, generated: set tzgsmsyjwy, 7 cases. Do not edit by hand.
+// Reference cases, generated: set spspzwmktq, 7 cases. Do not edit by hand.
 enum RangeRingBuffer : int8_t { range_ring_frame, range_ring_centre, range_ring_label, range_ring_game, range_ring_verts, range_ring_holder, range_ring_device, range_ring_methods, range_ring_fonts, range_ring_ui };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -228,13 +228,13 @@ struct RangeRingCase {
     uint32_t call_count{};
 };
 inline constexpr RangeRingCase range_ring_cases[] = {
-    {"ground below the centre", {range_ring_frame, 0}, {range_ring_centre, 0}, 16, 4294901760u, {-1, 0}, 0, 100, 50, 19660800, 1310720, 13107200, 0, 0, 639, 431, {range_ring_methods, 0}, 5067136u, 5068464u, {range_ring_game, 0}, 0, 192, 0, 33},
-    {"ground above, labelled", {range_ring_frame, 0}, {range_ring_centre, 0}, 24, 4294967040u, {range_ring_label, 0}, 1, 100, 50, 19660800, 1310720, 13107200, 0, 0, 639, 431, {range_ring_methods, 0}, 5067136u, 5068464u, {range_ring_game, 0}, 192, 324, 33, 86},
-    {"clipped, label past the middle", {range_ring_frame, 0}, {range_ring_centre, 0}, 30, 4286578816u, {range_ring_label, 0}, 4, 100, 50, 19660800, 1310720, 13107200, 0, 0, 205, 431, {range_ring_methods, 0}, 5067136u, 5068464u, {range_ring_game, 0}, 516, 252, 119, 60},
-    {"clipped, label placed", {range_ring_frame, 0}, {range_ring_centre, 0}, 30, 4286578816u, {range_ring_label, 0}, 1, 100, 50, 19660800, 1310720, 13107200, 0, 0, 205, 431, {range_ring_methods, 0}, 5067136u, 5068464u, {range_ring_game, 0}, 768, 252, 179, 60},
-    {"label outside", {range_ring_frame, 0}, {range_ring_centre, 0}, 20, 4294967295u, {range_ring_label, 0}, 2, 100, 50, 19660800, 1310720, 13107200, 0, 0, 639, 160, {range_ring_methods, 0}, 5067136u, 5068464u, {range_ring_game, 0}, 1020, 300, 239, 44},
-    {"nothing kept", {range_ring_frame, 0}, {range_ring_centre, 0}, 20, 4294967295u, {range_ring_label, 0}, 0, 100, 50, 19660800, 1310720, 13107200, 0, 0, 10, 10, {range_ring_methods, 0}, 5067136u, 5068464u, {range_ring_game, 0}, 1320, 0, 283, 33},
-    {"too small", {range_ring_frame, 0}, {range_ring_centre, 0}, 1, 4294967295u, {range_ring_label, 0}, 0, 100, 50, 19660800, 1310720, 13107200, 0, 0, 639, 431, {range_ring_methods, 0}, 5067136u, 5068464u, {range_ring_game, 0}, 1320, 0, 316, 0},
+    {"ground below the centre", {range_ring_frame, 0}, {range_ring_centre, 0}, 16, 4294901760u, {-1, 0}, 0, 100, 50, 19660800, 1310720, 13107200, 0, 0, 639, 431, {range_ring_methods, 0}, 12225808u, 10700560u, {range_ring_game, 0}, 0, 192, 0, 33},
+    {"ground above, labelled", {range_ring_frame, 0}, {range_ring_centre, 0}, 24, 4294967040u, {range_ring_label, 0}, 1, 100, 50, 19660800, 1310720, 13107200, 0, 0, 639, 431, {range_ring_methods, 0}, 12225808u, 10700560u, {range_ring_game, 0}, 192, 324, 33, 86},
+    {"clipped, label past the middle", {range_ring_frame, 0}, {range_ring_centre, 0}, 30, 4286578816u, {range_ring_label, 0}, 4, 100, 50, 19660800, 1310720, 13107200, 0, 0, 205, 431, {range_ring_methods, 0}, 12225808u, 10700560u, {range_ring_game, 0}, 516, 252, 119, 60},
+    {"clipped, label placed", {range_ring_frame, 0}, {range_ring_centre, 0}, 30, 4286578816u, {range_ring_label, 0}, 1, 100, 50, 19660800, 1310720, 13107200, 0, 0, 205, 431, {range_ring_methods, 0}, 12225808u, 10700560u, {range_ring_game, 0}, 768, 252, 179, 60},
+    {"label outside", {range_ring_frame, 0}, {range_ring_centre, 0}, 20, 4294967295u, {range_ring_label, 0}, 2, 100, 50, 19660800, 1310720, 13107200, 0, 0, 639, 160, {range_ring_methods, 0}, 12225808u, 10700560u, {range_ring_game, 0}, 1020, 300, 239, 44},
+    {"nothing kept", {range_ring_frame, 0}, {range_ring_centre, 0}, 20, 4294967295u, {range_ring_label, 0}, 0, 100, 50, 19660800, 1310720, 13107200, 0, 0, 10, 10, {range_ring_methods, 0}, 12225808u, 10700560u, {range_ring_game, 0}, 1320, 0, 283, 33},
+    {"too small", {range_ring_frame, 0}, {range_ring_centre, 0}, 1, 4294967295u, {range_ring_label, 0}, 0, 100, 50, 19660800, 1310720, 13107200, 0, 0, 639, 431, {range_ring_methods, 0}, 12225808u, 10700560u, {range_ring_game, 0}, 1320, 0, 316, 0},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct RangeRingChange {
@@ -1891,7 +1891,7 @@ inline constexpr RangeRingCall range_ring_calls[] = {
     {range_ring_calls_ground, 1, {{-2, 0}}, {-1, 5}},
     {range_ring_calls_release, 1, {{range_ring_verts, 0}}, {-1, 0}},
 };
-// End of reference cases tzgsmsyjwy.
+// End of reference cases spspzwmktq.
 // Reference cases, generated: set qtzkkywxxp, 7 cases. Do not edit by hand.
 enum CursorPathBuffer : int8_t { cursor_path_frame, cursor_path_order, cursor_path_point, cursor_path_game, cursor_path_pips, cursor_path_pictures };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -2015,7 +2015,7 @@ inline constexpr CursorPathCall cursor_path_calls[] = {
     {cursor_path_calls_blit, 6, {{cursor_path_pictures, 32}, {-1, 4294967267}, {-1, 4294967246}, {-1, 1}, {-1, 0}, {-1, 0}}, {-1, 0}},
 };
 // End of reference cases qtzkkywxxp.
-// Reference cases, generated: set gspsgmthvt, 9 cases. Do not edit by hand.
+// Reference cases, generated: set jwwkhqmksm, 9 cases. Do not edit by hand.
 enum WeaponOverlayBuffer : int8_t { weapon_overlay_frame, weapon_overlay_order, weapon_overlay_point, weapon_overlay_unit, weapon_overlay_victim, weapon_overlay_defs, weapon_overlay_weapon_a, weapon_overlay_weapon_b, weapon_overlay_kinds, weapon_overlay_game, weapon_overlay_picture, weapon_overlay_pictures, weapon_overlay_holder, weapon_overlay_device, weapon_overlay_methods };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -2082,15 +2082,15 @@ struct WeaponOverlayCase {
     uint32_t call_count{};
 };
 inline constexpr WeaponOverlayCase weapon_overlay_cases[] = {
-    {"order point", {weapon_overlay_frame, 0}, {weapon_overlay_order, 0}, {weapon_overlay_point, 0}, 1u, 100, 50, 3u, {weapon_overlay_unit, 0}, {-1, 0}, 19660800, 1310720, 13107200, 0, 0, 0, 0, 0, 0, 0, 0, 0u, {-1, 0}, {-1, 0}, {-1, 0}, {weapon_overlay_defs, 0}, 4660u, 0, 0, 0, -5, 0u, 0, 0u, 0, 0u, 14u, 0u, 1007u, {weapon_overlay_picture, 0}, {weapon_overlay_picture, 0}, 3u, {weapon_overlay_pictures, 0}, 2u, {weapon_overlay_pictures, 16}, {weapon_overlay_pictures, 32}, {weapon_overlay_methods, 0}, 5068464u, {weapon_overlay_game, 0}, {weapon_overlay_kinds, 0}, 0, 12, 0, 7},
-    {"middle of the span", {weapon_overlay_frame, 0}, {weapon_overlay_order, 0}, {weapon_overlay_point, 0}, 1u, 100, 50, 3u, {weapon_overlay_unit, 0}, {-1, 0}, 19660800, 1310720, 13107200, 0, 0, -7, 10, 3, 2, -4, 6, 0u, {-1, 0}, {-1, 0}, {-1, 0}, {weapon_overlay_defs, 0}, 4660u, 0, 0, 0, -5, 0u, 0, 0u, 0, 32u, 14u, 0u, 1007u, {weapon_overlay_picture, 0}, {weapon_overlay_picture, 0}, 3u, {weapon_overlay_pictures, 0}, 2u, {weapon_overlay_pictures, 16}, {weapon_overlay_pictures, 32}, {weapon_overlay_methods, 0}, 5068464u, {weapon_overlay_game, 0}, {weapon_overlay_kinds, 0}, 12, 12, 7, 7},
-    {"target in sight", {weapon_overlay_frame, 0}, {weapon_overlay_order, 0}, {weapon_overlay_point, 0}, 1u, 100, 50, 3u, {weapon_overlay_unit, 0}, {weapon_overlay_victim, 0}, 19660800, 1310720, 13107200, 0, 0, 0, 0, 0, 0, 0, 0, 0u, {-1, 0}, {-1, 0}, {-1, 0}, {weapon_overlay_defs, 0}, 4660u, 26902528, 786432, -196613, -5, 0u, 0, 0u, 0, 0u, 14u, 0u, 1007u, {weapon_overlay_picture, 0}, {weapon_overlay_picture, 0}, 3u, {weapon_overlay_pictures, 0}, 2u, {weapon_overlay_pictures, 16}, {weapon_overlay_pictures, 32}, {weapon_overlay_methods, 0}, 5068464u, {weapon_overlay_game, 0}, {weapon_overlay_kinds, 0}, 24, 17, 14, 8},
-    {"target last seen", {weapon_overlay_frame, 0}, {weapon_overlay_order, 0}, {weapon_overlay_point, 0}, 1u, 100, 50, 3u, {weapon_overlay_unit, 0}, {weapon_overlay_victim, 0}, 19660800, 1310720, 13107200, -12, 77, 0, 0, 0, 0, 0, 0, 1048640u, {-1, 0}, {-1, 0}, {-1, 0}, {weapon_overlay_defs, 0}, 4660u, 26902528, 786432, -196613, -5, 0u, 0, 0u, 0, 0u, 14u, 0u, 1007u, {weapon_overlay_picture, 0}, {weapon_overlay_picture, 0}, 3u, {weapon_overlay_pictures, 0}, 2u, {weapon_overlay_pictures, 16}, {weapon_overlay_pictures, 32}, {weapon_overlay_methods, 0}, 5068464u, {weapon_overlay_game, 0}, {weapon_overlay_kinds, 0}, 41, 12, 22, 8},
-    {"target never seen", {weapon_overlay_frame, 0}, {weapon_overlay_order, 0}, {weapon_overlay_point, 0}, 1u, 100, 50, 3u, {weapon_overlay_unit, 0}, {weapon_overlay_victim, 0}, 19660800, 1310720, 13107200, 0, 0, 0, 0, 0, 0, 0, 0, 64u, {-1, 0}, {-1, 0}, {-1, 0}, {weapon_overlay_defs, 0}, 4660u, 26902528, 786432, -196613, -5, 0u, 0, 0u, 0, 0u, 14u, 0u, 1007u, {weapon_overlay_picture, 0}, {weapon_overlay_picture, 0}, 3u, {weapon_overlay_pictures, 0}, 2u, {weapon_overlay_pictures, 16}, {weapon_overlay_pictures, 32}, {weapon_overlay_methods, 0}, 5068464u, {weapon_overlay_game, 0}, {weapon_overlay_kinds, 0}, 53, 17, 30, 8},
-    {"no cursor", {weapon_overlay_frame, 0}, {weapon_overlay_order, 0}, {weapon_overlay_point, 0}, 1u, 100, 50, 3u, {weapon_overlay_unit, 0}, {weapon_overlay_victim, 0}, 19660800, 1310720, 13107200, 0, 0, 0, 0, 0, 0, 0, 0, 0u, {-1, 0}, {-1, 0}, {-1, 0}, {weapon_overlay_defs, 0}, 4660u, 26902528, 786432, -196613, -5, 0u, 0, 0u, 0, 0u, 0u, 0u, 1007u, {weapon_overlay_picture, 0}, {weapon_overlay_picture, 0}, 3u, {weapon_overlay_pictures, 0}, 2u, {weapon_overlay_pictures, 16}, {weapon_overlay_pictures, 32}, {weapon_overlay_methods, 0}, 5068464u, {weapon_overlay_game, 0}, {weapon_overlay_kinds, 0}, 70, 17, 38, 1},
-    {"out of view", {weapon_overlay_frame, 0}, {weapon_overlay_order, 0}, {weapon_overlay_point, 0}, 1u, 100, 50, 3u, {weapon_overlay_unit, 0}, {-1, 0}, 19660800, 1310720, 13107200, 0, 0, 0, 0, 0, 0, 0, 0, 0u, {-1, 0}, {-1, 0}, {-1, 0}, {weapon_overlay_defs, 0}, 4660u, 0, 0, 0, -5, 0u, 0, 0u, 0, 0u, 14u, 0u, 1007u, {weapon_overlay_picture, 0}, {weapon_overlay_picture, 0}, 3u, {weapon_overlay_pictures, 0}, 2u, {weapon_overlay_pictures, 16}, {weapon_overlay_pictures, 32}, {weapon_overlay_methods, 0}, 5068464u, {weapon_overlay_game, 0}, {weapon_overlay_kinds, 0}, 87, 12, 39, 1},
-    {"ranges round an attack", {weapon_overlay_frame, 0}, {weapon_overlay_order, 0}, {weapon_overlay_point, 0}, 1u, 100, 50, 3u, {weapon_overlay_unit, 0}, {-1, 0}, 19660800, 1310720, 13107200, 0, 0, 0, 0, 0, 0, 0, 0, 0u, {weapon_overlay_weapon_a, 0}, {-1, 0}, {weapon_overlay_weapon_b, 0}, {weapon_overlay_defs, 0}, 4660u, 0, 0, 0, -5, 9u, 30, 0u, 0, 0u, 1u, 1u, 1007u, {weapon_overlay_picture, 0}, {weapon_overlay_picture, 0}, 3u, {weapon_overlay_pictures, 0}, 2u, {weapon_overlay_pictures, 16}, {weapon_overlay_pictures, 32}, {weapon_overlay_methods, 0}, 5068464u, {weapon_overlay_game, 0}, {weapon_overlay_kinds, 0}, 99, 12, 40, 10},
-    {"ranges on an even tick", {weapon_overlay_frame, 0}, {weapon_overlay_order, 0}, {weapon_overlay_point, 0}, 1u, 100, 50, 3u, {weapon_overlay_unit, 0}, {-1, 0}, 19660800, 1310720, 13107200, 0, 0, 0, 0, 0, 0, 0, 0, 0u, {weapon_overlay_weapon_a, 0}, {-1, 0}, {weapon_overlay_weapon_b, 0}, {weapon_overlay_defs, 0}, 4660u, 0, 0, 0, -5, 9u, 30, 0u, 0, 0u, 1u, 1u, 1008u, {weapon_overlay_picture, 0}, {weapon_overlay_picture, 0}, 3u, {weapon_overlay_pictures, 0}, 2u, {weapon_overlay_pictures, 16}, {weapon_overlay_pictures, 32}, {weapon_overlay_methods, 0}, 5068464u, {weapon_overlay_game, 0}, {weapon_overlay_kinds, 0}, 111, 12, 50, 10},
+    {"order point", {weapon_overlay_frame, 0}, {weapon_overlay_order, 0}, {weapon_overlay_point, 0}, 1u, 100, 50, 3u, {weapon_overlay_unit, 0}, {-1, 0}, 19660800, 1310720, 13107200, 0, 0, 0, 0, 0, 0, 0, 0, 0u, {-1, 0}, {-1, 0}, {-1, 0}, {weapon_overlay_defs, 0}, 4660u, 0, 0, 0, -5, 0u, 0, 0u, 0, 0u, 14u, 0u, 1007u, {weapon_overlay_picture, 0}, {weapon_overlay_picture, 0}, 3u, {weapon_overlay_pictures, 0}, 2u, {weapon_overlay_pictures, 16}, {weapon_overlay_pictures, 32}, {weapon_overlay_methods, 0}, 10700560u, {weapon_overlay_game, 0}, {weapon_overlay_kinds, 0}, 0, 12, 0, 7},
+    {"middle of the span", {weapon_overlay_frame, 0}, {weapon_overlay_order, 0}, {weapon_overlay_point, 0}, 1u, 100, 50, 3u, {weapon_overlay_unit, 0}, {-1, 0}, 19660800, 1310720, 13107200, 0, 0, -7, 10, 3, 2, -4, 6, 0u, {-1, 0}, {-1, 0}, {-1, 0}, {weapon_overlay_defs, 0}, 4660u, 0, 0, 0, -5, 0u, 0, 0u, 0, 32u, 14u, 0u, 1007u, {weapon_overlay_picture, 0}, {weapon_overlay_picture, 0}, 3u, {weapon_overlay_pictures, 0}, 2u, {weapon_overlay_pictures, 16}, {weapon_overlay_pictures, 32}, {weapon_overlay_methods, 0}, 10700560u, {weapon_overlay_game, 0}, {weapon_overlay_kinds, 0}, 12, 12, 7, 7},
+    {"target in sight", {weapon_overlay_frame, 0}, {weapon_overlay_order, 0}, {weapon_overlay_point, 0}, 1u, 100, 50, 3u, {weapon_overlay_unit, 0}, {weapon_overlay_victim, 0}, 19660800, 1310720, 13107200, 0, 0, 0, 0, 0, 0, 0, 0, 0u, {-1, 0}, {-1, 0}, {-1, 0}, {weapon_overlay_defs, 0}, 4660u, 26902528, 786432, -196613, -5, 0u, 0, 0u, 0, 0u, 14u, 0u, 1007u, {weapon_overlay_picture, 0}, {weapon_overlay_picture, 0}, 3u, {weapon_overlay_pictures, 0}, 2u, {weapon_overlay_pictures, 16}, {weapon_overlay_pictures, 32}, {weapon_overlay_methods, 0}, 10700560u, {weapon_overlay_game, 0}, {weapon_overlay_kinds, 0}, 24, 17, 14, 8},
+    {"target last seen", {weapon_overlay_frame, 0}, {weapon_overlay_order, 0}, {weapon_overlay_point, 0}, 1u, 100, 50, 3u, {weapon_overlay_unit, 0}, {weapon_overlay_victim, 0}, 19660800, 1310720, 13107200, -12, 77, 0, 0, 0, 0, 0, 0, 1048640u, {-1, 0}, {-1, 0}, {-1, 0}, {weapon_overlay_defs, 0}, 4660u, 26902528, 786432, -196613, -5, 0u, 0, 0u, 0, 0u, 14u, 0u, 1007u, {weapon_overlay_picture, 0}, {weapon_overlay_picture, 0}, 3u, {weapon_overlay_pictures, 0}, 2u, {weapon_overlay_pictures, 16}, {weapon_overlay_pictures, 32}, {weapon_overlay_methods, 0}, 10700560u, {weapon_overlay_game, 0}, {weapon_overlay_kinds, 0}, 41, 12, 22, 8},
+    {"target never seen", {weapon_overlay_frame, 0}, {weapon_overlay_order, 0}, {weapon_overlay_point, 0}, 1u, 100, 50, 3u, {weapon_overlay_unit, 0}, {weapon_overlay_victim, 0}, 19660800, 1310720, 13107200, 0, 0, 0, 0, 0, 0, 0, 0, 64u, {-1, 0}, {-1, 0}, {-1, 0}, {weapon_overlay_defs, 0}, 4660u, 26902528, 786432, -196613, -5, 0u, 0, 0u, 0, 0u, 14u, 0u, 1007u, {weapon_overlay_picture, 0}, {weapon_overlay_picture, 0}, 3u, {weapon_overlay_pictures, 0}, 2u, {weapon_overlay_pictures, 16}, {weapon_overlay_pictures, 32}, {weapon_overlay_methods, 0}, 10700560u, {weapon_overlay_game, 0}, {weapon_overlay_kinds, 0}, 53, 17, 30, 8},
+    {"no cursor", {weapon_overlay_frame, 0}, {weapon_overlay_order, 0}, {weapon_overlay_point, 0}, 1u, 100, 50, 3u, {weapon_overlay_unit, 0}, {weapon_overlay_victim, 0}, 19660800, 1310720, 13107200, 0, 0, 0, 0, 0, 0, 0, 0, 0u, {-1, 0}, {-1, 0}, {-1, 0}, {weapon_overlay_defs, 0}, 4660u, 26902528, 786432, -196613, -5, 0u, 0, 0u, 0, 0u, 0u, 0u, 1007u, {weapon_overlay_picture, 0}, {weapon_overlay_picture, 0}, 3u, {weapon_overlay_pictures, 0}, 2u, {weapon_overlay_pictures, 16}, {weapon_overlay_pictures, 32}, {weapon_overlay_methods, 0}, 10700560u, {weapon_overlay_game, 0}, {weapon_overlay_kinds, 0}, 70, 17, 38, 1},
+    {"out of view", {weapon_overlay_frame, 0}, {weapon_overlay_order, 0}, {weapon_overlay_point, 0}, 1u, 100, 50, 3u, {weapon_overlay_unit, 0}, {-1, 0}, 19660800, 1310720, 13107200, 0, 0, 0, 0, 0, 0, 0, 0, 0u, {-1, 0}, {-1, 0}, {-1, 0}, {weapon_overlay_defs, 0}, 4660u, 0, 0, 0, -5, 0u, 0, 0u, 0, 0u, 14u, 0u, 1007u, {weapon_overlay_picture, 0}, {weapon_overlay_picture, 0}, 3u, {weapon_overlay_pictures, 0}, 2u, {weapon_overlay_pictures, 16}, {weapon_overlay_pictures, 32}, {weapon_overlay_methods, 0}, 10700560u, {weapon_overlay_game, 0}, {weapon_overlay_kinds, 0}, 87, 12, 39, 1},
+    {"ranges round an attack", {weapon_overlay_frame, 0}, {weapon_overlay_order, 0}, {weapon_overlay_point, 0}, 1u, 100, 50, 3u, {weapon_overlay_unit, 0}, {-1, 0}, 19660800, 1310720, 13107200, 0, 0, 0, 0, 0, 0, 0, 0, 0u, {weapon_overlay_weapon_a, 0}, {-1, 0}, {weapon_overlay_weapon_b, 0}, {weapon_overlay_defs, 0}, 4660u, 0, 0, 0, -5, 9u, 30, 0u, 0, 0u, 1u, 1u, 1007u, {weapon_overlay_picture, 0}, {weapon_overlay_picture, 0}, 3u, {weapon_overlay_pictures, 0}, 2u, {weapon_overlay_pictures, 16}, {weapon_overlay_pictures, 32}, {weapon_overlay_methods, 0}, 10700560u, {weapon_overlay_game, 0}, {weapon_overlay_kinds, 0}, 99, 12, 40, 10},
+    {"ranges on an even tick", {weapon_overlay_frame, 0}, {weapon_overlay_order, 0}, {weapon_overlay_point, 0}, 1u, 100, 50, 3u, {weapon_overlay_unit, 0}, {-1, 0}, 19660800, 1310720, 13107200, 0, 0, 0, 0, 0, 0, 0, 0, 0u, {weapon_overlay_weapon_a, 0}, {-1, 0}, {weapon_overlay_weapon_b, 0}, {weapon_overlay_defs, 0}, 4660u, 0, 0, 0, -5, 9u, 30, 0u, 0, 0u, 1u, 1u, 1008u, {weapon_overlay_picture, 0}, {weapon_overlay_picture, 0}, 3u, {weapon_overlay_pictures, 0}, 2u, {weapon_overlay_pictures, 16}, {weapon_overlay_pictures, 32}, {weapon_overlay_methods, 0}, 10700560u, {weapon_overlay_game, 0}, {weapon_overlay_kinds, 0}, 111, 12, 50, 10},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct WeaponOverlayChange {
@@ -2294,7 +2294,7 @@ inline constexpr WeaponOverlayCall weapon_overlay_calls[] = {
     {weapon_overlay_calls_holder, 0, {}, {weapon_overlay_holder, 0}},
     {weapon_overlay_calls_leave, 1, {{weapon_overlay_holder, 0}}, {-1, 0}},
 };
-// End of reference cases gspsgmthvt.
+// End of reference cases jwwkhqmksm.
 // clang-format on
 
 // clang-format off

@@ -50,7 +50,7 @@ inline constexpr CampaignNameIfLoadedCase campaign_name_if_loaded_cases[] = {
     {{campaign_name_if_loaded_mission, 0}, {68u, 97u, 114u, 105u, 101u, 110u, 0u, 0u}, {campaign_name_if_loaded_mission, 4}},
 };
 // End of reference cases xmzzssgjzr.
-// Reference cases, generated: set mwnqytmgsq, 8 cases. Do not edit by hand.
+// Reference cases, generated: set hqggjgmqmk, 8 cases. Do not edit by hand.
 enum SummaryBuffer : int8_t { summary_game, summary_mission, summary_owner, summary_settings, summary_info, summary_text, summary_path, summary_description, summary_id, summary_controller };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -94,13 +94,13 @@ struct SummaryCase {
 };
 inline constexpr SummaryCase summary_cases[] = {
     {"between", {summary_path, 0}, {summary_description, 0}, {-1, 71}, {summary_text, 0}, {summary_text, 16}, {summary_mission, 0}, {summary_info, 0}, 4, 0, 4u, 910, 0u, {-1, 0}, 0u, 2, {summary_settings, 0}, 437, 13, 6u, 2u, 5u, 7u, {-1, 0}, 0u, {summary_controller, 0}, {summary_game, 0}, {summary_owner, 0}, 1, 0, 22},
-    {"match", {summary_path, 0}, {summary_description, 0}, {-1, 72}, {summary_text, 0}, {summary_text, 16}, {summary_mission, 0}, {summary_info, 0}, 4, 3, 4u, 910, 1u, {-1, 0}, 0u, 2, {summary_settings, 0}, 437, 13, 6u, 2u, 5u, 7u, {-1, 6235980}, 0u, {summary_controller, 0}, {summary_game, 0}, {summary_owner, 0}, 1, 22, 40},
+    {"match", {summary_path, 0}, {summary_description, 0}, {-1, 72}, {summary_text, 0}, {summary_text, 16}, {summary_mission, 0}, {summary_info, 0}, 4, 3, 4u, 910, 1u, {-1, 0}, 0u, 2, {summary_settings, 0}, 437, 13, 6u, 2u, 5u, 7u, {-1, 12215824}, 0u, {summary_controller, 0}, {summary_game, 0}, {summary_owner, 0}, 1, 22, 40},
     {"chapter_between", {summary_path, 0}, {summary_description, 0}, {-1, 73}, {summary_text, 0}, {summary_text, 16}, {summary_mission, 0}, {summary_info, 0}, 3, 0, 0u, 720, 0u, {-1, 0}, 0u, 1, {summary_settings, 0}, 437, 13, 6u, 2u, 5u, 0u, {-1, 0}, 0u, {summary_controller, 0}, {summary_game, 0}, {summary_owner, 0}, 1, 62, 18},
-    {"chapter_match", {summary_path, 0}, {summary_description, 0}, {-1, 74}, {summary_text, 0}, {summary_text, 16}, {summary_mission, 0}, {summary_info, 0}, 3, 3, 0u, 900, 1u, {-1, 0}, 0u, 1, {summary_settings, 0}, 437, 13, 6u, 2u, 5u, 0u, {-1, 6235980}, 0u, {summary_controller, 0}, {summary_game, 0}, {summary_owner, 0}, 1, 80, 32},
-    {"plain", {summary_path, 0}, {-1, 0}, {-1, 75}, {summary_text, 0}, {summary_text, 16}, {summary_mission, 0}, {summary_info, 0}, 3, 3, 0u, 900, 1u, {-1, 0}, 0u, 1, {summary_settings, 0}, 437, 13, 6u, 2u, 5u, 0u, {-1, 6235852}, 0u, {summary_controller, 0}, {summary_game, 0}, {summary_owner, 0}, 1, 112, 30},
-    {"scenario", {summary_path, 0}, {summary_description, 0}, {-1, 76}, {summary_text, 0}, {summary_text, 16}, {summary_mission, 0}, {summary_info, 0}, 4, 3, 4u, 910, 1u, {-1, 0}, 0u, 2, {summary_settings, 0}, 437, 13, 6u, 2u, 5u, 6u, {-1, 6235812}, 0u, {summary_controller, 0}, {summary_game, 0}, {summary_owner, 0}, 1, 142, 35},
-    {"inactive", {summary_path, 0}, {summary_description, 0}, {-1, 77}, {summary_text, 0}, {summary_text, 16}, {summary_mission, 0}, {summary_info, 0}, 4, 3, 4u, 910, 0u, {-1, 0}, 0u, 2, {summary_settings, 0}, 437, 13, 6u, 2u, 5u, 7u, {-1, 6235980}, 0u, {summary_controller, 0}, {summary_game, 0}, {summary_owner, 0}, 1, 177, 38},
-    {"last_seat", {summary_path, 0}, {summary_description, 0}, {-1, 78}, {summary_text, 0}, {summary_text, 16}, {summary_mission, 0}, {summary_info, 0}, 4, 3, 4u, 910, 0u, {summary_info, 0}, 1u, 2, {summary_settings, 0}, 437, 13, 6u, 2u, 5u, 7u, {-1, 6235980}, 0u, {summary_controller, 0}, {summary_game, 0}, {summary_owner, 0}, 1, 215, 40},
+    {"chapter_match", {summary_path, 0}, {summary_description, 0}, {-1, 74}, {summary_text, 0}, {summary_text, 16}, {summary_mission, 0}, {summary_info, 0}, 3, 3, 0u, 900, 1u, {-1, 0}, 0u, 1, {summary_settings, 0}, 437, 13, 6u, 2u, 5u, 0u, {-1, 12215824}, 0u, {summary_controller, 0}, {summary_game, 0}, {summary_owner, 0}, 1, 80, 32},
+    {"plain", {summary_path, 0}, {-1, 0}, {-1, 75}, {summary_text, 0}, {summary_text, 16}, {summary_mission, 0}, {summary_info, 0}, 3, 3, 0u, 900, 1u, {-1, 0}, 0u, 1, {summary_settings, 0}, 437, 13, 6u, 2u, 5u, 0u, {-1, 14595344}, 0u, {summary_controller, 0}, {summary_game, 0}, {summary_owner, 0}, 1, 112, 30},
+    {"scenario", {summary_path, 0}, {summary_description, 0}, {-1, 76}, {summary_text, 0}, {summary_text, 16}, {summary_mission, 0}, {summary_info, 0}, 4, 3, 4u, 910, 1u, {-1, 0}, 0u, 2, {summary_settings, 0}, 437, 13, 6u, 2u, 5u, 6u, {-1, 15399696}, 0u, {summary_controller, 0}, {summary_game, 0}, {summary_owner, 0}, 1, 142, 35},
+    {"inactive", {summary_path, 0}, {summary_description, 0}, {-1, 77}, {summary_text, 0}, {summary_text, 16}, {summary_mission, 0}, {summary_info, 0}, 4, 3, 4u, 910, 0u, {-1, 0}, 0u, 2, {summary_settings, 0}, 437, 13, 6u, 2u, 5u, 7u, {-1, 12215824}, 0u, {summary_controller, 0}, {summary_game, 0}, {summary_owner, 0}, 1, 177, 38},
+    {"last_seat", {summary_path, 0}, {summary_description, 0}, {-1, 78}, {summary_text, 0}, {summary_text, 16}, {summary_mission, 0}, {summary_info, 0}, 4, 3, 4u, 910, 0u, {summary_info, 0}, 1u, 2, {summary_settings, 0}, 437, 13, 6u, 2u, 5u, 7u, {-1, 12215824}, 0u, {summary_controller, 0}, {summary_game, 0}, {summary_owner, 0}, 1, 215, 40},
 };
 enum SummaryCalled : uint8_t { summary_calls_reset, summary_calls_account, summary_calls_number, summary_calls_text, summary_calls_advance, summary_calls_write, summary_calls_radar, summary_calls_map, summary_calls_image, summary_calls_seek, summary_calls_append, summary_calls_release, summary_calls_balance, summary_calls_controller, summary_calls_part0, summary_calls_part1, summary_calls_part2, summary_calls_part3, summary_calls_part4, summary_calls_part5, summary_calls_part6 };
 /// Every call a case made to another routine, in order: which one, its arguments as it
@@ -368,7 +368,7 @@ inline constexpr SummaryCall summary_calls[] = {
     {summary_calls_number, 3, {{-2, 0}, {-3, 0}, {-1, 1}}, {-1, 1}},
     {summary_calls_write, 5, {{-2, 0}, {summary_path, 0}, {-3, 0}, {-1, 1}, {-1, 0}}, {-1, 1}},
 };
-// End of reference cases mwnqytmgsq.
+// End of reference cases hqggjgmqmk.
 // clang-format on
 
 void check_names() {

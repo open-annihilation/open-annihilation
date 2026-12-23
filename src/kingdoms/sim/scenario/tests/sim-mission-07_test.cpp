@@ -5624,7 +5624,7 @@ void test_script_lifetime() {
         script_lifetime::Opening{}.check(row);
 }
 
-// Reference cases, generated: set zsrnwppvmg, 2 cases. Do not edit by hand.
+// Reference cases, generated: set sxhtshnqvx, 2 cases. Do not edit by hand.
 enum CartDropBuffer : int8_t { cart_drop_cart, cart_drop_areas, cart_drop_types };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -5683,13 +5683,13 @@ struct CartDropChange {
 };
 
 inline constexpr CartDropChange cart_drop_changes[] = {
-    {cart_drop_cart, 0, 0xcc},   {cart_drop_cart, 1, 0x26},   {cart_drop_cart, 2, 0x5f},
+    {cart_drop_cart, 0, 0x10},   {cart_drop_cart, 1, 0xb5},   {cart_drop_cart, 2, 0xde},
     {cart_drop_cart, 273, 0x00}, {cart_drop_cart, 275, 0x00}, {cart_drop_cart, 277, 0x00},
     {cart_drop_cart, 279, 0x00}, {cart_drop_cart, 280, 0x00}, {cart_drop_cart, 281, 0x00},
     {cart_drop_cart, 283, 0x00}, {cart_drop_cart, 293, 0x00}, {cart_drop_cart, 295, 0x00},
     {cart_drop_cart, 296, 0x00}, {cart_drop_cart, 297, 0x00}, {cart_drop_cart, 299, 0x00},
     {cart_drop_cart, 300, 0x00}, {cart_drop_cart, 301, 0x00}, {cart_drop_cart, 303, 0x00},
-    {cart_drop_cart, 0, 0xcc},   {cart_drop_cart, 1, 0x26},   {cart_drop_cart, 2, 0x5f},
+    {cart_drop_cart, 0, 0x10},   {cart_drop_cart, 1, 0xb5},   {cart_drop_cart, 2, 0xde},
     {cart_drop_cart, 273, 0x00}, {cart_drop_cart, 275, 0x00}, {cart_drop_cart, 276, 0x00},
     {cart_drop_cart, 277, 0x00}, {cart_drop_cart, 279, 0x00}, {cart_drop_cart, 280, 0x00},
     {cart_drop_cart, 281, 0x00}, {cart_drop_cart, 283, 0x00}, {cart_drop_cart, 293, 0x00},
@@ -5718,8 +5718,8 @@ inline constexpr CartDropCall cart_drop_calls[] = {
     {cart_drop_calls_drop, 1, {{cart_drop_areas, 0}}, {-1, 0}},
 };
 
-// End of reference cases zsrnwppvmg.
-// Reference cases, generated: set ywyqhrvgjw, 3 cases. Do not edit by hand.
+// End of reference cases sxhtshnqvx.
+// Reference cases, generated: set nvpzkyxtpj, 3 cases. Do not edit by hand.
 enum CartInitBuffer : int8_t { cart_init_cart, cart_init_path };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -5813,22 +5813,22 @@ struct CartInitChange {
 };
 
 inline constexpr CartInitChange cart_init_changes[] = {
-    {cart_init_cart, 0, 0xa4},   {cart_init_cart, 1, 0x26},   {cart_init_cart, 2, 0x5f},
+    {cart_init_cart, 0, 0x10},   {cart_init_cart, 1, 0xfb},   {cart_init_cart, 2, 0xea},
     {cart_init_cart, 4, 0x00},   {cart_init_cart, 261, 0x00}, {cart_init_cart, 264, 0x00},
     {cart_init_cart, 268, 0x38}, {cart_init_cart, 272, 0x00}, {cart_init_cart, 273, 0x00},
     {cart_init_cart, 276, 0x00}, {cart_init_cart, 277, 0x00}, {cart_init_cart, 280, 0x00},
     {cart_init_cart, 281, 0x00}, {cart_init_cart, 288, 0x38}, {cart_init_cart, 292, 0x00},
     {cart_init_cart, 293, 0x00}, {cart_init_cart, 296, 0x00}, {cart_init_cart, 297, 0x00},
-    {cart_init_cart, 300, 0x00}, {cart_init_cart, 301, 0x00}, {cart_init_cart, 0, 0xa4},
-    {cart_init_cart, 1, 0x26},   {cart_init_cart, 2, 0x5f},   {cart_init_cart, 4, 0x00},
+    {cart_init_cart, 300, 0x00}, {cart_init_cart, 301, 0x00}, {cart_init_cart, 0, 0x10},
+    {cart_init_cart, 1, 0xfb},   {cart_init_cart, 2, 0xea},   {cart_init_cart, 4, 0x00},
     {cart_init_cart, 5, 0x6e},   {cart_init_cart, 6, 0x6f},   {cart_init_cart, 7, 0x77},
     {cart_init_cart, 261, 0x00}, {cart_init_cart, 264, 0x00}, {cart_init_cart, 268, 0x38},
     {cart_init_cart, 272, 0x00}, {cart_init_cart, 273, 0x00}, {cart_init_cart, 276, 0x00},
     {cart_init_cart, 277, 0x00}, {cart_init_cart, 280, 0x00}, {cart_init_cart, 281, 0x00},
     {cart_init_cart, 288, 0x38}, {cart_init_cart, 292, 0x00}, {cart_init_cart, 293, 0x00},
     {cart_init_cart, 296, 0x00}, {cart_init_cart, 297, 0x00}, {cart_init_cart, 300, 0x00},
-    {cart_init_cart, 301, 0x00}, {cart_init_cart, 0, 0xa4},   {cart_init_cart, 1, 0x26},
-    {cart_init_cart, 2, 0x5f},   {cart_init_cart, 4, 0x00},   {cart_init_cart, 5, 0x4e},
+    {cart_init_cart, 301, 0x00}, {cart_init_cart, 0, 0x10},   {cart_init_cart, 1, 0xfb},
+    {cart_init_cart, 2, 0xea},   {cart_init_cart, 4, 0x00},   {cart_init_cart, 5, 0x4e},
     {cart_init_cart, 6, 0x41},   {cart_init_cart, 7, 0x4d},   {cart_init_cart, 8, 0x45},
     {cart_init_cart, 261, 0x00}, {cart_init_cart, 264, 0x00}, {cart_init_cart, 268, 0x38},
     {cart_init_cart, 272, 0x00}, {cart_init_cart, 273, 0x00}, {cart_init_cart, 276, 0x00},
@@ -5855,7 +5855,7 @@ inline constexpr CartInitCall cart_init_calls[] = {
     {cart_init_calls_read, 1, {{cart_init_cart, 0}}, {-1, 0}},
 };
 
-// End of reference cases ywyqhrvgjw.
+// End of reference cases nvpzkyxtpj.
 // Reference cases, generated: set jjmrhkszrm, 3 cases. Do not edit by hand.
 enum CartReadBuffer : int8_t { cart_read_cart, cart_read_handle, cart_read_store };
 

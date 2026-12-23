@@ -1906,7 +1906,7 @@ inline constexpr EditBoxSetTextCall edit_box_set_text_calls[] = {
 };
 // End of reference cases gphprprttr.
 
-// Reference cases, generated: set qkxhszkpyt, 2 cases. Do not edit by hand.
+// Reference cases, generated: set pmhqgvrmkv, 2 cases. Do not edit by hand.
 enum ButtonActivateNotifyFirstBuffer : int8_t {
     button_activate_notify_first_button,
     button_activate_notify_first_parent,
@@ -1940,7 +1940,7 @@ inline constexpr ButtonActivateNotifyFirstCase button_activate_notify_first_case
      {button_activate_notify_first_parent, 0},
      {button_activate_notify_first_sounds, 0},
      {button_activate_notify_first_table, 0},
-     5716560u,
+     11103760u,
      {70, 71, 72, 73},
      0,
      2},
@@ -1949,7 +1949,7 @@ inline constexpr ButtonActivateNotifyFirstCase button_activate_notify_first_case
      {-1, 0},
      {button_activate_notify_first_sounds, 0},
      {button_activate_notify_first_table, 0},
-     5716560u,
+     11103760u,
      {70, 71, 72, 73},
      2,
      1},
@@ -1977,9 +1977,9 @@ inline constexpr ButtonActivateNotifyFirstCall button_activate_notify_first_call
     {button_activate_notify_first_calls_play_sound, 1, {{-1, 72}}, {-1, 0}},
     {button_activate_notify_first_calls_play_sound, 1, {{-1, 72}}, {-1, 0}},
 };
-// End of reference cases qkxhszkpyt.
+// End of reference cases pmhqgvrmkv.
 
-// Reference cases, generated: set jqhywgkqzz, 2 cases. Do not edit by hand.
+// Reference cases, generated: set xvytsptkgv, 2 cases. Do not edit by hand.
 enum ButtonActivateSoundFirstBuffer : int8_t {
     button_activate_sound_first_button,
     button_activate_sound_first_parent,
@@ -2013,7 +2013,7 @@ inline constexpr ButtonActivateSoundFirstCase button_activate_sound_first_cases[
      {button_activate_sound_first_parent, 0},
      {button_activate_sound_first_sounds, 0},
      {button_activate_sound_first_table, 0},
-     5716560u,
+     11103760u,
      {70, 71, 72, 73},
      0,
      2},
@@ -2022,7 +2022,7 @@ inline constexpr ButtonActivateSoundFirstCase button_activate_sound_first_cases[
      {-1, 0},
      {button_activate_sound_first_sounds, 0},
      {button_activate_sound_first_table, 0},
-     5716560u,
+     11103760u,
      {70, 71, 72, 73},
      2,
      1},
@@ -2050,9 +2050,9 @@ inline constexpr ButtonActivateSoundFirstCall button_activate_sound_first_calls[
      {-1, 1}},
     {button_activate_sound_first_calls_play_sound, 1, {{-1, 72}}, {-1, 0}},
 };
-// End of reference cases jqhywgkqzz.
+// End of reference cases xvytsptkgv.
 
-// Reference cases, generated: set ksxjsthgwk, 5 cases. Do not edit by hand.
+// Reference cases, generated: set jshrnrqzms, 5 cases. Do not edit by hand.
 enum WindowFocusFallbackBuffer : int8_t {
     window_focus_fallback_win,
     window_focus_fallback_parent,
@@ -2090,7 +2090,7 @@ inline constexpr WindowFocusFallbackCase window_focus_fallback_cases[] = {
      1u,
      {window_focus_fallback_parent, 0},
      {window_focus_fallback_table, 0},
-     5716576u,
+     9805072u,
      {window_focus_fallback_win, 0},
      0,
      1},
@@ -2101,7 +2101,7 @@ inline constexpr WindowFocusFallbackCase window_focus_fallback_cases[] = {
      1u,
      {window_focus_fallback_parent, 0},
      {window_focus_fallback_table, 0},
-     5716576u,
+     9805072u,
      {window_focus_fallback_other, 0},
      1,
      2},
@@ -2112,7 +2112,7 @@ inline constexpr WindowFocusFallbackCase window_focus_fallback_cases[] = {
      0u,
      {window_focus_fallback_parent, 0},
      {window_focus_fallback_table, 0},
-     5716576u,
+     9805072u,
      {window_focus_fallback_other, 0},
      3,
      2},
@@ -2123,7 +2123,7 @@ inline constexpr WindowFocusFallbackCase window_focus_fallback_cases[] = {
      1u,
      {window_focus_fallback_parent, 0},
      {window_focus_fallback_table, 0},
-     5716576u,
+     9805072u,
      {-1, 0},
      5,
      1},
@@ -2134,7 +2134,7 @@ inline constexpr WindowFocusFallbackCase window_focus_fallback_cases[] = {
      1u,
      {-1, 0},
      {window_focus_fallback_table, 0},
-     5716576u,
+     9805072u,
      {-1, 0},
      6,
      1},
@@ -2169,7 +2169,7 @@ inline constexpr WindowFocusFallbackCall window_focus_fallback_calls[] = {
     {window_focus_fallback_calls_shown, 1, {{window_focus_fallback_win, 0}}, {-1, 0}},
     {window_focus_fallback_calls_shown, 1, {{window_focus_fallback_win, 0}}, {-1, 0}},
 };
-// End of reference cases ksxjsthgwk.
+// End of reference cases jshrnrqzms.
 
 int32_t read_i32(const uint8_t* bytes, int32_t offset) {
     int32_t value = 0;

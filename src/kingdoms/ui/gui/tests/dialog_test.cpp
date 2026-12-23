@@ -401,7 +401,7 @@ inline constexpr PumpMessagesCall pump_messages_calls[] = {
 };
 
 // End of reference cases mtthsjzkmn.
-// Reference cases, generated: set xrtjwjzxzm, 4 cases. Do not edit by hand.
+// Reference cases, generated: set nyqwyxqjzx, 4 cases. Do not edit by hand.
 enum SendLeftClickBuffer : int8_t {
     send_left_click_label,
     send_left_click_found,
@@ -435,8 +435,8 @@ inline constexpr SendLeftClickCase send_left_click_cases[] = {
      {send_left_click_table, 0},
      11,
      -4,
-     5703584u,
-     5703632u,
+     14317840u,
+     15254800u,
      1,
      3},
     {"origin",
@@ -444,8 +444,8 @@ inline constexpr SendLeftClickCase send_left_click_cases[] = {
      {send_left_click_table, 0},
      0,
      0,
-     5703584u,
-     5703632u,
+     14317840u,
+     15254800u,
      4,
      3},
     {"negative edges",
@@ -453,8 +453,8 @@ inline constexpr SendLeftClickCase send_left_click_cases[] = {
      {send_left_click_table, 0},
      -8,
      400,
-     5703584u,
-     5703632u,
+     14317840u,
+     15254800u,
      7,
      3},
 };
@@ -496,8 +496,8 @@ inline constexpr SendLeftClickCall send_left_click_calls[] = {
     {send_left_click_calls_left_up, 2, {{send_left_click_found, 0}, {-2, 0}}, {-1, 7}},
 };
 
-// End of reference cases xrtjwjzxzm.
-// Reference cases, generated: set pzvqnyzxrq, 12 cases. Do not edit by hand.
+// End of reference cases nyqwyxqjzx.
+// Reference cases, generated: set wxjjpnsjxy, 12 cases. Do not edit by hand.
 enum HitTestChildrenBuffer : int8_t {
     hit_test_children_window,
     hit_test_children_table,
@@ -548,7 +548,7 @@ inline constexpr HitTestChildrenCase hit_test_children_cases[] = {
      {hit_test_children_table, 0},
      {-1, 0},
      {-1, 0},
-     4367984u,
+     16754960u,
      0u,
      {-1, 0},
      {-1, 0},
@@ -568,7 +568,7 @@ inline constexpr HitTestChildrenCase hit_test_children_cases[] = {
      {hit_test_children_table, 0},
      {-1, 0},
      {-1, 0},
-     4367984u,
+     16754960u,
      0u,
      {-1, 0},
      {-1, 0},
@@ -588,7 +588,7 @@ inline constexpr HitTestChildrenCase hit_test_children_cases[] = {
      {hit_test_children_table, 0},
      {-1, 0},
      {-1, 0},
-     4367984u,
+     16754960u,
      0u,
      {-1, 0},
      {-1, 0},
@@ -608,8 +608,8 @@ inline constexpr HitTestChildrenCase hit_test_children_cases[] = {
      {hit_test_children_table, 0},
      {hit_test_children_slots, 0},
      {hit_test_children_slots, 8},
-     4367984u,
-     5715648u,
+     16754960u,
+     14673936u,
      {hit_test_children_child_table, 0},
      {hit_test_children_child_table, 0},
      {-1, 0},
@@ -628,8 +628,8 @@ inline constexpr HitTestChildrenCase hit_test_children_cases[] = {
      {hit_test_children_table, 0},
      {hit_test_children_slots, 0},
      {hit_test_children_slots, 12},
-     4367984u,
-     5715648u,
+     16754960u,
+     14673936u,
      {hit_test_children_child_table, 0},
      {-1, 0},
      {hit_test_children_child_table, 0},
@@ -648,8 +648,8 @@ inline constexpr HitTestChildrenCase hit_test_children_cases[] = {
      {hit_test_children_table, 0},
      {hit_test_children_slots, 0},
      {hit_test_children_slots, 4},
-     4367984u,
-     5715648u,
+     16754960u,
+     14673936u,
      {hit_test_children_child_table, 0},
      {-1, 0},
      {-1, 0},
@@ -668,7 +668,7 @@ inline constexpr HitTestChildrenCase hit_test_children_cases[] = {
      {hit_test_children_table, 0},
      {-1, 0},
      {-1, 0},
-     4367984u,
+     16754960u,
      0u,
      {-1, 0},
      {-1, 0},
@@ -688,8 +688,8 @@ inline constexpr HitTestChildrenCase hit_test_children_cases[] = {
      {hit_test_children_table, 0},
      {hit_test_children_slots, 0},
      {hit_test_children_slots, 4},
-     4367984u,
-     5715648u,
+     16754960u,
+     14673936u,
      {hit_test_children_child_table, 0},
      {-1, 0},
      {-1, 0},
@@ -708,8 +708,8 @@ inline constexpr HitTestChildrenCase hit_test_children_cases[] = {
      {hit_test_children_table, 0},
      {hit_test_children_slots, 0},
      {hit_test_children_slots, 12},
-     4367984u,
-     5715648u,
+     16754960u,
+     14673936u,
      {hit_test_children_child_table, 0},
      {hit_test_children_child_table, 0},
      {hit_test_children_child_table, 0},
@@ -728,8 +728,8 @@ inline constexpr HitTestChildrenCase hit_test_children_cases[] = {
      {hit_test_children_table, 0},
      {hit_test_children_slots, 0},
      {hit_test_children_slots, 1},
-     4367984u,
-     5715648u,
+     16754960u,
+     14673936u,
      {hit_test_children_child_table, 0},
      {-1, 0},
      {-1, 0},
@@ -748,8 +748,8 @@ inline constexpr HitTestChildrenCase hit_test_children_cases[] = {
      {hit_test_children_table, 0},
      {hit_test_children_slots, 0},
      {hit_test_children_slots, 2},
-     4367984u,
-     5715648u,
+     16754960u,
+     14673936u,
      {hit_test_children_child_table, 0},
      {-1, 0},
      {-1, 0},
@@ -768,8 +768,8 @@ inline constexpr HitTestChildrenCase hit_test_children_cases[] = {
      {hit_test_children_table, 0},
      {-1, 0},
      {hit_test_children_slots, 4},
-     4367984u,
-     5715648u,
+     16754960u,
+     14673936u,
      {hit_test_children_child_table, 0},
      {-1, 0},
      {-1, 0},
@@ -888,9 +888,9 @@ inline constexpr HitTestChildrenCall hit_test_children_calls[] = {
      {-1, 1}},
 };
 
-// End of reference cases pzvqnyzxrq.
+// End of reference cases wxjjpnsjxy.
 
-// Reference cases, generated: set rzrsvsjrqr, 15 cases. Do not edit by hand.
+// Reference cases, generated: set hvsnqhynnq, 15 cases. Do not edit by hand.
 enum CycleChildBuffer : int8_t {
     cycle_child_dialog,
     cycle_child_slots,
@@ -947,7 +947,7 @@ inline constexpr CycleChildCase cycle_child_cases[] = {
      {-1, 0},
      {-1, 0},
      {-1, 0},
-     5715648u,
+     14673936u,
      {cycle_child_table, 0},
      1u,
      {cycle_child_table, 0},
@@ -970,7 +970,7 @@ inline constexpr CycleChildCase cycle_child_cases[] = {
      {-1, 0},
      {-1, 0},
      {-1, 0},
-     5715648u,
+     14673936u,
      {cycle_child_table, 0},
      1u,
      {cycle_child_table, 0},
@@ -993,7 +993,7 @@ inline constexpr CycleChildCase cycle_child_cases[] = {
      {cycle_child_first, 0},
      {cycle_child_second, 0},
      {cycle_child_third, 0},
-     5715648u,
+     14673936u,
      {cycle_child_table, 0},
      1u,
      {cycle_child_table, 0},
@@ -1016,7 +1016,7 @@ inline constexpr CycleChildCase cycle_child_cases[] = {
      {cycle_child_first, 0},
      {cycle_child_second, 0},
      {cycle_child_third, 0},
-     5715648u,
+     14673936u,
      {cycle_child_table, 0},
      1u,
      {cycle_child_table, 0},
@@ -1039,7 +1039,7 @@ inline constexpr CycleChildCase cycle_child_cases[] = {
      {cycle_child_first, 0},
      {-1, 0},
      {cycle_child_third, 0},
-     5715648u,
+     14673936u,
      {cycle_child_table, 0},
      1u,
      {cycle_child_table, 0},
@@ -1062,7 +1062,7 @@ inline constexpr CycleChildCase cycle_child_cases[] = {
      {cycle_child_first, 0},
      {cycle_child_second, 0},
      {cycle_child_third, 0},
-     5715648u,
+     14673936u,
      {cycle_child_table, 0},
      1u,
      {cycle_child_table, 0},
@@ -1085,7 +1085,7 @@ inline constexpr CycleChildCase cycle_child_cases[] = {
      {cycle_child_first, 0},
      {cycle_child_second, 0},
      {cycle_child_third, 0},
-     5715648u,
+     14673936u,
      {cycle_child_table, 0},
      1u,
      {cycle_child_table, 0},
@@ -1108,7 +1108,7 @@ inline constexpr CycleChildCase cycle_child_cases[] = {
      {cycle_child_first, 0},
      {cycle_child_second, 0},
      {cycle_child_third, 0},
-     5715648u,
+     14673936u,
      {cycle_child_table, 0},
      1u,
      {cycle_child_table, 0},
@@ -1131,7 +1131,7 @@ inline constexpr CycleChildCase cycle_child_cases[] = {
      {cycle_child_first, 0},
      {cycle_child_second, 0},
      {cycle_child_third, 0},
-     5715648u,
+     14673936u,
      {cycle_child_table, 0},
      1u,
      {cycle_child_table, 0},
@@ -1154,7 +1154,7 @@ inline constexpr CycleChildCase cycle_child_cases[] = {
      {cycle_child_first, 0},
      {cycle_child_second, 0},
      {cycle_child_third, 0},
-     5715648u,
+     14673936u,
      {cycle_child_table, 0},
      1u,
      {cycle_child_table, 0},
@@ -1177,7 +1177,7 @@ inline constexpr CycleChildCase cycle_child_cases[] = {
      {cycle_child_first, 0},
      {cycle_child_second, 0},
      {cycle_child_third, 0},
-     5715648u,
+     14673936u,
      {cycle_child_table, 0},
      1u,
      {cycle_child_table, 0},
@@ -1200,7 +1200,7 @@ inline constexpr CycleChildCase cycle_child_cases[] = {
      {cycle_child_first, 0},
      {cycle_child_second, 0},
      {cycle_child_third, 0},
-     5715648u,
+     14673936u,
      {cycle_child_table, 0},
      1u,
      {cycle_child_table, 0},
@@ -1223,7 +1223,7 @@ inline constexpr CycleChildCase cycle_child_cases[] = {
      {cycle_child_first, 0},
      {cycle_child_second, 0},
      {cycle_child_third, 0},
-     5715648u,
+     14673936u,
      {cycle_child_table, 0},
      1u,
      {cycle_child_table, 0},
@@ -1246,7 +1246,7 @@ inline constexpr CycleChildCase cycle_child_cases[] = {
      {cycle_child_first, 0},
      {cycle_child_second, 0},
      {cycle_child_third, 0},
-     5715648u,
+     14673936u,
      {cycle_child_table, 0},
      1u,
      {cycle_child_table, 0},
@@ -1269,7 +1269,7 @@ inline constexpr CycleChildCase cycle_child_cases[] = {
      {cycle_child_first, 0},
      {cycle_child_second, 0},
      {cycle_child_third, 0},
-     5715648u,
+     14673936u,
      {cycle_child_table, 0},
      1u,
      {cycle_child_table, 0},
@@ -1365,8 +1365,8 @@ inline constexpr CycleChildCall cycle_child_calls[] = {
      {cycle_child_second, 0}},
 };
 
-// End of reference cases rzrsvsjrqr.
-// Reference cases, generated: set jntvrmyxrh, 5 cases. Do not edit by hand.
+// End of reference cases hvsnqhynnq.
+// Reference cases, generated: set nhgtzzvnwx, 5 cases. Do not edit by hand.
 enum DialogLeftBuffer : int8_t { dialog_left_window, dialog_left_table, dialog_left_message };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1398,7 +1398,7 @@ inline constexpr DialogLeftCase dialog_left_cases[] = {
      {dialog_left_window, 0},
      {dialog_left_message, 0},
      {dialog_left_table, 0},
-     4367984u,
+     16754960u,
      513,
      42,
      -19,
@@ -1411,7 +1411,7 @@ inline constexpr DialogLeftCase dialog_left_cases[] = {
      {dialog_left_window, 0},
      {dialog_left_message, 0},
      {dialog_left_table, 0},
-     4367984u,
+     16754960u,
      513,
      42,
      2147483647,
@@ -1424,7 +1424,7 @@ inline constexpr DialogLeftCase dialog_left_cases[] = {
      {dialog_left_window, 0},
      {dialog_left_message, 0},
      {dialog_left_table, 0},
-     4367984u,
+     16754960u,
      513,
      42,
      58,
@@ -1437,7 +1437,7 @@ inline constexpr DialogLeftCase dialog_left_cases[] = {
      {dialog_left_window, 0},
      {dialog_left_message, 0},
      {dialog_left_table, 0},
-     4367984u,
+     16754960u,
      513,
      42,
      0,
@@ -1450,7 +1450,7 @@ inline constexpr DialogLeftCase dialog_left_cases[] = {
      {dialog_left_window, 0},
      {dialog_left_message, 0},
      {dialog_left_table, 0},
-     4367984u,
+     16754960u,
      513,
      42,
      0,
@@ -1491,8 +1491,8 @@ inline constexpr DialogLeftCall dialog_left_calls[] = {
     {dialog_left_calls_contains, 3, {{dialog_left_window, 0}, {-1, 0}, {-1, 9}}, {-1, 257}},
 };
 
-// End of reference cases jntvrmyxrh.
-// Reference cases, generated: set mhtthnrjnj, 5 cases. Do not edit by hand.
+// End of reference cases nhgtzzvnwx.
+// Reference cases, generated: set qyvjjjwzgp, 5 cases. Do not edit by hand.
 enum DialogRightBuffer : int8_t { dialog_right_window, dialog_right_table, dialog_right_message };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1524,7 +1524,7 @@ inline constexpr DialogRightCase dialog_right_cases[] = {
      {dialog_right_window, 0},
      {dialog_right_message, 0},
      {dialog_right_table, 0},
-     4367984u,
+     16754960u,
      516,
      42,
      -19,
@@ -1537,7 +1537,7 @@ inline constexpr DialogRightCase dialog_right_cases[] = {
      {dialog_right_window, 0},
      {dialog_right_message, 0},
      {dialog_right_table, 0},
-     4367984u,
+     16754960u,
      516,
      42,
      2147483647,
@@ -1550,7 +1550,7 @@ inline constexpr DialogRightCase dialog_right_cases[] = {
      {dialog_right_window, 0},
      {dialog_right_message, 0},
      {dialog_right_table, 0},
-     4367984u,
+     16754960u,
      516,
      42,
      58,
@@ -1563,7 +1563,7 @@ inline constexpr DialogRightCase dialog_right_cases[] = {
      {dialog_right_window, 0},
      {dialog_right_message, 0},
      {dialog_right_table, 0},
-     4367984u,
+     16754960u,
      516,
      42,
      0,
@@ -1576,7 +1576,7 @@ inline constexpr DialogRightCase dialog_right_cases[] = {
      {dialog_right_window, 0},
      {dialog_right_message, 0},
      {dialog_right_table, 0},
-     4367984u,
+     16754960u,
      516,
      42,
      0,
@@ -1617,8 +1617,8 @@ inline constexpr DialogRightCall dialog_right_calls[] = {
     {dialog_right_calls_contains, 3, {{dialog_right_window, 0}, {-1, 0}, {-1, 9}}, {-1, 257}},
 };
 
-// End of reference cases mhtthnrjnj.
-// Reference cases, generated: set zqhqszpqzr, 5 cases. Do not edit by hand.
+// End of reference cases qyvjjjwzgp.
+// Reference cases, generated: set rjzqjgyjrw, 5 cases. Do not edit by hand.
 enum DialogMiddleBuffer : int8_t {
     dialog_middle_window,
     dialog_middle_table,
@@ -1654,7 +1654,7 @@ inline constexpr DialogMiddleCase dialog_middle_cases[] = {
      {dialog_middle_window, 0},
      {dialog_middle_message, 0},
      {dialog_middle_table, 0},
-     4367984u,
+     16754960u,
      519,
      42,
      -19,
@@ -1667,7 +1667,7 @@ inline constexpr DialogMiddleCase dialog_middle_cases[] = {
      {dialog_middle_window, 0},
      {dialog_middle_message, 0},
      {dialog_middle_table, 0},
-     4367984u,
+     16754960u,
      519,
      42,
      2147483647,
@@ -1680,7 +1680,7 @@ inline constexpr DialogMiddleCase dialog_middle_cases[] = {
      {dialog_middle_window, 0},
      {dialog_middle_message, 0},
      {dialog_middle_table, 0},
-     4367984u,
+     16754960u,
      519,
      42,
      58,
@@ -1693,7 +1693,7 @@ inline constexpr DialogMiddleCase dialog_middle_cases[] = {
      {dialog_middle_window, 0},
      {dialog_middle_message, 0},
      {dialog_middle_table, 0},
-     4367984u,
+     16754960u,
      519,
      42,
      0,
@@ -1706,7 +1706,7 @@ inline constexpr DialogMiddleCase dialog_middle_cases[] = {
      {dialog_middle_window, 0},
      {dialog_middle_message, 0},
      {dialog_middle_table, 0},
-     4367984u,
+     16754960u,
      519,
      42,
      0,
@@ -1746,7 +1746,7 @@ inline constexpr DialogMiddleCall dialog_middle_calls[] = {
     {dialog_middle_calls_contains, 3, {{dialog_middle_window, 0}, {-1, 0}, {-1, 9}}, {-1, 255}},
     {dialog_middle_calls_contains, 3, {{dialog_middle_window, 0}, {-1, 0}, {-1, 9}}, {-1, 257}},
 };
-// End of reference cases zqhqszpqzr.
+// End of reference cases rjzqjgyjrw.
 
 template <typename Record, typename Change>
 void apply_changes(

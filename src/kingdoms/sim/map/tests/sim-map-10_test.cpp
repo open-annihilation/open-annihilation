@@ -3123,7 +3123,7 @@ inline constexpr SimResolveAreaImpactCall sim_resolve_area_impact_calls[] = {
 };
 // End of reference cases gkzyyrkpmp.
 
-// Reference cases, generated: set zrgmvpwmxr, 1 case. Do not edit by hand.
+// Reference cases, generated: set ryynmjqqkn, 1 case. Do not edit by hand.
 enum MapDrawTerrainBuffer : int8_t { map_draw_terrain_game, map_draw_terrain_device, map_draw_terrain_words };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -3162,7 +3162,7 @@ struct MapDrawTerrainCase {
     uint32_t call_count{};
 };
 inline constexpr MapDrawTerrainCase map_draw_terrain_cases[] = {
-    {"empty", 2, 2, 0, 0, 0u, {-1, 0}, 0, 0, -100, -100, 100, 100, 0u, {-1, 0}, {-1, 0}, 0u, 0u, {map_draw_terrain_words, 0}, 0u, 5221376u, {map_draw_terrain_game, 0}, 0u, false, 0, 0, 5},
+    {"empty", 2, 2, 0, 0, 0u, {-1, 0}, 0, 0, -100, -100, 100, 100, 0u, {-1, 0}, {-1, 0}, 0u, 0u, {map_draw_terrain_words, 0}, 0u, 12366352u, {map_draw_terrain_game, 0}, 0u, false, 0, 0, 5},
 };
 enum MapDrawTerrainCalled : uint8_t { map_draw_terrain_calls_begin, map_draw_terrain_calls_device, map_draw_terrain_calls_method, map_draw_terrain_calls_pass7 };
 /// Every call a case made to another routine, in order: which one, its arguments as it
@@ -3180,7 +3180,7 @@ inline constexpr MapDrawTerrainCall map_draw_terrain_calls[] = {
     {map_draw_terrain_calls_begin, 0, {}, {-1, 0}},
     {map_draw_terrain_calls_method, 2, {{-1, 0}, {map_draw_terrain_words, 0}}, {-1, 0}},
 };
-// End of reference cases zrgmvpwmxr.
+// End of reference cases ryynmjqqkn.
 
 // Reference cases, generated: set jrykykwstr, 1 case. Do not edit by hand.
 enum MapDrawSegmentIfVisibleBuffer : int8_t { map_draw_segment_if_visible_game, map_draw_segment_if_visible_segment, map_draw_segment_if_visible_sight, map_draw_segment_if_visible_settings };

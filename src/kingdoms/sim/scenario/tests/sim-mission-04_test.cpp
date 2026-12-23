@@ -2199,7 +2199,7 @@ void check_bad_storage() {
 #endif
 
 // clang-format off
-// Reference cases, generated: set zwkgkwvnwg, 7 cases. Do not edit by hand.
+// Reference cases, generated: set pgqxvrwjjz, 7 cases. Do not edit by hand.
 enum PruneSlotsBuffer : int8_t { prune_slots_game, prune_slots_manager, prune_slots_refs, prune_slots_objects, prune_slots_methods };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -2234,13 +2234,13 @@ struct PruneSlotsCase {
     uint32_t call_count{};
 };
 inline constexpr PruneSlotsCase prune_slots_cases[] = {
-    {"empty", {prune_slots_manager, 0}, {prune_slots_refs, 0}, {prune_slots_refs, 0}, {prune_slots_refs, 12}, {prune_slots_refs, 12}, {prune_slots_objects, 0}, {prune_slots_objects, 4}, {prune_slots_objects, 8}, {prune_slots_objects, 12}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, 4259840u, 4259856u, 4259872u, {prune_slots_game, 0}, 0, 0, 0, 0},
-    {"alive", {prune_slots_manager, 0}, {prune_slots_refs, 0}, {prune_slots_refs, 4}, {prune_slots_refs, 12}, {prune_slots_refs, 12}, {prune_slots_objects, 0}, {prune_slots_objects, 4}, {prune_slots_objects, 8}, {prune_slots_objects, 12}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, 4259840u, 4259856u, 4259872u, {prune_slots_game, 0}, 0, 0, 0, 2},
-    {"remove", {prune_slots_manager, 0}, {prune_slots_refs, 0}, {prune_slots_refs, 4}, {prune_slots_refs, 12}, {prune_slots_refs, 12}, {prune_slots_objects, 0}, {prune_slots_objects, 4}, {prune_slots_objects, 8}, {prune_slots_objects, 12}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, 4259840u, 4259856u, 4259872u, {prune_slots_game, 0}, 0, 1, 2, 2},
-    {"mixed", {prune_slots_manager, 0}, {prune_slots_refs, 0}, {prune_slots_refs, 12}, {prune_slots_refs, 12}, {prune_slots_refs, 16}, {prune_slots_objects, 0}, {prune_slots_objects, 4}, {prune_slots_objects, 8}, {prune_slots_objects, 12}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, 4259840u, 4259856u, 4259872u, {prune_slots_game, 0}, 1, 3, 4, 8},
-    {"middle", {prune_slots_manager, 0}, {prune_slots_refs, 0}, {prune_slots_refs, 12}, {prune_slots_refs, 12}, {prune_slots_refs, 12}, {prune_slots_objects, 0}, {prune_slots_objects, 4}, {prune_slots_objects, 8}, {prune_slots_objects, 12}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, 4259840u, 4259856u, 4259872u, {prune_slots_game, 0}, 4, 2, 12, 6},
-    {"last", {prune_slots_manager, 0}, {prune_slots_refs, 0}, {prune_slots_refs, 0}, {prune_slots_refs, 12}, {prune_slots_refs, 16}, {prune_slots_objects, 0}, {prune_slots_objects, 4}, {prune_slots_objects, 8}, {prune_slots_objects, 12}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, 4259840u, 4259856u, 4259872u, {prune_slots_game, 0}, 6, 1, 18, 2},
-    {"all", {prune_slots_manager, 0}, {prune_slots_refs, 0}, {prune_slots_refs, 12}, {prune_slots_refs, 12}, {prune_slots_refs, 16}, {prune_slots_objects, 0}, {prune_slots_objects, 4}, {prune_slots_objects, 8}, {prune_slots_objects, 12}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, 4259840u, 4259856u, 4259872u, {prune_slots_game, 0}, 7, 4, 20, 8},
+    {"empty", {prune_slots_manager, 0}, {prune_slots_refs, 0}, {prune_slots_refs, 0}, {prune_slots_refs, 12}, {prune_slots_refs, 12}, {prune_slots_objects, 0}, {prune_slots_objects, 4}, {prune_slots_objects, 8}, {prune_slots_objects, 12}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, 14489360u, 9484304u, 13135120u, {prune_slots_game, 0}, 0, 0, 0, 0},
+    {"alive", {prune_slots_manager, 0}, {prune_slots_refs, 0}, {prune_slots_refs, 4}, {prune_slots_refs, 12}, {prune_slots_refs, 12}, {prune_slots_objects, 0}, {prune_slots_objects, 4}, {prune_slots_objects, 8}, {prune_slots_objects, 12}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, 14489360u, 9484304u, 13135120u, {prune_slots_game, 0}, 0, 0, 0, 2},
+    {"remove", {prune_slots_manager, 0}, {prune_slots_refs, 0}, {prune_slots_refs, 4}, {prune_slots_refs, 12}, {prune_slots_refs, 12}, {prune_slots_objects, 0}, {prune_slots_objects, 4}, {prune_slots_objects, 8}, {prune_slots_objects, 12}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, 14489360u, 9484304u, 13135120u, {prune_slots_game, 0}, 0, 1, 2, 2},
+    {"mixed", {prune_slots_manager, 0}, {prune_slots_refs, 0}, {prune_slots_refs, 12}, {prune_slots_refs, 12}, {prune_slots_refs, 16}, {prune_slots_objects, 0}, {prune_slots_objects, 4}, {prune_slots_objects, 8}, {prune_slots_objects, 12}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, 14489360u, 9484304u, 13135120u, {prune_slots_game, 0}, 1, 3, 4, 8},
+    {"middle", {prune_slots_manager, 0}, {prune_slots_refs, 0}, {prune_slots_refs, 12}, {prune_slots_refs, 12}, {prune_slots_refs, 12}, {prune_slots_objects, 0}, {prune_slots_objects, 4}, {prune_slots_objects, 8}, {prune_slots_objects, 12}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, 14489360u, 9484304u, 13135120u, {prune_slots_game, 0}, 4, 2, 12, 6},
+    {"last", {prune_slots_manager, 0}, {prune_slots_refs, 0}, {prune_slots_refs, 0}, {prune_slots_refs, 12}, {prune_slots_refs, 16}, {prune_slots_objects, 0}, {prune_slots_objects, 4}, {prune_slots_objects, 8}, {prune_slots_objects, 12}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, 14489360u, 9484304u, 13135120u, {prune_slots_game, 0}, 6, 1, 18, 2},
+    {"all", {prune_slots_manager, 0}, {prune_slots_refs, 0}, {prune_slots_refs, 12}, {prune_slots_refs, 12}, {prune_slots_refs, 16}, {prune_slots_objects, 0}, {prune_slots_objects, 4}, {prune_slots_objects, 8}, {prune_slots_objects, 12}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, {prune_slots_methods, 0}, 14489360u, 9484304u, 13135120u, {prune_slots_game, 0}, 7, 4, 20, 8},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct PruneSlotsChange {
@@ -2300,7 +2300,7 @@ inline constexpr PruneSlotsCall prune_slots_calls[] = {
     {prune_slots_calls_expired, 1, {{prune_slots_objects, 12}}, {-1, 5}},
     {prune_slots_calls_release, 2, {{prune_slots_objects, 12}, {-1, 1}}, {-1, 0}},
 };
-// End of reference cases zwkgkwvnwg.
+// End of reference cases pgqxvrwjjz.
 // clang-format on
 
 void check_pruning(const PruneSlotsCase& row) {

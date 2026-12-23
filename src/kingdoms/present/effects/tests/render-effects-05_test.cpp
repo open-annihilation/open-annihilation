@@ -3179,7 +3179,7 @@ inline constexpr VariantCall variant_calls[] = {
 };
 
 // End of reference cases yvxnjytwmy.
-// Reference cases, generated: set wsgxqwwnpt, 2 cases. Do not edit by hand.
+// Reference cases, generated: set mnwwvswhpm, 2 cases. Do not edit by hand.
 enum MakeSprayBuffer : int8_t {
     make_spray_emitter,
     make_spray_nodes,
@@ -3247,7 +3247,7 @@ struct MakeSprayChange {
 };
 
 inline constexpr MakeSprayChange make_spray_changes[] = {
-    {make_spray_emitter, 0, 0x80},  {make_spray_emitter, 1, 0x2b},  {make_spray_emitter, 2, 0x5f},
+    {make_spray_emitter, 0, 0x10},  {make_spray_emitter, 1, 0xdd},  {make_spray_emitter, 2, 0xfc},
     {make_spray_emitter, 9, 0x11},  {make_spray_emitter, 11, 0x38}, {make_spray_emitter, 16, 0x03},
     {make_spray_emitter, 25, 0x13}, {make_spray_emitter, 27, 0x38}, {make_spray_emitter, 29, 0x13},
     {make_spray_emitter, 31, 0x38}, {make_spray_emitter, 32, 0x60}, {make_spray_emitter, 33, 0x13},
@@ -3257,8 +3257,8 @@ inline constexpr MakeSprayChange make_spray_changes[] = {
     {make_spray_copy, 1, 0x33},     {make_spray_copy, 2, 0x11},     {make_spray_copy, 3, 0xff},
     {make_spray_copy, 4, 0x67},     {make_spray_copy, 5, 0x35},     {make_spray_copy, 6, 0xae},
     {make_spray_copy, 7, 0xff},     {make_spray_copy, 8, 0xcc},     {make_spray_copy, 9, 0xdd},
-    {make_spray_copy, 10, 0xee},    {make_spray_copy, 11, 0xff},    {make_spray_emitter, 0, 0x80},
-    {make_spray_emitter, 1, 0x2b},  {make_spray_emitter, 2, 0x5f},  {make_spray_emitter, 9, 0x11},
+    {make_spray_copy, 10, 0xee},    {make_spray_copy, 11, 0xff},    {make_spray_emitter, 0, 0x10},
+    {make_spray_emitter, 1, 0xdd},  {make_spray_emitter, 2, 0xfc},  {make_spray_emitter, 9, 0x11},
     {make_spray_emitter, 11, 0x38}, {make_spray_emitter, 37, 0x14}, {make_spray_emitter, 39, 0x38},
     {make_spray_emitter, 40, 0x02}, {make_spray_nodes, 1, 0x11},    {make_spray_nodes, 3, 0x38},
     {make_spray_nodes, 5, 0x11},    {make_spray_nodes, 7, 0x38},    {make_spray_copy, 0, 0x99},
@@ -3285,8 +3285,8 @@ inline constexpr MakeSprayCall make_spray_calls[] = {
     {make_spray_calls_allocate, 1, {{-1, 8}}, {make_spray_copy, 0}},
 };
 
-// End of reference cases wsgxqwwnpt.
-// Reference cases, generated: set ykstkvsqxm, 3 cases. Do not edit by hand.
+// End of reference cases mnwwvswhpm.
+// Reference cases, generated: set vvwgtxgsqn, 3 cases. Do not edit by hand.
 enum ReleaseSprayBuffer : int8_t {
     release_spray_emitter,
     release_spray_nodes,
@@ -3381,15 +3381,15 @@ struct ReleaseSprayChange {
 };
 
 inline constexpr ReleaseSprayChange release_spray_changes[] = {
-    {release_spray_emitter, 0, 0xb8},  {release_spray_emitter, 1, 0x03},
-    {release_spray_emitter, 2, 0x5f},  {release_spray_emitter, 9, 0x00},
+    {release_spray_emitter, 0, 0x10},  {release_spray_emitter, 1, 0x54},
+    {release_spray_emitter, 2, 0xea},  {release_spray_emitter, 9, 0x00},
     {release_spray_emitter, 11, 0x00}, {release_spray_emitter, 25, 0x00},
     {release_spray_emitter, 27, 0x00}, {release_spray_emitter, 28, 0x00},
     {release_spray_emitter, 29, 0x00}, {release_spray_emitter, 31, 0x00},
     {release_spray_emitter, 32, 0x00}, {release_spray_emitter, 33, 0x00},
     {release_spray_emitter, 35, 0x00}, {release_spray_nodes, 1, 0x00},
-    {release_spray_nodes, 3, 0x00},    {release_spray_emitter, 0, 0xb8},
-    {release_spray_emitter, 1, 0x03},  {release_spray_emitter, 2, 0x5f},
+    {release_spray_nodes, 3, 0x00},    {release_spray_emitter, 0, 0x10},
+    {release_spray_emitter, 1, 0x54},  {release_spray_emitter, 2, 0xea},
     {release_spray_emitter, 9, 0x00},  {release_spray_emitter, 11, 0x00},
     {release_spray_emitter, 12, 0x00}, {release_spray_emitter, 25, 0x00},
     {release_spray_emitter, 27, 0x00}, {release_spray_emitter, 28, 0x00},
@@ -3400,8 +3400,8 @@ inline constexpr ReleaseSprayChange release_spray_changes[] = {
     {release_spray_nodes, 49, 0x00},   {release_spray_nodes, 51, 0x00},
     {release_spray_nodes, 96, 0x30},   {release_spray_nodes, 100, 0x00},
     {release_spray_nodes, 144, 0x60},  {release_spray_nodes, 148, 0x00},
-    {release_spray_emitter, 0, 0xb8},  {release_spray_emitter, 1, 0x03},
-    {release_spray_emitter, 2, 0x5f},  {release_spray_emitter, 9, 0x00},
+    {release_spray_emitter, 0, 0x10},  {release_spray_emitter, 1, 0x54},
+    {release_spray_emitter, 2, 0xea},  {release_spray_emitter, 9, 0x00},
     {release_spray_emitter, 11, 0x00}, {release_spray_emitter, 12, 0x00},
     {release_spray_emitter, 25, 0x00}, {release_spray_emitter, 27, 0x00},
     {release_spray_emitter, 28, 0x00}, {release_spray_emitter, 29, 0x00},
@@ -3429,7 +3429,7 @@ inline constexpr ReleaseSprayCall release_spray_calls[] = {
     {release_spray_calls_release, 1, {{release_spray_colours, 0}}, {-1, 0}},
     {release_spray_calls_release, 1, {{release_spray_vertices, 0}}, {-1, 0}},
 };
-// End of reference cases ykstkvsqxm.
+// End of reference cases vvwgtxgsqn.
 
 // clang-format off
 // Reference cases, generated: set hkyyhgrrvh, 8 cases. Do not edit by hand.

@@ -37,7 +37,7 @@ using oa::kingdoms::KingdomsPlayerInfo;
 using oa::kingdoms::KingdomsWindow;
 
 // clang-format off
-// Reference cases, generated: set rzjskqkwkh, 9 cases. Do not edit by hand.
+// Reference cases, generated: set zkvzpjmqyz, 9 cases. Do not edit by hand.
 enum DropStalledPlayerBuffer : int8_t { drop_stalled_player_dialog, drop_stalled_player_player, drop_stalled_player_settings_table, drop_stalled_player_settings, drop_stalled_player_widget, drop_stalled_player_methods, drop_stalled_player_fmt };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -67,15 +67,15 @@ struct DropStalledPlayerCase {
     uint32_t call_count{};
 };
 inline constexpr DropStalledPlayerCase drop_stalled_player_cases[] = {
-    {"missing player", {drop_stalled_player_dialog, 0}, 0u, 42u, 0u, 0u, 0u, 0u, {drop_stalled_player_settings, 0}, 0, {drop_stalled_player_methods, 0}, 5717216u, {drop_stalled_player_settings_table, 0}, 0, 0, 0, 1},
-    {"unoccupied seat", {drop_stalled_player_dialog, 0}, 0u, 42u, 0u, 42u, 0u, 3u, {drop_stalled_player_settings, 0}, 0, {drop_stalled_player_methods, 0}, 5717216u, {drop_stalled_player_settings_table, 0}, 0, 0, 1, 1},
-    {"local seat ignored", {drop_stalled_player_dialog, 0}, 0u, 42u, 1u, 42u, 0u, 1u, {drop_stalled_player_settings, 0}, 0, {drop_stalled_player_methods, 0}, 5717216u, {drop_stalled_player_settings_table, 0}, 0, 0, 2, 1},
-    {"computer seat ignored", {drop_stalled_player_dialog, 0}, 0u, 42u, 1u, 42u, 0u, 2u, {drop_stalled_player_settings, 0}, 0, {drop_stalled_player_methods, 0}, 5717216u, {drop_stalled_player_settings_table, 0}, 0, 0, 3, 1},
-    {"twenty seconds remaining", {drop_stalled_player_dialog, 0}, 0u, 99u, 1u, 99u, 1000u, 3u, {drop_stalled_player_settings, 0}, 30, {drop_stalled_player_methods, 0}, 5717216u, {drop_stalled_player_settings_table, 0}, 0, 0, 4, 5},
-    {"one second remaining does not drop", {drop_stalled_player_dialog, 0}, 0u, 99u, 1u, 99u, 1000u, 3u, {drop_stalled_player_settings, 0}, 30, {drop_stalled_player_methods, 0}, 5717216u, {drop_stalled_player_settings_table, 0}, 0, 0, 9, 5},
-    {"zero remaining drops with reason 6", {drop_stalled_player_dialog, 0}, 0u, 99u, 1u, 99u, 1000u, 3u, {drop_stalled_player_settings, 0}, 30, {drop_stalled_player_methods, 0}, 5717216u, {drop_stalled_player_settings_table, 0}, 0, 1, 14, 6},
-    {"negative remaining drops with reason 6", {drop_stalled_player_dialog, 0}, 0u, 77u, 1u, 77u, 500u, 3u, {drop_stalled_player_settings, 0}, 60, {drop_stalled_player_methods, 0}, 5717216u, {drop_stalled_player_settings_table, 0}, 1, 1, 20, 6},
-    {"clock behind sample uses signed division", {drop_stalled_player_dialog, 0}, 0u, 55u, 1u, 55u, 1000u, 3u, {drop_stalled_player_settings, 0}, 30, {drop_stalled_player_methods, 0}, 5717216u, {drop_stalled_player_settings_table, 0}, 2, 0, 26, 5},
+    {"missing player", {drop_stalled_player_dialog, 0}, 0u, 42u, 0u, 0u, 0u, 0u, {drop_stalled_player_settings, 0}, 0, {drop_stalled_player_methods, 0}, 11743504u, {drop_stalled_player_settings_table, 0}, 0, 0, 0, 1},
+    {"unoccupied seat", {drop_stalled_player_dialog, 0}, 0u, 42u, 0u, 42u, 0u, 3u, {drop_stalled_player_settings, 0}, 0, {drop_stalled_player_methods, 0}, 11743504u, {drop_stalled_player_settings_table, 0}, 0, 0, 1, 1},
+    {"local seat ignored", {drop_stalled_player_dialog, 0}, 0u, 42u, 1u, 42u, 0u, 1u, {drop_stalled_player_settings, 0}, 0, {drop_stalled_player_methods, 0}, 11743504u, {drop_stalled_player_settings_table, 0}, 0, 0, 2, 1},
+    {"computer seat ignored", {drop_stalled_player_dialog, 0}, 0u, 42u, 1u, 42u, 0u, 2u, {drop_stalled_player_settings, 0}, 0, {drop_stalled_player_methods, 0}, 11743504u, {drop_stalled_player_settings_table, 0}, 0, 0, 3, 1},
+    {"twenty seconds remaining", {drop_stalled_player_dialog, 0}, 0u, 99u, 1u, 99u, 1000u, 3u, {drop_stalled_player_settings, 0}, 30, {drop_stalled_player_methods, 0}, 11743504u, {drop_stalled_player_settings_table, 0}, 0, 0, 4, 5},
+    {"one second remaining does not drop", {drop_stalled_player_dialog, 0}, 0u, 99u, 1u, 99u, 1000u, 3u, {drop_stalled_player_settings, 0}, 30, {drop_stalled_player_methods, 0}, 11743504u, {drop_stalled_player_settings_table, 0}, 0, 0, 9, 5},
+    {"zero remaining drops with reason 6", {drop_stalled_player_dialog, 0}, 0u, 99u, 1u, 99u, 1000u, 3u, {drop_stalled_player_settings, 0}, 30, {drop_stalled_player_methods, 0}, 11743504u, {drop_stalled_player_settings_table, 0}, 0, 1, 14, 6},
+    {"negative remaining drops with reason 6", {drop_stalled_player_dialog, 0}, 0u, 77u, 1u, 77u, 500u, 3u, {drop_stalled_player_settings, 0}, 60, {drop_stalled_player_methods, 0}, 11743504u, {drop_stalled_player_settings_table, 0}, 1, 1, 20, 6},
+    {"clock behind sample uses signed division", {drop_stalled_player_dialog, 0}, 0u, 55u, 1u, 55u, 1000u, 3u, {drop_stalled_player_settings, 0}, 30, {drop_stalled_player_methods, 0}, 11743504u, {drop_stalled_player_settings_table, 0}, 2, 0, 26, 5},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct DropStalledPlayerChange {
@@ -129,7 +129,7 @@ inline constexpr DropStalledPlayerCall drop_stalled_player_calls[] = {
     {drop_stalled_player_calls_lookup_text, 1, {{-3, 0}}, {drop_stalled_player_fmt, 0}},
     {drop_stalled_player_calls_set_caption, 3, {{drop_stalled_player_widget, 0}, {-2, 0}, {-1, 0}}, {-1, 0}},
 };
-// End of reference cases rzjskqkwkh.
+// End of reference cases zkvzpjmqyz.
 
 // Reference cases, generated: set rttzqtwvxg, 10 cases. Do not edit by hand.
 enum DropPlayerBuffer : int8_t { drop_player_game, drop_player_info, drop_player_mission_obj };

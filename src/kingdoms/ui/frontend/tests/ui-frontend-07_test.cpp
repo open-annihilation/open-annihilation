@@ -18,7 +18,7 @@
 #include <new>
 
 // clang-format off
-// Reference cases, generated: set tqxjvvwxhy, 4 cases. Do not edit by hand.
+// Reference cases, generated: set wyyjyvqxwj, 4 cases. Do not edit by hand.
 enum BuildLoadBuffer : int8_t { build_load_screen, build_load_lock, build_load_bar, build_load_animated };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -53,20 +53,20 @@ struct BuildLoadChange {
     uint8_t value{};
 };
 inline constexpr BuildLoadChange build_load_changes[] = {
-    {build_load_screen, 0, 0xe0},
-    {build_load_screen, 1, 0x23},
-    {build_load_screen, 2, 0x5f},
-    {build_load_screen, 0, 0xe0},
-    {build_load_screen, 1, 0x23},
-    {build_load_screen, 2, 0x5f},
+    {build_load_screen, 0, 0x10},
+    {build_load_screen, 1, 0x6f},
+    {build_load_screen, 2, 0x88},
+    {build_load_screen, 0, 0x10},
+    {build_load_screen, 1, 0x6f},
+    {build_load_screen, 2, 0x88},
     {build_load_bar, 129, 0x64},
-    {build_load_screen, 0, 0xe0},
-    {build_load_screen, 1, 0x23},
-    {build_load_screen, 2, 0x5f},
+    {build_load_screen, 0, 0x10},
+    {build_load_screen, 1, 0x6f},
+    {build_load_screen, 2, 0x88},
     {build_load_screen, 153, 0x9b},
-    {build_load_screen, 0, 0xe0},
-    {build_load_screen, 1, 0x23},
-    {build_load_screen, 2, 0x5f},
+    {build_load_screen, 0, 0x10},
+    {build_load_screen, 1, 0x6f},
+    {build_load_screen, 2, 0x88},
 };
 enum BuildLoadCalled : uint8_t { build_load_calls_open_screen, build_load_calls_reset_movie, build_load_calls_text_begin, build_load_calls_text_bind, build_load_calls_seal, build_load_calls_find, build_load_calls_text_pop, build_load_calls_hide, build_load_calls_finish, build_load_calls_overflow, build_load_calls_grow, build_load_calls_append, build_load_calls_flag, build_load_calls_release, build_load_calls_set_progress, build_load_calls_place, build_load_calls_open_movie, build_load_calls_length };
 /// Every call a case made to another routine, in order: which one, its arguments as it
@@ -468,9 +468,9 @@ inline constexpr BuildLoadCall build_load_calls[] = {
     {build_load_calls_text_begin, 0, {}, {build_load_lock, 0}},
     {build_load_calls_text_pop, 1, {{build_load_lock, 0}}, {-1, 0}},
 };
-// End of reference cases tqxjvvwxhy.
+// End of reference cases wyyjyvqxwj.
 
-// Reference cases, generated: set yhjskmkjtw, 2 cases. Do not edit by hand.
+// Reference cases, generated: set gpxzzkzjqw, 2 cases. Do not edit by hand.
 enum ConstructMessageBoxBuffer : int8_t { construct_message_box_box, construct_message_box_text };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -503,18 +503,18 @@ struct ConstructMessageBoxChange {
     uint8_t value{};
 };
 inline constexpr ConstructMessageBoxChange construct_message_box_changes[] = {
-    {construct_message_box_box, 0, 0xd0},
-    {construct_message_box_box, 1, 0x0d},
-    {construct_message_box_box, 2, 0x5f},
+    {construct_message_box_box, 0, 0x10},
+    {construct_message_box_box, 1, 0xcb},
+    {construct_message_box_box, 2, 0xf4},
     {construct_message_box_box, 3, 0x00},
     {construct_message_box_box, 161, 0x00},
     {construct_message_box_box, 167, 0x00},
     {construct_message_box_box, 168, 0x00},
     {construct_message_box_box, 169, 0x00},
     {construct_message_box_box, 170, 0x00},
-    {construct_message_box_box, 0, 0xd0},
-    {construct_message_box_box, 1, 0x0d},
-    {construct_message_box_box, 2, 0x5f},
+    {construct_message_box_box, 0, 0x10},
+    {construct_message_box_box, 1, 0xcb},
+    {construct_message_box_box, 2, 0xf4},
     {construct_message_box_box, 3, 0x00},
     {construct_message_box_box, 161, 0x00},
     {construct_message_box_box, 167, 0x00},
@@ -537,7 +537,7 @@ inline constexpr ConstructMessageBoxCall construct_message_box_calls[] = {
     {construct_message_box_calls_prepare, 4, {{construct_message_box_box, 0}, {-1, 1}, {-1, 1}, {-1, 1}}, {-1, 0}},
     {construct_message_box_calls_fill, 4, {{construct_message_box_box, 0}, {construct_message_box_text, 0}, {-1, 4}, {-1, 8}}, {-1, 0}},
 };
-// End of reference cases yhjskmkjtw.
+// End of reference cases gpxzzkzjqw.
 
 // Reference cases, generated: set swtvzmgkkx, 2 cases. Do not edit by hand.
 enum OpenDialogueBuffer : int8_t { open_dialogue_storage, open_dialogue_slots };
@@ -595,7 +595,7 @@ inline constexpr OpenDialogueCall open_dialogue_calls[] = {
 };
 // End of reference cases swtvzmgkkx.
 
-// Reference cases, generated: set hvtznzgtgx, 2 cases. Do not edit by hand.
+// Reference cases, generated: set hxyxgrvtkm, 2 cases. Do not edit by hand.
 enum CloseGameInformationBuffer : int8_t { close_game_information_box, close_game_information_query, close_game_information_match };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -631,13 +631,13 @@ struct CloseGameInformationChange {
     uint8_t value{};
 };
 inline constexpr CloseGameInformationChange close_game_information_changes[] = {
-    {close_game_information_box, 0, 0x18},
-    {close_game_information_box, 1, 0x19},
-    {close_game_information_box, 2, 0x5f},
+    {close_game_information_box, 0, 0x10},
+    {close_game_information_box, 1, 0xec},
+    {close_game_information_box, 2, 0xeb},
     {close_game_information_match, 106314, 0x06},
-    {close_game_information_box, 0, 0x18},
-    {close_game_information_box, 1, 0x19},
-    {close_game_information_box, 2, 0x5f},
+    {close_game_information_box, 0, 0x10},
+    {close_game_information_box, 1, 0xec},
+    {close_game_information_box, 2, 0xeb},
 };
 enum CloseGameInformationCalled : uint8_t { close_game_information_calls_release, close_game_information_calls_free, close_game_information_calls_tear_down };
 /// Every call a case made to another routine, in order: which one, its arguments as it
@@ -654,7 +654,7 @@ inline constexpr CloseGameInformationCall close_game_information_calls[] = {
     {close_game_information_calls_tear_down, 1, {{close_game_information_box, 0}}, {-1, 0}},
     {close_game_information_calls_tear_down, 1, {{close_game_information_box, 0}}, {-1, 0}},
 };
-// End of reference cases hvtznzgtgx.
+// End of reference cases hxyxgrvtkm.
 
 // Reference cases, generated: set wjtszvkxsy, 12 cases. Do not edit by hand.
 enum ApplyInterfaceBuffer : int8_t { apply_interface_menu, apply_interface_event, apply_interface_widget, apply_interface_settings, apply_interface_slider, apply_interface_caption, apply_interface_caption_table, apply_interface_menu_table, apply_interface_settings_table, apply_interface_off_label };
@@ -803,7 +803,7 @@ inline constexpr ApplyInterfaceCall apply_interface_calls[] = {
 };
 // End of reference cases wjtszvkxsy.
 
-// Reference cases, generated: set yhrgvwkwks, 3 cases. Do not edit by hand.
+// Reference cases, generated: set xyqkhrjkkq, 3 cases. Do not edit by hand.
 enum CloseLoadScreenBuffer : int8_t { close_load_screen_screen, close_load_screen_upper_line, close_load_screen_lower_line };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -839,9 +839,9 @@ struct CloseLoadScreenChange {
     uint8_t value{};
 };
 inline constexpr CloseLoadScreenChange close_load_screen_changes[] = {
-    {close_load_screen_screen, 0, 0xe0},
-    {close_load_screen_screen, 1, 0x23},
-    {close_load_screen_screen, 2, 0x5f},
+    {close_load_screen_screen, 0, 0x10},
+    {close_load_screen_screen, 1, 0x6f},
+    {close_load_screen_screen, 2, 0x88},
     {close_load_screen_screen, 125, 0x00},
     {close_load_screen_screen, 126, 0x00},
     {close_load_screen_screen, 128, 0x00},
@@ -852,9 +852,9 @@ inline constexpr CloseLoadScreenChange close_load_screen_changes[] = {
     {close_load_screen_screen, 144, 0x00},
     {close_load_screen_screen, 145, 0x00},
     {close_load_screen_screen, 149, 0x00},
-    {close_load_screen_screen, 0, 0xe0},
-    {close_load_screen_screen, 1, 0x23},
-    {close_load_screen_screen, 2, 0x5f},
+    {close_load_screen_screen, 0, 0x10},
+    {close_load_screen_screen, 1, 0x6f},
+    {close_load_screen_screen, 2, 0x88},
     {close_load_screen_screen, 125, 0x00},
     {close_load_screen_screen, 126, 0x00},
     {close_load_screen_screen, 128, 0x00},
@@ -862,9 +862,9 @@ inline constexpr CloseLoadScreenChange close_load_screen_changes[] = {
     {close_load_screen_screen, 142, 0x00},
     {close_load_screen_screen, 144, 0x00},
     {close_load_screen_upper_line, 0, 0x01},
-    {close_load_screen_screen, 0, 0xe0},
-    {close_load_screen_screen, 1, 0x23},
-    {close_load_screen_screen, 2, 0x5f},
+    {close_load_screen_screen, 0, 0x10},
+    {close_load_screen_screen, 1, 0x6f},
+    {close_load_screen_screen, 2, 0x88},
     {close_load_screen_screen, 129, 0x00},
     {close_load_screen_screen, 145, 0x00},
 };
@@ -891,9 +891,9 @@ inline constexpr CloseLoadScreenCall close_load_screen_calls[] = {
     {close_load_screen_calls_close_movie, 1, {{close_load_screen_screen, 157}}, {-1, 0}},
     {close_load_screen_calls_buttons, 1, {{close_load_screen_screen, 0}}, {-1, 0}},
 };
-// End of reference cases yhrgvwkwks.
+// End of reference cases xyqkhrjkkq.
 
-// Reference cases, generated: set pvtmjjrwwk, 3 cases. Do not edit by hand.
+// Reference cases, generated: set xsmzvrgtqg, 3 cases. Do not edit by hand.
 enum CloseMessageBoxBuffer : int8_t { close_message_box_box, close_message_box_owned, close_message_box_lock, close_message_box_match };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -927,15 +927,15 @@ struct CloseMessageBoxChange {
     uint8_t value{};
 };
 inline constexpr CloseMessageBoxChange close_message_box_changes[] = {
-    {close_message_box_box, 0, 0xd0},
-    {close_message_box_box, 1, 0x0d},
-    {close_message_box_box, 2, 0x5f},
-    {close_message_box_box, 0, 0xd0},
-    {close_message_box_box, 1, 0x0d},
-    {close_message_box_box, 2, 0x5f},
-    {close_message_box_box, 0, 0xd0},
-    {close_message_box_box, 1, 0x0d},
-    {close_message_box_box, 2, 0x5f},
+    {close_message_box_box, 0, 0x10},
+    {close_message_box_box, 1, 0xcb},
+    {close_message_box_box, 2, 0xf4},
+    {close_message_box_box, 0, 0x10},
+    {close_message_box_box, 1, 0xcb},
+    {close_message_box_box, 2, 0xf4},
+    {close_message_box_box, 0, 0x10},
+    {close_message_box_box, 1, 0xcb},
+    {close_message_box_box, 2, 0xf4},
 };
 enum CloseMessageBoxCalled : uint8_t { close_message_box_calls_begin, close_message_box_calls_bind, close_message_box_calls_clear_draw, close_message_box_calls_set_draw, close_message_box_calls_release, close_message_box_calls_free, close_message_box_calls_find_window, close_message_box_calls_hide, close_message_box_calls_pop, close_message_box_calls_tear_down };
 /// Every call a case made to another routine, in order: which one, its arguments as it
@@ -982,9 +982,9 @@ inline constexpr CloseMessageBoxCall close_message_box_calls[] = {
     {close_message_box_calls_pop, 1, {{close_message_box_lock, 0}}, {-1, 0}},
     {close_message_box_calls_tear_down, 1, {{close_message_box_box, 0}}, {-1, 0}},
 };
-// End of reference cases pvtmjjrwwk.
+// End of reference cases xsmzvrgtqg.
 
-// Reference cases, generated: set thpkwvxgxg, 16 cases. Do not edit by hand.
+// Reference cases, generated: set jssgmsyyzt, 16 cases. Do not edit by hand.
 enum MessageBoxResultBuffer : int8_t { message_box_result_box, message_box_result_event, message_box_result_ok_button, message_box_result_cancel_button, message_box_result_yes_button, message_box_result_no_button, message_box_result_ok_label, message_box_result_cancel_label, message_box_result_yes_label, message_box_result_no_label };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -1009,21 +1009,21 @@ struct MessageBoxResultCase {
 };
 inline constexpr MessageBoxResultCase message_box_result_cases[] = {
     {"key taken", {message_box_result_box, 0}, {message_box_result_event, 0}, 0u, 0u, 13u, 1u, 0, 0, 0, 1},
-    {"yes", {message_box_result_box, 0}, {message_box_result_event, 0}, 0u, 4415216u, 89u, 1u, 0, 1, 1, 10},
-    {"cancel", {message_box_result_box, 0}, {message_box_result_event, 0}, 0u, 4415216u, 67u, 1u, 1, 1, 11, 10},
-    {"ok", {message_box_result_box, 0}, {message_box_result_event, 0}, 0u, 4415216u, 79u, 1u, 2, 1, 21, 10},
-    {"no", {message_box_result_box, 0}, {message_box_result_event, 0}, 0u, 4415216u, 78u, 1u, 3, 1, 31, 10},
-    {"lowercase yes", {message_box_result_box, 0}, {message_box_result_event, 0}, 0u, 4415216u, 121u, 1u, 4, 1, 41, 10},
-    {"label stays lower", {message_box_result_box, 0}, {message_box_result_event, 0}, 0u, 4415216u, 89u, 4414977u, 5, 0, 51, 9},
-    {"yes missing", {message_box_result_box, 0}, {message_box_result_event, 0}, 0u, 4415216u, 89u, 4414977u, 5, 0, 60, 9},
-    {"no overwrites yes", {message_box_result_box, 0}, {message_box_result_event, 0}, 0u, 4415216u, 89u, 1u, 5, 1, 69, 10},
+    {"yes", {message_box_result_box, 0}, {message_box_result_event, 0}, 0u, 11514640u, 89u, 1u, 0, 1, 1, 10},
+    {"cancel", {message_box_result_box, 0}, {message_box_result_event, 0}, 0u, 11514640u, 67u, 1u, 1, 1, 11, 10},
+    {"ok", {message_box_result_box, 0}, {message_box_result_event, 0}, 0u, 11514640u, 79u, 1u, 2, 1, 21, 10},
+    {"no", {message_box_result_box, 0}, {message_box_result_event, 0}, 0u, 11514640u, 78u, 1u, 3, 1, 31, 10},
+    {"lowercase yes", {message_box_result_box, 0}, {message_box_result_event, 0}, 0u, 11514640u, 121u, 1u, 4, 1, 41, 10},
+    {"label stays lower", {message_box_result_box, 0}, {message_box_result_event, 0}, 0u, 11514640u, 89u, 11514625u, 5, 0, 51, 9},
+    {"yes missing", {message_box_result_box, 0}, {message_box_result_event, 0}, 0u, 11514640u, 89u, 11514625u, 5, 0, 60, 9},
+    {"no overwrites yes", {message_box_result_box, 0}, {message_box_result_event, 0}, 0u, 11514640u, 89u, 1u, 5, 1, 69, 10},
     {"no callback", {message_box_result_box, 0}, {message_box_result_event, 0}, 0u, 0u, 89u, 1u, 6, 1, 79, 9},
-    {"wide cancel", {message_box_result_box, 0}, {message_box_result_event, 0}, 0u, 4415216u, 65635u, 1u, 7, 1, 88, 10},
-    {"negative ok", {message_box_result_box, 0}, {message_box_result_event, 0}, 0u, 4415216u, 4294967151u, 1u, 8, 1, 98, 10},
-    {"high key result", {message_box_result_box, 0}, {message_box_result_event, 0}, 0u, 4415216u, 89u, 1u, 9, 1, 108, 10},
-    {"first lower", {message_box_result_box, 0}, {message_box_result_event, 0}, 0u, 4415216u, 97u, 1u, 10, 1, 118, 10},
-    {"last lower", {message_box_result_box, 0}, {message_box_result_event, 0}, 0u, 4415216u, 122u, 1u, 11, 1, 128, 10},
-    {"no match", {message_box_result_box, 0}, {message_box_result_event, 0}, 0u, 4415216u, 64u, 4414977u, 12, 0, 138, 9},
+    {"wide cancel", {message_box_result_box, 0}, {message_box_result_event, 0}, 0u, 11514640u, 65635u, 1u, 7, 1, 88, 10},
+    {"negative ok", {message_box_result_box, 0}, {message_box_result_event, 0}, 0u, 11514640u, 4294967151u, 1u, 8, 1, 98, 10},
+    {"high key result", {message_box_result_box, 0}, {message_box_result_event, 0}, 0u, 11514640u, 89u, 1u, 9, 1, 108, 10},
+    {"first lower", {message_box_result_box, 0}, {message_box_result_event, 0}, 0u, 11514640u, 97u, 1u, 10, 1, 118, 10},
+    {"last lower", {message_box_result_box, 0}, {message_box_result_event, 0}, 0u, 11514640u, 122u, 1u, 11, 1, 128, 10},
+    {"no match", {message_box_result_box, 0}, {message_box_result_event, 0}, 0u, 11514640u, 64u, 11514625u, 12, 0, 138, 9},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct MessageBoxResultChange {
@@ -1203,7 +1203,7 @@ inline constexpr MessageBoxResultCall message_box_result_calls[] = {
     {message_box_result_calls_lookup, 1, {{-3, 0}}, {message_box_result_yes_label, 0}},
     {message_box_result_calls_lookup, 1, {{-3, 0}}, {message_box_result_no_label, 0}},
 };
-// End of reference cases thpkwvxgxg.
+// End of reference cases jssgmsyyzt.
 
 // Reference cases, generated: set rwnrypskxm, 8 cases. Do not edit by hand.
 enum PresentMovieFrameBuffer : int8_t { present_movie_frame_screen };
@@ -1275,7 +1275,7 @@ inline constexpr PresentMovieFrameCall present_movie_frame_calls[] = {
 };
 // End of reference cases rwnrypskxm.
 
-// Reference cases, generated: set kzkrmmwxvm, 1 case. Do not edit by hand.
+// Reference cases, generated: set qwxmkxzxxw, 1 case. Do not edit by hand.
 enum CloseMultiplayerBuffer : int8_t { close_multiplayer_box };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -1306,9 +1306,9 @@ struct CloseMultiplayerChange {
     uint8_t value{};
 };
 inline constexpr CloseMultiplayerChange close_multiplayer_changes[] = {
-    {close_multiplayer_box, 0, 0x4c},
-    {close_multiplayer_box, 1, 0x1c},
-    {close_multiplayer_box, 2, 0x5f},
+    {close_multiplayer_box, 0, 0x10},
+    {close_multiplayer_box, 1, 0x8b},
+    {close_multiplayer_box, 2, 0x90},
 };
 enum CloseMultiplayerCalled : uint8_t { close_multiplayer_calls_tear_down };
 /// Every call a case made to another routine, in order: which one, its arguments as it
@@ -1322,7 +1322,7 @@ struct CloseMultiplayerCall {
 inline constexpr CloseMultiplayerCall close_multiplayer_calls[] = {
     {close_multiplayer_calls_tear_down, 1, {{close_multiplayer_box, 0}}, {-1, 0}},
 };
-// End of reference cases kzkrmmwxvm.
+// End of reference cases qwxmkxzxxw.
 
 // Reference cases, generated: set nkntwhzphg, 5 cases. Do not edit by hand.
 enum ApplyMusicBuffer : int8_t { apply_music_menu, apply_music_event, apply_music_slider, apply_music_settings, apply_music_caption, apply_music_caption_table, apply_music_menu_table, apply_music_settings_table };
@@ -1604,7 +1604,7 @@ inline constexpr FillProgressCall fill_progress_calls[] = {
 };
 // End of reference cases vwhjvwtkpp.
 
-// Reference cases, generated: set nhyxrgwghn, 4 cases. Do not edit by hand.
+// Reference cases, generated: set gjmkvyyjqz, 4 cases. Do not edit by hand.
 enum CloseRejectBuffer : int8_t { close_reject_box, close_reject_owned, close_reject_match };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -1638,18 +1638,18 @@ struct CloseRejectChange {
     uint8_t value{};
 };
 inline constexpr CloseRejectChange close_reject_changes[] = {
-    {close_reject_box, 0, 0xdc},
-    {close_reject_box, 1, 0x1e},
-    {close_reject_box, 2, 0x5f},
-    {close_reject_box, 0, 0xdc},
-    {close_reject_box, 1, 0x1e},
-    {close_reject_box, 2, 0x5f},
-    {close_reject_box, 0, 0xdc},
-    {close_reject_box, 1, 0x1e},
-    {close_reject_box, 2, 0x5f},
-    {close_reject_box, 0, 0xdc},
-    {close_reject_box, 1, 0x1e},
-    {close_reject_box, 2, 0x5f},
+    {close_reject_box, 0, 0x10},
+    {close_reject_box, 1, 0x59},
+    {close_reject_box, 2, 0xba},
+    {close_reject_box, 0, 0x10},
+    {close_reject_box, 1, 0x59},
+    {close_reject_box, 2, 0xba},
+    {close_reject_box, 0, 0x10},
+    {close_reject_box, 1, 0x59},
+    {close_reject_box, 2, 0xba},
+    {close_reject_box, 0, 0x10},
+    {close_reject_box, 1, 0x59},
+    {close_reject_box, 2, 0xba},
 };
 enum CloseRejectCalled : uint8_t { close_reject_calls_hide, close_reject_calls_release, close_reject_calls_free, close_reject_calls_tear_down };
 /// Every call a case made to another routine, in order: which one, its arguments as it
@@ -1672,7 +1672,7 @@ inline constexpr CloseRejectCall close_reject_calls[] = {
     {close_reject_calls_free, 1, {{close_reject_owned, 0}}, {-1, 0}},
     {close_reject_calls_tear_down, 1, {{close_reject_box, 0}}, {-1, 0}},
 };
-// End of reference cases nhyxrgwghn.
+// End of reference cases gjmkvyyjqz.
 
 // Reference cases, generated: set ngnxhnjskt, 2 cases. Do not edit by hand.
 enum SendRejectBuffer : int8_t { send_reject_box, send_reject_event, send_reject_widget };
@@ -1725,7 +1725,7 @@ inline constexpr SendRejectCall send_reject_calls[] = {
 };
 // End of reference cases ngnxhnjskt.
 
-// Reference cases, generated: set smwhksxyms, 7 cases. Do not edit by hand.
+// Reference cases, generated: set mnyqzvtyms, 7 cases. Do not edit by hand.
 enum OpenSavedBuffer : int8_t { open_saved_screen, open_saved_game, open_saved_source, open_saved_slot, open_saved_read_name, open_saved_composed, open_saved_lock, open_saved_menu_store, open_saved_box_store, open_saved_notice_text, open_saved_options, open_saved_rules, open_saved_mission, open_saved_book, open_saved_book_title, open_saved_campaign };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -1754,13 +1754,13 @@ struct OpenSavedCase {
     uint32_t call_count{};
 };
 inline constexpr OpenSavedCase open_saved_cases[] = {
-    {"missing quiet", {open_saved_screen, 0}, {open_saved_source, 0}, {open_saved_slot, 0}, 0, 0u, 255u, {-1, 0}, {-1, 0}, {open_saved_game, 0}, {open_saved_options, 0}, 0u, 0, 12, 0, 15},
-    {"missing skirmish", {open_saved_screen, 0}, {open_saved_source, 0}, {open_saved_slot, 0}, 3, 0u, 255u, {-1, 0}, {-1, 0}, {open_saved_game, 0}, {open_saved_options, 0}, 0u, 12, 12, 15, 16},
-    {"saved rules", {open_saved_screen, 0}, {open_saved_source, 0}, {open_saved_slot, 0}, 0, 0u, 2u, {open_saved_rules, 0}, {-1, 0}, {open_saved_game, 0}, {open_saved_options, 0}, 1u, 24, 16, 31, 33},
-    {"other rules", {open_saved_screen, 0}, {open_saved_source, 0}, {open_saved_slot, 0}, 0, 0u, 2u, {open_saved_rules, 0}, {-1, 0}, {open_saved_game, 0}, {open_saved_options, 0}, 1u, 40, 15, 64, 33},
-    {"same book", {open_saved_screen, 0}, {open_saved_source, 0}, {open_saved_slot, 0}, 0, 0u, 2u, {open_saved_rules, 0}, {open_saved_book_title, 0}, {open_saved_game, 0}, {open_saved_options, 0}, 1u, 55, 12, 97, 27},
-    {"changed book", {open_saved_screen, 0}, {open_saved_source, 0}, {open_saved_slot, 0}, 0, 0u, 2u, {open_saved_rules, 0}, {open_saved_book_title, 0}, {open_saved_game, 0}, {open_saved_options, 0}, 1u, 67, 12, 124, 29},
-    {"expansion units", {open_saved_screen, 0}, {open_saved_source, 0}, {open_saved_slot, 0}, 0, 0u, 2u, {open_saved_rules, 0}, {-1, 0}, {open_saved_game, 0}, {open_saved_options, 0}, 0u, 79, 9, 153, 18},
+    {"missing quiet", {open_saved_screen, 0}, {open_saved_source, 0}, {open_saved_slot, 0}, 0, 0u, 255u, {-1, 0}, {-1, 0}, {open_saved_game, 0}, {open_saved_options, 0}, 0u, 0, 13, 0, 15},
+    {"missing skirmish", {open_saved_screen, 0}, {open_saved_source, 0}, {open_saved_slot, 0}, 3, 0u, 255u, {-1, 0}, {-1, 0}, {open_saved_game, 0}, {open_saved_options, 0}, 0u, 13, 13, 15, 16},
+    {"saved rules", {open_saved_screen, 0}, {open_saved_source, 0}, {open_saved_slot, 0}, 0, 0u, 2u, {open_saved_rules, 0}, {-1, 0}, {open_saved_game, 0}, {open_saved_options, 0}, 1u, 26, 16, 31, 33},
+    {"other rules", {open_saved_screen, 0}, {open_saved_source, 0}, {open_saved_slot, 0}, 0, 0u, 2u, {open_saved_rules, 0}, {-1, 0}, {open_saved_game, 0}, {open_saved_options, 0}, 1u, 42, 15, 64, 33},
+    {"same book", {open_saved_screen, 0}, {open_saved_source, 0}, {open_saved_slot, 0}, 0, 0u, 2u, {open_saved_rules, 0}, {open_saved_book_title, 0}, {open_saved_game, 0}, {open_saved_options, 0}, 1u, 57, 12, 97, 27},
+    {"changed book", {open_saved_screen, 0}, {open_saved_source, 0}, {open_saved_slot, 0}, 0, 0u, 2u, {open_saved_rules, 0}, {open_saved_book_title, 0}, {open_saved_game, 0}, {open_saved_options, 0}, 1u, 69, 12, 124, 29},
+    {"expansion units", {open_saved_screen, 0}, {open_saved_source, 0}, {open_saved_slot, 0}, 0, 0u, 2u, {open_saved_rules, 0}, {-1, 0}, {open_saved_game, 0}, {open_saved_options, 0}, 0u, 81, 9, 153, 18},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct OpenSavedChange {
@@ -1779,8 +1779,9 @@ inline constexpr OpenSavedChange open_saved_changes[] = {
     {open_saved_game, 105779, 0x6f},
     {open_saved_game, 105780, 0x74},
     {open_saved_game, 106388, 0xfe},
-    {open_saved_menu_store, 0, 0xd0},
-    {open_saved_menu_store, 2, 0x5f},
+    {open_saved_menu_store, 0, 0x10},
+    {open_saved_menu_store, 1, 0xd4},
+    {open_saved_menu_store, 2, 0x9e},
     {open_saved_game, 105772, 0x73},
     {open_saved_game, 105773, 0x61},
     {open_saved_game, 105774, 0x76},
@@ -1791,8 +1792,9 @@ inline constexpr OpenSavedChange open_saved_changes[] = {
     {open_saved_game, 105779, 0x6f},
     {open_saved_game, 105780, 0x74},
     {open_saved_game, 106388, 0xfe},
-    {open_saved_menu_store, 0, 0xd0},
-    {open_saved_menu_store, 2, 0x5f},
+    {open_saved_menu_store, 0, 0x10},
+    {open_saved_menu_store, 1, 0xd4},
+    {open_saved_menu_store, 2, 0x9e},
     {open_saved_game, 12392, 0x07},
     {open_saved_game, 105772, 0x73},
     {open_saved_game, 105773, 0x61},
@@ -2040,7 +2042,7 @@ inline constexpr OpenSavedCall open_saved_calls[] = {
     {open_saved_calls_text_begin, 0, {}, {open_saved_lock, 0}},
     {open_saved_calls_text_pop, 1, {{open_saved_lock, 0}}, {-1, 0}},
 };
-// End of reference cases smwhksxyms.
+// End of reference cases mnyqzvtyms.
 
 // Reference cases, generated: set spghxshgss, 7 cases. Do not edit by hand.
 enum ApplySoundBuffer : int8_t { apply_sound_menu, apply_sound_event, apply_sound_widget, apply_sound_slider, apply_sound_settings, apply_sound_caption, apply_sound_caption_table, apply_sound_menu_table, apply_sound_settings_table };
@@ -2203,7 +2205,7 @@ inline constexpr SetStatusCall set_status_calls[] = {
 };
 // End of reference cases nkgknkngtz.
 
-// Reference cases, generated: set njtvsxkpmg, 2 cases. Do not edit by hand.
+// Reference cases, generated: set zkkwmjrwxt, 2 cases. Do not edit by hand.
 enum ConstructWatchGameBuffer : int8_t { construct_watch_game_box, construct_watch_game_label };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -2237,12 +2239,12 @@ struct ConstructWatchGameChange {
     uint8_t value{};
 };
 inline constexpr ConstructWatchGameChange construct_watch_game_changes[] = {
-    {construct_watch_game_box, 0, 0x38},
-    {construct_watch_game_box, 1, 0x1e},
-    {construct_watch_game_box, 2, 0x5f},
-    {construct_watch_game_box, 0, 0x38},
-    {construct_watch_game_box, 1, 0x1e},
-    {construct_watch_game_box, 2, 0x5f},
+    {construct_watch_game_box, 0, 0x10},
+    {construct_watch_game_box, 1, 0x31},
+    {construct_watch_game_box, 2, 0xe1},
+    {construct_watch_game_box, 0, 0x10},
+    {construct_watch_game_box, 1, 0x31},
+    {construct_watch_game_box, 2, 0xe1},
 };
 enum ConstructWatchGameCalled : uint8_t { construct_watch_game_calls_prepare, construct_watch_game_calls_lookup, construct_watch_game_calls_fill };
 /// Every call a case made to another routine, in order: which one, its arguments as it
@@ -2261,9 +2263,9 @@ inline constexpr ConstructWatchGameCall construct_watch_game_calls[] = {
     {construct_watch_game_calls_lookup, 1, {{-3, 0}}, {construct_watch_game_label, 0}},
     {construct_watch_game_calls_fill, 4, {{construct_watch_game_box, 0}, {construct_watch_game_label, 0}, {-1, 1}, {-3, 0}}, {-1, 0}},
 };
-// End of reference cases njtvsxkpmg.
+// End of reference cases zkkwmjrwxt.
 
-// Reference cases, generated: set vkstgnrzzx, 1 case. Do not edit by hand.
+// Reference cases, generated: set zrygmsmxwk, 1 case. Do not edit by hand.
 enum CloseWatchGameBuffer : int8_t { close_watch_game_box };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -2294,9 +2296,9 @@ struct CloseWatchGameChange {
     uint8_t value{};
 };
 inline constexpr CloseWatchGameChange close_watch_game_changes[] = {
-    {close_watch_game_box, 0, 0x38},
-    {close_watch_game_box, 1, 0x1e},
-    {close_watch_game_box, 2, 0x5f},
+    {close_watch_game_box, 0, 0x10},
+    {close_watch_game_box, 1, 0x31},
+    {close_watch_game_box, 2, 0xe1},
 };
 enum CloseWatchGameCalled : uint8_t { close_watch_game_calls_close_box };
 /// Every call a case made to another routine, in order: which one, its arguments as it
@@ -2310,7 +2312,7 @@ struct CloseWatchGameCall {
 inline constexpr CloseWatchGameCall close_watch_game_calls[] = {
     {close_watch_game_calls_close_box, 1, {{close_watch_game_box, 0}}, {-1, 0}},
 };
-// End of reference cases vkstgnrzzx.
+// End of reference cases zrygmsmxwk.
 // clang-format on
 
 namespace {

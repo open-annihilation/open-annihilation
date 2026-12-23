@@ -758,7 +758,7 @@ inline constexpr PanelDrawCall panel_draw_calls[] = {
 };
 // End of reference cases tmkhttymht.
 
-// Reference cases, generated: set yttyvxkyyw, 1 case. Do not edit by hand.
+// Reference cases, generated: set tthywtzkwx, 1 case. Do not edit by hand.
 enum SliderConstructBuffer : int8_t { slider_construct_store };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -799,9 +799,9 @@ struct SliderConstructChange {
 };
 
 inline constexpr SliderConstructChange slider_construct_changes[] = {
-    {slider_construct_store, 0, 0x98},
-    {slider_construct_store, 1, 0x49},
-    {slider_construct_store, 2, 0x5f},
+    {slider_construct_store, 0, 0x10},
+    {slider_construct_store, 1, 0xf7},
+    {slider_construct_store, 2, 0xc2},
     {slider_construct_store, 121, 0x64},
     {slider_construct_store, 125, 0x32},
     {slider_construct_store, 129, 0x01},
@@ -831,7 +831,7 @@ inline constexpr SliderConstructCall slider_construct_calls[] = {
     {slider_construct_calls_states, 2, {{slider_construct_store, 0}, {-1, 3}}, {-1, 0}},
     {slider_construct_calls_index, 2, {{slider_construct_store, 0}, {-1, 2}}, {-1, 0}},
 };
-// End of reference cases yttyvxkyyw.
+// End of reference cases tthywtzkwx.
 
 // clang-format off
 // Reference cases, generated: set mghrmnjzkx, 5 cases. Do not edit by hand.

@@ -547,7 +547,7 @@ inline constexpr RegisterBlockCall register_block_calls[] = {
 };
 // End of reference cases yjpmtpvyns.
 
-// Reference cases, generated: set sygntzhykq, 1 case. Do not edit by hand.
+// Reference cases, generated: set tkgyvsztmk, 1 case. Do not edit by hand.
 enum OpenConsoleBuffer : int8_t {
     open_console_dialog,
     open_console_edit,
@@ -616,8 +616,8 @@ struct OpenConsoleChange {
 };
 
 inline constexpr OpenConsoleChange open_console_changes[] = {
-    {open_console_dialog, 0, 0x2c},   {open_console_dialog, 1, 0x17},
-    {open_console_dialog, 2, 0x5f},   {open_console_dialog, 161, 0x01},
+    {open_console_dialog, 0, 0x10},   {open_console_dialog, 1, 0x5a},
+    {open_console_dialog, 2, 0xf1},   {open_console_dialog, 161, 0x01},
     {open_console_dialog, 162, 0x00}, {open_console_dialog, 163, 0x00},
     {open_console_dialog, 164, 0x00}, {open_console_dialog, 165, 0x00},
     {open_console_dialog, 166, 0x00}, {open_console_dialog, 167, 0x00},
@@ -661,9 +661,9 @@ inline constexpr OpenConsoleCall open_console_calls[] = {
      {open_console_edit, 0}},
     {open_console_calls_limit, 2, {{open_console_edit, 0}, {-1, 256}}, {-1, 0}},
 };
-// End of reference cases sygntzhykq.
+// End of reference cases tkgyvsztmk.
 
-// Reference cases, generated: set txnkrzwjrg, 1 case. Do not edit by hand.
+// Reference cases, generated: set sqqpxvvkyr, 1 case. Do not edit by hand.
 enum LoadedConsoleBuffer : int8_t {
     loaded_console_dialog,
     loaded_console_edit,
@@ -732,8 +732,8 @@ struct LoadedConsoleChange {
 };
 
 inline constexpr LoadedConsoleChange loaded_console_changes[] = {
-    {loaded_console_dialog, 0, 0x2c},   {loaded_console_dialog, 1, 0x17},
-    {loaded_console_dialog, 2, 0x5f},   {loaded_console_dialog, 20, 0x01},
+    {loaded_console_dialog, 0, 0x10},   {loaded_console_dialog, 1, 0x5a},
+    {loaded_console_dialog, 2, 0xf1},   {loaded_console_dialog, 20, 0x01},
     {loaded_console_dialog, 48, 0x80},  {loaded_console_dialog, 52, 0x84},
     {loaded_console_dialog, 153, 0x01}, {loaded_console_dialog, 154, 0x01},
     {loaded_console_dialog, 155, 0x4d}, {loaded_console_dialog, 159, 0x01},
@@ -781,7 +781,7 @@ inline constexpr LoadedConsoleCall loaded_console_calls[] = {
      {{loaded_console_dialog, 0}, {-3, 0}, {-3, 0}},
      {loaded_console_edit, 0}},
 };
-// End of reference cases txnkrzwjrg.
+// End of reference cases sqqpxvvkyr.
 
 void check_display_keys() {
     auto game = std::make_unique<KingdomsGame>();

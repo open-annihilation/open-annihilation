@@ -1357,7 +1357,7 @@ inline constexpr StepQueuedPiecesCall step_queued_pieces_calls[] = {
 
 // End of reference cases znpjhpqyxw.
 // clang-format off
-// Reference cases, generated: set rqgjnrrprh, 6 cases. Do not edit by hand.
+// Reference cases, generated: set swhyxtpyzp, 6 cases. Do not edit by hand.
 enum SelfGestureBuffer : int8_t { self_gesture_game, self_gesture_unit, self_gesture_scripts, self_gesture_list, self_gesture_text, self_gesture_piece, self_gesture_player };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -1416,21 +1416,21 @@ inline constexpr SelfGestureChange self_gesture_changes[] = {
     {self_gesture_unit, 97, 0x00},
     {self_gesture_unit, 98, 0x00},
     {self_gesture_unit, 99, 0x00},
-    {self_gesture_piece, 0, 0x14},
-    {self_gesture_piece, 1, 0x28},
-    {self_gesture_piece, 2, 0x5f},
-    {self_gesture_piece, 18, 0xf4},
-    {self_gesture_piece, 19, 0x31},
-    {self_gesture_piece, 20, 0x5f},
+    {self_gesture_piece, 0, 0x10},
+    {self_gesture_piece, 1, 0xa5},
+    {self_gesture_piece, 2, 0xc7},
+    {self_gesture_piece, 18, 0x10},
+    {self_gesture_piece, 19, 0x57},
+    {self_gesture_piece, 20, 0xcd},
     {self_gesture_unit, 101, 0x00},
     {self_gesture_unit, 102, 0x00},
     {self_gesture_unit, 103, 0x00},
-    {self_gesture_piece, 0, 0x14},
-    {self_gesture_piece, 1, 0x28},
-    {self_gesture_piece, 2, 0x5f},
-    {self_gesture_piece, 18, 0xf4},
-    {self_gesture_piece, 19, 0x31},
-    {self_gesture_piece, 20, 0x5f},
+    {self_gesture_piece, 0, 0x10},
+    {self_gesture_piece, 1, 0xa5},
+    {self_gesture_piece, 2, 0xc7},
+    {self_gesture_piece, 18, 0x10},
+    {self_gesture_piece, 19, 0x57},
+    {self_gesture_piece, 20, 0xcd},
     {self_gesture_piece, 91, 0x80},
 };
 enum SelfGestureCalled : uint8_t { self_gesture_calls_fill, self_gesture_calls_name, self_gesture_calls_issue, self_gesture_calls_text_lookup, self_gesture_calls_post, self_gesture_calls_finish, self_gesture_calls_release, self_gesture_calls_signal };
@@ -1474,7 +1474,7 @@ inline constexpr SelfGestureCall self_gesture_calls[] = {
     {self_gesture_calls_name, 2, {{-2, 0}, {-3, 0}}, {-1, 3141616}},
     {self_gesture_calls_finish, 1, {{-2, 0}}, {-1, 0}},
 };
-// End of reference cases rqgjnrrprh.
+// End of reference cases swhyxtpyzp.
 // Reference cases, generated: set yshpnnhxtw, 3 cases. Do not edit by hand.
 enum SelfIssueBuffer : int8_t { self_issue_game, self_issue_unit, self_issue_scripts, self_issue_list, self_issue_text, self_issue_piece, self_issue_player, self_issue_defn };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1551,7 +1551,7 @@ inline constexpr SelfIssueCall self_issue_calls[] = {
     {self_issue_calls_finish, 1, {{-2, 0}}, {-1, 0}},
 };
 // End of reference cases yshpnnhxtw.
-// Reference cases, generated: set tqsjztmxxz, 3 cases. Do not edit by hand.
+// Reference cases, generated: set ztxkhmnzrv, 3 cases. Do not edit by hand.
 enum SelfQueueBuffer : int8_t { self_queue_game, self_queue_unit, self_queue_scripts, self_queue_list, self_queue_text, self_queue_piece, self_queue_player, self_queue_defn, self_queue_prior };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -1609,9 +1609,9 @@ struct SelfQueueChange {
 };
 inline constexpr SelfQueueChange self_queue_changes[] = {
     {self_queue_unit, 97, 0xb6},
-    {self_queue_piece, 0, 0x14},
-    {self_queue_piece, 1, 0x28},
-    {self_queue_piece, 2, 0x5f},
+    {self_queue_piece, 0, 0x10},
+    {self_queue_piece, 1, 0xa5},
+    {self_queue_piece, 2, 0xc7},
     {self_queue_piece, 4, 0x04},
     {self_queue_piece, 10, 0xff},
     {self_queue_piece, 11, 0xff},
@@ -1620,24 +1620,24 @@ inline constexpr SelfQueueChange self_queue_changes[] = {
     {self_queue_piece, 15, 0xb1},
     {self_queue_piece, 16, 0x01},
     {self_queue_piece, 17, 0x38},
-    {self_queue_piece, 18, 0xf4},
-    {self_queue_piece, 19, 0x31},
-    {self_queue_piece, 20, 0x5f},
+    {self_queue_piece, 18, 0x10},
+    {self_queue_piece, 19, 0x57},
+    {self_queue_piece, 20, 0xcd},
     {self_queue_piece, 31, 0xb6},
     {self_queue_piece, 32, 0x01},
     {self_queue_piece, 33, 0x38},
     {self_queue_piece, 90, 0x01},
     {self_queue_piece, 91, 0x10},
     {self_queue_piece, 94, 0x64},
-    {self_queue_prior, 0, 0x14},
-    {self_queue_prior, 1, 0x28},
-    {self_queue_prior, 2, 0x5f},
-    {self_queue_prior, 18, 0xf4},
-    {self_queue_prior, 19, 0x31},
-    {self_queue_prior, 20, 0x5f},
-    {self_queue_piece, 0, 0x14},
-    {self_queue_piece, 1, 0x28},
-    {self_queue_piece, 2, 0x5f},
+    {self_queue_prior, 0, 0x10},
+    {self_queue_prior, 1, 0xa5},
+    {self_queue_prior, 2, 0xc7},
+    {self_queue_prior, 18, 0x10},
+    {self_queue_prior, 19, 0x57},
+    {self_queue_prior, 20, 0xcd},
+    {self_queue_piece, 0, 0x10},
+    {self_queue_piece, 1, 0xa5},
+    {self_queue_piece, 2, 0xc7},
     {self_queue_piece, 4, 0x04},
     {self_queue_piece, 10, 0xff},
     {self_queue_piece, 11, 0xff},
@@ -1646,9 +1646,9 @@ inline constexpr SelfQueueChange self_queue_changes[] = {
     {self_queue_piece, 15, 0xb1},
     {self_queue_piece, 16, 0x01},
     {self_queue_piece, 17, 0x38},
-    {self_queue_piece, 18, 0xf4},
-    {self_queue_piece, 19, 0x31},
-    {self_queue_piece, 20, 0x5f},
+    {self_queue_piece, 18, 0x10},
+    {self_queue_piece, 19, 0x57},
+    {self_queue_piece, 20, 0xcd},
     {self_queue_piece, 31, 0xb6},
     {self_queue_piece, 32, 0x01},
     {self_queue_piece, 33, 0x38},
@@ -1659,9 +1659,9 @@ inline constexpr SelfQueueChange self_queue_changes[] = {
     {self_queue_prior, 104, 0x01},
     {self_queue_prior, 105, 0x38},
     {self_queue_unit, 97, 0xb6},
-    {self_queue_piece, 0, 0x14},
-    {self_queue_piece, 1, 0x28},
-    {self_queue_piece, 2, 0x5f},
+    {self_queue_piece, 0, 0x10},
+    {self_queue_piece, 1, 0xa5},
+    {self_queue_piece, 2, 0xc7},
     {self_queue_piece, 4, 0x04},
     {self_queue_piece, 10, 0xff},
     {self_queue_piece, 11, 0xff},
@@ -1670,9 +1670,9 @@ inline constexpr SelfQueueChange self_queue_changes[] = {
     {self_queue_piece, 15, 0xb1},
     {self_queue_piece, 16, 0x01},
     {self_queue_piece, 17, 0x38},
-    {self_queue_piece, 18, 0xf4},
-    {self_queue_piece, 19, 0x31},
-    {self_queue_piece, 20, 0x5f},
+    {self_queue_piece, 18, 0x10},
+    {self_queue_piece, 19, 0x57},
+    {self_queue_piece, 20, 0xcd},
     {self_queue_piece, 31, 0xb6},
     {self_queue_piece, 32, 0x01},
     {self_queue_piece, 33, 0x38},
@@ -1722,8 +1722,8 @@ inline constexpr SelfQueueCall self_queue_calls[] = {
     {self_queue_calls_post, 4, {{self_queue_text, 0}, {-1, 1}, {-1, 0}, {self_queue_game, 9473}}, {-1, 0}},
     {self_queue_calls_finish, 1, {{-2, 0}}, {-1, 0}},
 };
-// End of reference cases tqsjztmxxz.
-// Reference cases, generated: set gnykxnkjxw, 4 cases. Do not edit by hand.
+// End of reference cases ztxkhmnzrv.
+// Reference cases, generated: set xmwwnhmgvx, 4 cases. Do not edit by hand.
 enum TypedQueueBuffer : int8_t { typed_queue_game, typed_queue_unit, typed_queue_scripts, typed_queue_piece, typed_queue_player };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -1780,9 +1780,9 @@ inline constexpr TypedQueueChange typed_queue_changes[] = {
     {typed_queue_unit, 97, 0xb4},
     {typed_queue_unit, 98, 0x01},
     {typed_queue_unit, 99, 0x38},
-    {typed_queue_piece, 0, 0x14},
-    {typed_queue_piece, 1, 0x28},
-    {typed_queue_piece, 2, 0x5f},
+    {typed_queue_piece, 0, 0x10},
+    {typed_queue_piece, 1, 0xa5},
+    {typed_queue_piece, 2, 0xc7},
     {typed_queue_piece, 4, 0x04},
     {typed_queue_piece, 10, 0xff},
     {typed_queue_piece, 11, 0xff},
@@ -1791,26 +1791,26 @@ inline constexpr TypedQueueChange typed_queue_changes[] = {
     {typed_queue_piece, 15, 0xb1},
     {typed_queue_piece, 16, 0x01},
     {typed_queue_piece, 17, 0x38},
-    {typed_queue_piece, 18, 0xf4},
-    {typed_queue_piece, 19, 0x31},
-    {typed_queue_piece, 20, 0x5f},
+    {typed_queue_piece, 18, 0x10},
+    {typed_queue_piece, 19, 0x57},
+    {typed_queue_piece, 20, 0xcd},
     {typed_queue_piece, 31, 0xb4},
     {typed_queue_piece, 32, 0x01},
     {typed_queue_piece, 33, 0x38},
     {typed_queue_piece, 90, 0x05},
     {typed_queue_piece, 91, 0x20},
     {typed_queue_piece, 94, 0x64},
-    {typed_queue_piece, 0, 0x14},
-    {typed_queue_piece, 1, 0x28},
-    {typed_queue_piece, 2, 0x5f},
+    {typed_queue_piece, 0, 0x10},
+    {typed_queue_piece, 1, 0xa5},
+    {typed_queue_piece, 2, 0xc7},
     {typed_queue_piece, 4, 0x04},
     {typed_queue_piece, 10, 0xff},
     {typed_queue_piece, 11, 0xff},
     {typed_queue_piece, 12, 0xff},
     {typed_queue_piece, 13, 0xff},
-    {typed_queue_piece, 18, 0xf4},
-    {typed_queue_piece, 19, 0x31},
-    {typed_queue_piece, 20, 0x5f},
+    {typed_queue_piece, 18, 0x10},
+    {typed_queue_piece, 19, 0x57},
+    {typed_queue_piece, 20, 0xcd},
     {typed_queue_piece, 31, 0xb4},
     {typed_queue_piece, 32, 0x01},
     {typed_queue_piece, 33, 0x38},
@@ -1820,9 +1820,9 @@ inline constexpr TypedQueueChange typed_queue_changes[] = {
     {typed_queue_unit, 101, 0xb4},
     {typed_queue_unit, 102, 0x01},
     {typed_queue_unit, 103, 0x38},
-    {typed_queue_piece, 0, 0x14},
-    {typed_queue_piece, 1, 0x28},
-    {typed_queue_piece, 2, 0x5f},
+    {typed_queue_piece, 0, 0x10},
+    {typed_queue_piece, 1, 0xa5},
+    {typed_queue_piece, 2, 0xc7},
     {typed_queue_piece, 4, 0x04},
     {typed_queue_piece, 10, 0xff},
     {typed_queue_piece, 11, 0xff},
@@ -1831,9 +1831,9 @@ inline constexpr TypedQueueChange typed_queue_changes[] = {
     {typed_queue_piece, 15, 0xb1},
     {typed_queue_piece, 16, 0x01},
     {typed_queue_piece, 17, 0x38},
-    {typed_queue_piece, 18, 0xf4},
-    {typed_queue_piece, 19, 0x31},
-    {typed_queue_piece, 20, 0x5f},
+    {typed_queue_piece, 18, 0x10},
+    {typed_queue_piece, 19, 0x57},
+    {typed_queue_piece, 20, 0xcd},
     {typed_queue_piece, 31, 0xb4},
     {typed_queue_piece, 32, 0x01},
     {typed_queue_piece, 33, 0x38},
@@ -1856,8 +1856,8 @@ inline constexpr TypedQueueCall typed_queue_calls[] = {
     {typed_queue_calls_release, 1, {{typed_queue_piece, 0}}, {-1, 0}},
     {typed_queue_calls_allocate, 1, {{-1, 114}}, {typed_queue_piece, 0}},
 };
-// End of reference cases gnykxnkjxw.
-// Reference cases, generated: set qgprkkqmpr, 1 case. Do not edit by hand.
+// End of reference cases xmwwnhmgvx.
+// Reference cases, generated: set ypnxkvptxj, 1 case. Do not edit by hand.
 enum FailedCarrierBuffer : int8_t { failed_carrier_game, failed_carrier_unit, failed_carrier_scripts, failed_carrier_piece, failed_carrier_player };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -1907,16 +1907,16 @@ struct FailedCarrierChange {
     uint8_t value{};
 };
 inline constexpr FailedCarrierChange failed_carrier_changes[] = {
-    {failed_carrier_piece, 0, 0x14},
-    {failed_carrier_piece, 1, 0x28},
-    {failed_carrier_piece, 2, 0x5f},
+    {failed_carrier_piece, 0, 0x10},
+    {failed_carrier_piece, 1, 0xa5},
+    {failed_carrier_piece, 2, 0xc7},
     {failed_carrier_piece, 10, 0xff},
     {failed_carrier_piece, 11, 0xff},
     {failed_carrier_piece, 12, 0xff},
     {failed_carrier_piece, 13, 0xff},
-    {failed_carrier_piece, 18, 0xf4},
-    {failed_carrier_piece, 19, 0x31},
-    {failed_carrier_piece, 20, 0x5f},
+    {failed_carrier_piece, 18, 0x10},
+    {failed_carrier_piece, 19, 0x57},
+    {failed_carrier_piece, 20, 0xcd},
     {failed_carrier_piece, 31, 0xb4},
     {failed_carrier_piece, 32, 0x01},
     {failed_carrier_piece, 33, 0x38},
@@ -1936,8 +1936,8 @@ inline constexpr FailedCarrierCall failed_carrier_calls[] = {
     {failed_carrier_calls_missing, 2, {{-2, 0}, {-3, 0}}, {-1, 3141556}},
     {failed_carrier_calls_release, 1, {{failed_carrier_piece, 0}}, {-1, 0}},
 };
-// End of reference cases qgprkkqmpr.
-// Reference cases, generated: set wvkrtwjzzw, 3 cases. Do not edit by hand.
+// End of reference cases ypnxkvptxj.
+// Reference cases, generated: set nhtzmsztkz, 3 cases. Do not edit by hand.
 enum IdleMissionBuffer : int8_t { idle_mission_game, idle_mission_unit, idle_mission_scripts, idle_mission_piece, idle_mission_player, idle_mission_defn };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -1993,9 +1993,9 @@ inline constexpr IdleMissionChange idle_mission_changes[] = {
     {idle_mission_unit, 97, 0xb4},
     {idle_mission_unit, 98, 0x01},
     {idle_mission_unit, 99, 0x38},
-    {idle_mission_piece, 0, 0x14},
-    {idle_mission_piece, 1, 0x28},
-    {idle_mission_piece, 2, 0x5f},
+    {idle_mission_piece, 0, 0x10},
+    {idle_mission_piece, 1, 0xa5},
+    {idle_mission_piece, 2, 0xc7},
     {idle_mission_piece, 4, 0x01},
     {idle_mission_piece, 10, 0xff},
     {idle_mission_piece, 11, 0xff},
@@ -2004,9 +2004,9 @@ inline constexpr IdleMissionChange idle_mission_changes[] = {
     {idle_mission_piece, 15, 0xb1},
     {idle_mission_piece, 16, 0x01},
     {idle_mission_piece, 17, 0x38},
-    {idle_mission_piece, 18, 0xf4},
-    {idle_mission_piece, 19, 0x31},
-    {idle_mission_piece, 20, 0x5f},
+    {idle_mission_piece, 18, 0x10},
+    {idle_mission_piece, 19, 0x57},
+    {idle_mission_piece, 20, 0xcd},
     {idle_mission_piece, 31, 0xb4},
     {idle_mission_piece, 32, 0x01},
     {idle_mission_piece, 33, 0x38},
@@ -2015,9 +2015,9 @@ inline constexpr IdleMissionChange idle_mission_changes[] = {
     {idle_mission_unit, 97, 0xb4},
     {idle_mission_unit, 98, 0x01},
     {idle_mission_unit, 99, 0x38},
-    {idle_mission_piece, 0, 0x14},
-    {idle_mission_piece, 1, 0x28},
-    {idle_mission_piece, 2, 0x5f},
+    {idle_mission_piece, 0, 0x10},
+    {idle_mission_piece, 1, 0xa5},
+    {idle_mission_piece, 2, 0xc7},
     {idle_mission_piece, 4, 0x09},
     {idle_mission_piece, 10, 0xff},
     {idle_mission_piece, 11, 0xff},
@@ -2026,9 +2026,9 @@ inline constexpr IdleMissionChange idle_mission_changes[] = {
     {idle_mission_piece, 15, 0xb1},
     {idle_mission_piece, 16, 0x01},
     {idle_mission_piece, 17, 0x38},
-    {idle_mission_piece, 18, 0xf4},
-    {idle_mission_piece, 19, 0x31},
-    {idle_mission_piece, 20, 0x5f},
+    {idle_mission_piece, 18, 0x10},
+    {idle_mission_piece, 19, 0x57},
+    {idle_mission_piece, 20, 0xcd},
     {idle_mission_piece, 31, 0xb4},
     {idle_mission_piece, 32, 0x01},
     {idle_mission_piece, 33, 0x38},
@@ -2048,8 +2048,8 @@ inline constexpr IdleMissionCall idle_mission_calls[] = {
     {idle_mission_calls_allocate, 1, {{-1, 114}}, {idle_mission_piece, 0}},
     {idle_mission_calls_allocate, 1, {{-1, 114}}, {idle_mission_piece, 0}},
 };
-// End of reference cases wvkrtwjzzw.
-// Reference cases, generated: set rknhvvtwgr, 1 case. Do not edit by hand.
+// End of reference cases nhtzmsztkz.
+// Reference cases, generated: set qgmxrwxtrz, 1 case. Do not edit by hand.
 enum FullSelectionBuffer : int8_t { full_selection_game, full_selection_unit, full_selection_scripts, full_selection_list, full_selection_text, full_selection_piece, full_selection_player };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -2103,12 +2103,12 @@ inline constexpr FullSelectionChange full_selection_changes[] = {
     {full_selection_unit, 97, 0x00},
     {full_selection_unit, 98, 0x00},
     {full_selection_unit, 99, 0x00},
-    {full_selection_piece, 0, 0x14},
-    {full_selection_piece, 1, 0x28},
-    {full_selection_piece, 2, 0x5f},
-    {full_selection_piece, 18, 0xf4},
-    {full_selection_piece, 19, 0x31},
-    {full_selection_piece, 20, 0x5f},
+    {full_selection_piece, 0, 0x10},
+    {full_selection_piece, 1, 0xa5},
+    {full_selection_piece, 2, 0xc7},
+    {full_selection_piece, 18, 0x10},
+    {full_selection_piece, 19, 0x57},
+    {full_selection_piece, 20, 0xcd},
 };
 enum FullSelectionCalled : uint8_t { full_selection_calls_fill, full_selection_calls_name, full_selection_calls_issue, full_selection_calls_text_lookup, full_selection_calls_post, full_selection_calls_finish, full_selection_calls_release, full_selection_calls_signal };
 /// Every call a case made to another routine, in order: which one, its arguments as it
@@ -2126,7 +2126,7 @@ inline constexpr FullSelectionCall full_selection_calls[] = {
     {full_selection_calls_release, 1, {{full_selection_piece, 0}}, {-1, 0}},
     {full_selection_calls_finish, 1, {{-2, 0}}, {-1, 0}},
 };
-// End of reference cases rknhvvtwgr.
+// End of reference cases qgmxrwxtrz.
 // clang-format on
 
 template <class Case, class Change>

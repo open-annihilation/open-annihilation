@@ -6891,7 +6891,7 @@ inline constexpr JoinedCall joined_calls[] = {
 };
 // End of reference cases hzyyrznmgg.
 
-// Reference cases, generated: set ksrzpttnnn, 1 case. Do not edit by hand.
+// Reference cases, generated: set wvktmnmjzn, 1 case. Do not edit by hand.
 enum LiveDestroyBuffer : int8_t {
     live_destroy_cache,
     live_destroy_loader,
@@ -6934,9 +6934,9 @@ struct LiveDestroyChange {
 };
 
 inline constexpr LiveDestroyChange live_destroy_changes[] = {
-    {live_destroy_cache, 0, 0xd8},
-    {live_destroy_cache, 1, 0x56},
-    {live_destroy_cache, 2, 0x5f},
+    {live_destroy_cache, 0, 0x10},
+    {live_destroy_cache, 1, 0xcb},
+    {live_destroy_cache, 2, 0xf5},
     {live_destroy_cache, 4, 0x00},
     {live_destroy_cache, 264, 0x00},
     {live_destroy_cache, 265, 0x73},
@@ -9019,7 +9019,7 @@ inline constexpr LiveDestroyCall live_destroy_calls[] = {
     {live_destroy_calls_dispose, 1, {{-1, 1025}}, {-1, 0}},
     {live_destroy_calls_release, 2, {{live_destroy_loader, 0}, {-1, 65}}, {-1, 0}},
 };
-// End of reference cases ksrzpttnnn.
+// End of reference cases wvktmnmjzn.
 
 // Reference cases, generated: set zwxyvqtgkm, 8 cases. Do not edit by hand.
 enum NoRoomBuffer : int8_t {

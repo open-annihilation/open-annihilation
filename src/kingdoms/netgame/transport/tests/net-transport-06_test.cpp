@@ -433,7 +433,7 @@ inline constexpr ChannelChange channel_changes[] = {
     {channel_state, 67, 0xff},
 };
 // End of reference cases mqwzxzkrxp.
-// Reference cases, generated: set xqwmqwwgvz, 1 case. Do not edit by hand.
+// Reference cases, generated: set pgnjkymttm, 1 case. Do not edit by hand.
 enum CollectorBuffer : int8_t { collector_state };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -462,9 +462,9 @@ struct CollectorChange {
     uint8_t value{};
 };
 inline constexpr CollectorChange collector_changes[] = {
-    {collector_state, 0, 0x38},
-    {collector_state, 1, 0x2b},
-    {collector_state, 2, 0x5f},
+    {collector_state, 0, 0x10},
+    {collector_state, 1, 0x2c},
+    {collector_state, 2, 0xf0},
     {collector_state, 3, 0x00},
     {collector_state, 4, 0x00},
     {collector_state, 5, 0x00},
@@ -536,7 +536,7 @@ inline constexpr CollectorCall collector_calls[] = {
     {collector_calls_frame, 1, {{collector_state, 448}}, {-1, 0}},
     {collector_calls_frame, 1, {{collector_state, 500}}, {-1, 0}},
 };
-// End of reference cases xqwmqwwgvz.
+// End of reference cases pgnjkymttm.
 // Reference cases, generated: set hskkxgzvyv, 1 case. Do not edit by hand.
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -681,7 +681,7 @@ inline constexpr EnqueueCall enqueue_calls[] = {
     {enqueue_calls_enqueue, 4, {{enqueue_channel, 0}, {-1, 123}, {enqueue_payload, 0}, {-1, 2}}, {-1, 0}},
 };
 // End of reference cases vwnnwvxgxg.
-// Reference cases, generated: set zpntrxsrqj, 1 case. Do not edit by hand.
+// Reference cases, generated: set ykxmnnqprs, 1 case. Do not edit by hand.
 enum FinishBuffer : int8_t { finish_state };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -708,9 +708,9 @@ struct FinishChange {
     uint8_t value{};
 };
 inline constexpr FinishChange finish_changes[] = {
-    {finish_state, 0, 0x30},
-    {finish_state, 1, 0x2b},
-    {finish_state, 2, 0x5f},
+    {finish_state, 0, 0x10},
+    {finish_state, 1, 0xea},
+    {finish_state, 2, 0xe8},
     {finish_state, 3, 0x00},
 };
 enum FinishCalled : uint8_t { finish_calls_receiver, finish_calls_channel };
@@ -736,7 +736,7 @@ inline constexpr FinishCall finish_calls[] = {
     {finish_calls_channel, 1, {{finish_state, 4172}}, {-1, 0}},
     {finish_calls_channel, 1, {{finish_state, 8}}, {-1, 0}},
 };
-// End of reference cases zpntrxsrqj.
+// End of reference cases ykxmnnqprs.
 // Reference cases, generated: set mrxzqxkxts, 4 cases. Do not edit by hand.
 enum FrameBuffer : int8_t { frame_state, frame_channel, frame_bytes };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -814,7 +814,7 @@ inline constexpr FrameCall frame_calls[] = {
     {frame_calls_reset, 1, {{frame_state, 0}}, {-1, 0}},
 };
 // End of reference cases mrxzqxkxts.
-// Reference cases, generated: set gjhznxntry, 1 case. Do not edit by hand.
+// Reference cases, generated: set yxrhmyvgky, 1 case. Do not edit by hand.
 enum ManagerBuffer : int8_t { manager_state };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -842,9 +842,9 @@ struct ManagerChange {
     uint8_t value{};
 };
 inline constexpr ManagerChange manager_changes[] = {
-    {manager_state, 0, 0x30},
-    {manager_state, 1, 0x2b},
-    {manager_state, 2, 0x5f},
+    {manager_state, 0, 0x10},
+    {manager_state, 1, 0xea},
+    {manager_state, 2, 0xe8},
     {manager_state, 3, 0x00},
     {manager_state, 4, 0xc8},
     {manager_state, 5, 0x00},
@@ -886,7 +886,7 @@ inline constexpr ManagerCall manager_calls[] = {
     {manager_calls_channel, 1, {{manager_state, 41648}}, {-1, 0}},
     {manager_calls_receiver, 2, {{manager_state, 45824}, {manager_state, 0}}, {-1, 0}},
 };
-// End of reference cases gjhznxntry.
+// End of reference cases yxrhmyvgky.
 // Reference cases, generated: set tjqvtjvpvg, 5 cases. Do not edit by hand.
 enum RatesBuffer : int8_t { rates_outgoing, rates_incoming };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -998,7 +998,7 @@ inline constexpr RatesCall rates_calls[] = {
     {rates_calls_clock, 0, {}, {-1, 7}},
 };
 // End of reference cases tjqvtjvpvg.
-// Reference cases, generated: set gvwsrqhptg, 3 cases. Do not edit by hand.
+// Reference cases, generated: set tjpyzwnkgw, 3 cases. Do not edit by hand.
 enum ReleaseBuffer : int8_t { release_state };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -1029,15 +1029,15 @@ struct ReleaseChange {
     uint8_t value{};
 };
 inline constexpr ReleaseChange release_changes[] = {
-    {release_state, 0, 0x38},
-    {release_state, 1, 0x2b},
-    {release_state, 2, 0x5f},
-    {release_state, 0, 0x38},
-    {release_state, 1, 0x2b},
-    {release_state, 2, 0x5f},
-    {release_state, 0, 0x38},
-    {release_state, 1, 0x2b},
-    {release_state, 2, 0x5f},
+    {release_state, 0, 0x10},
+    {release_state, 1, 0x2c},
+    {release_state, 2, 0xf0},
+    {release_state, 0, 0x10},
+    {release_state, 1, 0x2c},
+    {release_state, 2, 0xf0},
+    {release_state, 0, 0x10},
+    {release_state, 1, 0x2c},
+    {release_state, 2, 0xf0},
 };
 enum ReleaseCalled : uint8_t { release_calls_free, release_calls_frame };
 /// Every call a case made to another routine, in order: which one, its arguments as it
@@ -1083,7 +1083,7 @@ inline constexpr ReleaseCall release_calls[] = {
     {release_calls_frame, 1, {{release_state, 84}}, {-1, 0}},
     {release_calls_frame, 1, {{release_state, 32}}, {-1, 0}},
 };
-// End of reference cases gvwsrqhptg.
+// End of reference cases tjpyzwnkgw.
 // Reference cases, generated: set psynywzjkw, 10 cases. Do not edit by hand.
 enum StatusBuffer : int8_t { status_table };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1363,7 +1363,7 @@ inline constexpr GrowthCall growth_calls[] = {
 };
 // End of reference cases xkkzsnnqzk.
 
-// Reference cases, generated: set vsxgsrhpxx, 1 case. Do not edit by hand.
+// Reference cases, generated: set wsppkhhtpw, 1 case. Do not edit by hand.
 enum PlayersBuffer : int8_t { players_state, players_arena };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -1392,9 +1392,9 @@ struct PlayersChange {
     uint8_t value{};
 };
 inline constexpr PlayersChange players_changes[] = {
-    {players_state, 0, 0x38},
-    {players_state, 1, 0x2b},
-    {players_state, 2, 0x5f},
+    {players_state, 0, 0x10},
+    {players_state, 1, 0x2c},
+    {players_state, 2, 0xf0},
     {players_state, 3, 0x00},
     {players_state, 4, 0x00},
     {players_state, 5, 0x00},
@@ -2026,7 +2026,7 @@ inline constexpr PlayersCall players_calls[] = {
     {players_calls_allocate, 1, {{-1, 6156}}, {players_arena, 49248}},
     {players_calls_allocate, 1, {{-1, 6156}}, {players_arena, 55404}},
 };
-// End of reference cases vsxgsrhpxx.
+// End of reference cases wsppkhhtpw.
 
 // Reference cases, generated: set hrxrgzrnyj, 4 cases. Do not edit by hand.
 enum DeliveryBuffer : int8_t { delivery_state, delivery_channel, delivery_bytes, delivery_game, delivery_body, delivery_frame, delivery_options, delivery_loss, delivery_link, delivery_methods };

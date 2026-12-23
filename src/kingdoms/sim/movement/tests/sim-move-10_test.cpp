@@ -1283,7 +1283,7 @@ void check_ends() {
 }
 #endif
 
-// Reference cases, generated: set zpmwjvzpvn, 2 cases. Do not edit by hand.
+// Reference cases, generated: set hjnwnvgvtv, 2 cases. Do not edit by hand.
 enum PathInitPathNavigatorBuffer : int8_t {
     path_init_path_navigator_nav,
     path_init_path_navigator_units
@@ -1332,21 +1332,21 @@ struct PathInitPathNavigatorChange {
 };
 
 inline constexpr PathInitPathNavigatorChange path_init_path_navigator_changes[] = {
-    {path_init_path_navigator_nav, 0, 0x24},
-    {path_init_path_navigator_nav, 1, 0x2a},
-    {path_init_path_navigator_nav, 2, 0x5f},
+    {path_init_path_navigator_nav, 0, 0x10},
+    {path_init_path_navigator_nav, 1, 0xe3},
+    {path_init_path_navigator_nav, 2, 0xa3},
     {path_init_path_navigator_nav, 8, 0x38},
     {path_init_path_navigator_nav, 9, 0x13},
     {path_init_path_navigator_nav, 11, 0x38},
     {path_init_path_navigator_nav, 276, 0xe8},
-    {path_init_path_navigator_nav, 0, 0x24},
-    {path_init_path_navigator_nav, 1, 0x2a},
-    {path_init_path_navigator_nav, 2, 0x5f},
+    {path_init_path_navigator_nav, 0, 0x10},
+    {path_init_path_navigator_nav, 1, 0xe3},
+    {path_init_path_navigator_nav, 2, 0xa3},
     {path_init_path_navigator_nav, 276, 0x08},
 };
-// End of reference cases zpmwjvzpvn.
+// End of reference cases hjnwnvgvtv.
 
-// Reference cases, generated: set nvvrtsxzzw, 2 cases. Do not edit by hand.
+// Reference cases, generated: set ppsqvwwsqz, 2 cases. Do not edit by hand.
 enum PathStoreWaypointsBuffer : int8_t {
     path_store_waypoints_nav,
     path_store_waypoints_points,
@@ -1461,8 +1461,8 @@ inline constexpr PathStoreWaypointsCase path_store_waypoints_cases[] = {
      0u,
      99,
      {-1, 0},
-     5121136u,
-     5133536u,
+     14433040u,
+     16171280u,
      0u,
      0,
      0,
@@ -1525,8 +1525,8 @@ inline constexpr PathStoreWaypointsCase path_store_waypoints_cases[] = {
      0u,
      99,
      {path_store_waypoints_klass, 0},
-     5121136u,
-     5133536u,
+     14433040u,
+     16171280u,
      0u,
      0,
      0,
@@ -1604,7 +1604,7 @@ inline constexpr PathStoreWaypointsCall path_store_waypoints_calls[] = {
      {{path_store_waypoints_goal, 0}, {-1, 512}},
      {-1, 0}},
 };
-// End of reference cases nvvrtsxzzw.
+// End of reference cases ppsqvwwsqz.
 
 // Reference cases, generated: set trvpxhzkrh, 3 cases. Do not edit by hand.
 enum PathNotePathActiveBuffer : int8_t {
@@ -1801,7 +1801,7 @@ inline constexpr PathNotePathActiveChange path_note_path_active_changes[] = {
 };
 // End of reference cases trvpxhzkrh.
 
-// Reference cases, generated: set pqyxrzrrqg, 3 cases. Do not edit by hand.
+// Reference cases, generated: set npqywkkwzz, 3 cases. Do not edit by hand.
 enum PathToggleNavBitBuffer : int8_t { path_toggle_nav_bit_nav };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1823,9 +1823,9 @@ struct PathToggleNavBitCase {
 };
 
 inline constexpr PathToggleNavBitCase path_toggle_nav_bit_cases[] = {
-    {"sets the held mark", {path_toggle_nav_bit_nav, 0}, 1, 6236708u, 0u, 0, 1},
-    {"clears the held mark", {path_toggle_nav_bit_nav, 0}, 0, 6236708u, 17u, 1, 1},
-    {"already held", {path_toggle_nav_bit_nav, 0}, 1, 6236708u, 16u, 2, 0},
+    {"sets the held mark", {path_toggle_nav_bit_nav, 0}, 1, 10740496u, 0u, 0, 1},
+    {"clears the held mark", {path_toggle_nav_bit_nav, 0}, 0, 10740496u, 17u, 1, 1},
+    {"already held", {path_toggle_nav_bit_nav, 0}, 1, 10740496u, 16u, 2, 0},
 };
 
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
@@ -1839,7 +1839,7 @@ inline constexpr PathToggleNavBitChange path_toggle_nav_bit_changes[] = {
     {path_toggle_nav_bit_nav, 276, 0x18},
     {path_toggle_nav_bit_nav, 276, 0x09},
 };
-// End of reference cases pqyxrzrrqg.
+// End of reference cases npqywkkwzz.
 
 // Reference cases, generated: set xmzynznyth, 2 cases. Do not edit by hand.
 enum PathDropWaypointPrefixBuffer : int8_t { path_drop_waypoint_prefix_nav };
@@ -1975,7 +1975,7 @@ inline constexpr PathExpandWaypointsChange path_expand_waypoints_changes[] = {
 };
 // End of reference cases jqkzxmtryj.
 
-// Reference cases, generated: set gnvssvrgvr, 3 cases. Do not edit by hand.
+// Reference cases, generated: set jykxjsxngz, 3 cases. Do not edit by hand.
 enum PathPollPathGoalBuffer : int8_t {
     path_poll_path_goal_nav,
     path_poll_path_goal_units,
@@ -2093,8 +2093,8 @@ inline constexpr PathPollPathGoalCase path_poll_path_goal_cases[] = {
      0u,
      0u,
      {-1, 0},
-     5121136u,
-     5133536u,
+     14433040u,
+     16171280u,
      0u,
      {path_poll_path_goal_world, 0},
      1u,
@@ -2160,8 +2160,8 @@ inline constexpr PathPollPathGoalCase path_poll_path_goal_cases[] = {
      0u,
      0u,
      {path_poll_path_goal_klass, 0},
-     5121136u,
-     5133536u,
+     14433040u,
+     16171280u,
      1071u,
      {path_poll_path_goal_world, 0},
      1u,
@@ -2227,8 +2227,8 @@ inline constexpr PathPollPathGoalCase path_poll_path_goal_cases[] = {
      0u,
      0u,
      {path_poll_path_goal_klass, 0},
-     5121136u,
-     5133536u,
+     14433040u,
+     16171280u,
      1072u,
      {path_poll_path_goal_world, 0},
      1u,
@@ -2306,9 +2306,9 @@ inline constexpr PathPollPathGoalCall path_poll_path_goal_calls[] = {
      {{path_poll_path_goal_goal, 0}, {path_poll_path_goal_units, 312}},
      {-1, 0}},
 };
-// End of reference cases gnvssvrgvr.
+// End of reference cases jykxjsxngz.
 
-// Reference cases, generated: set yykrwzzhvz, 2 cases. Do not edit by hand.
+// Reference cases, generated: set vtyqzhwmwv, 2 cases. Do not edit by hand.
 enum PathInitRemotePathBuffer : int8_t { path_init_remote_path_nav, path_init_remote_path_units };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -2363,23 +2363,23 @@ struct PathInitRemotePathChange {
 };
 
 inline constexpr PathInitRemotePathChange path_init_remote_path_changes[] = {
-    {path_init_remote_path_nav, 0, 0x68},
-    {path_init_remote_path_nav, 1, 0x2a},
-    {path_init_remote_path_nav, 2, 0x5f},
+    {path_init_remote_path_nav, 0, 0x10},
+    {path_init_remote_path_nav, 1, 0xd0},
+    {path_init_remote_path_nav, 2, 0xdd},
     {path_init_remote_path_nav, 8, 0x38},
     {path_init_remote_path_nav, 9, 0x12},
     {path_init_remote_path_nav, 11, 0x38},
     {path_init_remote_path_nav, 24, 0x00},
     {path_init_remote_path_nav, 28, 0x00},
     {path_init_remote_path_nav, 32, 0x00},
-    {path_init_remote_path_nav, 0, 0x68},
-    {path_init_remote_path_nav, 1, 0x2a},
-    {path_init_remote_path_nav, 2, 0x5f},
+    {path_init_remote_path_nav, 0, 0x10},
+    {path_init_remote_path_nav, 1, 0xd0},
+    {path_init_remote_path_nav, 2, 0xdd},
     {path_init_remote_path_nav, 24, 0x00},
     {path_init_remote_path_nav, 28, 0x00},
     {path_init_remote_path_nav, 32, 0x00},
 };
-// End of reference cases yykrwzzhvz.
+// End of reference cases vtyqzhwmwv.
 
 // Reference cases, generated: set zkyvykgvyr, 1 case. Do not edit by hand.
 enum PathExpandRemotePointsBuffer : int8_t {
@@ -2571,7 +2571,7 @@ inline constexpr PathCopyRemoteDwordChange path_copy_remote_dword_changes[] = {
 };
 // End of reference cases tgwpkxzqvx.
 
-// Reference cases, generated: set thwsvzvmph, 2 cases. Do not edit by hand.
+// Reference cases, generated: set rhwknhyjst, 2 cases. Do not edit by hand.
 enum PathInitVtolNavigatorBuffer : int8_t {
     path_init_vtol_navigator_nav,
     path_init_vtol_navigator_units
@@ -2650,12 +2650,12 @@ struct PathInitVtolNavigatorChange {
 };
 
 inline constexpr PathInitVtolNavigatorChange path_init_vtol_navigator_changes[] = {
-    {path_init_vtol_navigator_nav, 0, 0xd4},
-    {path_init_vtol_navigator_nav, 1, 0x34},
-    {path_init_vtol_navigator_nav, 2, 0x5f},
-    {path_init_vtol_navigator_nav, 0, 0xd4},
-    {path_init_vtol_navigator_nav, 1, 0x34},
-    {path_init_vtol_navigator_nav, 2, 0x5f},
+    {path_init_vtol_navigator_nav, 0, 0x10},
+    {path_init_vtol_navigator_nav, 1, 0x0e},
+    {path_init_vtol_navigator_nav, 2, 0x91},
+    {path_init_vtol_navigator_nav, 0, 0x10},
+    {path_init_vtol_navigator_nav, 1, 0x0e},
+    {path_init_vtol_navigator_nav, 2, 0x91},
     {path_init_vtol_navigator_nav, 8, 0x38},
     {path_init_vtol_navigator_nav, 9, 0x12},
     {path_init_vtol_navigator_nav, 11, 0x38},
@@ -2668,7 +2668,7 @@ inline constexpr PathInitVtolNavigatorChange path_init_vtol_navigator_changes[] 
     {path_init_vtol_navigator_nav, 36, 0xcd},
     {path_init_vtol_navigator_nav, 37, 0xab},
 };
-// End of reference cases thwsvzvmph.
+// End of reference cases rhwknhyjst.
 
 // Reference cases, generated: set zgwzszxptz, 1 case. Do not edit by hand.
 enum PathCopyVtolPoseBuffer : int8_t {
@@ -3323,7 +3323,7 @@ void check_recorded() {
 }
 
 // clang-format off
-// Reference cases, generated: set qkrxwgnshj, 2 cases. Do not edit by hand.
+// Reference cases, generated: set pnwrkvygsg, 2 cases. Do not edit by hand.
 enum ReleaseGroundPathBuffer : int8_t { release_ground_path_game, release_ground_path_service, release_ground_path_nav };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -3346,8 +3346,8 @@ struct ReleaseGroundPathCase {
     uint32_t call_count{};
 };
 inline constexpr ReleaseGroundPathCase release_ground_path_cases[] = {
-    {"counted", {release_ground_path_nav, 0}, {release_ground_path_service, 0}, 6236708u, 10u, {release_ground_path_game, 0}, 0, 2, 0, 2},
-    {"idle", {release_ground_path_nav, 0}, {release_ground_path_service, 0}, 6236708u, 8u, {release_ground_path_game, 0}, 2, 2, 2, 2},
+    {"counted", {release_ground_path_nav, 0}, {release_ground_path_service, 0}, 10740496u, 10u, {release_ground_path_game, 0}, 0, 2, 0, 2},
+    {"idle", {release_ground_path_nav, 0}, {release_ground_path_service, 0}, 10740496u, 8u, {release_ground_path_game, 0}, 2, 2, 2, 2},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct ReleaseGroundPathChange {
@@ -3356,10 +3356,10 @@ struct ReleaseGroundPathChange {
     uint8_t value{};
 };
 inline constexpr ReleaseGroundPathChange release_ground_path_changes[] = {
-    {release_ground_path_nav, 0, 0xe0},
-    {release_ground_path_nav, 1, 0x29},
-    {release_ground_path_nav, 0, 0xe0},
-    {release_ground_path_nav, 1, 0x29},
+    {release_ground_path_nav, 1, 0x43},
+    {release_ground_path_nav, 2, 0xea},
+    {release_ground_path_nav, 1, 0x43},
+    {release_ground_path_nav, 2, 0xea},
 };
 enum ReleaseGroundPathCalled : uint8_t { release_ground_path_calls_release, release_ground_path_calls_active };
 /// Every call a case made to another routine, in order: which one, its arguments as it
@@ -3376,7 +3376,7 @@ inline constexpr ReleaseGroundPathCall release_ground_path_calls[] = {
     {release_ground_path_calls_release, 2, {{release_ground_path_service, 0}, {release_ground_path_nav, 0}}, {-1, 0}},
     {release_ground_path_calls_active, 2, {{release_ground_path_nav, 0}, {-1, 0}}, {-1, 0}},
 };
-// End of reference cases qkrxwgnshj.
+// End of reference cases pnwrkvygsg.
 // clang-format on
 
 void check_path_release(const ReleaseGroundPathCase& row) {
@@ -3730,7 +3730,7 @@ void check_heading(const Row& row, const Change* changes, int8_t record, Step st
 }
 
 // clang-format off
-// Reference cases, generated: set rghtpkygxk, 11 cases. Do not edit by hand.
+// Reference cases, generated: set xnsjzhzmtj, 11 cases. Do not edit by hand.
 enum RemoteStepBuffer : int8_t { remote_step_path, remote_step_unit };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -3758,17 +3758,17 @@ struct RemoteStepCase {
     uint32_t change_count{};
 };
 inline constexpr RemoteStepCase remote_step_cases[] = {
-    {"negative", {remote_step_path, 0}, {-1, 6236776}, {remote_step_unit, 0}, 11, 23, 0, 0, 70, 99, -1, -1, 123, 65000, 0, 0},
-    {"empty", {remote_step_path, 0}, {-1, 6236776}, {remote_step_unit, 0}, 11, 23, 0, 0, 70, 99, 0, 0, 123, 65000, 0, 0},
-    {"single", {remote_step_path, 0}, {-1, 6236776}, {remote_step_unit, 0}, 11, 23, 0, 0, 70, 99, 1, 1, 123, 65000, 0, 0},
-    {"near", {remote_step_path, 0}, {-1, 6236776}, {remote_step_unit, 0}, 11, 23, 22, 13, 70, 99, 2, 2, 1441915, 916968, 0, 3},
-    {"radius", {remote_step_path, 0}, {-1, 6236776}, {remote_step_unit, 0}, 11, 23, 25, 17, 70, 99, 3, 9, 1441915, 916968, 3, 5},
-    {"outside", {remote_step_path, 0}, {-1, 6236776}, {remote_step_unit, 0}, 11, 23, 27, 14, 70, 99, 3, -42, 1441915, 916968, 8, 0},
-    {"axial", {remote_step_path, 0}, {-1, 6236776}, {remote_step_unit, 0}, 11, 23, -7, -14, 70, 99, 2, 4, -458629, -524824, 8, 5},
-    {"further", {remote_step_path, 0}, {-1, 6236776}, {remote_step_unit, 0}, 11, 23, -7, -15, 70, 99, 2, -99, -458629, -524824, 13, 0},
-    {"x alone", {remote_step_path, 0}, {-1, 6236776}, {remote_step_unit, 0}, 11, 23, 16, 10, 70, 99, 3, 32767, 655483, 720360, 13, 0},
-    {"signed wrap", {remote_step_path, 0}, {-1, 6236776}, {remote_step_unit, 0}, 11, 23, 32767, 32767, 70, 99, 3, (-2147483647 - 1), -2147483525, -2147418648, 13, 9},
-    {"third close", {remote_step_path, 0}, {-1, 6236776}, {remote_step_unit, 0}, 11, 23, 70, 123, 70, 99, 3, 2147483647, 4587643, 6553064, 22, 0},
+    {"negative", {remote_step_path, 0}, {-1, 14536720}, {remote_step_unit, 0}, 11, 23, 0, 0, 70, 99, -1, -1, 123, 65000, 0, 0},
+    {"empty", {remote_step_path, 0}, {-1, 14536720}, {remote_step_unit, 0}, 11, 23, 0, 0, 70, 99, 0, 0, 123, 65000, 0, 0},
+    {"single", {remote_step_path, 0}, {-1, 14536720}, {remote_step_unit, 0}, 11, 23, 0, 0, 70, 99, 1, 1, 123, 65000, 0, 0},
+    {"near", {remote_step_path, 0}, {-1, 14536720}, {remote_step_unit, 0}, 11, 23, 22, 13, 70, 99, 2, 2, 1441915, 916968, 0, 3},
+    {"radius", {remote_step_path, 0}, {-1, 14536720}, {remote_step_unit, 0}, 11, 23, 25, 17, 70, 99, 3, 9, 1441915, 916968, 3, 5},
+    {"outside", {remote_step_path, 0}, {-1, 14536720}, {remote_step_unit, 0}, 11, 23, 27, 14, 70, 99, 3, -42, 1441915, 916968, 8, 0},
+    {"axial", {remote_step_path, 0}, {-1, 14536720}, {remote_step_unit, 0}, 11, 23, -7, -14, 70, 99, 2, 4, -458629, -524824, 8, 5},
+    {"further", {remote_step_path, 0}, {-1, 14536720}, {remote_step_unit, 0}, 11, 23, -7, -15, 70, 99, 2, -99, -458629, -524824, 13, 0},
+    {"x alone", {remote_step_path, 0}, {-1, 14536720}, {remote_step_unit, 0}, 11, 23, 16, 10, 70, 99, 3, 32767, 655483, 720360, 13, 0},
+    {"signed wrap", {remote_step_path, 0}, {-1, 14536720}, {remote_step_unit, 0}, 11, 23, 32767, 32767, 70, 99, 3, (-2147483647 - 1), -2147483525, -2147418648, 13, 9},
+    {"third close", {remote_step_path, 0}, {-1, 14536720}, {remote_step_unit, 0}, 11, 23, 70, 123, 70, 99, 3, 2147483647, 4587643, 6553064, 22, 0},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct RemoteStepChange {
@@ -3800,8 +3800,8 @@ inline constexpr RemoteStepChange remote_step_changes[] = {
     {remote_step_path, 19, 0x00},
     {remote_step_path, 24, 0x02},
 };
-// End of reference cases rghtpkygxk.
-// Reference cases, generated: set jjnrrsyyrk, 11 cases. Do not edit by hand.
+// End of reference cases xnsjzhzmtj.
+// Reference cases, generated: set tmvzsjsqrr, 11 cases. Do not edit by hand.
 enum RemoteReadyBuffer : int8_t { remote_ready_path, remote_ready_unit };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -3827,20 +3827,20 @@ struct RemoteReadyCase {
     uint32_t result{};
 };
 inline constexpr RemoteReadyCase remote_ready_cases[] = {
-    {"negative", {remote_ready_path, 0}, {-1, 6236776}, {remote_ready_unit, 0}, 11, 23, 0, 0, 70, 99, -1, -1, 123, 65000, 0u},
-    {"empty", {remote_ready_path, 0}, {-1, 6236776}, {remote_ready_unit, 0}, 11, 23, 0, 0, 70, 99, 0, 0, 123, 65000, 0u},
-    {"single", {remote_ready_path, 0}, {-1, 6236776}, {remote_ready_unit, 0}, 11, 23, 0, 0, 70, 99, 1, 1, 123, 65000, 0u},
-    {"near", {remote_ready_path, 0}, {-1, 6236776}, {remote_ready_unit, 0}, 11, 23, 22, 13, 70, 99, 2, 2, 1441915, 916968, 1u},
-    {"radius", {remote_ready_path, 0}, {-1, 6236776}, {remote_ready_unit, 0}, 11, 23, 25, 17, 70, 99, 3, 9, 1441915, 916968, 1u},
-    {"outside", {remote_ready_path, 0}, {-1, 6236776}, {remote_ready_unit, 0}, 11, 23, 27, 14, 70, 99, 3, -42, 1441915, 916968, 1u},
-    {"axial", {remote_ready_path, 0}, {-1, 6236776}, {remote_ready_unit, 0}, 11, 23, -7, -14, 70, 99, 2, 4, -458629, -524824, 1u},
-    {"further", {remote_ready_path, 0}, {-1, 6236776}, {remote_ready_unit, 0}, 11, 23, -7, -15, 70, 99, 2, -99, -458629, -524824, 1u},
-    {"x alone", {remote_ready_path, 0}, {-1, 6236776}, {remote_ready_unit, 0}, 11, 23, 16, 10, 70, 99, 3, 32767, 655483, 720360, 1u},
-    {"signed wrap", {remote_ready_path, 0}, {-1, 6236776}, {remote_ready_unit, 0}, 11, 23, 32767, 32767, 70, 99, 3, (-2147483647 - 1), -2147483525, -2147418648, 1u},
-    {"third close", {remote_ready_path, 0}, {-1, 6236776}, {remote_ready_unit, 0}, 11, 23, 70, 123, 70, 99, 3, 2147483647, 4587643, 6553064, 1u},
+    {"negative", {remote_ready_path, 0}, {-1, 14536720}, {remote_ready_unit, 0}, 11, 23, 0, 0, 70, 99, -1, -1, 123, 65000, 0u},
+    {"empty", {remote_ready_path, 0}, {-1, 14536720}, {remote_ready_unit, 0}, 11, 23, 0, 0, 70, 99, 0, 0, 123, 65000, 0u},
+    {"single", {remote_ready_path, 0}, {-1, 14536720}, {remote_ready_unit, 0}, 11, 23, 0, 0, 70, 99, 1, 1, 123, 65000, 0u},
+    {"near", {remote_ready_path, 0}, {-1, 14536720}, {remote_ready_unit, 0}, 11, 23, 22, 13, 70, 99, 2, 2, 1441915, 916968, 1u},
+    {"radius", {remote_ready_path, 0}, {-1, 14536720}, {remote_ready_unit, 0}, 11, 23, 25, 17, 70, 99, 3, 9, 1441915, 916968, 1u},
+    {"outside", {remote_ready_path, 0}, {-1, 14536720}, {remote_ready_unit, 0}, 11, 23, 27, 14, 70, 99, 3, -42, 1441915, 916968, 1u},
+    {"axial", {remote_ready_path, 0}, {-1, 14536720}, {remote_ready_unit, 0}, 11, 23, -7, -14, 70, 99, 2, 4, -458629, -524824, 1u},
+    {"further", {remote_ready_path, 0}, {-1, 14536720}, {remote_ready_unit, 0}, 11, 23, -7, -15, 70, 99, 2, -99, -458629, -524824, 1u},
+    {"x alone", {remote_ready_path, 0}, {-1, 14536720}, {remote_ready_unit, 0}, 11, 23, 16, 10, 70, 99, 3, 32767, 655483, 720360, 1u},
+    {"signed wrap", {remote_ready_path, 0}, {-1, 14536720}, {remote_ready_unit, 0}, 11, 23, 32767, 32767, 70, 99, 3, (-2147483647 - 1), -2147483525, -2147418648, 1u},
+    {"third close", {remote_ready_path, 0}, {-1, 14536720}, {remote_ready_unit, 0}, 11, 23, 70, 123, 70, 99, 3, 2147483647, 4587643, 6553064, 1u},
 };
-// End of reference cases jjnrrsyyrk.
-// Reference cases, generated: set ppnrtkpnts, 11 cases. Do not edit by hand.
+// End of reference cases tmvzsjsqrr.
+// Reference cases, generated: set kvnmygqhsn, 11 cases. Do not edit by hand.
 enum RemoteExtraBuffer : int8_t { remote_extra_path, remote_extra_unit };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -3866,19 +3866,19 @@ struct RemoteExtraCase {
     int32_t result{};
 };
 inline constexpr RemoteExtraCase remote_extra_cases[] = {
-    {"negative", {remote_extra_path, 0}, {-1, 6236776}, {remote_extra_unit, 0}, 11, 23, 0, 0, 70, 99, -1, -1, 123, 65000, -1},
-    {"empty", {remote_extra_path, 0}, {-1, 6236776}, {remote_extra_unit, 0}, 11, 23, 0, 0, 70, 99, 0, 0, 123, 65000, 0},
-    {"single", {remote_extra_path, 0}, {-1, 6236776}, {remote_extra_unit, 0}, 11, 23, 0, 0, 70, 99, 1, 1, 123, 65000, 1},
-    {"near", {remote_extra_path, 0}, {-1, 6236776}, {remote_extra_unit, 0}, 11, 23, 22, 13, 70, 99, 2, 2, 1441915, 916968, 2},
-    {"radius", {remote_extra_path, 0}, {-1, 6236776}, {remote_extra_unit, 0}, 11, 23, 25, 17, 70, 99, 3, 9, 1441915, 916968, 9},
-    {"outside", {remote_extra_path, 0}, {-1, 6236776}, {remote_extra_unit, 0}, 11, 23, 27, 14, 70, 99, 3, -42, 1441915, 916968, -42},
-    {"axial", {remote_extra_path, 0}, {-1, 6236776}, {remote_extra_unit, 0}, 11, 23, -7, -14, 70, 99, 2, 4, -458629, -524824, 4},
-    {"further", {remote_extra_path, 0}, {-1, 6236776}, {remote_extra_unit, 0}, 11, 23, -7, -15, 70, 99, 2, -99, -458629, -524824, -99},
-    {"x alone", {remote_extra_path, 0}, {-1, 6236776}, {remote_extra_unit, 0}, 11, 23, 16, 10, 70, 99, 3, 32767, 655483, 720360, 32767},
-    {"signed wrap", {remote_extra_path, 0}, {-1, 6236776}, {remote_extra_unit, 0}, 11, 23, 32767, 32767, 70, 99, 3, (-2147483647 - 1), -2147483525, -2147418648, (-2147483647 - 1)},
-    {"third close", {remote_extra_path, 0}, {-1, 6236776}, {remote_extra_unit, 0}, 11, 23, 70, 123, 70, 99, 3, 2147483647, 4587643, 6553064, 2147483647},
+    {"negative", {remote_extra_path, 0}, {-1, 14536720}, {remote_extra_unit, 0}, 11, 23, 0, 0, 70, 99, -1, -1, 123, 65000, -1},
+    {"empty", {remote_extra_path, 0}, {-1, 14536720}, {remote_extra_unit, 0}, 11, 23, 0, 0, 70, 99, 0, 0, 123, 65000, 0},
+    {"single", {remote_extra_path, 0}, {-1, 14536720}, {remote_extra_unit, 0}, 11, 23, 0, 0, 70, 99, 1, 1, 123, 65000, 1},
+    {"near", {remote_extra_path, 0}, {-1, 14536720}, {remote_extra_unit, 0}, 11, 23, 22, 13, 70, 99, 2, 2, 1441915, 916968, 2},
+    {"radius", {remote_extra_path, 0}, {-1, 14536720}, {remote_extra_unit, 0}, 11, 23, 25, 17, 70, 99, 3, 9, 1441915, 916968, 9},
+    {"outside", {remote_extra_path, 0}, {-1, 14536720}, {remote_extra_unit, 0}, 11, 23, 27, 14, 70, 99, 3, -42, 1441915, 916968, -42},
+    {"axial", {remote_extra_path, 0}, {-1, 14536720}, {remote_extra_unit, 0}, 11, 23, -7, -14, 70, 99, 2, 4, -458629, -524824, 4},
+    {"further", {remote_extra_path, 0}, {-1, 14536720}, {remote_extra_unit, 0}, 11, 23, -7, -15, 70, 99, 2, -99, -458629, -524824, -99},
+    {"x alone", {remote_extra_path, 0}, {-1, 14536720}, {remote_extra_unit, 0}, 11, 23, 16, 10, 70, 99, 3, 32767, 655483, 720360, 32767},
+    {"signed wrap", {remote_extra_path, 0}, {-1, 14536720}, {remote_extra_unit, 0}, 11, 23, 32767, 32767, 70, 99, 3, (-2147483647 - 1), -2147483525, -2147418648, (-2147483647 - 1)},
+    {"third close", {remote_extra_path, 0}, {-1, 14536720}, {remote_extra_unit, 0}, 11, 23, 70, 123, 70, 99, 3, 2147483647, 4587643, 6553064, 2147483647},
 };
-// End of reference cases ppnrtkpnts.
+// End of reference cases kvnmygqhsn.
 // clang-format on
 
 void check_remote_segments() {

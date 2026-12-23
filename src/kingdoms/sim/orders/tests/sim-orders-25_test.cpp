@@ -2677,7 +2677,7 @@ void abort_squads() {
 #endif
 
 // clang-format off
-// Reference cases, generated: set mnmrpzshjh, 2 cases. Do not edit by hand.
+// Reference cases, generated: set twtskznmhg, 2 cases. Do not edit by hand.
 enum FlightEffectsBuffer : int8_t { flight_effects_subject, flight_effects_worker, flight_effects_order, flight_effects_store, flight_effects_builder, flight_effects_built, flight_effects_player, flight_effects_pool, flight_effects_world, flight_effects_motion };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -2721,9 +2721,9 @@ inline constexpr FlightEffectsChange flight_effects_changes[] = {
     {flight_effects_order, 7, 0x07},
     {flight_effects_order, 36, 0x38},
     {flight_effects_order, 86, 0x00},
-    {flight_effects_store, 0, 0x74},
-    {flight_effects_store, 1, 0x29},
-    {flight_effects_store, 2, 0x5f},
+    {flight_effects_store, 0, 0x10},
+    {flight_effects_store, 1, 0xfb},
+    {flight_effects_store, 2, 0xba},
     {flight_effects_store, 5, 0x14},
     {flight_effects_store, 7, 0x38},
     {flight_effects_store, 8, 0x30},
@@ -2758,7 +2758,7 @@ inline constexpr FlightEffectsCall flight_effects_calls[] = {
     {flight_effects_calls_make_link, 3, {{flight_effects_store, 22}, {-1, 0}, {-1, 0}}, {flight_effects_store, 22}},
     {flight_effects_calls_attach_goal, 2, {{flight_effects_order, 0}, {flight_effects_store, 0}}, {-1, 0}},
 };
-// End of reference cases mnmrpzshjh.
+// End of reference cases twtskznmhg.
 // clang-format on
 
 /// Captures the calls at the flight order's boundaries. Orders and activity

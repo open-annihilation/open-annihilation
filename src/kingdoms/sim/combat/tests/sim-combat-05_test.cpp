@@ -2738,7 +2738,7 @@ inline constexpr ScoreFreezeCall score_freeze_calls[] = {
 };
 // End of reference cases qjzjnmnggr.
 
-// Reference cases, generated: set rvtwzvvzpm, 10 cases. Do not edit by hand.
+// Reference cases, generated: set rstpkxntyw, 10 cases. Do not edit by hand.
 enum StartRingsBuffer : int8_t {
     start_rings_remote,
     start_rings_shot,
@@ -3071,52 +3071,52 @@ struct StartRingsChange {
 inline constexpr StartRingsChange start_rings_changes[] = {
     {start_rings_shot, 177, 0xb4},   {start_rings_shot, 178, 0x01},
     {start_rings_shot, 179, 0x38},   {start_rings_shot, 208, 0x00},
-    {start_rings_shot, 212, 0x6d},   {start_rings_emitter, 0, 0x18},
-    {start_rings_emitter, 1, 0x38},  {start_rings_emitter, 2, 0x5f},
+    {start_rings_shot, 212, 0x6d},   {start_rings_emitter, 0, 0x10},
+    {start_rings_emitter, 1, 0xeb},  {start_rings_emitter, 2, 0xd5},
     {start_rings_emitter, 9, 0xb5},  {start_rings_emitter, 10, 0x01},
     {start_rings_emitter, 11, 0x38}, {start_rings_emitter, 12, 0x00},
     {start_rings_emitter, 16, 0x08}, {start_rings_shot, 177, 0xb4},
     {start_rings_shot, 178, 0x01},   {start_rings_shot, 179, 0x38},
-    {start_rings_shot, 212, 0x6d},   {start_rings_emitter, 0, 0x18},
-    {start_rings_emitter, 1, 0x38},  {start_rings_emitter, 2, 0x5f},
+    {start_rings_shot, 212, 0x6d},   {start_rings_emitter, 0, 0x10},
+    {start_rings_emitter, 1, 0xeb},  {start_rings_emitter, 2, 0xd5},
     {start_rings_emitter, 9, 0xb5},  {start_rings_emitter, 10, 0x01},
     {start_rings_emitter, 11, 0x38}, {start_rings_emitter, 12, 0x00},
     {start_rings_emitter, 16, 0x1c}, {start_rings_shot, 177, 0xb4},
     {start_rings_shot, 178, 0x01},   {start_rings_shot, 179, 0x38},
     {start_rings_shot, 208, 0x02},   {start_rings_shot, 212, 0x75},
-    {start_rings_emitter, 0, 0x18},  {start_rings_emitter, 1, 0x38},
-    {start_rings_emitter, 2, 0x5f},  {start_rings_emitter, 9, 0xb5},
+    {start_rings_emitter, 0, 0x10},  {start_rings_emitter, 1, 0xeb},
+    {start_rings_emitter, 2, 0xd5},  {start_rings_emitter, 9, 0xb5},
     {start_rings_emitter, 10, 0x01}, {start_rings_emitter, 11, 0x38},
     {start_rings_emitter, 12, 0x00}, {start_rings_emitter, 16, 0x24},
     {start_rings_shot, 177, 0xb4},   {start_rings_shot, 178, 0x01},
     {start_rings_shot, 179, 0x38},   {start_rings_shot, 212, 0x02},
-    {start_rings_emitter, 0, 0x18},  {start_rings_emitter, 1, 0x38},
-    {start_rings_emitter, 2, 0x5f},  {start_rings_emitter, 9, 0xb5},
+    {start_rings_emitter, 0, 0x10},  {start_rings_emitter, 1, 0xeb},
+    {start_rings_emitter, 2, 0xd5},  {start_rings_emitter, 9, 0xb5},
     {start_rings_emitter, 10, 0x01}, {start_rings_emitter, 11, 0x38},
     {start_rings_emitter, 12, 0x00}, {start_rings_emitter, 16, 0x10},
     {start_rings_shot, 177, 0xb4},   {start_rings_shot, 178, 0x01},
     {start_rings_shot, 179, 0x38},   {start_rings_shot, 208, 0x00},
-    {start_rings_shot, 212, 0x6d},   {start_rings_emitter, 0, 0x18},
-    {start_rings_emitter, 1, 0x38},  {start_rings_emitter, 2, 0x5f},
+    {start_rings_shot, 212, 0x6d},   {start_rings_emitter, 0, 0x10},
+    {start_rings_emitter, 1, 0xeb},  {start_rings_emitter, 2, 0xd5},
     {start_rings_emitter, 9, 0xb5},  {start_rings_emitter, 10, 0x01},
     {start_rings_emitter, 11, 0x38}, {start_rings_emitter, 12, 0x00},
     {start_rings_emitter, 16, 0x08}, {start_rings_shot, 177, 0xb4},
     {start_rings_shot, 178, 0x01},   {start_rings_shot, 179, 0x38},
     {start_rings_shot, 208, 0x00},   {start_rings_shot, 212, 0x6d},
-    {start_rings_emitter, 0, 0x18},  {start_rings_emitter, 1, 0x38},
-    {start_rings_emitter, 2, 0x5f},  {start_rings_emitter, 9, 0xb5},
+    {start_rings_emitter, 0, 0x10},  {start_rings_emitter, 1, 0xeb},
+    {start_rings_emitter, 2, 0xd5},  {start_rings_emitter, 9, 0xb5},
     {start_rings_emitter, 10, 0x01}, {start_rings_emitter, 11, 0x38},
     {start_rings_emitter, 12, 0x00}, {start_rings_emitter, 16, 0x08},
     {start_rings_shot, 177, 0xb4},   {start_rings_shot, 178, 0x01},
     {start_rings_shot, 179, 0x38},   {start_rings_shot, 208, 0x02},
-    {start_rings_shot, 212, 0x6d},   {start_rings_emitter, 0, 0x18},
-    {start_rings_emitter, 1, 0x38},  {start_rings_emitter, 2, 0x5f},
+    {start_rings_shot, 212, 0x6d},   {start_rings_emitter, 0, 0x10},
+    {start_rings_emitter, 1, 0xeb},  {start_rings_emitter, 2, 0xd5},
     {start_rings_emitter, 9, 0xb5},  {start_rings_emitter, 10, 0x01},
     {start_rings_emitter, 11, 0x38}, {start_rings_emitter, 12, 0x00},
     {start_rings_emitter, 16, 0x18}, {start_rings_shot, 177, 0xb4},
     {start_rings_shot, 178, 0x01},   {start_rings_shot, 179, 0x38},
-    {start_rings_emitter, 0, 0x18},  {start_rings_emitter, 1, 0x38},
-    {start_rings_emitter, 2, 0x5f},  {start_rings_emitter, 9, 0xb5},
+    {start_rings_emitter, 0, 0x10},  {start_rings_emitter, 1, 0xeb},
+    {start_rings_emitter, 2, 0xd5},  {start_rings_emitter, 9, 0xb5},
     {start_rings_emitter, 10, 0x01}, {start_rings_emitter, 11, 0x38},
     {start_rings_emitter, 12, 0x00}, {start_rings_emitter, 16, 0x00},
 };
@@ -3250,7 +3250,7 @@ inline constexpr StartRingsCall start_rings_calls[] = {
       {start_rings_remote, 24}},
      {-1, 0}},
 };
-// End of reference cases rvtwzvvzpm.
+// End of reference cases rstpkxntyw.
 
 // Reference cases, generated: set jqmzqwyntk, 9 cases. Do not edit by hand.
 enum StepRingsBuffer : int8_t {

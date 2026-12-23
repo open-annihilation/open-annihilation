@@ -547,7 +547,7 @@ inline constexpr GridClassCase grid_class_cases[] = {
     {"absent", {-1, 0}, 0u},
 };
 // End of reference cases jzshyjrsxp.
-// Reference cases, generated: set tvjxypmjxk, 3 cases. Do not edit by hand.
+// Reference cases, generated: set vyqzvznrrm, 3 cases. Do not edit by hand.
 enum GridWriteBuffer : int8_t { grid_write_box, grid_write_slots, grid_write_node, grid_write_label, grid_write_source, grid_write_adjust, grid_write_buf, grid_write_bufcalls, grid_write_mark_stream };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -590,9 +590,9 @@ struct GridWriteCase {
     uint32_t call_count{};
 };
 inline constexpr GridWriteCase grid_write_cases[] = {
-    {"no cells", {grid_write_box, 0}, {grid_write_source, 0}, 8, 9, {-1, 0}, {-1, 0}, 2, 3, 4, 5, 6, 7, 8, {{-1, 0}, {-1, 0}}, {-1, 0}, 0, 0, 0, 0, {grid_write_adjust, 0}, 0u, 0u, {grid_write_buf, 0}, {-1, 0}, 0, {grid_write_bufcalls, 0}, 5790304u, 60u, 0, 21},
-    {"named cell", {grid_write_box, 0}, {grid_write_source, 0}, 8, 9, {grid_write_slots, 0}, {grid_write_slots, 4}, 2, 3, 4, 5, 6, 7, 8, {{grid_write_node, 0}, {-1, 0}}, {grid_write_label, 0}, 2, 10, 11, 12, {grid_write_adjust, 0}, 0u, 0u, {grid_write_buf, 0}, {-1, 0}, 0, {grid_write_bufcalls, 0}, 5790304u, 60u, 21, 30},
-    {"unnamed cell", {grid_write_box, 0}, {grid_write_source, 0}, 1, 1, {grid_write_slots, 0}, {grid_write_slots, 4}, 0, 0, 0, 0, 0, 0, 0, {{grid_write_node, 0}, {-1, 0}}, {-1, 0}, 2, -1, -1, -1, {grid_write_adjust, 0}, 0u, 0u, {grid_write_buf, 0}, {-1, 0}, 0, {grid_write_bufcalls, 0}, 5790304u, 60u, 51, 28},
+    {"no cells", {grid_write_box, 0}, {grid_write_source, 0}, 8, 9, {-1, 0}, {-1, 0}, 2, 3, 4, 5, 6, 7, 8, {{-1, 0}, {-1, 0}}, {-1, 0}, 0, 0, 0, 0, {grid_write_adjust, 0}, 0u, 0u, {grid_write_buf, 0}, {-1, 0}, 0, {grid_write_bufcalls, 0}, 9531152u, 60u, 0, 21},
+    {"named cell", {grid_write_box, 0}, {grid_write_source, 0}, 8, 9, {grid_write_slots, 0}, {grid_write_slots, 4}, 2, 3, 4, 5, 6, 7, 8, {{grid_write_node, 0}, {-1, 0}}, {grid_write_label, 0}, 2, 10, 11, 12, {grid_write_adjust, 0}, 0u, 0u, {grid_write_buf, 0}, {-1, 0}, 0, {grid_write_bufcalls, 0}, 9531152u, 60u, 21, 30},
+    {"unnamed cell", {grid_write_box, 0}, {grid_write_source, 0}, 1, 1, {grid_write_slots, 0}, {grid_write_slots, 4}, 0, 0, 0, 0, 0, 0, 0, {{grid_write_node, 0}, {-1, 0}}, {-1, 0}, 2, -1, -1, -1, {grid_write_adjust, 0}, 0u, 0u, {grid_write_buf, 0}, {-1, 0}, 0, {grid_write_bufcalls, 0}, 9531152u, 60u, 51, 28},
 };
 enum GridWriteCalled : uint8_t { grid_write_calls_write_integer, grid_write_calls_write_mark, grid_write_calls_write_field_byte, grid_write_calls_write_line, grid_write_calls_position, grid_write_calls_report_state, grid_write_calls_write_chars, grid_write_calls_write_frame, grid_write_calls_write_sound, grid_write_calls_write_gadget };
 /// Every call a case made to another routine, in order: which one, its arguments as it
@@ -684,7 +684,7 @@ inline constexpr GridWriteCall grid_write_calls[] = {
     {grid_write_calls_position, 1, {{grid_write_buf, 0}}, {-1, 0}},
     {grid_write_calls_write_gadget, 2, {{grid_write_box, 0}, {grid_write_source, 0}}, {-1, 60}},
 };
-// End of reference cases tvjxypmjxk.
+// End of reference cases vyqzvznrrm.
 // Reference cases, generated: set tyxpkhytqh, 2 cases. Do not edit by hand.
 enum GridLoadBuffer : int8_t { grid_load_box, grid_load_source, grid_load_slots, grid_load_node, grid_load_text };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -861,7 +861,7 @@ inline constexpr GridLoadCall grid_load_calls[] = {
     {grid_load_calls_load_gadget, 2, {{grid_load_box, 0}, {grid_load_source, 0}}, {-1, 0}},
 };
 // End of reference cases tyxpkhytqh.
-// Reference cases, generated: set rgvvgggyyq, 2 cases. Do not edit by hand.
+// Reference cases, generated: set yrtnmywzpy, 2 cases. Do not edit by hand.
 enum DockBarWriteBuffer : int8_t { dock_bar_write_dock, dock_bar_write_source, dock_bar_write_adjust, dock_bar_write_buf, dock_bar_write_bufcalls, dock_bar_write_mark_stream };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -902,8 +902,8 @@ struct DockBarWriteCase {
     uint32_t call_count{};
 };
 inline constexpr DockBarWriteCase dock_bar_write_cases[] = {
-    {"fields and a holding buffer", {dock_bar_write_dock, 0}, {dock_bar_write_source, 0}, 11, 22, 33, 7u, 44, 55, 66, 77, 88, 99, 111, 122, 133, 144, 155, {dock_bar_write_adjust, 0}, 0u, 0u, {dock_bar_write_buf, 0}, {-1, 0}, 0, {dock_bar_write_bufcalls, 0}, 5790304u, 60u, 0, 35},
-    {"full buffer", {dock_bar_write_dock, 0}, {dock_bar_write_source, 0}, 0, 0, 0, 0u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, {dock_bar_write_adjust, 0}, 0u, 0u, {dock_bar_write_buf, 0}, {-1, 0}, 0, {dock_bar_write_bufcalls, 0}, 5790304u, 60u, 35, 36},
+    {"fields and a holding buffer", {dock_bar_write_dock, 0}, {dock_bar_write_source, 0}, 11, 22, 33, 7u, 44, 55, 66, 77, 88, 99, 111, 122, 133, 144, 155, {dock_bar_write_adjust, 0}, 0u, 0u, {dock_bar_write_buf, 0}, {-1, 0}, 0, {dock_bar_write_bufcalls, 0}, 9531152u, 60u, 0, 35},
+    {"full buffer", {dock_bar_write_dock, 0}, {dock_bar_write_source, 0}, 0, 0, 0, 0u, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, {dock_bar_write_adjust, 0}, 0u, 0u, {dock_bar_write_buf, 0}, {-1, 0}, 0, {dock_bar_write_bufcalls, 0}, 9531152u, 60u, 35, 36},
 };
 enum DockBarWriteCalled : uint8_t { dock_bar_write_calls_write_integer, dock_bar_write_calls_write_mark, dock_bar_write_calls_write_field_byte, dock_bar_write_calls_write_line, dock_bar_write_calls_position, dock_bar_write_calls_report_state, dock_bar_write_calls_write_panel };
 /// Every call a case made to another routine, in order: which one, its arguments as it
@@ -987,7 +987,7 @@ inline constexpr DockBarWriteCall dock_bar_write_calls[] = {
     {dock_bar_write_calls_report_state, 3, {{dock_bar_write_source, 0}, {-1, 4}, {-1, 0}}, {-1, 0}},
     {dock_bar_write_calls_write_panel, 2, {{dock_bar_write_dock, 0}, {dock_bar_write_source, 0}}, {-1, 60}},
 };
-// End of reference cases rgvvgggyyq.
+// End of reference cases yrtnmywzpy.
 // Reference cases, generated: set kxxywsvmnk, 2 cases. Do not edit by hand.
 enum DockRightDownBuffer : int8_t { dock_right_down_dock, dock_right_down_table, dock_right_down_msg };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1136,7 +1136,7 @@ inline constexpr DockMiddleUpCall dock_middle_up_calls[] = {
     {dock_middle_up_calls_handler, 2, {{dock_middle_up_dock, 0}, {dock_middle_up_msg, 0}}, {-1, 0}},
 };
 // End of reference cases tghzgprxjn.
-// Reference cases, generated: set kwqwmxyvpv, 2 cases. Do not edit by hand.
+// Reference cases, generated: set ktwmyzwpgp, 2 cases. Do not edit by hand.
 enum PageConstructBuffer : int8_t { page_construct_control };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -1166,9 +1166,9 @@ struct PageConstructChange {
     uint8_t value{};
 };
 inline constexpr PageConstructChange page_construct_changes[] = {
-    {page_construct_control, 0, 0x64},
-    {page_construct_control, 1, 0x5c},
-    {page_construct_control, 2, 0x5f},
+    {page_construct_control, 0, 0x10},
+    {page_construct_control, 1, 0x48},
+    {page_construct_control, 2, 0xae},
     {page_construct_control, 3, 0x00},
     {page_construct_control, 121, 0x00},
     {page_construct_control, 122, 0x00},
@@ -1187,9 +1187,9 @@ inline constexpr PageConstructChange page_construct_changes[] = {
     {page_construct_control, 138, 0x00},
     {page_construct_control, 139, 0x00},
     {page_construct_control, 140, 0x00},
-    {page_construct_control, 0, 0x64},
-    {page_construct_control, 1, 0x5c},
-    {page_construct_control, 2, 0x5f},
+    {page_construct_control, 0, 0x10},
+    {page_construct_control, 1, 0x48},
+    {page_construct_control, 2, 0xae},
     {page_construct_control, 3, 0x00},
     {page_construct_control, 121, 0x00},
     {page_construct_control, 122, 0x00},
@@ -1222,8 +1222,8 @@ inline constexpr PageConstructCall page_construct_calls[] = {
     {page_construct_calls_construct_panel, 1, {{page_construct_control, 0}}, {-1, 0}},
     {page_construct_calls_construct_panel, 1, {{page_construct_control, 0}}, {-1, 0}},
 };
-// End of reference cases kwqwmxyvpv.
-// Reference cases, generated: set ksxyrwsnvk, 2 cases. Do not edit by hand.
+// End of reference cases ktwmyzwpgp.
+// Reference cases, generated: set tymmxgqngv, 2 cases. Do not edit by hand.
 enum PageDestroyBuffer : int8_t { page_destroy_control, page_destroy_slots, page_destroy_pair };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -1258,14 +1258,14 @@ struct PageDestroyChange {
     uint8_t value{};
 };
 inline constexpr PageDestroyChange page_destroy_changes[] = {
-    {page_destroy_control, 0, 0x64},
-    {page_destroy_control, 1, 0x5c},
-    {page_destroy_control, 2, 0x5f},
+    {page_destroy_control, 0, 0x10},
+    {page_destroy_control, 1, 0x48},
+    {page_destroy_control, 2, 0xae},
     {page_destroy_control, 3, 0x00},
     {page_destroy_control, 121, 0x00},
-    {page_destroy_control, 0, 0x64},
-    {page_destroy_control, 1, 0x5c},
-    {page_destroy_control, 2, 0x5f},
+    {page_destroy_control, 0, 0x10},
+    {page_destroy_control, 1, 0x48},
+    {page_destroy_control, 2, 0xae},
     {page_destroy_control, 3, 0x00},
     {page_destroy_control, 121, 0x00},
     {page_destroy_control, 130, 0x00},
@@ -1293,7 +1293,7 @@ inline constexpr PageDestroyCall page_destroy_calls[] = {
     {page_destroy_calls_release_storage, 1, {{page_destroy_slots, 0}}, {-1, 0}},
     {page_destroy_calls_destroy_panel, 1, {{page_destroy_control, 0}}, {-1, 77}},
 };
-// End of reference cases ksxyrwsnvk.
+// End of reference cases tymmxgqngv.
 // Reference cases, generated: set rxtprnjwht, 6 cases. Do not edit by hand.
 enum PageClassBuffer : int8_t { page_class_text };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1535,7 +1535,7 @@ inline constexpr PageNotifyCall page_notify_calls[] = {
     {page_notify_calls_notify, 2, {{page_notify_parent_obj, 0}, {page_notify_note, 0}}, {-1, 0}},
 };
 // End of reference cases yxnrwnssms.
-// Reference cases, generated: set qghqrqjzvg, 9 cases. Do not edit by hand.
+// Reference cases, generated: set pkmmsnzgvh, 9 cases. Do not edit by hand.
 enum CycleFocusBuffer : int8_t { cycle_focus_control, cycle_focus_slots, cycle_focus_child_a, cycle_focus_child_b, cycle_focus_parent_obj, cycle_focus_methods };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -1562,15 +1562,15 @@ struct CycleFocusCase {
     uint32_t call_count{};
 };
 inline constexpr CycleFocusCase cycle_focus_cases[] = {
-    {"no children and no parent", {cycle_focus_control, 0}, {-1, 0}, 0u, {-1, 0}, {-1, 0}, {-1, 0}, {{-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}, {-1, 0}, {-1, 0}, 5883680u, 0u, 0, 0},
-    {"no children asks the parent", {cycle_focus_control, 0}, {-1, 0}, 7u, {cycle_focus_parent_obj, 0}, {-1, 0}, {-1, 0}, {{-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}, {-1, 0}, {cycle_focus_methods, 0}, 5883680u, 9u, 0, 1},
-    {"forward walks both", {cycle_focus_control, 0}, {-1, 0}, 0u, {-1, 0}, {cycle_focus_slots, 0}, {cycle_focus_slots, 8}, {{cycle_focus_child_a, 0}, {cycle_focus_child_b, 0}, {-1, 0}, {-1, 0}}, {cycle_focus_methods, 0}, {cycle_focus_methods, 0}, {-1, 0}, 5883680u, 9u, 1, 2},
-    {"forward starts after the match", {cycle_focus_control, 0}, {cycle_focus_child_a, 0}, 0u, {cycle_focus_parent_obj, 0}, {cycle_focus_slots, 0}, {cycle_focus_slots, 8}, {{cycle_focus_child_a, 0}, {cycle_focus_child_b, 0}, {-1, 0}, {-1, 0}}, {cycle_focus_methods, 0}, {cycle_focus_methods, 0}, {cycle_focus_methods, 0}, 5883680u, 0u, 3, 2},
-    {"high byte does not reverse", {cycle_focus_control, 0}, {-1, 0}, 256u, {-1, 0}, {cycle_focus_slots, 0}, {cycle_focus_slots, 4}, {{cycle_focus_child_a, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {cycle_focus_methods, 0}, {-1, 0}, {-1, 0}, 5883680u, 4u, 5, 1},
-    {"backward passes the whole flag", {cycle_focus_control, 0}, {-1, 0}, 257u, {cycle_focus_parent_obj, 0}, {cycle_focus_slots, 0}, {cycle_focus_slots, 4}, {{cycle_focus_child_a, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {cycle_focus_methods, 0}, {-1, 0}, {cycle_focus_methods, 0}, 5883680u, 0u, 6, 2},
-    {"backward from the first child asks the parent", {cycle_focus_control, 0}, {cycle_focus_child_a, 0}, 1u, {cycle_focus_parent_obj, 0}, {cycle_focus_slots, 0}, {cycle_focus_slots, 8}, {{cycle_focus_child_a, 0}, {cycle_focus_child_b, 0}, {-1, 0}, {-1, 0}}, {cycle_focus_methods, 0}, {cycle_focus_methods, 0}, {cycle_focus_methods, 0}, 5883680u, 5u, 8, 1},
-    {"backward from the second child asks the first", {cycle_focus_control, 0}, {cycle_focus_child_b, 0}, 1u, {cycle_focus_parent_obj, 0}, {cycle_focus_slots, 0}, {cycle_focus_slots, 8}, {{cycle_focus_child_a, 0}, {cycle_focus_child_b, 0}, {-1, 0}, {-1, 0}}, {cycle_focus_methods, 0}, {cycle_focus_methods, 0}, {cycle_focus_methods, 0}, 5883680u, 5u, 9, 1},
-    {"an empty list asks the parent", {cycle_focus_control, 0}, {-1, 0}, 0u, {cycle_focus_parent_obj, 0}, {cycle_focus_slots, 0}, {cycle_focus_slots, 0}, {{cycle_focus_child_a, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {cycle_focus_methods, 0}, {-1, 0}, {cycle_focus_methods, 0}, 5883680u, 6u, 10, 1},
+    {"no children and no parent", {cycle_focus_control, 0}, {-1, 0}, 0u, {-1, 0}, {-1, 0}, {-1, 0}, {{-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}, {-1, 0}, {-1, 0}, 13419280u, 0u, 0, 0},
+    {"no children asks the parent", {cycle_focus_control, 0}, {-1, 0}, 7u, {cycle_focus_parent_obj, 0}, {-1, 0}, {-1, 0}, {{-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}, {-1, 0}, {cycle_focus_methods, 0}, 13419280u, 9u, 0, 1},
+    {"forward walks both", {cycle_focus_control, 0}, {-1, 0}, 0u, {-1, 0}, {cycle_focus_slots, 0}, {cycle_focus_slots, 8}, {{cycle_focus_child_a, 0}, {cycle_focus_child_b, 0}, {-1, 0}, {-1, 0}}, {cycle_focus_methods, 0}, {cycle_focus_methods, 0}, {-1, 0}, 13419280u, 9u, 1, 2},
+    {"forward starts after the match", {cycle_focus_control, 0}, {cycle_focus_child_a, 0}, 0u, {cycle_focus_parent_obj, 0}, {cycle_focus_slots, 0}, {cycle_focus_slots, 8}, {{cycle_focus_child_a, 0}, {cycle_focus_child_b, 0}, {-1, 0}, {-1, 0}}, {cycle_focus_methods, 0}, {cycle_focus_methods, 0}, {cycle_focus_methods, 0}, 13419280u, 0u, 3, 2},
+    {"high byte does not reverse", {cycle_focus_control, 0}, {-1, 0}, 256u, {-1, 0}, {cycle_focus_slots, 0}, {cycle_focus_slots, 4}, {{cycle_focus_child_a, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {cycle_focus_methods, 0}, {-1, 0}, {-1, 0}, 13419280u, 4u, 5, 1},
+    {"backward passes the whole flag", {cycle_focus_control, 0}, {-1, 0}, 257u, {cycle_focus_parent_obj, 0}, {cycle_focus_slots, 0}, {cycle_focus_slots, 4}, {{cycle_focus_child_a, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {cycle_focus_methods, 0}, {-1, 0}, {cycle_focus_methods, 0}, 13419280u, 0u, 6, 2},
+    {"backward from the first child asks the parent", {cycle_focus_control, 0}, {cycle_focus_child_a, 0}, 1u, {cycle_focus_parent_obj, 0}, {cycle_focus_slots, 0}, {cycle_focus_slots, 8}, {{cycle_focus_child_a, 0}, {cycle_focus_child_b, 0}, {-1, 0}, {-1, 0}}, {cycle_focus_methods, 0}, {cycle_focus_methods, 0}, {cycle_focus_methods, 0}, 13419280u, 5u, 8, 1},
+    {"backward from the second child asks the first", {cycle_focus_control, 0}, {cycle_focus_child_b, 0}, 1u, {cycle_focus_parent_obj, 0}, {cycle_focus_slots, 0}, {cycle_focus_slots, 8}, {{cycle_focus_child_a, 0}, {cycle_focus_child_b, 0}, {-1, 0}, {-1, 0}}, {cycle_focus_methods, 0}, {cycle_focus_methods, 0}, {cycle_focus_methods, 0}, 13419280u, 5u, 9, 1},
+    {"an empty list asks the parent", {cycle_focus_control, 0}, {-1, 0}, 0u, {cycle_focus_parent_obj, 0}, {cycle_focus_slots, 0}, {cycle_focus_slots, 0}, {{cycle_focus_child_a, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {cycle_focus_methods, 0}, {-1, 0}, {cycle_focus_methods, 0}, 13419280u, 6u, 10, 1},
 };
 enum CycleFocusCalled : uint8_t { cycle_focus_calls_focus };
 /// Every call a case made to another routine, in order: which one, its arguments as it
@@ -1594,7 +1594,7 @@ inline constexpr CycleFocusCall cycle_focus_calls[] = {
     {cycle_focus_calls_focus, 3, {{cycle_focus_child_a, 0}, {cycle_focus_control, 0}, {-1, 1}}, {-1, 5}},
     {cycle_focus_calls_focus, 3, {{cycle_focus_parent_obj, 0}, {cycle_focus_control, 0}, {-1, 0}}, {-1, 6}},
 };
-// End of reference cases qghqrqjzvg.
+// End of reference cases pkmmsnzgvh.
 // Reference cases, generated: set jzztzhswnq, 2 cases. Do not edit by hand.
 enum PageLoadBuffer : int8_t { page_load_control, page_load_source, page_load_kids, page_load_child, page_load_slots, page_load_child_b, page_load_col_a, page_load_col_b, page_load_pair };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1692,7 +1692,7 @@ inline constexpr PageLoadCall page_load_calls[] = {
     {page_load_calls_release_storage, 1, {{page_load_col_a, 0}}, {-1, 0}},
 };
 // End of reference cases jzztzhswnq.
-// Reference cases, generated: set knztjhwtny, 4 cases. Do not edit by hand.
+// Reference cases, generated: set svghvzzrsg, 4 cases. Do not edit by hand.
 enum PageWriteBuffer : int8_t { page_write_control, page_write_kids, page_write_child, page_write_source, page_write_adjust, page_write_buf, page_write_bufcalls, page_write_mark_stream, page_write_child_b, page_write_slots, page_write_pair, page_write_col_a, page_write_col_b };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -1730,10 +1730,10 @@ struct PageWriteCase {
     uint32_t call_count{};
 };
 inline constexpr PageWriteCase page_write_cases[] = {
-    {"no pages", {page_write_control, 0}, {page_write_source, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {{-1, 0}, {-1, 0}}, {page_write_adjust, 0}, 0u, 0u, {page_write_buf, 0}, {-1, 0}, 0, {page_write_bufcalls, 0}, 5790304u, {{-1, 0}, {-1, 0}}, {-1, 0}, {-1, 0}, 0u, 0, 0, 0, 12},
-    {"current is the first child", {page_write_control, 0}, {page_write_source, 0}, {page_write_kids, 0}, {page_write_kids, 4}, {page_write_child, 0}, {-1, 0}, {-1, 0}, {{page_write_child, 0}, {-1, 0}}, {page_write_adjust, 0}, 0u, 0u, {page_write_buf, 0}, {-1, 0}, 0, {page_write_bufcalls, 0}, 5790304u, {{-1, 0}, {-1, 0}}, {-1, 0}, {-1, 0}, 0u, 0, 0, 12, 12},
-    {"one pair", {page_write_control, 0}, {page_write_source, 0}, {page_write_kids, 0}, {page_write_kids, 8}, {page_write_child, 0}, {page_write_slots, 0}, {page_write_slots, 4}, {{page_write_child, 0}, {page_write_child_b, 0}}, {page_write_adjust, 0}, 0u, 0u, {page_write_buf, 0}, {-1, 0}, 0, {page_write_bufcalls, 0}, 5790304u, {{page_write_pair, 0}, {-1, 0}}, {page_write_child_b, 0}, {page_write_child, 0}, 0u, 0, 8, 24, 20},
-    {"a tab that is not a child", {page_write_control, 0}, {page_write_source, 0}, {page_write_kids, 0}, {page_write_kids, 8}, {page_write_child, 0}, {page_write_slots, 0}, {page_write_slots, 4}, {{page_write_child, 0}, {page_write_child_b, 0}}, {page_write_adjust, 0}, 0u, 0u, {page_write_buf, 0}, {-1, 0}, 0, {page_write_bufcalls, 0}, 5790304u, {{page_write_pair, 0}, {-1, 0}}, {page_write_child_b, 0}, {page_write_pair, 0}, 0u, 8, 8, 44, 20},
+    {"no pages", {page_write_control, 0}, {page_write_source, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {{-1, 0}, {-1, 0}}, {page_write_adjust, 0}, 0u, 0u, {page_write_buf, 0}, {-1, 0}, 0, {page_write_bufcalls, 0}, 9531152u, {{-1, 0}, {-1, 0}}, {-1, 0}, {-1, 0}, 0u, 0, 0, 0, 12},
+    {"current is the first child", {page_write_control, 0}, {page_write_source, 0}, {page_write_kids, 0}, {page_write_kids, 4}, {page_write_child, 0}, {-1, 0}, {-1, 0}, {{page_write_child, 0}, {-1, 0}}, {page_write_adjust, 0}, 0u, 0u, {page_write_buf, 0}, {-1, 0}, 0, {page_write_bufcalls, 0}, 9531152u, {{-1, 0}, {-1, 0}}, {-1, 0}, {-1, 0}, 0u, 0, 0, 12, 12},
+    {"one pair", {page_write_control, 0}, {page_write_source, 0}, {page_write_kids, 0}, {page_write_kids, 8}, {page_write_child, 0}, {page_write_slots, 0}, {page_write_slots, 4}, {{page_write_child, 0}, {page_write_child_b, 0}}, {page_write_adjust, 0}, 0u, 0u, {page_write_buf, 0}, {-1, 0}, 0, {page_write_bufcalls, 0}, 9531152u, {{page_write_pair, 0}, {-1, 0}}, {page_write_child_b, 0}, {page_write_child, 0}, 0u, 0, 8, 24, 20},
+    {"a tab that is not a child", {page_write_control, 0}, {page_write_source, 0}, {page_write_kids, 0}, {page_write_kids, 8}, {page_write_child, 0}, {page_write_slots, 0}, {page_write_slots, 4}, {{page_write_child, 0}, {page_write_child_b, 0}}, {page_write_adjust, 0}, 0u, 0u, {page_write_buf, 0}, {-1, 0}, 0, {page_write_bufcalls, 0}, 9531152u, {{page_write_pair, 0}, {-1, 0}}, {page_write_child_b, 0}, {page_write_pair, 0}, 0u, 8, 8, 44, 20},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct PageWriteChange {
@@ -1834,7 +1834,7 @@ inline constexpr PageWriteCall page_write_calls[] = {
     {page_write_calls_release_storage, 1, {{page_write_col_b, 0}}, {-1, 0}},
     {page_write_calls_release_storage, 1, {{page_write_col_a, 0}}, {-1, 0}},
 };
-// End of reference cases knztjhwtny.
+// End of reference cases svghvzzrsg.
 // Reference cases, generated: set vqrpzwqmmy, 1 case. Do not edit by hand.
 enum IwindowLoadBuffer : int8_t { iwindow_load_wnd, iwindow_load_source };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -2331,7 +2331,7 @@ inline constexpr IwndLoadCall iwnd_load_calls[] = {
     {iwnd_load_calls_load_window, 2, {{iwnd_load_wnd, 0}, {iwnd_load_source, 0}}, {-1, 0}},
 };
 // End of reference cases svspwrphnq.
-// Reference cases, generated: set krtnktwtwp, 2 cases. Do not edit by hand.
+// Reference cases, generated: set zgsgyxpgmp, 2 cases. Do not edit by hand.
 enum IwndWriteBuffer : int8_t { iwnd_write_wnd, iwnd_write_source, iwnd_write_adjust, iwnd_write_buf, iwnd_write_bufcalls, iwnd_write_mark_stream };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -2360,8 +2360,8 @@ struct IwndWriteCase {
     uint32_t call_count{};
 };
 inline constexpr IwndWriteCase iwnd_write_cases[] = {
-    {"anchors", {iwnd_write_wnd, 0}, {iwnd_write_source, 0}, 1u, 30, 40, {iwnd_write_adjust, 0}, 0u, 0u, {iwnd_write_buf, 0}, {-1, 0}, 0, {iwnd_write_bufcalls, 0}, 5790304u, 60u, 0, 11},
-    {"full buffer", {iwnd_write_wnd, 0}, {iwnd_write_source, 0}, 1u, 30, 40, {iwnd_write_adjust, 0}, 0u, 0u, {iwnd_write_buf, 0}, {-1, 0}, 0, {iwnd_write_bufcalls, 0}, 5790304u, 60u, 11, 12},
+    {"anchors", {iwnd_write_wnd, 0}, {iwnd_write_source, 0}, 1u, 30, 40, {iwnd_write_adjust, 0}, 0u, 0u, {iwnd_write_buf, 0}, {-1, 0}, 0, {iwnd_write_bufcalls, 0}, 9531152u, 60u, 0, 11},
+    {"full buffer", {iwnd_write_wnd, 0}, {iwnd_write_source, 0}, 1u, 30, 40, {iwnd_write_adjust, 0}, 0u, 0u, {iwnd_write_buf, 0}, {-1, 0}, 0, {iwnd_write_bufcalls, 0}, 9531152u, 60u, 11, 12},
 };
 enum IwndWriteCalled : uint8_t { iwnd_write_calls_write_integer, iwnd_write_calls_write_mark, iwnd_write_calls_write_field_byte, iwnd_write_calls_write_line, iwnd_write_calls_position, iwnd_write_calls_report_state, iwnd_write_calls_write_window };
 /// Every call a case made to another routine, in order: which one, its arguments as it
@@ -2397,7 +2397,7 @@ inline constexpr IwndWriteCall iwnd_write_calls[] = {
     {iwnd_write_calls_report_state, 3, {{iwnd_write_source, 0}, {-1, 4}, {-1, 0}}, {-1, 0}},
     {iwnd_write_calls_write_window, 2, {{iwnd_write_wnd, 0}, {iwnd_write_source, 0}}, {-1, 60}},
 };
-// End of reference cases krtnktwtwp.
+// End of reference cases zgsgyxpgmp.
 // Reference cases, generated: set zrmjzsjmsm, 2 cases. Do not edit by hand.
 enum GuiInitBlankMainframeBuffer : int8_t { gui_init_blank_mainframe_frame };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,

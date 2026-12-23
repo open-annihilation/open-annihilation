@@ -19,7 +19,7 @@ using namespace oa::kingdoms;
 using namespace oa::kingdoms::present::effects;
 namespace picture = oa::kingdoms::present::core;
 
-// Reference cases, generated: set tyjrwqwgmg, 6 cases. Do not edit by hand.
+// Reference cases, generated: set tmkzrqvrhy, 6 cases. Do not edit by hand.
 enum FlameLaunchBuffer : int8_t {
     flame_launch_behavior,
     flame_launch_shot,
@@ -144,23 +144,23 @@ struct FlameLaunchChange {
 
 inline constexpr FlameLaunchChange flame_launch_changes[] = {
     {flame_launch_shot, 112, 0x28},   {flame_launch_shot, 169, 0x15},
-    {flame_launch_shot, 171, 0x38},   {flame_launch_emitter, 0, 0xb4},
-    {flame_launch_emitter, 1, 0x37},  {flame_launch_emitter, 2, 0x5f},
+    {flame_launch_shot, 171, 0x38},   {flame_launch_emitter, 0, 0x10},
+    {flame_launch_emitter, 1, 0x5d},  {flame_launch_emitter, 2, 0x98},
     {flame_launch_emitter, 9, 0x16},  {flame_launch_emitter, 11, 0x38},
     {flame_launch_emitter, 16, 0xf4}, {flame_launch_emitter, 17, 0x01},
     {flame_launch_node, 1, 0x16},     {flame_launch_node, 3, 0x38},
     {flame_launch_node, 5, 0x16},     {flame_launch_node, 7, 0x38},
     {flame_launch_shot, 112, 0x11},   {flame_launch_shot, 113, 0x0c},
     {flame_launch_shot, 169, 0x15},   {flame_launch_shot, 171, 0x38},
-    {flame_launch_emitter, 0, 0xb4},  {flame_launch_emitter, 1, 0x37},
-    {flame_launch_emitter, 2, 0x5f},  {flame_launch_emitter, 9, 0x16},
+    {flame_launch_emitter, 0, 0x10},  {flame_launch_emitter, 1, 0x5d},
+    {flame_launch_emitter, 2, 0x98},  {flame_launch_emitter, 9, 0x16},
     {flame_launch_emitter, 11, 0x38}, {flame_launch_emitter, 16, 0xf4},
     {flame_launch_emitter, 17, 0x01}, {flame_launch_emitter, 20, 0x01},
     {flame_launch_node, 1, 0x16},     {flame_launch_node, 3, 0x38},
     {flame_launch_node, 5, 0x16},     {flame_launch_node, 7, 0x38},
     {flame_launch_shot, 112, 0x13},   {flame_launch_shot, 169, 0x15},
-    {flame_launch_shot, 171, 0x38},   {flame_launch_emitter, 0, 0xb4},
-    {flame_launch_emitter, 1, 0x37},  {flame_launch_emitter, 2, 0x5f},
+    {flame_launch_shot, 171, 0x38},   {flame_launch_emitter, 0, 0x10},
+    {flame_launch_emitter, 1, 0x5d},  {flame_launch_emitter, 2, 0x98},
     {flame_launch_emitter, 9, 0x16},  {flame_launch_emitter, 11, 0x38},
     {flame_launch_emitter, 16, 0xf4}, {flame_launch_emitter, 17, 0x01},
     {flame_launch_emitter, 20, 0x02}, {flame_launch_node, 1, 0x16},
@@ -168,16 +168,16 @@ inline constexpr FlameLaunchChange flame_launch_changes[] = {
     {flame_launch_node, 7, 0x38},     {flame_launch_shot, 112, 0xff},
     {flame_launch_shot, 113, 0xff},   {flame_launch_shot, 114, 0xff},
     {flame_launch_shot, 115, 0xff},   {flame_launch_shot, 169, 0x15},
-    {flame_launch_shot, 171, 0x38},   {flame_launch_emitter, 0, 0xb4},
-    {flame_launch_emitter, 1, 0x37},  {flame_launch_emitter, 2, 0x5f},
+    {flame_launch_shot, 171, 0x38},   {flame_launch_emitter, 0, 0x10},
+    {flame_launch_emitter, 1, 0x5d},  {flame_launch_emitter, 2, 0x98},
     {flame_launch_emitter, 9, 0x16},  {flame_launch_emitter, 11, 0x38},
     {flame_launch_emitter, 16, 0xf4}, {flame_launch_emitter, 17, 0x01},
     {flame_launch_emitter, 20, 0x01}, {flame_launch_node, 1, 0x16},
     {flame_launch_node, 3, 0x38},     {flame_launch_node, 5, 0x16},
     {flame_launch_node, 7, 0x38},     {flame_launch_shot, 112, 0x01},
     {flame_launch_shot, 169, 0x15},   {flame_launch_shot, 171, 0x38},
-    {flame_launch_emitter, 0, 0xb4},  {flame_launch_emitter, 1, 0x37},
-    {flame_launch_emitter, 2, 0x5f},  {flame_launch_emitter, 9, 0x16},
+    {flame_launch_emitter, 0, 0x10},  {flame_launch_emitter, 1, 0x5d},
+    {flame_launch_emitter, 2, 0x98},  {flame_launch_emitter, 9, 0x16},
     {flame_launch_emitter, 11, 0x38}, {flame_launch_emitter, 16, 0xf4},
     {flame_launch_emitter, 17, 0x01}, {flame_launch_node, 1, 0x16},
     {flame_launch_node, 3, 0x38},     {flame_launch_node, 5, 0x16},
@@ -245,7 +245,7 @@ inline constexpr FlameLaunchCall flame_launch_calls[] = {
      {-1, 0}},
     {flame_launch_calls_allocate, 1, {{-1, 24}}, {-1, 0}},
 };
-// End of reference cases tyjrwqwgmg.
+// End of reference cases tmkzrqvrhy.
 
 // Reference cases, generated: set ymgnrrnngj, 6 cases. Do not edit by hand.
 enum FlameReapBuffer : int8_t { flame_reap_emitter, flame_reap_nodes };
@@ -450,7 +450,7 @@ inline constexpr FlameReapChange flame_reap_changes[] = {
 };
 // End of reference cases ymgnrrnngj.
 
-// Reference cases, generated: set xggtxhgnvz, 6 cases. Do not edit by hand.
+// Reference cases, generated: set phxjpsgtgh, 6 cases. Do not edit by hand.
 enum FlameReleaseBuffer : int8_t { flame_release_emitter, flame_release_nodes };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -658,35 +658,35 @@ struct FlameReleaseChange {
 };
 
 inline constexpr FlameReleaseChange flame_release_changes[] = {
-    {flame_release_emitter, 0, 0xb8},  {flame_release_emitter, 1, 0x03},
-    {flame_release_emitter, 2, 0x5f},  {flame_release_emitter, 9, 0x00},
+    {flame_release_emitter, 0, 0x10},  {flame_release_emitter, 1, 0x54},
+    {flame_release_emitter, 2, 0xea},  {flame_release_emitter, 9, 0x00},
     {flame_release_emitter, 11, 0x00}, {flame_release_nodes, 1, 0x00},
-    {flame_release_nodes, 3, 0x00},    {flame_release_emitter, 0, 0xb8},
-    {flame_release_emitter, 1, 0x03},  {flame_release_emitter, 2, 0x5f},
+    {flame_release_nodes, 3, 0x00},    {flame_release_emitter, 0, 0x10},
+    {flame_release_emitter, 1, 0x54},  {flame_release_emitter, 2, 0xea},
     {flame_release_emitter, 9, 0x00},  {flame_release_emitter, 11, 0x00},
     {flame_release_emitter, 12, 0x00}, {flame_release_nodes, 4, 0x00},
     {flame_release_nodes, 45, 0x00},   {flame_release_nodes, 47, 0x00},
-    {flame_release_emitter, 0, 0xb8},  {flame_release_emitter, 1, 0x03},
-    {flame_release_emitter, 2, 0x5f},  {flame_release_emitter, 9, 0x00},
+    {flame_release_emitter, 0, 0x10},  {flame_release_emitter, 1, 0x54},
+    {flame_release_emitter, 2, 0xea},  {flame_release_emitter, 9, 0x00},
     {flame_release_emitter, 11, 0x00}, {flame_release_emitter, 12, 0x00},
     {flame_release_nodes, 0, 0x58},    {flame_release_nodes, 4, 0x00},
     {flame_release_nodes, 44, 0x00},   {flame_release_nodes, 45, 0x00},
     {flame_release_nodes, 47, 0x00},   {flame_release_nodes, 88, 0x2c},
-    {flame_release_nodes, 92, 0x00},   {flame_release_emitter, 0, 0xb8},
-    {flame_release_emitter, 1, 0x03},  {flame_release_emitter, 2, 0x5f},
+    {flame_release_nodes, 92, 0x00},   {flame_release_emitter, 0, 0x10},
+    {flame_release_emitter, 1, 0x54},  {flame_release_emitter, 2, 0xea},
     {flame_release_emitter, 9, 0x00},  {flame_release_emitter, 11, 0x00},
     {flame_release_emitter, 12, 0x00}, {flame_release_nodes, 0, 0x58},
     {flame_release_nodes, 4, 0x00},    {flame_release_nodes, 44, 0x00},
     {flame_release_nodes, 45, 0x00},   {flame_release_nodes, 47, 0x00},
     {flame_release_nodes, 88, 0x2c},   {flame_release_nodes, 92, 0x00},
-    {flame_release_emitter, 0, 0xb8},  {flame_release_emitter, 1, 0x03},
-    {flame_release_emitter, 2, 0x5f},  {flame_release_emitter, 9, 0x00},
+    {flame_release_emitter, 0, 0x10},  {flame_release_emitter, 1, 0x54},
+    {flame_release_emitter, 2, 0xea},  {flame_release_emitter, 9, 0x00},
     {flame_release_emitter, 11, 0x00}, {flame_release_emitter, 12, 0x00},
     {flame_release_nodes, 0, 0x58},    {flame_release_nodes, 4, 0x00},
     {flame_release_nodes, 44, 0x00},   {flame_release_nodes, 45, 0x00},
     {flame_release_nodes, 47, 0x00},   {flame_release_nodes, 88, 0x2c},
-    {flame_release_nodes, 92, 0x00},   {flame_release_emitter, 0, 0xb8},
-    {flame_release_emitter, 1, 0x03},  {flame_release_emitter, 2, 0x5f},
+    {flame_release_nodes, 92, 0x00},   {flame_release_emitter, 0, 0x10},
+    {flame_release_emitter, 1, 0x54},  {flame_release_emitter, 2, 0xea},
     {flame_release_emitter, 9, 0x00},  {flame_release_emitter, 11, 0x00},
     {flame_release_emitter, 12, 0x00}, {flame_release_nodes, 0, 0x58},
     {flame_release_nodes, 4, 0x00},    {flame_release_nodes, 44, 0x00},
@@ -710,7 +710,7 @@ inline constexpr FlameReleaseCall flame_release_calls[] = {
     {flame_release_calls_drop, 1, {{flame_release_emitter, 0}}, {-1, 0}},
     {flame_release_calls_drop, 1, {{flame_release_emitter, 0}}, {-1, 0}},
 };
-// End of reference cases xggtxhgnvz.
+// End of reference cases phxjpsgtgh.
 
 /// Rebuild the recorded ring, then compare the list size, particle motion and lifetime.
 /// Links are local slots, so compare their traversal separately from the sample bytes.
@@ -1490,7 +1490,7 @@ inline constexpr CircleCall circle_calls[] = {
 };
 // End of reference cases hsyqhwxxjn.
 
-// Reference cases, generated: set vnjvtxkgsk, 4 cases. Do not edit by hand.
+// Reference cases, generated: set wzhtjzvsvt, 4 cases. Do not edit by hand.
 enum DarkBuffer : int8_t { dark_a, dark_model, dark_emitter, dark_head, dark_game };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1571,8 +1571,8 @@ struct DarkChange {
 };
 
 inline constexpr DarkChange dark_changes[] = {
-    {dark_model, 381, 0x13},  {dark_model, 383, 0x38},  {dark_emitter, 0, 0xa4},
-    {dark_emitter, 1, 0x03},  {dark_emitter, 2, 0x5f},  {dark_emitter, 3, 0x00},
+    {dark_model, 381, 0x13},  {dark_model, 383, 0x38},  {dark_emitter, 0, 0x10},
+    {dark_emitter, 1, 0xef},  {dark_emitter, 2, 0xd3},  {dark_emitter, 3, 0x00},
     {dark_emitter, 8, 0x00},  {dark_emitter, 9, 0x14},  {dark_emitter, 10, 0x00},
     {dark_emitter, 11, 0x38}, {dark_emitter, 12, 0x00}, {dark_emitter, 13, 0x00},
     {dark_emitter, 14, 0x00}, {dark_emitter, 15, 0x00}, {dark_emitter, 16, 0x0a},
@@ -1609,7 +1609,7 @@ inline constexpr DarkCall dark_calls[] = {
     {dark_calls_allocate, 1, {{-1, 20}}, {-1, 0}},
     {dark_calls_spawn, 6, {{-1, 0}, {-1, 1}, {dark_a, 0}, {-1, 0}, {-1, 1}, {-1, 0}}, {-1, 0}},
 };
-// End of reference cases vnjvtxkgsk.
+// End of reference cases wzhtjzvsvt.
 
 // Reference cases, generated: set hthsvkjrkg, 4 cases. Do not edit by hand.
 enum FireBuffer : int8_t {
@@ -2012,7 +2012,7 @@ inline constexpr HailCall hail_calls[] = {
 };
 // End of reference cases qpskgxppwr.
 
-// Reference cases, generated: set pxjpxtmskm, 4 cases. Do not edit by hand.
+// Reference cases, generated: set jhhngxyqyq, 4 cases. Do not edit by hand.
 enum LargeBuffer : int8_t { large_a, large_model, large_emitter, large_head, large_game };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -2093,8 +2093,8 @@ struct LargeChange {
 };
 
 inline constexpr LargeChange large_changes[] = {
-    {large_model, 381, 0x13},  {large_model, 383, 0x38},  {large_emitter, 0, 0xa4},
-    {large_emitter, 1, 0x03},  {large_emitter, 2, 0x5f},  {large_emitter, 3, 0x00},
+    {large_model, 381, 0x13},  {large_model, 383, 0x38},  {large_emitter, 0, 0x10},
+    {large_emitter, 1, 0xef},  {large_emitter, 2, 0xd3},  {large_emitter, 3, 0x00},
     {large_emitter, 8, 0x00},  {large_emitter, 9, 0x14},  {large_emitter, 10, 0x00},
     {large_emitter, 11, 0x38}, {large_emitter, 12, 0x00}, {large_emitter, 13, 0x00},
     {large_emitter, 14, 0x00}, {large_emitter, 15, 0x00}, {large_emitter, 16, 0x0a},
@@ -2131,7 +2131,7 @@ inline constexpr LargeCall large_calls[] = {
     {large_calls_allocate, 1, {{-1, 20}}, {-1, 0}},
     {large_calls_spawn, 6, {{-1, 0}, {-1, 1}, {large_a, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
 };
-// End of reference cases pxjpxtmskm.
+// End of reference cases jhhngxyqyq.
 
 // Reference cases, generated: set zqtrywzzwm, 5 cases. Do not edit by hand.
 enum PuffBuffer : int8_t {
@@ -2501,7 +2501,7 @@ inline constexpr SpriteCall sprite_calls[] = {
 };
 // End of reference cases mzwsgzwmrh.
 
-// Reference cases, generated: set vhqnmrgjwg, 4 cases. Do not edit by hand.
+// Reference cases, generated: set ztghqzqzts, 4 cases. Do not edit by hand.
 enum VapourBuffer : int8_t { vapour_a, vapour_model, vapour_emitter, vapour_head, vapour_game };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -2582,8 +2582,8 @@ struct VapourChange {
 };
 
 inline constexpr VapourChange vapour_changes[] = {
-    {vapour_model, 381, 0x13},  {vapour_model, 383, 0x38},  {vapour_emitter, 0, 0xa4},
-    {vapour_emitter, 1, 0x03},  {vapour_emitter, 2, 0x5f},  {vapour_emitter, 3, 0x00},
+    {vapour_model, 381, 0x13},  {vapour_model, 383, 0x38},  {vapour_emitter, 0, 0x10},
+    {vapour_emitter, 1, 0xef},  {vapour_emitter, 2, 0xd3},  {vapour_emitter, 3, 0x00},
     {vapour_emitter, 8, 0x00},  {vapour_emitter, 9, 0x14},  {vapour_emitter, 10, 0x00},
     {vapour_emitter, 11, 0x38}, {vapour_emitter, 12, 0x00}, {vapour_emitter, 13, 0x00},
     {vapour_emitter, 14, 0x00}, {vapour_emitter, 15, 0x00}, {vapour_emitter, 16, 0x0a},
@@ -2620,9 +2620,9 @@ inline constexpr VapourCall vapour_calls[] = {
     {vapour_calls_allocate, 1, {{-1, 20}}, {-1, 0}},
     {vapour_calls_spawn, 6, {{-1, 0}, {-1, 1}, {vapour_a, 0}, {-1, 0}, {-1, 0}, {-1, 1}}, {-1, 0}},
 };
-// End of reference cases vhqnmrgjwg.
+// End of reference cases ztghqzqzts.
 
-// Reference cases, generated: set pspqpkvsnq, 3 cases. Do not edit by hand.
+// Reference cases, generated: set khxwxwskrt, 3 cases. Do not edit by hand.
 enum WakeBuffer : int8_t { wake_a, wake_b, wake_model, wake_emitter, wake_head, wake_batch };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -2692,8 +2692,8 @@ struct WakeChange {
 };
 
 inline constexpr WakeChange wake_changes[] = {
-    {wake_model, 377, 0x14},  {wake_model, 379, 0x38},  {wake_emitter, 0, 0xd4},
-    {wake_emitter, 1, 0x2e},  {wake_emitter, 2, 0x5f},  {wake_emitter, 3, 0x00},
+    {wake_model, 377, 0x14},  {wake_model, 379, 0x38},  {wake_emitter, 0, 0x10},
+    {wake_emitter, 1, 0x88},  {wake_emitter, 2, 0x93},  {wake_emitter, 3, 0x00},
     {wake_emitter, 8, 0x00},  {wake_emitter, 9, 0x15},  {wake_emitter, 10, 0x00},
     {wake_emitter, 11, 0x38}, {wake_emitter, 12, 0x00}, {wake_emitter, 13, 0x00},
     {wake_emitter, 14, 0x00}, {wake_emitter, 15, 0x00}, {wake_emitter, 16, 0x64},
@@ -2735,7 +2735,7 @@ inline constexpr WakeCall wake_calls[] = {
     {wake_calls_allocate, 1, {{-1, 36}}, {-1, 0}},
     {wake_calls_spawn, 5, {{-1, 0}, {-1, 1}, {wake_a, 0}, {wake_b, 0}, {-1, 8}}, {-1, 0}},
 };
-// End of reference cases pspqpkvsnq.
+// End of reference cases khxwxwskrt.
 
 /// Applies the changed bytes to a copy of the initial record, including all untouched fields.
 template <class Record, class Case, class Changes>
@@ -2863,7 +2863,7 @@ void check_wakes() {
 }
 
 // clang-format off
-// Reference cases, generated: set mygkrjjvhz, 4 cases. Do not edit by hand.
+// Reference cases, generated: set wmjtqhqgth, 4 cases. Do not edit by hand.
 enum BurnBuffer : int8_t { burn_pos, burn_model, burn_chain, burn_nodes };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -2912,8 +2912,8 @@ inline constexpr BurnChange burn_changes[] = {
     {burn_model, 389, 0x13},
     {burn_model, 391, 0x38},
     {burn_chain, 0, 0x10},
-    {burn_chain, 1, 0x2f},
-    {burn_chain, 2, 0x5f},
+    {burn_chain, 1, 0xf1},
+    {burn_chain, 2, 0x83},
     {burn_chain, 8, 0x6c},
     {burn_chain, 12, 0x00},
     {burn_chain, 16, 0x28},
@@ -2924,8 +2924,8 @@ inline constexpr BurnChange burn_changes[] = {
     {burn_model, 389, 0x13},
     {burn_model, 391, 0x38},
     {burn_chain, 0, 0x10},
-    {burn_chain, 1, 0x2f},
-    {burn_chain, 2, 0x5f},
+    {burn_chain, 1, 0xf1},
+    {burn_chain, 2, 0x83},
     {burn_chain, 8, 0x6c},
     {burn_chain, 12, 0x00},
     {burn_chain, 16, 0x28},
@@ -2936,8 +2936,8 @@ inline constexpr BurnChange burn_changes[] = {
     {burn_model, 389, 0x13},
     {burn_model, 391, 0x38},
     {burn_chain, 0, 0x10},
-    {burn_chain, 1, 0x2f},
-    {burn_chain, 2, 0x5f},
+    {burn_chain, 1, 0xf1},
+    {burn_chain, 2, 0x83},
     {burn_chain, 8, 0x6c},
     {burn_chain, 12, 0x00},
     {burn_chain, 16, 0x28},
@@ -2964,9 +2964,9 @@ inline constexpr BurnCall burn_calls[] = {
     {burn_calls_spawn, 4, {{burn_chain, 0}, {-1, 1}, {burn_pos, 0}, {-1, 2}}, {-1, 0}},
     {burn_calls_spawn, 4, {{burn_chain, 0}, {-1, 1}, {burn_pos, 0}, {-1, 0}}, {-1, 0}},
 };
-// End of reference cases mygkrjjvhz.
+// End of reference cases wmjtqhqgth.
 
-// Reference cases, generated: set jzzkwrpmgk, 5 cases. Do not edit by hand.
+// Reference cases, generated: set grhkgmxhqx, 5 cases. Do not edit by hand.
 enum QuenchBuffer : int8_t { quench_chain, quench_nodes };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -3012,31 +3012,31 @@ struct QuenchChange {
     uint8_t value{};
 };
 inline constexpr QuenchChange quench_changes[] = {
-    {quench_chain, 0, 0xb8},
-    {quench_chain, 1, 0x03},
-    {quench_chain, 2, 0x5f},
+    {quench_chain, 0, 0x10},
+    {quench_chain, 1, 0x54},
+    {quench_chain, 2, 0xea},
     {quench_chain, 9, 0x00},
     {quench_chain, 11, 0x00},
     {quench_nodes, 0, 0x6c},
-    {quench_chain, 0, 0xb8},
-    {quench_chain, 1, 0x03},
-    {quench_chain, 2, 0x5f},
+    {quench_chain, 0, 0x10},
+    {quench_chain, 1, 0x54},
+    {quench_chain, 2, 0xea},
     {quench_chain, 9, 0x00},
     {quench_chain, 11, 0x00},
     {quench_chain, 12, 0x00},
     {quench_nodes, 4, 0x00},
     {quench_nodes, 36, 0x6c},
-    {quench_chain, 0, 0xb8},
-    {quench_chain, 1, 0x03},
-    {quench_chain, 2, 0x5f},
+    {quench_chain, 0, 0x10},
+    {quench_chain, 1, 0x54},
+    {quench_chain, 2, 0xea},
     {quench_chain, 9, 0x00},
     {quench_chain, 11, 0x00},
     {quench_chain, 12, 0x00},
     {quench_nodes, 4, 0x00},
     {quench_nodes, 36, 0x6c},
-    {quench_chain, 0, 0xb8},
-    {quench_chain, 1, 0x03},
-    {quench_chain, 2, 0x5f},
+    {quench_chain, 0, 0x10},
+    {quench_chain, 1, 0x54},
+    {quench_chain, 2, 0xea},
     {quench_chain, 9, 0x00},
     {quench_chain, 11, 0x00},
     {quench_chain, 12, 0x00},
@@ -3045,9 +3045,9 @@ inline constexpr QuenchChange quench_changes[] = {
     {quench_nodes, 36, 0x6c},
     {quench_nodes, 72, 0x24},
     {quench_nodes, 76, 0x00},
-    {quench_chain, 0, 0xb8},
-    {quench_chain, 1, 0x03},
-    {quench_chain, 2, 0x5f},
+    {quench_chain, 0, 0x10},
+    {quench_chain, 1, 0x54},
+    {quench_chain, 2, 0xea},
     {quench_chain, 9, 0x00},
     {quench_chain, 11, 0x00},
     {quench_chain, 12, 0x00},
@@ -3070,7 +3070,7 @@ inline constexpr QuenchCall quench_calls[] = {
     {quench_calls_drop, 1, {{quench_chain, 0}}, {-1, 0}},
     {quench_calls_drop, 1, {{quench_chain, 0}}, {-1, 0}},
 };
-// End of reference cases jzzkwrpmgk.
+// End of reference cases grhkgmxhqx.
 
 // Reference cases, generated: set vkvsqmpnwk, 7 cases. Do not edit by hand.
 enum ScorchBuffer : int8_t { scorch_chain, scorch_nodes };

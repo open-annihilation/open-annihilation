@@ -2899,7 +2899,7 @@ inline constexpr WideClearChange wide_clear_changes[] = {
 };
 
 // End of reference cases wvjmzmqnwj.
-// Reference cases, generated: set nwyjvqxkpq, 1 case. Do not edit by hand.
+// Reference cases, generated: set srrqqpmsqy, 1 case. Do not edit by hand.
 enum WideInitBuffer : int8_t { wide_init_backend };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -2921,7 +2921,7 @@ struct WideInitCase {
 };
 
 inline constexpr WideInitCase wide_init_cases[] = {
-    {{wide_init_backend, 0}, {wide_init_backend, 0}, 0, 111, 0, 1},
+    {{wide_init_backend, 0}, {wide_init_backend, 0}, 0, 146, 0, 1},
 };
 
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
@@ -2932,43 +2932,55 @@ struct WideInitChange {
 };
 
 inline constexpr WideInitChange wide_init_changes[] = {
-    {wide_init_backend, 29, 0x01},  {wide_init_backend, 60, 0x40},  {wide_init_backend, 61, 0x0a},
-    {wide_init_backend, 62, 0x5b},  {wide_init_backend, 65, 0x0b},  {wide_init_backend, 66, 0x5b},
-    {wide_init_backend, 68, 0xe0},  {wide_init_backend, 70, 0x5b},  {wide_init_backend, 73, 0x0b},
-    {wide_init_backend, 74, 0x5b},  {wide_init_backend, 76, 0x10},  {wide_init_backend, 77, 0x16},
-    {wide_init_backend, 78, 0x5b},  {wide_init_backend, 80, 0xd0},  {wide_init_backend, 82, 0x5b},
-    {wide_init_backend, 84, 0x30},  {wide_init_backend, 85, 0x1c},  {wide_init_backend, 86, 0x5b},
-    {wide_init_backend, 88, 0xd0},  {wide_init_backend, 90, 0x5b},  {wide_init_backend, 92, 0xe0},
-    {wide_init_backend, 94, 0x5b},  {wide_init_backend, 97, 0x0b},  {wide_init_backend, 98, 0x5b},
-    {wide_init_backend, 100, 0xe0}, {wide_init_backend, 102, 0x5b}, {wide_init_backend, 105, 0x0b},
-    {wide_init_backend, 106, 0x5b}, {wide_init_backend, 108, 0x10}, {wide_init_backend, 109, 0x16},
-    {wide_init_backend, 110, 0x5b}, {wide_init_backend, 112, 0xd0}, {wide_init_backend, 114, 0x5b},
-    {wide_init_backend, 116, 0x30}, {wide_init_backend, 117, 0x1c}, {wide_init_backend, 118, 0x5b},
-    {wide_init_backend, 120, 0xd0}, {wide_init_backend, 122, 0x5b}, {wide_init_backend, 124, 0xe0},
-    {wide_init_backend, 126, 0x5b}, {wide_init_backend, 129, 0x0b}, {wide_init_backend, 130, 0x5b},
-    {wide_init_backend, 132, 0xe0}, {wide_init_backend, 134, 0x5b}, {wide_init_backend, 137, 0x0b},
-    {wide_init_backend, 138, 0x5b}, {wide_init_backend, 140, 0x10}, {wide_init_backend, 141, 0x16},
-    {wide_init_backend, 142, 0x5b}, {wide_init_backend, 144, 0xd0}, {wide_init_backend, 146, 0x5b},
-    {wide_init_backend, 148, 0x30}, {wide_init_backend, 149, 0x1c}, {wide_init_backend, 150, 0x5b},
-    {wide_init_backend, 152, 0xd0}, {wide_init_backend, 154, 0x5b}, {wide_init_backend, 156, 0xe0},
-    {wide_init_backend, 158, 0x5b}, {wide_init_backend, 161, 0x0b}, {wide_init_backend, 162, 0x5b},
-    {wide_init_backend, 164, 0xe0}, {wide_init_backend, 166, 0x5b}, {wide_init_backend, 169, 0x0b},
-    {wide_init_backend, 170, 0x5b}, {wide_init_backend, 172, 0x10}, {wide_init_backend, 173, 0x16},
-    {wide_init_backend, 174, 0x5b}, {wide_init_backend, 176, 0xd0}, {wide_init_backend, 178, 0x5b},
-    {wide_init_backend, 180, 0x30}, {wide_init_backend, 181, 0x1c}, {wide_init_backend, 182, 0x5b},
-    {wide_init_backend, 184, 0xd0}, {wide_init_backend, 186, 0x5b}, {wide_init_backend, 188, 0xe0},
-    {wide_init_backend, 190, 0x5b}, {wide_init_backend, 193, 0x0b}, {wide_init_backend, 194, 0x5b},
-    {wide_init_backend, 196, 0xe0}, {wide_init_backend, 198, 0x5b}, {wide_init_backend, 201, 0x0b},
-    {wide_init_backend, 202, 0x5b}, {wide_init_backend, 204, 0x10}, {wide_init_backend, 205, 0x16},
-    {wide_init_backend, 206, 0x5b}, {wide_init_backend, 208, 0xd0}, {wide_init_backend, 210, 0x5b},
-    {wide_init_backend, 212, 0x30}, {wide_init_backend, 213, 0x1c}, {wide_init_backend, 214, 0x5b},
-    {wide_init_backend, 216, 0xd0}, {wide_init_backend, 218, 0x5b}, {wide_init_backend, 220, 0xe0},
-    {wide_init_backend, 222, 0x5b}, {wide_init_backend, 225, 0x0b}, {wide_init_backend, 226, 0x5b},
-    {wide_init_backend, 228, 0xe0}, {wide_init_backend, 230, 0x5b}, {wide_init_backend, 233, 0x0b},
-    {wide_init_backend, 234, 0x5b}, {wide_init_backend, 236, 0x10}, {wide_init_backend, 237, 0x16},
-    {wide_init_backend, 238, 0x5b}, {wide_init_backend, 240, 0xd0}, {wide_init_backend, 242, 0x5b},
-    {wide_init_backend, 244, 0x30}, {wide_init_backend, 245, 0x1c}, {wide_init_backend, 246, 0x5b},
-    {wide_init_backend, 248, 0xd0}, {wide_init_backend, 250, 0x5b}, {wide_init_backend, 320, 0x02},
+    {wide_init_backend, 29, 0x01},  {wide_init_backend, 60, 0x10},  {wide_init_backend, 61, 0x42},
+    {wide_init_backend, 62, 0xfc},  {wide_init_backend, 64, 0x10},  {wide_init_backend, 65, 0xd6},
+    {wide_init_backend, 66, 0xae},  {wide_init_backend, 68, 0x10},  {wide_init_backend, 69, 0x24},
+    {wide_init_backend, 70, 0xfc},  {wide_init_backend, 72, 0x10},  {wide_init_backend, 73, 0xd6},
+    {wide_init_backend, 74, 0xae},  {wide_init_backend, 76, 0x10},  {wide_init_backend, 77, 0xbe},
+    {wide_init_backend, 78, 0xdf},  {wide_init_backend, 80, 0x10},  {wide_init_backend, 81, 0x76},
+    {wide_init_backend, 82, 0xd9},  {wide_init_backend, 84, 0x10},  {wide_init_backend, 85, 0x2a},
+    {wide_init_backend, 86, 0x8f},  {wide_init_backend, 88, 0x10},  {wide_init_backend, 89, 0x76},
+    {wide_init_backend, 90, 0xd9},  {wide_init_backend, 92, 0x10},  {wide_init_backend, 93, 0x24},
+    {wide_init_backend, 94, 0xfc},  {wide_init_backend, 96, 0x10},  {wide_init_backend, 97, 0xd6},
+    {wide_init_backend, 98, 0xae},  {wide_init_backend, 100, 0x10}, {wide_init_backend, 101, 0x24},
+    {wide_init_backend, 102, 0xfc}, {wide_init_backend, 104, 0x10}, {wide_init_backend, 105, 0xd6},
+    {wide_init_backend, 106, 0xae}, {wide_init_backend, 108, 0x10}, {wide_init_backend, 109, 0xbe},
+    {wide_init_backend, 110, 0xdf}, {wide_init_backend, 112, 0x10}, {wide_init_backend, 113, 0x76},
+    {wide_init_backend, 114, 0xd9}, {wide_init_backend, 116, 0x10}, {wide_init_backend, 117, 0x2a},
+    {wide_init_backend, 118, 0x8f}, {wide_init_backend, 120, 0x10}, {wide_init_backend, 121, 0x76},
+    {wide_init_backend, 122, 0xd9}, {wide_init_backend, 124, 0x10}, {wide_init_backend, 125, 0x24},
+    {wide_init_backend, 126, 0xfc}, {wide_init_backend, 128, 0x10}, {wide_init_backend, 129, 0xd6},
+    {wide_init_backend, 130, 0xae}, {wide_init_backend, 132, 0x10}, {wide_init_backend, 133, 0x24},
+    {wide_init_backend, 134, 0xfc}, {wide_init_backend, 136, 0x10}, {wide_init_backend, 137, 0xd6},
+    {wide_init_backend, 138, 0xae}, {wide_init_backend, 140, 0x10}, {wide_init_backend, 141, 0xbe},
+    {wide_init_backend, 142, 0xdf}, {wide_init_backend, 144, 0x10}, {wide_init_backend, 145, 0x76},
+    {wide_init_backend, 146, 0xd9}, {wide_init_backend, 148, 0x10}, {wide_init_backend, 149, 0x2a},
+    {wide_init_backend, 150, 0x8f}, {wide_init_backend, 152, 0x10}, {wide_init_backend, 153, 0x76},
+    {wide_init_backend, 154, 0xd9}, {wide_init_backend, 156, 0x10}, {wide_init_backend, 157, 0x24},
+    {wide_init_backend, 158, 0xfc}, {wide_init_backend, 160, 0x10}, {wide_init_backend, 161, 0xd6},
+    {wide_init_backend, 162, 0xae}, {wide_init_backend, 164, 0x10}, {wide_init_backend, 165, 0x24},
+    {wide_init_backend, 166, 0xfc}, {wide_init_backend, 168, 0x10}, {wide_init_backend, 169, 0xd6},
+    {wide_init_backend, 170, 0xae}, {wide_init_backend, 172, 0x10}, {wide_init_backend, 173, 0xbe},
+    {wide_init_backend, 174, 0xdf}, {wide_init_backend, 176, 0x10}, {wide_init_backend, 177, 0x76},
+    {wide_init_backend, 178, 0xd9}, {wide_init_backend, 180, 0x10}, {wide_init_backend, 181, 0x2a},
+    {wide_init_backend, 182, 0x8f}, {wide_init_backend, 184, 0x10}, {wide_init_backend, 185, 0x76},
+    {wide_init_backend, 186, 0xd9}, {wide_init_backend, 188, 0x10}, {wide_init_backend, 189, 0x24},
+    {wide_init_backend, 190, 0xfc}, {wide_init_backend, 192, 0x10}, {wide_init_backend, 193, 0xd6},
+    {wide_init_backend, 194, 0xae}, {wide_init_backend, 196, 0x10}, {wide_init_backend, 197, 0x24},
+    {wide_init_backend, 198, 0xfc}, {wide_init_backend, 200, 0x10}, {wide_init_backend, 201, 0xd6},
+    {wide_init_backend, 202, 0xae}, {wide_init_backend, 204, 0x10}, {wide_init_backend, 205, 0xbe},
+    {wide_init_backend, 206, 0xdf}, {wide_init_backend, 208, 0x10}, {wide_init_backend, 209, 0x76},
+    {wide_init_backend, 210, 0xd9}, {wide_init_backend, 212, 0x10}, {wide_init_backend, 213, 0x2a},
+    {wide_init_backend, 214, 0x8f}, {wide_init_backend, 216, 0x10}, {wide_init_backend, 217, 0x76},
+    {wide_init_backend, 218, 0xd9}, {wide_init_backend, 220, 0x10}, {wide_init_backend, 221, 0x24},
+    {wide_init_backend, 222, 0xfc}, {wide_init_backend, 224, 0x10}, {wide_init_backend, 225, 0xd6},
+    {wide_init_backend, 226, 0xae}, {wide_init_backend, 228, 0x10}, {wide_init_backend, 229, 0x24},
+    {wide_init_backend, 230, 0xfc}, {wide_init_backend, 232, 0x10}, {wide_init_backend, 233, 0xd6},
+    {wide_init_backend, 234, 0xae}, {wide_init_backend, 236, 0x10}, {wide_init_backend, 237, 0xbe},
+    {wide_init_backend, 238, 0xdf}, {wide_init_backend, 240, 0x10}, {wide_init_backend, 241, 0x76},
+    {wide_init_backend, 242, 0xd9}, {wide_init_backend, 244, 0x10}, {wide_init_backend, 245, 0x2a},
+    {wide_init_backend, 246, 0x8f}, {wide_init_backend, 248, 0x10}, {wide_init_backend, 249, 0x76},
+    {wide_init_backend, 250, 0xd9}, {wide_init_backend, 320, 0x02},
 };
 
 enum WideInitCalled : uint8_t { wide_init_calls_worker };
@@ -2985,7 +2997,7 @@ struct WideInitCall {
 inline constexpr WideInitCall wide_init_calls[] = {
     {wide_init_calls_worker, 3, {{-3, 0}, {-1, 0}, {wide_init_backend, 0}}, {-1, 1}},
 };
-// End of reference cases nwyjvqxkpq.
+// End of reference cases srrqqpmsqy.
 
 using Bytes = std::array<uint8_t, 48>;
 

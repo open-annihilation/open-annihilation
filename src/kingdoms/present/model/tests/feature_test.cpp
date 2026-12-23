@@ -14,7 +14,7 @@ namespace {
 using namespace oa::kingdoms;
 using oa::formats::gaf::Frame;
 
-// Reference cases, generated: set nyrkzxznwv, 20 cases. Do not edit by hand.
+// Reference cases, generated: set kthywmrvqq, 20 cases. Do not edit by hand.
 enum DrawMapFeatureBuffer : int8_t {
     draw_map_feature_game,
     draw_map_feature_options,
@@ -93,7 +93,7 @@ inline constexpr DrawMapFeatureCase draw_map_feature_cases[] = {
      0u,
      0u,
      {draw_map_feature_table, 0},
-     5220688u,
+     8538384u,
      {draw_map_feature_game, 0},
      {draw_map_feature_options, 0},
      0,
@@ -123,7 +123,7 @@ inline constexpr DrawMapFeatureCase draw_map_feature_cases[] = {
      0u,
      0u,
      {draw_map_feature_table, 0},
-     5220688u,
+     8538384u,
      {draw_map_feature_game, 0},
      {draw_map_feature_options, 0},
      8,
@@ -153,7 +153,7 @@ inline constexpr DrawMapFeatureCase draw_map_feature_cases[] = {
      0u,
      0u,
      {draw_map_feature_table, 0},
-     5220688u,
+     8538384u,
      {draw_map_feature_game, 0},
      {draw_map_feature_options, 0},
      12,
@@ -183,7 +183,7 @@ inline constexpr DrawMapFeatureCase draw_map_feature_cases[] = {
      0u,
      0u,
      {draw_map_feature_table, 0},
-     5220688u,
+     8538384u,
      {draw_map_feature_game, 0},
      {draw_map_feature_options, 0},
      18,
@@ -213,7 +213,7 @@ inline constexpr DrawMapFeatureCase draw_map_feature_cases[] = {
      0u,
      0u,
      {draw_map_feature_table, 0},
-     5220688u,
+     8538384u,
      {draw_map_feature_game, 0},
      {draw_map_feature_options, 0},
      24,
@@ -243,7 +243,7 @@ inline constexpr DrawMapFeatureCase draw_map_feature_cases[] = {
      0u,
      0u,
      {draw_map_feature_table, 0},
-     5220688u,
+     8538384u,
      {draw_map_feature_game, 0},
      {draw_map_feature_options, 0},
      30,
@@ -273,7 +273,7 @@ inline constexpr DrawMapFeatureCase draw_map_feature_cases[] = {
      0u,
      0u,
      {draw_map_feature_table, 0},
-     5220688u,
+     8538384u,
      {draw_map_feature_game, 0},
      {draw_map_feature_options, 0},
      38,
@@ -303,7 +303,7 @@ inline constexpr DrawMapFeatureCase draw_map_feature_cases[] = {
      0u,
      0u,
      {draw_map_feature_table, 0},
-     5220688u,
+     8538384u,
      {draw_map_feature_game, 0},
      {draw_map_feature_options, 0},
      46,
@@ -333,7 +333,7 @@ inline constexpr DrawMapFeatureCase draw_map_feature_cases[] = {
      0u,
      0u,
      {draw_map_feature_table, 0},
-     5220688u,
+     8538384u,
      {draw_map_feature_game, 0},
      {draw_map_feature_options, 0},
      52,
@@ -363,7 +363,7 @@ inline constexpr DrawMapFeatureCase draw_map_feature_cases[] = {
      0u,
      0u,
      {draw_map_feature_table, 0},
-     5220688u,
+     8538384u,
      {draw_map_feature_game, 0},
      {draw_map_feature_options, 0},
      59,
@@ -393,7 +393,7 @@ inline constexpr DrawMapFeatureCase draw_map_feature_cases[] = {
      0u,
      0u,
      {draw_map_feature_table, 0},
-     5220688u,
+     8538384u,
      {draw_map_feature_game, 0},
      {draw_map_feature_options, 0},
      67,
@@ -423,7 +423,7 @@ inline constexpr DrawMapFeatureCase draw_map_feature_cases[] = {
      0u,
      0u,
      {draw_map_feature_table, 0},
-     5220688u,
+     8538384u,
      {draw_map_feature_game, 0},
      {draw_map_feature_options, 0},
      75,
@@ -453,7 +453,7 @@ inline constexpr DrawMapFeatureCase draw_map_feature_cases[] = {
      0u,
      0u,
      {draw_map_feature_table, 0},
-     5220688u,
+     8538384u,
      {draw_map_feature_game, 0},
      {draw_map_feature_options, 0},
      83,
@@ -483,7 +483,7 @@ inline constexpr DrawMapFeatureCase draw_map_feature_cases[] = {
      0u,
      0u,
      {draw_map_feature_table, 0},
-     5220688u,
+     8538384u,
      {draw_map_feature_game, 0},
      {draw_map_feature_options, 0},
      91,
@@ -513,7 +513,7 @@ inline constexpr DrawMapFeatureCase draw_map_feature_cases[] = {
      0u,
      0u,
      {draw_map_feature_table, 0},
-     5220688u,
+     8538384u,
      {draw_map_feature_game, 0},
      {draw_map_feature_options, 0},
      99,
@@ -543,7 +543,7 @@ inline constexpr DrawMapFeatureCase draw_map_feature_cases[] = {
      0u,
      0u,
      {draw_map_feature_table, 0},
-     5220688u,
+     8538384u,
      {draw_map_feature_game, 0},
      {draw_map_feature_options, 0},
      107,
@@ -573,7 +573,7 @@ inline constexpr DrawMapFeatureCase draw_map_feature_cases[] = {
      9u,
      17u,
      {draw_map_feature_table, 0},
-     5220688u,
+     8538384u,
      {draw_map_feature_game, 0},
      {draw_map_feature_options, 0},
      120,
@@ -603,7 +603,7 @@ inline constexpr DrawMapFeatureCase draw_map_feature_cases[] = {
      9u,
      0u,
      {draw_map_feature_table, 0},
-     5220688u,
+     8538384u,
      {draw_map_feature_game, 0},
      {draw_map_feature_options, 0},
      137,
@@ -633,7 +633,7 @@ inline constexpr DrawMapFeatureCase draw_map_feature_cases[] = {
      0u,
      17u,
      {draw_map_feature_table, 0},
-     5220688u,
+     8538384u,
      {draw_map_feature_game, 0},
      {draw_map_feature_options, 0},
      150,
@@ -663,7 +663,7 @@ inline constexpr DrawMapFeatureCase draw_map_feature_cases[] = {
      9u,
      17u,
      {draw_map_feature_table, 0},
-     5220688u,
+     8538384u,
      {draw_map_feature_game, 0},
      {draw_map_feature_options, 0},
      163,
@@ -1053,9 +1053,9 @@ inline constexpr DrawMapFeatureCall draw_map_feature_calls[] = {
     {draw_map_feature_calls_manager, 0, {}, {draw_map_feature_device, 0}},
     {draw_map_feature_calls_release, 1, {{draw_map_feature_device, 0}}, {-1, 0}},
 };
-// End of reference cases nyrkzxznwv.
+// End of reference cases kthywmrvqq.
 
-// Reference cases, generated: set pztpyyysrs, 2 cases. Do not edit by hand.
+// Reference cases, generated: set hxjwsgygzh, 2 cases. Do not edit by hand.
 enum FeatureSmokeBuffer : int8_t {
     feature_smoke_game,
     feature_smoke_options,
@@ -1140,9 +1140,9 @@ inline constexpr FeatureSmokeCase feature_smoke_cases[] = {
      0u,
      {feature_smoke_emitter, 0},
      {feature_smoke_table, 0},
-     5220688u,
+     8538384u,
      {feature_smoke_ops, 0},
-     4813504u,
+     9625360u,
      {feature_smoke_game, 0},
      {feature_smoke_options, 0},
      0,
@@ -1173,9 +1173,9 @@ inline constexpr FeatureSmokeCase feature_smoke_cases[] = {
      17u,
      {feature_smoke_emitter, 0},
      {feature_smoke_table, 0},
-     5220688u,
+     8538384u,
      {feature_smoke_ops, 0},
-     4813504u,
+     9625360u,
      {feature_smoke_game, 0},
      {feature_smoke_options, 0},
      14,
@@ -1254,7 +1254,7 @@ inline constexpr FeatureSmokeCall feature_smoke_calls[] = {
     {feature_smoke_calls_manager, 0, {}, {feature_smoke_device, 0}},
     {feature_smoke_calls_release, 1, {{feature_smoke_device, 0}}, {-1, 0}},
 };
-// End of reference cases pztpyyysrs.
+// End of reference cases hxjwsgygzh.
 
 template <const auto& Calls>
 struct PictureTrace {
@@ -1274,7 +1274,7 @@ struct PictureTrace {
     static PictureTrace& get(void* p) { return *static_cast<PictureTrace*>(p); }
 };
 
-// Reference cases, generated: set gjjxqqgwnv, 6 cases. Do not edit by hand.
+// Reference cases, generated: set nngjvvyvtm, 6 cases. Do not edit by hand.
 enum FeatureModelBuffer : int8_t {
     feature_model_game,
     feature_model_options,
@@ -1390,7 +1390,7 @@ inline constexpr FeatureModelCase feature_model_cases[] = {
      1065353216u,
      0u,
      {feature_model_table, 0},
-     5220688u,
+     8538384u,
      {feature_model_kind, 0},
      301990660u,
      1342177328u,
@@ -1439,7 +1439,7 @@ inline constexpr FeatureModelCase feature_model_cases[] = {
      1065352960u,
      1u,
      {feature_model_table, 0},
-     5220688u,
+     8538384u,
      {feature_model_kind, 0},
      301990660u,
      1342177328u,
@@ -1488,7 +1488,7 @@ inline constexpr FeatureModelCase feature_model_cases[] = {
      1065352704u,
      0u,
      {feature_model_table, 0},
-     5220688u,
+     8538384u,
      {feature_model_kind, 0},
      301990660u,
      1342177328u,
@@ -1537,7 +1537,7 @@ inline constexpr FeatureModelCase feature_model_cases[] = {
      1065352448u,
      1u,
      {feature_model_table, 0},
-     5220688u,
+     8538384u,
      {feature_model_kind, 0},
      301990660u,
      1342177328u,
@@ -1586,7 +1586,7 @@ inline constexpr FeatureModelCase feature_model_cases[] = {
      1065352192u,
      0u,
      {feature_model_table, 0},
-     5220688u,
+     8538384u,
      {feature_model_kind, 0},
      301990660u,
      1342177328u,
@@ -1635,7 +1635,7 @@ inline constexpr FeatureModelCase feature_model_cases[] = {
      1065351936u,
      1u,
      {feature_model_table, 0},
-     5220688u,
+     8538384u,
      {feature_model_kind, 0},
      301990660u,
      1342177328u,
@@ -1792,7 +1792,7 @@ inline constexpr FeatureModelCall feature_model_calls[] = {
     {feature_model_calls_manager, 0, {}, {feature_model_device, 0}},
     {feature_model_calls_release, 1, {{feature_model_device, 0}}, {-1, 0}},
 };
-// End of reference cases gjjxqqgwnv.
+// End of reference cases nngjvvyvtm.
 
 template <typename Case>
 void check(const Case& c) {

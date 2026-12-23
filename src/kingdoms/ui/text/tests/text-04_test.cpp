@@ -946,7 +946,7 @@ void check_layout() {
 }
 
 // clang-format off
-// Reference cases, generated: set rwxptvjsth, 1 case. Do not edit by hand.
+// Reference cases, generated: set jkmsqtktgh, 1 case. Do not edit by hand.
 enum ConstructFontBuffer : int8_t { construct_font_handler, construct_font_out };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -974,9 +974,9 @@ struct ConstructFontChange {
     uint8_t value{};
 };
 inline constexpr ConstructFontChange construct_font_changes[] = {
-    {construct_font_handler, 0, 0xc8},
-    {construct_font_handler, 1, 0x57},
-    {construct_font_handler, 2, 0x5f},
+    {construct_font_handler, 0, 0x10},
+    {construct_font_handler, 1, 0x6b},
+    {construct_font_handler, 2, 0xb3},
     {construct_font_handler, 5, 0x02},
     {construct_font_handler, 6, 0x01},
     {construct_font_handler, 7, 0x38},
@@ -13430,7 +13430,7 @@ struct ConstructFontCall {
 inline constexpr ConstructFontCall construct_font_calls[] = {
     {construct_font_calls_allocate, 1, {{-1, 1}}, {construct_font_out, 0}},
 };
-// End of reference cases rwxptvjsth.
+// End of reference cases jkmsqtktgh.
 
 // Reference cases, generated: set yrjykykxrm, 5 cases. Do not edit by hand.
 enum CopyFontNameBuffer : int8_t { copy_font_name_handler, copy_font_name_label, copy_font_name_out };
@@ -13500,7 +13500,7 @@ inline constexpr CopyFontNameCall copy_font_name_calls[] = {
 };
 // End of reference cases yrjykykxrm.
 
-// Reference cases, generated: set krpknnrhzz, 2 cases. Do not edit by hand.
+// Reference cases, generated: set yhqjxvyjnw, 2 cases. Do not edit by hand.
 enum DestroyFontBuffer : int8_t { destroy_font_handler, destroy_font_old, destroy_font_label, destroy_font_table };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -13553,9 +13553,9 @@ struct DestroyFontChange {
     uint8_t value{};
 };
 inline constexpr DestroyFontChange destroy_font_changes[] = {
-    {destroy_font_handler, 0, 0xd8},
-    {destroy_font_handler, 1, 0x56},
-    {destroy_font_handler, 2, 0x5f},
+    {destroy_font_handler, 0, 0x10},
+    {destroy_font_handler, 1, 0xcb},
+    {destroy_font_handler, 2, 0xf5},
     {destroy_font_handler, 25, 0x00},
     {destroy_font_handler, 26, 0x00},
     {destroy_font_handler, 27, 0x00},
@@ -13570,9 +13570,9 @@ inline constexpr DestroyFontChange destroy_font_changes[] = {
     {destroy_font_handler, 61913, 0xff},
     {destroy_font_handler, 61914, 0xff},
     {destroy_font_handler, 61915, 0xff},
-    {destroy_font_handler, 0, 0xd8},
-    {destroy_font_handler, 1, 0x56},
-    {destroy_font_handler, 2, 0x5f},
+    {destroy_font_handler, 0, 0x10},
+    {destroy_font_handler, 1, 0xcb},
+    {destroy_font_handler, 2, 0xf5},
     {destroy_font_handler, 52, 0xff},
     {destroy_font_handler, 53, 0xff},
     {destroy_font_handler, 54, 0xff},
@@ -13598,7 +13598,7 @@ inline constexpr DestroyFontCall destroy_font_calls[] = {
     {destroy_font_calls_release, 1, {{destroy_font_label, 0}}, {-1, 0}},
     {destroy_font_calls_release, 1, {{destroy_font_old, 0}}, {-1, 0}},
 };
-// End of reference cases krpknnrhzz.
+// End of reference cases yhqjxvyjnw.
 
 // Reference cases, generated: set kmxptmgpkz, 2 cases. Do not edit by hand.
 enum SetFontDirectoryBuffer : int8_t { set_font_directory_handler, set_font_directory_path, set_font_directory_out, set_font_directory_old };
@@ -13661,7 +13661,7 @@ inline constexpr SetFontDirectoryCall set_font_directory_calls[] = {
 };
 // End of reference cases kmxptmgpkz.
 
-// Reference cases, generated: set jzjvrrtqmz, 9 cases. Do not edit by hand.
+// Reference cases, generated: set pqpqyzprwr, 9 cases. Do not edit by hand.
 enum DrawFontTextBuffer : int8_t { draw_font_text_handler, draw_font_text_chars, draw_font_text_image, draw_font_text_methods, draw_font_text_table };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -13726,14 +13726,14 @@ struct DrawFontTextCase {
     uint32_t call_count{};
 };
 inline constexpr DrawFontTextCase draw_font_text_cases[] = {
-    {"one", {draw_font_text_handler, 0}, 5, 6, 0, {draw_font_text_chars, 0}, 8, 1, 0, 18, 0, 0, {-1, 0}, {-1, 0}, {-1, 0}, {draw_font_text_image, 0}, 0, 0, 0, 0, 0, {-1, 0}, 10, 8, 2, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 65u, 0u, 0u, 0u, {draw_font_text_methods, 0}, 5824880u, 5826592u, 5826832u, 5826896u, 5826976u, 5827680u, 5830144u, 5830208u, 0, 1},
-    {"space", {draw_font_text_handler, 0}, 5, 6, 0, {draw_font_text_chars, 0}, 3, 1, 0, 18, 0, 0, {-1, 0}, {-1, 0}, {-1, 0}, {draw_font_text_image, 0}, 0, 0, 0, 0, 0, {-1, 0}, 10, 8, 2, 4, 4, 1, 0, 2, 10, 9, 0, 6, 0, 0, 0, 0, 65u, 32u, 66u, 0u, {draw_font_text_methods, 0}, 5824880u, 5826592u, 5826832u, 5826896u, 5826976u, 5827680u, 5830144u, 5830208u, 1, 2},
-    {"none", {draw_font_text_handler, 0}, 5, 6, 0, {draw_font_text_chars, 0}, 0, 1, 0, 18, 0, 0, {-1, 0}, {-1, 0}, {-1, 0}, {draw_font_text_image, 0}, 0, 0, 0, 0, 0, {-1, 0}, 10, 8, 2, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 65u, 0u, 0u, 0u, {draw_font_text_methods, 0}, 5824880u, 5826592u, 5826832u, 5826896u, 5826976u, 5827680u, 5830144u, 5830208u, 3, 0},
-    {"empty", {draw_font_text_handler, 0}, 5, 6, 0, {draw_font_text_chars, 0}, 4, 1, 0, 0, 0, 0, {-1, 0}, {-1, 0}, {-1, 0}, {draw_font_text_image, 0}, 0, 0, 0, 0, 0, {-1, 0}, 10, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0u, 0u, 0u, 0u, {draw_font_text_methods, 0}, 5824880u, 5826592u, 5826832u, 5826896u, 5826976u, 5827680u, 5830144u, 5830208u, 3, 0},
-    {"low byte", {draw_font_text_handler, 0}, 1, 2, 0, {draw_font_text_chars, 0}, 1, 1, 256, 18, 0, 0, {-1, 0}, {-1, 0}, {-1, 0}, {draw_font_text_image, 0}, 0, 0, 0, 0, 0, {-1, 0}, 10, 8, 2, 4, 0, 0, 0, 0, 0, 0, 0, 0, 99, 99, 99, 9, 65u, 0u, 0u, 0u, {draw_font_text_methods, 0}, 5824880u, 5826592u, 5826832u, 5826896u, 5826976u, 5827680u, 5830144u, 5830208u, 3, 1},
-    {"pair", {draw_font_text_handler, 0}, 5, 6, 0, {draw_font_text_chars, 0}, 2, 1, 0, 18, 0, 0, {-1, 0}, {draw_font_text_table, 0}, {-1, 0}, {draw_font_text_image, 0}, 0, 0, 0, 0, 0, {-1, 0}, 10, 8, 2, 4, 0, 0, 0, 0, 10, 9, 0, 6, 0, 0, 0, 0, 65u, 66u, 0u, 0u, {draw_font_text_methods, 0}, 5824880u, 5826592u, 5826832u, 5826896u, 5826976u, 5827680u, 5830144u, 5830208u, 4, 4},
-    {"current", {draw_font_text_handler, 0}, 5, 6, -1, {draw_font_text_chars, 0}, 1, 1, 0, 18, 0, 0, {-1, 0}, {-1, 0}, {-1, 0}, {draw_font_text_image, 0}, 0, 0, 0, 0, 0, {-1, 0}, 10, 8, 2, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 65u, 0u, 0u, 0u, {draw_font_text_methods, 0}, 5824880u, 5826592u, 5826832u, 5826896u, 5826976u, 5827680u, 5830144u, 5830208u, 8, 1},
-    {"empty slot", {draw_font_text_handler, 0}, 5, 6, 0, {draw_font_text_chars, 0}, 1, 0, 0, 0, 0, 0, {-1, 0}, {-1, 0}, {-1, 0}, {draw_font_text_image, 0}, 0, 0, 0, 0, 0, {-1, 0}, 10, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 65u, 0u, 0u, 0u, {draw_font_text_methods, 0}, 5824880u, 5826592u, 5826832u, 5826896u, 5826976u, 5827680u, 5830144u, 5830208u, 9, 0},
+    {"one", {draw_font_text_handler, 0}, 5, 6, 0, {draw_font_text_chars, 0}, 8, 1, 0, 18, 0, 0, {-1, 0}, {-1, 0}, {-1, 0}, {draw_font_text_image, 0}, 0, 0, 0, 0, 0, {-1, 0}, 10, 8, 2, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 65u, 0u, 0u, 0u, {draw_font_text_methods, 0}, 12561168u, 10952464u, 12584720u, 11519504u, 10631952u, 16271888u, 14525968u, 5830208u, 0, 1},
+    {"space", {draw_font_text_handler, 0}, 5, 6, 0, {draw_font_text_chars, 0}, 3, 1, 0, 18, 0, 0, {-1, 0}, {-1, 0}, {-1, 0}, {draw_font_text_image, 0}, 0, 0, 0, 0, 0, {-1, 0}, 10, 8, 2, 4, 4, 1, 0, 2, 10, 9, 0, 6, 0, 0, 0, 0, 65u, 32u, 66u, 0u, {draw_font_text_methods, 0}, 12561168u, 10952464u, 12584720u, 11519504u, 10631952u, 16271888u, 14525968u, 5830208u, 1, 2},
+    {"none", {draw_font_text_handler, 0}, 5, 6, 0, {draw_font_text_chars, 0}, 0, 1, 0, 18, 0, 0, {-1, 0}, {-1, 0}, {-1, 0}, {draw_font_text_image, 0}, 0, 0, 0, 0, 0, {-1, 0}, 10, 8, 2, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 65u, 0u, 0u, 0u, {draw_font_text_methods, 0}, 12561168u, 10952464u, 12584720u, 11519504u, 10631952u, 16271888u, 14525968u, 5830208u, 3, 0},
+    {"empty", {draw_font_text_handler, 0}, 5, 6, 0, {draw_font_text_chars, 0}, 4, 1, 0, 0, 0, 0, {-1, 0}, {-1, 0}, {-1, 0}, {draw_font_text_image, 0}, 0, 0, 0, 0, 0, {-1, 0}, 10, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0u, 0u, 0u, 0u, {draw_font_text_methods, 0}, 12561168u, 10952464u, 12584720u, 11519504u, 10631952u, 16271888u, 14525968u, 5830208u, 3, 0},
+    {"low byte", {draw_font_text_handler, 0}, 1, 2, 0, {draw_font_text_chars, 0}, 1, 1, 256, 18, 0, 0, {-1, 0}, {-1, 0}, {-1, 0}, {draw_font_text_image, 0}, 0, 0, 0, 0, 0, {-1, 0}, 10, 8, 2, 4, 0, 0, 0, 0, 0, 0, 0, 0, 99, 99, 99, 9, 65u, 0u, 0u, 0u, {draw_font_text_methods, 0}, 12561168u, 10952464u, 12584720u, 11519504u, 10631952u, 16271888u, 14525968u, 5830208u, 3, 1},
+    {"pair", {draw_font_text_handler, 0}, 5, 6, 0, {draw_font_text_chars, 0}, 2, 1, 0, 18, 0, 0, {-1, 0}, {draw_font_text_table, 0}, {-1, 0}, {draw_font_text_image, 0}, 0, 0, 0, 0, 0, {-1, 0}, 10, 8, 2, 4, 0, 0, 0, 0, 10, 9, 0, 6, 0, 0, 0, 0, 65u, 66u, 0u, 0u, {draw_font_text_methods, 0}, 12561168u, 10952464u, 12584720u, 11519504u, 10631952u, 16271888u, 14525968u, 5830208u, 4, 4},
+    {"current", {draw_font_text_handler, 0}, 5, 6, -1, {draw_font_text_chars, 0}, 1, 1, 0, 18, 0, 0, {-1, 0}, {-1, 0}, {-1, 0}, {draw_font_text_image, 0}, 0, 0, 0, 0, 0, {-1, 0}, 10, 8, 2, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 65u, 0u, 0u, 0u, {draw_font_text_methods, 0}, 12561168u, 10952464u, 12584720u, 11519504u, 10631952u, 16271888u, 14525968u, 5830208u, 8, 1},
+    {"empty slot", {draw_font_text_handler, 0}, 5, 6, 0, {draw_font_text_chars, 0}, 1, 0, 0, 0, 0, 0, {-1, 0}, {-1, 0}, {-1, 0}, {draw_font_text_image, 0}, 0, 0, 0, 0, 0, {-1, 0}, 10, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 65u, 0u, 0u, 0u, {draw_font_text_methods, 0}, 12561168u, 10952464u, 12584720u, 11519504u, 10631952u, 16271888u, 14525968u, 5830208u, 9, 0},
     {"no pictures", {draw_font_text_handler, 0}, 5, 6, 0, {draw_font_text_chars, 0}, 1, 1, 0, 0, 0, 0, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0, 0, 0, 0, 0, {-1, 0}, 10, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 65u, 0u, 0u, 0u, {-1, 0}, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 9, 0},
 };
 enum DrawFontTextCalled : uint8_t { draw_font_text_calls_blit, draw_font_text_calls_pair };
@@ -13756,9 +13756,9 @@ inline constexpr DrawFontTextCall draw_font_text_calls[] = {
     {draw_font_text_calls_pair, 3, {{draw_font_text_table, 0}, {-1, 66}, {-1, 0}}, {-1, 5}},
     {draw_font_text_calls_blit, 7, {{draw_font_text_image, 0}, {-1, 4}, {-1, 5}, {-1, 24}, {-1, 10}, {-1, 8}, {-1, 0}}, {-1, 0}},
 };
-// End of reference cases jzjvrrtqmz.
+// End of reference cases pqpqyzprwr.
 
-// Reference cases, generated: set wjvptphywy, 8 cases. Do not edit by hand.
+// Reference cases, generated: set jrtgrkgkwk, 8 cases. Do not edit by hand.
 enum FindFontBuffer : int8_t { find_font_handler, find_font_query, find_font_label, find_font_other, find_font_dir, find_font_pathbuf, find_font_namebuf, find_font_kern, find_font_image, find_font_methods };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -13892,7 +13892,7 @@ inline constexpr FindFontCase find_font_cases[] = {
     {"unset colour", {find_font_handler, 0}, {find_font_query, 0}, 4278190080u, 1, {find_font_label, 0}, -1, -1, -1, 1, {find_font_other, 0}, 65535, 65535, 65535, 1, {find_font_other, 0}, 65535, 65535, 65535, 1, {find_font_other, 0}, 65535, 65535, 65535, 1, {find_font_other, 0}, 65535, 65535, 65535, 1, {find_font_other, 0}, 65535, 65535, 65535, 1, {find_font_other, 0}, 65535, 65535, 65535, 1, {find_font_other, 0}, 65535, 65535, 65535, 1, {find_font_other, 0}, 65535, 65535, 65535, 1, {find_font_other, 0}, 65535, 65535, 65535, 1, {find_font_other, 0}, 65535, 65535, 65535, 1, {find_font_other, 0}, 65535, 65535, 65535, {-1, 0}, {-1, 0}, 0, 65u, 98u, 0u, 0u, 0u, 0u, 0u, 0u, 65u, 98u, 0u, 0u, 0u, 0u, 0u, 0u, 90u, 122u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, {-1, 0}, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, -1, 3, 0, 0, 0},
     {"full", {find_font_handler, 0}, {find_font_query, 0}, 4278190080u, 1, {find_font_other, 0}, 65535, 65535, 65535, 1, {find_font_other, 0}, 65535, 65535, 65535, 1, {find_font_other, 0}, 65535, 65535, 65535, 1, {find_font_other, 0}, 65535, 65535, 65535, 1, {find_font_other, 0}, 65535, 65535, 65535, 1, {find_font_other, 0}, 65535, 65535, 65535, 1, {find_font_other, 0}, 65535, 65535, 65535, 1, {find_font_other, 0}, 65535, 65535, 65535, 1, {find_font_other, 0}, 65535, 65535, 65535, 1, {find_font_other, 0}, 65535, 65535, 65535, 1, {find_font_other, 0}, 65535, 65535, 65535, 1, {find_font_other, 0}, 65535, 65535, 65535, {-1, 0}, {-1, 0}, 0, 65u, 98u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 90u, 122u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, {-1, 0}, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, -1, 3, 0, 0, 0},
     {"opaque load", {find_font_handler, 0}, {find_font_query, 0}, 4278190080u, 0, {-1, 0}, 0, 0, 0, 0, {-1, 0}, 0, 0, 0, 0, {-1, 0}, 0, 0, 0, 0, {-1, 0}, 0, 0, 0, 0, {-1, 0}, 0, 0, 0, 0, {-1, 0}, 0, 0, 0, 0, {-1, 0}, 0, 0, 0, 0, {-1, 0}, 0, 0, 0, 0, {-1, 0}, 0, 0, 0, 0, {-1, 0}, 0, 0, 0, 0, {-1, 0}, 0, 0, 0, 0, {-1, 0}, 0, 0, 0, {find_font_dir, 0}, {-1, 0}, 7, 65u, 98u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 68u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u, {-1, 0}, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0, 3, 21, 0, 5},
-    {"coloured load", {find_font_handler, 0}, {find_font_query, 0}, 66051u, 0, {-1, 0}, 0, 0, 0, 0, {-1, 0}, 0, 0, 0, 0, {-1, 0}, 0, 0, 0, 0, {-1, 0}, 0, 0, 0, 0, {-1, 0}, 0, 0, 0, 0, {-1, 0}, 0, 0, 0, 0, {-1, 0}, 0, 0, 0, 0, {-1, 0}, 0, 0, 0, 0, {-1, 0}, 0, 0, 0, 0, {-1, 0}, 0, 0, 0, 0, {-1, 0}, 0, 0, 0, 0, {-1, 0}, 0, 0, 0, {find_font_dir, 0}, {find_font_image, 0}, 7, 65u, 98u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 68u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u, {find_font_methods, 0}, 5824880u, 5826592u, 5826832u, 5826896u, 5826976u, 5827680u, 5830144u, 5830208u, 0, 24, 18, 5, 8},
+    {"coloured load", {find_font_handler, 0}, {find_font_query, 0}, 66051u, 0, {-1, 0}, 0, 0, 0, 0, {-1, 0}, 0, 0, 0, 0, {-1, 0}, 0, 0, 0, 0, {-1, 0}, 0, 0, 0, 0, {-1, 0}, 0, 0, 0, 0, {-1, 0}, 0, 0, 0, 0, {-1, 0}, 0, 0, 0, 0, {-1, 0}, 0, 0, 0, 0, {-1, 0}, 0, 0, 0, 0, {-1, 0}, 0, 0, 0, 0, {-1, 0}, 0, 0, 0, 0, {-1, 0}, 0, 0, 0, {find_font_dir, 0}, {find_font_image, 0}, 7, 65u, 98u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 68u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u, {find_font_methods, 0}, 12561168u, 10952464u, 12584720u, 11519504u, 10631952u, 16271888u, 14525968u, 12724240u, 0, 24, 18, 5, 8},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct FindFontChange {
@@ -13968,9 +13968,9 @@ inline constexpr FindFontCall find_font_calls[] = {
     {find_font_calls_release, 1, {{find_font_pathbuf, 0}}, {-1, 0}},
     {find_font_calls_clear_colour, 2, {{find_font_image, 0}, {-1, 255}}, {-1, 0}},
 };
-// End of reference cases wjvptphywy.
+// End of reference cases jrtgrkgkwk.
 
-// Reference cases, generated: set hvzjnrvqgg, 7 cases. Do not edit by hand.
+// Reference cases, generated: set tngzwnkwxp, 7 cases. Do not edit by hand.
 enum LoadFontGlyphsBuffer : int8_t { load_font_glyphs_handler, load_font_glyphs_label, load_font_glyphs_dir, load_font_glyphs_pathbuf, load_font_glyphs_namebuf, load_font_glyphs_kern, load_font_glyphs_image, load_font_glyphs_methods };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -14034,13 +14034,13 @@ struct LoadFontGlyphsCase {
     uint32_t call_count{};
 };
 inline constexpr LoadFontGlyphsCase load_font_glyphs_cases[] = {
-    {"no pictures", {load_font_glyphs_handler, 0}, {load_font_glyphs_label, 0}, 0, 4, 7, 99, 0, 9, {-1, 0}, {-1, 0}, {load_font_glyphs_dir, 0}, {-1, 0}, 0, 0, 0, 0, 0, {-1, 0}, 65u, 98u, 0u, 0u, 0u, 0u, 0u, 0u, 68u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u, 1, 5, {load_font_glyphs_methods, 0}, 5824880u, 5826592u, 5826832u, 5826896u, 5826976u, 5827680u, 5830144u, 5830208u, 0, 15, 0, 5},
-    {"file closed", {load_font_glyphs_handler, 0}, {load_font_glyphs_label, 0}, 0, 4, 7, 99, 0, 9, {-1, 0}, {-1, 0}, {load_font_glyphs_dir, 0}, {-1, 0}, 0, 0, 0, 0, 0, {-1, 0}, 65u, 98u, 0u, 0u, 0u, 0u, 0u, 0u, 68u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1, 5, {load_font_glyphs_methods, 0}, 5824880u, 5826592u, 5826832u, 5826896u, 5826976u, 5827680u, 5830144u, 5830208u, 15, 12, 5, 7},
-    {"one frame", {load_font_glyphs_handler, 0}, {load_font_glyphs_label, 0}, 0, 4, 7, 99, 0, 9, {-1, 0}, {-1, 0}, {load_font_glyphs_dir, 0}, {load_font_glyphs_image, 0}, 0, 0, 0, 0, 0, {-1, 0}, 65u, 98u, 0u, 0u, 0u, 0u, 0u, 0u, 68u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u, 1, 5, {load_font_glyphs_methods, 0}, 5824880u, 5826592u, 5826832u, 5826896u, 5826976u, 5827680u, 5830144u, 5830208u, 27, 21, 12, 9},
-    {"no frames", {load_font_glyphs_handler, 0}, {load_font_glyphs_label, 0}, 0, 4, 7, 99, 0, 9, {-1, 0}, {-1, 0}, {load_font_glyphs_dir, 0}, {load_font_glyphs_image, 0}, 0, 0, 0, 0, 0, {-1, 0}, 65u, 98u, 0u, 0u, 0u, 0u, 0u, 0u, 68u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u, 1, 5, {load_font_glyphs_methods, 0}, 5824880u, 5826592u, 5826832u, 5826896u, 5826976u, 5827680u, 5830144u, 5830208u, 48, 16, 21, 6},
-    {"negative count", {load_font_glyphs_handler, 0}, {load_font_glyphs_label, 0}, 0, 4, 7, 99, 0, 9, {-1, 0}, {-1, 0}, {load_font_glyphs_dir, 0}, {load_font_glyphs_image, 0}, 0, 0, 0, 0, 0, {-1, 0}, 65u, 98u, 0u, 0u, 0u, 0u, 0u, 0u, 68u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u, 1, 5, {load_font_glyphs_methods, 0}, 5824880u, 5826592u, 5826832u, 5826896u, 5826976u, 5827680u, 5830144u, 5830208u, 64, 19, 27, 6},
-    {"through i", {load_font_glyphs_handler, 0}, {load_font_glyphs_label, 0}, 0, 4, 7, 99, 0, 9, {-1, 0}, {-1, 0}, {load_font_glyphs_dir, 0}, {load_font_glyphs_image, 0}, 0, 0, 0, 0, 0, {-1, 0}, 65u, 98u, 0u, 0u, 0u, 0u, 0u, 0u, 68u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u, 1, 5, {load_font_glyphs_methods, 0}, 5824880u, 5826592u, 5826832u, 5826896u, 5826976u, 5827680u, 5830144u, 5830208u, 83, 388, 33, 228},
-    {"clamped", {load_font_glyphs_handler, 0}, {load_font_glyphs_label, 0}, 0, 4, 7, 99, 0, 9, {-1, 0}, {-1, 0}, {load_font_glyphs_dir, 0}, {load_font_glyphs_image, 0}, 0, 0, 0, 0, 0, {-1, 0}, 65u, 98u, 0u, 0u, 0u, 0u, 0u, 0u, 68u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u, 1, 5, {load_font_glyphs_methods, 0}, 5824880u, 5826592u, 5826832u, 5826896u, 5826976u, 5827680u, 5830144u, 5830208u, 471, 1299, 261, 774},
+    {"no pictures", {load_font_glyphs_handler, 0}, {load_font_glyphs_label, 0}, 0, 4, 7, 99, 0, 9, {-1, 0}, {-1, 0}, {load_font_glyphs_dir, 0}, {-1, 0}, 0, 0, 0, 0, 0, {-1, 0}, 65u, 98u, 0u, 0u, 0u, 0u, 0u, 0u, 68u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u, 1, 5, {load_font_glyphs_methods, 0}, 12561168u, 10952464u, 12584720u, 11519504u, 10631952u, 16271888u, 14525968u, 5830208u, 0, 15, 0, 5},
+    {"file closed", {load_font_glyphs_handler, 0}, {load_font_glyphs_label, 0}, 0, 4, 7, 99, 0, 9, {-1, 0}, {-1, 0}, {load_font_glyphs_dir, 0}, {-1, 0}, 0, 0, 0, 0, 0, {-1, 0}, 65u, 98u, 0u, 0u, 0u, 0u, 0u, 0u, 68u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1, 5, {load_font_glyphs_methods, 0}, 12561168u, 10952464u, 12584720u, 11519504u, 10631952u, 16271888u, 14525968u, 5830208u, 15, 12, 5, 7},
+    {"one frame", {load_font_glyphs_handler, 0}, {load_font_glyphs_label, 0}, 0, 4, 7, 99, 0, 9, {-1, 0}, {-1, 0}, {load_font_glyphs_dir, 0}, {load_font_glyphs_image, 0}, 0, 0, 0, 0, 0, {-1, 0}, 65u, 98u, 0u, 0u, 0u, 0u, 0u, 0u, 68u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u, 1, 5, {load_font_glyphs_methods, 0}, 12561168u, 10952464u, 12584720u, 11519504u, 10631952u, 16271888u, 14525968u, 5830208u, 27, 21, 12, 9},
+    {"no frames", {load_font_glyphs_handler, 0}, {load_font_glyphs_label, 0}, 0, 4, 7, 99, 0, 9, {-1, 0}, {-1, 0}, {load_font_glyphs_dir, 0}, {load_font_glyphs_image, 0}, 0, 0, 0, 0, 0, {-1, 0}, 65u, 98u, 0u, 0u, 0u, 0u, 0u, 0u, 68u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u, 1, 5, {load_font_glyphs_methods, 0}, 12561168u, 10952464u, 12584720u, 11519504u, 10631952u, 16271888u, 14525968u, 5830208u, 48, 16, 21, 6},
+    {"negative count", {load_font_glyphs_handler, 0}, {load_font_glyphs_label, 0}, 0, 4, 7, 99, 0, 9, {-1, 0}, {-1, 0}, {load_font_glyphs_dir, 0}, {load_font_glyphs_image, 0}, 0, 0, 0, 0, 0, {-1, 0}, 65u, 98u, 0u, 0u, 0u, 0u, 0u, 0u, 68u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u, 1, 5, {load_font_glyphs_methods, 0}, 12561168u, 10952464u, 12584720u, 11519504u, 10631952u, 16271888u, 14525968u, 5830208u, 64, 19, 27, 6},
+    {"through i", {load_font_glyphs_handler, 0}, {load_font_glyphs_label, 0}, 0, 4, 7, 99, 0, 9, {-1, 0}, {-1, 0}, {load_font_glyphs_dir, 0}, {load_font_glyphs_image, 0}, 0, 0, 0, 0, 0, {-1, 0}, 65u, 98u, 0u, 0u, 0u, 0u, 0u, 0u, 68u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u, 1, 5, {load_font_glyphs_methods, 0}, 12561168u, 10952464u, 12584720u, 11519504u, 10631952u, 16271888u, 14525968u, 5830208u, 83, 388, 33, 228},
+    {"clamped", {load_font_glyphs_handler, 0}, {load_font_glyphs_label, 0}, 0, 4, 7, 99, 0, 9, {-1, 0}, {-1, 0}, {load_font_glyphs_dir, 0}, {load_font_glyphs_image, 0}, 0, 0, 0, 0, 0, {-1, 0}, 65u, 98u, 0u, 0u, 0u, 0u, 0u, 0u, 68u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u, 1, 5, {load_font_glyphs_methods, 0}, 12561168u, 10952464u, 12584720u, 11519504u, 10631952u, 16271888u, 14525968u, 5830208u, 471, 1299, 261, 774},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct LoadFontGlyphsChange {
@@ -16866,7 +16866,7 @@ inline constexpr LoadFontGlyphsCall load_font_glyphs_calls[] = {
     {load_font_glyphs_calls_frame_origin, 4, {{load_font_glyphs_image, 0}, {-1, 11}, {-2, 0}, {-2, 0}}, {-1, 0}},
     {load_font_glyphs_calls_release, 1, {{load_font_glyphs_pathbuf, 0}}, {-1, 0}},
 };
-// End of reference cases hvzjnrvqgg.
+// End of reference cases tngzwnkwxp.
 
 // Reference cases, generated: set xyjyvhsktz, 8 cases. Do not edit by hand.
 enum FontHeightBuffer : int8_t { font_height_handler };
@@ -16899,7 +16899,7 @@ inline constexpr FontHeightCase font_height_cases[] = {
 };
 // End of reference cases xyjyvhsktz.
 
-// Reference cases, generated: set rgvmxqnhmn, 2 cases. Do not edit by hand.
+// Reference cases, generated: set yqwppxgkqr, 2 cases. Do not edit by hand.
 enum LoadFontBuffer : int8_t { load_font_handler, load_font_label, load_font_dir, load_font_pathbuf, load_font_namebuf, load_font_kern };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -16953,8 +16953,8 @@ struct LoadFontCase {
     uint32_t call_count{};
 };
 inline constexpr LoadFontCase load_font_cases[] = {
-    {"opaque", {load_font_handler, 0}, {load_font_label, 0}, 0, 7, 0, 0, 0, {-1, 0}, {-1, 0}, {load_font_dir, 0}, {-1, 0}, 0, 0, 0, 0, 0, {-1, 0}, 6248392u, 65u, 98u, 0u, 0u, 0u, 0u, 0u, 0u, 68u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u, 0, 0, 21, 0, 5},
-    {"null name", {load_font_handler, 0}, {-1, 0}, 0, 0, 0, 0, 0, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0, 0, 0, 0, 0, {-1, 0}, 6248392u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, -1, 21, 0, 5, 0},
+    {"opaque", {load_font_handler, 0}, {load_font_label, 0}, 0, 7, 0, 0, 0, {-1, 0}, {-1, 0}, {load_font_dir, 0}, {-1, 0}, 0, 0, 0, 0, 0, {-1, 0}, 11758352u, 65u, 98u, 0u, 0u, 0u, 0u, 0u, 0u, 68u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u, 0, 0, 21, 0, 5},
+    {"null name", {load_font_handler, 0}, {-1, 0}, 0, 0, 0, 0, 0, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0, 0, 0, 0, 0, {-1, 0}, 11758352u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, -1, 21, 0, 5, 0},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct LoadFontChange {
@@ -17001,7 +17001,7 @@ inline constexpr LoadFontCall load_font_calls[] = {
     {load_font_calls_open_kerning, 3, {{load_font_kern, 0}, {load_font_label, 0}, {load_font_dir, 0}}, {load_font_kern, 0}},
     {load_font_calls_release, 1, {{load_font_pathbuf, 0}}, {-1, 0}},
 };
-// End of reference cases rgvmxqnhmn.
+// End of reference cases yqwppxgkqr.
 
 // Reference cases, generated: set gvhhpnpjtn, 1 case. Do not edit by hand.
 enum MeasureWrappedBeforeBuffer : int8_t { measure_wrapped_before_storage, measure_wrapped_before_text };
@@ -17150,7 +17150,7 @@ inline constexpr ReleaseFontChange release_font_changes[] = {
 };
 // End of reference cases jhmhhphtkz.
 
-// Reference cases, generated: set qmhmtjrgzy, 3 cases. Do not edit by hand.
+// Reference cases, generated: set wpnnqppktq, 3 cases. Do not edit by hand.
 enum ReloadFontGlyphsBuffer : int8_t { reload_font_glyphs_handler, reload_font_glyphs_dir, reload_font_glyphs_label, reload_font_glyphs_pathbuf, reload_font_glyphs_image, reload_font_glyphs_methods };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -17210,8 +17210,8 @@ struct ReloadFontGlyphsCase {
 };
 inline constexpr ReloadFontGlyphsCase reload_font_glyphs_cases[] = {
     {"no pictures", {reload_font_glyphs_handler, 0}, 1, 0, 0, 0, 0, {reload_font_glyphs_label, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0, 0, 0, 0, 0, {-1, 0}, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 65u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, {-1, 0}, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0, 0, 0, 0},
-    {"slot 0", {reload_font_glyphs_handler, 0}, 1, 0, 0, 0, 0, {reload_font_glyphs_label, 0}, {-1, 0}, {reload_font_glyphs_dir, 0}, {reload_font_glyphs_image, 0}, 0, 0, 0, 0, 0, {-1, 0}, 68u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 65u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, {reload_font_glyphs_methods, 0}, 5824880u, 5826592u, 5826832u, 5826896u, 5826976u, 5827680u, 5830144u, 5830208u, 0, 259, 0, 514},
-    {"slot 11", {reload_font_glyphs_handler, 0}, 0, 0, 0, 0, 0, {-1, 0}, {-1, 0}, {reload_font_glyphs_dir, 0}, {reload_font_glyphs_image, 0}, 0, 0, 0, 0, 1, {reload_font_glyphs_label, 0}, 68u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 90u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, {reload_font_glyphs_methods, 0}, 5824880u, 5826592u, 5826832u, 5826896u, 5826976u, 5827680u, 5830144u, 5830208u, 259, 259, 514, 514},
+    {"slot 0", {reload_font_glyphs_handler, 0}, 1, 0, 0, 0, 0, {reload_font_glyphs_label, 0}, {-1, 0}, {reload_font_glyphs_dir, 0}, {reload_font_glyphs_image, 0}, 0, 0, 0, 0, 0, {-1, 0}, 68u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 65u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, {reload_font_glyphs_methods, 0}, 12561168u, 10952464u, 12584720u, 11519504u, 10631952u, 16271888u, 14525968u, 5830208u, 0, 259, 0, 514},
+    {"slot 11", {reload_font_glyphs_handler, 0}, 0, 0, 0, 0, 0, {-1, 0}, {-1, 0}, {reload_font_glyphs_dir, 0}, {reload_font_glyphs_image, 0}, 0, 0, 0, 0, 1, {reload_font_glyphs_label, 0}, 68u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 90u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, {reload_font_glyphs_methods, 0}, 12561168u, 10952464u, 12584720u, 11519504u, 10631952u, 16271888u, 14525968u, 5830208u, 259, 259, 514, 514},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct ReloadFontGlyphsChange {
@@ -18778,7 +18778,7 @@ inline constexpr ReloadFontGlyphsCall reload_font_glyphs_calls[] = {
     {reload_font_glyphs_calls_load_frame, 4, {{reload_font_glyphs_image, 0}, {reload_font_glyphs_pathbuf, 0}, {-3, 0}, {-1, 255}}, {-1, 7}},
     {reload_font_glyphs_calls_release, 1, {{reload_font_glyphs_pathbuf, 0}}, {-1, 0}},
 };
-// End of reference cases qmhmtjrgzy.
+// End of reference cases wpnnqppktq.
 
 // Reference cases, generated: set kkvshyrjys, 7 cases. Do not edit by hand.
 enum RetainFontBuffer : int8_t { retain_font_handler };
@@ -18886,7 +18886,7 @@ inline constexpr SelectFontChange select_font_changes[] = {
 };
 // End of reference cases vjxqkjsvvg.
 
-// Reference cases, generated: set hzwkjrzgjh, 2 cases. Do not edit by hand.
+// Reference cases, generated: set gxxnqkqphw, 2 cases. Do not edit by hand.
 enum LoadFontStreamBuffer : int8_t { load_font_stream_handler, load_font_stream_stream, load_font_stream_vt, load_font_stream_namebuf };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -18909,8 +18909,8 @@ struct LoadFontStreamCase {
     uint32_t call_count{};
 };
 inline constexpr LoadFontStreamCase load_font_stream_cases[] = {
-    {"named", {load_font_stream_handler, 0}, {load_font_stream_stream, 0}, {load_font_stream_vt, 0}, 5813824u, 3, 0, 3, 0, 7},
-    {"empty name", {load_font_stream_handler, 0}, {load_font_stream_stream, 0}, {load_font_stream_vt, 0}, 5813824u, -1, 3, 1, 7, 6},
+    {"named", {load_font_stream_handler, 0}, {load_font_stream_stream, 0}, {load_font_stream_vt, 0}, 14839824u, 3, 0, 3, 0, 7},
+    {"empty name", {load_font_stream_handler, 0}, {load_font_stream_stream, 0}, {load_font_stream_vt, 0}, 14839824u, -1, 3, 1, 7, 6},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct LoadFontStreamChange {
@@ -18948,7 +18948,7 @@ inline constexpr LoadFontStreamCall load_font_stream_calls[] = {
     {load_font_stream_calls_read_bytes, 3, {{load_font_stream_stream, 0}, {load_font_stream_namebuf, 0}, {-1, 0}}, {-1, 0}},
     {load_font_stream_calls_release, 1, {{load_font_stream_namebuf, 0}}, {-1, 0}},
 };
-// End of reference cases hzwkjrzgjh.
+// End of reference cases gxxnqkqphw.
 
 // Reference cases, generated: set ykwwxxzhjv, 1 case. Do not edit by hand.
 enum WrapFontPairBuffer : int8_t { wrap_font_pair_handler, wrap_font_pair_text, wrap_font_pair_table };
@@ -19063,7 +19063,7 @@ inline constexpr WrapFontLineChange wrap_font_line_changes[] = {
 };
 // End of reference cases zjyxhyzmnw.
 
-// Reference cases, generated: set zqtqwyrysy, 5 cases. Do not edit by hand.
+// Reference cases, generated: set pmjjpypvzz, 5 cases. Do not edit by hand.
 enum WriteFontBuffer : int8_t { write_font_handler, write_font_stream, write_font_vt, write_font_streambuf, write_font_sbvt, write_font_label };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -19114,7 +19114,7 @@ inline constexpr WriteFontCase write_font_cases[] = {
     {"held", {write_font_handler, 0}, {write_font_stream, 0}, 0, 1, 0, 0, 0, 0, {write_font_label, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0, 0, 0, 0, 0, {-1, 0}, {write_font_vt, 0}, 2u, {-1, 0}, 0, {-1, 0}, 0u, 65u, 98u, 0u, 0u, 0u, 0u, 0u, 0u, 5, 7},
     {"index -1", {write_font_handler, 0}, {write_font_stream, 0}, -1, 3, 0, 0, 0, 0, {write_font_label, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0, 0, 0, 0, 0, {-1, 0}, {write_font_vt, 0}, 2u, {-1, 0}, 0, {-1, 0}, 0u, 65u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 12, 5},
     {"index 12", {write_font_handler, 0}, {write_font_stream, 0}, 12, 1, 0, 0, 0, 0, {write_font_label, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0, 0, 0, 0, 0, {-1, 0}, {write_font_vt, 0}, 2u, {-1, 0}, 0, {-1, 0}, 0u, 65u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 17, 5},
-    {"flush fails", {write_font_handler, 0}, {write_font_stream, 0}, 0, 0, 0, 0, 0, 0, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0, 0, 0, 0, 0, {-1, 0}, {write_font_vt, 0}, 0u, {write_font_streambuf, 0}, 0, {write_font_sbvt, 0}, 5828624u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 22, 7},
+    {"flush fails", {write_font_handler, 0}, {write_font_stream, 0}, 0, 0, 0, 0, 0, 0, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 0, 0, 0, 0, 0, {-1, 0}, {write_font_vt, 0}, 0u, {write_font_streambuf, 0}, 0, {write_font_sbvt, 0}, 9167120u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 22, 7},
 };
 enum WriteFontCalled : uint8_t { write_font_calls_write_integer, write_font_calls_write_length, write_font_calls_write_flag, write_font_calls_write_text, write_font_calls_write_byte, write_font_calls_sync, write_font_calls_mark };
 /// Every call a case made to another routine, in order: which one, its arguments as it
@@ -19156,7 +19156,7 @@ inline constexpr WriteFontCall write_font_calls[] = {
     {write_font_calls_sync, 1, {{write_font_streambuf, 0}}, {-1, 4294967295}},
     {write_font_calls_mark, 3, {{write_font_stream, 0}, {-1, 4}, {-1, 0}}, {-1, 0}},
 };
-// End of reference cases zqtqwyrysy.
+// End of reference cases pmjjpypvzz.
 
 // clang-format on
 

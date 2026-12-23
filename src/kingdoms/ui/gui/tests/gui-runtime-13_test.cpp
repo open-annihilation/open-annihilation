@@ -93,7 +93,7 @@ inline constexpr BinkActivateCall bink_activate_calls[] = {
 };
 // End of reference cases hspryjwknv.
 
-// Reference cases, generated: set jmksnkxgrs, 1 case. Do not edit by hand.
+// Reference cases, generated: set shtgjgxtmv, 1 case. Do not edit by hand.
 enum BuildMovieBuffer : int8_t {
     build_movie_button,
     build_movie_source,
@@ -158,9 +158,9 @@ struct BuildMovieChange {
 };
 
 inline constexpr BuildMovieChange build_movie_changes[] = {
-    {build_movie_button, 0, 0x18},
-    {build_movie_button, 1, 0x0f},
-    {build_movie_button, 2, 0x5f},
+    {build_movie_button, 0, 0x10},
+    {build_movie_button, 1, 0x22},
+    {build_movie_button, 2, 0x88},
     {build_movie_button, 41, 0x13},
     {build_movie_button, 43, 0x38},
     {build_movie_button, 60, 0x02},
@@ -225,9 +225,9 @@ inline constexpr BuildMovieCall build_movie_calls[] = {
     {build_movie_calls_close, 1, {{-2, 0}}, {-1, 0}},
     {build_movie_calls_finish, 1, {{-2, 0}}, {-1, 0}},
 };
-// End of reference cases jmksnkxgrs.
+// End of reference cases shtgjgxtmv.
 
-// Reference cases, generated: set xnqmvqgqgn, 1 case. Do not edit by hand.
+// Reference cases, generated: set tnyvgmnyxk, 1 case. Do not edit by hand.
 enum BuildRadioBuffer : int8_t {
     build_radio_button,
     build_radio_source,
@@ -287,9 +287,9 @@ struct BuildRadioChange {
 };
 
 inline constexpr BuildRadioChange build_radio_changes[] = {
-    {build_radio_button, 0, 0x4c},
-    {build_radio_button, 1, 0x12},
-    {build_radio_button, 2, 0x5f},
+    {build_radio_button, 0, 0x10},
+    {build_radio_button, 1, 0x1e},
+    {build_radio_button, 2, 0x8d},
     {build_radio_button, 41, 0x12},
     {build_radio_button, 43, 0x38},
     {build_radio_button, 60, 0x02},
@@ -358,9 +358,9 @@ inline constexpr BuildRadioCall build_radio_calls[] = {
     {build_radio_calls_close, 1, {{-2, 0}}, {-1, 0}},
     {build_radio_calls_finish, 1, {{-2, 0}}, {-1, 0}},
 };
-// End of reference cases xnqmvqgqgn.
+// End of reference cases tnyvgmnyxk.
 
-// Reference cases, generated: set vyzjznwkvs, 1 case. Do not edit by hand.
+// Reference cases, generated: set znsxrzykzj, 1 case. Do not edit by hand.
 enum ButtonBaseBuffer : int8_t { button_base_button };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -394,9 +394,9 @@ struct ButtonBaseChange {
 };
 
 inline constexpr ButtonBaseChange button_base_changes[] = {
-    {button_base_button, 0, 0x20},
-    {button_base_button, 1, 0x4f},
-    {button_base_button, 2, 0x5f},
+    {button_base_button, 0, 0x10},
+    {button_base_button, 1, 0x0a},
+    {button_base_button, 2, 0x8f},
 };
 
 enum ButtonBaseCalled : uint8_t {
@@ -419,7 +419,7 @@ inline constexpr ButtonBaseCall button_base_calls[] = {
     {button_base_calls_resize, 2, {{button_base_button, 0}, {-1, 3}}, {-1, 0}},
     {button_base_calls_state, 2, {{button_base_button, 0}, {-1, 2}}, {-1, 0}},
 };
-// End of reference cases vyzjznwkvs.
+// End of reference cases znsxrzykzj.
 
 // Reference cases, generated: set sgqhkvhskv, 5 cases. Do not edit by hand.
 enum AnimClassNameBuffer : int8_t { anim_class_name_button, anim_class_name_label };
@@ -622,7 +622,7 @@ inline constexpr ClearHittableChange clear_hittable_changes[] = {
 };
 // End of reference cases xjwmmrrwyw.
 
-// Reference cases, generated: set nsnqyyzhpn, 1 case. Do not edit by hand.
+// Reference cases, generated: set ggvrrpmhqw, 1 case. Do not edit by hand.
 enum CloseMoviesBuffer : int8_t { close_movies_button };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -655,9 +655,9 @@ struct CloseMoviesChange {
 };
 
 inline constexpr CloseMoviesChange close_movies_changes[] = {
-    {close_movies_button, 0, 0x18},
-    {close_movies_button, 1, 0x0f},
-    {close_movies_button, 2, 0x5f},
+    {close_movies_button, 0, 0x10},
+    {close_movies_button, 1, 0x22},
+    {close_movies_button, 2, 0x88},
 };
 
 enum CloseMoviesCalled : uint8_t { close_movies_calls_close, close_movies_calls_finish };
@@ -682,7 +682,7 @@ inline constexpr CloseMoviesCall close_movies_calls[] = {
     {close_movies_calls_close, 1, {{close_movies_button, 121}}, {-1, 0}},
     {close_movies_calls_finish, 1, {{close_movies_button, 0}}, {-1, 0}},
 };
-// End of reference cases nsnqyyzhpn.
+// End of reference cases ggvrrpmhqw.
 
 // Reference cases, generated: set mgsgpnxkjz, 11 cases. Do not edit by hand.
 enum ContainsPointBuffer : int8_t { contains_point_button };
@@ -749,7 +749,7 @@ inline constexpr ContainsPointCase contains_point_cases[] = {
 };
 // End of reference cases mgsgpnxkjz.
 
-// Reference cases, generated: set prxhjshtzq, 2 cases. Do not edit by hand.
+// Reference cases, generated: set ygyxpzzphv, 2 cases. Do not edit by hand.
 enum DestroyRowsBuffer : int8_t {
     destroy_rows_button,
     destroy_rows_rows,
@@ -828,8 +828,8 @@ struct DestroyRowsChange {
 };
 
 inline constexpr DestroyRowsChange destroy_rows_changes[] = {
-    {destroy_rows_button, 0, 0x74},   {destroy_rows_button, 1, 0x0e},
-    {destroy_rows_button, 2, 0x5f},   {destroy_rows_button, 142, 0x00},
+    {destroy_rows_button, 0, 0x10},   {destroy_rows_button, 1, 0xdc},
+    {destroy_rows_button, 2, 0xc9},   {destroy_rows_button, 142, 0x00},
     {destroy_rows_button, 144, 0x00}, {destroy_rows_button, 145, 0x00},
     {destroy_rows_button, 146, 0x00}, {destroy_rows_button, 148, 0x00},
     {destroy_rows_button, 149, 0x00}, {destroy_rows_button, 150, 0x00},
@@ -846,8 +846,8 @@ inline constexpr DestroyRowsChange destroy_rows_changes[] = {
     {destroy_rows_rows, 24, 0x00},    {destroy_rows_rows, 25, 0x00},
     {destroy_rows_rows, 27, 0x00},    {destroy_rows_rows, 28, 0x00},
     {destroy_rows_rows, 29, 0x00},    {destroy_rows_rows, 31, 0x00},
-    {destroy_rows_button, 0, 0x74},   {destroy_rows_button, 1, 0x0e},
-    {destroy_rows_button, 2, 0x5f},
+    {destroy_rows_button, 0, 0x10},   {destroy_rows_button, 1, 0xdc},
+    {destroy_rows_button, 2, 0xc9},
 };
 
 enum DestroyRowsCalled : uint8_t {
@@ -878,7 +878,7 @@ inline constexpr DestroyRowsCall destroy_rows_calls[] = {
     {destroy_rows_calls_free, 1, {{-1, 0}}, {-1, 0}},
     {destroy_rows_calls_finish, 1, {{destroy_rows_button, 0}}, {-1, 0}},
 };
-// End of reference cases prxhjshtzq.
+// End of reference cases ygyxpzzphv.
 
 // Reference cases, generated: set jywgpmsmnr, 6 cases. Do not edit by hand.
 enum EnterHoverBuffer : int8_t { enter_hover_button, enter_hover_sounds };
@@ -950,7 +950,7 @@ inline constexpr EnterHoverCall enter_hover_calls[] = {
 };
 // End of reference cases jywgpmsmnr.
 
-// Reference cases, generated: set nyzjnthgjg, 3 cases. Do not edit by hand.
+// Reference cases, generated: set srjvhjrtmt, 3 cases. Do not edit by hand.
 enum HelpDestroyBuffer : int8_t { help_destroy_widget };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -988,15 +988,15 @@ struct HelpDestroyChange {
 };
 
 inline constexpr HelpDestroyChange help_destroy_changes[] = {
-    {help_destroy_widget, 0, 0x04},
-    {help_destroy_widget, 1, 0x11},
-    {help_destroy_widget, 2, 0x5f},
-    {help_destroy_widget, 0, 0x04},
-    {help_destroy_widget, 1, 0x11},
-    {help_destroy_widget, 2, 0x5f},
-    {help_destroy_widget, 0, 0x04},
-    {help_destroy_widget, 1, 0x11},
-    {help_destroy_widget, 2, 0x5f},
+    {help_destroy_widget, 0, 0x10},
+    {help_destroy_widget, 1, 0x3d},
+    {help_destroy_widget, 2, 0xcd},
+    {help_destroy_widget, 0, 0x10},
+    {help_destroy_widget, 1, 0x3d},
+    {help_destroy_widget, 2, 0xcd},
+    {help_destroy_widget, 0, 0x10},
+    {help_destroy_widget, 1, 0x3d},
+    {help_destroy_widget, 2, 0xcd},
 };
 
 enum HelpDestroyCalled : uint8_t { help_destroy_calls_finish };
@@ -1015,7 +1015,7 @@ inline constexpr HelpDestroyCall help_destroy_calls[] = {
     {help_destroy_calls_finish, 1, {{help_destroy_widget, 0}}, {-1, 0}},
     {help_destroy_calls_finish, 1, {{help_destroy_widget, 0}}, {-1, 0}},
 };
-// End of reference cases nyzjnthgjg.
+// End of reference cases srjvhjrtmt.
 
 // Reference cases, generated: set xxqpnsmymk, 6 cases. Do not edit by hand.
 enum HitSelfBuffer : int8_t { hit_self_button, hit_self_methods };
@@ -1908,7 +1908,7 @@ inline constexpr AnimPressCall anim_press_calls[] = {
 };
 // End of reference cases vxwthhghgs.
 
-// Reference cases, generated: set vtsyhmyznt, 3 cases. Do not edit by hand.
+// Reference cases, generated: set qsnxmvpktk, 3 cases. Do not edit by hand.
 enum ProgressConstructBuffer : int8_t { progress_construct_button, progress_construct_child };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1990,19 +1990,19 @@ struct ProgressConstructChange {
 };
 
 inline constexpr ProgressConstructChange progress_construct_changes[] = {
-    {progress_construct_button, 0, 0x60},
-    {progress_construct_button, 1, 0x10},
-    {progress_construct_button, 2, 0x5f},
+    {progress_construct_button, 0, 0x10},
+    {progress_construct_button, 1, 0x72},
+    {progress_construct_button, 2, 0xe7},
     {progress_construct_child, 20, 0x01},
     {progress_construct_child, 133, 0x01},
-    {progress_construct_button, 0, 0x60},
-    {progress_construct_button, 1, 0x10},
-    {progress_construct_button, 2, 0x5f},
+    {progress_construct_button, 0, 0x10},
+    {progress_construct_button, 1, 0x72},
+    {progress_construct_button, 2, 0xe7},
     {progress_construct_child, 20, 0x01},
     {progress_construct_child, 133, 0x00},
-    {progress_construct_button, 0, 0x60},
-    {progress_construct_button, 1, 0x10},
-    {progress_construct_button, 2, 0x5f},
+    {progress_construct_button, 0, 0x10},
+    {progress_construct_button, 1, 0x72},
+    {progress_construct_button, 2, 0xe7},
     {progress_construct_child, 20, 0x01},
     {progress_construct_child, 133, 0x00},
 };
@@ -2089,7 +2089,7 @@ inline constexpr ProgressConstructCall progress_construct_calls[] = {
      {{progress_construct_child, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 255}},
      {-1, 0}},
 };
-// End of reference cases vtsyhmyznt.
+// End of reference cases qsnxmvpktk.
 
 // Reference cases, generated: set pnwwmgzxmz, 5 cases. Do not edit by hand.
 enum RadioPressBuffer : int8_t { radio_press_button, radio_press_sounds };

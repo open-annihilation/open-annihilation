@@ -864,7 +864,7 @@ inline constexpr ScoreCall score_calls[] = {
 };
 // End of reference cases ywxpzvjvzk.
 
-// Reference cases, generated: set xwkygxppvg, 10 cases. Do not edit by hand.
+// Reference cases, generated: set vnhhvsxtpt, 10 cases. Do not edit by hand.
 enum OutcomeBuffer : int8_t {
     outcome_panel,
     outcome_game,
@@ -1051,38 +1051,38 @@ struct OutcomeChange {
 };
 
 inline constexpr OutcomeChange outcome_changes[] = {
-    {outcome_panel, 0, 0x30},   {outcome_panel, 1, 0x16},   {outcome_panel, 2, 0x5f},
+    {outcome_panel, 0, 0x10},   {outcome_panel, 1, 0x06},   {outcome_panel, 2, 0xdf},
     {outcome_panel, 3, 0x00},   {outcome_panel, 153, 0x00}, {outcome_panel, 154, 0x00},
     {outcome_panel, 155, 0x00}, {outcome_panel, 156, 0x00}, {outcome_panel, 157, 0x00},
-    {outcome_panel, 158, 0x00}, {outcome_panel, 0, 0x30},   {outcome_panel, 1, 0x16},
-    {outcome_panel, 2, 0x5f},   {outcome_panel, 3, 0x00},   {outcome_panel, 153, 0x00},
+    {outcome_panel, 158, 0x00}, {outcome_panel, 0, 0x10},   {outcome_panel, 1, 0x06},
+    {outcome_panel, 2, 0xdf},   {outcome_panel, 3, 0x00},   {outcome_panel, 153, 0x00},
     {outcome_panel, 154, 0x00}, {outcome_panel, 155, 0x00}, {outcome_panel, 156, 0x00},
-    {outcome_panel, 157, 0x00}, {outcome_panel, 158, 0x00}, {outcome_panel, 0, 0x30},
-    {outcome_panel, 1, 0x16},   {outcome_panel, 2, 0x5f},   {outcome_panel, 3, 0x00},
+    {outcome_panel, 157, 0x00}, {outcome_panel, 158, 0x00}, {outcome_panel, 0, 0x10},
+    {outcome_panel, 1, 0x06},   {outcome_panel, 2, 0xdf},   {outcome_panel, 3, 0x00},
     {outcome_panel, 153, 0x04}, {outcome_panel, 154, 0x00}, {outcome_panel, 155, 0x00},
     {outcome_panel, 156, 0x00}, {outcome_panel, 157, 0x01}, {outcome_panel, 158, 0x00},
-    {outcome_panel, 0, 0x30},   {outcome_panel, 1, 0x16},   {outcome_panel, 2, 0x5f},
+    {outcome_panel, 0, 0x10},   {outcome_panel, 1, 0x06},   {outcome_panel, 2, 0xdf},
     {outcome_panel, 3, 0x00},   {outcome_panel, 153, 0x04}, {outcome_panel, 154, 0x00},
     {outcome_panel, 155, 0x00}, {outcome_panel, 156, 0x00}, {outcome_panel, 157, 0x00},
-    {outcome_panel, 158, 0x01}, {outcome_panel, 0, 0x30},   {outcome_panel, 1, 0x16},
-    {outcome_panel, 2, 0x5f},   {outcome_panel, 3, 0x00},   {outcome_panel, 153, 0x03},
+    {outcome_panel, 158, 0x01}, {outcome_panel, 0, 0x10},   {outcome_panel, 1, 0x06},
+    {outcome_panel, 2, 0xdf},   {outcome_panel, 3, 0x00},   {outcome_panel, 153, 0x03},
     {outcome_panel, 154, 0x00}, {outcome_panel, 155, 0x00}, {outcome_panel, 156, 0x00},
-    {outcome_panel, 157, 0x00}, {outcome_panel, 158, 0x00}, {outcome_panel, 0, 0x30},
-    {outcome_panel, 1, 0x16},   {outcome_panel, 2, 0x5f},   {outcome_panel, 3, 0x00},
+    {outcome_panel, 157, 0x00}, {outcome_panel, 158, 0x00}, {outcome_panel, 0, 0x10},
+    {outcome_panel, 1, 0x06},   {outcome_panel, 2, 0xdf},   {outcome_panel, 3, 0x00},
     {outcome_panel, 153, 0x01}, {outcome_panel, 154, 0x00}, {outcome_panel, 155, 0x00},
     {outcome_panel, 156, 0x00}, {outcome_panel, 157, 0x00}, {outcome_panel, 158, 0x00},
-    {outcome_panel, 0, 0x30},   {outcome_panel, 1, 0x16},   {outcome_panel, 2, 0x5f},
+    {outcome_panel, 0, 0x10},   {outcome_panel, 1, 0x06},   {outcome_panel, 2, 0xdf},
     {outcome_panel, 3, 0x00},   {outcome_panel, 153, 0x03}, {outcome_panel, 154, 0x00},
     {outcome_panel, 155, 0x00}, {outcome_panel, 156, 0x00}, {outcome_panel, 157, 0x00},
-    {outcome_panel, 158, 0x00}, {outcome_panel, 0, 0x30},   {outcome_panel, 1, 0x16},
-    {outcome_panel, 2, 0x5f},   {outcome_panel, 3, 0x00},   {outcome_panel, 153, 0x03},
+    {outcome_panel, 158, 0x00}, {outcome_panel, 0, 0x10},   {outcome_panel, 1, 0x06},
+    {outcome_panel, 2, 0xdf},   {outcome_panel, 3, 0x00},   {outcome_panel, 153, 0x03},
     {outcome_panel, 154, 0x00}, {outcome_panel, 155, 0x00}, {outcome_panel, 156, 0x00},
     {outcome_panel, 157, 0x00}, {outcome_panel, 158, 0x00}, {outcome_book, 32, 0x04},
-    {outcome_panel, 0, 0x30},   {outcome_panel, 1, 0x16},   {outcome_panel, 2, 0x5f},
+    {outcome_panel, 0, 0x10},   {outcome_panel, 1, 0x06},   {outcome_panel, 2, 0xdf},
     {outcome_panel, 3, 0x00},   {outcome_panel, 153, 0x03}, {outcome_panel, 154, 0x00},
     {outcome_panel, 155, 0x00}, {outcome_panel, 156, 0x00}, {outcome_panel, 157, 0x00},
-    {outcome_panel, 158, 0x00}, {outcome_book, 32, 0x04},   {outcome_panel, 0, 0x30},
-    {outcome_panel, 1, 0x16},   {outcome_panel, 2, 0x5f},   {outcome_panel, 3, 0x00},
+    {outcome_panel, 158, 0x00}, {outcome_book, 32, 0x04},   {outcome_panel, 0, 0x10},
+    {outcome_panel, 1, 0x06},   {outcome_panel, 2, 0xdf},   {outcome_panel, 3, 0x00},
     {outcome_panel, 153, 0xff}, {outcome_panel, 154, 0xff}, {outcome_panel, 155, 0xff},
     {outcome_panel, 156, 0x7f}, {outcome_panel, 157, 0x00}, {outcome_panel, 158, 0x00},
     {outcome_book, 35, 0x80},
@@ -1234,7 +1234,7 @@ inline constexpr OutcomeCall outcome_calls[] = {
     {outcome_calls_save, 3, {{-2, 0}, {-3, 0}, {-1, 0}}, {-1, 0}},
     {outcome_calls_fill, 1, {{outcome_panel, 0}}, {-1, 0}},
 };
-// End of reference cases xwkygxppvg.
+// End of reference cases vnhhvsxtpt.
 
 // Reference cases, generated: set hwvthphnpt, 17 cases. Do not edit by hand.
 enum ClickBuffer : int8_t { click_panel, click_game, click_next, click_notice, click_session };

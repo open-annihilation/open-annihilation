@@ -848,7 +848,7 @@ inline constexpr ClassNameCase class_name_cases[] = {
 };
 
 // End of reference cases ysrpxkhkkj.
-// Reference cases, generated: set htmkhxgrkq, 1 case. Do not edit by hand.
+// Reference cases, generated: set zwkxszwkxm, 1 case. Do not edit by hand.
 enum CopyButtonBuffer : int8_t {
     copy_button_widget,
     copy_button_fill,
@@ -935,8 +935,8 @@ struct CopyButtonChange {
 };
 
 inline constexpr CopyButtonChange copy_button_changes[] = {
-    {copy_button_widget, 0, 0x74},   {copy_button_widget, 1, 0x0e},
-    {copy_button_widget, 2, 0x5f},   {copy_button_widget, 60, 0x02},
+    {copy_button_widget, 0, 0x10},   {copy_button_widget, 1, 0xdc},
+    {copy_button_widget, 2, 0xc9},   {copy_button_widget, 60, 0x02},
     {copy_button_widget, 64, 0x08},  {copy_button_widget, 121, 0x01},
     {copy_button_widget, 122, 0x00}, {copy_button_widget, 123, 0x00},
     {copy_button_widget, 124, 0x00}, {copy_button_widget, 125, 0x00},
@@ -1061,8 +1061,8 @@ inline constexpr CopyButtonCall copy_button_calls[] = {
     {copy_button_calls_finish, 1, {{-2, 0}}, {-1, 0}},
 };
 
-// End of reference cases htmkhxgrkq.
-// Reference cases, generated: set rjntznmqhs, 2 cases. Do not edit by hand.
+// End of reference cases zwkxszwkxm.
+// Reference cases, generated: set ghvhkyknmm, 2 cases. Do not edit by hand.
 enum CopyStaticBuffer : int8_t {
     copy_static_widget,
     copy_static_fill,
@@ -1171,8 +1171,8 @@ struct CopyStaticChange {
 };
 
 inline constexpr CopyStaticChange copy_static_changes[] = {
-    {copy_static_widget, 0, 0xbc},   {copy_static_widget, 1, 0x0f},
-    {copy_static_widget, 2, 0x5f},   {copy_static_widget, 4, 0x13},
+    {copy_static_widget, 0, 0x10},   {copy_static_widget, 1, 0x2d},
+    {copy_static_widget, 2, 0xdb},   {copy_static_widget, 4, 0x13},
     {copy_static_widget, 8, 0x1a},   {copy_static_widget, 20, 0x01},
     {copy_static_widget, 21, 0x01},  {copy_static_widget, 60, 0x01},
     {copy_static_widget, 64, 0x02},  {copy_static_widget, 121, 0x01},
@@ -1182,8 +1182,8 @@ inline constexpr CopyStaticChange copy_static_changes[] = {
     {copy_static_widget, 137, 0x38}, {copy_static_widget, 153, 0x38},
     {copy_static_fill, 0, 0xff},     {copy_static_fill, 1, 0xff},
     {copy_static_fill, 2, 0xff},     {copy_static_fill, 3, 0xff},
-    {copy_static_source, 23, 0x01},  {copy_static_widget, 0, 0xbc},
-    {copy_static_widget, 1, 0x0f},   {copy_static_widget, 2, 0x5f},
+    {copy_static_source, 23, 0x01},  {copy_static_widget, 0, 0x10},
+    {copy_static_widget, 1, 0x2d},   {copy_static_widget, 2, 0xdb},
     {copy_static_widget, 4, 0x13},   {copy_static_widget, 8, 0x1a},
     {copy_static_widget, 60, 0x01},  {copy_static_widget, 64, 0x03},
     {copy_static_widget, 121, 0x01}, {copy_static_widget, 122, 0x00},
@@ -1331,8 +1331,8 @@ inline constexpr CopyStaticCall copy_static_calls[] = {
     {copy_static_calls_free, 1, {{copy_static_fill, 0}}, {-1, 0}},
 };
 
-// End of reference cases rjntznmqhs.
-// Reference cases, generated: set qywgqvyhxq, 2 cases. Do not edit by hand.
+// End of reference cases ghvhkyknmm.
+// Reference cases, generated: set vtjhqtsqnj, 2 cases. Do not edit by hand.
 enum DestroyBuffer : int8_t { destroy_widget, destroy_rows, destroy_pics, destroy_delays };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1442,7 +1442,7 @@ struct DestroyChange {
 };
 
 inline constexpr DestroyChange destroy_changes[] = {
-    {destroy_widget, 0, 0xf8},   {destroy_widget, 1, 0x47},   {destroy_widget, 2, 0x5f},
+    {destroy_widget, 0, 0x10},   {destroy_widget, 1, 0x82},   {destroy_widget, 2, 0xf4},
     {destroy_widget, 142, 0x00}, {destroy_widget, 144, 0x00}, {destroy_widget, 145, 0x00},
     {destroy_widget, 146, 0x00}, {destroy_widget, 148, 0x00}, {destroy_widget, 158, 0x00},
     {destroy_widget, 160, 0x00}, {destroy_rows, 5, 0x00},     {destroy_rows, 7, 0x00},
@@ -1451,7 +1451,7 @@ inline constexpr DestroyChange destroy_changes[] = {
     {destroy_rows, 20, 0x00},    {destroy_rows, 21, 0x00},    {destroy_rows, 23, 0x00},
     {destroy_rows, 24, 0x00},    {destroy_rows, 25, 0x00},    {destroy_rows, 27, 0x00},
     {destroy_rows, 28, 0x00},    {destroy_rows, 29, 0x00},    {destroy_rows, 31, 0x00},
-    {destroy_widget, 0, 0xf8},   {destroy_widget, 1, 0x47},   {destroy_widget, 2, 0x5f},
+    {destroy_widget, 0, 0x10},   {destroy_widget, 1, 0x82},   {destroy_widget, 2, 0xf4},
 };
 
 enum DestroyCalled : uint8_t {
@@ -1484,7 +1484,7 @@ inline constexpr DestroyCall destroy_calls[] = {
     {destroy_calls_destroy_base, 1, {{destroy_widget, 0}}, {-1, 0}},
 };
 
-// End of reference cases qywgqvyhxq.
+// End of reference cases vtjhqtsqnj.
 // Reference cases, generated: set rhxhhnxmwg, 1 case. Do not edit by hand.
 enum FitBuffer : int8_t { fit_widget };
 
@@ -1575,7 +1575,7 @@ inline constexpr IntervalChange interval_changes[] = {
 };
 
 // End of reference cases kmrqmrvpsy.
-// Reference cases, generated: set zwpqyhyhvx, 1 case. Do not edit by hand.
+// Reference cases, generated: set yqytgznnms, 1 case. Do not edit by hand.
 enum MakeButtonBuffer : int8_t { make_button_widget, make_button_fill };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1613,9 +1613,9 @@ struct MakeButtonChange {
 };
 
 inline constexpr MakeButtonChange make_button_changes[] = {
-    {make_button_widget, 0, 0x74},
-    {make_button_widget, 1, 0x0e},
-    {make_button_widget, 2, 0x5f},
+    {make_button_widget, 0, 0x10},
+    {make_button_widget, 1, 0xdc},
+    {make_button_widget, 2, 0xc9},
     {make_button_widget, 60, 0x02},
     {make_button_widget, 64, 0x08},
     {make_button_widget, 121, 0x01},
@@ -1662,8 +1662,8 @@ inline constexpr MakeButtonCall make_button_calls[] = {
     {make_button_calls_free, 1, {{make_button_fill, 0}}, {-1, 0}},
 };
 
-// End of reference cases zwpqyhyhvx.
-// Reference cases, generated: set xvjvmzyhvx, 1 case. Do not edit by hand.
+// End of reference cases yqytgznnms.
+// Reference cases, generated: set kpmnnmwzhy, 1 case. Do not edit by hand.
 enum MakeStaticBuffer : int8_t { make_static_widget, make_static_fill };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1700,9 +1700,9 @@ struct MakeStaticChange {
 };
 
 inline constexpr MakeStaticChange make_static_changes[] = {
-    {make_static_widget, 0, 0xbc},
-    {make_static_widget, 1, 0x0f},
-    {make_static_widget, 2, 0x5f},
+    {make_static_widget, 0, 0x10},
+    {make_static_widget, 1, 0x2d},
+    {make_static_widget, 2, 0xdb},
     {make_static_widget, 60, 0x01},
     {make_static_widget, 64, 0x02},
     {make_static_widget, 121, 0x01},
@@ -1748,7 +1748,7 @@ inline constexpr MakeStaticCall make_static_calls[] = {
     {make_static_calls_free, 1, {{make_static_fill, 0}}, {-1, 0}},
 };
 
-// End of reference cases xvjvmzyhvx.
+// End of reference cases kpmnnmwzhy.
 // Reference cases, generated: set rpkjtsswvv, 4 cases. Do not edit by hand.
 enum NamesBuffer : int8_t { names_widget, names_file, names_sequence };
 

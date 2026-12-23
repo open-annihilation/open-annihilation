@@ -13,7 +13,7 @@ using namespace oa::kingdoms;
 namespace model = present::model;
 namespace core = present::core;
 
-// Reference cases, generated: set pymhkmnsty, 4 cases. Do not edit by hand.
+// Reference cases, generated: set gtjyqswzyn, 4 cases. Do not edit by hand.
 enum ProjectShotBuffer : int8_t {
     project_shot_game,
     project_shot_world,
@@ -100,7 +100,7 @@ inline constexpr ProjectShotCase project_shot_cases[] = {
      92u,
      0u,
      {1u, 3u, 2u, 0u},
-     6251720u,
+     12727312u,
      {project_shot_game, 0},
      0,
      25,
@@ -132,7 +132,7 @@ inline constexpr ProjectShotCase project_shot_cases[] = {
      92u,
      2u,
      {1u, 3u, 2u, 0u},
-     6251720u,
+     12727312u,
      {project_shot_game, 0},
      25,
      24,
@@ -164,7 +164,7 @@ inline constexpr ProjectShotCase project_shot_cases[] = {
      92u,
      2u,
      {1u, 3u, 2u, 0u},
-     6251720u,
+     12727312u,
      {project_shot_game, 0},
      49,
      45,
@@ -196,7 +196,7 @@ inline constexpr ProjectShotCase project_shot_cases[] = {
      92u,
      0u,
      {1u, 3u, 2u, 0u},
-     6251720u,
+     12727312u,
      {project_shot_game, 0},
      94,
      24,
@@ -400,7 +400,7 @@ inline constexpr ProjectShotCall project_shot_calls[] = {
     {project_shot_calls_holder, 0, {}, {project_shot_holder, 0}},
     {project_shot_calls_leave, 1, {{project_shot_holder, 0}}, {-1, 0}},
 };
-// End of reference cases pymhkmnsty.
+// End of reference cases gtjyqswzyn.
 
 /// Coordinates from the recorded vertex stream at the quad call.
 constexpr std::array<float, 6> quads[] = {

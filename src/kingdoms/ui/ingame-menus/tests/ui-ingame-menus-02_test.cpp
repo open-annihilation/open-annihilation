@@ -454,7 +454,7 @@ inline constexpr FilenameCall filename_calls[] = {
 };
 
 // End of reference cases yzkpssxphn.
-// Reference cases, generated: set rgrsmrhmst, 2 cases. Do not edit by hand.
+// Reference cases, generated: set pmmrxrtqgz, 2 cases. Do not edit by hand.
 enum DiplomacyBuffer : int8_t { diplomacy_menu };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -488,12 +488,12 @@ struct DiplomacyChange {
 };
 
 inline constexpr DiplomacyChange diplomacy_changes[] = {
-    {diplomacy_menu, 0, 0xa8},
-    {diplomacy_menu, 1, 0x1b},
-    {diplomacy_menu, 2, 0x5f},
-    {diplomacy_menu, 0, 0xa8},
-    {diplomacy_menu, 1, 0x1b},
-    {diplomacy_menu, 2, 0x5f},
+    {diplomacy_menu, 0, 0x10},
+    {diplomacy_menu, 1, 0x72},
+    {diplomacy_menu, 2, 0xa3},
+    {diplomacy_menu, 0, 0x10},
+    {diplomacy_menu, 1, 0x72},
+    {diplomacy_menu, 2, 0xa3},
 };
 
 enum DiplomacyCalled : uint8_t {
@@ -518,8 +518,8 @@ inline constexpr DiplomacyCall diplomacy_calls[] = {
     {diplomacy_calls_close, 1, {{diplomacy_menu, 0}}, {-1, 0}},
 };
 
-// End of reference cases rgrsmrhmst.
-// Reference cases, generated: set qrvpvjmswy, 2 cases. Do not edit by hand.
+// End of reference cases pmmrxrtqgz.
+// Reference cases, generated: set pxsgtygxmp, 2 cases. Do not edit by hand.
 enum ExitMenuBuffer : int8_t { exit_menu_menu };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -553,12 +553,12 @@ struct ExitMenuChange {
 };
 
 inline constexpr ExitMenuChange exit_menu_changes[] = {
-    {exit_menu_menu, 0, 0xf0},
-    {exit_menu_menu, 1, 0x1c},
-    {exit_menu_menu, 2, 0x5f},
-    {exit_menu_menu, 0, 0xf0},
-    {exit_menu_menu, 1, 0x1c},
-    {exit_menu_menu, 2, 0x5f},
+    {exit_menu_menu, 0, 0x10},
+    {exit_menu_menu, 1, 0xed},
+    {exit_menu_menu, 2, 0xdc},
+    {exit_menu_menu, 0, 0x10},
+    {exit_menu_menu, 1, 0xed},
+    {exit_menu_menu, 2, 0xdc},
 };
 
 enum ExitMenuCalled : uint8_t {
@@ -583,7 +583,7 @@ inline constexpr ExitMenuCall exit_menu_calls[] = {
     {exit_menu_calls_close, 1, {{exit_menu_menu, 0}}, {-1, 0}},
 };
 
-// End of reference cases qrvpvjmswy.
+// End of reference cases pxsgtygxmp.
 // Reference cases, generated: set gxyknppwgg, 5 cases. Do not edit by hand.
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -1899,7 +1899,7 @@ inline constexpr ControlCall control_calls[] = {
 };
 
 // End of reference cases wrzjthvpys.
-// Reference cases, generated: set vwtzwvzgqv, 5 cases. Do not edit by hand.
+// Reference cases, generated: set xjwntvtzqj, 5 cases. Do not edit by hand.
 enum DesktopBuffer : int8_t {
     desktop_desk,
     desktop_path,
@@ -2289,7 +2289,7 @@ struct DesktopChange {
 };
 
 inline constexpr DesktopChange desktop_changes[] = {
-    {desktop_desk, 0, 0x34},     {desktop_desk, 1, 0x15},     {desktop_desk, 2, 0x5f},
+    {desktop_desk, 0, 0x10},     {desktop_desk, 1, 0xed},     {desktop_desk, 2, 0xea},
     {desktop_desk, 3, 0x00},     {desktop_desk, 296, 0x38},   {desktop_desk, 300, 0x00},
     {desktop_desk, 301, 0x00},   {desktop_desk, 302, 0x00},   {desktop_desk, 303, 0x00},
     {desktop_desk, 304, 0x00},   {desktop_desk, 305, 0x00},   {desktop_desk, 306, 0x00},
@@ -2303,8 +2303,8 @@ inline constexpr DesktopChange desktop_changes[] = {
     {desktop_desk, 334, 0x00},   {desktop_desk, 335, 0x00},   {desktop_desk, 336, 0x00},
     {desktop_desk, 337, 0x00},   {desktop_desk, 338, 0x00},   {desktop_desk, 339, 0x00},
     {desktop_desk, 340, 0x00},   {desktop_desk, 341, 0x00},   {desktop_desk, 342, 0x00},
-    {desktop_desk, 343, 0x00},   {desktop_desk, 0, 0x34},     {desktop_desk, 1, 0x15},
-    {desktop_desk, 2, 0x5f},     {desktop_desk, 3, 0x00},     {desktop_desk, 296, 0x38},
+    {desktop_desk, 343, 0x00},   {desktop_desk, 0, 0x10},     {desktop_desk, 1, 0xed},
+    {desktop_desk, 2, 0xea},     {desktop_desk, 3, 0x00},     {desktop_desk, 296, 0x38},
     {desktop_desk, 300, 0x00},   {desktop_desk, 301, 0x00},   {desktop_desk, 302, 0x00},
     {desktop_desk, 303, 0x00},   {desktop_desk, 304, 0x00},   {desktop_desk, 305, 0x00},
     {desktop_desk, 306, 0x00},   {desktop_desk, 307, 0x00},   {desktop_desk, 308, 0x00},
@@ -2330,7 +2330,7 @@ inline constexpr DesktopChange desktop_changes[] = {
     {desktop_frames, 115, 0xff}, {desktop_frames, 116, 0xff}, {desktop_frames, 117, 0xff},
     {desktop_frames, 118, 0xff}, {desktop_frames, 119, 0xff}, {desktop_frames, 120, 0xff},
     {desktop_frames, 121, 0xff}, {desktop_frames, 122, 0xff}, {desktop_frames, 123, 0xff},
-    {desktop_desk, 0, 0x34},     {desktop_desk, 1, 0x15},     {desktop_desk, 2, 0x5f},
+    {desktop_desk, 0, 0x10},     {desktop_desk, 1, 0xed},     {desktop_desk, 2, 0xea},
     {desktop_desk, 3, 0x00},     {desktop_desk, 296, 0x38},   {desktop_desk, 300, 0x00},
     {desktop_desk, 301, 0x00},   {desktop_desk, 302, 0x00},   {desktop_desk, 303, 0x00},
     {desktop_desk, 304, 0x00},   {desktop_desk, 305, 0x00},   {desktop_desk, 306, 0x00},
@@ -2352,8 +2352,8 @@ inline constexpr DesktopChange desktop_changes[] = {
     {desktop_frames, 97, 0xff},  {desktop_frames, 98, 0xff},  {desktop_frames, 99, 0xff},
     {desktop_frames, 100, 0xff}, {desktop_frames, 101, 0xff}, {desktop_frames, 102, 0xff},
     {desktop_frames, 103, 0xff}, {desktop_frames, 104, 0xff}, {desktop_frames, 105, 0xff},
-    {desktop_frames, 106, 0xff}, {desktop_frames, 107, 0xff}, {desktop_desk, 0, 0x34},
-    {desktop_desk, 1, 0x15},     {desktop_desk, 2, 0x5f},     {desktop_desk, 3, 0x00},
+    {desktop_frames, 106, 0xff}, {desktop_frames, 107, 0xff}, {desktop_desk, 0, 0x10},
+    {desktop_desk, 1, 0xed},     {desktop_desk, 2, 0xea},     {desktop_desk, 3, 0x00},
     {desktop_desk, 296, 0x38},   {desktop_desk, 300, 0x00},   {desktop_desk, 301, 0x00},
     {desktop_desk, 302, 0x00},   {desktop_desk, 303, 0x00},   {desktop_desk, 304, 0x00},
     {desktop_desk, 305, 0x00},   {desktop_desk, 306, 0x00},   {desktop_desk, 307, 0x00},
@@ -2367,7 +2367,7 @@ inline constexpr DesktopChange desktop_changes[] = {
     {desktop_desk, 335, 0x00},   {desktop_desk, 336, 0x00},   {desktop_desk, 337, 0x00},
     {desktop_desk, 338, 0x00},   {desktop_desk, 339, 0x00},   {desktop_desk, 340, 0x00},
     {desktop_desk, 341, 0x00},   {desktop_desk, 342, 0x00},   {desktop_desk, 343, 0x00},
-    {desktop_desk, 0, 0x34},     {desktop_desk, 1, 0x15},     {desktop_desk, 2, 0x5f},
+    {desktop_desk, 0, 0x10},     {desktop_desk, 1, 0xed},     {desktop_desk, 2, 0xea},
     {desktop_desk, 3, 0x00},     {desktop_desk, 296, 0x38},   {desktop_desk, 300, 0x00},
     {desktop_desk, 301, 0x00},   {desktop_desk, 302, 0x00},   {desktop_desk, 303, 0x00},
     {desktop_desk, 304, 0x00},   {desktop_desk, 305, 0x00},   {desktop_desk, 306, 0x00},
@@ -2706,7 +2706,7 @@ inline constexpr DesktopCall desktop_calls[] = {
     {desktop_calls_release, 1, {{-1, 32}}, {-1, 0}},
 };
 
-// End of reference cases vwtzwvzgqv.
+// End of reference cases xjwntvtzqj.
 // Reference cases, generated: set ysxsvshpry, 1 case. Do not edit by hand.
 enum CursorBuffer : int8_t { cursor_desk };
 

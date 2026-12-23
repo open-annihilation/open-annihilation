@@ -22,7 +22,7 @@ using namespace oa::kingdoms::ui::screens_campaign;
 using oa::kingdoms::oa_ref32;
 namespace frontend = oa::kingdoms::ui::frontend;
 
-// Reference cases, generated: set nzxqgqmgjr, 5 cases. Do not edit by hand.
+// Reference cases, generated: set jssxjmvnwh, 5 cases. Do not edit by hand.
 enum OpenBookBuffer : int8_t {
     open_book_panel,
     open_book_picture,
@@ -70,7 +70,7 @@ inline constexpr OpenBookCase open_book_cases[] = {
      -1,
      {open_book_methods, 0},
      {open_book_frames, 0},
-     5717216u,
+     11743504u,
      {open_book_layer, 0},
      13,
      8,
@@ -83,7 +83,7 @@ inline constexpr OpenBookCase open_book_cases[] = {
      -1,
      {open_book_methods, 0},
      {open_book_frames, 0},
-     5717216u,
+     11743504u,
      {open_book_layer, 0},
      21,
      8,
@@ -96,7 +96,7 @@ inline constexpr OpenBookCase open_book_cases[] = {
      -1,
      {open_book_methods, 0},
      {open_book_frames, 0},
-     5717216u,
+     11743504u,
      {open_book_layer, 0},
      29,
      8,
@@ -112,17 +112,17 @@ struct OpenBookChange {
 };
 
 inline constexpr OpenBookChange open_book_changes[] = {
-    {open_book_panel, 0, 0x8c},   {open_book_panel, 1, 0x0b},   {open_book_panel, 2, 0x5f},
+    {open_book_panel, 0, 0x10},   {open_book_panel, 1, 0x99},   {open_book_panel, 2, 0xa8},
     {open_book_panel, 153, 0x01}, {open_book_panel, 154, 0x00}, {open_book_panel, 155, 0x00},
-    {open_book_panel, 156, 0x00}, {open_book_panel, 157, 0x00}, {open_book_panel, 0, 0x8c},
-    {open_book_panel, 1, 0x0b},   {open_book_panel, 2, 0x5f},   {open_book_panel, 153, 0x01},
-    {open_book_panel, 154, 0x01}, {open_book_panel, 0, 0x8c},   {open_book_panel, 1, 0x0b},
-    {open_book_panel, 2, 0x5f},   {open_book_panel, 153, 0x01}, {open_book_panel, 154, 0x00},
+    {open_book_panel, 156, 0x00}, {open_book_panel, 157, 0x00}, {open_book_panel, 0, 0x10},
+    {open_book_panel, 1, 0x99},   {open_book_panel, 2, 0xa8},   {open_book_panel, 153, 0x01},
+    {open_book_panel, 154, 0x01}, {open_book_panel, 0, 0x10},   {open_book_panel, 1, 0x99},
+    {open_book_panel, 2, 0xa8},   {open_book_panel, 153, 0x01}, {open_book_panel, 154, 0x00},
     {open_book_panel, 155, 0x00}, {open_book_panel, 156, 0x00}, {open_book_panel, 157, 0x00},
-    {open_book_panel, 0, 0x8c},   {open_book_panel, 1, 0x0b},   {open_book_panel, 2, 0x5f},
+    {open_book_panel, 0, 0x10},   {open_book_panel, 1, 0x99},   {open_book_panel, 2, 0xa8},
     {open_book_panel, 153, 0x01}, {open_book_panel, 154, 0x01}, {open_book_panel, 155, 0x00},
-    {open_book_panel, 156, 0x00}, {open_book_panel, 157, 0x00}, {open_book_panel, 0, 0x8c},
-    {open_book_panel, 1, 0x0b},   {open_book_panel, 2, 0x5f},   {open_book_panel, 153, 0x01},
+    {open_book_panel, 156, 0x00}, {open_book_panel, 157, 0x00}, {open_book_panel, 0, 0x10},
+    {open_book_panel, 1, 0x99},   {open_book_panel, 2, 0xa8},   {open_book_panel, 153, 0x01},
     {open_book_panel, 154, 0x01}, {open_book_panel, 155, 0x00}, {open_book_panel, 156, 0x00},
     {open_book_panel, 157, 0x00},
 };
@@ -222,7 +222,7 @@ inline constexpr OpenBookCall open_book_calls[] = {
     {open_book_calls_find, 3, {{open_book_panel, 0}, {-3, 0}, {-3, 0}}, {-1, 0}},
 };
 
-// End of reference cases nzxqgqmgjr.
+// End of reference cases jssxjmvnwh.
 // Reference cases, generated: set jyvrpgmmhs, 4 cases. Do not edit by hand.
 enum BookButtonsBuffer : int8_t {
     book_buttons_dialog,

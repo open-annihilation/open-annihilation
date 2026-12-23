@@ -18,7 +18,7 @@ using namespace oa::kingdoms::ui;
 using namespace oa::kingdoms::ui::ingame_menus;
 using namespace std::string_view_literals;
 
-// Reference cases, generated: set ysznpnsjtq, 1 case. Do not edit by hand.
+// Reference cases, generated: set qywnsnpjsk, 1 case. Do not edit by hand.
 enum BannerBuffer : int8_t { banner_object };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -51,9 +51,9 @@ struct BannerChange {
 };
 
 inline constexpr BannerChange banner_changes[] = {
-    {banner_object, 0, 0x90},
-    {banner_object, 1, 0x14},
-    {banner_object, 2, 0x5f},
+    {banner_object, 0, 0x10},
+    {banner_object, 1, 0xa2},
+    {banner_object, 2, 0xb0},
 };
 
 enum BannerCalled : uint8_t {
@@ -81,7 +81,7 @@ inline constexpr BannerCall banner_calls[] = {
     {banner_calls_close, 1, {{-2, 0}}, {-1, 0}},
 };
 
-// End of reference cases ysznpnsjtq.
+// End of reference cases qywnsnpjsk.
 // Reference cases, generated: set swymxjzmhv, 3 cases. Do not edit by hand.
 enum CloseF2Buffer : int8_t { close_f2_menu };
 
@@ -138,7 +138,7 @@ inline constexpr CloseF2Call close_f2_calls[] = {
 };
 
 // End of reference cases swymxjzmhv.
-// Reference cases, generated: set jgrjwgmqrp, 1 case. Do not edit by hand.
+// Reference cases, generated: set xkzsjjmzrh, 1 case. Do not edit by hand.
 enum ControlBuffer : int8_t { control_object };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -174,9 +174,9 @@ struct ControlChange {
 };
 
 inline constexpr ControlChange control_changes[] = {
-    {control_object, 0, 0x4c},
-    {control_object, 1, 0x1c},
-    {control_object, 2, 0x5f},
+    {control_object, 0, 0x10},
+    {control_object, 1, 0x8b},
+    {control_object, 2, 0x90},
 };
 
 enum ControlCalled : uint8_t { control_calls_dialog, control_calls_bind };
@@ -195,8 +195,8 @@ inline constexpr ControlCall control_calls[] = {
     {control_calls_bind, 1, {{control_object, 0}}, {-1, 0}},
 };
 
-// End of reference cases jgrjwgmqrp.
-// Reference cases, generated: set pzmpxqhvnp, 2 cases. Do not edit by hand.
+// End of reference cases xkzsjjmzrh.
+// Reference cases, generated: set snryhyjxjj, 2 cases. Do not edit by hand.
 enum DestroyF2Buffer : int8_t { destroy_f2_object };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -233,12 +233,12 @@ struct DestroyF2Change {
 };
 
 inline constexpr DestroyF2Change destroy_f2_changes[] = {
-    {destroy_f2_object, 0, 0x74},
-    {destroy_f2_object, 1, 0x18},
-    {destroy_f2_object, 2, 0x5f},
-    {destroy_f2_object, 0, 0x74},
-    {destroy_f2_object, 1, 0x18},
-    {destroy_f2_object, 2, 0x5f},
+    {destroy_f2_object, 0, 0x10},
+    {destroy_f2_object, 1, 0x3b},
+    {destroy_f2_object, 2, 0xc6},
+    {destroy_f2_object, 0, 0x10},
+    {destroy_f2_object, 1, 0x3b},
+    {destroy_f2_object, 2, 0xc6},
 };
 
 enum DestroyF2Called : uint8_t {
@@ -263,8 +263,8 @@ inline constexpr DestroyF2Call destroy_f2_calls[] = {
     {destroy_f2_calls_close, 1, {{destroy_f2_object, 0}}, {-1, 0}},
 };
 
-// End of reference cases pzmpxqhvnp.
-// Reference cases, generated: set knjwjtnrwh, 2 cases. Do not edit by hand.
+// End of reference cases snryhyjxjj.
+// Reference cases, generated: set hkyvtppvwy, 2 cases. Do not edit by hand.
 enum DiplomacyBuffer : int8_t { diplomacy_object };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -298,13 +298,13 @@ struct DiplomacyChange {
 };
 
 inline constexpr DiplomacyChange diplomacy_changes[] = {
-    {diplomacy_object, 0, 0xa8},
-    {diplomacy_object, 1, 0x1b},
-    {diplomacy_object, 2, 0x5f},
+    {diplomacy_object, 0, 0x10},
+    {diplomacy_object, 1, 0x72},
+    {diplomacy_object, 2, 0xa3},
     {diplomacy_object, 176, 0x5e},
-    {diplomacy_object, 0, 0xa8},
-    {diplomacy_object, 1, 0x1b},
-    {diplomacy_object, 2, 0x5f},
+    {diplomacy_object, 0, 0x10},
+    {diplomacy_object, 1, 0x72},
+    {diplomacy_object, 2, 0xa3},
 };
 
 enum DiplomacyCalled : uint8_t {
@@ -339,7 +339,7 @@ inline constexpr DiplomacyCall diplomacy_calls[] = {
     {diplomacy_calls_bind, 1, {{diplomacy_object, 0}}, {-1, 0}},
 };
 
-// End of reference cases knjwjtnrwh.
+// End of reference cases hkyvtppvwy.
 // Reference cases, generated: set pjmrwjypty, 3 cases. Do not edit by hand.
 enum FindF2Buffer : int8_t { find_f2_menu };
 
@@ -958,7 +958,7 @@ inline constexpr LeadersCall leaders_calls[] = {
 };
 
 // End of reference cases rzjrwnjhns.
-// Reference cases, generated: set hsysqtthsg, 3 cases. Do not edit by hand.
+// Reference cases, generated: set twnntwjrrw, 3 cases. Do not edit by hand.
 enum LeaveBuffer : int8_t { leave_object, leave_game };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -995,17 +995,17 @@ struct LeaveChange {
 };
 
 inline constexpr LeaveChange leave_changes[] = {
-    {leave_object, 0, 0xf0},
-    {leave_object, 1, 0x1c},
-    {leave_object, 2, 0x5f},
+    {leave_object, 0, 0x10},
+    {leave_object, 1, 0xed},
+    {leave_object, 2, 0xdc},
     {leave_object, 161, 0x5e},
-    {leave_object, 0, 0xf0},
-    {leave_object, 1, 0x1c},
-    {leave_object, 2, 0x5f},
+    {leave_object, 0, 0x10},
+    {leave_object, 1, 0xed},
+    {leave_object, 2, 0xdc},
     {leave_object, 161, 0x5e},
-    {leave_object, 0, 0xf0},
-    {leave_object, 1, 0x1c},
-    {leave_object, 2, 0x5f},
+    {leave_object, 0, 0x10},
+    {leave_object, 1, 0xed},
+    {leave_object, 2, 0xdc},
 };
 
 enum LeaveCalled : uint8_t {
@@ -1042,7 +1042,7 @@ inline constexpr LeaveCall leave_calls[] = {
     {leave_calls_take, 1, {{-1, 8}}, {-1, 0}},
 };
 
-// End of reference cases hsysqtthsg.
+// End of reference cases twnntwjrrw.
 // Reference cases, generated: set nkpywwzkqt, 11 cases. Do not edit by hand.
 enum OpenF2Buffer : int8_t {
     open_f2_dialog,
@@ -1627,7 +1627,7 @@ inline constexpr PauseClickCall pause_click_calls[] = {
 };
 
 // End of reference cases rnzghrxyxq.
-// Reference cases, generated: set rprvzzjqhh, 5 cases. Do not edit by hand.
+// Reference cases, generated: set hqgnqvxvrp, 5 cases. Do not edit by hand.
 enum RejectBuffer : int8_t { reject_object, reject_game };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1667,17 +1667,17 @@ struct RejectChange {
 };
 
 inline constexpr RejectChange reject_changes[] = {
-    {reject_object, 0, 0xdc},   {reject_object, 1, 0x1e},   {reject_object, 2, 0x5f},
+    {reject_object, 0, 0x10},   {reject_object, 1, 0x59},   {reject_object, 2, 0xba},
     {reject_object, 161, 0x78}, {reject_object, 162, 0x56}, {reject_object, 163, 0x34},
-    {reject_object, 164, 0x12}, {reject_object, 0, 0xdc},   {reject_object, 1, 0x1e},
-    {reject_object, 2, 0x5f},   {reject_object, 161, 0x78}, {reject_object, 162, 0x56},
+    {reject_object, 164, 0x12}, {reject_object, 0, 0x10},   {reject_object, 1, 0x59},
+    {reject_object, 2, 0xba},   {reject_object, 161, 0x78}, {reject_object, 162, 0x56},
     {reject_object, 163, 0x34}, {reject_object, 164, 0x12}, {reject_object, 165, 0x5e},
-    {reject_object, 0, 0xdc},   {reject_object, 1, 0x1e},   {reject_object, 2, 0x5f},
+    {reject_object, 0, 0x10},   {reject_object, 1, 0x59},   {reject_object, 2, 0xba},
     {reject_object, 161, 0x78}, {reject_object, 162, 0x56}, {reject_object, 163, 0x34},
-    {reject_object, 164, 0x12}, {reject_object, 165, 0x5e}, {reject_object, 0, 0xdc},
-    {reject_object, 1, 0x1e},   {reject_object, 2, 0x5f},   {reject_object, 161, 0x78},
+    {reject_object, 164, 0x12}, {reject_object, 165, 0x5e}, {reject_object, 0, 0x10},
+    {reject_object, 1, 0x59},   {reject_object, 2, 0xba},   {reject_object, 161, 0x78},
     {reject_object, 162, 0x56}, {reject_object, 163, 0x34}, {reject_object, 164, 0x12},
-    {reject_object, 0, 0xdc},   {reject_object, 1, 0x1e},   {reject_object, 2, 0x5f},
+    {reject_object, 0, 0x10},   {reject_object, 1, 0x59},   {reject_object, 2, 0xba},
     {reject_object, 161, 0x37},
 };
 
@@ -1713,7 +1713,7 @@ inline constexpr RejectCall reject_calls[] = {
     {reject_calls_take, 1, {{-1, 4}}, {-1, 0}},
 };
 
-// End of reference cases rprvzzjqhh.
+// End of reference cases hqgnqvxvrp.
 // Reference cases, generated: set nxqxzzqhxs, 18 cases. Do not edit by hand.
 enum SaveClickBuffer : int8_t {
     save_click_dialog,
@@ -2168,7 +2168,7 @@ inline constexpr SaveClickCall save_click_calls[] = {
 };
 
 // End of reference cases nxqxzzqhxs.
-// Reference cases, generated: set gpjzsnrvhm, 4 cases. Do not edit by hand.
+// Reference cases, generated: set wwzpjvgyyj, 4 cases. Do not edit by hand.
 enum SaveDestroyBuffer : int8_t { save_destroy_dialog };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -2205,18 +2205,18 @@ struct SaveDestroyChange {
 };
 
 inline constexpr SaveDestroyChange save_destroy_changes[] = {
-    {save_destroy_dialog, 0, 0x84},   {save_destroy_dialog, 1, 0x24},
-    {save_destroy_dialog, 2, 0x5f},   {save_destroy_dialog, 281, 0x60},
-    {save_destroy_dialog, 282, 0xc4}, {save_destroy_dialog, 283, 0x5e},
-    {save_destroy_dialog, 0, 0x84},   {save_destroy_dialog, 1, 0x24},
-    {save_destroy_dialog, 2, 0x5f},   {save_destroy_dialog, 281, 0x60},
-    {save_destroy_dialog, 282, 0xc4}, {save_destroy_dialog, 283, 0x5e},
-    {save_destroy_dialog, 0, 0x84},   {save_destroy_dialog, 1, 0x24},
-    {save_destroy_dialog, 2, 0x5f},   {save_destroy_dialog, 281, 0x60},
-    {save_destroy_dialog, 282, 0xc4}, {save_destroy_dialog, 283, 0x5e},
-    {save_destroy_dialog, 0, 0x84},   {save_destroy_dialog, 1, 0x24},
-    {save_destroy_dialog, 2, 0x5f},   {save_destroy_dialog, 281, 0x60},
-    {save_destroy_dialog, 282, 0xc4}, {save_destroy_dialog, 283, 0x5e},
+    {save_destroy_dialog, 0, 0x10},   {save_destroy_dialog, 1, 0x72},
+    {save_destroy_dialog, 2, 0xca},   {save_destroy_dialog, 281, 0x10},
+    {save_destroy_dialog, 282, 0xa6}, {save_destroy_dialog, 283, 0xe0},
+    {save_destroy_dialog, 0, 0x10},   {save_destroy_dialog, 1, 0x72},
+    {save_destroy_dialog, 2, 0xca},   {save_destroy_dialog, 281, 0x10},
+    {save_destroy_dialog, 282, 0xa6}, {save_destroy_dialog, 283, 0xe0},
+    {save_destroy_dialog, 0, 0x10},   {save_destroy_dialog, 1, 0x72},
+    {save_destroy_dialog, 2, 0xca},   {save_destroy_dialog, 281, 0x10},
+    {save_destroy_dialog, 282, 0xa6}, {save_destroy_dialog, 283, 0xe0},
+    {save_destroy_dialog, 0, 0x10},   {save_destroy_dialog, 1, 0x72},
+    {save_destroy_dialog, 2, 0xca},   {save_destroy_dialog, 281, 0x10},
+    {save_destroy_dialog, 282, 0xa6}, {save_destroy_dialog, 283, 0xe0},
 };
 
 enum SaveDestroyCalled : uint8_t {
@@ -2258,7 +2258,7 @@ inline constexpr SaveDestroyCall save_destroy_calls[] = {
     {save_destroy_calls_destroy, 1, {{save_destroy_dialog, 0}}, {-1, 0}},
 };
 
-// End of reference cases gpjzsnrvhm.
+// End of reference cases wwzpjvgyyj.
 // Reference cases, generated: set pkwygnmtgn, 3 cases. Do not edit by hand.
 enum SaveHeaderBuffer : int8_t { save_header_filename, save_header_bank };
 
@@ -2349,7 +2349,7 @@ inline constexpr SaveHeaderCall save_header_calls[] = {
 };
 
 // End of reference cases pkwygnmtgn.
-// Reference cases, generated: set yvyvxvtnkh, 3 cases. Do not edit by hand.
+// Reference cases, generated: set jypwrvpyrp, 3 cases. Do not edit by hand.
 enum SaveListBuffer : int8_t {
     save_list_dialog,
     save_list_model,
@@ -2441,38 +2441,38 @@ struct SaveListChange {
 };
 
 inline constexpr SaveListChange save_list_changes[] = {
-    {save_list_dialog, 0, 0x84},   {save_list_dialog, 1, 0x24},   {save_list_dialog, 2, 0x5f},
+    {save_list_dialog, 0, 0x10},   {save_list_dialog, 1, 0x72},   {save_list_dialog, 2, 0xca},
     {save_list_dialog, 161, 0x0b}, {save_list_dialog, 165, 0x10}, {save_list_dialog, 169, 0x0c},
     {save_list_dialog, 173, 0x0d}, {save_list_dialog, 177, 0x0e}, {save_list_dialog, 181, 0x0f},
-    {save_list_dialog, 185, 0x00}, {save_list_dialog, 189, 0x74}, {save_list_dialog, 190, 0x08},
-    {save_list_dialog, 191, 0x5f}, {save_list_dialog, 197, 0x6c}, {save_list_dialog, 198, 0x08},
-    {save_list_dialog, 199, 0x5f}, {save_list_dialog, 201, 0x28}, {save_list_dialog, 202, 0xc4},
-    {save_list_dialog, 203, 0x5e}, {save_list_dialog, 281, 0x20}, {save_list_dialog, 282, 0xc4},
-    {save_list_dialog, 283, 0x5e}, {save_list_dialog, 317, 0x00}, {save_list_dialog, 334, 0x00},
+    {save_list_dialog, 185, 0x00}, {save_list_dialog, 189, 0x10}, {save_list_dialog, 190, 0x9d},
+    {save_list_dialog, 191, 0xd9}, {save_list_dialog, 197, 0x10}, {save_list_dialog, 198, 0xb3},
+    {save_list_dialog, 199, 0xab}, {save_list_dialog, 201, 0x10}, {save_list_dialog, 202, 0xbf},
+    {save_list_dialog, 203, 0xcb}, {save_list_dialog, 281, 0x10}, {save_list_dialog, 282, 0xd3},
+    {save_list_dialog, 283, 0xbf}, {save_list_dialog, 317, 0x00}, {save_list_dialog, 334, 0x00},
     {save_list_dialog, 338, 0x53}, {save_list_dialog, 339, 0x61}, {save_list_dialog, 340, 0x76},
     {save_list_dialog, 341, 0x65}, {save_list_dialog, 342, 0x64}, {save_list_dialog, 343, 0x47},
     {save_list_dialog, 344, 0x61}, {save_list_dialog, 345, 0x6d}, {save_list_dialog, 346, 0x65},
-    {save_list_dialog, 347, 0x73}, {save_list_model, 23, 0x01},   {save_list_dialog, 0, 0x84},
-    {save_list_dialog, 1, 0x24},   {save_list_dialog, 2, 0x5f},   {save_list_dialog, 161, 0x0b},
+    {save_list_dialog, 347, 0x73}, {save_list_model, 23, 0x01},   {save_list_dialog, 0, 0x10},
+    {save_list_dialog, 1, 0x72},   {save_list_dialog, 2, 0xca},   {save_list_dialog, 161, 0x0b},
     {save_list_dialog, 169, 0x0c}, {save_list_dialog, 173, 0x0d}, {save_list_dialog, 177, 0x0e},
-    {save_list_dialog, 181, 0x0f}, {save_list_dialog, 185, 0x00}, {save_list_dialog, 189, 0x74},
-    {save_list_dialog, 190, 0x08}, {save_list_dialog, 191, 0x5f}, {save_list_dialog, 197, 0x6c},
-    {save_list_dialog, 198, 0x08}, {save_list_dialog, 199, 0x5f}, {save_list_dialog, 201, 0x28},
-    {save_list_dialog, 202, 0xc4}, {save_list_dialog, 203, 0x5e}, {save_list_dialog, 281, 0x20},
-    {save_list_dialog, 282, 0xc4}, {save_list_dialog, 283, 0x5e}, {save_list_dialog, 317, 0x00},
+    {save_list_dialog, 181, 0x0f}, {save_list_dialog, 185, 0x00}, {save_list_dialog, 189, 0x10},
+    {save_list_dialog, 190, 0x9d}, {save_list_dialog, 191, 0xd9}, {save_list_dialog, 197, 0x10},
+    {save_list_dialog, 198, 0xb3}, {save_list_dialog, 199, 0xab}, {save_list_dialog, 201, 0x10},
+    {save_list_dialog, 202, 0xbf}, {save_list_dialog, 203, 0xcb}, {save_list_dialog, 281, 0x10},
+    {save_list_dialog, 282, 0xd3}, {save_list_dialog, 283, 0xbf}, {save_list_dialog, 317, 0x00},
     {save_list_dialog, 333, 0x01}, {save_list_dialog, 334, 0x52}, {save_list_dialog, 338, 0x53},
     {save_list_dialog, 339, 0x61}, {save_list_dialog, 340, 0x76}, {save_list_dialog, 341, 0x65},
     {save_list_dialog, 342, 0x64}, {save_list_dialog, 343, 0x47}, {save_list_dialog, 344, 0x61},
     {save_list_dialog, 345, 0x6d}, {save_list_dialog, 346, 0x65}, {save_list_dialog, 347, 0x73},
     {save_list_dialog, 348, 0x5c}, {save_list_dialog, 349, 0x57}, {save_list_dialog, 350, 0x61},
-    {save_list_dialog, 351, 0x72}, {save_list_model, 23, 0x01},   {save_list_dialog, 0, 0x84},
-    {save_list_dialog, 1, 0x24},   {save_list_dialog, 2, 0x5f},   {save_list_dialog, 161, 0x0b},
+    {save_list_dialog, 351, 0x72}, {save_list_model, 23, 0x01},   {save_list_dialog, 0, 0x10},
+    {save_list_dialog, 1, 0x72},   {save_list_dialog, 2, 0xca},   {save_list_dialog, 161, 0x0b},
     {save_list_dialog, 165, 0x10}, {save_list_dialog, 169, 0x0c}, {save_list_dialog, 173, 0x0d},
     {save_list_dialog, 177, 0x0e}, {save_list_dialog, 181, 0x0f}, {save_list_dialog, 185, 0x00},
-    {save_list_dialog, 189, 0x74}, {save_list_dialog, 190, 0x08}, {save_list_dialog, 191, 0x5f},
-    {save_list_dialog, 197, 0x6c}, {save_list_dialog, 198, 0x08}, {save_list_dialog, 199, 0x5f},
-    {save_list_dialog, 201, 0x28}, {save_list_dialog, 202, 0xc4}, {save_list_dialog, 203, 0x5e},
-    {save_list_dialog, 281, 0x20}, {save_list_dialog, 282, 0xc4}, {save_list_dialog, 283, 0x5e},
+    {save_list_dialog, 189, 0x10}, {save_list_dialog, 190, 0x9d}, {save_list_dialog, 191, 0xd9},
+    {save_list_dialog, 197, 0x10}, {save_list_dialog, 198, 0xb3}, {save_list_dialog, 199, 0xab},
+    {save_list_dialog, 201, 0x10}, {save_list_dialog, 202, 0xbf}, {save_list_dialog, 203, 0xcb},
+    {save_list_dialog, 281, 0x10}, {save_list_dialog, 282, 0xd3}, {save_list_dialog, 283, 0xbf},
     {save_list_dialog, 317, 0x00}, {save_list_dialog, 334, 0x00}, {save_list_dialog, 338, 0x53},
     {save_list_dialog, 339, 0x61}, {save_list_dialog, 340, 0x76}, {save_list_dialog, 341, 0x65},
     {save_list_dialog, 342, 0x64}, {save_list_dialog, 343, 0x47}, {save_list_dialog, 344, 0x61},
@@ -2575,7 +2575,7 @@ inline constexpr SaveListCall save_list_calls[] = {
     {save_list_calls_allocate, 1, {{-1, 8}}, {-1, 0}},
 };
 
-// End of reference cases yvyvxvtnkh.
+// End of reference cases jypwrvpyrp.
 // Reference cases, generated: set hzzjzngkkz, 4 cases. Do not edit by hand.
 enum SaveRadarBuffer : int8_t {
     save_radar_dialog,

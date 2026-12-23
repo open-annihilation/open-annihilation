@@ -24,7 +24,7 @@ namespace {
 using namespace oa::kingdoms;
 using namespace oa::kingdoms::ui::gui;
 
-// Reference cases, generated: set hsgjkhmgnr, 5 cases. Do not edit by hand.
+// Reference cases, generated: set hkqyvjvrhn, 5 cases. Do not edit by hand.
 enum MessageBoxCloseBuffer : int8_t { message_box_close_box };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -62,16 +62,16 @@ struct MessageBoxCloseChange {
 };
 
 inline constexpr MessageBoxCloseChange message_box_close_changes[] = {
-    {message_box_close_box, 0, 0x84}, {message_box_close_box, 1, 0xce},
-    {message_box_close_box, 2, 0x5e}, {message_box_close_box, 3, 0x00},
-    {message_box_close_box, 0, 0x84}, {message_box_close_box, 1, 0xce},
-    {message_box_close_box, 2, 0x5e}, {message_box_close_box, 3, 0x00},
-    {message_box_close_box, 0, 0x84}, {message_box_close_box, 1, 0xce},
-    {message_box_close_box, 2, 0x5e}, {message_box_close_box, 3, 0x00},
-    {message_box_close_box, 0, 0x84}, {message_box_close_box, 1, 0xce},
-    {message_box_close_box, 2, 0x5e}, {message_box_close_box, 3, 0x00},
-    {message_box_close_box, 0, 0x84}, {message_box_close_box, 1, 0xce},
-    {message_box_close_box, 2, 0x5e}, {message_box_close_box, 3, 0x00},
+    {message_box_close_box, 0, 0x10}, {message_box_close_box, 1, 0x2c},
+    {message_box_close_box, 2, 0x89}, {message_box_close_box, 3, 0x00},
+    {message_box_close_box, 0, 0x10}, {message_box_close_box, 1, 0x2c},
+    {message_box_close_box, 2, 0x89}, {message_box_close_box, 3, 0x00},
+    {message_box_close_box, 0, 0x10}, {message_box_close_box, 1, 0x2c},
+    {message_box_close_box, 2, 0x89}, {message_box_close_box, 3, 0x00},
+    {message_box_close_box, 0, 0x10}, {message_box_close_box, 1, 0x2c},
+    {message_box_close_box, 2, 0x89}, {message_box_close_box, 3, 0x00},
+    {message_box_close_box, 0, 0x10}, {message_box_close_box, 1, 0x2c},
+    {message_box_close_box, 2, 0x89}, {message_box_close_box, 3, 0x00},
 };
 
 enum MessageBoxCloseCalled : uint8_t {
@@ -124,7 +124,7 @@ inline constexpr MessageBoxCloseCall message_box_close_calls[] = {
     {message_box_close_calls_unlock, 1, {{-1, 289406976}}, {-1, 0}},
     {message_box_close_calls_release, 1, {{message_box_close_box, 0}}, {-1, 0}},
 };
-// End of reference cases hsgjkhmgnr.
+// End of reference cases hkqyvjvrhn.
 
 // Reference cases, generated: set svwysnvrhw, 32 cases. Do not edit by hand.
 enum HouseDrawBuffer : int8_t { house_draw_console };

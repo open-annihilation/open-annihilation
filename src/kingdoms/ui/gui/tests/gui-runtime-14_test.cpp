@@ -919,7 +919,7 @@ inline constexpr SetWidgetFontCall set_widget_font_calls[] = {
 };
 // End of reference cases jrpgvwpwyk.
 
-// Reference cases, generated: set zxmjjzwjxv, 9 cases. Do not edit by hand.
+// Reference cases, generated: set khkskpgvnw, 9 cases. Do not edit by hand.
 enum SetNamedStateFrameBuffer : int8_t {
     set_named_state_frame_window,
     set_named_state_frame_hooks,
@@ -965,7 +965,7 @@ inline constexpr SetNamedStateFrameCase set_named_state_frame_cases[] = {
      {set_named_state_frame_hooks, 0},
      3,
      {set_named_state_frame_slots, 0},
-     5716176u,
+     12606224u,
      {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
      {102u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
      {4, 5, 6},
@@ -981,7 +981,7 @@ inline constexpr SetNamedStateFrameCase set_named_state_frame_cases[] = {
      {set_named_state_frame_hooks, 0},
      3,
      {set_named_state_frame_slots, 0},
-     5716176u,
+     12606224u,
      {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
      {102u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
      {4, 5, 6},
@@ -997,7 +997,7 @@ inline constexpr SetNamedStateFrameCase set_named_state_frame_cases[] = {
      {set_named_state_frame_hooks, 0},
      3,
      {set_named_state_frame_slots, 0},
-     5716176u,
+     12606224u,
      {110u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
      {102u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
      {4, 5, 6},
@@ -1013,7 +1013,7 @@ inline constexpr SetNamedStateFrameCase set_named_state_frame_cases[] = {
      {set_named_state_frame_hooks, 0},
      3,
      {set_named_state_frame_slots, 0},
-     5716176u,
+     12606224u,
      {110u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
      {102u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
      {4, 5, 6},
@@ -1029,7 +1029,7 @@ inline constexpr SetNamedStateFrameCase set_named_state_frame_cases[] = {
      {set_named_state_frame_hooks, 0},
      3,
      {set_named_state_frame_slots, 0},
-     5716176u,
+     12606224u,
      {110u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
      {102u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
      {4, 5, 6},
@@ -1045,7 +1045,7 @@ inline constexpr SetNamedStateFrameCase set_named_state_frame_cases[] = {
      {set_named_state_frame_hooks, 0},
      3,
      {set_named_state_frame_slots, 0},
-     5716176u,
+     12606224u,
      {110u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
      {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
      {4, 5, 6},
@@ -1061,7 +1061,7 @@ inline constexpr SetNamedStateFrameCase set_named_state_frame_cases[] = {
      {set_named_state_frame_hooks, 0},
      3,
      {set_named_state_frame_slots, 0},
-     5716176u,
+     12606224u,
      {110u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
      {102u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
      {4, 5, 6},
@@ -1077,7 +1077,7 @@ inline constexpr SetNamedStateFrameCase set_named_state_frame_cases[] = {
      {set_named_state_frame_hooks, 0},
      3,
      {set_named_state_frame_slots, 0},
-     5716176u,
+     12606224u,
      {110u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
      {102u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
      {-1, 5, 6},
@@ -1093,7 +1093,7 @@ inline constexpr SetNamedStateFrameCase set_named_state_frame_cases[] = {
      {set_named_state_frame_hooks, 0},
      3,
      {set_named_state_frame_slots, 0},
-     5716176u,
+     12606224u,
      {80u, 114u, 101u, 115u, 115u, 101u, 100u, 0u},
      {66u, 117u, 116u, 116u, 111u, 110u, 0u, 0u},
      {-1, 5, 6},
@@ -1177,9 +1177,9 @@ inline constexpr SetNamedStateFrameCall set_named_state_frame_calls[] = {
      {-1, 0}},
     {set_named_state_frame_calls_create, 2, {{set_named_state_frame_text, 0}, {-1, 99}}, {-1, 63}},
 };
-// End of reference cases zxmjjzwjxv.
+// End of reference cases khkskpgvnw.
 
-// Reference cases, generated: set nnjhyxsvkh, 8 cases. Do not edit by hand.
+// Reference cases, generated: set yrkjzskrgr, 8 cases. Do not edit by hand.
 enum SetNamedStateTextBuffer : int8_t {
     set_named_state_text_window,
     set_named_state_text_hooks,
@@ -1225,7 +1225,7 @@ inline constexpr SetNamedStateTextCase set_named_state_text_cases[] = {
      {set_named_state_text_hooks, 0},
      3,
      {set_named_state_text_slots, 0},
-     5716176u,
+     12606224u,
      {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
      {97u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
      {4, 5, 6},
@@ -1241,7 +1241,7 @@ inline constexpr SetNamedStateTextCase set_named_state_text_cases[] = {
      {set_named_state_text_hooks, 0},
      3,
      {set_named_state_text_slots, 0},
-     5716176u,
+     12606224u,
      {110u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
      {97u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
      {4, 5, 6},
@@ -1257,7 +1257,7 @@ inline constexpr SetNamedStateTextCase set_named_state_text_cases[] = {
      {set_named_state_text_hooks, 0},
      3,
      {set_named_state_text_slots, 0},
-     5716176u,
+     12606224u,
      {110u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
      {97u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
      {4, 5, 6},
@@ -1273,7 +1273,7 @@ inline constexpr SetNamedStateTextCase set_named_state_text_cases[] = {
      {set_named_state_text_hooks, 0},
      3,
      {set_named_state_text_slots, 0},
-     5716176u,
+     12606224u,
      {110u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
      {97u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
      {4, 5, 6},
@@ -1289,7 +1289,7 @@ inline constexpr SetNamedStateTextCase set_named_state_text_cases[] = {
      {set_named_state_text_hooks, 0},
      3,
      {set_named_state_text_slots, 0},
-     5716176u,
+     12606224u,
      {110u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
      {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
      {4, 5, 6},
@@ -1305,7 +1305,7 @@ inline constexpr SetNamedStateTextCase set_named_state_text_cases[] = {
      {set_named_state_text_hooks, 0},
      3,
      {set_named_state_text_slots, 0},
-     5716176u,
+     12606224u,
      {110u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
      {97u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
      {4, 5, 6},
@@ -1321,7 +1321,7 @@ inline constexpr SetNamedStateTextCase set_named_state_text_cases[] = {
      {set_named_state_text_hooks, 0},
      3,
      {set_named_state_text_slots, 0},
-     5716176u,
+     12606224u,
      {110u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
      {97u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
      {-1, 5, 6},
@@ -1337,7 +1337,7 @@ inline constexpr SetNamedStateTextCase set_named_state_text_cases[] = {
      {set_named_state_text_hooks, 0},
      3,
      {set_named_state_text_slots, 0},
-     5716176u,
+     12606224u,
      {80u, 114u, 101u, 115u, 115u, 101u, 100u, 0u},
      {66u, 117u, 116u, 116u, 111u, 110u, 0u, 0u},
      {-1, 5, 6},
@@ -1421,7 +1421,7 @@ inline constexpr SetNamedStateTextCall set_named_state_text_calls[] = {
      {-1, 0}},
     {set_named_state_text_calls_create, 2, {{set_named_state_text_text, 0}, {-1, 5}}, {-1, 63}},
 };
-// End of reference cases nnjhyxsvkh.
+// End of reference cases yrkjzskrgr.
 
 // Reference cases, generated: set wqmvsqknnh, 7 cases. Do not edit by hand.
 enum SetWidgetTextBuffer : int8_t { set_widget_text_window, set_widget_text_text };
@@ -2507,7 +2507,7 @@ inline constexpr LoadFromStreamCall load_from_stream_calls[] = {
 };
 // End of reference cases grpvngpmpt.
 
-// Reference cases, generated: set pstpxxhsrj, 6 cases. Do not edit by hand.
+// Reference cases, generated: set qnnxyxyhgw, 6 cases. Do not edit by hand.
 enum FocusTargetBuffer : int8_t {
     focus_target_window,
     focus_target_parent,
@@ -2560,7 +2560,7 @@ inline constexpr FocusTargetCase focus_target_cases[] = {
      0u,
      {focus_target_parent, 0},
      {focus_target_hooks, 0},
-     5715056u,
+     10476816u,
      {focus_target_target, 0},
      1,
      2},
@@ -2584,7 +2584,7 @@ inline constexpr FocusTargetCase focus_target_cases[] = {
      1u,
      {focus_target_parent, 0},
      {focus_target_hooks, 0},
-     5715056u,
+     10476816u,
      {-1, 0},
      4,
      1},
@@ -2596,7 +2596,7 @@ inline constexpr FocusTargetCase focus_target_cases[] = {
      1u,
      {focus_target_parent, 0},
      {focus_target_hooks, 0},
-     5715056u,
+     10476816u,
      {focus_target_target, 0},
      5,
      2},
@@ -2642,8 +2642,8 @@ inline constexpr FocusTargetCall focus_target_calls[] = {
     {focus_target_calls_is_shown, 1, {{focus_target_window, 0}}, {-1, 256}},
 };
 
-// End of reference cases pstpxxhsrj.
-// Reference cases, generated: set skhggwwnqt, 11 cases. Do not edit by hand.
+// End of reference cases qnnxyxyhgw.
+// Reference cases, generated: set qrvqytqypn, 11 cases. Do not edit by hand.
 enum KeyDownBuffer : int8_t {
     key_down_window,
     key_down_parent,
@@ -2684,7 +2684,7 @@ inline constexpr KeyDownCase key_down_cases[] = {
      {key_down_self_vt, 0},
      {-1, 0},
      {-1, 0},
-     5714992u,
+     14687760u,
      0u,
      0u,
      0,
@@ -2697,7 +2697,7 @@ inline constexpr KeyDownCase key_down_cases[] = {
      {key_down_self_vt, 0},
      {-1, 0},
      {-1, 0},
-     5714992u,
+     14687760u,
      0u,
      0u,
      8,
@@ -2710,7 +2710,7 @@ inline constexpr KeyDownCase key_down_cases[] = {
      {key_down_self_vt, 0},
      {-1, 0},
      {-1, 0},
-     5714992u,
+     14687760u,
      0u,
      0u,
      9,
@@ -2723,7 +2723,7 @@ inline constexpr KeyDownCase key_down_cases[] = {
      {key_down_self_vt, 0},
      {-1, 0},
      {-1, 0},
-     5714992u,
+     14687760u,
      0u,
      0u,
      9,
@@ -2736,7 +2736,7 @@ inline constexpr KeyDownCase key_down_cases[] = {
      {key_down_self_vt, 0},
      {-1, 0},
      {-1, 0},
-     5714992u,
+     14687760u,
      0u,
      0u,
      9,
@@ -2749,9 +2749,9 @@ inline constexpr KeyDownCase key_down_cases[] = {
      {key_down_self_vt, 0},
      {key_down_parent, 0},
      {key_down_parent_vt, 0},
-     5714992u,
-     5715056u,
-     5715648u,
+     14687760u,
+     10476816u,
+     14673936u,
      10,
      16909060u,
      7,
@@ -2762,9 +2762,9 @@ inline constexpr KeyDownCase key_down_cases[] = {
      {key_down_self_vt, 0},
      {key_down_parent, 0},
      {key_down_parent_vt, 0},
-     5714992u,
-     5715056u,
-     5715648u,
+     14687760u,
+     10476816u,
+     14673936u,
      9,
      287453953u,
      8,
@@ -2775,7 +2775,7 @@ inline constexpr KeyDownCase key_down_cases[] = {
      {key_down_self_vt, 0},
      {-1, 0},
      {-1, 0},
-     5714992u,
+     14687760u,
      0u,
      0u,
      8,
@@ -2788,9 +2788,9 @@ inline constexpr KeyDownCase key_down_cases[] = {
      {key_down_self_vt, 0},
      {key_down_parent, 0},
      {key_down_parent_vt, 0},
-     5714992u,
-     5715056u,
-     5715648u,
+     14687760u,
+     10476816u,
+     14673936u,
      406,
      256u,
      11,
@@ -2801,9 +2801,9 @@ inline constexpr KeyDownCase key_down_cases[] = {
      {key_down_self_vt, 0},
      {key_down_parent, 0},
      {key_down_parent_vt, 0},
-     5714992u,
-     5715056u,
-     5715648u,
+     14687760u,
+     10476816u,
+     14673936u,
      407,
      1u,
      12,
@@ -2814,9 +2814,9 @@ inline constexpr KeyDownCase key_down_cases[] = {
      {key_down_self_vt, 0},
      {key_down_parent, 0},
      {key_down_parent_vt, 0},
-     5714992u,
-     5715056u,
-     5715648u,
+     14687760u,
+     10476816u,
+     14673936u,
      265,
      256u,
      13,
@@ -2869,8 +2869,8 @@ inline constexpr KeyDownCall key_down_calls[] = {
     {key_down_calls_parent_key, 2, {{key_down_parent, 0}, {key_down_message, 0}}, {-1, 256}},
 };
 
-// End of reference cases skhggwwnqt.
-// Reference cases, generated: set pjyvyynzys, 5 cases. Do not edit by hand.
+// End of reference cases qrvqytqypn.
+// Reference cases, generated: set gxvtqqhqzz, 5 cases. Do not edit by hand.
 enum RaiseWindowBuffer : int8_t {
     raise_window_child,
     raise_window_parent,
@@ -2933,7 +2933,7 @@ inline constexpr RaiseWindowCase raise_window_cases[] = {
      {raise_window_kids, 0},
      {raise_window_kids, 12},
      {raise_window_kids, 16},
-     4367984u,
+     16754960u,
      {raise_window_other, 0},
      {raise_window_child, 0},
      {raise_window_tail, 0},
@@ -2949,7 +2949,7 @@ inline constexpr RaiseWindowCase raise_window_cases[] = {
      {raise_window_kids, 0},
      {raise_window_kids, 8},
      {raise_window_kids, 16},
-     4367984u,
+     16754960u,
      {raise_window_other, 0},
      {raise_window_child, 0},
      {-1, 0},
@@ -2965,7 +2965,7 @@ inline constexpr RaiseWindowCase raise_window_cases[] = {
      {raise_window_kids, 0},
      {raise_window_kids, 4},
      {raise_window_kids, 8},
-     4367984u,
+     16754960u,
      {raise_window_other, 0},
      {-1, 0},
      {-1, 0},
@@ -2981,7 +2981,7 @@ inline constexpr RaiseWindowCase raise_window_cases[] = {
      {raise_window_kids, 0},
      {raise_window_kids, 8},
      {raise_window_kids, 8},
-     4367984u,
+     16754960u,
      {raise_window_child, 0},
      {raise_window_other, 0},
      {-1, 0},
@@ -3029,7 +3029,7 @@ inline constexpr RaiseWindowCall raise_window_calls[] = {
     {raise_window_calls_parent_raise, 1, {{raise_window_parent, 0}}, {-1, 0}},
     {raise_window_calls_parent_raise, 1, {{raise_window_parent, 0}}, {-1, 0}},
 };
-// End of reference cases pjyvyynzys.
+// End of reference cases gxvtqqhqzz.
 
 // Each small buffer starts on its own 256-byte boundary. Keeping their
 // spacing lets us apply the recorded byte changes to child references.

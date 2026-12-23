@@ -217,7 +217,7 @@ inline constexpr VisualDefaultsCall visual_defaults_calls[] = {
 };
 
 // End of reference cases mtzptkhwgy.
-// Reference cases, generated: set vrxhjkknxh, 1 case. Do not edit by hand.
+// Reference cases, generated: set gptmvvgvqx, 1 case. Do not edit by hand.
 enum MusicOpenOptionsBuffer : int8_t {
     music_open_options_page,
     music_open_options_owner,
@@ -265,9 +265,9 @@ struct MusicOpenOptionsChange {
 };
 
 inline constexpr MusicOpenOptionsChange music_open_options_changes[] = {
-    {music_open_options_page, 0, 0xdc},
-    {music_open_options_page, 1, 0x20},
-    {music_open_options_page, 2, 0x5f},
+    {music_open_options_page, 0, 0x10},
+    {music_open_options_page, 1, 0x83},
+    {music_open_options_page, 2, 0xe7},
     {music_open_options_page, 121, 0x38},
     {music_open_options_page, 137, 0x38},
     {music_open_options_page, 153, 0x09},
@@ -331,7 +331,7 @@ inline constexpr MusicOpenOptionsCall music_open_options_calls[] = {
     {music_open_options_calls_refresh, 1, {{music_open_options_page, 0}}, {-1, 0}},
 };
 
-// End of reference cases vrxhjkknxh.
+// End of reference cases gptmvvgvqx.
 // Reference cases, generated: set zhjvzpqvgq, 4 cases. Do not edit by hand.
 enum MusicRefreshBuffer : int8_t {
     music_refresh_page,

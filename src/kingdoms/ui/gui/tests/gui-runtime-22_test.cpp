@@ -22,7 +22,7 @@
 #include <string>
 #include <vector>
 
-// Reference cases, generated: set gmvzwxznjw, 4 cases. Do not edit by hand.
+// Reference cases, generated: set gpgsmyytkn, 4 cases. Do not edit by hand.
 enum WindowCreateBuffer : int8_t { window_create_storage };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -59,8 +59,8 @@ struct WindowCreateChange {
 };
 
 inline constexpr WindowCreateChange window_create_changes[] = {
-    {window_create_storage, 0, 0x4c},   {window_create_storage, 1, 0x47},
-    {window_create_storage, 2, 0x5f},   {window_create_storage, 3, 0x00},
+    {window_create_storage, 0, 0x10},   {window_create_storage, 1, 0x99},
+    {window_create_storage, 2, 0xb0},   {window_create_storage, 3, 0x00},
     {window_create_storage, 44, 0x00},  {window_create_storage, 48, 0x00},
     {window_create_storage, 49, 0x00},  {window_create_storage, 50, 0x00},
     {window_create_storage, 51, 0x00},  {window_create_storage, 52, 0x00},
@@ -87,8 +87,8 @@ inline constexpr WindowCreateChange window_create_changes[] = {
     {window_create_storage, 110, 0x00}, {window_create_storage, 111, 0x00},
     {window_create_storage, 112, 0x00}, {window_create_storage, 113, 0x00},
     {window_create_storage, 114, 0x00}, {window_create_storage, 115, 0x00},
-    {window_create_storage, 0, 0x4c},   {window_create_storage, 1, 0x47},
-    {window_create_storage, 2, 0x5f},   {window_create_storage, 3, 0x00},
+    {window_create_storage, 0, 0x10},   {window_create_storage, 1, 0x99},
+    {window_create_storage, 2, 0xb0},   {window_create_storage, 3, 0x00},
     {window_create_storage, 44, 0x11},  {window_create_storage, 48, 0x00},
     {window_create_storage, 49, 0x00},  {window_create_storage, 50, 0x00},
     {window_create_storage, 51, 0x00},  {window_create_storage, 52, 0x00},
@@ -115,8 +115,8 @@ inline constexpr WindowCreateChange window_create_changes[] = {
     {window_create_storage, 110, 0x00}, {window_create_storage, 111, 0x00},
     {window_create_storage, 112, 0x00}, {window_create_storage, 113, 0x00},
     {window_create_storage, 114, 0x00}, {window_create_storage, 115, 0x00},
-    {window_create_storage, 0, 0x4c},   {window_create_storage, 1, 0x47},
-    {window_create_storage, 2, 0x5f},   {window_create_storage, 3, 0x00},
+    {window_create_storage, 0, 0x10},   {window_create_storage, 1, 0x99},
+    {window_create_storage, 2, 0xb0},   {window_create_storage, 3, 0x00},
     {window_create_storage, 44, 0x00},  {window_create_storage, 48, 0x00},
     {window_create_storage, 49, 0x00},  {window_create_storage, 50, 0x00},
     {window_create_storage, 51, 0x00},  {window_create_storage, 52, 0x00},
@@ -165,9 +165,9 @@ inline constexpr WindowCreateCall window_create_calls[] = {
     {window_create_calls_base, 1, {{window_create_storage, 0}}, {-1, 0}},
     {window_create_calls_allocate, 1, {{-1, 121}}, {-1, 0}},
 };
-// End of reference cases gmvzwxznjw.
+// End of reference cases gpgsmyytkn.
 
-// Reference cases, generated: set rwymmytzrp, 3 cases. Do not edit by hand.
+// Reference cases, generated: set jtxmpgnnjx, 3 cases. Do not edit by hand.
 enum SingleCreateBuffer : int8_t { single_create_storage };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -203,16 +203,16 @@ struct SingleCreateChange {
 };
 
 inline constexpr SingleCreateChange single_create_changes[] = {
-    {single_create_storage, 0, 0x8c},   {single_create_storage, 1, 0x4b},
-    {single_create_storage, 2, 0x5f},   {single_create_storage, 3, 0x00},
+    {single_create_storage, 0, 0x10},   {single_create_storage, 1, 0x40},
+    {single_create_storage, 2, 0xcd},   {single_create_storage, 3, 0x00},
     {single_create_storage, 121, 0x00}, {single_create_storage, 125, 0x00},
     {single_create_storage, 126, 0x00}, {single_create_storage, 127, 0x00},
     {single_create_storage, 128, 0x00}, {single_create_storage, 129, 0x00},
     {single_create_storage, 130, 0x00}, {single_create_storage, 131, 0x00},
     {single_create_storage, 132, 0x00}, {single_create_storage, 133, 0x00},
     {single_create_storage, 134, 0x00}, {single_create_storage, 135, 0x00},
-    {single_create_storage, 136, 0x00}, {single_create_storage, 0, 0x8c},
-    {single_create_storage, 1, 0x4b},   {single_create_storage, 2, 0x5f},
+    {single_create_storage, 136, 0x00}, {single_create_storage, 0, 0x10},
+    {single_create_storage, 1, 0x40},   {single_create_storage, 2, 0xcd},
     {single_create_storage, 3, 0x00},   {single_create_storage, 121, 0x11},
     {single_create_storage, 125, 0x00}, {single_create_storage, 126, 0x00},
     {single_create_storage, 127, 0x00}, {single_create_storage, 128, 0x00},
@@ -240,9 +240,9 @@ inline constexpr SingleCreateCall single_create_calls[] = {
     {single_create_calls_gadget, 1, {{single_create_storage, 0}}, {-1, 0}},
     {single_create_calls_allocate, 1, {{-1, 198}}, {-1, 0}},
 };
-// End of reference cases rwymmytzrp.
+// End of reference cases jtxmpgnnjx.
 
-// Reference cases, generated: set vyvjxxxjtq, 3 cases. Do not edit by hand.
+// Reference cases, generated: set qgrmzwkvsh, 3 cases. Do not edit by hand.
 enum GridCreateBuffer : int8_t { grid_create_storage };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -278,16 +278,16 @@ struct GridCreateChange {
 };
 
 inline constexpr GridCreateChange grid_create_changes[] = {
-    {grid_create_storage, 0, 0xc0},   {grid_create_storage, 1, 0x5b},
-    {grid_create_storage, 2, 0x5f},   {grid_create_storage, 3, 0x00},
+    {grid_create_storage, 0, 0x10},   {grid_create_storage, 1, 0x6f},
+    {grid_create_storage, 2, 0xbd},   {grid_create_storage, 3, 0x00},
     {grid_create_storage, 129, 0x00}, {grid_create_storage, 133, 0x00},
     {grid_create_storage, 134, 0x00}, {grid_create_storage, 135, 0x00},
     {grid_create_storage, 136, 0x00}, {grid_create_storage, 137, 0x00},
     {grid_create_storage, 138, 0x00}, {grid_create_storage, 139, 0x00},
     {grid_create_storage, 140, 0x00}, {grid_create_storage, 141, 0x00},
     {grid_create_storage, 142, 0x00}, {grid_create_storage, 143, 0x00},
-    {grid_create_storage, 144, 0x00}, {grid_create_storage, 0, 0xc0},
-    {grid_create_storage, 1, 0x5b},   {grid_create_storage, 2, 0x5f},
+    {grid_create_storage, 144, 0x00}, {grid_create_storage, 0, 0x10},
+    {grid_create_storage, 1, 0x6f},   {grid_create_storage, 2, 0xbd},
     {grid_create_storage, 3, 0x00},   {grid_create_storage, 129, 0x11},
     {grid_create_storage, 133, 0x00}, {grid_create_storage, 134, 0x00},
     {grid_create_storage, 135, 0x00}, {grid_create_storage, 136, 0x00},
@@ -315,9 +315,9 @@ inline constexpr GridCreateCall grid_create_calls[] = {
     {grid_create_calls_gadget, 1, {{grid_create_storage, 0}}, {-1, 0}},
     {grid_create_calls_allocate, 1, {{-1, 173}}, {-1, 0}},
 };
-// End of reference cases vyvjxxxjtq.
+// End of reference cases qgrmzwkvsh.
 
-// Reference cases, generated: set sqrshmntpt, 3 cases. Do not edit by hand.
+// Reference cases, generated: set gvytzmwgrv, 3 cases. Do not edit by hand.
 enum PageCreateBuffer : int8_t { page_create_storage };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -353,16 +353,16 @@ struct PageCreateChange {
 };
 
 inline constexpr PageCreateChange page_create_changes[] = {
-    {page_create_storage, 0, 0x64},   {page_create_storage, 1, 0x5c},
-    {page_create_storage, 2, 0x5f},   {page_create_storage, 3, 0x00},
+    {page_create_storage, 0, 0x10},   {page_create_storage, 1, 0x48},
+    {page_create_storage, 2, 0xae},   {page_create_storage, 3, 0x00},
     {page_create_storage, 125, 0x00}, {page_create_storage, 129, 0x00},
     {page_create_storage, 130, 0x00}, {page_create_storage, 131, 0x00},
     {page_create_storage, 132, 0x00}, {page_create_storage, 133, 0x00},
     {page_create_storage, 134, 0x00}, {page_create_storage, 135, 0x00},
     {page_create_storage, 136, 0x00}, {page_create_storage, 137, 0x00},
     {page_create_storage, 138, 0x00}, {page_create_storage, 139, 0x00},
-    {page_create_storage, 140, 0x00}, {page_create_storage, 0, 0x64},
-    {page_create_storage, 1, 0x5c},   {page_create_storage, 2, 0x5f},
+    {page_create_storage, 140, 0x00}, {page_create_storage, 0, 0x10},
+    {page_create_storage, 1, 0x48},   {page_create_storage, 2, 0xae},
     {page_create_storage, 3, 0x00},   {page_create_storage, 125, 0x11},
     {page_create_storage, 129, 0x00}, {page_create_storage, 130, 0x00},
     {page_create_storage, 131, 0x00}, {page_create_storage, 132, 0x00},
@@ -390,9 +390,9 @@ inline constexpr PageCreateCall page_create_calls[] = {
     {page_create_calls_panel, 1, {{page_create_storage, 0}}, {-1, 0}},
     {page_create_calls_allocate, 1, {{-1, 141}}, {-1, 0}},
 };
-// End of reference cases sqrshmntpt.
+// End of reference cases gvytzmwgrv.
 
-// Reference cases, generated: set yszyxsjvyk, 1 case. Do not edit by hand.
+// Reference cases, generated: set hjphzwggtt, 1 case. Do not edit by hand.
 enum SbuttonConstructBuffer : int8_t { sbutton_construct_storage };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -426,9 +426,9 @@ struct SbuttonConstructChange {
 };
 
 inline constexpr SbuttonConstructChange sbutton_construct_changes[] = {
-    {sbutton_construct_storage, 0, 0x30},
-    {sbutton_construct_storage, 1, 0x59},
-    {sbutton_construct_storage, 2, 0x5f},
+    {sbutton_construct_storage, 0, 0x10},
+    {sbutton_construct_storage, 1, 0xf8},
+    {sbutton_construct_storage, 2, 0xd5},
     {sbutton_construct_storage, 3, 0x00},
 };
 
@@ -446,9 +446,9 @@ struct SbuttonConstructCall {
 inline constexpr SbuttonConstructCall sbutton_construct_calls[] = {
     {sbutton_construct_calls_focus_free, 1, {{sbutton_construct_storage, 0}}, {-1, 0}},
 };
-// End of reference cases yszyxsjvyk.
+// End of reference cases hjphzwggtt.
 
-// Reference cases, generated: set spykxzgvkx, 1 case. Do not edit by hand.
+// Reference cases, generated: set xvysztwktt, 1 case. Do not edit by hand.
 enum StageConstructBuffer : int8_t { stage_construct_storage };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -482,9 +482,9 @@ struct StageConstructChange {
 };
 
 inline constexpr StageConstructChange stage_construct_changes[] = {
-    {stage_construct_storage, 0, 0xd4},
-    {stage_construct_storage, 1, 0x59},
-    {stage_construct_storage, 2, 0x5f},
+    {stage_construct_storage, 0, 0x10},
+    {stage_construct_storage, 1, 0x6e},
+    {stage_construct_storage, 2, 0x9e},
     {stage_construct_storage, 3, 0x00},
     {stage_construct_storage, 121, 0x02},
     {stage_construct_storage, 122, 0x00},
@@ -516,9 +516,9 @@ inline constexpr StageConstructCall stage_construct_calls[] = {
     {stage_construct_calls_set_count, 2, {{stage_construct_storage, 0}, {-1, 3}}, {-1, 0}},
     {stage_construct_calls_set_state, 2, {{stage_construct_storage, 0}, {-1, 2}}, {-1, 0}},
 };
-// End of reference cases spykxzgvkx.
+// End of reference cases xvysztwktt.
 
-// Reference cases, generated: set qzwqsnpvtw, 2 cases. Do not edit by hand.
+// Reference cases, generated: set jyqnjnqtkq, 2 cases. Do not edit by hand.
 enum EditConstructBuffer : int8_t { edit_construct_storage, edit_construct_text };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -553,8 +553,8 @@ struct EditConstructChange {
 };
 
 inline constexpr EditConstructChange edit_construct_changes[] = {
-    {edit_construct_storage, 0, 0x78},   {edit_construct_storage, 1, 0x5a},
-    {edit_construct_storage, 2, 0x5f},   {edit_construct_storage, 3, 0x00},
+    {edit_construct_storage, 0, 0x10},   {edit_construct_storage, 1, 0x0a},
+    {edit_construct_storage, 2, 0xdd},   {edit_construct_storage, 3, 0x00},
     {edit_construct_storage, 121, 0x00}, {edit_construct_storage, 122, 0x11},
     {edit_construct_storage, 123, 0x00}, {edit_construct_storage, 124, 0x38},
     {edit_construct_storage, 125, 0x00}, {edit_construct_storage, 126, 0x00},
@@ -565,8 +565,8 @@ inline constexpr EditConstructChange edit_construct_changes[] = {
     {edit_construct_storage, 135, 0x00}, {edit_construct_storage, 136, 0x00},
     {edit_construct_storage, 137, 0x06}, {edit_construct_storage, 138, 0x00},
     {edit_construct_storage, 139, 0x00}, {edit_construct_storage, 140, 0x00},
-    {edit_construct_text, 0, 0x00},      {edit_construct_storage, 0, 0x78},
-    {edit_construct_storage, 1, 0x5a},   {edit_construct_storage, 2, 0x5f},
+    {edit_construct_text, 0, 0x00},      {edit_construct_storage, 0, 0x10},
+    {edit_construct_storage, 1, 0x0a},   {edit_construct_storage, 2, 0xdd},
     {edit_construct_storage, 3, 0x00},   {edit_construct_storage, 121, 0x00},
     {edit_construct_storage, 122, 0x00}, {edit_construct_storage, 123, 0x00},
     {edit_construct_storage, 124, 0x00}, {edit_construct_storage, 125, 0x00},
@@ -606,9 +606,9 @@ inline constexpr EditConstructCall edit_construct_calls[] = {
     {edit_construct_calls_set_count, 2, {{edit_construct_storage, 0}, {-1, 2}}, {-1, 0}},
     {edit_construct_calls_set_state, 2, {{edit_construct_storage, 0}, {-1, 1}}, {-1, 0}},
 };
-// End of reference cases qzwqsnpvtw.
+// End of reference cases jyqnjnqtkq.
 
-// Reference cases, generated: set nwsstmvjrr, 2 cases. Do not edit by hand.
+// Reference cases, generated: set gntykynzgs, 2 cases. Do not edit by hand.
 enum EditDestroyBuffer : int8_t { edit_destroy_storage, edit_destroy_text };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -643,13 +643,13 @@ struct EditDestroyChange {
 };
 
 inline constexpr EditDestroyChange edit_destroy_changes[] = {
-    {edit_destroy_storage, 0, 0x78},
-    {edit_destroy_storage, 1, 0x5a},
-    {edit_destroy_storage, 2, 0x5f},
+    {edit_destroy_storage, 0, 0x10},
+    {edit_destroy_storage, 1, 0x0a},
+    {edit_destroy_storage, 2, 0xdd},
     {edit_destroy_storage, 3, 0x00},
-    {edit_destroy_storage, 0, 0x78},
-    {edit_destroy_storage, 1, 0x5a},
-    {edit_destroy_storage, 2, 0x5f},
+    {edit_destroy_storage, 0, 0x10},
+    {edit_destroy_storage, 1, 0x0a},
+    {edit_destroy_storage, 2, 0xdd},
     {edit_destroy_storage, 3, 0x00},
 };
 
@@ -669,7 +669,7 @@ inline constexpr EditDestroyCall edit_destroy_calls[] = {
     {edit_destroy_calls_gadget, 1, {{edit_destroy_storage, 0}}, {-1, 0}},
     {edit_destroy_calls_gadget, 1, {{edit_destroy_storage, 0}}, {-1, 0}},
 };
-// End of reference cases nwsstmvjrr.
+// End of reference cases gntykynzgs.
 
 // Reference cases, generated: set ysytnyzhtx, 2 cases. Do not edit by hand.
 enum SbuttonLoadBuffer : int8_t { sbutton_load_button, sbutton_load_stream };
@@ -922,7 +922,7 @@ inline constexpr StateIndexCase state_index_cases[] = {
 };
 // End of reference cases vwvwxhmxjt.
 
-// Reference cases, generated: set knmnksrvjy, 8 cases. Do not edit by hand.
+// Reference cases, generated: set vqqtphxkxs, 8 cases. Do not edit by hand.
 enum StateNameBuffer : int8_t { state_name_box };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -943,14 +943,14 @@ struct StateNameCase {
 inline constexpr StateNameCase state_name_cases[] = {
     {"negative", {state_name_box, 0}, -1, 2, 0u},
     {"below zero far", {state_name_box, 0}, -100, 2, 0u},
-    {"zero", {state_name_box, 0}, 0, 2, 6428776u},
-    {"one", {state_name_box, 0}, 1, 2, 6428788u},
+    {"zero", {state_name_box, 0}, 0, 2, 10442256u},
+    {"one", {state_name_box, 0}, 1, 2, 16056592u},
     {"at count", {state_name_box, 0}, 2, 2, 0u},
     {"above count", {state_name_box, 0}, 3, 2, 0u},
     {"count zero", {state_name_box, 0}, 0, 0, 0u},
     {"count one rejects enabled", {state_name_box, 0}, 1, 1, 0u},
 };
-// End of reference cases knmnksrvjy.
+// End of reference cases vqqtphxkxs.
 
 // Reference cases, generated: set hsnwwrvwsy, 8 cases. Do not edit by hand.
 enum SbuttonWriteBuffer : int8_t {

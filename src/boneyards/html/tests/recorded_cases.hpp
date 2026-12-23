@@ -501,7 +501,7 @@ inline constexpr HtmlTableCellAtCase html_table_cell_at_cases[] = {
 };
 // End of reference cases wkzwtxpysy.
 
-// Reference cases, generated: set ttsqtqtsvv, 3 cases. Do not edit by hand.
+// Reference cases, generated: set rgtzwrwzwj, 3 cases. Do not edit by hand.
 enum HtmlLayoutCellBuffer : int8_t {
     html_layout_cell_record,
     html_layout_cell_flow,
@@ -535,7 +535,7 @@ struct HtmlLayoutCellCase {
 inline constexpr HtmlLayoutCellCase html_layout_cell_cases[] = {
     {"nonzero cell box",
      {html_layout_cell_record, 0},
-     6216484u,
+     12098320u,
      100,
      24,
      {html_layout_cell_flow, 0},
@@ -547,7 +547,7 @@ inline constexpr HtmlLayoutCellCase html_layout_cell_cases[] = {
      1},
     {"origin cell",
      {html_layout_cell_record, 0},
-     6216484u,
+     12098320u,
      15,
      0,
      {html_layout_cell_flow, 0},
@@ -559,7 +559,7 @@ inline constexpr HtmlLayoutCellCase html_layout_cell_cases[] = {
      1},
     {"tall offset cell",
      {html_layout_cell_record, 0},
-     6216484u,
+     12098320u,
      450,
      310,
      {html_layout_cell_flow, 0},
@@ -596,9 +596,9 @@ inline constexpr HtmlLayoutCellCall html_layout_cell_calls[] = {
      {{html_layout_cell_flow, 0}, {html_layout_cell_canvas, 0}, {-2, 0}},
      {-1, 1}},
 };
-// End of reference cases ttsqtqtsvv.
+// End of reference cases rgtzwrwzwj.
 
-// Reference cases, generated: set nnggmgntkr, 1 case. Do not edit by hand.
+// Reference cases, generated: set nhntnhytsz, 1 case. Do not edit by hand.
 enum HtmlConstructGameImageBuffer : int8_t { html_construct_game_image_record };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -638,8 +638,8 @@ struct HtmlConstructGameImageChange {
 };
 
 inline constexpr HtmlConstructGameImageChange html_construct_game_image_changes[] = {
-    {html_construct_game_image_record, 0, 0x0c},  {html_construct_game_image_record, 1, 0xda},
-    {html_construct_game_image_record, 2, 0x5e},  {html_construct_game_image_record, 3, 0x00},
+    {html_construct_game_image_record, 0, 0x10},  {html_construct_game_image_record, 1, 0xe0},
+    {html_construct_game_image_record, 2, 0x99},  {html_construct_game_image_record, 3, 0x00},
     {html_construct_game_image_record, 21, 0x00}, {html_construct_game_image_record, 22, 0x00},
     {html_construct_game_image_record, 23, 0x00}, {html_construct_game_image_record, 24, 0x00},
     {html_construct_game_image_record, 25, 0x00}, {html_construct_game_image_record, 26, 0x00},
@@ -685,9 +685,9 @@ inline constexpr HtmlConstructGameImageCall html_construct_game_image_calls[] = 
      {{html_construct_game_image_record, 0}, {-1, 3722248196}},
      {-1, 0}},
 };
-// End of reference cases nnggmgntkr.
+// End of reference cases nhntnhytsz.
 
-// Reference cases, generated: set gwvjzxkqyg, 2 cases. Do not edit by hand.
+// Reference cases, generated: set wmzvnwrhkz, 2 cases. Do not edit by hand.
 enum HtmlDestroyGameImageBuffer : int8_t {
     html_destroy_game_image_record,
     html_destroy_game_image_bitmap,
@@ -751,13 +751,13 @@ struct HtmlDestroyGameImageChange {
 };
 
 inline constexpr HtmlDestroyGameImageChange html_destroy_game_image_changes[] = {
-    {html_destroy_game_image_record, 0, 0x0c},     {html_destroy_game_image_record, 1, 0xda},
-    {html_destroy_game_image_record, 2, 0x5e},     {html_destroy_game_image_record, 22, 0x00},
+    {html_destroy_game_image_record, 0, 0x10},     {html_destroy_game_image_record, 1, 0xe0},
+    {html_destroy_game_image_record, 2, 0x99},     {html_destroy_game_image_record, 22, 0x00},
     {html_destroy_game_image_record, 24, 0x00},    {html_destroy_game_image_record, 50, 0x00},
     {html_destroy_game_image_record, 51, 0x00},    {html_destroy_game_image_record, 53, 0x00},
     {html_destroy_game_image_record, 66, 0x00},    {html_destroy_game_image_record, 67, 0x00},
-    {html_destroy_game_image_record, 69, 0x00},    {html_destroy_game_image_record, 0, 0x0c},
-    {html_destroy_game_image_record, 1, 0xda},     {html_destroy_game_image_record, 2, 0x5e},
+    {html_destroy_game_image_record, 69, 0x00},    {html_destroy_game_image_record, 0, 0x10},
+    {html_destroy_game_image_record, 1, 0xe0},     {html_destroy_game_image_record, 2, 0x99},
     {html_destroy_game_image_record, 50, 0x00},    {html_destroy_game_image_record, 51, 0x00},
     {html_destroy_game_image_record, 53, 0x00},    {html_destroy_game_image_record, 66, 0x00},
     {html_destroy_game_image_record, 67, 0x00},    {html_destroy_game_image_record, 69, 0x00},
@@ -791,7 +791,7 @@ inline constexpr HtmlDestroyGameImageCall html_destroy_game_image_calls[] = {
      {{html_destroy_game_image_record, 0}, {-1, 3722248196}},
      {-1, 0}},
 };
-// End of reference cases gwvjzxkqyg.
+// End of reference cases wmzvnwrhkz.
 
 // Reference cases, generated: set vhqnvvjqmj, 4 cases. Do not edit by hand.
 enum HtmlPrepareGameImageBuffer : int8_t {
@@ -1604,7 +1604,7 @@ inline constexpr HtmlSubdivideImagePlaceholderCall html_subdivide_image_placehol
 };
 // End of reference cases xryzwrtrky.
 
-// Reference cases, generated: set yqmsvmjrwv, 4 cases. Do not edit by hand.
+// Reference cases, generated: set ksmmvtqsgz, 4 cases. Do not edit by hand.
 enum HtmlDrawGameImageBuffer : int8_t {
     html_draw_game_image_image,
     html_draw_game_image_canvas,
@@ -1658,7 +1658,7 @@ inline constexpr HtmlDrawGameImageCase html_draw_game_image_cases[] = {
     {"bottom up 3x2 bitmap copy",
      {html_draw_game_image_image, 0},
      {html_draw_game_image_canvas, 0},
-     6216204u,
+     10084368u,
      3,
      1,
      {html_draw_game_image_bitmap, 0},
@@ -1669,7 +1669,7 @@ inline constexpr HtmlDrawGameImageCase html_draw_game_image_cases[] = {
      1u,
      {html_draw_game_image_pixels, 0},
      5,
-     4198400u,
+     8900624u,
      0u,
      0x00000000u,
      false,
@@ -1685,7 +1685,7 @@ inline constexpr HtmlDrawGameImageCase html_draw_game_image_cases[] = {
     {"clipped right edge copy",
      {html_draw_game_image_image, 0},
      {html_draw_game_image_canvas, 0},
-     6216204u,
+     10084368u,
      2,
      4,
      {html_draw_game_image_bitmap, 0},
@@ -1696,7 +1696,7 @@ inline constexpr HtmlDrawGameImageCase html_draw_game_image_cases[] = {
      1u,
      {html_draw_game_image_pixels, 0},
      5,
-     4198400u,
+     8900624u,
      0u,
      0x00000000u,
      false,
@@ -1712,7 +1712,7 @@ inline constexpr HtmlDrawGameImageCase html_draw_game_image_cases[] = {
     {"missing callback draws placeholder",
      {html_draw_game_image_image, 0},
      {html_draw_game_image_canvas, 0},
-     6216204u,
+     10084368u,
      4,
      0,
      {html_draw_game_image_bitmap, 0},
@@ -1723,7 +1723,7 @@ inline constexpr HtmlDrawGameImageCase html_draw_game_image_cases[] = {
      0u,
      {html_draw_game_image_pixels, 0},
      6,
-     4198400u,
+     8900624u,
      0u,
      0x00000000u,
      false,
@@ -1739,7 +1739,7 @@ inline constexpr HtmlDrawGameImageCase html_draw_game_image_cases[] = {
     {"missing bitmap draws placeholder",
      {html_draw_game_image_image, 0},
      {html_draw_game_image_canvas, 0},
-     6216204u,
+     10084368u,
      4,
      1,
      {-1, 0},
@@ -1750,7 +1750,7 @@ inline constexpr HtmlDrawGameImageCase html_draw_game_image_cases[] = {
      1u,
      {html_draw_game_image_pixels, 0},
      6,
-     4198400u,
+     8900624u,
      0u,
      0x00000000u,
      false,
@@ -1860,7 +1860,7 @@ inline constexpr HtmlDrawGameImageCall html_draw_game_image_calls[] = {
     {html_draw_game_image_calls_free, 1, {{html_draw_game_image_field_rows, 0}}, {-1, 0}},
     {html_draw_game_image_calls_free, 1, {{html_draw_game_image_field_cells, 0}}, {-1, 0}},
 };
-// End of reference cases yqmsvmjrwv.
+// End of reference cases ksmmvtqsgz.
 
 // Reference cases, generated: set trwhxksmqt, 8 cases. Do not edit by hand.
 enum BoneyardsLoadSurfaceByExtensionBuffer : int8_t {
@@ -2148,7 +2148,7 @@ inline constexpr BoneyardsParsePageTextCall boneyards_parse_page_text_calls[] = 
 };
 // End of reference cases knngtjqpmx.
 
-// Reference cases, generated: set zkgwnyrvjs, 3 cases. Do not edit by hand.
+// Reference cases, generated: set xmrsgmmhxr, 3 cases. Do not edit by hand.
 enum HtmlDrawBlockTextBuffer : int8_t {
     html_draw_block_text_record,
     html_draw_block_text_canvas,
@@ -2206,7 +2206,7 @@ inline constexpr HtmlDrawBlockTextCase html_draw_block_text_cases[] = {
     {"word in the default colour",
      {html_draw_block_text_record, 0},
      {html_draw_block_text_canvas, 0},
-     6216380u,
+     14553872u,
      40,
      7,
      12,
@@ -2221,10 +2221,10 @@ inline constexpr HtmlDrawBlockTextCase html_draw_block_text_cases[] = {
      0,
      0,
      15132390u,
-     4198400u,
-     4198416u,
-     4198432u,
-     4198448u,
+     8900624u,
+     15416336u,
+     10342672u,
+     10615824u,
      false,
      0,
      false,
@@ -2240,7 +2240,7 @@ inline constexpr HtmlDrawBlockTextCase html_draw_block_text_cases[] = {
     {"pink word at the top left",
      {html_draw_block_text_record, 0},
      {html_draw_block_text_canvas, 0},
-     6216380u,
+     14553872u,
      15,
      0,
      18,
@@ -2255,10 +2255,10 @@ inline constexpr HtmlDrawBlockTextCase html_draw_block_text_cases[] = {
      0,
      0,
      12599551u,
-     4198400u,
-     4198416u,
-     4198432u,
-     4198448u,
+     8900624u,
+     15416336u,
+     10342672u,
+     10615824u,
      false,
      0,
      false,
@@ -2274,7 +2274,7 @@ inline constexpr HtmlDrawBlockTextCase html_draw_block_text_cases[] = {
     {"word part way down",
      {html_draw_block_text_record, 0},
      {html_draw_block_text_canvas, 0},
-     6216380u,
+     14553872u,
      121,
      33,
      42,
@@ -2289,10 +2289,10 @@ inline constexpr HtmlDrawBlockTextCase html_draw_block_text_cases[] = {
      0,
      0,
      65296u,
-     4198400u,
-     4198416u,
-     4198432u,
-     4198448u,
+     8900624u,
+     15416336u,
+     10342672u,
+     10615824u,
      false,
      0,
      false,
@@ -2380,9 +2380,9 @@ inline constexpr HtmlDrawBlockTextCall html_draw_block_text_calls[] = {
      {{-1, 100}, {-1, 33}, {-1, 102}, {html_draw_block_text_text, 0}, {-1, 7}},
      {-1, 1}},
 };
-// End of reference cases zkgwnyrvjs.
+// End of reference cases xmrsgmmhxr.
 
-// Reference cases, generated: set pqkzmmkxhw, 2 cases. Do not edit by hand.
+// Reference cases, generated: set ythmkmrwmg, 2 cases. Do not edit by hand.
 enum HtmlMeasureTextWidthBuffer : int8_t {
     html_measure_text_width_record,
     html_measure_text_width_canvas,
@@ -2442,7 +2442,7 @@ inline constexpr HtmlMeasureTextWidthCase html_measure_text_width_cases[] = {
     {"unmeasured word",
      {html_measure_text_width_record, 0},
      {html_measure_text_width_canvas, 0},
-     6216380u,
+     14553872u,
      15,
      0,
      -1,
@@ -2458,10 +2458,10 @@ inline constexpr HtmlMeasureTextWidthCase html_measure_text_width_cases[] = {
      0,
      0,
      12599551u,
-     4198400u,
-     4198416u,
-     4198432u,
-     4198448u,
+     8900624u,
+     15416336u,
+     10342672u,
+     10615824u,
      5,
      false,
      0,
@@ -2478,7 +2478,7 @@ inline constexpr HtmlMeasureTextWidthCase html_measure_text_width_cases[] = {
     {"measured word is kept",
      {html_measure_text_width_record, 0},
      {html_measure_text_width_canvas, 0},
-     6216380u,
+     14553872u,
      40,
      7,
      12,
@@ -2494,10 +2494,10 @@ inline constexpr HtmlMeasureTextWidthCase html_measure_text_width_cases[] = {
      0,
      0,
      15132390u,
-     4198400u,
-     4198416u,
-     4198432u,
-     4198448u,
+     8900624u,
+     15416336u,
+     10342672u,
+     10615824u,
      12,
      false,
      0,
@@ -2567,9 +2567,9 @@ inline constexpr HtmlMeasureTextWidthCall html_measure_text_width_calls[] = {
      {{-1, 100}, {html_measure_text_width_canvas, 52}},
      {-1, 1}},
 };
-// End of reference cases pqkzmmkxhw.
+// End of reference cases ythmkmrwmg.
 
-// Reference cases, generated: set xkxtjpszmx, 2 cases. Do not edit by hand.
+// Reference cases, generated: set vqwqhynvzz, 2 cases. Do not edit by hand.
 enum HtmlDrawMissingGameImageBuffer : int8_t {
     html_draw_missing_game_image_image,
     html_draw_missing_game_image_canvas,
@@ -2623,7 +2623,7 @@ inline constexpr HtmlDrawMissingGameImageCase html_draw_missing_game_image_cases
     {"wide box on an odd page",
      {html_draw_missing_game_image_image, 0},
      {html_draw_missing_game_image_canvas, 0},
-     6216204u,
+     10084368u,
      7,
      2,
      {-1, 0},
@@ -2634,7 +2634,7 @@ inline constexpr HtmlDrawMissingGameImageCase html_draw_missing_game_image_cases
      0u,
      {html_draw_missing_game_image_pixels, 0},
      9,
-     4198400u,
+     8900624u,
      37u,
      0x3e140000u,
      false,
@@ -2650,7 +2650,7 @@ inline constexpr HtmlDrawMissingGameImageCase html_draw_missing_game_image_cases
     {"tall box at the last frame",
      {html_draw_missing_game_image_image, 0},
      {html_draw_missing_game_image_canvas, 0},
-     6216204u,
+     10084368u,
      9,
      3,
      {-1, 0},
@@ -2661,7 +2661,7 @@ inline constexpr HtmlDrawMissingGameImageCase html_draw_missing_game_image_cases
      0u,
      {html_draw_missing_game_image_pixels, 0},
      8,
-     4198400u,
+     8900624u,
      255u,
      0x3f7f0000u,
      false,
@@ -2873,6 +2873,6 @@ inline constexpr HtmlDrawMissingGameImageCall html_draw_missing_game_image_calls
      {{html_draw_missing_game_image_field_cells, 0}},
      {-1, 0}},
 };
-// End of reference cases xkxtjpszmx.
+// End of reference cases vqwqhynvzz.
 
 } // namespace html_recorded_cases

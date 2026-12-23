@@ -3228,7 +3228,7 @@ inline constexpr RadarContactChange radar_contact_changes[] = {
 };
 // End of reference cases shygqsjqzr.
 
-// Reference cases, generated: set qpjyhmxhxh, 7 cases. Do not edit by hand.
+// Reference cases, generated: set xjtpvvyqmv, 7 cases. Do not edit by hand.
 enum RadiusScanBuffer : int8_t { radius_scan_centre, radius_scan_game, radius_scan_cells, radius_scan_units, radius_scan_object, radius_scan_methods };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -3268,13 +3268,13 @@ struct RadiusScanCase {
     uint32_t call_count{};
 };
 inline constexpr RadiusScanCase radius_scan_cases[] = {
-    {"origin", {radius_scan_centre, 0}, 327680, {radius_scan_object, 0}, 0, 0, {radius_scan_cells, 0}, 2, 1, {radius_scan_units, 0}, {radius_scan_units, 624}, 0, 0, {radius_scan_units, 312}, {-1, 0}, 196608, 262144, {-1, 0}, {-1, 0}, 8388608, 0, {-1, 0}, {-1, 0}, {radius_scan_methods, 0}, 5218336u, {radius_scan_game, 0}, 0, 2},
-    {"large", {radius_scan_centre, 0}, 9830400, {radius_scan_object, 0}, 6553600, 0, {radius_scan_cells, 0}, 2, 1, {radius_scan_units, 0}, {radius_scan_units, 624}, 0, 0, {radius_scan_units, 312}, {-1, 0}, 196608, 262144, {-1, 0}, {-1, 0}, 8388608, 0, {-1, 0}, {-1, 0}, {radius_scan_methods, 0}, 5218336u, {radius_scan_game, 0}, 2, 3},
-    {"clip", {radius_scan_centre, 0}, 327680, {radius_scan_object, 0}, 4587520, 0, {radius_scan_cells, 0}, 2, 1, {radius_scan_units, 0}, {radius_scan_units, 624}, 0, 0, {radius_scan_units, 312}, {-1, 0}, 196608, 262144, {-1, 0}, {-1, 0}, 8388608, 0, {-1, 0}, {-1, 0}, {radius_scan_methods, 0}, 5218336u, {radius_scan_game, 0}, 5, 0},
-    {"edge", {radius_scan_centre, 0}, 131072, {radius_scan_object, 0}, 8323072, 0, {radius_scan_cells, 0}, 2, 1, {radius_scan_units, 0}, {radius_scan_units, 624}, 0, 0, {radius_scan_units, 312}, {-1, 0}, 196608, 262144, {-1, 0}, {-1, 0}, 8388608, 0, {-1, 0}, {-1, 0}, {radius_scan_methods, 0}, 5218336u, {radius_scan_game, 0}, 5, 1},
-    {"empty", {radius_scan_centre, 0}, 131072, {radius_scan_object, 0}, 15728640, 0, {radius_scan_cells, 0}, 2, 1, {radius_scan_units, 0}, {radius_scan_units, 624}, 0, 0, {radius_scan_units, 312}, {-1, 0}, 196608, 262144, {-1, 0}, {-1, 0}, 8388608, 0, {-1, 0}, {-1, 0}, {radius_scan_methods, 0}, 5218336u, {radius_scan_game, 0}, 6, 0},
-    {"zero", {radius_scan_centre, 0}, 0, {radius_scan_object, 0}, 0, 0, {radius_scan_cells, 0}, 2, 1, {radius_scan_units, 0}, {radius_scan_units, 624}, 0, 0, {radius_scan_units, 312}, {-1, 0}, 196608, 262144, {-1, 0}, {-1, 0}, 8388608, 0, {-1, 0}, {-1, 0}, {radius_scan_methods, 0}, 5218336u, {radius_scan_game, 0}, 6, 1},
-    {"fraction", {radius_scan_centre, 0}, 65536, {radius_scan_object, 0}, 262144, 0, {radius_scan_cells, 0}, 2, 1, {radius_scan_units, 0}, {radius_scan_units, 624}, 0, 0, {radius_scan_units, 312}, {-1, 0}, 327681, 2, {-1, 0}, {-1, 0}, 8388608, 0, {-1, 0}, {-1, 0}, {radius_scan_methods, 0}, 5218336u, {radius_scan_game, 0}, 7, 1},
+    {"origin", {radius_scan_centre, 0}, 327680, {radius_scan_object, 0}, 0, 0, {radius_scan_cells, 0}, 2, 1, {radius_scan_units, 0}, {radius_scan_units, 624}, 0, 0, {radius_scan_units, 312}, {-1, 0}, 196608, 262144, {-1, 0}, {-1, 0}, 8388608, 0, {-1, 0}, {-1, 0}, {radius_scan_methods, 0}, 12753936u, {radius_scan_game, 0}, 0, 2},
+    {"large", {radius_scan_centre, 0}, 9830400, {radius_scan_object, 0}, 6553600, 0, {radius_scan_cells, 0}, 2, 1, {radius_scan_units, 0}, {radius_scan_units, 624}, 0, 0, {radius_scan_units, 312}, {-1, 0}, 196608, 262144, {-1, 0}, {-1, 0}, 8388608, 0, {-1, 0}, {-1, 0}, {radius_scan_methods, 0}, 12753936u, {radius_scan_game, 0}, 2, 3},
+    {"clip", {radius_scan_centre, 0}, 327680, {radius_scan_object, 0}, 4587520, 0, {radius_scan_cells, 0}, 2, 1, {radius_scan_units, 0}, {radius_scan_units, 624}, 0, 0, {radius_scan_units, 312}, {-1, 0}, 196608, 262144, {-1, 0}, {-1, 0}, 8388608, 0, {-1, 0}, {-1, 0}, {radius_scan_methods, 0}, 12753936u, {radius_scan_game, 0}, 5, 0},
+    {"edge", {radius_scan_centre, 0}, 131072, {radius_scan_object, 0}, 8323072, 0, {radius_scan_cells, 0}, 2, 1, {radius_scan_units, 0}, {radius_scan_units, 624}, 0, 0, {radius_scan_units, 312}, {-1, 0}, 196608, 262144, {-1, 0}, {-1, 0}, 8388608, 0, {-1, 0}, {-1, 0}, {radius_scan_methods, 0}, 12753936u, {radius_scan_game, 0}, 5, 1},
+    {"empty", {radius_scan_centre, 0}, 131072, {radius_scan_object, 0}, 15728640, 0, {radius_scan_cells, 0}, 2, 1, {radius_scan_units, 0}, {radius_scan_units, 624}, 0, 0, {radius_scan_units, 312}, {-1, 0}, 196608, 262144, {-1, 0}, {-1, 0}, 8388608, 0, {-1, 0}, {-1, 0}, {radius_scan_methods, 0}, 12753936u, {radius_scan_game, 0}, 6, 0},
+    {"zero", {radius_scan_centre, 0}, 0, {radius_scan_object, 0}, 0, 0, {radius_scan_cells, 0}, 2, 1, {radius_scan_units, 0}, {radius_scan_units, 624}, 0, 0, {radius_scan_units, 312}, {-1, 0}, 196608, 262144, {-1, 0}, {-1, 0}, 8388608, 0, {-1, 0}, {-1, 0}, {radius_scan_methods, 0}, 12753936u, {radius_scan_game, 0}, 6, 1},
+    {"fraction", {radius_scan_centre, 0}, 65536, {radius_scan_object, 0}, 262144, 0, {radius_scan_cells, 0}, 2, 1, {radius_scan_units, 0}, {radius_scan_units, 624}, 0, 0, {radius_scan_units, 312}, {-1, 0}, 327681, 2, {-1, 0}, {-1, 0}, 8388608, 0, {-1, 0}, {-1, 0}, {radius_scan_methods, 0}, 12753936u, {radius_scan_game, 0}, 7, 1},
 };
 enum RadiusScanCalled : uint8_t { radius_scan_calls_touch };
 /// Every call a case made to another routine, in order: which one, its arguments as it
@@ -3295,7 +3295,7 @@ inline constexpr RadiusScanCall radius_scan_calls[] = {
     {radius_scan_calls_touch, 2, {{radius_scan_object, 0}, {radius_scan_units, 0}}, {-1, 0}},
     {radius_scan_calls_touch, 2, {{radius_scan_object, 0}, {radius_scan_units, 312}}, {-1, 0}},
 };
-// End of reference cases qpjyhmxhxh.
+// End of reference cases xjtpvvyqmv.
 // clang-format on
 
 /// Start with the object's original bytes and apply only the recorded changes.

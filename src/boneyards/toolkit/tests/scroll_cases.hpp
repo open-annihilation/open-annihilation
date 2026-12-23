@@ -508,7 +508,7 @@ inline constexpr ListBoxClearCall list_box_clear_calls[] = {
 };
 // End of reference cases rryhpkqrpm.
 
-// Reference cases, generated: set qmngjyspzj, 1 case. Do not edit by hand.
+// Reference cases, generated: set prjkymwvws, 1 case. Do not edit by hand.
 enum ListBoxInitBuffer : int8_t { list_box_init_list };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -541,8 +541,8 @@ struct ListBoxInitChange {
 };
 
 inline constexpr ListBoxInitChange list_box_init_changes[] = {
-    {list_box_init_list, 0, 0x40},   {list_box_init_list, 1, 0x4a},
-    {list_box_init_list, 2, 0x5f},   {list_box_init_list, 121, 0xf4},
+    {list_box_init_list, 0, 0x10},   {list_box_init_list, 1, 0x3d},
+    {list_box_init_list, 2, 0xfb},   {list_box_init_list, 121, 0xf4},
     {list_box_init_list, 122, 0x01}, {list_box_init_list, 123, 0x00},
     {list_box_init_list, 124, 0x00}, {list_box_init_list, 125, 0x00},
     {list_box_init_list, 126, 0x00}, {list_box_init_list, 127, 0x00},
@@ -576,7 +576,7 @@ inline constexpr ListBoxInitCall list_box_init_calls[] = {
     {list_box_init_calls_colour, 4, {{-1, 158}, {-1, 110}, {-1, 45}, {-1, 75}}, {-1, 72}},
     {list_box_init_calls_colour, 4, {{-1, 111}, {-1, 0}, {-1, 206}, {-1, 100}}, {-1, 49}},
 };
-// End of reference cases qmngjyspzj.
+// End of reference cases prjkymwvws.
 
 // Reference cases, generated: set hpqzstwrgy, 5 cases. Do not edit by hand.
 enum ListBoxInsertBuffer : int8_t {
@@ -2467,7 +2467,7 @@ inline constexpr ListBoxSelectCall list_box_select_calls[] = {
 };
 // End of reference cases jkspwmgpsz.
 
-// Reference cases, generated: set rrmxtqzwzg, 4 cases. Do not edit by hand.
+// Reference cases, generated: set jvsjggtmkn, 4 cases. Do not edit by hand.
 enum ListDestroyBuffer : int8_t { list_destroy_list };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -2504,18 +2504,18 @@ struct ListDestroyChange {
 };
 
 inline constexpr ListDestroyChange list_destroy_changes[] = {
-    {list_destroy_list, 0, 0x40},
-    {list_destroy_list, 1, 0x4a},
-    {list_destroy_list, 2, 0x5f},
-    {list_destroy_list, 0, 0x40},
-    {list_destroy_list, 1, 0x4a},
-    {list_destroy_list, 2, 0x5f},
-    {list_destroy_list, 0, 0x40},
-    {list_destroy_list, 1, 0x4a},
-    {list_destroy_list, 2, 0x5f},
-    {list_destroy_list, 0, 0x40},
-    {list_destroy_list, 1, 0x4a},
-    {list_destroy_list, 2, 0x5f},
+    {list_destroy_list, 0, 0x10},
+    {list_destroy_list, 1, 0x3d},
+    {list_destroy_list, 2, 0xfb},
+    {list_destroy_list, 0, 0x10},
+    {list_destroy_list, 1, 0x3d},
+    {list_destroy_list, 2, 0xfb},
+    {list_destroy_list, 0, 0x10},
+    {list_destroy_list, 1, 0x3d},
+    {list_destroy_list, 2, 0xfb},
+    {list_destroy_list, 0, 0x10},
+    {list_destroy_list, 1, 0x3d},
+    {list_destroy_list, 2, 0xfb},
 };
 
 enum ListDestroyCalled : uint8_t { list_destroy_calls_release, list_destroy_calls_base };
@@ -2539,7 +2539,7 @@ inline constexpr ListDestroyCall list_destroy_calls[] = {
     {list_destroy_calls_base, 1, {{list_destroy_list, 0}}, {-1, 0}},
     {list_destroy_calls_base, 1, {{list_destroy_list, 0}}, {-1, 0}},
 };
-// End of reference cases rrmxtqzwzg.
+// End of reference cases jvsjggtmkn.
 
 // Reference cases, generated: set shswgghxtp, 4 cases. Do not edit by hand.
 enum ListIsClassBuffer : int8_t { list_is_class_widget, list_is_class_word };

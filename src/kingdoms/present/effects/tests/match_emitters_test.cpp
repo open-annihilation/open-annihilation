@@ -26,7 +26,7 @@ using oa::kingdoms::oa_ref32;
 using oa::kingdoms::KingdomsGame;
 
 // clang-format off
-// Reference cases, generated: set ptwgnvnkjm, 7 cases. Do not edit by hand.
+// Reference cases, generated: set vjztzrhzsk, 7 cases. Do not edit by hand.
 enum MatchEmittersBuffer : int8_t { match_emitters_splash, match_emitters_smoke, match_emitters_splash_nodes, match_emitters_smoke_nodes, match_emitters_vertices, match_emitters_slots };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -92,9 +92,9 @@ struct MatchEmittersChange {
     uint8_t value{};
 };
 inline constexpr MatchEmittersChange match_emitters_changes[] = {
-    {match_emitters_splash, 0, 0xbc},
-    {match_emitters_splash, 1, 0x2b},
-    {match_emitters_splash, 2, 0x5f},
+    {match_emitters_splash, 0, 0x10},
+    {match_emitters_splash, 1, 0x6c},
+    {match_emitters_splash, 2, 0xc3},
     {match_emitters_splash, 3, 0x00},
     {match_emitters_splash, 8, 0xc8},
     {match_emitters_splash, 9, 0x31},
@@ -121,9 +121,9 @@ inline constexpr MatchEmittersChange match_emitters_changes[] = {
     {match_emitters_splash, 33, 0x54},
     {match_emitters_splash, 34, 0x01},
     {match_emitters_splash, 35, 0x38},
-    {match_emitters_smoke, 0, 0xa4},
-    {match_emitters_smoke, 1, 0x03},
-    {match_emitters_smoke, 2, 0x5f},
+    {match_emitters_smoke, 0, 0x10},
+    {match_emitters_smoke, 1, 0xef},
+    {match_emitters_smoke, 2, 0xd3},
     {match_emitters_smoke, 3, 0x00},
     {match_emitters_smoke, 8, 0xb8},
     {match_emitters_smoke, 9, 0x52},
@@ -1419,9 +1419,9 @@ inline constexpr MatchEmittersChange match_emitters_changes[] = {
     {match_emitters_smoke_nodes, 8124, 0xb8},
     {match_emitters_smoke_nodes, 8125, 0x52},
     {match_emitters_smoke_nodes, 8127, 0x38},
-    {match_emitters_splash, 0, 0xbc},
-    {match_emitters_splash, 1, 0x2b},
-    {match_emitters_splash, 2, 0x5f},
+    {match_emitters_splash, 0, 0x10},
+    {match_emitters_splash, 1, 0x6c},
+    {match_emitters_splash, 2, 0xc3},
     {match_emitters_splash, 3, 0x00},
     {match_emitters_splash, 8, 0x00},
     {match_emitters_splash, 9, 0x12},
@@ -1448,9 +1448,9 @@ inline constexpr MatchEmittersChange match_emitters_changes[] = {
     {match_emitters_splash, 33, 0x54},
     {match_emitters_splash, 34, 0x01},
     {match_emitters_splash, 35, 0x38},
-    {match_emitters_smoke, 0, 0xa4},
-    {match_emitters_smoke, 1, 0x03},
-    {match_emitters_smoke, 2, 0x5f},
+    {match_emitters_smoke, 0, 0x10},
+    {match_emitters_smoke, 1, 0xef},
+    {match_emitters_smoke, 2, 0xd3},
     {match_emitters_smoke, 3, 0x00},
     {match_emitters_smoke, 8, 0x00},
     {match_emitters_smoke, 9, 0x33},
@@ -1472,9 +1472,9 @@ inline constexpr MatchEmittersChange match_emitters_changes[] = {
     {match_emitters_smoke_nodes, 4, 0x00},
     {match_emitters_smoke_nodes, 5, 0x33},
     {match_emitters_smoke_nodes, 7, 0x38},
-    {match_emitters_splash, 0, 0xbc},
-    {match_emitters_splash, 1, 0x2b},
-    {match_emitters_splash, 2, 0x5f},
+    {match_emitters_splash, 0, 0x10},
+    {match_emitters_splash, 1, 0x6c},
+    {match_emitters_splash, 2, 0xc3},
     {match_emitters_splash, 3, 0x00},
     {match_emitters_splash, 8, 0x00},
     {match_emitters_splash, 9, 0x12},
@@ -1505,9 +1505,9 @@ inline constexpr MatchEmittersChange match_emitters_changes[] = {
     {match_emitters_splash_nodes, 4, 0x00},
     {match_emitters_splash_nodes, 5, 0x12},
     {match_emitters_splash_nodes, 7, 0x38},
-    {match_emitters_smoke, 0, 0xa4},
-    {match_emitters_smoke, 1, 0x03},
-    {match_emitters_smoke, 2, 0x5f},
+    {match_emitters_smoke, 0, 0x10},
+    {match_emitters_smoke, 1, 0xef},
+    {match_emitters_smoke, 2, 0xd3},
     {match_emitters_smoke, 3, 0x00},
     {match_emitters_smoke, 8, 0x00},
     {match_emitters_smoke, 9, 0x33},
@@ -1525,9 +1525,9 @@ inline constexpr MatchEmittersChange match_emitters_changes[] = {
     {match_emitters_smoke_nodes, 4, 0x00},
     {match_emitters_smoke_nodes, 5, 0x33},
     {match_emitters_smoke_nodes, 7, 0x38},
-    {match_emitters_splash, 0, 0xbc},
-    {match_emitters_splash, 1, 0x2b},
-    {match_emitters_splash, 2, 0x5f},
+    {match_emitters_splash, 0, 0x10},
+    {match_emitters_splash, 1, 0x6c},
+    {match_emitters_splash, 2, 0xc3},
     {match_emitters_splash, 3, 0x00},
     {match_emitters_splash, 8, 0x00},
     {match_emitters_splash, 9, 0x12},
@@ -1554,9 +1554,9 @@ inline constexpr MatchEmittersChange match_emitters_changes[] = {
     {match_emitters_splash, 33, 0x54},
     {match_emitters_splash, 34, 0x01},
     {match_emitters_splash, 35, 0x38},
-    {match_emitters_smoke, 0, 0xa4},
-    {match_emitters_smoke, 1, 0x03},
-    {match_emitters_smoke, 2, 0x5f},
+    {match_emitters_smoke, 0, 0x10},
+    {match_emitters_smoke, 1, 0xef},
+    {match_emitters_smoke, 2, 0xd3},
     {match_emitters_smoke, 3, 0x00},
     {match_emitters_smoke, 8, 0xb8},
     {match_emitters_smoke, 9, 0x52},
@@ -2180,9 +2180,9 @@ inline constexpr MatchEmittersChange match_emitters_changes[] = {
     {match_emitters_smoke_nodes, 8124, 0xb8},
     {match_emitters_smoke_nodes, 8125, 0x52},
     {match_emitters_smoke_nodes, 8127, 0x38},
-    {match_emitters_splash, 0, 0xbc},
-    {match_emitters_splash, 1, 0x2b},
-    {match_emitters_splash, 2, 0x5f},
+    {match_emitters_splash, 0, 0x10},
+    {match_emitters_splash, 1, 0x6c},
+    {match_emitters_splash, 2, 0xc3},
     {match_emitters_splash, 3, 0x00},
     {match_emitters_splash, 8, 0xc8},
     {match_emitters_splash, 9, 0x31},
@@ -2209,9 +2209,9 @@ inline constexpr MatchEmittersChange match_emitters_changes[] = {
     {match_emitters_splash, 33, 0x54},
     {match_emitters_splash, 34, 0x01},
     {match_emitters_splash, 35, 0x38},
-    {match_emitters_smoke, 0, 0xa4},
-    {match_emitters_smoke, 1, 0x03},
-    {match_emitters_smoke, 2, 0x5f},
+    {match_emitters_smoke, 0, 0x10},
+    {match_emitters_smoke, 1, 0xef},
+    {match_emitters_smoke, 2, 0xd3},
     {match_emitters_smoke, 3, 0x00},
     {match_emitters_smoke, 8, 0x00},
     {match_emitters_smoke, 9, 0x33},
@@ -2954,7 +2954,7 @@ inline constexpr MatchEmittersCall match_emitters_calls[] = {
     {match_emitters_calls_allocate, 1, {{-1, 20}}, {match_emitters_smoke, 0}},
     {match_emitters_calls_flames, 0, {}, {-1, 0}},
 };
-// End of reference cases ptwgnvnkjm.
+// End of reference cases vjztzrhzsk.
 // Reference cases, generated: set yxmssgznxn, 9 cases. Do not edit by hand.
 enum FlameLoadBuffer : int8_t { flame_load_game, flame_load_list, flame_load_sections, flame_load_input, flame_load_small, flame_load_medium, flame_load_large };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -3593,7 +3593,7 @@ void installed() {
 }
 
 // clang-format off
-// Reference cases, generated: set vsxzrjtmhh, 9 cases. Do not edit by hand.
+// Reference cases, generated: set xznxhxpmpv, 9 cases. Do not edit by hand.
 enum SmokeTickBuffer : int8_t { smoke_tick_game, smoke_tick_chain, smoke_tick_methods, smoke_tick_nodes };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -3642,15 +3642,15 @@ struct SmokeTickCase {
     uint32_t call_count{};
 };
 inline constexpr SmokeTickCase smoke_tick_cases[] = {
-    {"empty", 7, -20, 3, {smoke_tick_methods, 0}, {smoke_tick_nodes, 0}, 0u, 4813568u, {smoke_tick_nodes, 0}, {smoke_tick_nodes, 0}, {smoke_tick_nodes, 0}, {smoke_tick_nodes, 0}, 2147483646, -50, 42, 11, 2, 2, 0, {smoke_tick_nodes, 0}, {smoke_tick_nodes, 40}, 2147483646, -50, 42, 11, 2, 1, 0, {smoke_tick_game, 0}, {smoke_tick_chain, 0}, {smoke_tick_nodes, 120}, 0u, 0, 0, 0, 0},
-    {"drift", 7, -20, 3, {smoke_tick_methods, 0}, {smoke_tick_nodes, 0}, 1u, 4813568u, {smoke_tick_nodes, 40}, {smoke_tick_nodes, 40}, {smoke_tick_nodes, 0}, {smoke_tick_nodes, 0}, 2147483646, -50, 42, 11, 1, 3, 0, {smoke_tick_nodes, 0}, {smoke_tick_nodes, 40}, 2147483646, -50, 42, 11, 1, 1, 0, {smoke_tick_game, 0}, {smoke_tick_chain, 0}, {smoke_tick_nodes, 120}, 1u, 0, 10, 0, 0},
-    {"wrap", 7, -20, 3, {smoke_tick_methods, 0}, {smoke_tick_nodes, 0}, 1u, 4813568u, {smoke_tick_nodes, 40}, {smoke_tick_nodes, 40}, {smoke_tick_nodes, 0}, {smoke_tick_nodes, 0}, 2147483646, -50, 42, 11, 1, 0, 0, {smoke_tick_nodes, 0}, {smoke_tick_nodes, 40}, 2147483646, -50, 42, 11, 1, 1, 0, {smoke_tick_game, 0}, {smoke_tick_chain, 0}, {smoke_tick_nodes, 120}, 1u, 10, 13, 0, 0},
-    {"reload", 7, -20, 3, {smoke_tick_methods, 0}, {smoke_tick_nodes, 0}, 1u, 4813568u, {smoke_tick_nodes, 40}, {smoke_tick_nodes, 40}, {smoke_tick_nodes, 0}, {smoke_tick_nodes, 0}, 2147483646, -50, 42, 11, 4, 1, 0, {smoke_tick_nodes, 0}, {smoke_tick_nodes, 40}, 2147483646, -50, 42, 11, 4, 1, 0, {smoke_tick_game, 0}, {smoke_tick_chain, 0}, {smoke_tick_nodes, 120}, 1u, 23, 11, 0, 1},
-    {"remove", 7, -20, 3, {smoke_tick_methods, 0}, {smoke_tick_nodes, 0}, 1u, 4813568u, {smoke_tick_nodes, 40}, {smoke_tick_nodes, 40}, {smoke_tick_nodes, 0}, {smoke_tick_nodes, 0}, 2147483646, -50, 42, 11, 1, 1, 0, {smoke_tick_nodes, 0}, {smoke_tick_nodes, 40}, 2147483646, -50, 42, 11, 1, 1, 0, {smoke_tick_game, 0}, {smoke_tick_chain, 0}, {smoke_tick_nodes, 120}, 0u, 34, 15, 1, 1},
-    {"remove_last", 7, -20, 3, {smoke_tick_methods, 0}, {smoke_tick_nodes, 0}, 2u, 4813568u, {smoke_tick_nodes, 40}, {smoke_tick_nodes, 80}, {smoke_tick_nodes, 80}, {smoke_tick_nodes, 0}, 2147483646, -50, 42, 11, 1, 2, 0, {smoke_tick_nodes, 0}, {smoke_tick_nodes, 40}, 2147483646, -50, 42, 11, 1, 1, 0, {smoke_tick_game, 0}, {smoke_tick_chain, 0}, {smoke_tick_nodes, 120}, 1u, 49, 25, 2, 1},
-    {"remove_first", 7, -20, 3, {smoke_tick_methods, 0}, {smoke_tick_nodes, 0}, 2u, 4813568u, {smoke_tick_nodes, 40}, {smoke_tick_nodes, 80}, {smoke_tick_nodes, 80}, {smoke_tick_nodes, 0}, 2147483646, -50, 42, 11, 1, 1, 0, {smoke_tick_nodes, 0}, {smoke_tick_nodes, 40}, 2147483646, -50, 42, 11, 1, 2, 0, {smoke_tick_game, 0}, {smoke_tick_chain, 0}, {smoke_tick_nodes, 120}, 1u, 74, 25, 3, 1},
-    {"both", 7, -20, 3, {smoke_tick_methods, 0}, {smoke_tick_nodes, 0}, 2u, 4813568u, {smoke_tick_nodes, 40}, {smoke_tick_nodes, 80}, {smoke_tick_nodes, 80}, {smoke_tick_nodes, 0}, 2147483646, -50, 42, 11, 1, 1, 0, {smoke_tick_nodes, 0}, {smoke_tick_nodes, 40}, 2147483646, -50, 42, 11, 1, 1, 0, {smoke_tick_game, 0}, {smoke_tick_chain, 0}, {smoke_tick_nodes, 120}, 0u, 99, 28, 4, 2},
-    {"both_live", 7, -20, 3, {smoke_tick_methods, 0}, {smoke_tick_nodes, 0}, 2u, 4813568u, {smoke_tick_nodes, 40}, {smoke_tick_nodes, 80}, {smoke_tick_nodes, 80}, {smoke_tick_nodes, 0}, 2147483646, -50, 42, 11, 5, 1, 0, {smoke_tick_nodes, 0}, {smoke_tick_nodes, 40}, 2147483646, -50, 42, 11, 5, 1, 0, {smoke_tick_game, 0}, {smoke_tick_chain, 0}, {smoke_tick_nodes, 120}, 1u, 127, 22, 6, 2},
+    {"empty", 7, -20, 3, {smoke_tick_methods, 0}, {smoke_tick_nodes, 0}, 0u, 10278928u, {smoke_tick_nodes, 0}, {smoke_tick_nodes, 0}, {smoke_tick_nodes, 0}, {smoke_tick_nodes, 0}, 2147483646, -50, 42, 11, 2, 2, 0, {smoke_tick_nodes, 0}, {smoke_tick_nodes, 40}, 2147483646, -50, 42, 11, 2, 1, 0, {smoke_tick_game, 0}, {smoke_tick_chain, 0}, {smoke_tick_nodes, 120}, 0u, 0, 0, 0, 0},
+    {"drift", 7, -20, 3, {smoke_tick_methods, 0}, {smoke_tick_nodes, 0}, 1u, 10278928u, {smoke_tick_nodes, 40}, {smoke_tick_nodes, 40}, {smoke_tick_nodes, 0}, {smoke_tick_nodes, 0}, 2147483646, -50, 42, 11, 1, 3, 0, {smoke_tick_nodes, 0}, {smoke_tick_nodes, 40}, 2147483646, -50, 42, 11, 1, 1, 0, {smoke_tick_game, 0}, {smoke_tick_chain, 0}, {smoke_tick_nodes, 120}, 1u, 0, 10, 0, 0},
+    {"wrap", 7, -20, 3, {smoke_tick_methods, 0}, {smoke_tick_nodes, 0}, 1u, 10278928u, {smoke_tick_nodes, 40}, {smoke_tick_nodes, 40}, {smoke_tick_nodes, 0}, {smoke_tick_nodes, 0}, 2147483646, -50, 42, 11, 1, 0, 0, {smoke_tick_nodes, 0}, {smoke_tick_nodes, 40}, 2147483646, -50, 42, 11, 1, 1, 0, {smoke_tick_game, 0}, {smoke_tick_chain, 0}, {smoke_tick_nodes, 120}, 1u, 10, 13, 0, 0},
+    {"reload", 7, -20, 3, {smoke_tick_methods, 0}, {smoke_tick_nodes, 0}, 1u, 10278928u, {smoke_tick_nodes, 40}, {smoke_tick_nodes, 40}, {smoke_tick_nodes, 0}, {smoke_tick_nodes, 0}, 2147483646, -50, 42, 11, 4, 1, 0, {smoke_tick_nodes, 0}, {smoke_tick_nodes, 40}, 2147483646, -50, 42, 11, 4, 1, 0, {smoke_tick_game, 0}, {smoke_tick_chain, 0}, {smoke_tick_nodes, 120}, 1u, 23, 11, 0, 1},
+    {"remove", 7, -20, 3, {smoke_tick_methods, 0}, {smoke_tick_nodes, 0}, 1u, 10278928u, {smoke_tick_nodes, 40}, {smoke_tick_nodes, 40}, {smoke_tick_nodes, 0}, {smoke_tick_nodes, 0}, 2147483646, -50, 42, 11, 1, 1, 0, {smoke_tick_nodes, 0}, {smoke_tick_nodes, 40}, 2147483646, -50, 42, 11, 1, 1, 0, {smoke_tick_game, 0}, {smoke_tick_chain, 0}, {smoke_tick_nodes, 120}, 0u, 34, 15, 1, 1},
+    {"remove_last", 7, -20, 3, {smoke_tick_methods, 0}, {smoke_tick_nodes, 0}, 2u, 10278928u, {smoke_tick_nodes, 40}, {smoke_tick_nodes, 80}, {smoke_tick_nodes, 80}, {smoke_tick_nodes, 0}, 2147483646, -50, 42, 11, 1, 2, 0, {smoke_tick_nodes, 0}, {smoke_tick_nodes, 40}, 2147483646, -50, 42, 11, 1, 1, 0, {smoke_tick_game, 0}, {smoke_tick_chain, 0}, {smoke_tick_nodes, 120}, 1u, 49, 25, 2, 1},
+    {"remove_first", 7, -20, 3, {smoke_tick_methods, 0}, {smoke_tick_nodes, 0}, 2u, 10278928u, {smoke_tick_nodes, 40}, {smoke_tick_nodes, 80}, {smoke_tick_nodes, 80}, {smoke_tick_nodes, 0}, 2147483646, -50, 42, 11, 1, 1, 0, {smoke_tick_nodes, 0}, {smoke_tick_nodes, 40}, 2147483646, -50, 42, 11, 1, 2, 0, {smoke_tick_game, 0}, {smoke_tick_chain, 0}, {smoke_tick_nodes, 120}, 1u, 74, 25, 3, 1},
+    {"both", 7, -20, 3, {smoke_tick_methods, 0}, {smoke_tick_nodes, 0}, 2u, 10278928u, {smoke_tick_nodes, 40}, {smoke_tick_nodes, 80}, {smoke_tick_nodes, 80}, {smoke_tick_nodes, 0}, 2147483646, -50, 42, 11, 1, 1, 0, {smoke_tick_nodes, 0}, {smoke_tick_nodes, 40}, 2147483646, -50, 42, 11, 1, 1, 0, {smoke_tick_game, 0}, {smoke_tick_chain, 0}, {smoke_tick_nodes, 120}, 0u, 99, 28, 4, 2},
+    {"both_live", 7, -20, 3, {smoke_tick_methods, 0}, {smoke_tick_nodes, 0}, 2u, 10278928u, {smoke_tick_nodes, 40}, {smoke_tick_nodes, 80}, {smoke_tick_nodes, 80}, {smoke_tick_nodes, 0}, 2147483646, -50, 42, 11, 5, 1, 0, {smoke_tick_nodes, 0}, {smoke_tick_nodes, 40}, 2147483646, -50, 42, 11, 5, 1, 0, {smoke_tick_game, 0}, {smoke_tick_chain, 0}, {smoke_tick_nodes, 120}, 1u, 127, 22, 6, 2},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct SmokeTickChange {
@@ -3828,7 +3828,7 @@ inline constexpr SmokeTickCall smoke_tick_calls[] = {
     {smoke_tick_calls_random, 0, {}, {-1, 30000}},
     {smoke_tick_calls_random, 0, {}, {-1, 30000}},
 };
-// End of reference cases vsxzrjtmhh.
+// End of reference cases xznxhxpmpv.
 // clang-format on
 
 void check_smoke_tick(const SmokeTickCase& row) {

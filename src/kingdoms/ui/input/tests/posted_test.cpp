@@ -14,7 +14,7 @@
 namespace input = oa::kingdoms::ui::input;
 
 // clang-format off
-// Reference cases, generated: set ymzmprzqzq, 6 cases. Do not edit by hand.
+// Reference cases, generated: set ksqzqttzgq, 6 cases. Do not edit by hand.
 enum PeekPostedBuffer : int8_t { peek_posted_service };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -46,8 +46,8 @@ inline constexpr PeekPostedCase peek_posted_cases[] = {
     {"first event", 30, 1, 0, 65, 66, 0, 0u, 65, false, 0, 0, 0, 1, 1},
     {"second slot", 30, 2, 1, 65, 66, 0, 0u, 66, false, 0, 0, 0, 2, 1},
     {"wrapped slot", 30, 0, 29, 0, 0, 90, 0u, 90, false, 0, 0, 0, 3, 1},
-    {"filter rejects", 30, 1, 0, 65, 0, 0, 5522176u, 0, true, 65u, 0, 1, 4, 1},
-    {"filter keeps", 30, 1, 0, 256, 0, 0, 5522176u, 256, true, 256u, 1, 0, 5, 1},
+    {"filter rejects", 30, 1, 0, 65, 0, 0, 11514128u, 0, true, 65u, 0, 1, 4, 1},
+    {"filter keeps", 30, 1, 0, 256, 0, 0, 11514128u, 256, true, 256u, 1, 0, 5, 1},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct PeekPostedChange {
@@ -75,9 +75,9 @@ inline constexpr PeekPostedCall peek_posted_calls[] = {
     {peek_posted_calls_service_object, 0, {}, {peek_posted_service, 0}},
     {peek_posted_calls_service_object, 0, {}, {peek_posted_service, 0}},
 };
-// End of reference cases ymzmprzqzq.
+// End of reference cases ksqzqttzgq.
 
-// Reference cases, generated: set rwryyrsmkn, 6 cases. Do not edit by hand.
+// Reference cases, generated: set yztrwppszw, 6 cases. Do not edit by hand.
 enum ReadPostedBuffer : int8_t { read_posted_service };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -109,8 +109,8 @@ inline constexpr ReadPostedCase read_posted_cases[] = {
     {"takes first", 30, 2, 0, 65, 66, 0, 0u, 65, false, 0, 0, 1, 1, 1},
     {"takes second", 30, 2, 1, 65, 66, 0, 0u, 66, false, 0, 1, 1, 2, 1},
     {"wraps", 30, 0, 29, 0, 0, 90, 0u, 90, false, 0, 2, 1, 3, 1},
-    {"filter rejects", 30, 1, 0, 65, 0, 0, 5522176u, 0, true, 65u, 3, 1, 4, 1},
-    {"filter keeps", 30, 1, 0, 256, 0, 0, 5522176u, 256, true, 256u, 4, 1, 5, 1},
+    {"filter rejects", 30, 1, 0, 65, 0, 0, 11514128u, 0, true, 65u, 3, 1, 4, 1},
+    {"filter keeps", 30, 1, 0, 256, 0, 0, 11514128u, 256, true, 256u, 4, 1, 5, 1},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct ReadPostedChange {
@@ -142,7 +142,7 @@ inline constexpr ReadPostedCall read_posted_calls[] = {
     {read_posted_calls_service_object, 0, {}, {read_posted_service, 0}},
     {read_posted_calls_service_object, 0, {}, {read_posted_service, 0}},
 };
-// End of reference cases rwryyrsmkn.
+// End of reference cases yztrwppszw.
 
 // Reference cases, generated: set hsjtywvtmr, 5 cases. Do not edit by hand.
 enum PostedLimitBuffer : int8_t { posted_limit_service };

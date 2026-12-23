@@ -787,7 +787,7 @@ inline constexpr ButtonReleaseCall button_release_calls[] = {
     {button_release_calls_contains, 3, {{button_release_button, 0}, {-1, 11}, {-1, 12}}, {-1, 0}},
 };
 // End of reference cases kkzqmvkywx.
-// Reference cases, generated: set yttyvxkyyw, 1 case. Do not edit by hand.
+// Reference cases, generated: set tthywtzkwx, 1 case. Do not edit by hand.
 enum SliderConstructBuffer : int8_t { slider_construct_store };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -823,9 +823,9 @@ struct SliderConstructChange {
     uint8_t value{};
 };
 inline constexpr SliderConstructChange slider_construct_changes[] = {
-    {slider_construct_store, 0, 0x98},
-    {slider_construct_store, 1, 0x49},
-    {slider_construct_store, 2, 0x5f},
+    {slider_construct_store, 0, 0x10},
+    {slider_construct_store, 1, 0xf7},
+    {slider_construct_store, 2, 0xc2},
     {slider_construct_store, 121, 0x64},
     {slider_construct_store, 125, 0x32},
     {slider_construct_store, 129, 0x01},
@@ -848,7 +848,7 @@ inline constexpr SliderConstructCall slider_construct_calls[] = {
     {slider_construct_calls_states, 2, {{slider_construct_store, 0}, {-1, 3}}, {-1, 0}},
     {slider_construct_calls_index, 2, {{slider_construct_store, 0}, {-1, 2}}, {-1, 0}},
 };
-// End of reference cases yttyvxkyyw.
+// End of reference cases tthywtzkwx.
 // Reference cases, generated: set hgmprsvqmz, 6 cases. Do not edit by hand.
 enum KeyDownBuffer : int8_t { key_down_box, key_down_msg };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1461,7 +1461,7 @@ inline constexpr DialogClickCall dialog_click_calls[] = {
     {dialog_click_calls_beep, 0, {}, {-1, 0}},
 };
 // End of reference cases vgyymwhrww.
-// Reference cases, generated: set rzknygsqmm, 5 cases. Do not edit by hand.
+// Reference cases, generated: set tvttmzpmqq, 5 cases. Do not edit by hand.
 enum DesktopRouteBuffer : int8_t { desktop_route_desk, desktop_route_msg, desktop_route_wa, desktop_route_wb, desktop_route_table };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -1494,11 +1494,11 @@ struct DesktopRouteCase {
     uint32_t call_count{};
 };
 inline constexpr DesktopRouteCase desktop_route_cases[] = {
-    {"key down, focus does not take it", {desktop_route_desk, 0}, {desktop_route_msg, 0}, {desktop_route_wa, 0}, {-1, 0}, {-1, 0}, 6u, 406u, 0, 0, {desktop_route_table, 0}, {desktop_route_table, 0}, 5716576u, 5790288u, 5790304u, 0u, 0, 0, 0, 1},
-    {"key up, focus takes it", {desktop_route_desk, 0}, {desktop_route_msg, 0}, {desktop_route_wa, 0}, {-1, 0}, {-1, 0}, 7u, 406u, 0, 0, {desktop_route_table, 0}, {desktop_route_table, 0}, 5716576u, 5790288u, 5790304u, 1u, 0, 0, 1, 1},
-    {"move onto a new window", {desktop_route_desk, 0}, {desktop_route_msg, 0}, {-1, 0}, {-1, 0}, {desktop_route_wb, 0}, 512u, 0u, 5, 6, {desktop_route_table, 0}, {desktop_route_table, 0}, 5716576u, 5790288u, 5790304u, 1u, 0, 1, 2, 4},
-    {"press gives the focus to the target", {desktop_route_desk, 0}, {desktop_route_msg, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 513u, 0u, 7, 8, {desktop_route_table, 0}, {desktop_route_table, 0}, 5716576u, 5790288u, 5790304u, 1u, 1, 0, 6, 4},
-    {"press on the focus", {desktop_route_desk, 0}, {desktop_route_msg, 0}, {desktop_route_wa, 0}, {-1, 0}, {-1, 0}, 514u, 0u, 7, 8, {desktop_route_table, 0}, {desktop_route_table, 0}, 5716576u, 5790288u, 5790304u, 1u, 1, 0, 10, 2},
+    {"key down, focus does not take it", {desktop_route_desk, 0}, {desktop_route_msg, 0}, {desktop_route_wa, 0}, {-1, 0}, {-1, 0}, 6u, 406u, 0, 0, {desktop_route_table, 0}, {desktop_route_table, 0}, 9805072u, 8523280u, 9531152u, 0u, 0, 0, 0, 1},
+    {"key up, focus takes it", {desktop_route_desk, 0}, {desktop_route_msg, 0}, {desktop_route_wa, 0}, {-1, 0}, {-1, 0}, 7u, 406u, 0, 0, {desktop_route_table, 0}, {desktop_route_table, 0}, 9805072u, 8523280u, 9531152u, 1u, 0, 0, 1, 1},
+    {"move onto a new window", {desktop_route_desk, 0}, {desktop_route_msg, 0}, {-1, 0}, {-1, 0}, {desktop_route_wb, 0}, 512u, 0u, 5, 6, {desktop_route_table, 0}, {desktop_route_table, 0}, 9805072u, 8523280u, 9531152u, 1u, 0, 1, 2, 4},
+    {"press gives the focus to the target", {desktop_route_desk, 0}, {desktop_route_msg, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 513u, 0u, 7, 8, {desktop_route_table, 0}, {desktop_route_table, 0}, 9805072u, 8523280u, 9531152u, 1u, 1, 0, 6, 4},
+    {"press on the focus", {desktop_route_desk, 0}, {desktop_route_msg, 0}, {desktop_route_wa, 0}, {-1, 0}, {-1, 0}, 514u, 0u, 7, 8, {desktop_route_table, 0}, {desktop_route_table, 0}, 9805072u, 8523280u, 9531152u, 1u, 1, 0, 10, 2},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct DesktopRouteChange {
@@ -1532,7 +1532,7 @@ inline constexpr DesktopRouteCall desktop_route_calls[] = {
     {desktop_route_calls_window_at, 3, {{desktop_route_desk, 0}, {-1, 7}, {-1, 8}}, {desktop_route_wa, 0}},
     {desktop_route_calls_dispatch, 2, {{desktop_route_wa, 0}, {desktop_route_msg, 0}}, {-1, 1}},
 };
-// End of reference cases rzknygsqmm.
+// End of reference cases tvttmzpmqq.
 // Reference cases, generated: set jwqynktzjj, 5 cases. Do not edit by hand.
 enum DesktopSetFocusBuffer : int8_t { desktop_set_focus_desk, desktop_set_focus_wa, desktop_set_focus_wb };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1591,7 +1591,7 @@ inline constexpr DesktopSetFocusCall desktop_set_focus_calls[] = {
     {desktop_set_focus_calls_dispatch, 2, {{desktop_set_focus_wb, 0}, {-2, 0}}, {-1, 1}},
 };
 // End of reference cases jwqynktzjj.
-// Reference cases, generated: set tvkwsssmtp, 4 cases. Do not edit by hand.
+// Reference cases, generated: set pwvqmjtysm, 4 cases. Do not edit by hand.
 enum DesktopDestroyOwnedBuffer : int8_t { desktop_destroy_owned_desk, desktop_destroy_owned_tops, desktop_destroy_owned_wa, desktop_destroy_owned_wb, desktop_destroy_owned_wc, desktop_destroy_owned_table };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -1620,10 +1620,10 @@ struct DesktopDestroyOwnedCase {
     uint32_t call_count{};
 };
 inline constexpr DesktopDestroyOwnedCase desktop_destroy_owned_cases[] = {
-    {"the last window is owned", {desktop_destroy_owned_desk, 0}, {desktop_destroy_owned_tops, 0}, {desktop_destroy_owned_tops, 12}, {{desktop_destroy_owned_wa, 0}, {desktop_destroy_owned_wb, 0}, {desktop_destroy_owned_wc, 0}}, {desktop_destroy_owned_table, 0}, 0u, {desktop_destroy_owned_table, 0}, 0u, {desktop_destroy_owned_table, 0}, 1u, 5790288u, 0, 1, 0, 4},
-    {"no window is owned", {desktop_destroy_owned_desk, 0}, {desktop_destroy_owned_tops, 0}, {desktop_destroy_owned_tops, 12}, {{desktop_destroy_owned_wa, 0}, {desktop_destroy_owned_wb, 0}, {desktop_destroy_owned_wc, 0}}, {desktop_destroy_owned_table, 0}, 0u, {desktop_destroy_owned_table, 0}, 0u, {desktop_destroy_owned_table, 0}, 0u, 5790288u, 1, 0, 4, 3},
-    {"one window, owned", {desktop_destroy_owned_desk, 0}, {desktop_destroy_owned_tops, 0}, {desktop_destroy_owned_tops, 4}, {{desktop_destroy_owned_wa, 0}, {desktop_destroy_owned_wb, 0}, {desktop_destroy_owned_wc, 0}}, {desktop_destroy_owned_table, 0}, 1u, {desktop_destroy_owned_table, 0}, 0u, {desktop_destroy_owned_table, 0}, 0u, 5790288u, 1, 1, 7, 2},
-    {"two windows, the second owned", {desktop_destroy_owned_desk, 0}, {desktop_destroy_owned_tops, 0}, {desktop_destroy_owned_tops, 8}, {{desktop_destroy_owned_wa, 0}, {desktop_destroy_owned_wb, 0}, {desktop_destroy_owned_wc, 0}}, {desktop_destroy_owned_table, 0}, 0u, {desktop_destroy_owned_table, 0}, 1u, {desktop_destroy_owned_table, 0}, 0u, 5790288u, 2, 1, 9, 3},
+    {"the last window is owned", {desktop_destroy_owned_desk, 0}, {desktop_destroy_owned_tops, 0}, {desktop_destroy_owned_tops, 12}, {{desktop_destroy_owned_wa, 0}, {desktop_destroy_owned_wb, 0}, {desktop_destroy_owned_wc, 0}}, {desktop_destroy_owned_table, 0}, 0u, {desktop_destroy_owned_table, 0}, 0u, {desktop_destroy_owned_table, 0}, 1u, 8523280u, 0, 1, 0, 4},
+    {"no window is owned", {desktop_destroy_owned_desk, 0}, {desktop_destroy_owned_tops, 0}, {desktop_destroy_owned_tops, 12}, {{desktop_destroy_owned_wa, 0}, {desktop_destroy_owned_wb, 0}, {desktop_destroy_owned_wc, 0}}, {desktop_destroy_owned_table, 0}, 0u, {desktop_destroy_owned_table, 0}, 0u, {desktop_destroy_owned_table, 0}, 0u, 8523280u, 1, 0, 4, 3},
+    {"one window, owned", {desktop_destroy_owned_desk, 0}, {desktop_destroy_owned_tops, 0}, {desktop_destroy_owned_tops, 4}, {{desktop_destroy_owned_wa, 0}, {desktop_destroy_owned_wb, 0}, {desktop_destroy_owned_wc, 0}}, {desktop_destroy_owned_table, 0}, 1u, {desktop_destroy_owned_table, 0}, 0u, {desktop_destroy_owned_table, 0}, 0u, 8523280u, 1, 1, 7, 2},
+    {"two windows, the second owned", {desktop_destroy_owned_desk, 0}, {desktop_destroy_owned_tops, 0}, {desktop_destroy_owned_tops, 8}, {{desktop_destroy_owned_wa, 0}, {desktop_destroy_owned_wb, 0}, {desktop_destroy_owned_wc, 0}}, {desktop_destroy_owned_table, 0}, 0u, {desktop_destroy_owned_table, 0}, 1u, {desktop_destroy_owned_table, 0}, 0u, 8523280u, 2, 1, 9, 3},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct DesktopDestroyOwnedChange {
@@ -1659,8 +1659,8 @@ inline constexpr DesktopDestroyOwnedCall desktop_destroy_owned_calls[] = {
     {desktop_destroy_owned_calls_delete_window, 2, {{desktop_destroy_owned_wb, 0}, {-1, 1}}, {-1, 0}},
     {desktop_destroy_owned_calls_clean_children, 1, {{desktop_destroy_owned_wa, 0}}, {-1, 0}},
 };
-// End of reference cases tvkwsssmtp.
-// Reference cases, generated: set xxjhtwgkwt, 1 case. Do not edit by hand.
+// End of reference cases pwvqmjtysm.
+// Reference cases, generated: set gpxjqnrqgz, 1 case. Do not edit by hand.
 enum CheckBoxRightUpBuffer : int8_t { check_box_right_up_widget, check_box_right_up_table, check_box_right_up_event };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -1679,7 +1679,7 @@ struct CheckBoxRightUpCase {
     uint32_t call_count{};
 };
 inline constexpr CheckBoxRightUpCase check_box_right_up_cases[] = {
-    {"forwards the event", {check_box_right_up_widget, 0}, {check_box_right_up_event, 0}, {check_box_right_up_table, 0}, 5752592u, 0, 1},
+    {"forwards the event", {check_box_right_up_widget, 0}, {check_box_right_up_event, 0}, {check_box_right_up_table, 0}, 10742032u, 0, 1},
 };
 enum CheckBoxRightUpCalled : uint8_t { check_box_right_up_calls_release };
 /// Every call a case made to another routine, in order: which one, its arguments as it
@@ -1693,7 +1693,7 @@ struct CheckBoxRightUpCall {
 inline constexpr CheckBoxRightUpCall check_box_right_up_calls[] = {
     {check_box_right_up_calls_release, 2, {{check_box_right_up_widget, 0}, {check_box_right_up_event, 0}}, {-1, 7}},
 };
-// End of reference cases xxjhtwgkwt.
+// End of reference cases gpxjqnrqgz.
 // Reference cases, generated: set gpnwjwwjvz, 8 cases. Do not edit by hand.
 enum DialogClassNameBuffer : int8_t { dialog_class_name_text };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -2037,7 +2037,7 @@ inline constexpr WindowDispatchCall window_dispatch_calls[] = {
     {window_dispatch_calls_wheel, 2, {{window_dispatch_window, 0}, {window_dispatch_message, 0}}, {-1, 1}},
 };
 // End of reference cases xypqzshzgs.
-// Reference cases, generated: set vtgxyzvkpm, 3 cases. Do not edit by hand.
+// Reference cases, generated: set hxnvsgzwgp, 3 cases. Do not edit by hand.
 enum PanelFocusBuffer : int8_t { panel_focus_panel, panel_focus_kids, panel_focus_first, panel_focus_second, panel_focus_third, panel_focus_table, panel_focus_other };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -2063,9 +2063,9 @@ struct PanelFocusCase {
     uint32_t call_count{};
 };
 inline constexpr PanelFocusCase panel_focus_cases[] = {
-    {"forwards wraps to the first", {panel_focus_panel, 0}, {panel_focus_third, 0}, 0u, {panel_focus_kids, 0}, {panel_focus_kids, 12}, {{panel_focus_first, 0}, {panel_focus_second, 0}, {panel_focus_third, 0}}, {panel_focus_table, 0}, {panel_focus_table, 0}, {panel_focus_table, 0}, 5716576u, {panel_focus_first, 0}, 0, 1},
-    {"backwards before the second", {panel_focus_panel, 0}, {panel_focus_second, 0}, 1u, {panel_focus_kids, 0}, {panel_focus_kids, 12}, {{panel_focus_first, 0}, {panel_focus_second, 0}, {panel_focus_third, 0}}, {panel_focus_table, 0}, {panel_focus_table, 0}, {panel_focus_table, 0}, 5716576u, {panel_focus_first, 0}, 1, 1},
-    {"nobody takes it, forwards", {panel_focus_panel, 0}, {panel_focus_second, 0}, 0u, {panel_focus_kids, 0}, {panel_focus_kids, 12}, {{panel_focus_first, 0}, {panel_focus_second, 0}, {panel_focus_third, 0}}, {panel_focus_table, 0}, {panel_focus_table, 0}, {panel_focus_table, 0}, 5716576u, {panel_focus_other, 0}, 2, 4},
+    {"forwards wraps to the first", {panel_focus_panel, 0}, {panel_focus_third, 0}, 0u, {panel_focus_kids, 0}, {panel_focus_kids, 12}, {{panel_focus_first, 0}, {panel_focus_second, 0}, {panel_focus_third, 0}}, {panel_focus_table, 0}, {panel_focus_table, 0}, {panel_focus_table, 0}, 9805072u, {panel_focus_first, 0}, 0, 1},
+    {"backwards before the second", {panel_focus_panel, 0}, {panel_focus_second, 0}, 1u, {panel_focus_kids, 0}, {panel_focus_kids, 12}, {{panel_focus_first, 0}, {panel_focus_second, 0}, {panel_focus_third, 0}}, {panel_focus_table, 0}, {panel_focus_table, 0}, {panel_focus_table, 0}, 9805072u, {panel_focus_first, 0}, 1, 1},
+    {"nobody takes it, forwards", {panel_focus_panel, 0}, {panel_focus_second, 0}, 0u, {panel_focus_kids, 0}, {panel_focus_kids, 12}, {{panel_focus_first, 0}, {panel_focus_second, 0}, {panel_focus_third, 0}}, {panel_focus_table, 0}, {panel_focus_table, 0}, {panel_focus_table, 0}, 9805072u, {panel_focus_other, 0}, 2, 4},
 };
 enum PanelFocusCalled : uint8_t { panel_focus_calls_child_focus, panel_focus_calls_fallback };
 /// Every call a case made to another routine, in order: which one, its arguments as it
@@ -2084,7 +2084,7 @@ inline constexpr PanelFocusCall panel_focus_calls[] = {
     {panel_focus_calls_child_focus, 3, {{panel_focus_second, 0}, {panel_focus_panel, 0}, {-1, 0}}, {-1, 0}},
     {panel_focus_calls_fallback, 3, {{panel_focus_panel, 0}, {panel_focus_second, 0}, {-1, 0}}, {panel_focus_other, 0}},
 };
-// End of reference cases vtgxyzvkpm.
+// End of reference cases hxnvsgzwgp.
 // Reference cases, generated: set rgrkgggpnz, 3 cases. Do not edit by hand.
 enum SelectPageBuffer : int8_t { select_page_pages, select_page_first, select_page_second };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -3936,7 +3936,7 @@ inline constexpr ListboxNameCase listbox_name_cases[] = {
 };
 // End of reference cases twzvjrhrmw.
 
-// Reference cases, generated: set qvrhyjpmvh, 2 cases. Do not edit by hand.
+// Reference cases, generated: set gtrqtynwjx, 2 cases. Do not edit by hand.
 enum SendNoticeBuffer : int8_t { send_notice_box, send_notice_parent };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -3953,7 +3953,7 @@ struct SendNoticeCase {
     uint32_t call_count{};
 };
 inline constexpr SendNoticeCase send_notice_cases[] = {
-    {{send_notice_box, 0}, {send_notice_parent, 0}, 6244928u, 0, 1},
+    {{send_notice_box, 0}, {send_notice_parent, 0}, 16465168u, 0, 1},
     {{send_notice_box, 0}, {-1, 0}, 0u, 1, 0},
 };
 enum SendNoticeCalled : uint8_t { send_notice_calls_notify };
@@ -3968,9 +3968,9 @@ struct SendNoticeCall {
 inline constexpr SendNoticeCall send_notice_calls[] = {
     {send_notice_calls_notify, 2, {{send_notice_parent, 0}, {-2, 0}}, {-1, 0}},
 };
-// End of reference cases qvrhyjpmvh.
+// End of reference cases gtrqtynwjx.
 
-// Reference cases, generated: set rqhkhttxzh, 1 case. Do not edit by hand.
+// Reference cases, generated: set rzsstmrkjg, 1 case. Do not edit by hand.
 enum DesktopTickBuffer : int8_t { desktop_tick_desktop, desktop_tick_list, desktop_tick_first, desktop_tick_last, desktop_tick_ops };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -3992,7 +3992,7 @@ struct DesktopTickCase {
     uint32_t call_count{};
 };
 inline constexpr DesktopTickCase desktop_tick_cases[] = {
-    {{desktop_tick_desktop, 0}, {desktop_tick_list, 0}, {-1, 939528460}, {desktop_tick_first, 0}, {desktop_tick_last, 0}, {desktop_tick_ops, 0}, {desktop_tick_ops, 0}, 5714704u, 0, 2},
+    {{desktop_tick_desktop, 0}, {desktop_tick_list, 0}, {-1, 939528460}, {desktop_tick_first, 0}, {desktop_tick_last, 0}, {desktop_tick_ops, 0}, {desktop_tick_ops, 0}, 10574608u, 0, 2},
 };
 enum DesktopTickCalled : uint8_t { desktop_tick_calls_tick };
 /// Every call a case made to another routine, in order: which one, its arguments as it
@@ -4007,9 +4007,9 @@ inline constexpr DesktopTickCall desktop_tick_calls[] = {
     {desktop_tick_calls_tick, 1, {{desktop_tick_first, 0}}, {-1, 0}},
     {desktop_tick_calls_tick, 1, {{desktop_tick_last, 0}}, {-1, 0}},
 };
-// End of reference cases rqhkhttxzh.
+// End of reference cases rzsstmrkjg.
 
-// Reference cases, generated: set mmgtwmsynr, 1 case. Do not edit by hand.
+// Reference cases, generated: set mxwnnrqwrm, 1 case. Do not edit by hand.
 enum DesktopPulseBuffer : int8_t { desktop_pulse_desktop, desktop_pulse_list, desktop_pulse_first, desktop_pulse_last, desktop_pulse_ops };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -4031,7 +4031,7 @@ struct DesktopPulseCase {
     uint32_t call_count{};
 };
 inline constexpr DesktopPulseCase desktop_pulse_cases[] = {
-    {{desktop_pulse_desktop, 0}, {desktop_pulse_list, 0}, {-1, 939528460}, {desktop_pulse_first, 0}, {desktop_pulse_last, 0}, {desktop_pulse_ops, 0}, {desktop_pulse_ops, 0}, 5714704u, 0, 2},
+    {{desktop_pulse_desktop, 0}, {desktop_pulse_list, 0}, {-1, 939528460}, {desktop_pulse_first, 0}, {desktop_pulse_last, 0}, {desktop_pulse_ops, 0}, {desktop_pulse_ops, 0}, 10574608u, 0, 2},
 };
 enum DesktopPulseCalled : uint8_t { desktop_pulse_calls_pulse };
 /// Every call a case made to another routine, in order: which one, its arguments as it
@@ -4046,7 +4046,7 @@ inline constexpr DesktopPulseCall desktop_pulse_calls[] = {
     {desktop_pulse_calls_pulse, 1, {{desktop_pulse_first, 0}}, {-1, 0}},
     {desktop_pulse_calls_pulse, 1, {{desktop_pulse_last, 0}}, {-1, 0}},
 };
-// End of reference cases mmgtwmsynr.
+// End of reference cases mxwnnrqwrm.
 
 // Reference cases, generated: set trphghvxzq, 6 cases. Do not edit by hand.
 enum PressedBuffer : int8_t { pressed_window };

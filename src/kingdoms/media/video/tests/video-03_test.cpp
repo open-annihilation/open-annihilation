@@ -111,7 +111,7 @@ inline constexpr AllocateCall allocate_calls[] = {
 };
 
 // End of reference cases hwxrtmwnvm.
-// Reference cases, generated: set ykxrzjsksp, 5 cases. Do not edit by hand.
+// Reference cases, generated: set zpwzhmhtnk, 5 cases. Do not edit by hand.
 enum CloseMovieBuffer : int8_t { close_movie_movie, close_movie_driver, close_movie_ops };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -151,8 +151,8 @@ inline constexpr CloseMovieCase close_movie_cases[] = {
      16u,
      2u,
      {close_movie_ops, 0},
-     6005728u,
-     6006240u,
+     15119632u,
+     14634000u,
      0,
      3,
      0,
@@ -166,8 +166,8 @@ inline constexpr CloseMovieCase close_movie_cases[] = {
      16u,
      2u,
      {close_movie_ops, 0},
-     6005728u,
-     6006240u,
+     15119632u,
+     14634000u,
      3,
      0,
      7,
@@ -181,8 +181,8 @@ inline constexpr CloseMovieCase close_movie_cases[] = {
      16u,
      2u,
      {close_movie_ops, 0},
-     6005728u,
-     6006240u,
+     15119632u,
+     14634000u,
      3,
      1,
      7,
@@ -196,8 +196,8 @@ inline constexpr CloseMovieCase close_movie_cases[] = {
      16u,
      2u,
      {close_movie_ops, 0},
-     6005728u,
-     6006240u,
+     15119632u,
+     14634000u,
      4,
      1,
      8,
@@ -211,8 +211,8 @@ inline constexpr CloseMovieCase close_movie_cases[] = {
      16u,
      2u,
      {close_movie_ops, 0},
-     6005728u,
-     6006240u,
+     15119632u,
+     14634000u,
      5,
      1,
      9,
@@ -270,7 +270,7 @@ inline constexpr CloseMovieCall close_movie_calls[] = {
     {close_movie_calls_leave, 1, {{-1, 39}}, {-1, 0}},
 };
 
-// End of reference cases ykxrzjsksp.
+// End of reference cases zpwzhmhtnk.
 // Reference cases, generated: set pwkwvgtsxw, 2 cases. Do not edit by hand.
 enum DestroyBuffer : int8_t { destroy_game };
 
@@ -311,7 +311,7 @@ inline constexpr DestroyCall destroy_calls[] = {
 };
 
 // End of reference cases pwkwvgtsxw.
-// Reference cases, generated: set whymgyqjty, 6 cases. Do not edit by hand.
+// Reference cases, generated: set xttphpyyrv, 6 cases. Do not edit by hand.
 enum DrawBuffer : int8_t { draw_screen };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -359,12 +359,12 @@ inline constexpr DrawCase draw_cases[] = {
      0u,
      0u,
      0u,
-     6004736u,
-     6004752u,
-     6004768u,
-     6004784u,
-     6004800u,
-     6004816u,
+     11485968u,
+     14586640u,
+     10866448u,
+     12231440u,
+     8669200u,
+     8464912u,
      0u,
      99u,
      false,
@@ -382,12 +382,12 @@ inline constexpr DrawCase draw_cases[] = {
      2u,
      1u,
      109u,
-     6004736u,
-     6004752u,
-     6004768u,
-     6004784u,
-     6004800u,
-     6004816u,
+     11485968u,
+     14586640u,
+     10866448u,
+     12231440u,
+     8669200u,
+     8464912u,
      0u,
      99u,
      false,
@@ -405,12 +405,12 @@ inline constexpr DrawCase draw_cases[] = {
      2u,
      1u,
      109u,
-     6004736u,
-     6004752u,
-     6004768u,
-     6004784u,
-     6004800u,
-     6004816u,
+     11485968u,
+     14586640u,
+     10866448u,
+     12231440u,
+     8669200u,
+     8464912u,
      1297044819u,
      99u,
      false,
@@ -428,12 +428,12 @@ inline constexpr DrawCase draw_cases[] = {
      2u,
      1u,
      109u,
-     6004736u,
-     6004752u,
-     6004768u,
-     6004784u,
-     6004800u,
-     6004816u,
+     11485968u,
+     14586640u,
+     10866448u,
+     12231440u,
+     8669200u,
+     8464912u,
      23u,
      99u,
      true,
@@ -451,12 +451,12 @@ inline constexpr DrawCase draw_cases[] = {
      2u,
      1u,
      109u,
-     6004736u,
-     6004752u,
-     6004768u,
-     6004784u,
-     6004800u,
-     6004816u,
+     11485968u,
+     14586640u,
+     10866448u,
+     12231440u,
+     8669200u,
+     8464912u,
      0u,
      99u,
      false,
@@ -474,12 +474,12 @@ inline constexpr DrawCase draw_cases[] = {
      2u,
      1u,
      109u,
-     6004736u,
-     6004752u,
-     6004768u,
-     6004784u,
-     6004800u,
-     6004816u,
+     11485968u,
+     14586640u,
+     10866448u,
+     12231440u,
+     8669200u,
+     8464912u,
      1297044819u,
      99u,
      false,
@@ -596,7 +596,7 @@ inline constexpr DrawCall draw_calls[] = {
     {draw_calls_sleep, 1, {{-1, 25}}, {-1, 0}},
 };
 
-// End of reference cases whymgyqjty.
+// End of reference cases xttphpyyrv.
 // Reference cases, generated: set yjvkkhkthg, 2 cases. Do not edit by hand.
 enum HeightBuffer : int8_t { height_screen };
 
@@ -620,7 +620,7 @@ inline constexpr HeightCase height_cases[] = {
 };
 
 // End of reference cases yjvkkhkthg.
-// Reference cases, generated: set szmmqqjyty, 7 cases. Do not edit by hand.
+// Reference cases, generated: set htqvgpnxky, 7 cases. Do not edit by hand.
 enum InitBuffer : int8_t { init_screen, init_title };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -695,11 +695,11 @@ inline constexpr InitCase init_cases[] = {
       0u,  0u,  0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
       0u,  0u,  0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
       0u,  0u,  0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
-     6004736u,
-     6004752u,
+     11485968u,
+     14586640u,
      {-1, 0},
-     6006240u,
-     6005728u,
+     14634000u,
+     15119632u,
      1u,
      0,
      45,
@@ -732,11 +732,11 @@ inline constexpr InitCase init_cases[] = {
       0u,  0u,  0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
       0u,  0u,  0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
       0u,  0u,  0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
-     6004736u,
-     6004752u,
+     11485968u,
+     14586640u,
      {-1, 0},
-     6006240u,
-     6005728u,
+     14634000u,
+     15119632u,
      1u,
      45,
      42,
@@ -769,11 +769,11 @@ inline constexpr InitCase init_cases[] = {
       0u,  0u,  0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
       0u,  0u,  0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
       0u,  0u,  0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
-     6004736u,
-     6004752u,
+     11485968u,
+     14586640u,
      {-1, 0},
-     6006240u,
-     6005728u,
+     14634000u,
+     15119632u,
      1u,
      87,
      44,
@@ -807,11 +807,11 @@ inline constexpr InitCase init_cases[] = {
       89u, 90u, 65u, 66u, 67u, 68u, 69u, 70u, 71u, 72u, 73u, 74u, 75u, 76u, 77u, 78u, 79u, 80u, 81u,
       82u, 83u, 84u, 85u, 86u, 87u, 88u, 89u, 90u, 65u, 66u, 67u, 68u, 69u, 70u, 71u, 72u, 73u, 74u,
       75u, 76u, 77u, 78u, 79u, 80u, 81u, 82u, 83u, 84u, 85u, 86u, 87u, 0u},
-     6004736u,
-     6004752u,
+     11485968u,
+     14586640u,
      {-1, 0},
-     6006240u,
-     6005728u,
+     14634000u,
+     15119632u,
      1u,
      131,
      164,
@@ -844,11 +844,11 @@ inline constexpr InitCase init_cases[] = {
       0u,  0u,  0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
       0u,  0u,  0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
       0u,  0u,  0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
-     6004736u,
-     6004752u,
+     11485968u,
+     14586640u,
      {-1, 0},
-     6006240u,
-     6005728u,
+     14634000u,
+     15119632u,
      1u,
      295,
      42,
@@ -881,11 +881,11 @@ inline constexpr InitCase init_cases[] = {
       0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
       0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
       0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
-     6004736u,
-     6004752u,
+     11485968u,
+     14586640u,
      {-1, 0},
-     6006240u,
-     6005728u,
+     14634000u,
+     15119632u,
      1u,
      337,
      38,
@@ -918,11 +918,11 @@ inline constexpr InitCase init_cases[] = {
       0u,  0u,  0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
       0u,  0u,  0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
       0u,  0u,  0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
-     6004736u,
-     6004752u,
+     11485968u,
+     14586640u,
      {-1, 0},
-     6006240u,
-     6005728u,
+     14634000u,
+     15119632u,
      1u,
      375,
      45,
@@ -1175,8 +1175,8 @@ inline constexpr InitCall init_calls[] = {
     {init_calls_table, 2, {{-3, 0}, {-1, 256}}, {-1, 34}},
 };
 
-// End of reference cases szmmqqjyty.
-// Reference cases, generated: set rjvjyjxtgn, 1 case. Do not edit by hand.
+// End of reference cases htqvgpnxky.
+// Reference cases, generated: set znksstwxgp, 1 case. Do not edit by hand.
 enum MoveBuffer : int8_t {
     move_screen,
     move_icon,
@@ -1261,12 +1261,12 @@ inline constexpr MoveCase move_cases[] = {
      55u,
      42u,
      43u,
-     6004736u,
-     6004752u,
-     6004768u,
-     6004784u,
-     6004800u,
-     6004816u,
+     11485968u,
+     14586640u,
+     10866448u,
+     12231440u,
+     8669200u,
+     8464912u,
      0u,
      99u,
      false,
@@ -1337,8 +1337,8 @@ inline constexpr MoveCall move_calls[] = {
     {move_calls_sleep, 1, {{-1, 28}}, {-1, 0}},
 };
 
-// End of reference cases rjvjyjxtgn.
-// Reference cases, generated: set nwnsjwmykg, 3 cases. Do not edit by hand.
+// End of reference cases znksstwxgp.
+// Reference cases, generated: set htqxqvkrvx, 3 cases. Do not edit by hand.
 enum PauseBuffer : int8_t { pause_movie };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1365,9 +1365,9 @@ struct PauseCase {
 };
 
 inline constexpr PauseCase pause_cases[] = {
-    {{pause_movie, 0}, 0u, 47u, 0u, 0u, 0u, 0u, 0u, 0u, 6006240u, 0, 1},
-    {{pause_movie, 0}, 257u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 6006240u, 1, 1},
-    {{pause_movie, 0}, 1u, 89u, 0u, 0u, 0u, 0u, 0u, 0u, 6006240u, 2, 1},
+    {{pause_movie, 0}, 0u, 47u, 0u, 0u, 0u, 0u, 0u, 0u, 14634000u, 0, 1},
+    {{pause_movie, 0}, 257u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 14634000u, 1, 1},
+    {{pause_movie, 0}, 1u, 89u, 0u, 0u, 0u, 0u, 0u, 0u, 14634000u, 2, 1},
 };
 
 enum PauseCalled : uint8_t { pause_calls_pause };
@@ -1387,8 +1387,8 @@ inline constexpr PauseCall pause_calls[] = {
     {pause_calls_pause, 2, {{-1, 89}, {-1, 1}}, {-1, 0}},
 };
 
-// End of reference cases nwnsjwmykg.
-// Reference cases, generated: set yjmhqxytwq, 2 cases. Do not edit by hand.
+// End of reference cases htqxqvkrvx.
+// Reference cases, generated: set pvrtwnrsvx, 2 cases. Do not edit by hand.
 enum RateBuffer : int8_t { rate_screen };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1416,8 +1416,8 @@ struct RateCase {
 };
 
 inline constexpr RateCase rate_cases[] = {
-    {0u, 250u, 10u, 29u, {rate_screen, 0}, 6006240u, 6005728u, 29u, 0, 5, 0, 2},
-    {0u, 249u, 41u, 29u, {rate_screen, 0}, 6006240u, 6005728u, 42u, 5, 5, 2, 2},
+    {0u, 250u, 10u, 29u, {rate_screen, 0}, 14634000u, 15119632u, 29u, 0, 5, 0, 2},
+    {0u, 249u, 41u, 29u, {rate_screen, 0}, 14634000u, 15119632u, 42u, 5, 5, 2, 2},
 };
 
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
@@ -1458,7 +1458,7 @@ inline constexpr RateCall rate_calls[] = {
     {rate_calls_counter, 1, {{-2, 0}}, {-1, 1}},
 };
 
-// End of reference cases yjmhqxytwq.
+// End of reference cases pvrtwnrsvx.
 // Reference cases, generated: set thnrqtsjrr, 3 cases. Do not edit by hand.
 enum ReleaseBuffer : int8_t { release_screen };
 
@@ -1525,7 +1525,7 @@ inline constexpr ReleaseCall release_calls[] = {
 };
 
 // End of reference cases thnrqtsjrr.
-// Reference cases, generated: set hnqkgzpnzt, 1 case. Do not edit by hand.
+// Reference cases, generated: set jvrqstgjvs, 1 case. Do not edit by hand.
 enum ResetBuffer : int8_t { reset_screen };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1589,7 +1589,7 @@ inline constexpr ResetCase reset_cases[] = {
      15u,         16u,
      17u,         18u,
      19u,         20u,
-     6006240u,    6005728u,
+     14634000u,   15119632u,
      true,        0u,
      true,        3537031u,
      true,        4294967295u,
@@ -1621,8 +1621,8 @@ inline constexpr ResetCall reset_calls[] = {
     {reset_calls_counter, 1, {{-2, 0}}, {-1, 1}},
 };
 
-// End of reference cases hnqkgzpnzt.
-// Reference cases, generated: set hkxnwskhqp, 6 cases. Do not edit by hand.
+// End of reference cases jvrqstgjvs.
+// Reference cases, generated: set zyvhjpzghq, 6 cases. Do not edit by hand.
 enum ScaleBuffer : int8_t { scale_screen };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1644,12 +1644,12 @@ struct ScaleCase {
 };
 
 inline constexpr ScaleCase scale_cases[] = {
-    {0u, {scale_screen, 0}, 6006240u, 6005728u, 0u, 0, 2},
-    {1u, {scale_screen, 0}, 6006240u, 6005728u, 1u, 2, 2},
-    {43u, {scale_screen, 0}, 6006240u, 6005728u, 53u, 4, 2},
-    {1000u, {scale_screen, 0}, 6006240u, 6005728u, 1250u, 6, 2},
-    {4294967295u, {scale_screen, 0}, 6006240u, 6005728u, 4294966u, 8, 2},
-    {2147483663u, {scale_screen, 0}, 6006240u, 6005728u, 18u, 10, 2},
+    {0u, {scale_screen, 0}, 14634000u, 15119632u, 0u, 0, 2},
+    {1u, {scale_screen, 0}, 14634000u, 15119632u, 1u, 2, 2},
+    {43u, {scale_screen, 0}, 14634000u, 15119632u, 53u, 4, 2},
+    {1000u, {scale_screen, 0}, 14634000u, 15119632u, 1250u, 6, 2},
+    {4294967295u, {scale_screen, 0}, 14634000u, 15119632u, 4294966u, 8, 2},
+    {2147483663u, {scale_screen, 0}, 14634000u, 15119632u, 18u, 10, 2},
 };
 
 enum ScaleCalled : uint8_t { scale_calls_frequency, scale_calls_counter };
@@ -1678,7 +1678,7 @@ inline constexpr ScaleCall scale_calls[] = {
     {scale_calls_counter, 1, {{-2, 0}}, {-1, 1}},
 };
 
-// End of reference cases hkxnwskhqp.
+// End of reference cases zyvhjpzghq.
 // Reference cases, generated: set jvgwhqqyyv, 2 cases. Do not edit by hand.
 enum SizeBuffer : int8_t { size_screen };
 
@@ -1731,7 +1731,7 @@ inline constexpr SizeChange size_changes[] = {
 };
 
 // End of reference cases jvgwhqqyyv.
-// Reference cases, generated: set yxvnvrwppx, 2 cases. Do not edit by hand.
+// Reference cases, generated: set xwynrqhpgq, 2 cases. Do not edit by hand.
 enum SpeedBuffer : int8_t { speed_screen };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1797,7 +1797,7 @@ inline constexpr SpeedCase speed_cases[] = {
      12u,         13u,         14u,
      15u,         16u,         17u,
      18u,         19u,         20u,
-     6006240u,    6005728u,    true,
+     14634000u,   15119632u,   true,
      0u,          true,        56u,
      true,        4294967295u, true,
      4294967295u, true,        4294967295u,
@@ -1812,7 +1812,7 @@ inline constexpr SpeedCase speed_cases[] = {
      12u,         13u,         14u,
      15u,         16u,         17u,
      18u,         19u,         20u,
-     6006240u,    6005728u,    true,
+     14634000u,   15119632u,   true,
      0u,          true,        0u,
      true,        4294967295u, true,
      4294967295u, true,        4294967295u,
@@ -1860,7 +1860,7 @@ inline constexpr SpeedCall speed_calls[] = {
     {speed_calls_counter, 1, {{-2, 0}}, {-1, 1}},
 };
 
-// End of reference cases yxvnvrwppx.
+// End of reference cases xwynrqhpgq.
 // Reference cases, generated: set yxtntpgpvh, 2 cases. Do not edit by hand.
 enum StartBuffer : int8_t { start_screen };
 
@@ -1991,7 +1991,7 @@ inline constexpr StopCall stop_calls[] = {
 };
 
 // End of reference cases wpqykxsnph.
-// Reference cases, generated: set nkrstjvhgn, 2 cases. Do not edit by hand.
+// Reference cases, generated: set vpxxqhyvgg, 2 cases. Do not edit by hand.
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
 struct TickRef {
@@ -2132,37 +2132,38 @@ struct TickCase {
 };
 
 inline constexpr TickCase tick_cases[] = {
-    {7u,       100u,     6006240u,    73u,         0u,       0u,       6006240u, 74u,      5u,
-     5u,       6006240u, 75u,         4294967295u, 1u,       6006240u, 76u,      10u,      6u,
-     6006240u, 77u,      2147483648u, 10u,         6006240u, 78u,      9u,       7u,       6006240u,
-     79u,      1u,       2147483649u, 6006240u,    80u,      22u,      15u,      6006240u, 81u,
-     3u,       8u,       6006240u,    82u,         43u,      4u,       false,    0,        true,
-     110u,     false,    0,           false,       0,        true,     77u,      true,     77u,
-     false,    0,        false,       0,           false,    0,        false,    0,        false,
-     0,        false,    0,           false,       0,        false,    0,        false,    0,
-     false,    0,        false,       0,           true,     1u,       false,    0,        false,
-     0,        false,    0,           false,       0,        false,    0,        false,    0,
-     false,    0,        true,        2u,          false,    0,        false,    0,        false,
-     0,        true,     2147483644u, false,       0,        false,    0,        false,    0,
-     true,     10u,      false,       0,           false,    0,        false,    0,        true,
-     3u,       false,    0,           false,       0,        false,    0,        true,     43u,
-     0,        5},
-    {7u,    4294967294u, 6006240u, 73u, 0u,          0u,          6006240u, 74u,
-     5u,    5u,          6006240u, 75u, 4294967295u, 1u,          6006240u, 76u,
-     10u,   6u,          6006240u, 77u, 2147483648u, 10u,         6006240u, 78u,
-     9u,    7u,          6006240u, 79u, 1u,          2147483649u, 6006240u, 80u,
-     22u,   15u,         6006240u, 81u, 3u,          8u,          6006240u, 82u,
-     43u,   4u,          false,    0,   true,        9u,          false,    0,
-     false, 0,           true,     77u, true,        77u,         false,    0,
-     false, 0,           false,    0,   false,       0,           false,    0,
-     false, 0,           false,    0,   false,       0,           false,    0,
-     false, 0,           false,    0,   true,        1u,          false,    0,
-     false, 0,           false,    0,   false,       0,           false,    0,
-     false, 0,           false,    0,   true,        2u,          false,    0,
-     false, 0,           false,    0,   true,        2147483644u, false,    0,
-     false, 0,           false,    0,   true,        10u,         false,    0,
-     false, 0,           false,    0,   true,        3u,          false,    0,
-     false, 0,           false,    0,   true,        43u,         5,        5},
+    {7u,    100u, 14634000u, 73u, 0u,          0u,          14634000u, 74u,
+     5u,    5u,   14634000u, 75u, 4294967295u, 1u,          14634000u, 76u,
+     10u,   6u,   14634000u, 77u, 2147483648u, 10u,         14634000u, 78u,
+     9u,    7u,   14634000u, 79u, 1u,          2147483649u, 14634000u, 80u,
+     22u,   15u,  14634000u, 81u, 3u,          8u,          14634000u, 82u,
+     43u,   4u,   false,     0,   true,        110u,        false,     0,
+     false, 0,    true,      77u, true,        77u,         false,     0,
+     false, 0,    false,     0,   false,       0,           false,     0,
+     false, 0,    false,     0,   false,       0,           false,     0,
+     false, 0,    false,     0,   true,        1u,          false,     0,
+     false, 0,    false,     0,   false,       0,           false,     0,
+     false, 0,    false,     0,   true,        2u,          false,     0,
+     false, 0,    false,     0,   true,        2147483644u, false,     0,
+     false, 0,    false,     0,   true,        10u,         false,     0,
+     false, 0,    false,     0,   true,        3u,          false,     0,
+     false, 0,    false,     0,   true,        43u,         0,         5},
+    {7u,    4294967294u, 14634000u, 73u, 0u,          0u,          14634000u, 74u,
+     5u,    5u,          14634000u, 75u, 4294967295u, 1u,          14634000u, 76u,
+     10u,   6u,          14634000u, 77u, 2147483648u, 10u,         14634000u, 78u,
+     9u,    7u,          14634000u, 79u, 1u,          2147483649u, 14634000u, 80u,
+     22u,   15u,         14634000u, 81u, 3u,          8u,          14634000u, 82u,
+     43u,   4u,          false,     0,   true,        9u,          false,     0,
+     false, 0,           true,      77u, true,        77u,         false,     0,
+     false, 0,           false,     0,   false,       0,           false,     0,
+     false, 0,           false,     0,   false,       0,           false,     0,
+     false, 0,           false,     0,   true,        1u,          false,     0,
+     false, 0,           false,     0,   false,       0,           false,     0,
+     false, 0,           false,     0,   true,        2u,          false,     0,
+     false, 0,           false,     0,   true,        2147483644u, false,     0,
+     false, 0,           false,     0,   true,        10u,         false,     0,
+     false, 0,           false,     0,   true,        3u,          false,     0,
+     false, 0,           false,     0,   true,        43u,         5,         5},
 };
 
 enum TickCalled : uint8_t { tick_calls_clock, tick_calls_expire };
@@ -2189,7 +2190,7 @@ inline constexpr TickCall tick_calls[] = {
     {tick_calls_expire, 1, {{-1, 82}}, {-1, 0}},
 };
 
-// End of reference cases nkrstjvhgn.
+// End of reference cases vpxxqhyvgg.
 // Reference cases, generated: set ntshjpygpg, 3 cases. Do not edit by hand.
 enum ViewBuffer : int8_t { view_screen };
 
@@ -2277,7 +2278,7 @@ inline constexpr WidthCase width_cases[] = {
 };
 
 // End of reference cases svtgxnqwzy.
-// Reference cases, generated: set ppsmxjmvpz, 7 cases. Do not edit by hand.
+// Reference cases, generated: set txvrkyznnz, 7 cases. Do not edit by hand.
 enum WindowBuffer : int8_t { window_screen };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -2304,13 +2305,13 @@ struct WindowCase {
 };
 
 inline constexpr WindowCase window_cases[] = {
-    {{window_screen, 0}, 0u, 250u, 10u, 29u, 6006240u, 6005728u, 0, 5, 0, 2},
-    {{window_screen, 0}, 0u, 249u, 41u, 29u, 6006240u, 6005728u, 5, 5, 2, 2},
-    {{window_screen, 0}, 900u, 150u, 17u, 29u, 6006240u, 6005728u, 10, 5, 4, 2},
-    {{window_screen, 0}, 901u, 150u, 18u, 29u, 6006240u, 6005728u, 15, 4, 6, 2},
-    {{window_screen, 0}, 5u, 1300u, 23u, 29u, 6006240u, 6005728u, 19, 7, 8, 2},
-    {{window_screen, 0}, 4294967295u, 200u, 4294967295u, 29u, 6006240u, 6005728u, 26, 11, 10, 2},
-    {{window_screen, 0}, 2147483647u, 1249u, 27u, 29u, 6006240u, 6005728u, 37, 6, 12, 2},
+    {{window_screen, 0}, 0u, 250u, 10u, 29u, 14634000u, 15119632u, 0, 5, 0, 2},
+    {{window_screen, 0}, 0u, 249u, 41u, 29u, 14634000u, 15119632u, 5, 5, 2, 2},
+    {{window_screen, 0}, 900u, 150u, 17u, 29u, 14634000u, 15119632u, 10, 5, 4, 2},
+    {{window_screen, 0}, 901u, 150u, 18u, 29u, 14634000u, 15119632u, 15, 4, 6, 2},
+    {{window_screen, 0}, 5u, 1300u, 23u, 29u, 14634000u, 15119632u, 19, 7, 8, 2},
+    {{window_screen, 0}, 4294967295u, 200u, 4294967295u, 29u, 14634000u, 15119632u, 26, 11, 10, 2},
+    {{window_screen, 0}, 2147483647u, 1249u, 27u, 29u, 14634000u, 15119632u, 37, 6, 12, 2},
 };
 
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
@@ -2365,7 +2366,7 @@ inline constexpr WindowCall window_calls[] = {
     {window_calls_frequency, 1, {{-2, 0}}, {-1, 1}},
     {window_calls_counter, 1, {{-2, 0}}, {-1, 1}},
 };
-// End of reference cases ppsmxjmvpz.
+// End of reference cases txvrkyznnz.
 
 /// Replays changes over a copy, including unchanged bytes in the comparison.
 template <typename Record, typename Sample, typename Change>

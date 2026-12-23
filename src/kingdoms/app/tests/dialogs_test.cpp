@@ -32,7 +32,7 @@ using oa::kingdoms::oa_ref32;
 using Kind = MenuEvent::Kind;
 namespace fs = std::filesystem;
 
-// Reference cases, generated: set mgrmgjntmy, 3 cases. Do not edit by hand.
+// Reference cases, generated: set kvkjhjxsyr, 3 cases. Do not edit by hand.
 enum DialogKeyBuffer : int8_t {
     dialog_key_box,
     dialog_key_event,
@@ -70,9 +70,9 @@ struct DialogKeyCase {
 };
 
 inline constexpr DialogKeyCase dialog_key_cases[] = {
-    {"n", {dialog_key_box, 0}, {dialog_key_event, 0}, 0u, 4415216u, 110u, 4414977u, 0, 0, 0, 9},
-    {"m", {dialog_key_box, 0}, {dialog_key_event, 0}, 0u, 4415216u, 109u, 1u, 0, 1, 9, 10},
-    {"y", {dialog_key_box, 0}, {dialog_key_event, 0}, 0u, 4415216u, 121u, 1u, 1, 1, 19, 10},
+    {"n", {dialog_key_box, 0}, {dialog_key_event, 0}, 0u, 11514640u, 110u, 11514625u, 0, 0, 0, 9},
+    {"m", {dialog_key_box, 0}, {dialog_key_event, 0}, 0u, 11514640u, 109u, 1u, 0, 1, 9, 10},
+    {"y", {dialog_key_box, 0}, {dialog_key_event, 0}, 0u, 11514640u, 121u, 1u, 1, 1, 19, 10},
 };
 
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
@@ -134,9 +134,9 @@ inline constexpr DialogKeyCall dialog_key_calls[] = {
     {dialog_key_calls_lookup, 1, {{-3, 0}}, {dialog_key_no_label, 0}},
     {dialog_key_calls_answer, 1, {{-1, 4}}, {-1, 0}},
 };
-// End of reference cases mgrmgjntmy.
+// End of reference cases kvkjhjxsyr.
 
-// Reference cases, generated: set npymmpyqvr, 2 cases. Do not edit by hand.
+// Reference cases, generated: set wtphwphprq, 2 cases. Do not edit by hand.
 enum OkLetterBuffer : int8_t {
     ok_letter_box,
     ok_letter_event,
@@ -174,8 +174,8 @@ struct OkLetterCase {
 };
 
 inline constexpr OkLetterCase ok_letter_cases[] = {
-    {"o", {ok_letter_box, 0}, {ok_letter_event, 0}, 0u, 4415216u, 111u, 1u, 0, 1, 0, 10},
-    {"c", {ok_letter_box, 0}, {ok_letter_event, 0}, 0u, 4415216u, 99u, 1u, 1, 1, 10, 10},
+    {"o", {ok_letter_box, 0}, {ok_letter_event, 0}, 0u, 11514640u, 111u, 1u, 0, 1, 0, 10},
+    {"c", {ok_letter_box, 0}, {ok_letter_event, 0}, 0u, 11514640u, 99u, 1u, 1, 1, 10, 10},
 };
 
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
@@ -228,9 +228,9 @@ inline constexpr OkLetterCall ok_letter_calls[] = {
     {ok_letter_calls_lookup, 1, {{-3, 0}}, {ok_letter_no_label, 0}},
     {ok_letter_calls_answer, 1, {{-1, 2}}, {-1, 0}},
 };
-// End of reference cases npymmpyqvr.
+// End of reference cases wtphwphprq.
 
-// Reference cases, generated: set gwgmmhzvkx, 6 cases. Do not edit by hand.
+// Reference cases, generated: set hxwngnkznj, 6 cases. Do not edit by hand.
 enum NamedKeyBuffer : int8_t {
     named_key_dialog,
     named_key_event,
@@ -280,8 +280,8 @@ inline constexpr NamedKeyCase named_key_cases[] = {
      {named_key_table, 0},
      482,
      282,
-     4895152u,
-     4895760u,
+     9131536u,
+     13993744u,
      1u,
      0,
      3},
@@ -297,8 +297,8 @@ inline constexpr NamedKeyCase named_key_cases[] = {
      {named_key_table, 0},
      482,
      282,
-     4895152u,
-     4895760u,
+     9131536u,
+     13993744u,
      1u,
      3,
      3},
@@ -314,8 +314,8 @@ inline constexpr NamedKeyCase named_key_cases[] = {
      {named_key_table, 0},
      482,
      282,
-     4895152u,
-     4895760u,
+     9131536u,
+     13993744u,
      1u,
      6,
      3},
@@ -331,8 +331,8 @@ inline constexpr NamedKeyCase named_key_cases[] = {
      {named_key_table, 0},
      121,
      282,
-     4895152u,
-     4895760u,
+     9131536u,
+     13993744u,
      1u,
      9,
      3},
@@ -348,8 +348,8 @@ inline constexpr NamedKeyCase named_key_cases[] = {
      {named_key_table, 0},
      482,
      282,
-     4895152u,
-     4895760u,
+     9131536u,
+     13993744u,
      1u,
      12,
      3},
@@ -365,8 +365,8 @@ inline constexpr NamedKeyCase named_key_cases[] = {
      {named_key_table, 0},
      121,
      282,
-     4895152u,
-     4895760u,
+     9131536u,
+     13993744u,
      1u,
      15,
      3},
@@ -425,7 +425,7 @@ inline constexpr NamedKeyCall named_key_calls[] = {
     {named_key_calls_press, 2, {{named_key_window, 0}, {-2, 0}}, {-1, 0}},
     {named_key_calls_release, 2, {{named_key_window, 0}, {-2, 0}}, {-1, 0}},
 };
-// End of reference cases gwgmmhzvkx.
+// End of reference cases hxwngnkznj.
 
 /// Checks the message parameters before mounting a game.
 void scripts() {

@@ -1186,7 +1186,7 @@ inline constexpr DeathCall death_calls[] = {
 };
 
 // End of reference cases qkkxztzzwm.
-// Reference cases, generated: set rvqpwxgyks, 2 cases. Do not edit by hand.
+// Reference cases, generated: set xgjvwrjjwz, 2 cases. Do not edit by hand.
 enum DefaultLossBuffer : int8_t { default_loss_state, default_loss_game, default_loss_created };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1225,24 +1225,24 @@ struct DefaultLossChange {
 
 inline constexpr DefaultLossChange default_loss_changes[] = {
     {default_loss_state, 69, 0x43},   {default_loss_state, 71, 0x38},
-    {default_loss_state, 132, 0x01},  {default_loss_created, 0, 0x28},
-    {default_loss_created, 1, 0x33},  {default_loss_created, 2, 0x5f},
+    {default_loss_state, 132, 0x01},  {default_loss_created, 0, 0x10},
+    {default_loss_created, 1, 0x5c},  {default_loss_created, 2, 0xce},
     {default_loss_created, 3, 0x00},  {default_loss_created, 4, 0x00},
     {default_loss_created, 5, 0x00},  {default_loss_created, 6, 0x00},
     {default_loss_created, 7, 0x00},  {default_loss_created, 8, 0x00},
     {default_loss_created, 9, 0x00},  {default_loss_created, 10, 0x00},
-    {default_loss_created, 11, 0x00}, {default_loss_created, 12, 0x20},
-    {default_loss_created, 13, 0x33}, {default_loss_created, 14, 0x5f},
+    {default_loss_created, 11, 0x00}, {default_loss_created, 12, 0x10},
+    {default_loss_created, 13, 0xe6}, {default_loss_created, 14, 0xea},
     {default_loss_created, 15, 0x00}, {default_loss_state, 69, 0x43},
     {default_loss_state, 71, 0x38},   {default_loss_state, 132, 0x01},
-    {default_loss_created, 0, 0x28},  {default_loss_created, 1, 0x33},
-    {default_loss_created, 2, 0x5f},  {default_loss_created, 3, 0x00},
+    {default_loss_created, 0, 0x10},  {default_loss_created, 1, 0x5c},
+    {default_loss_created, 2, 0xce},  {default_loss_created, 3, 0x00},
     {default_loss_created, 4, 0x01},  {default_loss_created, 5, 0x00},
     {default_loss_created, 6, 0x00},  {default_loss_created, 7, 0x00},
     {default_loss_created, 8, 0x00},  {default_loss_created, 9, 0x00},
     {default_loss_created, 10, 0x00}, {default_loss_created, 11, 0x00},
-    {default_loss_created, 12, 0x20}, {default_loss_created, 13, 0x33},
-    {default_loss_created, 14, 0x5f}, {default_loss_created, 15, 0x00},
+    {default_loss_created, 12, 0x10}, {default_loss_created, 13, 0xe6},
+    {default_loss_created, 14, 0xea}, {default_loss_created, 15, 0x00},
 };
 
 enum DefaultLossCalled : uint8_t { default_loss_calls_create };
@@ -1261,7 +1261,7 @@ inline constexpr DefaultLossCall default_loss_calls[] = {
     {default_loss_calls_create, 1, {{-1, 16}}, {default_loss_created, 0}},
 };
 
-// End of reference cases rvqpwxgyks.
+// End of reference cases xgjvwrjjwz.
 // Reference cases, generated: set gtyhrxpygv, 1 case. Do not edit by hand.
 enum DisableBuffer : int8_t { disable_state };
 

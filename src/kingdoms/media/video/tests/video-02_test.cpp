@@ -220,7 +220,7 @@ inline constexpr PreambleCase preamble_cases[] = {
 };
 // End of reference cases qzpvtkmpvh.
 
-// Reference cases, generated: set zwhpnwggqx, 10 cases. Do not edit by hand.
+// Reference cases, generated: set yyhtzgvsrn, 10 cases. Do not edit by hand.
 enum ShutdownBuffer : int8_t { shutdown_display, shutdown_settings };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -260,7 +260,7 @@ inline constexpr ShutdownCase shutdown_cases[] = {
      106u,
      9u,
      {shutdown_settings, 0},
-     6006240u,
+     14634000u,
      false,
      0,
      0,
@@ -275,7 +275,7 @@ inline constexpr ShutdownCase shutdown_cases[] = {
      106u,
      9u,
      {shutdown_settings, 0},
-     6006240u,
+     14634000u,
      false,
      0,
      5,
@@ -290,7 +290,7 @@ inline constexpr ShutdownCase shutdown_cases[] = {
      106u,
      9u,
      {shutdown_settings, 0},
-     6006240u,
+     14634000u,
      false,
      0,
      10,
@@ -305,7 +305,7 @@ inline constexpr ShutdownCase shutdown_cases[] = {
      106u,
      9u,
      {shutdown_settings, 0},
-     6006240u,
+     14634000u,
      false,
      0,
      15,
@@ -320,7 +320,7 @@ inline constexpr ShutdownCase shutdown_cases[] = {
      106u,
      9u,
      {shutdown_settings, 0},
-     6006240u,
+     14634000u,
      false,
      0,
      20,
@@ -335,7 +335,7 @@ inline constexpr ShutdownCase shutdown_cases[] = {
      106u,
      9u,
      {shutdown_settings, 0},
-     6006240u,
+     14634000u,
      false,
      0,
      25,
@@ -350,7 +350,7 @@ inline constexpr ShutdownCase shutdown_cases[] = {
      106u,
      9u,
      {shutdown_settings, 0},
-     6006240u,
+     14634000u,
      false,
      0,
      34,
@@ -365,7 +365,7 @@ inline constexpr ShutdownCase shutdown_cases[] = {
      106u,
      0u,
      {shutdown_settings, 0},
-     6006240u,
+     14634000u,
      false,
      0,
      38,
@@ -380,7 +380,7 @@ inline constexpr ShutdownCase shutdown_cases[] = {
      106u,
      3u,
      {shutdown_settings, 0},
-     6006240u,
+     14634000u,
      false,
      0,
      42,
@@ -395,7 +395,7 @@ inline constexpr ShutdownCase shutdown_cases[] = {
      106u,
      9u,
      {shutdown_settings, 0},
-     6006240u,
+     14634000u,
      false,
      0,
      51,
@@ -481,7 +481,7 @@ inline constexpr ShutdownCall shutdown_calls[] = {
     {shutdown_calls_free_table, 1, {{-1, 105}}, {-1, 0}},
     {shutdown_calls_restore_trails, 4, {{-1, 93}, {-1, 9}, {-1, 0}, {-1, 1}}, {-1, 0}},
 };
-// End of reference cases zwhpnwggqx.
+// End of reference cases yyhtzgvsrn.
 
 struct OpenLog {
     std::array<video::MovieStorage, 8> storage{};
