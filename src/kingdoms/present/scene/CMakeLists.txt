@@ -31,7 +31,7 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-present-scene-test
     PRIVATE oa-kingdoms-present-scene oa-kingdoms-present-view oa-kingdoms-core-unit
             oa-kingdoms-sim-orders oa-kingdoms-sim-visibility oa-kingdoms-present-output
-            oa-present-drawing oa-test-support oa-options)
+            oa-kingdoms-present-effects oa-present-drawing oa-test-support oa-options)
   add_test(NAME kingdoms-present-scene COMMAND oa-kingdoms-present-scene-test)
 
   add_executable(oa-kingdoms-present-scene-install tests/install.cpp)

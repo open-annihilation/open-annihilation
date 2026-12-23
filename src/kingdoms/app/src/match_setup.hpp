@@ -1939,6 +1939,17 @@ void draw_world_frame(
 /// @return the match's picture operations, drawing effects
 [[nodiscard]] present::view::SpriteHooks effect_pictures(Setup& state);
 
+/// The camera of a visit that draws flames, hail or circle particles. Their
+/// pictures reach the frame as effects.
+/// @param state the match
+/// @return the play area, with the match's effect pictures
+[[nodiscard]] effects::ParticleView particle_view(Setup& state);
+
+/// The draw lock such a visit holds.
+/// @param state the match
+/// @return the battle's lock operations
+[[nodiscard]] effects::ParticleDrawHooks particle_device(const Setup& state);
+
 /// Who a visit that draws wake pixels, drops or the spots they leave tells
 /// where each point is in the world. The display keeps the places for the
 /// batch of points that follows.
@@ -2332,16 +2343,13 @@ struct WaveContext {
             const auto& wave = source.emitter(ref);
             auto& active = source.state;
             const auto& h = active.battle.hooks;
-            const auto& box = active.play_area;
-            const effects::ParticleView camera{
-                active.game, {box.x1, box.y1, box.x2, box.y2}, active.world_effects.pictures
-            };
-            const effects::ParticleDrawHooks device{h.context, h.holder, h.acquire, h.release};
             const auto holder = h.holder(h.context);
             (void)h.acquire(h.context, holder);
             constexpr int ring_state = 5;
             active.software->backend.set_state(ring_state);
-            effects::render_draw_sequence_frames(wave.list, wave.store.nodes, camera, device);
+            effects::render_draw_sequence_frames(
+                wave.list, wave.store.nodes, particle_view(active), particle_device(active)
+            );
             h.release(h.context, holder);
         };
         actions.bolt = [](void* owner) {

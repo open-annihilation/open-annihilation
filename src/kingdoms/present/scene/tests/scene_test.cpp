@@ -1,10 +1,12 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Points, lines and pictures through the record and back onto the 16-bit
-// device, and what the record keeps for a backend that draws on a card.
+// Points, lines, rings, bolts and pictures through the record and back onto
+// the 16-bit device, and what the record keeps for a backend that draws on a
+// card.
 #include "oa/kingdoms/core/unit.h"
 #include "oa/kingdoms/present/core/render_core_03.hpp"
+#include "oa/kingdoms/present/effects.hpp"
 #include "oa/kingdoms/present/scene.hpp"
 #include "oa/kingdoms/present/view/camera.hpp"
 #include "oa/kingdoms/sim/visibility.hpp"
@@ -885,17 +887,25 @@ void check_samples() {
     }
 }
 
+using Batch = std::array<core::HandlerVertex, 6>;
+
+/// Gives a device the pixels the program left for a batch, and returns the batch.
+Batch load_batch(const SceneBatchCase& c, Device& device) {
+    for (uint32_t i = 0; i < c.change_count; ++i) {
+        const auto& change = scene_batch_changes[c.first_change + i];
+        OA_CHECK(change.buffer == scene_batch_frame);
+        device.expected.at(change.offset) = change.value;
+    }
+    Batch vertices{};
+    static_assert(sizeof(vertices) == sizeof(c.vertices_records));
+    std::memcpy(vertices.data(), c.vertices_records, sizeof(vertices));
+    return vertices;
+}
+
 void check_batches() {
     for (const auto& c : scene_batch_cases) {
         Device device(c.self_bounds);
-        for (uint32_t i = 0; i < c.change_count; ++i) {
-            const auto& change = scene_batch_changes[c.first_change + i];
-            OA_CHECK(change.buffer == scene_batch_frame);
-            device.expected.at(change.offset) = change.value;
-        }
-        std::array<core::HandlerVertex, 6> vertices{};
-        static_assert(sizeof(vertices) == sizeof(c.vertices_records));
-        std::memcpy(vertices.data(), c.vertices_records, sizeof(vertices));
+        const auto vertices = load_batch(c, device);
         // Each vertex is given a place of its own in the world: its number in
         // the batch as whole map pixels, over a fraction.
         std::array<KingdomsPoint, 6> places{};
@@ -945,6 +955,214 @@ void check_batches() {
             OA_CHECK(place.x == (squares[i].left + 100) << 16 && place.y == 0);
             OA_CHECK(place.z == (squares[i].top + 200) << 16);
         }
+    }
+}
+
+/// Tells whether every draw of a frame is of one kind.
+bool all_of_kind(const scene::KingdomsFrame& frame, oa::present::scene::DrawKind kind) {
+    return std::ranges::all_of(frame.draws, [&](const auto& draw) { return draw.kind == kind; });
+}
+
+/// The program's batches of lines, recorded as rings: the device draws the
+/// same pixels from the rings as the program drew from the batch.
+void check_rings() {
+    constexpr int32_t pairs = 2;
+    constexpr int32_t strip = 3;
+    std::size_t rings = 0;
+    for (const auto& c : scene_batch_cases) {
+        Device device(c.self_bounds);
+        const auto vertices = load_batch(c, device);
+        const auto count = static_cast<std::size_t>(c.count);
+        const bool lines = c.mode == pairs || c.mode == strip;
+        device.draws.view.camera_x = 100;
+        device.draws.view.camera_y = 200;
+        OA_CHECK(
+            scene::record_ring(device.draws, c.mode, std::span(vertices).first(count)) == lines
+        );
+        if (!lines) {
+            OA_CHECK(device.draws.draws.empty() && device.draws.path_points.empty());
+            continue;
+        }
+        const auto& frame = device.draws;
+        OA_CHECK(all_of_kind(frame, oa::present::scene::DrawKind::ring));
+        OA_CHECK(frame.draws.size() == frame.rings.size() && frame.lines.empty());
+        // A pair is a line, and so is every step of a strip.
+        const auto drawn = c.mode == pairs ? count / 2 : count - 1;
+        OA_CHECK(frame.path_points.size() == drawn * 2);
+        std::size_t named = 0;
+        for (const auto& ring : frame.rings) {
+            OA_CHECK(ring.first == named && ring.count >= 2 && ring.count % 2 == 0);
+            named += ring.count;
+        }
+        OA_CHECK(named == frame.path_points.size());
+        // A line's two points are its two vertices, each on the map's floor
+        // under its pixel.
+        for (std::size_t i = 0; i < frame.path_points.size(); ++i) {
+            const auto& from = vertices[c.mode == pairs ? i : (i + 1) / 2];
+            const auto& point = frame.path_points[i];
+            OA_CHECK(point.place.x == static_cast<int32_t>(from.x));
+            OA_CHECK(point.place.y == static_cast<int32_t>(from.y));
+            OA_CHECK(point.world.x == (point.place.x + 100) << 16 && point.world.y == 0);
+            OA_CHECK(point.world.z == (point.place.y + 200) << 16);
+        }
+        rings += frame.rings.size();
+        device.check();
+        // For a comparison of renderers a ring's pixels are a line's: the
+        // ones the program wrote, and no other.
+        scene::BlendMap mixes(columns, rows);
+        scene::replay_draws(frame, 0, frame.draws.size(), device.backend, {}, &mixes);
+        std::vector<bool> written(mixes.pixels.size());
+        for (uint32_t i = 0; i < c.change_count; ++i)
+            written[scene_batch_changes[c.first_change + i].offset / sizeof(uint16_t)] = true;
+        for (std::size_t i = 0; i < mixes.pixels.size(); ++i)
+            OA_CHECK(mixes.pixels[i].line == written[i]);
+        scene::clear_frame(device.draws);
+        OA_CHECK(frame.rings.empty() && frame.path_points.empty());
+    }
+    OA_CHECK(rings != 0);
+}
+
+// Three colours of the recorded batches, and the samples the program wrote for them.
+constexpr uint32_t bolt_inner = 0xffffffff;
+constexpr uint32_t bolt_middle = 0xff00ff00;
+constexpr uint32_t bolt_outer = 0xff12f7a9;
+constexpr uint16_t bolt_inner_sample = 0xffff;
+constexpr uint16_t bolt_middle_sample = 0x83e0;
+constexpr uint16_t bolt_outer_sample = 0x8bd5;
+constexpr int32_t bolt_passes = 2;
+
+/// The game's lightning between two places of a small frame: its batches go
+/// to the device as they are, or into the record as steps of a bolt.
+struct BoltRun {
+    static constexpr int32_t bounds[4]{3, 2, 13, 10};
+    Device device{bounds};
+    bool recorded{};
+    KingdomsDrawHolder holder{};
+    std::vector<core::HandlerVertex> first_batch{};
+    std::size_t batches{};
+    /// The batches that do not start where the batch before them ended.
+    std::size_t starts{};
+    core::HandlerVertex last_end{};
+
+    /// Draws the bolts.
+    /// @param from_x the first end's column; the bolt runs to column 14 from row 9 to row 3
+    void draw(int32_t from_x) {
+        const auto game = std::make_unique<KingdomsGame>();
+        uint32_t seed = 7;
+        sim::combat::ShotEnv match{};
+        match.game = game.get();
+        match.random_state = &seed;
+        present::effects::LightningDraw bolt{match};
+        std::array<core::PicturePoint, 32> points{};
+        bolt.points = points;
+        bolt.clip = {0, 0, columns - 1, rows - 1};
+        bolt.width = columns;
+        bolt.height = rows;
+        auto& lines = bolt.lines;
+        lines.context = lines.draw.context = this;
+        lines.draw.holder = [](void* context) -> KingdomsDrawHolder& {
+            return static_cast<BoltRun*>(context)->holder;
+        };
+        lines.draw.acquire = [](void*, KingdomsDrawHolder&) { return oa_ref32{1}; };
+        lines.draw.leave = [](void*, KingdomsDrawHolder&) {};
+        lines.draw.set_state = [](void*, oa_ref32, int32_t) {};
+        lines.state = [](void*, oa_ref32, uint32_t, uint32_t) {};
+        lines.submit = [](void* context,
+                          oa_ref32,
+                          uint32_t primitive,
+                          std::span<const core::HandlerVertex> vertices) {
+            auto& run = *static_cast<BoltRun*>(context);
+            OA_CHECK(primitive == 2 && vertices.size() == 10);
+            if (vertices.size() != 10)
+                return;
+            const auto& from = vertices[0];
+            if (!run.batches || from.x != run.last_end.x || from.y != run.last_end.y)
+                ++run.starts;
+            if (!run.batches++)
+                run.first_batch.assign(vertices.begin(), vertices.end());
+            run.last_end = vertices[1];
+            if (run.recorded)
+                OA_CHECK(scene::record_bolt_step(run.device.draws, 2, vertices));
+            else
+                run.device.backend.draw_batch(
+                    static_cast<int32_t>(primitive), vertices, static_cast<int32_t>(vertices.size())
+                );
+        };
+        bolt.hooks.subdivide = [](void*,
+                                  std::span<core::PicturePoint> path,
+                                  int32_t low,
+                                  int32_t high,
+                                  int32_t amplitude,
+                                  uint32_t& stream) {
+            present::effects::render_subdivide_lightning(path, low, high, amplitude, stream);
+        };
+        constexpr int32_t jagginess = 3;
+        constexpr int32_t unit = 65536;
+        present::effects::render_draw_lightning(
+            {from_x * unit, 0, 9 * unit},
+            {14 * unit, 0, 3 * unit},
+            {bolt_passes, jagginess, bolt_inner, bolt_middle, bolt_outer},
+            bolt
+        );
+    }
+};
+
+/// The game's lightning, recorded as bolts: the device draws the same pixels
+/// from the bolts as it drew from the game's own batches.
+void check_bolts() {
+    // The second bolt starts left of the frame, so the device clips it.
+    for (const int32_t from_x : {1, -4}) {
+        BoltRun direct;
+        direct.draw(from_x);
+        BoltRun through;
+        through.recorded = true;
+        through.draw(from_x);
+        OA_CHECK(through.batches == direct.batches && direct.batches != 0);
+        std::memcpy(
+            through.device.expected.data(),
+            direct.device.frame.pixels(),
+            through.device.expected.size()
+        );
+        OA_CHECK(!direct.device.matches());
+
+        const auto& frame = through.device.draws;
+        OA_CHECK(all_of_kind(frame, oa::present::scene::DrawKind::bolt));
+        OA_CHECK(frame.lines.empty() && frame.rings.empty());
+        // A step that goes on from the step before it adds one point to its bolt.
+        OA_CHECK(direct.starts >= static_cast<std::size_t>(bolt_passes));
+        OA_CHECK(direct.starts < direct.batches);
+        OA_CHECK(frame.bolts.size() == direct.starts);
+        OA_CHECK(frame.path_points.size() == direct.batches + direct.starts);
+        std::size_t named = 0;
+        for (const auto& bolt : frame.bolts) {
+            OA_CHECK(bolt.first == named && bolt.count >= 2);
+            named += bolt.count;
+            OA_CHECK(bolt.marked);
+            OA_CHECK(scene::pack_colour(bolt.inner, bolt.marked) == bolt_inner_sample);
+            OA_CHECK(scene::pack_colour(bolt.middle, bolt.marked) == bolt_middle_sample);
+            OA_CHECK(scene::pack_colour(bolt.outer, bolt.marked) == bolt_outer_sample);
+        }
+        OA_CHECK(named == frame.path_points.size());
+        through.device.check();
+        // For a comparison of renderers a bolt's pixels are a line's: the
+        // ones the device drew from the game's batches, and no other.
+        scene::BlendMap mixes(columns, rows);
+        scene::replay_draws(frame, 0, frame.draws.size(), through.device.backend, {}, &mixes);
+        for (std::size_t i = 0; i < mixes.pixels.size(); ++i)
+            OA_CHECK(mixes.pixels[i].line == (direct.device.frame.pixels()[i] != backdrop));
+
+        // A batch that is not a step of a bolt is refused, and the frame stays as it was.
+        scene::KingdomsFrame other{};
+        auto batch = direct.first_batch;
+        OA_CHECK(batch.size() == 10);
+        OA_CHECK(!scene::record_bolt_step(other, 2, std::span(batch).first(6)));
+        OA_CHECK(!scene::record_bolt_step(other, 3, batch));
+        batch[2].x += 1;
+        batch[2].y += 1;
+        OA_CHECK(!scene::record_bolt_step(other, 2, batch));
+        OA_CHECK(other.draws.empty() && other.path_points.empty() && other.bolts.empty());
+        OA_CHECK(scene::record_bolt_step(other, 2, direct.first_batch));
+        OA_CHECK(other.bolts.size() == 1 && other.path_points.size() == 2);
     }
 }
 
@@ -1314,6 +1532,8 @@ void check_mesh_layers() {
 int main() {
     check_samples();
     check_batches();
+    check_rings();
+    check_bolts();
     check_outlines();
     check_rules();
     check_shroud();

@@ -1129,6 +1129,10 @@ std::string check_match(
         if (setup->drops_drawn || setup->spots_drawn)
             out << "Blood drawn: " << setup->drops_drawn << " drops, " << setup->spots_drawn
                 << " ground spots.\n";
+        const auto& world = setup->software->world;
+        if (!world.bolts.empty() || !world.rings.empty())
+            out << "Effect primitives: " << world.bolts.size() << " bolts, " << world.rings.size()
+                << " rings.\n";
         if (setup->picture)
             setup->software->present(*setup->picture, setup->battle, out);
         snapshot->emplace(std::move(frame));

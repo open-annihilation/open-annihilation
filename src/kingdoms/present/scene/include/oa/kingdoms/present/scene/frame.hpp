@@ -4,7 +4,8 @@
 // The battlefield's draws of one Kingdoms frame, recorded in painter's order.
 //
 // Pictures, lines and points go into the shared record
-// (oa/present/scene/frame.hpp), and so do the posed models and the shots.
+// (oa/present/scene/frame.hpp), and so do the rings, the bolts, the posed
+// models and the shots.
 // What the game's 16-bit device draws of them, and of the terrain and the
 // shroud, is kept beside it as textured rectangles with the device state each
 // was drawn in.
@@ -196,6 +197,36 @@ void record_lines(
     int32_t primitive,
     std::span<const core::HandlerVertex> vertices,
     std::span<const KingdomsPoint> places = {}
+);
+
+/// Records a batch of lines as rings: a ring is a run of the batch's lines
+/// of one colour, each line two of the frame's path points. A line takes the
+/// colour and the mark of the end it arrives at.
+///
+/// A path point's place in the world is the map pixel it shows over, at
+/// height 0: the batch does not say how high the line lies.
+///
+/// @param[in,out] frame the frame
+/// @param primitive 2 for pairs, 3 for a strip
+/// @param vertices places in frame pixels and colours; an odd pair's last point is left out
+/// @return false for any other primitive, which records nothing
+bool record_ring(
+    KingdomsFrame& frame, int32_t primitive, std::span<const core::HandlerVertex> vertices
+);
+
+/// Records one step of a bolt from the batch the game draws it with: five
+/// pairs of points, the centre line first, then the lines one pixel and two
+/// pixels to either side of it, on the axis the step is steeper along. A step
+/// that starts where the frame's last draw ends, a bolt of the same colours,
+/// is added to that bolt. Path points take their place in the world as a
+/// ring's do.
+///
+/// @param[in,out] frame the frame
+/// @param primitive 2 for pairs, the only primitive a step is drawn with
+/// @param vertices the batch's points in frame pixels, with their colours
+/// @return false for a batch that is not such a step, which records nothing
+bool record_bolt_step(
+    KingdomsFrame& frame, int32_t primitive, std::span<const core::HandlerVertex> vertices
 );
 
 /// Records a rectangle with the device's current state.

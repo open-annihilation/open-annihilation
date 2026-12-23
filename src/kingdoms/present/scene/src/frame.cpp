@@ -15,9 +15,12 @@ namespace oa::kingdoms::present::scene {
 namespace {
 
 using base::game_math::truncate_low32;
+using oa::present::scene::BoltDraw;
 using oa::present::scene::Draw;
 using oa::present::scene::DrawKind;
+using oa::present::scene::FramePoint;
 using oa::present::scene::LineDraw;
+using oa::present::scene::RingDraw;
 using oa::present::scene::SpriteDraw;
 
 constexpr uint32_t mark_bit = 1u << 31;
@@ -93,6 +96,28 @@ void record_line(
             ink(to.colour),
             (to.colour & mark_bit) != 0
         }
+    );
+}
+
+/// The frame pixel a vertex is drawn at.
+FramePoint pixel(const core::HandlerVertex& vertex) noexcept {
+    return {truncate_low32(vertex.x), truncate_low32(vertex.y)};
+}
+
+bool marked(const core::HandlerVertex& vertex) noexcept {
+    return (vertex.colour & mark_bit) != 0;
+}
+
+/// Appends a point of a ring or a bolt, on the map pixel it shows over. The
+/// sums wrap, as the frame's places do.
+void append_path_point(KingdomsFrame& frame, FramePoint place) {
+    const auto on_map = [](int32_t shown, int32_t camera) {
+        const auto sum = static_cast<uint32_t>(shown) + static_cast<uint32_t>(camera);
+        return fixed(static_cast<int32_t>(sum));
+    };
+    const auto& view = frame.view;
+    frame.path_points.push_back(
+        {place, {on_map(place.x, view.camera_x), 0, on_map(place.y, view.camera_y)}}
     );
 }
 
@@ -184,6 +209,9 @@ void clear_frame(KingdomsFrame& frame) noexcept {
     frame.spatial_particles.clear();
     frame.sprites.clear();
     frame.lines.clear();
+    frame.path_points.clear();
+    frame.rings.clear();
+    frame.bolts.clear();
     frame.meshes.clear();
     frame.mesh_pieces.clear();
     frame.projectiles.clear();
@@ -248,6 +276,84 @@ void record_lines(
     default:
         break;
     }
+}
+
+bool record_ring(
+    KingdomsFrame& frame, int32_t primitive, std::span<const core::HandlerVertex> vertices
+) {
+    constexpr int32_t pairs = 2;
+    constexpr int32_t strip = 3;
+    if (primitive != pairs && primitive != strip)
+        return false;
+    const std::size_t step = primitive == pairs ? 2 : 1;
+    RingDraw* ring = nullptr;
+    for (std::size_t i = 1; i < vertices.size(); i += step) {
+        const auto& to = vertices[i];
+        const auto colour = ink(to.colour);
+        if (!ring || ring->color != colour || ring->marked != marked(to)) {
+            const auto first = static_cast<uint32_t>(frame.path_points.size());
+            append(frame, DrawKind::ring, frame.rings, RingDraw{first, 0, colour, marked(to)});
+            ring = &frame.rings.back();
+        }
+        append_path_point(frame, pixel(vertices[i - 1]));
+        append_path_point(frame, pixel(to));
+        ring->count += 2;
+    }
+    return true;
+}
+
+bool record_bolt_step(
+    KingdomsFrame& frame, int32_t primitive, std::span<const core::HandlerVertex> vertices
+) {
+    constexpr int32_t pairs = 2;
+    constexpr std::size_t step_points = 10;
+    if (primitive != pairs || vertices.size() != step_points)
+        return false;
+    const auto from = pixel(vertices[0]);
+    const auto to = pixel(vertices[1]);
+    const BoltDraw step{
+        static_cast<uint32_t>(frame.path_points.size()),
+        2,
+        ink(vertices[1].colour),
+        ink(vertices[3].colour),
+        ink(vertices[7].colour),
+        marked(vertices[1])
+    };
+    // The batch must be the five lines every backend draws for the step.
+    bool same = true;
+    std::size_t next = 0;
+    oa::present::effects::draw_bolt_lines(
+        from,
+        to,
+        step.inner,
+        step.middle,
+        step.outer,
+        [&](FramePoint a, FramePoint b, const oa::present::scene::Rgb& colour) {
+            const auto& start = vertices[next++];
+            const auto& end = vertices[next++];
+            const auto at = pixel(start);
+            const auto reached = pixel(end);
+            same = same && at.x == a.x && at.y == a.y && reached.x == b.x && reached.y == b.y &&
+                   ink(end.colour) == colour && marked(end) == step.marked;
+        }
+    );
+    if (!same)
+        return false;
+    // The step goes on from the bolt that was drawn last, if it ends here.
+    if (!frame.bolts.empty() && frame.draws.back().kind == DrawKind::bolt) {
+        auto& last = frame.bolts.back();
+        const auto& end = frame.path_points.back().place;
+        if (end.x == from.x && end.y == from.y && last.inner == step.inner &&
+            last.middle == step.middle && last.outer == step.outer && last.marked == step.marked) {
+            append_path_point(frame, to);
+            ++last.count;
+            return true;
+        }
+    }
+    append(frame, DrawKind::bolt, frame.bolts, step);
+    append_path_point(frame, from);
+    append_path_point(frame, to);
+    return true;
 }
 
 void record_quad(

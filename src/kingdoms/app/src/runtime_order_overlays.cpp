@@ -70,8 +70,15 @@ ui::hud::MarkView order_mark_view(Setup& active) {
                       oa_ref32 device,
                       uint32_t primitive,
                       std::span<const present::core::HandlerVertex> vertices) {
-        const auto& draw = match(owner).order_marks.draw.device;
-        draw.lines(draw.context, device, static_cast<int32_t>(primitive), vertices);
+        auto& state = match(owner);
+        const auto kind = static_cast<int32_t>(primitive);
+        // The marks submit only the lines of range rings and target rings, so
+        // a batch of lines joins the frame's record as rings.
+        auto& display = *state.software;
+        if (display.recording && present::scene::record_ring(display.world, kind, vertices))
+            return;
+        const auto& draw = state.order_marks.draw.device;
+        draw.lines(draw.context, device, kind, vertices);
     };
     hooks.sprites = active.world_effects.pictures;
     return view;
@@ -189,7 +196,9 @@ void bind_order_marks(Setup& active) {
     scene.plots = active.battle.plots;
     scene.width = box.x2;
     scene.height = box.y2;
-    scene.pictures = active.world_effects.pictures;
+    // The scene draws pictures only for the ring of an aura, which reaches
+    // the frame as the effects do.
+    scene.pictures = effect_pictures(active);
     scene.draw.context = &active;
     // The software display keeps its own blending; the two factors leave it as it is.
     scene.draw.source = [](void* owner, oa_ref32 device, int32_t factor) {

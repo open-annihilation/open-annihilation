@@ -4,6 +4,7 @@
 #include "oa/kingdoms/present/scene/replay.hpp"
 
 #include "device_state.hpp"
+#include "oa/present/effects_shared/effects.hpp"
 
 #include "oa/kingdoms/present/core/render_core_03.hpp"
 #include "oa/kingdoms/present/core/render_core_19.hpp"
@@ -15,8 +16,12 @@
 namespace oa::kingdoms::present::scene {
 namespace {
 
+using oa::present::scene::BoltDraw;
 using oa::present::scene::DrawKind;
+using oa::present::scene::FramePoint;
 using oa::present::scene::LineDraw;
+using oa::present::scene::PathPoint;
+using oa::present::scene::RingDraw;
 using oa::present::scene::SpriteDraw;
 using oa::present::scene::SquareDraw;
 
@@ -109,6 +114,30 @@ struct Replay {
         backend.draw_line(draw.x0, draw.y0, draw.x1, draw.y1, pack_colour(draw.color, draw.marked));
     }
 
+    /// Draws a ring's lines, a pair of its points each.
+    void ring(std::span<const PathPoint> path, const RingDraw& draw) const {
+        const auto points = path.subspan(draw.first, draw.count);
+        const auto colour = pack_colour(draw.color, draw.marked);
+        for (std::size_t i = 1; i < points.size(); i += 2) {
+            const auto& from = points[i - 1].place;
+            const auto& to = points[i].place;
+            backend.draw_line(from.x, from.y, to.x, to.y, colour);
+        }
+    }
+
+    /// Draws a bolt's steps, five lines each.
+    void bolt(std::span<const PathPoint> path, const BoltDraw& draw) const {
+        oa::present::effects::draw_bolt(
+            path.subspan(draw.first, draw.count),
+            draw.inner,
+            draw.middle,
+            draw.outer,
+            [&](FramePoint from, FramePoint to, const oa::present::scene::Rgb& colour) {
+                backend.draw_line(from.x, from.y, to.x, to.y, pack_colour(colour, draw.marked));
+            }
+        );
+    }
+
     void point(const SquareDraw& draw) const {
         core::HandlerVertex vertex{};
         vertex.x = static_cast<float>(draw.left);
@@ -175,6 +204,16 @@ class Tracer {
                 }
             }
         }
+    }
+
+    /// Notes a draw made of lines, which cover what they reach.
+    ///
+    /// @param draw draws it on the device it is given
+    template <class Draw>
+    void lines(Draw&& draw) {
+        BlendMap::Pixel under{};
+        under.line = true;
+        note(Mix::cover, under, {}, draw);
     }
 
     /// Notes a rectangle.
@@ -294,6 +333,20 @@ void replay_draws(
             break;
         case DrawKind::pixel_square:
             device.point(frame.squares[draw.index]);
+            break;
+        case DrawKind::ring:
+            if (tracer)
+                tracer->lines([&](const Replay& scratch) {
+                    scratch.ring(frame.path_points, frame.rings[draw.index]);
+                });
+            device.ring(frame.path_points, frame.rings[draw.index]);
+            break;
+        case DrawKind::bolt:
+            if (tracer)
+                tracer->lines([&](const Replay& scratch) {
+                    scratch.bolt(frame.path_points, frame.bolts[draw.index]);
+                });
+            device.bolt(frame.path_points, frame.bolts[draw.index]);
             break;
         default:
             // A model, its shadow or a shot: the device draws its rectangles instead.

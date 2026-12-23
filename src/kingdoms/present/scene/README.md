@@ -16,7 +16,7 @@ Target `oa-kingdoms-present-scene`, umbrella header `oa/kingdoms/present/scene.h
 `KingdomsFrame` is the shared `oa::present::scene::Frame` (`src/present/scene/README.md`) with what only the 16-bit device draws yet. The walk of the battlefield records into it in the order the game draws, and the replay draws it in that order.
 
 - `ground` holds the terrain's rectangles, which lie under every draw.
-- `draws` holds the pictures, lines and points, the models and shots, and a `commit` for each rectangle of `layers`: a model's picture or a shot's. A health plate is a picture like the others (`record_plate`).
+- `draws` holds the pictures, lines and points, the rings and bolts, the models and shots, and a `commit` for each rectangle of `layers`: a model's picture or a shot's. A health plate is a picture like the others (`record_plate`).
 - `shroud` holds the fog's rectangles, and `fog_tiles` the same fog as the tiles a card draws (`record_shroud`). `fog_start` says how many draws lie under it.
 
 A picture is recorded a leaf at a time, by the same walk that draws it (`core::ui_hud_draw_scene_node`), so the frame holds the blend that walk settled on for each leaf. The match keeps a `LeafPicture` for each at a fixed address, and `SpriteDraw::key` is that address.
@@ -24,6 +24,8 @@ A picture is recorded a leaf at a time, by the same walk that draws it (`core::u
 A line or a point keeps the mark of its colour's highest bit. The device draws no point without the mark, and tests a point against the clip before it drops the fraction of its place, so the recorder does both.
 
 The effects both games draw go to the frame through the shared effect draws (`oa::present::effects::dispatch_effects`, `src/present/effects-shared/README.md`), so one function writes a puff of smoke, a flame, an explosion or a wake pixel for either game. A picture whose `SpriteRequest` says `effect` hands each leaf over with the mix the walk settled on: a half mix, a fade, or a copy. A point the device would draw is handed over as a square of one pixel, and the frame keeps its place in the world beside it (`spatial_particles`), which the visit passes to `record_lines`.
+
+A range ring, a target ring and a bolt of lightning are the shared record's `ring` and `bolt`, with their points in `path_points`, so a backend draws them with the code it draws any game's with. `record_ring` takes the lines of a batch that the marks of orders submit: a ring is a run of lines of one colour. `record_bolt_step` takes the batch of one step of a bolt. It checks that the batch is the five lines the shared `draw_bolt_lines` gives for the step's two ends, and adds the step to the bolt before it when it starts where that bolt ends. It refuses any other batch, and the match records that one as lines. The batch does not say how high a line lies, so a path point's place in the world is the map pixel it shows over, at height 0.
 
 Colours are widened to 8 bits a channel by the display's own conversion, and `pack_colour` gives back every sample `widen_sample` took.
 
@@ -35,7 +37,7 @@ A rectangle that the mesh can stand in for names it (`DeviceQuad::mesh`). The ma
 
 ## The replay
 
-`replay_pending` draws what the device has not drawn yet: the ground, the draws under the fog, the fog, and the draws over it. The match calls it after each rectangle of `layers`, whose texture the next model writes over, and before anything writes to the display itself. `replay_draws` and `replay_quads` draw a part of a frame for the pictures made from it afterwards. All of them put the device's blend and keys back. Given a `BlendMap`, they also count what was mixed on each pixel, which is how a card's picture is compared (`docs/kingdoms/rendering.md`). A picture made for a card skips the points: the match draws those on the desktop layer over it as they are recorded.
+`replay_pending` draws what the device has not drawn yet: the ground, the draws under the fog, the fog, and the draws over it. The match calls it after each rectangle of `layers`, whose texture the next model writes over, and before anything writes to the display itself. `replay_draws` and `replay_quads` draw a part of a frame for the pictures made from it afterwards. A ring is drawn a line for each pair of its points, and a bolt by the shared `draw_bolt`. All of them put the device's blend and keys back. Given a `BlendMap`, they also count what was mixed on each pixel, which is how a card's picture is compared (`docs/kingdoms/rendering.md`). A picture made for a card skips the points: the match draws those on the desktop layer over it as they are recorded.
 
 ## The profile
 

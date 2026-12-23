@@ -29,6 +29,7 @@ CIRCLE = {
     "remains": (2253, 817, 1, 65, 0, 264),
     "ruins": (2272, 769, 4, 68, 26, 366),
     "lightning": (2260, 300, 3, 64, 0, 505),
+    "bolt": (2335, 638, 2, 64, 18, 241),
     "victory": (192, 2408, 0, 43, 2, 0),
     "defeat": (192, 2408, 0, 43, 2, 0),
     # The close victory camera sits on the king at (149, 47). The tower
@@ -52,6 +53,16 @@ def circle_frame(scene, setup, facts):
         return (ticks, ticks, dict(moves=moves, view_unit=54),
                 "28ec096759a16c911999ea28b557e307d757b2851d25622d26ddc27358820ffe",
                 "8c4cf8b10352e3937adc02038286e70acc8b779b17571869c4d1b35815cfb511")
+    if scene == "bolt":
+        # The king's lightning is in flight from tick 2526 to tick 2536 of
+        # the same approach.
+        ticks = 2532
+        moves = json.loads(Path(f"{setup}-flight.json").read_text(encoding="utf-8"))["moves"]
+        moves = [move for move in moves if move["tick"] < ticks]
+        facts += ["Model slot 54 at 256,216", "Effect primitives: 2 bolts, 0 rings."]
+        return (ticks, ticks, dict(moves=moves, view_unit=54),
+                "81c531ab67ed73610f903143ee4d132d8aa3951cbff5e81c71d92609d638ef05",
+                "287f11aec5e1aa1345edaead9271e8341079aea22ef40d98d25671d081752376")
     if scene.startswith(("victory", "defeat")):
         won = not scene.startswith("defeat")
         orders, retreat = outcome_orders(f"{setup}-flight.json", won)

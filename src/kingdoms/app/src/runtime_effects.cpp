@@ -242,17 +242,11 @@ void draw_flame(Setup& state, const KingdomsShot& shot) {
     draw.draw_object = [](void* context) {
         auto& source = *static_cast<Segment*>(context);
         auto& active = source.active;
-        const auto& h = active.battle.hooks;
-        const auto& box = active.play_area;
-        const effects::ParticleView camera{
-            active.game, {box.x1, box.y1, box.x2, box.y2}, effect_pictures(active)
-        };
-        const effects::ParticleDrawHooks device{h.context, h.holder, h.acquire, h.release};
         effects::render_draw_flame_frames(
             flame_emitter(active, source.shot.object_a).list,
             active.flame_store.nodes,
-            camera,
-            device
+            particle_view(active),
+            particle_device(active)
         );
     };
     draw.end_scene = [](void* context) {
@@ -367,10 +361,17 @@ void draw_bolt(Setup& state, const defs::WeaponAssets& assets, KingdomsShot& sho
                            oa_ref32 device,
                            uint32_t primitive,
                            std::span<const present::core::HandlerVertex> vertices) {
-        const auto draw = match(context).software->drawing();
-        draw.lines(draw.context, device, static_cast<int32_t>(primitive), vertices);
+        auto& display = *match(context).software;
+        const auto kind = static_cast<int32_t>(primitive);
+        // A step of a bolt joins the frame's record as one, which every
+        // renderer draws alike. Anything else stays the lines it is.
+        if (display.recording && present::scene::record_bolt_step(display.world, kind, vertices))
+            return;
+        const auto draw = display.drawing();
+        draw.lines(draw.context, device, kind, vertices);
     };
-    bolt.sprites = state.world_effects.pictures;
+    // The shot's own picture is an effect's, as the bolt's lines are.
+    bolt.sprites = effect_pictures(state);
     bolt.hooks.subdivide = [](void*,
                               std::span<present::core::PicturePoint> points,
                               int32_t first,
@@ -511,13 +512,11 @@ void bind_hail(Setup& setup) {
     hooks.draw = [](void* owner, oa_ref32 child) {
         auto& state = match(owner);
         const auto& spray = hail_spray(state, child);
-        const auto& h = state.battle.hooks;
-        const auto& box = state.play_area;
         effects::render_draw_list_frames(
             std::bit_cast<effects::ParticleChain>(spray.emitter),
             spray.store,
-            {state.game, {box.x1, box.y1, box.x2, box.y2}, state.world_effects.pictures},
-            {h.context, h.holder, h.acquire, h.release}
+            particle_view(state),
+            particle_device(state)
         );
     };
 }
@@ -634,6 +633,16 @@ present::view::SpriteHooks effect_pictures(Setup& state) {
             draw_world_frame(match(owner), frame, request);
         };
     return pictures;
+}
+
+effects::ParticleView particle_view(Setup& state) {
+    const auto& box = state.play_area;
+    return {state.game, {box.x1, box.y1, box.x2, box.y2}, effect_pictures(state)};
+}
+
+effects::ParticleDrawHooks particle_device(const Setup& state) {
+    const auto& hooks = state.battle.hooks;
+    return {hooks.context, hooks.holder, hooks.acquire, hooks.release};
 }
 
 effects::PointPlaces point_places(Setup& state) {

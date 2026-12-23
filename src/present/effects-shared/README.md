@@ -36,6 +36,6 @@ Namespace `oa::present::effects`, header
 ## What this module does not hold
 
 A game's own emission of these effects, and its view test and choice of
-picture, stay with the game. So do Kingdoms' spell rings, hail, lightning
-subdivision and effect grid. So do the light,
-heat and water effects, and the live and legacy particle readers.
+picture, stay with the game. So does an effect only one game has: the game
+records it as the kinds above. So do the light, heat and water effects, and
+the live and legacy particle readers.

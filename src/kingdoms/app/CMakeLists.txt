@@ -2832,6 +2832,16 @@ Ticks run: 1470 of 1470.
           ${scene} "${oa_setup_path}" ${renderer} ${check} ${backends} --
           $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute)
       endforeach()
+      # The king's lightning in flight: a bolt on the screen. Full 3D does not
+      # carry it yet. The card's lines lie up to a pixel off the device's, and
+      # where the three colours of a bolt cross, two pixels of this frame fall
+      # outside the blend rule.
+      if(NOT mode MATCHES "3d")
+        oa_add_kingdoms_battle_snapshot(native-kingdoms-bolt-${mode} ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_battle.py"
+          bolt "${oa_setup_path}" ${renderer} ${check} ${backends} --
+          $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute)
+      endif()
       # Blood drawn and landed through the same encounter, and none with the
       # option off. One renderer carries them: every renderer draws the
       # points the shots scene pins.
