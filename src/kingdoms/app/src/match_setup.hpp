@@ -2376,7 +2376,7 @@ struct WaveContext {
                 active.game,
                 {frame.clip_left(), frame.clip_top(), frame.clip_right(), frame.clip_bottom()},
                 {point, {}, cursor},
-                active.world_effects.pictures
+                effect_pictures(active)
             );
         };
         return actions;

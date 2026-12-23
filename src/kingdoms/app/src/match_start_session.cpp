@@ -666,7 +666,7 @@ void bind_session(Setup& setup) {
                 {frame.clip_left(), frame.clip_top(), frame.clip_right(), frame.clip_bottom()},
                 state.env.plots,
                 sprite,
-                state.world_effects.pictures
+                effect_pictures(state)
             );
             shot.live_y = sprite.position.y;
             return;
