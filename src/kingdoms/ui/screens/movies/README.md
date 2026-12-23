@@ -26,7 +26,9 @@ with its decoded sound tracks. Keep a quit request for the outer event loop.
   file takes precedence. Otherwise the Bink reader joins the five numbered
   pieces in memory and checks their combined length against the header. Nothing writes to the game folder.
 
-Playback streams into a centred 5-5-5 picture. A character clears the frame
+Playback is the shared movie loop (`oa::media::movie::play_movie`) with
+Kingdoms' choices as its policy: the end rule, the played result at the end,
+the three stop keys and the screen clear. It streams into a centred 5-5-5 picture. A character clears the frame
 and presents black before interrupting playback. Before the first idle poll it also shows one picture.
 A system key interrupts immediately. Mouse clicks do not interrupt. Playback
 ends on reaching the last frame number, before drawing that frame.

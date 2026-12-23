@@ -1,28 +1,23 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Menu clips, tiled pictures and campaign movie selection.
+// Menu clips and campaign movie selection.
 
 #include "oa/kingdoms/media/video.hpp"
 
-#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
 
 namespace oa::kingdoms::media::video {
 namespace {
 
 constexpr std::string_view k_pending[] = {
-    "video_play_bink",           // a character can require a final draw before stopping
     "video_play_metagame_movie", // the file join accepts arbitrary piece lengths
 };
 
 constexpr int32_t no_frame = -1;
 constexpr uint32_t in_memory = 0x100000;
-constexpr uint32_t tile_surface = 1;
 constexpr uint32_t picture_surface = 2;
-constexpr uint32_t tile_edge = 128;
 constexpr uint32_t white = 0xffffffff;
 constexpr uint32_t rgb555 = 2;
 constexpr uint32_t rgb565 = 3;
@@ -58,46 +53,6 @@ void draw_quad(
         {left, bottom, 0, 1, white, 0, 0, v},
     }};
     need(hooks.draw, "draw")(hooks.context, surface, corners);
-}
-
-/// Reuses one texture down each column. A short tile overwrites only the
-/// rectangle it draws. Rows are copied from the bottom upwards.
-template <class Origin>
-void upload_tiles(const MovieStorage& storage, const ClipMovieHooks& hooks, Origin origin) {
-    const auto& movie = storage.movie;
-    std::array<uint16_t, tile_edge * tile_edge> tile{};
-    need(hooks.begin, "begin")(hooks.context);
-    const int32_t surface =
-        need(hooks.create, "create")(hooks.context, tile_surface, tile_edge, tile_edge, tile, 0);
-    for (uint32_t x = 0; x < movie.width; x += tile_edge) {
-        const uint32_t width = std::min(movie.width - x, tile_edge);
-        for (uint32_t y = 0; y < movie.height; y += tile_edge) {
-            const uint32_t height = std::min(movie.height - y, tile_edge);
-            for (uint32_t row = height; row != 0;) {
-                --row;
-                const uint32_t start = (y + row) * movie.width + x;
-                std::memcpy(
-                    tile.data() + row * tile_edge,
-                    storage.pixels.data() + start,
-                    width * sizeof(uint16_t)
-                );
-            }
-            need(hooks.upload, "upload")(hooks.context, surface);
-            const auto [left, top] = origin();
-            draw_quad(
-                hooks,
-                surface,
-                coordinate(left + x),
-                coordinate(top + y),
-                coordinate(left + x + width),
-                coordinate(top + y + height),
-                static_cast<float>(width) / tile_edge,
-                static_cast<float>(height) / tile_edge
-            );
-        }
-    }
-    need(hooks.release, "release")(hooks.context, surface);
-    need(hooks.end, "end")(hooks.context);
 }
 
 } // namespace
@@ -189,29 +144,6 @@ int32_t video_open_bink_clip(
     return 1;
 }
 
-void video_upload_bink_frame(
-    const KingdomsMoviePlayer&,
-    const MovieStorage& storage,
-    uint32_t width,
-    uint32_t height,
-    const ClipMovieHooks& hooks
-) {
-    upload_tiles(storage, hooks, [&] {
-        return std::array{(width - storage.movie.width) >> 1, (height - storage.movie.height) >> 1};
-    });
-}
-
-template <MovieClip Clip>
-void video_upload_bink_rect(
-    const Clip& player, const MovieStorage& storage, const ClipMovieHooks& hooks
-) {
-    upload_tiles(storage, hooks, [&] {
-        return std::array{
-            static_cast<uint32_t>(player.locked), static_cast<uint32_t>(player.lock_arg)
-        };
-    });
-}
-
 template <MovieClip Clip>
 void video_present_bink_frame(
     Clip& player, MovieStorage& storage, uint8_t reuse, const ClipMovieHooks& hooks
@@ -243,24 +175,23 @@ void video_present_bink_frame(
         0,
         player.surface == 0 ? rgb565 : rgb555
     );
-    if (player.surface == 0) {
-        video_upload_bink_rect(player, storage, hooks);
-    } else {
+    // A clip with no surface of its own is drawn from its pixels. The display
+    // splits a picture into as many textures as its card needs.
+    if (player.surface != 0)
         need(hooks.upload, "upload")(hooks.context, player.surface);
-        const uint32_t left = player.locked;
-        const uint32_t top = static_cast<uint32_t>(player.lock_arg);
-        // The far edges of a whole surface use unsigned pixel positions.
-        draw_quad(
-            hooks,
-            player.surface,
-            coordinate(left),
-            coordinate(top),
-            static_cast<float>(left + movie.width),
-            static_cast<float>(top + movie.height),
-            1,
-            1
-        );
-    }
+    const uint32_t left = player.locked;
+    const uint32_t top = static_cast<uint32_t>(player.lock_arg);
+    // The far edges of a whole picture use unsigned pixel positions.
+    draw_quad(
+        hooks,
+        player.surface,
+        coordinate(left),
+        coordinate(top),
+        static_cast<float>(left + movie.width),
+        static_cast<float>(top + movie.height),
+        1,
+        1
+    );
     need(hooks.next, "next")(hooks.context, player.bink, movie);
     need(hooks.end, "end")(hooks.context);
 }
@@ -301,9 +232,6 @@ template int32_t video_open_bink_clip(
 template int32_t video_open_bink_clip(
     MenuClip&, const char*, int32_t, int32_t, MovieStorage&, const ClipMovieHooks&
 );
-template void
-video_upload_bink_rect(const KingdomsMoviePlayer&, const MovieStorage&, const ClipMovieHooks&);
-template void video_upload_bink_rect(const MenuClip&, const MovieStorage&, const ClipMovieHooks&);
 template void
 video_present_bink_frame(KingdomsMoviePlayer&, MovieStorage&, uint8_t, const ClipMovieHooks&);
 template void video_present_bink_frame(MenuClip&, MovieStorage&, uint8_t, const ClipMovieHooks&);

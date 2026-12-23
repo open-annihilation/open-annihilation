@@ -407,6 +407,117 @@ void check_stop_key_rules() {
     check(result == 4, "a key that does not return now reports its own result");
 }
 
+struct ClearedScreen {
+    WidePresenter* presenter{};
+    int clears = 0;
+    int shown_at_clear = -1;
+};
+
+void check_end_result_and_screen_clear() {
+    movie::MoviePolicy policy;
+    policy.end = movie::PlaybackEnd::until_number_reaches_count;
+    policy.stop_keys[0] = {movie::MovieEvent::key_char, 2, 0, 1, 0, 1};
+    policy.stop_keys[1] = {movie::MovieEvent::system_key, 5, 0, 1, 0, 0};
+    policy.stop_key_count = 2;
+    policy.end_result = 7;
+    policy.clear_screen = [](void* user) {
+        auto& screen = *static_cast<ClearedScreen*>(user);
+        ++screen.clears;
+        screen.shown_at_clear = screen.presenter->shown;
+    };
+    uint8_t bytes[64]{};
+    WideFrame frame;
+    frame.pixels = bytes;
+    frame.pitch = 64;
+
+    struct Keys {
+        int polls = 0;
+        int key_on = -1;
+        movie::MovieEvent key = movie::MovieEvent::key_char;
+    };
+
+    const auto poll = [](void* user) {
+        Keys& keys = *static_cast<Keys*>(user);
+        return keys.polls++ == keys.key_on ? keys.key : movie::MovieEvent::none;
+    };
+    const auto play =
+        [&](Keys& keys, FakeMovie& movie, WidePresenter& presenter, ClearedScreen& screen) {
+            movie.frame = 1;
+            movie.frames = 4;
+            movie.height_px = 0;
+            WidePlayback playback;
+            playback.decoder = fake_decoder(movie);
+            movie::MovieInput input;
+            input.user = &keys;
+            input.poll = poll;
+            screen.presenter = &presenter;
+            policy.clear_screen_user = &screen;
+            return movie::play_movie(playback, input, frame, presenter, policy);
+        };
+
+    {
+        Keys keys;
+        FakeMovie movie;
+        WidePresenter presenter;
+        ClearedScreen screen;
+        check(
+            play(keys, movie, presenter, screen) == 7 && presenter.shown == 3 && screen.clears == 0,
+            "playback that reaches its end reports the policy's end result"
+        );
+    }
+    {
+        Keys keys;
+        keys.key_on = 0;
+        FakeMovie movie;
+        movie.postpone = 2;
+        WidePresenter presenter;
+        ClearedScreen screen;
+        check(
+            play(keys, movie, presenter, screen) == 2 && screen.clears == 1 &&
+                screen.shown_at_clear == 0 && movie.postpone == 0 && presenter.shown == 1 &&
+                movie.frame == 2,
+            "a clearing key before any quiet pass clears, waits for the frame and draws it"
+        );
+    }
+    {
+        Keys keys;
+        keys.key_on = 1;
+        FakeMovie movie;
+        movie.postpone = 1;
+        WidePresenter presenter;
+        ClearedScreen screen;
+        check(
+            play(keys, movie, presenter, screen) == 2 && screen.clears == 1 &&
+                presenter.shown == 0 && movie.frame == 1,
+            "a quiet pass that only waited already counts: the clearing key draws nothing"
+        );
+    }
+    {
+        Keys keys;
+        keys.key_on = 0;
+        keys.key = movie::MovieEvent::system_key;
+        FakeMovie movie;
+        WidePresenter presenter;
+        ClearedScreen screen;
+        check(
+            play(keys, movie, presenter, screen) == 5 && screen.clears == 0 && presenter.shown == 0,
+            "a key that does not ask for a clear leaves the screen alone"
+        );
+    }
+    {
+        Keys keys;
+        keys.key_on = 0;
+        FakeMovie movie;
+        WidePresenter presenter;
+        ClearedScreen screen;
+        policy.clear_screen = nullptr;
+        check(
+            play(keys, movie, presenter, screen) == 2 && screen.clears == 0 && presenter.shown == 1,
+            "without a clear routine the clearing key still draws its frame"
+        );
+    }
+}
+
 void check_zero_canvas_height() {
     FakeMovie movie;
     movie.height_px = 20;
@@ -505,6 +616,7 @@ int main() {
     play_wide_record();
     check_focus_before_stopped();
     check_stop_key_rules();
+    check_end_result_and_screen_clear();
     check_zero_canvas_height();
     check_pixel_formats();
     check_palettes();

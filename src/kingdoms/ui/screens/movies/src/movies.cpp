@@ -107,8 +107,6 @@ struct Cinema {
     bink::Frame picture{};
     playback::MoviePlayback loop{};
     int32_t number{1};
-    bool idle{};
-    bool character{};
     bool failed{};
 
     /// Leaves the display's palette alone for direct colour.
@@ -123,20 +121,27 @@ struct Cinema {
             need(owner.hooks.present, "present")(owner.hooks.context, path, owner.canvas, picture);
     }
 
-    /// Maps system keys to an immediate interruption and leaves quit with the window.
+    /// Blanks the canvas and shows it.
+    static void clear(void* context) {
+        auto& show = *static_cast<Cinema*>(context);
+        auto& canvas = show.owner.canvas;
+        std::fill_n(canvas.pixels(), canvas.pixel_count(), 0);
+        need(show.owner.hooks.clear, "clear")(show.owner.hooks.context, canvas);
+    }
+
+    /// Tells a character from a system key and leaves quit with the window.
+    /// Only the character clears the screen.
     static playback::MovieEvent poll(void* context) {
         auto& show = *static_cast<Cinema*>(context);
         const auto& hooks = show.owner.hooks;
         using Input = playback::MovieEvent;
         switch (need(hooks.poll, "poll")(hooks.context)) {
         case Event::idle:
-            show.idle = true;
             return Input::none;
         case Event::character:
-            show.character = true;
             return Input::key_char;
         case Event::system_key:
-            return Input::key_char;
+            return Input::system_key;
         case Event::quit:
             return Input::quit_key;
         default:
@@ -167,6 +172,7 @@ struct Cinema {
     }
 
     /// Stops before decoding the last frame, including on one-frame movies.
+    /// A pass that only waited still counts as a chance to draw.
     int32_t run() {
         auto& canvas = owner.canvas;
         LockedFrame frame{reinterpret_cast<uint8_t*>(canvas.pixels()), owner.player.lock_arg};
@@ -193,6 +199,10 @@ struct Cinema {
         constexpr playback::StopKey keys[] = {
             {.event = playback::MovieEvent::key_char,
              .result = OA_KINGDOMS_MOVIE_INTERRUPTED,
+             .returns_now = true,
+             .clears_screen = true},
+            {.event = playback::MovieEvent::system_key,
+             .result = OA_KINGDOMS_MOVIE_INTERRUPTED,
              .returns_now = true},
             {.event = playback::MovieEvent::quit_key,
              .result = OA_KINGDOMS_MOVIE_PLAYED,
@@ -205,20 +215,11 @@ struct Cinema {
             const auto& hooks = *static_cast<MovieHooks*>(context);
             need(hooks.sleep, "sleep")(hooks.context, retry_ms);
         };
+        policy.end_result = OA_KINGDOMS_MOVIE_PLAYED;
+        policy.clear_screen_user = this;
+        policy.clear_screen = clear;
         std::fill_n(canvas.pixels(), canvas.pixel_count(), 0);
-        const int32_t result = playback::play_movie(loop, input, frame, *this, policy);
-        if (character) {
-            std::fill_n(canvas.pixels(), canvas.pixel_count(), 0);
-            need(owner.hooks.clear, "clear")(owner.hooks.context, canvas);
-            // Even an idle pass that only waited counts as a chance to draw.
-            if (!idle) {
-                while (wait(this)) {
-                }
-                playback::render_movie_frame(loop, input, frame, *this, policy);
-            }
-        }
-        if (result != 0)
-            owner.player.result = result;
+        owner.player.result = playback::play_movie(loop, input, frame, *this, policy);
         return failed ? 0 : owner.player.result;
     }
 };

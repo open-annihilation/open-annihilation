@@ -101,7 +101,6 @@ struct MovieStorage {
 };
 
 /// Decoder and display services. Each missing service ends the program when used.
-/// The display can be acquired recursively while drawing tiled pictures.
 struct ClipMovieHooks {
     void* context{};
     uintptr_t sound_opener{}; ///< sound output selected for subsequent opens
@@ -147,7 +146,8 @@ struct ClipMovieHooks {
     ){};
     /// Refreshes the surface from the pixels supplied to create.
     void (*upload)(void*, int32_t surface){};
-    /// Draws four corners in clockwise order, starting at the top left.
+    /// Draws four corners in clockwise order, starting at the top left. A zero
+    /// surface draws the clip's own pixels, in as many textures as the card needs.
     void (*draw)(void*, int32_t surface, const MovieQuad& corners){};
     /// Releases the surface. Its owner clears the handle.
     void (*release)(void*, int32_t surface){};
@@ -234,33 +234,11 @@ template <MovieClip Clip>
     const ClipMovieHooks& hooks
 );
 
-/// Draws a full-screen picture in tiles, centred on both axes.
-///
-/// @param player open movie
-/// @param storage movie information and 16-bit picture
-/// @param width screen width in pixels
-/// @param height screen height in pixels
-/// @param hooks display services
-void video_upload_bink_frame(
-    const KingdomsMoviePlayer& player,
-    const MovieStorage& storage,
-    uint32_t width,
-    uint32_t height,
-    const ClipMovieHooks& hooks
-);
-
-/// Draws a clip's entire picture in tiles starting at its saved origin.
-///
-/// @tparam Clip full player or button slot
-/// @param player open clip
-/// @param storage movie information and 16-bit picture
-/// @param hooks display services
-template <MovieClip Clip>
-void video_upload_bink_rect(
-    const Clip& player, const MovieStorage& storage, const ClipMovieHooks& hooks
-);
-
 /// Waits for a menu frame, draws it and advances the clip.
+///
+/// A clip with a surface refreshes it and draws it at the saved origin. A
+/// clip without one draws its pixels whole at the same origin, and the
+/// display splits them into textures.
 ///
 /// @tparam Clip full player or button slot
 /// @param[in,out] player clip that remembers the last decoded frame

@@ -25,10 +25,11 @@ enum MovieFormat : uint32_t {
 
 /// One input event the playback loop understands.
 enum class MovieEvent : uint8_t {
-    none,     ///< nothing waiting
-    other,    ///< an event the caller has not named as a stop key
-    key_char, ///< a character key
-    quit_key, ///< a quit key
+    none,       ///< nothing waiting
+    other,      ///< an event the caller has not named as a stop key
+    key_char,   ///< a character key
+    quit_key,   ///< a quit key
+    system_key, ///< a system key, for a caller that tells it from a character
 };
 
 /// Opens, paces and decodes one movie. The caller fills the pointers it uses.
@@ -86,6 +87,9 @@ struct StopKey {
     int32_t quits{};       ///< non-zero: ask the input to leave the game
     int32_t returns_now{}; ///< non-zero: return result at once
     int32_t set_stopped{}; ///< non-zero: set the playback record's stopped word
+    /// Non-zero: run the policy's screen clear first. When no pass has yet
+    /// found nothing waiting, then wait for the frame and draw it.
+    int32_t clears_screen{};
 };
 
 /// The choices a caller makes. Nothing here is a particular game's value
@@ -110,6 +114,12 @@ struct MoviePolicy {
     /// Called when a frame is not due yet. Null polls again.
     void (*when_not_due)(void* user){};
     void* when_not_due_user{};
+    /// Value play_movie returns when playback reaches the policy's end and
+    /// no stop key gave a result of its own.
+    int32_t end_result{};
+    /// Clears the screen for a stop key that asks for it. Null skips the clear.
+    void (*clear_screen)(void* user){};
+    void* clear_screen_user{};
 };
 
 /// One movie's playback, for a caller that keeps no palette of its own.
@@ -305,9 +315,11 @@ void render_movie_frame(
 /// Plays until the policy's end or a stop key.
 ///
 /// Each pass polls once. With nothing waiting, draws a frame when it is due
-/// and otherwise runs the policy's not-due hook. A stop key sets the stopped
-/// word, asks to leave, and returns, each only as that key asks. Any other
-/// event leaves playback running.
+/// and otherwise runs the policy's not-due hook. A stop key clears the screen,
+/// sets the stopped word, asks to leave, and returns, each only as that key
+/// asks. A key that clears the screen before any pass found nothing waiting
+/// also waits for the frame and draws it. Any other event leaves playback
+/// running.
 ///
 /// @tparam Playback record with decoder and stopped
 /// @tparam Frame record render_movie_frame draws into
@@ -317,7 +329,8 @@ void render_movie_frame(
 /// @param[in,out] frame frame the decoder writes
 /// @param[in,out] presenter caller's show and palette steps
 /// @param policy end rule, keys, canvas and palette choices
-/// @return the stop key's result, or 0 when playback reaches the policy's end
+/// @return the stop key's result, or the policy's end result when playback
+///     reaches the policy's end
 template <class Playback, class Frame, class Presenter>
 int32_t play_movie(
     Playback& movie,
@@ -341,10 +354,12 @@ int32_t play_movie(
                                   : 0;
         return index != count;
     };
-    int32_t result = 0;
+    int32_t result = policy.end_result;
+    bool found_nothing_waiting = false;
     while (still_running()) {
         const MovieEvent event = input.poll != nullptr ? input.poll(input.user) : MovieEvent::none;
         if (event == MovieEvent::none) {
+            found_nothing_waiting = true;
             if (movie.decoder.wait == nullptr || movie.decoder.wait(movie.decoder.user) == 0) {
                 render_movie_frame(movie, input, frame, presenter, policy);
             } else if (policy.when_not_due != nullptr) {
@@ -363,6 +378,17 @@ int32_t play_movie(
         }
         if (key == nullptr) {
             continue;
+        }
+        if (key->clears_screen != 0) {
+            if (policy.clear_screen != nullptr) {
+                policy.clear_screen(policy.clear_screen_user);
+            }
+            if (!found_nothing_waiting) {
+                while (movie.decoder.wait != nullptr &&
+                       movie.decoder.wait(movie.decoder.user) != 0) {
+                }
+                render_movie_frame(movie, input, frame, presenter, policy);
+            }
         }
         if (key->set_stopped != 0) {
             movie.stopped = 1;

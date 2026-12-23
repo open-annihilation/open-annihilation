@@ -83,6 +83,13 @@ before that frame is drawn, so a movie of one frame draws nothing. A caller
 that wants a pause when the frame is not due supplies the hook; otherwise
 the loop polls again.
 
+Two more choices cover how playback ends. `end_result` is what the loop
+reports when it reaches its end and no stop key gave a result; it is 0
+unless the caller sets it. A stop key marked `clears_screen` runs the
+caller's `clear_screen` routine first, and when no pass has yet found the
+input queue empty it then waits for the frame and draws it, so a movie
+skipped at once still shows one picture.
+
 The decoder is the caller's as well. This library does not open a window and
 does not link a game's presenter. Showing the palette and clearing the frame
 are the caller's. `movie_pixel_format` maps a display's channel masks to the
@@ -91,7 +98,8 @@ write a palette of the caller's size and layout: the colours may have any
 stride, and the caller says how many are reserved at each end.
 
 `movie-surface` plays a scripted movie on a record whose members and row
-stride sit elsewhere, with its own canvas, end rule, keys and open flags,
+stride sit elsewhere, with its own canvas, end rule, end result, keys,
+screen clear and open flags,
 and on a palette whose colours are wider than a byte. It links no
 presenter. Total Annihilation's movie, its record, presenter, palette size
 and eight entry points, is `oa-present-movie` in `src/present`

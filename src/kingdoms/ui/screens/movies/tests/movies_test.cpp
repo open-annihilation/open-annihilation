@@ -14,9 +14,11 @@
 #include "oa/test/scratch_directory.hpp"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <vector>
@@ -1149,6 +1151,17 @@ struct Window {
     unsigned menu_requests{};
     std::string destination{};
     std::vector<uint16_t> displayed{};
+    std::vector<uint32_t> watched{}; ///< picture indexes whose canvas is summed
+    std::vector<uint32_t> sums{};    ///< one sum per watched picture, as shown
+
+    /// Sums every sample of the canvas, row by row.
+    static uint32_t sum(const Frame& canvas) {
+        uint32_t hash = 2166136261u;
+        for (int32_t y = 0; y < canvas.height(); ++y)
+            for (int32_t x = 0; x < canvas.width(); ++x)
+                hash = (hash ^ canvas.pixels()[y * canvas.stride() + x]) * 16777619u;
+        return hash;
+    }
 
     MovieHooks hooks() {
         MovieHooks result;
@@ -1223,6 +1236,8 @@ struct Window {
             self.pictures.push_back(picture.index);
             self.has_sound |= !picture.sound.empty();
             OA_CHECK(&canvas == &self.frame);
+            if (std::ranges::find(self.watched, picture.index) != self.watched.end())
+                self.sums.push_back(sum(canvas));
             const int left = (canvas.width() - static_cast<int>(picture.width)) / 2;
             const int top = (canvas.height() - static_cast<int>(picture.height)) / 2;
             for (uint32_t y = 0; y < picture.height; ++y) {
@@ -2055,6 +2070,60 @@ void load_screen(const fs::path& root) {
     }
 }
 
+/// A film of the installation, its length from the file's header, and the
+/// canvas at three pictures.
+struct WholeFilm {
+    std::string_view path{};
+    uint32_t frames{};
+    uint32_t pictures[3]{};
+    uint32_t sums[3]{};
+};
+
+constexpr const char* film_points[] = {"a quarter in", "middle", "last shown"};
+
+// The frame counts are the files' own. A film never shows its last frame, so
+// the last picture shown is the one before it. The sums are of the canvas
+// the window was handed for that picture.
+constexpr WholeFilm whole_films[] = {
+    {video::intro_movie, 1593, {398, 796, 1591}, {534943952u, 2512147939u, 3053477317u}},
+    {"Movies\\Aramon.bik", 105, {26, 52, 103}, {3365747801u, 4125362837u, 171514309u}},
+};
+
+/// Plays the intro and a campaign's side movie to the end with no key pressed.
+void whole_films_play_to_the_end(const oa::AssetStore& assets) {
+    for (const auto& film : whole_films) {
+        Window w;
+        w.frame = Frame(640, 480);
+        w.watched.assign(std::begin(film.pictures), std::end(film.pictures));
+        MovieScreens screens{assets, w.player, w.frame, w.hooks()};
+        const int32_t result = screens.video_play_bink(film.path);
+        std::printf(
+            "%.*s: result %d, %zu of %u frames shown\n",
+            static_cast<int>(film.path.size()),
+            film.path.data(),
+            result,
+            w.pictures.size(),
+            film.frames
+        );
+        OA_CHECK(result == OA_KINGDOMS_MOVIE_PLAYED);
+        OA_CHECK(w.player.result == OA_KINGDOMS_MOVIE_PLAYED);
+        OA_CHECK(w.pictures.size() + 1 == film.frames);
+        for (size_t i = 0; i < w.pictures.size(); ++i)
+            OA_CHECK(w.pictures[i] == i);
+        // Nothing cleared the screen, and the player was released.
+        OA_CHECK(std::ranges::count(w.actions, playback_calls_clear) == 0);
+        OA_CHECK(w.playing == (std::vector<bool>{true, false}));
+        OA_CHECK(w.player.bink == 0 && w.player.locked == 0);
+        OA_CHECK(w.sums.size() == std::size(film.sums));
+        for (size_t i = 0; i < w.sums.size() && i < std::size(film.sums); ++i) {
+            std::printf(
+                "  %s picture %u: canvas sum %u\n", film_points[i], film.pictures[i], w.sums[i]
+            );
+            OA_CHECK(w.sums[i] == film.sums[i]);
+        }
+    }
+}
+
 void installed(const fs::path& directory) {
     oa::AssetStore assets(oa::test::require_kingdoms_game_directory("Kingdoms cinematics"));
     assets.discover(oa::kingdoms_discovery_plan());
@@ -2093,6 +2162,7 @@ void installed(const fs::path& directory) {
         );
     }
     OA_CHECK(w.has_sound);
+    whole_films_play_to_the_end(assets);
     mission(assets, mission_cases[0]);
     mission(assets, mission_cases[1]);
     // Exercise the installed decoder over the same four updates as the app.

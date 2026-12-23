@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Movie lifetime, menu pictures, tiled drawing, campaign paths and the shared movie rules.
+// Movie lifetime, menu pictures, campaign paths and the shared movie rules.
 #include "oa/kingdoms/media/video.hpp"
 
 #include "oa/formats/bink.hpp"
@@ -13,7 +13,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <iterator>
-#include <numeric>
 #include <string>
 #include <vector>
 
@@ -703,417 +702,6 @@ inline constexpr CloseClipCall close_clip_calls[] = {
 };
 // End of reference cases hygngrtkhm.
 
-// Reference cases, generated: set hrkqjnsvwx, 5 cases. Do not edit by hand.
-enum CenterBuffer : int8_t {
-    center_player,
-    center_clip,
-    center_match,
-    center_picture,
-    center_backend,
-    center_methods
-};
-
-/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
-/// -2 the caller's stack, -3 the game's own data.
-struct CenterRef {
-    int8_t buffer{};
-    int64_t offset{};
-};
-
-struct CenterCase {
-    CenterRef self{};
-    CenterRef player_movie{};
-    CenterRef player_pixels{};
-    int32_t player_surface{};
-    uint32_t player_left{};
-    int32_t player_top{};
-    int32_t player_spare{};
-    int32_t player_status{};
-    uint32_t clip_width{};
-    uint32_t clip_height{};
-    uint32_t clip_count{};
-    uint32_t clip_frame{};
-    uint32_t match_width{};
-    uint32_t match_height{};
-    CenterRef game{};
-    /// Index into center_calls.
-    uint32_t first_call{};
-    uint32_t call_count{};
-};
-
-inline constexpr CenterCase center_cases[] = {
-    {{center_player, 0},
-     {center_clip, 0},
-     {center_picture, 0},
-     0,
-     4294967291u,
-     7,
-     -1,
-     51,
-     131u,
-     130u,
-     0u,
-     0u,
-     640u,
-     481u,
-     {center_match, 0},
-     0,
-     14},
-    {{center_player, 0},
-     {center_clip, 0},
-     {center_picture, 0},
-     0,
-     2147483645u,
-     -5,
-     -1,
-     51,
-     128u,
-     128u,
-     0u,
-     0u,
-     45u,
-     33u,
-     {center_match, 0},
-     14,
-     8},
-    {{center_player, 0},
-     {center_clip, 0},
-     {center_picture, 0},
-     0,
-     19u,
-     23,
-     -1,
-     51,
-     3u,
-     2u,
-     0u,
-     0u,
-     640u,
-     481u,
-     {center_match, 0},
-     22,
-     8},
-    {{center_player, 0},
-     {center_clip, 0},
-     {center_picture, 0},
-     0,
-     0u,
-     0,
-     -1,
-     51,
-     0u,
-     1u,
-     0u,
-     0u,
-     640u,
-     481u,
-     {center_match, 0},
-     30,
-     6},
-    {{center_player, 0},
-     {center_clip, 0},
-     {center_picture, 0},
-     0,
-     0u,
-     0,
-     -1,
-     51,
-     1u,
-     0u,
-     0u,
-     0u,
-     640u,
-     481u,
-     {center_match, 0},
-     36,
-     6},
-};
-
-enum CenterCalled : uint8_t {
-    center_calls_holder,
-    center_calls_begin,
-    center_calls_end,
-    center_calls_draw,
-    center_calls_create,
-    center_calls_upload,
-    center_calls_release
-};
-
-/// Every call a case made to another routine, in order: which one, its arguments as it
-/// received them (the object first where it has one) and the value it was made to return.
-struct CenterCall {
-    CenterCalled called{};
-    uint8_t argument_count{};
-    CenterRef arguments[6]{};
-    CenterRef result{};
-};
-
-inline constexpr CenterCall center_calls[] = {
-    {center_calls_holder, 0, {}, {-1, 29}},
-    {center_calls_begin, 1, {{-1, 29}}, {center_backend, 0}},
-    {center_calls_create,
-     6,
-     {{center_backend, 0}, {-1, 1}, {-1, 128}, {-1, 128}, {-2, 0}, {-1, 0}},
-     {-1, 3108684}},
-    {center_calls_upload, 2, {{center_backend, 0}, {-2, 0}}, {-1, 0}},
-    {center_calls_draw, 3, {{center_backend, 0}, {-2, 0}, {-2, 0}}, {-1, 0}},
-    {center_calls_upload, 2, {{center_backend, 0}, {-2, 0}}, {-1, 0}},
-    {center_calls_draw, 3, {{center_backend, 0}, {-2, 0}, {-2, 0}}, {-1, 0}},
-    {center_calls_upload, 2, {{center_backend, 0}, {-2, 0}}, {-1, 0}},
-    {center_calls_draw, 3, {{center_backend, 0}, {-2, 0}, {-2, 0}}, {-1, 0}},
-    {center_calls_upload, 2, {{center_backend, 0}, {-2, 0}}, {-1, 0}},
-    {center_calls_draw, 3, {{center_backend, 0}, {-2, 0}, {-2, 0}}, {-1, 0}},
-    {center_calls_release, 2, {{center_backend, 0}, {-2, 0}}, {-1, 0}},
-    {center_calls_holder, 0, {}, {-1, 29}},
-    {center_calls_end, 1, {{-1, 29}}, {-1, 0}},
-    {center_calls_holder, 0, {}, {-1, 29}},
-    {center_calls_begin, 1, {{-1, 29}}, {center_backend, 0}},
-    {center_calls_create,
-     6,
-     {{center_backend, 0}, {-1, 1}, {-1, 128}, {-1, 128}, {-2, 0}, {-1, 0}},
-     {-1, 3108684}},
-    {center_calls_upload, 2, {{center_backend, 0}, {-2, 0}}, {-1, 0}},
-    {center_calls_draw, 3, {{center_backend, 0}, {-2, 0}, {-2, 0}}, {-1, 0}},
-    {center_calls_release, 2, {{center_backend, 0}, {-2, 0}}, {-1, 0}},
-    {center_calls_holder, 0, {}, {-1, 29}},
-    {center_calls_end, 1, {{-1, 29}}, {-1, 0}},
-    {center_calls_holder, 0, {}, {-1, 29}},
-    {center_calls_begin, 1, {{-1, 29}}, {center_backend, 0}},
-    {center_calls_create,
-     6,
-     {{center_backend, 0}, {-1, 1}, {-1, 128}, {-1, 128}, {-2, 0}, {-1, 0}},
-     {-1, 3108684}},
-    {center_calls_upload, 2, {{center_backend, 0}, {-2, 0}}, {-1, 0}},
-    {center_calls_draw, 3, {{center_backend, 0}, {-2, 0}, {-2, 0}}, {-1, 0}},
-    {center_calls_release, 2, {{center_backend, 0}, {-2, 0}}, {-1, 0}},
-    {center_calls_holder, 0, {}, {-1, 29}},
-    {center_calls_end, 1, {{-1, 29}}, {-1, 0}},
-    {center_calls_holder, 0, {}, {-1, 29}},
-    {center_calls_begin, 1, {{-1, 29}}, {center_backend, 0}},
-    {center_calls_create,
-     6,
-     {{center_backend, 0}, {-1, 1}, {-1, 128}, {-1, 128}, {-2, 0}, {-1, 0}},
-     {-1, 3108684}},
-    {center_calls_release, 2, {{center_backend, 0}, {-2, 0}}, {-1, 0}},
-    {center_calls_holder, 0, {}, {-1, 29}},
-    {center_calls_end, 1, {{-1, 29}}, {-1, 0}},
-    {center_calls_holder, 0, {}, {-1, 29}},
-    {center_calls_begin, 1, {{-1, 29}}, {center_backend, 0}},
-    {center_calls_create,
-     6,
-     {{center_backend, 0}, {-1, 1}, {-1, 128}, {-1, 128}, {-2, 0}, {-1, 0}},
-     {-1, 3108684}},
-    {center_calls_release, 2, {{center_backend, 0}, {-2, 0}}, {-1, 0}},
-    {center_calls_holder, 0, {}, {-1, 29}},
-    {center_calls_end, 1, {{-1, 29}}, {-1, 0}},
-};
-// End of reference cases hrkqjnsvwx.
-
-constexpr Picture center_pictures[] = {
-    {254.0f, 175.0f, 382.0f, 303.0f, 1.0f, 1.0f, 2524848128u},
-    {254.0f, 303.0f, 382.0f, 305.0f, 1.0f, 0.015625f, 3986038784u},
-    {382.0f, 175.0f, 385.0f, 303.0f, 0.0234375f, 1.0f, 32449280u},
-    {382.0f, 303.0f, 385.0f, 305.0f, 0.0234375f, 0.015625f, 2877677568u},
-    {2147483648.0f, 2147483648.0f, -2147483520.0f, -2147483520.0f, 1.0f, 1.0f, 1480859648u},
-    {318.0f, 239.0f, 321.0f, 241.0f, 0.0234375f, 0.015625f, 15242681u},
-};
-
-// Reference cases, generated: set thstgxwrhx, 5 cases. Do not edit by hand.
-enum OriginBuffer : int8_t {
-    origin_player,
-    origin_clip,
-    origin_picture,
-    origin_backend,
-    origin_methods
-};
-
-/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
-/// -2 the caller's stack, -3 the game's own data.
-struct OriginRef {
-    int8_t buffer{};
-    int64_t offset{};
-};
-
-struct OriginCase {
-    OriginRef self{};
-    OriginRef player_movie{};
-    OriginRef player_pixels{};
-    int32_t player_surface{};
-    uint32_t player_left{};
-    int32_t player_top{};
-    int32_t player_spare{};
-    int32_t player_status{};
-    uint32_t clip_width{};
-    uint32_t clip_height{};
-    uint32_t clip_count{};
-    uint32_t clip_frame{};
-    /// Index into origin_calls.
-    uint32_t first_call{};
-    uint32_t call_count{};
-};
-
-inline constexpr OriginCase origin_cases[] = {
-    {{origin_player, 0},
-     {origin_clip, 0},
-     {origin_picture, 0},
-     0,
-     4294967291u,
-     7,
-     -1,
-     51,
-     131u,
-     130u,
-     0u,
-     0u,
-     0,
-     14},
-    {{origin_player, 0},
-     {origin_clip, 0},
-     {origin_picture, 0},
-     0,
-     2147483645u,
-     -5,
-     -1,
-     51,
-     128u,
-     128u,
-     0u,
-     0u,
-     14,
-     8},
-    {{origin_player, 0},
-     {origin_clip, 0},
-     {origin_picture, 0},
-     0,
-     19u,
-     23,
-     -1,
-     51,
-     3u,
-     2u,
-     0u,
-     0u,
-     22,
-     8},
-    {{origin_player, 0},
-     {origin_clip, 0},
-     {origin_picture, 0},
-     0,
-     0u,
-     0,
-     -1,
-     51,
-     0u,
-     1u,
-     0u,
-     0u,
-     30,
-     6},
-    {{origin_player, 0},
-     {origin_clip, 0},
-     {origin_picture, 0},
-     0,
-     0u,
-     0,
-     -1,
-     51,
-     1u,
-     0u,
-     0u,
-     0u,
-     36,
-     6},
-};
-
-enum OriginCalled : uint8_t {
-    origin_calls_holder,
-    origin_calls_begin,
-    origin_calls_end,
-    origin_calls_draw,
-    origin_calls_create,
-    origin_calls_upload,
-    origin_calls_release
-};
-
-/// Every call a case made to another routine, in order: which one, its arguments as it
-/// received them (the object first where it has one) and the value it was made to return.
-struct OriginCall {
-    OriginCalled called{};
-    uint8_t argument_count{};
-    OriginRef arguments[6]{};
-    OriginRef result{};
-};
-
-inline constexpr OriginCall origin_calls[] = {
-    {origin_calls_holder, 0, {}, {-1, 29}},
-    {origin_calls_begin, 1, {{-1, 29}}, {origin_backend, 0}},
-    {origin_calls_create,
-     6,
-     {{origin_backend, 0}, {-1, 1}, {-1, 128}, {-1, 128}, {-2, 0}, {-1, 0}},
-     {-1, 3108684}},
-    {origin_calls_upload, 2, {{origin_backend, 0}, {-2, 0}}, {-1, 0}},
-    {origin_calls_draw, 3, {{origin_backend, 0}, {-2, 0}, {-2, 0}}, {-1, 0}},
-    {origin_calls_upload, 2, {{origin_backend, 0}, {-2, 0}}, {-1, 0}},
-    {origin_calls_draw, 3, {{origin_backend, 0}, {-2, 0}, {-2, 0}}, {-1, 0}},
-    {origin_calls_upload, 2, {{origin_backend, 0}, {-2, 0}}, {-1, 0}},
-    {origin_calls_draw, 3, {{origin_backend, 0}, {-2, 0}, {-2, 0}}, {-1, 0}},
-    {origin_calls_upload, 2, {{origin_backend, 0}, {-2, 0}}, {-1, 0}},
-    {origin_calls_draw, 3, {{origin_backend, 0}, {-2, 0}, {-2, 0}}, {-1, 0}},
-    {origin_calls_release, 2, {{origin_backend, 0}, {-2, 0}}, {-1, 0}},
-    {origin_calls_holder, 0, {}, {-1, 29}},
-    {origin_calls_end, 1, {{-1, 29}}, {-1, 0}},
-    {origin_calls_holder, 0, {}, {-1, 29}},
-    {origin_calls_begin, 1, {{-1, 29}}, {origin_backend, 0}},
-    {origin_calls_create,
-     6,
-     {{origin_backend, 0}, {-1, 1}, {-1, 128}, {-1, 128}, {-2, 0}, {-1, 0}},
-     {-1, 3108684}},
-    {origin_calls_upload, 2, {{origin_backend, 0}, {-2, 0}}, {-1, 0}},
-    {origin_calls_draw, 3, {{origin_backend, 0}, {-2, 0}, {-2, 0}}, {-1, 0}},
-    {origin_calls_release, 2, {{origin_backend, 0}, {-2, 0}}, {-1, 0}},
-    {origin_calls_holder, 0, {}, {-1, 29}},
-    {origin_calls_end, 1, {{-1, 29}}, {-1, 0}},
-    {origin_calls_holder, 0, {}, {-1, 29}},
-    {origin_calls_begin, 1, {{-1, 29}}, {origin_backend, 0}},
-    {origin_calls_create,
-     6,
-     {{origin_backend, 0}, {-1, 1}, {-1, 128}, {-1, 128}, {-2, 0}, {-1, 0}},
-     {-1, 3108684}},
-    {origin_calls_upload, 2, {{origin_backend, 0}, {-2, 0}}, {-1, 0}},
-    {origin_calls_draw, 3, {{origin_backend, 0}, {-2, 0}, {-2, 0}}, {-1, 0}},
-    {origin_calls_release, 2, {{origin_backend, 0}, {-2, 0}}, {-1, 0}},
-    {origin_calls_holder, 0, {}, {-1, 29}},
-    {origin_calls_end, 1, {{-1, 29}}, {-1, 0}},
-    {origin_calls_holder, 0, {}, {-1, 29}},
-    {origin_calls_begin, 1, {{-1, 29}}, {origin_backend, 0}},
-    {origin_calls_create,
-     6,
-     {{origin_backend, 0}, {-1, 1}, {-1, 128}, {-1, 128}, {-2, 0}, {-1, 0}},
-     {-1, 3108684}},
-    {origin_calls_release, 2, {{origin_backend, 0}, {-2, 0}}, {-1, 0}},
-    {origin_calls_holder, 0, {}, {-1, 29}},
-    {origin_calls_end, 1, {{-1, 29}}, {-1, 0}},
-    {origin_calls_holder, 0, {}, {-1, 29}},
-    {origin_calls_begin, 1, {{-1, 29}}, {origin_backend, 0}},
-    {origin_calls_create,
-     6,
-     {{origin_backend, 0}, {-1, 1}, {-1, 128}, {-1, 128}, {-2, 0}, {-1, 0}},
-     {-1, 3108684}},
-    {origin_calls_release, 2, {{origin_backend, 0}, {-2, 0}}, {-1, 0}},
-    {origin_calls_holder, 0, {}, {-1, 29}},
-    {origin_calls_end, 1, {{-1, 29}}, {-1, 0}},
-};
-// End of reference cases thstgxwrhx.
-
-constexpr Picture origin_pictures[] = {
-    {-5.0f, 7.0f, 123.0f, 135.0f, 1.0f, 1.0f, 2524848128u},
-    {-5.0f, 135.0f, 123.0f, 137.0f, 1.0f, 0.015625f, 3986038784u},
-    {123.0f, 7.0f, 126.0f, 135.0f, 0.0234375f, 1.0f, 32449280u},
-    {123.0f, 135.0f, 126.0f, 137.0f, 0.0234375f, 0.015625f, 2877677568u},
-    {2147483648.0f, -5.0f, -2147483520.0f, 123.0f, 1.0f, 1.0f, 1480859648u},
-    {19.0f, 23.0f, 22.0f, 25.0f, 0.0234375f, 0.015625f, 15242681u},
-};
-
 // Reference cases, generated: set sxzpvxzthj, 6 cases. Do not edit by hand.
 enum PresentBuffer : int8_t {
     present_player,
@@ -1431,6 +1019,9 @@ inline constexpr PresentCall present_calls[] = {
 };
 // End of reference cases sxzpvxzthj.
 
+// The last two rows are clips with no surface. The recorded program cut each
+// into 128 by 128 tiles itself, and these are the one tile each needed: the
+// same rectangle as the whole picture, with the tile's share of the texture.
 constexpr Picture present_pictures[] = {
     {13.0f, 7.0f, 18.0f, 10.0f, 1.0f, 1.0f, 0u},
     {-13.0f, -7.0f, 4294967296.0f, 4294967296.0f, 1.0f, 1.0f, 0u},
@@ -1995,7 +1586,7 @@ uint32_t slot(int buffer) {
     return 939528192u + static_cast<uint32_t>(buffer) * 256u;
 }
 
-constexpr uint32_t temporary = 3108684u; // the surface bound to the temporary tile
+constexpr uint32_t temporary = 3108684u; // a word on the recorded caller's stack
 
 uint32_t word(auto ref) {
     if (ref.buffer == -2)
@@ -2033,7 +1624,6 @@ struct Services {
     MovieStorage storage{};
     std::span<const uint16_t> texture{};
     std::vector<uint16_t> uploaded{};
-    std::span<const uint16_t[5]> visible_words{};
     std::span<const Picture> pictures{};
     std::string path{};
     uint32_t backend{};
@@ -2069,19 +1659,40 @@ struct Services {
 
     static Services& get(void* p) { return *static_cast<Services*>(p); }
 
+    /// Passes over recorded requests by name alone.
+    void pass(std::initializer_list<std::string_view> names) {
+        for (const auto name : names) {
+            OA_CHECK(cursor < requests.size() && requests[cursor].name == name);
+            if (cursor < requests.size())
+                ++cursor;
+        }
+    }
+
     void picture(int32_t surface, const MovieQuad& q) {
-        take("draw", {backend, static_cast<uint32_t>(surface), temporary});
+        // A clip with no surface is drawn whole from its pixels. The recorded
+        // program made, filled, drew and released a tile at this point, which
+        // is the display's work here.
+        const bool whole = surface == 0;
+        OA_CHECK(whole == (player.surface == 0));
+        if (whole) {
+            pass({"holder", "begin", "create", "upload", "draw", "release", "holder", "end"});
+            OA_CHECK(uploaded.empty());
+        } else {
+            take("draw", {backend, static_cast<uint32_t>(surface), temporary});
+        }
         OA_CHECK(!pictures.empty());
         if (pictures.empty())
             return;
         const auto& p = pictures.front();
         pictures = pictures.subspan(1);
         OA_CHECK(q.size() == 4);
+        const float u = whole ? 1.0f : p.u;
+        const float v = whole ? 1.0f : p.v;
         const MovieQuad expected{{
             {p.left, p.top, 0, 1, 4294967295u, 0, 0, 0},
-            {p.right, p.top, 0, 1, 4294967295u, 0, p.u, 0},
-            {p.right, p.bottom, 0, 1, 4294967295u, 0, p.u, p.v},
-            {p.left, p.bottom, 0, 1, 4294967295u, 0, 0, p.v},
+            {p.right, p.top, 0, 1, 4294967295u, 0, u, 0},
+            {p.right, p.bottom, 0, 1, 4294967295u, 0, u, v},
+            {p.left, p.bottom, 0, 1, 4294967295u, 0, 0, v},
         }};
         same(q, expected);
         if (p.checksum != 0) {
@@ -2197,15 +1808,6 @@ struct Services {
             auto& s = get(p);
             s.take("upload", {s.backend, static_cast<uint32_t>(surface)});
             s.uploaded.assign(s.texture.begin(), s.texture.end());
-            if (s.visible_words.empty())
-                return;
-            OA_CHECK(s.uploaded.size() == 128 * 128);
-            if (s.uploaded.size() != 128 * 128)
-                return;
-            for (size_t row = 0; row < s.visible_words.size(); ++row) {
-                for (size_t column = 0; column < 5; ++column)
-                    OA_CHECK(s.uploaded[row * 128 + column] == s.visible_words[row][column]);
-            }
         };
         h.draw = [](void* p, int32_t surface, const MovieQuad& q) { get(p).picture(surface, q); };
         h.next = [](void* p, oa_ref32 movie, MovieInfo& info) {
@@ -2276,50 +1878,6 @@ void opening() {
     }
 }
 
-template <class Cases, class Calls, class Upload>
-void tiles(
-    const Cases& cases, const Calls& calls, std::span<const Picture> pictures, Upload upload
-) {
-    for (const auto& c : cases) {
-        Services s(c, calls, {"holder", "begin", "end", "draw", "create", "upload", "release"});
-        s.storage.movie = info_for(c);
-        s.storage.pixel_slot = s.player.pixels;
-        s.storage.pixels.resize(c.clip_width * c.clip_height);
-        std::iota(s.storage.pixels.begin(), s.storage.pixels.end(), uint16_t{1});
-        const auto before = s.storage.pixels;
-        s.pictures = pictures;
-        upload(c, s);
-        pictures = s.pictures;
-        same(s.player, player_for(c));
-        same(s.storage.movie, info_for(c));
-        OA_CHECK(s.storage.pixels == before);
-        s.finish();
-    }
-    OA_CHECK(pictures.empty());
-}
-
-void drawing() {
-    tiles(center_cases, center_calls, center_pictures, [](const auto& c, Services& s) {
-        video_upload_bink_frame(s.player, s.storage, c.match_width, c.match_height, s.hooks());
-    });
-    tiles(origin_cases, origin_calls, origin_pictures, [](const auto&, Services& s) {
-        video_upload_bink_rect(s.player, s.storage, s.hooks());
-    });
-}
-
-// Visible words of the five by three tile at upload, in screen row order.
-constexpr uint16_t decoded_tile[][5] = {
-    {513, 1027, 1541, 2055, 2569},
-    {3083, 3597, 4111, 4625, 5139},
-    {5653, 6167, 6681, 7195, 7709},
-};
-
-constexpr uint16_t cached_tile[][5] = {
-    {8737, 9251, 9765, 10279, 10793},
-    {11307, 11821, 12335, 12849, 13363},
-    {13877, 14391, 14905, 15419, 15933},
-};
-
 void presentation(auto make_clip) {
     std::span<const Picture> pictures = present_pictures;
     for (const auto& c : present_cases) {
@@ -2351,7 +1909,6 @@ void presentation(auto make_clip) {
                 pixel = word_pair;
                 word_pair += 0x0202;
             }
-            s.visible_words = c.cache == 0 ? std::span(decoded_tile) : std::span(cached_tile);
         }
         const auto before = s.storage.pixels;
         s.pictures = pictures;
@@ -2450,7 +2007,7 @@ struct Screen {
     MovieInfo info{};
     playback::MovieEvent event{};
     int32_t x{}, y{}, pitch{};
-    int polls{}, waits{}, decoded{}, shown{}, advanced{};
+    int polls{}, waits{}, decoded{}, shown{}, advanced{}, clears{};
 
     static Screen& get(void* p) { return *static_cast<Screen*>(p); }
 
@@ -2528,7 +2085,7 @@ void shared_loop() {
     using Event = playback::MovieEvent;
     // No input (one frame, two frames), system key, quit, character.
     constexpr Event events[] = {
-        Event::none, Event::none, Event::quit_key, Event::other, Event::key_char
+        Event::none, Event::none, Event::system_key, Event::quit_key, Event::key_char
     };
     static_assert(std::size(events) == std::size(playback_cases));
     size_t index = 0;
@@ -2537,10 +2094,18 @@ void shared_loop() {
         auto m = screen.movie();
         playback::MoviePolicy policy{};
         policy.end = playback::PlaybackEnd::until_number_reaches_count;
-        policy.stop_keys[0] = {Event::key_char, 2, 0, 1, 0};
-        policy.stop_keys[1] = {Event::quit_key, 2, 0, 1, 0};
-        policy.stop_keys[2] = {Event::other, 1, 0, 1, 0};
+        policy.stop_keys[0] = {Event::key_char, 2, 0, 1, 0, 1};
+        policy.stop_keys[1] = {Event::system_key, 2, 0, 1, 0};
+        policy.stop_keys[2] = {Event::quit_key, 1, 0, 1, 0};
         policy.stop_key_count = 3;
+        policy.end_result = 1;
+        policy.clear_screen_user = &screen;
+        policy.clear_screen = [](void* p) {
+            auto& s = Screen::get(p);
+            // The screen is cleared before the last picture is decoded.
+            OA_CHECK(s.decoded == 0);
+            ++s.clears;
+        };
         playback::MovieInput input{};
         input.user = &screen;
         input.poll = [](void* p) {
@@ -2552,7 +2117,7 @@ void shared_loop() {
         const auto player = changed(player_for(c), c, playback_changes, playback_player);
         Frame frame{reinterpret_cast<uint8_t*>(&pixel), player.lock_arg};
         const int32_t result = playback::play_movie(m, input, frame, screen, policy);
-        int polls = 0, draws = 0, waits = 0;
+        int polls = 0, draws = 0, waits = 0, clears = 0;
         for (const auto& call : std::span(playback_calls + c.first_call, c.call_count)) {
             if (call.called == playback_calls_open)
                 OA_CHECK(policy.open_flags == call.arguments[1].offset);
@@ -2562,23 +2127,19 @@ void shared_loop() {
                 ++draws;
             if (call.called == playback_calls_wait)
                 ++waits;
+            if (call.called == playback_calls_clear)
+                ++clears;
         }
         OA_CHECK(screen.polls == polls);
         OA_CHECK(player.result == c.result);
         const auto expected = changed(info_for(c), c, playback_changes, playback_clip);
-        if (screen.event == Event::key_char) {
-            // An early character requires a wait and a draw before returning.
-            // The shared loop currently returns as soon as it sees the key.
-            OA_CHECK(waits == 1 && draws == 1 && expected.frame == 2);
-            OA_CHECK(screen.waits == 0 && screen.shown == 0 && screen.info.frame == 1);
-        } else {
-            OA_CHECK(screen.waits == waits && screen.shown == draws);
-            same(screen.info, expected);
-        }
-        if (screen.event == Event::none) {
-            OA_CHECK(result == 0 && c.result == 1);
-        } else
-            OA_CHECK(result == c.result);
+        // An early character clears the screen, then waits for and draws one picture.
+        if (screen.event == Event::key_char)
+            OA_CHECK(clears == 1 && waits == 1 && draws == 1 && expected.frame == 2);
+        OA_CHECK(screen.clears == clears);
+        OA_CHECK(screen.waits == waits && screen.shown == draws);
+        same(screen.info, expected);
+        OA_CHECK(result == c.result);
     }
 }
 
@@ -2606,7 +2167,7 @@ void shared_join() {
     }
 }
 
-constexpr std::string_view k_expected[] = {"video_play_bink", "video_play_metagame_movie"};
+constexpr std::string_view k_expected[] = {"video_play_metagame_movie"};
 
 void check_listed_names() {
     using oa::kingdoms::media::video::not_implemented_routines;
@@ -2666,7 +2227,6 @@ void check_named_call_ends_the_program() {
 int main() {
     lifetime();
     opening();
-    drawing();
     presentation([](KingdomsMoviePlayer player) { return player; });
     presentation([](KingdomsMoviePlayer p) {
         return MenuClip{p.bink, p.pixels, p.surface, p.locked, p.lock_arg, p.spare};
