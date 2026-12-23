@@ -10,9 +10,9 @@
 
 #include "oa/formats/oademo/oademo.hpp"
 
+#include "oa/base/text/encoding.hpp"
 #include "oa/formats/tad.hpp"
 
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -23,48 +23,17 @@
 #include <vector>
 
 namespace oa::formats::oademo {
-namespace {
-
-namespace tad = oa::formats::tad;
-
-/// The characters of the game's code page at 0x80-0x9F. The five it leaves
-/// undefined stand for the control character of the same value.
-constexpr std::array<char32_t, 32> code_page_marks{
-    0x20AC, 0x0081, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160,
-    0x2039, 0x0152, 0x008D, 0x017D, 0x008F, 0x0090, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022,
-    0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x009D, 0x017E, 0x0178,
-};
-
-void append_utf8(std::string& out, char32_t code) {
-    if (code < 0x80) {
-        out.push_back(static_cast<char>(code));
-        return;
-    }
-    if (code < 0x800) {
-        out.push_back(static_cast<char>(0xC0U | (code >> 6U)));
-        out.push_back(static_cast<char>(0x80U | (code & 0x3FU)));
-        return;
-    }
-    out.push_back(static_cast<char>(0xE0U | (code >> 12U)));
-    out.push_back(static_cast<char>(0x80U | ((code >> 6U) & 0x3FU)));
-    out.push_back(static_cast<char>(0x80U | (code & 0x3FU)));
-}
-
-} // namespace
-
 std::string utf8_of(std::string_view bytes) {
     std::string text;
     text.reserve(bytes.size());
-    for (const unsigned char byte : bytes) {
-        char32_t code = byte;
-        if (byte >= 0x80 && byte < 0xA0)
-            code = code_page_marks[static_cast<std::size_t>(byte - 0x80)];
-        append_utf8(text, code);
-    }
+    for (const unsigned char byte : bytes)
+        base::text::append_utf8(text, base::text::code_page_character(byte));
     return text;
 }
 
 namespace {
+
+namespace tad = oa::formats::tad;
 
 std::string side_name(uint8_t side) {
     if (side == static_cast<uint8_t>(tad::RecordedSide::arm))

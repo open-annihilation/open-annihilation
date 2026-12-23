@@ -11,7 +11,7 @@ target_include_directories(oa-formats-oademo PUBLIC include)
 target_compile_features(oa-formats-oademo PUBLIC cxx_std_20)
 target_link_libraries(oa-formats-oademo
   PUBLIC oa-options oa-formats-tad
-  PRIVATE oa-formats-zip oa-formats-json oa-base-sha256 oa-base-zstd)
+  PRIVATE oa-base-text oa-formats-zip oa-formats-json oa-base-sha256 oa-base-zstd)
 
 if(BUILD_TESTING)
   add_executable(oa-formats-oademo-test tests/oademo_test.cpp)

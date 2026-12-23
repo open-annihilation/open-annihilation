@@ -6,6 +6,7 @@
 // text; convert_escaped_newlines on a written line break.
 
 #include "oa/base/text.hpp"
+#include "oa/base/text/encoding.hpp"
 #include "oa/test/check.hpp"
 
 #include <array>
@@ -171,7 +172,23 @@ void compares_without_case() {
     OA_CHECK(iequals("\xC0", "\xC0"));
 }
 
+/// Checks each direction independently against Windows-1252.
+void windows_1252_bytes() {
+    // The five unassigned bytes retain their control characters.
+    constexpr std::u32string_view marks = U"€\x81‚ƒ„…†‡ˆ‰Š‹Œ\x8DŽ\x8F\x90‘’“”•–—˜™š›œ\x9DžŸ";
+    static_assert(marks.size() == 32);
+    for (unsigned index = 0; index < 256; ++index) {
+        const auto byte = static_cast<uint8_t>(index);
+        const char32_t expected = index >= 128 && index < 160 ? marks[index - 128] : index;
+        OA_CHECK(oa::base::text::code_page_character(byte) == expected);
+        OA_CHECK(oa::base::text::code_page_byte(expected) == byte);
+    }
+    OA_CHECK(!oa::base::text::code_page_byte(0x80));
+    OA_CHECK(!oa::base::text::code_page_byte(0x100));
+}
+
 int main() {
+    windows_1252_bytes();
     compares_without_case();
     converts_escaped_newlines();
     cuts_at_the_last_dot();

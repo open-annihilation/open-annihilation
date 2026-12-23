@@ -6,6 +6,7 @@
 
 #include "oa/kingdoms/ui/language.hpp"
 
+#include "oa/base/text/encoding.hpp"
 #include "oa/data/languages.hpp"
 #include "oa/data/languages/language_pack.hpp"
 #include "oa/formats/hpi.hpp"
@@ -62,14 +63,6 @@ std::deque<std::string> g_pack_words;
 
 /// The campaign reader keeps a briefing only up to this many bytes.
 constexpr std::size_t most_file_bytes = 16u * 1024u * 1024u;
-
-/// The code page the game fonts draw, at bytes 0x80-0x9F. The five undefined
-/// slots stay the control character of the same value.
-constexpr char32_t code_page_marks[32] = {
-    0x20AC, 0x0081, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160,
-    0x2039, 0x0152, 0x008D, 0x017D, 0x008F, 0x0090, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022,
-    0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x009D, 0x017E, 0x0178,
-};
 
 char folded(char letter) noexcept;
 
@@ -240,42 +233,6 @@ const char* shown_word(const oa::data::languages::Language& language) noexcept {
     return remember_word(language.game_name);
 }
 
-/// Reads one UTF-8 sequence. Zero when the bytes are not well-formed UTF-8.
-std::size_t utf8_character(std::string_view text, char32_t& character) noexcept {
-    if (text.empty())
-        return 0;
-    const auto lead = static_cast<unsigned char>(text[0]);
-    std::size_t length = 0;
-    char32_t value = 0;
-    char32_t smallest = 0;
-    if ((lead & 0xE0U) == 0xC0U) {
-        length = 2;
-        value = lead & 0x1FU;
-        smallest = 0x80;
-    } else if ((lead & 0xF0U) == 0xE0U) {
-        length = 3;
-        value = lead & 0x0FU;
-        smallest = 0x800;
-    } else if ((lead & 0xF8U) == 0xF0U) {
-        length = 4;
-        value = lead & 0x07U;
-        smallest = 0x10000;
-    } else
-        return 0;
-    if (text.size() < length)
-        return 0;
-    for (std::size_t index = 1; index < length; ++index) {
-        const auto byte = static_cast<unsigned char>(text[index]);
-        if ((byte & 0xC0U) != 0x80U)
-            return 0;
-        value = (value << 6) | (byte & 0x3FU);
-    }
-    if (value < smallest || value > 0x10FFFF || (value >= 0xD800 && value <= 0xDFFF))
-        return 0;
-    character = value;
-    return length;
-}
-
 std::string code_point_name(char32_t character) {
     const int digits = character > 0xFFFF ? 6 : 4;
     std::string name = "U+";
@@ -297,7 +254,7 @@ bool to_code_page(std::string_view text, std::string& bytes, std::string& failur
             continue;
         }
         char32_t character;
-        const std::size_t length = utf8_character(text.substr(at), character);
+        const std::size_t length = base::text::utf8_sequence(text.substr(at), character);
         if (length == 0) {
             failure = "it is not UTF-8";
             return false;
@@ -415,12 +372,7 @@ void arm_catalogue() noexcept {
 } // namespace
 
 std::optional<unsigned char> code_page_byte(char32_t character) noexcept {
-    if (character < 0x80 || (character >= 0xA0 && character <= 0xFF))
-        return static_cast<unsigned char>(character);
-    for (std::size_t index = 0; index < 32; ++index)
-        if (code_page_marks[index] == character)
-            return static_cast<unsigned char>(0x80 + index);
-    return std::nullopt;
+    return base::text::code_page_byte(character);
 }
 
 const char* command_word(std::string_view word) noexcept {

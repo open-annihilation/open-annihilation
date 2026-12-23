@@ -6,6 +6,7 @@
 
 #include "oa/data/mutator_import/legacy.hpp"
 
+#include "oa/base/text/encoding.hpp"
 #include "oa/data/mutators/allow_list.hpp"
 #include "oa/data/script_host/script_host.hpp"
 #include "oa/formats/hpi.hpp"
@@ -14,7 +15,6 @@
 #include "oa/formats/zip.hpp"
 #include "oa/formats/zip/stream.hpp"
 
-#include <array>
 #include <cstdint>
 #include <cstring>
 #include <exception>
@@ -38,47 +38,6 @@ constexpr std::size_t most_code_bytes = 8;
 constexpr std::size_t most_legacy_files = 16;
 constexpr std::size_t most_file_name_bytes = 255;
 
-/// The characters of Windows-1252 at 0x80-0x9F. The same values as
-/// code_page_marks in src/present/src/game_text.cpp. The data layer does not
-/// link present, so the table is repeated. The five undefined bytes stay the
-/// control characters of the same value.
-constexpr std::array<char32_t, 32> code_page_marks{
-    0x20AC, 0x0081, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160,
-    0x2039, 0x0152, 0x008D, 0x017D, 0x008F, 0x0090, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022,
-    0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x009D, 0x017E, 0x0178,
-};
-
-/// One code point of Windows-1252.
-///
-/// Bytes 0x00-0x7F and 0xA0-0xFF are the same character. The rest use the table.
-///
-/// @param byte the byte
-/// @return the character
-char32_t code_page_character(uint8_t byte) noexcept {
-    if (byte >= 0x80 && byte < 0xA0)
-        return code_page_marks[byte - 0x80];
-    return byte;
-}
-
-/// Appends one Unicode character as UTF-8.
-///
-/// @param[in,out] out the text
-/// @param character the character
-void append_utf8(std::string& out, char32_t character) {
-    if (character < 0x80) {
-        out.push_back(static_cast<char>(character));
-        return;
-    }
-    if (character < 0x800) {
-        out.push_back(static_cast<char>(0xC0 | (character >> 6)));
-        out.push_back(static_cast<char>(0x80 | (character & 0x3F)));
-        return;
-    }
-    out.push_back(static_cast<char>(0xE0 | (character >> 12)));
-    out.push_back(static_cast<char>(0x80 | ((character >> 6) & 0x3F)));
-    out.push_back(static_cast<char>(0x80 | (character & 0x3F)));
-}
-
 /// Decodes Windows-1252 as UTF-8.
 ///
 /// @param bytes the file
@@ -87,7 +46,7 @@ std::string decode_code_page(std::span<const uint8_t> bytes) {
     std::string text;
     text.reserve(bytes.size());
     for (const uint8_t byte : bytes)
-        append_utf8(text, code_page_character(byte));
+        base::text::append_utf8(text, base::text::code_page_character(byte));
     return text;
 }
 
@@ -185,49 +144,13 @@ bool breaks_line(char32_t character) noexcept {
 bool next_utf8(std::string_view text, std::size_t& index, char32_t& character) noexcept {
     if (index >= text.size())
         return false;
-    const auto lead = static_cast<unsigned char>(text[index]);
-    std::size_t length = 1;
-    char32_t value = lead;
-    if (lead >= 0x80) {
-        if ((lead & 0xE0U) == 0xC0U) {
-            length = 2;
-            value = lead & 0x1FU;
-        } else if ((lead & 0xF0U) == 0xE0U) {
-            length = 3;
-            value = lead & 0x0FU;
-        } else if ((lead & 0xF8U) == 0xF0U) {
-            length = 4;
-            value = lead & 0x07U;
-        } else {
-            character = lead;
-            ++index;
-            return false;
-        }
+    const std::size_t length = base::text::utf8_sequence(text.substr(index), character);
+    if (length != 0) {
+        index += length;
+        return true;
     }
-    if (index + length > text.size()) {
-        character = lead;
-        ++index;
-        return false;
-    }
-    for (std::size_t extra = 1; extra < length; ++extra) {
-        const auto byte = static_cast<unsigned char>(text[index + extra]);
-        if ((byte & 0xC0U) != 0x80U) {
-            character = lead;
-            ++index;
-            return false;
-        }
-        value = (value << 6) | (byte & 0x3FU);
-    }
-    const bool overlong = (length == 2 && value < 0x80) || (length == 3 && value < 0x800) ||
-                          (length == 4 && value < 0x10000);
-    if (overlong || value > 0x10FFFF || (value >= 0xD800 && value <= 0xDFFF)) {
-        character = lead;
-        ++index;
-        return false;
-    }
-    character = value;
-    index += length;
-    return true;
+    character = static_cast<unsigned char>(text[index++]);
+    return character < 0x80;
 }
 
 /// Tells whether a text holds a control character.

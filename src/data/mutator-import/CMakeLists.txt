@@ -10,7 +10,7 @@ target_compile_features(oa-data-mutator-import PUBLIC cxx_std_20)
 target_link_libraries(
   oa-data-mutator-import
   PUBLIC oa-formats-oamut
-  PRIVATE oa-formats-soft-mutator oa-formats-zip oa-formats-hpi oa-data-mutators
+  PRIVATE oa-base-text oa-formats-soft-mutator oa-formats-zip oa-formats-hpi oa-data-mutators
     oa-data-script-host oa-options
 )
 

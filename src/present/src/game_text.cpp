@@ -3,6 +3,7 @@
 
 #include "oa/present/game_text.hpp"
 
+#include "oa/base/text/encoding.hpp"
 #include "oa/base/threads.hpp"
 #include "oa/present/blit.hpp"
 
@@ -16,19 +17,7 @@ namespace oa::present {
 
 namespace {
 
-/// The last Unicode code point.
-constexpr char32_t last_code_point = 0x10FFFF;
-/// The surrogate code points, which UTF-8 never encodes.
-constexpr char32_t first_surrogate = 0xD800;
-constexpr char32_t last_surrogate = 0xDFFF;
-/// The smallest code point of a two-, three- and four-byte sequence.
-constexpr char32_t smallest_two_byte = 0x80;
-constexpr char32_t smallest_three_byte = 0x800;
-constexpr char32_t smallest_four_byte = 0x10000;
-/// Payload bits of a continuation byte.
-constexpr uint32_t continuation_bits = 6;
-/// The longest UTF-8 sequence.
-constexpr std::size_t longest_sequence = 4;
+using base::text::longest_sequence;
 /// The largest coverage, fully covered.
 constexpr uint32_t full_coverage = 255;
 /// The first byte above ASCII.
@@ -39,14 +28,6 @@ constexpr char32_t first_drawn_character = 0x20;
 constexpr char missing_character = '?';
 /// Bytes of one palette entry: red, green, blue and one more.
 constexpr std::size_t palette_entry_bytes = 4;
-
-/// The characters of the game's code page at 0x80-0x9F; the five it leaves
-/// undefined stand for the control characters of the same value.
-constexpr std::array<char32_t, 32> code_page_marks{
-    0x20AC, 0x0081, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160,
-    0x2039, 0x0152, 0x008D, 0x017D, 0x008F, 0x0090, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022,
-    0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x009D, 0x017E, 0x0178,
-};
 
 /// The GUI fonts' letters at 0x80-0xAF, which are the DOS code page's, but
 /// for 0xA6, which holds Á, and 0xAD, which repeats ¿; 0 marks a slot no
@@ -73,11 +54,6 @@ constexpr std::array<uint8_t, 9> fnt_font_marks{
 
 GameTextHooks installed_hooks{};
 
-/// Returns whether a byte continues a UTF-8 sequence: 10xxxxxx.
-constexpr bool is_continuation(uint8_t byte) noexcept {
-    return (byte & 0xC0U) == 0x80U;
-}
-
 /// The colour of a palette entry.
 std::array<uint8_t, 3> entry_color(std::span<const uint8_t> palette, uint8_t index) noexcept {
     const std::size_t at = static_cast<std::size_t>(index) * palette_entry_bytes;
@@ -94,77 +70,22 @@ bool darker(std::array<uint8_t, 3> color, std::array<uint8_t, 3> than) noexcept 
 } // namespace
 
 TextCharacter utf8_sequence(std::string_view text) noexcept {
-    if (text.empty())
-        return {};
-    const auto lead = static_cast<uint8_t>(text[0]);
-    std::size_t length = 0;
-    char32_t code_point = 0;
-    char32_t smallest = 0;
-    if ((lead & 0xE0U) == 0xC0U) {
-        length = 2;
-        code_point = lead & 0x1FU;
-        smallest = smallest_two_byte;
-    } else if ((lead & 0xF0U) == 0xE0U) {
-        length = 3;
-        code_point = lead & 0x0FU;
-        smallest = smallest_three_byte;
-    } else if ((lead & 0xF8U) == 0xF0U) {
-        length = longest_sequence;
-        code_point = lead & 0x07U;
-        smallest = smallest_four_byte;
-    } else {
-        return {};
-    }
-    if (text.size() < length)
-        return {};
-    for (std::size_t index = 1; index < length; ++index) {
-        const auto byte = static_cast<uint8_t>(text[index]);
-        if (!is_continuation(byte))
-            return {};
-        code_point = (code_point << continuation_bits) | (byte & 0x3FU);
-    }
-    if (code_point < smallest || code_point > last_code_point ||
-        (code_point >= first_surrogate && code_point <= last_surrogate))
-        return {};
-    return {length, code_point, true};
+    TextCharacter result{};
+    result.bytes = base::text::utf8_sequence(text, result.code_point);
+    result.utf8_sequence = result.bytes != 0;
+    return result;
 }
 
 char32_t code_page_character(uint8_t byte) noexcept {
-    if (byte >= first_high_byte && byte < first_high_byte + code_page_marks.size())
-        return code_page_marks[byte - first_high_byte];
-    return byte;
+    return base::text::code_page_character(byte);
 }
 
 std::optional<uint8_t> code_page_byte(char32_t character) noexcept {
-    if (character < first_high_byte ||
-        (character >= first_high_byte + code_page_marks.size() && character <= 0xFF))
-        return static_cast<uint8_t>(character);
-    for (std::size_t index = 0; index < code_page_marks.size(); ++index)
-        if (code_page_marks[index] == character)
-            return static_cast<uint8_t>(first_high_byte + index);
-    return std::nullopt;
+    return base::text::code_page_byte(character);
 }
 
 void append_utf8(std::string& text, char32_t character) {
-    const auto push = [&text](uint32_t value) { text.push_back(static_cast<char>(value)); };
-    const auto value = static_cast<uint32_t>(character);
-    if (value < smallest_two_byte) {
-        push(value);
-    } else if (value < smallest_three_byte) {
-        push(0xC0U | (value >> 6));
-        push(0x80U | (value & 0x3FU));
-    } else if (value < smallest_four_byte) {
-        if (value >= first_surrogate && value <= last_surrogate)
-            return;
-        push(0xE0U | (value >> 12));
-        push(0x80U | ((value >> 6) & 0x3FU));
-        push(0x80U | (value & 0x3FU));
-    } else if (value <= last_code_point) {
-        push(0xF0U | (value >> 18));
-        push(0x80U | ((value >> 12) & 0x3FU));
-        push(0x80U | ((value >> 6) & 0x3FU));
-        push(0x80U | (value & 0x3FU));
-    }
+    base::text::append_utf8(text, character);
 }
 
 std::string decode_game_text(std::string_view bytes, bool utf8) {

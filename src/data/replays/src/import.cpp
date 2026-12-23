@@ -21,7 +21,6 @@
 #include "oa/platform/files.hpp"
 
 #include <algorithm>
-#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -308,31 +307,6 @@ bool same_hex(std::string_view left, std::string_view right) noexcept {
     return true;
 }
 
-/// The characters Windows-1252 gives the bytes 0x80 to 0x9F. The five bytes
-/// it leaves undefined stand for the characters of the same value.
-constexpr std::array<uint16_t, 32> windows_1252_high = {
-    0x20AC, 0x0081, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160,
-    0x2039, 0x0152, 0x008D, 0x017D, 0x008F, 0x0090, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022,
-    0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x009D, 0x017E, 0x0178,
-};
-
-/// Appends one character as UTF-8.
-///
-/// @param[in,out] out the text written so far
-/// @param code the character, below U+10000
-void append_utf8(std::string& out, uint32_t code) {
-    if (code < 0x80U) {
-        out.push_back(static_cast<char>(code));
-    } else if (code < 0x800U) {
-        out.push_back(static_cast<char>(0xC0U | (code >> 6U)));
-        out.push_back(static_cast<char>(0x80U | (code & 0x3FU)));
-    } else {
-        out.push_back(static_cast<char>(0xE0U | (code >> 12U)));
-        out.push_back(static_cast<char>(0x80U | ((code >> 6U) & 0x3FU)));
-        out.push_back(static_cast<char>(0x80U | (code & 0x3FU)));
-    }
-}
-
 /// A recording's text as UTF-8. A text that is already UTF-8 is kept; any
 /// other is read as Windows-1252, up to the first NUL.
 ///
@@ -344,16 +318,7 @@ std::string text_of(std::string_view bytes) {
         bytes = bytes.substr(0, end);
     if (oa::formats::json::utf8_valid(bytes))
         return std::string(bytes);
-    std::string text;
-    text.reserve(bytes.size() * 2);
-    for (const char letter : bytes) {
-        const auto byte = static_cast<uint8_t>(letter);
-        uint32_t code = byte;
-        if (byte >= 0x80U && byte <= 0x9FU)
-            code = windows_1252_high[static_cast<std::size_t>(byte - 0x80U)];
-        append_utf8(text, code);
-    }
-    return text;
+    return oademo::utf8_of(bytes);
 }
 
 /// The file's name, with nothing of a folder left in it.

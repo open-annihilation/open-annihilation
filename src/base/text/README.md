@@ -52,6 +52,10 @@ for a float is missing: macOS before 13.3 and iOS before 16.3, while the
 engine runs on macOS 11 and iOS 15. Its test, `base-text-float`, checks a
 table of floats against `std::to_chars`'s text.
 
-The module is in the base layer and is only headers: they allocate nothing
-and throw nothing. Its test, `base-text`, covers text shorter than, as long
-as and longer than each field, and a written line break.
+`oa/base/text/encoding.hpp` maps Windows-1252 bytes to Unicode and back,
+reads multibyte UTF-8 sequences and appends Unicode characters to a string.
+The five unassigned bytes keep their control characters.
+
+The module is header-only. Only appending to a string can allocate.
+`base-text` checks all 256 code-page bytes in both directions, text shorter
+than, as long as and longer than each field, and a written line break.
