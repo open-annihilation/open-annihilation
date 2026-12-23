@@ -9,7 +9,16 @@
 
 namespace oa::sim::projectiles_shared {
 
-enum class ContactKind : uint8_t { none, off_map, unit, feature, ground, bounce, water };
+/// What a moved shot met in the cell below it.
+enum class ContactKind : uint8_t {
+    none,    ///< keeps flying
+    off_map, ///< no cell under the shot
+    unit,    ///< a ground or air unit of the cell
+    feature, ///< the cell's feature, below its top
+    ground,  ///< the cell's low height
+    bounce,  ///< the ground, with the vertical speed reflected at a quarter
+    water,   ///< below sea level
+};
 
 /// Determines when to stop a shot and how to reflect it.
 struct CellRules {
@@ -30,12 +39,12 @@ struct AirBand {
 /// @param radius weapon radius in whole units
 /// @return whether the shot is strictly inside the radius
 [[nodiscard]] inline bool within_radius(Vector position, Vector target, uint32_t radius) noexcept {
-    uint32_t distance{};
-    for (std::size_t axis = 0; axis < position.size(); ++axis) {
-        const int64_t delta = wrapped_difference(position[axis], target[axis]);
-        distance += static_cast<uint32_t>(static_cast<uint64_t>(delta * delta) >> 32);
-    }
-    return static_cast<int32_t>(distance) < static_cast<int32_t>(radius * radius);
+    const int32_t distance = base::game_math::squared_magnitude_high(
+        wrapped_difference(position[0], target[0]),
+        wrapped_difference(position[1], target[1]),
+        wrapped_difference(position[2], target[2])
+    );
+    return distance < static_cast<int32_t>(radius * radius);
 }
 
 /// Tests one moved shot against its linked shot and the cell below it.

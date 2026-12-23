@@ -191,6 +191,10 @@ void ground_and_water() {
     bouncer.velocity.y = -0x40000;
     CHECK(projectile_map_contact(*f.w, bouncer, false).kind == ContactKind::bounce);
     CHECK(bouncer.velocity.y == 0x10000);
+    // A fall speed that is not a multiple of four rounds down before it is negated.
+    bouncer.velocity.y = -0x40001;
+    CHECK(projectile_map_contact(*f.w, bouncer, false).kind == ContactKind::bounce);
+    CHECK(bouncer.velocity.y == 0x10001);
 
     Projectile& piercing = f.shot(1, units_only_def, 8, 5, 8);
     CHECK(projectile_map_contact(*f.w, piercing, false).kind == ContactKind::none);
