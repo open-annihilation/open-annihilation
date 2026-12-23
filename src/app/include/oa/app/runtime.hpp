@@ -7422,11 +7422,24 @@ class Runtime final : public menu::Host,
     /// @return the settings
     [[nodiscard]] const oa::ui::engine_settings::EngineSettings& shown_engine_settings();
 
-    /// Puts settings in effect at once: each takes effect as the settings
-    /// say, the ones that apply from the next game included.
+    /// Puts settings in effect at once, as a change that is not stored: each
+    /// takes effect as the settings say, the ones that apply from the next
+    /// game included.
     ///
     /// @param settings the settings
     void apply_engine_settings(const oa::ui::engine_settings::EngineSettings& settings);
+
+    /// Puts settings in effect at once. They become the settings in effect,
+    /// and the one apply step every game shares (apply_settings,
+    /// oa/app/shell/settings_sink.hpp) takes what moved: the shared rows
+    /// through engine_services(), then this game's own rows
+    /// (take_game_settings_rows).
+    ///
+    /// @param settings the settings
+    /// @param step `changed`, or `kept` when OK stores them next
+    void apply_engine_settings(
+        const oa::ui::engine_settings::EngineSettings& settings, SettingsStep step
+    );
 
     /// Writes the settings a player kept to the preferences file.
     ///
@@ -11752,13 +11765,23 @@ class Runtime final : public menu::Host,
     /// @param[in,out] facts the facts
     void fill_settings_facts(SettingsFacts& facts) const;
 
-    /// Takes the rows of Settings only this game has: keeps the
-    /// battlefield's zoom and the next game's unit limit as the dialog opens,
-    /// with the skirmish setup's count of players put in the settings in
-    /// effect, and puts the two back on Cancel.
+    /// Takes the rows of Settings only this game has. As the dialog opens it
+    /// keeps the battlefield's zoom and the next game's unit limit, with the
+    /// skirmish setup's count of players put in the settings in effect, and
+    /// it puts the two back on Cancel. At a change, in the dialog or
+    /// outside it, it puts in effect the megamap's minimap picture, which
+    /// follows the wheel zoom, SwitchAlt and the next game's unit limit; and
+    /// once OK keeps the settings it stores the skirmish setup's count of
+    /// players, when the dialog moved it.
     ///
+    /// @param before the settings that were in effect, at `changed` and `kept`
+    /// @param chosen the settings put in effect, at `changed` and `kept`
     /// @param step where the dialog stands
-    void take_game_settings_rows(SettingsStep step);
+    void take_game_settings_rows(
+        const oa::ui::engine_settings::EngineSettings& before,
+        const oa::ui::engine_settings::EngineSettings& chosen,
+        SettingsStep step
+    );
 
     /// Puts the options of the mod being played in effect: the view settings
     /// and the keys its sliders choose. OK saves them.

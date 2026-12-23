@@ -72,6 +72,32 @@ The options of a mod are the same dialog with another list of sections. The
 engine says whether the mod has any (`mod_options_offered`) and what they are
 (`mod_options`); `apply_mod_options` is all a game writes for them.
 
+## One step puts the settings in effect
+
+A change of the settings, in the dialog or outside it, goes through one
+function whichever game is running: `apply_settings`
+([`settings_sink.hpp`](../../src/app/shell/include/oa/app/shell/settings_sink.hpp)).
+It is given the settings that were in effect and the settings chosen.
+
+1. It applies the rows every game shares through setters of `EngineServices`,
+   in the order that record lists them: the battle camera, the live camera,
+   sticky modifiers, the pointer keys, Hold to confirm, the order wheel, the
+   graphics card, the maximum frame rate, enhanced anti-aliasing, the frame
+   statistics and their graph, the renderer and hardware acceleration,
+   vertical sync, menu and HUD scaling, the rules of Enhanced Mode and
+   Developer Mode, the language, the device backups and the key timings. A
+   row whose comment says "moved" is applied only when it differs between
+   the two settings; the others are applied at every change.
+2. It then tells the game once, `apply_game_rows` at `changed`, or at `kept`
+   when OK stores the settings next, with the same two settings. The game
+   compares them and applies the rows only it has.
+
+The engine's code that owns the settings in effect calls it: `changed` from
+`apply_changed_settings`, from `put_back_settings` with the settings the dialog
+opened with, and from every change made outside the dialog; `kept` from
+`keep_settings`, before it saves. The screen size is not a row of this step:
+`apply_screen_size` applies it once the dialog has gone.
+
 ## What a game writes: `GameSurface`
 
 Each row names the member, what it answers, and the `Runtime` code that serves
@@ -122,7 +148,7 @@ and the picture (`draw`), and opens the Library or Settings when they ask.
 |---|---|---|
 | `settings_facts` | the skirmish setup's players, the unit limit's end, the mod's hacks and limits, whether the match is shared or replayed | `skirmish_settings_`, the mod's profile, `current_extension_state()`, `enhanced_mode_lock()`, `limits_` |
 | `player_folder` | the folders Your files opens | the saves, the screenshots and the mods folders |
-| `apply_game_rows` | the rows only this game has | the battlefield's zoom and the next game's unit limit, which Cancel puts back |
+| `apply_game_rows` | the rows only this game has | the battlefield's zoom and the next game's unit limit, which Cancel puts back; at a change the megamap's minimap picture, SwitchAlt and the next game's unit limit; at OK the skirmish setup's count of players |
 | `apply_mod_options` | what an option of the mod being played changes | the view settings and their keys |
 
 ### The game's look, sound and screens
@@ -152,6 +178,7 @@ header says the rest.
 | `settings_in_effect`, `settings_taken_live`, and the dialog's services above | the shared settings; `left_click_orders` in them is the orders scheme in use |
 | `fill_settings`, `refresh_settings`, `take_settings_request`, `end_settings_work` | among the rest, the check and the copy of the game's files, over the bundles and the folder the running game names |
 | `open_folder` | the system's file manager |
+| `apply_battle_camera`, `apply_live_camera`, `apply_sticky_modifiers`, `apply_pointer_keys`, `cancel_hold_confirm`, `cancel_order_wheel`, `note_graphics_card_change`, `max_frame_rate_given`, `set_max_frame_rate`, `set_unit_supersampling`, `show_frame_stats`, `set_frame_graph_seconds`, `apply_render_tier`, `apply_vertical_sync`, `apply_output_mode`, `apply_hack_overrides`, `set_language_choice`, `apply_game_files_backups`, `apply_key_timings` | what puts each shared row of Settings in effect, as `apply_settings` asks: the camera, the keys, the frame's pacing and statistics, the renderer, the rules played, the language and the game files |
 | `mod_options_offered`, `mod_options` | the profile of the mod being played |
 | `follow_language_fonts` | the language packs |
 | `open_library`, `library_mark`, `library_update_count`, `game_switch_text` | the shared Library host, for every game |

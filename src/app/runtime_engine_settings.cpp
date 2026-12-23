@@ -15,7 +15,10 @@
 #include "oa/app/package_install/oamod.hpp"
 #include "oa/app/package_install/prompts.hpp"
 #include "oa/app/game_directory.hpp"
+#include "oa/app/shell/engine_services.hpp"
 #include "oa/app/shell/game_files_hooks.hpp"
+#include "oa/app/shell/game_surface.hpp"
+#include "oa/app/shell/settings_sink.hpp"
 #include "oa/app/mod_profile_loader.hpp"
 #include "oa/app/mod_summary.hpp"
 #include "oa/app/shell/user_folder.hpp"
@@ -1469,95 +1472,17 @@ const settings::EngineSettings& Runtime::shown_engine_settings() {
 }
 
 void Runtime::apply_engine_settings(const settings::EngineSettings& chosen) {
+    apply_engine_settings(chosen, SettingsStep::changed);
+}
+
+void Runtime::apply_engine_settings(const settings::EngineSettings& chosen, SettingsStep step) {
     auto& state = engine_settings_state();
     const settings::EngineSettings before = state.current;
+    // The settings in effect first: what serves the rows reads them there.
     state.current = chosen;
-    // The battle camera first: the zoom and its limits, the view past the map's
-    // edge, the pans and the drags' directions. Told that Full 3D went off, it
-    // leaves the view where a turn had pulled it.
-    tell_camera();
-    if (before.allow_full_3d != chosen.allow_full_3d ||
-        before.unlocked_camera != chosen.unlocked_camera)
-        apply_live_camera_settings(chosen.allow_full_3d, chosen.unlocked_camera);
-    // ui.megamap's minimap picture follows the wheel zoom.
-    if (before.wheel_zoom != chosen.wheel_zoom && match_)
-        megamap_wheel_zoom_changed();
-    if (before.sticky_modifiers != chosen.sticky_modifiers)
-        apply_sticky_modifiers(chosen.sticky_modifiers);
-    if (before.pointer_keys != chosen.pointer_keys)
-        apply_pointer_keys(chosen.pointer_keys);
-    // Turning Hold to confirm off drops a hold that has not finished.
-    if (before.hold_to_confirm && !chosen.hold_to_confirm)
-        cancel_hold_confirm();
-    // Turning the order wheel off, or choosing the other button, drops a
-    // press that is waiting and closes a wheel the mouse opened.
-    if (before.order_wheel != chosen.order_wheel)
-        cancel_order_wheel();
-    // SwitchAlt, where the keys read it: the match's options and the
-    // frontend's preferences, which the match's options go back into.
-    const auto with_switch_alt = [&](uint16_t flags) {
-        return static_cast<uint16_t>(
-            (flags & ~init::preference_flags::switch_alt) |
-            (chosen.switch_alt ? init::preference_flags::switch_alt : 0)
-        );
-    };
-    preferences_.graphics_flags = with_switch_alt(preferences_.graphics_flags);
-    if (match_)
-        match_->state().game.graphics_flags = with_switch_alt(match_->state().game.graphics_flags);
-    // The next new game plays at a changed limit; a running game keeps its own.
-    if (chosen.unit_limit != before.unit_limit)
-        frontend_game().max_units_setting = chosen.unit_limit;
-    // The graphics card applies from the next start; Windows' own value for
-    // the game is written now, so that the next start already has it.
-    if (chosen.graphics_card != before.graphics_card)
-        note_graphics_card_change(chosen.graphics_card, !options_.preferences_file.has_value());
-    // --max-fps holds for the run.
-    if (!options_.max_frames_per_second_given)
-        options_.max_frames_per_second = chosen.max_frame_rate;
-    unit_supersampling_ = oa::present::model::unit_supersampling_from_factor(
-                              static_cast<uint32_t>(chosen.anti_aliasing)
-    )
-                              .value_or(oa::present::model::UnitSupersampling::off);
-    // In Full the row's level asks the graphics card's world target for its
-    // factor instead, which the next Full frame takes (ensure_full_world_target).
-    if (chosen.frame_stats != before.frame_stats)
-        show_frame_stats(chosen.frame_stats);
-    // Another span of the graph starts it afresh at once.
-    frame_pacing::set_frame_history_seconds(
-        frame_stats_.history, static_cast<uint32_t>(chosen.frame_graph)
-    );
-    // Off applies at once; so do the renderers that use the card, but in a
-    // shared game or a replay, which keeps the tier it began with until it
-    // ends. Legacy 3D and Full 3D share a tier and switch the turned view's
-    // module between them.
-    if (chosen.renderer != before.renderer ||
-        chosen.hardware_acceleration != before.hardware_acceleration) {
-        update_render_tier();
-        if (!full_presentation() && !options_.headless_check)
-            reset_live_renderer();
-    }
-    apply_vertical_sync();
-    // Menu scaling applies at once to a screen drawn as one frame, and to a
-    // match drawn at a screen size and scaled to the screen: whole steps
-    // set the window's presentation, and every frame takes its filter.
-    if (chosen.menu_scaling != before.menu_scaling &&
-        (screen_ != Screen::match || scaled_frame_width_ > 0))
-        apply_output_mode();
-    // HUD scaling lays a game out again at once.
-    else if (chosen.hud_scaling != before.hud_scaling && screen_ == Screen::match)
-        apply_output_mode();
-    if (chosen.enhanced_mode != before.enhanced_mode ||
-        chosen.developer_mode != before.developer_mode ||
-        chosen.hack_overrides != before.hack_overrides)
-        apply_hack_overrides();
-    // The language shows at once, on the screen under the settings too.
-    set_language_choice(chosen.language);
-    // The Touch section takes effect at once too: the touch controls read
-    // the settings in effect at every finger and every frame.
-    // So does Include in device backups, on the game files themselves.
-    if (chosen.game_files_backed_up != before.game_files_backed_up)
-        EngineSettingsState::apply_game_files_backups(*this, chosen.game_files_backed_up);
-    apply_key_timings();
+    // The shared rows through engine_services(), then this game's own
+    // (take_game_settings_rows).
+    apply_settings(engine_services(), game_surface(), before, chosen, step);
 }
 
 const oa::data::mod_profile::ModProfile* Runtime::mod_profile() const noexcept {
@@ -2681,7 +2606,9 @@ KeptSettings Runtime::keep_settings(settings::Dialog& dialog) {
     const std::vector<settings::InstallIdChoice> switches_chosen = dialog.install_id_chosen;
     // The switches are stored before the settings, so one save writes both.
     store_install_switches(preference_values_, switches_opened, switches_chosen);
-    apply_engine_settings(chosen);
+    // The game's own rows are stored with this step: the skirmish setup's
+    // count of players, by the same NumSkirmishPlayers its key codes store.
+    apply_engine_settings(chosen, SettingsStep::kept);
     // The registration follows the settings OK kept, at once. Cancel
     // never reaches here, and a switch moved before OK does not either.
     if (replay_files_changed && openers_follow_ok(options_))
@@ -2708,11 +2635,6 @@ KeptSettings Runtime::keep_settings(settings::Dialog& dialog) {
     // before the settings are written, so the same flush records it.
     if (dialog.welcome_again)
         forget_first_run();
-    // The same NumSkirmishPlayers the setup's key codes store. A slider
-    // that did not move leaves a stored count, including one the stops
-    // do not offer, where it was.
-    if (chosen.skirmish_players != dialog.opened.skirmish_players)
-        init::set_skirmish_player_count(skirmish_settings_, chosen.skirmish_players, *this);
     // A row changed while the dialog was open wrote the access keys for
     // the live colours and the reader. OK writes against the file as it
     // was when the dialog opened, then those readers follow what was kept.

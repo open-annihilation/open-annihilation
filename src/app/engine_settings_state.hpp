@@ -126,6 +126,9 @@ struct Runtime::EngineSettingsState {
     /// The unit limit of the next game when the dialog opened, which Cancel
     /// puts back; a loaded game may have set it apart from the setting.
     uint16_t opened_run_unit_limit{};
+    /// The skirmish setup's count of players the dialog opened with. OK
+    /// stores a count only when it is no longer this.
+    int32_t opened_skirmish_players{};
     /// The running match plays at the base path credit: it is shared, a
     /// replay, or was either since it started.
     bool path_credit_held{};

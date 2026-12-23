@@ -14,6 +14,7 @@
 #include "brain_seats_room.hpp"
 #include "engine_settings_menu_host.hpp"
 #include "engine_settings_state.hpp"
+#include "graphics_card.hpp"
 #include "library_host.hpp"
 #include "oa_layer.hpp"
 
@@ -381,7 +382,11 @@ void Runtime::fill_settings_facts(SettingsFacts& facts) const {
     }
 }
 
-void Runtime::take_game_settings_rows(SettingsStep step) {
+void Runtime::take_game_settings_rows(
+    const settings::EngineSettings& before,
+    const settings::EngineSettings& chosen,
+    SettingsStep step
+) {
     auto& state = engine_settings_state();
     switch (step) {
     case SettingsStep::opened: {
@@ -392,6 +397,8 @@ void Runtime::take_game_settings_rows(SettingsStep step) {
         const int32_t players = skirmish_settings_.slot_count;
         if (players > 0 && static_cast<std::size_t>(players) <= skirmish_settings_.slots.size())
             state.current.skirmish_players = players;
+        // The count the dialog opens with, also while the setup is not loaded.
+        state.opened_skirmish_players = state.current.skirmish_players;
         return;
     }
     case SettingsStep::closing:
@@ -405,9 +412,32 @@ void Runtime::take_game_settings_rows(SettingsStep step) {
         frontend_game().max_units_setting = state.opened_run_unit_limit;
         return;
     case SettingsStep::changed:
-    case SettingsStep::kept:
-        // The layer asks for these only of a mod's options (take_mod_options).
+    case SettingsStep::kept: {
+        // ui.megamap's minimap picture follows the wheel zoom.
+        if (before.wheel_zoom != chosen.wheel_zoom && match_)
+            megamap_wheel_zoom_changed();
+        // SwitchAlt, where the keys read it: the match's options and the
+        // frontend's preferences, which the match's options go back into.
+        const auto with_switch_alt = [&](uint16_t flags) {
+            return static_cast<uint16_t>(
+                (flags & ~init::preference_flags::switch_alt) |
+                (chosen.switch_alt ? init::preference_flags::switch_alt : 0)
+            );
+        };
+        preferences_.graphics_flags = with_switch_alt(preferences_.graphics_flags);
+        if (match_)
+            match_->state().game.graphics_flags =
+                with_switch_alt(match_->state().game.graphics_flags);
+        // The next new game plays at a changed limit; a running game keeps its own.
+        if (chosen.unit_limit != before.unit_limit)
+            frontend_game().max_units_setting = chosen.unit_limit;
+        // OK stores the same NumSkirmishPlayers the setup's key codes store.
+        // A slider that did not move leaves a stored count, including one
+        // the stops do not offer, where it was.
+        if (step == SettingsStep::kept && chosen.skirmish_players != state.opened_skirmish_players)
+            init::set_skirmish_player_count(skirmish_settings_, chosen.skirmish_players, *this);
         return;
+    }
     }
 }
 
@@ -559,10 +589,10 @@ GameSurface Runtime::game_surface() {
         return runtime_of(context).settings_folder(button);
     };
     game.apply_game_rows = [](void* context,
-                              const settings::EngineSettings& /*before*/,
-                              const settings::EngineSettings& /*chosen*/,
+                              const settings::EngineSettings& before,
+                              const settings::EngineSettings& chosen,
                               SettingsStep step) {
-        runtime_of(context).take_game_settings_rows(step);
+        runtime_of(context).take_game_settings_rows(before, chosen, step);
     };
     game.apply_mod_options =
         [](void* context, const settings::ModOptions& options, SettingsStep step) {
@@ -729,6 +759,87 @@ EngineServices Runtime::engine_services() {
     engine.open_folder = [](void* context, const std::filesystem::path& folder) {
         return runtime_of(context).open_player_folder(folder);
     };
+    // The shared rows of Settings, as apply_settings puts them in effect.
+    engine.apply_battle_camera = [](void* context, const settings::EngineSettings& /*chosen*/) {
+        // The camera reads the settings in effect, which are the chosen ones.
+        runtime_of(context).tell_camera();
+    };
+    engine.apply_live_camera = [](void* context, bool full_3d_allowed, bool unlocked) {
+        runtime_of(context).apply_live_camera_settings(full_3d_allowed, unlocked);
+    };
+    engine.apply_sticky_modifiers = [](void* context, bool on) {
+        runtime_of(context).apply_sticky_modifiers(on);
+    };
+    engine.apply_pointer_keys = [](void* context, bool on) {
+        runtime_of(context).apply_pointer_keys(on);
+    };
+    engine.cancel_hold_confirm = [](void* context) { runtime_of(context).cancel_hold_confirm(); };
+    engine.cancel_order_wheel = [](void* context) { runtime_of(context).cancel_order_wheel(); };
+    engine.note_graphics_card_change = [](void* context, settings::GraphicsCard card) {
+        // Windows' own value for the game is written now, so that the next
+        // start already has it.
+        note_graphics_card_change(card, !runtime_of(context).options_.preferences_file.has_value());
+    };
+    engine.max_frame_rate_given = [](void* context) {
+        return runtime_of(context).options_.max_frames_per_second_given;
+    };
+    engine.set_max_frame_rate = [](void* context, uint32_t frames_per_second) {
+        runtime_of(context).options_.max_frames_per_second = frames_per_second;
+    };
+    engine.set_unit_supersampling = [](void* context, uint32_t factor) {
+        // In Full the row's level asks the graphics card's world target for
+        // its factor instead, which the next Full frame takes
+        // (ensure_full_world_target).
+        runtime_of(context).unit_supersampling_ =
+            oa::present::model::unit_supersampling_from_factor(factor).value_or(
+                oa::present::model::UnitSupersampling::off
+            );
+    };
+    engine.show_frame_stats = [](void* context, bool shown) {
+        runtime_of(context).show_frame_stats(shown);
+    };
+    engine.set_frame_graph_seconds = [](void* context, uint32_t seconds) {
+        frame_pacing::set_frame_history_seconds(runtime_of(context).frame_stats_.history, seconds);
+    };
+    engine.apply_render_tier = [](void* context,
+                                  settings::Renderer /*renderer*/,
+                                  settings::HardwareAcceleration /*acceleration*/) {
+        // Off applies at once; so do the renderers that use the card, but in
+        // a shared game or a replay, which keeps the tier it began with until
+        // it ends. Legacy 3D and Full 3D share a tier and switch the turned
+        // view's module between them.
+        Runtime& runtime = runtime_of(context);
+        runtime.update_render_tier();
+        if (!runtime.full_presentation() && !runtime.options_.headless_check)
+            runtime.reset_live_renderer();
+    };
+    engine.apply_vertical_sync = [](void* context) { runtime_of(context).apply_vertical_sync(); };
+    engine.apply_output_mode = [](void* context,
+                                  settings::MenuScaling /*menu*/,
+                                  bool /*hud_scaled*/,
+                                  bool menu_moved,
+                                  bool hud_moved) {
+        Runtime& runtime = runtime_of(context);
+        // Menu scaling applies at once to a screen drawn as one frame, and to
+        // a match drawn at a screen size and scaled to the screen: whole
+        // steps set the window's presentation, and every frame takes its
+        // filter.
+        if (menu_moved && (runtime.screen_ != Screen::match || runtime.scaled_frame_width_ > 0))
+            runtime.apply_output_mode();
+        // HUD scaling lays a game out again at once.
+        else if (hud_moved && runtime.screen_ == Screen::match)
+            runtime.apply_output_mode();
+    };
+    engine.apply_hack_overrides = [](void* context) { runtime_of(context).apply_hack_overrides(); };
+    engine.set_language_choice = [](void* context, std::string_view choice) {
+        runtime_of(context).set_language_choice(choice);
+    };
+    engine.apply_game_files_backups = [](void* context, bool backed_up) {
+        // Include in device backups takes effect at once, on the game files
+        // themselves.
+        EngineSettingsState::apply_game_files_backups(runtime_of(context), backed_up);
+    };
+    engine.apply_key_timings = [](void* context) { runtime_of(context).apply_key_timings(); };
     engine.mod_options_offered = [](void* context) {
         return runtime_of(context).ui_rules().options_dialog.enabled;
     };

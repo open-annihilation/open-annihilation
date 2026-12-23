@@ -290,6 +290,97 @@ struct EngineServices {
     /// Null opens none and gives no reason.
     FolderOpening (*open_folder)(void* context, const std::filesystem::path& folder){};
 
+    // -- Putting the shared rows of Settings in effect -----------------------------
+    //
+    // apply_settings (settings_sink.hpp) calls these, in this order, for
+    // whichever game is running. One that says "moved" is called only when
+    // its row differs from the settings that were in effect; the others are
+    // called for every change. A null member is a row that does nothing.
+
+    /// Tells the battle camera the settings: the zoom and its limits, the
+    /// view past the map's edge, the pans and the drags' directions.
+    void (*apply_battle_camera)(
+        void* context, const oa::ui::engine_settings::EngineSettings& chosen
+    ){};
+
+    /// Puts Full 3D and the unlocked camera in effect, when either moved.
+    void (*apply_live_camera)(void* context, bool full_3d_allowed, bool unlocked){};
+
+    /// Turns sticky modifiers on or off, when the row moved.
+    void (*apply_sticky_modifiers)(void* context, bool on){};
+
+    /// Turns the pointer keys on or off, when the row moved.
+    void (*apply_pointer_keys)(void* context, bool on){};
+
+    /// Drops a hold that has not finished, when Hold to confirm went off.
+    void (*cancel_hold_confirm)(void* context){};
+
+    /// Drops a press that waits for the order wheel and closes a wheel the
+    /// mouse opened, when the row moved.
+    void (*cancel_order_wheel)(void* context){};
+
+    /// Notes the graphics card chosen, which applies from the next start,
+    /// when the row moved.
+    void (*note_graphics_card_change)(void* context, oa::ui::engine_settings::GraphicsCard card){};
+
+    /// Tells whether the command line gave this run's maximum frame rate,
+    /// which then holds whatever the setting is. Asked at every change.
+    /// Null is false.
+    bool (*max_frame_rate_given)(void* context){};
+
+    /// Sets the most frames a second. Not called while max_frame_rate_given
+    /// is true.
+    void (*set_max_frame_rate)(void* context, uint32_t frames_per_second){};
+
+    /// Sets how finely units are drawn: enhanced anti-aliasing's factor, 1
+    /// for off.
+    void (*set_unit_supersampling)(void* context, uint32_t factor){};
+
+    /// Shows or hides the frame statistics, when the row moved.
+    void (*show_frame_stats)(void* context, bool shown){};
+
+    /// Sets the span of the performance graph, in seconds. Another span
+    /// starts the graph afresh.
+    void (*set_frame_graph_seconds)(void* context, uint32_t seconds){};
+
+    /// Puts the renderer and hardware acceleration in effect, when either
+    /// moved.
+    void (*apply_render_tier)(
+        void* context,
+        oa::ui::engine_settings::Renderer renderer,
+        oa::ui::engine_settings::HardwareAcceleration acceleration
+    ){};
+
+    /// Puts vertical sync in effect as the settings and the renderer allow.
+    void (*apply_vertical_sync)(void* context){};
+
+    /// Puts menu scaling and HUD scaling in effect, when either moved.
+    /// `menu_moved` and `hud_moved` say which, so that the server lays out
+    /// only what the moved row reaches.
+    void (*apply_output_mode)(
+        void* context,
+        oa::ui::engine_settings::MenuScaling menu,
+        bool hud_scaled,
+        bool menu_moved,
+        bool hud_moved
+    ){};
+
+    /// Resolves the rules played again, when Enhanced Mode, Developer Mode
+    /// or a hack's override moved. It throws std::exception when the rules
+    /// cannot be played with the choice, and apply_settings lets that
+    /// through. Null is a game without profile layers.
+    void (*apply_hack_overrides)(void* context){};
+
+    /// Shows the language chosen, "system" or a tag.
+    void (*set_language_choice)(void* context, std::string_view choice){};
+
+    /// Includes the game files in the device's backups or leaves them out,
+    /// when the row moved.
+    void (*apply_game_files_backups)(void* context, bool backed_up){};
+
+    /// Puts the key timings of the settings in effect.
+    void (*apply_key_timings)(void* context){};
+
     // -- The options of the mod being played ------------------------------------------
 
     /// Tells whether the mod being played offers a dialog of its options,

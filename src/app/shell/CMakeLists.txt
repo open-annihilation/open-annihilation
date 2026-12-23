@@ -315,9 +315,19 @@ if(OA_BUILD_PLATFORM)
     oa-ui-key-bindings oa-ui-key-editor oa-ui-kit oa-ui-library oa-ui-screen-registry
     oa-platform-text-font SDL3::SDL3)
 
+  # The one step that puts a change of the settings in effect for whichever
+  # game is running (settings_sink.hpp): the shared rows through the engine's
+  # setters, then the game's own rows.
+  add_library(oa-app-shell-settings-sink src/settings_sink.cpp)
+  add_library(oa::app::shell_settings_sink ALIAS oa-app-shell-settings-sink)
+  target_include_directories(oa-app-shell-settings-sink PUBLIC include)
+  target_compile_features(oa-app-shell-settings-sink PUBLIC cxx_std_20)
+  target_link_libraries(oa-app-shell-settings-sink PUBLIC oa-app-shell-game-surface
+    PRIVATE oa-options)
+
   list(APPEND oa_app_shell_parts oa-app-shell-input oa-app-shell-folder-open oa-app-shell-web-link
     oa-app-shell-capture oa-app-shell-render-host oa-app-shell-card-picture oa-app-shell-window-surface oa-app-shell-screen
-    oa-app-shell-game-surface)
+    oa-app-shell-game-surface oa-app-shell-settings-sink)
 endif()
 
 add_library(oa-app-shell INTERFACE)
@@ -532,6 +542,17 @@ if(BUILD_TESTING)
     add_test(NAME app-scaled-world-software COMMAND oa-app-scaled-world-test)
     set_tests_properties(app-scaled-world-software PROPERTIES TIMEOUT 120
       ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy")
+
+    # The settings' apply step over a made-up engine and game that record
+    # what they are told: each shared row with the value chosen, a row that
+    # did not move left alone while the rows that apply every time still
+    # do, a frame rate the command line gave held and then let go, the rules
+    # before the language, and the game told once, last, at a change and at
+    # OK.
+    add_executable(oa-app-settings-sink-test tests/settings_sink_test.cpp)
+    target_link_libraries(oa-app-settings-sink-test PRIVATE oa-app-shell-settings-sink
+      oa-test-support oa-options)
+    add_test(NAME app-settings-sink COMMAND oa-app-settings-sink-test)
 
     if(TARGET SDL3::SDL3)
       # The frame's conversion into the window's 32-bit pixels: each pixel

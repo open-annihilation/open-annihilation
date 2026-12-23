@@ -245,12 +245,17 @@ struct GameSurface {
         void* context, oa::ui::engine_settings::FolderButton button
     ){};
 
-    /// Takes the rows of Settings only this game has. Called at `opened`
-    /// before the dialog is made, with the settings in effect as both;
-    /// at `closing` before anything of OK or Cancel is done; and at
-    /// `put_back` once the engine has put the shared rows back. The options
-    /// of a mod are apply_mod_options' instead. Null is a game without rows
-    /// of its own.
+    /// Takes the rows of Settings only this game has, once the engine has
+    /// taken the shared ones. Called at `opened` before the dialog is made,
+    /// with the settings in effect as both; at `changed` once, after the
+    /// shared rows of the same change, also for a change made outside the
+    /// dialog; at `closing` before anything of OK or Cancel is done; at
+    /// `kept` once, after the shared rows and before the save, so that what
+    /// the game writes into the preferences goes out in the same flush; and
+    /// at `put_back` once the engine has put the shared rows back. `before`
+    /// and `chosen` say what moved: at `changed` and `kept`, `before` is the
+    /// settings that were in effect. The options of a mod are
+    /// apply_mod_options' instead. Null is a game without rows of its own.
     void (*apply_game_rows)(
         void* context,
         const oa::ui::engine_settings::EngineSettings& before,
