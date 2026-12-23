@@ -1032,7 +1032,7 @@ walk runs:
   1024 as tiles on SDL's software renderer and reads them back as one
   texture with no limit draws them;
 - `native-render-corpus` (`--check-render-corpus FILE`, ctest label `ta`)
-  draws seven scenes of Total Annihilation's default view in Software and
+  draws eight scenes of Total Annihilation's default view in Software and
   in Full 3D, and holds them to pinned digests and to each other, as told
   below this list; `app-render-corpus-rules` checks its rules over made-up
   frames and manifests;
