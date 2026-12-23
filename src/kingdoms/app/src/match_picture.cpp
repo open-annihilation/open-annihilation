@@ -102,8 +102,12 @@ void report_tile_edges(
         for (std::size_t x = 0; x < across; ++x)
             if (const auto hit = live.ground_hit(
                     live.context, static_cast<float>(x) + centre, static_cast<float>(y) + centre
-                ))
-                tiles[y * across + x] = Tile{(*hit)[0] / fixed_tile, (*hit)[2] / fixed_tile};
+                )) {
+                // The artwork lies by the row it is painted in, half the
+                // ground's height above its place on the map.
+                const int32_t painted = (*hit)[2] - (*hit)[1] / 2;
+                tiles[y * across + x] = Tile{(*hit)[0] / fixed_tile, painted / fixed_tile};
+            }
     std::vector<bool> beside(tiles.size());
     const auto meet = [&](std::size_t one, std::size_t other) {
         if (tiles[one] && tiles[other] && *tiles[one] != *tiles[other])
