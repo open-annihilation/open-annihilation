@@ -4,6 +4,7 @@
 #include "oa/app/kingdoms_start.hpp"
 #include "oa/app/shell/user_folder.hpp"
 #include "oa/platform/preferences.hpp"
+#include <system_error>
 
 namespace oa::app::game_files {
 
@@ -55,6 +56,24 @@ std::optional<LocatedInstall> kingdoms_files(
         oa::platform::preferences::save(file, updated);
     }
     return selection;
+}
+
+void set_kingdoms_mod(GameStartFacts& facts, const fs::path& mod_dir, const fs::path& mod_file) {
+    facts.mod_file = mod_file;
+    facts.mod_folder = mod_dir;
+    if (!mod_dir.empty())
+        return;
+    try {
+        const auto file = facts.preferences_file ? *facts.preferences_file
+                                                 : oa::platform::preferences::default_file();
+        std::error_code missing;
+        if (fs::exists(file, missing) && !missing)
+            facts.mod_folder = chosen_mod_directory(
+                {}, false, oa::platform::preferences::load(file), kingdoms_mod_directory_preference
+            );
+    } catch (const std::exception&) {
+        facts.mod_folder.clear();
+    }
 }
 
 } // namespace oa::app::game_files

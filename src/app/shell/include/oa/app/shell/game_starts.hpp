@@ -21,6 +21,14 @@
 
 namespace oa::app {
 
+struct GameFilesHooks;
+
+namespace game_files {
+struct KingdomsFolders;
+struct ImportPaths;
+struct LocatedInstall;
+} // namespace game_files
+
 /// What the command line tells a game's start.
 struct GameStartFacts {
     /// The game folder `--game-dir` named, or empty when it was not given.
@@ -99,6 +107,27 @@ struct GameStartFacts {
     std::string brain_map{};
 };
 
+/// What a game settles before it starts. A null hook leaves its step out.
+struct GameStartHooks {
+    /// Finds the folder to play when the command line named none, asking the
+    /// player through `choose` when no usable folder is known. Nothing means
+    /// the player quit.
+    std::optional<game_files::LocatedInstall> (*find_folder)(
+        const game_files::KingdomsFolders& options,
+        const GameFilesHooks& platform,
+        const std::function<bool(const game_files::ImportPaths&, game_files::LocatedInstall&)>&
+            choose
+    ){};
+    /// Sets the mod folder and profile file in `facts` from the ones `--mod-dir`
+    /// and `--mod` named, each empty when not given. The facts already name
+    /// the preferences.
+    void (*set_mod)(
+        GameStartFacts& facts,
+        const std::filesystem::path& mod_dir,
+        const std::filesystem::path& mod_file
+    ){};
+};
+
 /// One game the build can start.
 struct GameStart {
     /// The game's id, the first word `--game` takes for it, such as "totala".
@@ -110,6 +139,8 @@ struct GameStart {
     int (*start)(const GameStartFacts& facts){};
     /// What the shared unit limit setting falls back to and keeps to in this game.
     oa::data::limits::UnitsPerPlayer units_per_player{};
+    /// What this game settles before `start` is called.
+    GameStartHooks hooks{};
 };
 
 /// The games this build holds, in the order they were registered.

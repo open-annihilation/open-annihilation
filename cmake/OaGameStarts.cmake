@@ -10,19 +10,23 @@
 #     [LIBRARY <target>             # the library that holds the start
 #      START <function>             # int <function>(const oa::app::GameStartFacts&)
 #      HEADER <header>              # the header that declares <function>
-#      [UNIT_LIMITS <constant>]])   # its oa::data::limits::UnitsPerPlayer, from <header>
+#      [UNIT_LIMITS <constant>]     # its oa::data::limits::UnitsPerPlayer, from <header>
+#      [HOOKS <constant>            # its oa::app::GameStartHooks
+#       HOOKS_LIBRARY <target>      # the library that holds the hooks
+#       HOOKS_HEADER <header>]])    # the header that declares <constant>
 #
 # <id> is the game's id and the first word --game takes for it. A game with
 # no LIBRARY is the one the program starts itself when --game names no other
 # game. src/app/games writes the table of registered starts
 # (oa::app::registered_game_starts, src/app/shell/include/oa/app/shell/game_starts.hpp),
 # includes each HEADER so a START that does not match its declaration does
-# not compile, and links each LIBRARY. It is the one module that links a
+# not compile, and links each LIBRARY and HOOKS_LIBRARY. It is the one module that links a
 # library of every game, and tools/layout/tiers.txt tags it composition.
 include_guard(GLOBAL)
 
 function(oa_add_game_start id)
-  cmake_parse_arguments(PARSE_ARGV 1 arg "" "LIBRARY;START;HEADER;UNIT_LIMITS" "WORDS")
+  cmake_parse_arguments(PARSE_ARGV 1 arg "" 
+    "LIBRARY;START;HEADER;UNIT_LIMITS;HOOKS;HOOKS_LIBRARY;HOOKS_HEADER" "WORDS")
   if(arg_UNPARSED_ARGUMENTS)
     message(FATAL_ERROR "oa_add_game_start(${id}): unknown arguments ${arg_UNPARSED_ARGUMENTS}")
   endif()
@@ -57,6 +61,16 @@ function(oa_add_game_start id)
     if(NOT arg_START MATCHES "^[A-Za-z_][A-Za-z0-9_]*(::[A-Za-z_][A-Za-z0-9_]*)*$")
       message(FATAL_ERROR "oa_add_game_start(${id}): START must name a C++ function, not \"${arg_START}\"")
     endif()
+    if(arg_HOOKS OR arg_HOOKS_LIBRARY OR arg_HOOKS_HEADER)
+      if(NOT arg_HOOKS OR NOT arg_HOOKS_LIBRARY OR NOT arg_HOOKS_HEADER)
+        message(FATAL_ERROR "oa_add_game_start(${id}): HOOKS, HOOKS_LIBRARY and HOOKS_HEADER go together")
+      endif()
+      if(NOT TARGET "${arg_HOOKS_LIBRARY}")
+        message(FATAL_ERROR "oa_add_game_start(${id}): no such target ${arg_HOOKS_LIBRARY}")
+      endif()
+    endif()
+  elseif(arg_HOOKS OR arg_HOOKS_LIBRARY OR arg_HOOKS_HEADER)
+    message(FATAL_ERROR "oa_add_game_start(${id}): HOOKS needs a START")
   elseif(arg_UNIT_LIMITS)
     message(FATAL_ERROR "oa_add_game_start(${id}): UNIT_LIMITS needs the HEADER that declares it")
   else()
@@ -74,6 +88,9 @@ function(oa_add_game_start id)
   set_property(GLOBAL PROPERTY "OA_GAME_START_FUNCTION_${id}" "${arg_START}")
   set_property(GLOBAL PROPERTY "OA_GAME_START_HEADER_${id}" "${arg_HEADER}")
   set_property(GLOBAL PROPERTY "OA_GAME_START_UNIT_LIMITS_${id}" "${arg_UNIT_LIMITS}")
+  set_property(GLOBAL PROPERTY "OA_GAME_START_HOOKS_${id}" "${arg_HOOKS}")
+  set_property(GLOBAL PROPERTY "OA_GAME_START_HOOKS_LIBRARY_${id}" "${arg_HOOKS_LIBRARY}")
+  set_property(GLOBAL PROPERTY "OA_GAME_START_HOOKS_HEADER_${id}" "${arg_HOOKS_HEADER}")
 endfunction()
 
 # Writes the table of registered starts to <output> and sets <libraries> in
@@ -91,6 +108,9 @@ function(oa_write_game_starts output libraries)
     get_property(start GLOBAL PROPERTY "OA_GAME_START_FUNCTION_${id}")
     get_property(header GLOBAL PROPERTY "OA_GAME_START_HEADER_${id}")
     get_property(units GLOBAL PROPERTY "OA_GAME_START_UNIT_LIMITS_${id}")
+    get_property(hooks GLOBAL PROPERTY "OA_GAME_START_HOOKS_${id}")
+    get_property(hooks_library GLOBAL PROPERTY "OA_GAME_START_HOOKS_LIBRARY_${id}")
+    get_property(hooks_header GLOBAL PROPERTY "OA_GAME_START_HOOKS_HEADER_${id}")
     set(quoted "")
     foreach(word IN LISTS words)
       list(APPEND quoted "\"${word}\"")
@@ -101,8 +121,12 @@ function(oa_write_game_starts output libraries)
       "constexpr std::array<std::string_view, ${count}> kWords${index}{${quoted}};\n")
     if(library)
       string(APPEND includes "#include \"${header}\"\n")
-      string(APPEND entries "    {\"${id}\", kWords${index}, &${start}, {${units}}},\n")
+      string(APPEND entries "    {\"${id}\", kWords${index}, &${start}, {${units}}, {${hooks}}},\n")
       list(APPEND needed "${library}")
+      if(hooks)
+        string(APPEND includes "#include \"${hooks_header}\"\n")
+        list(APPEND needed "${hooks_library}")
+      endif()
     else()
       string(APPEND entries "    {\"${id}\", kWords${index}, nullptr},\n")
     endif()

@@ -119,7 +119,9 @@ if(TARGET oa-app-engine-build)
 endif()
 oa_add_game_start(kingdoms LIBRARY oa-kingdoms-app
   START oa::kingdoms::app::start_program HEADER oa/kingdoms/app/start.hpp
-  UNIT_LIMITS oa::kingdoms::app::unit_limits)
+  UNIT_LIMITS oa::kingdoms::app::unit_limits
+  HOOKS oa::app::game_files::kingdoms_start_hooks HOOKS_LIBRARY oa-app-kingdoms-files
+  HOOKS_HEADER oa/app/kingdoms_start.hpp)
 
 if(BUILD_TESTING)
   add_executable(oa-kingdoms-app-map-side-test tests/map_side_test.cpp)

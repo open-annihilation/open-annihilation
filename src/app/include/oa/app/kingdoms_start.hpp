@@ -14,7 +14,6 @@
 #include <span>
 #include <stdexcept>
 #include <string_view>
-#include <system_error>
 
 namespace oa::app::game_files {
 
@@ -42,7 +41,21 @@ using ChooseFolder = std::function<bool(const ImportPaths&, LocatedInstall&)>;
     const KingdomsFolders& options, const GameFilesHooks& hooks, const ChooseFolder& choose
 );
 
-/// Runs a named game, resolving the Kingdoms folder first when necessary.
+/// Sets the mod a Kingdoms start plays: the folder `--mod-dir` named, else the
+/// one the preferences remember, and the profile file `--mod` named.
+/// Preferences that cannot be read name no folder.
+///
+/// @param[in,out] facts the start, which names the preferences
+/// @param mod_dir the `--mod-dir` folder, empty when not given
+/// @param mod_file the `--mod` file, empty when not given
+void set_kingdoms_mod(GameStartFacts& facts, const fs::path& mod_dir, const fs::path& mod_file);
+
+/// What Kingdoms settles before it starts.
+inline constexpr GameStartHooks kingdoms_start_hooks{
+    .find_folder = &kingdoms_files, .set_mod = &set_kingdoms_mod
+};
+
+/// Runs a named game, first finding its folder when it has a hook for that.
 /// A desktop remembers the chosen installation. A device plays its own copy.
 ///
 /// @param options the start's options, updated with the chosen game and folder
@@ -66,10 +79,10 @@ template <class Command, class Choose>
     const GameStart* chosen = find_game_start(starts, options.game);
     if (!chosen)
         throw std::runtime_error("--game must be " + game_start_ids(starts));
-    if (chosen->id == "kingdoms" && options.game_dir.empty() &&
+    if (chosen->hooks.find_folder && options.game_dir.empty() &&
         (options.check_game_files ||
          (environment.empty() && (!options.unattended || options.preferences_file)))) {
-        options.game = "kingdoms";
+        options.game = chosen->id;
         const KingdomsFolders folders{
             .preferences_file = options.preferences_file,
             .user_folder = options.user_folder,
@@ -79,10 +92,11 @@ template <class Command, class Choose>
             .folder_route = options.game_files_route == decltype(options.game_files_route)::folder,
             .game_files_source = options.game_files_source,
         };
-        const auto selection =
-            kingdoms_files(folders, hooks, [&](const ImportPaths& paths, LocatedInstall& answer) {
+        const auto selection = chosen->hooks.find_folder(
+            folders, hooks, [&](const ImportPaths& paths, LocatedInstall& answer) {
                 return choose(options, paths, answer);
-            });
+            }
+        );
         if (!selection)
             return 0;
         options.game_dir = selection->folder;
@@ -103,31 +117,7 @@ template <class Command, class Choose>
         return std::nullopt;
     // The shell sizes menu windows, including when switching games.
     const bool size_match = options.match_ticks && options.window_resolution;
-    std::filesystem::path kingdoms_mod;
-    std::filesystem::path kingdoms_profile;
-    if (chosen->id == "kingdoms") {
-        kingdoms_profile = options.mod_file;
-        // --mod-dir names this run's folder. Otherwise the stored preference does.
-        if (!options.mod_dir.empty())
-            kingdoms_mod = options.mod_dir;
-    }
-    if (chosen->id == "kingdoms" && options.mod_dir.empty()) {
-        try {
-            const auto file = options.preferences_file ? *options.preferences_file
-                                                       : oa::platform::preferences::default_file();
-            std::error_code missing;
-            if (std::filesystem::exists(file, missing) && !missing)
-                kingdoms_mod = chosen_mod_directory(
-                    {},
-                    false,
-                    oa::platform::preferences::load(file),
-                    kingdoms_mod_directory_preference
-                );
-        } catch (const std::exception&) {
-            kingdoms_mod.clear();
-        }
-    }
-    return chosen->start({
+    GameStartFacts facts{
         .folder = options.game_dir,
         .preferences_file = options.preferences_file,
         .command_words = options.command_words,
@@ -146,7 +136,6 @@ template <class Command, class Choose>
         .match_height = size_match ? options.match_height : 0,
         .play_demo = net_options().play_demo,
         .net_record = net_options().net_record,
-        .mod_folder = kingdoms_mod,
         .mutators = options.mutators,
         .mutator_versions = options.mutator_versions,
         .no_mutators = options.no_mutators,
@@ -154,12 +143,14 @@ template <class Command, class Choose>
         .player_name = net_options().direct_game.player_name,
         .game_name = net_options().direct_game.game_name,
         .game_password = net_options().direct_game.password,
-        .mod_file = kingdoms_profile,
         .brain_match = options.brain_match,
         .brain_levels = options.brain_levels,
         .brain_sides = options.brain_sides,
         .brain_map = options.brain_map,
-    });
+    };
+    if (chosen->hooks.set_mod)
+        chosen->hooks.set_mod(facts, options.mod_dir, options.mod_file);
+    return chosen->start(facts);
 }
 
 } // namespace oa::app::game_files

@@ -841,7 +841,9 @@ void test_kingdoms_start_folder() {
     options.game_dir = scratch.path() / "game";
     options.preferences_file = prefs;
     constexpr std::string_view kingdoms_ids[]{"kingdoms"};
-    const oa::app::GameStart starts[]{{"kingdoms", kingdoms_ids, record_start}};
+    const oa::app::GameStart starts[]{
+        {"kingdoms", kingdoms_ids, record_start, {}, oa::app::game_files::kingdoms_start_hooks}
+    };
     const auto choose = [](const NamedStart&, const auto&, auto&) { return false; };
     OA_CHECK(oa::app::game_files::start_named_game(options, starts, {}, {}, choose) == 3);
     OA_CHECK(recorded_mod == expected);

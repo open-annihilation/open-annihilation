@@ -123,7 +123,9 @@ int play(const GameStartFacts& facts) {
 
 constexpr std::string_view ta[] = {"totala"};
 constexpr std::string_view tak[] = {"kingdoms", "tak"};
-constexpr GameStart games[] = {{"totala", ta, nullptr}, {"kingdoms", tak, play}};
+constexpr GameStart games[] = {
+    {"totala", ta, nullptr}, {"kingdoms", tak, play, {}, kingdoms_start_hooks}
+};
 
 /// Writes only what the start needs to recognise the folder.
 void install(const fs::path& folder) {
@@ -391,6 +393,42 @@ void native_check(const fs::path& root) {
     OA_CHECK(run.words == kept && !fs::exists(*options.preferences_file));
 }
 
+/// The hooks of a game's row settle its folder and mod, whatever its id is.
+void row_hooks(const fs::path& root) {
+    constexpr std::string_view words[] = {"other"};
+    constexpr GameStartHooks other{
+        .find_folder = [](const KingdomsFolders& folders,
+                          const GameFilesHooks&,
+                          const ChooseFolder&) -> std::optional<LocatedInstall> {
+            return LocatedInstall{*folders.user_folder / "found", "other", {}};
+        },
+        .set_mod =
+            [](GameStartFacts& facts, const fs::path& mod_dir, const fs::path& mod_file) {
+                facts.mod_folder = mod_dir / "layer";
+                facts.mod_file = mod_file;
+            }
+    };
+    const GameStart hooked[] = {{"other", words, play, {}, other}};
+    NamedStart options;
+    options.game = "other";
+    options.user_folder = root;
+    options.mod_dir = root / "mods";
+    options.mod_file = root / "profile.yaml";
+    run = {};
+    OA_CHECK(start_named_game(options, hooked, {}, {}, choose) == 17);
+    OA_CHECK(!run.asked && run.folder == root / "found");
+    OA_CHECK(run.mod_folder == root / "mods" / "layer" && run.mod_file == root / "profile.yaml");
+
+    // The same words without hooks: nothing is searched and no mod is read.
+    const GameStart plain[] = {{"kingdoms", tak, play}};
+    options.game = "kingdoms";
+    options.game_dir.clear();
+    run = {};
+    OA_CHECK(start_named_game(options, plain, {}, {}, choose) == 17);
+    OA_CHECK(run.started && !run.asked && run.folder.empty());
+    OA_CHECK(run.mod_folder.empty() && run.mod_file.empty());
+}
+
 } // namespace
 
 int main() {
@@ -399,6 +437,7 @@ int main() {
     desktop(root);
     device(root);
     native_check(root);
+    row_hooks(root);
     fs::remove_all(root);
     return oa::test::check_exit_status();
 }
