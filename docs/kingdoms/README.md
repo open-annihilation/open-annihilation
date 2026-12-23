@@ -9,44 +9,84 @@ Annihilation folder. The installation itself is not changed.
 
 The main menu opens the installed screens.
 
-- **Play the Machine** starts a skirmish on an installed map. You choose a
-  side and a map, select your units, move them, attack, and place
-  buildings. The arrow keys and the edge of the screen scroll the map.
-  The view stays at the classic angle.
-- **Play an Opponent** hosts or joins a game with another copy of Open
-  Annihilation on the local network. The host chooses the map. Network
-  play needs no extra file: any Kingdoms folder the engine accepts will
-  do, including the copy the engine makes.
+- **Play the Machine** starts a skirmish on an installed map, against up
+  to seven computer players. You choose the sides, teams, map and rules,
+  then command your units with the mouse and the installed keys. The arrow
+  keys and the edge of the screen scroll the map.
+- **Play the Adventure** opens the books of both campaigns, the Book of
+  Darien and The Iron Plague. Every chapter starts, with its films, and
+  winning one opens the next. You can save during a chapter and load it
+  again.
+- **Play an Opponent** hosts or joins a game on the local network, for up
+  to eight players, computer players included. The host chooses the map.
+  Network play needs no extra file: any Kingdoms folder the engine accepts
+  will do, including the copy the engine makes. Every player on Open
+  Annihilation must have the same mod and profile, and plays the host's
+  mutators. The room refuses a player who cannot, and says why.
+  A player on the original game can host or join too, without mods or
+  mutators and with at most 500 units a side.
   Your network games are recorded, and **Recordings** there plays them
   back ([recordings](recordings.md)).
-- **Play the Adventure** opens the book and can start a chapter.
-- **Settings**, the gear, has Games, Mods, Controls, Common Tweaks,
-  Language and Graphics. **Atlas of Darien** is on Games, below **Open
-  game folder** ([the Atlas](atlas.md)).
+- **Settings**, the gear, has the settings both games share, Controls,
+  Language and Graphics among them, then Games, Mods and Common Tweaks for
+  Kingdoms. **Edit keys…** on Controls changes the keys for both games, and
+  **Kingdoms key bindings…** on Common Tweaks changes Kingdoms' own key
+  table ([Settings in Kingdoms](../settings.md#settings-in-kingdoms)).
+  **Atlas of Darien** is on Games, below **Open game folder**
+  ([the Atlas](atlas.md)).
+- The **Library**, the button beside the gear, gets mods, mutators, brains,
+  graphics packs and key layouts made for Kingdoms
+  ([Downloads in Kingdoms](../library.md#downloads-in-kingdoms)).
 
 The languages Kingdoms shows are English, French, German, Italian and
-Spanish ([Languages](../languages.md)). Graphics can be Software, Hardware
-2D or Full 3D. Full 3D still plays at the classic angle.
+Spanish ([Languages](../languages.md)).
+
+Graphics can be Software, Hardware 2D or Full 3D. A battle opens at the
+classic angle. In Full 3D, Alt and a left drag turns the view, and Alt+R
+puts the classic angle back ([Camera](../settings.md#camera)). Software and
+Hardware 2D stay at the classic angle. Units cast the shadows the original
+draws in all three.
+
+## How close it is to the original
+
+The skirmishes, campaigns and saved games below were measured on 64-bit PC
+Linux. Where a line says a battle or a mission plays as the original's
+does, the two were compared tick by tick.
+
+- **Skirmishes:** thirty-minute test battles of Aramon, Veruna, Taros and
+  Creon play as the original's do. Zhon's have not been shown to. Each of
+  the 224 skirmish maps has also run a skirmish of up to ten minutes with
+  each of the five sides, with the player's units left idle.
+- **Campaigns:** all 73 missions start. Left without orders for ten
+  minutes, about two in three play as the original's do, and the others
+  part from it on the way. The engine's own tests win ten missions. The
+  rest have not been shown to be winnable.
+- **Saved games:** the original's saved games load, and the original loads
+  ours.
+- **Network games:** Open Annihilation has played hour-long matches with
+  itself. With the original game, only short battles of two players have
+  been tested, with either one hosting.
 
 ## What is not available yet
 
-- A campaign mission does not play as the original does beyond the
-  opening. It differs from the original almost at once, and no mission
-  has been shown to be completable.
-- A moving 3D camera is not available in battle.
-- Shadows are not available: the battle does not lay the 3D view's
-  shadows under units and trees. A unit can still be drawn with the
-  shadow picture its installation supplies.
-- Network play is between copies of Open Annihilation only; play with the
-  original game is not available. Once a network match has started, it
-  does not yet run as the original's does. Players in one room are not
-  yet made to agree on the mod, profile and mutators.
+- Map packs from the Library cannot be played.
+- **New unit shadows** has no effect in Kingdoms. **Sun shadows** need a
+  graphics pack that holds a sun for the map, and show only while the view
+  is turned.
 - In Kingdoms' menus a gamepad moves the focus with the D-pad and presses
   with A ([Controllers](../controllers.md#menus)), but the left stick and
   the pad's pointer do nothing there.
-- Play has not been shown on a Steam Deck pad, an iPhone, an iPad, a
-  Raspberry Pi, or the oldest Windows. Hardware 2D and Full 3D have not
-  been checked on a real graphics card.
-- In a played battle, the very largest maps do not yet stay within the
-  memory the engine aims for.
-- The key editor is not available.
+
+## What has not been tested
+
+- Play on a Steam Deck, an iPhone, an iPad or a Raspberry Pi. The Steam
+  Deck package and the iOS simulator have played a short skirmish.
+- Play on Windows 95, where only the main menu has been shown to open.
+  Other Windows versions were tested in Wine and in virtual machines.
+- Full 3D on Windows' own graphics drivers. It has drawn battles on a Mac's
+  graphics card and on an NVIDIA card under Linux.
+- The largest installed map, Castle, on a small computer. A thirty-minute
+  battle there stays within the memory the engine allows Windows XP and the
+  Raspberry Pi 4, but that was measured on a Linux PC, not on either.
+- A network game with the original played to its end, or with more than two
+  players.

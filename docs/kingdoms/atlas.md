@@ -23,7 +23,8 @@ your Open Annihilation folder:
 Later visits open that copy as it stands. On a desktop the index is handed
 to the system's browser. In Steam's Game Mode the game does not open a
 browser. It names the `kingdoms-atlas` folder. On iPhone and iPad the
-Atlas is not available yet.
+index opens over the game, with a **Close** button. That has not been
+tested yet.
 
 What plays today, and what does not yet, is [Kingdoms](README.md).
 

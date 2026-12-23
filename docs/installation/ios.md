@@ -327,5 +327,5 @@ screen itself.
 ## Kingdoms
 
 [Kingdoms](../kingdoms/README.md) says what plays today.
-[The Atlas of Darien](../kingdoms/atlas.md) is not available on iPhone and
-iPad yet.
+[The Atlas of Darien](../kingdoms/atlas.md) opens from Settings › Games, but
+has not been tested on iPhone and iPad yet.
