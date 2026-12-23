@@ -3,6 +3,7 @@
 
 // World-space drawing: build ghosts, lines and GAF blits.
 #include "oa/app/runtime.hpp"
+#include "oa/base/rand15.hpp"
 #include "oa/core/map_plot.h"
 #include "oa/present/colour_vision/colour_vision.hpp"
 #include "oa/present/game_text.hpp"
@@ -485,10 +486,10 @@ void Runtime::plan_match_projectiles(
     };
     ensure_ui_colors();
     const uint32_t now = match_->simulation().tick;
-    uint32_t jitter_seed = now * 0x343fdU + 0x269ec3U;
+    uint32_t jitter_seed = now;
+    oa::base::rand15::step(jitter_seed);
     const auto jitter = [&jitter_seed]() {
-        jitter_seed = jitter_seed * 0x343fdU + 0x269ec3U;
-        const auto sample = static_cast<int32_t>((jitter_seed >> 16) & 0x7fffU);
+        const int32_t sample = oa::base::rand15::draw15(jitter_seed);
         return sample * (2 * kLightningJitter + 1) / 0x8000 - kLightningJitter;
     };
     // Each shot draws where the frame shows it (presented_shot), which the

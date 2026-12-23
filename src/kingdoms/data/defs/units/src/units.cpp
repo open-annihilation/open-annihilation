@@ -20,6 +20,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -1091,11 +1092,8 @@ std::string stem_of(const std::string& path) {
     std::size_t start = path.find_last_of("\\/");
     start = start == std::string::npos ? 0 : start + 1;
     std::size_t end = path.size();
-    if (end >= start + 4) {
-        const std::string tail = lower_copy(path.substr(end - 4));
-        if (tail == ".fbi")
-            end -= 4;
-    }
+    if (end >= start + 4 && iequals(std::string_view(path).substr(end - 4), ".fbi"))
+        end -= 4;
     return lower_copy(path.substr(start, end - start));
 }
 

@@ -8,6 +8,7 @@
 #include "oa/app/view_rules.hpp"
 #include "oa/audio/music_session.hpp"
 #include "oa/audio/sdl_music.hpp"
+#include "oa/base/rand15.hpp"
 #include "oa/platform/dataless.hpp"
 #include "oa/ui/services/timers.hpp"
 #include "oa/ui/frontend/options.hpp"
@@ -32,9 +33,6 @@ constexpr std::string_view no_disc_text = "NO DISC";
 // The ALLSOUND section the victory announcement plays.
 constexpr std::string_view victory_announcement_sound = "Victory Condition";
 constexpr uint8_t cd_mode_by_kind = static_cast<uint8_t>(audio::CdPlayMode::by_kind);
-// The rand() generator: x = x * 214013 + 2531011, drawing bits 16..30.
-constexpr uint32_t lcg_multiplier = 214013U;
-constexpr uint32_t lcg_increment = 2531011U;
 
 char hex_digit(uint8_t nibble) {
     return static_cast<char>(nibble < 10 ? '0' + nibble : 'a' + nibble - 10);
@@ -142,9 +140,7 @@ void Runtime::music_start() {
     };
     mixer.random.context = &host;
     mixer.random.next = [](void* context) {
-        auto& state = static_cast<MusicHost*>(context)->random_state;
-        state = state * lcg_multiplier + lcg_increment;
-        return static_cast<int32_t>((state >> 16) & 0x7fffU);
+        return oa::base::rand15::draw15(static_cast<MusicHost*>(context)->random_state);
     };
     audio::mixer_init(mixer);
 

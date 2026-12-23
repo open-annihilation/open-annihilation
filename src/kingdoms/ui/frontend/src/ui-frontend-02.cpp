@@ -5,11 +5,12 @@
 
 #include "oa/kingdoms/ui/frontend.hpp"
 
-#include <algorithm>
+#include "oa/base/text.hpp"
+
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <locale>
+#include <string_view>
 
 namespace oa::kingdoms::ui::frontend::profiles {
 namespace {
@@ -303,10 +304,7 @@ const char* mission(const PlayerProfile& profile, ProfileNodes nodes, const Wind
 
 /// Tests the alternate mission name with English case folding.
 bool alternate(std::string_view name) {
-    constexpr std::string_view target = "takx25_dh";
-    return std::equal(name.begin(), name.end(), target.begin(), target.end(), [](char a, char b) {
-        return std::tolower(a, std::locale::classic()) == b;
-    });
+    return oa::base::text::iequals(name, "takx25_dh");
 }
 
 /// Opens a session for the current chapter, releasing it on success or failure.

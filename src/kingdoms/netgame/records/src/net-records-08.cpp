@@ -5,11 +5,11 @@
 
 #include "oa/base/bytes.hpp"
 #include "oa/base/game_math.hpp"
+#include "oa/base/text.hpp"
 #include "oa/formats/tdf.hpp"
 #include "oa/netgame/match_records/seats.hpp"
 #include "oa/netgame/match_records/unit_stream.hpp"
 
-#include <algorithm>
 #include <array>
 #include <cstring>
 
@@ -77,18 +77,10 @@ void append_name(UnitNameList list, std::string_view name) {
     ++slots.names_end;
 }
 
-/// Folds the ASCII letters in a catalogue key.
-char lower_letter(char c) {
-    return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
-}
-
 /// Finds a whole key without changing the spelling retained for checksums.
 bool contains(std::span<const UnitName> names, std::string_view key) {
     for (const auto& name : names) {
-        const std::string_view text{name.text};
-        if (std::equal(text.begin(), text.end(), key.begin(), key.end(), [](char a, char b) {
-                return lower_letter(a) == lower_letter(b);
-            }))
+        if (oa::base::text::iequals(std::string_view{name.text}, key))
             return true;
     }
     return false;

@@ -3,7 +3,8 @@
 
 #include "oa/kingdoms/present/scene/materials.hpp"
 
-#include <algorithm>
+#include "oa/base/text.hpp"
+
 #include <functional>
 
 namespace oa::kingdoms::present::scene {
@@ -13,11 +14,8 @@ std::string map_archive_name(std::string_view path) {
     constexpr std::string_view ending = ".tnt";
     path.remove_prefix(path.find_last_of("/\\") + 1);
     // A map's own name may hold a full stop, so only the ending goes.
-    const bool ended =
-        path.size() >= ending.size() &&
-        std::ranges::equal(path.substr(path.size() - ending.size()), ending, [](char a, char b) {
-            return (a >= 'A' && a <= 'Z' ? a - 'A' + 'a' : a) == b;
-        });
+    const bool ended = path.size() >= ending.size() &&
+                       oa::base::text::iequals(path.substr(path.size() - ending.size()), ending);
     const std::string_view stem = path.substr(0, path.size() - (ended ? ending.size() : 0));
     if (stem.empty())
         return {};

@@ -4,6 +4,7 @@
 // Installed controls, profile files and input for the saved-game chooser.
 #include "oa/kingdoms/ui/screens_loadsave/save_chooser.hpp"
 
+#include "oa/base/text.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/kingdoms/data/persist/save-02.hpp"
 #include "oa/kingdoms/ui/gui/button_edit.hpp"
@@ -73,11 +74,7 @@ bool save_leaf(std::string_view leaf) {
     const auto dot = leaf.rfind('.');
     if (dot == std::string_view::npos)
         return false;
-    std::string suffix(leaf.substr(dot));
-    for (auto& c : suffix)
-        if (c >= 'A' && c <= 'Z')
-            c = static_cast<char>(c - 'A' + 'a');
-    return suffix == ".tak";
+    return oa::base::text::iequals(leaf.substr(dot), ".tak");
 }
 
 Widget& child(Widget& parent, std::string_view name) {

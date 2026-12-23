@@ -19,6 +19,7 @@
 #include "oa/kingdoms/ui/ingame_menus.hpp"
 #include "oa/kingdoms/ui/console/unit_commands.hpp"
 #include "oa/kingdoms/ui/text/fonts.hpp"
+#include "oa/base/text.hpp"
 #include "oa/base/text/line_break.hpp"
 #include "oa/formats/url.hpp"
 #include "oa/netgame/http/lookup.hpp"
@@ -2415,18 +2416,16 @@ Action Screens::key(int32_t code) {
             auto& owner = s.session;
             if (input.front() == '+') {
                 const auto command = input.substr(1);
-                std::string verb(command.substr(0, command.find(' ')));
-                for (char& ch : verb)
-                    if (ch >= 'A' && ch <= 'Z')
-                        ch = static_cast<char>(ch + ('a' - 'A'));
-                if (verb.starts_with("whisper")) {
+                const auto verb = command.substr(0, command.find(' '));
+                constexpr std::string_view whisper = "whisper";
+                if (oa::base::text::iequals(verb.substr(0, whisper.size()), whisper)) {
                     refuse(
                         "<Whisper disabled while not in gathering. Click the button at the "
                         "end of the chat line to re-enter the gathering>"
                     );
                     return Action::none;
                 }
-                if (verb == "page" || verb == "p") {
+                if (oa::base::text::iequals(verb, "page") || oa::base::text::iequals(verb, "p")) {
                     if (owner.page)
                         owner.page(owner.context, command);
                     else

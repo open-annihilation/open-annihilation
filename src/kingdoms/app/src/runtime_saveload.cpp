@@ -10,6 +10,7 @@
 #include "campaign_restore.hpp"
 #include "campaign_save.hpp"
 
+#include "oa/base/text.hpp"
 #include "oa/data/save_bank/bank.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/kingdoms/core/combat.h"
@@ -30,6 +31,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -60,21 +62,6 @@ data::persist::PlayerScoreHooks chapter_scores(Setup& state) {
     };
 }
 
-/// ASCII case-insensitive match of one account name against Resume.
-bool same_resume_name(const char* name) {
-    const char* expected = "resume";
-    if (name == nullptr)
-        return false;
-    for (; *expected != 0; ++expected, ++name) {
-        unsigned char letter = static_cast<unsigned char>(*name);
-        if (letter >= 'A' && letter <= 'Z')
-            letter = static_cast<unsigned char>(letter - 'A' + 'a');
-        if (letter != static_cast<unsigned char>(*expected))
-            return false;
-    }
-    return *name == 0;
-}
-
 /// True when the bank already names a Resume account.
 /// Opening a missing name would create it, so only stored names are compared.
 bool save_carries_resume(const oa::data::save_bank::Bank& bank) {
@@ -82,7 +69,7 @@ bool save_carries_resume(const oa::data::save_bank::Bank& bank) {
     if (table == nullptr)
         return false;
     for (int32_t i = 0; i < table->count; ++i) {
-        if (same_resume_name(table->items[i].name))
+        if (oa::base::text::iequals(table->items[i].name, "resume"))
             return true;
     }
     return false;
@@ -190,20 +177,7 @@ int32_t saved_seat_side(const KingdomsGame& game, oa::data::save_bank::Bank& ban
         std::size_t length = 0;
         while (length < OA_KINGDOMS_SIDE_TEXT_BYTES && name[length] != '\0')
             ++length;
-        std::size_t at = 0;
-        for (; at < length; ++at) {
-            unsigned char left = static_cast<unsigned char>(name[at]);
-            unsigned char right = static_cast<unsigned char>(stored[at]);
-            if (right == '\0')
-                break;
-            if (left >= 'A' && left <= 'Z')
-                left = static_cast<unsigned char>(left - 'A' + 'a');
-            if (right >= 'A' && right <= 'Z')
-                right = static_cast<unsigned char>(right - 'A' + 'a');
-            if (left != right)
-                break;
-        }
-        if (at == length && stored[at] == '\0')
+        if (oa::base::text::iequals(std::string_view(name, length), stored))
             return index;
     }
     return -1;

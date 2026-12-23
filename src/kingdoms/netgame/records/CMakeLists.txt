@@ -24,7 +24,7 @@ target_link_libraries(oa-kingdoms-netgame-records
     oa::kingdoms::sim::core oa::kingdoms::sim::orders oa::netgame::match_records
     oa::kingdoms::sim::scenario oa::platform::shims oa::kingdoms::media::video
   PRIVATE oa::kingdoms::sim::visibility
-    oa::formats::tdf oa::base::bytes oa::base::game_math oa::base::rand15 oa-options)
+    oa::formats::tdf oa::base::bytes oa::base::game_math oa::base::rand15 oa::base::text oa-options)
 target_compile_features(oa-kingdoms-netgame-records PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
