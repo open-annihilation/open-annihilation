@@ -68,7 +68,7 @@ struct Pin {
     const char* path{};
     int bytes{};
     const char* digest{};
-    /// Record count for this file. The ten captures sum to the transport corpus total.
+    /// Record count for this file. The ten captures sum to kCaptureRecords.
     int records{};
     bool relay{};
 };

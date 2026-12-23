@@ -67,9 +67,9 @@ struct Scenario {
 // differs: the literal slot after the end marker, which no receiver reads and
 // which the checksum and the mask leave unchanged. The engine sends zero there
 // when no earlier literal of the frame filled the slot; the original sends a
-// leftover byte. The counts are the ten captures.
-constexpr int kCompressedIdentical = 3678;
-constexpr int kClearTailDifference = 3166;
+// leftover byte. The counts are the 24 captures of the eleven recorded scenes.
+constexpr int kCompressedIdentical = 18889;
+constexpr int kClearTailDifference = 9844;
 
 struct Totals {
     int sealed{};

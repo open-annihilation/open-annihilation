@@ -26,6 +26,7 @@
 #include <iterator>
 #include <memory>
 #include <span>
+#include <string_view>
 #include <system_error>
 #include <vector>
 
@@ -54,6 +55,18 @@ constexpr uint32_t kPlayThrough = 1890;
 constexpr unsigned kPlayers = 2;
 constexpr std::size_t kTickLimit = 4096;
 constexpr unsigned kTypeBits = 8;
+
+/// Captures that are not an undisturbed match of two seats played past `kPlayThrough`: a
+/// monarch's death and the placement replies that follow a result, two rooms of three with
+/// stall records, a match stopped soon after tick 600, and a match paused and played at every
+/// speed.
+constexpr std::string_view kOtherMatches[] = {
+    "end-screen",
+    "host-leaves-three",
+    "host-migration",
+    "integrity-mismatch",
+    "pause-speeds",
+};
 
 struct Sent {
     std::array<uint8_t, sizeof(records::wire::PlayerStatus)> bytes{};
@@ -630,7 +643,10 @@ int main() {
     const auto captures = corpus / "captures";
     std::vector<std::filesystem::path> files;
     for (const auto& scenario : std::filesystem::directory_iterator(captures)) {
-        if (!scenario.is_directory())
+        const auto folder = scenario.path().filename().string();
+        if (!scenario.is_directory() ||
+            std::find(std::begin(kOtherMatches), std::end(kOtherMatches), folder) !=
+                std::end(kOtherMatches))
             continue;
         for (const char* name : {"host.pcap", "join.pcap"}) {
             const auto path = scenario.path() / name;

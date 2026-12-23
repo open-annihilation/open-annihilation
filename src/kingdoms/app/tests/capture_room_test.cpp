@@ -28,6 +28,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <iterator>
 #include <memory>
 #include <span>
 #include <sstream>
@@ -49,6 +50,16 @@ constexpr uint8_t reserved_loading = 0x22, load_state = 0x26, unit_state = 0x2c;
 constexpr uint8_t unit_names = 0x2d, file_record = 0x2e;
 constexpr uint8_t mirrored = 3;
 constexpr int32_t joining = 2;
+
+/// Captures whose start is not the one `check_start` describes. In a room of three the host
+/// sends its loaded record to each of two guests, and the guests' records mix. In map-download
+/// the host goes on sending roster records while the joiner fetches the map, after the host has
+/// loaded.
+constexpr std::string_view other_starts[] = {
+    "host-leaves-three",
+    "host-migration",
+    "map-download",
+};
 
 static_assert(sizeof(KingdomsPlayerInfo) == 156);
 static_assert(offsetof(KingdomsPlayerInfo, side) == 0x85);
@@ -1600,7 +1611,10 @@ int main() {
         );
     std::vector<std::filesystem::path> scenarios;
     for (const auto& scenario : std::filesystem::directory_iterator(captures)) {
-        if (scenario.is_directory())
+        const auto name = scenario.path().filename().string();
+        if (scenario.is_directory() &&
+            std::find(std::begin(other_starts), std::end(other_starts), name) ==
+                std::end(other_starts))
             scenarios.push_back(scenario.path());
     }
     std::sort(scenarios.begin(), scenarios.end());
