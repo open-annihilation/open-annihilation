@@ -551,14 +551,14 @@ void map_clear_cell_window(CellGradeWindow& window, int32_t origin_x, int32_t or
 /// @param grader class whose footprint and limits are read
 /// @param origin_x left cell
 /// @param origin_z top cell
-/// @param[in,out] window grade memory
+/// @param[in,out] window grade memory, or null to grade every cell afresh
 /// @param world plots, units, motions and the match
 /// @return the grade, or 0 when a cell is blocked
 [[nodiscard]] int32_t map_grade_rect_with_edges(
     const data::defs_movement::MovementClass& grader,
     int32_t origin_x,
     int32_t origin_z,
-    CellGradeWindow& window,
+    CellGradeWindow* window,
     const MapWorld& world
 );
 
@@ -572,7 +572,7 @@ void map_clear_cell_window(CellGradeWindow& window, int32_t origin_x, int32_t or
 /// @param origin_z top cell
 /// @param width cells across
 /// @param height cells down
-/// @param[in,out] window grade memory
+/// @param[in,out] window grade memory, or null to grade every cell afresh
 /// @param world plots, units, motions and the match
 /// @return the lowest grade, or 0
 [[nodiscard]] int32_t map_grade_rect(
@@ -581,26 +581,25 @@ void map_clear_cell_window(CellGradeWindow& window, int32_t origin_x, int32_t or
     int32_t origin_z,
     int32_t width,
     int32_t height,
-    CellGradeWindow& window,
+    CellGradeWindow* window,
     const MapWorld& world
 );
 
-/// Grades one plot and remembers the grade in the window.
+/// Grades one plot and remembers the grade when there is a window.
 ///
 /// A remembered grade is returned without reading the plot again. The stored
 /// word is the grade plus one, so a rejected cell stores 1 and 0 is the empty
 /// slot. A blocking feature that does not decay rejects the cell. A blocking
 /// feature that decays starts the grade at 1. A gate on the cell pulls a
-/// higher grade down to 3.
-///
-/// The slope is compared with the soft limit first. Only a slope above that
-/// limit is compared with the hard limit.
+/// higher grade down to 3. A continuation whose anchor holds no feature leaves
+/// the grade alone; one whose anchor names a feature past the table ends the
+/// program. The ground is graded last, by map_grade_terrain.
 ///
 /// @param grader class limits and the unit noted for this class
 /// @param plot cell being graded
 /// @param x cell column, stored in the window
 /// @param z cell row, stored in the window
-/// @param[in,out] window grade memory
+/// @param[in,out] window grade memory, or null to grade every cell afresh
 /// @param world features, units, motions and the match
 /// @return the grade, or 0 when the cell is rejected
 int32_t map_grade_cell(
@@ -608,9 +607,35 @@ int32_t map_grade_cell(
     const MapPlot& plot,
     int32_t x,
     int32_t z,
-    CellGradeWindow& window,
+    CellGradeWindow* window,
     const MapWorld& world
 );
+
+/// Finds the grade a cell starts with over a feature.
+///
+/// @param flags the feature definition's flags
+/// @return 0 for a blocking feature, 1 for a blocking feature that decays, otherwise 7
+[[nodiscard]] int32_t map_grade_feature(uint32_t flags) noexcept;
+
+/// Lowers a grade for the ground under a cell.
+///
+/// Ground outside the class's water depths is rejected. The slope is compared
+/// with the soft limit first, and only a slope above it with the hard limit,
+/// which rejects the cell. A slope between the two lowers the grade to 4
+/// unless the cell is a road. Water past the preferred depths lowers it to 4,
+/// and any cell without a road to 6.
+///
+/// @param grade grade before the ground is read
+/// @param plot heights and road mark of the cell
+/// @param move_class depth and slope limits
+/// @param sea_level sea level in height units
+/// @return the grade, or 0 when the ground rejects the cell
+[[nodiscard]] int32_t map_grade_terrain(
+    int32_t grade,
+    const MapPlot& plot,
+    const data::defs_movement::MovementClass& move_class,
+    uint8_t sea_level
+) noexcept;
 
 /// Stores one plus the grade at the window slot for a cell.
 ///

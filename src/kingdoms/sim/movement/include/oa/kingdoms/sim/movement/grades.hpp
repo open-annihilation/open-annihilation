@@ -21,9 +21,6 @@
 
 namespace oa::kingdoms::sim::movement {
 
-/// Plot mark read with the gate capability. A gate on this mark lowers the grade.
-inline constexpr uint16_t plot_mark_gate_open = 0x2000;
-
 /// Plot mark that rejects a footprint cell.
 inline constexpr uint16_t plot_mark_blocked = 0x1000;
 
@@ -174,7 +171,7 @@ OA_ASSERT_OFFSET(NavigatorSample, z, 8);
 /// `begin + N`. The unit at `begin` itself has slot 0 and cannot be named.
 using UnitWindow = oa::kingdoms::sim::map::UnitWindow;
 
-/// Plots, features, units and clocks a grade or a footprint test reads.
+/// Plots, features, units and sight a landing test reads.
 ///
 /// The match supplies the tile counts, the sea level, the feature-definition
 /// count and the search slot. The arrays are the records those match fields
@@ -188,8 +185,6 @@ struct MoveMap {
     UnitWindow units{};
     const KingdomsUnitDef* definitions{};
     int32_t definition_count{};
-    const MotionClock* motions{};
-    int32_t motion_count{};
     const uint16_t* sight{};
     int32_t sight_count{};
 };
@@ -396,51 +391,6 @@ void sim_retarget_grid_link(
     std::span<const map::MapPlot> plots,
     std::span<const KingdomsFeature> features,
     int32_t index
-) noexcept;
-
-/// Grades one rectangle of the map for a movement class.
-///
-/// A rectangle that starts west or north of the map, or that reaches the far
-/// edge, grades 0. An empty rectangle on the map grades 7. Otherwise the grade
-/// starts at 7 and each cell can lower it or reject the rectangle. A blocking
-/// feature that does not decay rejects it. A blocking feature that decays
-/// lowers the grade to 1. An open cell with no road is capped at 6. Water,
-/// slope, a gate and an occupant can lower it further or reject it.
-///
-/// x runs inside z. The far edge is not part of the rectangle.
-///
-/// @param move_class class whose footprint limits are not used; its depths,
-///        slopes, noted unit and ticks are
-/// @param x western cell
-/// @param z northern cell
-/// @param width cells east, empty when not positive
-/// @param height cells south, empty when not positive
-/// @param map plots, features, units and clocks
-/// @return the grade, or 0 when the rectangle is rejected
-[[nodiscard]] int32_t map_score_move_rect(
-    const data::defs_movement::MovementClass& move_class,
-    int32_t x,
-    int32_t z,
-    int32_t width,
-    int32_t height,
-    const MoveMap& map
-) noexcept;
-
-/// Grades a class footprint, then the four edges when that grade is above 4.
-///
-/// The footprint grade is returned as it stands when it is 4 or below. Above
-/// that, each edge is graded and any edge below 6 returns 4. All four edges
-/// at 6 or above return the footprint grade. The edges are the row above, the
-/// column to the east, the row below, and the column to the west, each one
-/// cell past the footprint.
-///
-/// @param move_class class whose footprint sizes the rectangle
-/// @param x western cell of the footprint
-/// @param z northern cell of the footprint
-/// @param map plots the footprint grade reads
-/// @return the footprint grade, or 4 when an edge is worse
-[[nodiscard]] int32_t map_score_rect_edges(
-    const data::defs_movement::MovementClass& move_class, int32_t x, int32_t z, const MoveMap& map
 ) noexcept;
 
 /// Stores one grade for each cell of a rectangle.

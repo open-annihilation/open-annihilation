@@ -7,7 +7,9 @@
 
 #include "landing_cases.hpp"
 
+#include <array>
 #include <cstdio>
+#include <vector>
 
 namespace {
 namespace shared = oa::sim::occupancy_shared;
@@ -1402,6 +1404,132 @@ void landings() {
         OA_CHECK(open == (c.result != 0));
     }
 }
+
+/// An 8 by 6 board of cell grades that records which cells are asked for.
+struct GradeBoard {
+    static constexpr int32_t columns = 8, rows = 6;
+    uint32_t terrain_width{columns}, terrain_height{rows};
+    std::array<int32_t, columns * rows> grades{};
+    std::vector<std::size_t> asked{};
+
+    explicit GradeBoard(int32_t grade) { grades.fill(grade); }
+
+    int32_t& at(int32_t x, int32_t z) { return grades[static_cast<std::size_t>(z * columns + x)]; }
+
+    /// The cell rule: the board's grade, noting the cell asked for.
+    auto cell() {
+        return [this](int32_t x, int32_t z, std::size_t index) {
+            OA_CHECK(index == static_cast<std::size_t>(z * columns + x));
+            asked.push_back(index);
+            return grades[index];
+        };
+    }
+
+    int32_t rectangle(shared::Footprint area, int32_t best) {
+        asked.clear();
+        return shared::grade_rectangle(*this, area, best, cell());
+    }
+
+    int32_t border(shared::Footprint area, shared::GradeBands bands) {
+        asked.clear();
+        return shared::grade_with_border(*this, area, bands, cell());
+    }
+};
+
+/// The bands of the two games: Total Annihilation's, then Kingdoms'.
+constexpr shared::GradeBands three_grades{3, 3, 1};
+constexpr shared::GradeBands seven_grades{7, 6, 4};
+
+void grade_rectangles() {
+    GradeBoard board(6);
+    const shared::Footprint area{2, 1, 3, 2};
+    OA_CHECK(board.rectangle(area, 7) == 6);
+    OA_CHECK((board.asked == std::vector<std::size_t>{10, 11, 12, 18, 19, 20}));
+    // The lowest cell counts wherever it is, and a zero ends the walk.
+    board.at(3, 1) = 2;
+    board.at(2, 2) = 5;
+    OA_CHECK(board.rectangle(area, 7) == 2);
+    OA_CHECK(board.asked.size() == 6);
+    board.at(4, 1) = 0;
+    OA_CHECK(board.rectangle(area, 7) == 0);
+    OA_CHECK((board.asked == std::vector<std::size_t>{10, 11, 12}));
+    // No cell raises the best grade, and an empty rectangle keeps it.
+    OA_CHECK(board.rectangle({5, 3, 1, 1}, 3) == 3);
+    OA_CHECK(board.rectangle({5, 3, 0, 1}, 3) == 3);
+    OA_CHECK(board.asked.empty());
+    // Off the map, or on its last column or row, no cell is asked for.
+    for (const shared::Footprint out : {
+             shared::Footprint{-1, 1, 2, 1},
+             shared::Footprint{1, -1, 1, 2},
+             shared::Footprint{6, 1, 2, 1},
+             shared::Footprint{1, 4, 1, 2},
+         }) {
+        OA_CHECK(board.rectangle(out, 7) == 0);
+        OA_CHECK(board.asked.empty());
+    }
+}
+
+void grade_borders() {
+    const shared::Footprint area{3, 2, 1, 1};
+    // The cell itself, then the strips north, east, south and west.
+    const std::vector<std::size_t> walk{19, 10, 11, 12, 20, 27, 28, 18, 26};
+    GradeBoard board(3);
+    OA_CHECK(board.border(area, three_grades) == 3);
+    OA_CHECK(board.asked == walk);
+    GradeBoard open(6);
+    open.at(3, 2) = 7;
+    OA_CHECK(open.border(area, seven_grades) == 7);
+    OA_CHECK(open.asked == walk);
+
+    // A body at the edge grade or below keeps its grade and has no border.
+    for (const int32_t body : {0, 1}) {
+        board.at(3, 2) = body;
+        OA_CHECK(board.border(area, three_grades) == body);
+        OA_CHECK(board.asked.size() == 1);
+    }
+    board.at(3, 2) = 3;
+    for (const int32_t body : {0, 1, 4}) {
+        open.at(3, 2) = body;
+        OA_CHECK(open.border(area, seven_grades) == body);
+        OA_CHECK(open.asked.size() == 1);
+    }
+    open.at(3, 2) = 6;
+
+    // One worse cell anywhere on the border gives the edge grade. The walk
+    // ends with its strip, or at the cell when it is blocked.
+    struct Border {
+        int32_t x{}, z{};
+        std::size_t strip_end{}, cell_end{};
+    };
+
+    for (const Border b : {
+             Border{2, 1, 3, 2},
+             Border{3, 1, 3, 3},
+             Border{4, 1, 5, 4},
+             Border{4, 2, 5, 5},
+             Border{3, 3, 7, 6},
+             Border{4, 3, 7, 7},
+             Border{2, 2, 9, 8},
+             Border{2, 3, 9, 9},
+         }) {
+        board.at(b.x, b.z) = 1;
+        OA_CHECK(board.border(area, three_grades) == 1);
+        board.at(b.x, b.z) = 0;
+        OA_CHECK(board.border(area, three_grades) == 1);
+        OA_CHECK(board.asked.size() == b.cell_end);
+        board.at(b.x, b.z) = 3;
+        open.at(b.x, b.z) = 5;
+        OA_CHECK(open.border(area, seven_grades) == 4);
+        OA_CHECK(open.asked.size() == b.strip_end);
+        open.at(b.x, b.z) = 0;
+        OA_CHECK(open.border(area, seven_grades) == 4);
+        OA_CHECK(open.asked.size() == b.cell_end);
+        open.at(b.x, b.z) = 6;
+    }
+    // A strip off the map is worse than any grade.
+    OA_CHECK(board.border({0, 2, 1, 1}, three_grades) == 1);
+    OA_CHECK(open.border({6, 2, 1, 1}, seven_grades) == 4);
+}
 } // namespace
 
 int main() {
@@ -1412,5 +1540,7 @@ int main() {
     sites();
     mobile_and_hidden();
     landings();
+    grade_rectangles();
+    grade_borders();
     return oa::test::check_exit_status();
 }

@@ -857,22 +857,10 @@ void sim_sample_passability(
     if (world.game == nullptr || world.plots == nullptr) {
         missing_record("sim_sample_passability", "map plot");
     }
-    MoveMap terrain{};
-    terrain.game = world.game;
-    terrain.plots = world.plots;
-    terrain.plot_count = static_cast<int32_t>(
-        static_cast<uint32_t>(world.game->map_tiles_x) *
-        static_cast<uint32_t>(world.game->map_tiles_y)
-    );
-    terrain.features = world.features;
-    terrain.units = {world.units, world.units_end};
-    terrain.definitions = world.definitions;
-    terrain.definition_count = world.definition_count;
-    terrain.motions = world.motions;
-    terrain.motion_count = world.motion_count;
     for (int32_t row = north; row < south; ++row) {
         for (int32_t column = west; column < east; ++column) {
-            const auto grade = map_score_rect_edges(move_class, column, row, terrain);
+            const auto grade =
+                map::map_grade_rect_with_edges(move_class, column, row, nullptr, world);
             map::map_store_packed_3bit(
                 move_class, grid.cells.data(), column, row, static_cast<uint32_t>(grade)
             );

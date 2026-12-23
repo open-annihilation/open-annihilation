@@ -10,6 +10,7 @@
 #include "oa/kingdoms/sim/map/terrain.hpp"
 #include "oa/kingdoms/sim/movement/flyers.hpp"
 
+#include "oa/sim/occupancy_shared/grading.hpp"
 #include "oa/sim/occupancy_shared/grid.hpp"
 #include "oa/sim/occupancy_shared/placement.hpp"
 #include "oa/sim/occupancy_shared/terrain.hpp"
@@ -29,16 +30,18 @@ constexpr int32_t cell_shift = 20;
 constexpr int32_t packed_shift = 16;
 constexpr int32_t height_shift = 16;
 constexpr int32_t grade_best = 7;
+constexpr int32_t grade_open = 6;
+constexpr int32_t grade_poor = 4;
 constexpr int32_t grade_gate = 3;
 constexpr int32_t grade_recent = 2;
-constexpr int32_t grade_edge_keep = 4;
-constexpr int32_t grade_edge_low = 6;
+constexpr int32_t grade_decaying = 1;
 constexpr int32_t shore_height_bias = 10;
 constexpr uint32_t shore_heading_scale = 0xaaa;
 constexpr uint32_t shore_step = OA_KINGDOMS_CELL;
 constexpr int32_t aim_height_limit = 0x1ff0000;
 constexpr int32_t passable_ring_limit = 0x40;
 namespace spatial = oa::sim::occupancy_shared;
+constexpr spatial::GradeBands grade_bands{grade_best, grade_open, grade_poor};
 constexpr int32_t world_bucket_shift = spatial::position_shift;
 constexpr int32_t sight_world_shift = 19;
 
@@ -219,38 +222,29 @@ definition_of(const MapWorld& world, const KingdomsUnit& unit) {
     return world.motions[index];
 }
 
-/// -1 rejects the cell, 1 starts the grade at one, 0 leaves the grade alone.
-/// A continuation whose anchor is at or past the feature table ends the program.
+/// The grade a cell starts with over its feature, zero when the feature rejects it.
+/// A continuation whose anchor holds no feature leaves the best grade. One whose
+/// anchor names a feature past the table ends the program.
 [[nodiscard]] int32_t grade_feature(const MapWorld& world, const MapPlot& plot) {
     const KingdomsGame& game = match_of(world);
     const uint16_t word = plot.feature;
-    if (word == feature_none) {
-        return 0;
-    }
+    if (word == feature_none)
+        return grade_best;
     uint16_t index = word;
     if (word >= feature_index_limit) {
-        if (word != feature_continuation) {
-            return -1;
-        }
-        const uint16_t anchor = feature_index(game, plot);
-        if (static_cast<int32_t>(anchor) >= game.feature_def_count) {
+        if (word != feature_continuation)
+            return 0;
+        index = feature_index(game, plot);
+        if (index >= feature_index_limit)
+            return grade_best;
+        if (static_cast<int32_t>(index) >= game.feature_def_count)
             missing("feature_defs");
-        }
-        index = anchor;
     } else if (static_cast<int32_t>(index) >= game.feature_def_count) {
-        return -1;
-    }
-    if (world.features == nullptr) {
-        missing("feature_defs");
-    }
-    const KingdomsFeature& feature = world.features[index];
-    if ((feature.flags & OA_KINGDOMS_FEATURE_BLOCKING) == 0) {
         return 0;
     }
-    if ((feature.flags & OA_KINGDOMS_FEATURE_DECAYS) != 0) {
-        return 1;
-    }
-    return -1;
+    if (world.features == nullptr)
+        missing("feature_defs");
+    return map_grade_feature(world.features[index].flags);
 }
 
 [[nodiscard]] bool feature_blocks(const MapWorld& world, const MapPlot& plot) {
@@ -484,10 +478,44 @@ void stamp_visited(void* context, KingdomsUnit& unit) {
     map_stamp_footprint(unit, *visit->world, *visit->hooks);
 }
 
-[[nodiscard]] int32_t remember_grade(CellGradeWindow& window, int32_t x, int32_t z, int32_t grade) {
-    map_store_window_grade(window, x, z, grade);
-    return grade;
+/// Grades one plot afresh: the feature, the occupant, then the ground.
+[[nodiscard]] int32_t grade_plot(
+    const data::defs_movement::MovementClass& grader, const MapPlot& plot, const MapWorld& world
+) {
+    int32_t grade = grade_feature(world, plot);
+    if (grade == 0)
+        return 0;
+    const KingdomsUnit* other = occupant_alive(world, plot.ground_unit);
+    if (other != nullptr) {
+        const KingdomsUnitDef& def = definition_of(world, *other);
+        const bool gate = (def.capability_flags & OA_KINGDOMS_CAP_GATE) != 0 &&
+                          (plot.marks & plot_mark_gate) != 0;
+        if (gate) {
+            grade = std::min(grade, grade_gate);
+        } else if (other->motion == 0) {
+            return 0;
+        } else if (plot.ground_unit != grader.noted_unit) {
+            const uint32_t tick = motion_of(world, other->motion).stamp;
+            if (tick < grader.far_tick)
+                return 0;
+            if (tick < grader.near_tick)
+                grade = std::min(grade, grade_recent);
+        }
+    }
+    return map_grade_terrain(grade, plot, grader, match_of(world).sea_level);
 }
+
+/// Grades the cells of a rectangle for the shared walk.
+struct CellGrader {
+    const data::defs_movement::MovementClass& grader;
+    const PlacementView& view;
+    CellGradeWindow* window{};
+    const MapWorld& world;
+
+    int32_t operator()(int32_t x, int32_t z, std::size_t index) const {
+        return map_grade_cell(grader, view.terrain(index), x, z, window, world);
+    }
+};
 
 [[nodiscard]] int32_t window_slot(const CellGradeWindow& window, int32_t x, int32_t z) {
     const int32_t index = (z - window.origin_z) * grade_window_side - window.origin_x + x;
@@ -1221,61 +1249,64 @@ int32_t map_grade_rect(
     int32_t origin_z,
     int32_t width,
     int32_t height,
-    CellGradeWindow& window,
+    CellGradeWindow* window,
     const MapWorld& world
 ) {
-    const KingdomsGame& game = match_of(world);
-    if (origin_x < 0 || origin_z < 0 || origin_x + width >= game.map_tiles_x ||
-        origin_z + height >= game.map_tiles_y)
-        return 0;
-    int32_t best = grade_best;
-    for (int32_t z = 0; z < height; ++z) {
-        for (int32_t x = 0; x < width; ++x) {
-            const MapPlot* plot = map_plot_cell(game, plot_span(world), origin_x + x, origin_z + z);
-            if (plot == nullptr) {
-                missing("plot");
-            }
-            const int32_t grade =
-                map_grade_cell(grader, *plot, origin_x + x, origin_z + z, window, world);
-            if (grade == 0) {
-                return 0;
-            }
-            if (grade < best)
-                best = grade;
-        }
-    }
-    return best;
+    const PlacementView view(world);
+    return spatial::grade_rectangle(
+        view,
+        {origin_x, origin_z, width, height},
+        grade_best,
+        CellGrader{grader, view, window, world}
+    );
 }
 
 int32_t map_grade_rect_with_edges(
     const data::defs_movement::MovementClass& grader,
     int32_t origin_x,
     int32_t origin_z,
-    CellGradeWindow& window,
+    CellGradeWindow* window,
     const MapWorld& world
 ) {
-    const int32_t span_x = grader.footprint_x;
-    const int32_t span_z = grader.footprint_z;
-    const int32_t inner = map_grade_rect(grader, origin_x, origin_z, span_x, span_z, window, world);
-    if (inner <= grade_edge_keep)
-        return inner;
-    if (map_grade_rect(grader, origin_x - 1, origin_z - 1, span_x + 1, 1, window, world) <
-        grade_edge_low) {
-        return grade_edge_keep;
-    }
-    if (map_grade_rect(grader, origin_x + span_x, origin_z - 1, 1, span_z + 1, window, world) <
-        grade_edge_low) {
-        return grade_edge_keep;
-    }
-    if (map_grade_rect(grader, origin_x, origin_z + span_z, span_x + 1, 1, window, world) <
-        grade_edge_low) {
-        return grade_edge_keep;
-    }
-    if (map_grade_rect(grader, origin_x - 1, origin_z, 1, span_z + 1, window, world) <
-        grade_edge_low) {
-        return grade_edge_keep;
-    }
-    return inner;
+    const PlacementView view(world);
+    return spatial::grade_with_border(
+        view,
+        {origin_x, origin_z, grader.footprint_x, grader.footprint_z},
+        grade_bands,
+        CellGrader{grader, view, window, world}
+    );
+}
+
+int32_t map_grade_feature(uint32_t flags) noexcept {
+    if ((flags & OA_KINGDOMS_FEATURE_BLOCKING) == 0)
+        return grade_best;
+    return (flags & OA_KINGDOMS_FEATURE_DECAYS) != 0 ? grade_decaying : 0;
+}
+
+int32_t map_grade_terrain(
+    int32_t grade,
+    const MapPlot& plot,
+    const data::defs_movement::MovementClass& move_class,
+    uint8_t sea_level
+) noexcept {
+    const int32_t sea = sea_level;
+    const int32_t low = plot.low_height;
+    const int32_t high = plot.high_height;
+    if (low < sea - static_cast<int32_t>(move_class.max_water_depth) ||
+        high > sea - static_cast<int32_t>(move_class.min_water_depth))
+        return 0;
+    const uint8_t slope = static_cast<uint8_t>(high - low);
+    const bool underwater = low < sea;
+    const uint8_t soft = underwater ? move_class.bad_water_slope : move_class.bad_slope;
+    const uint8_t hard = underwater ? move_class.max_water_slope : move_class.max_slope;
+    const bool steep = slope > soft;
+    if (steep && slope > hard)
+        return 0;
+    const bool road = (plot.marks & plot_mark_road) != 0;
+    if ((steep && !road) || low < sea - static_cast<int32_t>(move_class.bad_max_water_depth) ||
+        high > sea - static_cast<int32_t>(move_class.bad_min_water_depth))
+        grade = std::min(grade, grade_poor);
+    return road ? grade : std::min(grade, grade_open);
 }
 
 int32_t map_grade_cell(
@@ -1283,70 +1314,18 @@ int32_t map_grade_cell(
     const MapPlot& plot,
     int32_t x,
     int32_t z,
-    CellGradeWindow& window,
+    CellGradeWindow* window,
     const MapWorld& world
 ) {
-    const int32_t stored = map_load_window_grade(window, x, z);
-    if (stored != 0) {
-        return stored - 1;
+    if (window != nullptr) {
+        const int32_t stored = map_load_window_grade(*window, x, z);
+        if (stored != 0)
+            return stored - 1;
     }
-    const int32_t feature = grade_feature(world, plot);
-    if (feature < 0) {
-        return remember_grade(window, x, z, 0);
-    }
-    int32_t grade = feature > 0 ? 1 : grade_best;
-    const KingdomsGame& game = match_of(world);
-    KingdomsUnit* other = occupant_alive(world, plot.ground_unit);
-    if (other != nullptr) {
-        const KingdomsUnitDef& def = definition_of(world, *other);
-        const bool gate = (def.capability_flags & OA_KINGDOMS_CAP_GATE) != 0 &&
-                          (plot.marks & plot_mark_gate) != 0;
-        if (gate) {
-            if (grade > grade_gate) {
-                grade = grade_gate;
-            }
-        } else if (other->motion == 0) {
-            return remember_grade(window, x, z, 0);
-        } else if (plot.ground_unit != grader.noted_unit) {
-            const uint32_t tick = motion_of(world, other->motion).stamp;
-            if (tick < grader.far_tick) {
-                return remember_grade(window, x, z, 0);
-            }
-            if (tick < grader.near_tick && grade > grade_recent) {
-                grade = grade_recent;
-            }
-        }
-    }
-    const int32_t sea = game.sea_level;
-    const int32_t low = plot.low_height;
-    const int32_t high = plot.high_height;
-    if (low < sea - static_cast<int32_t>(grader.max_water_depth) ||
-        high > sea - static_cast<int32_t>(grader.min_water_depth)) {
-        return remember_grade(window, x, z, 0);
-    }
-    const uint8_t slope = static_cast<uint8_t>(plot.high_height - plot.low_height);
-    const bool underwater = plot.low_height < game.sea_level;
-    const uint8_t soft = underwater ? grader.bad_water_slope : grader.bad_slope;
-    const uint8_t hard = underwater ? grader.max_water_slope : grader.max_slope;
-    const bool road = (plot.marks & plot_mark_road) != 0;
-    if (slope <= soft || road) {
-        if (slope > soft && slope > hard) {
-            return remember_grade(window, x, z, 0);
-        }
-        if (grade > grade_edge_keep &&
-            (low < sea - static_cast<int32_t>(grader.bad_max_water_depth) ||
-             high > sea - static_cast<int32_t>(grader.bad_min_water_depth))) {
-            grade = grade_edge_keep;
-        }
-    } else if (slope > hard)
-        return remember_grade(window, x, z, 0);
-    else if (grade > grade_edge_keep) {
-        grade = grade_edge_keep;
-    }
-    if (!road && grade > grade_edge_low) {
-        grade = grade_edge_low;
-    }
-    return remember_grade(window, x, z, grade);
+    const int32_t grade = grade_plot(grader, plot, world);
+    if (window != nullptr)
+        map_store_window_grade(*window, x, z, grade);
+    return grade;
 }
 
 uint32_t map_find_passable_cell(

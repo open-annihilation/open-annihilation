@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "oa/sim/occupancy_shared/grading.hpp"
 #include "oa/sim/occupancy_shared/grid.hpp"
 #include "oa/sim/occupancy_shared/placement.hpp"
 

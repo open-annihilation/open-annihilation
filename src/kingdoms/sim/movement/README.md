@@ -23,7 +23,7 @@ The samples built from start positions are one list. The owner provides storage 
 
 `flyer_track_holds` reads one unit's track list. The desktop refresh after a carry change belongs to the heads-up display.
 
-`grades.hpp` grades a movement-class rectangle, tests whether a footprint can stand, links a unit to a grid cell, and stores navigator goals. An open cell with no road grades 6. A road can keep 7. A blocking feature that decays grades 1, and one that does not decay rejects the rectangle. A gate on an open mark grades 3. The grade window is cleared one cell west and north of the origin, then one grade is stored for each cell of the rectangle. A navigator with no goal and no new goal is left as it was. Binding a goal sets the third flag bit. A local flyer sets the low bit of the flag stored in its point bytes. `kingdoms-sim-move-grade` checks those grades, the footprint test, the grid links and the navigator goals.
+`grades.hpp` grades the movement-class footprints in a rectangle through the map's `map_grade_rect_with_edges`, tests whether a footprint can stand, links a unit to a grid cell, and stores navigator goals. The grade window is cleared one cell west and north of the origin, then one grade is stored for each cell of the rectangle. A navigator with no goal and no new goal is left as it was. Binding a goal sets the third flag bit. A local flyer sets the low bit of the flag stored in its point bytes. `kingdoms-sim-move-grade` checks those grades, the footprint test, the grid links and the navigator goals.
 
 `kingdoms-sim-movement` checks the track-list scan, the cells a footprint writes, the draw that picks one flyer, and that an unset hook or a missing plot ends the program and names it.
 
@@ -95,7 +95,7 @@ An unset call ends the program and names itself. A missing record names the rout
 
 `sim_fill_class_grid` uses the shared movement-grid row and column filters over Kingdoms grades. The first pass classifies features, slopes, depth and roads without consulting units. The second reads the low three bits and sets the fourth bit for blocked origins. The class grid and padded line are caller-owned. `kingdoms-sim-class-grid` checks both the packed costs and the final scratch bytes.
 
-`sim_stamp_class_grids` visits every named movement class when a footprint changes. `sim_sample_passability` widens the rectangle by the class footprint to the west and north. It grades up to eleven columns by eleven rows together when each footprint side is below six. Larger updates score each cell separately. Both paths preserve the high bit of each packed cost. `kingdoms-sim-class-passability` checks the packed words and the grade window origin for each update.
+`sim_stamp_class_grids` visits every named movement class when a footprint changes. `sim_sample_passability` widens the rectangle by the class footprint to the west and north. It grades up to eleven columns by eleven rows together when each footprint side is below six. Larger updates call the same grader without a window, so each cell is graded afresh. Both paths preserve the high bit of each packed cost. `kingdoms-sim-class-passability` checks the packed words and the grade window origin for each update.
 
 The road and sea marks, cell tests and footprint changes call the map module directly. The scaled sine, cosine and truncation call the shared math.
 

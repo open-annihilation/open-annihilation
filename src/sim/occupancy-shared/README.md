@@ -28,6 +28,12 @@ spans over the game's records.
   that avoids water needs ground at or above sea level. The caller tests
   the map border and sight first, and says which occupants block.
 
+- `grade_rectangle` finds the lowest grade in a rectangle and leaves at the
+  first zero. `grade_with_border` grades a footprint and, above the edge
+  grade, the four strips around it, in `oa/sim/occupancy_shared/grading.hpp`.
+  The caller supplies the cell rule and its `GradeBands`: 3, 3 and 1 in
+  Total Annihilation, 7, 6 and 4 in Kingdoms.
+
 The Total Annihilation bindings live in
 [spatial-state](../spatial-state/README.md) and the match's building-site
 test. Kingdoms' map footprints and its landing test call the same

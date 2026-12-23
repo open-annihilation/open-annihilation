@@ -565,6 +565,9 @@ using oa::kingdoms::data::defs_movement::MovementClass;
 using oa::kingdoms::sim::map::CellGradeWindow;
 using oa::kingdoms::sim::map::MapPlot;
 using oa::kingdoms::sim::map::MapWorld;
+using oa::kingdoms::sim::map::map_clear_cell_window;
+using oa::kingdoms::sim::map::map_grade_rect;
+using oa::kingdoms::sim::map::map_grade_rect_with_edges;
 using oa::kingdoms::sim::movement::GoalHooks;
 using oa::kingdoms::sim::movement::GridCell;
 using oa::kingdoms::sim::movement::LocalFlyer;
@@ -578,8 +581,6 @@ using oa::kingdoms::sim::movement::NavigatorSample;
 using oa::kingdoms::sim::movement::UnitWindow;
 using oa::kingdoms::sim::movement::map_fill_grade_window;
 using oa::kingdoms::sim::movement::map_footprint_is_open;
-using oa::kingdoms::sim::movement::map_score_move_rect;
-using oa::kingdoms::sim::movement::map_score_rect_edges;
 using oa::kingdoms::sim::movement::not_implemented_routines;
 using oa::kingdoms::sim::movement::path_bind_goal;
 using oa::kingdoms::sim::movement::path_cell_from_world;
@@ -630,10 +631,23 @@ struct World {
         out.units = UnitWindow{units.data(), units.data() + units.size() - 1};
         out.definitions = defs.data();
         out.definition_count = static_cast<int32_t>(defs.size());
-        out.motions = motions.data();
-        out.motion_count = static_cast<int32_t>(motions.size());
         out.sight = sight.data();
         out.sight_count = static_cast<int32_t>(sight.size());
+        return out;
+    }
+
+    /// The same records as a grade reads them.
+    [[nodiscard]] MapWorld terrain() {
+        MapWorld out;
+        out.game = game.get();
+        out.plots = plots.data();
+        out.features = features.data();
+        out.units = units.data();
+        out.units_end = units.data() + units.size() - 1;
+        out.definitions = defs.data();
+        out.definition_count = static_cast<int32_t>(defs.size());
+        out.motions = motions.data();
+        out.motion_count = static_cast<int32_t>(motions.size());
         return out;
     }
 
@@ -886,31 +900,31 @@ void check_grades() {
     MovementClass move_class = open_class();
     move_class.footprint_x = 2;
     move_class.footprint_z = 2;
-    OA_CHECK(map_score_move_rect(move_class, -1, 0, 1, 1, world.map()) == 0);
-    OA_CHECK(map_score_move_rect(move_class, 0, 0, 4, 1, world.map()) == 0);
-    OA_CHECK(map_score_move_rect(move_class, 0, 0, 1, 0, world.map()) == 7);
-    OA_CHECK(map_score_move_rect(move_class, 0, 0, 1, 1, world.map()) == 6);
+    OA_CHECK(map_grade_rect(move_class, -1, 0, 1, 1, nullptr, world.terrain()) == 0);
+    OA_CHECK(map_grade_rect(move_class, 0, 0, 4, 1, nullptr, world.terrain()) == 0);
+    OA_CHECK(map_grade_rect(move_class, 0, 0, 1, 0, nullptr, world.terrain()) == 7);
+    OA_CHECK(map_grade_rect(move_class, 0, 0, 1, 1, nullptr, world.terrain()) == 6);
     // A blocked cell on the next column, then the next row, stays outside a 1 by 1.
     world.features[0].flags = 0x20;
     world.plots[1].feature = 0;
-    OA_CHECK(map_score_move_rect(move_class, 0, 0, 1, 1, world.map()) == 6);
+    OA_CHECK(map_grade_rect(move_class, 0, 0, 1, 1, nullptr, world.terrain()) == 6);
     world.plots[1].feature = 0xffff;
     world.plots[4].feature = 0;
-    OA_CHECK(map_score_move_rect(move_class, 0, 0, 1, 1, world.map()) == 6);
+    OA_CHECK(map_grade_rect(move_class, 0, 0, 1, 1, nullptr, world.terrain()) == 6);
     world.plots[4].feature = 0xffff;
     world.features[0].flags = 0x20;
     world.plots[4].feature = 0;
-    OA_CHECK(map_score_move_rect(move_class, 0, 0, 1, 2, world.map()) == 0);
+    OA_CHECK(map_grade_rect(move_class, 0, 0, 1, 2, nullptr, world.terrain()) == 0);
     world.plots[4].feature = 0xffff;
     world.features[0].flags = 0;
     world.plots[0].marks = 0x8000;
-    OA_CHECK(map_score_move_rect(move_class, 0, 0, 1, 1, world.map()) == 7);
+    OA_CHECK(map_grade_rect(move_class, 0, 0, 1, 1, nullptr, world.terrain()) == 7);
     world.plots[0].marks = 0;
     world.features[0].flags = 0x20;
     world.plots[0].feature = 0;
-    OA_CHECK(map_score_move_rect(move_class, 0, 0, 1, 1, world.map()) == 0);
+    OA_CHECK(map_grade_rect(move_class, 0, 0, 1, 1, nullptr, world.terrain()) == 0);
     world.features[0].flags = 0x20020;
-    OA_CHECK(map_score_move_rect(move_class, 0, 0, 1, 1, world.map()) == 1);
+    OA_CHECK(map_grade_rect(move_class, 0, 0, 1, 1, nullptr, world.terrain()) == 1);
     world.plots[0].feature = 0xffff;
     world.features[0].flags = 0;
     world.plots[1].feature = 0xfffe;
@@ -918,7 +932,7 @@ void check_grades() {
     world.plots[1].back_z = 0;
     world.features[0].flags = 0x20020;
     world.plots[0].feature = 0;
-    OA_CHECK(map_score_move_rect(move_class, 1, 0, 1, 1, world.map()) == 1);
+    OA_CHECK(map_grade_rect(move_class, 1, 0, 1, 1, nullptr, world.terrain()) == 1);
     world.plots[0].feature = 0xffff;
     world.plots[1].feature = 0xffff;
 
@@ -926,25 +940,25 @@ void check_grades() {
     world.plots[0].low_height = 0;
     world.plots[0].high_height = 0;
     move_class.max_water_depth = 0;
-    OA_CHECK(map_score_move_rect(move_class, 0, 0, 1, 1, world.map()) == 0);
+    OA_CHECK(map_grade_rect(move_class, 0, 0, 1, 1, nullptr, world.terrain()) == 0);
     move_class.max_water_depth = 10000;
     world.game->sea_level = 0;
     world.plots[0].low_height = 0;
     world.plots[0].high_height = 20;
     move_class.bad_slope = 5;
     move_class.max_slope = 10;
-    OA_CHECK(map_score_move_rect(move_class, 0, 0, 1, 1, world.map()) == 0);
+    OA_CHECK(map_grade_rect(move_class, 0, 0, 1, 1, nullptr, world.terrain()) == 0);
     world.plots[0].high_height = 8;
-    OA_CHECK(map_score_move_rect(move_class, 0, 0, 1, 1, world.map()) == 4);
+    OA_CHECK(map_grade_rect(move_class, 0, 0, 1, 1, nullptr, world.terrain()) == 4);
     world.plots[0].marks = 0x8000;
-    OA_CHECK(map_score_move_rect(move_class, 0, 0, 1, 1, world.map()) == 7);
+    OA_CHECK(map_grade_rect(move_class, 0, 0, 1, 1, nullptr, world.terrain()) == 7);
     world.plots[0].marks = 0;
     world.plots[0].high_height = 0;
     move_class.bad_slope = 255;
     move_class.max_slope = 255;
     world.game->sea_level = 10;
     move_class.bad_max_water_depth = 0;
-    OA_CHECK(map_score_move_rect(move_class, 0, 0, 1, 1, world.map()) == 4);
+    OA_CHECK(map_grade_rect(move_class, 0, 0, 1, 1, nullptr, world.terrain()) == 4);
     move_class.bad_max_water_depth = 10000;
     world.game->sea_level = 0;
 
@@ -953,29 +967,29 @@ void check_grades() {
     world.defs[1].capability_flags = 0x40000000;
     world.plots[0].ground_unit = 1;
     world.plots[0].marks = 0x2000;
-    OA_CHECK(map_score_move_rect(move_class, 0, 0, 1, 1, world.map()) == 3);
+    OA_CHECK(map_grade_rect(move_class, 0, 0, 1, 1, nullptr, world.terrain()) == 3);
     world.plots[0].marks = 0;
     world.defs[1].capability_flags = 0;
-    OA_CHECK(map_score_move_rect(move_class, 0, 0, 1, 1, world.map()) == 0);
+    OA_CHECK(map_grade_rect(move_class, 0, 0, 1, 1, nullptr, world.terrain()) == 0);
     world.units[1].motion = 1;
     world.motions[0].stamp = 50;
     move_class.far_tick = 10;
     move_class.near_tick = 100;
-    OA_CHECK(map_score_move_rect(move_class, 0, 0, 1, 1, world.map()) == 2);
+    OA_CHECK(map_grade_rect(move_class, 0, 0, 1, 1, nullptr, world.terrain()) == 2);
     world.motions[0].stamp = 5;
-    OA_CHECK(map_score_move_rect(move_class, 0, 0, 1, 1, world.map()) == 0);
+    OA_CHECK(map_grade_rect(move_class, 0, 0, 1, 1, nullptr, world.terrain()) == 0);
     world.motions[0].stamp = 100;
-    OA_CHECK(map_score_move_rect(move_class, 0, 0, 1, 1, world.map()) == 6);
+    OA_CHECK(map_grade_rect(move_class, 0, 0, 1, 1, nullptr, world.terrain()) == 6);
     move_class.noted_unit = 1;
     world.motions[0].stamp = 50;
-    OA_CHECK(map_score_move_rect(move_class, 0, 0, 1, 1, world.map()) == 6);
+    OA_CHECK(map_grade_rect(move_class, 0, 0, 1, 1, nullptr, world.terrain()) == 6);
     world.plots[0].ground_unit = 0;
     move_class.noted_unit = 0;
 
-    OA_CHECK(map_score_rect_edges(move_class, 1, 1, world.map()) == 4);
+    OA_CHECK(map_grade_rect_with_edges(move_class, 1, 1, nullptr, world.terrain()) == 4);
     world.features[0].flags = 0x20020;
     world.plots[5].feature = 0;
-    OA_CHECK(map_score_rect_edges(move_class, 1, 1, world.map()) == 1);
+    OA_CHECK(map_grade_rect_with_edges(move_class, 1, 1, nullptr, world.terrain()) == 1);
 
     // A 2 by 2 footprint at (1, 1) on a 4 by 4 map puts the east edge off the
     // map, so an open body comes back as 4. The cases below sit inside an
@@ -984,20 +998,20 @@ void check_grades() {
     MovementClass wide_class = open_class();
     wide_class.footprint_x = 2;
     wide_class.footprint_z = 2;
-    OA_CHECK(map_score_rect_edges(wide_class, 2, 2, wide.map()) == 6);
+    OA_CHECK(map_grade_rect_with_edges(wide_class, 2, 2, nullptr, wide.terrain()) == 6);
     wide.features[0].flags = 0x20020;
     wide.plots[18].feature = 0;
-    OA_CHECK(map_score_rect_edges(wide_class, 2, 2, wide.map()) == 1);
+    OA_CHECK(map_grade_rect_with_edges(wide_class, 2, 2, nullptr, wide.terrain()) == 1);
     wide.plots[18].feature = 0xffff;
     wide.features[0].flags = 0x20;
     wide.plots[9].feature = 0;
-    OA_CHECK(map_score_rect_edges(wide_class, 2, 2, wide.map()) == 4);
+    OA_CHECK(map_grade_rect_with_edges(wide_class, 2, 2, nullptr, wide.terrain()) == 4);
     wide.plots[9].feature = 0xffff;
     wide.plots[17].feature = 0;
-    OA_CHECK(map_score_rect_edges(wide_class, 2, 2, wide.map()) == 4);
+    OA_CHECK(map_grade_rect_with_edges(wide_class, 2, 2, nullptr, wide.terrain()) == 4);
     wide.plots[17].feature = 0xffff;
     wide.plots[34].feature = 0;
-    OA_CHECK(map_score_rect_edges(wide_class, 2, 2, wide.map()) == 4);
+    OA_CHECK(map_grade_rect_with_edges(wide_class, 2, 2, nullptr, wide.terrain()) == 4);
 }
 
 void check_footprint() {
@@ -2710,15 +2724,15 @@ void level_plots(World& world, uint8_t height) {
 void check_grade_edges() {
     World world(4, 4);
     MovementClass move_class = open_class();
-    OA_CHECK(map_score_move_rect(move_class, 0, -1, 1, 0, world.map()) == 0);
-    OA_CHECK(map_score_move_rect(move_class, 0, 3, 1, 1, world.map()) == 0);
+    OA_CHECK(map_grade_rect(move_class, 0, -1, 1, 0, nullptr, world.terrain()) == 0);
+    OA_CHECK(map_grade_rect(move_class, 0, 3, 1, 1, nullptr, world.terrain()) == 0);
 
     level_plots(world, 0);
     world.units[1].flags = 0;
     world.units[1].motion = 0;
     world.units[1].def = 1;
     world.plots[0].ground_unit = 1;
-    OA_CHECK(map_score_move_rect(move_class, 0, 0, 1, 1, world.map()) == 6);
+    OA_CHECK(map_grade_rect(move_class, 0, 0, 1, 1, nullptr, world.terrain()) == 6);
     world.plots[0].ground_unit = 0;
 
     world.units[1].flags = 0x01000000;
@@ -2727,7 +2741,7 @@ void check_grade_edges() {
     move_class.far_tick = 10;
     move_class.near_tick = 100;
     world.plots[0].ground_unit = 1;
-    OA_CHECK(map_score_move_rect(move_class, 0, 0, 1, 1, world.map()) == 2);
+    OA_CHECK(map_grade_rect(move_class, 0, 0, 1, 1, nullptr, world.terrain()) == 2);
     world.plots[0].ground_unit = 0;
     world.units[1].motion = 0;
     move_class.far_tick = 0;
@@ -2737,7 +2751,7 @@ void check_grade_edges() {
     level_plots(world, 10);
     move_class.max_water_depth = 0;
     move_class.min_water_depth = 0;
-    OA_CHECK(map_score_move_rect(move_class, 0, 0, 1, 1, world.map()) == 6);
+    OA_CHECK(map_grade_rect(move_class, 0, 0, 1, 1, nullptr, world.terrain()) == 6);
     move_class.max_water_depth = 10000;
     move_class.min_water_depth = -10000;
 
@@ -2746,7 +2760,7 @@ void check_grade_edges() {
     world.plots[0].high_height = 15;
     move_class.bad_slope = 5;
     move_class.max_slope = 4;
-    OA_CHECK(map_score_move_rect(move_class, 0, 0, 1, 1, world.map()) == 6);
+    OA_CHECK(map_grade_rect(move_class, 0, 0, 1, 1, nullptr, world.terrain()) == 6);
 
     world.game->sea_level = 20;
     level_plots(world, 10);
@@ -2755,7 +2769,7 @@ void check_grade_edges() {
     move_class.max_slope = 255;
     move_class.bad_water_slope = 5;
     move_class.max_water_slope = 4;
-    OA_CHECK(map_score_move_rect(move_class, 0, 0, 1, 1, world.map()) == 6);
+    OA_CHECK(map_grade_rect(move_class, 0, 0, 1, 1, nullptr, world.terrain()) == 6);
     move_class.bad_water_slope = 255;
     move_class.max_water_slope = 255;
 
@@ -2764,7 +2778,7 @@ void check_grade_edges() {
     world.plots[0].high_height = 5;
     move_class.bad_slope = 3;
     move_class.max_slope = 5;
-    OA_CHECK(map_score_move_rect(move_class, 0, 0, 1, 1, world.map()) == 4);
+    OA_CHECK(map_grade_rect(move_class, 0, 0, 1, 1, nullptr, world.terrain()) == 4);
     move_class.bad_slope = 255;
     move_class.max_slope = 255;
 
@@ -2773,7 +2787,7 @@ void check_grade_edges() {
     world.plots[0].marks = 0x8000;
     move_class.bad_max_water_depth = 0;
     move_class.bad_min_water_depth = 0;
-    OA_CHECK(map_score_move_rect(move_class, 0, 0, 1, 1, world.map()) == 7);
+    OA_CHECK(map_grade_rect(move_class, 0, 0, 1, 1, nullptr, world.terrain()) == 7);
     move_class.bad_max_water_depth = 10000;
     move_class.bad_min_water_depth = -10000;
 
@@ -2782,7 +2796,7 @@ void check_grade_edges() {
     move_class.min_water_depth = 0;
     move_class.bad_min_water_depth = 5;
     move_class.max_water_depth = 10000;
-    OA_CHECK(map_score_move_rect(move_class, 0, 0, 1, 1, world.map()) == 4);
+    OA_CHECK(map_grade_rect(move_class, 0, 0, 1, 1, nullptr, world.terrain()) == 4);
     move_class.min_water_depth = -10000;
     move_class.bad_min_water_depth = -10000;
 
@@ -2797,12 +2811,567 @@ void check_grade_edges() {
     world.defs[1].capability_flags = 0x40000000;
     world.plots[1].ground_unit = 1;
     world.plots[1].marks = 0x2000;
-    OA_CHECK(map_score_move_rect(move_class, 0, 0, 2, 1, world.map()) == 3);
+    OA_CHECK(map_grade_rect(move_class, 0, 0, 2, 1, nullptr, world.terrain()) == 3);
 }
 
 void block_plot(World& world, int32_t index) {
     world.features[0].flags = 0x20;
     world.plots[static_cast<std::size_t>(index)].feature = 0;
+}
+
+// clang-format off
+// Reference cases, generated: set tjnrhnqjhp, 59 cases. Do not edit by hand.
+enum RectDirectBuffer : int8_t { rect_direct_grader, rect_direct_plots, rect_direct_game, rect_direct_features, rect_direct_units, rect_direct_motions, rect_direct_definitions };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct RectDirectRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct RectDirectCase {
+    const char* name{};
+    RectDirectRef class_ref{};
+    int32_t x{};
+    int32_t z{};
+    int32_t width{};
+    int32_t height{};
+    int16_t grader_footprint_x{};
+    int16_t grader_footprint_z{};
+    uint32_t grader_near_tick{};
+    uint32_t grader_far_tick{};
+    RectDirectRef grader_noted{};
+    int32_t game_tiles_x{};
+    int32_t game_tiles_y{};
+    uint8_t game_sea{};
+    int32_t game_feature_count{};
+    RectDirectRef game_feature_defs{};
+    RectDirectRef game_units_begin{};
+    RectDirectRef game_units_end{};
+    RectDirectRef game_plots{};
+    RectDirectRef units_u2_motion{};
+    RectDirectRef units_u3_motion{};
+    RectDirectRef units_u5_motion{};
+    RectDirectRef units_u6_motion{};
+    RectDirectRef units_u1_def{};
+    RectDirectRef units_u2_def{};
+    RectDirectRef units_u3_def{};
+    RectDirectRef units_u4_def{};
+    RectDirectRef units_u5_def{};
+    RectDirectRef units_u6_def{};
+    RectDirectRef game_ptr{};
+    int32_t result{};
+};
+inline constexpr RectDirectCase rect_direct_cases[] = {
+    {"1 by 1 at 0, 0", {rect_direct_grader, 0}, 0, 0, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 6},
+    {"1 by 1 at 1, 0", {rect_direct_grader, 0}, 1, 0, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 0},
+    {"1 by 1 at 2, 0", {rect_direct_grader, 0}, 2, 0, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 1},
+    {"1 by 1 at 3, 0", {rect_direct_grader, 0}, 3, 0, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 6},
+    {"1 by 1 at 4, 0", {rect_direct_grader, 0}, 4, 0, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 6},
+    {"1 by 1 at 5, 0", {rect_direct_grader, 0}, 5, 0, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 6},
+    {"1 by 1 at 6, 0", {rect_direct_grader, 0}, 6, 0, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 6},
+    {"1 by 1 at 7, 0", {rect_direct_grader, 0}, 7, 0, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 6},
+    {"1 by 1 at 8, 0", {rect_direct_grader, 0}, 8, 0, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 6},
+    {"1 by 1 at 0, 1", {rect_direct_grader, 0}, 0, 1, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 6},
+    {"1 by 1 at 1, 1", {rect_direct_grader, 0}, 1, 1, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 0},
+    {"1 by 1 at 2, 1", {rect_direct_grader, 0}, 2, 1, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 1},
+    {"1 by 1 at 3, 1", {rect_direct_grader, 0}, 3, 1, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 6},
+    {"1 by 1 at 4, 1", {rect_direct_grader, 0}, 4, 1, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 6},
+    {"1 by 1 at 5, 1", {rect_direct_grader, 0}, 5, 1, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 6},
+    {"1 by 1 at 6, 1", {rect_direct_grader, 0}, 6, 1, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 0},
+    {"1 by 1 at 7, 1", {rect_direct_grader, 0}, 7, 1, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 0},
+    {"1 by 1 at 8, 1", {rect_direct_grader, 0}, 8, 1, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 6},
+    {"1 by 1 at 0, 2", {rect_direct_grader, 0}, 0, 2, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 3},
+    {"1 by 1 at 1, 2", {rect_direct_grader, 0}, 1, 2, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 2},
+    {"1 by 1 at 2, 2", {rect_direct_grader, 0}, 2, 2, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 0},
+    {"1 by 1 at 3, 2", {rect_direct_grader, 0}, 3, 2, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 0},
+    {"1 by 1 at 4, 2", {rect_direct_grader, 0}, 4, 2, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 6},
+    {"1 by 1 at 5, 2", {rect_direct_grader, 0}, 5, 2, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 6},
+    {"1 by 1 at 6, 2", {rect_direct_grader, 0}, 6, 2, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 6},
+    {"1 by 1 at 7, 2", {rect_direct_grader, 0}, 7, 2, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 0},
+    {"1 by 1 at 8, 2", {rect_direct_grader, 0}, 8, 2, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 6},
+    {"1 by 1 at 0, 3", {rect_direct_grader, 0}, 0, 3, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 4},
+    {"1 by 1 at 1, 3", {rect_direct_grader, 0}, 1, 3, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 6},
+    {"1 by 1 at 2, 3", {rect_direct_grader, 0}, 2, 3, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 6},
+    {"1 by 1 at 3, 3", {rect_direct_grader, 0}, 3, 3, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 6},
+    {"1 by 1 at 4, 3", {rect_direct_grader, 0}, 4, 3, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 6},
+    {"1 by 1 at 5, 3", {rect_direct_grader, 0}, 5, 3, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 6},
+    {"1 by 1 at 6, 3", {rect_direct_grader, 0}, 6, 3, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 6},
+    {"1 by 1 at 7, 3", {rect_direct_grader, 0}, 7, 3, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 6},
+    {"1 by 1 at 8, 3", {rect_direct_grader, 0}, 8, 3, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 6},
+    {"1 by 1 at 0, 4", {rect_direct_grader, 0}, 0, 4, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 6},
+    {"1 by 1 at 1, 4", {rect_direct_grader, 0}, 1, 4, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 4},
+    {"1 by 1 at 2, 4", {rect_direct_grader, 0}, 2, 4, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 0},
+    {"1 by 1 at 3, 4", {rect_direct_grader, 0}, 3, 4, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 6},
+    {"1 by 1 at 4, 4", {rect_direct_grader, 0}, 4, 4, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 4},
+    {"1 by 1 at 5, 4", {rect_direct_grader, 0}, 5, 4, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 0},
+    {"1 by 1 at 6, 4", {rect_direct_grader, 0}, 6, 4, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 7},
+    {"1 by 1 at 7, 4", {rect_direct_grader, 0}, 7, 4, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 4},
+    {"1 by 1 at 8, 4", {rect_direct_grader, 0}, 8, 4, 1, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 7},
+    {"3 by 3 at 3, 5", {rect_direct_grader, 0}, 3, 5, 3, 3, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 6},
+    {"2 by 2 at 0, 5", {rect_direct_grader, 0}, 0, 5, 2, 2, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 6},
+    {"2 by 2 at 4, 6", {rect_direct_grader, 0}, 4, 6, 2, 2, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 6},
+    {"3 by 2 at 5, 6", {rect_direct_grader, 0}, 5, 6, 3, 2, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 1},
+    {"2 by 2 at 1, 6", {rect_direct_grader, 0}, 1, 6, 2, 2, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 0},
+    {"9 by 1 at 0, 5", {rect_direct_grader, 0}, 0, 5, 9, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 6},
+    {"9 by 9 at 0, 0", {rect_direct_grader, 0}, 0, 0, 9, 9, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 0},
+    {"10 by 1 at 0, 5", {rect_direct_grader, 0}, 0, 5, 10, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 0},
+    {"1 by 2 at 0, 8", {rect_direct_grader, 0}, 0, 8, 1, 2, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 0},
+    {"2 by 1 at -1, 5", {rect_direct_grader, 0}, -1, 5, 2, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 0},
+    {"1 by 2 at 3, -1", {rect_direct_grader, 0}, 3, -1, 1, 2, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 0},
+    {"0 by 1 at 3, 5", {rect_direct_grader, 0}, 3, 5, 0, 1, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 7},
+    {"1 by 0 at 3, 5", {rect_direct_grader, 0}, 3, 5, 1, 0, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 7},
+    {"2 by 2 at 7, 3", {rect_direct_grader, 0}, 7, 3, 2, 2, 1, 1, 100u, 10u, {rect_direct_units, 1560}, 10, 10, 50u, 3, {rect_direct_features, 0}, {rect_direct_units, 0}, {rect_direct_units, 2184}, {rect_direct_plots, 0}, {rect_direct_motions, 88}, {rect_direct_motions, 132}, {rect_direct_motions, 220}, {rect_direct_motions, 264}, {rect_direct_definitions, 768}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_definitions, 0}, {rect_direct_game, 0}, 4},
+};
+// End of reference cases tjnrhnqjhp.
+
+// Reference cases, generated: set msxgqhkkwz, 59 cases. Do not edit by hand.
+enum RectWindowBuffer : int8_t { rect_window_grader, rect_window_plots, rect_window_game, rect_window_features, rect_window_units, rect_window_motions, rect_window_definitions };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct RectWindowRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct RectWindowCase {
+    const char* name{};
+    RectWindowRef class_ref{};
+    int32_t x{};
+    int32_t z{};
+    int32_t width{};
+    int32_t height{};
+    int16_t grader_footprint_x{};
+    int16_t grader_footprint_z{};
+    uint32_t grader_near_tick{};
+    uint32_t grader_far_tick{};
+    RectWindowRef grader_noted{};
+    int32_t game_tiles_x{};
+    int32_t game_tiles_y{};
+    uint8_t game_sea{};
+    int32_t game_feature_count{};
+    RectWindowRef game_feature_defs{};
+    RectWindowRef game_units_begin{};
+    RectWindowRef game_units_end{};
+    RectWindowRef game_plots{};
+    RectWindowRef units_u2_motion{};
+    RectWindowRef units_u3_motion{};
+    RectWindowRef units_u5_motion{};
+    RectWindowRef units_u6_motion{};
+    RectWindowRef units_u1_def{};
+    RectWindowRef units_u2_def{};
+    RectWindowRef units_u3_def{};
+    RectWindowRef units_u4_def{};
+    RectWindowRef units_u5_def{};
+    RectWindowRef units_u6_def{};
+    RectWindowRef game_ptr{};
+    int32_t result{};
+};
+inline constexpr RectWindowCase rect_window_cases[] = {
+    {"1 by 1 at 0, 0", {rect_window_grader, 0}, 0, 0, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 6},
+    {"1 by 1 at 1, 0", {rect_window_grader, 0}, 1, 0, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 0},
+    {"1 by 1 at 2, 0", {rect_window_grader, 0}, 2, 0, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 1},
+    {"1 by 1 at 3, 0", {rect_window_grader, 0}, 3, 0, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 6},
+    {"1 by 1 at 4, 0", {rect_window_grader, 0}, 4, 0, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 6},
+    {"1 by 1 at 5, 0", {rect_window_grader, 0}, 5, 0, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 6},
+    {"1 by 1 at 6, 0", {rect_window_grader, 0}, 6, 0, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 6},
+    {"1 by 1 at 7, 0", {rect_window_grader, 0}, 7, 0, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 6},
+    {"1 by 1 at 8, 0", {rect_window_grader, 0}, 8, 0, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 6},
+    {"1 by 1 at 0, 1", {rect_window_grader, 0}, 0, 1, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 6},
+    {"1 by 1 at 1, 1", {rect_window_grader, 0}, 1, 1, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 0},
+    {"1 by 1 at 2, 1", {rect_window_grader, 0}, 2, 1, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 1},
+    {"1 by 1 at 3, 1", {rect_window_grader, 0}, 3, 1, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 6},
+    {"1 by 1 at 4, 1", {rect_window_grader, 0}, 4, 1, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 6},
+    {"1 by 1 at 5, 1", {rect_window_grader, 0}, 5, 1, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 6},
+    {"1 by 1 at 6, 1", {rect_window_grader, 0}, 6, 1, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 0},
+    {"1 by 1 at 7, 1", {rect_window_grader, 0}, 7, 1, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 0},
+    {"1 by 1 at 8, 1", {rect_window_grader, 0}, 8, 1, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 6},
+    {"1 by 1 at 0, 2", {rect_window_grader, 0}, 0, 2, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 3},
+    {"1 by 1 at 1, 2", {rect_window_grader, 0}, 1, 2, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 2},
+    {"1 by 1 at 2, 2", {rect_window_grader, 0}, 2, 2, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 0},
+    {"1 by 1 at 3, 2", {rect_window_grader, 0}, 3, 2, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 0},
+    {"1 by 1 at 4, 2", {rect_window_grader, 0}, 4, 2, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 6},
+    {"1 by 1 at 5, 2", {rect_window_grader, 0}, 5, 2, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 6},
+    {"1 by 1 at 6, 2", {rect_window_grader, 0}, 6, 2, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 6},
+    {"1 by 1 at 7, 2", {rect_window_grader, 0}, 7, 2, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 0},
+    {"1 by 1 at 8, 2", {rect_window_grader, 0}, 8, 2, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 6},
+    {"1 by 1 at 0, 3", {rect_window_grader, 0}, 0, 3, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 4},
+    {"1 by 1 at 1, 3", {rect_window_grader, 0}, 1, 3, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 6},
+    {"1 by 1 at 2, 3", {rect_window_grader, 0}, 2, 3, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 6},
+    {"1 by 1 at 3, 3", {rect_window_grader, 0}, 3, 3, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 6},
+    {"1 by 1 at 4, 3", {rect_window_grader, 0}, 4, 3, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 6},
+    {"1 by 1 at 5, 3", {rect_window_grader, 0}, 5, 3, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 6},
+    {"1 by 1 at 6, 3", {rect_window_grader, 0}, 6, 3, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 6},
+    {"1 by 1 at 7, 3", {rect_window_grader, 0}, 7, 3, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 6},
+    {"1 by 1 at 8, 3", {rect_window_grader, 0}, 8, 3, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 6},
+    {"1 by 1 at 0, 4", {rect_window_grader, 0}, 0, 4, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 6},
+    {"1 by 1 at 1, 4", {rect_window_grader, 0}, 1, 4, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 4},
+    {"1 by 1 at 2, 4", {rect_window_grader, 0}, 2, 4, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 0},
+    {"1 by 1 at 3, 4", {rect_window_grader, 0}, 3, 4, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 6},
+    {"1 by 1 at 4, 4", {rect_window_grader, 0}, 4, 4, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 4},
+    {"1 by 1 at 5, 4", {rect_window_grader, 0}, 5, 4, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 0},
+    {"1 by 1 at 6, 4", {rect_window_grader, 0}, 6, 4, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 7},
+    {"1 by 1 at 7, 4", {rect_window_grader, 0}, 7, 4, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 4},
+    {"1 by 1 at 8, 4", {rect_window_grader, 0}, 8, 4, 1, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 7},
+    {"3 by 3 at 3, 5", {rect_window_grader, 0}, 3, 5, 3, 3, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 6},
+    {"2 by 2 at 0, 5", {rect_window_grader, 0}, 0, 5, 2, 2, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 6},
+    {"2 by 2 at 4, 6", {rect_window_grader, 0}, 4, 6, 2, 2, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 6},
+    {"3 by 2 at 5, 6", {rect_window_grader, 0}, 5, 6, 3, 2, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 1},
+    {"2 by 2 at 1, 6", {rect_window_grader, 0}, 1, 6, 2, 2, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 0},
+    {"9 by 1 at 0, 5", {rect_window_grader, 0}, 0, 5, 9, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 6},
+    {"9 by 9 at 0, 0", {rect_window_grader, 0}, 0, 0, 9, 9, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 0},
+    {"10 by 1 at 0, 5", {rect_window_grader, 0}, 0, 5, 10, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 0},
+    {"1 by 2 at 0, 8", {rect_window_grader, 0}, 0, 8, 1, 2, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 0},
+    {"2 by 1 at -1, 5", {rect_window_grader, 0}, -1, 5, 2, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 0},
+    {"1 by 2 at 3, -1", {rect_window_grader, 0}, 3, -1, 1, 2, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 0},
+    {"0 by 1 at 3, 5", {rect_window_grader, 0}, 3, 5, 0, 1, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 7},
+    {"1 by 0 at 3, 5", {rect_window_grader, 0}, 3, 5, 1, 0, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 7},
+    {"2 by 2 at 7, 3", {rect_window_grader, 0}, 7, 3, 2, 2, 1, 1, 100u, 10u, {rect_window_units, 1560}, 10, 10, 50u, 3, {rect_window_features, 0}, {rect_window_units, 0}, {rect_window_units, 2184}, {rect_window_plots, 0}, {rect_window_motions, 88}, {rect_window_motions, 132}, {rect_window_motions, 220}, {rect_window_motions, 264}, {rect_window_definitions, 768}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_definitions, 0}, {rect_window_game, 0}, 4},
+};
+// End of reference cases msxgqhkkwz.
+
+// Reference cases, generated: set ygyvhktsnr, 55 cases. Do not edit by hand.
+enum EdgesDirectBuffer : int8_t { edges_direct_grader, edges_direct_plots, edges_direct_game, edges_direct_features, edges_direct_units, edges_direct_motions, edges_direct_definitions };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct EdgesDirectRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct EdgesDirectCase {
+    const char* name{};
+    EdgesDirectRef class_ref{};
+    int32_t x{};
+    int32_t z{};
+    int16_t grader_footprint_x{};
+    int16_t grader_footprint_z{};
+    uint32_t grader_near_tick{};
+    uint32_t grader_far_tick{};
+    EdgesDirectRef grader_noted{};
+    int32_t game_tiles_x{};
+    int32_t game_tiles_y{};
+    uint8_t game_sea{};
+    int32_t game_feature_count{};
+    EdgesDirectRef game_feature_defs{};
+    EdgesDirectRef game_units_begin{};
+    EdgesDirectRef game_units_end{};
+    EdgesDirectRef game_plots{};
+    EdgesDirectRef units_u2_motion{};
+    EdgesDirectRef units_u3_motion{};
+    EdgesDirectRef units_u5_motion{};
+    EdgesDirectRef units_u6_motion{};
+    EdgesDirectRef units_u1_def{};
+    EdgesDirectRef units_u2_def{};
+    EdgesDirectRef units_u3_def{};
+    EdgesDirectRef units_u4_def{};
+    EdgesDirectRef units_u5_def{};
+    EdgesDirectRef units_u6_def{};
+    EdgesDirectRef game_ptr{};
+    int32_t result{};
+};
+inline constexpr EdgesDirectCase edges_direct_cases[] = {
+    {"1 by 1 at 0, 6", {edges_direct_grader, 0}, 0, 6, 1, 1, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"1 by 1 at 1, 6", {edges_direct_grader, 0}, 1, 6, 1, 1, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"1 by 1 at 2, 6", {edges_direct_grader, 0}, 2, 6, 1, 1, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"1 by 1 at 3, 6", {edges_direct_grader, 0}, 3, 6, 1, 1, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"1 by 1 at 4, 6", {edges_direct_grader, 0}, 4, 6, 1, 1, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 6},
+    {"1 by 1 at 5, 6", {edges_direct_grader, 0}, 5, 6, 1, 1, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"1 by 1 at 6, 6", {edges_direct_grader, 0}, 6, 6, 1, 1, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"1 by 1 at 7, 6", {edges_direct_grader, 0}, 7, 6, 1, 1, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"1 by 1 at 8, 6", {edges_direct_grader, 0}, 8, 6, 1, 1, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"1 by 1 at 0, 7", {edges_direct_grader, 0}, 0, 7, 1, 1, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"1 by 1 at 1, 7", {edges_direct_grader, 0}, 1, 7, 1, 1, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"1 by 1 at 2, 7", {edges_direct_grader, 0}, 2, 7, 1, 1, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 0},
+    {"1 by 1 at 3, 7", {edges_direct_grader, 0}, 3, 7, 1, 1, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"1 by 1 at 4, 7", {edges_direct_grader, 0}, 4, 7, 1, 1, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 7},
+    {"1 by 1 at 5, 7", {edges_direct_grader, 0}, 5, 7, 1, 1, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"1 by 1 at 6, 7", {edges_direct_grader, 0}, 6, 7, 1, 1, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 1},
+    {"1 by 1 at 7, 7", {edges_direct_grader, 0}, 7, 7, 1, 1, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"1 by 1 at 8, 7", {edges_direct_grader, 0}, 8, 7, 1, 1, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"1 by 1 at 0, 8", {edges_direct_grader, 0}, 0, 8, 1, 1, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"1 by 1 at 1, 8", {edges_direct_grader, 0}, 1, 8, 1, 1, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"1 by 1 at 2, 8", {edges_direct_grader, 0}, 2, 8, 1, 1, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"1 by 1 at 3, 8", {edges_direct_grader, 0}, 3, 8, 1, 1, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"1 by 1 at 4, 8", {edges_direct_grader, 0}, 4, 8, 1, 1, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"1 by 1 at 5, 8", {edges_direct_grader, 0}, 5, 8, 1, 1, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"1 by 1 at 6, 8", {edges_direct_grader, 0}, 6, 8, 1, 1, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"1 by 1 at 7, 8", {edges_direct_grader, 0}, 7, 8, 1, 1, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"1 by 1 at 8, 8", {edges_direct_grader, 0}, 8, 8, 1, 1, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"2 by 2 at 0, 5", {edges_direct_grader, 0}, 0, 5, 2, 2, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"2 by 2 at 1, 5", {edges_direct_grader, 0}, 1, 5, 2, 2, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"2 by 2 at 2, 5", {edges_direct_grader, 0}, 2, 5, 2, 2, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"2 by 2 at 3, 5", {edges_direct_grader, 0}, 3, 5, 2, 2, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"2 by 2 at 4, 5", {edges_direct_grader, 0}, 4, 5, 2, 2, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"2 by 2 at 5, 5", {edges_direct_grader, 0}, 5, 5, 2, 2, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"2 by 2 at 6, 5", {edges_direct_grader, 0}, 6, 5, 2, 2, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"2 by 2 at 7, 5", {edges_direct_grader, 0}, 7, 5, 2, 2, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"2 by 2 at 0, 6", {edges_direct_grader, 0}, 0, 6, 2, 2, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"2 by 2 at 1, 6", {edges_direct_grader, 0}, 1, 6, 2, 2, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 0},
+    {"2 by 2 at 2, 6", {edges_direct_grader, 0}, 2, 6, 2, 2, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 0},
+    {"2 by 2 at 3, 6", {edges_direct_grader, 0}, 3, 6, 2, 2, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"2 by 2 at 4, 6", {edges_direct_grader, 0}, 4, 6, 2, 2, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"2 by 2 at 5, 6", {edges_direct_grader, 0}, 5, 6, 2, 2, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 1},
+    {"2 by 2 at 6, 6", {edges_direct_grader, 0}, 6, 6, 2, 2, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 1},
+    {"2 by 2 at 7, 6", {edges_direct_grader, 0}, 7, 6, 2, 2, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"2 by 2 at 0, 7", {edges_direct_grader, 0}, 0, 7, 2, 2, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"2 by 2 at 1, 7", {edges_direct_grader, 0}, 1, 7, 2, 2, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 0},
+    {"2 by 2 at 2, 7", {edges_direct_grader, 0}, 2, 7, 2, 2, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 0},
+    {"2 by 2 at 3, 7", {edges_direct_grader, 0}, 3, 7, 2, 2, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"2 by 2 at 4, 7", {edges_direct_grader, 0}, 4, 7, 2, 2, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"2 by 2 at 5, 7", {edges_direct_grader, 0}, 5, 7, 2, 2, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 1},
+    {"2 by 2 at 6, 7", {edges_direct_grader, 0}, 6, 7, 2, 2, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 1},
+    {"2 by 2 at 7, 7", {edges_direct_grader, 0}, 7, 7, 2, 2, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"1 by 1 at 8, 3", {edges_direct_grader, 0}, 8, 3, 1, 1, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"1 by 1 at 7, 4", {edges_direct_grader, 0}, 7, 4, 1, 1, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"1 by 1 at 4, 0", {edges_direct_grader, 0}, 4, 0, 1, 1, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+    {"1 by 1 at 5, 1", {edges_direct_grader, 0}, 5, 1, 1, 1, 100u, 10u, {edges_direct_units, 1560}, 10, 10, 50u, 3, {edges_direct_features, 0}, {edges_direct_units, 0}, {edges_direct_units, 2184}, {edges_direct_plots, 0}, {edges_direct_motions, 88}, {edges_direct_motions, 132}, {edges_direct_motions, 220}, {edges_direct_motions, 264}, {edges_direct_definitions, 768}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_definitions, 0}, {edges_direct_game, 0}, 4},
+};
+// End of reference cases ygyvhktsnr.
+
+// Reference cases, generated: set gypmjzvzmj, 55 cases. Do not edit by hand.
+enum EdgesWindowBuffer : int8_t { edges_window_grader, edges_window_plots, edges_window_game, edges_window_features, edges_window_units, edges_window_motions, edges_window_definitions };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct EdgesWindowRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct EdgesWindowCase {
+    const char* name{};
+    EdgesWindowRef class_ref{};
+    int32_t x{};
+    int32_t z{};
+    int16_t grader_footprint_x{};
+    int16_t grader_footprint_z{};
+    uint32_t grader_near_tick{};
+    uint32_t grader_far_tick{};
+    EdgesWindowRef grader_noted{};
+    int32_t game_tiles_x{};
+    int32_t game_tiles_y{};
+    uint8_t game_sea{};
+    int32_t game_feature_count{};
+    EdgesWindowRef game_feature_defs{};
+    EdgesWindowRef game_units_begin{};
+    EdgesWindowRef game_units_end{};
+    EdgesWindowRef game_plots{};
+    EdgesWindowRef units_u2_motion{};
+    EdgesWindowRef units_u3_motion{};
+    EdgesWindowRef units_u5_motion{};
+    EdgesWindowRef units_u6_motion{};
+    EdgesWindowRef units_u1_def{};
+    EdgesWindowRef units_u2_def{};
+    EdgesWindowRef units_u3_def{};
+    EdgesWindowRef units_u4_def{};
+    EdgesWindowRef units_u5_def{};
+    EdgesWindowRef units_u6_def{};
+    EdgesWindowRef game_ptr{};
+    int32_t result{};
+};
+inline constexpr EdgesWindowCase edges_window_cases[] = {
+    {"1 by 1 at 0, 6", {edges_window_grader, 0}, 0, 6, 1, 1, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"1 by 1 at 1, 6", {edges_window_grader, 0}, 1, 6, 1, 1, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"1 by 1 at 2, 6", {edges_window_grader, 0}, 2, 6, 1, 1, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"1 by 1 at 3, 6", {edges_window_grader, 0}, 3, 6, 1, 1, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"1 by 1 at 4, 6", {edges_window_grader, 0}, 4, 6, 1, 1, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 6},
+    {"1 by 1 at 5, 6", {edges_window_grader, 0}, 5, 6, 1, 1, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"1 by 1 at 6, 6", {edges_window_grader, 0}, 6, 6, 1, 1, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"1 by 1 at 7, 6", {edges_window_grader, 0}, 7, 6, 1, 1, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"1 by 1 at 8, 6", {edges_window_grader, 0}, 8, 6, 1, 1, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"1 by 1 at 0, 7", {edges_window_grader, 0}, 0, 7, 1, 1, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"1 by 1 at 1, 7", {edges_window_grader, 0}, 1, 7, 1, 1, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"1 by 1 at 2, 7", {edges_window_grader, 0}, 2, 7, 1, 1, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 0},
+    {"1 by 1 at 3, 7", {edges_window_grader, 0}, 3, 7, 1, 1, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"1 by 1 at 4, 7", {edges_window_grader, 0}, 4, 7, 1, 1, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 7},
+    {"1 by 1 at 5, 7", {edges_window_grader, 0}, 5, 7, 1, 1, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"1 by 1 at 6, 7", {edges_window_grader, 0}, 6, 7, 1, 1, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 1},
+    {"1 by 1 at 7, 7", {edges_window_grader, 0}, 7, 7, 1, 1, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"1 by 1 at 8, 7", {edges_window_grader, 0}, 8, 7, 1, 1, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"1 by 1 at 0, 8", {edges_window_grader, 0}, 0, 8, 1, 1, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"1 by 1 at 1, 8", {edges_window_grader, 0}, 1, 8, 1, 1, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"1 by 1 at 2, 8", {edges_window_grader, 0}, 2, 8, 1, 1, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"1 by 1 at 3, 8", {edges_window_grader, 0}, 3, 8, 1, 1, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"1 by 1 at 4, 8", {edges_window_grader, 0}, 4, 8, 1, 1, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"1 by 1 at 5, 8", {edges_window_grader, 0}, 5, 8, 1, 1, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"1 by 1 at 6, 8", {edges_window_grader, 0}, 6, 8, 1, 1, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"1 by 1 at 7, 8", {edges_window_grader, 0}, 7, 8, 1, 1, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"1 by 1 at 8, 8", {edges_window_grader, 0}, 8, 8, 1, 1, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"2 by 2 at 0, 5", {edges_window_grader, 0}, 0, 5, 2, 2, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"2 by 2 at 1, 5", {edges_window_grader, 0}, 1, 5, 2, 2, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"2 by 2 at 2, 5", {edges_window_grader, 0}, 2, 5, 2, 2, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"2 by 2 at 3, 5", {edges_window_grader, 0}, 3, 5, 2, 2, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"2 by 2 at 4, 5", {edges_window_grader, 0}, 4, 5, 2, 2, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"2 by 2 at 5, 5", {edges_window_grader, 0}, 5, 5, 2, 2, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"2 by 2 at 6, 5", {edges_window_grader, 0}, 6, 5, 2, 2, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"2 by 2 at 7, 5", {edges_window_grader, 0}, 7, 5, 2, 2, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"2 by 2 at 0, 6", {edges_window_grader, 0}, 0, 6, 2, 2, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"2 by 2 at 1, 6", {edges_window_grader, 0}, 1, 6, 2, 2, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 0},
+    {"2 by 2 at 2, 6", {edges_window_grader, 0}, 2, 6, 2, 2, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 0},
+    {"2 by 2 at 3, 6", {edges_window_grader, 0}, 3, 6, 2, 2, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"2 by 2 at 4, 6", {edges_window_grader, 0}, 4, 6, 2, 2, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"2 by 2 at 5, 6", {edges_window_grader, 0}, 5, 6, 2, 2, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 1},
+    {"2 by 2 at 6, 6", {edges_window_grader, 0}, 6, 6, 2, 2, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 1},
+    {"2 by 2 at 7, 6", {edges_window_grader, 0}, 7, 6, 2, 2, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"2 by 2 at 0, 7", {edges_window_grader, 0}, 0, 7, 2, 2, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"2 by 2 at 1, 7", {edges_window_grader, 0}, 1, 7, 2, 2, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 0},
+    {"2 by 2 at 2, 7", {edges_window_grader, 0}, 2, 7, 2, 2, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 0},
+    {"2 by 2 at 3, 7", {edges_window_grader, 0}, 3, 7, 2, 2, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"2 by 2 at 4, 7", {edges_window_grader, 0}, 4, 7, 2, 2, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"2 by 2 at 5, 7", {edges_window_grader, 0}, 5, 7, 2, 2, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 1},
+    {"2 by 2 at 6, 7", {edges_window_grader, 0}, 6, 7, 2, 2, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 1},
+    {"2 by 2 at 7, 7", {edges_window_grader, 0}, 7, 7, 2, 2, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"1 by 1 at 8, 3", {edges_window_grader, 0}, 8, 3, 1, 1, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"1 by 1 at 7, 4", {edges_window_grader, 0}, 7, 4, 1, 1, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"1 by 1 at 4, 0", {edges_window_grader, 0}, 4, 0, 1, 1, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+    {"1 by 1 at 5, 1", {edges_window_grader, 0}, 5, 1, 1, 1, 100u, 10u, {edges_window_units, 1560}, 10, 10, 50u, 3, {edges_window_features, 0}, {edges_window_units, 0}, {edges_window_units, 2184}, {edges_window_plots, 0}, {edges_window_motions, 88}, {edges_window_motions, 132}, {edges_window_motions, 220}, {edges_window_motions, 264}, {edges_window_definitions, 768}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_definitions, 0}, {edges_window_game, 0}, 4},
+};
+// End of reference cases gypmjzvzmj.
+// clang-format on
+
+/// The map behind the recorded rectangles and footprints.
+///
+/// Rows 0 to 4 hold one kind of cell each: features and continuations, one of
+/// them to an anchor without a feature, then gates and occupants, then water,
+/// slopes and roads. Open ground follows, with a blocking and a decaying
+/// feature and a road.
+template <class Case>
+World graded_map(const Case& c) {
+    constexpr int32_t plain = 0xffff;
+    World world(c.game_tiles_x, c.game_tiles_y);
+    world.game->sea_level = c.game_sea;
+    world.game->feature_def_count = c.game_feature_count;
+    for (MapPlot& plot : world.plots) {
+        plot.low_height = 60;
+        plot.high_height = 60;
+    }
+    const auto at = [&](int32_t x, int32_t z) -> MapPlot& {
+        return world.plots[static_cast<std::size_t>(z * c.game_tiles_x + x)];
+    };
+    const auto feature = [&](int32_t x, int32_t z, int32_t word, uint8_t back_x, uint8_t back_z) {
+        at(x, z).feature = static_cast<uint16_t>(word);
+        at(x, z).back_x = back_x;
+        at(x, z).back_z = back_z;
+    };
+    feature(1, 0, 0, 0, 0);
+    feature(2, 0, 1, 0, 0);
+    feature(3, 0, 2, 0, 0);
+    feature(4, 0, 0xfffe, 1, 0);
+    feature(1, 1, 0xfffe, 0, 1);
+    feature(2, 1, 0xfffe, 0, 1);
+    feature(5, 0, plain, 0, 0);
+    feature(5, 1, 0xfffe, 0, 1);
+    feature(6, 1, 0xfffa, 0, 0);
+    feature(7, 1, 3, 0, 0);
+    feature(2, 7, 0, 0, 0);
+    feature(6, 7, 1, 0, 0);
+
+    const uint16_t occupants[] = {1, 2, 3, 4, 5, 6, 7, 1};
+    for (int32_t x = 0; x < 8; ++x)
+        at(x, 2).ground_unit = occupants[x];
+    at(0, 2).marks = 0x2000;
+
+    const auto ground = [&](int32_t x, int32_t z, uint8_t low, uint8_t high, uint16_t marks) {
+        at(x, z).low_height = low;
+        at(x, z).high_height = high;
+        at(x, z).marks = marks;
+    };
+    ground(0, 3, 35, 35, 0x8000);
+    ground(0, 4, 45, 45, 0);
+    ground(1, 4, 35, 35, 0);
+    ground(2, 4, 15, 15, 0);
+    ground(3, 4, 60, 65, 0);
+    ground(4, 4, 60, 68, 0);
+    ground(5, 4, 60, 72, 0);
+    ground(6, 4, 60, 68, 0x8000);
+    ground(7, 4, 45, 55, 0);
+    ground(8, 4, 60, 60, 0x8000);
+    ground(4, 7, 60, 60, 0x8000);
+
+    world.features.resize(3);
+    world.features[0].flags = 0x20;
+    world.features[1].flags = 0x20020;
+    world.units.assign(8, KingdomsUnit{});
+    for (std::size_t slot = 1; slot < 7; ++slot)
+        world.units[slot].flags = 0x01000000;
+    world.defs[1].capability_flags = 0x40000000;
+    world.units[1].def = static_cast<oa_ref32>(c.units_u1_def.offset / 768);
+    const uint32_t stamps[] = {0, 0, 50, 5, 0, 5, 100, 5};
+    world.motions.resize(std::size(stamps));
+    for (std::size_t slot = 0; slot < std::size(stamps); ++slot)
+        world.motions[slot].stamp = stamps[slot];
+    const auto motion = [](const auto& ref) { return static_cast<oa_ref32>(ref.offset / 44 + 1); };
+    world.units[2].motion = motion(c.units_u2_motion);
+    world.units[3].motion = motion(c.units_u3_motion);
+    world.units[5].motion = motion(c.units_u5_motion);
+    world.units[6].motion = motion(c.units_u6_motion);
+    return world;
+}
+
+template <class Case>
+MovementClass graded_class(const Case& c) {
+    MovementClass grader;
+    grader.footprint_x = c.grader_footprint_x;
+    grader.footprint_z = c.grader_footprint_z;
+    grader.max_water_depth = 30;
+    grader.min_water_depth = -10000;
+    grader.bad_max_water_depth = 10;
+    grader.bad_min_water_depth = -10000;
+    grader.max_slope = 10;
+    grader.bad_slope = 5;
+    grader.max_water_slope = 12;
+    grader.bad_water_slope = 8;
+    grader.near_tick = c.grader_near_tick;
+    grader.far_tick = c.grader_far_tick;
+    grader.noted_unit = static_cast<uint32_t>(c.grader_noted.offset / 312);
+    return grader;
+}
+
+/// Every recorded case, each cell graded afresh.
+template <class Cases, class Grade>
+void check_without_window(const Cases& cases, Grade grade) {
+    World world = graded_map(cases[0]);
+    for (const auto& c : cases) {
+        const int32_t got = grade(c, graded_class(c), nullptr, world.terrain());
+        if (got != c.result)
+            std::fprintf(stderr, "%s without a window: %d\n", c.name, got);
+        OA_CHECK(got == c.result);
+    }
+}
+
+/// Every recorded case with an empty window, then with one that keeps the
+/// grades of the cases before it.
+template <class Cases, class Grade>
+void check_with_window(const Cases& cases, Grade grade) {
+    World world = graded_map(cases[0]);
+    CellGradeWindow kept{};
+    map_clear_cell_window(kept, -1, -1);
+    for (const auto& c : cases) {
+        CellGradeWindow fresh{};
+        map_clear_cell_window(fresh, -1, -1);
+        const int32_t first = grade(c, graded_class(c), &fresh, world.terrain());
+        const int32_t again = grade(c, graded_class(c), &kept, world.terrain());
+        if (first != c.result || again != c.result)
+            std::fprintf(stderr, "%s with a window: %d, %d\n", c.name, first, again);
+        OA_CHECK(first == c.result);
+        OA_CHECK(again == c.result);
+    }
+}
+
+/// One map, graded with and without the window.
+void check_graded_map() {
+    const auto rectangle = [](const auto& c,
+                              const MovementClass& grader,
+                              CellGradeWindow* window,
+                              const MapWorld& world) {
+        return map_grade_rect(grader, c.x, c.z, c.width, c.height, window, world);
+    };
+    const auto footprint = [](const auto& c,
+                              const MovementClass& grader,
+                              CellGradeWindow* window,
+                              const MapWorld& world) {
+        return map_grade_rect_with_edges(grader, c.x, c.z, window, world);
+    };
+    check_without_window(rect_direct_cases, rectangle);
+    check_with_window(rect_window_cases, rectangle);
+    check_without_window(edges_direct_cases, footprint);
+    check_with_window(edges_window_cases, footprint);
 }
 
 void check_edge_corners() {
@@ -2813,7 +3382,7 @@ void check_edge_corners() {
     const int32_t corners[] = {11, 20, 33, 12};
     for (int32_t index : corners) {
         block_plot(wide, index);
-        OA_CHECK(map_score_rect_edges(wide_class, 2, 2, wide.map()) == 4);
+        OA_CHECK(map_grade_rect_with_edges(wide_class, 2, 2, nullptr, wide.terrain()) == 4);
         wide.plots[static_cast<std::size_t>(index)].feature = 0xffff;
     }
 }
@@ -3006,7 +3575,7 @@ void check_names() {
     bool saw_flyer = false;
     for (const std::string_view name : not_implemented_routines()) {
         OA_CHECK(name != "path_cell_from_world");
-        OA_CHECK(name != "map_score_move_rect");
+        OA_CHECK(name != "map_fill_grade_window");
         OA_CHECK(name != "sim_retarget_grid_link");
         if (name == "sim_step_flyers_second" || name == "sim_step_flyers_first")
             saw_flyer = true;
@@ -3054,43 +3623,43 @@ void call_short_grades() {
     map_fill_grade_window(open_grader(), 0, 0, 1, 1, grades, window, world_view(world));
 }
 
-void call_score_match() {
-    MoveMap map{};
-    (void)map_score_move_rect(open_class(), 0, 0, 1, 1, map);
+void call_grade_match() {
+    const MapWorld map{};
+    (void)map_grade_rect(open_class(), 0, 0, 1, 1, nullptr, map);
 }
 
-void call_score_plot() {
+void call_grade_plot() {
     World world(2, 2);
-    MoveMap map = world.map();
+    MapWorld map = world.terrain();
     map.plots = nullptr;
-    (void)map_score_move_rect(open_class(), 0, 0, 1, 1, map);
+    (void)map_grade_rect(open_class(), 0, 0, 1, 1, nullptr, map);
 }
 
-void call_score_feature() {
+void call_grade_feature() {
     World world(2, 2);
     world.plots[0].feature = 0;
-    MoveMap map = world.map();
+    MapWorld map = world.terrain();
     map.features = nullptr;
-    (void)map_score_move_rect(open_class(), 0, 0, 1, 1, map);
+    (void)map_grade_rect(open_class(), 0, 0, 1, 1, nullptr, map);
 }
 
-void call_score_definition() {
+void call_grade_definition() {
     World world(2, 2);
     world.units[1].flags = 0x01000000;
-    world.units[1].def = 0;
+    world.units[1].def = 2;
     world.plots[0].ground_unit = 1;
-    (void)map_score_move_rect(open_class(), 0, 0, 1, 1, world.map());
+    (void)map_grade_rect(open_class(), 0, 0, 1, 1, nullptr, world.terrain());
 }
 
-void call_score_motion() {
+void call_grade_motion() {
     World world(2, 2);
     world.units[1].flags = 0x01000000;
     world.units[1].def = 1;
     world.units[1].motion = 1;
     world.plots[0].ground_unit = 1;
-    MoveMap map = world.map();
+    MapWorld map = world.terrain();
     map.motions = nullptr;
-    (void)map_score_move_rect(open_class(), 0, 0, 1, 1, map);
+    (void)map_grade_rect(open_class(), 0, 0, 1, 1, nullptr, map);
 }
 
 void call_open_match() {
@@ -3208,11 +3777,11 @@ void check_ends() {
     expect_end("sim_retarget_grid_link: grid cell\n", call_null_cell);
     expect_end("path_bind_goal: navigator unit\n", call_missing_nav);
     expect_end("map_fill_grade_window: grade window\n", call_short_grades);
-    expect_end("map_score_move_rect: match\n", call_score_match);
-    expect_end("map_score_move_rect: map plot\n", call_score_plot);
-    expect_end("map_score_move_rect: feature definition\n", call_score_feature);
-    expect_end("map_score_move_rect: unit definition\n", call_score_definition);
-    expect_end("map_score_move_rect: motion\n", call_score_motion);
+    expect_end("not implemented: match\n", call_grade_match);
+    expect_end("not implemented: plots\n", call_grade_plot);
+    expect_end("not implemented: feature_defs\n", call_grade_feature);
+    expect_end("not implemented: unit_definition\n", call_grade_definition);
+    expect_end("not implemented: motion\n", call_grade_motion);
     expect_end("map_footprint_is_open: match\n", call_open_match);
     expect_end("map_footprint_is_open: unit definition\n", call_open_definition);
     expect_end("map_footprint_is_open: feature definition\n", call_open_feature);
@@ -3486,6 +4055,7 @@ int main() {
     check_bind_edges();
     check_grade_edges();
     check_edge_corners();
+    check_graded_map();
     check_open_edges();
     check_landing();
     check_lists_and_overlap();

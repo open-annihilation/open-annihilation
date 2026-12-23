@@ -6539,11 +6539,96 @@ void check_grade_cell() {
         const int32_t slot = window_index(c.win_oz, c.win_ox, 1, 1);
         OA_CHECK(slot >= 0 && slot <= window_last);
         window.cells[slot] = c.cell_1_1;
-        const int32_t got = map_grade_cell(grader, plot, c.x, c.z, window, world);
+        const int32_t got = map_grade_cell(grader, plot, c.x, c.z, &window, world);
         OA_CHECK(got == c.result);
         expect_slot(
             window, c.win_oz, c.win_ox, 1, 1, c.cell_1_1, c.cell_1_1_written, c.cell_1_1_after
         );
+    }
+}
+
+// clang-format off
+// Reference cases, generated: set tqwnzjqnhx, 4 cases. Do not edit by hand.
+enum GradeAnchorBuffer : int8_t { grade_anchor_grader, grade_anchor_plots, grade_anchor_game, grade_anchor_features };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct GradeAnchorRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct GradeAnchorCase {
+    const char* name{};
+    GradeAnchorRef class_ref{};
+    GradeAnchorRef plot_ref{};
+    int32_t x{};
+    int32_t z{};
+    int16_t grader_footprint_x{};
+    int16_t grader_footprint_z{};
+    uint32_t grader_near_tick{};
+    uint32_t grader_far_tick{};
+    uint16_t plots_anchor{};
+    int32_t game_tiles_x{};
+    int32_t game_tiles_y{};
+    uint8_t game_sea{};
+    int32_t game_feature_count{};
+    GradeAnchorRef game_feature_defs{};
+    GradeAnchorRef game_plots{};
+    GradeAnchorRef game_ptr{};
+    int32_t kept{};
+    int32_t result{};
+    bool kept_written{};
+    int32_t kept_after{};
+};
+inline constexpr GradeAnchorCase grade_anchor_cases[] = {
+    {"anchor holds no feature", {grade_anchor_grader, 0}, {grade_anchor_plots, 14}, 1, 0, 1, 1, 100u, 10u, 65535u, 2, 1, 50u, 3, {grade_anchor_features, 0}, {grade_anchor_plots, 0}, {grade_anchor_game, 0}, 0, 6, true, 7},
+    {"anchor is another continuation", {grade_anchor_grader, 0}, {grade_anchor_plots, 14}, 1, 0, 1, 1, 100u, 10u, 65534u, 2, 1, 50u, 3, {grade_anchor_features, 0}, {grade_anchor_plots, 0}, {grade_anchor_game, 0}, 0, 6, true, 7},
+    {"anchor is a sentinel", {grade_anchor_grader, 0}, {grade_anchor_plots, 14}, 1, 0, 1, 1, 100u, 10u, 65530u, 2, 1, 50u, 3, {grade_anchor_features, 0}, {grade_anchor_plots, 0}, {grade_anchor_game, 0}, 0, 6, true, 7},
+    {"anchor blocks", {grade_anchor_grader, 0}, {grade_anchor_plots, 14}, 1, 0, 1, 1, 100u, 10u, 0u, 2, 1, 50u, 3, {grade_anchor_features, 0}, {grade_anchor_plots, 0}, {grade_anchor_game, 0}, 0, 0, true, 1},
+};
+// End of reference cases tqwnzjqnhx.
+// clang-format on
+
+/// A continuation reads its anchor's feature, with and without the window.
+void check_grade_anchor() {
+    for (const GradeAnchorCase& c : grade_anchor_cases) {
+        const MovementClass grader = make_class(
+            c.grader_footprint_x,
+            c.grader_footprint_z,
+            30,
+            -10000,
+            10,
+            -10000,
+            10,
+            5,
+            12,
+            8,
+            0,
+            c.grader_near_tick,
+            c.grader_far_tick
+        );
+        KingdomsGame game{};
+        game.map_tiles_x = c.game_tiles_x;
+        game.map_tiles_y = c.game_tiles_y;
+        game.sea_level = c.game_sea;
+        game.feature_def_count = c.game_feature_count;
+        KingdomsFeature features[3]{};
+        features[0].flags = 0x20;
+        MapPlot plots[2]{};
+        for (MapPlot& plot : plots) {
+            plot.low_height = 60;
+            plot.high_height = 60;
+        }
+        plots[0].feature = c.plots_anchor;
+        plots[1].feature = 0xfffe;
+        plots[1].back_x = 1;
+        MapWorld world{};
+        world.game = &game;
+        world.plots = plots;
+        world.features = features;
+        CellGradeWindow window{};
+        OA_CHECK(map_grade_cell(grader, plots[1], c.x, c.z, &window, world) == c.result);
+        OA_CHECK(window.cells[1] == c.kept_after);
+        OA_CHECK(map_grade_cell(grader, plots[1], c.x, c.z, nullptr, world) == c.result);
     }
 }
 
@@ -6581,7 +6666,7 @@ void check_grade_rect() {
         window.origin_x = c.win_ox;
         window.origin_z = c.win_oz;
         const int32_t got =
-            map_grade_rect(grader, c.origin_x, c.origin_z, c.width, c.height, window, world);
+            map_grade_rect(grader, c.origin_x, c.origin_z, c.width, c.height, &window, world);
         OA_CHECK(got == c.result);
         expect_slot(
             window, c.win_oz, c.win_ox, 0, 0, c.cell_0_0, c.cell_0_0_written, c.cell_0_0_after
@@ -6669,7 +6754,7 @@ void check_grade_edges() {
         window.origin_x = c.win_ox;
         window.origin_z = c.win_oz;
         const int32_t got =
-            map_grade_rect_with_edges(grader, c.origin_x, c.origin_z, window, world);
+            map_grade_rect_with_edges(grader, c.origin_x, c.origin_z, &window, world);
         OA_CHECK(got == c.result);
         expect_slot(
             window, c.win_oz, c.win_ox, 3, 3, c.cell_3_3, c.cell_3_3_written, c.cell_3_3_after
@@ -9560,7 +9645,7 @@ void check_missing_tables() {
     MapPlot plots[2]{};
     MovementClass grader{};
     CellGradeWindow window{};
-    const auto grade = [&] { map_grade_cell(grader, plots[1], 0, 0, window, world); };
+    const auto grade = [&] { map_grade_cell(grader, plots[1], 0, 0, &window, world); };
     game.feature_def_count = 1;
     expect_abort(grade, "not implemented: feature_defs\n");
     KingdomsFeature features[2]{};
@@ -9689,6 +9774,7 @@ void check_limits() {
 int main() {
     check_windows();
     check_grade_cell();
+    check_grade_anchor();
     check_grade_rect();
     check_grade_edges();
     check_shore();

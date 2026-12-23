@@ -26,7 +26,7 @@ using Plot = map::MapPlot;
 namespace game_math = oa::base::game_math;
 namespace spatial = oa::sim::occupancy_shared;
 
-enum class FaultSite : uint8_t { score, footprint, init_nav, link_head };
+enum class FaultSite : uint8_t { footprint, init_nav, link_head };
 
 enum class FaultKind : uint8_t { match, definition, feature, plot };
 
@@ -37,18 +37,6 @@ enum class FaultKind : uint8_t { match, definition, feature, plot };
 }
 
 [[noreturn]] void fault_at(FaultSite site, FaultKind kind) noexcept {
-    if (site == FaultSite::score && kind == FaultKind::match) {
-        missing("map_score_move_rect", "match");
-    }
-    if (site == FaultSite::score && kind == FaultKind::definition) {
-        missing("map_score_move_rect", "unit definition");
-    }
-    if (site == FaultSite::score && kind == FaultKind::feature) {
-        missing("map_score_move_rect", "feature definition");
-    }
-    if (site == FaultSite::score && kind == FaultKind::plot) {
-        missing("map_score_move_rect", "map plot");
-    }
     if (site == FaultSite::footprint && kind == FaultKind::match) {
         missing("map_footprint_is_open", "match");
     }
@@ -185,14 +173,6 @@ definition_of(const KingdomsUnit& unit, const MoveMap& map, FaultSite site) noex
     return map.definitions[unit.def];
 }
 
-[[nodiscard]] const MotionClock& motion_of(const KingdomsUnit& unit, const MoveMap& map) noexcept {
-    if (map.motions == nullptr || unit.motion == 0 ||
-        unit.motion > static_cast<oa_ref32>(map.motion_count)) {
-        missing("map_score_move_rect", "motion");
-    }
-    return map.motions[unit.motion - 1];
-}
-
 [[nodiscard]] uint32_t feature_flags(const MoveMap& map, uint16_t index, FaultSite site) noexcept {
     const KingdomsGame& game = match_of(map, site);
     if (map.features == nullptr || static_cast<int32_t>(index) >= game.feature_def_count) {
@@ -225,143 +205,6 @@ definition_of(const KingdomsUnit& unit, const MoveMap& map, FaultSite site) noex
 
 [[nodiscard]] bool blocking_bit(uint32_t flags) noexcept {
     return ((flags >> 5) & 1u) != 0;
-}
-
-/// Feature pass of one cell. -1 rejects the rectangle. Otherwise the grade so far.
-[[nodiscard]] int32_t apply_feature(
-    int32_t score, const Plot& plot, int32_t index, const MoveMap& map, int32_t tiles_x
-) noexcept {
-    const uint16_t word = plot.feature;
-    if (word == map::feature_none) {
-        return score;
-    }
-    const KingdomsGame& game = match_of(map, FaultSite::score);
-    bool blocking = false;
-    bool second = false;
-    if (word < map::feature_index_limit) {
-        if (static_cast<int32_t>(word) >= game.feature_def_count) {
-            second = true;
-        } else {
-            blocking = blocking_bit(feature_flags(map, word, FaultSite::score));
-        }
-    } else if (word == map::feature_continuation) {
-        const int32_t anchor = anchor_index(plot, index, tiles_x);
-        const uint16_t anchored = plot_at(map, anchor, FaultSite::score).feature;
-        if (anchored >= map::feature_index_limit) {
-            return score;
-        }
-        blocking = blocking_bit(feature_flags(map, anchored, FaultSite::score));
-    } else {
-        second = true;
-    }
-    if (!second && !blocking) {
-        return score;
-    }
-    if (word < map::feature_index_limit) {
-        if (static_cast<int32_t>(word) >= game.feature_def_count) {
-            return -1;
-        }
-        const uint32_t flags = feature_flags(map, word, FaultSite::score);
-        if ((flags & OA_KINGDOMS_FEATURE_BLOCKING) == 0 ||
-            (flags & OA_KINGDOMS_FEATURE_DECAYS) == 0) {
-            return -1;
-        }
-        return 1;
-    }
-    if (word == map::feature_continuation) {
-        const int32_t anchor = anchor_index(plot, index, tiles_x);
-        const uint16_t anchored = plot_at(map, anchor, FaultSite::score).feature;
-        if (anchored >= map::feature_index_limit ||
-            static_cast<int32_t>(anchored) >= game.feature_def_count) {
-            return -1;
-        }
-        const uint32_t flags = feature_flags(map, anchored, FaultSite::score);
-        if ((flags & OA_KINGDOMS_FEATURE_BLOCKING) == 0 ||
-            (flags & OA_KINGDOMS_FEATURE_DECAYS) == 0) {
-            return -1;
-        }
-        return 1;
-    }
-    return -1;
-}
-
-[[nodiscard]] int32_t apply_occupant(
-    int32_t score, const Plot& plot, const MoveClass& move_class, const MoveMap& map
-) noexcept {
-    KingdomsUnit* unit = unit_at(map.units, plot.ground_unit);
-    if (unit == nullptr || (unit->flags & OA_KINGDOMS_UNIT_ALIVE) == 0) {
-        return score;
-    }
-    const KingdomsUnitDef& def = definition_of(*unit, map, FaultSite::score);
-    if ((def.capability_flags & OA_KINGDOMS_CAP_GATE) != 0 &&
-        (plot.marks & plot_mark_gate_open) != 0) {
-        if (score > 3) {
-            score = 3;
-        }
-        return score;
-    }
-    if (unit->motion == 0) {
-        return -1;
-    }
-    if (slot_of(map.units, unit) == move_class.noted_unit) {
-        return score;
-    }
-    const MotionClock& clock = motion_of(*unit, map);
-    if (clock.stamp < move_class.far_tick) {
-        return -1;
-    }
-    const int32_t below = clock.stamp < move_class.near_tick ? 1 : 0;
-    const int32_t band = 2;
-    if (below == band) {
-        return -1;
-    }
-    if (below == 1 && score > band) {
-        score = band;
-    }
-    return score;
-}
-
-[[nodiscard]] int32_t apply_terrain(
-    int32_t score,
-    const Plot& plot,
-    const MoveClass& move_class,
-    int32_t sea,
-    uint8_t sea_byte,
-    int32_t floor_limit,
-    int32_t ceil_limit
-) noexcept {
-    const int32_t low = plot.low_height;
-    if (low < floor_limit) {
-        return -1;
-    }
-    const int32_t high = plot.high_height;
-    if (high > ceil_limit) {
-        return -1;
-    }
-    const uint8_t slope = static_cast<uint8_t>(plot.high_height - plot.low_height);
-    const bool underwater = plot.low_height < sea_byte;
-    const bool within_bad =
-        underwater ? slope <= move_class.bad_water_slope : slope <= move_class.bad_slope;
-    const uint8_t limit = underwater ? move_class.max_water_slope : move_class.max_slope;
-    if (!within_bad && slope > limit) {
-        return -1;
-    }
-    const bool road = (plot.marks & map::plot_mark_road) != 0;
-    if (!within_bad && !road) {
-        if (score > 4) {
-            score = 4;
-        }
-    } else if (score > 4) {
-        const int32_t bad_floor = sea - static_cast<int32_t>(move_class.bad_max_water_depth);
-        const int32_t bad_ceil = sea - static_cast<int32_t>(move_class.bad_min_water_depth);
-        if (low < bad_floor || high > bad_ceil) {
-            score = 4;
-        }
-    }
-    if (!road && score > 6) {
-        score = 6;
-    }
-    return score;
 }
 
 [[nodiscard]] bool other_alive(const KingdomsUnit* other, const KingdomsUnit& self) noexcept {
@@ -601,111 +444,15 @@ uint8_t map_classify_plot_cell(
     ) {
         return 0;
     }
-    int32_t score = 7;
+    uint32_t flags = 0;
     if (feature < map::feature_index_limit) {
         if (feature >= features.size())
             missing("map_classify_plot_cell", "feature");
-        const uint32_t flags = features[feature].flags;
-        if (blocking_bit(flags)) {
-            if ((flags & OA_KINGDOMS_FEATURE_DECAYS) == 0)
-                return 0;
-            score = 1;
-        }
+        flags = features[feature].flags;
     }
-    const int32_t sea = game.sea_level;
-    const int32_t grade = apply_terrain(
-        score,
-        plot,
-        move_class,
-        sea,
-        game.sea_level,
-        sea - move_class.max_water_depth,
-        sea - move_class.min_water_depth
+    return static_cast<uint8_t>(
+        map::map_grade_terrain(map::map_grade_feature(flags), plot, move_class, game.sea_level)
     );
-    return grade < 0 ? uint8_t{0} : static_cast<uint8_t>(grade);
-}
-
-int32_t map_score_move_rect(
-    const MoveClass& move_class,
-    int32_t x,
-    int32_t z,
-    int32_t width,
-    int32_t height,
-    const MoveMap& map
-) noexcept {
-    if (x < 0 || z < 0) {
-        return 0;
-    }
-    const KingdomsGame& game = match_of(map, FaultSite::score);
-    if (wrap_add(x, width) >= game.map_tiles_x || wrap_add(z, height) >= game.map_tiles_y) {
-        return 0;
-    }
-    int32_t score = 7;
-    if (height <= 0) {
-        return score;
-    }
-    const int32_t tiles_x = game.map_tiles_x;
-    const uint8_t sea_byte = game.sea_level;
-    const int32_t sea = sea_byte;
-    const int32_t floor_limit = sea - static_cast<int32_t>(move_class.max_water_depth);
-    const int32_t ceil_limit = sea - static_cast<int32_t>(move_class.min_water_depth);
-    int32_t index = z * tiles_x + x;
-    for (int32_t row = 0; row < height; ++row) {
-        if (width > 0) {
-            for (int32_t column = 0; column < width; ++column) {
-                const Plot& plot = plot_at(map, index, FaultSite::score);
-                score = apply_feature(score, plot, index, map, tiles_x);
-                if (score < 0) {
-                    return 0;
-                }
-                score = apply_occupant(score, plot, move_class, map);
-                if (score < 0) {
-                    return 0;
-                }
-                score =
-                    apply_terrain(score, plot, move_class, sea, sea_byte, floor_limit, ceil_limit);
-                if (score < 0) {
-                    return 0;
-                }
-                ++index;
-            }
-        }
-        index = wrap_add(index, wrap_sub(tiles_x, width));
-    }
-    return score;
-}
-
-int32_t map_score_rect_edges(
-    const MoveClass& move_class, int32_t x, int32_t z, const MoveMap& map
-) noexcept {
-    const int32_t footprint_x = move_class.footprint_x;
-    const int32_t footprint_z = move_class.footprint_z;
-    const int32_t body = map_score_move_rect(move_class, x, z, footprint_x, footprint_z, map);
-    if (static_cast<uint32_t>(body) <= 4u) {
-        return body;
-    }
-    const int32_t west = wrap_add(x, -1);
-    const int32_t north = wrap_add(z, -1);
-    const int32_t edge_x = wrap_add(footprint_x, 1);
-    const int32_t edge_z = wrap_add(footprint_z, 1);
-    if (static_cast<uint32_t>(map_score_move_rect(move_class, west, north, edge_x, 1, map)) < 6u) {
-        return 4;
-    }
-    if (static_cast<uint32_t>(
-            map_score_move_rect(move_class, wrap_add(x, footprint_x), north, 1, edge_z, map)
-        ) < 6u) {
-        return 4;
-    }
-    if (static_cast<uint32_t>(
-            map_score_move_rect(move_class, x, wrap_add(z, footprint_z), edge_x, 1, map)
-        ) < 6u) {
-        return 4;
-    }
-    const int32_t last = map_score_move_rect(move_class, west, z, 1, edge_z, map);
-    if (static_cast<uint32_t>(last) < 6u) {
-        return 4;
-    }
-    return body;
 }
 
 void map_fill_grade_window(
@@ -738,7 +485,7 @@ void map_fill_grade_window(
                 cell_x >= game->map_tiles_x || cell_z >= game->map_tiles_y) {
                 missing("map_fill_grade_window", "map plot");
             }
-            grades[cursor] = map::map_grade_rect_with_edges(grader, cell_x, cell_z, window, world);
+            grades[cursor] = map::map_grade_rect_with_edges(grader, cell_x, cell_z, &window, world);
             ++cursor;
         }
     }
