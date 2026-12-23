@@ -442,8 +442,10 @@ bool read_manifest(
     // file, a stray file, a picture of the wrong size and a bad manifest.
     const bool any_game = context.options != nullptr && context.options->graphics_any_game;
     if (!any_game) {
+        const auto* game =
+            context.options != nullptr ? oa::platform::find_game(context.options->game) : nullptr;
         const std::string for_other_game = oa::data::content_bundles::package_game_refusal(
-            manifest.supported_games, oa::platform::game_in_play().id
+            manifest.supported_games, game ? game->id : oa::platform::game_in_play().id
         );
         if (!for_other_game.empty()) {
             problem = problem_of(Refusal::unfit, {}, for_other_game);

@@ -307,6 +307,8 @@ bool tab_holds(Tab tab, Kind kind) {
         return kind == Kind::key_layout;
     case Tab::languages:
         return kind == Kind::language;
+    case Tab::graphics:
+        return kind == Kind::graphics_pack;
     case Tab::updates:
         return true;
     case Tab::registries:

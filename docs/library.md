@@ -683,10 +683,10 @@ the move finishes.
 ## Tabs and states
 
 The tabs are **Games**, **Active**, **Replays**, **Mods**, **Maps**, **Mutators**, **Brains**,
-**Keys**, **Languages**, **Updates** and **Registries**. Replays is third, under
+**Keys**, **Languages**, **Graphics**, **Updates** and **Registries**. Replays is third, under
 Active, with a film frame for its icon ([Replays](#replays)). Each tab after Active shows how many it
 lists under All, before a search or a tag, after its title: "Replays (28)", "Mods (11)", "Maps (2)",
-"Mutators (4)", "Brains (3)", "Keys (3)", "Languages (2)", "Updates (2)", "Registries (2)". The
+"Mutators (4)", "Brains (3)", "Keys (3)", "Languages (2)", "Graphics (1)", "Updates (2)", "Registries (2)". The
 count is drawn in the hint colour. The names are always the full ones. OA default is left out of the Keys count.
 The open tab is a filled row with the lime bar. On a catalogue tab the search sits at the right of the heading row, at the control's height.
 When the tabs, filters and tags are taller than the list, the list scrolls, and the open tab is in view when it opens. The wheel over the list scrolls it.
@@ -697,6 +697,10 @@ Updates counts the updates you can install, as the OA button's dot does.
 Registries counts the registries listed. Registries is last, and it is
 where registries are added, checked and turned off
 ([the Registries tab](#the-registries-tab)).
+
+**Graphics** lists graphics packs for the game you are playing. Choose
+**Installed** to see just the packs on this computer. To turn a pack on
+or off without uninstalling it, use **Graphics** in Settings.
 
 Each row shows the package's badge (its own picture, or up to three
 letters), its name, its version ("4.8 · rev 4" from its second packaging

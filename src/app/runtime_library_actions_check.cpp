@@ -66,6 +66,7 @@
 #include "web_link_state.hpp"
 
 #include "oa/app/content/downloads.hpp"
+#include "oa/app/content/library.hpp"
 #include "oa/app/content/updates.hpp"
 #include "oa/app/game_directory.hpp"
 #include "oa/app/mutators_memory.hpp"
@@ -357,6 +358,25 @@ std::string profile_text(
            std::string(more);
 }
 
+/// Writes the files of a Library package.
+///
+/// @param file the archive to create
+/// @param listed its entries
+void write_library_archive(
+    const fs::path& file, const std::vector<oa::formats::zip::NewEntry>& listed
+) {
+    std::vector<uint8_t> archive;
+    oa::formats::zip::ZipError error{};
+    require(oa::formats::zip::write_archive(listed, archive, error), "a package could not be made");
+    std::error_code made;
+    fs::create_directories(file.parent_path(), made);
+    std::ofstream out(file, std::ios::binary | std::ios::trunc);
+    out.write(
+        reinterpret_cast<const char*>(archive.data()), static_cast<std::streamsize>(archive.size())
+    );
+    require(static_cast<bool>(out), "a package could not be written");
+}
+
 /// Writes a package of stored entries, its profile at its top.
 ///
 /// @param file the package
@@ -370,16 +390,7 @@ void write_package(const fs::path& file, const std::string& profile, int revisio
         {"oamod.yaml", manifest},
         {"units/readme.txt", text},
     };
-    std::vector<uint8_t> archive;
-    oa::formats::zip::ZipError error{};
-    require(oa::formats::zip::write_archive(listed, archive, error), "a package could not be made");
-    std::error_code made;
-    fs::create_directories(file.parent_path(), made);
-    std::ofstream out(file, std::ios::binary | std::ios::trunc);
-    out.write(
-        reinterpret_cast<const char*>(archive.data()), static_cast<std::streamsize>(archive.size())
-    );
-    require(static_cast<bool>(out), "a package could not be written");
+    write_library_archive(file, listed);
 }
 
 /// Writes Fast Builders as a small .oamut: its manifest, its entry and a note.
@@ -809,6 +820,18 @@ void Runtime::check_library_install() {
                 fixture.inputs.installed.push_back(std::move(shown));
             }
         }
+        if (options_.restarts == 0) {
+            for (const auto& pack : content::list_installed(user_folder_)) {
+                if (!pack.kind || pack.kind->name != "oagfx" || !pack.origin)
+                    continue;
+                auto& row = fixture.inputs.installed.emplace_back();
+                content::copy_installed_row(
+                    row, library::Kind::graphics_pack, pack.key, pack, pack.author, false
+                );
+                row.registry = pack.origin->registry;
+                row.release = pack.origin->release;
+            }
+        }
         fixture.inputs.installed.insert(
             fixture.inputs.installed.end(), beside_mods.begin(), beside_mods.end()
         );
@@ -1201,6 +1224,86 @@ void Runtime::check_library_install() {
                 !library_registry_built_in(kAddedOther),
             "library_registry_built_in does not answer as the feed's registries say"
         );
+        // The same registry offers one graphics pack for each game.
+        {
+            for (const std::string game : {"totala", "kingdoms"}) {
+                library::Listing pack;
+                pack.registry = std::string(kBuiltIn);
+                pack.kind = library::Kind::graphics_pack;
+                pack.key = game + "-ridge";
+                pack.name = game + " Ridge Art";
+                pack.version = "1.0";
+                pack.release = 1;
+                pack.supported_games = {game};
+                fixture.inputs.listings.push_back(std::move(pack));
+            }
+            open_the_library();
+            click_named("oa.library.tab.graphics");
+            frames();
+            constexpr std::string_view row = "oa.library.row.check-builtin.totala-ridge";
+            require(
+                host.model.visible.size() == 1 && named(row) &&
+                    !named("oa.library.row.check-builtin.kingdoms-ridge"),
+                "Graphics did not show just the Total Annihilation pack"
+            );
+            show_entry(row);
+            press_action("get");
+            require(
+                fixture.queued.size() == 1 && fixture.queued.back().registry == kBuiltIn &&
+                    fixture.queued.back().key == "totala-ridge" &&
+                    fixture.queued.back().reason == content::DownloadReason::install,
+                "GET did not request the Total Annihilation graphics pack"
+            );
+            const std::string key =
+                std::string(settings::key::graphics_pack_prefix) + "totala-ridge";
+            for (int release : {1, 2}) {
+                const std::string version = std::to_string(release) + ".0";
+                const std::string manifest =
+                    "oagfx: 1\nid: totala-ridge\nname: totala Ridge Art\nversion: \"" + version +
+                    "\"\nauthor: {name: Ridge}\nlicence: Original work.\nsupportedGames: "
+                    "[totala]\n";
+                const std::vector<uint8_t> bytes(manifest.begin(), manifest.end());
+                const fs::path file = packages / ("ridge-" + version + ".oagfx");
+                write_library_archive(file, {{"oagfx.yaml", bytes}});
+                post_catalogue(
+                    file,
+                    kBuiltIn,
+                    "totala-ridge",
+                    "totala Ridge Art",
+                    release,
+                    library::Kind::graphics_pack
+                );
+                installs_quietly("Ridge Art", kBuiltIn, "totala-ridge");
+                show_entry(row);
+                const auto* selected = library::selected_entry(host.model);
+                require(
+                    selected && selected->installed && selected->installed->version == version &&
+                        selected->installed->release == release,
+                    "Graphics did not list the installed release"
+                );
+                if (release == 1)
+                    preference_values_[key] = "0";
+            }
+            require(
+                !settings::graphics_pack_on(
+                    settings::read_settings(preference_values_, {}, false), "totala-ridge"
+                ),
+                "an update turned Ridge Art back on"
+            );
+            preference_values_.erase(key);
+            press_action("uninstall");
+            click_named("oa.prompt.uninstall");
+            frames();
+            require(
+                !fs::exists(user_folder_ / "Graphics" / "totala-ridge"), "Ridge Art was not removed"
+            );
+            close_the_library();
+            fixture.inputs.queue.clear();
+            fixture.inputs.listings.clear();
+            fixture.queued.clear();
+            std::cout << "library install check: graphics pack installed, updated while off and "
+                         "removed\n";
+        }
         open_the_library();
 
         // 1. An added registry's mod installs with no question, and its

@@ -148,6 +148,52 @@ void expect_row(
     OA_CHECK(shows(library, key) == accepted(games, playing_id(kingdoms)));
 }
 
+/// Graphics separates the two games' offers and installed packs across a switch.
+void test_graphics() {
+    lib::Inputs inputs;
+    play(inputs, true);
+    for (const std::string game : {"kingdoms", "totala"}) {
+        auto art = package(lib::Kind::graphics_pack, game + "-art", {game});
+        art.registry = "ridge";
+        art.release = 1;
+        lib::UpdateNote update;
+        update.kind = art.kind;
+        update.registry = art.registry;
+        update.key = art.key;
+        update.to_release = 2;
+        update.to_version = "2.0";
+        inputs.updates.push_back(std::move(update));
+        inputs.installed.push_back(std::move(art));
+        lib::Listing offer;
+        offer.registry = "ridge";
+        offer.kind = lib::Kind::graphics_pack;
+        offer.key = game + "-light";
+        offer.name = offer.key;
+        offer.supported_games = {game};
+        inputs.listings.push_back(std::move(offer));
+    }
+    inputs.installed.push_back(package(lib::Kind::mod, "ridge", {"kingdoms", "totala"}));
+    lib::Library library;
+    lib::refresh(library, std::move(inputs));
+    lib::set_tab(library, lib::Tab::graphics);
+    for (const bool kingdoms : {true, false}) {
+        show_game(library, kingdoms);
+        const std::string game(playing_id(kingdoms));
+        lib::set_filter(library, lib::Filter::all);
+        OA_CHECK(lib::tab_count(library, library.tab) == 2);
+        OA_CHECK(library.visible.size() == 2);
+        OA_CHECK(shows(library, game + "-art"));
+        OA_CHECK(shows(library, game + "-light"));
+        lib::set_query(library, "light");
+        OA_CHECK(library.visible.size() == 1 && shows(library, game + "-light"));
+        lib::set_query(library, {});
+        lib::set_filter(library, lib::Filter::installed);
+        OA_CHECK(library.visible.size() == 1 && shows(library, game + "-art"));
+        lib::set_filter(library, lib::Filter::updates);
+        OA_CHECK(library.visible.size() == 1 && shows(library, game + "-art"));
+    }
+}
+
 /// The lists, the Active face and the same lists after the game changes.
 void test_swap() {
     const std::vector<std::string> kingdoms_games{std::string(oa::platform::kingdoms().id)};
@@ -342,6 +388,7 @@ void test_tones() {
 
 int main() {
     test_swap();
+    test_graphics();
     test_slot_ids();
     test_tones();
     return oa::test::check_exit_status();

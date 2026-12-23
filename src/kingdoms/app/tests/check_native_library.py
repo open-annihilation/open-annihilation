@@ -18,14 +18,20 @@ the game exits 0 and its standard output:
 - names the mod the brain is also made for;
 - marks the mutator for Total Annihilation, and only that, not compatible.
 
+The check also opens Graphics with a pack installed for each game and removes
+only the Kingdoms pack after confirmation.
+
 It sets OA_NOTE_LIBRARY so the game prints those lines. A shipped run leaves
 that unset and prints none.
 """
+import json
 import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+from check_native_overlay import BOOKS, Shown
 
 MOD = """oamod: 1
 id: tak-ridge
@@ -108,12 +114,14 @@ LINES = (
     "Library not-compatible ta-range",
 )
 
-CLICK = (
-    '{"steps":['
-    '{"frame":5,"events":[{"kind":"button_down","x":544,"y":36,"button":"left"}]},'
-    '{"frame":6,"events":[{"kind":"button_up","x":544,"y":36,"button":"left"}]}'
-    "]}\n"
-)
+GRAPHICS = """oagfx: 1
+id: {game}-ridge
+name: "{game} Ridge Art"
+version: "1.0"
+author: {{name: Open Annihilation}}
+licence: Original work.
+supportedGames: [{game}]
+"""
 
 
 def seed(home):
@@ -140,6 +148,8 @@ def seed(home):
         # installed-package reader lists it, and only its id tells it apart.
         "Keys/tak-keys-kept/oakeys.yaml": KEYS.format(id="own-tak-keys"),
     }
+    for game in ("totala", "kingdoms"):
+        packages[f"Graphics/{game}-ridge/oagfx.yaml"] = GRAPHICS.format(game=game)
     for name, text in packages.items():
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -162,8 +172,10 @@ def main(argv=None):
     home.mkdir(parents=True)
     seed(home)
     events = home / "library-click.json"
-    events.write_text(CLICK, encoding="utf-8")
-    command += ["--input-events", str(events)]
+    picture = home / "library.ppm"
+    root = home / "Documents" / "Open Annihilation"
+    command += ["--input-events", str(events), "--resolution", "1280x960",
+                "--snapshot", str(picture), "--user-folder", str(root)]
     environment = dict(os.environ, HOME=str(home))
     environment.pop("XDG_CONFIG_HOME", None)
     environment.pop("XDG_DATA_HOME", None)
@@ -174,12 +186,23 @@ def main(argv=None):
         if word == "--unset" and index + 1 < len(options):
             environment.pop(options[index + 1], None)
     environment["OA_NOTE_LIBRARY"] = "1"
-    run = subprocess.run(command, capture_output=True, env=environment, timeout=160, check=False)
-    out = run.stdout.decode("utf-8", "replace")
-    err = run.stderr.decode("utf-8", "replace")
+    steps = [BOOKS]
+
+    def show():
+        """Replay the presses from the menu and read the controls in the window."""
+        events.write_text(json.dumps({"steps": [
+            {"frame": frame, "events": press} for frame, press in enumerate(steps, 2)
+        ]}), encoding="utf-8")
+        run = subprocess.run(command, capture_output=True, env=environment, timeout=160,
+                             text=True, errors="replace", check=False)
+        if run.returncode:
+            sys.exit(f"Library exited {run.returncode}\n{run.stdout}{run.stderr}")
+        return Shown("Library", run.stdout, picture.read_bytes())
+
+    opened = show()
+    steps.append(opened.press("library.tab.graphics"))
+    out = opened.report
     missing = []
-    if run.returncode != 0:
-        missing.append(f"exit status {run.returncode}")
     for needle in ("library.tab.mods", "Library mods tak-ridge", "Library maps tak-ridge-maps"):
         if needle not in out:
             missing.append(needle)
@@ -188,8 +211,22 @@ def main(argv=None):
     if missing:
         print("native-kingdoms-library failed:", ", ".join(missing), file=sys.stderr)
         print(out, file=sys.stderr)
-        print(err, file=sys.stderr)
         return 1
+    graphics = show()
+    if ("library.row.kingdoms-ridge" not in graphics.controls
+            or "library.row.totala-ridge" in graphics.controls):
+        graphics.fail("Graphics must show only the Kingdoms pack")
+    steps.append(graphics.press("library.action.uninstall"))
+    question = show()
+    packs = root / "Graphics"
+    if not (packs / "kingdoms-ridge").is_dir() or "Graphics/kingdoms-ridge" not in question.report:
+        question.fail("Uninstall must ask before removing the pack")
+    steps.append(question.press("prompt.uninstall"))
+    removed = show()
+    if (packs / "kingdoms-ridge").exists() or not (packs / "totala-ridge").is_dir():
+        removed.fail("Uninstall must remove only the Kingdoms pack")
+    if "Dialog value library.tab.graphics Graphics (0)" not in removed.report:
+        removed.fail("Graphics must be empty after removal")
     return 0
 
 

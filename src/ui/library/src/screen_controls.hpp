@@ -20,7 +20,7 @@ namespace oa::ui::library::controls {
 /// The first tab's control; the others follow in Tab's order.
 inline constexpr kit::ControlId first_tab = 1;
 /// The tab strip's arrow toward the earlier tabs. It is not a tab.
-/// The tabs occupy 1 through tab_total, below the filter menu (12). These sit
+/// The tabs occupy 1 through tab_total, below the tags menu (13). These sit
 /// after MORE ▾ (14) and before the filters (20), so no tab shares a number
 /// with them.
 inline constexpr kit::ControlId tab_scroll_left = 15;
@@ -29,7 +29,7 @@ inline constexpr kit::ControlId tab_scroll_right = 16;
 /// The search field.
 inline constexpr kit::ControlId search = 29;
 /// Compact's filter drop-down (library.filter).
-inline constexpr kit::ControlId filter_menu = 12;
+inline constexpr kit::ControlId filter_menu = 28;
 /// The drop-down of the tags that do not fit (library.tags).
 inline constexpr kit::ControlId tags_menu = 13;
 /// The Compact details page's MORE ▾ (library.action).

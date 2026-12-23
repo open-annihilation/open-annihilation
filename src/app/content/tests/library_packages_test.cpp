@@ -171,12 +171,15 @@ std::string mod_text() {
 /// A graphics pack the library lists beside the mods. The text is the small
 /// manifest the graphics-pack checks already accept.
 ///
+/// @param version the pack version
 /// @return the manifest's text
-std::string gfx_text() {
+std::string gfx_text(std::string_view version = "1.0") {
     return "oagfx: 1\n"
            "id: example-units\n"
            "name: Example units\n"
-           "version: \"1.0\"\n"
+           "version: \"" +
+           std::string(version) +
+           "\"\n"
            "author:\n"
            "  name: The Open Annihilation Authors\n"
            "licence: Original work.\n";
@@ -568,6 +571,44 @@ void test_packages() {
     OA_CHECK(!fs::exists(mod_folder));
     OA_CHECK(!fs::exists(map_folder));
     OA_CHECK(!mentions_mod_directory(hold.user));
+}
+
+/// Installs and replaces a catalogue pack for each game, then removes it from Graphics.
+void test_graphics_releases() {
+    Scratch scratch;
+    Hold hold{scratch.path(), {}};
+    lib::Library library;
+    for (const bool kingdoms : {true, false}) {
+        const std::string game = kingdoms ? "kingdoms" : "totala";
+        const fs::path file = hold.user / "example-units.oagfx";
+        install::Origin origin;
+        origin.kind = install::OriginKind::catalogue;
+        origin.registry = "ridge";
+        origin.catalogue_id = "example-units";
+        for (const std::string version : {"1.0", "2.0"}) {
+            ++origin.release;
+            const std::string manifest = gfx_text(version) + "supportedGames: [" + game + "]\n";
+            write_zip(file, {{"oagfx.yaml", bytes_of(manifest)}});
+            install::post_package_file(file, origin);
+            reload(library, hold, lib::Tab::graphics, kingdoms);
+            OA_CHECK(library.visible.size() == 1);
+            const lib::Entry* row = lib::selected_entry(library);
+            OA_CHECK(row && row->installed && row->installed->version == version);
+            reload(library, hold, lib::Tab::graphics, !kingdoms);
+            OA_CHECK(library.visible.empty());
+        }
+        reload(library, hold, lib::Tab::graphics, kingdoms);
+        const lib::Entry* row = lib::selected_entry(library);
+        OA_CHECK(row && row->id.key == "example-units");
+        if (row == nullptr)
+            return;
+        const auto removed = content::act_on_library_package(
+            hold.user, hold.played, lib::Action::uninstall, library, row->id
+        );
+        OA_CHECK(removed.reload && !fs::exists(hold.user / "Graphics" / "example-units"));
+        reload(library, hold, lib::Tab::graphics, kingdoms);
+        OA_CHECK(library.visible.empty());
+    }
 }
 
 /// A Kingdoms shader shows its manifest details and leaves the list on uninstall.
@@ -1256,6 +1297,7 @@ int main() {
     try {
         test_packages();
         test_installed_shader();
+        test_graphics_releases();
         test_base_game_in_play();
         test_played_mod_fits();
         test_outside_folder();

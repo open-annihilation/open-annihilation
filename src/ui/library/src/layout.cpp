@@ -94,6 +94,7 @@ constexpr std::array<Tab, tab_total> tab_order{
     Tab::brains,
     Tab::keys,
     Tab::languages,
+    Tab::graphics,
     Tab::updates,
     Tab::registries
 };
@@ -108,6 +109,7 @@ constexpr std::array<std::string_view, tab_total> tab_words{
     "brains",
     "keys",
     "languages",
+    "graphics",
     "updates",
     "registries"
 };
@@ -1928,6 +1930,8 @@ std::string_view placeholder_of(const Library& library) {
         return shown(library.text, words::search_keys);
     case Tab::languages:
         return shown(library.text, words::search_languages);
+    case Tab::graphics:
+        return shown(library.text, words::search_graphics);
     case Tab::updates:
         return shown(library.text, words::search_updates);
     case Tab::replays:
@@ -2190,6 +2194,7 @@ std::optional<kit::TagIcon> tab_tag_icon(Tab tab) {
     case Tab::updates:
         return kit::TagIcon::economy;
     case Tab::games:
+    case Tab::graphics:
     case Tab::replays:
     case Tab::keys:
     case Tab::registries:
@@ -2333,7 +2338,7 @@ void add_section_nav(Building& building, const kit::Rect& column) {
         part.mark = tab_mark(tab);
         if (tab == Tab::replays)
             part.picture = LibraryIcon::film;
-        if (tab == Tab::games)
+        if (tab == Tab::games || tab == Tab::graphics)
             part.picture = LibraryIcon::screens;
         push(std::move(part));
         if (index + 1 < sections)

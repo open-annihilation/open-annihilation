@@ -4435,7 +4435,7 @@ void test_mutators() {
     // Brains, Brains between Mutators and Keys, and Keys between Brains and
     // Languages. Updates still opens on Updates; Mutators, Brains and Keys
     // open on All. Each of those tabs keeps its full word.
-    OA_CHECK(lib::tab_total == 11);
+    OA_CHECK(lib::tab_total == 12);
     const lib::Tab order[] = {
         lib::Tab::games,
         lib::Tab::active,
@@ -4446,6 +4446,7 @@ void test_mutators() {
         lib::Tab::brains,
         lib::Tab::keys,
         lib::Tab::languages,
+        lib::Tab::graphics,
         lib::Tab::updates,
         lib::Tab::registries,
     };
@@ -4458,6 +4459,7 @@ void test_mutators() {
     OA_CHECK(fresh.filters[static_cast<std::size_t>(lib::Tab::brains)] == lib::Filter::all);
     OA_CHECK(fresh.filters[static_cast<std::size_t>(lib::Tab::keys)] == lib::Filter::all);
     OA_CHECK(fresh.filters[static_cast<std::size_t>(lib::Tab::languages)] == lib::Filter::all);
+    OA_CHECK(fresh.filters[static_cast<std::size_t>(lib::Tab::graphics)] == lib::Filter::all);
     OA_CHECK(fresh.filters[static_cast<std::size_t>(lib::Tab::updates)] == lib::Filter::updates);
     OA_CHECK(fresh.filters[static_cast<std::size_t>(lib::Tab::registries)] == lib::Filter::all);
     OA_CHECK_TEXT(lib::tab_text(lib::Tab::mutators, false), "Mutators");

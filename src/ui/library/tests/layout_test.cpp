@@ -391,8 +391,8 @@ std::vector<std::string> order_problems(const kit::DisplayList& list) {
 /// @return true when it is
 bool designed_name(const std::string& name) {
     static const std::regex pattern(
-        "library\\.(tab\\.(games|active|replays|mods|maps|mutators|brains|keys|languages|updates|"
-        "registries|"
+        "library\\.(tab\\.(games|active|replays|mods|maps|mutators|brains|keys|languages|"
+        "graphics|updates|registries|"
         "scroll-left|scroll-right)|"
         "games\\.(lock|verification|(totala|totala-demo|kingdoms|kingdoms-demo)\\.(name|state|play|"
         "locate|install|cancel))|"
@@ -3563,9 +3563,11 @@ void base_badge_is_nearest_and_tabs_are_bracketed() {
     // Section icons are pictures too.
     const kit::Control* replays_tab = fixture::named(active, "library.tab.replays");
     const kit::Control* games_tab = fixture::named(active, "library.tab.games");
+    const kit::Control* graphics_tab = fixture::named(active, "library.tab.graphics");
     for (const kit::Item& item : active.items) {
         if (item.role != kit::Role::picture ||
             (replays_tab != nullptr && item.control == replays_tab->id) ||
+            (graphics_tab != nullptr && item.control == graphics_tab->id) ||
             (games_tab != nullptr && item.control == games_tab->id))
             continue;
         const auto* drawn = std::get_if<kit::PictureLook>(&item.look);
@@ -4849,7 +4851,7 @@ void tabs_scroll_and_the_queue_shows_its_bar() {
     library = with_ridge();
     lib::ScreenState commands;
     kit::DisplayList shown = laid_out(library, commands, narrow);
-    for (int32_t step = 0; library.tab != lib::Tab::registries && step < 9; ++step)
+    for (int32_t step = 0; library.tab != lib::Tab::registries && step < 10; ++step)
         lib::library_command(library, commands, shown, lib::ScreenCommand::next_tab);
     shown = laid_out(library, commands, narrow);
     OA_CHECK(library.tab == lib::Tab::registries);
@@ -7273,8 +7275,8 @@ void a_chosen_entry_scrolls_out_of_the_section_list() {
     settle();
     const kit::Control* maps_tab = fixture::named(list, "library.tab.maps");
     OA_CHECK(maps_tab != nullptr && state.interaction.focused == maps_tab->id);
-    // Games, Active, Replays, Mods, Maps, then six more to Registries.
-    for (int32_t step = 0; step < 6; ++step) {
+    // Games, Active, Replays, Mods, Maps, then seven more to Registries.
+    for (int32_t step = 0; step < 7; ++step) {
         OA_CHECK(lib::library_key(library, state, list, kit::Key::down).redraw);
         settle();
     }
@@ -7512,7 +7514,7 @@ void replays_section_lays_out() {
                 tabs = &composite;
         OA_CHECK(
             tabs != nullptr && list.tab_order.size() > 1 && list.tab_order[0] == tabs->id &&
-            tabs->parts.size() == 11 && tabs->parts[0] == id_of(list, "library.tab.games") &&
+            tabs->parts.size() == 12 && tabs->parts[0] == id_of(list, "library.tab.games") &&
             tabs->parts[1] == id_of(list, "library.tab.active") &&
             tabs->parts[2] == id_of(list, "library.tab.replays")
         );
@@ -7628,6 +7630,16 @@ void replays_section_lays_out() {
         static_cast<void>(click(library, state, list, "library.replays.sort.longest"));
         OA_CHECK(library.replays.sort == lib::ReplaySort::longest);
         list = laid_out(library, state, frame);
+        const auto* older = fixture::named(list, "library.filter.older");
+        if (older != nullptr && !shown_whole(*older)) {
+            const auto* section = fixture::named(list, "library.tab.replays");
+            OA_CHECK(section != nullptr);
+            if (section != nullptr)
+                OA_CHECK(
+                    lib::library_wheel(library, state, list, centre_of(*section), -2.0F).redraw
+                );
+            list = laid_out(library, state, frame);
+        }
         static_cast<void>(click(library, state, list, "library.filter.older"));
         OA_CHECK(library.replays.filter == lib::ReplayFilter::older);
         list = laid_out(library, state, frame);

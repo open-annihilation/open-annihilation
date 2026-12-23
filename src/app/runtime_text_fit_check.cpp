@@ -264,6 +264,8 @@ std::string_view tab_word(library::Tab tab) noexcept {
         return "keys";
     case library::Tab::languages:
         return "languages";
+    case library::Tab::graphics:
+        return "graphics";
     case library::Tab::updates:
         return "updates";
     case library::Tab::registries:
@@ -1933,6 +1935,7 @@ void Runtime::check_text_fit() {
                 library::Tab::brains,
                 library::Tab::keys,
                 library::Tab::languages,
+                library::Tab::graphics,
                 library::Tab::updates,
                 library::Tab::registries
             };

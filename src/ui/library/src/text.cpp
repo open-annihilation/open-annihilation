@@ -359,6 +359,8 @@ std::string_view tab_text(Tab tab, bool compact, const TextHooks& text) {
         return shown(text, words::tab_keys);
     case Tab::languages:
         return shown(text, compact ? words::tab_languages_short : words::tab_languages);
+    case Tab::graphics:
+        return shown(text, words::tab_graphics);
     case Tab::updates:
         return shown(text, compact ? words::tab_updates_short : words::tab_updates);
     case Tab::registries:

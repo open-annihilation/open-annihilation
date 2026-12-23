@@ -2231,7 +2231,7 @@ void Runtime::check_library() {
         const std::array<std::array<int, 2>, 4> sizes{
             {{kCanvasWidth, kCanvasHeight}, {1024, 660}, {1280, 720}, {1920, 1080}}
         };
-        const std::array<std::string_view, 9> tab_words{
+        const std::array<std::string_view, 10> tab_words{
             "active",
             "mods",
             "maps",
@@ -2239,6 +2239,7 @@ void Runtime::check_library() {
             "brains",
             "keys",
             "languages",
+            "graphics",
             "updates",
             "registries"
         };

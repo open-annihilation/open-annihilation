@@ -11261,6 +11261,14 @@
 	it=Lo scorrimento zooma il campo di battaglia nel verso opposto.;
 	}
 
+[Search graphics packs]
+	{
+	de=Grafikpakete suchen;
+	fr=Chercher des packs graphiques;
+	es=Buscar paquetes gráficos;
+	it=Cerca pacchetti grafici;
+	}
+
 [Search key layouts]
 	{
 	de=Tastenbelegungen suchen;

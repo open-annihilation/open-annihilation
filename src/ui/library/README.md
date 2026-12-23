@@ -109,7 +109,7 @@ and `export_tad_bytes` are the sizes, and 0 while a replay is not ready.
   `move_selection`, `open_details` and `close_details` browse; each
   recomputes `visible`, the entries shown in their order:
   - the tabs are Games, Active, Replays, Mods, Maps, Mutators, Brains, Keys,
-    Languages, Updates and Registries, in that order. Replays lists the
+    Languages, Graphics, Updates and Registries, in that order. Replays lists the
     replays on this computer and no package ([below](#the-replays-section)).
     A Library opens on Games (`Library::tab`). Games and Active select no
     packages. Active shows the player's setup (`active_setup`, below). Registries lists the registries
@@ -151,7 +151,7 @@ and `export_tad_bytes` are the sizes, and 0 while a replay is not ready.
     (where the own changes stay), `library.use.moves` (one line a command,
     "Move: M → Z", "Patrol (yours): J → J", then "and {count} more") and
     `library.use.helpers`;
-  - Mods, Maps, Mutators, Brains, Keys and Languages show their kind and Updates every kind, under
+  - Mods, Maps, Mutators, Brains, Keys, Languages and Graphics show their kind and Updates every kind, under
     the tab's own filter (`Library::filters`, `shown_filter`) and, when that
     filter offers it, the tag. A tag left from another tab or filter is kept
     and hides nothing until a tab offers it again. The filters are:
@@ -774,8 +774,8 @@ recordings, or has none on Core Prime, clears `export_offered` or
     over drive bays, "LIBRARY", this build's version, and a refresh icon
     at the top right; "offline" in the lock colour beside it when the last
     refresh could not reach a registry),
-    the section list (the nine tabs with their full names and All counts,
-    "Active", "Mods (11)", "Maps (2)", "Languages (2)", "Updates (15)",
+    the section list (the twelve tabs with their full names and All counts,
+    "Active", "Mods (11)", "Maps (2)", "Languages (2)", "Graphics (1)", "Updates (15)",
     "Registries (2)", then the open tab's filters and tags under a divider;
     the list scrolls when they do not fit, and shows the open tab when that
     tab opens), the heading and, on a catalogue tab, the search at its
@@ -940,7 +940,7 @@ recordings, or has none on Core Prime, clears `export_offered` or
   - `library.tab.games`, `library.tab.active`, `library.tab.replays`,
     `library.tab.mods`, `library.tab.maps`,
     `library.tab.mutators`, `library.tab.brains`, `library.tab.keys`,
-    `library.tab.languages`, `library.tab.updates` (every tab after Active
+    `library.tab.languages`, `library.tab.graphics`, `library.tab.updates` (every tab after Active
     reads its title and its count in brackets: "Updates (2)"; Active stays
     "Active"), `library.tab.registries`;
   - `library.games.<game>.name`, `.state` and the button `.play`,

@@ -58,6 +58,7 @@ inline constexpr std::string_view tab_maps = "Maps";
 inline constexpr std::string_view tab_mutators = "Mutators";
 inline constexpr std::string_view tab_brains = "Brains";
 inline constexpr std::string_view tab_keys = "Keys";
+inline constexpr std::string_view tab_graphics = "Graphics";
 inline constexpr std::string_view tab_languages = "Languages";
 inline constexpr std::string_view tab_languages_short = "Lang";
 inline constexpr std::string_view tab_updates = "Updates";
@@ -662,6 +663,7 @@ inline constexpr std::string_view search_mutators = "Search mutators, authors, t
 inline constexpr std::string_view search_brains = "Search brains, authors, tags";
 inline constexpr std::string_view search_keys = "Search key layouts";
 inline constexpr std::string_view search_maps = "Search maps, authors, tags";
+inline constexpr std::string_view search_graphics = "Search graphics packs";
 inline constexpr std::string_view search_languages = "Search languages";
 /// The Active tab's maps field, above the maps pane.
 inline constexpr std::string_view search_active_maps = "Search maps";

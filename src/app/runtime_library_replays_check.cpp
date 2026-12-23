@@ -1273,7 +1273,14 @@ void Runtime::check_library_replays() {
 
     // 4. The filters, the kind menu, the search and the sort.
     const auto filter_rows = [&](std::string_view filter) {
-        click_named("oa.library.filter." + std::string(filter));
+        const std::string control = "oa.library.filter." + std::string(filter);
+        if (!named(control)) {
+            // The last filters can be below the fold on shorter windows.
+            host.state.filters_scroll = 1 << 20;
+            ++host.model_revision;
+            frames(1);
+        }
+        click_named(control);
         return shown_paths(host.model);
     };
     {
@@ -1599,7 +1606,7 @@ void Runtime::check_library_replays() {
         if (width == 1280) {
             click_named(row_of("default/damaged.oademo"));
             snapshot("damaged-" + size, true);
-            click_named("oa.library.filter.imported");
+            filter_rows("imported");
             snapshot("imported-" + size, true);
             click_named("oa.library.filter.this-month");
             click_named(row_of("default/watched.oademo"));

@@ -984,12 +984,13 @@ enum class Tab : uint8_t {
     brains,   ///< every brain the player has or a registry lists
     keys,     ///< every key layout the player has or a registry lists
     languages,
+    graphics,   ///< graphics packs installed or offered for this game
     updates,    ///< every kind, opening on the entries with an update
     registries, ///< every registry, with its switch; no list of packages
 };
 
 /// How many tabs there are.
-inline constexpr std::size_t tab_total = 11;
+inline constexpr std::size_t tab_total = 12;
 
 /// Which entries a tab shows, apart from its kind, in the order the filters are shown.
 enum class Filter : uint8_t {
@@ -1479,6 +1480,7 @@ struct Library {
     /// the others on All. Games, Active, Replays and Registries have no such
     /// filters and ignore their own; Replays keeps its own in `replays`.
     std::array<Filter, tab_total> filters{
+        Filter::all,
         Filter::all,
         Filter::all,
         Filter::all,
