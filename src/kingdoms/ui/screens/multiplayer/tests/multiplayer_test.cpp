@@ -1244,7 +1244,6 @@ void navigation(oa::AssetStore& store) {
                 if (name == "EnterTCPIPAddress")
                     destination = "entertcpipaddress";
                 if (name == "Recordings") {
-                    destination = "oa_recordings";
                     OA_CHECK(w.x == 514 && w.y == 33 && w.width == 57 && w.height == 54);
                     OA_CHECK(w.frames.empty() && w.help.text.text == "Watch a Recording");
                 }
@@ -3358,153 +3357,13 @@ void hosting(oa::AssetStore& store) {
     OA_CHECK(s.current() == "battlemenumulti");
 }
 
-/// Checks that there is ink in a caption box over a flat background.
-bool caption_drawn(const present::surface::Frame& frame, int x, int y, int width, int height) {
-    const auto* start = frame.pixels() + y * frame.stride() + x;
-    for (int row = 0; row < height; ++row) {
-        const auto* pixels = start + row * frame.stride();
-        if (std::any_of(pixels, pixels + width, [start](uint16_t p) { return p != *start; }))
-            return true;
-    }
-    return false;
-}
-
-/// Seven complete rows fit. The four pixels below them belong to no file.
-void recording_rows(oa::AssetStore& store) {
-    namespace fs = std::filesystem;
-    auto session = settings();
-    const auto path = oa::test::make_scratch_directory("kingdoms-recording-rows");
-    session.folder = path;
-    std::vector<std::string> played;
-    session.context = &played;
-    session.sound = [](void* context, std::string_view name) {
-        static_cast<std::vector<std::string>*>(context)->emplace_back(name);
-    };
-    const auto recent = fs::file_time_type::clock::now();
-    for (int i = 0; i < 8; ++i) {
-        const auto file = path / ("Round " + std::to_string(i) + ".tkd");
-        std::ofstream(file) << i;
-        fs::last_write_time(file, recent - 1h * i);
-    }
-    // A relay log whose recording is there already is not listed beside it.
-    std::ofstream(path / "Round 0.cgr1") << "log";
-    Screens s(store, session);
-    OA_CHECK(s.open("oa_recordings"));
-    OA_CHECK(s.notice().empty());
-    for (const auto& button : s.controls().subspan(1))
-        OA_CHECK(button.state_count == 3 && button.state == 2);
-    const auto watch = [&](std::string_view file) {
-        OA_CHECK(s.key(13) == Action::watch);
-        OA_CHECK(fs::path(s.value()).filename() == fs::path(file));
-    };
-    present::surface::Frame frame(640, 480);
-    const auto pixel = [&](int x, int y) { return frame.pixels()[y * frame.stride() + x]; };
-    // The Kingdoms list and selected row in the menu's 1-5-5-5 surface.
-    constexpr uint16_t list = 0xea8a, selected = 0xfbb5, panel = 0xf2ed;
-    s.draw(frame);
-    OA_CHECK(caption_drawn(frame, 92, 80, 210, 30));
-    OA_CHECK(caption_drawn(frame, 312, 80, 232, 30));
-    for (int y : {112, 140, 168, 196, 224, 252, 280})
-        OA_CHECK(caption_drawn(frame, 100, y, 195, 28));
-    OA_CHECK(!caption_drawn(frame, 100, 312, 195, 24));
-    OA_CHECK(pixel(92, 112) == selected && pixel(301, 139) == selected);
-    OA_CHECK(pixel(92, 140) == list && pixel(301, 307) == list);
-    OA_CHECK(caption_drawn(frame, 100, 378, 72, 16));
-    OA_CHECK(caption_drawn(frame, 258, 378, 72, 16));
-    OA_CHECK(caption_drawn(frame, 468, 378, 68, 16));
-    watch("Round 0.tkd");
-    for (int y : {308, 310, 310, 311})
-        OA_CHECK(tap(s, 100, y) == Action::none);
-    OA_CHECK(s.pointer(100, 310, true) == Action::none);
-    OA_CHECK(s.pointer(100, 307, false) == Action::none);
-    watch("Round 0.tkd");
-    OA_CHECK(tap(s, 301, 307) == Action::none);
-    watch("Round 6.tkd");
-    s.draw(frame);
-    OA_CHECK(pixel(92, 279) == list && pixel(92, 280) == selected);
-    OA_CHECK(pixel(301, 307) == selected && pixel(301, 308) == list);
-    constexpr int up = 0x40000052, down = 0x40000051;
-    OA_CHECK(s.key(down) == Action::none);
-    OA_CHECK(s.key(down) == Action::none);
-    watch("Round 7.tkd");
-    s.draw(frame);
-    OA_CHECK(pixel(92, 280) == selected && pixel(92, 308) == list);
-    OA_CHECK(tap(s, 92, 112) == Action::none);
-    watch("Round 1.tkd");
-    s.draw(frame);
-    OA_CHECK(pixel(92, 112) == selected && pixel(92, 140) == list);
-    OA_CHECK(s.key(up) == Action::none);
-    OA_CHECK(s.key(up) == Action::none);
-    watch("Round 0.tkd");
-    OA_CHECK(tap(s, 100, 140) == Action::none);
-    watch("Round 1.tkd");
-    s.draw(frame);
-    OA_CHECK(pixel(92, 112) == list && pixel(92, 140) == selected);
-
-    // A click exactly outside a button cannot open or answer the question.
-    played.clear();
-    OA_CHECK(tap(s, 249, 374) == Action::none);
-    OA_CHECK(tap(s, 338, 374) == Action::none);
-    OA_CHECK(tap(s, 460, 398) == Action::none);
-    OA_CHECK(tap(s, 460, 373) == Action::none);
-    OA_CHECK(tap(s, 92, 373) == Action::none);
-    OA_CHECK(tap(s, 180, 374) == Action::none);
-    OA_CHECK(tap(s, 92, 398) == Action::none);
-    OA_CHECK(tap(s, 91, 397) == Action::none);
-    OA_CHECK(tap(s, 544, 397) == Action::none);
-    OA_CHECK(tap(s, 459, 374) == Action::none);
-    OA_CHECK(tap(s, 250, 398) == Action::none);
-    OA_CHECK(played.empty() && s.current() == "oa_recordings");
-    OA_CHECK(tap(s, 250, 374) == Action::none);
-    s.draw(frame);
-    OA_CHECK(pixel(150, 138) == panel && pixel(450, 250) == panel);
-    OA_CHECK(caption_drawn(frame, 136, 142, 368, 22));
-    OA_CHECK(caption_drawn(frame, 136, 174, 368, 26));
-    OA_CHECK(caption_drawn(frame, 136, 206, 368, 26));
-    OA_CHECK(caption_drawn(frame, 262, 290, 100, 20));
-    OA_CHECK(caption_drawn(frame, 394, 290, 100, 20));
-    OA_CHECK(tap(s, 504, 286) == Action::none);
-    OA_CHECK(tap(s, 384, 314) == Action::none);
-    OA_CHECK(tap(s, 252, 314) == Action::none);
-    OA_CHECK(tap(s, 372, 313) == Action::none);
-    OA_CHECK(played == std::vector<std::string>{"reset.wav"});
-    OA_CHECK(tap(s, 371, 313) == Action::none);
-    OA_CHECK(fs::exists(path / "Round 1.tkd"));
-    OA_CHECK(tap(s, 337, 397) == Action::none);
-    OA_CHECK(tap(s, 503, 313) == Action::none);
-    OA_CHECK(
-        (played == std::vector<std::string>{"reset.wav", "cancel.wav", "reset.wav", "ok.wav"})
-    );
-    OA_CHECK(!fs::exists(path / "Round 1.tkd"));
-    OA_CHECK(fs::exists(path / "Round 0.tkd") && fs::exists(path / "Round 2.tkd"));
-    OA_CHECK(tap(s, 543, 397) == Action::watch);
-    OA_CHECK(fs::path(s.value()).filename() == "Round 2.tkd");
-    OA_CHECK(s.key(up) == Action::none);
-    watch("Round 0.tkd");
-    OA_CHECK(tap(s, 92, 374) == Action::none);
-    OA_CHECK(s.current() == "selectgame");
-    fs::remove_all(path);
-}
-
+/// The Recordings button draws its film, says what it is for, clicks, and asks
+/// the session for the recordings. The connection screen stays under them.
 void recordings(oa::AssetStore& store) {
-    namespace fs = std::filesystem;
     auto session = settings();
-    const auto path = oa::test::make_scratch_directory("kingdoms-recordings");
-    session.folder = path;
-    session.describe = [](mp::Recording& item) {
-        item.players = "A, B";
-        item.map = "Athri Cay";
-        item.length = "41:12";
-        if (item.relay)
-            item.refusal = "Map missing";
-    };
-    std::vector<fs::path> pictured;
-    session.context = &pictured;
-    session.picture = [](void* context, mp::Recording& item) {
-        static_cast<std::vector<fs::path>*>(context)->push_back(item.file.filename());
-        item.width = item.height = 1;
-        item.thumbnail = {UINT8_MAX, 0, 0, UINT8_MAX};
-    };
+    int opened = 0;
+    session.context = &opened;
+    session.open_recordings = [](void* context) { ++*static_cast<int*>(context); };
     Screens s(store, session);
     OA_CHECK(!s.controls().empty());
     present::surface::Frame normal(640, 480), over(640, 480), pressed(640, 480);
@@ -3534,94 +3393,17 @@ void recordings(oa::AssetStore& store) {
     }
     OA_CHECK(s.pointer(571, 33, false) == Action::none);
     OA_CHECK(s.current() == "selectgame");
+    OA_CHECK(opened == 0);
     OA_CHECK(tap(s, 570, 86) == Action::none);
-    OA_CHECK(s.current() == "oa_recordings");
-    OA_CHECK(s.controls().size() == 4);
-    present::surface::Frame empty(640, 480);
-    s.draw(empty);
-    OA_CHECK(caption_drawn(empty, 100, 118, 195, 24));
-    OA_CHECK(caption_drawn(empty, 92, 320, 452, 24));
-    OA_CHECK(s.controls()[1].help.text.text == "Delete selected recording");
-    OA_CHECK(s.controls()[1].sounds.at(0).name.text == "reset.wav");
-    OA_CHECK(s.controls()[2].help.text.text == "Watch the selected recording");
-    OA_CHECK(s.controls()[2].sounds.at(0).name.text == "ok.wav");
-    OA_CHECK(s.controls()[3].help.text.text == "Cancel");
-    OA_CHECK(s.controls()[3].sounds.at(0).name.text == "cancel.wav");
-    OA_CHECK(click(s, "Watch") == Action::none);
-    OA_CHECK(click(s, "DeleteGame") == Action::none);
-    OA_CHECK(s.key(27) == Action::none);
-    OA_CHECK(s.current() == "selectgame");
-    // A direct visit to Recordings replaces any connection prompt.
-    OA_CHECK(s.open("hostgame"));
-    OA_CHECK(s.open("oa_recordings"));
-    OA_CHECK(s.key(27) == Action::none);
-    OA_CHECK(s.current() == "selectgame");
-    for (auto file : {"one.tkd", "two.tkd", "three.cgr1", "other.txt"})
-        std::ofstream(path / file) << file;
-    fs::last_write_time(path / "one.tkd", fs::last_write_time(path / "two.tkd") - 24h);
+    OA_CHECK(opened == 1);
+    OA_CHECK(s.current() == "selectgame" && s.notice().empty());
     OA_CHECK(tap(s, 514, 33) == Action::none);
-    OA_CHECK(s.key(13) == Action::watch);
-    OA_CHECK(fs::path(s.value()).filename() == "two.tkd");
-    OA_CHECK(tap(s, 97, 141) == Action::none);
-    OA_CHECK(click(s, "GameList", true) == Action::watch);
-    OA_CHECK(fs::path(s.value()).filename() == "one.tkd");
-    OA_CHECK(tap(s, 255, 377) == Action::none);
-    OA_CHECK(tap(s, 254, 296) == Action::none);
-    OA_CHECK(fs::exists(path / "one.tkd"));
-    OA_CHECK(s.key(0x40000051) == Action::none);
-    OA_CHECK(tap(s, 470, 378) == Action::none);
-    OA_CHECK(s.notice() == "Map missing");
-    present::surface::Frame refusal(640, 480);
-    s.draw(refusal);
-    OA_CHECK(caption_drawn(refusal, 136, 142, 368, 22));
-    OA_CHECK(caption_drawn(refusal, 136, 174, 368, 72));
-    OA_CHECK(caption_drawn(refusal, 262, 290, 100, 20));
-    OA_CHECK(s.key(13) == Action::none);
-    OA_CHECK(s.notice().empty());
-    OA_CHECK(s.key(0x40000052) == Action::none);
-    OA_CHECK(s.key(13) == Action::watch);
-    OA_CHECK(fs::path(s.value()).filename() == "one.tkd");
-    pictured.clear();
-    present::surface::Frame frame(640, 480);
-    s.draw(frame);
-    s.draw(frame);
-    OA_CHECK(pictured == std::vector<fs::path>{"one.tkd"});
-    constexpr uint16_t red = 0xfc00;
-    OA_CHECK(frame.pixels()[169 * 640 + 394] == red);
-    OA_CHECK(caption_drawn(frame, 324, 222, 208, 16));
-    OA_CHECK(caption_drawn(frame, 324, 240, 208, 16));
-    OA_CHECK(caption_drawn(frame, 324, 258, 208, 16));
-    OA_CHECK(frame.pixels()[78 * 640 + 150] != 0);
-    OA_CHECK(frame.pixels()[34 * 640 + 542] != 0);
-    OA_CHECK(frame.pixels()[33 * 640 + 514] == 0);
-    OA_CHECK(frame.pixels()[402 * 640 + 140] == 0);
-    OA_CHECK(click(s, "DeleteGame") == Action::none);
-    fs::last_write_time(path / "one.tkd", fs::last_write_time(path / "two.tkd"));
-    OA_CHECK(tap(s, 400, 300) == Action::none);
-    OA_CHECK(s.notice() == "Recording changed. Reopen Recordings.");
-    OA_CHECK(fs::exists(path / "one.tkd"));
-    OA_CHECK(click(s, "DeleteGame") == Action::none);
-    OA_CHECK(s.key(27) == Action::none);
-    OA_CHECK(fs::exists(path / "one.tkd"));
-    OA_CHECK(s.key(0x40000052) == Action::none);
-    OA_CHECK(click(s, "DeleteGame") == Action::none);
-    OA_CHECK(s.key(13) == Action::none);
-    OA_CHECK(!fs::exists(path / "two.tkd"));
-    OA_CHECK(fs::exists(path / "one.tkd"));
-    OA_CHECK(tap(s, 100, 385) == Action::none);
-    OA_CHECK(s.current() == "selectgame");
-    fs::remove(path / "three.cgr1");
-    OA_CHECK(tap(s, 514, 33) == Action::none);
-    OA_CHECK(s.key(0x40000051) == Action::none);
-    // The screen opened again shows its picture again.
-    pictured.clear();
-    s.draw(frame);
-    OA_CHECK(pictured == std::vector<fs::path>{"one.tkd"});
-    OA_CHECK(s.key(13) == Action::watch);
-    OA_CHECK(fs::path(s.value()).filename() == "one.tkd");
-    OA_CHECK(tap(s, 100, 385) == Action::none);
-    OA_CHECK(s.current() == "selectgame");
-    fs::remove_all(path);
+    OA_CHECK(opened == 2);
+
+    // Without a session that opens them the button does nothing.
+    Screens alone(store, settings());
+    OA_CHECK(tap(alone, 570, 86) == Action::none);
+    OA_CHECK(alone.current() == "selectgame" && opened == 2);
 }
 
 /// Plays a sequence of input frames through the same driver as a headless game.
@@ -3630,14 +3412,13 @@ struct Journey {
     std::string address, recorded, sent, incoming;
     std::vector<std::string> pages;
     std::vector<std::string> sounds;
-    std::vector<std::filesystem::path> watched;
     std::vector<front::messages::ListedGame> games;
     mp::HostedGame hosted;
     mp::Overlay pending{};
     std::array<mp::Score, 2> scores{{{"Ari", 12, 5, 39}, {"Bea", 8, 4, 22}}};
     int shown{};
     bool online{true};
-    int connections{}, searches{}, plays{}, sends{};
+    int connections{}, searches{}, plays{}, sends{}, recordings_opened{};
 
     static Journey& self(void* p) { return *static_cast<Journey*>(p); }
 
@@ -3696,11 +3477,7 @@ struct Journey {
             ++self(p).sends;
             self(p).sent += line;
         };
-        session.watch = [](void* p, const std::filesystem::path& file) {
-            auto& j = self(p);
-            j.watched.push_back(file);
-            return j.watched.size() == 1 ? std::string("Recording has no map") : std::string{};
-        };
+        session.open_recordings = [](void* p) { ++self(p).recordings_opened; };
         session.sound = [](void* p, std::string_view sound) { self(p).sounds.emplace_back(sound); };
         session.discover =
             [](void* p, std::string_view target) -> std::span<const front::messages::ListedGame> {
@@ -4034,17 +3811,9 @@ void game_list(oa::AssetStore& store) {
 void multiplayer_journey() {
     namespace fs = std::filesystem;
     const auto path = oa::test::make_scratch_directory("kingdoms-multiplayer-journey");
-    const auto replay = path / "Recordings" / "isles" / "Saturday.tkd";
-    fs::create_directories(replay.parent_path());
-    std::ofstream(replay) << "Saturday";
     Journey host;
     host.tap(518, 300);
     host.tap(520, 45);
-    host.tap(472, 380);
-    host.key(13);
-    host.tap(98, 123);
-    host.tap(98, 123);
-    host.key(27);
     host.tap(450, 43);
     host.key(27);
     host.tap(488, 418);
@@ -4066,9 +3835,6 @@ void multiplayer_journey() {
     route(
         output,
         {"Multiplayer screen selectgame",
-         "oa_recordings",
-         "Recording has no map",
-         "screen selectgame",
          "byupdateconsole",
          "screen selectgame",
          "hostgame",
@@ -4084,17 +3850,14 @@ void multiplayer_journey() {
     OA_CHECK(output.find("bea private") == std::string::npos);
     OA_CHECK(host.pages.size() == 2);
     OA_CHECK(host.pages.at(0) == "page bea hi" && host.pages.at(1) == "P bea hi");
-    OA_CHECK(host.watched.size() == 2);
+    OA_CHECK(host.recordings_opened == 1);
     OA_CHECK(host.sent == "hello" && host.sends == 1 && host.plays == 0);
-    for (const auto& file : host.watched)
-        OA_CHECK(file == replay);
     OA_CHECK(
         host.hosted.player == "Ari" && host.hosted.title == "Isles" &&
         host.hosted.password == "Cloud"
     );
     OA_CHECK(output.find("Cloud") == std::string::npos);
     OA_CHECK(std::ranges::find(host.sounds, "menubutton.wav") != host.sounds.end());
-    OA_CHECK(std::ranges::find(host.sounds, "ok.wav") != host.sounds.end());
     OA_CHECK(std::ranges::find(host.sounds, "cancel.wav") != host.sounds.end());
     // A received line alone must repaint the list on the next frame.
     Journey listener;
@@ -4344,10 +4107,13 @@ void from_main_menu() {
     const auto path = oa::test::make_scratch_directory("kingdoms-connection");
     Journey menu;
     menu.tap(518, 300);
-    menu.tap(520, 45);
-    menu.tap(110, 385);
-    menu.tap(488, 418);
     Journey host = menu;
+    host.tap(488, 418);
+    // The Recordings button opens the Library over the connection screen, and
+    // Escape closes the Library alone.
+    menu.tap(520, 45);
+    menu.key(27);
+    menu.tap(488, 418);
     host.type("a\tb\r");
     host.tap(74, 430);
     host.tap(128, 420);
@@ -4359,7 +4125,6 @@ void from_main_menu() {
     route(
         output,
         {"Multiplayer screen selectgame",
-         "Multiplayer screen oa_recordings",
          "Multiplayer screen hostgame",
          "Multiplayer screen battlemenumulti",
          "Multiplayer screen entertcpipaddress",
@@ -4386,7 +4151,8 @@ void from_main_menu() {
 #endif
     route(
         local,
-        {"Multiplayer screen oa_recordings",
+        {"Multiplayer screen selectgame",
+         "OA screen oa_library",
          "Multiplayer screen hostgame",
          "Kingdoms host listening",
          "Multiplayer screen battlemenumulti"}
@@ -4398,12 +4164,6 @@ void from_main_menu() {
 
 int main(int argc, char** argv) {
     if (oa::test::game_data_requested(argc, argv)) {
-#if defined(__linux__)
-        // The recordings deleted here go to a trash of their own. The machine's
-        // takes a name a thousand times and then refuses it.
-        const auto data = oa::test::make_scratch_directory("kingdoms-screens-data");
-        OA_CHECK(setenv("XDG_DATA_HOME", data.c_str(), 1) == 0);
-#endif
         oa::AssetStore store(oa::test::require_kingdoms_game_directory("multiplayer screens"));
         store.discover(oa::kingdoms_discovery_plan());
         navigation(store);
@@ -4430,27 +4190,12 @@ int main(int argc, char** argv) {
         room_chat_names(store);
         battle_controls(store);
         hosting(store);
-#if defined(__linux__)
-        // Deleted recordings go to a trash of this run's own. The player's trash
-        // takes a file name no more than a thousand times.
-        const auto trash = oa::test::make_scratch_directory("kingdoms-recordings-trash");
-        OA_CHECK(::setenv("XDG_DATA_HOME", trash.c_str(), 1) == 0);
-#endif
         recordings(store);
-        recording_rows(store);
-#if defined(__linux__)
-        ::unsetenv("XDG_DATA_HOME");
-        std::filesystem::remove_all(trash);
-#endif
         from_main_menu();
 #if defined(__linux__)
         interactive_lan();
 #endif
         multiplayer_journey();
-#if defined(__linux__)
-        std::error_code ignored;
-        std::filesystem::remove_all(data, ignored);
-#endif
     } else
         watching();
     return oa::test::check_exit_status();

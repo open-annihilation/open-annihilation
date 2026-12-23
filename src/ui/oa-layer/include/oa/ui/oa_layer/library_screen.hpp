@@ -88,10 +88,11 @@ struct LibraryHost {
 
 /// Opens the Library on the host's layer, at a tab or on Games.
 ///
-/// Opens on the main menu, or in a match when that menu shows and the tab
-/// is Games or the host opens every tab there (LibraryHost::match_tabs).
-/// Refuses when a message box shows, the layer has no fonts, or blocked
-/// says so. A null host opens nothing.
+/// Opens on the main menu, where the game's library_allowed_here says so, or
+/// in a match when that menu shows and the tab is Games or the host opens
+/// every tab there (LibraryHost::match_tabs). Refuses when a message box
+/// shows, the layer has no fonts, or blocked says so. A null host opens
+/// nothing.
 ///
 /// @param host the Library's host
 /// @param tab the tab; none opens Games
@@ -140,7 +141,8 @@ class LibraryScreen final : public LayerScreen {
     /// Returns where the Library shows, centred, at its size class's window
     /// size. In a match whose host opens every tab (LibraryHost::match_tabs)
     /// it takes the place, class and scale Settings has there. Empty off a
-    /// match and off the main menu.
+    /// match, unless on the main menu or where the game's library_allowed_here
+    /// says so.
     [[nodiscard]] LayerPlacement placement(const LayerView& view) const override;
 
     /// Tells that the Library takes every input.
@@ -202,8 +204,8 @@ class LibraryScreen final : public LayerScreen {
     /// Returns the Library's hover, press and focus.
     [[nodiscard]] oa::ui::kit::Interaction interaction() const override;
 
-    /// Turns the refresh marks and closes off the main menu, and off a match
-    /// whose menu is not the one the Library opened over.
+    /// Turns the refresh marks, and closes once the Library may no longer stand
+    /// where the game is, or in a match whose menu is not the one it opened over.
     LayerAnswer tick() override;
 
     /// Returns the revision, which counts layouts.

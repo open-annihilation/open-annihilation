@@ -114,6 +114,25 @@ void select_replay(Library& library, std::string_view path, ReplayPick pick = Re
 /// @param delta rows to move; negative moves up
 void move_replay_selection(Library& library, int delta);
 
+/// Selects a replay whatever the section shows: the kind and the search are
+/// cleared, and the filter becomes one that lists it.
+///
+/// A path that is not listed changes nothing.
+///
+/// @param[in,out] library the Library
+/// @param path the replay's path
+void land_on_replay(Library& library, std::string_view path);
+
+/// The card's sentence when a delete left files behind. A reason the system
+/// gave is added after the sentence.
+///
+/// @param text the interface's words
+/// @param stayed how many files stayed
+/// @param reason a reason the system gave; empty when there is none
+/// @return the sentence; empty when nothing stayed
+[[nodiscard]] std::string
+trash_failure_note(const TextHooks& text, std::size_t stayed, std::string_view reason);
+
 /// Shows in the card why Watch could not start a replay, while that replay
 /// is selected. The next press of Watch, or a new refresh of the rows, does
 /// not clear it; selecting the replay again after another does.

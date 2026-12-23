@@ -727,26 +727,6 @@ std::string interface_sentence(std::string_view english) {
     return std::string(oa::data::languages::interface_text(english));
 }
 
-/// The card's sentence when a delete left files behind.
-///
-/// This program's own reasons are left out: the log has them. A reason the
-/// system gave is added after the sentence.
-///
-/// @param stayed how many files stayed
-/// @param reason a reason the system gave; empty when there is none
-/// @return the sentence; empty when nothing stayed
-std::string trash_failure_note(std::size_t stayed, std::string_view reason) {
-    if (stayed == 0)
-        return {};
-    std::string sentence =
-        stayed == 1
-            ? interface_sentence(library::words::replay_trash_refused)
-            : with_count(interface_sentence(library::words::replay_trash_refused_many), stayed);
-    if (!reason.empty())
-        sentence += " " + std::string(reason);
-    return sentence;
-}
-
 /// Takes a refusal's file name off its front: the card already names the file.
 ///
 /// @param refusal what the extension said
@@ -4750,28 +4730,7 @@ void Runtime::LibraryHost::scan_replays(Runtime& runtime) {
 void Runtime::LibraryHost::land_opened_replay() {
     if (!replays || replays->land_path.empty() || model.inputs.replays.reading)
         return;
-    const std::string path = replays->land_path;
-    const library::ReplayRow* row = nullptr;
-    for (const library::ReplayRow& candidate : model.inputs.replays.rows)
-        if (candidate.replay.path == path)
-            row = &candidate;
-    replays->land_path.clear();
-    if (row == nullptr)
-        return;
-    model.replays.kind.clear();
-    library::set_query(model, {});
-    const std::string imported = std::string(replay_data::imported_folder_name) + "/";
-    if (path.starts_with(imported))
-        library::set_replay_filter(model, library::ReplayFilter::imported);
-    else if (row->day > model.inputs.replays.today - library::month_days)
-        library::set_replay_filter(model, library::ReplayFilter::this_month);
-    else
-        library::set_replay_filter(model, library::ReplayFilter::older);
-    library::select_replay(model, path);
-    if (model.replays.selected != path) {
-        library::set_replay_filter(model, library::ReplayFilter::older);
-        library::select_replay(model, path);
-    }
+    library::land_on_replay(model, std::exchange(replays->land_path, {}));
 }
 
 bool Runtime::LibraryHost::pump_replays(Runtime& runtime) {
@@ -5646,7 +5605,8 @@ void Runtime::LibraryHost::delete_replays(
         return;
     fill_replay_inputs(runtime, model.inputs);
     library::update_replays(model);
-    model.replays.delete_failure = trash_failure_note(removed.stayed, removed.reason);
+    model.replays.delete_failure =
+        library::trash_failure_note(model.text, removed.stayed, removed.reason);
     ++model_revision;
 }
 
@@ -6074,7 +6034,8 @@ void Runtime::collect_replay_trash_sweep() {
     if (library_) {
         library_->fill_replay_inputs(*this, library_->model.inputs);
         library::update_replays(library_->model);
-        library_->model.replays.delete_failure = trash_failure_note(stayed, reason);
+        library_->model.replays.delete_failure =
+            library::trash_failure_note(library_->model.text, stayed, reason);
         ++library_->model_revision;
     }
     begin_replay_trash_sweep();

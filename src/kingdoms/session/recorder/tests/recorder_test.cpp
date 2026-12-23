@@ -18,6 +18,7 @@
 #include "relay_datagrams.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -86,12 +87,21 @@ void check_holds_both(const Heard& heard, const Logs& logs) {
         }
 }
 
+/// The time now, in milliseconds since 1970.
+uint64_t now_ms() {
+    const auto since = std::chrono::system_clock::now().time_since_epoch();
+    return static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::milliseconds>(since).count()
+    );
+}
+
 void recorded_game_reads_back(const Logs& logs, const fs::path& folder) {
     const auto sent = datagrams(logs.steve);
     const auto received = datagrams(logs.second);
     OA_CHECK(!sent.empty() && !received.empty());
     const auto file = folder / "new folder" / "game.tkd";
     constexpr uint32_t last = 4000;
+    const auto before = now_ms();
     {
         recorder::Recorder kept;
         // What passed in the room goes to the file once it is named.
@@ -138,6 +148,9 @@ void recorded_game_reads_back(const Logs& logs, const fs::path& folder) {
     OA_CHECK(summary.map == "Athri Cay" && summary.refusal.empty() && !summary.relayed);
     OA_CHECK(summary.players == logs.from_steve.read.player + ", " + logs.from_second.read.player);
     OA_CHECK(summary.length == std::to_string(last) + " ticks");
+    OA_CHECK(summary.end_tick == last && summary.mod == "a-mod");
+    // The recorder writes when it began, whatever the header it was given says.
+    OA_CHECK(summary.started_ms >= before && summary.started_ms <= now_ms());
 
     // Playback hears which mod the game was played with.
     const auto watch = oa::kingdoms::session::demo::prepare_watch(file);
@@ -402,6 +415,7 @@ void relay_logs_join(const Logs& logs, const fs::path& folder) {
     OA_CHECK(summary.players.find(logs.from_steve.read.player) != std::string::npos);
     OA_CHECK(summary.players.find(logs.from_second.read.player) != std::string::npos);
     OA_CHECK(summary.length == heard.read.length);
+    OA_CHECK(heard.read.last_tick != 0 && summary.end_tick == heard.read.last_tick);
 
     // The second time, the recording is used as it is.
     const auto again = recorder::import_relay_log(steve, kEngine);

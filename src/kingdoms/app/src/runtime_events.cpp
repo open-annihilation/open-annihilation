@@ -479,14 +479,6 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
                 else
                     screens.refuse("Starting a network game is unavailable.");
                 break;
-            case Action::watch: {
-                const auto path = oa::platform::path_from_utf8(screens.value());
-                const auto error = owner.watch ? owner.watch(owner.context, path)
-                                               : std::string("Playback is unavailable.");
-                if (!error.empty())
-                    screens.refuse(error);
-                break;
-            }
             default:
                 break;
             }

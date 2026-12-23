@@ -92,6 +92,8 @@ struct Read {
     std::vector<NamedPlayer> named;
     /// Length a player can read: the last unit-state tick, or the record count.
     std::string length;
+    /// The last unit-state tick. Zero when no record states one, or the file cannot be read.
+    uint32_t last_tick{};
     /// Why the file cannot be read. Empty when it can.
     std::string problem;
     int records{};
@@ -142,7 +144,11 @@ struct Summary {
     std::string game;    ///< the relay's id for the game, empty for a local network game
     std::string player;  ///< the player whose machine or relay log it is
     std::string refusal; ///< why it cannot be played, empty when its header can be read
+    std::string mod;     ///< the mod played, empty for none
     bool relayed{};      ///< it was made from Core Prime's relay logs
+    uint32_t end_tick{}; ///< the game's last tick, 0 when it was cut short
+    /// When the game began, in milliseconds since 1970. Zero when the file does not say.
+    uint64_t started_ms{};
 };
 
 /// Reads what the list shows of a recorded game without opening its records,

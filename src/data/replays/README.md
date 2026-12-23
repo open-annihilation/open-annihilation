@@ -28,6 +28,15 @@ names a recording past it, is a long replay (`oa/data/replays/long_replay.hpp`).
 Nothing of it is held: it is listed, imported and exported a piece at a time,
 and gives what the whole read gives.
 
+A game with recordings of its own passes a `ReplayReader` to `read_file`,
+`list_folder` and `scan`. It names the file endings that game writes, the
+ending hidden when a file of the same name and folder is listed, and `fill`,
+which reads one file into a `Replay`. A file `fill` reads but the game cannot
+play keeps its row and says why in `Replay::refusal`; a later scan reads it
+again, since a later build may play it. A file `fill` cannot read is damaged.
+`Replay::title` is what the row shows instead of the map. Without a reader
+only `.oademo` and `.tad` files are listed.
+
 ## Entry points
 
 `oa/data/replays/replays.hpp` (namespace `oa::data::replays`):

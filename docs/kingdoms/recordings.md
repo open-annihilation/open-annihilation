@@ -24,10 +24,18 @@ turns it off in both. A game is recorded from the opening of its battle room.
 
 ## Watching
 
-Choose **Recordings** on the Play an Opponent screen, or start the game with
-`--play-demo FILE`. A recording is refused, with the reason, if its map is
-not installed, if it was played with another mod, or if a newer version of
-Open Annihilation made it.
+Choose **Recordings** on the Play an Opponent screen, or
+[**Library**](../library.md) › **Replays** on the main menu. The list has the
+recordings of every mod, with the map, the players and the length. Choose one
+and press **Watch**. **Stop watching**, on the playback menu, comes back to it.
+`--play-demo FILE` plays one from the command line.
+
+A recording is refused, with the reason, if its map is not installed, if it
+was played with another mod, or if a newer version of Open Annihilation made it.
+
+**Keep** marks a recording, and the **Kept** filter lists those. **Delete replay**
+asks, then moves the file to the system's trash. Kingdoms never removes a
+recording by itself.
 
 ## Core Prime's relay logs
 

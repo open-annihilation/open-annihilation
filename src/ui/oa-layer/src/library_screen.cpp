@@ -31,6 +31,21 @@ namespace oa::ui::oa_layer {
 namespace kit = oa::ui::kit;
 namespace library = oa::ui::library;
 
+namespace {
+
+/// Tells whether the Library may stand where the game is now: on the main
+/// menu, or where the game itself allows it.
+///
+/// @param where where the player is
+/// @param game the game's surface
+/// @return true when it may
+bool library_stands(oa::app::GamePlace where, const oa::app::GameSurface& game) {
+    return where == oa::app::GamePlace::main_menu ||
+           (game.library_allowed_here != nullptr && game.library_allowed_here(game.context));
+}
+
+} // namespace
+
 void open_library(void* raw, std::optional<library::Tab> tab) {
     if (raw == nullptr)
         return;
@@ -50,7 +65,7 @@ void open_library(void* raw, std::optional<library::Tab> tab) {
         return;
     if (!paused && host.blocked != nullptr && host.blocked(host.context))
         return;
-    if (!paused && where != oa::app::GamePlace::main_menu)
+    if (!paused && !library_stands(where, layer->game_))
         return;
     if (host.prepare != nullptr)
         host.prepare(host.context, host, paused);
@@ -135,8 +150,7 @@ std::string game_switch_text(void* raw) {
 LayerPlacement LibraryScreen::placement(const LayerView& view) const {
     if (host_ == nullptr || host_->layer == nullptr)
         return {};
-    const oa::app::GamePlace where = host_->layer->place();
-    if (!view.match && where != oa::app::GamePlace::main_menu)
+    if (!view.match && !library_stands(host_->layer->place(), host_->layer->game_))
         return {};
     const kit::Frame frame = frame_for(view);
     const kit::Point size = library::window_size(frame);
@@ -330,7 +344,7 @@ LayerAnswer LibraryScreen::tick() {
     const bool menu = host_->layer->game_.game_menu_shown != nullptr &&
                       host_->layer->game_.game_menu_shown(host_->layer->game_.context);
     const bool paused = where == oa::app::GamePlace::match && menu;
-    if ((where != oa::app::GamePlace::main_menu && !paused) ||
+    if ((!paused && !library_stands(where, host_->layer->game_)) ||
         host_->model.inputs.games.only_section != (paused && !host_->match_tabs))
         return LayerAnswer::close;
     bool moved = false;

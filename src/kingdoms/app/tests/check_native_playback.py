@@ -6,7 +6,7 @@
 
 A relay log plays from --play-demo on its recorded map. Both players' logs of the
 same game, in the Recordings folder, become one recording when the first is watched
-from the Recordings screen, and that recording plays to its end: each player has
+from the Library, and that recording plays to its end: each player has
 the units in mid-game, and the kills and losses at the end, of their own log. The
 playback menu holds the battle, Resume goes on from the held tick, and Stop watching
 returns to where the battle was started. Escape opens the same menu when the
@@ -14,7 +14,7 @@ player's setting says so, and otherwise leaves the recording playing.
 
 With --missing-map it plays a relay log in a game folder that has the recorded map, to
 its end, and in one without the archive that holds the map. There the game says which
-file it could not find, from --play-demo and from the Recordings screen alike.
+file it could not find, from --play-demo and from the Library alike.
 
 With --recording FILE TICK DIGEST it plays that recording alone, which must end at that
 tick with the units the live game ended with.
@@ -87,8 +87,12 @@ def stopped_tick(result, label):
 # The playback menu's Resume and Stop watching, in game space.
 RESUME = (454, 212)
 STOP = (274, 139)
-# Play an Opponent, Recordings, then Watch on the first listed recording.
-WATCH_LISTED = [(5, click(518, 300)), (8, click(570, 60)), (11, click(543, 397))]
+# Play an Opponent, then Recordings, which opens the Library's replays.
+OPEN_RECORDINGS = [(5, click(518, 300)), (8, click(570, 60))]
+# The list's Details, then Watch on the card of the newest recording, which is selected.
+DETAILS = (458, 383)
+WATCH = (116, 383)
+WATCH_LISTED = [*OPEN_RECORDINGS, (11, click(*DETAILS)), (14, click(*WATCH))]
 # The archive that holds the relay log's map, and what the game says without it.
 MAP_ARCHIVE = "maps.hpi"
 MISSING_MAP = "Could not find maps/Athri Cay.ota."
@@ -174,7 +178,7 @@ def check_missing_map(command, profile, home, file):
     )
     if screen.returncode or "Recorded battle" in screen.stdout:
         sys.exit(f"the screen exited {screen.returncode}\n{screen.stdout}\n{screen.stderr}")
-    require(screen.stdout, [MISSING_MAP], "recordings screen without the map")
+    require(screen.stdout, [MISSING_MAP], "the Library without the map")
     print("playback check: a recording without its map is refused")
 
 
@@ -256,7 +260,7 @@ def main(argv):
         if escaped_tick != held_tick:
             sys.exit(f"{name}: the recording was held at {escaped_tick}, not {held_tick}")
 
-    # The same log, listed on the Recordings screen and watched from it.
+    # The same log, listed in the Library and watched from it.
     user = home / "user"
     listed = user / "Recordings" / "default"
     listed.mkdir(parents=True)
@@ -287,7 +291,11 @@ def main(argv):
         "recordings watch",
     )
     after = screen.stdout.split("Stop watching\n", 1)[1]
-    require(after, ["Multiplayer screen oa_recordings"], "recordings screen after the battle")
+    require(
+        after,
+        ["Multiplayer screen selectgame", "OA screen oa_library"],
+        "the Library after the battle",
+    )
     if [path.name for path in listed.glob("*.tkd*")] != ["steve.tkd"]:
         sys.exit(f"the import left {sorted(listed.iterdir())}")
     check_import(command, profile, home, {"steve": relay, "second": second}, listed / "steve.tkd")

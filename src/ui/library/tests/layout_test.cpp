@@ -9298,6 +9298,23 @@ void replay_switch_and_core_filters_are_stops() {
     }
 }
 
+/// Where a game has no replays on Core Prime, the switch over the list holds
+/// this computer's side alone, and every stop still leads to a control.
+void replays_without_core_prime_have_one_side() {
+    lib::Library library = fixture::replay_library();
+    lib::set_tab(library, lib::Tab::replays);
+    library.inputs.replays.core_prime_offered = false;
+    for (const fixture::NamedFrame& frame : fixture::frames()) {
+        const kit::DisplayList list = laid_out(library, {}, frame.frame);
+        OA_CHECK(fixture::named(list, "library.replays.source.computer") != nullptr);
+        OA_CHECK(fixture::named(list, "library.replays.source.core-prime") == nullptr);
+        for (const kit::Composite& composite : list.composites)
+            for (const kit::ControlId part : composite.parts)
+                OA_CHECK(kit::control_of(list, part) != nullptr);
+        OA_EXPECT_NONE(order_problems(list), "replays without Core Prime");
+    }
+}
+
 /// The tabs, the filters, the tags, the expansion pills and a package's tags
 /// are each one stop. The arrows move inside them and stay at the ends.
 /// A row's GET and UPDATE icons take no key.
@@ -9458,6 +9475,7 @@ int main() {
     tab_follows_the_declared_order();
     composites_group_the_stops();
     replay_switch_and_core_filters_are_stops();
+    replays_without_core_prime_have_one_side();
     pressing_rows_selects_and_never_gets();
     the_title_bar_holds_a_close_mark();
     row_icons_are_get_and_update();

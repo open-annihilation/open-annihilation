@@ -14,7 +14,7 @@ A relay log (`.rec.zst`, which starts with `CGR1` once decompressed) is one play
 
 `seat_players` puts the watcher in the local seat 0, with no units and the whole map in view, and the recorded players in the seats after it, loaded at 100%. `Playback` hands out the records due by a tick, then the players who left by it, and says when the last of both has gone. `release_ended_players` keeps the match from waiting for a player whose stream has stopped.
 
-The battle itself is the game's own. `--play-demo` and Watch on the Recordings screen both start it, its frame pump takes the records through `Playback` where a network match receives them, and it pauses with a notice at the last record. `kingdoms-app-playback` and `kingdoms-app-playback-relay` play every corpus recording to its end in that battle. `kingdoms-session-demo` checks the reading and the seats.
+The battle itself is the game's own. `--play-demo` and Watch on the Library's Replays tab both start it, its frame pump takes the records through `Playback` where a network match receives them, and it pauses with a notice at the last record. `kingdoms-app-playback` and `kingdoms-app-playback-relay` play every corpus recording to its end in that battle. `kingdoms-session-demo` checks the reading and the seats.
 
 ## The relay game's last ticks
 

@@ -18,7 +18,6 @@
 #include "oa/test/blank_movie.hpp"
 #include "oa/kingdoms/session/recorder.hpp"
 #include "oa/kingdoms/session/recording/game_file.hpp"
-#include "oa/kingdoms/ui/screens_skirmish/preview.hpp"
 #include "relay_datagrams.hpp"
 #include "oa/test/check.hpp"
 
@@ -64,7 +63,6 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
-#include <set>
 #include <iostream>
 #include <optional>
 #include <random>
@@ -3341,7 +3339,7 @@ void saved_names_open_the_host_room() {
 }
 
 /// A recording plays on its own map from the command line and from the
-/// Recordings screen, and an unreadable one stops the start.
+/// Library, and an unreadable one stops the start.
 void watching_reaches_the_battle() {
     const auto corpus = oa::test::kingdoms_corpus_directory();
     if (corpus.empty())
@@ -3378,7 +3376,7 @@ void watching_reaches_the_battle() {
     OA_CHECK(refused != 0);
     OA_CHECK(out.find("Watching ") == std::string::npos);
 
-    // A relay log, picked on the Recordings screen and watched from it.
+    // A relay log, picked in the Library and watched from it.
     const TemporaryDirectory user("oa-kingdoms-recordings");
     const auto listed = user.path() / "Recordings" / "default";
     std::filesystem::create_directories(listed);
@@ -3399,20 +3397,24 @@ void watching_reaches_the_battle() {
     const auto menu = key("F1", 58, 1073741882);
     const auto escape = key("Escape", 41, 27);
     const auto stop = click(274, 139);
-    const auto watch = click(543, 397);
+    // The list's Details, and Watch on the card.
+    const auto details = click(458, 383);
+    const auto watch = click(116, 383);
     const std::pair<int, std::string> steps[] = {
         {5, click(518, 300)},
         {8, click(570, 60)},
-        {11, watch},
-        {15, R"({"kind": "pointer_move", "x": 300, "y": 300})"},
-        {18, key("=", 46, '=') + ", " + key("-", 45, '-')},
-        {30, menu},
-        {35, stop},
-        {40, watch},
-        {60, menu},
-        {65, stop},
-        {70, escape},
-        {75, escape},
+        {11, details},
+        {14, watch},
+        {18, R"({"kind": "pointer_move", "x": 300, "y": 300})"},
+        {21, key("=", 46, '=') + ", " + key("-", 45, '-')},
+        {33, menu},
+        {38, stop},
+        {43, details},
+        {46, watch},
+        {66, menu},
+        {71, stop},
+        {76, escape},
+        {81, escape},
     };
     std::string script;
     for (const auto& [frame, events] : steps)
@@ -3424,14 +3426,13 @@ void watching_reaches_the_battle() {
     menus.headless = true;
     menus.mute = true;
     menus.skip_intro = true;
-    menus.frame_limit = 80;
+    menus.frame_limit = 86;
     menus.user_folder = user.path();
     menus.input_events = input;
     const int watched = run_launch(menus, out, err);
     if (watched != 0)
         std::fprintf(stderr, "recordings %d\n%s%s", watched, out.c_str(), err.c_str());
     OA_CHECK(watched == 0);
-    OA_CHECK(out.find("Multiplayer screen oa_recordings") != std::string::npos);
     OA_CHECK(out.find("Terrain: Athri Cay,") != std::string::npos);
     OA_CHECK(out.find("Loading screen players: steve 100% Player 2 100%") != std::string::npos);
     // Watched twice: the menu opened once each time, and Stop watching showed the list again.
@@ -3444,7 +3445,8 @@ void watching_reaches_the_battle() {
     OA_CHECK(count("Recorded battle at tick 1,") == 2);
     OA_CHECK(count("Playback menu oa_f2menu_replay") == 2);
     OA_CHECK(count("Stop watching\nStopped at tick ") == 2);
-    OA_CHECK(count("Multiplayer screen oa_recordings") == 3);
+    OA_CHECK(count("Multiplayer screen selectgame") == 3);
+    OA_CHECK(count("OA screen oa_library") == 3);
     OA_CHECK(count("WATCH slot 126 ARAKING #14 XYZ 382730240,4849664,217055232 ") == 2);
     OA_CHECK(count("\n\nMultiplayer screen") == 0);
     OA_CHECK(count("Game speed 11 at tick ") == 1);
@@ -3471,37 +3473,6 @@ void watching_reaches_the_battle() {
     OA_CHECK(out.find("Recording ended at tick 1910, ") != std::string::npos);
     OA_CHECK(out.find("Tick 2000: state ") == std::string::npos);
     OA_CHECK(out.find("Tick 2100: state ") == std::string::npos);
-}
-
-/// One pixel box of a binary picture file, empty when the file has no such box.
-std::string pixels_in(const std::filesystem::path& picture, int x0, int y0, int width, int height) {
-    std::ifstream in(picture, std::ios::binary);
-    std::string magic;
-    int across{};
-    int down{};
-    int most{};
-    in >> magic >> across >> down >> most;
-    in.get();
-    std::string found;
-    if (magic != "P6" || across < x0 + width || down < y0 + height)
-        return found;
-    std::string pixels(static_cast<std::size_t>(across) * down * 3, 0);
-    in.read(pixels.data(), static_cast<std::streamsize>(pixels.size()));
-    for (int y = y0; y < y0 + height; ++y)
-        found += pixels.substr(
-            (static_cast<std::size_t>(y) * across + x0) * 3, static_cast<std::size_t>(width) * 3
-        );
-    return found;
-}
-
-/// The colours of one pixel box of a binary picture file.
-std::set<std::string>
-colours_in(const std::filesystem::path& picture, int x0, int y0, int width, int height) {
-    const auto pixels = pixels_in(picture, x0, y0, width, height);
-    std::set<std::string> found;
-    for (std::size_t at = 0; at < pixels.size(); at += 3)
-        found.insert(pixels.substr(at, 3));
-    return found;
 }
 
 /// A recording plays only with the mod it was made with.
@@ -3542,8 +3513,8 @@ void a_recording_names_its_mod(const std::filesystem::path& log, const std::file
     OA_CHECK(played);
 }
 
-/// The Recordings screen lists the played mod's folder, shows a game's map and
-/// turns a relay log into a recording once.
+/// The Library lists the played mod's recordings and every other mod's, names a
+/// game by its map, and turns a relay log into a recording once.
 void recordings_of_a_mod_are_listed() {
     const auto corpus = oa::test::kingdoms_corpus_directory();
     if (corpus.empty())
@@ -3569,10 +3540,12 @@ void recordings_of_a_mod_are_listed() {
         const auto input = root.path() / "input.json";
         std::string script = R"({"steps": [{"frame": 5, "events": [)" + click(518, 300) +
                              R"(]}, {"frame": 8, "events": [)" + click(570, 60) + "]}";
-        // Watch, then Stop watching from the menu, twice.
-        for (const int frame : {11, 40})
-            script += R"(, {"frame": )" + std::to_string(frame) + R"(, "events": [)" +
-                      click(543, 397) + R"(]}, {"frame": )" + std::to_string(frame + 14) +
+        // Details, Watch, then Stop watching from the menu, twice.
+        for (const int frame : {14, 45})
+            script += R"(, {"frame": )" + std::to_string(frame - 3) + R"(, "events": [)" +
+                      click(458, 383) + R"(]}, {"frame": )" + std::to_string(frame) +
+                      R"(, "events": [)" + click(116, 383) + R"(]}, {"frame": )" +
+                      std::to_string(frame + 14) +
                       R"(, "events": [{"kind": "key_down", "key": "F1", "scancode": 58, )" +
                       R"("keycode": 1073741882}]}, {"frame": )" + std::to_string(frame + 19) +
                       R"(, "events": [)" + click(274, 139) + "]}";
@@ -3587,20 +3560,19 @@ void recordings_of_a_mod_are_listed() {
         launch.user_folder = root.path() / "user";
         launch.input_events = input;
         launch.frame_limit = frames;
-        launch.snapshot = root.path() / "list.ppm";
         std::string err;
         const int status = run_launch(launch, out, err);
         if (status != 0)
             std::fprintf(stderr, "a mod's recordings %d\n%s%s", status, out.c_str(), err.c_str());
         OA_CHECK(status == 0);
-        return launch.snapshot;
     };
+    const SavedVariable noted("OA_NOTE_LIBRARY");
+    set_environment("OA_NOTE_LIBRARY", "1");
     const auto folder = root.path() / "user" / "Recordings" / "sunday-mod";
     const auto log = corpus / "relay" / "513a65dedcef72" / "513a65dedcef72-steve-out.rec.zst";
     a_recording_names_its_mod(log, mod);
 
-    // A game with a short name: its map is drawn on the card, and its own name is
-    // all the list says of it.
+    // A game with a short name: the list calls it by its map.
     std::string out;
     std::vector<uint8_t> game;
     namespace game_file = oa::kingdoms::session::recording::game_file;
@@ -3611,40 +3583,34 @@ void recordings_of_a_mod_are_listed() {
     header.mod = "sunday-mod";
     game_file::put_header(header, game);
     write_bytes(folder / "a.tkd", {reinterpret_cast<const char*>(game.data()), game.size()});
-    const auto listed = shown(10, out);
-    OA_CHECK(out.find("Multiplayer screen oa_recordings") != std::string::npos);
-    constexpr std::size_t plain = 2;
-    OA_CHECK(colours_in(listed, 130, 115, 160, 22).size() == 1);
-    // The picture is the room's own preview of the map, dot for dot.
-    oa::AssetStore store(oa::test::require_kingdoms_game_directory("a mod's recordings"));
-    store.discover(oa::kingdoms_discovery_plan());
-    oa::kingdoms::ui::screens_skirmish::Preview map;
-    map.read(store, "Athri Cay", nullptr);
-    oa::formats::gui::Widget card{};
-    card.width = 140;
-    card.height = 90;
-    oa::kingdoms::present::surface::Frame drawn(card.width, card.height);
-    map.draw(drawn, card);
-    std::string preview;
-    for (const auto sample :
-         std::span(drawn.pixels(), static_cast<std::size_t>(drawn.pixel_count()))) {
-        const auto colour = oa::kingdoms::present::output::display_colour(sample);
-        for (const int shift : {16, 8, 0})
-            preview.push_back(static_cast<char>(colour >> shift));
-    }
-    OA_CHECK(std::set<char>(preview.begin(), preview.end()).size() > 16);
-    OA_CHECK(pixels_in(listed, 324, 124, 140, 90) == preview);
-    OA_CHECK(colours_in(listed, 380, 222, 100, 16).size() > plain);
+    shown(10, out);
+    OA_CHECK(out.find("OA screen oa_library") != std::string::npos);
+    OA_CHECK(out.find("Dialog value library.tab.replays Replays (1)") != std::string::npos);
+    OA_CHECK(
+        out.find("Dialog value library.row.replay.1 Athri Cay · Multiplayer · ") !=
+        std::string::npos
+    );
 
-    // A log's title names its game. It tells no map, so the card has no picture.
+    // A log's title names its game, for it tells no map. Another mod's folder is
+    // listed too.
     std::filesystem::remove(folder / "a.tkd");
     std::filesystem::copy_file(log, folder / "a.cgr1");
-    const auto relay = shown(10, out);
-    OA_CHECK(colours_in(relay, 130, 115, 160, 22).size() > plain);
-    OA_CHECK(colours_in(relay, 334, 134, 120, 70).size() == 1);
+    const auto other = folder.parent_path() / "monday-mod";
+    std::filesystem::create_directories(other);
+    std::filesystem::copy_file(log, other / "b.cgr1");
+    shown(10, out);
+    OA_CHECK(out.find("Dialog value library.tab.replays Replays (2)") != std::string::npos);
+    for (const char* place : {"1", "2"})
+        OA_CHECK(
+            out.find(
+                std::string("Dialog value library.row.replay.") + place +
+                " Core Prime: game 513a65dedcef72, steve · Multiplayer · steve · 9:26 · "
+            ) != std::string::npos
+        );
+    std::filesystem::remove_all(other);
 
     // Watched twice, imported once.
-    static_cast<void>(shown(65, out));
+    shown(70, out);
     const std::string_view imported = "Imported 1 relay logs into a.tkd.";
     const auto first = out.find(imported);
     OA_CHECK(first != std::string::npos);

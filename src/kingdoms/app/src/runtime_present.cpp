@@ -756,8 +756,8 @@ bool step_game(void* context) {
         runtime.failed = true;
         return false;
     }
-    // The recording failed, not the game: the list shows why.
-    if (!problem.empty() && runtime.recordings)
+    // The recording failed, not the game: the Library shows why.
+    if (!problem.empty() && !runtime.watched_file.empty())
         return stop_watching(runtime, std::move(problem));
     if (problem.empty() && !result) {
         if (runtime.battle && !battle_menu_open(*runtime.battle) &&

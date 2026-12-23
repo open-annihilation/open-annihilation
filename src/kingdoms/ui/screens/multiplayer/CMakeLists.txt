@@ -10,7 +10,7 @@ target_link_libraries(oa-kingdoms-ui-screens-multiplayer-dialogue INTERFACE oa-f
 target_compile_features(oa-kingdoms-ui-screens-multiplayer-dialogue INTERFACE cxx_std_20)
 
 # Kingdoms multiplayer setup screens.
-add_library(oa-kingdoms-ui-screens-multiplayer src/multiplayer.cpp src/recordings.cpp src/battle_panels.cpp src/dialogue_lists.cpp src/dialogue_text.cpp)
+add_library(oa-kingdoms-ui-screens-multiplayer src/multiplayer.cpp src/battle_panels.cpp src/dialogue_lists.cpp src/dialogue_text.cpp)
 add_library(oa::kingdoms::ui::screens_multiplayer ALIAS oa-kingdoms-ui-screens-multiplayer)
 target_include_directories(oa-kingdoms-ui-screens-multiplayer PUBLIC include)
 target_link_libraries(oa-kingdoms-ui-screens-multiplayer

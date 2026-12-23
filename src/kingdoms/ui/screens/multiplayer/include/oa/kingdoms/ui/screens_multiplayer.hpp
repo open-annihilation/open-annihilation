@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The connection screen, battle room, match dialogs and recordings.
+// The connection screen, battle room and match dialogs.
 #pragma once
 
 #include "oa/formats/gui.hpp"
@@ -14,7 +14,6 @@
 #include "oa/kingdoms/present/surface.hpp"
 
 #include <cstddef>
-#include <filesystem>
 #include <functional>
 #include <memory>
 #include <span>
@@ -50,21 +49,6 @@ void ui_cancel_watch(
     ingame_menus::ActionHooks& hooks
 );
 
-/// One item returned by the recording reader. An empty refusal allows Watch.
-struct Recording {
-    std::filesystem::path file;
-    std::string title;
-    std::string map;
-    std::string players;
-    std::string length;
-    std::string refusal;
-    /// Map thumbnail, four bytes per pixel in red, green, blue, alpha order.
-    uint32_t width{}, height{};
-    std::vector<uint8_t> thumbnail;
-    std::filesystem::file_time_type modified{};
-    bool relay{};
-};
-
 /// Work that leaves the menu. The session supplies search results and handles
 /// host and join requests. A player viewing a recording joins as a watcher.
 enum class Action {
@@ -82,7 +66,6 @@ enum class Action {
     settings,
     reject,
     chat,
-    watch,
     dismiss
 };
 
@@ -113,7 +96,6 @@ struct ControlQuestion {
 struct Session {
     netgame::lobby::HostedNames launch{};
     bool expansion{};
-    std::filesystem::path folder;
     std::string language{};
     KingdomsMatchSettings settings{};
     /// The unit limit in Settings, which is the most the room's slider offers.
@@ -179,8 +161,9 @@ struct Session {
     void (*apply_cheats)(void*, int32_t, int32_t){};
     /// Sends a chat line to the room.
     void (*chat)(void*, std::string_view){};
-    /// Opens a recording for watching. Returns a reason on refusal.
-    std::string (*watch)(void*, const std::filesystem::path&){};
+    /// Opens the player's recordings over the connection screen. Null leaves
+    /// its Recordings button without an effect.
+    void (*open_recordings)(void*){};
     /// Plays a named menu sound on an enabled audio device.
     void (*sound)(void*, std::string_view){};
     /// Consumes one pending match notification, filling the timeout id for Reject.
@@ -193,11 +176,6 @@ struct Session {
     bool (*join)(void*, const frontend::messages::ListedGame&, const char*){};
     /// Reads the password code of an entered password. Required for a protected game.
     uint32_t (*password_code)(const char*){};
-    /// Reads the map, players, length and playability of a recording when available.
-    void (*describe)(Recording&){};
-    /// Fills in the map picture of the recording the card shows, once each time it
-    /// is selected. A map that is not installed has none.
-    void (*picture)(void*, Recording&){};
     /// Names the command line gave the host form. Empty fields keep the saved text.
     multiplayer::HostCommand command{};
     /// Saved host-form text. A field the command left unset keeps this.
@@ -240,7 +218,7 @@ class Screens {
     /// Releases the screen files and dialog records.
     ~Screens();
 
-    /// Loads an installed screen, or the recordings list over the connection screen.
+    /// Loads an installed screen.
     /// @param id lower-case screen name
     /// @return false for a missing or unreadable screen
     bool open(std::string_view id);
@@ -264,9 +242,9 @@ class Screens {
     void discovered(std::span<const frontend::messages::ListedGame> games);
     /// Returns the hosted game, with the player's name and password.
     [[nodiscard]] const HostedGame& hosted() const;
-    /// Returns the chosen address, recording name, chat line or file for the requested action.
+    /// Returns the chosen address, recording name or chat line for the requested action.
     [[nodiscard]] const std::string& value() const;
-    /// Displays a refusal returned by playback or discovery.
+    /// Displays a refusal returned by discovery or the session.
     /// @param reason the player's explanation
     void refuse(std::string reason);
     /// Refreshes scores and handles late players or leaderboard requests.

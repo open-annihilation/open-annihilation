@@ -81,6 +81,7 @@ struct World {
     FrontPictureSize picture{640, 480};             ///< the front end's picture
     ScreenRegistry registry{};                      ///< the game's registered screens
     SDL_Renderer* renderer{};                       ///< the window's renderer
+    bool library_allowed{};                         ///< the Library may stand off the main menu
     std::string page{"orders"};                     ///< the page of the in-match panel
     /// The base packages name. The view in the Library facts points here.
     std::string base_game{"ta-3.1c"};
@@ -1909,6 +1910,42 @@ void check_shared_library() {
     open_in_match(true);
 }
 
+/// Off the main menu the Library opens, stays and closes as the game's
+/// library_allowed_here says, and a game without that member never opens it.
+void check_library_allowed_elsewhere() {
+    const auto open_from_front = [](bool gives, bool allows) {
+        World world;
+        world.place = GamePlace::front_end;
+        world.library_allowed = allows;
+        LibraryHost host;
+        GameSurface game = whole_game(world);
+        if (gives)
+            game.library_allowed_here = [](void* context) {
+                return world_of(context).library_allowed;
+            };
+        OaLayer layer(game, whole_engine(world));
+        host.layer = &layer;
+        open_library(&host, oa::ui::library::Tab::replays);
+        const bool opened = layer.find(library_screen_name) != nullptr;
+        if (opened) {
+            OA_CHECK(host.model.tab == oa::ui::library::Tab::replays);
+            LibraryScreen screen(host);
+            OA_CHECK(screen.tick() != LayerAnswer::close);
+            LayerView view;
+            view.frame.area = {0, 0, 640, 480};
+            OA_CHECK(screen.placement(view).shown.width > 0);
+            world.library_allowed = false;
+            OA_CHECK(screen.tick() == LayerAnswer::close);
+            OA_CHECK(screen.placement(view).shown.width == 0);
+        }
+        layer.destroy_textures();
+        return opened;
+    };
+    OA_CHECK(open_from_front(true, true));
+    OA_CHECK(!open_from_front(true, false));
+    OA_CHECK(!open_from_front(false, true));
+}
+
 } // namespace
 
 int main() {
@@ -1919,6 +1956,7 @@ int main() {
     check_front_buttons();
     check_front_button_input();
     check_shared_library();
+    check_library_allowed_elsewhere();
     check_front_button_picture();
     check_front_buttons_scaled();
     check_settings_steps();

@@ -106,12 +106,14 @@ std::string_view trim_trailing_spaces(std::string_view text) {
     return text;
 }
 
-/// Returns the name a replay's row shows for its map: the map's, or for a
-/// file that does not say, the file's name.
+/// Returns the name a replay's row shows for its map: the title its reader
+/// gave, else the map's, or for a file that does not say, the file's name.
 ///
 /// @param row the replay
 /// @return the name
 std::string_view shown_map(const ReplayRow& row) {
+    if (!row.replay.title.empty())
+        return row.replay.title;
     // A campaign's title is the mission name, with trailing spaces trimmed.
     // The stored name is unchanged. The map stem stays searchable beside it.
     if (row.replay.kind == replays_data::kind_campaign && !row.replay.mission_name.empty()) {
@@ -600,6 +602,44 @@ const ReplayRow* selected_replay(const Library& library) {
     if (!library.replays.selected)
         return nullptr;
     return find_replay(library, *library.replays.selected);
+}
+
+void land_on_replay(Library& library, std::string_view path) {
+    const auto& rows = library.inputs.replays.rows;
+    const auto row = std::find_if(rows.begin(), rows.end(), [&](const ReplayRow& candidate) {
+        return candidate.replay.path == path;
+    });
+    if (row == rows.end())
+        return;
+    // The row may go with the next refresh, so what is needed of it is read first.
+    const bool month = replay_in_filter(library, *row, ReplayFilter::this_month);
+    const bool from_outside =
+        path.starts_with(std::string(replays_data::imported_folder_name) + "/");
+    library.replays.kind.clear();
+    set_query(library, {});
+    set_replay_filter(
+        library,
+        from_outside ? ReplayFilter::imported
+        : month      ? ReplayFilter::this_month
+                     : ReplayFilter::older
+    );
+    select_replay(library, path);
+    if (library.replays.selected != path) {
+        set_replay_filter(library, ReplayFilter::older);
+        select_replay(library, path);
+    }
+}
+
+std::string trash_failure_note(const TextHooks& text, std::size_t stayed, std::string_view reason) {
+    if (stayed == 0)
+        return {};
+    std::string sentence =
+        stayed == 1
+            ? std::string(shown(text, words::replay_trash_refused))
+            : filled(text, words::replay_trash_refused_many, {{"count", std::to_string(stayed)}});
+    if (!reason.empty())
+        sentence += " " + std::string(reason);
+    return sentence;
 }
 
 const ReplayRow* find_replay(const Library& library, std::string_view path) {
@@ -1151,6 +1191,11 @@ std::string replay_note(const Library& library, const ReplayRow& row) {
     }
     if (!library.replays.refusal.empty() && library.replays.refused_path == row.replay.path)
         return failure.empty() ? library.replays.refusal : failure + " " + library.replays.refusal;
+    if (!row.replay.refusal.empty()) {
+        // What the game's own reader said when the folder was read.
+        const std::string_view refusal = shown(library.text, row.replay.refusal);
+        return failure.empty() ? std::string(refusal) : failure + " " + std::string(refusal);
+    }
     // A failed Delete is said first, then what the replay still needs.
     std::string note = failure;
     add_sentence(note, needs_note(library, row));
@@ -1484,9 +1529,13 @@ std::vector<ReplayButton> replay_buttons(const Library& library) {
             }
         }
     }
-    buttons.push_back(
-        {Action::export_replays, can_export, std::string(shown(library.text, words::action_export))}
-    );
+    if (library.inputs.replays.export_offered) {
+        buttons.push_back(
+            {Action::export_replays,
+             can_export,
+             std::string(shown(library.text, words::action_export))}
+        );
+    }
     // An imported replay is kept already, as its card says: nothing to keep.
     if (!marked_all_imported(library)) {
         const bool kept = marked_kept(library);
@@ -1639,7 +1688,7 @@ ReplayEmpty replay_empty(const Library& library) {
             empty.turn_on = true;
         }
         empty.open_file = offer_open;
-        empty.browse = true;
+        empty.browse = inputs.core_prime_offered;
         return empty;
     }
     if (library.query.find_first_not_of(' ') != std::string::npos) {

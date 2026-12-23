@@ -38,8 +38,10 @@ struct Shelf {
     bool due{};                              ///< a read of the folder is asked for
     std::filesystem::path recordings{};      ///< the folder the next read reads
     bool load{true};                         ///< the next read loads the index file first
-    oa::data::replays::Index from{};         ///< the index the next read starts from
-    bool scanning{};                         ///< a read is under way
+    /// Lists and reads the folder's files for the next read. None is `.oademo` and `.tad`.
+    std::optional<oa::data::replays::ReplayReader> reader{};
+    oa::data::replays::Index from{}; ///< the index the next read starts from
+    bool scanning{};                 ///< a read is under way
     /// A replay opened from outside, copied on this worker. The main thread
     /// shows the notice once it has ended and no modal screen shows.
     bool import_due{};                         ///< an import is asked for
@@ -94,6 +96,9 @@ enum class RowRead : uint8_t {
 struct Source {
     /// The folder the game's replays are in. Empty when the player has no folder.
     std::filesystem::path recordings{};
+    /// Lists and reads the game's own recordings, as LibraryFacts::replay_reader
+    /// gives it. Without a `fill`, the folder's replays are `.oademo` and `.tad` files.
+    oa::data::replays::ReplayReader reader{};
     bool recording_on{true}; ///< the player's setting records games
     /// How long recorded replays are kept, as the player's setting says.
     oa::data::replays::KeepSpan keep{oa::data::replays::KeepSpan::days_30};

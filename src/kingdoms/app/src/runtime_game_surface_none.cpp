@@ -61,6 +61,10 @@ bool OaScreens::open_settings() {
     return false;
 }
 
+bool OaScreens::open_recordings(const std::filesystem::path&, std::string) {
+    return false;
+}
+
 bool OaScreens::update() {
     return false;
 }

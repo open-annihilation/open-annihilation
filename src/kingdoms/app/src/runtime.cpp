@@ -239,16 +239,8 @@ int started(const Launch& launch, const RunningExtensions* active_extensions) {
                             : *launch.user_folder;
     // This directory holds Keys.tdf alone, so a loose root here cannot shadow a save.
     runtime.custom_keys = folder / "keys" / "Keys.tdf";
-    runtime.session.folder = oa::app::recordings_folder(folder, launch.mod_id);
-    if (runtime.session.describe == nullptr) {
-        runtime.session.describe = [](oa::kingdoms::ui::screens_multiplayer::Recording& item) {
-            describe_listed(item);
-        };
-    }
-    if (runtime.session.watch == nullptr)
-        runtime.session.watch = watch_recording;
     if (runtime.session.context == &runtime)
-        runtime.session.picture = picture_listed;
+        runtime.session.open_recordings = open_recordings_library;
     CommandMutators command_mutators = resolve_command_mutators(launch, folder);
     if (!command_mutators.error.empty()) {
         write_problem(command_mutators.error);
@@ -483,7 +475,6 @@ int started(const Launch& launch, const RunningExtensions* active_extensions) {
             {installed.ids, installed.names, installed.details, installed.folders}
         );
         bind_played_profile(runtime);
-        runtime.session.folder = oa::app::recordings_folder(folder, played_mod(runtime));
         drive_game(runtime);
     }
     if (!runtime.reported || runtime.failed) {

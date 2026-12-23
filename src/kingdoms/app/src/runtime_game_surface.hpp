@@ -17,6 +17,7 @@
 #include "oa/ui/settings/settings.hpp"
 
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <optional>
 #include <string>
@@ -127,6 +128,15 @@ class OaScreens {
     ///
     /// @return true when it opened
     bool open_settings();
+
+    /// Opens the Library at Replays, with the player's recordings read again.
+    ///
+    /// @param watched the recording to select once it is listed; empty selects
+    ///     what the Library does
+    /// @param problem why that recording stopped by itself, which its row then
+    ///     says; empty when it did not
+    /// @return true when the Library is open
+    bool open_recordings(const std::filesystem::path& watched = {}, std::string problem = {});
 
     /// Brings the open screens up to date, once a frame.
     ///

@@ -59,13 +59,9 @@ and OK stay on the parent dialog while the embedded page changes.
 `ui_cancel_watch` applies the watching choice on OK and asks about checked
 players in turn. Cancel leaves the player's choice alone.
 
-Recordings reads the active folder, newest first within each file type.
-The session supplies the map, player names, duration and any reason a file
-cannot play, and the map picture of the selected file. A relay log is not
-listed once its recording is beside it. Enter, Watch and a double click request playback.
-A playback refusal opens an OK dialog. Enter confirms deletion and Escape
-keeps the file. The dialog checks that the file is still
-present and unchanged before asking the system to remove it.
+The Recordings button asks the session for the recordings
+(`Session::open_recordings`). The game opens the Library's Replays tab over
+the connection screen, which stays as it was underneath.
 
 The application searches the chosen address for a compatible two-player game.
 It checks the same expansion files as the campaign before allowing Creon.
@@ -74,16 +70,15 @@ players are seated, the host can choose an installed map for the pair.
 Scripted matches with a tick count go straight to the fixed setup. Recording
 and playback need a session supplied through `Launch::multiplayer`.
 The app gives discovery the numeric address and routes
-the accepted host form, chat, recording name and selected playback file to
-the session. The session provides scores and player timeouts. The leaderboard
+the accepted host form, chat and recording name to the session. The session provides scores and player timeouts. The leaderboard
 uses the installed layout, and Reject sends the timeout decision to the match.
 
 Run `kingdoms-ui-screens-multiplayer` for control dialog events and
 `kingdoms-ui-screens-multiplayer-data` for installed screens, menu navigation,
-address and game selection, hosting and recordings. Its `multiplayer_journey`
+address and game selection, hosting and the Recordings button. Its `multiplayer_journey`
 sends pointer and key events through the headless application. It hosts,
 returns to the list, joins a password-protected room in a separate visit,
-and exercises the F2 controls, scores, timeouts and replay selection.
+and exercises the F2 controls, scores and timeouts.
 On Linux, `interactive_lan` also opens a room, leaves it, then discovers and
 joins a second host on loopback. The address check exercises a failed search
 before either room opens.

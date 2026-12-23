@@ -447,6 +447,10 @@ app removes the folder (`Runtime::library_uninstall`,
 with the local day and minute it was recorded and its map's picture, the
 kinds extensions register, today, how far the folder has been read, and the
 recording setting). Its state is `Library::replays` (`ReplayView`).
+A replay with a `title` shows it in place of its map, and one with a `refusal`
+shows that sentence as why it cannot be watched. A game that cannot export its
+recordings, or has none on Core Prime, clears `export_offered` or
+`core_prime_offered`, and the section leaves those controls out.
 
 - `Tab::replays` is second, after Active. It lists no package: `visible` is
   empty there and no entry is selected. `tab_count` counts this month's

@@ -33,6 +33,9 @@ struct LibraryFacts {
     std::filesystem::path recordings{};         ///< the folder its replays are in
     /// The kinds extensions register, in the order they did.
     std::vector<oa::data::replays::Kind> replay_kinds{};
+    /// Lists and reads the game's own recordings. Without a `fill`, its
+    /// replays are `.oademo` and `.tad` files.
+    oa::data::replays::ReplayReader replay_reader{};
 };
 
 } // namespace oa::app

@@ -6881,6 +6881,42 @@ void test_replays() {
     );
     OA_CHECK(lib::replay_note(library, replay_at(library, "default/caldera.oademo")).empty());
 
+    // A game's own reader names a replay with no map, and says why the game
+    // refuses it. The refusal is not damage: Watch stays, and the last one
+    // Watch gave is said in its place.
+    {
+        lib::ReplayRow read = replay_at(library, "default/caldera.oademo");
+        read.replay.title = "Core Prime: game 77, Ada";
+        read.replay.refusal = "A later version made this.";
+        OA_CHECK_TEXT(lib::replay_title(read), "Core Prime: game 77, Ada");
+        OA_CHECK_TEXT(lib::replay_note(library, read), "A later version made this.");
+        lib::Library asked = library;
+        lib::refuse_replay(asked, "default/caldera.oademo", "Another mod.");
+        OA_CHECK_TEXT(lib::replay_note(asked, read), "Another mod.");
+    }
+
+    // What a game does not offer is not on the card or in the empty section.
+    {
+        lib::Library offered = library;
+        offered.inputs.replays.rows.clear();
+        offered.replays.source = lib::ReplaySource::computer;
+        OA_CHECK(lib::replay_empty(offered).browse);
+        offered.inputs.replays.core_prime_offered = false;
+        OA_CHECK(!lib::replay_empty(offered).browse);
+        lib::Library plain = library;
+        lib::select_replay(plain, "default/coast.oademo");
+        const auto exports = [&] {
+            return std::ranges::any_of(
+                lib::replay_buttons(plain), [](const lib::ReplayButton& button) {
+                    return button.action == lib::Action::export_replays;
+                }
+            );
+        };
+        OA_CHECK(exports());
+        plain.inputs.replays.export_offered = false;
+        OA_CHECK(!exports());
+    }
+
     // An imported replay is kept already: its card offers no Keep.
     lib::select_replay(library, "Imported/anteer.tad");
     OA_CHECK(lib::marked_all_imported(library));

@@ -784,9 +784,10 @@ void finish(Walk& walk) {
     auto& read = *walk.read;
     if (!read.problem.empty())
         return;
-    if (walk.saw_tick)
+    if (walk.saw_tick) {
+        read.last_tick = walk.last_tick;
         read.length = std::to_string(walk.last_tick) + " ticks";
-    else if (read.records == 1)
+    } else if (read.records == 1)
         read.length = "1 record";
     else if (read.records > 1)
         read.length = std::to_string(read.records) + " records";
@@ -1052,12 +1053,16 @@ bool summarise_game(const std::filesystem::path& path, Summary& summary) {
     in.read(reinterpret_cast<char*>(last.data()), static_cast<std::streamsize>(last.size()));
     std::size_t end_at = 0;
     if (in && game_file::next_chunk(last, end_at, chunk) == game_file::Next::chunk &&
-        chunk.kind == game_file::ChunkKind::end)
+        chunk.kind == game_file::ChunkKind::end) {
         read.length = std::to_string(chunk.tick) + " ticks";
+        summary.end_tick = chunk.tick;
+    }
     describe_recording(read, summary.players, summary.length, summary.refusal);
     summary.map = header.map;
     summary.game = header.game;
     summary.player = header.player;
+    summary.mod = header.mod;
+    summary.started_ms = header.started_ms;
     return true;
 }
 

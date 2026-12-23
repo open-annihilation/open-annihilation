@@ -14,6 +14,8 @@ each call:
 
 - `recordings`: the folder its replays are in. Empty when the player has no
   folder; nothing is then saved.
+- `reader`: reads the game's own kinds of recording. With no `fill` the shelf
+  lists `.oademo` and `.tad` files.
 - `recording_on` and `keep`: the player's settings, which the section shows.
 - `trash_left` and `trash_refusal`: where trash copies are noted, and a
   reason that stops every move.
@@ -61,4 +63,5 @@ the packages a replay needs.
 
 `ui-replay-shelf` (`tests/replay_shelf_test.cpp`) runs the shelf on a bare
 Library host with no game: a scratch Recordings folder of two recordings is
-listed, a replay is kept, and one is deleted.
+listed, a replay is kept, and one is deleted. A second folder is listed
+through a game's own reader.

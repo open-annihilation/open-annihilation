@@ -301,6 +301,7 @@ void replay_worker(void* argument) {
     for (;;) {
         fs::path folder;
         bool load = false;
+        std::optional<replay_data::ReplayReader> reader;
         replay_data::Index from;
         bool importing = false;
         fs::path import_folder;
@@ -322,6 +323,7 @@ void replay_worker(void* argument) {
                 shelf.due = false;
                 folder = shelf.recordings;
                 load = shelf.load;
+                reader = shelf.reader;
                 shelf.load = false;
                 from = std::move(shelf.from);
                 shelf.from = {};
@@ -379,7 +381,7 @@ void replay_worker(void* argument) {
                 auto& self = *static_cast<Shelf*>(context);
                 return self.cancel.load();
             };
-            found = replay_data::scan(folder, from, hooks);
+            found = replay_data::scan(folder, from, hooks, reader ? &*reader : nullptr);
         } catch (const std::exception& error) {
             log(std::string("the replays could not be read: ") + error.what());
         }
@@ -718,6 +720,9 @@ bool scan(oa::ui::oa_layer::LibraryHost& host, const Source& source) {
     {
         base::threads::LockGuard guard(shelf.mutex);
         shelf.recordings = folder;
+        shelf.reader.reset();
+        if (source.reader.fill != nullptr)
+            shelf.reader = source.reader;
         shelf.from = shelf.index;
         shelf.due = true;
         if (!start_replay_worker(shelf)) {

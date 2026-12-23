@@ -8385,7 +8385,7 @@ int32_t add_replay_details(
     // Why the replay cannot be watched: its file does not read, or the game
     // refused it. A Delete the trash refused is said here too, first.
     const bool problem =
-        oa::data::replays::damaged(row.replay) ||
+        oa::data::replays::damaged(row.replay) || !row.replay.refusal.empty() ||
         (!library.replays.refusal.empty() && library.replays.refused_path == row.replay.path);
     const bool delete_failed = !library.replays.delete_failure.empty() &&
                                library.replays.selected &&
@@ -8925,6 +8925,7 @@ replay_kind_caption(const Library& library, const std::vector<controls::MenuItem
 }
 
 /// Appends the switch over the replays list: On this computer, or On Core Prime.
+/// Where Core Prime's replays are not offered, On this computer stands alone.
 ///
 /// @param[in,out] building the layout
 /// @param row the switch's row
@@ -8946,6 +8947,8 @@ void add_replay_source(Building& building, const kit::Rect& row) {
         {},
         -1
     );
+    if (!library.inputs.replays.core_prime_offered)
+        return;
     add_button(
         building,
         building.top,

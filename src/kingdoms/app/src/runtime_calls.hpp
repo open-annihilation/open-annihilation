@@ -88,6 +88,7 @@
 #include "oa/kingdoms/ui/screens_ingame_menus.hpp"
 #include "oa/kingdoms/session/demo.hpp"
 #include "oa/kingdoms/session/recorder.hpp"
+#include "oa/data/replays/replays.hpp"
 #include "oa/kingdoms/session/recording.hpp"
 #include "oa/kingdoms/ui/multiplayer.hpp"
 #include "oa/netgame/recorder_commands.hpp"
@@ -779,25 +780,31 @@ std::string ready_watch(
 std::string
 start_watch(Runtime& runtime, std::unique_ptr<oa::kingdoms::session::demo::Watch> watch);
 
-/// Fills a row of the Recordings screen from its file.
-/// @param[in,out] item the row, whose file is set
-void describe_listed(multiplayer::Recording& item);
+/// Fills what the Library lists of a recording or a relay log. It reads the
+/// file alone, so it may run on the thread that reads the folder.
+/// @param context unused
+/// @param file the recording
+/// @param[in,out] replay the row, whose path, size and times are set
+/// @return false when the file is neither
+bool fill_kingdoms_recording(
+    void* context, const std::filesystem::path& file, oa::data::replays::Replay& replay
+);
 
-/// Fills in the map picture of the recording the Recordings screen shows.
-/// @param context the run, as the session's owner
-/// @param[in,out] item the recording, whose map is named
-void picture_listed(void* context, multiplayer::Recording& item);
-
-/// Starts the recording chosen on the Recordings screen.
-/// @param context the run, as the session's owner
-/// @param path recording chosen on the Recordings screen
+/// Starts a recording chosen in the Library. A relay log is made into a
+/// recording first.
+/// @param[in,out] runtime the run, whose menus wait under the battle
+/// @param path the recording or relay log
 /// @return why the recording could not be played, empty when its battle is open
-std::string watch_recording(void* context, const std::filesystem::path& path);
+std::string watch_recording(Runtime& runtime, const std::filesystem::path& path);
 
-/// Leaves the recording. The Recordings screen returns when it started the
-/// battle, and the main menu otherwise.
+/// Opens the Library at Replays over the connection screen.
+/// @param context the run, as the session's owner
+void open_recordings_library(void* context);
+
+/// Leaves the recording. The Library returns at Replays when it started the
+/// battle, over the screen it was on, and the main menu otherwise.
 /// @param[in,out] runtime the run whose battle plays the recording
-/// @param problem why the recording stopped by itself, for the Recordings screen to show
+/// @param problem why the recording stopped by itself, for its row to say
 bool stop_watching(Runtime& runtime, std::string problem = {});
 
 /// Draws the playback menu over the frozen battle and routes its buttons.

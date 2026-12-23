@@ -6,11 +6,11 @@
 #include "battle_panels.hpp"
 #include "dialogue_lists.hpp"
 #include "dialogue_text.hpp"
-#include "recordings.hpp"
 #include "oa/kingdoms/data/languages.hpp"
 #include "oa/kingdoms/netgame/records/setup_records.hpp"
 #include "oa/kingdoms/netgame/transport/receive.hpp"
 #include "oa/kingdoms/present/blit.hpp"
+#include "oa/kingdoms/present/palette.hpp"
 #include "oa/kingdoms/ui/frontend.hpp"
 #include "oa/kingdoms/ui/gui/anim_controls.hpp"
 #include "oa/kingdoms/ui/gui/list_edit.hpp"
@@ -24,9 +24,11 @@
 #include "oa/netgame/http/lookup.hpp"
 #include "oa/netgame/recorder_commands.hpp"
 #include "oa/platform/system.hpp"
+#include "oa/ui/kit/components.hpp"
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <cstdio>
@@ -50,7 +52,6 @@ using formats::gui::Widget;
 using namespace std::literals;
 constexpr auto connection = "selectgame"sv;
 constexpr auto battle = "battlemenumulti"sv;
-constexpr auto recordings = "oa_recordings"sv;
 constexpr auto control = "multiplayercontrol"sv;
 constexpr auto address = "entertcpipaddress"sv;
 constexpr auto password = "entergamepassword"sv;
@@ -239,6 +240,48 @@ struct Form : gui::panel::Records {
         return slot;
     }
 };
+
+/// Paints the connection screen's Recordings button, a roll of film.
+///
+/// @param[in,out] frame the menu
+/// @param over the pointer is over it
+/// @param down it is held
+void draw_recordings_button(present::surface::Frame& frame, bool over, bool down) {
+    using namespace oa::ui::kit;
+    auto pixels = oa::ui::paint::make_canvas(frame.width(), frame.height());
+    oa::ui::paint::Painter painter(pixels);
+    Canvas c;
+    c.smooth.painter = &painter;
+    const Colour gold = down   ? Colour{150, 112, 40}
+                        : over ? Colour{255, 223, 115}
+                               : Colour{214, 172, 66};
+    constexpr Colour shadow{49, 30, 15}, paper{241, 212, 152}, ink{73, 43, 14};
+    fill_corner_rect(c, {515, 33, 54, 54}, 27, shadow);
+    fill_corner_rect(c, {516, 34, 52, 52}, 26, gold);
+    fill_corner_rect(c, {518, 36, 48, 48}, 24, {122, 72, 26});
+    outline_corner_rect(c, {519, 37, 46, 46}, 23, paper);
+    fill_corner_rect(c, {521, 39, 42, 42}, 21, shadow);
+    fill_rect(c, {531, 48, 22, 24}, paper);
+    for (int y : {45, 69}) {
+        fill_corner_rect(c, {528, y, 28, 6}, 3, gold);
+        outline_corner_rect(c, {528, y, 28, 6}, 3, ink);
+        fill_rect(c, {531, y + 1, 22, 1}, paper);
+    }
+    for (int x = -10; x <= 10; ++x) {
+        const int half = 6 - (x * x + 10) / 20;
+        fill_rect(c, {542 + x, 60 - half, 1, half * 2 + 1}, ink);
+    }
+    fill_corner_rect(c, {537, 55, 10, 10}, 5, gold);
+    fill_corner_rect(c, {539, 57, 6, 6}, 3, shadow);
+    fill_rect(c, {542, 57, 2, 2}, paper);
+    std::size_t offset = 0;
+    for (int y = 0; y < frame.height(); ++y)
+        for (int x = 0; x < frame.width(); ++x, offset += 4)
+            if (pixels.rgba[offset + 3])
+                frame.pixels()[y * frame.stride() + x] = present::palette::pack_opaque(
+                    pixels.rgba[offset], pixels.rgba[offset + 1], pixels.rgba[offset + 2]
+                );
+}
 } // namespace
 
 void ui_cancel_watch(
@@ -421,7 +464,8 @@ struct Screens::State {
 
     std::optional<OffPress> last_off{}; ///< the last one, unless it ended a double click
     int32_t found{};
-    Recordings recordings_list;
+    /// The connection screen's button under the pointer, and the one pressed there.
+    std::string hovered_button, held_button;
     HostedGame hosted{};
     frontend::FrontendBootState boot{};
     platform::Options options{};
@@ -1132,7 +1176,8 @@ struct Screens::State {
     /// Passes the selected control through the frontend's session checks.
     void connection_click(std::string_view name, bool twice) {
         if (name == "Recordings") {
-            next = recordings;
+            if (session.open_recordings)
+                session.open_recordings(session.context);
             return;
         }
         if (name == "incbutton" || name == "decbutton") {
@@ -1567,10 +1612,6 @@ bool Screens::open(std::string_view id) {
             }
         }
         return false;
-    } else if (id == recordings) {
-        s.recordings_list.read(s.session);
-        root = recording_panel();
-        id = recordings;
     } else {
         const auto it = std::ranges::find(installed, id);
         if (!dialogue && it == std::end(installed))
@@ -1636,8 +1677,7 @@ bool Screens::open(std::string_view id) {
             (id == password && !find(root, "Password")))
             return false;
     }
-    if (id == host || id == search || id == password || id == address || id == recordings ||
-        id == online) {
+    if (id == host || id == search || id == password || id == address || id == online) {
         while (!s.parents.empty())
             s.back();
         if (s.screen != connection && !open(connection))
@@ -1799,7 +1839,7 @@ std::span<const Widget> Screens::panels() const {
 }
 
 std::string_view Screens::notice() const {
-    return current() == recordings ? state_->recordings_list.message : state_->message;
+    return state_->message;
 }
 
 const std::string& Screens::value() const {
@@ -1812,14 +1852,9 @@ const HostedGame& Screens::hosted() const {
 
 void Screens::refuse(std::string reason) {
     auto& s = *state_;
-    if (s.screen == recordings) {
-        s.recordings_list.message = std::move(reason);
-        s.recordings_list.refused = true;
-    } else {
-        s.message = std::move(reason);
-        if (!s.layers.empty())
-            s.label("HelpText", s.message);
-    }
+    s.message = std::move(reason);
+    if (!s.layers.empty())
+        s.label("HelpText", s.message);
 }
 
 bool Screens::in_war_room() const {
@@ -2032,12 +2067,6 @@ Action Screens::activate(std::size_t index, bool twice) {
             s.browser.window.close = 1;
         } else if (reply == messages::GameListReply::refresh)
             s.connection_click("Update", false);
-    } else if (s.screen == recordings) {
-        s.action = s.recordings_list.press(name, twice, s.value);
-        if (s.action == Action::dismiss) {
-            s.next = connection;
-            s.action = Action::none;
-        }
     } else if (w.kind == Kind::single_edit || w.kind == Kind::edit_box) {
         s.focus = index;
         s.caret = {};
@@ -2197,7 +2226,6 @@ void Screens::hover(int x, int y) {
         s.scroll(*s.scrolling);
         return;
     }
-    auto& files = s.recordings_list;
     if (s.on_dialogue()) {
         std::string_view help, name;
         for (const auto& w : controls())
@@ -2213,51 +2241,31 @@ void Screens::hover(int x, int y) {
         }
         return;
     }
-    if (current() != recordings && current() != connection)
+    if (current() != connection)
         return;
-    files.hover.clear();
-    files.help.clear();
-    if (current() == recordings && (files.asking || files.refused)) {
-        files.hover = files.answer(x, y);
-        return;
-    }
+    s.hovered_button.clear();
+    std::string help;
     for (const auto& w : controls()) {
         if (w.kind != Kind::button || x < w.x || y < w.y || int64_t(x) - w.x >= w.width ||
             int64_t(y) - w.y >= w.height)
             continue;
-        files.hover = w.name.text;
-        files.help = w.help.text.text;
+        s.hovered_button = w.name.text;
+        help = w.help.text.text;
     }
-    if (current() == connection)
-        s.label("HelpText", files.help);
+    s.label("HelpText", help);
 }
 
 Action Screens::pointer(int x, int y, bool down, bool secondary) {
     auto& s = *state_;
     if (secondary && !s.on_dialogue())
         return Action::none;
-    auto& files = s.recordings_list;
     if (!down && !secondary && s.scrolling) {
         s.scrolling->release();
         s.scrolling.reset();
         return Action::none;
     }
     hover(x, y);
-    if (current() == recordings && (files.asking || files.refused)) {
-        if (down)
-            files.held = files.hover;
-        else if (std::exchange(files.held, {}) == files.hover && !files.hover.empty()) {
-            files.sound(s.session, files.hover);
-            return files.press(files.hover, false, s.value);
-        }
-        return Action::none;
-    }
-    files.held = down ? files.hover : "";
-    if (current() == recordings && down) {
-        files.held_row = files.row_at(x, y);
-        if (!files.held_row)
-            files.last_click.reset();
-    }
+    s.held_button = down ? s.hovered_button : "";
     std::size_t hit = absent;
     for (std::size_t i = 0; i < controls().size(); ++i) {
         const auto& w = controls()[i];
@@ -2300,19 +2308,6 @@ Action Screens::pointer(int x, int y, bool down, bool secondary) {
     if (secondary)
         return Action::none;
     if (w.name.text == "GameList") {
-        if (current() == recordings) {
-            const auto row = files.row_at(x, y);
-            if (!row || row != files.held_row) {
-                files.last_click.reset();
-                return Action::none;
-            }
-            const auto now = std::chrono::steady_clock::now();
-            const bool twice = files.last_click == row && now - files.when <= double_click;
-            files.select(*row);
-            files.last_click = row;
-            files.when = now;
-            return activate(hit, twice);
-        }
         const auto* row = find(s.active(), "GameInfoTemplate");
         if (row && row->height > 0) {
             const int item = s.rows.first_visible + (y - w.y) / row->height;
@@ -2355,19 +2350,6 @@ Action Screens::key(int32_t code) {
          (current() == information && code == escape))) {
         s.back();
         return Action::dismiss;
-    }
-    if (current() == recordings) {
-        auto& files = s.recordings_list;
-        if (files.asking || files.refused) {
-            if (code == enter || code == escape) {
-                const auto* button = files.refused ? "Ok" : code == enter ? "Yes" : "No";
-                files.sound(s.session, button);
-                return files.press(button, false, s.value);
-            }
-            return Action::none;
-        }
-        if (code == up || code == down)
-            files.select(files.selected + (code == up ? -1 : 1));
     }
     if (current() == connection && s.rows.item_count && s.game_key(code))
         return Action::none;
@@ -2506,8 +2488,6 @@ Action Screens::key(int32_t code) {
                     break;
                 }
     }
-    if (current() == recordings && code == enter)
-        name = "Watch";
     if (current() == connection)
         name = code == enter ? "Join" : "MainMenu";
     if (current() == battle) {
@@ -2627,8 +2607,10 @@ void Screens::draw_pictures(const Widget& panel, present::surface::Frame& frame,
 void Screens::draw(present::surface::Frame& frame) const {
     const bool modal =
         current() == host || current() == address || current() == password || current() == search;
-    if (modal || current() == recordings || current() == connection)
-        state_->recordings_list.draw(frame, current() == recordings, state_->session);
+    if (modal || current() == connection)
+        draw_recordings_button(
+            frame, state_->hovered_button == "Recordings", state_->held_button == "Recordings"
+        );
     if (modal) {
         constexpr uint16_t black = 0x8000;
         present::blit::Draw shade{};

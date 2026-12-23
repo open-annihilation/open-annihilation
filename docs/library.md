@@ -365,6 +365,9 @@ each other. The other tabs are where packages are got, updated and played.
 folder for each mod, `Imported` and `Core Prime` included ([what a game
 writes there](replays.md#recording-a-game)). Every network game you play is
 kept there unless the setting `open-annihilation.replays.record` says `off`.
+In Kingdoms the tab lists [Kingdoms' own recordings](kingdoms/recordings.md),
+with **Watch**, **Keep**, **Delete replay** and **Open folder**. What follows
+about Core Prime, exporting and imported files is Total Annihilation's.
 
 **On Core Prime.** A switch on the first row of either list chooses **On this
 computer** or **On Core Prime**. On Core Prime the filters are **Latest**,

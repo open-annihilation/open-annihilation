@@ -756,6 +756,11 @@ struct ReplayInputs {
 #else
     bool open_file{false};
 #endif
+    /// Export… is on the card. Off for a game whose recordings are not exported.
+    bool export_offered{true};
+    /// The switch over the list offers Core Prime's replays, and the empty
+    /// section offers Browse Core Prime. Off, the section is this computer's.
+    bool core_prime_offered{true};
     /// How many days a recorded replay is kept, from the day it was recorded.
     /// 30 unless the player's setting says 90 or a year. Ignored while
     /// `keep_forever`.

@@ -103,7 +103,7 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-kingdoms-sim-b
   oa-netgame-match-records
   oa-kingdoms-netgame-control oa-kingdoms-netgame-session
   oa-netgame-socket oa-netgame-recorder-commands oa-kingdoms-netgame-transport oa-kingdoms-session-recording
-  oa-kingdoms-session-recorder
+  oa-kingdoms-session-recorder oa-data-replays
   oa-kingdoms-core-net oa-kingdoms-sim-ai
   oa::data::mission_bind oa-base-sha256 oa-base-bytes oa-sim-trace-stream
   oa-kingdoms-sim-features-placement oa-kingdoms-present-core oa-sim-occupancy-shared oa-sim-sight oa-sim-feature-lists oa-kingdoms-sim-visibility
@@ -121,7 +121,7 @@ if(OA_BUILD_PLATFORM)
     oa-platform-display-modes-sdl oa-platform-render-probe oa-app-automation-device-events oa-platform-screen-reader
     oa-app-shell-window-surface oa-app-shell-screen oa-app-shell-game-window oa-app-shell-acceleration oa-ui-paint oa-ui-kit
     oa-app-shell-hardware-cursor oa-app-shell-game-surface oa-app-shell-settings-services
-    oa-ui-oa-layer oa-ui-library oa-ui-display-layout SDL3::SDL3)
+    oa-ui-oa-layer oa-ui-library oa-ui-replay-shelf oa-ui-display-layout SDL3::SDL3)
 endif()
 target_compile_features(oa-kingdoms-app PUBLIC cxx_std_20)
 target_compile_definitions(oa-kingdoms-app PRIVATE "OA_ENGINE_VERSION=\"${PROJECT_VERSION}\"")
@@ -1776,7 +1776,7 @@ Ticks run: 200 of 200.
         --play-demo "${oa_playback_recording}"
         --input-events "${oa_setup_path}-playback-oa.json")
 
-      # Watching a relay log from the command line and from the Recordings screen: the menu
+      # Watching a relay log from the command line and from the Library: the menu
       # holds it, Resume goes on, and Stop watching returns to where it was started.
       oa_add_kingdoms_native_check(native-kingdoms-playback-relay ${Python3_EXECUTABLE}
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_playback.py"
@@ -1787,7 +1787,7 @@ Ticks run: 200 of 200.
         oa_kingdoms_corpus_tests(native-kingdoms-playback-relay)
       endif()
       # The same log plays to its end with its map in the game folder. Without the map the
-      # game names the file it could not find, and the Recordings screen stays open. The
+      # game names the file it could not find, and the Library stays open. The
       # folders link to the installation.
       if(UNIX)
         oa_add_kingdoms_native_check(native-kingdoms-playback-missing-map ${Python3_EXECUTABLE}
@@ -1798,6 +1798,16 @@ Ticks run: 200 of 200.
       if(TEST native-kingdoms-playback-missing-map)
         set_tests_properties(native-kingdoms-playback-missing-map PROPERTIES TIMEOUT 180)
         oa_kingdoms_corpus_tests(native-kingdoms-playback-missing-map)
+      endif()
+      # The connection screen's Recordings button opens the Library's replays: what they
+      # say of a recording, watching one and coming back to it, Keep and Delete.
+      oa_add_kingdoms_native_check(native-kingdoms-recordings ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_recordings.py"
+        --home "${oa_setup_path}-recordings-home" ${oa_kingdoms_window}
+        -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute)
+      if(TEST native-kingdoms-recordings)
+        set_tests_properties(native-kingdoms-recordings PROPERTIES TIMEOUT 300)
+        oa_kingdoms_corpus_tests(native-kingdoms-recordings)
       endif()
     endif()
 

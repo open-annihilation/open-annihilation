@@ -17,13 +17,18 @@
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/kingdoms/present/palette.hpp"
 #include "oa/platform/log_files.hpp"
+#include "oa/platform/trash.hpp"
 #include "oa/ui/oa_layer.hpp"
+#include "oa/ui/library/replays.hpp"
 #include "oa/ui/oa_layer/library_screen.hpp"
+#include "oa/ui/replay_shelf/replay_shelf.hpp"
 #include "oa/ui/settings/pages.hpp"
 
 #include <SDL3/SDL.h>
 
+#include <chrono>
 #include <cmath>
+#include <thread>
 
 namespace oa::kingdoms::app {
 
@@ -34,6 +39,7 @@ namespace kit = oa::ui::kit;
 namespace layout = oa::ui::display_layout;
 namespace library = oa::ui::library;
 namespace oa_layer = oa::ui::oa_layer;
+namespace replay_shelf = oa::ui::replay_shelf;
 using oa::app::GamePlace;
 using oa::app::ScreenInput;
 using oa::app::ScreenInputKind;
@@ -154,6 +160,13 @@ struct OaScreens::Parts {
     bool pad{};    ///< a gamepad has sent input
     bool finger{}; ///< the pointer is a finger now
     bool wants_text{};
+    /// The recording Watch was pressed on, until the press has been taken.
+    std::string watch_asked{};
+    bool watched_kept{}; ///< the recording being watched is one the player keeps
+    /// The recording to select once the folder has been read, and why it
+    /// stopped by itself.
+    std::string landing{};
+    std::string landing_problem{};
     std::unique_ptr<oa_layer::OaLayer> layer{};
 
     Parts(Runtime& run, MenuMarks& buttons, settings::GameDetails& installed);
@@ -200,6 +213,18 @@ struct OaScreens::Parts {
     LayerAnswer perform(const library::ScreenResult& result);
     void ask_uninstall(const library::EntryId& entry);
     void uninstall(const library::EntryId& entry);
+
+    // -- The Library's recordings
+    [[nodiscard]] std::filesystem::path recordings_root() const;
+    [[nodiscard]] replay_shelf::Source recordings() const;
+    void show_recordings();
+    void scan_recordings();
+    bool pump_recordings();
+    void land_on_watched();
+    bool act_on_recordings(const library::ScreenResult& result);
+    void ask_delete(const std::vector<std::string>& paths);
+    void watch(const std::string& path);
+    bool open_recordings(const std::filesystem::path& watched, std::string problem);
 
     // -- Notices and questions
     void show(kit::Question asked, const char* id, std::function<void(int32_t)> answered);
@@ -663,8 +688,19 @@ oa::app::GameSurface OaScreens::Parts::game_surface() {
         open_key_bindings(of(context).runtime);
         return true;
     };
-    game.library_facts = [](void*, oa::app::LibraryFacts& facts) {
+    game.library_facts = [](void* context, oa::app::LibraryFacts& facts) {
         facts.base_game = oa::data::mod_profile::kingdoms_base_game_id;
+        facts.recordings = of(context).recordings_root();
+        // A relay log leaves the list once the recording made of it is there.
+        facts.replay_reader = {
+            nullptr, {".tkd", ".cgr1"}, {".cgr1", ".tkd"}, &fill_kingdoms_recording
+        };
+    };
+    // The connection screen has the Recordings button.
+    game.library_allowed_here = [](void* context) {
+        const Parts& parts = of(context);
+        return !parts.in_match() && parts.runtime.opponents &&
+               parts.runtime.opponents->current() == "selectgame";
     };
     game.setup_shown = [](void* context, oa::app::SetupShown& shown) {
         return room_setup_shown(of(context).runtime, shown);
@@ -774,6 +810,7 @@ void OaScreens::Parts::host_library() {
     library_host.refreshed = false;
     library_host.prepare = [](void* context, oa_layer::LibraryHost&, bool) {
         of(context).read_library();
+        of(context).scan_recordings();
     };
     library_host.rebuild = [](void* context, oa_layer::LibraryHost&) {
         of(context).read_library();
@@ -792,6 +829,7 @@ void OaScreens::Parts::read_library() {
     if (hooks.read_packages != nullptr)
         hooks.read_packages(hooks.context, inputs);
     inputs.games.only_section = false;
+    inputs.replays = library_host.model.inputs.replays;
     library::refresh(library_host.model, std::move(inputs));
     library_host.refreshed = true;
     ++library_host.model_revision;
@@ -807,6 +845,8 @@ LayerAnswer OaScreens::Parts::perform(const library::ScreenResult& result) {
         ask_uninstall(result.entry);
         return LayerAnswer::redraw;
     }
+    if (act_on_recordings(result))
+        return LayerAnswer::redraw;
     const auto& hooks = game_switch::switch_hooks();
     if (result.action && hooks.act_on_package != nullptr &&
         hooks.act_on_package(hooks.context, *result.action, library_host.model, result.entry)
@@ -862,6 +902,170 @@ void OaScreens::Parts::uninstall(const library::EntryId& entry) {
         return;
     }
     read_library();
+}
+
+// ---------------------------------------------------------------------------------------------
+// The Library's recordings
+
+std::filesystem::path OaScreens::Parts::recordings_root() const {
+    return runtime.user_folder.empty()
+               ? std::filesystem::path{}
+               : runtime.user_folder / std::string(oa::app::recordings_folder_name);
+}
+
+replay_shelf::Source OaScreens::Parts::recordings() const {
+    oa::app::LibraryFacts facts;
+    layer->game().library_facts(layer->game().context, facts);
+    replay_shelf::Source source;
+    source.recordings = std::move(facts.recordings);
+    source.reader = std::move(facts.replay_reader);
+    // Kingdoms removes no recording by itself.
+    source.keep = oa::data::replays::KeepSpan::forever;
+    return source;
+}
+
+void OaScreens::Parts::show_recordings() {
+    auto& shown = library_host.model.inputs.replays;
+    auto source = recordings();
+    // The rows alone need the setting, so the file is not read again each frame.
+    source.recording_on = oa::app::replays_record_setting(
+        prefs::load(runtime.preferences_file.value_or(prefs::default_file()))
+    );
+    replay_shelf::fill(library_host, source, shown);
+    shown.open_file = false;
+    shown.export_offered = false;
+    shown.core_prime_offered = false;
+    library::update_replays(library_host.model);
+    ++library_host.model_revision;
+}
+
+void OaScreens::Parts::scan_recordings() {
+    const auto source = recordings();
+    if (source.recordings.empty() || !replay_shelf::scan(library_host, source))
+        return;
+    // A run without a window draws its frames as fast as it can, so the read
+    // ends before its next one and every run lists the same rows.
+    while (!runtime.window && replay_shelf::reading(library_host)) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        (void)replay_shelf::pump(library_host, source);
+    }
+    show_recordings();
+}
+
+bool OaScreens::Parts::pump_recordings() {
+    if (!library_host.replays || !replay_shelf::pump(library_host, recordings()))
+        return false;
+    show_recordings();
+    land_on_watched();
+    return true;
+}
+
+void OaScreens::Parts::land_on_watched() {
+    if (landing.empty() || library_host.model.inputs.replays.reading)
+        return;
+    const std::string path = std::exchange(landing, {});
+    // The recording a relay log became stays kept as the log was.
+    if (std::exchange(watched_kept, false) &&
+        replay_shelf::keep(library_host, recordings(), {path}, true))
+        show_recordings();
+    auto& model = library_host.model;
+    library::land_on_replay(model, path);
+    if (std::string problem = std::exchange(landing_problem, {}); !problem.empty())
+        library::refuse_replay(model, path, std::move(problem));
+    ++library_host.model_revision;
+}
+
+bool OaScreens::Parts::act_on_recordings(const library::ScreenResult& result) {
+    if (!result.action)
+        return false;
+    switch (*result.action) {
+    case library::Action::watch_replay:
+        // The battle starts once the layer has finished with this press.
+        watch_asked = result.replay;
+        return true;
+    case library::Action::keep_replays:
+        if (replay_shelf::keep(library_host, recordings(), result.replays, result.keep))
+            show_recordings();
+        return true;
+    case library::Action::delete_replays:
+        ask_delete(result.replays);
+        return true;
+    case library::Action::open_replay_folder:
+        if (const auto file = replay_shelf::replay_file(recordings_root(), result.replay))
+            (void)open_folder(file->parent_path());
+        return true;
+    case library::Action::turn_on_recording: {
+        const auto file = runtime.preferences_file.value_or(prefs::default_file());
+        auto values = prefs::load(file);
+        const std::string setting(oa::app::replays_record_preference);
+        values[setting] = "on";
+        prefs::save(file, values);
+        preferences[setting] = stored_preferences[setting] = "on";
+        show_recordings();
+        return true;
+    }
+    default:
+        return false;
+    }
+}
+
+void OaScreens::Parts::ask_delete(const std::vector<std::string>& paths) {
+    if (paths.empty())
+        return;
+    kit::Question asked =
+        library::delete_replays_question(library_host.model, oa::platform::system_has_trash());
+    const auto confirm =
+        std::find_if(asked.buttons.begin(), asked.buttons.end(), [](const auto& button) {
+            return button.id == library::delete_replays_button_id;
+        });
+    const auto place = static_cast<int32_t>(confirm - asked.buttons.begin());
+    show(std::move(asked), library_id, [this, place, paths](int32_t button) {
+        if (button != place)
+            return;
+        const auto removed = replay_shelf::remove(library_host, recordings(), paths);
+        show_recordings();
+        auto& model = library_host.model;
+        model.replays.delete_failure =
+            library::trash_failure_note(model.text, removed.stayed, removed.reason);
+    });
+}
+
+void OaScreens::Parts::watch(const std::string& path) {
+    auto& model = library_host.model;
+    const auto* row = library::find_replay(model, path);
+    const auto file = replay_shelf::replay_file(recordings_root(), path);
+    if (row == nullptr || !file)
+        return;
+    watched_kept = row->replay.kept;
+    std::string problem = watch_recording(runtime, *file);
+    if (problem.empty()) {
+        // Nothing of the Library stays over the battle.
+        if (const auto* open = layer->find(oa_layer::library_screen_name))
+            layer->close(open);
+        return;
+    }
+    runtime.pending.push_back(problem);
+    library::refuse_replay(model, path, std::move(problem));
+    ++library_host.model_revision;
+}
+
+bool OaScreens::Parts::open_recordings(const std::filesystem::path& watched, std::string problem) {
+    landing.clear();
+    if (!watched.empty()) {
+        const auto below = watched.lexically_relative(recordings_root());
+        if (!below.empty() && *below.begin() != "..") {
+            for (const auto& part : below)
+                landing += (landing.empty() ? "" : "/") + oa::platform::path_to_utf8(part);
+            landing_problem = std::move(problem);
+        }
+    }
+    oa_layer::open_library(&library_host, library::Tab::replays);
+    if (layer->find(oa_layer::library_screen_name) == nullptr) {
+        landing.clear();
+        return false;
+    }
+    land_on_watched();
+    return true;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1015,6 +1219,8 @@ void OaScreens::Parts::follow_requests() {
     std::erase_if(boxes, [this](const Box& box) { return !layer->holds(box.screen); });
     if (tour != nullptr && !layer->holds(tour))
         tour = nullptr;
+    if (!watch_asked.empty())
+        watch(std::exchange(watch_asked, {}));
     // The main menu's place ends with the last screen that opened over a panel.
     if (over_panel && layer->find(settings_screen_name) == nullptr &&
         layer->find(oa_layer::library_screen_name) == nullptr)
@@ -1235,6 +1441,10 @@ bool OaScreens::open_settings() {
     return parts_->open_settings();
 }
 
+bool OaScreens::open_recordings(const std::filesystem::path& watched, std::string problem) {
+    return parts_->open_recordings(watched, std::move(problem));
+}
+
 bool OaScreens::update() {
     Parts& parts = *parts_;
     ++parts.library_host.tick;
@@ -1244,6 +1454,7 @@ bool OaScreens::update() {
         games.only_section = parts.library_host.model.inputs.games.only_section;
         if (games != parts.library_host.model.inputs.games)
             parts.read_library();
+        (void)parts.pump_recordings();
     }
     parts.layer->tick();
     parts.follow_requests();

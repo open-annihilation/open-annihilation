@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Recorded games: readying and watching one, the playback menu and its
-// listed recordings, and stopping a recording that plays.
+// Recorded games: what the Library lists of one, readying and watching it, the
+// playback menu, and stopping a recording that plays.
 
 #include "runtime_calls.hpp"
 
@@ -77,54 +77,54 @@ start_watch(Runtime& runtime, std::unique_ptr<oa::kingdoms::session::demo::Watch
     return {};
 }
 
-void describe_listed(multiplayer::Recording& item) {
+bool fill_kingdoms_recording(
+    void*, const std::filesystem::path& file, oa::data::replays::Replay& replay
+) {
     namespace recording = oa::kingdoms::session::recording;
     recording::Summary seen;
-    if (!recording::summarise_game(item.file, seen)) {
-        const auto read = recording::read_file(item.file);
+    if (!recording::summarise_game(file, seen)) {
+        const auto read = recording::read_file(file);
+        if (read.kind == recording::Kind::unrecognized && read.problem.empty())
+            return false;
         recording::describe_recording(read, seen.players, seen.length, seen.refusal);
         seen.map = read.map;
+        seen.mod = read.mod;
         seen.game = read.game;
         seen.player = read.player;
         seen.relayed = read.relayed;
+        seen.end_tick = read.last_tick;
+        if (read.kind == recording::Kind::unrecognized)
+            seen.refusal = read.problem;
     }
-    item.map = std::move(seen.map);
-    item.players = std::move(seen.players);
-    item.length = std::move(seen.length);
-    item.refusal = std::move(seen.refusal);
-    item.relay = seen.relayed;
+    replay.map = std::move(seen.map);
+    replay.kind = oa::data::replays::kind_multiplayer;
+    replay.mod_id = std::move(seen.mod);
+    replay.refusal = std::move(seen.refusal);
+    // A recording that does not say when it was made was made when its file was.
+    constexpr uint64_t second_ms = 1000;
+    if (seen.started_ms >= second_ms)
+        replay.recorded = static_cast<int64_t>(seen.started_ms / second_ms);
+    constexpr uint64_t ticks_a_second = 30;
+    replay.length_ms = seen.end_tick * second_ms / ticks_a_second;
+    constexpr std::string_view between = ", ";
+    std::string_view left = seen.players;
+    while (!left.empty()) {
+        const auto end = left.find(between);
+        auto& player = replay.players.emplace_back();
+        player.name = left.substr(0, end);
+        player.number = static_cast<int32_t>(replay.players.size());
+        left =
+            end == std::string_view::npos ? std::string_view{} : left.substr(end + between.size());
+    }
+    // Neither a relay log nor the recording made of one names its map.
     if (seen.relayed && !seen.game.empty())
-        item.title =
+        replay.title =
             "Core Prime: game " + seen.game + (seen.player.empty() ? "" : ", " + seen.player);
+    replay.needs_read = true;
+    return true;
 }
 
-void picture_listed(void* context, multiplayer::Recording& item) {
-    const auto& runtime = *static_cast<const Runtime*>(context);
-    if (!runtime.store)
-        return;
-    ui::screens_skirmish::Preview map;
-    map.read(*runtime.store, item.map, runtime.played_side());
-    if (map.image.palette_indices.empty())
-        return;
-    formats::gui::Widget card{};
-    card.width = 140;
-    card.height = 90;
-    Frame drawn(card.width, card.height);
-    map.draw(drawn, card);
-    item.width = static_cast<uint32_t>(card.width);
-    item.height = static_cast<uint32_t>(card.height);
-    item.thumbnail.clear();
-    for (const auto sample :
-         std::span(drawn.pixels(), static_cast<std::size_t>(drawn.pixel_count()))) {
-        const auto colour = present::output::expand_sample(sample);
-        item.thumbnail.insert(
-            item.thumbnail.end(), {colour.red, colour.green, colour.blue, UINT8_MAX}
-        );
-    }
-}
-
-std::string watch_recording(void* context, const std::filesystem::path& path) {
-    auto& runtime = *static_cast<Runtime*>(context);
+std::string watch_recording(Runtime& runtime, const std::filesystem::path& path) {
     if (!runtime.store)
         return "Playback is unavailable.";
     auto file = path;
@@ -147,7 +147,14 @@ std::string watch_recording(void* context, const std::filesystem::path& path) {
     // The battle draws and reads its own menus until the player stops watching.
     runtime.recordings = std::move(runtime.opponents);
     runtime.covered_menu.reset();
+    runtime.watched_file = std::move(file);
     return {};
+}
+
+void open_recordings_library(void* context) {
+    auto& runtime = *static_cast<Runtime*>(context);
+    if (!runtime.oa_screens->open_recordings() && runtime.opponents)
+        runtime.opponents->refuse("Recordings are unavailable.");
 }
 
 bool stop_watching(Runtime& runtime, std::string problem) {
@@ -163,16 +170,23 @@ bool stop_watching(Runtime& runtime, std::string problem) {
     runtime.dialog = Destination::pause;
     release_battle(runtime);
     runtime.watch.reset();
-    if (!runtime.recordings)
-        return open_main_menu(runtime, runtime.script.earlier_menu);
-    runtime.opponents = std::move(runtime.recordings);
-    runtime.in_multiplayer = true;
-    runtime.pending.emplace_back("Multiplayer screen " + std::string(runtime.opponents->current()));
-    if (!problem.empty()) {
+    const auto watched = std::exchange(runtime.watched_file, {});
+    if (!problem.empty())
         runtime.pending.push_back(problem);
-        runtime.opponents->refuse(std::move(problem));
+    if (runtime.recordings) {
+        runtime.opponents = std::move(runtime.recordings);
+        runtime.in_multiplayer = true;
+        runtime.pending.emplace_back(
+            "Multiplayer screen " + std::string(runtime.opponents->current())
+        );
+        runtime.oa_screens->open_menu("selectgame");
+    } else {
+        if (!open_main_menu(runtime, runtime.script.earlier_menu))
+            return false;
+        if (watched.empty())
+            return true;
     }
-    runtime.oa_screens->open_menu("selectgame");
+    static_cast<void>(runtime.oa_screens->open_recordings(watched, std::move(problem)));
     if (!compose_menu(runtime))
         return false;
     return draw_pointer(runtime);

@@ -404,8 +404,12 @@ struct Runtime {
     bool left_command{};
     bool right_command{};
     std::unique_ptr<ui::screens_multiplayer::Screens> opponents{};
-    /// The Recordings screen, kept while the battle it started plays.
+    /// The connection screen, kept while a recording the Library opened over
+    /// it plays.
     std::unique_ptr<ui::screens_multiplayer::Screens> recordings{};
+    /// The recording the Library's Watch started. A relay log is the recording
+    /// made of it. Empty while no such recording plays.
+    std::filesystem::path watched_file{};
     ui::screens_multiplayer::Session session{};
     bool searching{};
     std::unique_ptr<ui::screens_options::Screen> options_dialog{};

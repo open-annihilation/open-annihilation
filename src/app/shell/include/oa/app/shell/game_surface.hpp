@@ -358,6 +358,12 @@ struct GameSurface {
     /// Null never moves.
     uint64_t (*library_facts_generation)(void* context){};
 
+    /// Tells whether the Library may open and stay over a screen of the front
+    /// end other than the main menu, such as the one a game opens its
+    /// recordings from. Null is false: it opens on the main menu, and on Games
+    /// over a paused match.
+    bool (*library_allowed_here)(void* context){};
+
     // -- The game's keys ------------------------------------------------------------
 
     /// Fills the game's own keys. The table is a step of key resolution,

@@ -46,6 +46,19 @@ constexpr std::string_view oademo_word = "oademo";
 /// The word the index writes for a `.tad`.
 constexpr std::string_view tad_word = "tad";
 
+/// The word the index writes for a file the running game reads.
+constexpr std::string_view reader_word = "reader";
+
+/// Returns the word the index writes for a file's reader.
+///
+/// @param kind which reader reads the file
+/// @return the word
+std::string_view file_word_of(FileKind kind) noexcept {
+    if (kind == FileKind::tad)
+        return tad_word;
+    return kind == FileKind::reader ? reader_word : oademo_word;
+}
+
 /// Writes a number of 64 bits without a sign.
 ///
 /// @param[in,out] writer the JSON being written
@@ -109,7 +122,7 @@ void write_replay(json::JsonWriter& writer, const Replay& replay) {
     writer.key("modified");
     writer.integer(replay.modified);
     writer.key("file");
-    writer.string(replay.file == FileKind::tad ? tad_word : oademo_word);
+    writer.string(file_word_of(replay.file));
     writer.key("damage");
     writer.string(replay.damage);
     writer.key("sha256");
@@ -160,6 +173,14 @@ void write_replay(json::JsonWriter& writer, const Replay& replay) {
     if (!replay.mission_name.empty()) {
         writer.key("mission_name");
         writer.string(replay.mission_name);
+    }
+    if (!replay.title.empty()) {
+        writer.key("title");
+        writer.string(replay.title);
+    }
+    if (!replay.refusal.empty()) {
+        writer.key("refusal");
+        writer.string(replay.refusal);
     }
     if (replay.timeline.has_value()) {
         writer.key("timeline");
@@ -469,6 +490,7 @@ bool read_entry(const json::Json& value, Replay& replay) {
         !take_text(value, "engine_recorded", replay.engine_recorded) ||
         !take_text(value, "engine_needs", replay.engine_needs) ||
         !take_text(value, "mission_name", replay.mission_name) ||
+        !take_text(value, "title", replay.title) || !take_text(value, "refusal", replay.refusal) ||
         !take_optional_text(value, "timeline", replay.timeline) ||
         !take_optional(value, "watched_tick", replay.watched_tick) ||
         !take_optional_text(value, "read_stamp", replay.read_stamp))
@@ -483,6 +505,8 @@ bool read_entry(const json::Json& value, Replay& replay) {
         replay.file = FileKind::oademo;
     else if (file_word == tad_word)
         replay.file = FileKind::tad;
+    else if (file_word == reader_word)
+        replay.file = FileKind::reader;
     else
         return false;
     // The stored timeline is kept whole. A pass that can no longer read the

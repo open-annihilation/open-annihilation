@@ -5,6 +5,7 @@
 // hook. A scratch Recordings folder holds two made recordings. A scan and
 // a pump list both, save the index and leave nothing to read for timelines.
 // Keep writes kept.json. Delete takes a file, its row and its index entry.
+// A source with a reader lists that game's files and no other.
 
 #include "oa/ui/replay_shelf/replay_shelf.hpp"
 
@@ -156,6 +157,44 @@ void a_bare_host_lists_keeps_and_deletes(const fs::path& scratch) {
     OA_CHECK(!index_lists(recordings, "later/beta.tad"));
 }
 
+/// Fills a replay as a game's own reader does.
+///
+/// @param context the title to give
+/// @param[in,out] replay the replay
+/// @return true, as the file could be read
+bool give_title(void* context, const fs::path&, replay_data::Replay& replay) {
+    replay.title = *static_cast<const std::string*>(context);
+    replay.needs_read = true;
+    return true;
+}
+
+/// Lists a folder through a game's own reader.
+///
+/// @param scratch a folder this test owns
+void a_source_with_a_reader_lists_its_files(const fs::path& scratch) {
+    const fs::path recordings = scratch / "Read by the game";
+    write_recording(recordings / "alpha.tad", 3);
+    write_recording(recordings / "beta.own", 5);
+    std::string title = "A game of its own";
+    oa::ui::oa_layer::LibraryHost host;
+    shelves::Source source;
+    source.recordings = recordings;
+    source.reader.context = &title;
+    source.reader.endings = {".own"};
+    source.reader.fill = give_title;
+
+    OA_CHECK(shelves::scan(host, source));
+    for (int waits = 0; waits < most_waits && shelves::reading(host); ++waits) {
+        shelves::pump(host, source);
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    library::ReplayInputs shown;
+    shelves::fill(host, source, shown);
+    OA_CHECK(shown.rows.size() == 1);
+    const library::ReplayRow* beta = row_at(shown, "beta.own");
+    OA_CHECK(beta != nullptr && beta->replay.title == title);
+}
+
 } // namespace
 
 int main() {
@@ -166,6 +205,7 @@ int main() {
     OA_CHECK(::setenv("XDG_DATA_HOME", data_home.c_str(), 1) == 0);
 #endif
     a_bare_host_lists_keeps_and_deletes(scratch);
+    a_source_with_a_reader_lists_its_files(scratch);
     std::error_code ignored;
     fs::remove_all(scratch, ignored);
     return oa::test::check_exit_status();
