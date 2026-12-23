@@ -27,17 +27,17 @@
       "software": {
         "drawn_by": "software",
         "sha256": "28856f4cca561553186beea8e45b1960d4fb88911db07d1803402dfeb9304b4c",
-        "approved": false
+        "approved": true
       },
       "full-3d": {
         "drawn_by": "SDL software card executor",
         "sha256": "24a710ac069d4d00f86fc2e072c798201352130f83d5133621e0abae0fb31af8",
-        "approved": false
+        "approved": true
       },
       "turned": {
         "drawn_by": "CPU depth fallback",
         "sha256": "4fec26dbbee27c400452b30e3e61b00a9588d32a1f078a2e899f485ebb5bee22",
-        "approved": false
+        "approved": true
       }
     },
     "veruna-lodestone": {
@@ -60,17 +60,17 @@
     "zhon-lodestone": {
       "software": {
         "drawn_by": "software",
-        "sha256": "2c3d6b3858a6be20e49e653c43393a95044d47ba9e60c8121fd3aa02de810dfd",
+        "sha256": "80fa95b557a0eae3e6e7ff4cc263df46374e65044db0f45c124dc73c8b62791e",
         "approved": true
       },
       "full-3d": {
         "drawn_by": "SDL software card executor",
-        "sha256": "6434e2cd23c688ce7c678ce1286ea07df748c7d53f98338e2dff6f6f5a2e7e86",
+        "sha256": "1080c160d05defc11d679600c41d886c12534027dc562d46dc4fbf2b48908cb0",
         "approved": true
       },
       "turned": {
         "drawn_by": "CPU depth fallback",
-        "sha256": "1e7eec1f36b4ebf83d7ca1949ac566f349a408cc850d2af21419822217726096",
+        "sha256": "bedda686c566ca51bfffc0a25c62260656fd1c2cf3f18fb580bcb856aa2255a8",
         "approved": true
       }
     },
@@ -128,17 +128,17 @@
     "zhon-divine-lodestone": {
       "software": {
         "drawn_by": "software",
-        "sha256": "b30b64a4804cd613afabf2bcc7db30c0425b3c883566ff0443be67dd2815167c",
+        "sha256": "697010d2b41688d7ea2ca036221129eb3b53c07d4c068a22c1f3e51ff4cbf5ef",
         "approved": true
       },
       "full-3d": {
         "drawn_by": "SDL software card executor",
-        "sha256": "ea3e67c20b21679ae5092db07838de9ba9b96b326fdc6d5401bc64148240133c",
+        "sha256": "0e0672a3d764055995de417479355e029ebe1d9f28410093c145f88278f47ecf",
         "approved": true
       },
       "turned": {
         "drawn_by": "CPU depth fallback",
-        "sha256": "95cc239558941ace79307edb98ae1c94db40eef1afc1c5287bb447269799294a",
+        "sha256": "32128115891ba631f8cbca53896517a476ea5c6fe1c29f9fe38d3f7520acee70",
         "approved": true
       }
     },
