@@ -5,6 +5,7 @@
 
 #include "oa/base/game_math.hpp"
 #include "oa/sim/projectiles_shared/area_blast.hpp"
+#include "oa/sim/projectiles_shared/burst.hpp"
 #include "oa/sim/unit_movement/movement.hpp"
 
 #include <bit>
@@ -270,33 +271,30 @@ void rock_and_lead() {
 }
 
 void burst_children() {
-    WeaponDef weapon{};
-    weapon.weapon_velocity = units(8);
-    weapon.random_decay = 30;
-    weapon.spray_angle = 0x1000;
+    namespace shared = oa::sim::projectiles_shared;
+    const auto stream = [](ScriptedRandom& values) {
+        return [&values](uint32_t limit) { return scripted(&values, limit); };
+    };
     ScriptedRandom random{{10, 0x800}, {}, 0};
-    const FixedVector velocity{units(1), units(2), units(3)};
-    const auto child =
-        burst_child(weapon, units(64), units(8), 0x1000, 0, velocity, 500, scripted, &random);
+    const auto child = shared::burst_round(
+        {.decay = 30, .spray = 0x1000, .velocity = units(8)},
+        {static_cast<uint32_t>(units(64)), static_cast<uint32_t>(units(8)), 0x1000, 0},
+        500,
+        stream(random)
+    );
     check(
-        child.lifetime_tick ==
-            static_cast<uint32_t>(500 + (units(64) + 0x100000) / units(8) + 10 - 15),
+        child.expiry == static_cast<uint32_t>(500 + (units(64) + 0x100000) / units(8) + 10 - 15),
         "decayed child expiry"
     );
-    check(child.sprayed && child.parent_velocity[1] == units(2), "spray keeps vertical velocity");
+    check(random.limits == std::vector<uint32_t>{30, 0x1000}, "decay draws before spray");
     const auto heading = static_cast<uint16_t>(0x800 + 0x1000 - 0x800);
     check(
-        child.parent_velocity[0] == -oa::sim::unit_movement::sine_scaled(heading, units(8)),
+        child.turned && child.x == -oa::sim::unit_movement::sine_scaled(heading, units(8)),
         "spray x"
     );
-    WeaponDef timed_weapon{};
-    timed_weapon.weapon_timer = 45;
     ScriptedRandom quiet{};
-    const auto timed = burst_child(timed_weapon, 0, 0, 0, 0, velocity, 500, scripted, &quiet);
-    check(
-        timed.lifetime_tick == 545 && !timed.sprayed && timed.parent_velocity == velocity,
-        "timer child"
-    );
+    const auto timed = shared::burst_round({.timer = 45}, {}, 500, stream(quiet));
+    check(timed.expiry == 545 && !timed.turned && quiet.limits.empty(), "timer child");
 }
 
 void flight_modes() {

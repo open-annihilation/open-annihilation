@@ -5,18 +5,20 @@
 
 #include "oa/base/game_math.hpp"
 #include "oa/kingdoms/data/defs_units.hpp"
+#include "oa/sim/projectiles_shared/burst.hpp"
+#include "oa/sim/projectiles_shared/shot_pool.hpp"
+#include "shot_records.hpp"
 
 #include <iterator>
 
 namespace oa::kingdoms::sim::combat {
 namespace {
 namespace math = oa::base::game_math;
+namespace shared = oa::sim::projectiles_shared;
 using data::defs_units::BehaviorKind;
 using data::defs_units::LoadedWeapon;
 
-constexpr uint16_t quick_burst = 4;
 constexpr int32_t burst_priority = 4;
-constexpr uint32_t cell_width = 0x100000;
 
 /// Requires the match to supply a record or operation when reached.
 template <typename T>
@@ -83,90 +85,111 @@ void locate(KingdomsShot& shot, const ShotEnv& env, const ShotWalkHooks& hooks) 
     shot.live_z = point.z;
 }
 
-/// Draws a displacement around half the range, with unsigned wrap at zero.
-uint32_t spread(ShotEnv& env, uint16_t range) {
-    return math::random_bounded(*need(env.draw_state, "draw_state"), range) - range / 2u;
-}
+/// One launcher of the match, as the shared burst reads it.
+struct Launcher {
+    using Shot = KingdomsShot;
 
-/// Copies the round before changing the source's direction for its next launch.
-void launch(
-    KingdomsShot& shot,
-    KingdomsShot& round,
-    const KingdomsWeapon& weapon,
-    ShotEnv& env,
-    const ShotWalkHooks& hooks
-) {
-    round = shot;
-    round.burst_left = 0;
-    round.tick = env.game->sim_tick;
-    if (weapon.flags & OA_KINGDOMS_WEAPON_SOUND_TRIGGER)
-        need(hooks.sound, "audio_play_positional")(
-            hooks.context,
-            weapon.sound_start,
-            burst_priority,
-            {shot.live_x, shot.live_y, shot.live_z}
-        );
-    const uint32_t lifetime = weapon.weapon_timer
-                                  ? weapon.weapon_timer
-                                  : (shot.step_numer + cell_width) / shot.step_divisor_src;
-    round.next_tick = env.game->sim_tick + lifetime;
-    if (weapon.random_decay)
-        round.next_tick += spread(env, weapon.random_decay);
-    if (weapon.spray_angle) {
-        const auto heading = static_cast<uint16_t>(
-            static_cast<uint32_t>(shot.spray_base) + spread(env, weapon.spray_angle)
-        );
-        const auto speed = static_cast<int32_t>(
-            weapon.velocity_step * static_cast<uint32_t>(weapon.velocity_divisor)
-        );
-        const auto horizontal =
-            math::cosine_scaled(static_cast<uint16_t>(shot.spray_heading), speed);
-        shot.step_component_a = static_cast<int32_t>(
-            0u - static_cast<uint32_t>(math::sine_scaled(heading, horizontal))
-        );
-        shot.step_component_b = static_cast<int32_t>(
-            0u - static_cast<uint32_t>(math::cosine_scaled(heading, horizontal))
-        );
+    KingdomsShot& shot;
+    const KingdomsWeapon& weapon;
+    ShotEnv& env;
+    const ShotWalkHooks& hooks;
+
+    shared::BurstClock clock() const { return {shot.burst_left, shot.tick}; }
+
+    void set_clock(shared::BurstClock clock) {
+        shot.burst_left = clock.left;
+        shot.tick = clock.tick;
     }
-}
+
+    shared::Aim aim() const {
+        return {
+            shot.step_numer,
+            shot.step_divisor_src,
+            static_cast<uint16_t>(shot.spray_base),
+            static_cast<uint16_t>(shot.spray_heading)
+        };
+    }
+
+    void find_muzzle() { locate(shot, env, hooks); }
+
+    KingdomsShot* claim() { return sim_claim_shot(*env.pool); }
+
+    void copy(KingdomsShot& round, uint32_t now) {
+        round = shot;
+        round.burst_left = 0;
+        round.tick = now;
+    }
+
+    void sound() {
+        if (weapon.flags & OA_KINGDOMS_WEAPON_SOUND_TRIGGER)
+            need(hooks.sound, "audio_play_positional")(
+                hooks.context,
+                weapon.sound_start,
+                burst_priority,
+                {shot.live_x, shot.live_y, shot.live_z}
+            );
+    }
+
+    uint32_t random(uint32_t bound) {
+        return math::random_bounded(*need(env.draw_state, "draw_state"), bound);
+    }
+
+    void turn(int32_t x, int32_t z) {
+        shot.step_component_a = x;
+        shot.step_component_b = z;
+    }
+
+    void launched(KingdomsShot& round, uint32_t expiry) { round.next_tick = expiry; }
+
+    void retire() { need(env.calls.release_shot, "release_shot")(env.calls.context, shot); }
+};
+
+/// The pool with the match's own way to end a shot.
+struct MatchShots : ShotRecords {
+    ShotEnv& env;
+
+    void retire(KingdomsShot& shot) const {
+        need(env.calls.release_shot, "release_shot")(env.calls.context, shot);
+    }
+
+    void compact() const { sim_compact_shots(env); }
+};
+
 } // namespace
 
 void sim_step_shot_records(
     ShotEnv& env, std::span<const LoadedWeapon> weapons, const ShotWalkHooks& hooks
 ) {
-    auto& pool = *need(env.pool, "shot_pool");
-    for (int32_t i = 0; i < pool.count; ++i) {
-        auto& shot = pool.shots[i];
+    MatchShots pool{{need(env.pool, "shot_pool")}, env};
+    shared::walk_shots(pool, shared::Walk::live, [&](KingdomsShot& shot) {
         const oa_ref32 ref = shot.weapon;
         const auto& weapon = *need(weapon_from(env.weapons, ref), "shot weapon");
         if (!shot.burst_left) {
             if (ref > weapons.size())
                 not_implemented("weapon behavior");
             advance(shot, env, weapons[ref - 1], hooks);
-            continue;
+            return;
         }
-        if (shot.tick + weapon.burst_rate > need(env.game, "game")->sim_tick)
-            continue;
-        if (weapon.burst_rate > quick_burst || shot.burst_left % 2)
-            locate(shot, env, hooks);
-        --shot.burst_left;
-        shot.tick += weapon.burst_rate;
-        if (auto* round = sim_claim_shot(pool))
-            launch(shot, *round, weapon, env, hooks);
-        if (!shot.burst_left)
-            need(env.calls.release_shot, "release_shot")(env.calls.context, shot);
-    }
-    sim_compact_shots(env);
+        Launcher launcher{shot, weapon, env, hooks};
+        const shared::BurstWeapon burst{
+            weapon.burst_rate,
+            weapon.weapon_timer,
+            weapon.random_decay,
+            weapon.spray_angle,
+            static_cast<int32_t>(
+                weapon.velocity_step * static_cast<uint32_t>(weapon.velocity_divisor)
+            )
+        };
+        shared::step_burst(launcher, burst, need(env.game, "game")->sim_tick);
+    });
+    pool.compact();
 }
 
 void sim_retire_owned_shots(ShotEnv& env, oa_ref32 owner, int32_t all) {
-    auto& pool = *need(env.pool, "shot_pool");
-    for (int32_t i = 0; i < pool.count; ++i) {
-        auto& shot = pool.shots[i];
-        if (shot.owner == owner && (all || shot.burst_left))
-            need(env.calls.release_shot, "release_shot")(env.calls.context, shot);
-    }
-    sim_compact_shots(env);
+    MatchShots pool{{need(env.pool, "shot_pool")}, env};
+    shared::cancel_shots(pool, shared::Compaction::at_end, [&](const KingdomsShot& shot) {
+        return shot.owner == owner && (all || shot.burst_left);
+    });
 }
 
 } // namespace oa::kingdoms::sim::combat

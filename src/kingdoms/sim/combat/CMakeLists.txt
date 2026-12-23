@@ -29,6 +29,7 @@ target_link_libraries(oa-kingdoms-sim-combat
     oa::base::geometry
     oa::base::game_math
   PRIVATE
+    oa::sim::projectiles_shared
     oa::sim::unit_events
     oa::base::rand15
     oa-options)

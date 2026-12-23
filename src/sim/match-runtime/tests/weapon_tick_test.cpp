@@ -234,6 +234,8 @@ int main() {
     CHECK(burst_child.burst_tick == match.simulation().tick);
     CHECK(burst_child.def == burst_parent.def);
     CHECK(burst_child.lifetime_tick > match.simulation().tick);
+    // The pass that sends a round out does not fly it.
+    CHECK(same(burst_child.position, burst_parent.position));
     CHECK(same(burst_child.velocity, burst_parent.velocity));
     CHECK(burst_child.source == burst_parent.source);
     CHECK(same(burst_child.origin, burst_parent.origin));

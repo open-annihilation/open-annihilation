@@ -25,3 +25,39 @@ the shots around it, and `net_send_area_tile_damage` in
 
 `sim-projectiles-shared` walks Total Annihilation's recorded scenes.
 `kingdoms-sim-features-scatter` holds the Kingdoms ones.
+
+## The pool
+
+`oa/sim/projectiles_shared/shot_pool.hpp` keeps the shots in flight in a
+fixed array, those in use first. Both games claim, walk, retire, cancel and
+compact through it, each with an access to its own pool.
+
+- `claim` takes the first record past those in use, or none when the pool is
+  full.
+- `retire` leaves a following camera where the shot ended, ends what the shot
+  carries and sets its retired bit. The record keeps its place until the next
+  `compact`.
+- `compact` moves the live records down in order. The camera follows its shot.
+  Only the shots that move have their links repaired. Given room for every
+  place it repairs all links and clears those to retired shots, which Total
+  Annihilation's enlarged pool uses.
+- `Walk` says how far a walk goes. Total Annihilation steps as many records as
+  were in use at the start (`started`), so a round sent out on the way first
+  flies in the next tick. Kingdoms counts again after every shot (`live`), so
+  that round flies at once.
+- `Compaction` says when `cancel_shots` compacts for a unit that died. Total
+  Annihilation does it after each launcher (`each`), which passes over the
+  second of two neighbours. Its enlarged pool does it once, when a launcher
+  was found (`if_any`). Kingdoms does it once at the end, always (`at_end`).
+
+## Bursts
+
+`oa/sim/projectiles_shared/burst.hpp` steps a launcher, a shot that stays put
+and sends out copies of itself. `step_burst` spends the round, finds the
+muzzle again, claims the copy, times it with `burst_round`, turns the launcher
+for the next round and retires it after the last. The games do not differ in
+it. A full pool still costs the round.
+
+`sim-projectiles-shared-pool` holds the scenes and bursts recorded from Total
+Annihilation, `kingdoms-sim-combat-shot-walk` and `kingdoms-sim-combat-shots`
+those from Kingdoms.

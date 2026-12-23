@@ -23,8 +23,9 @@ callback is not a supported integration.
 
 `weapon_launch.hpp` holds the launch, flight and impact arithmetic of the
 constructors: bearings, launch speeds and expiry, ballistic lift, accuracy
-spread, veteran lead, burst children, guidance steering and damage scaling. The
-damage of a wide impact is in [projectiles-shared](../projectiles-shared/README.md).
+spread, veteran lead, guidance steering and damage scaling. The damage of a
+wide impact, the rounds of a burst and the pool's walk and compaction are in
+[projectiles-shared](../projectiles-shared/README.md).
 
 ## Interceptors, map contact and retaliation
 

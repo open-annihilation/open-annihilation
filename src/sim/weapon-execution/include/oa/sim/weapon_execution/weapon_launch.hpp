@@ -230,40 +230,6 @@ rock_unit_arguments(const Unit& unit, uint16_t slot_heading) noexcept;
     const FixedVector& target_velocity
 ) noexcept;
 
-struct BurstChild {
-    uint32_t lifetime_tick{};
-    FixedVector parent_velocity{}; // spray turns the spawner for the next child
-    bool sprayed{};
-};
-
-/// Times and aims the next child of a burst.
-///
-/// Without a weapon timer the child flies (distance + 16 units) / speed ticks; random
-/// decay then shifts that by [-decay/2, decay/2), and a spray angle turns the spawner
-/// for the next child. Decay draws before spray.
-///
-/// @param weapon weapon definition
-/// @param parent_distance spawner's launch distance, 16.16
-/// @param parent_speed spawner's speed, 16.16 per tick; zero expires the child at once
-/// @param parent_heading spawner's heading
-/// @param parent_pitch spawner's pitch
-/// @param parent_velocity spawner's velocity
-/// @param current_tick current game tick
-/// @param random synced random stream
-/// @param random_context passed to `random`
-/// @return the child's expiry tick and the spawner's next velocity
-[[nodiscard]] BurstChild burst_child(
-    const WeaponDef& weapon,
-    int32_t parent_distance,
-    int32_t parent_speed,
-    uint16_t parent_heading,
-    uint16_t parent_pitch,
-    const FixedVector& parent_velocity,
-    uint32_t current_tick,
-    RandomBounded random,
-    void* random_context
-);
-
 /// Turns a guided projectile toward a bearing by at most the turn rate per axis, heading first.
 ///
 /// @param[in,out] heading projectile heading

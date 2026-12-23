@@ -75,7 +75,9 @@ reload time follow placement. `kingdoms-sim-combat-slots` checks both calls.
 
 For each simulation tick, call `sim_step_shot_records` with the match's
 `ShotEnv`, the loaded weapons in definition order and `ShotWalkHooks`.
-The walk steps new rounds in the same tick and compacts once at the end.
+The walk steps new rounds in the same tick and compacts once at the end. The
+pool and the burst step are in
+[projectiles-shared](../../../sim/projectiles-shared/README.md).
 Guided shots turn toward the target's SweetSpot before the common flight
 step. A shot that turns only partway keeps its speed. One that turns all
 the way uses the full speed of its spell. The model follows the new step.

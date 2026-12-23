@@ -2630,9 +2630,158 @@ void check_retirement(const RetireOwnedCase& row) {
     for (int i = 0; i < pool.count; ++i)
         OA_CHECK(!(pool.shots[i].flags & OA_KINGDOMS_SHOT_DEAD));
 }
+
+// clang-format off
+// Reference cases, generated: set qzvxyktzyz, 3 cases. Do not edit by hand.
+enum LostShotsBuffer : int8_t { lost_shots_places, lost_shots_game, lost_shots_shots };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct LostShotsRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct LostShotsCase {
+    const char* name{};
+    uint32_t owner{};
+    int32_t all{};
+    LostShotsRef places_first{};
+    uint32_t places_first_word{};
+    uint32_t shots_owner0{};
+    int16_t shots_left0{};
+    uint32_t shots_mark0{};
+    LostShotsRef shots_link0{};
+    uint32_t shots_flags0{};
+    uint32_t shots_owner1{};
+    int16_t shots_left1{};
+    uint32_t shots_mark1{};
+    LostShotsRef shots_link1{};
+    uint32_t shots_flags1{};
+    uint32_t shots_owner2{};
+    int16_t shots_left2{};
+    uint32_t shots_mark2{};
+    LostShotsRef shots_link2{};
+    uint32_t shots_flags2{};
+    uint32_t shots_owner3{};
+    int16_t shots_left3{};
+    uint32_t shots_mark3{};
+    LostShotsRef shots_link3{};
+    uint32_t shots_flags3{};
+    LostShotsRef match{};
+    LostShotsRef pool{};
+    int32_t count{};
+    bool count_written{};
+    int32_t count_after{};
+    /// Index into lost_shots_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr LostShotsCase lost_shots_cases[] = {
+    {"neighbours", 1u, 0, {lost_shots_shots, 0}, 939614464u, 1u, 2, 101u, {-1, 0}, 0u, 1u, 1, 102u, {-1, 0}, 0u, 1u, 0, 103u, {-1, 0}, 0u, 0u, 3, 104u, {lost_shots_shots, 440}, 0u, {lost_shots_game, 0}, {lost_shots_shots, 0}, 4, true, 2, 0, 12},
+    {"every shot", 1u, 1, {lost_shots_shots, 0}, 939614464u, 1u, 0, 101u, {-1, 0}, 0u, 1u, 1, 102u, {-1, 0}, 0u, 1u, 0, 103u, {-1, 0}, 0u, 0u, 3, 104u, {lost_shots_shots, 0}, 0u, {lost_shots_game, 0}, {lost_shots_shots, 0}, 4, true, 1, 12, 12},
+    {"none lost", 1u, 0, {lost_shots_shots, 0}, 939614464u, 0u, 1, 101u, {lost_shots_shots, 440}, 0u, 1u, 0, 102u, {-1, 0}, 2u, 1u, 0, 103u, {lost_shots_shots, 660}, 0u, 0u, 3, 104u, {lost_shots_shots, 440}, 0u, {lost_shots_game, 0}, {lost_shots_shots, 0}, 4, true, 3, 24, 14},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct LostShotsChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr LostShotsChange lost_shots_changes[] = {
+    {lost_shots_shots, 58, 0x02},
+    {lost_shots_shots, 142, 0x00},
+    {lost_shots_shots, 184, 0x67},
+    {lost_shots_shots, 278, 0x03},
+    {lost_shots_shots, 344, 0x00},
+    {lost_shots_shots, 353, 0x61},
+    {lost_shots_shots, 354, 0x01},
+    {lost_shots_shots, 355, 0x38},
+    {lost_shots_shots, 362, 0x03},
+    {lost_shots_shots, 404, 0x68},
+    {lost_shots_shots, 498, 0x02},
+    {lost_shots_shots, 718, 0x03},
+    {lost_shots_shots, 58, 0x03},
+    {lost_shots_shots, 124, 0x00},
+    {lost_shots_shots, 133, 0x61},
+    {lost_shots_shots, 134, 0x01},
+    {lost_shots_shots, 135, 0x38},
+    {lost_shots_shots, 142, 0x03},
+    {lost_shots_shots, 184, 0x68},
+    {lost_shots_shots, 278, 0x01},
+    {lost_shots_shots, 436, 0x02},
+    {lost_shots_shots, 498, 0x02},
+    {lost_shots_shots, 656, 0x02},
+    {lost_shots_shots, 718, 0x03},
+    {lost_shots_shots, 278, 0x02},
+    {lost_shots_shots, 352, 0xb8},
+    {lost_shots_shots, 353, 0x62},
+    {lost_shots_shots, 354, 0x01},
+    {lost_shots_shots, 355, 0x38},
+    {lost_shots_shots, 404, 0x67},
+    {lost_shots_shots, 436, 0x00},
+    {lost_shots_shots, 498, 0x03},
+    {lost_shots_shots, 564, 0x00},
+    {lost_shots_shots, 572, 0xdc},
+    {lost_shots_shots, 573, 0x61},
+    {lost_shots_shots, 582, 0x03},
+    {lost_shots_shots, 624, 0x68},
+    {lost_shots_shots, 718, 0x03},
+};
+// End of reference cases qzvxyktzyz.
+// clang-format on
+
+/// Checks which shots a unit loses, and what is left after the one compaction
+/// at the end.
+void check_lost_shots(const LostShotsCase& row) {
+    ShotPool pool{};
+    pool.count = row.count;
+    const LostShotsRef links[]{row.shots_link0, row.shots_link1, row.shots_link2, row.shots_link3};
+    const uint32_t owners[]{row.shots_owner0, row.shots_owner1, row.shots_owner2, row.shots_owner3};
+    const int16_t lefts[]{row.shots_left0, row.shots_left1, row.shots_left2, row.shots_left3};
+    const uint32_t marks[]{row.shots_mark0, row.shots_mark1, row.shots_mark2, row.shots_mark3};
+    const uint32_t flags[]{row.shots_flags0, row.shots_flags1, row.shots_flags2, row.shots_flags3};
+    constexpr auto stride = static_cast<uint32_t>(sizeof(KingdomsShot));
+    const uint32_t first = row.places_first_word;
+    for (int i = 0; i < row.count; ++i) {
+        auto& shot = pool.shots[i];
+        shot.owner = owners[i];
+        shot.burst_left = static_cast<uint16_t>(lefts[i]);
+        shot.wander_seed = marks[i];
+        shot.flags = flags[i];
+        if (links[i].buffer == lost_shots_shots)
+            shot.slide_link = 1 + static_cast<uint32_t>(links[i].offset) / stride;
+    }
+    // The recorded bytes hold a link as the other shot's address.
+    auto expected = pool;
+    for (auto& shot : expected.shots)
+        if (shot.slide_link != 0)
+            shot.slide_link = first + (shot.slide_link - 1) * stride;
+    auto bytes = std::as_writable_bytes(std::span{expected.shots});
+    for (const auto& change :
+         std::span{lost_shots_changes}.subspan(row.first_change, row.change_count)) {
+        OA_CHECK(change.buffer == lost_shots_shots);
+        bytes[change.offset] = static_cast<std::byte>(change.value);
+    }
+    for (auto& shot : expected.shots)
+        if (shot.slide_link != 0)
+            shot.slide_link = 1 + (shot.slide_link - first) / stride;
+
+    KingdomsGame game{};
+    ShotEnv env{};
+    env.pool = &pool;
+    env.game = &game;
+    env.calls.context = &env;
+    env.calls.release_shot = [](void* context, KingdomsShot& shot) {
+        render_release_focus_object(shot, *static_cast<ShotEnv*>(context));
+    };
+    sim_retire_owned_shots(env, row.owner, row.all);
+    OA_CHECK(pool.count == (row.count_written ? row.count_after : row.count));
+    OA_CHECK(std::memcmp(pool.shots, expected.shots, sizeof(pool.shots)) == 0);
+}
 } // namespace
 
 int main() {
+    for (const auto& row : lost_shots_cases)
+        check_lost_shots(row);
     for (const auto& c : retire_owned_cases)
         check_retirement(c);
     for (const auto& row : full_pool_cases)

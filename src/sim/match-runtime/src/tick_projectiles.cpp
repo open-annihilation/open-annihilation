@@ -3,6 +3,8 @@
 
 #include "tick_internal.hpp"
 #include "oa/sim/projectiles_shared/area_blast.hpp"
+#include "oa/sim/projectiles_shared/burst.hpp"
+#include "oa/sim/projectiles_shared/shot_pool.hpp"
 #include "oa/sim/weapon_execution/interceptor.hpp"
 #include "oa/sim/weapon_execution/projectile_contact.hpp"
 #include "oa/sim/weapon_execution/projectile_pool.hpp"
@@ -490,7 +492,87 @@ void Match::resolve_projectile_contact(oa::Projectile& shot) {
 }
 
 void Match::update_projectiles() {
+    namespace shared = sim::projectiles_shared;
     auto& world = state();
+
+    /// One burst spawner of the match, as the shared burst reads it.
+    struct Launcher {
+        using Shot = oa::Projectile;
+
+        Match& match;
+        oa::World& world;
+        Shot& shot;
+        const oa::WeaponDef& weapon;
+
+        shared::BurstClock clock() const { return {shot.burst_remaining, shot.burst_tick}; }
+
+        void set_clock(shared::BurstClock clock) {
+            shot.burst_remaining = clock.left;
+            shot.burst_tick = clock.tick;
+        }
+
+        shared::Aim aim() const {
+            return {
+                static_cast<uint32_t>(shot.distance),
+                static_cast<uint32_t>(shot.speed),
+                shot.heading,
+                shot.pitch
+            };
+        }
+
+        void find_muzzle() {
+            const auto* source = match.projectile_source(shot);
+            auto* launcher = source != nullptr ? match.instance(source->unit_index) : nullptr;
+            if (launcher == nullptr)
+                return;
+            const auto muzzle = launcher->piece_world(shot.query_piece);
+            shot.position = {
+                signed_word(muzzle[0]), signed_word(muzzle[1]), signed_word(muzzle[2])
+            };
+        }
+
+        Shot* claim() {
+            return sim::weapon_execution::allocate_projectile(
+                world, &match.state_.projectile_usage
+            );
+        }
+
+        void copy(Shot& child, uint32_t now) {
+            child = shot;
+            child.burst_remaining = 0;
+            child.burst_tick = now;
+        }
+
+        void sound() {
+            const auto* definition = match.projectile_weapon(shot);
+            if ((weapon.flags & OA_WEAPON_FLAG_SOUND_TRIGGER) != 0 && definition != nullptr)
+                match.play_sound_at(definition->soundstart.c_str(), shot.position);
+        }
+
+        uint32_t random(uint32_t bound) { return match.random_bounded(bound); }
+
+        void turn(int32_t x, int32_t z) {
+            shot.velocity.x = x;
+            shot.velocity.z = z;
+        }
+
+        void launched(Shot& child, uint32_t expiry) {
+            child.lifetime_tick = expiry;
+            if (!match.event_wanted<&EventHooks::shot_placed>())
+                return;
+            const auto aimed_unit = oa::oa_unit_slot_from_ref(child.target_unit);
+            match.emit_event<&EventHooks::shot_placed>(
+                world,
+                child,
+                ShotSource::burst,
+                spawner_keeps_aim(world, child, weapon.flags) ? &child.target : nullptr,
+                aimed_unit < match.slots_.size() ? static_cast<uint16_t>(aimed_unit) : uint16_t{}
+            );
+        }
+
+        void retire() { sim::weapon_execution::retire_projectile(world, shot); }
+    };
+
     const auto tick = world.game.tick;
     const auto gravity = world.game.gravity;
     const auto sea = static_cast<int16_t>(world.game.sea_level);
@@ -499,76 +581,28 @@ void Match::update_projectiles() {
             sim::unit_movement::surface_height(static_cast<Match*>(context)->terrain_, x, z)
         );
     };
-    // The pass walks the count it started with by position. Shots retired
-    // earlier in the pass still fly and collide, and a compaction inside the
-    // pass shifts later records under the running index.
-    auto remaining = world.game.projectile_count;
-    for (int32_t index = 0;
-         remaining > 0 && index < static_cast<int32_t>(world_projectile_capacity(&world));
-         ++index, --remaining) {
-        auto& shot = world.projectiles[index];
+    // Shots retired earlier in the pass still fly and collide. A unit's death
+    // inside the pass compacts the pool and shifts later records.
+    sim::weapon_execution::ProjectilePool pool{world};
+    shared::walk_shots(pool, shared::Walk::started, [&](oa::Projectile& shot) {
         const auto* weapon = oa::world_weapon_def(&world, shot.def);
         if (weapon == nullptr) {
             sim::weapon_execution::retire_projectile(world, shot);
-            continue;
+            return;
         }
         const auto flags = weapon->flags;
-        // A record with burst shots left is a spawner. It does not
-        // fly; every burst_rate ticks it copies itself as one flying child.
+        // A record with burst shots left is a spawner. It does not fly.
         if (shot.burst_remaining != 0) {
-            const auto rate = static_cast<uint32_t>(static_cast<uint16_t>(weapon->burst_rate));
-            if (rate + shot.burst_tick > tick)
-                continue;
-            auto* source = projectile_source(shot);
-            if ((rate > 4 || (shot.burst_remaining & 1) != 0) && source != nullptr)
-                if (auto* launcher = instance(source->unit_index)) {
-                    const auto muzzle = launcher->piece_world(shot.query_piece);
-                    shot.position = {
-                        signed_word(muzzle[0]), signed_word(muzzle[1]), signed_word(muzzle[2])
-                    };
-                }
-            --shot.burst_remaining;
-            shot.burst_tick += rate;
-            if (auto* child =
-                    sim::weapon_execution::allocate_projectile(world, &state_.projectile_usage)) {
-                *child = shot;
-                child->burst_tick = tick;
-                const auto* definition = projectile_weapon(shot);
-                if ((flags & OA_WEAPON_FLAG_SOUND_TRIGGER) != 0 && definition != nullptr)
-                    play_sound_at(definition->soundstart.c_str(), shot.position);
-                const auto random = [](void* context, uint32_t limit) {
-                    return static_cast<Match*>(context)->random_bounded(limit);
-                };
-                const auto burst = sim::weapon_execution::burst_child(
-                    *weapon,
-                    shot.distance,
-                    shot.speed,
-                    shot.heading,
-                    shot.pitch,
-                    {shot.velocity.x, shot.velocity.y, shot.velocity.z},
-                    tick,
-                    random,
-                    this
-                );
-                child->lifetime_tick = burst.lifetime_tick;
-                child->burst_remaining = 0;
-                shot.velocity = {
-                    burst.parent_velocity[0], burst.parent_velocity[1], burst.parent_velocity[2]
-                };
-                if (event_wanted<&EventHooks::shot_placed>()) {
-                    const auto aimed_unit = oa::oa_unit_slot_from_ref(child->target_unit);
-                    emit_event<&EventHooks::shot_placed>(
-                        world,
-                        *child,
-                        ShotSource::burst,
-                        spawner_keeps_aim(world, *child, flags) ? &child->target : nullptr,
-                        aimed_unit < slots_.size() ? static_cast<uint16_t>(aimed_unit) : uint16_t{}
-                    );
-                }
-            }
-            if (shot.burst_remaining == 0)
-                sim::weapon_execution::retire_projectile(world, shot);
-            continue;
+            Launcher launcher{*this, world, shot, *weapon};
+            const shared::BurstWeapon burst{
+                static_cast<uint16_t>(weapon->burst_rate),
+                static_cast<uint16_t>(weapon->weapon_timer),
+                static_cast<uint16_t>(weapon->random_decay),
+                static_cast<uint16_t>(weapon->spray_angle),
+                weapon->weapon_velocity
+            };
+            shared::step_burst(launcher, burst, tick);
+            return;
         }
         const auto previous_height =
             static_cast<int16_t>(static_cast<uint32_t>(shot.position.y) >> 16);
@@ -691,7 +725,7 @@ void Match::update_projectiles() {
         // The trail tail runs for every flying record the pass has not retired.
         if ((shot.flags & OA_PROJECTILE_FLAG_RETIRED) == 0)
             projectile_trail_effects(shot, previous_height);
-    }
+    });
     sim::weapon_execution::compact_projectiles(world, state_.projectile_compaction);
 }
 

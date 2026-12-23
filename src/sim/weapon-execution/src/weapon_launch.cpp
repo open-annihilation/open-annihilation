@@ -235,47 +235,6 @@ FixedVector veteran_lead_offset(
     return offset;
 }
 
-BurstChild burst_child(
-    const WeaponDef& weapon,
-    int32_t parent_distance,
-    int32_t parent_speed,
-    uint16_t parent_heading,
-    uint16_t parent_pitch,
-    const FixedVector& parent_velocity,
-    uint32_t current_tick,
-    RandomBounded random,
-    void* random_context
-) {
-    constexpr uint32_t burst_reach_bias = 0x100000;
-    BurstChild child;
-    child.parent_velocity = parent_velocity;
-    const auto timer = word(weapon.weapon_timer);
-    if (timer == 0) {
-        const auto speed = std::bit_cast<uint32_t>(parent_speed);
-        // A zero speed makes the child expire at once.
-        child.lifetime_tick =
-            (speed != 0 ? (std::bit_cast<uint32_t>(parent_distance) + burst_reach_bias) / speed
-                        : 0U) +
-            current_tick;
-    } else
-        child.lifetime_tick = current_tick + timer;
-    const auto decay = word(weapon.random_decay);
-    if (decay != 0)
-        child.lifetime_tick += random(random_context, decay) - (static_cast<uint32_t>(decay) >> 1);
-    const auto spray = word(weapon.spray_angle);
-    if (spray != 0) {
-        const auto roll = random(random_context, spray);
-        const auto heading = static_cast<uint16_t>(
-            static_cast<uint16_t>(roll) + static_cast<uint16_t>(parent_heading - (spray >> 1))
-        );
-        const auto level = sim::unit_movement::cosine_scaled(parent_pitch, weapon.weapon_velocity);
-        child.parent_velocity[0] = -sim::unit_movement::sine_scaled(heading, level);
-        child.parent_velocity[2] = -sim::unit_movement::cosine_scaled(heading, level);
-        child.sprayed = true;
-    }
-    return child;
-}
-
 bool steer_projectile(
     uint16_t& heading, uint16_t& pitch, const Bearing& desired, const WeaponDef& weapon
 ) noexcept {

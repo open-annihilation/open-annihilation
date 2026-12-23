@@ -8,6 +8,8 @@
 #include "oa/base/game_math.hpp"
 #include "oa/base/rand15.hpp"
 #include "oa/kingdoms/sim/map/terrain.hpp"
+#include "oa/sim/projectiles_shared/shot_pool.hpp"
+#include "shot_records.hpp"
 
 #include <bit>
 #include <cstddef>
@@ -17,6 +19,8 @@
 namespace oa::kingdoms::sim::combat {
 
 namespace {
+
+namespace shared = oa::sim::projectiles_shared;
 
 constexpr int32_t k_shot_limit = ShotPool::capacity;
 constexpr int32_t k_slot_count = 3;
@@ -54,7 +58,6 @@ constexpr int32_t k_reload_divisor = 30;
 constexpr int32_t k_stone_kind = 14;
 constexpr int32_t k_freeze_kind = 15;
 constexpr int32_t k_dispatch_mode = 1;
-constexpr int32_t k_empty_count = 0;
 constexpr uint32_t k_slot_index_mask = 3u;
 constexpr uint32_t k_slot_flag_shift = 2;
 constexpr uint32_t k_slot_keep_mask = 0xfffcu;
@@ -205,14 +208,56 @@ KingdomsShot* shot_from(ShotPool& pool, oa_ref32 ref) noexcept {
     return &pool.shots[ref - 1];
 }
 
-oa_ref32 shot_ref(const ShotPool& pool, const KingdomsShot* shot) noexcept {
-    if (shot == nullptr)
-        return 0;
-    const auto index = shot - pool.shots;
-    if (index < 0 || index >= k_shot_limit)
-        return 0;
-    return static_cast<oa_ref32>(index) + 1;
-}
+/// The pool with the camera and the pictures that a shot's end reaches.
+struct EndingShots : ShotRecords {
+    ShotEnv& env;
+
+    [[nodiscard]] bool followed(const KingdomsShot& shot) const {
+        const auto& game = *need(env.game, "game");
+        if (env.focus != nullptr)
+            return *env.focus == &shot;
+        return game.focus_object != 0 &&
+               shot_from(*need(pool, "shot_pool"), game.focus_object) == &shot;
+    }
+
+    void hold(const KingdomsShot& shot) const {
+        auto& game = *env.game;
+        game.hold_x = static_cast<uint32_t>(shot.live_x);
+        game.hold_y = shot.live_y;
+        game.hold_z = static_cast<uint32_t>(shot.live_z);
+        const auto& weapon = *need(weapon_from(env.weapons, shot.weapon), "shot weapon");
+        game.view_hold = static_cast<int16_t>(weapon.hold_time);
+        game.focus_object = 0;
+        if (env.focus != nullptr)
+            *env.focus = nullptr;
+    }
+
+    /// Ends the pictures and the effect, in the order the game does.
+    void release(KingdomsShot& shot) const {
+        const auto& calls = env.calls;
+        const auto end = [&calls](oa_ref32 object) {
+            constexpr int32_t delete_flag = 1;
+            if (object != 0)
+                need(calls.release_attachment, "release_attachment")(
+                    calls.context, object, delete_flag
+                );
+        };
+        end(shot.object_a);
+        shot.object_a = 0;
+        if (shot.effect != 0)
+            need(calls.destroy_effect, "render_destroy_effect")(calls.context, shot.effect);
+        shot.effect = 0;
+        end(shot.object_b);
+        shot.object_b = 0;
+        end(shot.object_c);
+        shot.object_c = 0;
+    }
+
+    void follow(int32_t from, int32_t to) const {
+        if (env.focus != nullptr && *env.focus == &at(from))
+            *env.focus = &at(to);
+    }
+};
 
 bool owner_keeps_shot(const KingdomsUnit* owner) noexcept {
     if (owner == nullptr)
@@ -580,18 +625,8 @@ void cob_emit_piece_burst(
 }
 
 KingdomsShot* sim_claim_shot(ShotPool& pool) {
-    if (pool.count >= k_shot_limit || pool.count < 0)
-        return nullptr;
-    KingdomsShot& shot = pool.shots[static_cast<std::size_t>(pool.count)];
-    ++pool.count;
-    shot.target = 0;
-    shot.flags &= ~OA_KINGDOMS_SHOT_DEAD;
-    shot.effect = 0;
-    shot.object_a = 0;
-    shot.object_b = 0;
-    shot.object_c = 0;
-    shot.model = 0;
-    return &shot;
+    ShotRecords records{&pool};
+    return shared::claim(records);
 }
 
 int32_t
@@ -741,96 +776,13 @@ int32_t sim_probe_shot_cell(KingdomsShot& shot, ShotEnv& env) {
 }
 
 void render_release_focus_object(KingdomsShot& shot, ShotEnv& env) {
-    auto& game = *need(env.game, "game");
-    const bool followed =
-        env.focus != nullptr
-            ? *env.focus == &shot
-            : game.focus_object != 0 &&
-                  shot_from(*need(env.pool, "shot_pool"), game.focus_object) == &shot;
-    if (followed) {
-        game.hold_x = static_cast<uint32_t>(shot.live_x);
-        game.hold_y = shot.live_y;
-        game.hold_z = static_cast<uint32_t>(shot.live_z);
-        const auto& weapon = *need(weapon_from(env.weapons, shot.weapon), "shot weapon");
-        game.view_hold = static_cast<int16_t>(weapon.hold_time);
-        game.focus_object = 0;
-        if (env.focus != nullptr)
-            *env.focus = nullptr;
-    }
-
-    const auto& calls = env.calls;
-    const auto release = [&calls](oa_ref32 object) {
-        constexpr int32_t delete_flag = 1;
-        if (object != 0)
-            need(calls.release_attachment, "release_attachment")(
-                calls.context, object, delete_flag
-            );
-    };
-    release(shot.object_a);
-    shot.object_a = 0;
-    if (shot.effect != 0)
-        need(calls.destroy_effect, "render_destroy_effect")(calls.context, shot.effect);
-    shot.effect = 0;
-    release(shot.object_b);
-    shot.object_b = 0;
-    release(shot.object_c);
-    shot.object_c = 0;
-    shot.flags |= OA_KINGDOMS_SHOT_DEAD;
+    EndingShots ending{{env.pool}, env};
+    shared::retire(ending, shot);
 }
 
 void sim_compact_shots(ShotEnv& env) {
-    if (env.pool == nullptr)
-        missing("shot_pool");
-    ShotPool& pool = *env.pool;
-    if (pool.count <= k_empty_count)
-        return;
-    const int32_t original = pool.count;
-    int32_t kept = original;
-    KingdomsShot* dest = nullptr;
-
-    struct LinkFix {
-        uint16_t dest_index;
-        uint16_t target_index;
-    };
-
-    LinkFix fixes[k_shot_limit];
-    int32_t fix_count = 0;
-    for (int32_t index = 0; index < original; ++index) {
-        KingdomsShot& shot = pool.shots[static_cast<std::size_t>(index)];
-        shot.link_index = static_cast<uint16_t>(index);
-        if ((shot.flags & OA_KINGDOMS_SHOT_DEAD) != 0) {
-            if (dest == nullptr)
-                dest = &shot;
-            --kept;
-            continue;
-        }
-        if (dest == nullptr)
-            continue;
-        if (env.focus != nullptr && *env.focus == &shot)
-            *env.focus = dest;
-        if (shot.slide_link != 0 && fix_count < k_shot_limit) {
-            fixes[fix_count].dest_index = static_cast<uint16_t>(dest - pool.shots);
-            fixes[fix_count].target_index = static_cast<uint16_t>(shot.slide_link - 1);
-            ++fix_count;
-        }
-        *dest = shot;
-        ++dest;
-    }
-    pool.count = kept;
-    if (fix_count == 0)
-        return;
-    int32_t repaired = 0;
-    for (int32_t index = 0; index < kept; ++index) {
-        KingdomsShot& shot = pool.shots[static_cast<std::size_t>(index)];
-        for (int32_t fix = 0; fix < fix_count; ++fix) {
-            if (shot.link_index != fixes[fix].target_index)
-                continue;
-            pool.shots[fixes[fix].dest_index].slide_link = shot_ref(pool, &shot);
-            ++repaired;
-            if (repaired == fix_count)
-                return;
-        }
-    }
+    EndingShots ending{{need(env.pool, "shot_pool")}, env};
+    shared::compact(ending);
 }
 
 void sim_alloc_weapon_array(ShotPool& pool) {
