@@ -14781,6 +14781,14 @@
 	it=MONDO;
 	}
 
+[Works in 3D: the graphics card draws the view finer for smoother edges.]
+	{
+	de=Wirkt in 3D: Die Grafikkarte zeichnet die Ansicht feiner für glattere Kanten.;
+	fr=Fonctionne en 3D : la carte graphique dessine la vue plus finement pour des bords plus lisses.;
+	es=Funciona en 3D: la tarjeta gráfica dibuja la vista más fina para bordes más suaves.;
+	it=Funziona in 3D: la scheda grafica disegna la vista più fine per bordi più lisci.;
+	}
+
 [World: {tag} ({count})]
 	{
 	de=Welt: {tag} ({count});

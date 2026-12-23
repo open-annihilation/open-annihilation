@@ -53,10 +53,10 @@ The skirmishes, campaigns and saved games below were measured on 64-bit PC
 Linux. Where a line says a battle or a mission plays as the original's
 does, the two were compared tick by tick.
 
-- **Skirmishes:** thirty-minute test battles of Aramon, Veruna, Taros and
-  Creon play as the original's do. Zhon's have not been shown to. Each of
-  the 224 skirmish maps has also run a skirmish of up to ten minutes with
-  each of the five sides, with the player's units left idle.
+- **Skirmishes:** test battles of up to thirty minutes, with each of the
+  five sides, play as the original's do. Each of the 224 skirmish maps has
+  also run a skirmish of up to ten minutes with each side, with the
+  player's units left idle.
 - **Campaigns:** all 73 missions start. Left without orders for ten
   minutes, about two in three play as the original's do, and the others
   part from it on the way. The engine's own tests win ten missions. The

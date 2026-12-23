@@ -778,6 +778,7 @@ inline constexpr std::string_view interface_words[] = {
     "Window edge",
     "Window frame",
     "Window size",
+    "Works in 3D: the graphics card draws the view finer for smoother edges.",
     "Wreck glow",
     "Wreck snap radius",
     "Your changes to the profile's hacks apply while on.",
