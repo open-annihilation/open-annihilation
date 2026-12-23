@@ -2,21 +2,48 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Works the Settings dialog of the game switch's overlay by the names of its
-// controls: turns the wheel until one is in view, and clicks it.
+// controls: turns the wheel until one is in view, and clicks it. A shell for
+// the dialog keeps what it accepts in a profile.
 #pragma once
 
+#include "oa/platform/preferences.hpp"
 #include "oa/test/check.hpp"
+#include "oa/ui/engine_settings.hpp"
+#include "oa/ui/game_switch/game_switch.hpp"
 #include "oa/ui/kit/layout.hpp"
+#include "oa/ui/settings/profile.hpp"
 #include "oa/ui/settings/settings.hpp"
 
 #include <algorithm>
 #include <cstdio>
+#include <filesystem>
 #include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
 
 namespace oa::test {
+
+/// A shell for Kingdoms that stores what Settings accepts in a profile, as the
+/// game's own does.
+///
+/// @param profile the profile's file, which outlives the shell
+/// @return the shell's table
+[[nodiscard]] inline oa::ui::game_switch::SwitchHooks
+storing_shell(const std::filesystem::path& profile) {
+    oa::ui::game_switch::SwitchHooks hooks;
+    hooks.request.playing = oa::ui::game_switch::GameShown::kingdoms;
+    hooks.request.profile = &profile;
+    hooks.context = const_cast<std::filesystem::path*>(&profile);
+    hooks.accept_settings =
+        [](void* context, const oa::ui::engine_settings::EngineSettings& chosen, bool restored) {
+            const auto& file = *static_cast<const std::filesystem::path*>(context);
+            auto stored =
+                oa::ui::settings::read_kingdoms_settings(oa::platform::preferences::load(file), {});
+            (void)oa::ui::settings::accept_kingdoms_settings(file, stored, chosen, restored, {});
+        };
+    return hooks;
+}
 
 /// The control with a name, in view or scrolled out of it.
 ///

@@ -7,6 +7,7 @@
 // panels; a run with no window reads it back.
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <iosfwd>
@@ -36,6 +37,17 @@ enum class Renderer : uint8_t;
 
 namespace oa::kingdoms::app {
 
+/// A translucent colour over a rectangle of the card's picture. It shows where
+/// the picture does: through the frame's samples of 0.
+struct CardShade {
+    int32_t x{};                     ///< the left edge, in the frame's pixels
+    int32_t y{};                     ///< the top edge
+    int32_t width{};                 ///< pixels across
+    int32_t height{};                ///< pixels down
+    std::array<uint8_t, 3> colour{}; ///< red, green and blue
+    uint8_t opacity{};               ///< 0 leaves the picture, 255 hides it
+};
+
 /// How the battle in a frame was drawn.
 struct BattleShown {
     oa::ui::engine_settings::Renderer drawn{}; ///< the renderer that drew it
@@ -45,6 +57,8 @@ struct BattleShown {
     int32_t card_width{};
     int32_t card_height{};
     bool dimmed{}; ///< the card's picture shows at half its light, behind a dialog
+    /// What the panels blend over the card's picture, in the order they drew it.
+    std::vector<CardShade> shades{};
 };
 
 /// One battle picture for the card.

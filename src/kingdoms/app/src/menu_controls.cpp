@@ -1047,14 +1047,21 @@ int32_t PictureCache::text_width(
 }
 
 void fill_rectangle(
-    Frame& frame, int32_t x, int32_t y, int32_t width, int32_t height, const int32_t (&colour)[4]
+    Frame& frame,
+    int32_t x,
+    int32_t y,
+    int32_t width,
+    int32_t height,
+    const int32_t (&colour)[4],
+    bool keep_clear
 ) {
     const int32_t rgb[3]{colour[0], colour[1], colour[2]};
     const int32_t alpha = std::clamp(colour[3], 0, 255);
     for (int32_t row = std::max(0, y); row < std::min(frame.height(), y + height); ++row) {
         auto* pixels = frame.pixels() + static_cast<std::ptrdiff_t>(row) * frame.stride();
         for (int32_t at = std::max(0, x); at < std::min(frame.width(), x + width); ++at)
-            pixels[at] = blend_pixel(pixels[at], rgb, alpha);
+            if (!keep_clear || pixels[at] != 0)
+                pixels[at] = blend_pixel(pixels[at], rgb, alpha);
     }
 }
 

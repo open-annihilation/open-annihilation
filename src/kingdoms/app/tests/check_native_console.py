@@ -547,6 +547,8 @@ HALF_LIGHT = 16
 METER_ROWS = 25
 # Frames that leave the panel on screen past its first whole second, at 60 a second.
 SETTLE = [None] * 90
+# The panel's ground keeps 24 parts in 256 of the battlefield's light.
+GROUND_SHARE = 11
 
 
 def stats_places(shown):
@@ -597,6 +599,59 @@ def require_no_panel(shown, place):
     places = stats_places(shown)
     if places and places[-1] is not None or has_panel(shown, place):
         shown.fail(f"the performance statistics are still shown: {places}")
+
+
+def ground_shows(shown, place, plain=None):
+    """The battlefield is darkened under the panel, not hidden: its light is there, faintly.
+
+    Of the ground's pixels, the darkest of the panel, a fair share must be lit. Beside the same
+    battle without the panel, each must be the battlefield's own pixel with a tenth of its light.
+    """
+    x, y, width, height, scale = place[:5]
+    spots = [3 * (down * shown.size[0] + across)
+             for down in range(y + 2 * scale, y + height - 2 * scale)
+             for across in range(x + 2 * scale, x + width - 2 * scale)]
+    ground = [at for at in spots if max(shown.pixels[at:at + 3]) <= 255 // GROUND_SHARE + 8]
+    lit = [at for at in ground if any(shown.pixels[at:at + 3])]
+    print(f"{shown.name}: {len(lit)} of {len(ground)} ground pixels lit")
+    if len(lit) < len(ground) // 4:
+        shown.fail("the battlefield does not show through the performance statistics")
+    if plain is None:
+        return
+    # Both pictures hold 5 bits a channel, so the share is right within one step of them.
+    wrong = sum(
+        any(abs((shown.pixels[at + part] >> 3) - (plain.pixels[at + part] // GROUND_SHARE >> 3)) > 1
+            for part in range(3))
+        for at in lit)
+    if wrong > len(lit) // 50:
+        shown.fail(f"{wrong} of {len(lit)} ground pixels are not the battlefield's, darkened")
+
+
+def check_stats_on_card(game, folder, keep, battle):
+    """The card's battlefield is darkened under the panel as Software's is, with a window or not."""
+    card = ["--renderer=full-3d", "--force-capable"]
+    seed = ["--headless-check", "--seed", "7"]
+    # Each battle has a player of its own, so that they can run at once.
+    battles = {
+        "the card in a window": (1, card),
+        "the card": (1, [*card, *seed]), "the card without the panel": (0, [*card, *seed]),
+        "Software": (1, ["--renderer=software", *seed]),
+        "Software without the panel": (0, ["--renderer=software", *seed]),
+    }
+
+    def played(name):
+        asked, arguments = battles[name]
+        player = Player(game, Path(folder) / name.replace(" ", "-"), keep, "statistics")
+        return player.play(name, [*battle, *say(f"+stats {asked}"), *SETTLE], *arguments)
+
+    shown = dict(zip(battles, together(*(lambda name=name: played(name) for name in battles))))
+    for name in ("the card in a window", "the card"):
+        if "Renderer: full-3d" not in shown[name].report:
+            shown[name].fail("the card did not draw the battle")
+        ground_shows(shown[name], require_panel(shown[name]),
+                     shown.get(f"{name} without the panel"))
+    plain = shown["Software without the panel"]
+    ground_shows(shown["Software"], require_panel(shown["Software"]), plain)
 
 
 def check_stats(command):
@@ -650,6 +705,17 @@ def check_stats(command):
         require_panel(player.play("+stats 1", [*battle, *say("+stats 1"), *SETTLE]))
         if player.stored(STATS_KEY) != "0":
             sys.exit(f"+stats 1 stored {player.stored(STATS_KEY)}")
+        # Settings opens with what the run shows, and OK leaves both that and the stored choice.
+        run_only = [*battle, *say("+stats 1"), F1, SHORTCUT, *developer]
+        opened = player.play("Settings after +stats 1", run_only)
+        if opened.values.get(STATS_ROW) != "On":
+            opened.fail(f"Show performance statistics is {opened.values.get(STATS_ROW)}, not On")
+        accepted = player.play("OK after +stats 1", [*run_only, *accept])
+        if require_panel(accepted) != place or None in stats_places(accepted):
+            accepted.fail("OK in Settings moved or hid the performance statistics")
+        if player.stored(STATS_KEY) != "0":
+            accepted.fail(f"OK stored +stats 1 as {player.stored(STATS_KEY)}")
+        check_stats_on_card(command[0], folder, keep, battle)
         # A larger battle has room for the whole panel.
         large = player.play("a large battle", [*battle, *say("+stats 1"), *SETTLE],
                             "--resolution", "1600x1200")

@@ -68,6 +68,7 @@ class SettingsDialog {
     /// @param game current match restrictions
     /// @param devices the input devices this run has used
     /// @param packs lists the graphics packs installed for the game
+    /// @param stats tells whether the performance statistics show in this run
     void open(
         kit::SizeClass size_class,
         const Overlay::GameWindow& window,
@@ -78,7 +79,8 @@ class SettingsDialog {
         const game_switch::SwitchHooks& hooks,
         const engine_settings::GameState& game,
         const Overlay::Devices& devices,
-        const Overlay::GraphicsPacks& packs = {}
+        const Overlay::GraphicsPacks& packs = {},
+        const Overlay::FrameStats& stats = {}
     );
 
     /// Lays the open dialog out at a size class.
@@ -172,6 +174,9 @@ class SettingsDialog {
     const game_switch::SwitchHooks* hooks_{};
     kit::Fonts fonts_{};
     engine_settings::EngineSettings active_{};
+    /// The stored choice of the performance statistics, which the state the
+    /// dialog opened with may differ from.
+    bool stored_frame_stats_{};
     /// The dialog opened showing the window's own size.
     bool window_size_shown_{};
     std::optional<engine_settings::ScreenSize> screen_size_moved_{};

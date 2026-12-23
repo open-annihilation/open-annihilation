@@ -1110,16 +1110,7 @@ void test_screen_size_is_a_choice() {
     const auto profile = oa::test::make_scratch_directory("settings-size") / "preferences.conf";
     const std::string key(engine::key::screen_size);
     prefs::save(profile, {{"untouched", "kept"}});
-    oa::ui::game_switch::SwitchHooks hooks;
-    hooks.request.playing = GameShown::kingdoms;
-    hooks.request.profile = &profile;
-    hooks.context = const_cast<std::filesystem::path*>(&profile);
-    hooks.accept_settings = [](void* context, const engine::EngineSettings& chosen, bool restored) {
-        const auto& file = *static_cast<const std::filesystem::path*>(context);
-        auto stored = oa::ui::settings::read_kingdoms_settings(prefs::load(file), {});
-        (void)oa::ui::settings::accept_kingdoms_settings(file, stored, chosen, restored, {});
-    };
-    oa::ui::game_switch::set_switch_hooks(hooks);
+    oa::ui::game_switch::set_switch_hooks(oa::test::storing_shell(profile));
     oa::ui::settings::Overlay overlay;
     const std::vector<engine::ScreenSize> offered{{640, 480}, {800, 600}, {1024, 768}};
     overlay.window = {offered, {{640, 480}}};
@@ -1185,6 +1176,68 @@ void test_screen_size_is_a_choice() {
     oa::ui::game_switch::set_switch_hooks({});
 }
 
+/// Settings opens with the performance statistics as the run shows them. OK
+/// keeps that state for the run and stores it only when the row was moved.
+void test_run_only_statistics() {
+    namespace engine = oa::ui::engine_settings;
+    namespace prefs = oa::platform::preferences;
+    const auto profile = oa::test::make_scratch_directory("settings-stats") / "preferences.conf";
+    const std::string key("open-annihilation.kingdoms.frame-stats");
+    const std::string row("settings.frame-stats");
+    prefs::save(profile, {{key, "0"}});
+    auto hooks = oa::test::storing_shell(profile);
+    hooks.game_controls = true;
+    oa::ui::game_switch::set_switch_hooks(hooks);
+    std::optional<bool> on_screen;
+    oa::ui::settings::Overlay overlay;
+    overlay.frame_stats = {&on_screen, [](void* state) {
+                               return *static_cast<const std::optional<bool>*>(state);
+                           }};
+    overlay.open_menu("f2menuskirmish");
+    const oa::test::OverlayPointer pointer{overlay};
+    const auto opened = [&] {
+        OA_CHECK(overlay.open_settings());
+        OA_CHECK(pointer.press("settings.nav.developer"));
+        const auto shown = oa::test::overlay_control(overlay, row);
+        return shown ? shown->text : std::string{};
+    };
+    const auto accepted = [&] {
+        OA_CHECK(pointer.press("settings.ok"));
+        const auto* chosen = overlay.take_game_settings();
+        OA_CHECK(chosen != nullptr);
+        return chosen != nullptr && chosen->frame_stats;
+    };
+
+    // Nothing has set the run's state yet: the row is the stored one.
+    const std::string off = opened();
+    OA_CHECK(!accepted());
+
+    // Shown for the run alone.
+    on_screen = true;
+    const std::string on = opened();
+    OA_CHECK(!on.empty() && on != off);
+    OA_CHECK(accepted());
+    OA_CHECK(prefs::load(profile)[key] == "0");
+
+    // Turned off in Settings, then hidden for the run while it is stored on.
+    OA_CHECK(opened() == on);
+    OA_CHECK(pointer.press(row));
+    OA_CHECK(!accepted());
+    prefs::save(profile, {{key, "1"}});
+    on_screen = false;
+    OA_CHECK(opened() == off);
+    OA_CHECK(!accepted());
+    OA_CHECK(prefs::load(profile)[key] == "1");
+
+    // A row that was moved is stored.
+    prefs::save(profile, {{key, "0"}});
+    OA_CHECK(opened() == off);
+    OA_CHECK(pointer.press(row));
+    OA_CHECK(accepted());
+    OA_CHECK(prefs::load(profile)[key] == "1");
+    oa::ui::game_switch::set_switch_hooks({});
+}
+
 /// Kingdoms offers three renderers, the three the game has. Legacy 3D's
 /// word, stored before it stopped being a renderer, shows as Full 3D and is
 /// written as Full 3D's with the next save, whichever setting changed.
@@ -1195,16 +1248,7 @@ void test_kingdoms_offers_three_renderers() {
     const std::string key(engine::key::renderer);
     const std::string sync(engine::key::vertical_sync);
     prefs::save(profile, {{key, "legacy-3d"}, {sync, "0"}});
-    oa::ui::game_switch::SwitchHooks hooks;
-    hooks.request.playing = GameShown::kingdoms;
-    hooks.request.profile = &profile;
-    hooks.context = const_cast<std::filesystem::path*>(&profile);
-    hooks.accept_settings = [](void* context, const engine::EngineSettings& chosen, bool restored) {
-        const auto& file = *static_cast<const std::filesystem::path*>(context);
-        auto stored = oa::ui::settings::read_kingdoms_settings(prefs::load(file), {});
-        (void)oa::ui::settings::accept_kingdoms_settings(file, stored, chosen, restored, {});
-    };
-    oa::ui::game_switch::set_switch_hooks(hooks);
+    oa::ui::game_switch::set_switch_hooks(oa::test::storing_shell(profile));
     oa::ui::settings::Overlay overlay;
     overlay.open_menu("mainmenu1");
     const oa::test::OverlayPointer pointer{overlay};
@@ -1538,6 +1582,7 @@ int main(int argc, char** argv) {
     test_every_menu_opens_one_dialog();
     test_screen_size_is_a_choice();
     test_kingdoms_offers_three_renderers();
+    test_run_only_statistics();
     test_the_renderer_a_start_takes();
     test_the_old_screen_size_moves();
     test_library_links_and_the_last_page();

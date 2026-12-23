@@ -335,6 +335,11 @@ std::vector<oa::ui::engine_settings::GraphicsPackRow> installed_graphics_packs(v
     return oa::app::graphics_pack_rows(played.user_folder, oa::platform::kingdoms().id);
 }
 
+std::optional<bool> shown_frame_stats(void* runtime) {
+    const auto& stats = static_cast<const Runtime*>(runtime)->frame_stats;
+    return stats.settings_read ? std::optional(stats.shown) : std::nullopt;
+}
+
 bool take_settings_input(Runtime& runtime, const MenuEvent& event) {
     if (!settings_event(runtime, event))
         return false;

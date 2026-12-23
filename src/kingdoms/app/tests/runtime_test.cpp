@@ -2551,16 +2551,8 @@ void settings_reach_the_running_game() {
          {language_key, "en"},
          {other_game, "27"}}
     );
-    game_switch::SwitchHooks hooks;
-    hooks.request.playing = game_switch::GameShown::kingdoms;
-    hooks.request.profile = &profile;
+    auto hooks = oa::test::storing_shell(profile);
     hooks.game_controls = true;
-    hooks.context = const_cast<std::filesystem::path*>(&profile);
-    hooks.accept_settings = [](void* context, const engine::EngineSettings& chosen, bool restored) {
-        const auto& file = *static_cast<const std::filesystem::path*>(context);
-        auto stored = settings::read_kingdoms_settings(prefs::load(file), {});
-        (void)settings::accept_kingdoms_settings(file, stored, chosen, restored, {});
-    };
     game_switch::set_switch_hooks(hooks);
 
     app::Runtime run;

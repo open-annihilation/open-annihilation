@@ -133,6 +133,14 @@ struct MatchSoftware {
     /// @param recorded the world is drawn after the desktop
     void dim(bool recorded);
 
+    /// What was blended over the recorded world, for the card's picture of it.
+    std::vector<CardShade> world_shades{};
+
+    /// Blends a colour over what the frame shows. Where that is the card's
+    /// picture, which is drawn later, the blend is kept for it (BattleShown).
+    /// @param part the rectangle, its colour and its opacity
+    void shade(const CardShade& part);
+
     /// Called once, with the owner, when the frame's world is complete.
     void (*world_drawn)(void* owner){};
 

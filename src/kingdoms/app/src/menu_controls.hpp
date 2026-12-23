@@ -201,13 +201,16 @@ void dim_frame(present::surface::Frame& frame);
 /// @param width width in pixels
 /// @param height height in pixels
 /// @param colour red, green, blue and opacity, each 0 to 255
+/// @param keep_clear leaves a sample of 0 as it is, for the card's picture to
+///     show through
 void fill_rectangle(
     present::surface::Frame& frame,
     int32_t x,
     int32_t y,
     int32_t width,
     int32_t height,
-    const int32_t (&colour)[4]
+    const int32_t (&colour)[4],
+    bool keep_clear = false
 );
 
 /// What draw_controls drew, or why it stopped.

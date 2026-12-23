@@ -618,6 +618,13 @@ bool take_settings_input(Runtime& runtime, const MenuEvent& event);
 /// @return the packs, in the order they are read
 std::vector<oa::ui::engine_settings::GraphicsPackRow> installed_graphics_packs(void* runtime);
 
+/// Tells whether the performance statistics show in this run, for Settings'
+/// row (oa::ui::settings::Overlay::FrameStats).
+///
+/// @param runtime the Runtime, as the overlay gives it back
+/// @return the state; empty until a battle or Settings has set it
+std::optional<bool> shown_frame_stats(void* runtime);
+
 // Defined in runtime_save_chooser.cpp.
 
 /// Draw the same dialog over either a battle frame or the pause menu preview.

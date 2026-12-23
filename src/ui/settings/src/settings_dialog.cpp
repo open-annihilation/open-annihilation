@@ -113,7 +113,8 @@ void SettingsDialog::open(
     const SwitchHooks& hooks,
     const engine_settings::GameState& game,
     const Overlay::Devices& devices,
-    const Overlay::GraphicsPacks& packs
+    const Overlay::GraphicsPacks& packs,
+    const Overlay::FrameStats& stats
 ) {
     profile_ = request.profile ? *request.profile : std::filesystem::path{};
     command_ = none;
@@ -122,6 +123,9 @@ void SettingsDialog::open(
     // A session without a profile or a shell keeps its accepted choices here.
     if (hooks.settings != nullptr || request.profile != nullptr)
         active_ = active_settings(hooks, request.profile);
+    stored_frame_stats_ = active_.frame_stats;
+    if (stats.shown != nullptr)
+        active_.frame_stats = stats.shown(stats.context).value_or(active_.frame_stats);
     const bool picker = hooks.choose_folder != nullptr;
     fonts_.modern = fonts;
     fonts_.size_class = size_class;
@@ -357,8 +361,13 @@ void SettingsDialog::accept() {
     if (chosen.screen_size != before.screen_size ||
         (window_size_shown_ && !dialog_.window_screen_size))
         screen_size_moved_ = chosen.screen_size;
-    if (hooks_->accept_settings)
-        hooks_->accept_settings(hooks_->context, chosen, dialog_.restored);
+    if (hooks_->accept_settings) {
+        // What the console showed or hid for the run stays the run's alone.
+        auto stored = chosen;
+        if (!dialog_.restored && chosen.frame_stats == before.frame_stats)
+            stored.frame_stats = stored_frame_stats_;
+        hooks_->accept_settings(hooks_->context, stored, dialog_.restored);
+    }
     const auto writes = engine_settings::registered_writes(dialog_);
     if (!profile_.empty() && !writes.empty()) {
         auto saved = prefs::load(profile_);

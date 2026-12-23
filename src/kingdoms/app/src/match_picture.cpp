@@ -51,6 +51,20 @@ uint16_t packed(uint32_t colour) {
     );
 }
 
+/// Returns a pixel of the card's picture under one of the panels' blends.
+uint32_t shaded(uint32_t pixel, const CardShade& part) {
+    constexpr uint32_t full = 255;
+    const uint32_t opacity = part.opacity;
+    uint32_t mixed{};
+    for (std::size_t channel = 0; channel < part.colour.size(); ++channel) {
+        const auto shift = static_cast<uint32_t>(8 * (part.colour.size() - 1 - channel));
+        const uint32_t under = (pixel >> shift) & full;
+        const uint32_t light = under * (full - opacity) + part.colour[channel] * opacity;
+        mixed |= ((light + full / 2) / full) << shift;
+    }
+    return mixed;
+}
+
 /// Writes the line that names the turned view and what it was drawn from.
 void report_turned(
     std::ostream& report, int32_t width, int32_t height, const TurnedPicture& turned
@@ -216,6 +230,14 @@ void GroundPicture::settle(present::surface::Frame& frame) {
         return;
     const int32_t right = std::min(shown->card_width, frame.width());
     const int32_t bottom = std::min(shown->card_height, frame.height());
+    for (const auto& part : shown->shades)
+        for (int32_t y = std::max(0, part.y); y < std::min(bottom, part.y + part.height); ++y)
+            for (int32_t x = std::max(0, part.x); x < std::min(right, part.x + part.width); ++x) {
+                auto& pixel = pixels
+                    [static_cast<std::size_t>(y) * static_cast<std::size_t>(frame.width()) +
+                     static_cast<std::size_t>(x)];
+                pixel = shaded(pixel, part);
+            }
     for (int32_t y = 0; y < bottom; ++y) {
         auto* row = frame.pixels() + static_cast<std::ptrdiff_t>(y) * frame.stride();
         const auto* from = pixels.data() + static_cast<std::ptrdiff_t>(y) * frame.width();
@@ -226,6 +248,7 @@ void GroundPicture::settle(present::surface::Frame& frame) {
     shown->card_width = 0;
     shown->card_height = 0;
     shown->dimmed = false;
+    shown->shades.clear();
 }
 
 void GroundPicture::show_ground(
@@ -321,6 +344,7 @@ void MatchSoftware::begin_picture(bool card, std::optional<CardAim> shown) {
     replayed = {};
     placed.clear();
     for_card = card;
+    world_shades.clear();
     aim = card ? shown : std::nullopt;
     if (card)
         std::fill_n(frame.pixels(), frame.pixel_count(), uint16_t{});
@@ -340,6 +364,13 @@ void MatchSoftware::dim(bool recorded) {
     for (std::size_t i = 0; i < before.size(); ++i)
         if (before[i])
             frame.pixels()[i] = static_cast<uint16_t>(frame.pixels()[i] | opaque);
+}
+
+void MatchSoftware::shade(const CardShade& part) {
+    const int32_t colour[4]{part.colour[0], part.colour[1], part.colour[2], part.opacity};
+    fill_rectangle(frame, part.x, part.y, part.width, part.height, colour, for_card);
+    if (for_card)
+        world_shades.push_back(part);
 }
 
 void MatchSoftware::replay() {
@@ -420,8 +451,13 @@ CardResult MatchSoftware::draw_on_card(
     }
     CardCounts counts{};
     auto result = picture.card.draw(picture.card.context, view, counts);
-    picture.shown =
-        BattleShown{Renderer::full_3d, field.width, field.height, std::exchange(world_dims, false)};
+    picture.shown = BattleShown{
+        Renderer::full_3d,
+        field.width,
+        field.height,
+        std::exchange(world_dims, false),
+        std::exchange(world_shades, {})
+    };
     if (report != nullptr && result.stop == CardStop::none) {
         report_shroud(*report);
         *report << "Renderer: " << oa::ui::engine_settings::renderer_text(Renderer::full_3d) << " ("

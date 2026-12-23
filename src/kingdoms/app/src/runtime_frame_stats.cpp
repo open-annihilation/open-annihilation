@@ -167,7 +167,7 @@ pacing::FrameStatsGame stats_game(void* context) {
 
 /// Where a battle's panel is painted.
 struct PanelCanvas {
-    present::surface::Frame& frame;
+    MatchSoftware& display;
     text_font::FontStack& fonts;
     int32_t left{};
     int32_t top{};
@@ -179,15 +179,21 @@ int panel_text_width(void* context, std::string_view view) {
     return kit::modern_width(*static_cast<text_font::FontStack*>(context), view, kPanelType, 0);
 }
 
-/// Blends one of the panel's rectangles into the battle's picture.
+/// Blends one of the panel's rectangles into the battle's picture. A
+/// battlefield the card draws is darkened there (MatchSoftware::shade).
 void fill_panel(void* context, const Rect& box, panel::PanelColour colour, uint32_t opacity) {
     const auto& canvas = *static_cast<const PanelCanvas*>(context);
     const auto alpha = std::min(static_cast<int32_t>(opacity), kFull);
+    const int32_t left = canvas.left + box.x;
+    const int32_t top = canvas.top + box.y;
+    if (alpha < kFull) {
+        const auto& rgb = kColours[static_cast<std::size_t>(colour)];
+        canvas.display.shade({left, top, box.width, box.height, rgb, static_cast<uint8_t>(alpha)});
+        return;
+    }
     const auto rgba = panel_rgba(colour, alpha);
-    const int32_t blended[4]{rgba[0], rgba[1], rgba[2], rgba[3]};
-    fill_rectangle(
-        canvas.frame, canvas.left + box.x, canvas.top + box.y, box.width, box.height, blended
-    );
+    const int32_t solid[4]{rgba[0], rgba[1], rgba[2], rgba[3]};
+    fill_rectangle(canvas.display.frame, left, top, box.width, box.height, solid);
 }
 
 /// Writes one of the panel's texts into the battle's picture.
@@ -209,7 +215,7 @@ void write_panel(
                     continue;
                 const auto rgba = panel_rgba(colour, cover.alpha[at]);
                 const int32_t blended[4]{rgba[0], rgba[1], rgba[2], rgba[3]};
-                fill_rectangle(canvas.frame, left + column, top + row, 1, 1, blended);
+                fill_rectangle(canvas.display.frame, left + column, top + row, 1, 1, blended);
             }
     }
 }
@@ -333,7 +339,7 @@ void draw_frame_stats(Setup& state, int32_t kept_rows) {
     source.game = stats_game;
     const auto whole = panel::read_table(source);
 
-    auto& frame = state.software->frame;
+    const auto& frame = state.software->frame;
     const auto& area = battle_screen_area(state);
     const panel::PanelGround ground{
         Rect{area.x1, area.y1, area.x2 - area.x1 + 1, area.y2 - area.y1 + 1},
@@ -353,7 +359,7 @@ void draw_frame_stats(Setup& state, int32_t kept_rows) {
 
     constexpr int32_t percent = 100;
     PanelCanvas canvas{
-        frame,
+        *state.software,
         *stats.fonts,
         fit.place.panel.x,
         fit.place.panel.y,

@@ -8475,6 +8475,13 @@ void check_card_view(
     const TestGround land(display, view, colours.rules);
     display.profile = &colours.rules;
     display.begin_picture(true);
+    // A black blend over two samples of the battlefield, one of them drawn already.
+    constexpr uint16_t lit = 0x801f;
+    auto* const frame = display.frame.pixels();
+    const auto stride = display.frame.stride();
+    frame[4 * stride + 3] = lit;
+    display.shade({2, 4, 2, 1, {}, 204});
+    OA_CHECK(frame[4 * stride + 2] == 0 && frame[4 * stride + 3] == 0x8006);
     auto& game = view.game;
     using Extent = decltype(game.map_x);
     const auto map_x = std::exchange(game.map_x, std::bit_cast<Extent>(int32_t{20}));
@@ -8493,13 +8500,15 @@ void check_card_view(
     OA_CHECK(report.str().find(" 3 sprites,") != std::string::npos);
     OA_CHECK(picture.shown && picture.shown->card_width == 20 && picture.shown->card_height == 10);
 
-    auto* const frame = display.frame.pixels();
-    const auto stride = display.frame.stride();
+    OA_CHECK(picture.shown->shades.size() == 1);
     constexpr uint16_t ink = 0x1357;
     frame[stride + 1] = ink;
     picture.settle(display.frame);
     OA_CHECK(frame[0] == 0xfc00 && frame[stride + 1] == ink && frame[9 * stride + 19] == 0xfc00);
     OA_CHECK(frame[20] == 0 && frame[10 * stride] == 0);
+    // The card's full red, a fifth of it left under the blend.
+    OA_CHECK(frame[4 * stride + 2] == 0x9800 && frame[4 * stride + 3] == 0x8006);
+    OA_CHECK(frame[4 * stride + 1] == 0xfc00 && frame[4 * stride + 4] == 0xfc00);
     // The frame holds the whole battle now, so nothing is read twice.
     picture.settle(display.frame);
     OA_CHECK(card.reads == 1);

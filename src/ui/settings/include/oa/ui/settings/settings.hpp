@@ -260,6 +260,16 @@ class Overlay {
         std::vector<engine_settings::GraphicsPackRow> (*list)(void* context){};
     } graphics_packs{};
 
+    /// Whether the performance statistics show, which the console can change
+    /// for one run without storing it. Settings opens with that state, and
+    /// OK stores it only when the player moved the row.
+    struct FrameStats {
+        void* context{}; ///< given back to shown
+        /// Returns the state on screen. Empty, like a null function, is the
+        /// stored setting.
+        std::optional<bool> (*shown)(void* context){};
+    } frame_stats{};
+
     /// Opens Settings from the application shortcut when no dialog is open.
     bool open_settings();
     /// Shows a menu notice. The id must live as long as this menu.

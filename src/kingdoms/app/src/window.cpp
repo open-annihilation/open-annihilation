@@ -638,6 +638,31 @@ void Window::Parts::draw_over_card(
         !SDL_SetTextureColorModFloat(picture, light, light, light) ||
         !SDL_RenderTexture(renderer, picture, nullptr, nullptr))
         oa::app::throw_present_error("SDL battle texture");
+    // The panels' blends darken the battlefield here, under what they hide of it.
+    if (!battle.shades.empty()) {
+        if (!SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND))
+            oa::app::throw_present_error("SDL battle shade");
+        constexpr float full = 255.0F;
+        for (const auto& part : battle.shades) {
+            const SDL_FRect place{
+                static_cast<float>(part.x),
+                static_cast<float>(part.y),
+                static_cast<float>(part.width),
+                static_cast<float>(part.height)
+            };
+            if (!SDL_SetRenderDrawColorFloat(
+                    renderer,
+                    static_cast<float>(part.colour[0]) / full * light,
+                    static_cast<float>(part.colour[1]) / full * light,
+                    static_cast<float>(part.colour[2]) / full * light,
+                    static_cast<float>(part.opacity) / full
+                ) ||
+                !SDL_RenderFillRect(renderer, &place))
+                oa::app::throw_present_error("SDL battle shade");
+        }
+        if (!SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE))
+            oa::app::throw_present_error("SDL battle shade");
+    }
     // Premultiplied, so that no edge of the panels takes black from the
     // clear samples beside it when the frame is scaled.
     std::ignore = over_card.ensure(
