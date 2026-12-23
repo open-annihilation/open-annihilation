@@ -7,6 +7,7 @@
 #include "oa/kingdoms/ui/touch.hpp"
 
 #include "oa/platform/text_font.hpp"
+#include "oa/present/output.hpp"
 #include "oa/ui/pad_controls.hpp"
 #include "oa/ui/paint/painter.hpp"
 #include "oa/ui/touch_hud/touch_hud_paint.hpp"
@@ -27,6 +28,7 @@ namespace gestures = oa::ui::touch_gestures;
 
 namespace paint = oa::ui::paint;
 namespace text_font = oa::platform::text_font;
+namespace output = oa::present::output;
 
 /// The tablet screen's controls on the flow map's 640 by 480 canvas, in its order.
 constexpr std::array<hud::DesignPlace, 15> tablet_places{{
@@ -128,11 +130,6 @@ constexpr hud::HudProfile hud_profile{
     hud::RingArea::safe_area,
     &design_table,
 };
-
-/// Widens one 5-bit channel the way the snapshot does.
-int widen_channel(int five) noexcept {
-    return (five << 3) | (five >> 2);
-}
 
 /// The gilt, ink and edge the Kingdoms controls are drawn with.
 hud::Tones kingdoms_tones() noexcept {
@@ -695,22 +692,17 @@ void paint_frame(
             const uint8_t* src = rgba + at * 4U;
             if (src[3] == 0)
                 continue;
-            const int sample = row[x];
-            const int was_r = widen_channel((sample >> 10) & 31);
-            const int was_g = widen_channel((sample >> 5) & 31);
-            const int was_b = widen_channel(sample & 31);
+            const uint32_t sample = row[x];
+            const int was_r = static_cast<int>(output::widen_five_bits((sample >> 10) & 31u));
+            const int was_g = static_cast<int>(output::widen_five_bits((sample >> 5) & 31u));
+            const int was_b = static_cast<int>(output::widen_five_bits(sample & 31u));
             const int alpha = src[3];
             const int red = was_r + (static_cast<int>(src[0]) - was_r) * alpha / 255;
             const int green = was_g + (static_cast<int>(src[1]) - was_g) * alpha / 255;
             const int blue = was_b + (static_cast<int>(src[2]) - was_b) * alpha / 255;
             row[x] = static_cast<uint16_t>(((red >> 3) << 10) | ((green >> 3) << 5) | (blue >> 3));
-            if (!write_picture)
-                continue;
-            const int out_r = widen_channel(red >> 3);
-            const int out_g = widen_channel(green >> 3);
-            const int out_b = widen_channel(blue >> 3);
-            picture[at] = 0xff000000U | (static_cast<uint32_t>(out_r) << 16) |
-                          (static_cast<uint32_t>(out_g) << 8) | static_cast<uint32_t>(out_b);
+            if (write_picture)
+                picture[at] = output::rgb1555_display(row[x]);
         }
     }
 }

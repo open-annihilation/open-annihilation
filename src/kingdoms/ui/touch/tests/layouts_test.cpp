@@ -435,7 +435,10 @@ void a_pinch_does_not_zoom_and_the_phone_picture_is_gilt() {
     OA_CHECK(!oa::kingdoms::ui::touch::pinch_zooms());
 
     std::vector<uint16_t> frame(static_cast<std::size_t>(852 * 393));
-    oa::kingdoms::ui::touch::paint_frame(overlay, frame.data(), 852, 393, 852, nullptr, 0);
+    std::vector<uint32_t> picture(frame.size(), 0x12345678u);
+    oa::kingdoms::ui::touch::paint_frame(
+        overlay, frame.data(), 852, 393, 852, picture.data(), static_cast<int>(picture.size())
+    );
     const uint16_t gilt = static_cast<uint16_t>((25 << 10) | (21 << 5) | 13);
     const hud::ControlRect* guard = find(overlay.frame, hud::Control::order_slot, 3);
     OA_CHECK(guard != nullptr);
@@ -444,15 +447,19 @@ void a_pinch_does_not_zoom_and_the_phone_picture_is_gilt() {
     for (int y = guard->rect.y; y < guard->rect.y + guard->rect.height; ++y) {
         for (int x = guard->rect.x; x < guard->rect.x + guard->rect.width; ++x) {
             const uint16_t sample = frame[static_cast<std::size_t>(y * 852 + x)];
-            if (sample == gilt)
+            if (sample == gilt) {
                 filled = true;
-            else if (sample != 0)
+                OA_CHECK(picture[static_cast<std::size_t>(y * 852 + x)] == 0xffcead6bu);
+            } else if (sample != 0) {
                 lettered = true;
+            }
         }
     }
     OA_CHECK(filled);
     OA_CHECK(lettered);
     OA_CHECK(frame[0] == 0);
+    // A pixel no control covers keeps the picture's own colour.
+    OA_CHECK(picture[0] == 0x12345678u);
 }
 
 } // namespace
