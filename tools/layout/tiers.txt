@@ -34,6 +34,7 @@ src/app/mod-profile shared
 src/app/netgame totala
 src/app/package-install shared
 src/app/shell shared
+src/app/tests/fixture-game shared
 src/app/update shared
 src/audio shared
 src/base/bytes shared

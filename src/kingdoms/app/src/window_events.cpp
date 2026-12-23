@@ -159,29 +159,7 @@ bool Window::pump(uint32_t wait_ms, std::vector<MenuEvent>& events) {
 
 std::string Window::push(const std::vector<oa::app::automation::InputEvent>& events) {
     Parts& parts = *parts_;
-    oa::app::automation::WindowPlacement placement;
-    placement.window = parts.window;
-    placement.renderer = parts.host.renderer();
-    placement.window_id = parts.window != nullptr ? SDL_GetWindowID(parts.window) : 0;
-    const float density = parts.window != nullptr ? SDL_GetWindowPixelDensity(parts.window) : 0.0F;
-    if (density > 0.0F)
-        placement.density = density;
-    oa::app::automation::StepMaker maker(placement, parts.held, 0, 0);
-    for (const auto& event : events)
-        if (!maker.make(event, 0, SDL_TextInputActive(parts.window)))
-            return std::string("A point of the input file cannot be placed in the window: ") +
-                   SDL_GetError();
-    parts.typed.clear();
-    for (oa::app::automation::Step& step : maker.steps()) {
-        if (!step.pushed)
-            continue;
-        if (step.event.type == SDL_EVENT_TEXT_INPUT)
-            step.event.text.text = parts.typed.emplace_back(std::move(step.text)).c_str();
-        if (!SDL_PushEvent(&step.event))
-            return std::string("SDL's event queue refused an event: ") + SDL_GetError();
-    }
-    parts.held = maker.held();
-    return {};
+    return parts.scripted.push(parts.window, parts.host.renderer(), events);
 }
 
 } // namespace oa::kingdoms::app

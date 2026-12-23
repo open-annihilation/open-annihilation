@@ -124,6 +124,15 @@ void open_library(void* host, std::optional<oa::ui::library::Tab> tab);
 /// @return the words
 [[nodiscard]] std::string game_switch_text(void* host);
 
+/// Fills the Library members of an EngineServices, but for the other game's
+/// short name (EngineServices::game_switch_label), from the host the layer's
+/// Library is kept in. Every game binds them this way.
+///
+/// @param[in,out] engine the record
+/// @param host the host; null until the game has built one, which it then
+///     gives the layer (OaLayer::bind_library_host)
+void bind_library_services(oa::app::EngineServices& engine, LibraryHost* host) noexcept;
+
 /// The Library's screen. The layer lays it out, gives it input, ticks it
 /// and draws it. It holds no second list of rows: the display list is the
 /// one oa::ui::library::library_layout builds.

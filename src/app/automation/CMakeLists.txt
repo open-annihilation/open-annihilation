@@ -28,9 +28,9 @@ target_link_libraries(oa-app-automation-options PUBLIC oa-app-headers oa-app-com
   oa-ui-frontend-renderer oa-ui-frontend-state oa-sim-scenario oa-ui-screen-registry
   PRIVATE oa-options oa-platform-random oa-app-netgame-options)
 
-# The device events of an input request, read from its JSON, which their
-# check reads without a running game.
-add_library(oa-app-automation-input STATIC input_events.cpp)
+# The device events of an input request, read from its JSON, and the steps
+# of a file of them, which their check reads without a running game.
+add_library(oa-app-automation-input STATIC input_events.cpp input_steps.cpp)
 add_library(oa::app::automation_input ALIAS oa-app-automation-input)
 target_include_directories(oa-app-automation-input PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(oa-app-automation-input PUBLIC oa-app-automation-protocol PRIVATE oa-options)

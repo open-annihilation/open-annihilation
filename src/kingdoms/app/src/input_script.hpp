@@ -8,6 +8,7 @@
 #pragma once
 
 #include "input_events.hpp"
+#include "input_steps.hpp"
 
 #include <array>
 #include <cstddef>
@@ -19,13 +20,8 @@
 
 namespace oa::kingdoms::app {
 
-/// The events given just before one frame is drawn.
-struct InputStep {
-    /// The frame, counted from 1, before which the events are taken.
-    std::size_t frame{};
-    /// The events, in order.
-    std::vector<oa::app::automation::InputEvent> events{};
-};
+/// The events given just before one frame is drawn, or one tick is played.
+using oa::app::automation::InputStep;
 
 /// A seat's displayed statistics are independent of its surviving army.
 struct SkirmishStanding {
@@ -115,10 +111,8 @@ struct InputScript {
 
 /// Reads the steps of an input file.
 ///
-/// The file is one JSON object whose member `steps` is a list of objects,
-/// each with `frame`, a whole number from 1, larger than the frame before
-/// it, and `events`, a list of an input request's events
-/// (oa::app::automation::decode_input_events). A `menu` of `mainmenu` opens
+/// The file is the JSON object every game reads, with its list of `steps`
+/// (oa::app::automation::read_input_steps). A `menu` of `mainmenu` opens
 /// the earlier screen instead of the usual `mainmenu1`. An optional `battle`
 /// list holds steps like `steps` with a `tick` in place of the frame: the
 /// events reach a match the menus start with `--match-ticks`, at that tick.

@@ -46,6 +46,14 @@ bool library_stands(oa::app::GamePlace where, const oa::app::GameSurface& game) 
 
 } // namespace
 
+void bind_library_services(oa::app::EngineServices& engine, LibraryHost* host) noexcept {
+    engine.library_host = host;
+    engine.open_library = open_library;
+    engine.library_mark = library_mark;
+    engine.library_update_count = library_update_count;
+    engine.game_switch_text = game_switch_text;
+}
+
 void open_library(void* raw, std::optional<library::Tab> tab) {
     if (raw == nullptr)
         return;

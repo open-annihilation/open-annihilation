@@ -249,6 +249,8 @@ Every document in the repository, by what you want to do.
   classic-first 3D renderer, constrained camera and three small proofs of concept.
 - [The battle camera](development/battle-camera.md): the one controller that
   moves every game's battlefield view, and what a new game's adapter supplies.
+- [Adding a game](development/adding-a-game.md): the records and functions a
+  new game gives the shared code, walked through with a small made-up game.
 
 - [CONTRIBUTING.md](../CONTRIBUTING.md): the developer guide: what the engine
   does today, what it needs, how to build, test and run it from source, the

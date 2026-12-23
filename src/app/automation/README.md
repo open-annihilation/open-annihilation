@@ -382,7 +382,8 @@ text in a code page that is not UTF-8 comes out so: the four bytes of
 | `input.cpp` | `input`: the SDL events pushed, the keys and buttons held, the answer once they are taken; `DriveInput`, the MCP server's own hold (`oa-app-automation-core`) |
 | `chords.cpp` | a chord or an action id as key events (`include/oa/app/automation/chords.hpp`) |
 | `input_events.cpp` | the device events of an input request, read and checked |
-| `device_events.hpp`, `device_events.cpp` | what those events become as SDL events in a game's window, placed through the renderer, with the keys, buttons, fingers and pointer they hold; `input.cpp` pushes them, and a game that reads its events from a file pushes them the same way (`oa-app-automation-device-events`) |
+| `input_steps.cpp` | the steps of the file `--input-events` names: the frames, and the device events given before each; every game reads its file with it |
+| `device_events.hpp`, `device_events.cpp` | what those events become as SDL events in a game's window, placed through the renderer, with the keys, buttons, fingers and pointer they hold; `input.cpp` pushes them, and a game that reads its events from a file pushes a step of them with `ScriptedDevices` (`oa-app-automation-device-events`) |
 | `frames.cpp` | the frame request (`oa-app-automation-core`) |
 | `shots.cpp` | a PNG of a presented or composed frame, for the MCP server (`include/oa/app/automation/shots.hpp`) |
 | `reports.cpp` | what `match` and `room` answer, from a match's world and the lobby (`oa-app-automation-reports`) |

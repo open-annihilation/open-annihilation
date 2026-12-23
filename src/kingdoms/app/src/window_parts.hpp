@@ -23,7 +23,6 @@
 #include <SDL3/SDL.h>
 
 #include <cstdint>
-#include <deque>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -55,10 +54,8 @@ struct Window::Parts {
     /// True from open() until SDL_Quit() finishes the session this window started.
     bool sdl_started{};
     bool uploaded{};
-    /// The keys, buttons and pointer the pushed events hold.
-    oa::app::automation::HeldDevices held{};
-    /// The typed text the events of the last push point at.
-    std::deque<std::string> typed{};
+    /// The devices an input file drives.
+    oa::app::automation::ScriptedDevices scripted{};
     /// Whether the renderer's pixel-art scale mode works, once probed.
     std::optional<bool> pixelart{};
     /// A reader's button press in the menu's own points, for the next pump.

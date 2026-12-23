@@ -319,7 +319,8 @@ struct MeshPiece {
     uint32_t object{}; ///< the model's object it is
     uint8_t flags{};   ///< piece_* bits
     /// The object's vertices as the pose places them, counted from the
-    /// model's position.
+    /// model's position. Their z runs north, against the map's rows: a point
+    /// lies on the map row MeshDraw::position.z - z.
     std::span<const FixedPoint> points{};
 };
 

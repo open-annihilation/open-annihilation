@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <deque>
 #include <string>
 #include <utility>
 #include <vector>
@@ -331,6 +332,28 @@ class StepMaker {
     const WindowPlacement& placement_;
     HeldDevices held_;
     std::vector<Step> steps_;
+};
+
+/// The devices a file of input steps drives in a game's window: each step's
+/// events go onto SDL's queue, so they take the way a device's do.
+class ScriptedDevices {
+  public:
+
+    /// Pushes a step's events.
+    ///
+    /// @param window the game's window
+    /// @param renderer its renderer, whose presentation places the points
+    /// @param events the events, in order
+    /// @return empty when all were pushed; otherwise why one was not
+    [[nodiscard]] std::string
+    push(SDL_Window* window, SDL_Renderer* renderer, const std::vector<InputEvent>& events);
+
+  private:
+
+    HeldDevices held_{};
+    /// The characters of the step's text events, which SDL's queue points at
+    /// until the game has taken them.
+    std::deque<std::string> typed_{};
 };
 
 } // namespace oa::app::automation

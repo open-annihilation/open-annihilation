@@ -7218,6 +7218,11 @@ add_subdirectory(src/kingdoms/ui/text)
 add_subdirectory(src/kingdoms/ui/touch)
 add_subdirectory(src/kingdoms/ui/unclassified)
 add_subdirectory(src/kingdoms/unclassified/no-area)
+# A third game made of nothing but the seams, for the check that they are
+# enough. Only a build with tests registers it.
+if(BUILD_TESTING AND OA_BUILD_PLATFORM)
+  add_subdirectory(src/app/tests/fixture-game)
+endif()
 # The table of the games oa-game can start, written from the starts the games
 # above registered (cmake/OaGameStarts.cmake). It comes after the module of
 # every game's start, and only the program links it.

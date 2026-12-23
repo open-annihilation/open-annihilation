@@ -15,6 +15,6 @@ target_link_libraries(oa-formats-objects3d PUBLIC oa-base-bytes oa-options)
 
 if(BUILD_TESTING)
   add_executable(oa-model-format-test tests/three_do_test.cpp)
-  target_link_libraries(oa-model-format-test PRIVATE oa-formats-objects3d)
+  target_link_libraries(oa-model-format-test PRIVATE oa-formats-objects3d oa-test-support)
   add_test(NAME model-format-3do COMMAND oa-model-format-test)
 endif()

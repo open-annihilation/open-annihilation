@@ -28,13 +28,10 @@ InputScript refused(std::string problem) {
 } // namespace
 
 InputScript read_input_script(std::string_view text) {
-    oa::formats::json::JsonError error;
-    const auto parsed = oa::formats::json::parse_json(text, error);
+    std::string problem;
+    const auto parsed = automation::open_input_file(text, problem);
     if (!parsed)
-        return refused("The input file is not JSON: " + error.message + ".");
-    const Json* steps = parsed->type() == JsonType::object ? parsed->find("steps") : nullptr;
-    if (steps == nullptr || steps->type() != JsonType::array)
-        return refused("The input file has no list of steps.");
+        return refused(std::move(problem));
     InputScript script;
     if (const auto* menu = parsed->find("menu")) {
         const auto* name = menu->string();
@@ -236,25 +233,10 @@ InputScript read_input_script(std::string_view text) {
             script.battle.push_back(InputStep{tick, std::move(*events)});
         }
     }
-    std::size_t last = 0;
-    for (const Json& each : steps->elements()) {
-        const Json* frame = each.type() == JsonType::object ? each.find("frame") : nullptr;
-        const std::optional<int64_t> number = frame != nullptr ? frame->integer() : std::nullopt;
-        if (!number || *number < 1 || static_cast<uint64_t>(*number) <= last)
-            return refused(
-                "Step " + std::to_string(script.steps.size() + 1) +
-                " of the input file needs a frame from 1, after the step before it."
-            );
-        automation::InputError wrong;
-        auto events = automation::decode_input_events(each.find("events"), wrong);
-        if (!events)
-            return refused(
-                "Step " + std::to_string(script.steps.size() + 1) +
-                " of the input file: " + wrong.message + "."
-            );
-        last = static_cast<std::size_t>(*number);
-        script.steps.push_back(InputStep{last, std::move(*events)});
-    }
+    auto read = automation::read_input_steps(*parsed);
+    if (!read.problem.empty())
+        return refused(std::move(read.problem));
+    script.steps = std::move(read.steps);
     return script;
 }
 

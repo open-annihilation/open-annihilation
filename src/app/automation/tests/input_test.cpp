@@ -9,6 +9,7 @@
 #include "device_events.hpp"
 #endif
 #include "input_events.hpp"
+#include "input_steps.hpp"
 #include "oa/test/check.hpp"
 
 #include <cstddef>
@@ -173,7 +174,77 @@ void check_refused() {
     OA_CHECK(refused(many, "more than"));
 }
 
+/// The steps of a file whose member `steps` holds this text, or the problem
+/// that keeps the file from being read.
+automation::InputSteps steps_of(const std::string& steps) {
+    std::string problem;
+    const auto file = automation::open_input_file("{\"steps\":" + steps + "}", problem);
+    if (!file)
+        return {{}, problem};
+    return automation::read_input_steps(*file);
+}
+
+/// A file's steps are read with their frames and events; a file that is not
+/// JSON or has no list, frames that do not rise and events that cannot be
+/// read are refused, naming the step.
+void check_steps() {
+    const auto read = steps_of(
+        R"([{"frame":2,"events":[{"kind":"wheel","dy":1}]},)"
+        R"({"frame":7,"events":[{"kind":"button_down"},{"kind":"button_up"}]}])"
+    );
+    OA_CHECK(read.problem.empty() && read.steps.size() == 2);
+    if (read.steps.size() == 2) {
+        OA_CHECK(read.steps[0].frame == 2 && read.steps[0].events.size() == 1);
+        OA_CHECK(read.steps[0].events[0].wheel_y == 1);
+        OA_CHECK(read.steps[1].frame == 7 && read.steps[1].events.size() == 2);
+    }
+    OA_CHECK(steps_of("[]").problem.empty());
+    OA_CHECK(steps_of("3").problem == "The input file has no list of steps.");
+    OA_CHECK(steps_of("[").problem.starts_with("The input file is not JSON: "));
+    const std::string first = R"([{"frame":3,"events":[]},)";
+    constexpr std::string_view order =
+        "Step 2 of the input file needs a frame from 1, after the step before it.";
+    OA_CHECK(steps_of(first + R"({"frame":3,"events":[]}])").problem == order);
+    OA_CHECK(steps_of(first + R"({"events":[]}])").problem == order);
+    OA_CHECK(
+        steps_of(R"([{"frame":0,"events":[]}])").problem ==
+        "Step 1 of the input file needs a frame from 1, after the step before it."
+    );
+    const auto unread = steps_of(first + R"({"frame":4,"events":[{"kind":"shake"}]}])");
+    OA_CHECK(unread.problem.starts_with("Step 2 of the input file: ") && unread.steps.empty());
+}
+
 #ifdef OA_TEST_DEVICE_EVENTS
+/// A step's events reach SDL's queue in order, and what one step holds down
+/// is still held in the next.
+void check_scripted_devices() {
+    SDL_Window* window = SDL_CreateWindow("steps", 64, 48, SDL_WINDOW_HIDDEN);
+    OA_CHECK(window != nullptr);
+    SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
+    automation::ScriptedDevices devices;
+    const auto file = steps_of(
+        R"([{"frame":1,"events":[{"kind":"key_down","scancode":225},)"
+        R"({"kind":"pointer_move","x":10,"y":12,"space":"window"}]},)"
+        R"({"frame":2,"events":[{"kind":"key_down","scancode":4,"keycode":97}]}])"
+    );
+    OA_CHECK(file.steps.size() == 2);
+    for (const auto& step : file.steps)
+        OA_CHECK(devices.push(window, nullptr, step.events).empty());
+    std::vector<SDL_Event> taken;
+    for (SDL_Event event; SDL_PollEvent(&event);)
+        if (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_MOUSE_MOTION)
+            taken.push_back(event);
+    OA_CHECK(taken.size() == 3);
+    if (taken.size() == 3) {
+        OA_CHECK(taken[0].type == SDL_EVENT_KEY_DOWN);
+        OA_CHECK(taken[0].key.scancode == SDL_SCANCODE_LSHIFT);
+        OA_CHECK(taken[1].type == SDL_EVENT_MOUSE_MOTION);
+        OA_CHECK(taken[1].motion.x == 10.0F && taken[1].motion.y == 12.0F);
+        OA_CHECK(taken[2].key.key == SDLK_A && (taken[2].key.mod & SDL_KMOD_LSHIFT) != 0);
+    }
+    SDL_DestroyWindow(window);
+}
+
 /// A held pad button keeps input active until its own release.
 void check_pad_steps() {
     const automation::WindowPlacement placement{};
@@ -212,12 +283,14 @@ void check_pad_steps() {
 int main() {
     check_read();
     check_refused();
+    check_steps();
 #ifdef OA_TEST_DEVICE_EVENTS
     OA_CHECK(automation::virtual_touch_screen() == 0);
     SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
     OA_CHECK(SDL_Init(SDL_INIT_VIDEO));
     OA_CHECK(automation::virtual_touch_screen() == 1);
     check_pad_steps();
+    check_scripted_devices();
     SDL_Quit();
     // A headless driver that can supply real devices must not invent one.
     SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "offscreen", SDL_HINT_OVERRIDE);

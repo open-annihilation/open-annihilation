@@ -813,12 +813,7 @@ EngineServices Runtime::engine_services() {
     // The host is built once the player's folder is known. Building it here
     // would read that folder before it exists, and the layer is given the
     // pointer when the host is built.
-    if (library_)
-        engine.library_host = &library_->screen;
-    engine.open_library = oa::ui::oa_layer::open_library;
-    engine.library_mark = oa::ui::oa_layer::library_mark;
-    engine.library_update_count = oa::ui::oa_layer::library_update_count;
-    engine.game_switch_text = oa::ui::oa_layer::game_switch_text;
+    oa::ui::oa_layer::bind_library_services(engine, library_ ? &library_->screen : nullptr);
     engine.game_switch_label = [](void* /*context*/) { return std::string_view("TA:K"); };
     engine.connection_badge = [](void* /*context*/, bool match_running, bool clock_held) {
         return mcp::connected_badge(match_running, clock_held);

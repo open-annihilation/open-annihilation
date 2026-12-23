@@ -3737,6 +3737,45 @@ class CheckedVideo {
     bool started_{};
 };
 
+/// Returns what the machine and the command line ask of the turned view.
+///
+/// @param options the start's options
+/// @return the facts its pictures are made with
+LiveMachine live_machine(const Options& options) {
+    LiveMachine machine;
+    machine.fail_check = options.fail_full_3d_check;
+    machine.light = start_inputs(options, {}).light_machine;
+    machine.draw_threads = options.draw_threads.value_or(
+        oa::platform::job_pool::default_threads(oa::platform::processor_count())
+    );
+    return machine;
+}
+
+/// The renderer a start draws its battle with, and what draws the turned
+/// view: the same for every game started through the start table.
+struct StartedBattle {
+    /// Reads the renderer, taking the command line's words for it out of
+    /// those the game checks.
+    ///
+    /// @param[in,out] options the start's options
+    explicit StartedBattle(Options& options)
+        : own(battle_renderer_choice(options, choice)), video(options),
+          live(live_machine(options)) {
+        choice.live = live.hooks();
+    }
+
+    /// Returns the renderer the start is given, or null for a run that draws
+    /// no battle.
+    [[nodiscard]] const BattleRendererChoice* given() const noexcept {
+        return own ? &choice : nullptr;
+    }
+
+    BattleRendererChoice choice{};
+    bool own{};         ///< the run draws with `choice`
+    CheckedVideo video; ///< closes after `live` has let go of its device
+    LiveBattle live;
+};
+
 /// Starts Kingdoms through the start table, with Game files first when it
 /// has no folder. Game files may choose Total Annihilation in its place.
 TurnEnd start_kingdoms(GameTurn& turn) {
@@ -3758,18 +3797,8 @@ TurnEnd start_kingdoms(GameTurn& turn) {
     }
     apply_stored_interface_language(options);
     bool cancelled = false;
-    BattleRendererChoice battle_renderer;
-    const bool own_battle = battle_renderer_choice(options, battle_renderer);
-    const CheckedVideo video(options);
-    LiveMachine machine;
-    machine.fail_check = options.fail_full_3d_check;
-    machine.light = start_inputs(options, {}).light_machine;
-    machine.draw_threads = options.draw_threads.value_or(
-        oa::platform::job_pool::default_threads(oa::platform::processor_count())
-    );
-    LiveBattle live_battle(machine);
-    battle_renderer.live = live_battle.hooks();
-    games.battle_renderer = &battle_renderer;
+    StartedBattle battle(options);
+    games.battle_renderer = &battle.choice;
     std::optional<int> result = game_files::start_named_game(
         options,
         loop.starts,
@@ -3790,7 +3819,7 @@ TurnEnd start_kingdoms(GameTurn& turn) {
             return !cancelled;
         },
         std::cout,
-        own_battle ? &battle_renderer : nullptr,
+        battle.given(),
         records_place(options)
     );
     games.battle_renderer = nullptr;
@@ -3851,6 +3880,49 @@ const RunRow& run_row(GameId game) noexcept {
          .start = start_kingdoms},
     }};
     return rows[static_cast<std::size_t>(game)];
+}
+
+/// Tells whether the run loop has a row for a registered game: this program
+/// then looks for its data, offers it and remembers it.
+///
+/// @param start the registered game
+/// @return false for a game only the command line can name
+bool run_loop_plays(const GameStart& start) {
+    return std::ranges::any_of(all_games, [&](GameId game) {
+        return game_row(game).token == start.id;
+    });
+}
+
+/// Starts a registered game the run loop has no row for, with the facts
+/// every start is given. No folder is looked for, no picker or Library offers
+/// it, and it is not remembered as the game played last.
+///
+/// @param options the command line, which names the game
+/// @param starts the games this build can start
+/// @param extensions the extensions, of which only the shell's stay active
+/// @return the program's exit status
+int start_unlisted_game(
+    Options options, std::span<const GameStart> starts, ExtensionList& extensions
+) {
+    extensions.deactivate(ExtensionGame::totala);
+    set_game_files_overlay(nullptr);
+    const StartedBattle battle(options);
+    const auto status = game_files::start_named_game(
+        options,
+        starts,
+        game_files_hooks(),
+        {},
+        [](const Options&, const game_files::ImportPaths&, game_files::LocatedInstall&) {
+            return false;
+        },
+        std::cout,
+        battle.given(),
+        records_place(options)
+    );
+    if (!status)
+        throw std::runtime_error("This build cannot start " + options.game + ".");
+    automation::finish_status_lines(*status);
+    return *status;
 }
 
 /// Tells whether this build can start every game. One that starts a single
@@ -3965,6 +4037,8 @@ int main(int argc, char** argv) {
         const auto* named = forced ? find_game_start(starts, parsed.game) : nullptr;
         if (forced && !named)
             throw std::runtime_error("--game must be " + game_start_ids(starts));
+        if (named && !run_loop_plays(*named))
+            return start_unlisted_game(std::move(parsed), starts, extensions);
         const bool attended = !parsed.unattended && !parsed.headless_check &&
                               !parsed.remote_controlled && !unattended_display();
         const auto events =

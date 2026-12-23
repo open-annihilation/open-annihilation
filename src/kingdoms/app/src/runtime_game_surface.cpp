@@ -854,14 +854,12 @@ oa::app::EngineServices OaScreens::Parts::engine_services() {
         parts.layer->engine().fill_keys_overlay(context, inputs);
         return oa_layer::keys_overlay_place(*parts.layer, game.overlay_area(context), inputs);
     };
-    engine.library_host = &library_host;
-    engine.open_library = oa_layer::open_library;
+    oa_layer::bind_library_services(engine, &library_host);
+    // Without the shell's packages there is nothing to count.
     engine.library_mark = [](void* host) {
         return game_switch::switch_hooks().read_packages != nullptr ? oa_layer::library_mark(host)
                                                                     : kit::OaButtonMark{};
     };
-    engine.library_update_count = oa_layer::library_update_count;
-    engine.game_switch_text = oa_layer::game_switch_text;
     engine.game_switch_label = [](void*) { return std::string_view("TA"); };
     fill_picker_feeds(runtime, engine);
     engine.mutator_list_hold = [](void* context) {
