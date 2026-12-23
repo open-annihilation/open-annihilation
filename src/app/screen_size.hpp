@@ -9,6 +9,7 @@
 
 #include "oa/app/app.hpp"
 #include "oa/platform/display_modes/sdl.hpp"
+#include "oa/app/shell/frame_policy.hpp"
 #include "oa/app/shell/screen_size.hpp"
 #include "oa/ui/engine_settings.hpp"
 
@@ -64,15 +65,8 @@ start_inputs(const Options& options, oa::ui::engine_settings::ScreenSize desktop
 [[nodiscard]] oa::ui::engine_settings::EngineSettings
 start_settings(const Options& options, oa::ui::engine_settings::ScreenSize desktop);
 
-/// Returns the screen size the game starts at: the Screen size setting the
-/// run's preferences file holds, or its default on this machine.
-///
-/// @param options the parsed command line; with --resolution the window
-///     takes that size and the setting is not read
-/// @param start the settings read before the window opens (start_settings)
-/// @return the size; desktop_screen_size for the desktop's own
-[[nodiscard]] oa::ui::engine_settings::ScreenSize starting_screen_size(
-    const Options& options, const oa::ui::engine_settings::EngineSettings& start
-) noexcept;
+/// The frame policy of this game: its menus are drawn on the 640x480 canvas
+/// and its match at any size, so the policy passes the size shown through.
+inline constexpr FramePolicy totala_frame_policy{{.menu_canvas = {kCanvasWidth, kCanvasHeight}}};
 
 } // namespace oa::app

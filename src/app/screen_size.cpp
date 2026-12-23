@@ -60,11 +60,4 @@ settings::EngineSettings start_settings(const Options& options, settings::Screen
     return settings::read_settings(values, start_inputs(options, desktop), false);
 }
 
-settings::ScreenSize
-starting_screen_size(const Options& options, const settings::EngineSettings& start) noexcept {
-    if (options.window_resolution)
-        return settings::desktop_screen_size;
-    return start.screen_size;
-}
-
 } // namespace oa::app

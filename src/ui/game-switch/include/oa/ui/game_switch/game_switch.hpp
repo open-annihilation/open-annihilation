@@ -138,6 +138,18 @@ struct PackageActionResult {
     std::optional<library::UninstallStep> blocked{};
 };
 
+/// What the command line asks of the pixel density of the game's window. The
+/// shell reads it once, and both games decide their window's density from it.
+struct WindowDensity {
+    /// The Hardware acceleration level a flag names; empty for no flag.
+    std::optional<engine_settings::HardwareAcceleration> flag{};
+    /// This platform's windows open at the display's own pixel density.
+    bool platform_native{};
+    bool asked{};      ///< --native-density
+    bool unattended{}; ///< a check, a benchmark or another scripted run
+    bool capture{};    ///< the run captures video
+};
+
 /// What the shell supplies for the duration of one game.
 struct SwitchHooks {
     OpenRequest request{};
@@ -152,6 +164,8 @@ struct SwitchHooks {
     /// either game. False for a run nobody watches, and for one whose
     /// command line names the size, a window or full screen.
     bool remember_window{};
+    /// What the command line asks of the window's pixel density.
+    WindowDensity density{};
     /// Chooses and stores a usable folder. An empty result cancels or gives a problem.
     /// A new folder for the running game requests a fresh start from the shell.
     std::string (*choose_folder)(void*, GameShown, std::string& problem){};

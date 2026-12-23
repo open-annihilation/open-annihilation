@@ -13,12 +13,14 @@
 #include "input_events.hpp"
 #include "match_card.hpp"
 
+#include "oa/app/shell/frame_policy.hpp"
 #include "oa/app/shell/battle_renderer.hpp"
 #include "oa/app/shell/records_place.hpp"
 #include "oa/app/shell/web_address_opener.hpp"
 
 #include "oa/kingdoms/present/surface.hpp"
 #include "oa/platform/display_modes.hpp"
+#include "oa/ui/game_switch/game_switch.hpp"
 #include "oa/ui/settings/settings.hpp"
 
 #include <cstdint>
@@ -87,6 +89,14 @@ struct WindowSettings {
     const oa::app::BattleRendererChoice* battle_renderer{};
     /// Where the renderer's failures are remembered.
     oa::app::RecordsPlace records{};
+    /// What the command line asks of the window's pixel density.
+    oa::ui::game_switch::WindowDensity density{};
+    /// The Hardware acceleration setting.
+    oa::ui::engine_settings::HardwareAcceleration acceleration{
+        oa::ui::engine_settings::HardwareAcceleration::off
+    };
+    /// The game's frame policy, which plans how the window opens.
+    oa::app::FramePolicy policy{};
 };
 
 /// The game's window, its renderer and the texture its frame is drawn from.
@@ -101,8 +111,10 @@ class Window {
     /// Closes the window (close).
     ~Window();
 
-    /// Starts SDL's video, opens the window as the shell plans it
-    /// (oa::app::plan_window_start) and makes its renderer
+    /// Starts SDL's video, opens the window as the shell's frame policy
+    /// plans it (oa::app::FramePolicy::window_start), at the display's own
+    /// pixel density only where the shell's rule allows it
+    /// (oa::app::decide_window_density), and makes its renderer
     /// through the shell's renderer host (oa::app::RendererHost::create),
     /// walking SDL's render drivers as the other game does, or taking
     /// SDL_RENDER_DRIVER's. The system's pointer is hidden over the window: the game draws its own.

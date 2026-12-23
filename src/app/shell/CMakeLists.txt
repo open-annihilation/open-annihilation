@@ -239,7 +239,7 @@ add_library(oa::app::shell_settings_store ALIAS oa-app-shell-settings-store)
 target_include_directories(oa-app-shell-settings-store PUBLIC include)
 target_compile_features(oa-app-shell-settings-store PUBLIC cxx_std_20)
 target_link_libraries(oa-app-shell-settings-store PUBLIC oa-ui-settings oa-ui-engine-settings
-  oa-ui-kit PRIVATE oa-ui-game-switch oa-options)
+  oa-ui-game-switch oa-ui-kit PRIVATE oa-options)
 
 set(oa_app_shell_parts oa-app-shell-includes oa-app-shell-user-folder oa-app-shell-renderer-records
   oa-app-shell-renderer-state oa-app-shell-window-icon oa-app-shell-render-policy
@@ -337,12 +337,12 @@ if(OA_BUILD_PLATFORM)
   # remembered at, and the Screen size: how the window opens, a size applied
   # to it at once, and the size the game shows at.
   add_library(oa-app-shell-screen src/screen_mode.cpp src/screen_size.cpp src/full_screen.cpp
-    src/window_place.cpp)
+    src/window_place.cpp src/frame_policy.cpp)
   add_library(oa::app::shell_screen ALIAS oa-app-shell-screen)
   target_include_directories(oa-app-shell-screen PUBLIC include)
   target_compile_features(oa-app-shell-screen PUBLIC cxx_std_20)
   target_link_libraries(oa-app-shell-screen PUBLIC oa-platform-display-modes-sdl
-    oa-ui-engine-settings SDL3::SDL3
+    oa-ui-engine-settings oa-ui-touch-hud SDL3::SDL3
     PRIVATE oa-platform-preferences oa-platform-shims oa-options)
   target_compile_definitions(oa-app-shell-screen PRIVATE
     "OA_TOUCH_FIRST=$<BOOL:${OA_TOUCH_FIRST}>")
@@ -614,6 +614,18 @@ if(BUILD_TESTING)
       oa-platform-preferences oa-test-support SDL3::SDL3 oa-options)
     add_test(NAME app-window-start COMMAND oa-app-window-start-test)
     set_tests_properties(app-window-start PROPERTIES TIMEOUT 60
+      ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
+
+    # The frame policy over two games' traits: the battle's frame for the
+    # sizes a window shows, for --resolution, a phone and a resized window;
+    # the ranges --resolution is held to; and the window's start from the
+    # stored size, the remembered place and --resolution, on windows of
+    # SDL's dummy video driver.
+    add_executable(oa-app-frame-policy-test tests/frame_policy_test.cpp)
+    target_link_libraries(oa-app-frame-policy-test PRIVATE oa-app-shell-screen
+      oa-platform-preferences oa-test-support SDL3::SDL3 oa-options)
+    add_test(NAME app-frame-policy COMMAND oa-app-frame-policy-test)
+    set_tests_properties(app-frame-policy PROPERTIES TIMEOUT 60
       ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
 
     # One key, one text, left, middle, right, one wheel, one finger and one pad

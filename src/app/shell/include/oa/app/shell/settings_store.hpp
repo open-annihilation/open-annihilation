@@ -9,6 +9,7 @@
 #pragma once
 
 #include "oa/ui/engine_settings.hpp"
+#include "oa/ui/game_switch/game_switch.hpp"
 #include "oa/ui/kit/layout.hpp"
 #include "oa/ui/settings/profile.hpp"
 
@@ -34,12 +35,18 @@ struct WindowChoice {
     oa::ui::engine_settings::ScreenSize stored{};
     /// SwitchHooks::remember_window.
     bool remember{};
+    /// SwitchHooks::density.
+    oa::ui::game_switch::WindowDensity density{};
+    /// The Hardware acceleration setting both games share.
+    oa::ui::engine_settings::HardwareAcceleration acceleration{
+        oa::ui::engine_settings::HardwareAcceleration::off
+    };
 };
 
 /// Returns what the shell asks of the running game's window.
 ///
-/// @return the size of this run, the size stored and whether the window's
-///     place is remembered
+/// @return the size of this run, the size stored, whether the window's
+///     place is remembered, and what decides the window's pixel density
 [[nodiscard]] WindowChoice window_choice();
 
 /// Stores the Screen size the player chose for both games, as OK in Settings

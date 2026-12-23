@@ -7,83 +7,24 @@
 // until the player changes it, as the window settles, once it has and by a
 // size chosen at once; and the size the game shows at. The windows are of
 // SDL's dummy video driver, whose display is 1024x768.
-#include "oa/app/shell/screen_size.hpp"
+#include "window_fixtures.hpp"
 
-#include "oa/platform/preferences.hpp"
 #include "oa/test/check.hpp"
-#include "oa/test/scratch_directory.hpp"
 
 #include <SDL3/SDL.h>
-
-#include <filesystem>
-#include <memory>
-#include <optional>
-#include <string>
-#include <system_error>
 
 namespace {
 
 namespace app = oa::app;
-namespace preferences = oa::platform::preferences;
 namespace settings = oa::ui::engine_settings;
 
-using Window = std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)>;
+using app::window_fixtures::open_window;
+using app::window_fixtures::plain_start;
+using app::window_fixtures::Profile;
+using app::window_fixtures::Window;
 
 /// The place of an 800x600 window on the dummy driver's display.
 constexpr const char* left_place = "window 800x600 at 40,30 on 0,0,1024,768";
-
-/// A preferences file in a scratch folder of its own, removed at the end.
-struct Profile {
-    std::filesystem::path folder{oa::test::make_scratch_directory("oa-window-start")};
-    std::filesystem::path file{folder / "preferences.json"};
-
-    ~Profile() {
-        std::error_code ignored;
-        std::filesystem::remove_all(folder, ignored);
-    }
-
-    /// Stores a window's place in the file.
-    ///
-    /// @param text the place's text
-    void store(const char* text) const {
-        preferences::save(file, {{std::string(app::window_place_key), text}});
-    }
-
-    /// Returns the place's text in the file.
-    ///
-    /// @return the text; nothing without the key
-    std::optional<std::string> stored() const {
-        const auto values = preferences::load(file);
-        const auto found = values.find(std::string(app::window_place_key));
-        if (found == values.end())
-            return std::nullopt;
-        return found->second;
-    }
-};
-
-/// Returns a start with a 640x480 window of the game's own and nothing
-/// stored.
-///
-/// @param profile the preferences file
-/// @return the request
-app::WindowStartRequest plain_start(const Profile& profile) {
-    app::WindowStartRequest request;
-    request.preferences = profile.file;
-    request.fallback = {640, 480};
-    return request;
-}
-
-/// Opens a window of a size on the dummy driver.
-///
-/// @param width the contents' width
-/// @param height the contents' height
-/// @return the window
-Window open_window(int width, int height) {
-    return {
-        app::create_game_window("test", width, height, SDL_WINDOW_RESIZABLE, 40, 30),
-        SDL_DestroyWindow
-    };
-}
 
 /// Returns a window's place on the dummy driver's display.
 ///

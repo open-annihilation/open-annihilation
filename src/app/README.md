@@ -4386,6 +4386,18 @@ prompts, Settings › Updates and the headers name one state with one size.
   (`report_window_size`). `plan_window_start` decides from the remembered
   place, the stored size and `--resolution` how the window opens;
   `app-window-start` checks it.
+- `frame_policy.hpp`, `frame_policy.cpp` in [shell](shell): the frame policy
+  both games size their window and their battle by (`FramePolicy`), over the
+  traits a game supplies (`GameFrameTraits`: its menu canvas, the smallest
+  and the longest battle frame, and whether a phone's battle keeps its
+  size). `FramePolicy::window_start` plans the window from the stored Screen
+  size, the remembered place and `--resolution`, which names the size of its
+  run and stores nothing; `FramePolicy::battle_frame` gives the frame a
+  battle is drawn at for the size the game shows at
+  (`Runtime::match_canvas_point` here, `totala_frame_policy` in
+  `screen_size.hpp`); `window_resolution_limit` and
+  `FramePolicy::scripted_battle_allowed` are the two ranges `--resolution`
+  is held to. `app-frame-policy` checks them.
 - `screen_mode.hpp`, `screen_mode.cpp` in [shell](shell) and
   `runtime_screen_size.cpp`: the Screen size applied at once, when the options or the settings close with
   OK, on the menus and in a match, which carries on as it was

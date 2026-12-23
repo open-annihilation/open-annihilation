@@ -179,7 +179,10 @@ bool create_game(void* context) {
              .stored = choice.stored,
              .remember = choice.remember,
              .battle_renderer = runtime.ground.choice,
-             .records = runtime.renderer_records}
+             .records = runtime.renderer_records,
+             .density = choice.density,
+             .acceleration = choice.acceleration,
+             .policy = kingdoms_frame_policy({runtime.screen.width, runtime.screen.height}, {})}
         );
         runtime.ground.card = runtime.window->card();
         // A battle can start before the first events are read.

@@ -274,21 +274,18 @@ int started(const Launch& launch, const RunningExtensions* active_extensions) {
     runtime.finish = launch.finish;
     runtime.messages = launch.messages;
     if (launch.match_width || launch.match_height) {
-        ui::hud::HudSize size{};
-        ui::hud::reset_hud_size(size);
-        // The largest battle a check asks for, whatever a card could take.
-        constexpr int limit = 2048;
-        const int short_side = std::min(launch.match_width, launch.match_height);
-        const int long_side = std::max(launch.match_width, launch.match_height);
-        const bool phone = short_side < oa::ui::touch_hud::phone_short_side_points;
         // A phone window may be shorter than the 640x480 tablet, as 852x393 is.
         // A tablet stays at least 640 by 480. Both stay inside the texture limit.
-        const bool phone_ok =
-            phone_battle_size(launch.match_width, launch.match_height) && long_side <= limit;
-        const bool tablet_ok = !phone && launch.match_width >= static_cast<int>(size.width) &&
-                               launch.match_height >= static_cast<int>(size.height) &&
-                               launch.match_width <= limit && launch.match_height <= limit;
-        if (!launch.match_ticks || (!phone_ok && !tablet_ok)) {
+        ui::hud::HudSize art{};
+        ui::hud::reset_hud_size(art);
+        // The largest battle a check asks for, whatever a card could take.
+        constexpr int32_t largest_scripted_side = 2048;
+        const oa::app::FramePolicy policy = kingdoms_frame_policy(
+            {static_cast<int32_t>(art.width), static_cast<int32_t>(art.height)},
+            largest_scripted_side
+        );
+        if (!launch.match_ticks ||
+            !policy.scripted_battle_allowed(launch.match_width, launch.match_height)) {
             write_problem("A skirmish takes --resolution from 640x480 to 2048x2048.");
             return 2;
         }

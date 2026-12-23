@@ -1171,7 +1171,7 @@ void Runtime::load_engine_settings() {
         options_.preferences_file
             ? std::string{}
             : EngineSettingsState::read_installation_ini(options_.game_dir, settings_file);
-    // The machine as the window was opened for it (starting_screen_size).
+    // The machine as the window was opened for it (HostDisplay::initialize).
     const auto start = start_inputs(options_, desktop_size(options_));
     state.raspberry_pi = start.raspberry_pi;
     state.light_machine = start.light_machine;

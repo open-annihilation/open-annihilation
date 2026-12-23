@@ -43,27 +43,39 @@ void update_acceleration(Runtime& runtime) {
 
 } // namespace
 
+oa::app::FramePolicy kingdoms_frame_policy(
+    oa::platform::display_modes::Size canvas, std::optional<int32_t> longest_side
+) noexcept {
+    return {{
+        .menu_canvas = setting_size(canvas),
+        .min_frame = canvas,
+        .longest_side = longest_side,
+        .phone_sizes_allowed = true,
+    }};
+}
+
 void update_battle_size(Runtime& runtime) {
+    using Size = oa::platform::display_modes::Size;
     const auto choice = oa::app::shell::window_choice();
-    options::Size size{choice.resolution.x, choice.resolution.y};
-    if (size == options::Size{})
-        size = runtime.window ? runtime.window->size()
-                              : options::Size{choice.stored.width, choice.stored.height};
-    // The battle is as large as the window where the renderer's textures are,
-    // whichever renderer draws it, so changing that leaves its size alone.
-    const auto edge = runtime.window ? static_cast<int32_t>(runtime.window->texture_limit()) : 0;
-    const int32_t longest = std::max(size.width, size.height);
-    const int32_t limit = edge == 0 ? longest : std::min(edge, longest);
-    const int32_t extent = std::max(longest, 1);
-    std::pair battle{
-        std::max(runtime.screen.width, size.width * limit / extent),
-        std::max(runtime.screen.height, size.height * limit / extent)
-    };
+    const Size shown =
+        runtime.window ? runtime.window->size() : Size{choice.stored.width, choice.stored.height};
+    std::optional<Size> resolution;
+    if (choice.resolution.x != 0 || choice.resolution.y != 0)
+        resolution = Size{choice.resolution.x, choice.resolution.y};
     // A phone battle is shorter than the menu, so it takes the size the
     // launch carried.
-    if (runtime.launch != nullptr &&
-        phone_battle_size(runtime.launch->match_width, runtime.launch->match_height))
-        battle = {runtime.launch->match_width, runtime.launch->match_height};
+    std::optional<Size> launched;
+    if (runtime.launch != nullptr)
+        launched = Size{runtime.launch->match_width, runtime.launch->match_height};
+    // The battle is as large as the window where the renderer's textures are,
+    // whichever renderer draws it, so changing that leaves its size alone.
+    std::optional<int32_t> longest_side;
+    if (const uint32_t edge = runtime.window ? runtime.window->texture_limit() : 0; edge != 0)
+        longest_side = static_cast<int32_t>(edge);
+    const Size frame =
+        kingdoms_frame_policy({runtime.screen.width, runtime.screen.height}, longest_side)
+            .battle_frame(shown, launched, resolution);
+    const std::pair battle{frame.width, frame.height};
     // A battle at the menu's own size is what the game does by itself.
     const std::pair menu{runtime.screen.width, runtime.screen.height};
     const bool changed = runtime.ground.viewport.value_or(menu) != battle;

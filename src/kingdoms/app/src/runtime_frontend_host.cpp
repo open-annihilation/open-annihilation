@@ -57,13 +57,6 @@ void open_darien_atlas(Runtime& runtime) {
         runtime.window->show_folder(prepared.index, runtime.opener);
 }
 
-bool phone_battle_size(int width, int height) noexcept {
-    const int short_side = std::min(width, height);
-    const int long_side = std::max(width, height);
-    return short_side < oa::ui::touch_hud::phone_short_side_points && short_side >= 393 &&
-           long_side >= short_side * 2;
-}
-
 bool open_main_menu(Runtime& runtime, bool earlier) {
     runtime.story.reset();
     runtime.battle.reset();

@@ -10,6 +10,7 @@
 
 #include "oa/app/shell/acceleration_status.hpp"
 #include "oa/app/shell/frame_coordinates.hpp"
+#include "oa/app/shell/frame_policy.hpp"
 #include "oa/app/shell/full_screen.hpp"
 #include "oa/app/shell/game_window.hpp"
 #include "oa/app/shell/render_host.hpp"
@@ -179,15 +180,27 @@ void Window::open(
     if (SDL_InitSubSystem(SDL_INIT_GAMEPAD))
         parts.subsystems |= SDL_INIT_GAMEPAD;
     const auto report = display_modes::read_display(SDL_GetPrimaryDisplay());
-    oa::app::WindowStartRequest request;
-    request.preferences = settings.preferences;
-    request.screen =
-        oa::app::shown_screen_size(report, display_modes::Use::window, settings.stored);
-    request.fallback = {static_cast<uint16_t>(width), static_cast<uint16_t>(height)};
+    oa::app::FrameStartInputs inputs;
+    inputs.preferences = settings.preferences;
+    inputs.stored = settings.stored;
+    inputs.fallback = {static_cast<uint16_t>(width), static_cast<uint16_t>(height)};
     if (settings.resolution != display_modes::Size{})
-        request.resolution = settings.resolution;
-    const oa::app::WindowStart start = oa::app::plan_window_start(request);
-    SDL_WindowFlags flags = oa::app::game_window_flags(start.full_screen, display.native_density);
+        inputs.resolution = settings.resolution;
+    oa::app::WindowStartRequest request;
+    const oa::app::WindowStart start = settings.policy.window_start(inputs, report, request);
+    // The window's pixel density is fixed once it opens, by the rule and the
+    // facts the other game's window opens with.
+    oa::app::DensityRequest density;
+    density.flag = settings.density.flag;
+    density.platform_native = settings.density.platform_native;
+    density.asked = settings.density.asked;
+    density.chosen = display.native_density;
+    density.setting = settings.acceleration;
+    density.unattended = settings.density.unattended;
+    density.capture = settings.density.capture;
+    SDL_WindowFlags flags = oa::app::game_window_flags(
+        start.full_screen, oa::app::decide_window_density(density).native
+    );
     if (!display.framed)
         flags |= SDL_WINDOW_BORDERLESS;
     parts.full_screen = {};

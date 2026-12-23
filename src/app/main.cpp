@@ -439,7 +439,7 @@ struct HostDisplay {
     /// Starts SDL's video and sound (start_video) when they are not up yet,
     /// and opens the window, at the size
     /// --resolution gives when it is given, else at the Screen size setting's
-    /// (start_settings, starting_screen_size), else at the default, held to
+    /// (start_settings, FramePolicy::window_start), else at the default, held to
     /// the desktop in Steam's Game Mode (default_window_size), and logs the
     /// size it opened at (report_window_size); at the display's own pixel
     /// density only where decide_window_density allows it, with the
@@ -476,17 +476,32 @@ struct HostDisplay {
         // The graphics card the window's renderer and the graphics devices
         // ask for, which a change applies to from the next start.
         ask_for_graphics_card(start.graphics_card, !options.preferences_file.has_value());
-        // A stored size the display does not offer shows the desktop's
-        // for this run.
-        const auto screen = shown_screen_size(
-            display_report(options, SDL_GetPrimaryDisplay()),
-            start_use(options),
-            starting_screen_size(options, start)
-        );
         // With no size named, Steam's Game Mode holds the window to the
         // desktop, the most of it gamescope's pointer reaches.
         const bool steam_game_mode = oa::platform::running_in_steam_game_mode();
-        const auto fallback = default_window_size(desktop, steam_game_mode);
+        // How the window opens, by the frame policy both games share: a
+        // stored size the display does not offer shows the desktop's for
+        // this run, and --resolution names the size of its run alone.
+        FrameStartInputs frame_start;
+        try {
+            frame_start.preferences = preference_file(options.preferences_file);
+        } catch (const std::exception& error) {
+            std::cerr << "open-annihilation: the window's place is not kept: " << error.what()
+                      << '\n';
+        }
+        frame_start.stored = start.screen_size;
+        frame_start.fallback = default_window_size(desktop, steam_game_mode);
+        if (options.window_resolution)
+            frame_start.resolution = {options.match_width, options.match_height};
+        // -df is full screen for this run, and -d a window; neither is remembered.
+        frame_start.command_line = options.launch.display_option == 0 ? PlaceOverride::none
+                                   : options.start_full_screen        ? PlaceOverride::full_screen
+                                                                      : PlaceOverride::window;
+        frame_start.start_full_screen = options.start_full_screen;
+        WindowStartRequest request_window;
+        const WindowStart opening = totala_frame_policy.window_start(
+            frame_start, display_report(options, SDL_GetPrimaryDisplay()), request_window
+        );
         // The renderer records, read before the window opens so that their
         // native-density key reaches the window's density, and kept for the
         // walk of the render drivers.
@@ -510,23 +525,6 @@ struct HostDisplay {
             ))
             density.record_driver = std::string(*driver);
         const bool native_density = decide_window_density(density).native;
-        WindowStartRequest request_window;
-        try {
-            request_window.preferences = preference_file(options.preferences_file);
-        } catch (const std::exception& error) {
-            std::cerr << "open-annihilation: the window's place is not kept: " << error.what()
-                      << '\n';
-        }
-        request_window.screen = screen;
-        request_window.fallback = fallback;
-        if (options.window_resolution)
-            request_window.resolution = {options.match_width, options.match_height};
-        // -df is full screen for this run, and -d a window; neither is remembered.
-        request_window.command_line = options.launch.display_option == 0 ? PlaceOverride::none
-                                      : options.start_full_screen ? PlaceOverride::full_screen
-                                                                  : PlaceOverride::window;
-        request_window.start_full_screen = options.start_full_screen;
-        const WindowStart opening = plan_window_start(request_window);
         oa::platform::screen_reader::Preference reader_mode =
             oa::platform::screen_reader::Preference::automatic;
         try {
@@ -4072,11 +4070,22 @@ int main(int argc, char** argv) {
             turn.hooks = {
                 .context = &games, .read = GameLibrary::read, .press = GameLibrary::press
             };
-            if (parsed.window_resolution)
-                turn.hooks.viewport = {
-                    std::clamp(parsed.match_width, 640, 7680),
-                    std::clamp(parsed.match_height, 480, 4320)
-                };
+            if (parsed.window_resolution) {
+                // The other game's menus keep their canvas; the shell sizes
+                // its window, within the range a window opens at.
+                const auto opened =
+                    window_resolution_limit({parsed.match_width, parsed.match_height});
+                turn.hooks.viewport = {opened.width, opened.height};
+            }
+            // What HostDisplay::initialize reads of the command line for its
+            // window's pixel density, for the other game's window.
+            turn.hooks.density = {
+                .flag = parsed.hardware_acceleration,
+                .platform_native = parsed.native_density_windows,
+                .asked = parsed.native_density,
+                .unattended = parsed.unattended,
+                .capture = !parsed.capture_video.empty()
+            };
             // As the other game's window does (HostDisplay::initialize).
             turn.hooks.remember_window = !parsed.unattended && !parsed.window_resolution &&
                                          parsed.launch.display_option == 0;

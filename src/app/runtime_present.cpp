@@ -95,27 +95,6 @@ void Runtime::ensure_texture(int width, int height) {
     }
 }
 
-SDL_Point Runtime::match_canvas_point() const {
-    // On a window at native density a layout pixel is a window point, which
-    // logical presentation stretches over the display's pixels, so the
-    // processor lays out and draws what it does on any other window of that
-    // size; elsewhere a layout pixel is a window pixel.
-    int width = kCanvasWidth;
-    int height = kCanvasHeight;
-    if (sdl_.window != nullptr) {
-        if (native_density_window())
-            SDL_GetWindowSize(sdl_.window, &width, &height);
-        else
-            SDL_GetWindowSizeInPixels(sdl_.window, &width, &height);
-    }
-    // Full screen on the desktop's mode at a screen size of its own draws
-    // the match at that size.
-    const SDL_Point scaled = scaled_frame_size();
-    if (scaled.x > 0 && scaled.y > 0)
-        return scaled;
-    return {width, height};
-}
-
 void Runtime::sync_live_window_size() {
     if (sdl_.window == nullptr)
         return;

@@ -3,7 +3,6 @@
 
 #include "oa/app/shell/settings_store.hpp"
 
-#include "oa/ui/game_switch/game_switch.hpp"
 #include "oa/ui/settings/settings.hpp"
 
 namespace oa::app::shell {
@@ -23,10 +22,13 @@ void bind_game_options(oa::ui::settings::GameOptions options) {
 
 WindowChoice window_choice() {
     const SwitchHooks& hooks = switch_hooks();
+    const auto active = active_settings(hooks, hooks.request.profile);
     return {
         hooks.viewport,
-        active_settings(hooks, hooks.request.profile).screen_size,
-        hooks.remember_window
+        active.screen_size,
+        hooks.remember_window,
+        hooks.density,
+        active.hardware_acceleration
     };
 }
 

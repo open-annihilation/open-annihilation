@@ -26,7 +26,7 @@ void enter_battle(Runtime& runtime, std::shared_ptr<LiveBattle> battle) {
         return;
     const int width = runtime.ground.viewport->first;
     const int height = runtime.ground.viewport->second;
-    if (phone_battle_size(width, height) &&
+    if (oa::app::phone_battle_size(width, height) &&
         (runtime.frame->width() != width || runtime.frame->height() != height))
         runtime.frame.emplace(width, height);
 }

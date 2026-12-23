@@ -36,6 +36,7 @@
 #include "oa/formats/tnt.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/platform/machine.hpp"
+#include "oa/app/shell/frame_policy.hpp"
 #include "oa/app/shell/platform_hooks.hpp"
 #include "oa/app/shell/settings_store.hpp"
 
@@ -346,15 +347,6 @@ bool walk_campaigns(Runtime& runtime);
 /// @param runtime the running session; its install is only read
 void open_darien_atlas(Runtime& runtime);
 
-/// A battle size that is a phone's: shorter than a tablet, 393 or more on its
-/// short side and at least twice as long as it is short. 852 by 393 is one;
-/// 800 by 479 is not.
-///
-/// @param width the battle width
-/// @param height the battle height
-/// @return true for a phone-sized battle
-bool phone_battle_size(int width, int height) noexcept;
-
 /// Opens the main menu, or the earlier one; false when it cannot be opened.
 bool open_main_menu(Runtime& runtime, bool earlier);
 
@@ -462,11 +454,27 @@ void enter_panel(Runtime& runtime);
 
 // Defined in runtime_screen_size.cpp.
 
-/// Sets the size the next battle is drawn at: --resolution's, else the size
-/// the window shows, else the stored Screen size, else 640 by 480. It is at
-/// least the menu's size, and scaled down in proportion past the largest
-/// picture a renderer takes. A size other than the last, or than the
-/// menu's at first, is reported.
+/// Returns the shell's frame policy over what this game supplies: the canvas
+/// its menus and its battle's interface are drawn on, which the interface
+/// places in a larger frame itself, so no battle frame is smaller; and a
+/// phone's battle keeps its own size.
+///
+/// @param canvas the menus' canvas: the main menu's own size, or the size of
+///     the battle's interface (ui::hud::reset_hud_size) before a menu is open
+/// @param longest_side the longest side of a battle's frame: the largest
+///     texture the window's renderer takes, or the largest battle a check
+///     may ask for; none where nothing holds it
+/// @return the policy
+[[nodiscard]] oa::app::FramePolicy kingdoms_frame_policy(
+    oa::platform::display_modes::Size canvas, std::optional<int32_t> longest_side
+) noexcept;
+
+/// Sets the size the next battle is drawn at, by the frame policy
+/// (oa::app::FramePolicy::battle_frame): --resolution's, else the size the
+/// window shows, else the stored Screen size, at least the menu's size and
+/// scaled down in proportion past the largest texture the window's renderer takes;
+/// a phone's battle keeps the size its launch named. A size other than the
+/// last, or than the menu's at first, is reported.
 ///
 /// @param runtime the running session, its main menu open
 void update_battle_size(Runtime& runtime);

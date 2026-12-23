@@ -3,10 +3,12 @@
 
 // The Screen size applied at once: the window resized, full screen at a
 // display mode of the size or drawn at it and scaled to the screen, and the
-// size the pickers show; and the window's frame as Window frame says.
+// size the pickers show; the frame a match is drawn at, by the frame policy
+// both games share; and the window's frame as Window frame says.
 #include "engine_settings_state.hpp"
 #include "oa/app/runtime.hpp"
 #include "oa/app/shell/screen_size.hpp"
+#include "screen_size.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -25,6 +27,30 @@ SDL_Point Runtime::scaled_frame_size() const {
 SDL_Point Runtime::screen_size_now() const {
     const display_modes::Size shown = shown_frame_size(sdl_.window, full_screen_switch_);
     return {shown.width, shown.height};
+}
+
+SDL_Point Runtime::match_canvas_point() const {
+    // On a window at native density a layout pixel is a window point, which
+    // logical presentation stretches over the display's pixels, so the
+    // processor lays out and draws what it does on any other window of that
+    // size; elsewhere a layout pixel is a window pixel. With no window the
+    // game shows at its menus' canvas.
+    const settings::ScreenSize canvas = totala_frame_policy.traits.menu_canvas;
+    display_modes::Size shown{canvas.width, canvas.height};
+    if (sdl_.window != nullptr) {
+        if (native_density_window())
+            SDL_GetWindowSize(sdl_.window, &shown.width, &shown.height);
+        else
+            SDL_GetWindowSizeInPixels(sdl_.window, &shown.width, &shown.height);
+    }
+    // Full screen on the desktop's mode at a screen size of its own draws
+    // the match at that size.
+    if (const SDL_Point scaled = scaled_frame_size(); scaled.x > 0 && scaled.y > 0)
+        shown = {scaled.x, scaled.y};
+    // The match follows the size shown, a window the player drags included:
+    // no size of the launch and no --resolution holds it.
+    const display_modes::Size frame = totala_frame_policy.battle_frame(shown, {}, {});
+    return {frame.width, frame.height};
 }
 
 void Runtime::attach_window_place() {
