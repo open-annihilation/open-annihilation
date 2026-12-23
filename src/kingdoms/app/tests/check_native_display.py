@@ -15,7 +15,9 @@ also survive going to the other game and back.
 With --card, battles larger than the old limit of the card's picture are drawn
 in Full 3D and held to Software's. Then the card is made to fail while a battle
 is in play: Software must draw on, Settings must say so, and the renderer
-records beside the player's preferences must hold the failure.
+records beside the player's preferences must hold the failure. With Enhanced
+anti-aliasing on, Settings and the graphics log must name the samples the card
+drew, at the map's scale and zoomed out, and under Software where they work.
 
 --video-driver and --render-driver open the windows on another display and
 draw them with another driver. On a Linux machine whose graphics card has no
@@ -36,6 +38,7 @@ import tempfile
 import time
 
 from battle_steps import CARD_LADDER, check, click
+from check_native_camera import SETTLE, turn
 from check_native_overlay import F1, GEAR, OK, SHORTCUT, SKIRMISH, Shown
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -47,6 +50,7 @@ import native_offline
 SIZE_KEY = '"open-annihilation.screen-size"'
 PLACE_KEY = '"open-annihilation.window-place"'
 RENDERER_KEY = '"open-annihilation.renderer"'
+SMOOTHING_KEY = '"open-annihilation.anti-aliasing"'
 LAST_GAME = '"open-annihilation.last-game"'
 # The game's own Options page, on the menu's 640x480 canvas: the button that
 # opens it, the Visual tab, the size slider's arrow and OK. The arrow stops at
@@ -70,6 +74,11 @@ RENDERERS = {
     "full-3d": ("Full 3D", "Full 3D in use: the card draws the view."),
 }
 
+
+# What Enhanced anti-aliasing's row says at 2x: of a battle the card drew, and of one the
+# processor did.
+DRAWN_FINER = "In 3D the card draws 2x2 samples a pixel and scales them down for smoother edges."
+CARD_ONLY = "Works in 3D: the graphics card draws the view finer for smoother edges."
 
 # The display the windows open on and the driver that draws them.
 DRIVERS = {"SDL_VIDEO_DRIVER": "dummy", "SDL_RENDER_DRIVER": "software"}
@@ -458,6 +467,29 @@ def check_card_size(game, keep, size):
         print(f"{player.name}: {drawn[0]}")
 
 
+def check_smoothing(game, keep):
+    """Enhanced anti-aliasing's row says what the card drew, zoomed out too, and where the level works."""
+    with tempfile.TemporaryDirectory() as folder:
+        player = Player(game, folder, keep, "smoothing", f'{SMOOTHING_KEY} "2"')
+        opened = player.play("open", [GEAR])
+        over = [F1, SHORTCUT, opened.press(GRAPHICS)]
+        for what, renderer, steps, hint in (
+                ("card", "full-3d", [None], DRAWN_FINER),
+                ("card, zoomed out", "full-3d", [turn(-2), *SETTLE], DRAWN_FINER),
+                ("software", "software", [None], CARD_ONLY)):
+            shown = player.play(what, [*SKIRMISH, *steps, *over], f"--renderer={renderer}",
+                                "--force-capable")
+            last = " ".join(re.findall(r"^Dialog line (.+)$",
+                                       shown.report.rsplit("Dialog oa_settings", 1)[-1], re.M))
+            if hint not in last:
+                shown.fail(f"Settings does not say {hint!r}")
+            told = re.findall(r"^open-annihilation: graphics: full tier: anti-aliasing 2x2 ",
+                              shown.report, re.M)
+            if len(told) != (renderer == "full-3d"):
+                shown.fail(f"the graphics log names the samples {len(told)} times")
+            print(f"{shown.name}: {hint}")
+
+
 def check_card_failure(game, keep):
     """The card fails in play: Software draws on, Settings tells, and the record stays."""
     with tempfile.TemporaryDirectory() as folder:
@@ -506,7 +538,8 @@ def main():
         if options.card:
             parts = [pool.submit(check_card_size, options.game, options.keep, size)
                      for size in ((1280, 1024), (2560, 1440))]
-            parts += [pool.submit(check_card_failure, options.game, options.keep)]
+            parts += [pool.submit(part, options.game, options.keep)
+                      for part in (check_card_failure, check_smoothing)]
         else:
             parts = [pool.submit(part, options.game, options.keep)
                      for part in (check_sizes, check_place_kept)]

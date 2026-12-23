@@ -62,6 +62,8 @@ For an observer view, add `"view_unit":285` to the input object alongside `"step
 
 Set `"show_damage":true` in the input object for the viewer's damage bars. The battle display selects a row of the health texture from each live unit's current and maximum health.
 
+Set `"tile_edges":true` with `--check-live-renderer` for the pixels of the turned view beside an edge of the ground's 32-pixel tiles. The report then has a `Tile edges:` line for each row of the picture, a digit for four pixels, the leftmost in its highest bit.
+
 A timed move can name a product to order construction at the cell. For example,
 `{"steps":[],"moves":[{"tick":1,"slot":127,"x":42,"z":190,"build":"ARAWALL"}]}`
 asks the local builder to place a wall. The unit must offer the product in its

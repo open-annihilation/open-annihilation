@@ -79,6 +79,56 @@ void report_turned(
     report << ".\n";
 }
 
+/// Writes which pixels of the last turned view lie beside an edge of the
+/// ground's tiles, a line for each row and a digit for four pixels: a check
+/// looks for a seam there, as it does along the tiles of a view from above.
+///
+/// @param report where the lines go
+/// @param live what drew the view, which knows the ground under its pixels
+/// @param width the view's width
+/// @param height its height
+void report_tile_edges(
+    std::ostream& report, const oa::app::LivePictureHooks& live, int32_t width, int32_t height
+) {
+    using Tile = std::array<int32_t, 2>;
+    constexpr int32_t fixed_tile = oa::present::scene::terrain_cell_edge << 16;
+    constexpr float centre = 0.5F;
+    const auto across = static_cast<std::size_t>(width);
+    const auto down = static_cast<std::size_t>(height);
+    std::vector<std::optional<Tile>> tiles(across * down);
+    for (std::size_t y = 0; y < down; ++y)
+        for (std::size_t x = 0; x < across; ++x)
+            if (const auto hit = live.ground_hit(
+                    live.context, static_cast<float>(x) + centre, static_cast<float>(y) + centre
+                ))
+                tiles[y * across + x] = Tile{(*hit)[0] / fixed_tile, (*hit)[2] / fixed_tile};
+    std::vector<bool> beside(tiles.size());
+    const auto meet = [&](std::size_t one, std::size_t other) {
+        if (tiles[one] && tiles[other] && *tiles[one] != *tiles[other])
+            beside[one] = beside[other] = true;
+    };
+    for (std::size_t y = 0; y < down; ++y)
+        for (std::size_t x = 0; x < across; ++x) {
+            const std::size_t at = y * across + x;
+            if (x + 1 < across)
+                meet(at, at + 1);
+            if (y + 1 < down)
+                meet(at, at + across);
+        }
+    constexpr std::size_t digit_pixels = 4;
+    constexpr std::string_view digits = "0123456789abcdef";
+    for (std::size_t y = 0; y < down; ++y) {
+        report << "Tile edges: ";
+        for (std::size_t x = 0; x < across; x += digit_pixels) {
+            std::size_t digit = 0;
+            for (std::size_t bit = 0; bit < digit_pixels; ++bit)
+                digit = digit * 2 + (x + bit < across && beside[y * across + x + bit] ? 1U : 0U);
+            report << digits[digit];
+        }
+        report << '\n';
+    }
+}
+
 /// Returns what drew a turned view, as the report calls it.
 std::string_view turned_backend(const TurnedPicture& turned) noexcept {
     return turned.counts.by_processor ? "CPU depth fallback" : "live GPU";
@@ -465,6 +515,8 @@ CardResult MatchSoftware::draw_on_card(
         if (turned.drawn) {
             report_turned(*report, view.view_width, view.view_height, turned);
             report_unplaced(*report, world);
+            if (picture.tile_edges)
+                report_tile_edges(*report, picture.choice->live, view.view_width, view.view_height);
         } else
             report_card(*report, view, counts);
     }

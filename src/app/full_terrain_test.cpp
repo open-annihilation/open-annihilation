@@ -117,6 +117,32 @@ void test_plan() {
     OA_CHECK(ft::plan_terrain_draw(0.0F, false).pass_count == 1);
 }
 
+/// Into a target with several texels a pixel: level 0 NEAREST from zoom 1 up,
+/// and below it the level whose texels are the target's, always LINEAR.
+void test_reduced_plan() {
+    using card::Sampling;
+    for (const float zoom : {1.0F, 1.37F, 2.0F})
+        for (const uint32_t factor : {2U, 4U, 16U}) {
+            const auto plan = ft::plan_reduced_terrain(zoom, factor);
+            OA_CHECK(plan.pass_count == 1 && plan.passes[0].level == 0);
+            OA_CHECK(plan.passes[0].sampling == Sampling::nearest && !plan.through_target);
+        }
+    // Four texels a pixel at zoom 0.75 are three a map pixel, and two at 0.5 are one.
+    for (const auto& [zoom, factor] :
+         {std::pair{0.75F, 4U}, std::pair{0.75F, 2U}, std::pair{0.5F, 2U}, std::pair{0.25F, 4U}}) {
+        const auto plan = ft::plan_reduced_terrain(zoom, factor);
+        OA_CHECK(plan.pass_count == 1 && plan.passes[0].level == 0);
+        OA_CHECK(plan.passes[0].sampling == Sampling::linear && !plan.through_target);
+    }
+    // Two texels a pixel at zoom 0.25 are one to two map pixels: level 1.
+    const auto far = ft::plan_reduced_terrain(0.25F, 2);
+    OA_CHECK(far.pass_count == 1 && far.passes[0].level == 1);
+    const auto between = ft::plan_reduced_terrain(0.375F, 2);
+    OA_CHECK(between.pass_count == 2);
+    OA_CHECK(between.passes[0].level == 1 && between.passes[1].level == 0);
+    OA_CHECK(near(between.passes[1].alpha, 0.584963F));
+}
+
 /// The quads of the tiles a view shows, from an atlas of two pages.
 void test_tiles() {
     const Map map = test_map();
@@ -723,6 +749,7 @@ void test_terrain_pictures() {
 
 int main() {
     test_plan();
+    test_reduced_plan();
     test_tiles();
     test_mosaic_plan();
     test_mosaic_quads();

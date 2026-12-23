@@ -3711,6 +3711,32 @@ void place_totala(GameTurn& turn) {
     }
 }
 
+/// SDL's video for a headless check of the turned view (--check-live-renderer),
+/// which opens no window: only through a display SDL_VIDEO_DRIVER names can it
+/// reach a graphics card. Without a name the processor draws the view.
+class CheckedVideo {
+  public:
+
+    explicit CheckedVideo(const Options& options)
+        : started_(
+              options.headless_check && options.check_live_renderer &&
+              oa::platform::environment_value("SDL_VIDEO_DRIVER") &&
+              SDL_InitSubSystem(SDL_INIT_VIDEO)
+          ) {}
+
+    ~CheckedVideo() {
+        if (started_)
+            SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    }
+
+    CheckedVideo(const CheckedVideo&) = delete;
+    CheckedVideo& operator=(const CheckedVideo&) = delete;
+
+  private:
+
+    bool started_{};
+};
+
 /// Starts Kingdoms through the start table, with Game files first when it
 /// has no folder. Game files may choose Total Annihilation in its place.
 TurnEnd start_kingdoms(GameTurn& turn) {
@@ -3734,6 +3760,7 @@ TurnEnd start_kingdoms(GameTurn& turn) {
     bool cancelled = false;
     BattleRendererChoice battle_renderer;
     const bool own_battle = battle_renderer_choice(options, battle_renderer);
+    const CheckedVideo video(options);
     LiveMachine machine;
     machine.fail_check = options.fail_full_3d_check;
     machine.light = start_inputs(options, {}).light_machine;

@@ -1484,6 +1484,11 @@ struct Dialog {
     /// names no language, which that game's tour does not ask for. The host
     /// that shows that game sets it as the dialog opens.
     bool kingdoms_key_bindings{};
+    /// The game shown smooths its battlefield on the graphics card alone: its
+    /// processor draws every unit at the game's own size, so Enhanced
+    /// anti-aliasing's hint says the level is for 3D. The host that shows
+    /// that game sets it as the dialog opens.
+    bool smoothed_on_card_only{};
     /// The modifier Key layout's hint names in "{primary}+/". The host gives
     /// Cmd on macOS; elsewhere, and in the tests and their pins, it is Ctrl.
     std::string primary_modifier{"Ctrl"};

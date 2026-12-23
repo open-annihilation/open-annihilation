@@ -147,34 +147,55 @@ have. At 2x, 4x, 8x or 16x, Full 3D draws the battlefield into a target with
 that many samples along each axis of a pixel and reduces it, each pixel the
 mean of its samples, as far as the card's texture limit and the machine's
 memory allow (`src/present/card-scene/src/world_target.cpp`, the target TA's
-Full 3D uses). A model's edges are smoothed there; the ground and the game's
-pictures, whose texels are pixels at zoom 1, stay as they are. The turned
-view asks the live picture for the same samples. The panels and the text are
-laid over the reduced picture.
+Full 3D uses). A model's edges are smoothed there, a see-through model's
+among them; the ground and the game's pictures, whose texels are pixels at
+zoom 1, stay as they are. The turned view asks the live picture for the same
+samples. The panels and the text are laid over the reduced picture.
+
+TA draws a zoomed-out battlefield through another target, which already holds
+two texels a pixel, so its level adds nothing there. Kingdoms has no such
+target and draws zoomed out through this one
+(`full_supersampling::ZoomedOut`).
+
+The level works in Full 3D alone. Kingdoms' Software and Hardware 2D draw
+every unit at the game's own size, and the row's hint says so.
 
 The ctest `native-kingdoms-aa`
 (`src/kingdoms/app/tests/check_native_aa.py`) draws two scenes of the
-fidelity check at 2x and 4x, from above and turned, and holds:
+fidelity check at 2x and 4x, from above and turned, and one of them zoomed
+out by the wheel too, and holds:
 
 - the report's `Card scene:` or `Turned view:` line to the level's
   `NxN samples a pixel`;
 - the picture from above to luminance SSIM `0.97` against Software's, to no
   differing pixel outside the battlefield;
-- the picture from above to the seam rule of the tiled photos
-  ([testing](../development/testing.md)), against the card's plain picture,
-  which the fidelity check holds to Software with no seam: not more than 16
-  pixels over two levels beside a tile's edge that are more than half of all
-  such pixels;
+- the zoomed-out and the turned picture to luminance SSIM `0.97` against the
+  same view at 8x;
+- every picture to the seam rule of the tiled photos
+  ([testing](../development/testing.md)): not more than 16 pixels over two
+  levels beside a tile's edge that are more than half of all such pixels.
+  From above that is against the card's plain picture, which the fidelity
+  check holds to Software with no seam, and in the other views against 8x;
 - each level's picture to differ from the plain one and from the level below.
 
-Software does not turn the view, so the turned picture is compared with the
-turned picture drawn with one sample a pixel. That one reads the nearest
-texel of the ground once a pixel, and seen at an angle no texel lies on a
-pixel, so more samples change the ground under every pixel: the smoothed
-picture measures 0.93 to 0.95 against it. The check holds it to `0.92`, and
-the 4x picture to `0.97` against the 2x one. Where no graphics card is
-present, as on the machines that run the check, the processor draws the
-turned picture, with the same samples.
+Software draws neither a zoomed nor a turned view, and the plain picture of
+either reads one texel of the ground a pixel where no texel lies on a pixel,
+so more samples change the ground under every pixel. What the levels come
+nearer to is the view with the most samples. The turned picture is also held
+to `0.92` against its plain one, which catches a fault every level shares,
+such as a picture of another place.
+
+Where the ground's tiles meet in a turned view, the battle's report says:
+`"tile_edges":true` in the input file asks for it.
+
+Where no graphics card is present, as on the machines that run the check, the
+processor draws the turned picture, with the same samples. For a run by hand
+on a graphics card the script takes `--video-driver`, SDL's name for a
+display that reaches the card, and then fails unless the card drew the view.
+
+`native-kingdoms-card-battle` reads the row's hint and the graphics log over
+a battle at 2x: the samples the card drew, at the map's scale and zoomed out,
+and under Software that the level works in 3D.
 
 ## Updating and lowering the baseline
 

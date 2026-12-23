@@ -113,6 +113,12 @@ struct BattleCard::Parts {
         );
     }
 
+    /// Writes a line of the world target's to the graphics log.
+    static void say(void* context, const std::string& line) {
+        const auto& told = static_cast<const Parts*>(context)->memory;
+        told.say(told.context, line);
+    }
+
     void ensure_ground(const CardView& view);
     void ensure_target(const CardView& view);
     supersampling::WorldTargetPlan plan_world(const CardView& view);
@@ -185,9 +191,18 @@ supersampling::WorldTargetPlan BattleCard::Parts::plan_world(const CardView& vie
         asked, size_width, size_height, policy::supersample_budget_pixels, texture_limit
     );
     supersampling::ensure_world_target(
-        executor, world, asked, fitted, size_width, size_height, {this, &Parts::world_fits, nullptr}
+        executor,
+        world,
+        asked,
+        fitted,
+        size_width,
+        size_height,
+        {this, &Parts::world_fits, memory.say != nullptr ? &Parts::say : nullptr}
     );
-    return supersampling::plan_world_target(view.zoom, world.supersample, across, down);
+    // This card has no zoomed-out target of its own.
+    return supersampling::plan_world_target(
+        view.zoom, world.supersample, across, down, supersampling::ZoomedOut::world_target
+    );
 }
 
 void BattleCard::Parts::lay(const CardView& view) {
@@ -268,9 +283,10 @@ void BattleCard::Parts::draw(const CardView& view) {
     land.height = fine ? through.size_height : static_cast<uint32_t>(view.view_height);
     land.scale = through.draw_scale;
     land.whole_pixels = view.zoom != 1.0F;
-    // The world target holds the factor's texels a pixel, so the ground
-    // goes into it unfiltered at the zoom, as at zoom 1.
-    const auto plan = ft::plan_terrain_draw(fine ? 1.0F : view.zoom, false);
+    // The world target holds the factor's texels a pixel, which the
+    // reduction smooths.
+    const auto plan = fine ? ft::plan_reduced_terrain(view.zoom, through.factor)
+                           : ft::plan_terrain_draw(view.zoom, false);
     counts = {};
     counts.supersample = through.factor;
     for (std::size_t i = 0; i < plan.pass_count; ++i) {

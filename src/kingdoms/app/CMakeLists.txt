@@ -2994,14 +2994,14 @@ Ticks run: 1470 of 1470.
       endif()
     endforeach()
 
-    # A battle at Enhanced anti-aliasing 2x and 4x, from above and turned: the
-    # card's picture, reduced from the level's samples, against Software's
-    # and against the plain turned picture, and no seam along a tile's edge.
+    # A battle at Enhanced anti-aliasing 2x and 4x, from above, zoomed out and
+    # turned: the card's picture, reduced from the level's samples, against
+    # Software's and against the same view at 8x, and no seam along a tile's edge.
     oa_add_kingdoms_native_check(native-kingdoms-aa ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_aa.py"
       $<TARGET_FILE:oa-game> "${oa_setup_path}")
     if(TEST native-kingdoms-aa)
-      set_tests_properties(native-kingdoms-aa PROPERTIES TIMEOUT 600)
+      set_tests_properties(native-kingdoms-aa PROPERTIES TIMEOUT 600 PROCESSORS 5)
     endif()
 
     function(oa_kingdoms_terrain_refusal id status message)

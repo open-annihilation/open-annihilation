@@ -2121,10 +2121,14 @@ struct ModelStage::Impl {
     uint64_t aircraft_shadow_frame{};
     card::PageHandle solid_page{};
     /// Where a layered model that does not cover all under it is drawn, a
-    /// picture at a time (Emitter::blend_layers), of the battlefield's size.
+    /// picture at a time (Emitter::blend_layers), of the battlefield's size
+    /// and its target's factor, so that its edges are smoothed as every
+    /// other model's are.
     card::TargetHandle layer_target{};
     uint32_t layer_width{};
     uint32_t layer_height{};
+    uint32_t layer_asked{};  ///< the battlefield's factor the target was made for
+    uint32_t layer_factor{}; ///< the factor it has: that one, or the halving there was room for
     card::TargetHandle shadow_target{};
     uint32_t shadow_width{};
     uint32_t shadow_height{};
@@ -2394,6 +2398,7 @@ class Emitter {
         card::Rect scissor{};
         float origin_x{};
         float origin_y{};
+        float factor{1.0F}; ///< the target's samples along each axis of a pixel
     };
 
     /// Keeps any body whose current placed pieces can reach the canvas.
@@ -2407,7 +2412,7 @@ class Emitter {
 
     /// Returns the battlefield as the bodies draw into it.
     [[nodiscard]] Canvas battlefield() const noexcept {
-        return {view_.target, true, scissor_, origin_x_, origin_y_};
+        return {view_.target, true, scissor_, origin_x_, origin_y_, view_factor_};
     }
 
     /// Returns the shadow target as the silhouettes draw into it: the
@@ -2577,6 +2582,14 @@ class Emitter {
     void recolour(Polygon& polygon, Recolour look, uint8_t solid);
     /// Draws a gathered mesh a picture at a time, each laid down once.
     void blend_layers(const Canvas& surface, float share);
+
+    /// Makes the target blend_layers draws a picture into, at the factor of
+    /// the battlefield's own target, or at the largest halving of it the
+    /// machine and the renderer allow: a refusal costs samples, never the
+    /// model. One made for this size and factor is kept.
+    ///
+    /// @return false, with the error set, when none could be made
+    bool ensure_layer_target();
     /// Finds the shade row of a face from the normal of its first corners.
     [[nodiscard]] int32_t face_row(
         const gw::ModelMesh& mesh,
@@ -4549,10 +4562,9 @@ void Emitter::append(
     // the target's pixels. The shadow target is factor one. Anywhere the
     // truncation already matches, the vertex is stored unchanged.
     if (whole_photo_tile_ && truncates_) {
-        const float pixel_factor = surface.target == view_.target ? view_factor_ : 1.0F;
         for (card::Vertex vertex : vertices) {
-            vertex.x = truncated_tile_pixel(vertex.x, anchor_x_, pixel_factor);
-            vertex.y = truncated_tile_pixel(vertex.y, anchor_y_, pixel_factor);
+            vertex.x = truncated_tile_pixel(vertex.x, anchor_x_, surface.factor);
+            vertex.y = truncated_tile_pixel(vertex.y, anchor_y_, surface.factor);
             frame_.vertices.push_back(vertex);
         }
     } else {
@@ -5447,9 +5459,8 @@ bool Emitter::append_dry_polygon(
             surface, polygon, placed, corner.x, corner.y, corner.u, corner.v, corner.colour
         );
         if (whole_photo_tile_ && truncates_) {
-            const float pixel_factor = surface.target == view_.target ? view_factor_ : 1.0F;
-            vertex.x = truncated_tile_pixel(vertex.x, anchor_x_, pixel_factor);
-            vertex.y = truncated_tile_pixel(vertex.y, anchor_y_, pixel_factor);
+            vertex.x = truncated_tile_pixel(vertex.x, anchor_x_, surface.factor);
+            vertex.y = truncated_tile_pixel(vertex.y, anchor_y_, surface.factor);
         }
         frame_.vertices.push_back(vertex);
     }
@@ -5519,7 +5530,7 @@ void Emitter::emit_polygon(const Canvas& surface, const Polygon& polygon) {
     // with coordinates of its own is drawn from them. The rows are the
     // game's own renderer's, pixel for pixel: a target with more samples a
     // pixel takes the polygon's own edges, which they smooth.
-    if (corner_shift_ != 0.0 && view_factor_ == 1.0F && polygon.texture != nullptr &&
+    if (corner_shift_ != 0.0 && surface.factor == 1.0F && polygon.texture != nullptr &&
         !polygon.own_coordinates && frame_.vertices.size() < most_strip_frame_vertices &&
         frame_.indices.size() < most_strip_frame_indices) {
         emit_texture_rows(surface, polygon, placed, banded);
@@ -6493,26 +6504,52 @@ int32_t Emitter::face_row(
         .value_or(draw::unlit_shade);
 }
 
-void Emitter::blend_layers(const Canvas& surface, float share) {
+bool Emitter::ensure_layer_target() {
     const auto width = static_cast<uint32_t>(std::max(scissor_.width, 1));
     const auto height = static_cast<uint32_t>(std::max(scissor_.height, 1));
+    const uint32_t asked = std::max(view_.target_factor, 1U);
     if (impl_.layer_target != card::TargetHandle{} &&
-        (impl_.layer_width != width || impl_.layer_height != height ||
+        (impl_.layer_width != width || impl_.layer_height != height || impl_.layer_asked != asked ||
          !executor_.target_alive(impl_.layer_target))) {
         executor_.destroy_target(impl_.layer_target);
         impl_.layer_target = {};
     }
-    if (impl_.layer_target == card::TargetHandle{}) {
-        impl_.layer_target = executor_.create_target(width, height, 1);
-        if (impl_.layer_target == card::TargetHandle{}) {
+    if (impl_.layer_target != card::TargetHandle{})
+        return true;
+    // Without a word from the machine the target takes the room it needs, as
+    // the battlefield's own did.
+    const auto& room = impl_.body_image_growth;
+    const auto allowed = [&](uint32_t factor) {
+        // The halves such a target is made with add under a third.
+        const size_t bytes = size_t{width} * factor * height * factor * size_t{card::texel_bytes};
+        return factor == 1 || room.allow == nullptr || room.allow(room.context, bytes + bytes / 3);
+    };
+    uint32_t factor = asked;
+    while (true) {
+        if (allowed(factor))
+            impl_.layer_target = executor_.create_target(width, height, factor);
+        if (impl_.layer_target != card::TargetHandle{})
+            break;
+        if (factor == 1) {
             error_ = "model stage: cannot make the layer target: " + executor_.error();
-            return;
+            return false;
         }
-        ++counts_.target_creations;
-        impl_.layer_width = width;
-        impl_.layer_height = height;
+        factor /= 2;
     }
-    const Canvas layer{impl_.layer_target, false, {}, pan_x_, pan_y_};
+    ++counts_.target_creations;
+    impl_.layer_width = width;
+    impl_.layer_height = height;
+    impl_.layer_asked = asked;
+    impl_.layer_factor = factor;
+    return true;
+}
+
+void Emitter::blend_layers(const Canvas& surface, float share) {
+    if (!ensure_layer_target())
+        return;
+    const Canvas layer{
+        impl_.layer_target, false, {}, pan_x_, pan_y_, static_cast<float>(impl_.layer_factor)
+    };
     const auto second = std::ranges::find_if(s_.polygons, in_second_layer);
     const auto boundary = static_cast<size_t>(second - s_.polygons.begin());
     for (const auto& [first, end] :

@@ -75,6 +75,21 @@ inline constexpr uint8_t far_level = 1;
 /// @return the plan
 [[nodiscard]] TerrainDrawPlan plan_terrain_draw(float zoom, bool pixel_art_sampling) noexcept;
 
+/// How the terrain is drawn into a target that holds several texels a
+/// window pixel and is then reduced to the window.
+///
+/// From zoom 1 up level 0 is drawn NEAREST at the zoom. Below it the levels
+/// are chosen at the target's own texels, so that a level's texel lands on
+/// about one of the target's and the reduction, not an enlarged level,
+/// makes each window pixel: the ground keeps its detail. From one texel a
+/// map pixel up that is level 0 alone, LINEAR, which the reduction smooths
+/// as it would a larger level.
+///
+/// @param zoom window pixels per map pixel, above 0
+/// @param factor the target's texels a window pixel along each axis, above 0
+/// @return the plan, with no further target between
+[[nodiscard]] TerrainDrawPlan plan_reduced_terrain(float zoom, uint32_t factor) noexcept;
+
 /// Where a view of the map lands in a target and at what scale.
 struct TerrainView {
     int32_t camera_x{}; ///< map pixel at the view's left edge; below 0 left of the map

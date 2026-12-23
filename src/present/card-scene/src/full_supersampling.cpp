@@ -10,12 +10,18 @@
 namespace oa::app::full_supersampling {
 
 WorldTargetPlan plan_world_target(
-    float zoom, uint32_t factor, uint32_t battlefield_width, uint32_t battlefield_height
+    float zoom,
+    uint32_t factor,
+    uint32_t battlefield_width,
+    uint32_t battlefield_height,
+    ZoomedOut zoomed_out
 ) noexcept {
     WorldTargetPlan plan;
     plan.factor = factor;
-    // Below zoom 1 the zoomed-out target supersamples the battlefield.
-    if (factor <= 1 || battlefield_width == 0 || battlefield_height == 0 || !(zoom >= 1.0F)) {
+    // Below zoom 1 a zoomed-out target supersamples the battlefield itself.
+    const float least_zoom = zoomed_out == ZoomedOut::own_target ? 1.0F : 0.0F;
+    if (factor <= 1 || battlefield_width == 0 || battlefield_height == 0 || !(zoom > 0.0F) ||
+        !(zoom >= least_zoom)) {
         plan.factor = 1;
         plan.size_width = battlefield_width;
         plan.size_height = battlefield_height;

@@ -7,6 +7,8 @@
 #include "runtime_calls.hpp"
 #include "runtime_camera.hpp"
 
+#include "oa/app/shell/render_policy.hpp"
+
 namespace oa::kingdoms::app {
 
 namespace runtime_calls {
@@ -116,8 +118,8 @@ bool create_game(void* context) {
         const auto chosen =
             read_camera_choices(runtime.preferences_file, runtime.user_folder).settings;
         runtime.ground.sun_shadows = chosen.sun_shadows;
-        // A level's value is its samples along each axis.
-        runtime.ground.supersample = static_cast<uint32_t>(chosen.anti_aliasing);
+        runtime.ground.supersample =
+            oa::app::render_policy::supersample_factor(chosen.anti_aliasing);
         runtime.ground.left_click_orders =
             runtime.options.flag("InterfaceOptions", "UseLeftClickIface", true);
         runtime.problem = check_terrain(

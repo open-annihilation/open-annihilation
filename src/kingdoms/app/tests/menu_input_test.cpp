@@ -2089,6 +2089,9 @@ void the_input_file_is_read_step_by_step() {
     const auto bars = read_input_script(R"({"show_damage":true,"steps":[]})");
     OA_CHECK(bars.problem.empty() && bars.show_damage);
     OA_CHECK(!read_input_script(R"({"show_damage":1,"steps":[]})").problem.empty());
+    const auto edges = read_input_script(R"({"tile_edges":true,"steps":[]})");
+    OA_CHECK(edges.problem.empty() && edges.tile_edges && !bars.tile_edges);
+    OA_CHECK(!read_input_script(R"({"tile_edges":1,"steps":[]})").problem.empty());
     const auto camera = read_input_script(R"({"view_unit":235,"steps":[]})");
     OA_CHECK(camera.problem.empty() && camera.view_unit == 235);
     OA_CHECK(!read_input_script(R"({"view_unit":0,"steps":[]})").problem.empty());

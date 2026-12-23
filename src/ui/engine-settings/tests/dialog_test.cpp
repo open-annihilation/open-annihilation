@@ -2582,6 +2582,24 @@ void the_level_strip_picks_a_level() {
             settings::no_control
         ) != nullptr
     );
+    // A game whose processor smooths nothing says where the level works, and
+    // in Full the same as any other.
+    dialog.smoothed_on_card_only = true;
+    const auto card_only = settings::dialog_layout(dialog);
+    CHECK(shows_wrapped(
+        card_only, "Works in 3D: the graphics card draws the view finer for smoother edges.", dialog
+    ));
+    CHECK(find_part(card_only, "Units drawn", settings::no_control) == nullptr);
+    full.full_supersample = 2;
+    CHECK(settings::set_acceleration_status(dialog, full) == DialogAction::redraw);
+    CHECK(shows_wrapped(
+        settings::dialog_layout(dialog),
+        "In 3D the card draws 2x2 samples a pixel the most this window allows, scaled down.",
+        dialog
+    ));
+    dialog.smoothed_on_card_only = false;
+    full.full_supersample = 0;
+    CHECK(settings::set_acceleration_status(dialog, full) == DialogAction::redraw);
 
     // Keys step along the strip and stop at its ends.
     for (int32_t press = 0; press < 8 && dialog.focused != settings::first_row_control + 3; ++press)

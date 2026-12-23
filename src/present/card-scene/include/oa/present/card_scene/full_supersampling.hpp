@@ -8,9 +8,10 @@
 // (render_policy::fit_supersample_factor); this header holds the rule that
 // follows from the zoom: from zoom 1 up the stages draw at the zoom into a
 // target whose texture holds the factor's pixels a window pixel, reduced by
-// exact halvings (card::Operation::resolve); below zoom 1 no world target
-// is drawn, since the zoomed-out target the battlefield is drawn into
-// there already holds two texels a display pixel. The plan is pure: no SDL
+// exact halvings (card::Operation::resolve); below zoom 1 a card that draws
+// the battlefield into a zoomed-out target, which already holds two texels
+// a display pixel, draws no world target, and a card without one draws
+// through the world target there too (ZoomedOut). The plan is pure: no SDL
 // and no Runtime. Each game's card draws by it, and holds the target it
 // draws through in a WorldTarget, which ensure_world_target makes and
 // remakes on the game's executor as the factor and the battlefield change.
@@ -29,6 +30,12 @@ namespace oa::app::full_supersampling {
 
 /// The world target's size is a multiple of this, in window pixels.
 inline constexpr uint32_t target_grain = 12;
+
+/// What a card draws the battlefield into below zoom 1.
+enum class ZoomedOut : uint8_t {
+    own_target,   ///< a target of its own, finer than the display: no world target
+    world_target, ///< the world target, as from zoom 1 up
+};
 
 /// How a Full frame at a zoom is drawn through the world target and
 /// reduced to the battlefield.
@@ -53,16 +60,21 @@ struct WorldTargetPlan {
 
 /// Returns how a frame at a zoom is drawn through the world target at a
 /// factor and reduced to a battlefield. At a factor of 1, and below zoom 1
-/// at any factor, the plan makes no target: the battlefield's own size and
-/// the zoom.
+/// at any factor for a card with a zoomed-out target of its own, the plan
+/// makes no target: the battlefield's own size and the zoom.
 ///
 /// @param zoom window pixels per map pixel, above 0
 /// @param factor the supersample factor in use, a power of two up to 16
 /// @param battlefield_width window pixels across the battlefield, above 0
 /// @param battlefield_height window pixels down it, above 0
+/// @param zoomed_out what the card draws into below zoom 1
 /// @return the plan
 [[nodiscard]] WorldTargetPlan plan_world_target(
-    float zoom, uint32_t factor, uint32_t battlefield_width, uint32_t battlefield_height
+    float zoom,
+    uint32_t factor,
+    uint32_t battlefield_width,
+    uint32_t battlefield_height,
+    ZoomedOut zoomed_out
 ) noexcept;
 
 /// The world target a card's battlefield is drawn into for anti-aliasing,

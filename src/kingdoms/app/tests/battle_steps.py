@@ -135,7 +135,7 @@ def measured_run(command, name, home, script, frames, *facts):
 def check(command, name, steps, digest, *facts, moves=(), display=None, turned=False, snapshot=False,
           region=None, preferences=None, preferences_file=None, size=(640, 480), menu=None,
           timeout=60, pixel=None, without=(), extra=(), label_box=None, profile_home=None,
-          pictures=None, ordered=(), links=(), notes=None):
+          pictures=None, ordered=(), links=(), notes=None, video_driver="dummy"):
     """Pin the entire native PPM and verify the matching report from this run.
 
     profile_home reuses one directory. The caller removes it.
@@ -144,6 +144,8 @@ def check(command, name, steps, digest, *facts, moves=(), display=None, turned=F
     `links` are the web addresses the run must ask to open, in order.
     A list passed as `notes` receives the lines the run wrote besides its
     report, which are otherwise refused.
+    `video_driver` is SDL's: only one that can reach a graphics card draws a
+    turned view on it.
     """
     folder = tempfile.mkdtemp() if profile_home is None else os.fspath(profile_home)
     try:
@@ -170,7 +172,8 @@ def check(command, name, steps, digest, *facts, moves=(), display=None, turned=F
         result = subprocess.run(
             [*command, *extra, "--preferences-file", profile,
              "--frames", str(len(steps)), "--input-events", inputs, *capture],
-            env=dict(os.environ, HOME=folder, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy"),
+            env=dict(os.environ, HOME=folder, SDL_VIDEO_DRIVER=video_driver,
+                     SDL_AUDIO_DRIVER="dummy"),
             capture_output=True, timeout=timeout, check=False,
         )
         report = result.stdout.decode("cp1252", errors="replace")

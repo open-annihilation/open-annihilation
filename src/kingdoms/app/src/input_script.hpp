@@ -98,6 +98,8 @@ struct InputScript {
     std::optional<std::size_t> view_unit{};
     /// Display the viewer's damage bars on the battlefield.
     bool show_damage{};
+    /// Report where the ground's tiles meet in a turned view's picture.
+    bool tile_edges{};
     /// Add visible local units to the selection before drawing the last frame.
     bool select_visible{};
     /// The steps, their frames rising.

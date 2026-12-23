@@ -149,6 +149,8 @@ void SettingsDialog::open(
     // This dialog always shows Kingdoms, which keeps its own keys: the
     // key layout card must not say the layout applies to it.
     dialog_.kingdoms_key_bindings = true;
+    // Its Software and Hardware 2D draw no unit finer than the game did.
+    dialog_.smoothed_on_card_only = true;
     dialog_.library_link = hooks.read_packages != nullptr;
     // Graphics' switches: the packs installed for the game, listed now.
     if (packs.list != nullptr)

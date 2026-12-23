@@ -139,6 +139,12 @@ InputScript read_input_script(std::string_view text) {
             return refused("The damage bar setting needs a boolean.");
         script.show_damage = *enabled;
     }
+    if (const auto* value = parsed->find("tile_edges")) {
+        const auto enabled = value->boolean();
+        if (!enabled)
+            return refused("The tile edge report needs a boolean.");
+        script.tile_edges = *enabled;
+    }
     if (const auto* value = parsed->find("select_visible")) {
         const auto enabled = value->boolean();
         if (!enabled)

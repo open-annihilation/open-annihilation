@@ -345,12 +345,16 @@ bool Window::Parts::card_ready() {
         host.renderer(),
         host.texture_limit(),
         host.facts().renderer == oa::platform::render_probe::software_renderer,
-        {this, [](void* context, uint64_t bytes) {
+        {this,
+         [](void* context, uint64_t bytes) {
              oa::platform::SystemMemorySample sample{};
              (void)oa::platform::sample_system_memory(&sample);
              return policy::memory_guard_allows(
                  static_cast<const Parts*>(context)->guard, sample, bytes
              );
+         },
+         [](void*, const std::string& line) {
+             std::cout << oa::app::graphics_log_prefix << line << '\n' << std::flush;
          }}
     );
     if (opened.stop == CardStop::none)

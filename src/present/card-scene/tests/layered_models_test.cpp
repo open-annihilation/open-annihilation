@@ -273,7 +273,9 @@ struct Fixture : oa::test::SceneCard {
     void draw_sampled(uint32_t factor) {
         namespace card = oa::app::card;
         namespace sampling = oa::app::full_supersampling;
-        const auto plan = sampling::plan_world_target(1.0F, factor, canvas_width, canvas_height);
+        const auto plan = sampling::plan_world_target(
+            1.0F, factor, canvas_width, canvas_height, sampling::ZoomedOut::world_target
+        );
         sampling::ensure_world_target(
             executor, world, factor, plan.factor, plan.size_width, plan.size_height, {}
         );
@@ -389,6 +391,57 @@ void test_fading() {
     fixture.draw();
     OA_CHECK(near(fixture.at(2, 12), mixed(colour_of(body), ground, 31)));
     OA_CHECK(fixture.at(2, 12) != colour_of(body));
+}
+
+/// A see-through model is smoothed as finely as the battlefield it is drawn
+/// into: a pixel an edge crosses takes the part of the model's share that lies
+/// on it. The plates' slanted edge runs from corner to corner of its pixels.
+void test_fading_smoothed() {
+    std::array<uint8_t, 64> texels{};
+    texels.fill(third);
+    const scene::FacePicture picture{texels.data(), 8, 8};
+    Fixture fixture;
+    // As a game does whose own drawing samples a pixel at its corner.
+    fixture.rules.profile.model.sampled_at_corner = true;
+    Plate plain{0, 0, 16, 16, 10, body};
+    plain.triangle = true;
+    Plate textured{24, 0, 40, 16, 10, 0};
+    textured.triangle = true;
+    textured.picture = &picture;
+    // Its top slants, so that no row of pixels stays on one row of texels: SDL's
+    // software renderer fills a rectangle that reads no height of its texture
+    // with the vertices' colour.
+    textured.top_right = {40, 1};
+    const Layers layers({plain, textured}, {});
+    fixture.stand(layers).opacity = uint8_t{135}; // 16 of 32
+    const auto edge_shares = [&](int32_t left, uint8_t index) {
+        const Colour half = mixed(colour_of(index), ground, 16);
+        int between = 0;
+        for (int32_t step = 2; step < 14; ++step) {
+            OA_CHECK(near(fixture.at(left + step + 2, step), half));
+            OA_CHECK(fixture.at(left + step - 2, step) == ground);
+            // The edge halves the pixel it crosses, give or take the samples
+            // that lie on it. Red tells the plates from the ground best.
+            for (int32_t beside = -1; beside <= 1; ++beside) {
+                const int covered = int{ground[0]} - int{fixture.at(left + step + beside, step)[0]};
+                const int whole = int{ground[0]} - int{half[0]};
+                between += covered * 5 > whole && covered * 5 < whole * 4 ? 1 : 0;
+            }
+        }
+        return between;
+    };
+    fixture.draw();
+    const Colour drawn_plain = fixture.at(8, 8);
+    OA_CHECK(edge_shares(0, body) == 0 && edge_shares(24, third) == 0);
+    for (const uint32_t samples : {4U, 2U, 4U}) {
+        fixture.draw_sampled(samples);
+        OA_CHECK(edge_shares(0, body) >= 12);
+        OA_CHECK(edge_shares(24, third) >= 12);
+    }
+    // One sample a pixel after them is the picture before them.
+    fixture.draw();
+    OA_CHECK(edge_shares(0, body) == 0 && edge_shares(24, third) == 0);
+    OA_CHECK(fixture.at(8, 8) == drawn_plain);
 }
 
 /// A face of the image key leaves a hole in its own picture alone, and one of
@@ -812,6 +865,7 @@ void test_shadow() {
 int main() {
     test_depth();
     test_fading();
+    test_fading_smoothed();
     test_holes();
     test_textures();
     test_facing();

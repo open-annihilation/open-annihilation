@@ -1691,8 +1691,9 @@ bool Runtime::present_full_match_layers(bool dialogs) {
         // Anti-aliasing: the factor the Enhanced anti-aliasing row asks for,
         // fitted to this battlefield, and the world target at it.
         ensure_full_world_target(supersample_asked(unit_supersampling_), bf_w, bf_h, limit);
-        const supersampling::WorldTargetPlan supersampled =
-            supersampling::plan_world_target(zoom, full.supersample, bf_w, bf_h);
+        const supersampling::WorldTargetPlan supersampled = supersampling::plan_world_target(
+            zoom, full.supersample, bf_w, bf_h, supersampling::ZoomedOut::own_target
+        );
         full.drawn_plan = supersampled;
         if (supersampled.factor > 1) {
             // From zoom 1 up the terrain into the world target, level 0
@@ -1703,7 +1704,7 @@ bool Runtime::present_full_match_layers(bool dialogs) {
             // target: the zoomed-out target below holds two texels a display
             // pixel already.
             through_target = true;
-            full.plan = ft::plan_terrain_draw(1.0F, false);
+            full.plan = ft::plan_reduced_terrain(zoom, supersampled.factor);
             const ft::TerrainPass pass = full.plan.passes[0];
             card::Batch clear;
             clear.operation = card::Operation::clear;
@@ -1808,17 +1809,8 @@ bool Runtime::present_full_match_layers(bool dialogs) {
             moved = zoom < 1.0F;
             if (moved) {
                 ensure_full_moved_target(bf_w, bf_h);
-                // The terrain by the level rule at the target's own texels,
-                // so that a level's texel lands on about one of the target's
-                // and the reduction onto the battlefield, not an enlarged
-                // level, makes each display pixel: the ground keeps its
-                // detail. From one texel a map pixel up, level 0 alone,
-                // LINEAR, which the reduction smooths as it would a larger
-                // level.
-                const float texel_zoom = zoom * static_cast<float>(full.moved_target_factor);
-                full.plan = ft::plan_terrain_draw(std::min(texel_zoom, 1.0F), false);
-                for (uint32_t index = 0; index < full.plan.pass_count; ++index)
-                    full.plan.passes[index].sampling = card::Sampling::linear;
+                // The terrain by the level rule at the target's own texels.
+                full.plan = ft::plan_reduced_terrain(zoom, full.moved_target_factor);
                 over_target = full.moved_target;
                 over_scissor = nullptr;
                 painted = {1, 1, static_cast<int32_t>(bf_w), static_cast<int32_t>(bf_h)};

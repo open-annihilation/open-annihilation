@@ -243,7 +243,9 @@ it down, at the level's samples across, 2, 4, 8 or 16, within what the
 renderer's texture limit and the memory allow at the window's size, and
 the hint says where they allow fewer. The host tells the dialog the factor in use
 (`AccelerationStatus::full_supersample`, 0 outside Full), and the hint
-then says what the level does in Full at that factor, 1:1 at Off.
+then says what the level does in Full at that factor, 1:1 at Off. Kingdoms'
+processor draws no unit finer, so there the hint says outside Full that the
+level works in 3D (`Dialog::smoothed_on_card_only`, which its host sets).
 
 The renderer (`Renderer`) is one of four, each described once in
 `renderer_table` (`renderer_info`): its stored word and caption, the level

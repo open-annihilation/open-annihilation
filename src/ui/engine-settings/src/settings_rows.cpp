@@ -1891,6 +1891,8 @@ std::string anti_aliasing_hint(const SettingsModel& model, std::size_t line) {
         return "In 3D the graphics card draws the view 1:1; a level draws it finer for smoother "
                "edges.";
     }
+    if (model.dialog != nullptr && model.dialog->smoothed_on_card_only)
+        return "Works in 3D: the graphics card draws the view finer for smoother edges.";
     if (settings.anti_aliasing == AntiAliasing::x16)
         return "Units drawn at 16x and scaled down. Needs a fast CPU.";
     if (static_cast<uint8_t>(settings.anti_aliasing) >= static_cast<uint8_t>(kDemandingLevel))

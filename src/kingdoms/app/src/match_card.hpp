@@ -115,11 +115,16 @@ struct CardCounts {
     uint32_t supersample{1};
 };
 
-/// Asks whether the machine has room for more pictures on the card.
+/// Asks whether the machine has room for more pictures on the card, and says
+/// what came of asking.
 struct CardMemory {
     void* context{};
     /// Tells whether `bytes` more may be taken. Null: always.
     bool (*fits)(void* context, uint64_t bytes){};
+    /// Takes a line for the graphics log, without its prefix or its line end:
+    /// the samples a pixel in use, and what kept them under those asked for.
+    /// Null: nothing is said.
+    void (*say)(void* context, const std::string& line){};
 };
 
 /// The card, the scene's pages on it and the battle's picture.

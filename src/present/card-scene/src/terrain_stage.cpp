@@ -73,6 +73,16 @@ TerrainDrawPlan plan_terrain_draw(float zoom, bool pixel_art_sampling) noexcept 
     return plan;
 }
 
+TerrainDrawPlan plan_reduced_terrain(float zoom, uint32_t factor) noexcept {
+    if (!(zoom < 1.0F))
+        return plan_terrain_draw(1.0F, false);
+    TerrainDrawPlan plan =
+        plan_terrain_draw(std::min(zoom * static_cast<float>(factor), 1.0F), false);
+    for (uint32_t index = 0; index < plan.pass_count; ++index)
+        plan.passes[index].sampling = card::Sampling::linear;
+    return plan;
+}
+
 TileRange visible_tiles(const gw::TerrainAtlas& atlas, const TerrainView& view) noexcept {
     TileRange range;
     if (atlas.grid_width == 0 || atlas.grid_height == 0 || !(view.scale > 0.0F))
