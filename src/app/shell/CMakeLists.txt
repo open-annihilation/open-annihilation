@@ -161,7 +161,7 @@ add_library(oa::app::shell_battle_camera ALIAS oa-app-shell-battle-camera)
 target_include_directories(oa-app-shell-battle-camera PUBLIC include)
 target_compile_features(oa-app-shell-battle-camera PUBLIC cxx_std_20)
 target_link_libraries(oa-app-shell-battle-camera PUBLIC oa-ui-engine-settings oa-ui-key-bindings
-  oa-present-live-camera PRIVATE oa-options)
+  oa-present-live-camera PRIVATE oa-base-game-math oa-options)
 
 # The match connects the open saved-game bank to live script machines.
 add_library(oa-app-shell-script-save src/script_save.cpp)

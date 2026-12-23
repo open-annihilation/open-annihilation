@@ -47,6 +47,7 @@
 #include "oa/present/card_scene/body_lod_geometry.hpp"
 
 #include "oa/base/float_precision.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include "oa/present/gpu_world/model_meshes.hpp"
 #include "oa/present/model/model_draw.hpp"
@@ -84,6 +85,9 @@ namespace {
 namespace gw = oa::present::gpu_world;
 namespace draw = oa::present::model;
 namespace fx = oa::sim::effect_particles;
+using oa::base::game_math::signed_high_word;
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
 using oa::formats::objects3d::FixedVector3;
 using oa::formats::objects3d::Model;
 using oa::formats::objects3d::Object;
@@ -598,18 +602,6 @@ struct Placement {
     int32_t depth_base{};
 };
 
-int32_t hi(int32_t value) noexcept {
-    return value >> 16;
-}
-
-int32_t wrap_add(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) + static_cast<uint32_t>(b));
-}
-
-int32_t wrap_sub(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) - static_cast<uint32_t>(b));
-}
-
 int32_t fixed_of_pixels(int32_t pixels) noexcept {
     return static_cast<int32_t>(static_cast<uint32_t>(pixels) << 16);
 }
@@ -641,7 +633,7 @@ bool stands_for_body(const ModelFrameInputs& in, const MeshDraw& mesh) noexcept 
     return mesh.id < body_choice_count && !mesh.on_map && !mesh.scenery && !mesh.structure &&
            !mesh.build && !mesh.translucent && !mesh.plain && !mesh.flies && !mesh.floats &&
            !mesh.hovers && !mesh.digger && mesh.carried.empty() && in.vertex_heights == nullptr &&
-           hi(mesh.position.y) >= in.draws->view.sea_level;
+           signed_high_word(mesh.position.y) >= in.draws->view.sea_level;
 }
 
 int32_t vertex_depth_base(const MeshDraw& mesh) noexcept {
@@ -2811,8 +2803,9 @@ class Emitter {
     body_image_bounds(const MeshDraw& drawn, const Canvas& surface) const noexcept {
         const auto& image = drawn.image;
         const FixedVector3& at = drawn.position;
-        const int64_t x = hi(wrap_sub(at.x, camera_x_)) - image.origin_x;
-        const int64_t y = hi(wrap_sub(at.z, camera_z_)) - (hi(at.y) >> 1) - image.origin_y;
+        const int64_t x = signed_high_word(wrap_sub(at.x, camera_x_)) - image.origin_x;
+        const int64_t y = signed_high_word(wrap_sub(at.z, camera_z_)) -
+                          (signed_high_word(at.y) >> 1) - image.origin_y;
         const float left = surface.origin_x +
                            static_cast<float>(x + (whole_photo_tile_ ? map_shift_x_ : 0)) * scale_;
         const float top = surface.origin_y +
@@ -6116,8 +6109,9 @@ bool Emitter::body_visible(const MeshDraw& drawn, const Canvas& surface) const n
             }
         }
     };
-    const auto x = hi(wrap_sub(drawn.position.x, camera_x_));
-    const auto y = hi(wrap_sub(drawn.position.z, camera_z_)) - (hi(drawn.position.y) >> 1);
+    const auto x = signed_high_word(wrap_sub(drawn.position.x, camera_x_));
+    const auto y = signed_high_word(wrap_sub(drawn.position.z, camera_z_)) -
+                   (signed_high_word(drawn.position.y) >> 1);
     include(drawn, {false, x, y, 0, 0, 0, 0, vertex_depth_base(drawn)});
     for (const MeshDraw& child : drawn.carried) {
         if (child.model == nullptr)
@@ -6128,9 +6122,9 @@ bool Emitter::body_visible(const MeshDraw& drawn, const Canvas& surface) const n
         include(
             child,
             {false,
-             x + hi(dx),
-             y + hi(dz) - (hi(dy) >> 1),
-             hi(dy),
+             x + signed_high_word(dx),
+             y + signed_high_word(dz) - (signed_high_word(dy) >> 1),
+             signed_high_word(dy),
              0,
              0,
              0,
@@ -6208,8 +6202,9 @@ void Emitter::gather_model(const MeshDraw& drawn, const gw::ModelMesh& mesh) {
     s_.holes.clear();
     s_.hole_points.clear();
     s_.outline_runs.clear();
-    const int32_t image_x = hi(wrap_sub(drawn.position.x, camera_x_));
-    const int32_t unit_y = hi(wrap_sub(drawn.position.z, camera_z_)) - (hi(drawn.position.y) >> 1);
+    const int32_t image_x = signed_high_word(wrap_sub(drawn.position.x, camera_x_));
+    const int32_t unit_y = signed_high_word(wrap_sub(drawn.position.z, camera_z_)) -
+                           (signed_high_word(drawn.position.y) >> 1);
     const int32_t base = vertex_depth_base(drawn);
     const float body_alpha = drawn.translucent && !laid_down_whole(drawn) ? half_alpha : 1.0F;
     const Shading image_shading = drawn.lit ? Shading::rows : Shading::none;
@@ -6336,9 +6331,9 @@ void Emitter::gather_model(const MeshDraw& drawn, const gw::ModelMesh& mesh) {
         const int32_t cz = wrap_sub(child.position.z, drawn.position.z);
         const Placement composed{
             false,
-            image_x + hi(cx),
-            unit_y + hi(cz) - (hi(cy) >> 1),
-            hi(cy),
+            image_x + signed_high_word(cx),
+            unit_y + signed_high_word(cz) - (signed_high_word(cy) >> 1),
+            signed_high_word(cy),
             0,
             0,
             0,
@@ -6358,7 +6353,7 @@ void Emitter::gather_model(const MeshDraw& drawn, const gw::ModelMesh& mesh) {
         );
         apply_nanoframe(first_polygon, child, composed);
     }
-    const int32_t lift = in_.draws->view.sea_level - hi(drawn.position.y);
+    const int32_t lift = in_.draws->view.sea_level - signed_high_word(drawn.position.y);
     apply_water_and_digger(
         0, lift > 0 ? int32_t{static_cast<uint8_t>(lift + base)} : -1, drawn.own, drawn.digger
     );
@@ -6389,7 +6384,7 @@ void Emitter::gather_layers(
     cut_under_clearing(0, s_.polygons.size());
     // One of these alone, in this order: a dying unit shows no water line,
     // and a digger's lower part shows once the sea covers it.
-    const int32_t under_sea = in_.draws->view.sea_level - hi(drawn.position.y);
+    const int32_t under_sea = in_.draws->view.sea_level - signed_high_word(drawn.position.y);
     if (drawn.silhouette)
         for (Polygon& polygon : s_.polygons)
             recolour(polygon, Recolour::solid, *drawn.silhouette);
@@ -6780,8 +6775,8 @@ void Emitter::draw_debris(const DebrisDraw& piece) {
         return;
     const int32_t dx = wrap_sub(piece.origin.x, camera_x_);
     const int32_t dz = wrap_sub(piece.origin.z, camera_z_);
-    const int32_t x = hi(dx);
-    const int32_t y = hi(dz) - (hi(piece.origin.y) >> 1);
+    const int32_t x = signed_high_word(dx);
+    const int32_t y = signed_high_word(dz) - (signed_high_word(piece.origin.y) >> 1);
     // Culled on its origin within the visible map rectangle, as today.
     const auto visible_w =
         static_cast<int32_t>(std::ceil(static_cast<float>(scissor_.width) / scale_));
@@ -6993,13 +6988,15 @@ void Emitter::shadow_of_model(
         true,
         !drawn.on_map && !drawn.scenery
     };
-    const int32_t shadow_x = hi(wrap_sub(drawn.position.x, camera_x_)) + draw::shadow_offset_x;
-    const int32_t shadow_y = hi(wrap_sub(drawn.position.z, camera_z_)) - (drawn.shadow.ground >> 1);
+    const int32_t shadow_x =
+        signed_high_word(wrap_sub(drawn.position.x, camera_x_)) + draw::shadow_offset_x;
+    const int32_t shadow_y =
+        signed_high_word(wrap_sub(drawn.position.z, camera_z_)) - (drawn.shadow.ground >> 1);
     // An aircraft's shadow lies where every unit's does, at the ground's
     // place, the bed's under water, as the processor lays it; only its
     // soft edge follows the height above the ground or water under it.
     const int32_t receiver = std::max(drawn.shadow.ground, in_.draws->view.sea_level);
-    const auto altitude = static_cast<float>(hi(drawn.position.y) - receiver);
+    const auto altitude = static_cast<float>(signed_high_word(drawn.position.y) - receiver);
     if (drawn.shadow.softens && altitude > 0 &&
         aircraft_shadow(drawn, surface, shadow_x, shadow_y, altitude))
         return;
@@ -7054,10 +7051,10 @@ void Emitter::shadow_of_model(
                         break;
                     }
                     const FixedVector3& v = points[mesh->source_vertex[vertex_index]];
-                    const int32_t lean = hi(v.y) >> 2;
+                    const int32_t lean = signed_high_word(v.y) >> 2;
                     Corner corner;
-                    corner.x = hi(v.x) + lean + shadow_x;
-                    corner.y = hi(wrap_sub(0, v.z)) - lean + shadow_y;
+                    corner.x = signed_high_word(v.x) + lean + shadow_x;
+                    corner.y = signed_high_word(wrap_sub(0, v.z)) - lean + shadow_y;
                     s_.corners.push_back(corner);
                 }
                 if (!valid || turned_away(std::span(s_.corners).subspan(polygon.first_corner))) {

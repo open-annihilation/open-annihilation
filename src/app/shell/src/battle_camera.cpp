@@ -10,6 +10,7 @@
 #include "oa/app/shell/camera_inversion.hpp"
 #include "oa/app/shell/camera_view.hpp"
 #include "oa/app/shell/camera_zoom.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/present/live_camera/edge_scroll.hpp"
 #include "oa/present/live_camera/scene_grid.hpp"
 
@@ -24,6 +25,7 @@ namespace oa::app {
 namespace live = renderer_live_camera;
 namespace keys = ui::key_bindings;
 namespace choices = ui::engine_settings;
+using oa::base::game_math::signed_high_word;
 
 namespace {
 
@@ -65,11 +67,6 @@ static_assert(
 /// Two places are the same to the view when they are under a map pixel apart.
 bool same_place(double one, double other) noexcept {
     return std::abs(one - other) < 1.0;
-}
-
-/// The whole map pixel of a point with 16 fraction bits.
-int32_t whole_pixel(int32_t point) noexcept {
-    return point >> 16;
 }
 
 /// The number that ends an action id, 1 to 4, or 0 when the id is another.
@@ -483,8 +480,8 @@ void BattleCamera::centre_on(int32_t x, int32_t z) {
     const Viewport shown = viewport();
     if (!state_->between_pixels) {
         set_position(
-            whole_pixel(x) - visible_map_pixels(shown.area.width, state_->zoom) / 2,
-            whole_pixel(z) - visible_map_pixels(shown.area.height, state_->zoom) / 2,
+            signed_high_word(x) - visible_map_pixels(shown.area.width, state_->zoom) / 2,
+            signed_high_word(z) - visible_map_pixels(shown.area.height, state_->zoom) / 2,
             0
         );
         return;
@@ -520,8 +517,8 @@ void BattleCamera::follow() {
         return;
     const CameraArea area = adapter_.play_area(adapter_.context);
     put_camera(
-        whole_pixel(point->x) - visible_map_pixels(area.width, state_->zoom) / 2,
-        whole_pixel(point->z) - visible_map_pixels(area.height, state_->zoom) / 2,
+        signed_high_word(point->x) - visible_map_pixels(area.width, state_->zoom) / 2,
+        signed_high_word(point->z) - visible_map_pixels(area.height, state_->zoom) / 2,
         0,
         true
     );
