@@ -38,7 +38,7 @@
           "tile_seam_pixels": 5185,
           "max_channel_delta": 214,
           "luminance_ssim": 0.991213,
-          "mesh_pixels_outside_blend_rule": 20
+          "mesh_pixels_outside_blend_rule": 3
         }
       }
     },
@@ -72,7 +72,7 @@
           "tile_seam_pixels": 5682,
           "max_channel_delta": 239,
           "luminance_ssim": 0.99487,
-          "mesh_pixels_outside_blend_rule": 26
+          "mesh_pixels_outside_blend_rule": 4
         }
       }
     },
@@ -106,7 +106,7 @@
           "tile_seam_pixels": 5011,
           "max_channel_delta": 181,
           "luminance_ssim": 0.987172,
-          "mesh_pixels_outside_blend_rule": 28
+          "mesh_pixels_outside_blend_rule": 5
         }
       }
     },
@@ -140,7 +140,7 @@
           "tile_seam_pixels": 2686,
           "max_channel_delta": 215,
           "luminance_ssim": 0.996182,
-          "mesh_pixels_outside_blend_rule": 75
+          "mesh_pixels_outside_blend_rule": 11
         }
       }
     },
@@ -174,7 +174,7 @@
           "tile_seam_pixels": 8140,
           "max_channel_delta": 239,
           "luminance_ssim": 0.985762,
-          "mesh_pixels_outside_blend_rule": 56
+          "mesh_pixels_outside_blend_rule": 16
         }
       }
     },
@@ -208,7 +208,7 @@
           "tile_seam_pixels": 3379,
           "max_channel_delta": 157,
           "luminance_ssim": 0.992645,
-          "mesh_pixels_outside_blend_rule": 75
+          "mesh_pixels_outside_blend_rule": 11
         }
       }
     },
@@ -242,7 +242,7 @@
           "tile_seam_pixels": 2392,
           "max_channel_delta": 219,
           "luminance_ssim": 0.99771,
-          "mesh_pixels_outside_blend_rule": 106
+          "mesh_pixels_outside_blend_rule": 9
         }
       }
     },
@@ -276,7 +276,7 @@
           "tile_seam_pixels": 4558,
           "max_channel_delta": 198,
           "luminance_ssim": 0.989755,
-          "mesh_pixels_outside_blend_rule": 49
+          "mesh_pixels_outside_blend_rule": 21
         }
       }
     },
@@ -310,7 +310,7 @@
           "tile_seam_pixels": 10562,
           "max_channel_delta": 239,
           "luminance_ssim": 0.994465,
-          "mesh_pixels_outside_blend_rule": 26
+          "mesh_pixels_outside_blend_rule": 4
         }
       }
     }

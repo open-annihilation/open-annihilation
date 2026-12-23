@@ -280,7 +280,7 @@ struct Corner {
 // (Polygon::order_traits).
 constexpr uint8_t order_second_layer = 0x1; ///< of the picture drawn over the first
 constexpr uint8_t order_yields = 0x2;       ///< loses to an earlier one of its height
-constexpr uint8_t order_of_pack = 0x4;      ///< a face of a pack's model (Polygon::own_coordinates)
+constexpr uint8_t order_in_rows = 0x4;      ///< drawn as rows of whole pixels (mark_row_polygons)
 
 /// What a polygon's colours are turned to once they are shaded.
 enum class Recolour : uint8_t {
@@ -317,7 +317,7 @@ struct Polygon {
     /// The texel its texture leaves out, or every_texel for none.
     int16_t texel_key{every_texel};
     uint8_t colour_set{};   ///< the set its texture and its colours are read in
-    uint8_t order_traits{}; ///< order_second_layer, order_yields and order_of_pack
+    uint8_t order_traits{}; ///< order_second_layer, order_yields and order_in_rows
     Recolour recolour{};
     uint8_t solid{};       ///< Recolour::solid's index
     uint8_t flat_colour{}; ///< the index its corners' colours are, where they share one
@@ -354,9 +354,9 @@ struct Polygon {
     uint32_t piece_count{};
     /// Where it lies under nearer polygons drawn before it, which it leaves
     /// out (cut_under_nearer): hole_count of the unit's holes from
-    /// first_hole. The last row_holes of them lie under one of a pack's
-    /// faces as it is one itself, so that where both are drawn as rows each
-    /// pixel is left out by the rows alone (mark_nearer_rows).
+    /// first_hole. The last row_holes of them lie under polygons drawn as
+    /// rows as it is itself, so that each pixel is left out by the rows alone
+    /// (mark_nearer_rows).
     uint32_t first_hole{};
     uint32_t hole_count{};
     uint32_t row_holes{};
@@ -739,8 +739,8 @@ struct PlaneCut {
 };
 
 /// A part of a polygon that lies under one drawn before it
-/// (find_plane_cuts). Between two of a pack's faces that overlap too little to
-/// cut, one of no points names the nearer face alone, whose rows still decide
+/// (find_plane_cuts). Between two drawn as rows that overlap too little to
+/// cut, one of no points names the nearer one alone, whose rows still decide
 /// single pixels (mark_nearer_rows).
 struct NearerCut {
     PlaneCut part{};
@@ -749,12 +749,17 @@ struct NearerCut {
 };
 
 /// A part of the frame a polygon leaves out under a nearer one
-/// (cut_under_nearer), with the nearer one's corners.
+/// (cut_under_nearer), with the nearer one's corners and its picture, whose
+/// left out texels show what lies under them.
 struct Hole {
     PlaneCut part{};
     uint32_t first_corner{};
     uint16_t corner_count{};
-    bool shows_equal{}; ///< as NearerCut::shows_equal
+    int16_t texel_key{};            ///< as Polygon::texel_key
+    bool shows_equal{};             ///< as NearerCut::shows_equal
+    bool own_coordinates{};         ///< as Polygon::own_coordinates
+    const FacePicture* texture{};   ///< as Polygon::texture
+    const ColourPicture* colours{}; ///< as Polygon::colours
 };
 
 /// A hole placed on the surface (leave_out_holes): edge_count of the lines
@@ -1146,9 +1151,9 @@ shown_margin(const PolygonExtent& earlier, const PolygonExtent& later, int32_t s
     return (polygon.order_traits & order_second_layer) != 0;
 }
 
-/// Tells whether a polygon is a face of a pack's model.
-[[nodiscard]] constexpr bool of_pack(const Polygon& polygon) noexcept {
-    return (polygon.order_traits & order_of_pack) != 0;
+/// Tells whether a polygon is drawn as rows of whole pixels.
+[[nodiscard]] constexpr bool in_rows(const Polygon& polygon) noexcept {
+    return (polygon.order_traits & order_in_rows) != 0;
 }
 
 /// Moves the polygons of a unit's second picture after the first's, each
@@ -1534,7 +1539,7 @@ void find_plane_cuts(
                 points.insert(points.end(), clipped.begin(), clipped.end());
             }
         }
-        if (found.size() == cuts_before && of_pack(polygons[first]) && of_pack(polygons[second]))
+        if (found.size() == cuts_before && in_rows(polygons[first]) && in_rows(polygons[second]))
             found.emplace_back(
                 places[second],
                 NearerCut{
@@ -2616,6 +2621,7 @@ class Emitter {
     void apply_nanoframe(size_t first_polygon, const MeshDraw& drawn, const Placement& placement);
     void
     apply_water_and_digger(size_t first_polygon, int32_t lift_threshold, bool own, bool digger);
+    void mark_row_polygons();
     void cut_under_nearer(const PlaneCuts& cuts);
     void cut_under_clearing(size_t first_polygon, size_t end_polygon);
     /// Gathers a mesh the game draws as two pictures over one depth plane.
@@ -4030,8 +4036,6 @@ void Emitter::add_piece_polygons(
         polygon.texture = texture;
         polygon.colours = own_colours;
         polygon.own_coordinates = !own_corners.empty();
-        if (polygon.own_coordinates)
-            polygon.order_traits |= order_of_pack;
         // A pack's own colours are in no table: its rows are multipliers.
         polygon.indexed_shading = textured && shade_table != nullptr && own_colours == nullptr;
         polygon.texel_key = texel_key;
@@ -4409,6 +4413,17 @@ void Emitter::keep_pieces(Polygon& polygon, std::span<const std::vector<CutPoint
     }
 }
 
+/// Marks the unit's polygons that emit_polygon draws as rows of whole pixels
+/// (emit_texture_rows): those with a picture, in a game whose own renderer
+/// samples a pixel at its corner, at zoom 1.
+void Emitter::mark_row_polygons() {
+    if (corner_shift_ == 0.0)
+        return;
+    for (Polygon& polygon : s_.polygons)
+        if (pictured(polygon))
+            polygon.order_traits |= order_in_rows;
+}
+
 /// Gives a depth-plane unit's polygons, in drawing order, the holes they
 /// leave out where the plane shows polygons drawn before them
 /// (find_plane_cuts), so that those show through there; the holes are cut
@@ -4423,25 +4438,29 @@ void Emitter::cut_under_nearer(const PlaneCuts& cuts) {
     for (size_t i = 0; i < polygons.size(); ++i) {
         Polygon& polygon = polygons[i];
         polygon.first_hole = static_cast<uint32_t>(s_.holes.size());
-        polygon.hole_count = cuts.first_cut[i + 1] - cuts.first_cut[i];
         polygon.row_holes = 0;
         for (const bool by_rows : {false, true})
             for (uint32_t c = cuts.first_cut[i]; c < cuts.first_cut[i + 1]; ++c) {
                 const NearerCut& cut = cuts.cuts[c];
                 const Polygon& nearer = polygons[cut.nearer];
-                if ((of_pack(polygon) && of_pack(nearer)) != by_rows)
+                if ((in_rows(polygon) && in_rows(nearer)) != by_rows)
                     continue;
                 polygon.row_holes += by_rows ? 1U : 0U;
                 s_.holes.push_back(
                     {{static_cast<uint32_t>(s_.hole_points.size()), cut.part.point_count},
                      nearer.first_corner,
                      nearer.corner_count,
-                     cut.shows_equal}
+                     nearer.texel_key,
+                     cut.shows_equal,
+                     nearer.own_coordinates,
+                     nearer.texture,
+                     nearer.colours}
                 );
                 for (const PlanePoint& point :
                      cuts.points.subspan(cut.part.first_point, cut.part.point_count))
                     s_.hole_points.push_back({point.x + cuts.origin.x, point.y + cuts.origin.y});
             }
+        polygon.hole_count = static_cast<uint32_t>(s_.holes.size()) - polygon.first_hole;
     }
 }
 
@@ -5697,12 +5716,80 @@ void Emitter::emit_polygon(const Canvas& surface, const Polygon& polygon) {
         lift_under_water(surface, impl_.colours_of(polygon.colour_set).gamma);
 }
 
+namespace {
+
+/// A corner's place on its picture, in the walk's steps.
+struct WalkedTexel {
+    uint32_t u{};
+    uint32_t v{};
+};
+
+/// Steps over a face's picture along the rows drawing::scan_polygon walks.
+struct PictureWalk {
+    bool own{}; ///< the face has places of its own on its picture (Polygon::own_coordinates)
+
+    /// Returns where a corner lies on the picture, in the walk's steps. A far
+    /// corner is the last place inside its frame, not the frame's end. A
+    /// pack's face names places inside its picture already.
+    [[nodiscard]] uint32_t inside(float share, int32_t edge) const {
+        const double place = double{share} * edge * texel_steps;
+        if (own)
+            return static_cast<uint32_t>(std::llround(place));
+        return static_cast<uint32_t>(std::max<int64_t>(0, static_cast<int64_t>(place) - 1));
+    }
+
+    /// Returns the rule for a step along an edge or a row. Each step is
+    /// rounded down, so that a texel's edge reached on the way still shows
+    /// the texel before it. A pack's face steps as the mesh raster divides,
+    /// toward zero.
+    [[nodiscard]] auto stepped(int32_t extent) const {
+        return [whole = own, extent](int32_t delta) {
+            return whole ? oa::present::drawing::divide_steps(extent)(delta)
+                         : static_cast<int32_t>(std::floor(static_cast<double>(delta) / extent));
+        };
+    }
+
+    /// Returns the texel coordinate a pixel of a row shows. A place on a
+    /// texel's edge shows that texel on a pack's face, and the texel before
+    /// it on a stretched one.
+    ///
+    /// @param from the coordinate at the row's first pixel, in the walk's steps
+    /// @param step how far it moves to the next pixel
+    /// @param pixel the pixel, counted from the row's first
+    [[nodiscard]] double shown(int32_t from, int32_t step, int32_t pixel) const {
+        const double texels = static_cast<double>(from + int64_t{step} * pixel) / texel_steps;
+        return own ? texels + first_texel_margin
+                   : std::max(texels - texel_tie_margin, first_texel_margin);
+    }
+};
+
+/// Tells whether a face leaves out a texel of its picture, so that what lies
+/// under it shows there.
+///
+/// @param hole the face
+/// @param u the texel's column, and past the picture's edge the last one
+/// @param v its row, held to the picture likewise
+bool leaves_out_texel(const Hole& hole, double u, double v) {
+    const auto place = [&](const auto& picture) {
+        const auto column = std::clamp(static_cast<int32_t>(u), int32_t{0}, picture.width - 1);
+        const auto row = std::clamp(static_cast<int32_t>(v), int32_t{0}, picture.height - 1);
+        return static_cast<size_t>(row) * static_cast<size_t>(picture.width) +
+               static_cast<size_t>(column);
+    };
+    if (hole.texture != nullptr)
+        return hole.texture->indices[place(*hole.texture)] == hole.texel_key;
+    return hole.colours->texels[place(*hole.colours) * 4 + 3] <
+           oa::present::scene::colour_cut_out_alpha;
+}
+
+} // namespace
+
 /// Draws a textured polygon as the rows of pixels the game's own walk fills
 /// at zoom 1 (drawing::scan_polygon), each a rectangle whose texels step from
 /// its first pixel to its last as that walk steps them. A face of a pack's
 /// model has places of its own on its picture and is walked as the mesh
-/// raster walks it (model_pipeline::draw_mesh), and is left out pixel by
-/// pixel where a nearer one's rows show over it (mark_nearer_rows). A polygon
+/// raster walks it (model_pipeline::draw_mesh). A polygon is left out pixel by
+/// pixel where a nearer one's rows show over it (mark_nearer_rows), and one
 /// cut into pieces keeps the parts of its rows inside them.
 ///
 /// @param surface the canvas the polygon is drawn on
@@ -5736,33 +5823,14 @@ void Emitter::emit_texture_rows(
     auto& rows = impl_.emission.texture_rows;
     rows.assign(static_cast<size_t>(bottom) - static_cast<size_t>(top), {});
 
-    struct Texel {
-        uint32_t u{};
-        uint32_t v{};
-    };
-
-    // A far corner is the last place inside its frame, not the frame's end.
-    // A pack's face names places inside its picture already.
-    const bool own = polygon.own_coordinates;
-    const auto inside = [own](float share, int32_t edge) {
-        const double place = double{share} * edge * texel_steps;
-        if (own)
-            return static_cast<uint32_t>(std::llround(place));
-        return static_cast<uint32_t>(std::max<int64_t>(0, static_cast<int64_t>(place) - 1));
-    };
-    // Each step is rounded down, so that a texel's edge reached on the way
-    // still shows the texel before it. A pack's face steps as the mesh raster
-    // divides, toward zero.
-    const auto stepped = [own](int32_t extent) {
-        return [own, extent](int32_t delta) {
-            return own ? drawing::divide_steps(extent)(delta)
-                       : static_cast<int32_t>(std::floor(static_cast<double>(delta) / extent));
-        };
-    };
+    const PictureWalk walk{polygon.own_coordinates};
+    const auto stepped = [&walk](int32_t extent) { return walk.stepped(extent); };
     drawing::scan_polygon(
         std::span(rows), corners.data(), count, bounds, top, bottom, stepped, [&](int32_t k) {
             const Corner& corner = corners[static_cast<size_t>(k)];
-            return Texel{inside(corner.u, placed.rect.width), inside(corner.v, placed.rect.height)};
+            return WalkedTexel{
+                walk.inside(corner.u, placed.rect.width), walk.inside(corner.v, placed.rect.height)
+            };
         }
     );
     const bool holed = polygon.row_holes != 0;
@@ -5792,16 +5860,8 @@ void Emitter::emit_texture_rows(
             // The texel coordinate of the rectangle's two ends, half a pixel
             // out from its first and its last pixel's.
             const auto ends = [&](int32_t from, int32_t to, int32_t origin) {
-                const auto shown = [&](int32_t pixel) {
-                    const int64_t place = from + int64_t{step(to - from)} * pixel;
-                    const double texels = static_cast<double>(place) / texel_steps;
-                    // A place on a texel's edge shows that texel on a pack's
-                    // face, and the texel before it on a stretched one.
-                    return own ? texels + first_texel_margin
-                               : std::max(texels - texel_tie_margin, first_texel_margin);
-                };
-                const double first = shown(begin);
-                const double last = shown(end - 1);
+                const double first = walk.shown(from, step(to - from), begin);
+                const double last = walk.shown(from, step(to - from), end - 1);
                 const int32_t steps = end - begin - 1;
                 const double half = steps > 0 ? (last - first) / (2.0 * steps) : 0.0;
                 return std::pair{
@@ -5856,14 +5916,13 @@ void Emitter::emit_texture_rows(
         lift_under_water(surface, impl_.colours_of(polygon.colour_set).gamma);
 }
 
-/// Marks the pixels of a pack's face, drawn as the rows texture_rows holds,
-/// where a nearer face of the pack shows over it: where that one's own rows
-/// lie and its depth is the one the mesh raster keeps
-/// (model_pipeline::draw_mesh). The holes' edges would leave a pixel beside a
-/// nearer face's row to neither face, or give the pixel at a row's end to the
-/// farther one.
+/// Marks the pixels of a polygon, drawn as the rows texture_rows holds, where
+/// a nearer one drawn as rows shows over it: where that one's own rows lie,
+/// its depth is the one the depth plane keeps, and its picture leaves out no
+/// texel. The holes' edges would leave a pixel beside a nearer face's row to
+/// neither face, or give the pixel at a row's end to the farther one.
 ///
-/// @param polygon the face, with its row holes
+/// @param polygon the polygon, with its row holes
 /// @param top the frame's row the first of its rows lies on
 /// @param bounds the box round its corners, a row of nearer_shows its width
 void Emitter::mark_nearer_rows(
@@ -5875,10 +5934,9 @@ void Emitter::mark_nearer_rows(
     auto& shows = impl_.emission.nearer_shows;
     shows.assign(rows.size() * stride, 0);
     const int32_t bottom = top + static_cast<int32_t>(rows.size());
-    // The depth of a row's pixels, stepped as the mesh raster steps it.
-    const auto depth_along = [](const drawing::PolygonSpanRow& row) {
-        const int32_t step =
-            drawing::divide_steps(row.right - row.left)(row.right_depth - row.left_depth);
+    // The depth of a row's pixels, stepped as its face's texels are.
+    const auto depth_along = [](const PictureWalk& walk, const drawing::PolygonSpanRow& row) {
+        const int32_t step = walk.stepped(row.right - row.left)(row.right_depth - row.left_depth);
         return [&row, step](int32_t x) {
             return static_cast<uint8_t>((row.left_depth + step * (x - row.left)) >> 16);
         };
@@ -5903,8 +5961,25 @@ void Emitter::mark_nearer_rows(
             continue;
         auto& nearer_rows = impl_.emission.nearer_rows;
         nearer_rows.assign(static_cast<size_t>(end - first), {});
+        const FacePicture* const texture = hole.texture;
+        const bool leaves_out =
+            texture != nullptr ? has_keyed_texels(*texture, hole.texel_key) : hole.colours->cut_out;
+        const int32_t width = texture != nullptr ? texture->width : hole.colours->width;
+        const int32_t height = texture != nullptr ? texture->height : hole.colours->height;
+        const PictureWalk walk{hole.own_coordinates};
         drawing::scan_polygon(
-            std::span(nearer_rows), corners, count, extent, first, end, drawing::divide_steps
+            std::span(nearer_rows),
+            corners,
+            count,
+            extent,
+            first,
+            end,
+            [&walk](int32_t rows_crossed) { return walk.stepped(rows_crossed); },
+            [&](int32_t k) {
+                return WalkedTexel{
+                    walk.inside(corners[k].u, width), walk.inside(corners[k].v, height)
+                };
+            }
         );
         for (int32_t y = first; y < end; ++y) {
             const drawing::PolygonSpanRow& nearer = nearer_rows[static_cast<size_t>(y - first)];
@@ -5913,14 +5988,28 @@ void Emitter::mark_nearer_rows(
             const int32_t to = std::min(nearer.right, row.right);
             if (from >= to)
                 continue;
-            const auto nearer_depth = depth_along(nearer);
-            const auto depth = depth_along(row);
+            const auto nearer_depth = depth_along(walk, nearer);
+            const auto depth = depth_along(PictureWalk{polygon.own_coordinates}, row);
+            const auto texel_step = walk.stepped(nearer.right - nearer.left);
+            const auto texel_u = [&](int32_t x) {
+                return walk.shown(
+                    nearer.left_u, texel_step(nearer.right_u - nearer.left_u), x - nearer.left
+                );
+            };
+            const auto texel_v = [&](int32_t x) {
+                return walk.shown(
+                    nearer.left_v, texel_step(nearer.right_v - nearer.left_v), x - nearer.left
+                );
+            };
             uint8_t* const shown = shows.data() + static_cast<size_t>(y - top) * stride;
             for (int32_t x = from; x < to; ++x) {
                 const uint8_t over = nearer_depth(x);
                 const uint8_t under = depth(x);
-                if (over > under || (over == under && hole.shows_equal))
-                    shown[x - bounds.min_x] = 1;
+                if (over < under || (over == under && !hole.shows_equal))
+                    continue;
+                if (leaves_out && leaves_out_texel(hole, texel_u(x), texel_v(x)))
+                    continue;
+                shown[x - bounds.min_x] = 1;
             }
         }
     }
@@ -6770,6 +6859,7 @@ void Emitter::blend_layers(const Canvas& surface, float share) {
 }
 
 PlaneCuts Emitter::depth_plane_cuts() {
+    mark_row_polygons();
     if (prepared_ == nullptr)
         return order_as_depth_plane(
             s_.corners, s_.polygons, s_.plane_order, impl_.kept_plane_orders, impl_.body_lod_enabled

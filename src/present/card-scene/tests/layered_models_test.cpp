@@ -875,10 +875,11 @@ void test_pack_texels() {
     OA_CHECK(covered > 19 * 17 * 2);
 }
 
-/// Where a pack's faces pass through one another, every pixel shows the face
+/// Where a model's faces pass through one another, every pixel shows the face
 /// the software raster shows there, and none the ground between two of them:
-/// two faces with slantwise edges, three, and one that shows at a pixel alone.
-void test_pack_overlaps() {
+/// two faces with slantwise edges, three, one that shows at a pixel alone, and
+/// one whose picture leaves out texels, of a pack's model and of a game's own.
+void test_overlaps() {
     const std::array<uint8_t, 3> colours{body, part, third};
     std::array<std::array<uint8_t, 64>, 3> indices{};
     std::array<scene::FacePicture, 3> indexed{};
@@ -916,6 +917,71 @@ void test_pack_overlaps() {
     corner.triangle = true;
     corner.corners = corner.corners.first(3);
     OA_CHECK(matches({first.over({4, 4, 24, 24, 10, 0}), corner}) == 20 * 20);
+
+    // So do the faces of a game's own models, stretched over their pictures.
+    // A game that draws them rounds each step down and the raster here rounds
+    // it toward zero, so no step of these is both below 0 and inexact.
+    Plate steep{2, 32, 27, 36, 2, 0, 22};
+    steep.top_right = {18, 0};
+    const Plate shallow{0, 4, 30, 33, 10, 0, 14};
+    Plate between{4, 28, 29, 35, 6, 0, 18};
+    between.top_right = {18, 0};
+    const auto stretched_match = [&](std::vector<Plate> plates) {
+        for (std::size_t at = 0; at < plates.size(); ++at)
+            plates[at].picture = &indexed[at];
+        return compare_with_software(fixture, Layers(plates, {}), 40, 40);
+    };
+    OA_CHECK(stretched_match({steep, shallow}) > 400);
+    OA_CHECK(stretched_match({shallow, steep}) > 400);
+    OA_CHECK(stretched_match({steep, between, shallow}) > 400);
+    OA_CHECK(stretched_match({shallow, steep, between}) > 400);
+
+    // Where the nearer one's picture leaves out a texel, the one under it
+    // shows: the right half of a pack's, and every other column of a game's.
+    PackPicture halved(part);
+    halved.cut_right_half();
+    std::array<uint8_t, 64> half = indices[1];
+    std::array<uint8_t, 64> columns = indices[1];
+    for (std::size_t at = 0; at < half.size(); ++at) {
+        if (at % 8 >= 4)
+            half[at] = left_out_texel;
+        if (at % 2 != 0)
+            columns[at] = left_out_texel;
+    }
+    const scene::FacePicture half_indexed{half.data(), 8, 8};
+    const scene::FacePicture striped{columns.data(), 8, 8};
+    for (const bool nearer_first : {false, true}) {
+        const Plate under = first.over({2, 2, 30, 30, 10, 0});
+        // Lower over the greater part, so that it is drawn first, and of a
+        // width no pixel of which lies on a texel's edge.
+        const Plate over = halved.over({3, 4, 26, 32, 2, 0, 14});
+        Layers layers(nearer_first ? std::vector{over, under} : std::vector{under, over}, {});
+        layers.faces[0][nearer_first ? 1 : 0].indexed = &indexed[0];
+        layers.faces[0][nearer_first ? 0 : 1].indexed = &half_indexed;
+        OA_CHECK(compare_with_software(fixture, layers, 40, 40) > 400);
+
+        Plate far{0, 0, 16, 16, 10, 0};
+        far.picture = &indexed[0];
+        Plate high{0, 0, 16, 16, 4, 0, 14};
+        high.picture = &striped;
+        const Layers striped_over(
+            nearer_first ? std::vector{high, far} : std::vector{far, high}, {}
+        );
+        fixture.stand(striped_over);
+        auto read = fixture.inputs(fixture.frame, fixture.rules.profile);
+        read.sprites.view.keeps_fractions = true;
+        fixture.SceneCard::draw(read, ground);
+        // It is higher from the eleventh column on, or the twelfth. Two
+        // pixels to a texel, of which the second lies inside it.
+        for (int32_t y = 0; y < 16; ++y)
+            for (int32_t x = 0; x < 16; ++x)
+                if (x < 10)
+                    OA_CHECK(fixture.shows(x, y, body));
+                else if (x > 12 && x % 2 != 0)
+                    OA_CHECK(fixture.shows(x, y, x / 2 % 2 == 0 ? part : body));
+                else
+                    OA_CHECK(fixture.at(x, y) != ground);
+    }
 }
 
 /// A stone or ice cover replaces every face's own look.
@@ -1014,7 +1080,7 @@ int main() {
     test_pack_levels();
     test_pack_light();
     test_pack_texels();
-    test_pack_overlaps();
+    test_overlaps();
     test_cover();
     test_shadow();
     return oa::test::check_exit_status();
