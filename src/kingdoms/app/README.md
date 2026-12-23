@@ -180,6 +180,7 @@ The window opens at the size the player chose, in the TAK Options' Visual page o
 `--resolution` takes the place of the stored size for one run and stores nothing. The report prints `Battle frame: WxH` when the size a battle is drawn at changes (`src/runtime_screen_size.cpp`).
 `native-kingdoms-display` ([tests/check_native_display.py](tests/check_native_display.py)) chooses sizes and renderers on both pages, plays a battle with each, and goes to the other game and back.
 `native-kingdoms-card-battle` runs the same script with `--card`: a skirmish at 1280x1024 in Full 3D, whose report must say that the card scene drew it at that size.
+By hand, `--video-driver` and `--render-driver` run either on a machine's graphics card: `--video-driver offscreen --render-driver opengl` on Linux needs no screen.
 Larger windows scale the battle to fit the 2048-pixel texture limit.
 The main menu retains its own canvas. With a window the renderer fits
 it to the requested size. A headless menu snapshot keeps the original

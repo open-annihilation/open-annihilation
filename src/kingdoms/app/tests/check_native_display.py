@@ -16,6 +16,12 @@ With --card, battles larger than the old limit of the card's picture are drawn
 in Full 3D and held to Software's. Then the card is made to fail while a battle
 is in play: Software must draw on, Settings must say so, and the renderer
 records beside the player's preferences must hold the failure.
+
+--video-driver and --render-driver open the windows on another display and
+draw them with another driver. On a Linux machine whose graphics card has no
+screen, `--video-driver offscreen --render-driver opengl` draws them on the
+card, and the failure is then recorded against that driver. Name the driver
+SDL itself picks there: the run that keeps records leaves the choice to SDL.
 """
 
 import argparse
@@ -65,12 +71,15 @@ RENDERERS = {
 }
 
 
+# The display the windows open on and the driver that draws them.
+DRIVERS = {"SDL_VIDEO_DRIVER": "dummy", "SDL_RENDER_DRIVER": "software"}
+
+
 def environment(home):
     """The surroundings of one run, its files all under one folder."""
     return dict(os.environ, HOME=str(home), CFFIXED_USER_HOME=str(home),
                 XDG_DATA_HOME=str(home / "offline-data"), XDG_CONFIG_HOME=str(home / "config"),
-                SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy", SDL_RENDER_DRIVER="software",
-                OA_NOTE_LIBRARY="1")
+                SDL_AUDIO_DRIVER="dummy", OA_NOTE_LIBRARY="1", **DRIVERS)
 
 
 def write_steps(home, steps):
@@ -471,7 +480,9 @@ def check_card_failure(game, keep):
         if shown.report.count(told) != 1 or told in capable.report:
             shown.fail("the failure is not told once")
         kept = records.read_text(encoding="utf-8") if records.is_file() else ""
-        if not re.search(r'^"strike\.software" "card SDL_RenderGeometryRaw ', kept, re.M):
+        # The strike stands against the driver that drew the window.
+        struck = re.escape(DRIVERS["SDL_RENDER_DRIVER"])
+        if not re.search(rf'^"strike\.{struck}" "card SDL_RenderGeometryRaw ', kept, re.M):
             shown.fail(f"the renderer records hold {kept!r}")
         print(f"{player.name}: {kept.splitlines()[-1]}")
 
@@ -482,8 +493,13 @@ def main():
     reader.add_argument("--keep", type=Path, help="a folder for the windows' pictures")
     reader.add_argument("--game-dir", type=Path, help="Total Annihilation, for the switches")
     reader.add_argument("--card", action="store_true", help="check battles on the card alone")
+    reader.add_argument("--video-driver", default=DRIVERS["SDL_VIDEO_DRIVER"],
+                        help="SDL's video driver for the windows, as offscreen where a card has no display")
+    reader.add_argument("--render-driver", default=DRIVERS["SDL_RENDER_DRIVER"],
+                        help="SDL's render driver for the windows, as opengl for a graphics card")
     reader.add_argument("game", help="open-annihilation")
     options = reader.parse_args()
+    DRIVERS.update(SDL_VIDEO_DRIVER=options.video_driver, SDL_RENDER_DRIVER=options.render_driver)
     if options.keep:
         options.keep.mkdir(parents=True, exist_ok=True)
     with ThreadPoolExecutor(max_workers=3) as pool:

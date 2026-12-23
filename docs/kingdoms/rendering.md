@@ -133,6 +133,10 @@ Two checks run the game with a window on SDL's dummy driver.
 `native-kingdoms-card-battle` starts a skirmish at 1280x1024 and checks that
 the card backend drew it at that size, and `native-kingdoms-display` changes
 sizes and renderers between and during battles.
+Their script, `src/kingdoms/app/tests/check_native_display.py`, takes
+`--video-driver` and `--render-driver` for a run by hand on a graphics card:
+`--video-driver offscreen --render-driver opengl` draws the windows on a Linux
+machine's card with no screen attached.
 
 ## Updating and lowering the baseline
 
