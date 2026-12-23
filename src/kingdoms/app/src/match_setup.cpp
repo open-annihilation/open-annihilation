@@ -109,9 +109,8 @@ Setup::~Setup() {
         desktop.hooks.find_panel = [](void*, const char*, const char*) {
             return ui::hud::DesktopPanel{};
         };
-        commands.state.desktop = &desktop;
+        const ui::console::CommandDesktop lent(commands.state, desktop);
         pool::sim_free_unit_pool(env, announcements.death);
-        commands.state.desktop = nullptr;
     }
     if (battle_map &&
         (battle_map->picture_surface || battle_map->mapped_surface || battle_map->final_surface ||

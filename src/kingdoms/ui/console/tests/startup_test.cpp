@@ -572,7 +572,7 @@ void check_commands(const MatchCommandsCase& c, const oa::AssetStore& store) {
     }
     check_handlers(table);
     check_fallback(commands.state);
-    register_profile_commands(commands);
+    core_add_debug_vars(commands);
     OA_CHECK(table.count == 161);
     for (const auto& row : profile_plan_cases) {
         commands.state.plan_matches = static_cast<int32_t>(row.active);

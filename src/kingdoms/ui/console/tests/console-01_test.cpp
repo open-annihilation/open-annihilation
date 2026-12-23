@@ -4,6 +4,7 @@
 // Status labels, console recipients and the profile and frame-rate keys.
 
 #include "oa/kingdoms/ui/console.hpp"
+#include "oa/kingdoms/ui/console/startup.hpp"
 
 #include "oa/test/check.hpp"
 
@@ -887,12 +888,11 @@ inline constexpr DirectivesCall directives_calls[] = {
 };
 // End of reference cases stpvsphgnv.
 
-namespace services = oa::ui::services;
-
-constexpr ProfileDirectives profiles_handlers{
-    [](services::TokenLine* line) { line->count = 1; },
-    [](services::TokenLine* line) { line->count = 2; },
-    [](services::TokenLine* line) { line->count = 3; }
+/// The command table of a match that has registered nothing yet.
+struct EmptyMatch {
+    KingdomsGame game{};
+    oa::kingdoms::netgame::records::RecordSession session{game};
+    MatchCommands commands{session};
 };
 
 void check_directives() {
@@ -902,20 +902,26 @@ void check_directives() {
         OA_CHECK(flag == c.flag_after);
     }
     for (const auto& c : directives_cases) {
-        services::CommandTable commands{};
-        core_add_debug_vars(commands, profiles_handlers);
-        OA_CHECK(commands.count == c.call_count);
+        EmptyMatch match;
+        const auto& table = match.commands.state.table;
+        core_add_debug_vars(match.commands);
+        OA_CHECK(table.count == c.call_count);
         const char* names[]{"plan", "weight", "limit"};
-        const services::CommandHandler handlers[]{
-            profiles_handlers.plan, profiles_handlers.weight, profiles_handlers.limit
-        };
-        for (std::size_t i = 0; i < c.call_count; ++i) {
+        constexpr oa_ref32 before = unit_command_count + match_command_count;
+        for (oa_ref32 i = 0; i < c.call_count; ++i) {
             const auto& call = directives_calls[c.first_call + i];
-            const auto& entry = commands.entries[i];
             OA_CHECK(call.called == directives_calls_bind && call.argument_count == 3);
-            OA_CHECK(std::string_view(entry.name) == names[i]);
-            OA_CHECK(entry.handler == handlers[i]);
-            OA_CHECK(entry.mask == call.arguments[2].offset);
+            const auto rows = table.rows.first(table.count);
+            const auto row = std::ranges::find_if(rows, [&](const CommandBinding& each) {
+                const oa_ref32 name = each.name;
+                return name == before + i + 1;
+            });
+            OA_CHECK(row != rows.end());
+            if (row == rows.end())
+                continue;
+            OA_CHECK(std::string_view(table.names[before + i]) == names[i]);
+            OA_CHECK(row->mask == call.arguments[2].offset);
+            OA_CHECK(row->handler != 0 && table.handlers[row->handler - 1] != nullptr);
         }
     }
 }
@@ -1245,10 +1251,9 @@ void check_registered_labels() {
             OA_CHECK(call.arguments[1].offset == static_cast<int64_t>(blocks[index].size()));
         }
         OA_CHECK(register_block_calls[c.first_call + 4].called == register_block_calls_directives);
-        services::CommandTable commands{};
-        core_register_status_labels(table, commands, profiles_handlers);
-        OA_CHECK(commands.count == 3);
-        OA_CHECK(commands.entries[2].handler == profiles_handlers.limit);
+        EmptyMatch match;
+        core_register_status_labels(table, match.commands);
+        OA_CHECK(match.commands.state.table.count == 3);
         OA_CHECK(table.count == 77);
         for (std::size_t i = 0; i < std::size(expected); ++i) {
             const auto& label = table.labels[i];
@@ -1580,11 +1585,12 @@ int main() {
     check_ends_the_program([] { not_implemented("pending"); }, "not implemented: pending");
     check_ends_the_program(
         [] {
-            services::CommandTable commands{};
-            commands.count = 256;
-            core_add_debug_vars(commands, profiles_handlers);
+            EmptyMatch match;
+            match.commands.rows.fill({1, 1, 0});
+            match.commands.state.table.count = match.commands.rows.size();
+            core_add_debug_vars(match.commands);
         },
-        "profile command table full"
+        "not implemented: command table full"
     );
     check_ends_the_program(
         [] {

@@ -139,8 +139,10 @@ using CommandHandler = void (*)(TokenLine* line);
 inline constexpr std::size_t command_name_capacity = 48;
 inline constexpr std::size_t command_table_capacity = 256;
 
-/// One named command. `Handler` is the game's function: a token line for one
-/// game, the match and the command line for the other.
+/// One named command that stores its own name. `Handler` is the function it runs.
+///
+/// Sorted rows that refer to a name catalogue use `command_insert_sorted` and
+/// `command_bind_named` instead.
 template <class Handler>
 struct GameCommand {
     char name[command_name_capacity]{};
@@ -300,11 +302,11 @@ void command_table_clear_fallback(CommandTable* table) noexcept;
 /// Writes `body` into the catalogue slot of the sorted row named `name`.
 ///
 /// `name_of` reads a row's name. `index_of` reads its one-based slot number.
-/// Capitals in the name do not matter. Returns false when no row matches or
-/// the slot number is outside the catalogue.
+/// Capitals in the name do not matter. Returns the row, or null when no row
+/// matches or the slot number is outside the catalogue.
 template <class Record, class NameOf, class IndexOf, class Handler>
-bool command_bind_named(
-    const Record* rows,
+Record* command_bind_named(
+    Record* rows,
     std::size_t count,
     NameOf name_of,
     IndexOf index_of,
@@ -315,12 +317,12 @@ bool command_bind_named(
 ) {
     const std::size_t pos = command_lower_bound(rows, count, name, name_of);
     if (pos >= count || compare_nocase(name_of(rows[pos]), name) != 0)
-        return false;
+        return nullptr;
     const auto number = index_of(rows[pos]);
     if (number == 0 || static_cast<std::size_t>(number) > slot_count)
-        return false;
+        return nullptr;
     slots[static_cast<std::size_t>(number - 1)] = body;
-    return true;
+    return &rows[pos];
 }
 
 /// One handler the dispatcher may run, and the classes it accepts.

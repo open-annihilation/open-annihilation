@@ -7,8 +7,6 @@
 #include "oa/kingdoms/data/languages.hpp"
 #include "oa/kingdoms/sim/orders/order_queue.hpp"
 
-#include "oa/ui/services/commands.hpp"
-
 #include <array>
 #include <cstdint>
 #include <cstddef>
@@ -107,35 +105,10 @@ void console_clear_status_labels(StatusTable& table);
 inline constexpr std::array profile_names{"plan", "weight", "limit"};
 inline constexpr uint32_t profile_class = 8;
 
-/// The profile reader supplies these three token-line handlers. Each takes
-/// the parsed line and returns no result. All three must be bound.
-struct ProfileDirectives {
-    oa::ui::services::CommandHandler plan{};
-    oa::ui::services::CommandHandler weight{};
-    oa::ui::services::CommandHandler limit{};
-};
-
 /// Enables weight and limit updates for the matching plan.
 ///
 /// @param[out] match the profile reader's full match word
 void core_set_quality_match_flag(uint32_t& match);
-
-/// Registers plan, weight and limit under the profile command mask.
-/// A missing handler or a full command table ends the program.
-///
-/// @param[in,out] commands named commands of the current session
-/// @param handlers the profile reader's three handlers
-void core_add_debug_vars(oa::ui::services::CommandTable& commands, ProfileDirectives handlers);
-
-/// Registers the ready, ground, aircraft and order labels, sorting after
-/// each block, then installs the profile directives.
-///
-/// @param[in,out] table empty status table for this session
-/// @param[in,out] commands named commands of the current session
-/// @param handlers the profile reader's three handlers
-void core_register_status_labels(
-    StatusTable& table, oa::ui::services::CommandTable& commands, ProfileDirectives handlers
-);
 
 /// Names the routines of the console that have no body yet.
 ///

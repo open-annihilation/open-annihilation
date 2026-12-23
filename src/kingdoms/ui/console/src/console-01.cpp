@@ -411,25 +411,6 @@ void core_set_quality_match_flag(uint32_t& match) {
     match = 1;
 }
 
-void core_add_debug_vars(oa::ui::services::CommandTable& commands, ProfileDirectives handlers) {
-    if (!handlers.plan)
-        not_implemented("plan");
-    if (!handlers.weight)
-        not_implemented("weight");
-    if (!handlers.limit)
-        not_implemented("limit");
-    const oa::ui::services::CommandRegistration entries[]{
-        {profile_names[0], handlers.plan, profile_class},
-        {profile_names[1], handlers.weight, profile_class},
-        {profile_names[2], handlers.limit, profile_class},
-        {}
-    };
-    if (!oa::ui::services::command_table_register(&commands, entries)) {
-        std::fputs("profile command table full\n", stderr);
-        std::abort();
-    }
-}
-
 void StatusTable::register_orders() {
     console_insert_status_labels(*this, ready_labels);
     console_insert_status_labels(*this, ground_labels);
@@ -467,13 +448,6 @@ const char* text_lookup_indexed_string(
     if (!row)
         not_implemented("order status label");
     return data::languages::translate(&language, row->status_key);
-}
-
-void core_register_status_labels(
-    StatusTable& table, oa::ui::services::CommandTable& commands, ProfileDirectives handlers
-) {
-    table.register_orders();
-    core_add_debug_vars(commands, handlers);
 }
 
 void console_clear_status_labels(StatusTable& table) {

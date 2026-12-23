@@ -7,11 +7,13 @@
 
 #include "oa/formats/hpi.hpp"
 #include "oa/kingdoms/ui/frontend/messages.hpp"
+#include "oa/kingdoms/ui/hud/desktop.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/scratch_directory.hpp"
 
 #include <cstring>
 #include <filesystem>
+#include <stdexcept>
 #include <string_view>
 
 namespace {
@@ -86,6 +88,34 @@ uint32_t catalogue_mask(std::string_view name) {
     return 0;
 }
 
+/// A command sees the desktop lent to it. The match forgets the desktop when
+/// the loan ends, also when the command throws.
+void check_lent_desktop(MatchCommands& commands) {
+    auto& state = commands.state;
+    ui::hud::Desktop desktop{state.game};
+    static const ui::hud::Desktop* seen;
+    seen = nullptr;
+    commands.handlers.front() = [](CommandContext& active, const CommandLine&) {
+        seen = active.desktop;
+        throw std::runtime_error("command");
+    };
+    bool thrown = false;
+    try {
+        const CommandDesktop lent(state, desktop);
+        (void)dispatch_named(state, commands.names.front());
+    } catch (const std::runtime_error&) {
+        thrown = true;
+    }
+    OA_CHECK(thrown);
+    OA_CHECK(seen == &desktop);
+    OA_CHECK(state.desktop == nullptr);
+    {
+        const CommandDesktop lent(state, desktop);
+        OA_CHECK(state.desktop == &desktop);
+    }
+    OA_CHECK(state.desktop == nullptr);
+}
+
 } // namespace
 
 int main() {
@@ -95,7 +125,7 @@ int main() {
     oa::kingdoms::netgame::records::RecordSession session{game};
     MatchCommands commands{session};
     UnitKeys keys{};
-    register_profile_commands(commands);
+    core_add_debug_vars(commands);
     register_unit_commands(commands.state.table, keys, store);
     core_register_startup_hooks(commands);
 
@@ -143,6 +173,7 @@ int main() {
     OA_CHECK(dispatch_named(state, "SaveGame") == 0);
     OA_CHECK(dispatch_named(state, "LoadGame") == 0);
     OA_CHECK(state.contour_second == before);
+    check_lent_desktop(commands);
 
     std::filesystem::remove_all(root);
     return oa::test::check_exit_status();

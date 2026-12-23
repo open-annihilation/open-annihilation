@@ -10,7 +10,7 @@ Kingdoms registers 77 status labels in four blocks: 1 ready, 25 ground, 27 air a
 
 `console_create_dialog`, `console_destroy_dialog`, `console_place_dialog_bottom` and `console_handle_dialog_keys` open, close, position and handle input for the dialog. `console_select_unit_mask` joins the typed tokens with spaces and applies a sixteen-word mask.
 
-`core_register_status_labels` registers the four blocks and calls `core_add_debug_vars` to install the profile reader's plan, weight and limit handlers in the shared command table. `core_set_quality_match_flag` enables profile updates.
+`core_register_status_labels` registers the four blocks and calls `core_add_debug_vars`, which adds the plan, weight and limit directives to the match's command table. The battle calls it when it binds the computer players' profile. `core_set_quality_match_flag` enables profile updates.
 
 `not_implemented_routines()` is empty. `not_implemented` prints `not implemented:` and the name it is given, then ends the program.
 
@@ -38,7 +38,7 @@ attaches its own bodies to those rows by command name. A command whose
 handler is missing does nothing, and the match plays on. The `kingdoms-ui-console-startup` test
 checks traffic, all 158 bindings, handler sharing and fallback dispatch.
 
-`console/registration.hpp` holds the sorted command rows. `command_lower_bound` and `command_insert_sorted` find and insert them, and `command_dispatch_choice` chooses the handler from the row or the fallback. Registration inserts before names that match without regard to case and updates an exact first match. The caller owns the name, handler and row storage. A zero name ends a registration list. Dispatch looks up one row and runs the body that row names.
+`console/registration.hpp` holds the sorted command rows. `command_lower_bound` and `command_insert_sorted` find and insert them, and `command_dispatch_choice` chooses the handler from the row or the fallback. Registration inserts before names that match without regard to case and updates an exact first match. The caller owns the name, handler and row storage. A zero name ends a registration list. Dispatch looks up one row and runs the body that row names. `CommandDesktop` lends the battle desktop to the commands a key or a typed line runs, and takes it back when they end.
 
 `console/unit_commands.hpp` adds 44 names to the match table. The 43 handlers follow the order of `unit_command_names()` with one shared slot for Facing and FacingQueue. The first 33 names use mask 16. The debug and clipboard commands use mask 4.
 

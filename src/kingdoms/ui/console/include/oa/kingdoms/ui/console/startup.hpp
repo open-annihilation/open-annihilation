@@ -38,9 +38,16 @@ struct MatchCommands {
     MatchCommands& operator=(const MatchCommands&) = delete;
 };
 
-/// Registers the computer player's directives before opening the profile file.
+/// Registers plan, weight and limit under the profile command mask, before the
+/// computer player's profile file is read. A full command table ends the program.
 /// @param[in,out] commands command owner retained through match startup
-void register_profile_commands(MatchCommands& commands);
+void core_add_debug_vars(MatchCommands& commands);
+
+/// Registers the ready, ground, aircraft and order labels, sorting after
+/// each block, then the profile directives.
+/// @param[in,out] table empty status table for this match
+/// @param[in,out] commands command owner retained through match startup
+void core_register_status_labels(StatusTable& table, MatchCommands& commands);
 
 /// Resets traffic counters at the current simulation tick, registers the
 /// three match lists after the unit commands and installs the fallback.

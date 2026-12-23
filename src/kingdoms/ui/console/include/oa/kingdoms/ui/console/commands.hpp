@@ -153,6 +153,30 @@ struct CommandContext {
     hud::CommandUi* command_ui{};       ///< controls for the unit command menu
 };
 
+/// Lends a battle desktop to the commands run while this object lives, and
+/// takes it back at the end, also when a command throws.
+class CommandDesktop {
+  public:
+
+    /// @param[in,out] state the match whose commands use the desktop
+    /// @param desktop live battle controls, which must outlive this object
+    CommandDesktop(CommandContext& state, hud::Desktop& desktop) : state_(state) {
+        state_.desktop = &desktop;
+    }
+
+    /// Leaves the match without a desktop.
+    ~CommandDesktop() { state_.desktop = nullptr; }
+
+    /// One owner takes the desktop back.
+    CommandDesktop(const CommandDesktop&) = delete;
+    /// One owner takes the desktop back.
+    CommandDesktop& operator=(const CommandDesktop&) = delete;
+
+  private:
+
+    CommandContext& state_;
+};
+
 /// Posts a nonempty line when the interface allows message lines. The ring
 /// drops its oldest line on overflow. Remote players also trigger a sound.
 /// @param[in,out] state match, interface options, playback and battle desktop

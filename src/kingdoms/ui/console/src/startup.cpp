@@ -159,7 +159,7 @@ MatchCommands::MatchCommands(netgame::records::RecordSession& session) : state{s
     state.session = &session;
 }
 
-void register_profile_commands(MatchCommands& commands) {
+void core_add_debug_vars(MatchCommands& commands) {
     constexpr oa_ref32 names = unit_command_count + match_command_count;
     constexpr oa_ref32 handlers = unit_handler_count + match_command_count;
     constexpr CommandHandler directives[]{
@@ -179,6 +179,11 @@ void register_profile_commands(MatchCommands& commands) {
             commands.state.table, {names + i + 1, handlers + i + 1, profile_class}
         );
     }
+}
+
+void core_register_status_labels(StatusTable& table, MatchCommands& commands) {
+    table.register_orders();
+    core_add_debug_vars(commands);
 }
 
 void core_register_startup_hooks(MatchCommands& commands) {

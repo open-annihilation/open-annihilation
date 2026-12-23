@@ -99,14 +99,13 @@ bool selection_can(void* context, oa::ui::touch_hud::Order order) {
 /// @param command the command to run whatever its key, or null for the key's own
 void run_battle_key(Setup& state, int32_t code, const char* command = nullptr) {
     BattleGesture input(state);
-    state.commands.state.desktop = &input.desktop;
+    const ui::console::CommandDesktop lent(state.commands.state, input.desktop);
     if (command) {
         (void)ui::console::console_exec_typed_line(state.commands.state, command, 0);
     } else {
         state.pending_key = code;
         state.hooks.dispatch_keys(&state);
     }
-    state.commands.state.desktop = nullptr;
 }
 
 /// Reports what a press in the diplomacy dialog did, and drops a closed dialog.

@@ -125,10 +125,12 @@ void battle_numbered_command(
 }
 
 /// Attaches one battle command body to the sorted row of that name.
-void bind_command(Setup& setup, const char* name, ui::console::CommandHandler handler) {
+/// @return the row, whose class mask the caller may widen
+ui::console::CommandBinding&
+bind_command(Setup& setup, const char* name, ui::console::CommandHandler handler) {
     auto& commands = setup.commands;
     auto& table = commands.state.table;
-    const bool stored = oa::ui::services::command_bind_named(
+    auto* bound = oa::ui::services::command_bind_named(
         table.rows.data(),
         table.count,
         [&](const ui::console::CommandBinding& row) {
@@ -146,8 +148,9 @@ void bind_command(Setup& setup, const char* name, ui::console::CommandHandler ha
         name,
         handler
     );
-    if (!stored)
+    if (!bound)
         records::not_implemented("battle command");
+    return *bound;
 }
 
 /// Binds category filters to the definitions and selection of this match.
@@ -706,9 +709,8 @@ ui::console::DialogHooks console_dialog_hooks(Setup& state) {
         auto& active = match(context);
         // A typed battle command uses the same desktop a key binding installs.
         BattleGesture input(active);
-        active.commands.state.desktop = &input.desktop;
+        const ui::console::CommandDesktop lent(active.commands.state, input.desktop);
         const auto mask = ui::console::console_exec_typed_line(active.commands.state, text, 0);
-        active.commands.state.desktop = nullptr;
         float level = 0;
         float cap = 0;
         const auto seat = active.game.local_seat;
@@ -880,34 +882,25 @@ void close_console_line(Setup& state) {
 
 void bind_stats_command(Setup& state) {
     namespace console = ui::console;
-    constexpr std::string_view name = "stats";
-    auto& commands = state.commands;
-    auto& table = commands.state.table;
-    const auto rows = std::span{commands.rows}.first(table.count);
-    const auto row = std::ranges::find_if(rows, [&](const console::CommandBinding& each) {
-        return std::string_view(commands.names[each.name - 1]) == name;
-    });
-    if (row == rows.end())
-        records::not_implemented("the stats command");
+    auto& row = bind_command(
+        state, "stats", [](console::CommandContext& command, const console::CommandLine& line) {
+            if (command.developer)
+                console::console_set_stats(command, line);
+            else
+                toggle_frame_stats(
+                    match(command.hooks.context), console::console_get_token_int(line, 1, -1)
+                );
+        }
+    );
     // The original keeps the word for its developers, whose class no player's
     // line has. As an option any player may type it.
-    row->mask |= oa::ui::services::command_class::option;
-    commands.handlers[row->handler - 1] = [](console::CommandContext& command,
-                                             const console::CommandLine& line) {
-        if (command.developer)
-            console::console_set_stats(command, line);
-        else
-            toggle_frame_stats(
-                match(command.hooks.context), console::console_get_token_int(line, 1, -1)
-            );
-    };
+    row.mask |= oa::ui::services::command_class::option;
 }
 
 void bind_profile(Setup& setup) {
     namespace profile = sim::ai::profile;
     namespace console = ui::console;
-    setup.labels.register_orders();
-    console::register_profile_commands(setup.commands);
+    console::core_register_status_labels(setup.labels, setup.commands);
     auto& commands = setup.commands.state.hooks;
     // One clock serves every owner that adds to the profile bars.
     setup.env.phase = setup.hooks.phase = setup.status.clock = profile_clock(setup);
