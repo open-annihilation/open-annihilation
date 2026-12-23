@@ -16,6 +16,10 @@
 #include <string>
 #include <string_view>
 
+namespace oa::data::script_host {
+struct Bank;
+}
+
 namespace oa::kingdoms::sim::orders {
 struct OrderQueueEnv;
 struct OrderPieceEnv;
@@ -81,6 +85,9 @@ struct BrainMatchSources {
     /// type's weapon range unset.
     const oa::kingdoms::KingdomsWeapon* weapons{};
     int weapon_count{};
+    /// What each brain's turns may spend. For tests: the game leaves it null,
+    /// and every brain has the default bank.
+    const oa::data::script_host::Bank* bank{};
 };
 
 /// Seats the brains `sources` names.
@@ -102,6 +109,10 @@ open_brain_match(const BrainMatchSources& sources, std::ostream& out, std::strin
 [[nodiscard]] bool brain_match_playing(const BrainMatch* match, uint8_t seat);
 
 /// Runs one turn of the script on `seat`. A seat with no script does nothing.
+/// A turn past its budget is owed, and one far past it is cut short; the
+/// script plays on from its next turn. A script that owes too much rests: its
+/// turns are skipped until it has paid enough back. Only an error, or turns
+/// that hang, stop the script, and the original computer player plays on.
 /// In a match without a tick budget the seat's first turn is written to
 /// standard output.
 void brain_match_play(BrainMatch* match, uint8_t seat);

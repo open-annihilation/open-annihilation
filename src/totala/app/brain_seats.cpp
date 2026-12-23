@@ -43,7 +43,6 @@ constexpr PackagePolicy installed_policy{
     .too_large = "the package is larger than 128 MiB",
     .not_regular = "the package holds a file that is not a regular file",
     .refuse_colon = true,
-    .installer_entries = true,
 };
 
 bool folder_name(std::string_view id) {

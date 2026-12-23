@@ -297,7 +297,7 @@ std::optional<ToolSeat> open_deck(
 
 bool tick_of(ToolSeat& seat, const char* label) {
     oa::data::script_host::ScriptError error;
-    if (seat.tick(1, error))
+    if (seat.tick(1, error) == oa::sim::brains::ToolTurn::played)
         return true;
     std::cerr << label << ": " << error.message << '\n';
     return false;

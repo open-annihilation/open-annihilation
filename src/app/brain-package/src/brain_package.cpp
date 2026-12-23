@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Reads one installed brain and turns a level and options into the spec a
-// seat is opened with. The installer's own entries are passed over by the
-// game's rules.
+// seat is opened with. The installer's own entries are passed over.
 
 #include "oa/app/brain_package.hpp"
 
@@ -69,7 +68,7 @@ bool listed_paths(
         fs::recursive_directory_iterator cursor{folder};
         for (; cursor != end; ++cursor) {
             const fs::directory_entry& entry = *cursor;
-            if (policy.installer_entries && cursor.depth() == 0 &&
+            if (cursor.depth() == 0 &&
                 installer_entry(oa::platform::path_to_utf8(entry.path().filename()))) {
                 cursor.disable_recursion_pending();
                 continue;
@@ -92,8 +91,6 @@ bool listed_paths(
                 error = policy.not_regular;
                 return false;
             }
-            if (policy.origin_anywhere && entry.path().filename() == origin_file_name)
-                continue;
             std::error_code relative_error;
             const fs::path relative = fs::relative(entry.path(), folder, relative_error);
             if (relative_error) {

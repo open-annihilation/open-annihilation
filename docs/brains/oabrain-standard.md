@@ -495,9 +495,6 @@ A brain seated in a network game owes and rests only on the machine that
 runs it, so the other machines see its orders arrive later and never a
 different match.
 
-In Kingdoms a turn does stop the brain when it spends more than the bank
-holds or runs longer than 250 milliseconds, and nothing is owed.
-
 Passing the Lua memory cap stops with
 `the script used more than its `, the cap in mebibytes, and
 ` MiB of memory`. For this cap that number is 64.

@@ -529,53 +529,6 @@ void a_banked_loop_is_cut_short(const char* function_name) {
     OA_CHECK(!sandbox->failed());
 }
 
-/// A bank that stops at its budget fails the sandbox at the balance and at the
-/// real-time limit, each with its own sentence, and owes nothing.
-void a_bank_that_stops_fails_at_its_budget() {
-    host::Profile profile = bank_profile();
-    profile.bank.stop_at_budget = true;
-    {
-        Package package;
-        host::ScriptError error;
-        auto sandbox = open_with(package, error, profile);
-        if (!sandbox || !define(*sandbox, package, error))
-            return;
-        OA_CHECK(finished(sandbox->call_banked("tick", named_hooks("empty"), error)));
-        while (sandbox->bank_balance() < sandbox->bank_limit())
-            sandbox->refill_bank();
-        const host::BankedEnd end = sandbox->call_banked("tick", named_hooks("caught"), error);
-        OA_CHECK(end == host::BankedEnd::failed);
-        OA_CHECK(error.kind == host::ErrorKind::instruction_budget);
-        OA_CHECK(
-            error.message == "the script ran past its allowance of 60000000 instructions "
-                             "(2000000 a tick, banked up to 60000000)"
-        );
-        OA_CHECK(sandbox->failed());
-        const uint64_t used = sandbox->instructions_used();
-        OA_CHECK(used >= 60'000'000);
-        OA_CHECK(used <= 60'000'000 + static_cast<uint64_t>(host::budget_check_interval));
-        OA_CHECK(sandbox->bank_balance() == 0);
-        OA_CHECK(sandbox->bank_debt() == 0);
-        OA_CHECK(!sandbox->bank_resting());
-    }
-    profile.bank = host::Bank{UINT64_MAX, 1, std::chrono::milliseconds{50}};
-    profile.bank.stop_at_budget = true;
-    Package package;
-    host::ScriptError error;
-    auto sandbox = open_with(package, error, profile);
-    if (!sandbox || !define(*sandbox, package, error))
-        return;
-    const host::BankedEnd end = sandbox->call_banked("tick", named_hooks("forever"), error);
-    OA_CHECK(end == host::BankedEnd::failed);
-    OA_CHECK(error.kind == host::ErrorKind::time_limit);
-    OA_CHECK(
-        error.message == "tick ran for more than 50 milliseconds on this computer; the stop is for "
-                         "the computer's speed, not the script's instructions"
-    );
-    OA_CHECK(sandbox->failed());
-    OA_CHECK(sandbox->bank_time_debt() == std::chrono::microseconds{0});
-}
-
 // A hundred ticks' allowance owed rests the bank; refills while it rests
 // bring the debt down, and at ninety it is made again.
 void a_bank_rests_while_it_owes_too_much() {
@@ -898,7 +851,6 @@ int main() {
     a_banked_loop_is_cut_short("forever");
     a_banked_loop_is_cut_short("caught");
     a_banked_loop_is_cut_short("handled");
-    a_bank_that_stops_fails_at_its_budget();
     a_bank_rests_while_it_owes_too_much();
     a_banked_call_is_cut_short_on_the_clock();
     a_bank_rests_while_it_owes_too_much_time();

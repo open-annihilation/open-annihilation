@@ -16,6 +16,7 @@
 #include "oa/app/brain_package.hpp"
 #include "oa/base/text.hpp"
 #include "oa/data/brain_library/library.hpp"
+#include "oa/data/script_host/script_host.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/sim/brains/seat.hpp"
 
@@ -44,7 +45,6 @@ constexpr oa::app::PackagePolicy package_policy{
     .outside_path = "the brain folder could not be read",
     .too_large = "the brain package is larger than 128 MiB",
     .refuse_folder_link = true,
-    .origin_anywhere = true,
 };
 
 struct HeldSeat {
@@ -106,6 +106,8 @@ struct BrainMatch {
     int32_t map_world_z{};
     const KingdomsWeapon* weapons{};
     int weapon_count{};
+    /// The bank a test gives every brain, in place of the default.
+    std::optional<oa::data::script_host::Bank> bank{};
 };
 
 namespace {
@@ -429,8 +431,8 @@ std::string seat_package(
     spec.spec = oa::app::seat_spec(
         static_cast<uint8_t>(player), *installed, resolved, files, options, networks
     );
-    // A turn past its budget stops the brain in this game; it owes nothing.
-    spec.spec.bank.stop_at_budget = true;
+    if (match.bank)
+        spec.spec.bank = *match.bank;
     // ComputerHost is still the Total Annihilation host. Kingdoms leaves its
     // world null and answers through the calls below.
     spec.calls.host.context = &match;
@@ -649,6 +651,8 @@ open_brain_match(const BrainMatchSources& sources, std::ostream& out, std::strin
     match->seed = sources.seed;
     match->ticks = sources.ticks;
     match->map_name = sources.map_name;
+    if (sources.bank != nullptr)
+        match->bank = *sources.bank;
     copy_match_view(*match, sources);
     prepare_types(*match);
     const oa::data::brain_facts::GameFacts facts = facts_of(*match);
@@ -713,15 +717,21 @@ void brain_match_play(BrainMatch* match, uint8_t seat) {
     match->issuing = seat;
     oa::data::script_host::ScriptError error;
     const uint32_t tick = match->game != nullptr ? match->game->sim_tick : 0;
-    if (!held.tool.tick(tick, error)) {
+    const oa::sim::brains::ToolTurn turn = held.tool.tick(tick, error);
+    match->issuing = 255;
+    // A turn skipped while the brain rests ran nothing.
+    if (turn == oa::sim::brains::ToolTurn::rested)
+        return;
+    if (turn == oa::sim::brains::ToolTurn::failed) {
         held.stopped = true;
         held.stopped_tick = tick;
         held.stop_reason = open_reason(error);
         held.tool = oa::sim::brains::ToolSeat{};
-    } else if (oa::data::script_host::Sandbox* box = held.tool.sandbox()) {
-        held.instructions += box->instructions_used();
+        return;
     }
-    match->issuing = 255;
+    // A turn cut short counts what it ran, and the brain plays on.
+    if (const oa::data::script_host::Sandbox* box = held.tool.sandbox())
+        held.instructions += box->instructions_used();
 }
 
 void brain_match_note(BrainMatch* match, uint32_t tick) {

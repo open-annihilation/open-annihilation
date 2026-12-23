@@ -600,7 +600,21 @@ struct ToolSeatSpec {
     const match_runtime::SetUpRecord* setup{};
 };
 
-/// One brain seated with no match, for a test or a tool.
+/// How one turn of a tool seat ended.
+enum class ToolTurn : uint8_t {
+    /// The turn ran to its end.
+    played,
+    /// The turn ran past its overrun and was cut short. The brain plays on
+    /// from its next turn, and owes what it ran past its budget.
+    cut,
+    /// The brain owes too much: the turn was skipped, and paid some of it back.
+    rested,
+    /// The turn or an earlier phase failed, or the turns hung. The seat plays
+    /// no more.
+    failed,
+};
+
+/// One brain seated with no match: a Kingdoms seat, a test's or a tool's.
 ///
 /// `open` loads the package, runs fits and start, and keeps the sandbox.
 /// It does not take a player slot and it does not note a difficulty. `tick`
@@ -638,13 +652,14 @@ class ToolSeat {
     /// Runs `hooks.onTick` for `tick`.
     ///
     /// The world's tick is set to `tick` first, so `me.tick` matches the
-    /// argument. A seat with no `onTick` runs nothing and succeeds.
+    /// argument. A seat with no `onTick` runs nothing and counts as played.
+    /// The bank is refilled first. While it rests the turn is skipped, as a
+    /// match seat's is.
     ///
     /// @param tick the turn, the same value `onTick` receives
-    /// @param[out] error set when the call returns false
-    /// @return false when this turn was cut short, or this turn or an earlier
-    ///     phase failed; after a cut the seat can tick again
-    [[nodiscard]] bool tick(uint32_t tick, oa::data::script_host::ScriptError& error);
+    /// @param[out] error set when the turn was cut short or failed
+    /// @return how the turn ended
+    [[nodiscard]] ToolTurn tick(uint32_t tick, oa::data::script_host::ScriptError& error);
 
     /// Whether this package matched the Classic fingerprint.
     ///

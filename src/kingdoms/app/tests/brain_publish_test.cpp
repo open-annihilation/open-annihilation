@@ -57,7 +57,7 @@ bool tick_seat(SightMatch& match, const char* script, const char* label) {
         std::cerr << label << " open: " << error.message << '\n';
         return false;
     }
-    if (seat->tick(1, error))
+    if (seat->tick(1, error) == oa::sim::brains::ToolTurn::played)
         return true;
     std::cerr << label << ": " << error.message << '\n';
     return false;

@@ -147,8 +147,6 @@ struct Sandbox::Control {
     std::chrono::milliseconds bank_hang_limit{hang_time_limit};
     /// True while the bank rests (`Sandbox::bank_resting`).
     bool bank_resting{};
-    /// `Bank::stop_at_budget`: a banked call past its budget fails the sandbox.
-    bool bank_stops{};
 
     ErrorKind pending_kind{ErrorKind::none};
     ErrorKind raised_kind{ErrorKind::none};

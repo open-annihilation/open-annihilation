@@ -115,15 +115,6 @@ void write_time_message(Control& control) {
     cursor = append_text(cursor, end, control.phase.c_str());
     cursor = append_text(cursor, end, " ran for more than ");
     cursor = append_length(cursor, end, control.time_limit);
-    if (control.banked_call && control.bank_stops) {
-        append_text(
-            cursor,
-            end,
-            " on this computer; the stop is for the computer's speed, not the script's "
-            "instructions"
-        );
-        return;
-    }
     if (control.banked_call) {
         append_text(
             cursor,
@@ -141,7 +132,6 @@ void copy_profile_bank(Control& control, const Bank& bank) {
     control.bank_per_tick = bank.per_tick;
     control.bank_call_time_limit = bank.call_time_limit;
     control.bank_hang_limit = bank.hang_limit;
-    control.bank_stops = bank.stop_at_budget;
     if (bank.per_tick == 0) {
         control.bank_limit = 0;
         control.bank_balance = 0;
@@ -166,26 +156,6 @@ uint64_t saturating_times(uint64_t value, uint64_t times) noexcept {
 /// Instructions one banked call may spend past the balance.
 uint64_t instruction_overrun(const Control& control) noexcept {
     return saturating_times(control.bank_per_tick, call_overrun_budgets);
-}
-
-/// Writes the sentence a banked call raises when it spends `balance`, for a
-/// bank that stops there.
-void write_banked_stop_message(Control& control, uint64_t balance) {
-    char balance_text[32]{};
-    char per_tick_text[32]{};
-    char limit_text[32]{};
-    append_u64(balance_text, balance_text + sizeof balance_text, balance);
-    append_u64(per_tick_text, per_tick_text + sizeof per_tick_text, control.bank_per_tick);
-    append_u64(limit_text, limit_text + sizeof limit_text, control.bank_limit);
-    char* cursor = control.banked_instruction_message;
-    char* end = control.banked_instruction_message + sizeof control.banked_instruction_message;
-    cursor = append_text(cursor, end, "the script ran past its allowance of ");
-    cursor = append_text(cursor, end, balance_text);
-    cursor = append_text(cursor, end, " instructions (");
-    cursor = append_text(cursor, end, per_tick_text);
-    cursor = append_text(cursor, end, " a tick, banked up to ");
-    cursor = append_text(cursor, end, limit_text);
-    append_text(cursor, end, ")");
 }
 
 /// Writes the sentence a banked call raises when it spends `balance` and the
@@ -246,9 +216,7 @@ void restore_banked_call(
     Control& control, uint64_t balance, std::chrono::steady_clock::duration ran
 ) noexcept {
     const uint64_t used = control.instructions_used;
-    if (control.bank_stops) {
-        control.bank_balance = used < balance ? balance - used : 0;
-    } else if (used <= balance) {
+    if (used <= balance) {
         control.bank_balance = balance - used;
     } else {
         control.bank_balance = 0;
@@ -256,8 +224,7 @@ void restore_banked_call(
     }
     const std::chrono::steady_clock::duration limit = control.bank_call_time_limit;
     if (ran > limit) {
-        if (!control.bank_stops)
-            control.bank_time_debt += ran - limit;
+        control.bank_time_debt += ran - limit;
     } else {
         const std::chrono::steady_clock::duration unused = limit - ran;
         control.bank_time_debt = unused >= control.bank_time_debt
@@ -1143,39 +1110,21 @@ BankedEnd Sandbox::call_banked(std::string_view phase, const CallHooks& hooks, S
             return BankedEnd::no_bank;
         }
 
-        if (control_->bank_stops && control_->bank_balance == 0) {
-            write_banked_stop_message(*control_, 0);
-            ScriptError result;
-            result.kind = ErrorKind::instruction_budget;
-            result.package_id = control_->package_id;
-            result.phase.assign(phase.begin(), phase.end());
-            result.message = control_->banked_instruction_message;
-            fail(result);
-            error = failure_;
-            return BankedEnd::failed;
-        }
-
         // The allowance is the balance this call starts with and the overrun
         // past it. The count it uses comes off that balance afterwards, and
-        // what the balance did not hold is owed, success or failure. A bank
-        // that stops at its budget allows no overrun.
+        // what the balance did not hold is owed, success or failure.
         const uint64_t balance = control_->bank_balance;
-        const bool stops = control_->bank_stops;
-        control_->instruction_allowance =
-            stops ? balance : saturating_add(balance, instruction_overrun(*control_));
-        control_->time_limit = stops ? control_->bank_call_time_limit : banked_time_cap(*control_);
+        control_->instruction_allowance = saturating_add(balance, instruction_overrun(*control_));
+        control_->time_limit = banked_time_cap(*control_);
         control_->banked_call = true;
-        if (stops)
-            write_banked_stop_message(*control_, balance);
-        else
-            write_banked_instruction_message(*control_, balance);
+        write_banked_instruction_message(*control_, balance);
         control_->spent_allowance_message = control_->banked_instruction_message;
         control_->instructions_used = 0;
         control_->call_hooks = hooks;
         control_->has_read = hooks.read != nullptr;
         control_->mode = PhaseMode::call;
         bool cut = false;
-        const bool ran = enter(phase, error, stops ? nullptr : &cut);
+        const bool ran = enter(phase, error, &cut);
         const std::chrono::steady_clock::duration took =
             std::chrono::steady_clock::now() - control_->phase_started;
         restore_banked_call(*control_, balance, took);

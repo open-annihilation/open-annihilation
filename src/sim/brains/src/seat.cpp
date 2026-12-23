@@ -1353,21 +1353,32 @@ std::optional<ToolSeat> ToolSeat::open(const ToolSeatSpec& spec, script_host::Sc
     return tool;
 }
 
-bool ToolSeat::tick(uint32_t turn, script_host::ScriptError& error) {
+ToolTurn ToolSeat::tick(uint32_t turn, script_host::ScriptError& error) {
     if (body == nullptr || !body->seat.sandbox.has_value())
-        return false;
+        return ToolTurn::failed;
     Seat& held = body->seat;
+    held.sandbox->refill_bank();
+    if (held.sandbox->bank_resting()) {
+        held.sandbox->rest_bank();
+        return ToolTurn::rested;
+    }
     begin_order_turn(held);
     if (held.calls.host.world != nullptr)
         held.calls.host.world->game.tick = turn;
-    held.sandbox->refill_bank();
     ToolTick box;
     box.seat = &held;
     box.turn = turn;
     script_host::CallHooks call;
     call.context = &box;
     call.push = push_tool_tick;
-    return held.sandbox->call_banked("tick", call, error) == script_host::BankedEnd::finished;
+    switch (held.sandbox->call_banked("tick", call, error)) {
+    case script_host::BankedEnd::finished:
+        return ToolTurn::played;
+    case script_host::BankedEnd::cut:
+        return ToolTurn::cut;
+    default:
+        return ToolTurn::failed;
+    }
 }
 
 bool ToolSeat::classic() const noexcept {

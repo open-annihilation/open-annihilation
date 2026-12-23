@@ -11,7 +11,10 @@ aabc7400ac7e70b7. With the seats swapped, the built-in player on seat 1
 wins at tick 23482, digest 992502ae87355d80. A built-in pair at easy and
 medium builds on both seats. A second brain has its monarch build a
 Barracks and queues Swordsmen at it by name: the seat ends with more
-units than it began with. The built-in pair on Zhon and Taros (sides 3
+units than it began with. Its turn at tick 15 never ends: that turn is cut
+short and the brain plays on. The first brain is installed as the Library
+leaves one it has updated, with an origin record at its top and a .backup
+that keeps the version before it. The built-in pair on Zhon and Taros (sides 3
 and 2 of the game's side list) prints those sides, builds on both seats
 and plays otherwise than the pair on the first two sides. A side the list
 does not have is refused before the match starts.
@@ -78,12 +81,19 @@ return hooks
 """
 
 
+# The record the installer writes beside a package it installed from a file.
+ORIGIN_RECORD = "oa-origin: 1\norigin: file\nsha256: " + "0" * 64 + "\ninstalled: 2026-12-20\n"
+
+
 BUILD_SCRIPT = """local hooks = {}
 function hooks.start()
   brain.interface(2)
 end
 function hooks.onTick(tick)
   local units = me:units()
+  if tick == 15 then
+    while true do end
+  end
   if tick == 30 then
     local monarch = units[1]
     monarch:build("ARAKEEP", {x = monarch.x + 300, y = monarch.y, z = monarch.z + 300})
@@ -104,6 +114,17 @@ def plant(folder, script=SCRIPT, brain_id="kingdoms-patrol"):
     manifest = MANIFEST.replace("id: kingdoms-patrol", f"id: {brain_id}")
     (folder / "oabrain.yaml").write_text(manifest, encoding="utf-8")
     (folder / "brain.lua").write_text(script, encoding="utf-8")
+
+
+def keep_older_version(folder):
+    """Writes what an update leaves: the origin record, and the version it replaced."""
+    (folder / ".oa-origin.yaml").write_text(ORIGIN_RECORD, encoding="utf-8")
+    kept = folder / ".backup"
+    kept.mkdir()
+    older = MANIFEST.replace('version: "1.0"', 'version: "0.9"')
+    (kept / "oabrain.yaml").write_text(older, encoding="utf-8")
+    (kept / "brain.lua").write_text('error("the older version")\n', encoding="utf-8")
+    (kept / ".oa-origin.yaml").write_text(ORIGIN_RECORD, encoding="utf-8")
 
 
 def launch(native, game_dir, work, user, preferences, seats, ticks, levels=None, sides=None):
@@ -236,6 +257,7 @@ def main():
         root = Path(scratch)
         package = root / "patrol"
         plant(package)
+        keep_older_version(package)
         status, output = built_in_pair(native, game_dir, root / "both")
         print(output, end="" if output.endswith("\n") or output == "" else "\n")
         if status != 0:

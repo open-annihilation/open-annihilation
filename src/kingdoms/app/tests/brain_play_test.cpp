@@ -6,12 +6,14 @@
 #include "oa/kingdoms/app/brain_play.hpp"
 
 #include "oa/base/sha256.hpp"
+#include "oa/data/script_host/script_host.hpp"
 #include "oa/kingdoms/core/game.h"
 #include "oa/kingdoms/core/unit.h"
 #include "oa/kingdoms/sim/orders/order_queue.hpp"
 #include "oa/kingdoms/ui/screens_skirmish/room.hpp"
 #include "oa/test/check.hpp"
 
+#include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
@@ -128,6 +130,23 @@ const char* endless_script() {
            "end\n"
            "function hooks.onTick()\n"
            "  while true do end\n"
+           "end\n"
+           "return hooks\n";
+}
+
+/// Loops on tick 1, then stops itself on tick 4 with the ticks it played.
+const char* slow_once_script() {
+    return "local hooks = {}\n"
+           "local played = \"\"\n"
+           "function hooks.start()\n"
+           "  brain.interface(2)\n"
+           "end\n"
+           "function hooks.onTick(tick)\n"
+           "  played = played .. \" \" .. tick\n"
+           "  if tick == 1 then\n"
+           "    while true do end\n"
+           "  end\n"
+           "  if tick == 4 then error(\"played\" .. played) end\n"
            "end\n"
            "return hooks\n";
 }
@@ -474,16 +493,70 @@ void a_network_is_held_to_its_file(const TempTree& tree) {
     OA_CHECK(!seated);
 }
 
-// The folder's name is not the manifest's id. The record in the folder below
-// is left out, and its size does not count.
-void a_nested_origin_record_is_left_out(const TempTree& tree) {
-    const auto folder = package_at(tree, "another-name", boom_script());
-    const auto record = folder / "data" / ".oa-origin.yaml";
-    write_file(record, "origin\n");
-    std::filesystem::resize_file(record, (uintmax_t{128} << 20) + 1);
-    bool seated = false;
-    OA_CHECK(refusal_of(folder, seated).empty());
-    OA_CHECK(seated);
+/// Writes what the installer keeps after an update: the version it replaced,
+/// with that version's own origin record, in a backup folder at the top. It
+/// holds a file no brain may hold, a file over the size guard and, where the
+/// system makes one, a link, so any of them read would refuse the brain.
+void plant_backup(const std::filesystem::path& folder, const char* backup) {
+    const auto kept = folder / backup;
+    std::string older = manifest_text();
+    const std::string version = "version: \"1.0\"";
+    older.replace(older.find(version), version.size(), "version: \"0.9\"");
+    write_file(kept / "oabrain.yaml", older);
+    write_file(kept / "brain.lua", "error(\"the older version\")\n");
+    write_file(kept / "data" / "plans.csv", "plan\n");
+    std::filesystem::resize_file(kept / "data" / "plans.csv", (uintmax_t{128} << 20) + 1);
+    write_file(kept / "notes.txt", "not a file a brain may hold\n");
+    write_file(kept / ".oa-origin.yaml", "origin: older\n");
+    std::error_code link_error;
+    std::filesystem::create_symlink(kept / "brain.lua", kept / "linked.lua", link_error);
+}
+
+// A brain the Library updated seats as its new version. The `.backup` and the
+// origin record at the top are passed over in any case, whatever they hold.
+void an_updated_brain_is_seated_past_its_backup(const TempTree& tree) {
+    int index = 0;
+    for (const char* backup : {".backup", ".Backup", ".BACKUP"}) {
+        const std::string name = "updated-" + std::to_string(++index);
+        const auto folder = package_at(tree, name.c_str(), boom_script());
+        std::filesystem::remove(folder / ".oa-origin.yaml");
+        write_file(folder / ".OA-Origin.yaml", "origin: kept\n");
+        plant_backup(folder, backup);
+        const std::string spec = folder.string() + ",builtin";
+        app::BrainMatchSources sources;
+        sources.ticks = 10;
+        sources.brain_match = spec;
+        std::string error;
+        std::string report;
+        const auto match = open_of(sources, error, report);
+        OA_CHECK(match != nullptr);
+        OA_CHECK(error.empty());
+        if (match == nullptr) {
+            std::cerr << backup << ": " << error << '\n';
+            continue;
+        }
+        std::ostringstream out;
+        app::write_brain_match_report(match.get(), out);
+        OA_CHECK(out.str().find("seat 1 kingdoms-patrol 1.0 level patrol") != std::string::npos);
+    }
+}
+
+// Only the top's two entries are the installer's. The same names deeper in
+// the folder, and any other stray file, still refuse the brain.
+void the_installers_names_below_the_top_are_refused(const TempTree& tree) {
+    int index = 0;
+    for (const char* stray :
+         {"lua/.backup/old.lua", "data/.oa-origin.yaml", ".backups/brain.lua", "notes.txt"}) {
+        const std::string name = "stray-" + std::to_string(++index);
+        const auto folder = package_at(tree, name.c_str(), boom_script());
+        plant_backup(folder, ".backup");
+        write_file(folder / stray, "return {}\n");
+        bool seated = true;
+        OA_CHECK(
+            refusal_of(folder, seated) == std::string(stray) + " is not a file a brain may hold"
+        );
+        OA_CHECK(!seated);
+    }
 }
 
 void a_stopped_brain_names_tick_zero(const TempTree& tree) {
@@ -509,46 +582,129 @@ void a_stopped_brain_names_tick_zero(const TempTree& tree) {
     OA_CHECK(text.find("boom") != std::string::npos);
 }
 
-// A turn past its budget stops the brain: it is not cut short and owed. The
-// count or the clock stops it, whichever this machine reaches first.
-void a_turn_past_its_budget_stops_the_brain(const TempTree& tree) {
-    const auto folder = package_at(tree, "endless", endless_script());
-    oa::kingdoms::KingdomsPlayerPool pool{};
-    const std::string spec = folder.string() + ",builtin";
-    app::BrainMatchSources sources;
-    sources.pools = &pool;
-    sources.pool_count = 0;
-    sources.ticks = 100;
-    sources.brain_match = spec;
-    std::string error;
-    std::string report;
-    auto match = open_of(sources, error, report);
-    OA_CHECK(match != nullptr);
-    if (match == nullptr)
+/// One brain on seat 1 with a bank of the test's, and a clock to play it by.
+struct BankedMatch {
+    std::unique_ptr<oa::kingdoms::KingdomsGame> game{
+        std::make_unique<oa::kingdoms::KingdomsGame>()
+    };
+    std::unique_ptr<app::BrainMatch, app::BrainMatchDelete> match{};
+
+    BankedMatch(const std::filesystem::path& folder, const oa::data::script_host::Bank& bank) {
+        game->side_count = 2;
+        const std::string spec = folder.string() + ",builtin";
+        app::BrainMatchSources sources;
+        sources.game = game.get();
+        sources.ticks = 1000;
+        sources.brain_match = spec;
+        sources.bank = &bank;
+        std::string error;
+        std::string report;
+        match = open_of(sources, error, report);
+        OA_CHECK(match != nullptr);
+    }
+
+    void play(int turns) {
+        for (int turn = 0; turn < turns; ++turn) {
+            ++game->sim_tick;
+            app::brain_match_play(match.get(), 0);
+        }
+    }
+
+    [[nodiscard]] bool playing() const { return app::brain_match_playing(match.get(), 0); }
+
+    [[nodiscard]] std::string report() const {
+        std::ostringstream out;
+        app::write_brain_match_report(match.get(), out);
+        return out.str();
+    }
+
+    /// The instructions the report gives seat 1.
+    [[nodiscard]] uint64_t instructions() const {
+        const std::string text = report();
+        const std::string word = " instructions ";
+        const std::size_t at = text.find(word);
+        OA_CHECK(at != std::string::npos);
+        return at == std::string::npos ? 0 : std::stoull(text.substr(at + word.size()));
+    }
+};
+
+// Every turn loops. The first spends the bank and ten ticks' allowance past
+// it, each later one ten ticks' allowance, until a hundred are owed. The turns
+// then rest until ninety are, and one more is cut short. The brain keeps its
+// seat throughout.
+void a_loop_past_the_bank_is_cut_short_and_rests(const TempTree& tree) {
+    // A small bank keeps each cut quick; the clock stays out of it.
+    oa::data::script_host::Bank bank;
+    bank.per_tick = 200'000;
+    bank.call_time_limit = std::chrono::milliseconds(60'000);
+    BankedMatch battle(package_at(tree, "loops", endless_script()), bank);
+    if (battle.match == nullptr)
         return;
-    app::brain_match_play(match.get(), 0);
-    OA_CHECK(!app::brain_match_playing(match.get(), 0));
-    std::ostringstream out;
-    app::write_brain_match_report(match.get(), out);
-    const std::string text = out.str();
-    OA_CHECK(text.find("stopped-at 0") != std::string::npos);
-    OA_CHECK(
-        text.find(
-            "the script ran past its allowance of 60000000 instructions (2000000 a tick, "
-            "banked up to 60000000)"
-        ) != std::string::npos ||
-        text.find("tick ran for more than 250 milliseconds on this computer; the stop is for") !=
-            std::string::npos
-    );
+    const uint64_t opened = battle.instructions();
+    battle.play(1);
+    OA_CHECK(battle.playing());
+    const uint64_t first = battle.instructions() - opened;
+    OA_CHECK(first >= 8'000'000 && first < 8'010'000);
+
+    // 2,000,000 owed, then 1,800,000 more a turn: the eleventh cut reaches
+    // 20,000,000 and the twelfth turn rests.
+    battle.play(10);
+    const uint64_t eleven = battle.instructions() - opened;
+    OA_CHECK(eleven >= 28'000'000 && eleven < 28'100'000);
+    battle.play(9);
+    OA_CHECK(battle.instructions() - opened == eleven);
+    OA_CHECK(battle.playing());
+
+    // The tenth refill brings it to about 18,000,000: the turn of that
+    // refill, or the next, is made.
+    battle.play(2);
+    const uint64_t resumed = battle.instructions() - opened;
+    OA_CHECK(resumed >= eleven + 2'000'000 && resumed < eleven + 2'010'000);
+    battle.play(40);
+    OA_CHECK(battle.playing());
+    OA_CHECK(battle.report().find("status playing") != std::string::npos);
 }
 
-// This game reads a `.backup` as any folder of the package.
-void a_backup_folder_is_refused(const TempTree& tree) {
-    const auto folder = package_at(tree, "updated", boom_script());
-    write_file(folder / ".backup" / "brain.lua", boom_script());
-    bool seated = true;
-    OA_CHECK(refusal_of(folder, seated) == ".backup/brain.lua is not a file a brain may hold");
-    OA_CHECK(!seated);
+// The first turn runs for ten times its 5 milliseconds and is cut short. The
+// brain plays every later turn, with its values as the cut left them.
+void a_slow_turn_is_cut_short_and_plays_on(const TempTree& tree) {
+    oa::data::script_host::Bank bank;
+    bank.per_tick = 50'000'000'000ULL;
+    bank.ticks = 1;
+    bank.call_time_limit = std::chrono::milliseconds(5);
+    BankedMatch battle(package_at(tree, "slow-once", slow_once_script()), bank);
+    if (battle.match == nullptr)
+        return;
+    battle.play(1);
+    OA_CHECK(battle.playing());
+    battle.play(2);
+    OA_CHECK(battle.playing());
+    battle.play(1);
+    OA_CHECK(!battle.playing());
+    const std::string text = battle.report();
+    OA_CHECK(text.find("stopped-at 4") != std::string::npos);
+    OA_CHECK(text.find("played 1 2 3 4") != std::string::npos);
+}
+
+// Turns cut short for the hang limit in a row stop the brain, and its seat
+// goes to the original computer player.
+void a_hung_brain_stops(const TempTree& tree) {
+    oa::data::script_host::Bank bank;
+    bank.per_tick = 50'000'000'000ULL;
+    bank.ticks = 1;
+    bank.call_time_limit = std::chrono::milliseconds(10);
+    bank.hang_limit = std::chrono::milliseconds(300);
+    BankedMatch battle(package_at(tree, "hangs", endless_script()), bank);
+    if (battle.match == nullptr)
+        return;
+    battle.play(1);
+    OA_CHECK(battle.playing());
+    battle.play(20);
+    OA_CHECK(!battle.playing());
+    OA_CHECK(
+        battle.report().find("tick ran for 300 milliseconds on this computer without finishing") !=
+        std::string::npos
+    );
 }
 
 void null_units_are_a_draw() {
@@ -947,12 +1103,14 @@ int main() {
     a_linked_folder_is_refused(tree);
     a_package_over_the_size_guard_is_refused(tree);
     a_network_is_held_to_its_file(tree);
-    a_nested_origin_record_is_left_out(tree);
+    an_updated_brain_is_seated_past_its_backup(tree);
+    the_installers_names_below_the_top_are_refused(tree);
     a_missing_side_record_keeps_the_seat_index();
     null_units_are_a_draw();
     a_stopped_brain_names_tick_zero(tree);
-    a_turn_past_its_budget_stops_the_brain(tree);
-    a_backup_folder_is_refused(tree);
+    a_loop_past_the_bank_is_cut_short_and_rests(tree);
+    a_slow_turn_is_cut_short_and_plays_on(tree);
+    a_hung_brain_stops(tree);
     an_empty_queue_refuses_the_move(tree);
     an_unused_room_seat_stays_the_computer(tree);
     a_room_choice_plays_without_a_tick_budget(tree);

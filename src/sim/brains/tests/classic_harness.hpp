@@ -749,7 +749,7 @@ inline oa::sim::brains::ToolSeat open_classic(
 /// Runs one Classic tick and throws when the script fails.
 inline void play_classic(oa::sim::brains::ToolSeat& seat, uint32_t turn) {
     oa::data::script_host::ScriptError error;
-    if (!seat.tick(turn, error))
+    if (seat.tick(turn, error) != oa::sim::brains::ToolTurn::played)
         throw std::runtime_error(oa::data::script_host::describe(error));
 }
 

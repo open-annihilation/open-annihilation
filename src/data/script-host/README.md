@@ -149,9 +149,6 @@ moves that state; the moved-from object has no state.
   above (`250 milliseconds`, `1 second`). A phase that is not banked keeps
   `OpenOptions::time_limit` and today's sentence. A `pcall` or `xpcall`
   cannot keep a banked call going past either.
-- `Bank::stop_at_budget` allows no overrun: a call past the balance or the
-  bank's real-time limit fails the sandbox, and nothing is owed. Kingdoms
-  seats its brains with it.
 - At `rest_debt_budgets` (100) of either debt, `bank_resting` is true until
   both are back to `resume_debt_budgets` (90). The time budget is the call's
   real-time limit; the instruction budget is one tick's allowance.

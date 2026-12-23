@@ -221,10 +221,6 @@ struct Bank {
     /// Real time calls cut short one after another may run before the
     /// sandbox fails as hung. The default is `hang_time_limit`.
     std::chrono::milliseconds hang_limit{hang_time_limit};
-    /// Stops a banked call at the balance and at `call_time_limit`, and fails
-    /// the sandbox there. Nothing is owed, so the bank never rests and
-    /// `hang_limit` is not used. Otherwise a call may overrun and owe.
-    bool stop_at_budget{};
 };
 
 /// How a banked call ended.
@@ -377,9 +373,7 @@ class Sandbox {
     /// left unused. The profile's own allowance and real-time limit are put
     /// back afterwards. Calls cut short one after another until together
     /// they have run for `hang_time_limit` fail the sandbox. A profile with
-    /// no bank runs nothing and leaves the sandbox usable. Under
-    /// `Bank::stop_at_budget` a call past the balance or the real-time limit
-    /// fails the sandbox instead, and so does a call made with no balance.
+    /// no bank runs nothing and leaves the sandbox usable.
     ///
     /// @param phase name recorded on an error
     /// @param hooks push and read for this call
