@@ -245,45 +245,19 @@ void sun_shadow_sprite_casters(
     }
 }
 
-/// Copies a map's height bytes. A map without cells leaves the vectors empty,
-/// and every sample is then height 0.
-inline void sun_shadow_copy_heights(
-    const oa::present::scene::TerrainSource& terrain,
-    std::vector<uint8_t>& heights,
-    int32_t& columns,
-    int32_t& rows
-) {
-    constexpr int32_t cells = oa::present::scene::terrain_cell_edge / sun_shadow_height_cell;
-    columns = std::max(terrain.cells_x, 0) * cells;
-    rows = std::max(terrain.cells_y, 0) * cells;
-    heights.clear();
-    heights.reserve(static_cast<std::size_t>(columns) * static_cast<std::size_t>(rows));
-    for (int32_t row = 0; row < rows; ++row)
-        for (int32_t column = 0; column < columns; ++column)
-            heights.push_back(
-                static_cast<uint8_t>(terrain.height(
-                    terrain.context, column * sun_shadow_height_cell, row * sun_shadow_height_cell
-                ))
-            );
-}
-
-/// The field a battle's frame lays. The spans address `casters` and
-/// `heights`, which the caller keeps until the lay returns.
+/// The field a battle's frame lays. The spans address the scene and
+/// `casters`, which the caller keeps until the lay returns.
 ///
 /// @param scene the built frame
 /// @param frame what it was built from
-/// @param terrain the map
 /// @param crop the ground laid on: left, top, right and bottom in map pixels
 /// @param[out] casters what stands in the sun
-/// @param[out] heights the map's heights
 template <typename Scene>
 oa::present::gpu_world::SunShadowField sun_shadow_field(
     const Scene& scene,
     const oa::present::scene::Frame& frame,
-    const oa::present::scene::TerrainSource& terrain,
     const std::array<int32_t, 4>& crop,
-    std::vector<oa::present::gpu_world::SunCaster>& casters,
-    std::vector<uint8_t>& heights
+    std::vector<oa::present::gpu_world::SunCaster>& casters
 ) {
     namespace gpu = oa::present::gpu_world;
     gpu::SunShadowField field;
@@ -298,8 +272,10 @@ oa::present::gpu_world::SunShadowField sun_shadow_field(
     sun_shadow_sprite_casters(frame.sprites, selection);
     selection.finish(casters);
     field.cell = sun_shadow_height_cell;
-    sun_shadow_copy_heights(terrain, heights, field.height_columns, field.height_rows);
-    field.heights = heights;
+    // The scene holds the heights of the map it was built from.
+    field.height_columns = static_cast<int32_t>(scene.terrain_grid.attribute_width);
+    field.height_rows = static_cast<int32_t>(scene.terrain_grid.attribute_height);
+    field.heights = scene.terrain_grid.heights;
     field.casters = casters;
     return field;
 }

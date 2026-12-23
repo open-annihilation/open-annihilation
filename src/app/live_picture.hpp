@@ -16,7 +16,10 @@
 
 #include "oa/core/types.h"
 #include "oa/platform/job_pool.hpp"
+#include "oa/present/gpu_world/sun_shadows.hpp"
+#include "oa/present/materials/lighting.hpp"
 #include "oa/present/renderer.hpp"
+#include "oa/present/scene/frame.hpp"
 
 #include <array>
 #include <cstddef>
@@ -156,6 +159,90 @@ struct PickFacts {
     bool compact_coordinates{};       ///< read the ground's own coordinates
 };
 
+/// Whether the sun of the map drawn casts shadows in a picture.
+struct SunRule {
+    bool stored{};        ///< the player has the sun cast shadows
+    bool light_machine{}; ///< the machine is a light one, which draws none
+    /// What the renderer the player chose can draw.
+    oa::present::renderer::Capabilities picture{};
+    /// A check asks for the shadows whatever the renderer can draw. A light
+    /// machine still draws none.
+    bool checked{};
+};
+
+/// Tells whether a picture's sun casts shadows: the player and the machine
+/// allow them, the map's sun is above the horizon, and some ground is drawn.
+///
+/// @param rule what the player and the machine allow
+/// @param sun the light the models are drawn in
+/// @param crop the ground drawn: left, top, right and bottom in map pixels
+/// @return true when the picture lays the sun's shadows
+[[nodiscard]] bool sun_casts_shadows(
+    const SunRule& rule,
+    const oa::present::materials::MapLight& sun,
+    const std::array<int32_t, 4>& crop
+) noexcept;
+
+/// Tells whether the processor draws the turned view for a check: SDL's dummy
+/// driver is up, and the renderer has opened no graphics device.
+///
+/// @param gpu the card renderer
+/// @return false in a build without the checks
+[[nodiscard]] bool processor_draws_turned(const renderer_live_gpu::Context& gpu);
+
+/// What laying the sun's shadows on a scene came to.
+struct SunLaid {
+    oa::present::gpu_world::SunShadowLaid shadows{};
+    bool casts{};             ///< the sun was to cast them, and no shadow is drawn as a picture
+    long long microseconds{}; ///< how long it took
+};
+
+/// One turned picture: the scene's inputs, and what the game adds to them.
+/// Only `inputs`, `frame`, `projection`, the size and `pick` are asked of
+/// every game.
+///
+/// @tparam Module FullTurned
+template <class Module>
+struct PictureOrder {
+    /// What the scene is built from, complete but for the drawn shadows.
+    typename Module::Inputs* inputs{};
+    const oa::present::scene::Frame* frame{};
+    SunRule sun{};
+    /// The camera the card draws through, read after `before_draw`.
+    const renderer_live_camera::Matrix* projection{};
+    uint32_t width{}; ///< the picture's size
+    uint32_t height{};
+    uint32_t supersample{1}; ///< the samples asked for along each axis of a pixel
+    PickFacts pick{};
+    /// The scene built last is drawn again as it stands.
+    bool hold_scene{};
+    /// In a build that holds the checks, the processor draws where SDL's
+    /// dummy driver has no graphics device.
+    bool processor_may_draw{};
+    /// The packs' shaders that draw units; null for none.
+    oa::present::shader_packs::UnitShading* pack_shading{};
+    /// Told of each scene before it is drawn: whether one stands, what the
+    /// sun laid on it, null for a scene held, and whether it was built again
+    /// because the card refused its markers.
+    std::function<void(bool built, const SunLaid* laid, bool again)> scene_ready{};
+    /// Adds what only this game draws, the lights and a photo's depth cue
+    /// among them, once the scene stands.
+    std::function<void(TurnedFrame<Module>& frame)> before_draw{};
+    /// Has the card refuse the markers of one picture, for a check; null for none.
+    bool* refuse_markers_once{};
+};
+
+/// What drawing a picture came to.
+template <class Module>
+struct PictureDrawn {
+    typename Module::Result result{Module::Result::failed};
+    bool built{};        ///< the scene stands
+    bool by_processor{}; ///< the processor drew it, for a check
+    /// The samples along each axis of a pixel it was drawn with and reduced
+    /// from, a card's own multisampling among them; 1 for one drawn straight.
+    uint32_t supersample{1};
+};
+
 /// A battle's scenes, card renderer and last drawn triangles.
 struct LivePicture {
     /// Full 3D's scene, set-aside scene and card renderer, which draw the
@@ -192,6 +279,22 @@ struct LivePicture {
     /// @param forced_failure fail as a card that places a vertex wrongly would
     /// @return what was found; a pass remembered from another run counts
     static Full3dCheck check_device(RendererHost& host, SDL_GPUDevice* device, bool forced_failure);
+
+    /// Draws one turned picture, for every game: builds the scene, lays the
+    /// sun's shadows on it, has the card draw it and rebuilds the pick while
+    /// the card does. A card that refuses the markers has the scene built
+    /// and drawn again without them.
+    ///
+    /// Throws std::runtime_error when a check of the sun's shadows finds none.
+    ///
+    /// @tparam Module FullTurned
+    /// @param[in,out] parts the module's scene and card renderer, of this picture
+    /// @param order what to draw
+    /// @param[out] error why it was not drawn
+    /// @return whether it was; `rgba` then holds it unless the card keeps it
+    template <class Module>
+    PictureDrawn<Module>
+    draw_picture(TurnedParts<Module>& parts, const PictureOrder<Module>& order, std::string& error);
 
     /// Projects the frame's triangles for the picks that follow, and finds
     /// each unit's bounds in the window.

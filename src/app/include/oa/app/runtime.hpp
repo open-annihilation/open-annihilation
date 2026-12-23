@@ -333,6 +333,7 @@ PaletteBytes load_active_palette(const AssetStore& assets);
 struct MatchConsole;
 class PhotoWriter;
 struct MatchModels;
+struct PickFacts;
 struct TaRenderProfile;
 struct RootPrefixActivationCounts;
 struct WorldDrawList;
@@ -11451,6 +11452,10 @@ class Runtime final : public menu::Host,
     live_project_world(float x, float height, float z) const;
     /// Builds picking geometry and visible unit bounds from the rendered frame.
     void rebuild_live_picking();
+    /// Gives what the turned view's pick asks of the match drawn.
+    ///
+    /// @return the battlefield's corner, who is seen, and the drawing threads
+    PickFacts live_pick_facts();
     /// Draws selection and build feedback on the live battlefield.
     ///
     /// @param selection_only draw the selected units' boxes and nothing else
@@ -11706,9 +11711,9 @@ class Runtime final : public menu::Host,
     /// @return zero when each pack drew as it should
     int check_pack_limits();
     /// One windowless match whose view is turned, tilted and zoomed, drawn
-    /// through the table a game with a battle of its own draws its turned view
-    /// by (LivePictureHooks). It prints what the picture holds and its digest,
-    /// and the ground under some of its points.
+    /// as the match draws its battlefield (render_live_match_surface). It
+    /// prints the picture's digest, where the commander shows and the ground
+    /// under some of its points.
     /// @return zero when the picture was drawn and its picks lie on its ground
     int check_turned_frame();
     /// One windowless match of the mod played. With OA_MOD_PACKS=draws the
@@ -25712,6 +25717,9 @@ class Runtime final : public menu::Host,
     /// and clears it. A frame with it clear does not force the card or
     /// copy the atlas.
     bool installed_face_check_{};
+    /// The turned view's frames are check_turned_frame's: no graphics device
+    /// is opened for them, and the processor draws them.
+    bool turned_frame_check_{};
     /// What the pack-effect pass handed the installed-face check. The frame
     /// records the pixels the compose callback receives, before and after the
     /// pack list. A switched-off check leaves the counters at zero.

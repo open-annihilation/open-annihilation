@@ -925,7 +925,7 @@ int Runtime::check_pack_surfaces(const fs::path& example) {
     // from the triangles the scene lists, each in its atlas texels.
     install(manifest);
     (void)changed_frame();
-    LiveBattle battle(false);
+    LiveBattle battle(LiveMachine{});
     const auto live = battle.hooks();
     require(live.ready(live.context, nullptr), "nothing can draw the turned view");
 

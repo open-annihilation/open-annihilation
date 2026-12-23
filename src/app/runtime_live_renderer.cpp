@@ -242,8 +242,6 @@ ground_query_check::State ground_query_check::read() noexcept {
     return ground_query_observations;
 }
 
-namespace {} // namespace
-
 struct Runtime::LiveRenderer : LivePicture {
     /// The battle camera's, whose turn these members name.
     BattleCamera::State& state;
@@ -376,6 +374,8 @@ Runtime::LiveRenderer& Runtime::ensure_live_renderer() {
             SDL_GPUDevice* const shared = render_run_->host->card_device();
             live_renderer_->turned([shared](auto& parts) { parts.gpu.shared_device = shared; });
         }
+        if (turned_frame_check_)
+            live_renderer_->turned([](auto& parts) { parts.gpu.device_unavailable = true; });
     }
     return *live_renderer_;
 }
@@ -1362,79 +1362,31 @@ bool Runtime::render_live_match_surface() {
                 unit_table_.tables.categories,
                 match_->rules_view()
             );
-            const bool light_machine =
-                engine_settings_ != nullptr && engine_settings_->light_machine;
-            const auto picture_caps =
-                oa::ui::engine_settings::renderer_info(engine_settings().renderer).can;
-            const bool stored_shadows = engine_settings().sun_shadows;
-            const bool checking_shadows = sun_shadow_check_on();
-            const bool shadows_enabled = oa::present::renderer::sun_shadows_for_frame(
-                                             stored_shadows, light_machine, picture_caps
-                                         ) ||
-                                         (checking_shadows && stored_shadows && !light_machine);
-            const auto bound_sun = oa::present::materials::draw_light();
-            const int sun_height = static_cast<int>(bound_sun.sun_y) - 128;
-            const bool sun_casts = bound_sun.enabled && sun_height > 0 &&
-                                   inputs.right > inputs.left && inputs.bottom > inputs.top;
-            const bool scene_was_built = live.scene_built;
-            const bool reuse_scene =
-                (tiling && photo_tile_hold_scene_ && scene_was_built) || turned_overlay_checked_;
+            SunRule sun;
+            sun.stored = engine_settings().sun_shadows;
+            sun.light_machine = engine_settings_ != nullptr && engine_settings_->light_machine;
+            sun.picture = oa::ui::engine_settings::renderer_info(engine_settings().renderer).can;
+            sun.checked = sun_shadow_check_on();
+            // A turned-view photo packs the scene once, for the whole photo.
+            // Later tiles draw that packing, so the detail does not change
+            // where the tiles meet. A frame a check draws again on the card
+            // takes the scene drawn last, unchanged, so that the frames after
+            // it are as they would be.
+            const bool hold_scene =
+                live.scene_built && ((tiling && photo_tile_hold_scene_) || turned_overlay_checked_);
             int shadows_before = 0;
             for (const auto& sprite : models.draws.sprites) {
                 if (sprite.shadow)
                     ++shadows_before;
             }
-            // While this frame publishes a mask, a feature keeps the sun
-            // shadow and not its own drawn shadow as well.
-            const bool sun_replaces = shadows_enabled && sun_casts && !reuse_scene;
-            inputs.drawn_shadows = !sun_replaces;
-            const int shadows_after = sun_replaces ? 0 : shadows_before;
             std::string error;
-            Span building(Stage::scene_build);
-            // A frame a check draws again on the card takes the scene drawn
-            // last, unchanged, so that the frames after it are as they would be.
             uint64_t checked_kept_revision{}, checked_ahead_revision{};
             if (options_.check_live_renderer) {
                 checked_kept_revision = parts.scene.kept_ground_revision;
                 if (parts.scene.ground_ahead.placed)
                     checked_ahead_revision = parts.scene.ground_ahead.revision;
             }
-            // A turned-view photo packs the scene once, for the whole photo.
-            // Later tiles draw that packing, so the detail does not change
-            // where the tiles meet.
-            bool built = tiling && photo_tile_hold_scene_ && live.scene_built
-                             ? true
-                             : (turned_overlay_checked_ ? live.scene_built
-                                                        : Parts::build(inputs, parts.scene, error));
-            live.scene_built = built;
-            // Both pictures take this path. A held scene was darkened when
-            // it was built, so a later tile does not darken it again.
-            const bool lay_now = oa::present::gpu_world::sun_shadow_on_built_frame(
-                built, tiling, photo_tile_hold_scene_, scene_was_built, turned_overlay_checked_
-            );
-            oa::present::gpu_world::SunShadowLaid laid;
-            long long lay_us = 0;
-            if (lay_now) {
-                std::vector<oa::present::gpu_world::SunCaster> casters;
-                std::vector<uint8_t> heights;
-                const auto field = sun_shadow_field(
-                    parts.scene,
-                    models.draws,
-                    terrain,
-                    {inputs.left, inputs.top, inputs.right, inputs.bottom},
-                    casters,
-                    heights
-                );
-                const auto started = std::chrono::steady_clock::now();
-                laid = oa::present::gpu_world::lay_sun_shadows(
-                    parts.scene, field, shadows_enabled && sun_casts
-                );
-                lay_us = std::chrono::duration_cast<std::chrono::microseconds>(
-                             std::chrono::steady_clock::now() - started
-                )
-                             .count();
-            }
-            if (checking_shadows && lay_now) {
+            const auto report_sun = [&](const SunLaid& laid) {
                 sun_shadow_report_frame(
                     "full",
                     static_cast<int>(inputs.clip_width),
@@ -1444,30 +1396,27 @@ bool Runtime::render_live_match_surface() {
                     parts.scene,
                     models.draws,
                     terrain,
-                    laid,
+                    laid.shadows,
                     shadows_before,
-                    shadows_after,
-                    lay_us
+                    laid.casts ? 0 : shadows_before,
+                    laid.microseconds
                 );
-                // The check asked this frame for a mask. Publishing nothing
-                // is a failed frame, including where the picture is not on a card.
-                if (shadows_enabled && sun_casts && !laid.draw)
-                    throw std::runtime_error("sun shadow: the frame published no mask");
-            }
-            if (built && installed_face_check_) {
+            };
+            const auto keep_installed_faces = [&] {
                 installed_face_atlas_ = parts.scene.texture_rgba;
                 installed_face_atlas_width_ = parts.scene.texture_width;
                 installed_face_atlas_height_ = parts.scene.texture_height;
                 installed_face_slots_ = parts.scene.installed_faces.size();
-            }
+            };
             // The windowless native check must reach a real hot kept-ground
             // producer, rather than accepting a compact path only in fixtures.
             // An ahead takeover and a first cut may legitimately use vertices.
-            if (options_.check_live_renderer && built && !turned_overlay_checked_ &&
-                parts.scene.ground_kept && parts.scene.terrain_vertex_count != 0 &&
-                parts.scene.kept_ground_revision != checked_kept_revision &&
-                parts.scene.kept_ground_revision != checked_ahead_revision &&
-                parts.scene.ground_revision == parts.scene.kept_ground_revision) {
+            const auto check_compact_ground = [&] {
+                if (!parts.scene.ground_kept || parts.scene.terrain_vertex_count == 0 ||
+                    parts.scene.kept_ground_revision == checked_kept_revision ||
+                    parts.scene.kept_ground_revision == checked_ahead_revision ||
+                    parts.scene.ground_revision != parts.scene.kept_ground_revision)
+                    return;
                 if (parts.scene.ground_points_revision != parts.scene.ground_revision ||
                     parts.scene.ground_points.size() != parts.scene.terrain_vertex_count)
                     throw std::runtime_error(
@@ -1476,12 +1425,7 @@ bool Runtime::render_live_match_surface() {
                 std::cout << "live renderer check: compact ground "
                           << parts.scene.ground_points.size() << " points, revision "
                           << parts.scene.ground_points_revision << '\n';
-            }
-            if (tiling) {
-                live.projection[3] -= static_cast<float>(photo_tile_shift_x_);
-                live.projection[7] -= static_cast<float>(photo_tile_shift_y_);
-            }
-            building.stop();
+            };
             const auto note_scene = [&] {
                 bench_timers::note_scene(
                     {static_cast<double>(
@@ -1500,29 +1444,8 @@ bool Runtime::render_live_match_surface() {
                     parts.scene.ground_revision
                 );
             };
-            note_scene();
-            // Picking reads only the frame's triangles, so a frame that draws
-            // rebuilds it while the card draws them.
-            const auto rebuild_picking = [this] {
-                const Span picking(Stage::picking);
-                rebuild_live_picking();
-            };
-            // The kept ground, and the next one's share sent to the card ahead.
-            const auto& ground = parts.scene.card_ground;
-            // The lights and heat over the frame, found before the card draws it
-            // so that it adds them; a card that cannot leaves them to the
-            // processor, which adds them to the picture read back.
-            Span lighting(Stage::effects);
-            const float effect_row = tiling ? static_cast<float>(photo_tile_shift_y_) : 0.0F;
-            const auto lights = project_match_effects(
-                match_world_cpu_.width, match_world_cpu_.height, 0, 0, 1, 1, true, effect_row
-            );
-            const typename Parts::Lights card_lights{
-                lights,
-                match_effect_settings(),
-                static_cast<double>(match_->simulation().tick) / 30.0
-            };
-            lighting.stop();
+            std::vector<renderer_effects::Source> lights;
+            typename Parts::Lights card_lights{};
             // A frame drawn to be presented, in a window that presents through
             // the device the card draws on, stays on the card: the painters
             // paint the overlay canvas and the card adds it as the window
@@ -1541,136 +1464,136 @@ bool Runtime::render_live_match_surface() {
             if (photo_look_active() && !photo_picture_held() &&
                 (photo_look_preview_due() || !photo_look_cpu_valid_))
                 parts.gpu.keep_on_card = false;
-            // The ground under the middle of the window, remembered for the
-            // depth pass. A photo drawn larger than the window keeps this point:
-            // its own picture was not what the frame before projected.
-            if (photo_mode() && photo_ != nullptr && !photo_capture_live_ && !photo_tile_frame_ &&
-                live.projected_width == match_layout_.width &&
-                live.projected_height == match_layout_.height) {
-                const float centre_x = static_cast<float>(match_layout_.left) +
-                                       static_cast<float>(match_layout_.width) * 0.5F;
-                const float centre_y = static_cast<float>(match_layout_.top) +
-                                       static_cast<float>(match_layout_.height) * 0.5F;
-                if (const auto ground_hit = live_ground_hit(centre_x, centre_y)) {
-                    constexpr float fixed_scale = 65536.0F;
-                    live.focus_x = static_cast<float>((*ground_hit)[0]) / fixed_scale;
-                    live.focus_height = static_cast<float>((*ground_hit)[1]) / fixed_scale;
-                    live.focus_z = static_cast<float>((*ground_hit)[2]) / fixed_scale;
-                    live.focus_held = true;
-                }
-            }
             typename Parts::DepthCue depth_cue{};
-            const typename Parts::DepthCue* depth_ptr = nullptr;
             int drawn_blur = 0;
             int drawn_haze = 0;
-            // Play, and a director's frames, pass no cue. A photo asks only
-            // while its depth of field or its haze is on.
-            if (photo_mode() && photo_ != nullptr) {
-                namespace photo = oa::present::photo;
-                const int dof = std::clamp(photo_->look_depth_of_field, 0, 32);
-                const int haze_amount = std::clamp(photo_->look_haze, 0, 100);
-                // A photo is drawn at its size times smooth edges' step, and
-                // reduced by the step after, so the blur in the drawn picture
-                // grows by both: the saved photo then matches the preview.
-                const int times = photo_capture_live_ ? std::clamp(photo_->size_factor, 1, 4) *
-                                                            std::clamp(photo_->smooth_factor, 1, 4)
-                                                      : 1;
-                const int blur_px = photo::photo_tilt_radius(dof, times);
-                const bool want_dof = blur_px > 0 && live.focus_held;
-                const bool want_haze = haze_amount > 0;
-                if (want_dof || want_haze) {
-                    const auto& rows = live.projection;
-                    const float gradient =
-                        std::sqrt(rows[8] * rows[8] + rows[9] * rows[9] + rows[10] * rows[10]);
-                    const float step = std::max(gradient, 1.0e-4F);
-                    const float focus = rows[8] * live.focus_x + rows[9] * live.focus_height +
-                                        rows[10] * live.focus_z + rows[11];
-                    depth_cue.focus = focus;
-                    depth_cue.range = want_dof ? 48.0F * step : 0.0F;
-                    depth_cue.max_blur = want_dof ? static_cast<float>(blur_px) : 0.0F;
-                    depth_cue.blur_scale = depth_cue.max_blur / std::max(400.0F * step, 1.0e-4F);
-                    depth_cue.haze = static_cast<float>(haze_amount) / 100.0F;
-                    const photo::HazeField air{};
-                    depth_cue.haze_red = static_cast<float>(air.red) / 255.0F;
-                    depth_cue.haze_green = static_cast<float>(air.green) / 255.0F;
-                    depth_cue.haze_blue = static_cast<float>(air.blue) / 255.0F;
-                    depth_cue.near_depth = live.focus_held ? focus : 0.0F;
-                    depth_cue.depth_span = std::max(800.0F * step, 1.0e-3F);
-                    depth_ptr = &depth_cue;
-                    if (want_dof)
-                        drawn_blur = blur_px;
-                    if (want_haze)
-                        drawn_haze = haze_amount;
-                }
-            }
-            // The lights were placed in the tile. The card draws the whole
-            // photo's pixels and clips them to the tile, so a vertex rounds
-            // where it does in the photo drawn whole. Putting the shift back
-            // leaves that projection for the card.
-            if (tiling) {
-                live.projection[3] += static_cast<float>(photo_tile_shift_x_);
-                live.projection[7] += static_cast<float>(photo_tile_shift_y_);
-                parts.gpu.tile_origin_x = static_cast<uint32_t>(photo_tile_shift_x_);
-                parts.gpu.tile_origin_y = static_cast<uint32_t>(photo_tile_shift_y_);
-                parts.gpu.tile_span_x = static_cast<uint32_t>(photo_tile_whole_width_);
-                parts.gpu.tile_span_y = static_cast<uint32_t>(photo_tile_whole_height_);
-            }
             parts.gpu.viewport_limit = photo_check_viewport_limit_ > 0
                                            ? static_cast<uint32_t>(photo_check_viewport_limit_)
                                            : 0U;
-            const auto draw = [&] {
-                if (live.marker_failure_once && inputs.markers_on_card) {
-                    live.marker_failure_once = false;
-                    parts.gpu.markers_allowed = false;
-                    error = "the native check rejected optional marker resources";
-                    return Parts::Result::failed;
+            // What a photo and the lights add once the scene stands.
+            const auto add_to_picture = [&](TurnedFrame<typename Parts::Drawn>& frame) {
+                if (tiling) {
+                    live.projection[3] -= static_cast<float>(photo_tile_shift_x_);
+                    live.projection[7] -= static_cast<float>(photo_tile_shift_y_);
                 }
-                const auto model_draws =
-                    Parts::card_draws(parts.scene.card_types, parts.scene.cards);
-                const Span drawing(Stage::gpu_total);
-                if (!built)
-                    return Parts::Result::failed;
-                // The turned view enters the live picture.
-                TurnedFrame<typename Parts::Drawn> frame;
-                frame.vertices = parts.scene.vertices;
-                frame.texture_rgba = parts.scene.texture_rgba;
-                frame.texture_width = parts.scene.texture_width;
-                frame.texture_height = parts.scene.texture_height;
-                frame.atlas_revision = parts.scene.texture_revision;
-                frame.output_width = static_cast<uint32_t>(match_world_cpu_.width);
-                frame.output_height = static_cast<uint32_t>(match_world_cpu_.height);
-                frame.projection = &live.projection;
-                frame.output_rgba = &live.rgba;
-                frame.error = &error;
-                frame.requested_supersample =
-                    tiling && photo_tile_supersample_ > 0
-                        ? photo_tile_supersample_
-                        : static_cast<uint32_t>(engine_settings().anti_aliasing);
-                frame.atlas_update = &parts.scene.atlas_update;
-                frame.water = &inputs.water;
-                frame.ground = &ground;
-                frame.while_drawing = rebuild_picking;
+                // The lights and heat over the frame, found before the card draws it
+                // so that it adds them; a card that cannot leaves them to the
+                // processor, which adds them to the picture read back.
+                Span lighting(Stage::effects);
+                const float effect_row = tiling ? static_cast<float>(photo_tile_shift_y_) : 0.0F;
+                lights = project_match_effects(
+                    match_world_cpu_.width, match_world_cpu_.height, 0, 0, 1, 1, true, effect_row
+                );
+                card_lights.sources = lights;
+                card_lights.settings = match_effect_settings();
+                card_lights.simulation_seconds =
+                    static_cast<double>(match_->simulation().tick) / 30.0;
                 frame.lights = &card_lights;
-                frame.models = &model_draws;
-                frame.depth = depth_ptr;
-                parts.gpu.pack_shaded = parts.scene.shaded_ranges;
-                parts.gpu.pack_shading = oa::present::shader_packs::bound_unit_shading();
-                return present_turned(parts, frame);
-            };
-            auto result = draw();
-            // Optional marker resources can fail independently of the ordinary
-            // pipeline. Rebuild the same frame's triangles without another tick.
-            if (result != Parts::Result::success && inputs.markers_on_card &&
-                !parts.gpu.markers_allowed) {
-                inputs.markers_on_card = false;
-                {
-                    const Span rebuilding(Stage::scene_build);
-                    built = Parts::build(inputs, parts.scene, error);
+                lighting.stop();
+                // The ground under the middle of the window, remembered for the
+                // depth pass. A photo drawn larger than the window keeps this point:
+                // its own picture was not what the frame before projected.
+                if (photo_mode() && photo_ != nullptr && !photo_capture_live_ &&
+                    !photo_tile_frame_ && live.projected_width == match_layout_.width &&
+                    live.projected_height == match_layout_.height) {
+                    const float centre_x = static_cast<float>(match_layout_.left) +
+                                           static_cast<float>(match_layout_.width) * 0.5F;
+                    const float centre_y = static_cast<float>(match_layout_.top) +
+                                           static_cast<float>(match_layout_.height) * 0.5F;
+                    if (const auto ground_hit = live_ground_hit(centre_x, centre_y)) {
+                        constexpr float fixed_scale = 65536.0F;
+                        live.focus_x = static_cast<float>((*ground_hit)[0]) / fixed_scale;
+                        live.focus_height = static_cast<float>((*ground_hit)[1]) / fixed_scale;
+                        live.focus_z = static_cast<float>((*ground_hit)[2]) / fixed_scale;
+                        live.focus_held = true;
+                    }
                 }
+                // Play, and a director's frames, pass no cue. A photo asks only
+                // while its depth of field or its haze is on.
+                if (photo_mode() && photo_ != nullptr) {
+                    namespace photo = oa::present::photo;
+                    const int dof = std::clamp(photo_->look_depth_of_field, 0, 32);
+                    const int haze_amount = std::clamp(photo_->look_haze, 0, 100);
+                    // A photo is drawn at its size times smooth edges' step, and
+                    // reduced by the step after, so the blur in the drawn picture
+                    // grows by both: the saved photo then matches the preview.
+                    const int times = photo_capture_live_
+                                          ? std::clamp(photo_->size_factor, 1, 4) *
+                                                std::clamp(photo_->smooth_factor, 1, 4)
+                                          : 1;
+                    const int blur_px = photo::photo_tilt_radius(dof, times);
+                    const bool want_dof = blur_px > 0 && live.focus_held;
+                    const bool want_haze = haze_amount > 0;
+                    if (want_dof || want_haze) {
+                        const auto& rows = live.projection;
+                        const float gradient =
+                            std::sqrt(rows[8] * rows[8] + rows[9] * rows[9] + rows[10] * rows[10]);
+                        const float step = std::max(gradient, 1.0e-4F);
+                        const float focus = rows[8] * live.focus_x + rows[9] * live.focus_height +
+                                            rows[10] * live.focus_z + rows[11];
+                        depth_cue.focus = focus;
+                        depth_cue.range = want_dof ? 48.0F * step : 0.0F;
+                        depth_cue.max_blur = want_dof ? static_cast<float>(blur_px) : 0.0F;
+                        depth_cue.blur_scale =
+                            depth_cue.max_blur / std::max(400.0F * step, 1.0e-4F);
+                        depth_cue.haze = static_cast<float>(haze_amount) / 100.0F;
+                        const photo::HazeField air{};
+                        depth_cue.haze_red = static_cast<float>(air.red) / 255.0F;
+                        depth_cue.haze_green = static_cast<float>(air.green) / 255.0F;
+                        depth_cue.haze_blue = static_cast<float>(air.blue) / 255.0F;
+                        depth_cue.near_depth = live.focus_held ? focus : 0.0F;
+                        depth_cue.depth_span = std::max(800.0F * step, 1.0e-3F);
+                        frame.depth = &depth_cue;
+                        if (want_dof)
+                            drawn_blur = blur_px;
+                        if (want_haze)
+                            drawn_haze = haze_amount;
+                    }
+                }
+                // The lights were placed in the tile. The card draws the whole
+                // photo's pixels and clips them to the tile, so a vertex rounds
+                // where it does in the photo drawn whole. Putting the shift back
+                // leaves that projection for the card.
+                if (tiling) {
+                    live.projection[3] += static_cast<float>(photo_tile_shift_x_);
+                    live.projection[7] += static_cast<float>(photo_tile_shift_y_);
+                    parts.gpu.tile_origin_x = static_cast<uint32_t>(photo_tile_shift_x_);
+                    parts.gpu.tile_origin_y = static_cast<uint32_t>(photo_tile_shift_y_);
+                    parts.gpu.tile_span_x = static_cast<uint32_t>(photo_tile_whole_width_);
+                    parts.gpu.tile_span_y = static_cast<uint32_t>(photo_tile_whole_height_);
+                }
+            };
+            PictureOrder<typename Parts::Drawn> order;
+            order.inputs = &inputs;
+            order.frame = &models.draws;
+            order.sun = sun;
+            order.projection = &live.projection;
+            order.width = static_cast<uint32_t>(match_world_cpu_.width);
+            order.height = static_cast<uint32_t>(match_world_cpu_.height);
+            order.supersample = tiling && photo_tile_supersample_ > 0
+                                    ? photo_tile_supersample_
+                                    : static_cast<uint32_t>(engine_settings().anti_aliasing);
+            order.pick = live_pick_facts();
+            order.hold_scene = hold_scene;
+            order.processor_may_draw = turned_frame_check_;
+            order.pack_shading = oa::present::shader_packs::bound_unit_shading();
+            order.scene_ready = [&](bool built, const SunLaid* laid, bool again) {
                 live.scene_built = built;
+                if (!again) {
+                    if (laid != nullptr && sun_shadow_check_on())
+                        report_sun(*laid);
+                    if (built && installed_face_check_)
+                        keep_installed_faces();
+                    if (options_.check_live_renderer && built && !turned_overlay_checked_)
+                        check_compact_ground();
+                }
                 note_scene();
-                result = draw();
-            }
+            };
+            order.before_draw = add_to_picture;
+            order.refuse_markers_once = &live.marker_failure_once;
+            const auto made = live.draw_picture(parts, order, error);
+            const bool built = made.built;
+            const auto result = made.result;
             if (tiling && result == Parts::Result::success) {
                 ++photo_check_tiles_drawn_;
                 if (parts.gpu.tile_shifted)
@@ -1914,19 +1837,21 @@ bool Runtime::render_live_match_surface() {
 }
 
 void Runtime::rebuild_live_picking() {
-    auto& live = *live_renderer_;
-    live.rebuild_picking(
-        live.projection,
-        {match_layout_.left,
-         match_layout_.top,
-         this,
-         [](void* runtime, uint16_t id) {
-             auto& self = *static_cast<Runtime*>(runtime);
-             return self.match_->unit_shown(self.match_view_player(), id);
-         },
-         draw_pool_.get(),
-         frame_presentation().compact_picking_coordinates}
-    );
+    live_renderer_->rebuild_picking(live_renderer_->projection, live_pick_facts());
+}
+
+PickFacts Runtime::live_pick_facts() {
+    return {
+        match_layout_.left,
+        match_layout_.top,
+        this,
+        [](void* runtime, uint16_t id) {
+            auto& self = *static_cast<Runtime*>(runtime);
+            return self.match_->unit_shown(self.match_view_player(), id);
+        },
+        draw_pool_.get(),
+        frame_presentation().compact_picking_coordinates
+    };
 }
 
 std::optional<oa::Rect32> Runtime::live_unit_bounds(uint16_t id) const {
@@ -2650,10 +2575,7 @@ int Runtime::check_sun_shadows() {
         auto settings = engine_settings();
         settings.allow_full_3d = true;
         settings.set_renderer(renderer);
-        const bool light_machine = engine_settings_ != nullptr && engine_settings_->light_machine;
-        settings.sun_shadows = oa::present::renderer::sun_shadows_default(
-            light_machine, oa::ui::engine_settings::renderer_info(renderer).can
-        );
+        settings.sun_shadows = true;
         apply_engine_settings(settings);
         forget_live_picture_replacements();
         match_zoom_ = match_zoom_target_ = zoom;

@@ -90,6 +90,7 @@
 #include "oa/platform/preferences.hpp"
 #include "oa/platform/preferences/identity.hpp"
 #include "oa/platform/screen_reader.hpp"
+#include "oa/platform/job_pool.hpp"
 #include "oa/platform/system.hpp"
 #include "oa/ui/engine_settings.hpp"
 #include "oa/ui/library/facts.hpp"
@@ -3733,7 +3734,13 @@ TurnEnd start_kingdoms(GameTurn& turn) {
     bool cancelled = false;
     BattleRendererChoice battle_renderer;
     const bool own_battle = battle_renderer_choice(options, battle_renderer);
-    LiveBattle live_battle(options.fail_full_3d_check);
+    LiveMachine machine;
+    machine.fail_check = options.fail_full_3d_check;
+    machine.light = start_inputs(options, {}).light_machine;
+    machine.draw_threads = options.draw_threads.value_or(
+        oa::platform::job_pool::default_threads(oa::platform::processor_count())
+    );
+    LiveBattle live_battle(machine);
     battle_renderer.live = live_battle.hooks();
     games.battle_renderer = &battle_renderer;
     std::optional<int> result = game_files::start_named_game(

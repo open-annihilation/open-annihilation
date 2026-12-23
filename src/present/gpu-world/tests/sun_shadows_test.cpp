@@ -834,15 +834,6 @@ void test_frame() {
     // The unit past the list does not cast. Letting it through darkens cell 8.
     OA_CHECK(brightness_byte(open.vertices[0].brightness) == lit);
     OA_CHECK(mask_byte_at(8, 8) == lit);
-
-    OA_CHECK(gw::sun_shadow_on_built_frame(true, false, false, false, false));
-    OA_CHECK(!gw::sun_shadow_on_built_frame(false, false, false, false, false));
-    OA_CHECK(!gw::sun_shadow_on_built_frame(true, true, true, true, false));
-    OA_CHECK(!gw::sun_shadow_on_built_frame(true, false, false, false, true));
-    OA_CHECK(gw::sun_shadow_on_built_frame(true, true, true, false, false));
-    OA_CHECK(gw::sun_shadow_on_built_frame(true, true, false, true, false));
-    OA_CHECK(gw::sun_shadow_on_built_frame(true, false, true, true, false));
-    OA_CHECK(!gw::sun_shadow_on_built_frame(false, true, true, true, false));
 }
 
 void push_points(

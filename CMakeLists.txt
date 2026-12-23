@@ -2049,8 +2049,8 @@ if(OA_BUILD_PLATFORM)
         --preferences-file "${CMAKE_CURRENT_BINARY_DIR}/native-checks/live-renderer.conf")
       set_tests_properties(native-live-renderer PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
         SKIP_RETURN_CODE 77 ENVIRONMENT "SDL_AUDIO_DRIVER=dummy")
-      # One turned and zoomed frame through the table that draws every game's
-      # turned battle, by the processor, so it runs without a graphics card.
+      # One turned and zoomed frame as the match draws it, by the processor,
+      # so that it runs without a graphics card.
       if(Python3_EXECUTABLE)
         add_test(NAME native-live-turned-frame COMMAND ${Python3_EXECUTABLE}
           "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_turned_frame.py"

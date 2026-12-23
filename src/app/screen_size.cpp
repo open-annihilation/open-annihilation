@@ -6,6 +6,7 @@
 #include "oa/app/game_directory.hpp"
 #include "oa/platform/machine.hpp"
 #include "oa/platform/preferences.hpp"
+#include "oa/platform/system.hpp"
 
 #include <exception>
 #include <filesystem>
@@ -39,6 +40,11 @@ settings::Inputs start_inputs(const Options& options, settings::ScreenSize deskt
 #endif
     inputs.raspberry_pi = oa::platform::running_on_raspberry_pi();
     inputs.light_machine = oa::platform::light_machine(oa::platform::read_machine_traits());
+#if OA_SELF_CHECKS
+    // A check has both games play as a light machine does.
+    if (oa::platform::environment_value("OA_LIGHT_MACHINE") == "1")
+        inputs.light_machine = true;
+#endif
     inputs.desktop = desktop;
     inputs.steam_deck_panel_hz =
         oa::platform::steam_deck_refresh_hz(oa::platform::running_steam_deck_model());

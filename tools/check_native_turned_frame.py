@@ -4,10 +4,10 @@
 
 """Pin a turned, tilted and zoomed frame of a Total Annihilation battle.
 
-The game draws it through the table that draws every game's turned battle
-(--check-live-renderer with OA_TURNED_FRAME=1). The dummy video driver is set,
-so the picture is the processor's and the check never skips. The game itself
-fails when the ground picked under a point does not show at that point.
+The game turns the match's own camera and draws the frame as it draws any
+frame of a turned match (--check-live-renderer with OA_TURNED_FRAME=1), but by
+the processor, so the check never skips. The game itself fails when the ground
+picked under a point does not show at that point.
 """
 
 import os
@@ -19,11 +19,13 @@ import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import native_offline
 
-FRAME = ("turned frame: 512x416 yaw 25 pitch -20 zoom 1.5 by the processor, 17 models, 170 sprites, "
-         "17 shadows, 0 points, 0 lines, digest 5df1e9f2ec68447d")
-PICKS = ("turned pick: 60,50 is ground 127,86,1718", "turned pick: 256,200 is ground 301,86,1780",
-         "turned pick: 400,90 is ground 347,86,1653", "turned pick: 130,330 is ground 272,86,1918",
-         "turned pick: 380,300 is ground 412,86,1824")
+# The renderer that built its scene from Total Annihilation's own records drew
+# this same frame before it read the frame both games share.
+FRAME = "turned frame: 512x416 yaw 25 pitch -20 zoom 1.5 by the processor, digest e43e5ada10d7e7b9"
+COMMANDER = "turned commander: 387,141..434,202"
+PICKS = ("turned pick: 60,50 is ground 128,86,1718", "turned pick: 256,200 is ground 301,86,1781",
+         "turned pick: 400,90 is ground 348,86,1654", "turned pick: 130,330 is ground 273,86,1919",
+         "turned pick: 380,300 is ground 413,86,1825")
 
 
 def main(game, data):
@@ -40,7 +42,7 @@ def main(game, data):
         )
     report = result.stdout.decode("utf-8", errors="replace")
     lines = [line for line in report.splitlines() if line.startswith("turned ")]
-    if result.returncode or lines != [FRAME, *PICKS]:
+    if result.returncode or lines != [FRAME, COMMANDER, *PICKS]:
         sys.exit(f"the game exited {result.returncode}\n{report}")
     print("\n".join(lines))
 

@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Pin three rectangles of a turned Kingdoms battle, and how an arrow key moves it.
+"""Pin rectangles of a turned Kingdoms battle, and how an arrow key moves it.
 
 base: the tower's base on the slope stays whole.
 ground: the hill beside that tower meets the ground the units stand on.
@@ -11,6 +11,9 @@ when the camera tilts.
 zoom: the turned and zoomed view shows the king's bolt and all that is drawn
 with it: his ring, health plate and squad number, the marks of his order, the
 bolt's explosion and ground explored before.
+reach: the features that only the turned and zoomed view shows are drawn, far
+past the cells the view from above walks.
+wake: the points of a ship's wake have their place in the turned view.
 fail: a turned picture that fails is told once, and the same record is drawn from
 above, as a battle that never turned shows it.
 tap: three taps of an arrow key move a tilted and zoomed view three cells, and
@@ -31,6 +34,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[5] / "tools"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "app" / "tests"))
+import battle_steps
 import native_offline
 from check_native_start import ppm_size, region_digest
 
@@ -45,6 +49,14 @@ TALL = (276, 0, 24, 16, "6c3865e1a911af66555f551faa1ed20c57bbacb1db96a60c2fd9f19
 # tick the bolt strikes the ground two notches of zoom nearer.
 ZOOM = (0, 0, 512, 380, "c6349a6f7f9927bccf4f34066801d3fe798d86c89a3c78192f987029a20139b2")
 ZOOM_TICKS = 245
+
+# Per Mare Per Terras, seed 7: two standing stones, a lodestone and two more
+# features east of the king. The view from above ends west of all five.
+REACH = (404, 160, 84, 120, "6ac26306ad0754b8c32103a096b4f8e37f55fc2abff7409e2fdd2cd9fdad32d5")
+
+# The water behind the ship, with the points of its wake.
+WAKE = (190, 24, 130, 110, "05e632b5adbd792041a9472c9e213278eee9c6d7dbd3bf9c02b404fab019f833")
+WAKE_TICKS = 90
 
 REFUSED = ("Full 3D needs graphics support this machine does not have. The classic view is used. "
            "(failed as asked)")
@@ -124,6 +136,15 @@ def bolt_steps():
     ]
 
 
+def reach_steps():
+    """Tilt, scroll west until the king is near the east edge, then zoom all the way out."""
+    notch = {"kind": "wheel", "x": 256, "y": 200, "dx": 0, "dy": -1, "space": "game"}
+    return tilt_steps() + [(frame, [move(0, 200)]) for frame in range(8, 16)] + [
+        (16, [move(256, 200)]),
+        (17, [notch] * 12),
+    ]
+
+
 def tap_steps(taps, at_edge=False):
     """Tilt, zoom in three notches, then tap the right arrow once the zoom has settled.
 
@@ -169,7 +190,24 @@ def preferences(home):
     return path
 
 
-def launch(game, home, steps, follow, ticks=1100, turned=True, extra=()):
+def sail(game):
+    """Start the first chapter of the Book of Darien and sail one of its ships.
+
+    Returns the report and the picture, which follows the ship.
+    """
+    door, player, ok, start = battle_steps.darien_steps()
+    pictures = []
+    report = battle_steps.check(
+        [game, "--game", "kingdoms", "--headless-check", "--skip-intro", "--mute", "--seed", "7",
+         "--renderer=full-3d", "--check-live-renderer", "--match-ticks", str(WAKE_TICKS)],
+        "wake", [door, player + battle_steps.click(368, 236), ok, start], None,
+        turned=True, pictures=pictures, moves=[(1, 162, 213, 86)], display={"view_unit": 162},
+        timeout=240, without=["Without a place in the turned view"])
+    return report, pictures[0]
+
+
+def launch(game, home, steps, follow, ticks=1100, turned=True, extra=(),
+           terrain="Abnar's Terrace"):
     """Run the battle on the dummy driver and return the report and the picture.
 
     `turned` is whether its last frame shows the turned view.
@@ -190,7 +228,7 @@ def launch(game, home, steps, follow, ticks=1100, turned=True, extra=()):
             "--renderer=full-3d",
             *(["--check-live-renderer"] if turned else []),
             "--terrain",
-            "Abnar's Terrace",
+            terrain,
             "--resolution",
             "640x480",
             "--seed",
@@ -319,6 +357,26 @@ def main(mode, game):
                 " ground triangles, 1 models, 9 sprites, 1 shadows, 0 points, 642 lines.",
             )
             pin(mode, data, ZOOM)
+        elif mode == "reach":
+            report, data = launch(game, home, reach_steps(), None, 60,
+                                  terrain="Per Mare Per Terras")
+            # Two of the seven sprites are inside the cells the view from
+            # above walks.
+            require(
+                report,
+                "Camera yaw 10 pitch 17.5 zoom 0.5",
+                "Turned view: 512x432 at zoom 0.5, ",
+                " ground triangles, 1 models, 7 sprites, 1 shadows, 0 points, 0 lines.",
+            )
+            pin(mode, data, REACH)
+        elif mode == "wake":
+            report, data = sail(game)
+            require(
+                report,
+                "The Iron Plague, chapter 1",
+                " ground triangles, 1 models, 0 sprites, 0 shadows, 80 points, 0 lines.",
+            )
+            pin(mode, data, WAKE)
         elif mode == "fail":
             report, data = launch(game, home, tilt_steps(), True, turned=False,
                                   extra=["--fail-full-3d-check"])
@@ -354,6 +412,7 @@ def main(mode, game):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3 or sys.argv[1] not in ("base", "ground", "tall", "pick", "zoom", "fail", "tap"):
-        sys.exit("usage: check_turned_picture.py base|ground|tall|pick|zoom|fail|tap GAME")
+    if len(sys.argv) != 3 or sys.argv[1] not in (
+            "base", "ground", "tall", "pick", "zoom", "reach", "wake", "fail", "tap"):
+        sys.exit("usage: check_turned_picture.py base|ground|tall|pick|zoom|reach|wake|fail|tap GAME")
     main(sys.argv[1], sys.argv[2])

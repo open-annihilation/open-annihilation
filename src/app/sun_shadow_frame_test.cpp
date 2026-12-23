@@ -210,12 +210,41 @@ void write_preferences(const std::filesystem::path& path, bool sun) {
 }
 
 /// Runs the game without a screen or sound, and with the sun's shadows.
-std::vector<std::pair<std::string, std::string>> quiet_drivers() {
+///
+/// @param light the game plays as on a light machine
+std::vector<std::pair<std::string, std::string>> quiet_drivers(bool light) {
     return {
         {"OA_SUN_SHADOWS", "1"},
+        {"OA_LIGHT_MACHINE", light ? "1" : "0"},
         {"SDL_AUDIO_DRIVER", "dummy"},
         {"SDL_VIDEO_DRIVER", "dummy"},
     };
+}
+
+/// A light machine lays no sun shadow, whatever the player's setting, and
+/// keeps the shadows drawn as pictures.
+///
+/// @param lines what the run printed
+/// @param picture the picture's name in them
+void require_no_shadow(const std::vector<std::string>& lines, const std::string& picture) {
+    const std::string prefix = "sun shadow " + picture;
+    int frames = 0;
+    for (const std::string& line : lines) {
+        if (!line.starts_with(prefix))
+            continue;
+        if (line.find(" draw ") != std::string::npos) {
+            ++frames;
+            OA_CHECK(number_after(line, " draw ") == 0);
+        }
+        const auto drawn = line.find(": shadows ");
+        if (drawn == std::string::npos)
+            continue;
+        const int before = number_after(line, "shadows ");
+        const auto second = line.find(' ', drawn + 10);
+        OA_CHECK(before > 0);
+        OA_CHECK(second != std::string::npos && std::atoi(line.c_str() + second) == before);
+    }
+    OA_CHECK(frames > 0);
 }
 
 /// A Kingdoms battle's turned view draws the sun's shadows too.
@@ -225,12 +254,14 @@ std::vector<std::pair<std::string, std::string>> quiet_drivers() {
 /// @param scratch takes what the run writes
 /// @param preferences the run's preferences file, written here
 /// @param data_dir the run's own data folder; empty for the player's
+/// @param light the game plays as on a light machine
 void check_kingdoms(
     const std::filesystem::path& game,
     const std::filesystem::path& data,
     const std::filesystem::path& scratch,
     const std::filesystem::path& preferences,
-    const std::filesystem::path& data_dir
+    const std::filesystem::path& data_dir,
+    bool light
 ) {
     write_preferences(preferences, true);
     const std::filesystem::path snapshot = scratch / "kingdoms-snapshot.ppm";
@@ -262,7 +293,7 @@ void check_kingdoms(
         "--preferences-file",
         preferences.string(),
     };
-    launch.env = quiet_drivers();
+    launch.env = quiet_drivers(light);
     // Kingdoms takes no --data-dir. Its data folder is found from the home folder.
     if (!data_dir.empty())
         launch.env.emplace_back("HOME", data_dir.string());
@@ -274,6 +305,10 @@ void check_kingdoms(
     // The split has to outlive the sample. A temporary would free the line
     // before the comparisons read it.
     const std::vector<std::string> lines = split_lines(launch.output);
+    if (light) {
+        require_no_shadow(lines, "kingdoms: ");
+        return;
+    }
     const std::string* line = first_line(lines, "sun shadow kingdoms: ");
     OA_CHECK(line != nullptr);
     if (line != nullptr) {
@@ -317,8 +352,11 @@ int main(int argc, char** argv) {
     const std::filesystem::path data_dir =
         data_flag != nullptr ? std::filesystem::path(data_flag) : std::filesystem::path{};
 
+    bool light = false;
+    for (int index = 3; index < argc; ++index)
+        light = light || std::string_view(argv[index]) == "--light-machine";
     if (argc > 3 && std::string_view(argv[3]) == "--kingdoms") {
-        check_kingdoms(game, data, scratch, preferences, data_dir);
+        check_kingdoms(game, data, scratch, preferences, data_dir, light);
         return oa::test::check_exit_status();
     }
     write_preferences(preferences, false);
@@ -340,13 +378,17 @@ int main(int argc, char** argv) {
         launch.args.push_back("--data-dir");
         launch.args.push_back(data_dir.string());
     }
-    launch.env = quiet_drivers();
+    launch.env = quiet_drivers(light);
     const int status = oa::app::run_game(launch);
     show_shadow_lines(launch.output);
     if (status != 0)
         std::cerr << launch.output;
     OA_CHECK(status == 0);
     const std::vector<std::string> lines = split_lines(launch.output);
+    if (light) {
+        require_no_shadow(lines, "full");
+        return oa::test::check_exit_status();
+    }
     require_frame(lines, "full");
     require_timing(lines);
     require_readback(lines);

@@ -6,29 +6,21 @@
 #include "live_picture.hpp"
 #include "renderer_live_frame.hpp"
 #include "sun_shadow_check.hpp"
-#if OA_SELF_CHECKS
-#include "renderer_proof_backend.hpp"
-#endif
 
 #include "oa/app/shell/render_host.hpp"
 #include "oa/base/float_precision.hpp"
+#include "oa/platform/job_pool.hpp"
 #include "oa/present/gpu_world/face_textures.hpp"
 #include "oa/present/gpu_world/sun_shadows.hpp"
 #include "oa/present/materials/lighting.hpp"
-#include "oa/present/photo/photo_sizes.hpp"
 #include "oa/present/scene/frame.hpp"
 #include "oa/present/scene/render_profile.hpp"
 #include "oa/present/scene/terrain_source.hpp"
-
-#include <SDL3/SDL.h>
+#include "oa/ui/engine_settings.hpp"
 
 #include <algorithm>
-#include <iostream>
 #include <optional>
-#include <stdexcept>
-#include <string_view>
 #include <utility>
-#include <vector>
 
 namespace oa::app {
 
@@ -58,45 +50,6 @@ void pack_pixels(std::span<const uint8_t> rgba, std::span<uint32_t> pixels) {
     }
 }
 
-/// Lists the corners of a built scene as triangles of one texture, those its
-/// types' models are drawn from among them.
-///
-/// @param scene the scene
-/// @return every triangle's corners, in the order the card draws them
-std::vector<renderer_live_gpu::Vertex> listed_corners(const live::Scene& scene) {
-    std::vector<renderer_live_gpu::Vertex> corners;
-    corners.reserve(scene.vertices.size() + scene.cards.vertices);
-    std::size_t next = 0;
-    std::vector<uint32_t> indices;
-    const auto list_models = [&](std::size_t before) {
-        for (; next < scene.cards.units.size() && scene.cards.units[next].vertex <= before;
-             ++next) {
-            const auto& unit = scene.cards.units[next];
-            if (unit.index_count == 0)
-                continue;
-            if (unit.listed)
-                live::card_unit_corners(scene.card_types, scene.cards, unit, indices);
-            else
-                indices.assign(
-                    scene.cards.indices.begin() + unit.first_index,
-                    scene.cards.indices.begin() + unit.first_index + unit.index_count
-                );
-            for (const uint32_t index : indices)
-                corners.push_back(live::card_vertex(scene.card_types, scene.cards, unit, index));
-        }
-    };
-    for (std::size_t at = 0; at < scene.vertices.size(); at += 3) {
-        list_models(at);
-        corners.insert(
-            corners.end(),
-            scene.vertices.begin() + static_cast<std::ptrdiff_t>(at),
-            scene.vertices.begin() + static_cast<std::ptrdiff_t>(at + 3)
-        );
-    }
-    list_models(scene.vertices.size());
-    return corners;
-}
-
 } // namespace
 
 struct LiveBattle::Parts {
@@ -104,8 +57,10 @@ struct LiveBattle::Parts {
     std::unique_ptr<LivePicture> held{std::make_unique<LivePicture>()};
     /// The match the scene's pictures are of; 0 for none.
     uint64_t match{};
-    bool drawn{};      ///< the triangles are those of a picture that was drawn
-    bool fail_check{}; ///< the device's self-check fails, as asked
+    bool drawn{}; ///< the triangles are those of a picture that was drawn
+    LiveMachine machine{};
+    /// The drawing threads, made for the first picture; null for one alone.
+    std::unique_ptr<oa::platform::job_pool::Pool> pool{};
     /// Whether the held device places models as the processor does, once asked.
     std::optional<bool> sound{};
     float map_width{};
@@ -116,18 +71,7 @@ struct LiveBattle::Parts {
     LiveStop
     draw(const LiveView& view, std::span<uint32_t> pixels, LiveCounts& counts, std::string& error);
     void forget();
-    void lay_sun(const LiveView& view, live::Inputs& inputs);
-    LiveStop draw_card(
-        const LiveView& view,
-        const live::Inputs& inputs,
-        std::span<uint32_t> pixels,
-        std::string& error
-    );
-#if OA_SELF_CHECKS
-    LiveStop draw_processor(
-        const LiveView& view, std::span<uint32_t> pixels, uint32_t& supersample, std::string& error
-    );
-#endif
+    oa::platform::job_pool::Pool* drawing_threads();
 };
 
 bool LiveBattle::Parts::ready(RendererHost* host) {
@@ -139,8 +83,7 @@ bool LiveBattle::Parts::ready(RendererHost* host) {
     card.shared_device = device;
 #if OA_SELF_CHECKS
     // A check on a machine without a device has the processor draw.
-    if (const char* driver = SDL_GetCurrentVideoDriver();
-        driver == nullptr || std::string_view(driver) == "dummy")
+    if (processor_draws_turned(card))
         return true;
 #endif
     auto* const opened = renderer_live_gpu::device(card);
@@ -149,8 +92,9 @@ bool LiveBattle::Parts::ready(RendererHost* host) {
     // A driver that shows no window is not judged: what such a machine lacks
     // says nothing of its card.
     if (!sound)
-        sound = host == nullptr || (host->tier_inputs().virtual_video_driver && !fail_check) ||
-                LivePicture::check_device(*host, opened, fail_check).passed;
+        sound = host == nullptr ||
+                (host->tier_inputs().virtual_video_driver && !machine.fail_check) ||
+                LivePicture::check_device(*host, opened, machine.fail_check).passed;
     return *sound;
 }
 
@@ -174,143 +118,11 @@ void LiveBattle::Parts::release() {
     sound.reset();
 }
 
-void LiveBattle::Parts::lay_sun(const LiveView& view, live::Inputs& inputs) {
-    auto& scene = held->full.scene;
-    std::vector<gpu::SunCaster> casters;
-    std::vector<uint8_t> heights;
-    const auto field =
-        sun_shadow_field(scene, *view.frame, *inputs.terrain, view.camera.crop, casters, heights);
-    const bool casts = !inputs.drawn_shadows;
-    const auto laid = gpu::lay_sun_shadows(scene, field, casts);
-    if (!sun_shadow_check_on())
-        return;
-    sun_shadow_report_battle(view.name, scene, laid);
-    if (casts && !laid.draw)
-        throw std::runtime_error("sun shadow: the frame published no mask");
+oa::platform::job_pool::Pool* LiveBattle::Parts::drawing_threads() {
+    if (!pool && machine.draw_threads > 1)
+        pool = std::make_unique<oa::platform::job_pool::Pool>(machine.draw_threads);
+    return pool.get();
 }
-
-LiveStop LiveBattle::Parts::draw_card(
-    const LiveView& view, const live::Inputs& inputs, std::span<uint32_t> pixels, std::string& error
-) {
-    using Module = FullTurned;
-    auto& parts = held->full;
-    auto& scene = parts.scene;
-    const auto models = live::card_draws(scene.card_types, scene.cards);
-    TurnedFrame<Module> frame;
-    frame.vertices = scene.vertices;
-    frame.texture_rgba = scene.texture_rgba;
-    frame.texture_width = scene.texture_width;
-    frame.texture_height = scene.texture_height;
-    frame.atlas_revision = scene.texture_revision;
-    frame.output_width = static_cast<uint32_t>(view.width);
-    frame.output_height = static_cast<uint32_t>(view.height);
-    frame.projection = &view.camera.projection;
-    frame.output_rgba = &held->rgba;
-    frame.error = &error;
-    frame.requested_supersample = std::max<uint32_t>(view.supersample, 1);
-    frame.atlas_update = &scene.atlas_update;
-    frame.water = &inputs.water;
-    frame.ground = &scene.card_ground;
-    frame.models = &models;
-    parts.gpu.pack_shaded = {};
-    parts.gpu.pack_shading = nullptr;
-    parts.gpu.keep_on_card = false;
-    const auto result = present_turned(parts, frame);
-    if (result == Module::Result::unavailable)
-        return LiveStop::unavailable;
-    if (result != Module::Result::success || held->rgba.size() != pixels.size() * rgba_channels)
-        return LiveStop::failed;
-    pack_pixels(held->rgba, pixels);
-    return LiveStop::none;
-}
-
-#if OA_SELF_CHECKS
-LiveStop LiveBattle::Parts::draw_processor(
-    const LiveView& view, std::span<uint32_t> pixels, uint32_t& supersample, std::string& error
-) {
-    const auto& scene = held->full.scene;
-    const auto listed = listed_corners(scene);
-    std::vector<renderer_proof_gpu::Vertex> vertices;
-    std::vector<std::array<float, 4>> tints;
-    vertices.reserve(listed.size());
-    tints.reserve(listed.size());
-    for (const auto& vertex : listed) {
-        const float shade = vertex.terrain_size > 0 ? vertex.terrain_known : vertex.brightness;
-        vertices.push_back(
-            {vertex.x,
-             vertex.height,
-             vertex.z,
-             std::clamp(vertex.u, 0.0F, 1.0F),
-             std::clamp(vertex.v, 0.0F, 1.0F)}
-        );
-        tints.push_back(
-            {vertex.red * shade, vertex.green * shade, vertex.blue * shade, vertex.opacity}
-        );
-    }
-    // The picture is drawn with the samples the card would fit, and reduced
-    // as the card reduces them.
-    const auto width = static_cast<uint32_t>(view.width);
-    const auto height = static_cast<uint32_t>(view.height);
-    const uint32_t factor = std::max<uint32_t>(
-        renderer_live_gpu::fitted_sampling(
-            width, height, std::max<uint32_t>(view.supersample, 1), false
-        )
-            .supersample,
-        1
-    );
-    const renderer_proof::Frame frame{
-        vertices,
-        scene.texture_rgba,
-        scene.texture_width,
-        scene.texture_height,
-        width * factor,
-        height * factor
-    };
-    // The projection gives a point's column and row in the picture, then its depth.
-    constexpr std::size_t placed_terms = 8;
-    auto projection = view.camera.projection;
-    for (std::size_t term = 0; term < placed_terms; ++term)
-        projection[term] *= static_cast<float>(factor);
-    const auto result = renderer_proof::draw_depth(frame, &projection, held->rgba, error, tints);
-    if (result != renderer_proof_gpu::Result::success ||
-        held->rgba.size() != pixels.size() * rgba_channels * factor * factor)
-        return LiveStop::failed;
-    supersample = factor;
-    if (factor == 1) {
-        pack_pixels(held->rgba, pixels);
-        return LiveStop::none;
-    }
-    constexpr std::size_t rgb_channels = 3;
-    std::vector<uint8_t> fine(held->rgba.size() / rgba_channels * rgb_channels);
-    for (std::size_t at = 0; at < fine.size() / rgb_channels; ++at)
-        std::copy_n(
-            held->rgba.begin() + static_cast<std::ptrdiff_t>(at * rgba_channels),
-            rgb_channels,
-            fine.begin() + static_cast<std::ptrdiff_t>(at * rgb_channels)
-        );
-    std::vector<uint8_t> reduced;
-    int32_t reduced_width = 0;
-    int32_t reduced_height = 0;
-    if (!oa::present::photo::box_reduce(
-            fine.data(),
-            fine.size(),
-            static_cast<int32_t>(width * factor),
-            static_cast<int32_t>(height * factor),
-            static_cast<int>(factor),
-            reduced,
-            reduced_width,
-            reduced_height
-        ) ||
-        reduced.size() != pixels.size() * rgb_channels)
-        return LiveStop::failed;
-    constexpr uint32_t opaque = 0xff000000U;
-    for (std::size_t at = 0; at < pixels.size(); ++at) {
-        const auto* from = reduced.data() + at * rgb_channels;
-        pixels[at] = opaque | uint32_t{from[0]} << 16 | uint32_t{from[1]} << 8 | uint32_t{from[2]};
-    }
-    return LiveStop::none;
-}
-#endif
 
 LiveStop LiveBattle::Parts::draw(
     const LiveView& view, std::span<uint32_t> pixels, LiveCounts& counts, std::string& error
@@ -355,6 +167,7 @@ LiveStop LiveBattle::Parts::draw(
     inputs.sight.line_of_sight = view.sight.line_of_sight;
     inputs.sight.mapping = view.sight.mapping;
     inputs.detail_scale = view.zoom;
+    inputs.pool = drawing_threads();
     inputs.nanolathe_lighting = false;
     inputs.tick = view.tick;
     inputs.new_unit_shadows = false;
@@ -371,45 +184,50 @@ LiveStop LiveBattle::Parts::draw(
     inputs.top = view.camera.crop[1];
     inputs.right = view.camera.crop[2];
     inputs.bottom = view.camera.crop[3];
-    constexpr uint8_t horizon = 128;
-    const auto sun = materials::draw_light();
-    inputs.drawn_shadows =
-        !(view.sun_shadows && sun.enabled && sun.sun_y > horizon && inputs.right > inputs.left &&
-          inputs.bottom > inputs.top);
-
-    if (!live::build(inputs, parts.scene, error))
-        return parts.scene.out_of_room ? LiveStop::room : LiveStop::failed;
-    lay_sun(view, inputs);
     const auto& scene = parts.scene;
-    counts.ground = scene.terrain_vertex_count / 3;
-    counts.models = scene.model_count;
-    counts.sprites = scene.sprite_count;
-    counts.shadows = scene.shadow_count;
-    counts.particles = scene.particle_count;
-    counts.lines = scene.line_count;
-    counts.vertices = scene.vertices.size();
 
-    auto stop = LiveStop::unavailable;
-#if OA_SELF_CHECKS
-    const char* driver = SDL_GetCurrentVideoDriver();
-    counts.by_processor = (driver == nullptr || std::string_view(driver) == "dummy") &&
-                          renderer_live_gpu::opened_device(parts.gpu) == nullptr;
-    if (counts.by_processor)
-        stop = draw_processor(view, pixels, counts.supersample, error);
-    else
-#endif
-    {
-        stop = draw_card(view, inputs, pixels, error);
-        // A 2x2 of the samples may be the card's own multisampling.
-        constexpr uint32_t multisampled = 4;
-        counts.supersample = std::max<uint32_t>(parts.gpu.actual_supersample, 1) *
-                             (parts.gpu.actual_multisample == multisampled ? 2U : 1U);
-    }
-    if (stop != LiveStop::none)
-        return stop;
-    held->rebuild_picking(
-        projection, {.shown = [](void*, uint16_t) { return true; }, .compact_coordinates = true}
-    );
+    PictureOrder<FullTurned> order;
+    order.inputs = &inputs;
+    order.frame = view.frame;
+    order.sun.stored = view.sun_shadows;
+    order.sun.light_machine = machine.light;
+    order.sun.picture =
+        oa::ui::engine_settings::renderer_info(oa::ui::engine_settings::Renderer::full_3d).can;
+    order.projection = &projection;
+    order.width = inputs.clip_width;
+    order.height = inputs.clip_height;
+    order.supersample = std::max<uint32_t>(view.supersample, 1);
+    order.pick = {
+        .shown = [](void*, uint16_t) { return true; },
+        .pool = inputs.pool,
+        .compact_coordinates = true
+    };
+    order.processor_may_draw = true;
+    order.scene_ready = [&](bool built, const SunLaid* laid, bool) {
+        if (!built)
+            return;
+        counts.ground = scene.terrain_vertex_count / 3;
+        counts.models = scene.model_count;
+        counts.sprites = scene.sprite_count;
+        counts.shadows = scene.shadow_count;
+        counts.particles = scene.particle_count;
+        counts.lines = scene.line_count;
+        counts.vertices = scene.vertices.size();
+        if (laid != nullptr && sun_shadow_check_on())
+            sun_shadow_report_battle(view.name, scene, laid->shadows);
+    };
+    parts.gpu.keep_on_card = false;
+    const auto made = held->draw_picture(parts, order, error);
+    counts.by_processor = made.by_processor;
+    counts.supersample = made.supersample;
+    using Result = FullTurned::Result;
+    if (!made.built)
+        return scene.out_of_room ? LiveStop::room : LiveStop::failed;
+    if (made.result == Result::unavailable)
+        return LiveStop::unavailable;
+    if (made.result != Result::success || held->rgba.size() != pixels.size() * rgba_channels)
+        return LiveStop::failed;
+    pack_pixels(held->rgba, pixels);
     constexpr float cell = oa::present::scene::terrain_cell_edge;
     map_width = static_cast<float>(terrain->cells_x) * cell;
     map_height = static_cast<float>(terrain->cells_y) * cell;
@@ -417,8 +235,8 @@ LiveStop LiveBattle::Parts::draw(
     return LiveStop::none;
 }
 
-LiveBattle::LiveBattle(bool fail_check) : parts_(std::make_unique<Parts>()) {
-    parts_->fail_check = fail_check;
+LiveBattle::LiveBattle(const LiveMachine& machine) : parts_(std::make_unique<Parts>()) {
+    parts_->machine = machine;
 }
 
 LiveBattle::~LiveBattle() = default;

@@ -60,6 +60,14 @@ if(BUILD_TESTING)
       COMMAND ${Python3_EXECUTABLE}
               ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_turned_picture.py
               zoom $<TARGET_FILE:oa-game>)
+    add_test(NAME kingdoms-present-live-picture-reach
+      COMMAND ${Python3_EXECUTABLE}
+              ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_turned_picture.py
+              reach $<TARGET_FILE:oa-game>)
+    add_test(NAME kingdoms-present-live-picture-wake
+      COMMAND ${Python3_EXECUTABLE}
+              ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_turned_picture.py
+              wake $<TARGET_FILE:oa-game>)
     add_test(NAME kingdoms-present-live-picture-fail
       COMMAND ${Python3_EXECUTABLE}
               ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_turned_picture.py
@@ -80,6 +88,8 @@ if(BUILD_TESTING)
       kingdoms-present-live-picture-tall
       kingdoms-present-live-picture-pick
       kingdoms-present-live-picture-zoom
+      kingdoms-present-live-picture-reach
+      kingdoms-present-live-picture-wake
       kingdoms-present-live-picture-fail
       kingdoms-present-live-picture-tap
       PROPERTIES TIMEOUT 300)
@@ -93,6 +103,8 @@ if(BUILD_TESTING)
       kingdoms-present-live-picture-tall
       kingdoms-present-live-picture-pick
       kingdoms-present-live-picture-zoom
+      kingdoms-present-live-picture-reach
+      kingdoms-present-live-picture-wake
       kingdoms-present-live-picture-fail
       kingdoms-present-live-picture-tap
       APPEND PROPERTY ENVIRONMENT "OA_KINGDOMS_GAME_DIR=${OA_KINGDOMS_GAME_DIR}")

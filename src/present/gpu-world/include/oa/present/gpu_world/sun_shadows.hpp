@@ -335,24 +335,6 @@ void publish_sun_shadow_card(const SunShadowGrid& grid, std::span<const uint8_t>
     return true;
 }
 
-/// Whether this built frame should be darkened.
-///
-/// A photo tile that keeps a scene already built, and a check that draws
-/// the same scene again, are left alone: they were darkened when built.
-///
-/// @param built the frame has a scene
-/// @param tiling the frame is one tile of a photo
-/// @param hold the photo keeps the scene across its tiles
-/// @param scene_was_built a scene was already built before this frame
-/// @param checked the frame draws a scene a check already drew
-/// @return true when the frame was built now and should take the sun
-inline bool sun_shadow_on_built_frame(
-    bool built, bool tiling, bool hold, bool scene_was_built, bool checked
-) noexcept {
-    const bool reuse = (tiling && hold && scene_was_built) || checked;
-    return built && !reuse;
-}
-
 /// Reads one packed 16.16 coordinate into a local and converts it.
 ///
 /// @param coordinate the packed coordinate

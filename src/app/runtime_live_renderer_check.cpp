@@ -118,7 +118,7 @@ int Runtime::check_live_renderer() {
     const auto limits = oa::platform::environment_value("OA_PACK_LIMITS");
     if (limits.has_value() && !limits->empty() && limits->front() == '1')
         return check_pack_limits();
-    // OA_TURNED_FRAME=1 draws one turned frame through the games' shared table.
+    // OA_TURNED_FRAME=1 draws one turned frame as the match draws it.
     const auto turned_frame = oa::platform::environment_value("OA_TURNED_FRAME");
     if (turned_frame.has_value() && !turned_frame->empty() && turned_frame->front() == '1')
         return check_turned_frame();

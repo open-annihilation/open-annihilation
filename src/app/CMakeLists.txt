@@ -65,6 +65,11 @@ if(BUILD_TESTING AND OA_SELF_CHECKS AND IS_DIRECTORY "${OA_GAME_DIR}")
         --preferences-file "${oa_sun_shadow_offline}/preferences.conf")
     set_tests_properties(games-sun-shadow-frame PROPERTIES TIMEOUT 600
       ENVIRONMENT "SDL_AUDIO_DRIVER=dummy;SDL_VIDEO_DRIVER=dummy;OA_GAME_DIR=${OA_GAME_DIR}")
+    # A light machine lays none, whatever the setting.
+    add_test(NAME games-sun-shadow-light-machine
+      COMMAND oa-app-sun-shadow-frame-test $<TARGET_FILE:oa-game> "${OA_GAME_DIR}" --light-machine)
+    set_tests_properties(games-sun-shadow-light-machine PROPERTIES TIMEOUT 600
+      ENVIRONMENT "SDL_AUDIO_DRIVER=dummy;SDL_VIDEO_DRIVER=dummy;OA_GAME_DIR=${OA_GAME_DIR}")
     # A Kingdoms battle lays the same shadows in its turned view.
     if(IS_DIRECTORY "${OA_KINGDOMS_GAME_DIR}")
       set(oa_kingdoms_sun_offline "${CMAKE_BINARY_DIR}/offline-preferences/kingdoms-sun-shadow-frame")
@@ -75,6 +80,11 @@ if(BUILD_TESTING AND OA_SELF_CHECKS AND IS_DIRECTORY "${OA_GAME_DIR}")
           --data-dir "${oa_kingdoms_sun_offline}/data"
           --preferences-file "${oa_kingdoms_sun_offline}/preferences.conf")
       set_tests_properties(kingdoms-sun-shadow-frame PROPERTIES TIMEOUT 600
+        ENVIRONMENT "SDL_AUDIO_DRIVER=dummy;SDL_VIDEO_DRIVER=dummy;OA_KINGDOMS_GAME_DIR=${OA_KINGDOMS_GAME_DIR}")
+      add_test(NAME kingdoms-sun-shadow-light-machine
+        COMMAND oa-app-sun-shadow-frame-test $<TARGET_FILE:oa-game> "${OA_KINGDOMS_GAME_DIR}" --kingdoms
+          --light-machine)
+      set_tests_properties(kingdoms-sun-shadow-light-machine PROPERTIES TIMEOUT 600
         ENVIRONMENT "SDL_AUDIO_DRIVER=dummy;SDL_VIDEO_DRIVER=dummy;OA_KINGDOMS_GAME_DIR=${OA_KINGDOMS_GAME_DIR}")
     endif()
   endif()

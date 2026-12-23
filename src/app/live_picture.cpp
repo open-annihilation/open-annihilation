@@ -3,15 +3,27 @@
 
 #include "live_picture.hpp"
 
+#include "bench_timers.hpp"
+#include "sun_shadow_check.hpp"
+#if OA_SELF_CHECKS
+#include "renderer_proof_backend.hpp"
+#endif
+
 #include "oa/app/shell/graphics_report.hpp"
 #include "oa/app/shell/render_host.hpp"
 #include "oa/app/shell/renderer_picture.hpp"
+#include "oa/present/photo/photo_sizes.hpp"
 #include "oa/ui/engine_settings.hpp"
 
+#include <SDL3/SDL.h>
+
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <iostream>
 #include <limits>
+#include <stdexcept>
+#include <string_view>
 #include <type_traits>
 
 namespace oa::app {
@@ -49,7 +61,180 @@ void draw_turned(void* context, const oa::present::renderer::Scene& scene) {
     );
 }
 
+#if OA_SELF_CHECKS
+/// Lists the corners of a built scene as triangles of one texture, those its
+/// types' models are drawn from among them.
+///
+/// @param scene the scene
+/// @return every triangle's corners, in the order the card draws them
+std::vector<renderer_live_gpu::Vertex> listed_corners(const renderer_live_scene::Scene& scene) {
+    std::vector<renderer_live_gpu::Vertex> corners;
+    corners.reserve(scene.vertices.size() + scene.cards.vertices);
+    std::size_t next = 0;
+    std::vector<uint32_t> indices;
+    const auto list_models = [&](std::size_t before) {
+        for (; next < scene.cards.units.size() && scene.cards.units[next].vertex <= before;
+             ++next) {
+            const auto& unit = scene.cards.units[next];
+            if (unit.index_count == 0)
+                continue;
+            if (unit.listed)
+                renderer_live_scene::card_unit_corners(
+                    scene.card_types, scene.cards, unit, indices
+                );
+            else
+                indices.assign(
+                    scene.cards.indices.begin() + unit.first_index,
+                    scene.cards.indices.begin() + unit.first_index + unit.index_count
+                );
+            for (const uint32_t index : indices)
+                corners.push_back(
+                    renderer_live_scene::card_vertex(scene.card_types, scene.cards, unit, index)
+                );
+        }
+    };
+    for (std::size_t at = 0; at < scene.vertices.size(); at += 3) {
+        list_models(at);
+        corners.insert(
+            corners.end(),
+            scene.vertices.begin() + static_cast<std::ptrdiff_t>(at),
+            scene.vertices.begin() + static_cast<std::ptrdiff_t>(at + 3)
+        );
+    }
+    list_models(scene.vertices.size());
+    return corners;
+}
+
+/// Reduces a picture drawn with several samples a pixel to one of its size, as
+/// the card reduces its own.
+///
+/// @param[in,out] rgba the samples, and then the picture
+/// @param width the picture's size
+/// @param height and rows
+/// @param factor the samples along each axis of a pixel
+/// @return false where the samples are not a whole picture's
+bool reduce_samples(std::vector<uint8_t>& rgba, uint32_t width, uint32_t height, uint32_t factor) {
+    constexpr std::size_t rgba_channels = 4;
+    constexpr std::size_t rgb_channels = 3;
+    constexpr uint8_t opaque = 255;
+    std::vector<uint8_t> fine(rgba.size() / rgba_channels * rgb_channels);
+    for (std::size_t at = 0; at < fine.size() / rgb_channels; ++at)
+        std::copy_n(
+            rgba.begin() + static_cast<std::ptrdiff_t>(at * rgba_channels),
+            rgb_channels,
+            fine.begin() + static_cast<std::ptrdiff_t>(at * rgb_channels)
+        );
+    std::vector<uint8_t> reduced;
+    int32_t reduced_width = 0;
+    int32_t reduced_height = 0;
+    if (!oa::present::photo::box_reduce(
+            fine.data(),
+            fine.size(),
+            static_cast<int32_t>(width * factor),
+            static_cast<int32_t>(height * factor),
+            static_cast<int>(factor),
+            reduced,
+            reduced_width,
+            reduced_height
+        ))
+        return false;
+    rgba.assign(reduced.size() / rgb_channels * rgba_channels, opaque);
+    for (std::size_t at = 0; at < reduced.size() / rgb_channels; ++at)
+        std::copy_n(
+            reduced.begin() + static_cast<std::ptrdiff_t>(at * rgb_channels),
+            rgb_channels,
+            rgba.begin() + static_cast<std::ptrdiff_t>(at * rgba_channels)
+        );
+    return true;
+}
+
+/// Draws a built scene by the processor, in the order it lists its triangles,
+/// with the samples a card without multisampling would fit.
+///
+/// @param scene the scene
+/// @param frame the camera, the picture's size and the samples asked for; its
+///     output takes the picture
+/// @param[out] supersample the samples it was drawn with along each axis
+/// @return success once it does
+renderer_live_gpu::Result draw_by_processor(
+    const renderer_live_scene::Scene& scene,
+    const TurnedFrame<FullTurned>& frame,
+    uint32_t& supersample
+) {
+    const auto listed = listed_corners(scene);
+    std::vector<renderer_proof_gpu::Vertex> vertices;
+    std::vector<std::array<float, 4>> tints;
+    vertices.reserve(listed.size());
+    tints.reserve(listed.size());
+    for (const auto& vertex : listed) {
+        const float shade = vertex.terrain_size > 0 ? vertex.terrain_known : vertex.brightness;
+        vertices.push_back(
+            {vertex.x,
+             vertex.height,
+             vertex.z,
+             std::clamp(vertex.u, 0.0F, 1.0F),
+             std::clamp(vertex.v, 0.0F, 1.0F)}
+        );
+        tints.push_back(
+            {vertex.red * shade, vertex.green * shade, vertex.blue * shade, vertex.opacity}
+        );
+    }
+    const uint32_t factor = std::max<uint32_t>(
+        renderer_live_gpu::fitted_sampling(
+            frame.output_width, frame.output_height, frame.requested_supersample, false
+        )
+            .supersample,
+        1
+    );
+    const renderer_proof::Frame drawn{
+        vertices,
+        scene.texture_rgba,
+        scene.texture_width,
+        scene.texture_height,
+        frame.output_width * factor,
+        frame.output_height * factor
+    };
+    // The projection gives a point's column and row in the picture, then its depth.
+    constexpr std::size_t placed_terms = 8;
+    auto projection = *frame.projection;
+    for (std::size_t term = 0; term < placed_terms; ++term)
+        projection[term] *= static_cast<float>(factor);
+    if (renderer_proof::draw_depth(drawn, &projection, *frame.output_rgba, *frame.error, tints) !=
+        renderer_proof_gpu::Result::success)
+        return renderer_live_gpu::Result::failed;
+    supersample = factor;
+    if (factor > 1 &&
+        !reduce_samples(*frame.output_rgba, frame.output_width, frame.output_height, factor))
+        return renderer_live_gpu::Result::failed;
+    return renderer_live_gpu::Result::success;
+}
+#endif
+
 } // namespace
+
+bool processor_draws_turned(const renderer_live_gpu::Context& gpu) {
+#if OA_SELF_CHECKS
+    const char* driver = SDL_GetCurrentVideoDriver();
+    return (driver == nullptr || std::string_view(driver) == "dummy") &&
+           renderer_live_gpu::opened_device(gpu) == nullptr;
+#else
+    static_cast<void>(gpu);
+    return false;
+#endif
+}
+
+bool sun_casts_shadows(
+    const SunRule& rule,
+    const oa::present::materials::MapLight& sun,
+    const std::array<int32_t, 4>& crop
+) noexcept {
+    constexpr uint8_t horizon = 128;
+    const bool allowed = oa::present::renderer::sun_shadows_for_frame(
+                             rule.stored, rule.light_machine, rule.picture
+                         ) ||
+                         (rule.checked && rule.stored && !rule.light_machine);
+    return allowed && sun.enabled && sun.sun_y > horizon && crop[2] > crop[0] && crop[3] > crop[1];
+}
 
 template <class Module>
 typename Module::Result present_turned(TurnedParts<Module>& parts, TurnedFrame<Module>& frame) {
@@ -83,6 +268,125 @@ typename Module::Result present_turned(TurnedParts<Module>& parts, TurnedFrame<M
 
 template FullTurned::Result
 present_turned<FullTurned>(TurnedParts<FullTurned>&, TurnedFrame<FullTurned>&);
+
+template <class Module>
+PictureDrawn<Module> LivePicture::draw_picture(
+    TurnedParts<Module>& parts, const PictureOrder<Module>& order, std::string& error
+) {
+    namespace gpu = oa::present::gpu_world;
+    using bench_timers::Span;
+    using bench_timers::Stage;
+    using Result = typename Module::Result;
+    auto& scene = parts.scene;
+    auto& inputs = *order.inputs;
+    PictureDrawn<Module> drawn;
+    const std::array<int32_t, 4> crop{inputs.left, inputs.top, inputs.right, inputs.bottom};
+    const bool casts = sun_casts_shadows(order.sun, oa::present::materials::draw_light(), crop);
+    const auto build = [&](bool again) {
+        Span building(Stage::scene_build);
+        // A held scene was darkened when it was built.
+        const bool held = order.hold_scene && !again;
+        if (!held) {
+            // While the sun casts a shadow, nothing keeps its own drawn one
+            // as well.
+            inputs.drawn_shadows = !casts;
+        }
+        drawn.built = held || Module::build(inputs, scene, error);
+        std::optional<SunLaid> laid;
+        if (drawn.built && !held) {
+            std::vector<gpu::SunCaster> casters;
+            // What stands in the sun is gathered only where it casts.
+            gpu::SunShadowField field;
+            if (casts)
+                field = sun_shadow_field(scene, *order.frame, crop, casters);
+            const auto started = std::chrono::steady_clock::now();
+            laid.emplace();
+            laid->casts = casts;
+            laid->shadows = gpu::lay_sun_shadows(scene, field, casts);
+            laid->microseconds = std::chrono::duration_cast<std::chrono::microseconds>(
+                                     std::chrono::steady_clock::now() - started
+            )
+                                     .count();
+        }
+        building.stop();
+        if (order.scene_ready)
+            order.scene_ready(drawn.built, laid ? &*laid : nullptr, again);
+        // A check asked this picture for a mask. Laying none is a failure,
+        // including where the picture is not on a card.
+        if (laid && casts && !laid->shadows.draw && sun_shadow_check_on())
+            throw std::runtime_error("sun shadow: the frame published no mask");
+    };
+    build(false);
+
+    TurnedFrame<Module> frame;
+    frame.output_width = order.width;
+    frame.output_height = order.height;
+    frame.projection = order.projection;
+    frame.output_rgba = &rgba;
+    frame.error = &error;
+    frame.requested_supersample = order.supersample;
+    frame.water = &inputs.water;
+    if (order.before_draw)
+        order.before_draw(frame);
+    // The pick reads only the scene's triangles, so it is rebuilt while the
+    // card draws them.
+    const auto rebuild = [&] {
+        const Span picking(Stage::picking);
+        rebuild_picking(*order.projection, order.pick);
+    };
+    const auto draw = [&] {
+        if (order.refuse_markers_once != nullptr && *order.refuse_markers_once &&
+            inputs.markers_on_card) {
+            *order.refuse_markers_once = false;
+            parts.gpu.markers_allowed = false;
+            error = "the native check rejected optional marker resources";
+            return Result::failed;
+        }
+        const auto models = Module::card_draws(scene.card_types, scene.cards);
+        const Span drawing(Stage::gpu_total);
+        if (!drawn.built)
+            return Result::failed;
+        frame.vertices = scene.vertices;
+        frame.texture_rgba = scene.texture_rgba;
+        frame.texture_width = scene.texture_width;
+        frame.texture_height = scene.texture_height;
+        frame.atlas_revision = scene.texture_revision;
+        frame.atlas_update = &scene.atlas_update;
+        // The kept ground, and the next one's share sent to the card ahead.
+        frame.ground = &scene.card_ground;
+        frame.models = &models;
+        frame.while_drawing = rebuild;
+#if OA_SELF_CHECKS
+        if (order.processor_may_draw && processor_draws_turned(parts.gpu)) {
+            drawn.by_processor = true;
+            const auto result = draw_by_processor(scene, frame, drawn.supersample);
+            rebuild();
+            return result;
+        }
+#endif
+        parts.gpu.pack_shaded = scene.shaded_ranges;
+        parts.gpu.pack_shading = order.pack_shading;
+        const auto result = present_turned(parts, frame);
+        // A 2x2 of the samples may be the card's own multisampling.
+        constexpr uint32_t multisampled = 4;
+        drawn.supersample = std::max<uint32_t>(parts.gpu.actual_supersample, 1) *
+                            (parts.gpu.actual_multisample == multisampled ? 2U : 1U);
+        return result;
+    };
+    drawn.result = draw();
+    // Optional marker resources can fail independently of the ordinary
+    // pipeline. The same frame's triangles take their place, with no other tick.
+    if (drawn.result != Result::success && inputs.markers_on_card && !parts.gpu.markers_allowed) {
+        inputs.markers_on_card = false;
+        build(true);
+        drawn.result = draw();
+    }
+    return drawn;
+}
+
+template PictureDrawn<FullTurned> LivePicture::draw_picture<FullTurned>(
+    TurnedParts<FullTurned>&, const PictureOrder<FullTurned>&, std::string&
+);
 
 void LivePicture::rebuild_picking(
     const renderer_live_camera::Matrix& projection, const PickFacts& facts
