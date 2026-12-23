@@ -119,8 +119,9 @@ constexpr float texel_edge = 1.0F / 64.0F;
 constexpr float texel_centre = 0.5F;
 /// How far before a texel's edge a pixel that lands on it reads, in texels,
 /// so that it shows the texel before (Emitter::emit_texture_rows), and how
-/// far into a frame's first texel one that lands on the frame's edge does:
-/// each over what a page coordinate's rounding moves it by.
+/// far into a frame's first texel one that lands on the frame's edge does,
+/// or one of a pack's face into any texel whose edge it lands on: each over
+/// what a page coordinate's rounding moves it by.
 constexpr double texel_tie_margin = 1.0 / 32.0;
 constexpr double first_texel_margin = 1.0 / 4096.0;
 /// Steps of a texture coordinate to a texel in the game's own walk.
@@ -5541,12 +5542,12 @@ void Emitter::emit_polygon(const Canvas& surface, const Polygon& polygon) {
     } else if (in_.share_solid_materials) {
         (void)place_body_white(placed);
     }
-    // The game's own walk steps a face stretched over its picture; a face
-    // with coordinates of its own is drawn from them. The rows are the
-    // game's own renderer's, pixel for pixel: a target with more samples a
-    // pixel takes the polygon's own edges, which they smooth.
-    if (corner_shift_ != 0.0 && surface.factor == 1.0F && polygon.texture != nullptr &&
-        !polygon.own_coordinates && frame_.vertices.size() < most_strip_frame_vertices &&
+    // The rows are the game's own renderer's, pixel for pixel, for a face
+    // stretched over its picture and for one of a pack's model alike: a
+    // target with more samples a pixel takes the polygon's own edges, which
+    // they smooth.
+    if (corner_shift_ != 0.0 && surface.factor == 1.0F && pictured(polygon) &&
+        frame_.vertices.size() < most_strip_frame_vertices &&
         frame_.indices.size() < most_strip_frame_indices) {
         emit_texture_rows(surface, polygon, placed, banded);
         return;
@@ -5632,8 +5633,10 @@ void Emitter::emit_polygon(const Canvas& surface, const Polygon& polygon) {
 
 /// Draws a textured polygon as the rows of pixels the game's own walk fills
 /// at zoom 1 (drawing::scan_polygon), each a rectangle whose texels step from
-/// its first pixel to its last as that walk steps them. A polygon cut into
-/// pieces keeps the parts of its rows inside them.
+/// its first pixel to its last as that walk steps them. A face of a pack's
+/// model has places of its own on its picture and is walked as the mesh
+/// raster walks it (model_pipeline::draw_mesh). A polygon cut into pieces
+/// keeps the parts of its rows inside them.
 ///
 /// @param surface the canvas the polygon is drawn on
 /// @param polygon the polygon, shaded as a whole
@@ -5672,19 +5675,25 @@ void Emitter::emit_texture_rows(
     };
 
     // A far corner is the last place inside its frame, not the frame's end.
-    const auto inside = [](float share, int32_t edge) {
-        const auto place = static_cast<int64_t>(double{share} * edge * texel_steps);
-        return static_cast<uint32_t>(std::max<int64_t>(0, place - 1));
+    // A pack's face names places inside its picture already.
+    const bool own = polygon.own_coordinates;
+    const auto inside = [own](float share, int32_t edge) {
+        const double place = double{share} * edge * texel_steps;
+        if (own)
+            return static_cast<uint32_t>(std::llround(place));
+        return static_cast<uint32_t>(std::max<int64_t>(0, static_cast<int64_t>(place) - 1));
     };
     // Each step is rounded down, so that a texel's edge reached on the way
-    // still shows the texel before it.
-    const auto floored = [](int32_t extent) {
-        return [extent](int32_t delta) {
-            return static_cast<int32_t>(std::floor(static_cast<double>(delta) / extent));
+    // still shows the texel before it. A pack's face steps as the mesh raster
+    // divides, toward zero.
+    const auto stepped = [own](int32_t extent) {
+        return [own, extent](int32_t delta) {
+            return own ? drawing::divide_steps(extent)(delta)
+                       : static_cast<int32_t>(std::floor(static_cast<double>(delta) / extent));
         };
     };
     drawing::scan_polygon(
-        std::span(rows), corners.data(), count, bounds, top, bottom, floored, [&](int32_t k) {
+        std::span(rows), corners.data(), count, bounds, top, bottom, stepped, [&](int32_t k) {
             const Corner& corner = corners[static_cast<size_t>(k)];
             return Texel{inside(corner.u, placed.rect.width), inside(corner.v, placed.rect.height)};
         }
@@ -5692,7 +5701,9 @@ void Emitter::emit_texture_rows(
     const float shade = front.shade;
     const card::Colour colour = [&] {
         card::Colour made = corner_colour(front.colour, shade);
-        if (polygon.underwater) {
+        // A light above the picture's own colours is halved once it is laid
+        // over them (append_body).
+        if (polygon.underwater && !polygon.over_lit) {
             made.red *= half_colour;
             made.green *= half_colour;
             made.blue *= half_colour;
@@ -5705,14 +5716,16 @@ void Emitter::emit_texture_rows(
         const int32_t width = row.right - row.left;
         if (width <= 0)
             continue;
-        const auto step = floored(width);
+        const auto step = stepped(width);
         // The texel coordinate of the rectangle's two ends, half a pixel out
         // from its first and its last pixel's.
         const auto ends = [&](int32_t from, int32_t to, int32_t origin) {
-            const auto shown = [](int64_t place) {
-                return std::max(
-                    static_cast<double>(place) / texel_steps - texel_tie_margin, first_texel_margin
-                );
+            const auto shown = [own](int64_t place) {
+                const double texels = static_cast<double>(place) / texel_steps;
+                // A place on a texel's edge shows that texel on a pack's
+                // face, and the texel before it on a stretched one.
+                return own ? texels + first_texel_margin
+                           : std::max(texels - texel_tie_margin, first_texel_margin);
             };
             const double first = shown(from);
             const double last = shown(from + int64_t{step(to - from)} * (width - 1));

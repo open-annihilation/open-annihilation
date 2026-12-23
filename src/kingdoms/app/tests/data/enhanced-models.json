@@ -11,71 +11,41 @@
     ]
   },
   "outside_the_limit": {
-    "aramon-lodestone": {
-      "astray": 0,
-      "mean": 16.5,
-      "95%": 74,
-      "99%": 148
-    },
     "taros-lodestone": {
       "astray": 0,
-      "mean": 16.0,
-      "95%": 36,
-      "99%": 48
-    },
-    "veruna-lodestone": {
-      "astray": 0,
-      "mean": 13.5,
-      "95%": 41,
-      "99%": 108
+      "mean": 15.9,
+      "95%": 35,
+      "99%": 45
     },
     "zhon-lodestone": {
       "astray": 0,
-      "mean": 13.2,
+      "mean": 13.0,
       "95%": 26,
-      "99%": 165
-    },
-    "aramon-divine-lodestone": {
-      "astray": 0,
-      "mean": 15.0,
-      "95%": 58,
-      "99%": 115
+      "99%": 161
     },
     "taros-divine-lodestone": {
       "astray": 0,
-      "mean": 15.7,
-      "95%": 70,
-      "99%": 131
+      "mean": 8.7,
+      "95%": 22,
+      "99%": 54
     },
     "veruna-divine-lodestone": {
-      "astray": 0,
-      "mean": 14.5,
-      "95%": 43,
-      "99%": 84
+      "astray": 1,
+      "mean": 10.8,
+      "95%": 26,
+      "99%": 27
     },
     "zhon-divine-lodestone": {
       "astray": 0,
-      "mean": 14.8,
-      "95%": 47,
-      "99%": 99
-    },
-    "sacred-fire": {
-      "astray": 1,
-      "mean": 12.9,
-      "95%": 57,
-      "99%": 83
+      "mean": 8.7,
+      "95%": 16,
+      "99%": 67
     },
     "death-totem": {
       "astray": 0,
-      "mean": 10.8,
-      "95%": 32,
-      "99%": 134
-    },
-    "heart-of-thesh": {
-      "astray": 0,
-      "mean": 17.1,
-      "95%": 42,
-      "99%": 132
+      "mean": 8.0,
+      "95%": 17,
+      "99%": 53
     }
   },
   "frames": {
@@ -87,7 +57,7 @@
       },
       "full-3d": {
         "drawn_by": "SDL software card executor",
-        "sha256": "3f1cb6f6e6e6dd5fe1981b3e7eef9ddbc7da3291e5640d709605067c7e149fd7",
+        "sha256": "8a85b563dafb45a939d48d3ec2a348201dc42e040a9248aa670c992c5efde202",
         "approved": false
       },
       "turned": {
@@ -104,7 +74,7 @@
       },
       "full-3d": {
         "drawn_by": "SDL software card executor",
-        "sha256": "125aba35b79bb440607a27597f87a65a24f4a218ad17be417e5cc304af637fe9",
+        "sha256": "b4eed23591ae618395728be8bed10998f9977e29bd2ded756906ec3c69c9d1a1",
         "approved": false
       },
       "turned": {
@@ -121,7 +91,7 @@
       },
       "full-3d": {
         "drawn_by": "SDL software card executor",
-        "sha256": "e1f63b52a13ba85f2684d9d5f7c9a014b8a349713398b97512dab7f6645f72ff",
+        "sha256": "23caafd275e1b2f51347a491d23960382febe43b5d582654190988d80b0861d0",
         "approved": false
       },
       "turned": {
@@ -138,7 +108,7 @@
       },
       "full-3d": {
         "drawn_by": "SDL software card executor",
-        "sha256": "11856da79988e3b15ea91734f57b73fd37d0c73122221c32bf008d438d761bd4",
+        "sha256": "52bf79e0a83781ad31a2bcf2eca5a1e0f5d8c6c27c9ad983a7dc357644e5bd5f",
         "approved": false
       },
       "turned": {
@@ -155,7 +125,7 @@
       },
       "full-3d": {
         "drawn_by": "SDL software card executor",
-        "sha256": "f96a414bcbd92a44328b8cf9815e322eb57f947c34584af3414be5f74a9eeffc",
+        "sha256": "ca8086904a430febb86854352f53c74c2f9f83a13de98d39bf3bdb0673b3c244",
         "approved": false
       },
       "turned": {
@@ -172,7 +142,7 @@
       },
       "full-3d": {
         "drawn_by": "SDL software card executor",
-        "sha256": "e1b662db7f0945fa0f9a00d8f7e0c429b35d4b0abf89380270ef19266042980f",
+        "sha256": "7ab1522ac0cdbd70a4352d2178b6fbcfea957f9c4903d52761657502a3222e33",
         "approved": false
       },
       "turned": {
@@ -189,7 +159,7 @@
       },
       "full-3d": {
         "drawn_by": "SDL software card executor",
-        "sha256": "627c870f67622a5a42b68995a03f5054a987c711a69f2ba4a32abf1811c88671",
+        "sha256": "42e014ca3d5a1307e148fb57031a67de37bce9ccf3b0c5db6942d4635b36fcbd",
         "approved": false
       },
       "turned": {
@@ -206,7 +176,7 @@
       },
       "full-3d": {
         "drawn_by": "SDL software card executor",
-        "sha256": "582d4df4e307ff9b88d9a1792a2c2bed3739f84c3d2e1abac06ffd5521ab1a56",
+        "sha256": "d3cb11a7b0266680f29cd304ed68b233bf6bb11bb6e66a7579fd109ba40daf40",
         "approved": false
       },
       "turned": {
@@ -223,7 +193,7 @@
       },
       "full-3d": {
         "drawn_by": "SDL software card executor",
-        "sha256": "9c2b180f792ca4af577fd82c328a40e05f72565a0093b4e4228e547708983e60",
+        "sha256": "62ab3175313acd8632945ac6eb6039d8ca9fce3ff74a8e827ae9e84483199737",
         "approved": false
       },
       "turned": {
@@ -240,7 +210,7 @@
       },
       "full-3d": {
         "drawn_by": "SDL software card executor",
-        "sha256": "5fde221195459e2b94db4a820e3746941827b831fdbe9f2eeee9a5341a5cd79c",
+        "sha256": "972ea044a8b3f3a68a0cf31c0bb99ae05c25729836d95e05889d2f875843ac19",
         "approved": false
       },
       "turned": {
@@ -257,7 +227,7 @@
       },
       "full-3d": {
         "drawn_by": "SDL software card executor",
-        "sha256": "eb4e17aacb5c7dd286e607b61d979ed27dfb2544bf899bdf1b8cdbf80e207ce7",
+        "sha256": "b9dbc5be1c461edd65da61479cf61cbce739b76ec44df4b769a7cb936121ea1c",
         "approved": false
       },
       "turned": {

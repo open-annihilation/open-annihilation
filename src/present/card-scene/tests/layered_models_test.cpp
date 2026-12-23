@@ -11,6 +11,7 @@
 #include "oa/present/card_scene/full_supersampling.hpp"
 #include "oa/present/model/model_draw.hpp"
 #include "oa/present/model_pipeline.hpp"
+#include "oa/present/model_pipeline/mesh_raster.hpp"
 #include "oa/present/rle.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/scene_card.hpp"
@@ -780,6 +781,89 @@ void test_pack_light() {
     OA_CHECK(shows(30, 10, under_water(lit(gold, multiplier))));
 }
 
+/// In a game whose own renderer samples a pixel at its corner, a pack's face
+/// shows at every pixel the texel the software raster shows there: a level
+/// plate, one cut slantwise, one of three corners, each turned another way on
+/// a picture whose texels all differ.
+void test_pack_texels() {
+    constexpr int32_t edge = 12;
+    constexpr uint8_t first_index = 64;
+    std::array<uint8_t, edge * edge> indices{};
+    std::array<uint8_t, edge * edge * 4> texels{};
+    for (std::size_t at = 0; at < indices.size(); ++at) {
+        indices[at] = static_cast<uint8_t>(first_index + at);
+        const Colour colour = colour_of(indices[at]);
+        std::copy(colour.begin(), colour.end(), texels.begin() + at * 4);
+        texels[at * 4 + 3] = 255;
+    }
+    const scene::ColourPicture picture{"pack", texels.data(), edge, edge};
+    const scene::FacePicture indexed{indices.data(), edge, edge};
+    const auto share = [](int32_t percent) { return fixed_one / 100 * percent; };
+    const std::array<scene::PicturePoint, 4> whole{
+        {{0, 0}, {fixed_one, 0}, {fixed_one, fixed_one}, {0, fixed_one}}
+    };
+    const std::array<scene::PicturePoint, 4> turned{
+        {{share(93), share(8)},
+         {share(88), share(97)},
+         {share(4), share(81)},
+         {share(17), share(3)}}
+    };
+    Plate level{0, 0, 19, 17, 10, 0};
+    level.corners = whole;
+    Plate slanted{22, 0, 45, 21, 10, 0};
+    slanted.top_right = {47, 6};
+    slanted.corners = turned;
+    Plate corner{50, 0, 81, 27, 10, 0};
+    corner.top_right = {77, 3};
+    corner.triangle = true;
+    corner.corners = std::span(turned).first(3);
+    for (Plate* plate : {&level, &slanted, &corner})
+        plate->colours = &picture;
+    Layers layers({level, slanted, corner}, {});
+    for (auto& face : layers.faces[0])
+        face.indexed = &indexed;
+
+    Fixture fixture;
+    fixture.rules.profile.model.sampled_at_corner = true;
+    fixture.stand(layers);
+    constexpr int32_t width = 88;
+    constexpr int32_t height = 32;
+    std::vector<uint8_t> shown(std::size_t{width} * height, clear_index);
+    std::vector<uint8_t> depth(shown.size());
+    oa::present::model_pipeline::MeshLook look;
+    look.policy = &fixture.rules.profile.model;
+    oa::present::model_pipeline::draw_mesh(
+        {shown.data(), depth.data(), width, height},
+        layers.model,
+        fixture.frame.mesh_pieces,
+        {},
+        look,
+        [](void*, const scene::FixedPoint& point) {
+            return oa::present::drawing::DepthVertex{
+                point.x / fixed_one, (-point.z - point.y / 2) / fixed_one, point.y / fixed_one
+            };
+        },
+        nullptr
+    );
+    // As the game asks of a renderer that would keep whole pixels alone.
+    auto read = fixture.inputs(fixture.frame, fixture.rules.profile);
+    read.sprites.view.keeps_fractions = true;
+    fixture.SceneCard::draw(read, ground);
+    int covered = 0;
+    for (int32_t y = 0; y < height; ++y)
+        for (int32_t x = 0; x < width; ++x) {
+            const uint8_t index = shown[static_cast<std::size_t>(y * width + x)];
+            if (index == clear_index) {
+                OA_CHECK(fixture.at(x, y) == ground);
+                continue;
+            }
+            ++covered;
+            OA_CHECK(fixture.shows(x, y, index));
+        }
+    // The level plate alone covers 19 by 17 pixels.
+    OA_CHECK(covered > 19 * 17 * 2);
+}
+
 /// A stone or ice cover replaces every face's own look.
 void test_cover() {
     std::array<uint8_t, 64> texels{};
@@ -875,6 +959,7 @@ int main() {
     test_levels();
     test_pack_levels();
     test_pack_light();
+    test_pack_texels();
     test_cover();
     test_shadow();
     return oa::test::check_exit_status();
