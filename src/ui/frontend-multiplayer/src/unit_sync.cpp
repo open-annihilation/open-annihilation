@@ -89,12 +89,49 @@ uint32_t reported_index(const UnitSyncPeer& peer, uint32_t key) noexcept {
     return index;
 }
 
-// Reported its unit count, sent every checksum and acknowledged every verdict. A machine
-// acknowledges every 0x1a record it handled, those sent to its computer players included: a
-// computer player the host greeted as a playing peer before its info told otherwise leaves
-// the machine's count above what the host sent its human, and the count still covers them.
+/// Returns how many of a peer's units the host waits for: the count it
+/// gave, up to the kMaxSyncUnits the table keeps. A machine with more units
+/// keeps its first ones in step, and the rest can't be built in the battle.
+///
+/// @param peer the peer
+/// @return the units
+uint32_t units_awaited(const UnitSyncPeer& peer) noexcept {
+    return std::min(peer.expected, static_cast<uint32_t>(kMaxSyncUnits));
+}
+
+// Reported its unit count, sent every checksum the table keeps and acknowledged every verdict.
+// A machine acknowledges every 0x1a record it handled, those sent to its computer players
+// included: a computer player the host greeted as a playing peer before its info told otherwise
+// leaves the machine's count above what the host sent its human, and the count still covers them.
 bool peer_complete(const UnitSyncPeer& peer) noexcept {
-    return peer.expected != 0 && peer.received == peer.expected && peer.acknowledged >= peer.sent;
+    return peer.expected != 0 && peer.received == units_awaited(peer) &&
+           peer.acknowledged >= peer.sent;
+}
+
+/// Tells whether an earlier unit type has this one's FBI hash: the same
+/// unit file under a second name. The machine reports such a unit once.
+///
+/// @param lobby Lobby state.
+/// @param type the unit type
+/// @return true when an earlier type has the hash
+bool key_reported_before(const Lobby& lobby, int32_t type) noexcept {
+    for (int32_t earlier = 1; earlier < type; ++earlier)
+        if (lobby.units[earlier].fbi_hash == lobby.units[type].fbi_hash)
+            return true;
+    return false;
+}
+
+/// Counts the units this machine reports: its unit types, a unit file
+/// that repeats another's under a second name counted once.
+///
+/// @param lobby Lobby state.
+/// @return the units
+uint32_t reported_unit_count(const Lobby& lobby) {
+    std::vector<uint32_t> keys;
+    for (int32_t type = 1; type < lobby.unit_count; ++type)
+        keys.push_back(lobby.units[type].fbi_hash);
+    std::sort(keys.begin(), keys.end());
+    return static_cast<uint32_t>(std::unique(keys.begin(), keys.end()) - keys.begin());
 }
 
 /// Returns the player id of the first host-flagged slot, an open slot included.
@@ -133,8 +170,15 @@ void unit_sync_create(Lobby& lobby, bool host) noexcept {
     for (int32_t type = 1; type < lobby.unit_count; ++type) {
         const auto& unit = lobby.units[type];
         auto* record = upsert(sync, unit.fbi_hash);
-        if (record == nullptr)
+        if (record == nullptr) {
+            oa::platform::log_files::write_line(
+                "multiplayer: unit sync: this machine has " +
+                std::to_string(reported_unit_count(lobby)) +
+                " units; the battle room keeps the first " + std::to_string(kMaxSyncUnits) +
+                " in step"
+            );
             return;
+        }
         record->checksum = 0;
         record->local = 1;
         record->remote = host ? 1 : 0;
@@ -412,6 +456,18 @@ void unit_sync_receive(Lobby& lobby, std::span<const uint8_t> bytes, uint8_t fro
         return;
     const auto value = record.value;
     if (subtype == kSubtypeDefCount) {
+        if (value > kMaxSyncUnits && value != peer->expected) {
+            const auto& player = slot_player(lobby, from_slot);
+            oa::platform::log_files::write_line(
+                "multiplayer: unit sync: " +
+                netgame::chat_utf8(
+                    std::string_view(player.name, ::strnlen(player.name, sizeof player.name))
+                ) +
+                "'s machine has " + std::to_string(value) +
+                " units; the battle room keeps the first " + std::to_string(kMaxSyncUnits) +
+                " in step"
+            );
+        }
         peer->expected = value;
     } else if (subtype == kSubtypeChecksum) {
         if (reported_index(*peer, key) != peer->received || peer->received >= kMaxSyncUnits)
@@ -476,22 +532,20 @@ void unit_sync_tick(Lobby& lobby) noexcept {
         if (sync.next_unit == 0) {
             if (host_player_id(lobby) != netgame::no_player_id) {
                 send_handshake(
-                    lobby,
-                    host_player_id(lobby),
-                    kSubtypeDefCount,
-                    0,
-                    static_cast<uint32_t>(lobby.unit_count - 1)
+                    lobby, host_player_id(lobby), kSubtypeDefCount, 0, reported_unit_count(lobby)
                 );
                 sync.next_unit = 1;
             }
             return;
         }
         for (int32_t sent = 0; sent < kChecksumsPerTick && sync.next_unit < lobby.unit_count;
-             ++sent) {
+             ++sync.next_unit) {
+            if (key_reported_before(lobby, sync.next_unit))
+                continue;
             auto& unit = lobby.units[sync.next_unit];
             const auto checksum = unit_sync_content_checksum(lobby, unit);
             send_handshake(lobby, host_player_id(lobby), kSubtypeChecksum, unit.fbi_hash, checksum);
-            ++sync.next_unit;
+            ++sent;
         }
         return;
     }
@@ -626,7 +680,7 @@ const char* unit_sync_diagnostic(Lobby& lobby, char* out, std::size_t capacity) 
         const auto& peer = sync.peers[index];
         if (peer.expected == 0)
             return "No units_expected sent from player";
-        if (peer.received != peer.expected) {
+        if (peer.received != units_awaited(peer)) {
             std::snprintf(
                 out,
                 capacity,
