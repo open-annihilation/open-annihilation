@@ -85,27 +85,46 @@ ALLOWED = {
 # name ending in / is a directory.
 FIXTURE_HEADERS = (
     # The shell: the start, the window, the frame's size, the renderer, the
-    # camera and the two records the OA layer is made from.
+    # camera, and the two records the OA layer is made from with the servers of
+    # its settings.
     "oa/app/shell/battle_camera.hpp",
     "oa/app/shell/battle_camera_state.hpp",
     "oa/app/shell/battle_renderer.hpp",
     "oa/app/shell/engine_services.hpp",
     "oa/app/shell/frame_policy.hpp",
+    "oa/app/shell/full_screen.hpp",
     "oa/app/shell/game_hooks.hpp",
     "oa/app/shell/game_starts.hpp",
     "oa/app/shell/game_surface.hpp",
     "oa/app/shell/game_window.hpp",
     "oa/app/shell/live_picture.hpp",
     "oa/app/shell/render_host.hpp",
+    "oa/app/shell/scaled_world.hpp",
+    "oa/app/shell/screen_size.hpp",
+    "oa/app/shell/settings_services.hpp",
+    "oa/app/shell/window_surface.hpp",
     "oa/app/card/executor.hpp",
+    # The OA layer, its Library, the settings and preferences a game keeps for
+    # them, and the rectangles both records speak in.
     "oa/ui/oa_layer.hpp",
     "oa/ui/oa_layer/front_buttons.hpp",
+    "oa/ui/oa_layer/library_screen.hpp",
+    "oa/ui/engine_settings.hpp",
+    "oa/ui/kit/layout.hpp",
+    "oa/platform/preferences.hpp",
+    # The display a window opens on.
+    "oa/platform/display_modes/sdl.hpp",
+    # The keys as the camera takes them.
+    "oa/ui/key_bindings/input.hpp",
+    "oa/ui/key_bindings/layout.hpp",
     # What a game fills, and what draws it.
     "oa/present/scene/",
     "oa/present/card_scene/battle_stage.hpp",
     "oa/present/drawing/",
     "oa/present/model_pipeline.hpp",
     "oa/present/model_pipeline/",
+    # The snapshot's file.
+    "oa/present/output.hpp",
     # The input file's steps, which the automation module reads for every game.
     "device_events.hpp",
     "input_steps.hpp",
