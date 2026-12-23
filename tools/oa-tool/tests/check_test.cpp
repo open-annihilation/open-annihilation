@@ -203,13 +203,15 @@ std::string unimplemented_hack() {
     return {};
 }
 
-std::string profile_with_hack(std::string_view hack) {
+std::string profile_with_hack(std::string_view hack, std::string_view base = "ta-3.1c") {
     return "oamod: 1\n"
            "id: example-mod\n"
            "name: Example Mod\n"
            "version: \"1.0\"\n"
            "description: A made-up mod the check reports.\n"
-           "requires: {base: ta-3.1c, catalogue: 1}\n"
+           "requires: {base: " +
+           std::string(base) +
+           ", catalogue: 1}\n"
            "author: {name: Ada Example}\n"
            "packaging: {revision: 1, date: 2026-11-01, packager: Open Annihilation}\n"
            "hacks:\n"
@@ -439,6 +441,21 @@ void test_unimplemented(const Scratch& scratch) {
     OA_CHECK(contains(accepted.out, "accepted for development"));
 }
 
+/// A Kingdoms mod's hacks are reported by the names Kingdoms gives them.
+void test_kingdoms_hacks(const Scratch& scratch) {
+    const fs::path path = write_package(
+        scratch, "kingdoms-hack.oamod", profile_with_hack("setup.unit-set", "tak-30bb")
+    );
+    const Captured checked =
+        run({"check", "--accept-unimplemented-hacks", path.string(), "--json"});
+    expect_status(checked, oa::tool::exit_done);
+    const std::optional<json::Json> report = parsed_object(checked);
+    const json::Json* hacks = report ? member(*report, "hacks") : nullptr;
+    OA_CHECK(hacks != nullptr);
+    if (hacks != nullptr)
+        expect_strings(member(*hacks, "ids"), {"setup.unit-set"});
+}
+
 void test_usage(const Scratch& scratch) {
     const Captured none = run({"check"});
     expect_status(none, oa::tool::exit_usage);
@@ -585,6 +602,7 @@ int main(int argc, char** argv) {
     test_mod(scratch);
     test_refusals(scratch);
     test_unimplemented(scratch);
+    test_kingdoms_hacks(scratch);
     test_usage(scratch);
     test_oalang(argv[1]);
     test_content_suggestions(scratch);

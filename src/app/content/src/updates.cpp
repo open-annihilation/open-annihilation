@@ -145,7 +145,7 @@ bool read_manifest(const fs::path& file, std::vector<uint8_t>& bytes) {
 ///
 /// The map is function-local and guarded: a refresh resolves a mod again
 /// only after its manifest's size or modification time changes. The resolve
-/// uses a default-constructed options value, so player settings and
+/// sets only the game, the one the profile names, so player settings and
 /// Developer Mode overrides are not part of the hash.
 ///
 /// @param folder the mod folder
@@ -177,7 +177,8 @@ std::optional<base::sha256::Digest> cached_rules(const fs::path& folder) {
         return std::nullopt;
     std::optional<base::sha256::Digest> rules;
     if (!bytes.empty()) {
-        const profile::ResolveOptions options{};
+        profile::ResolveOptions options{};
+        options.game = profile::named_base_game(bytes);
         const profile::ResolveResult resolved =
             profile::resolve_profile(bytes, "oamod.yaml", options);
         if (resolved.resolution)

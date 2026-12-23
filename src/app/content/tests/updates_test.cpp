@@ -578,9 +578,13 @@ void test_no_record() {
 /// The rules hash list_installed keeps, resolved the same way, for a profile.
 ///
 /// @param text the profile
+/// @param report true to print why it does not resolve
+/// @param game the game it is resolved for
 /// @return the hash; empty when it does not resolve
-std::optional<sha::Digest> rules_of(std::string_view text, bool report) {
-    const profile::ResolveOptions options{};
+std::optional<sha::Digest>
+rules_of(std::string_view text, bool report, std::string_view game = "ta-3.1c") {
+    profile::ResolveOptions options{};
+    options.game = game;
     const profile::ResolveResult resolved = profile::resolve_profile(
         {reinterpret_cast<const uint8_t*>(text.data()), text.size()}, "oamod.yaml", options
     );
@@ -656,6 +660,22 @@ void test_rules() {
     OA_CHECK(changed_update->rules == content::RulesChange::changes);
     OA_CHECK(missing_update->rules == content::RulesChange::unknown && !missing_update->to_rules);
     OA_CHECK(broken_update->rules == content::RulesChange::unknown && !broken_update->from_rules);
+}
+
+/// An installed Kingdoms mod has the rules hash Kingdoms resolves it to.
+void test_kingdoms_rules() {
+    Scratch scratch;
+    std::string text = profile_text("stone", "Stone", 1, true);
+    text.replace(text.find("ta-3.1c"), 7, "tak-30bb");
+    write_text(scratch.path() / "Mods" / "stone" / "oamod.yaml", text);
+    const std::optional<sha::Digest> rules = rules_of(text, true, "tak-30bb");
+    OA_CHECK(rules.has_value());
+
+    const std::vector<content::InstalledPackage> listed = content::list_installed(scratch.path());
+    const content::InstalledPackage* stone = find_key(listed, "stone");
+    OA_CHECK(stone != nullptr);
+    if (stone != nullptr)
+        OA_CHECK(stone->rules == rules);
 }
 
 // 8. Blocked: an engine requirement, another base, and a hack this build does not implement.
@@ -856,6 +876,7 @@ int main() {
     test_unknown_sha();
     test_no_record();
     test_rules();
+    test_kingdoms_rules();
     test_blocked();
     test_roll_back();
     test_list_changes_nothing();

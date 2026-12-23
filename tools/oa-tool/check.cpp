@@ -404,11 +404,12 @@ void write_oalang_language(const LanguageFields& fields, json::JsonWriter& write
 /// Returns the hacks a resolved profile turns on, in the registry's order.
 ///
 /// @param effective the effective profile
+/// @param base_game the game it was resolved for, whose hacks it names
 /// @return one entry per hack that is on
-std::vector<HackOn> hacks_on(const mod_profile::Value& effective) {
+std::vector<HackOn> hacks_on(const mod_profile::Value& effective, std::string_view base_game) {
     const std::vector<mod_profile::HackState> states = mod_profile::hack_states(effective);
     const std::span<const mod_profile::registry::Entry* const> hacks =
-        mod_profile::standard_hacks();
+        mod_profile::standard_hacks(base_game);
     std::vector<HackOn> on;
     const std::size_t count = states.size() < hacks.size() ? states.size() : hacks.size();
     for (std::size_t index = 0; index < count; ++index) {
@@ -1173,7 +1174,7 @@ void describe_oamod(const install::Package& package, json::JsonWriter& writer) {
     write_text(writer, "sim_hash", hex_text(profile.sim_hash));
     write_text(writer, "full_hash", hex_text(profile.full_hash));
 
-    const std::vector<HackOn> on = hacks_on(effective);
+    const std::vector<HackOn> on = hacks_on(effective, profile.base_game);
     int64_t sim = 0;
     int64_t view = 0;
     std::vector<std::string> ids;

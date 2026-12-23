@@ -417,8 +417,8 @@ bindings stay the `settings` block, read against the game's registry.
 ### 3.8 Kingdoms profiles
 
 For Kingdoms, use `requires.base: tak-30bb`. The example below resolves
-through the profile reader. The Library and game launcher do not yet load
-Kingdoms mod profiles, including with `--mod` and `--print-profile`.
+through the profile reader. The Library installs such a mod, and
+[Settings](kingdoms.md) lists it.
 Sections 6 to 10 describe Total Annihilation's catalogue.
 
 ```yaml
