@@ -15,7 +15,7 @@ if(MSVC)
 else()
   target_compile_options(oa-sim-feature-runtime PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion)
 endif()
-target_link_libraries(oa-sim-feature-runtime PRIVATE oa::sim::occupancy_shared)
+target_link_libraries(oa-sim-feature-runtime PRIVATE oa::sim::occupancy_shared oa::sim::sprite_animation)
 if(BUILD_TESTING)
   # The match's wreck test starts and compares the recorded scenes this way too.
   add_library(oa-sim-feature-runtime-test-cases INTERFACE)

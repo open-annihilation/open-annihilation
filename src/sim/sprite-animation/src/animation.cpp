@@ -20,15 +20,12 @@ namespace {
 }
 
 [[nodiscard]] bool advance_frame(Cursor& cursor) noexcept {
-    cursor.frame_index = static_cast<uint16_t>(cursor.frame_index + 1U);
-    if (cursor.frame_index >= cursor.sequence->frames.size()) {
-        if (cursor.repeat_flag == 0) {
-            cursor.sequence = nullptr;
-            return false;
-        }
-        cursor.frame_index = 0;
-    }
-    return true;
+    if (detail::advance_frame(cursor.frame_index, cursor.repeat_flag, [&](uint16_t) {
+            return cursor.sequence->frames.size();
+        }))
+        return true;
+    cursor.sequence = nullptr;
+    return false;
 }
 
 } // namespace
@@ -69,14 +66,16 @@ void initialize(
 bool tick(Cursor& cursor) noexcept {
     if (cursor.sequence == nullptr)
         return false;
-    if (cursor.remaining_ticks >= 2) {
-        cursor.remaining_ticks = static_cast<uint16_t>(cursor.remaining_ticks - 1U);
-        return false;
-    }
-    if (!advance_frame(cursor))
-        return true;
-    cursor.remaining_ticks = frame_duration(cursor);
-    return true;
+    const auto result = tick(
+        cursor.frame_index,
+        cursor.remaining_ticks,
+        cursor.repeat_flag,
+        [&](uint16_t) { return cursor.sequence->frames.size(); },
+        [&](uint16_t) { return frame_duration(cursor); }
+    );
+    if (result == ElapsedStatus::completed)
+        cursor.sequence = nullptr;
+    return result != ElapsedStatus::unchanged;
 }
 
 ElapsedStatus advance_elapsed_bounded(

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/feature_runtime.hpp"
+#include "burning_scenes.hpp"
 #include "oa/base/text.hpp"
 #include "placement_world.hpp"
 
@@ -718,12 +719,257 @@ void test_recorded_placements() {
     }
 }
 
+// The recorded fires, hits and ends through the game's own plots, types and
+// pool. A cursor's start asks the host for frames and names no record, so the
+// sequences are read from the records and the scenes' picture and shadow
+// calls are left out.
+void test_recorded_fires() {
+    namespace scenes = oa::test::scenes;
+    std::vector<FeatureDef> defs;
+    for (const auto& type : scenes::fire_forms) {
+        FeatureDef def{};
+        def.footprint_x = type.placed.width;
+        def.footprint_z = type.placed.depth;
+        def.dead_feature = type.placed.dead;
+        def.reclamate_feature = type.placed.reclaimed;
+        def.burnt_feature = type.burnt;
+        def.flags = static_cast<uint16_t>(
+            (type.placed.picture ? OA_FEATURE_FLAG_SPRITE : 0) |
+            (type.placed.indestructible ? OA_FEATURE_FLAG_INDESTRUCTIBLE : 0) |
+            (type.placed.vent ? OA_FEATURE_FLAG_GEOTHERMAL : 0) |
+            (type.flammable ? OA_FEATURE_FLAG_FLAMABLE : 0)
+        );
+        def.damage = static_cast<int16_t>(type.hit_points);
+        def.spark_time = static_cast<int16_t>(type.spark_time);
+        def.spread_chance = static_cast<int8_t>(type.spread_chance);
+        def.seq_name_burn = type.burning[0];
+        def.seq_name_burn_shadow = type.burning[1];
+        def.seq_name_die = type.dying[0];
+        def.seq_name_die_shadow = type.dying[1];
+        def.seq_name_reclamate = type.reclaimed[0];
+        def.seq_name_reclamate_shadow = type.reclaimed[1];
+        def.burn_weapon = type.burn_weapon;
+        defs.push_back(def);
+    }
+    std::vector<MapPlot> plots(static_cast<std::size_t>(scenes::map_columns * scenes::map_rows));
+    std::vector<PlacedFeature> records(slot_capacity);
+    World world{};
+    world.plots = plots.data();
+    world.placed_features = reinterpret_cast<uint8_t*>(records.data());
+    world.placed_feature_count = static_cast<uint32_t>(records.size());
+    world.game.map_width = scenes::map_columns;
+    world.game.map_height = scenes::map_rows;
+    world.feature_defs = defs.data();
+    world.feature_def_count = static_cast<uint32_t>(defs.size());
+    world.game.feature_def_count = static_cast<int32_t>(defs.size());
+
+    struct Fakes {
+        const FeatureDef* defs{};
+        const scenes::FireScene* scene{};
+        std::vector<scenes::Call> expected; ///< the scene's calls that reach the host
+        std::vector<scenes::Call> calls;
+        int32_t next_model{};
+    } fakes{};
+
+    fakes.defs = defs.data();
+
+    FeatureHost host{};
+    host.context = &fakes;
+    host.random = [](void* context, uint32_t limit) -> uint32_t {
+        auto& fakes = *static_cast<Fakes*>(context);
+        int32_t value = 0;
+        if (fakes.calls.size() < fakes.expected.size() &&
+            fakes.expected[fakes.calls.size()].call == scenes::Called::draw)
+            value = fakes.expected[fakes.calls.size()].values[1];
+        fakes.calls.push_back({scenes::Called::draw, {static_cast<int32_t>(limit), value, 0, 0}});
+        return static_cast<uint32_t>(value);
+    };
+    host.sequence_frame = [](void*, oa_ref32, uint16_t frame, FeatureSequenceFrame* out) {
+        out->frame_count = 1;
+        out->repeat = 1;
+        out->duration = 3;
+        return frame == 0;
+    };
+    host.create_object = [](void* context, const FeatureDef* def) -> oa_ref32 {
+        auto& fakes = *static_cast<Fakes*>(context);
+        fakes.calls.push_back(
+            {scenes::Called::create, {static_cast<int32_t>(def - fakes.defs), 0, 0, 0}}
+        );
+        return static_cast<oa_ref32>(fakes.next_model++);
+    };
+    host.destroy_object = [](void* context, oa_ref32 object) {
+        static_cast<Fakes*>(context)->calls.push_back(
+            {scenes::Called::destroy, {static_cast<int32_t>(object), 0, 0, 0}}
+        );
+    };
+    host.footprint_changed = [](void* context, int16_t x, int16_t z, int16_t width, int16_t depth) {
+        static_cast<Fakes*>(context)->calls.push_back(
+            {scenes::Called::stamp, {x, z, width, depth}}
+        );
+    };
+    host.emit_feature_fx = [](void* context, const FixedVec3* at, uint32_t) {
+        static_cast<Fakes*>(context)->calls.push_back(
+            {scenes::Called::vent, {at->x, at->y, at->z, 0}}
+        );
+    };
+    host.play_sound = [](void* context, const char* name, const FixedVec3* at) {
+        require(std::strcmp(name, "treeburn") == 0 && at->y == 0, "a fire sounds at its cell");
+        static_cast<Fakes*>(context)->calls.push_back(
+            {scenes::Called::sound, {at->x, at->z, 0, 0}}
+        );
+    };
+    host.burn_weapon = [](void* context, oa_ref32 weapon, const FixedVec3* at) {
+        static_cast<Fakes*>(context)->calls.push_back(
+            {scenes::Called::burn, {at->x, at->y, at->z, static_cast<int32_t>(weapon)}}
+        );
+    };
+    host.feature_hit_elsewhere = [](void* context, uint16_t weapon, int32_t x, int32_t z) {
+        auto& fakes = *static_cast<Fakes*>(context);
+        if (fakes.scene->network != scenes::Network::guest)
+            return false;
+        fakes.calls.push_back({scenes::Called::request, {weapon, x, z, 0}});
+        return true;
+    };
+    // A game with no other machine has nobody to tell of a destruction.
+    host.feature_changed =
+        [](void* context, FeatureChange change, int32_t x, int32_t z, const Unit*) {
+            auto& fakes = *static_cast<Fakes*>(context);
+            if (change == FeatureChange::ignited)
+                fakes.calls.push_back({scenes::Called::lit, {x, z, 0, 0}});
+            else if (
+                change == FeatureChange::destroyed && fakes.scene->network != scenes::Network::alone
+            )
+                fakes.calls.push_back({scenes::Called::destroyed, {x, z, 0, 0}});
+        };
+
+    const auto is_picture = [](int32_t form) {
+        return static_cast<std::size_t>(form) < std::size(scenes::fire_forms) &&
+               scenes::fire_forms[form].placed.picture;
+    };
+    for (const auto& scene : scenes::fire_scenes) {
+        fakes.scene = &scene;
+        fakes.calls.clear();
+        fakes.expected.clear();
+        fakes.next_model = scenes::first_model;
+        for (int32_t i = 0; i < scene.calls.count; ++i) {
+            const auto& call = scenes::fire_calls[scene.calls.first + i];
+            if (call.call != scenes::Called::picture && call.call != scenes::Called::shadow)
+                fakes.expected.push_back(call);
+        }
+        world.game.wind_vector = {scene.wind[0], 0, scene.wind[1]};
+        world.game.console_flags = scene.mortal ? OA_CONSOLE_FLAG_TREE_DEATH : 0;
+        for (int32_t z = 0; z < scenes::map_rows; ++z)
+            for (int32_t x = 0; x < scenes::map_columns; ++x) {
+                MapPlot plot{};
+                plot.height = scenes::cell_height(x, z);
+                plot.feature = no_feature;
+                plots[static_cast<std::size_t>(z * scenes::map_columns + x)] = plot;
+            }
+        init_feature_pool(world);
+        for (int32_t slot = 0; slot < scene.taken; ++slot)
+            (void)alloc_feature_slot(world);
+        for (int32_t i = 0; i < scene.records.count; ++i) {
+            const auto& from = scenes::fire_records[scene.records.first + i];
+            auto& to = records[static_cast<std::size_t>(from.slot)];
+            if (is_picture(from.form)) {
+                to.sprite.animation.sequence = from.picture;
+                to.sprite.shadow.sequence = from.shadow;
+            } else {
+                to.model.object = static_cast<oa_ref32>(from.model);
+                to.model.position = {from.position[0], from.position[1], from.position[2]};
+                for (std::size_t axis = 0; axis < std::size(to.orientation); ++axis)
+                    to.orientation[axis] = static_cast<int16_t>(from.angles[axis]);
+            }
+            to.damage = static_cast<uint16_t>(from.damage);
+            to.cell_x = static_cast<int16_t>(from.x);
+            to.cell_z = static_cast<int16_t>(from.z);
+            to.def_index = static_cast<uint16_t>(from.form);
+            to.spread_countdown = static_cast<uint8_t>(from.wait);
+            to.state = static_cast<uint8_t>(from.state);
+        }
+        for (int32_t i = 0; i < scene.cells.count; ++i) {
+            const auto& from = scenes::fire_cells[scene.cells.first + i];
+            auto& plot = plots[static_cast<std::size_t>(from.index)];
+            plot.feature = from.feature;
+            plot.feature_record = from.slot;
+            plot.flags = from.flags;
+        }
+
+        const auto [x, z] = scene.at;
+        switch (scene.step) {
+        case scenes::FireStep::light:
+            ignite_feature(world, host, x, z, scene.flag != 0);
+            break;
+        case scenes::FireStep::spread:
+            spread_fire(
+                world,
+                host,
+                defs[static_cast<std::size_t>(scene.form)],
+                static_cast<int16_t>(x),
+                static_cast<int16_t>(z)
+            );
+            break;
+        case scenes::FireStep::burn_out:
+            burn_out_feature(world, host, records[static_cast<std::size_t>(scene.slot)]);
+            break;
+        case scenes::FireStep::end:
+            start_feature_sequence(world, host, x, z, scene.flag != 0);
+            break;
+        case scenes::FireStep::damage: {
+            WeaponDef weapon{};
+            weapon.damage_default = static_cast<int16_t>(scene.amount);
+            weapon.fire_starter = static_cast<int8_t>(scene.fire);
+            weapon.weapon_id = static_cast<uint8_t>(scene.weapon);
+            damage_feature(world, host, static_cast<std::size_t>(scene.cell), x, z, weapon);
+            break;
+        }
+        }
+
+        bool same = fakes.calls == fakes.expected;
+        int32_t next = scene.cells_after.first;
+        const int32_t end = next + scene.cells_after.count;
+        for (int32_t index = 0; index < scenes::map_columns * scenes::map_rows; ++index) {
+            const auto& plot = plots[static_cast<std::size_t>(index)];
+            scenes::CellState expected{index, no_feature, 0, 0};
+            if (next < end && scenes::fire_cells[next].index == index)
+                expected = scenes::fire_cells[next++];
+            same = same && plot.feature == expected.feature &&
+                   plot.feature_record == expected.slot && plot.flags == expected.flags;
+        }
+        same = same && next == end &&
+               feature_list_head(world, FeatureList::active) == scene.heads[0] &&
+               feature_list_head(world, FeatureList::settled) == scene.heads[1] &&
+               feature_list_head(world, FeatureList::free_slots) == scene.heads[2];
+        for (int32_t i = 0; i < scene.records_after.count; ++i) {
+            const auto& want = scenes::fire_records[scene.records_after.first + i];
+            const auto& record = records[static_cast<std::size_t>(want.slot)];
+            same = same && record.next == want.next && record.prev == want.prev &&
+                   record.def_index == want.form && record.cell_x == want.x &&
+                   record.cell_z == want.z && record.damage == want.damage &&
+                   record.spread_countdown == want.wait && record.state == want.state;
+            if (is_picture(want.form)) {
+                same = same && record.sprite.animation.sequence == want.picture &&
+                       record.sprite.shadow.sequence == want.shadow;
+            } else {
+                const auto& at = record.model.position;
+                same = same && record.model.object == static_cast<oa_ref32>(want.model) &&
+                       at.x == want.position[0] && at.y == want.position[1] &&
+                       at.z == want.position[2] && record.orientation[0] == want.angles[0] &&
+                       record.orientation[1] == want.angles[1] &&
+                       record.orientation[2] == want.angles[2];
+            }
+        }
+        require(same, scene.name);
+    }
+}
+
 } // namespace
 
 int main() {
     test_pool();
     test_place_and_clear();
     test_recorded_placements();
+    test_recorded_fires();
     test_heights();
     test_damage_and_death();
     test_fire();

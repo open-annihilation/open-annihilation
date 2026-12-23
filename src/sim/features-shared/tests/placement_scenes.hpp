@@ -55,8 +55,26 @@ struct RecordState {
 };
 
 /// create names a form, destroy a model, vent and smoke a point, and stamp a
-/// footprint's column, row, width and depth.
-enum class Called : uint8_t { create, destroy, vent, stamp, smoke };
+/// footprint's column, row, width and depth. The fire scenes add: draw with
+/// its bound and the value drawn; picture and shadow with a slot and the
+/// sequence started in it; sound with a point's x and z; lit and destroyed
+/// with the column and row announced; request with a weapon, a column and a
+/// row; burn with a point and then the weapon.
+enum class Called : uint8_t {
+    create,
+    destroy,
+    vent,
+    stamp,
+    smoke,
+    draw,
+    picture,
+    shadow,
+    sound,
+    lit,
+    destroyed,
+    request,
+    burn,
+};
 
 struct Call {
     Called call{};

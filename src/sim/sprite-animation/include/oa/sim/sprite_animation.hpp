@@ -70,6 +70,42 @@ enum class ElapsedStatus {
     advance_limit,
 };
 
+namespace detail {
+/// Advances to the next frame, querying the sequence only after incrementing.
+template <class Count>
+bool advance_frame(uint16_t& frame, uint8_t repeat, Count count) noexcept {
+    frame = static_cast<uint16_t>(frame + 1U);
+    if (frame >= count(frame)) {
+        if (!repeat)
+            return false;
+        frame = 0;
+    }
+    return true;
+}
+} // namespace detail
+
+/// Advances an active sequence whose frames are resolved on demand.
+///
+/// @param[in,out] frame current frame
+/// @param[in,out] remaining ticks left on this frame
+/// @param repeat nonzero to wrap to frame zero
+/// @param count returns the frame count even for an index past the end
+/// @param duration returns the new frame's duration after any wrap
+/// @return completed when the caller must clear the sequence
+template <class Count, class Duration>
+[[nodiscard]] ElapsedStatus tick(
+    uint16_t& frame, uint16_t& remaining, uint8_t repeat, Count count, Duration duration
+) noexcept {
+    if (remaining >= 2) {
+        --remaining;
+        return ElapsedStatus::unchanged;
+    }
+    if (!detail::advance_frame(frame, repeat, count))
+        return ElapsedStatus::completed;
+    remaining = duration(frame);
+    return ElapsedStatus::advanced;
+}
+
 /// Advances the cursor by an elapsed tick count, stopping after a frame-advance limit.
 ///
 /// Keeps the signed-16 timer arithmetic of advance_elapsed_unbounded but stops

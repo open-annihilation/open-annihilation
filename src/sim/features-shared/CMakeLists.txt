@@ -1,8 +1,9 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-# Clearing, placing and replacing a map feature, and a dead unit's wreck. Each
-# game supplies an access to its cells, definitions and record pool.
+# Clearing, placing and replacing a map feature, a dead unit's wreck, and a
+# feature's fire, damage and end. Each game supplies an access to its cells,
+# definitions and record pool.
 add_library(oa-sim-features-shared INTERFACE)
 add_library(oa::sim::features_shared ALIAS oa-sim-features-shared)
 target_include_directories(oa-sim-features-shared INTERFACE include)
@@ -19,4 +20,9 @@ if(BUILD_TESTING)
   target_link_libraries(oa-sim-features-shared-test PRIVATE oa-sim-features-shared
     oa-sim-features-shared-test-cases oa-sim-feature-lists oa-sim-occupancy-shared oa-test-support)
   add_test(NAME sim-features-shared-placement COMMAND oa-sim-features-shared-test)
+
+  add_executable(oa-sim-features-shared-burning-test tests/burning_test.cpp)
+  target_link_libraries(oa-sim-features-shared-burning-test PRIVATE oa-sim-features-shared
+    oa-sim-features-shared-test-cases oa-sim-feature-lists oa-sim-occupancy-shared oa-test-support)
+  add_test(NAME sim-features-shared-burning COMMAND oa-sim-features-shared-burning-test)
 endif()

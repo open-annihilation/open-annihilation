@@ -7,6 +7,7 @@
 #include "oa/base/game_math.hpp"
 #include "oa/kingdoms/sim/features.hpp"
 #include "oa/kingdoms/sim/features/picture_cursor.hpp"
+#include "oa/sim/features_shared/burning.hpp"
 #include "placement_access.hpp"
 
 #include <cstddef>
@@ -16,12 +17,10 @@ namespace oa::kingdoms::sim::features {
 
 namespace {
 
-constexpr uint16_t animated = 0x800;
 constexpr uint8_t burning = 1;
 constexpr uint8_t reclaimed = 2;
 constexpr uint8_t has_shadow = 4;
 constexpr uint8_t remote = 8;
-constexpr uint8_t initial_metal = 10;
 constexpr uint32_t network_session = 3;
 constexpr uint8_t destroyed_action = 1;
 constexpr uint8_t burn_action = 2;
@@ -34,29 +33,6 @@ T require(T value, const char* name) {
     if (!value)
         not_implemented(name);
     return value;
-}
-
-/// Turns a cell lookup into a writable plot of this match.
-map::MapPlot* cell(FeatureObjects& objects, int32_t x, int32_t z) {
-    const auto* plot = map::map_plot_cell(objects.game, objects.plots, x, z);
-    return plot ? &objects.plots[static_cast<std::size_t>(plot - objects.plots.data())] : nullptr;
-}
-
-/// Reads the counter or animation index stored in the continuation bytes.
-uint16_t counter(const map::MapPlot& plot) {
-    return static_cast<uint16_t>(plot.back_z | (plot.back_x << 8));
-}
-
-/// Writes the counter or animation index, low byte first.
-void set_counter(map::MapPlot& plot, uint16_t value) {
-    plot.back_z = static_cast<uint8_t>(value);
-    plot.back_x = static_cast<uint8_t>(value >> 8);
-}
-
-/// Associates an active animation with the feature at the anchor.
-void mark(map::MapPlot& plot, int32_t index) {
-    plot.marks |= animated;
-    set_counter(plot, static_cast<uint16_t>(index));
 }
 
 /// Reads the first ten seats. The extra sentinel record never takes part.
@@ -143,94 +119,131 @@ void shadow(const FeatureEvents& events, FeatureAnimation& animation, oa_ref32 s
     }
 }
 
-/// Tries to light a neighbouring, unmarked feature. Only flammable
-/// candidates draw from the match random stream.
-void spread(FeatureEvents& events, int32_t x, int32_t z) {
-    const auto* plot = cell(events.objects, x, z);
-    if (!plot || plot->feature >= map::feature_index_limit || (plot->marks & animated))
-        return;
-    const auto& target = events.objects.definitions[plot->feature];
-    constexpr uint32_t percent = 100;
-    if ((target.flags & OA_KINGDOMS_FEATURE_FLAMABLE) &&
-        oa::base::game_math::random_bounded(events.random_state, percent) < target.spread_chance)
-        net_send_map_tile_action(events, x, z, 0);
-}
-} // namespace
+namespace shared = oa::sim::features_shared;
 
-void net_send_map_tile_action(FeatureEvents& events, int32_t x, int32_t z, int32_t received) {
-    auto& objects = events.objects;
-    auto* plot = cell(objects, x, z);
-    if (!plot || plot->feature >= map::feature_index_limit || (plot->marks & animated))
-        return;
-    const auto& def = objects.definitions[plot->feature];
-    if (!def.seq_name_burn)
-        return;
-    const auto index = sim_take_feature_slot(objects);
-    if (index >= slot_count)
-        return;
-    auto& anim = objects.animations[static_cast<std::size_t>(index)];
-    anim.definition = plot->feature;
-    mark(*plot, index);
-    anim.allow |= burning;
-    anim.cell_x = static_cast<int16_t>(x);
-    anim.cell_z = static_cast<int16_t>(z);
-    const uint32_t half = def.spark_time / 2u;
-    anim.burn_timer =
-        static_cast<uint8_t>(half + oa::base::game_math::random_bounded(events.random_state, half));
-    anim.allow = static_cast<uint8_t>((anim.allow & ~remote) | ((received & 1) ? remote : 0));
-    bind_picture(events, anim, offsetof(FeatureAnimation, model), def.seq_name_burn);
-    if (!def.seq_name_front_flame && !def.seq_name_back_flame) {
-        shadow(events, anim, def.seq_name_burn_shadow);
-    } else {
-        if (def.seq_name_front_flame)
+/// PlacementAccess with what a fire, a hit and the pictures that end a
+/// feature need.
+struct FireAccess : PlacementAccess {
+    /// A feature is struck for an amount, by something that may start fires.
+    struct Hit {
+        uint16_t damage{};
+        int32_t fire{};
+    };
+
+    FeatureEvents& events;
+    /// The caller's word for a fire lit elsewhere or for a reclaim. Any value
+    /// but zero counts; the animation keeps its low bit.
+    int32_t given{};
+    /// Whether the battle is a network game; settled_elsewhere finds out.
+    bool network{};
+
+    /// Reads and changes the match the events name.
+    ///
+    /// @param events match state and operations
+    /// @param given the caller's word for a fire lit elsewhere or a reclaim
+    explicit FireAccess(FeatureEvents& events, int32_t given = 0)
+        : PlacementAccess{events.objects}, events(events), given(given) {}
+
+    /// Tests for a feature that fire lights.
+    static bool is_flammable(const KingdomsFeature& definition) noexcept {
+        return (definition.flags & OA_KINGDOMS_FEATURE_FLAMABLE) != 0;
+    }
+
+    /// Tests for the pictures of a fire or a destruction. A reclaim has none.
+    static bool has_pictures(const KingdomsFeature& definition, shared::Pictures kind) noexcept {
+        switch (kind) {
+        case shared::Pictures::burning:
+            return definition.seq_name_burn != 0;
+        case shared::Pictures::dying:
+            return definition.seq_name_die != 0;
+        case shared::Pictures::reclaimed:
+            break;
+        }
+        return false;
+    }
+
+    /// Names the feature an animation plays over, and its anchor.
+    static void
+    begin_pictures(FeatureAnimation& animation, uint16_t word, int32_t x, int32_t z) noexcept {
+        animation.definition = word;
+        animation.cell_x = static_cast<int16_t>(x);
+        animation.cell_z = static_cast<int16_t>(z);
+    }
+
+    /// Starts the picture, then its shadow. A fire with a flame in front or
+    /// behind starts those and leaves the shadow as it was.
+    void start_pictures(
+        FeatureAnimation& animation, const KingdomsFeature& definition, shared::Pictures kind
+    ) const {
+        const bool fire = kind == shared::Pictures::burning;
+        bind_picture(
+            events,
+            animation,
+            offsetof(FeatureAnimation, model),
+            fire ? definition.seq_name_burn : definition.seq_name_die
+        );
+        if (!fire) {
+            shadow(events, animation, definition.seq_name_die_shadow);
+            return;
+        }
+        if (!definition.seq_name_front_flame && !definition.seq_name_back_flame) {
+            shadow(events, animation, definition.seq_name_burn_shadow);
+            return;
+        }
+        if (definition.seq_name_front_flame)
             bind_picture(
-                events, anim, offsetof(FeatureAnimation, front_flame), def.seq_name_front_flame
+                events,
+                animation,
+                offsetof(FeatureAnimation, front_flame),
+                definition.seq_name_front_flame
             );
-        if (def.seq_name_back_flame)
+        if (definition.seq_name_back_flame)
             bind_picture(
-                events, anim, offsetof(FeatureAnimation, back_flame), def.seq_name_back_flame
+                events,
+                animation,
+                offsetof(FeatureAnimation, back_flame),
+                definition.seq_name_back_flame
             );
     }
-    if (!received)
-        announce(events, local_id(events), burn_action, x, z);
-}
 
-void sim_replace_feature(FeatureEvents& events, int32_t x, int32_t z, uint8_t reclaim) {
-    PlacementAccess access{events.objects};
-    oa::sim::features_shared::replace(access, x, z, reclaim != 0);
-}
-
-void net_apply_map_tile_action(FeatureEvents& events, int32_t x, int32_t z, int32_t reclaim) {
-    auto& objects = events.objects;
-    auto* plot = cell(objects, x, z);
-    if (plot && plot->feature == map::feature_continuation) {
-        x -= plot->back_x;
-        z -= plot->back_z;
-        plot = cell(objects, x, z);
+    /// Marks the animation as a fire that spreads when its timer runs out.
+    void set_burning(FeatureAnimation& animation, uint8_t countdown, bool) const noexcept {
+        animation.burn_timer = countdown;
+        animation.allow = static_cast<uint8_t>(
+            ((animation.allow | burning) & ~remote) | ((given & 1) ? remote : 0)
+        );
     }
-    if (!plot || plot->feature >= map::feature_index_limit)
-        return;
-    const auto& def = objects.definitions[plot->feature];
-    if (reclaim) {
+
+    /// Marks the animation as the end of a destroyed feature.
+    static void set_ending(FeatureAnimation& animation, bool) noexcept {
+        animation.allow &= static_cast<uint8_t>(~(burning | reclaimed));
+    }
+
+    /// Shrinks a reclaimed feature away in an animation of its own, which
+    /// takes over the model of the animation the feature had. With no slot
+    /// left the feature is removed at once.
+    ///
+    /// @return true: a reclaim plays no pictures
+    /// @quirk The slot just past the pool is accepted.
+    bool start_own_reclaim(map::MapPlot& plot, int32_t x, int32_t z) const {
         const auto index = sim_take_feature_slot(objects);
-        // Reclaim alone accepts the slot just past the normal pool.
         if (index > slot_count) {
             sim_replace_feature(events, x, z, 1);
-            return;
+            return true;
         }
         if (static_cast<std::size_t>(index) >= objects.animations.size())
             not_implemented("reclaim_animation");
         auto& anim = objects.animations[static_cast<std::size_t>(index)];
-        anim.definition = plot->feature;
+        anim.definition = plot.feature;
         anim.allow = static_cast<uint8_t>(
-            (anim.allow & ~(burning | reclaimed)) | ((reclaim & 1) ? reclaimed : 0)
+            (anim.allow & ~(burning | reclaimed)) | ((given & 1) ? reclaimed : 0)
         );
         anim.cell_x = static_cast<int16_t>(x);
         anim.cell_z = static_cast<int16_t>(z);
         anim.state = 1;
         anim.scale = 1.0f;
-        if (plot->marks & animated) {
-            const auto prior = counter(*plot);
+        if (has_record(plot)) {
+            const auto prior = slot_word(plot);
             auto& old = objects.animations[prior];
             anim.pos_x = old.pos_x;
             anim.pos_y = old.pos_y;
@@ -241,26 +254,102 @@ void net_apply_map_tile_action(FeatureEvents& events, int32_t x, int32_t z, int3
             sim_unlink_feature_slot(objects.animations.data(), prior, &free_head, objects.game);
             objects.game.feature_extra = static_cast<uint32_t>(free_head);
         }
-        mark(*plot, index);
-        return;
+        set_has_record(plot, true);
+        set_slot_word(plot, static_cast<uint16_t>(index));
+        return true;
     }
-    if (!(def.flags & OA_KINGDOMS_FEATURE_PICTURE) || !def.seq_name_die) {
-        sim_replace_feature(events, x, z, 0);
-        return;
+
+    /// Draws from the match random stream.
+    uint32_t draw(uint32_t limit) const {
+        return oa::base::game_math::random_bounded(events.random_state, limit);
     }
-    if (plot->marks & animated)
-        return;
-    const auto index = sim_take_feature_slot(objects);
-    if (index >= slot_count)
-        return;
-    auto& anim = objects.animations[static_cast<std::size_t>(index)];
-    anim.definition = plot->feature;
-    mark(*plot, index);
-    bind_picture(events, anim, offsetof(FeatureAnimation, model), def.seq_name_die);
-    shadow(events, anim, def.seq_name_die_shadow);
-    anim.allow &= static_cast<uint8_t>(~(burning | reclaimed));
-    anim.cell_x = static_cast<int16_t>(x);
-    anim.cell_z = static_cast<int16_t>(z);
+
+    /// Returns the wind along the columns, in 16.16 cells a step.
+    int32_t wind_x() const noexcept { return objects.game.wind_x; }
+
+    /// Returns the wind along the rows, in 16.16 cells a step.
+    int32_t wind_z() const noexcept { return objects.game.wind_y; }
+
+    /// Applies the burning feature's effect at the middle of its footprint.
+    void burn(const KingdomsFeature& definition, const map::CellPoint& point) const {
+        require(events.ignite, "ignite_feature")(events.context, definition.burn_weapon, point);
+    }
+
+    /// A fire starts without a sound of its own.
+    static void fire_lit(int32_t, int32_t) noexcept {}
+
+    /// Announces a fire lit here.
+    void announce_fire(int32_t x, int32_t z) const {
+        announce(events, local_id(events), burn_action, x, z);
+    }
+
+    /// Announces a destroyed feature in a network game.
+    void announce_destroyed(int32_t x, int32_t z) const {
+        if (network)
+            announce(events, local_id(events), destroyed_action, x, z);
+    }
+
+    /// Tests whether hits on features count at all.
+    bool features_take_damage() const noexcept { return !events.suppress_damage; }
+
+    /// Sends the hit to the host when this machine is a guest of a network
+    /// game, and reports that nothing is to be applied here.
+    bool settled_elsewhere(const Hit& hit, int32_t x, int32_t z) {
+        network = networked(events);
+        if (!network || setup(events, objects.game.players[objects.game.periodic_seat])->host)
+            return false;
+        const auto host = host_id(events);
+        const FeatureDamageRequest request{
+            .x = static_cast<uint16_t>(x),
+            .z = static_cast<uint16_t>(z),
+            .amount = hit.damage,
+            .fire = static_cast<uint8_t>(hit.fire)
+        };
+        require(events.directed, "send_feature_damage")(
+            events.context, local_id(events), host, request
+        );
+        return true;
+    }
+
+    /// Returns the damage points of a hit.
+    static uint16_t amount(const Hit& hit) noexcept { return hit.damage; }
+
+    /// Tests for a hit that lights what it strikes.
+    static bool starts_fire(const Hit& hit) noexcept { return hit.fire != 0; }
+
+    /// Returns the anchor an animation plays at.
+    static shared::CellAt anchor_of(const FeatureAnimation& animation) noexcept {
+        return {animation.cell_x, animation.cell_z};
+    }
+
+    /// Returns the feature an animation plays over.
+    static uint16_t form_of(const FeatureAnimation& animation) noexcept {
+        return animation.definition;
+    }
+
+    /// Returns the damage a model has taken.
+    static uint16_t damage(const FeatureAnimation& animation) noexcept { return animation.damage; }
+
+    /// Keeps the damage a model has taken.
+    static void set_damage(FeatureAnimation& animation, uint16_t taken) noexcept {
+        animation.damage = taken;
+    }
+};
+} // namespace
+
+void net_send_map_tile_action(FeatureEvents& events, int32_t x, int32_t z, int32_t received) {
+    FireAccess access{events, received};
+    shared::light(access, x, z, received != 0);
+}
+
+void sim_replace_feature(FeatureEvents& events, int32_t x, int32_t z, uint8_t reclaim) {
+    PlacementAccess access{events.objects};
+    oa::sim::features_shared::replace(access, x, z, reclaim != 0);
+}
+
+void net_apply_map_tile_action(FeatureEvents& events, int32_t x, int32_t z, int32_t reclaim) {
+    FireAccess access{events, reclaim};
+    shared::start_ending(access, x, z, reclaim != 0);
 }
 
 uint32_t net_send_map_tile_followup(
@@ -277,7 +366,7 @@ uint32_t net_send_map_tile_followup(
     const auto definition = map::feature_index(objects.game, *plot);
     if (definition >= map::feature_index_limit)
         return 0;
-    if ((plot->marks & animated) &&
+    if (PlacementAccess::has_record(*plot) &&
         (objects.definitions[definition].flags & OA_KINGDOMS_FEATURE_PICTURE))
         return 0;
     net_apply_map_tile_action(events, x, z, 1);
@@ -293,87 +382,21 @@ uint32_t net_send_map_tile_followup(
 void sim_spread_feature_fire(
     FeatureEvents& events, const KingdomsFeature& feature, map::CellIndex origin
 ) {
-    constexpr int32_t radius = 3;
-    for (int32_t z = origin.z - radius; z <= origin.z + radius; ++z)
-        for (int32_t x = origin.x - radius; x <= origin.x + radius; ++x)
-            if (x != origin.x || z != origin.z)
-                spread(events, x, z);
-    const auto& objects = events.objects;
-    auto previous = origin;
-    auto x = static_cast<uint32_t>(origin.x) << 16;
-    auto z = static_cast<uint32_t>(origin.z) << 16;
-    constexpr int32_t steps = 5;
-    for (int32_t i = 0; i < steps; ++i) {
-        x += 2u * static_cast<uint32_t>(objects.game.wind_x);
-        z += 2u * static_cast<uint32_t>(objects.game.wind_y);
-        const map::CellIndex next{static_cast<int16_t>(x >> 16), static_cast<int16_t>(z >> 16)};
-        if (next.x != previous.x || next.z != previous.z) {
-            spread(events, next.x, next.z);
-            previous = next;
-        }
-    }
-    if (feature.burn_weapon) {
-        const uint32_t key =
-            static_cast<uint16_t>(origin.x) | (static_cast<uint32_t>(origin.z) << 16);
-        const auto point = sim_feature_centre(objects.game, objects.plots, key, feature);
-        require(events.ignite, "ignite_feature")(events.context, feature.burn_weapon, point);
-    }
+    FireAccess access{events};
+    shared::spread_fire(access, feature, origin.x, origin.z);
 }
 
 void sim_restore_burnt_feature(FeatureEvents& events, const FeatureAnimation& animation) {
-    auto& objects = events.objects;
-    if (auto* plot = cell(objects, animation.cell_x, animation.cell_z)) {
-        const auto replacement = objects.definitions[animation.definition].burnt_feature;
-        (void)net_test_feature_cell(objects, plot, 0);
-        if (replacement != map::feature_none)
-            (void)net_place_map_object(objects, plot, replacement, nullptr, nullptr, initial_metal);
-    }
+    FireAccess access{events};
+    shared::burn_out(access, animation);
 }
 
 void net_send_tile_damage(
     FeatureEvents& events, map::MapPlot* plot, int32_t x, int32_t z, uint16_t damage, int32_t fire
 ) {
-    if (events.suppress_damage || !plot || plot->feature >= map::feature_index_limit)
+    if (!plot)
         return;
-    auto& objects = events.objects;
-    const auto& def = objects.definitions[plot->feature];
-    if (def.flags & OA_KINGDOMS_FEATURE_INDESTRUCTIBLE)
-        return;
-    const bool network = networked(events);
-    if (network && !setup(events, objects.game.players[objects.game.periodic_seat])->host) {
-        const auto host = host_id(events);
-        const FeatureDamageRequest request{
-            .x = static_cast<uint16_t>(x),
-            .z = static_cast<uint16_t>(z),
-            .amount = damage,
-            .fire = static_cast<uint8_t>(fire)
-        };
-        require(events.directed, "send_feature_damage")(
-            events.context, local_id(events), host, request
-        );
-        return;
-    }
-    if (plot->marks & animated) {
-        if (def.flags & OA_KINGDOMS_FEATURE_PICTURE)
-            return;
-        auto& anim = objects.animations[counter(*plot)];
-        if (x != anim.cell_x || z != anim.cell_z)
-            return;
-        anim.damage = static_cast<uint16_t>(anim.damage + damage);
-        if (anim.damage < def.damage)
-            return;
-    } else if (fire && (def.flags & OA_KINGDOMS_FEATURE_FLAMABLE)) {
-        net_send_map_tile_action(events, x, z, 0);
-        return;
-    } else {
-        const uint32_t sum = static_cast<uint32_t>(damage) + counter(*plot);
-        if (sum < def.damage) {
-            set_counter(*plot, static_cast<uint16_t>(sum));
-            return;
-        }
-    }
-    net_apply_map_tile_action(events, x, z, 0);
-    if (network)
-        announce(events, local_id(events), destroyed_action, x, z);
+    FireAccess access{events};
+    shared::damage(access, access.index_of(plot), x, z, {damage, fire});
 }
 } // namespace oa::kingdoms::sim::features

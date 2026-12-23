@@ -8,10 +8,13 @@
 #include "oa/kingdoms/sim/features.hpp"
 #include "oa/kingdoms/sim/features/picture_cursor.hpp"
 
+#include "oa/sim/features_shared/tick.hpp"
+
 #include <cstddef>
 
 namespace oa::kingdoms::sim::features {
 namespace {
+namespace shared = oa::sim::features_shared;
 namespace animation = oa::sim::sprite_animation;
 
 constexpr uint8_t burning = 1;
@@ -54,20 +57,6 @@ bool tick_picture(const FeatureUpdate& update, FeatureAnimation& anim, std::size
     return cursor.sequence != 0;
 }
 
-/// Shifts the whole part of a fixed-point position, preserving its fraction.
-int32_t shift_whole(int32_t value, int32_t delta) {
-    return static_cast<int32_t>(
-        static_cast<uint32_t>(value) + (static_cast<uint32_t>(delta) << fraction_bits)
-    );
-}
-
-/// Draws an offset inside the middle half of a frame dimension.
-int32_t smoke_offset(uint32_t* state, uint16_t size) {
-    constexpr auto range = oa::base::rand15::kRand15Max + 1;
-    const auto draw = oa::base::rand15::rand15_step(state);
-    return draw * (size / 2) / range + size / 4;
-}
-
 /// Spawns a puff of smoke near the current frame's centre before advancing the picture.
 void emit_smoke(FeatureUpdate& update, FeatureAnimation& anim, const KingdomsFeature& def) {
     auto& objects = update.events.objects;
@@ -78,9 +67,9 @@ void emit_smoke(FeatureUpdate& update, FeatureAnimation& anim, const KingdomsFea
     const auto cursor = picture::load(model, resolve(update, model));
     const auto* frame = needed(animation::current_frame(cursor), "feature frame");
     auto* random_state = needed(update.scan.random_state, "effect random stream");
-    point.x = shift_whole(point.x, smoke_offset(random_state, frame->width) - frame->origin_x);
-    point.y =
-        shift_whole(point.y, 2 * (frame->origin_y - smoke_offset(random_state, frame->height)));
+    shared::smoke_position(point, *frame, [&] {
+        return oa::base::rand15::rand15_step(random_state);
+    });
     constexpr uint32_t capacity = 10;
     if (!anim.effect)
         anim.effect = needed(update.create_effect, "feature effect")(update.context, capacity);
@@ -156,42 +145,6 @@ bool decay(FeatureObjects& objects, FeatureAnimation& anim, FeatureModelState mo
     return false;
 }
 
-/// Moves one coordinate with 32-bit wrap.
-int32_t move(int32_t position, int32_t speed) {
-    return static_cast<int32_t>(static_cast<uint32_t>(position) + static_cast<uint32_t>(speed));
-}
-
-/// Moves a falling model to the averaged cell floor. In water it drops at
-/// a constant rate and starts fading only over a zero-height floor.
-void fall(const FeatureObjects& objects, FeatureAnimation& anim) {
-    anim.pos_x = move(anim.pos_x, anim.velocity_x);
-    anim.pos_y = move(anim.pos_y, anim.velocity_y);
-    anim.pos_z = move(anim.pos_z, anim.velocity_z);
-    const map::CellPoint point{anim.pos_x, anim.pos_y, anim.pos_z};
-    const auto floor = map::map_average_cell_bytes(objects.game, objects.plots, point) * fixed_unit;
-    if (anim.pos_y <= floor) {
-        anim.pos_y = floor;
-        anim.velocity_x = 0;
-        anim.velocity_y = 0;
-        anim.velocity_z = 0;
-    } else if (anim.pos_y < objects.game.sea_level * fixed_unit) {
-        constexpr int32_t drop = 11468;
-        anim.velocity_x = 0;
-        anim.velocity_y = -drop;
-        anim.velocity_z = 0;
-        if (!anim.phase && !floor) {
-            anim.phase = 1;
-            anim.scale = 1.0f;
-            constexpr float drop_units = static_cast<float>(drop) / fixed_unit;
-            anim.scale_step = drop_units / (static_cast<float>(anim.pos_y) / fixed_unit);
-        }
-    } else {
-        anim.velocity_y = static_cast<int32_t>(
-            static_cast<uint32_t>(anim.velocity_y) - static_cast<uint32_t>(objects.game.gravity)
-        );
-    }
-}
-
 /// Fades a model in water, moves it or transfers it to the settled list.
 void update_model(FeatureObjects& objects, int32_t index, FeatureAnimation& anim) {
     if (anim.phase) {
@@ -202,7 +155,29 @@ void update_model(FeatureObjects& objects, int32_t index, FeatureAnimation& anim
         }
     }
     if (anim.velocity_x || anim.velocity_z || anim.velocity_y) {
-        fall(objects, anim);
+        map::CellPoint position{anim.pos_x, anim.pos_y, anim.pos_z};
+        map::CellPoint velocity{anim.velocity_x, anim.velocity_y, anim.velocity_z};
+        const bool fading = shared::fall(
+            position,
+            velocity,
+            objects.game.sea_level,
+            objects.game.gravity,
+            [&](const map::CellPoint& point) {
+                return map::map_average_cell_bytes(objects.game, objects.plots, point);
+            }
+        );
+        anim.pos_x = position.x;
+        anim.pos_y = position.y;
+        anim.pos_z = position.z;
+        anim.velocity_x = velocity.x;
+        anim.velocity_y = velocity.y;
+        anim.velocity_z = velocity.z;
+        if (fading && !anim.phase) {
+            anim.phase = 1;
+            anim.scale = 1.0f;
+            constexpr float drop_units = static_cast<float>(-shared::wreck_sink_speed) / fixed_unit;
+            anim.scale_step = drop_units / (static_cast<float>(anim.pos_y) / fixed_unit);
+        }
     } else if (!anim.decompose_time && !anim.sink_ticks && !anim.state) {
         auto settled = objects.game.feature_slot;
         sim_unlink_feature_slot(objects.animations.data(), index, &settled, objects.game);
@@ -251,14 +226,13 @@ void net_tick_map_features(FeatureUpdate& update) {
         }
     }
     net_scan_feature_cells(objects, update.scan);
-    constexpr uint32_t smoke_period = 3;
-    const bool smoke_due = objects.game.sim_tick % smoke_period == 0;
-    auto index = objects.game.feature_index;
-    while (index != feature_link_none) {
-        auto& anim = objects.animations[static_cast<std::size_t>(index)];
-        const int32_t next = anim.next;
-        update_slot(update, index, anim, smoke_due);
-        index = next;
-    }
+    shared::tick_active(
+        objects.game.sim_tick,
+        objects.game.feature_index,
+        [&](int32_t index) { return &objects.animations[static_cast<std::size_t>(index)]; },
+        [&](int32_t index, FeatureAnimation& anim, bool smoke_due) {
+            update_slot(update, index, anim, smoke_due);
+        }
+    );
 }
 } // namespace oa::kingdoms::sim::features

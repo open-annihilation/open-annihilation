@@ -62,6 +62,10 @@ The placement target also publishes these headers under
   while the water test uses the unit position. Land models receive a decay
   timer. Underwater models sink unless the unit has the feature trait.
 - `events.hpp` handles burning, destruction, reclaim, replacement and damage.
+  Lighting a feature, spreading its fire, burning it out, damaging it and
+  starting its death pictures are
+  [the steps both games share](../../../sim/features-shared/README.md). A
+  reclaimed feature shrinks in a slot of Kingdoms' own.
   The match supplies session and seat lookups, message delivery, sequence
   setup and ignition effects. A local feature change uses the six-byte
   match record. A request to the host carries eight bytes.
