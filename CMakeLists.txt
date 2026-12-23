@@ -6867,6 +6867,15 @@ if(BUILD_TESTING)
     add_test(NAME doc-links-selftest COMMAND ${Python3_EXECUTABLE}
       ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_links.py --self-test)
     set_tests_properties(doc-links doc-links-selftest PROPERTIES TIMEOUT 60)
+    # Shared drawing, the OA layer and the shell name no game, and a game
+    # makes no window, uses no graphics card and draws no OA screen itself
+    # (tools/check_game_boundary.py); the self-test plants a breach of every
+    # rule in small trees.
+    add_test(NAME game-boundary COMMAND ${Python3_EXECUTABLE}
+      ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_game_boundary.py --root ${CMAKE_CURRENT_SOURCE_DIR})
+    add_test(NAME game-boundary-selftest COMMAND ${Python3_EXECUTABLE}
+      ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_game_boundary.py --self-test)
+    set_tests_properties(game-boundary game-boundary-selftest PROPERTIES TIMEOUT 240)
     # Narrowing and sign warnings on lines changed since a merge base
     # (tools/check_conversions.py). The self-test needs no compiler.
     add_test(NAME conversion-check-selftest COMMAND ${Python3_EXECUTABLE}

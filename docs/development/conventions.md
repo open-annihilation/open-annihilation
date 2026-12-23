@@ -855,6 +855,7 @@ ctest --test-dir build --output-on-failure \
 | `runtime-surface-names` | the `Runtime` names an extension uses only shrink | `tools/check_runtime_surface.py`, `tools/runtime-surface-baseline.json` |
 | `format-check` | every C, C++ and Objective-C source is laid out as `.clang-format` says; skips where the pinned clang-format is not installed | `tools/format_sources.py`, `tools/format/requirements.txt` |
 | `licensing-check` | every file states its copyright and licence | `tools/spdx_headers.py`, `REUSE.toml` |
+| `game-boundary` | shared drawing, the OA layer and the shell name no game and include no game's header; Kingdoms makes no window, uses no graphics card and draws no Open Annihilation screen of its own; exceptions are listed with their reason, and the list may only shrink | `tools/check_game_boundary.py` |
 
 One more check runs only with Clang: the test `doc-check` builds the
 target `oa-doc-check`, which compiles every public header with Clang's
