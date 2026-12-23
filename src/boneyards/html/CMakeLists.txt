@@ -6,7 +6,7 @@ add_library(oa-boneyards-html ${oa_boneyards_html_sources})
 add_library(oa::boneyards::html ALIAS oa-boneyards-html)
 target_include_directories(oa-boneyards-html PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(oa-boneyards-html PUBLIC oa-present oa-formats-fnt
-  PRIVATE oa-formats-png oa-formats-jpeg oa-platform-text-font oa-options)
+  PRIVATE oa-base-text oa-formats-png oa-formats-jpeg oa-platform-text-font oa-options)
 if(TARGET Freetype::Freetype)
   target_link_libraries(oa-boneyards-html PRIVATE Freetype::Freetype)
 endif()

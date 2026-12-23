@@ -90,7 +90,7 @@ else()
   find_package(Threads REQUIRED)
   target_link_libraries(oa-boneyards-rover PUBLIC Threads::Threads)
 endif()
-target_link_libraries(oa-boneyards-rover PUBLIC oa-base-md5 PRIVATE oa-base-rand15)
+target_link_libraries(oa-boneyards-rover PUBLIC oa-base-md5 PRIVATE oa-base-rand15 oa-base-text)
 
 # Record and queue headers the client reads. They stay beside the sources.
 add_library(oa-boneyards-rover-detail INTERFACE)

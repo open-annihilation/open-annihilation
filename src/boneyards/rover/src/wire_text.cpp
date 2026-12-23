@@ -5,6 +5,7 @@
 // extension of the service's API can set it, and no message read from the
 // wire does.
 
+#include "oa/base/text/encoding.hpp"
 #include "wire_text.h"
 
 #include <string.h>
@@ -19,14 +20,6 @@ constexpr char kMissing = '?';
 constexpr char32_t kLastCode = 0x10FFFF;
 constexpr char32_t kFirstSurrogate = 0xD800;
 constexpr char32_t kLastSurrogate = 0xDFFF;
-
-// Windows-1252 at 0x80-0x9F. The five bytes the code page leaves undefined stand for the control
-// characters of the same value, so each byte still round-trips.
-constexpr char32_t kPageMarks[32] = {
-    0x20AC, 0x0081, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160,
-    0x2039, 0x0152, 0x008D, 0x017D, 0x008F, 0x0090, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022,
-    0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x009D, 0x017E, 0x0178,
-};
 
 struct Sequence {
     int32_t bytes{};
@@ -85,30 +78,6 @@ Sequence read_utf8(const char* text, int32_t length) {
     sequence.code = code;
     sequence.ok = true;
     return sequence;
-}
-
-/// Gives the character one Windows-1252 byte stands for.
-///
-/// @param byte the wire byte
-/// @return the character
-char32_t from_page(uint8_t byte) {
-    if (byte >= 0x80 && byte < 0xA0)
-        return kPageMarks[byte - 0x80];
-    return byte;
-}
-
-/// Gives the Windows-1252 byte of a character.
-///
-/// @param code the character
-/// @return the byte, or -1 when the code page has none
-int32_t page_byte(char32_t code) {
-    if (code < 0x80 || (code >= 0xA0 && code <= 0xFF))
-        return static_cast<int32_t>(code);
-    for (int32_t index = 0; index < 32; ++index) {
-        if (kPageMarks[index] == code)
-            return 0x80 + index;
-    }
-    return -1;
 }
 
 /// Appends one character as UTF-8.
@@ -213,9 +182,9 @@ int32_t encode_text(
         } else {
             char byte = kMissing;
             if (sequence.ok) {
-                int32_t mapped = page_byte(sequence.code);
-                if (mapped >= 0)
-                    byte = static_cast<char>(mapped);
+                const auto mapped = oa::base::text::code_page_byte(sequence.code);
+                if (mapped)
+                    byte = static_cast<char>(*mapped);
             }
             out[written++] = byte;
         }
@@ -261,7 +230,8 @@ int32_t decode_text(
             }
         }
         char utf8[4];
-        int32_t bytes = write_utf8(utf8, from_page(static_cast<uint8_t>(wire[at])));
+        const auto byte = static_cast<uint8_t>(wire[at]);
+        int32_t bytes = write_utf8(utf8, oa::base::text::code_page_character(byte));
         if (bytes <= 0)
             break;
         if (limit >= 0 && written + bytes > limit)

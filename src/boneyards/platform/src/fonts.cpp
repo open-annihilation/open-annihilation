@@ -3,6 +3,7 @@
 
 // FreeType implementation of the host text service.
 
+#include "oa/base/text/encoding.hpp"
 #include "oa/platform/fonts.hpp"
 #include "oa/platform/files.hpp"
 
@@ -38,16 +39,6 @@ constexpr uint8_t k_full_coverage = 0xFF;
 constexpr int32_t k_mono_bits = 8;
 constexpr uint8_t k_mono_first_bit = 0x80;
 
-// Windows-1252 0x80..0x9F; the five unassigned bytes keep their C1 code
-// points, which no bundled font maps.
-constexpr int32_t k_cp1252_high_first = 0x80;
-constexpr int32_t k_cp1252_high_count = 0x20;
-constexpr uint16_t k_cp1252_high[k_cp1252_high_count] = {
-    0x20AC, 0x0081, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160,
-    0x2039, 0x0152, 0x008D, 0x017D, 0x008F, 0x0090, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022,
-    0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x009D, 0x017E, 0x0178,
-};
-
 // Weights (per 1000) of the lowercase letters and the space in the average
 // character width OS/2 version 0 defines. A metric-compatible stand-in
 // reproduces the Windows face's xAvgCharWidth through them.
@@ -74,20 +65,10 @@ struct LoadedFile {
     std::vector<uint8_t> bytes{};
 };
 
-uint32_t code_point(uint8_t character) {
-    if (character >= k_cp1252_high_first && character < k_cp1252_high_first + k_cp1252_high_count)
-        return k_cp1252_high[character - k_cp1252_high_first];
-    return character;
-}
-
 // The Windows-1252 byte of a character, or -1 when the encoding has none.
 int32_t cp1252_byte(uint32_t code_point) {
-    if (code_point < 0x80 || (code_point >= 0xA0 && code_point <= 0xFF))
-        return static_cast<int32_t>(code_point);
-    for (int32_t i = 0; i < k_cp1252_high_count; ++i)
-        if (k_cp1252_high[i] == code_point)
-            return k_cp1252_high_first + i;
-    return -1;
+    const auto byte = oa::base::text::code_page_byte(code_point);
+    return byte ? *byte : -1;
 }
 
 // value * em / units_per_em, rounded half up.
@@ -378,7 +359,8 @@ Font* font_open(FontLibrary* library, const FontRequest& request) {
     metrics.underline_top = line.ascent + below_baseline - metrics.underline_rows / 2;
 
     for (int32_t c = 0; c < k_characters; ++c) {
-        font->glyphs[c] = FT_Get_Char_Index(face, code_point(static_cast<uint8_t>(c)));
+        const auto character = oa::base::text::code_page_character(static_cast<uint8_t>(c));
+        font->glyphs[c] = FT_Get_Char_Index(face, character);
         int32_t advance = 0;
         if (load_glyph(*font, font->glyphs[c]))
             advance = static_cast<int32_t>((face->glyph->advance.x + k_pixel / 2) / k_pixel);

@@ -3,6 +3,7 @@
 
 // The pages' glyph chain, drawn with FreeType as one-bit coverage.
 
+#include "oa/base/text/encoding.hpp"
 #include "oa/boneyards/html_scripts.hpp"
 
 #include "oa/platform/text_font.hpp"
@@ -30,13 +31,6 @@ constexpr int32_t k_max_em = 255;
 constexpr int32_t k_emoji_weight = 400;
 constexpr FT_Pos k_pixel = 64;
 constexpr uint8_t k_full = 0xFF;
-constexpr int32_t k_cp1252_high_first = 0x80;
-constexpr int32_t k_cp1252_high_count = 0x20;
-constexpr uint16_t k_cp1252_high[k_cp1252_high_count] = {
-    0x20AC, 0x0081, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160,
-    0x2039, 0x0152, 0x008D, 0x017D, 0x008F, 0x0090, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022,
-    0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x009D, 0x017E, 0x0178,
-};
 
 // DejaVu takes the page face's em. CJK and emoji take the size the engine
 // draws beside a sans face of that em: six sevenths, but no less than the
@@ -371,12 +365,8 @@ bool draw_cjk(FallbackFonts& fonts, uint32_t code_point, int32_t em, bool bold, 
 } // namespace
 
 int32_t markup_cp1252_byte(uint32_t code_point) {
-    if (code_point < 0x80 || (code_point >= 0xA0 && code_point <= 0xFF))
-        return static_cast<int32_t>(code_point);
-    for (int32_t i = 0; i < k_cp1252_high_count; ++i)
-        if (k_cp1252_high[i] == code_point)
-            return k_cp1252_high_first + i;
-    return -1;
+    const auto byte = oa::base::text::code_page_byte(code_point);
+    return byte ? *byte : -1;
 }
 
 bool markup_character_visible(uint32_t code_point) {
@@ -404,10 +394,7 @@ int32_t markup_characters(const char* text, int32_t length, uint32_t* out, int32
         decoded.resize(static_cast<std::size_t>(length));
         for (int32_t i = 0; i < length; ++i) {
             const auto byte = static_cast<uint8_t>(text[i]);
-            decoded[static_cast<std::size_t>(i)] =
-                byte >= k_cp1252_high_first && byte < k_cp1252_high_first + k_cp1252_high_count
-                    ? k_cp1252_high[byte - k_cp1252_high_first]
-                    : byte;
+            decoded[static_cast<std::size_t>(i)] = oa::base::text::code_page_character(byte);
         }
     }
     const int32_t count = static_cast<int32_t>(decoded.size());

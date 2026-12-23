@@ -9,7 +9,7 @@ if(TARGET Freetype::Freetype)
   target_include_directories(oa-boneyards-platform-fonts PUBLIC include)
   target_compile_features(oa-boneyards-platform-fonts PUBLIC cxx_std_20)
   target_link_libraries(oa-boneyards-platform-fonts PRIVATE Freetype::Freetype oa-options
-    oa-platform-shims)
+    oa-platform-shims oa-base-text)
   if(BUILD_TESTING)
     add_executable(oa-boneyards-platform-fonts-test tests/fonts_test.cpp)
     target_link_libraries(oa-boneyards-platform-fonts-test PRIVATE oa-boneyards-platform-fonts
