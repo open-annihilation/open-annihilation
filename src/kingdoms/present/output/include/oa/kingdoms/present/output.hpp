@@ -1,9 +1,12 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// A Kingdoms frame on its way to the window: a picture drawn into the frame, and the
-// frame's samples turned into the pixels the window's textures and a
-// snapshot take.
+// A Kingdoms frame on its way to the window: a picture drawn into the frame,
+// the colours of the frame's samples, and the picture file a run without a
+// window ends with. The window's textures are filled by the shell's frame
+// conversion (oa/app/shell/xrgb_conversion.hpp) and every picture file is
+// written by the shared snapshot writer (oa/present/output.hpp); the colours
+// here are theirs.
 //
 // The frame is 1-5-5-5: red in bits 10 to 14, green in bits 5 to 9, blue in
 // bits 0 to 4. Bit 15 does not change the colour.
@@ -11,6 +14,7 @@
 
 #include "oa/kingdoms/present/core/render_core_19.hpp"
 #include "oa/kingdoms/present/surface.hpp"
+#include "oa/present/output.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -19,15 +23,11 @@
 namespace oa::kingdoms::present::output {
 
 /// One colour widened to eight bits a channel.
-struct Channels {
-    uint8_t red{};
-    uint8_t green{};
-    uint8_t blue{};
-};
+using Channels = oa::present::output::Channels;
 
 /// Widens one sample the way the game writes a picture file of its frame:
-/// each channel's five bits in the top of the byte, the low three bits zero.
-/// Bit 15 does not change the colour.
+/// each channel's five bits in the top of the byte, the low three bits zero
+/// (oa::present::output::rgb1555_top_bits). Bit 15 does not change the colour.
 ///
 /// @param sample the frame's sample
 /// @return red, green and blue
@@ -35,7 +35,7 @@ struct Channels {
 
 /// Packs one sample as the game copies it to a 5-6-5 display: red and green
 /// move up one bit, the low green bit stays zero, blue stays, and bit 15 is
-/// dropped.
+/// dropped (oa::present::output::rgb1555_as_rgb565).
 ///
 /// @param sample the frame's sample
 /// @return the display sample
@@ -43,15 +43,18 @@ struct Channels {
 
 /// Returns the colour a sample is shown in, as an opaque 32-bit window pixel
 /// (0xffRRGGBB): each five-bit channel widened to eight bits by repeating
-/// its top three bits below it, so that full intensity is 255. Bit 15 does
-/// not change the colour.
+/// its top three bits below it, so that full intensity is 255
+/// (oa::present::output::rgb1555_display; the shell's `rgb1555_display`
+/// frames). Bit 15 does not change the colour.
 ///
 /// @param sample the frame's sample
 /// @return the window pixel
 [[nodiscard]] uint32_t display_colour(uint16_t sample) noexcept;
 
-/// Expands the game's 5-6-5 display word into an opaque window pixel.
-/// The low bit of green is clear before the six-bit channel is widened.
+/// Expands the game's 5-6-5 display word into an opaque window pixel
+/// (oa::present::output::rgb1555_rgb565_display; the shell's
+/// `rgb1555_rgb565` frames). The low bit of green is clear before the
+/// six-bit channel is widened.
 ///
 /// @param sample the frame's sample
 /// @return the displayed colour
@@ -94,51 +97,12 @@ void draw_picture(
     surface::Frame& frame, const surface::Frame& picture, int32_t x, int32_t y
 ) noexcept;
 
-/// Converts a rectangle of a frame into opaque 32-bit window pixels
-/// with the selected colour expansion, one row of `pixels` for each row of the rectangle. A
-/// rectangle that leaves the frame converts nothing.
-///
-/// @param frame the frame
-/// @param x the rectangle's first column
-/// @param y the rectangle's first row
-/// @param width columns
-/// @param height rows
-/// @param[out] pixels the first converted row, 4 bytes a pixel
-/// @param pitch bytes from one row of `pixels` to the next
-/// @param expand colour expansion for the target display
-void convert_xrgb(
-    const surface::Frame& frame,
-    int32_t x,
-    int32_t y,
-    int32_t width,
-    int32_t height,
-    uint8_t* pixels,
-    std::size_t pitch,
-    decltype(display_colour)* expand = display_colour
-) noexcept;
-
-/// Converts a rectangle of a frame into 5-6-5 window pixels
-/// (sample_as_rgb565), as convert_xrgb converts it into 32-bit pixels.
-///
-/// @param frame the frame
-/// @param x the rectangle's first column
-/// @param y the rectangle's first row
-/// @param width columns
-/// @param height rows
-/// @param[out] pixels the first converted row, 2 bytes a pixel
-/// @param pitch bytes from one row of `pixels` to the next
-void convert_rgb565(
-    const surface::Frame& frame,
-    int32_t x,
-    int32_t y,
-    int32_t width,
-    int32_t height,
-    uint8_t* pixels,
-    std::size_t pitch
-) noexcept;
-
 /// Writes 32-bit window pixels (0xXXRRGGBB words) as a binary PPM picture
-/// (P6, 255 levels), replacing the file. The top byte is not written.
+/// through the shared writer (oa::present::output::write_ppm_snapshot),
+/// replacing the file. The top byte is not written.
+///
+/// The frame capture of the regression suite stands in for this call and
+/// for write_snapshot, so the ending run calls them by these names.
 ///
 /// @param path the file
 /// @param width pixels in a row, above 0
@@ -154,8 +118,8 @@ void convert_rgb565(
     std::size_t pitch
 );
 
-/// Writes a frame as a binary PPM picture of its colours (display_colour),
-/// replacing the file.
+/// Writes a frame as a binary PPM picture of its colours (display_colour)
+/// through the shared writer, replacing the file.
 ///
 /// @param path the file
 /// @param frame the frame

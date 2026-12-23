@@ -5,6 +5,7 @@
 // receive each finished 8-bit frame (SDL texture or headless capture).
 #include "oa/app/runtime.hpp"
 #include "oa/app/game_directory.hpp"
+#include "oa/app/shell/xrgb_conversion.hpp"
 #include "render_run.hpp"
 #include "oa/base/float_precision.hpp"
 #include "oa/present/palette_tables.hpp"
@@ -17,6 +18,7 @@
 #include <exception>
 #include <fstream>
 #include <iostream>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -26,7 +28,6 @@ namespace {
 
 // Text colour value text draws skip after session start.
 constexpr uint32_t kSessionTextTransparent = 0xfe;
-constexpr uint32_t kOpaqueTexel = 0xff000000u;
 
 // Missing and unreadable optional tables both fall back to rebuilding.
 std::vector<uint8_t> read_optional(oa::AssetStore& assets, const std::string& path) {
@@ -184,16 +185,6 @@ void Runtime::present_indexed_frame(
         return;
     update_render_tier();
     auto& output = indexed_output_;
-    if (!output.texels_ready || std::memcmp(&output.palette, &palette, sizeof palette) != 0) {
-        output.palette = palette;
-        for (std::size_t index = 0; index < output.texels.size(); ++index) {
-            const auto& entry = palette.entries[index];
-            output.texels[index] = kOpaqueTexel | (static_cast<uint32_t>(entry.r) << 16) |
-                                   (static_cast<uint32_t>(entry.g) << 8) |
-                                   static_cast<uint32_t>(entry.b);
-        }
-        output.texels_ready = true;
-    }
     ensure_streaming_texture(
         output.texture, loading_layer_format(), width, height, output.width, output.height
     );
@@ -202,14 +193,25 @@ void Runtime::present_indexed_frame(
     int texture_pitch = 0;
     if (!SDL_LockTexture(output.texture, nullptr, &texels, &texture_pitch))
         throw_present_error("SDL_LockTexture");
-    for (int32_t y = 0; y < height; ++y) {
-        const uint8_t* row = pixels + static_cast<std::ptrdiff_t>(y) * pitch;
-        auto* out = reinterpret_cast<uint32_t*>(
-            static_cast<uint8_t*>(texels) + static_cast<std::ptrdiff_t>(y) * texture_pitch
-        );
-        for (int32_t x = 0; x < width; ++x)
-            out[x] = output.texels[row[x]];
-    }
+    // The palette's entries are the conversion's: red, green, blue and a
+    // byte the colour does not use. No gamma, on this thread.
+    static_assert(sizeof(oa::PaletteEntry) == palette_entry_bytes);
+    convert_frame_xrgb_rect(
+        pixels,
+        static_cast<std::size_t>(pitch),
+        FramePixelFormat::indexed8,
+        std::span<const uint8_t>(
+            reinterpret_cast<const uint8_t*>(palette.entries), sizeof palette.entries
+        ),
+        0,
+        0,
+        static_cast<uint32_t>(width),
+        static_cast<uint32_t>(height),
+        static_cast<uint8_t*>(texels),
+        static_cast<std::size_t>(texture_pitch),
+        nullptr,
+        nullptr
+    );
     SDL_UnlockTexture(output.texture);
     // The standard tier's scale mode is found before the frame begins: the
     // first look at the pixel-art mode draws into a target of its own.

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Software display creation, cursor composition, frame transfer and capture.
+// Software display creation, textures, and capture of the frame.
 #include "oa/kingdoms/present/core.hpp"
 #include "oa/kingdoms/present/core/require_hook.hpp"
 #include "oa/base/bytes.hpp"
@@ -389,183 +389,6 @@ uint32_t SoftwareBackend::set_size(
 }
 
 namespace {
-/// Allocates tightly packed 16-bit pixels and publishes the plane in the picture store.
-oa_ref32 new_plane(const PictureAccess& access, uint32_t bytes) {
-    auto plane = std::make_unique<uint8_t[]>(bytes);
-    auto ref =
-        require_hook(access.refer, "cursor plane", not_implemented)(access.context, plane.get());
-    plane.release();
-    return ref;
-}
-
-/// Reads the active cursor without taking a typed address into the draw prefix.
-CursorShape current_shape(const KingdomsDrawPrefix& draw) {
-    CursorShape shape{};
-    static_assert(sizeof shape == sizeof draw.stored_words);
-    std::memcpy(static_cast<void*>(&shape), draw.stored_words, sizeof shape);
-    return shape;
-}
-
-/// Takes the signed displacement in the display's wrapping coordinate space.
-int32_t displacement(int32_t position, int32_t origin) {
-    return static_cast<int32_t>(static_cast<uint32_t>(position) - static_cast<uint32_t>(origin));
-}
-
-/// Takes the pending cursor shape, resizing the cursor planes when its
-/// extent changed, and reads where the pointer is on the window.
-void follow_pointer(KingdomsSoftwareBackend& backend, SoftwareHooks& hooks) {
-    auto fields = software_fields(backend);
-    const auto shape = current_shape(backend.draw);
-    const auto next = fields.frame.next;
-    if (next.texture && next.texture != shape.texture) {
-        if (next.width != shape.width || next.height != shape.height) {
-            for (size_t i = 0; i < saved_planes; ++i)
-                drop_plane(hooks.access, fields.frame.saved[i]);
-            const uint32_t bytes =
-                static_cast<uint32_t>(next.width) * static_cast<uint32_t>(next.height) * 2u;
-            for (size_t i = 0; i < saved_planes; ++i)
-                fields.frame.saved[i] = new_plane(hooks.access, bytes);
-            fields.frame.phase = 0;
-            drop_plane(hooks.access, fields.frame.cursor);
-            fields.frame.cursor = new_plane(hooks.access, bytes);
-            set_software_fields(backend, fields);
-        }
-        require_hook(hooks.store_cursor, "store cursor shape", not_implemented)(
-            hooks.context, backend.draw, next
-        );
-        require_hook(hooks.prepare, "prepare cursor pixels", not_implemented)(
-            hooks.context, backend
-        );
-        fields = software_fields(backend);
-    }
-    const auto settings = draw_settings(backend);
-    int32_t left{}, top{}, x{}, y{};
-    require_hook(hooks.origin, "get window origin", not_implemented)(
-        hooks.context, settings.window, left, top
-    );
-    require_hook(hooks.position, "get cursor position", not_implemented)(hooks.context, x, y);
-    fields.frame.cursor_x = displacement(x, left);
-    fields.frame.cursor_y = displacement(y, top);
-    set_software_fields(backend, fields);
-}
-
-/// Copies the frame through the window's drawing context.
-void show_window(const DrawSettings& settings, oa_ref32 memory, SoftwareHooks& hooks) {
-    constexpr uint32_t source_copy = 0xcc0020;
-    constexpr uint32_t system_message = 0x1000;
-    constexpr size_t message_bytes = 256;
-    const auto dc = require_hook(hooks.get_dc, "get window context", not_implemented)(
-        hooks.context, settings.window
-    );
-    if (!require_hook(hooks.blit, "copy window bitmap", not_implemented)(
-            hooks.context, dc, settings.width, settings.height, memory, source_copy
-        )) {
-        std::array<char, message_bytes> message{};
-        require_hook(hooks.format_error, "format display error", not_implemented)(
-            hooks.context, system_message, message
-        );
-    }
-    require_hook(hooks.release_dc, "release window context", not_implemented)(
-        hooks.context, settings.window, dc
-    );
-}
-} // namespace
-
-void SoftwareBackend::present(KingdomsSoftwareBackend& backend, SoftwareHooks& hooks) {
-    DisplayGuard guard(hooks.lock);
-    if (backend.draw.draw_mark &&
-        (current_shape(backend.draw).texture || software_fields(backend).frame.next.texture)) {
-        namespace drawing = oa::present::drawing;
-        follow_pointer(backend, hooks);
-        auto state = software_fields(backend);
-        const auto shape = current_shape(backend.draw);
-        const auto mode = draw_settings(backend);
-        const int32_t x = displacement(state.frame.cursor_x, shape.hot_x);
-        const int32_t y = displacement(state.frame.cursor_y, shape.hot_y);
-        // The pixels under the cursor are kept before it is drawn on the frame.
-        auto frame = frame_plane(
-            display_bytes(hooks.access, state.display.frame), mode.width, mode.width, mode.height
-        );
-        auto* kept = display_bytes(hooks.access, state.frame.saved[0]);
-        auto under = frame_plane(kept, shape.width, shape.width, shape.height);
-        drawing::save_under(under, frame, x, y, copy_sample_pairs);
-        if (cursor_reaches_columns(x, shape.width, mode.width)) {
-            state.frame.phase = 1;
-            set_software_fields(backend, state);
-        }
-        if (state.display.convert) {
-            constexpr uint32_t blue = 31;
-            const auto count = static_cast<int32_t>(
-                static_cast<uint32_t>(shape.width) * static_cast<uint32_t>(shape.height)
-            );
-            auto* pixels = kept;
-            for (int32_t i = 0; i < count; ++i) {
-                const auto sample = base::bytes::load_le16(pixels);
-                base::bytes::store_le16(
-                    pixels, static_cast<uint16_t>(sample * 2u - (sample & blue))
-                );
-                pixels += sizeof(uint16_t);
-            }
-        }
-        // The cursor's own picture is drawn, not the cached copy.
-        const auto extent = drawn_extent(shape);
-        if (shape.texture && cursor_reaches_columns(x, extent.width, mode.width)) {
-            const auto& picture = require_hook(hooks.picture, "cursor picture", not_implemented)(
-                hooks.context, shape.texture
-            );
-            const auto drawn = frame_plane(
-                display_bytes(hooks.access, picture.pixels),
-                shape.width,
-                extent.width,
-                extent.height
-            );
-            drawing::paint_cursor(frame, drawn, x, y, put_opaque_sample);
-        }
-    }
-    const auto fields = software_fields(backend);
-    const auto settings = draw_settings(backend);
-    if (!fullscreen(backend)) {
-        show_window(settings, fields.display.memory_dc, hooks);
-        return;
-    }
-    constexpr uint32_t surface_lost = 0x887601c2;
-    constexpr uint32_t wrong_mode = 0x8876024b;
-    constexpr uint32_t wait_write_only = 0x21;
-    constexpr uint32_t wait_for_flip = 1;
-    if (require_hook(hooks.lost, "surface status", not_implemented)(
-            hooks.context, fields.display.primary
-        ) == surface_lost &&
-        require_hook(hooks.restore, "restore surface", not_implemented)(
-            hooks.context, fields.display.primary
-        ) == wrong_mode)
-        return;
-    const auto page = fields.display.back ? fields.display.back : fields.display.primary;
-    SurfaceDescription surface{};
-    surface.size = sizeof surface;
-    if (require_hook(hooks.lock_surface, "lock surface", not_implemented)(
-            hooks.context, page, surface, wait_write_only
-        ) < 0)
-        return;
-    const auto row_bytes = static_cast<uint32_t>(settings.width) * 2u;
-    const std::span<const uint8_t> frame(
-        display_bytes(hooks.access, fields.display.frame), row_bytes * surface.height
-    );
-    const std::span<uint8_t> destination(
-        display_bytes(hooks.access, surface.pixels),
-        surface.pitch < 0 ? row_bytes : static_cast<uint32_t>(surface.pitch) * surface.height
-    );
-    if (fields.display.convert)
-        convert_rows(backend, frame, surface, destination);
-    else
-        copy_rows(backend, frame, surface, destination);
-    require_hook(hooks.unlock, "unlock surface", not_implemented)(hooks.context, page);
-    if (fields.display.back)
-        require_hook(hooks.flip, "flip surface", not_implemented)(
-            hooks.context, fields.display.primary, wait_for_flip
-        );
-}
-
-namespace {
 
 enum class TextureEncoding : uint32_t { rgb565 = 1, argb1555 = 2, argb4444 = 3, rgb332 = 4 };
 
@@ -673,26 +496,6 @@ void render_set_texture_palette(SoftwareTexture& texture, oa_ref32 palette) noex
     texture.palette = palette;
 }
 
-namespace {
-
-constexpr uint32_t display_depth = 16;
-constexpr uint32_t display_buffer_bytes = 2;
-constexpr uint32_t display_pair_bytes = 4;
-
-/// Adds a 16-bit mode to the caller's bounded list.
-void append_display_mode(
-    std::span<DisplayMode> modes, uint32_t& count, uint32_t width, uint32_t height
-) {
-    if (count >= modes.size()) {
-        std::fputs("Display mode list is full\n", stderr);
-        std::abort();
-    }
-    modes[count] = {width, height, display_depth};
-    ++count;
-}
-
-} // namespace
-
 int32_t SoftwareBackend::query_value(int32_t selector) noexcept {
     constexpr int32_t maximum_width = 7;
     constexpr int32_t maximum_height = 8;
@@ -715,98 +518,6 @@ int32_t SoftwareBackend::query_value(int32_t selector) noexcept {
     }
 }
 
-void render_append_sized_mode(
-    std::span<DisplayMode> modes, uint32_t& count, uint32_t width, uint32_t height, int32_t budget
-) {
-    if (static_cast<int32_t>(width * height * display_pair_bytes) <= budget)
-        append_display_mode(modes, count, width, height);
-}
-
-int32_t render_enum_display_modes(
-    const SurfaceDescription& surface,
-    std::span<DisplayMode> modes,
-    uint32_t& count,
-    uint32_t budget
-) {
-    if (surface.width * surface.height * display_pair_bytes < budget)
-        append_display_mode(modes, count, surface.width, surface.height);
-    return 1;
-}
-
-uint32_t SoftwareBackend::enum_modes(
-    const KingdomsSoftwareBackend& backend, std::span<DisplayMode> modes, const ModeHooks& hooks
-) {
-    uint32_t count = 0;
-    if (!fullscreen(backend)) {
-        if (!hooks.metric)
-            not_implemented("desktop metric");
-        constexpr int32_t desktop_height = 1;
-        constexpr int32_t desktop_width = 0;
-        const auto height = static_cast<uint32_t>(hooks.metric(hooks.context, desktop_height));
-        const auto width = static_cast<uint32_t>(hooks.metric(hooks.context, desktop_width));
-        const auto budget = static_cast<int32_t>(height * width * display_pair_bytes);
-
-        struct WindowSize {
-            uint32_t width{};
-            uint32_t height{};
-        };
-
-        constexpr WindowSize sizes[] = {
-            {320, 240},
-            {512, 384},
-            {640, 480},
-            {800, 600},
-            {960, 720},
-            {1024, 768},
-            {1280, 1024},
-            {1600, 1200}
-        };
-        for (const auto size : sizes)
-            render_append_sized_mode(modes, count, size.width, size.height, budget);
-        return count;
-    }
-
-    constexpr uint32_t mode_filter = 0x1021;
-    constexpr uint32_t pixel_format_size = 32;
-    constexpr uint32_t rgb_pixels = 0x40;
-    constexpr uint32_t flipping_surface = 0x4218;
-    constexpr uint32_t primary_surface = 0x0200;
-    constexpr uint32_t video_memory = 0x4000;
-    constexpr uint32_t local_video_memory = 0x10000000;
-    constexpr uint32_t primary_caps = primary_surface | video_memory | local_video_memory;
-    SurfaceDescription filter{};
-    filter.size = sizeof(SurfaceDescription);
-    filter.flags = mode_filter;
-    filter.back_buffers = 1;
-    filter.format_size = pixel_format_size;
-    filter.format_flags = rgb_pixels;
-    filter.bit_count = display_depth;
-    filter.caps = flipping_surface;
-    uint32_t total = 0;
-    uint32_t available = 0;
-    if (!hooks.memory)
-        not_implemented("display memory");
-    hooks.memory(
-        hooks.context, software_fields(backend).display.device, primary_caps, total, available
-    );
-    const auto settings = draw_settings(backend);
-    const auto budget = total + static_cast<uint32_t>(settings.width) *
-                                    static_cast<uint32_t>(settings.height) * display_buffer_bytes;
-    if (!hooks.enumerate)
-        not_implemented("display mode enumeration");
-    const auto result = hooks.enumerate(
-        hooks.context,
-        software_fields(backend).display.device,
-        0,
-        filter,
-        modes,
-        count,
-        budget,
-        render_enum_display_modes
-    );
-    return result < 0 ? 0 : count;
-}
-
 namespace {
 
 constexpr uint32_t frame_sample_bytes = sizeof(uint16_t);
@@ -823,13 +534,6 @@ void copy_frame_row(
     }
     for (uint32_t i = 0; i < bytes; ++i)
         target[i] = source[i];
-}
-
-/// Expands two 1-5-5-5 samples while keeping their five blue bits in place.
-uint32_t expand_display_pair(uint32_t samples) noexcept {
-    constexpr uint32_t colors = 0x7fff7fff;
-    constexpr uint32_t blues = 0x001f001f;
-    return ((samples & colors) << 1) - (samples & blues);
 }
 
 } // namespace
@@ -857,52 +561,4 @@ void SoftwareBackend::read_rect(
     }
 }
 
-void SoftwareBackend::copy_rows(
-    const KingdomsSoftwareBackend& backend,
-    std::span<const uint8_t> frame,
-    const SurfaceDescription& surface,
-    std::span<uint8_t> destination
-) noexcept {
-    constexpr uint32_t alignment_mask = 7;
-    constexpr uint32_t wide_group = 2 * sizeof(uint64_t);
-    const auto width = static_cast<uint32_t>(draw_settings(backend).width);
-    const auto bytes = width * frame_sample_bytes;
-    const bool aligned = ((surface.pixels | width) & alignment_mask) == 0;
-    const uint32_t group = aligned ? wide_group : sizeof(uint32_t);
-    for (uint32_t y = 0; y < surface.height; ++y) {
-        const auto offset = static_cast<int32_t>(y * static_cast<uint32_t>(surface.pitch));
-        copy_frame_row(frame.data() + y * bytes, destination.data() + offset, bytes, group);
-    }
-}
-
-void SoftwareBackend::convert_rows(
-    const KingdomsSoftwareBackend& backend,
-    std::span<const uint8_t> frame,
-    const SurfaceDescription& surface,
-    std::span<uint8_t> destination,
-    bool paired
-) noexcept {
-    constexpr int32_t samples_per_pair = 2;
-    constexpr uint32_t pair_bytes = sizeof(uint32_t);
-    const auto width = draw_settings(backend).width;
-    const auto pairs = width / samples_per_pair;
-    const int32_t step = paired ? 2 : 1;
-    for (uint32_t y = 0; y < surface.height; ++y) {
-        const auto* in = frame.data() + y * static_cast<uint32_t>(width) * frame_sample_bytes;
-        auto* out =
-            destination.data() + static_cast<int32_t>(y * static_cast<uint32_t>(surface.pitch));
-        for (int32_t left = pairs; left >= step; left -= step) {
-            const auto first = base::bytes::load_le32(in);
-            if (paired) {
-                const auto second = base::bytes::load_le32(in + pair_bytes);
-                base::bytes::store_le32(out, expand_display_pair(first));
-                base::bytes::store_le32(out + pair_bytes, expand_display_pair(second));
-            } else {
-                base::bytes::store_le32(out, expand_display_pair(first));
-            }
-            in += static_cast<uint32_t>(step) * pair_bytes;
-            out += static_cast<uint32_t>(step) * pair_bytes;
-        }
-    }
-}
 } // namespace oa::kingdoms::present::core

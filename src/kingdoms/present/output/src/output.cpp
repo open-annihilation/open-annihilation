@@ -7,105 +7,30 @@
 
 #include "oa/present/drawing/copy.hpp"
 
-#include <cstring>
-#include <fstream>
-#include <string>
 #include <vector>
 
 namespace oa::kingdoms::present::output {
-namespace {
-
-/// Widens a five-bit channel to eight bits, its top three bits repeated below it.
-[[nodiscard]] uint32_t widened(uint32_t five) noexcept {
-    return (five << 3) | (five >> 2);
-}
-
-/// True when the rectangle lies inside the frame. An empty rectangle has no
-/// rows or columns to convert.
-[[nodiscard]] bool
-inside(const surface::Frame& frame, int32_t x, int32_t y, int32_t width, int32_t height) noexcept {
-    return x >= 0 && y >= 0 && x <= frame.width() - width && y <= frame.height() - height &&
-           frame.pixels() != nullptr;
-}
-
-/// The frame's sample at a column of a row.
-[[nodiscard]] const uint16_t* row_of(const surface::Frame& frame, int32_t x, int32_t y) noexcept {
-    return frame.pixels() + static_cast<std::ptrdiff_t>(y) * frame.stride() + x;
-}
-
-} // namespace
 
 Channels expand_sample(uint16_t sample) noexcept {
-    return Channels{
-        static_cast<uint8_t>((sample >> 7) & 0xf8u),
-        static_cast<uint8_t>((sample >> 2) & 0xf8u),
-        static_cast<uint8_t>(sample << 3),
-    };
+    return oa::present::output::rgb1555_top_bits(sample);
 }
 
 uint16_t sample_as_rgb565(uint16_t sample) noexcept {
-    return static_cast<uint16_t>(((sample & 0x7fffu) << 1) - (sample & 0x1fu));
+    return oa::present::output::rgb1555_as_rgb565(sample);
 }
 
 uint32_t display_colour(uint16_t sample) noexcept {
-    return 0xff000000u | (widened((sample >> 10) & 0x1fu) << 16) |
-           (widened((sample >> 5) & 0x1fu) << 8) | widened(sample & 0x1fu);
+    return oa::present::output::rgb1555_display(sample);
 }
 
 uint32_t display_rgb565(uint16_t sample) noexcept {
-    const auto word = sample_as_rgb565(sample);
-    const uint32_t green = (word >> 5) & 0x3fu;
-    return 0xff000000u | (widened(word >> 11) << 16) | (((green << 2) | (green >> 4)) << 8) |
-           widened(word & 0x1fu);
+    return oa::present::output::rgb1555_rgb565_display(sample);
 }
 
 void draw_picture(
     surface::Frame& frame, const surface::Frame& picture, int32_t x, int32_t y
 ) noexcept {
     oa::present::drawing::copy_surface_clipped(FrameAccess{}, frame, picture, x, y);
-}
-
-void convert_xrgb(
-    const surface::Frame& frame,
-    int32_t x,
-    int32_t y,
-    int32_t width,
-    int32_t height,
-    uint8_t* pixels,
-    std::size_t pitch,
-    decltype(display_colour)* expand
-) noexcept {
-    if (!inside(frame, x, y, width, height))
-        return;
-    for (int32_t row = 0; row < height; ++row) {
-        const uint16_t* in = row_of(frame, x, y + row);
-        uint8_t* out = pixels + static_cast<std::size_t>(row) * pitch;
-        for (int32_t column = 0; column < width; ++column) {
-            const uint32_t colour = expand(in[column]);
-            std::memcpy(out + static_cast<std::size_t>(column) * 4U, &colour, 4);
-        }
-    }
-}
-
-void convert_rgb565(
-    const surface::Frame& frame,
-    int32_t x,
-    int32_t y,
-    int32_t width,
-    int32_t height,
-    uint8_t* pixels,
-    std::size_t pitch
-) noexcept {
-    if (!inside(frame, x, y, width, height))
-        return;
-    for (int32_t row = 0; row < height; ++row) {
-        const uint16_t* in = row_of(frame, x, y + row);
-        uint8_t* out = pixels + static_cast<std::size_t>(row) * pitch;
-        for (int32_t column = 0; column < width; ++column) {
-            const uint16_t sample = sample_as_rgb565(in[column]);
-            std::memcpy(out + static_cast<std::size_t>(column) * 2U, &sample, 2);
-        }
-    }
 }
 
 bool write_picture(
@@ -115,35 +40,34 @@ bool write_picture(
     const uint8_t* pixels,
     std::size_t pitch
 ) {
-    if (width <= 0 || height <= 0 || pixels == nullptr)
+    if (width <= 0 || height <= 0)
         return false;
-    std::ofstream out(path, std::ios::binary | std::ios::trunc);
-    if (!out)
-        return false;
-    out << "P6\n" << width << ' ' << height << "\n255\n";
-    std::vector<char> row(static_cast<std::size_t>(width) * 3U);
-    for (int32_t y = 0; y < height; ++y) {
-        const uint8_t* in = pixels + static_cast<std::size_t>(y) * pitch;
-        for (int32_t x = 0; x < width; ++x) {
-            uint32_t word = 0;
-            std::memcpy(&word, in + static_cast<std::size_t>(x) * 4U, 4);
-            row[static_cast<std::size_t>(x) * 3U] = static_cast<char>((word >> 16) & 0xffu);
-            row[static_cast<std::size_t>(x) * 3U + 1U] = static_cast<char>((word >> 8) & 0xffu);
-            row[static_cast<std::size_t>(x) * 3U + 2U] = static_cast<char>(word & 0xffu);
-        }
-        out.write(row.data(), static_cast<std::streamsize>(row.size()));
-    }
-    out.flush();
-    return static_cast<bool>(out);
+    return oa::present::output::write_ppm_snapshot(
+        path, pixels, pitch, width, height, oa::present::output::SnapshotFormat::xrgb8888
+    );
 }
 
 bool write_snapshot(const std::filesystem::path& path, const surface::Frame& frame) {
     const int32_t width = frame.width();
     const int32_t height = frame.height();
-    const std::size_t pitch = static_cast<std::size_t>(width) * 4U;
-    std::vector<uint8_t> pixels(pitch * static_cast<std::size_t>(height));
-    convert_xrgb(frame, 0, 0, width, height, pixels.data(), pitch);
-    return write_picture(path, width, height, pixels.data(), pitch);
+    if (width <= 0 || height <= 0)
+        return false;
+    std::vector<uint32_t> colours(
+        static_cast<std::size_t>(width) * static_cast<std::size_t>(height)
+    );
+    auto* colour = colours.data();
+    for (int32_t y = 0; y < height; ++y) {
+        const uint16_t* row = frame.pixels() + static_cast<std::ptrdiff_t>(y) * frame.stride();
+        for (int32_t x = 0; x < width; ++x)
+            *colour++ = display_colour(row[x]);
+    }
+    return write_picture(
+        path,
+        width,
+        height,
+        reinterpret_cast<const uint8_t*>(colours.data()),
+        static_cast<std::size_t>(width) * sizeof(uint32_t)
+    );
 }
 
 } // namespace oa::kingdoms::present::output

@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The conversion of the game's RGB frames into the 32-bit pixels the window
-// shows (SDL_PIXELFORMAT_XRGB8888, 0xXXRRGGBB), or into the 16-bit pixels of a
+// The conversion of a game's frames, in the pixel format the game draws them
+// in (FramePixelFormat), into the 32-bit pixels the window shows
+// (SDL_PIXELFORMAT_XRGB8888, 0xXXRRGGBB), or into the 16-bit pixels of a
 // 16-bit window (SDL_PIXELFORMAT_RGB565), through the display gamma's table
 // when the gamma is not 1, in bands of rows on the drawing threads; and of
 // the pixels painted over a picture into an overlay that holds only them.
@@ -17,8 +18,118 @@
 
 namespace oa::app {
 
-/// Rows of the frame each band of convert_rgb24_xrgb converts.
+/// Rows of the frame each band of a conversion converts.
 inline constexpr uint32_t xrgb_band_rows = 32;
+
+/// The pixels a game draws its frame in.
+enum class FramePixelFormat : uint8_t {
+    /// One byte a pixel, an index into a palette of palette_entry_bytes entries.
+    indexed8,
+    /// A 16-bit 1-5-5-5 sample shown with each five-bit channel widened to
+    /// eight bits (oa::present::output::rgb1555_display): full white is
+    /// (255, 255, 255).
+    rgb1555_display,
+    /// A 16-bit 1-5-5-5 sample shown as a 5-6-5 display shows it
+    /// (oa::present::output::rgb1555_rgb565_display): green's low bit is
+    /// clear, so full white is (255, 251, 255), and a 5-6-5 window takes
+    /// the word oa::present::output::rgb1555_as_rgb565 packs.
+    rgb1555_rgb565,
+    /// A 32-bit 0xXXRRGGBB word; the top byte is not read.
+    xrgb8888,
+    /// Red, green and blue bytes, 3 bytes a pixel.
+    rgb24,
+};
+
+/// Returns the bytes one pixel of a format takes.
+///
+/// @param format the format
+/// @return 1, 2, 3 or 4
+[[nodiscard]] constexpr std::size_t frame_pixel_bytes(FramePixelFormat format) noexcept {
+    switch (format) {
+    case FramePixelFormat::indexed8:
+        return 1;
+    case FramePixelFormat::rgb1555_display:
+    case FramePixelFormat::rgb1555_rgb565:
+        return 2;
+    case FramePixelFormat::rgb24:
+        return 3;
+    case FramePixelFormat::xrgb8888:
+        break;
+    }
+    return 4;
+}
+
+/// Converts a rectangle of a frame into opaque XRGB8888 rows (0xffRRGGBB),
+/// in bands of xrgb_band_rows rows, one row of `pixels` for each row of the
+/// rectangle.
+///
+/// Every row is the same whichever thread converts it. The rectangle must
+/// lie inside the frame: nothing here knows the frame's size, and a caller
+/// whose rectangle may leave its frame converts nothing instead of calling.
+///
+/// @param frame the frame's first pixel
+/// @param frame_pitch bytes from one row of the frame to the next
+/// @param format the frame's pixels
+/// @param palette the palette's bytes, palette_entry_bytes an entry, read for
+///        `indexed8` alone; an index past its last whole entry is black
+/// @param x the rectangle's first column
+/// @param y the rectangle's first row
+/// @param width pixels in a row of the rectangle
+/// @param height rows of the rectangle
+/// @param[out] pixels the converted rows, each at least `width` * 4 bytes, 4-byte aligned
+/// @param pitch bytes from one row of `pixels` to the next
+/// @param gamma the display gamma's table; null when the gamma is 1
+/// @param pool threads to convert the bands on; null converts them on the calling thread
+void convert_frame_xrgb_rect(
+    const uint8_t* frame,
+    std::size_t frame_pitch,
+    FramePixelFormat format,
+    std::span<const uint8_t> palette,
+    uint32_t x,
+    uint32_t y,
+    uint32_t width,
+    uint32_t height,
+    uint8_t* pixels,
+    std::size_t pitch,
+    const std::array<uint8_t, 256>* gamma,
+    platform::job_pool::Pool* pool
+) noexcept;
+
+/// Converts a rectangle of a frame into RGB565 rows, in bands of
+/// xrgb_band_rows rows: for each pixel the word a 16-bit window shows for
+/// the XRGB8888 one convert_frame_xrgb_rect gives, red's top 5 bits, green's
+/// top 6 and blue's top 5.
+///
+/// Every row is the same whichever thread converts it. The rectangle must
+/// lie inside the frame, as for convert_frame_xrgb_rect.
+///
+/// @param frame the frame's first pixel
+/// @param frame_pitch bytes from one row of the frame to the next
+/// @param format the frame's pixels
+/// @param palette the palette's bytes, palette_entry_bytes an entry, read for
+///        `indexed8` alone; an index past its last whole entry is black
+/// @param x the rectangle's first column
+/// @param y the rectangle's first row
+/// @param width pixels in a row of the rectangle
+/// @param height rows of the rectangle
+/// @param[out] pixels the converted rows, each at least `width` * 2 bytes, 2-byte aligned
+/// @param pitch bytes from one row of `pixels` to the next
+/// @param gamma the display gamma's table; null when the gamma is 1
+/// @param pool threads to convert the bands on; null converts them on the calling thread
+void convert_frame_rgb565_rect(
+    const uint8_t* frame,
+    std::size_t frame_pitch,
+    FramePixelFormat format,
+    std::span<const uint8_t> palette,
+    uint32_t x,
+    uint32_t y,
+    uint32_t width,
+    uint32_t height,
+    uint8_t* pixels,
+    std::size_t pitch,
+    const std::array<uint8_t, 256>* gamma,
+    platform::job_pool::Pool* pool
+) noexcept;
 
 /// Packs one RGB24 row into XRGB8888 words (0xffRRGGBB).
 ///
@@ -36,7 +147,8 @@ void pack_rgb24_row(uint32_t* out, const uint8_t* rgb, int width) noexcept;
 /// @param table the gamma table, applied alike to red, green and blue
 void gamma_xrgb_row(uint32_t* row, int width, const std::array<uint8_t, 256>& table) noexcept;
 
-/// Converts an RGB24 frame into XRGB8888 rows, in bands of xrgb_band_rows rows.
+/// Converts an RGB24 frame into XRGB8888 rows, in bands of xrgb_band_rows
+/// rows: convert_frame_xrgb_rect for a whole `rgb24` frame.
 ///
 /// Every row is the same whichever thread converts it.
 ///
@@ -59,7 +171,7 @@ void convert_rgb24_xrgb(
 
 /// Converts a rectangle of an RGB24 frame into XRGB8888 rows, in bands of
 /// xrgb_band_rows rows, exactly as convert_rgb24_xrgb converts the same rows
-/// and columns of the whole frame.
+/// and columns of the whole frame: convert_frame_xrgb_rect for `rgb24`.
 ///
 /// Every row is the same whichever thread converts it.
 ///
@@ -266,7 +378,7 @@ void convert_rgb24_rgb565(
 /// Converts a rectangle of an RGB24 frame into RGB565 rows
 /// (pack_rgb24_rgb565_row), in bands of xrgb_band_rows rows, exactly as
 /// convert_rgb24_rgb565 converts the same rows and columns of the whole
-/// frame.
+/// frame: convert_frame_rgb565_rect for `rgb24`.
 ///
 /// Every row is the same whichever thread converts it.
 ///

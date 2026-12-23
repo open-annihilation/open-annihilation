@@ -20,6 +20,7 @@
 #include "phone_hud.hpp"
 #include "touch_layer.hpp"
 #include "oa/app/shell/xrgb_conversion.hpp"
+#include "oa/present/output.hpp"
 #include "oa/base/float_precision.hpp"
 #include "oa/platform/machine.hpp"
 #include "oa/ui/frontend_dialogs.hpp"
@@ -1957,16 +1958,17 @@ bool Runtime::capture_photo_picture() {
 }
 
 void write_ppm(const fs::path& path, const renderer::Surface& surface) {
-    std::ofstream output(path, std::ios::binary | std::ios::trunc);
-    if (!output)
-        throw std::runtime_error("cannot create snapshot: " + path_to_utf8(path));
-    output << "P6\n" << surface.width << ' ' << surface.height << "\n255\n";
-    output.write(
-        reinterpret_cast<const char*>(surface.rgb.data()),
-        static_cast<std::streamsize>(surface.rgb.size())
-    );
-    if (!output)
-        throw std::runtime_error("cannot finish snapshot: " + path_to_utf8(path));
+    const std::size_t row_bytes = static_cast<std::size_t>(surface.width) * 3U;
+    if (surface.rgb.size() < row_bytes * surface.height ||
+        !oa::present::output::write_ppm_snapshot(
+            path,
+            surface.rgb.data(),
+            row_bytes,
+            static_cast<int32_t>(surface.width),
+            static_cast<int32_t>(surface.height),
+            oa::present::output::SnapshotFormat::rgb24
+        ))
+        throw std::runtime_error("cannot write snapshot: " + path_to_utf8(path));
 }
 
 } // namespace oa::app

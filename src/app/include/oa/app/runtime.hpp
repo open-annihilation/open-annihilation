@@ -475,15 +475,12 @@ struct CapturedFrame {
 };
 
 // The SDL display sink's texture: palette indices become opaque texels
-// (0xffRRGGBB, for XRGB8888 and ARGB8888 alike) through a table rebuilt
-// whenever the frame's palette changes.
+// (0xffRRGGBB, for XRGB8888 and ARGB8888 alike) through the shell's frame
+// conversion (convert_frame_xrgb_rect, `indexed8`).
 struct IndexedOutput {
     SDL_Texture* texture = nullptr;
     int width = 0;
     int height = 0;
-    oa::Palette palette{};
-    std::array<uint32_t, OA_PALETTE_COLORS> texels{};
-    bool texels_ready = false;
 };
 
 // sim::unit_spawn::Request.state of a unit placed in the ground plot slot
@@ -14020,8 +14017,9 @@ class Runtime final : public menu::Host,
 
     /// Presents an indexed frame through SDL.
     ///
-    /// The only place frame indices become texels: through the palette's texel
-    /// table into a streaming texture of the loading layer's format
+    /// The only place frame indices become texels: through the shell's frame
+    /// conversion (convert_frame_xrgb_rect, `indexed8`, no gamma) into a
+    /// streaming texture of the loading layer's format
     /// (loading_layer_format), letterboxed as apply_output_mode sets the
     /// logical presentation, with the software cursor on top. Its present is
     /// measured and fed to the stall rule.

@@ -13,7 +13,12 @@
 // painted colour through the gamma table, opaque, where something did, its
 // bands noted, the same on every pool. A picture fills with one colour, and
 // a gamma table that keeps every level converts as no table does; the bands
-// two frames differ in are found.
+// two frames differ in are found. A frame in each format a game draws in
+// shows its stated colours in both window formats: palette indices through
+// the palette, 1-5-5-5 samples in each of their two expansions, with the
+// 5-6-5 words the game wrote for them, 32-bit words and RGB bytes; a
+// rectangle of it is those rows and columns, through the gamma table, the
+// same on every pool.
 #include "oa/app/shell/xrgb_conversion.hpp"
 
 #include <SDL3/SDL.h>
@@ -26,6 +31,7 @@
 #include <cstring>
 #include <memory>
 #include <random>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -887,7 +893,364 @@ void identity_gamma_is_no_gamma() {
 
 } // namespace
 
+using oa::app::FramePixelFormat;
+
+/// 1-5-5-5 samples, and the bytes the game wrote to a 5-6-5 display for
+/// them, low byte first: the cases recorded from the game that the test
+/// kingdoms-present-output holds.
+constexpr uint16_t recorded_samples[8] = {
+    0x001f, 0x03e0, 0xf800, 0x7fff, 0x801f, 0x83e0, 0x8800, 0x7fff
+};
+constexpr uint8_t recorded_rgb565[16] = {
+    0x1f, 0x00, 0xc0, 0x07, 0x00, 0xf0, 0xdf, 0xff, 0x1f, 0x00, 0xc0, 0x07, 0x00, 0x10, 0xdf, 0xff
+};
+
+/// A frame's pixels as the bytes a conversion reads.
+template <typename Pixel, std::size_t Count>
+std::vector<uint8_t> frame_bytes(const Pixel (&pixels)[Count]) {
+    std::vector<uint8_t> bytes(sizeof pixels);
+    std::memcpy(bytes.data(), pixels, sizeof pixels);
+    return bytes;
+}
+
+/// Converts one row of a frame, from its first pixel, into XRGB8888 words.
+std::vector<uint32_t> row_xrgb(
+    const std::vector<uint8_t>& frame,
+    FramePixelFormat format,
+    std::span<const uint8_t> palette,
+    const std::array<uint8_t, 256>* gamma = nullptr
+) {
+    const auto width = static_cast<uint32_t>(frame.size() / oa::app::frame_pixel_bytes(format));
+    std::vector<uint32_t> words(width, 0x5a5a5a5aU);
+    oa::app::convert_frame_xrgb_rect(
+        frame.data(),
+        frame.size(),
+        format,
+        palette,
+        0,
+        0,
+        width,
+        1,
+        reinterpret_cast<uint8_t*>(words.data()),
+        words.size() * 4U,
+        gamma,
+        nullptr
+    );
+    return words;
+}
+
+/// Converts one row of a frame, from its first pixel, into RGB565 words.
+std::vector<uint16_t> row_rgb565(
+    const std::vector<uint8_t>& frame,
+    FramePixelFormat format,
+    std::span<const uint8_t> palette,
+    const std::array<uint8_t, 256>* gamma = nullptr
+) {
+    const auto width = static_cast<uint32_t>(frame.size() / oa::app::frame_pixel_bytes(format));
+    std::vector<uint16_t> words(width, 0x5a5aU);
+    oa::app::convert_frame_rgb565_rect(
+        frame.data(),
+        frame.size(),
+        format,
+        palette,
+        0,
+        0,
+        width,
+        1,
+        reinterpret_cast<uint8_t*>(words.data()),
+        words.size() * 2U,
+        gamma,
+        nullptr
+    );
+    return words;
+}
+
+void frame_formats_show_their_colours() {
+    CHECK(oa::app::frame_pixel_bytes(FramePixelFormat::indexed8) == 1);
+    CHECK(oa::app::frame_pixel_bytes(FramePixelFormat::rgb1555_display) == 2);
+    CHECK(oa::app::frame_pixel_bytes(FramePixelFormat::rgb1555_rgb565) == 2);
+    CHECK(oa::app::frame_pixel_bytes(FramePixelFormat::rgb24) == 3);
+    CHECK(oa::app::frame_pixel_bytes(FramePixelFormat::xrgb8888) == 4);
+
+    // Each five-bit channel widened by its top bits; bit 15 changes nothing.
+    constexpr uint16_t samples[] = {
+        0x0000, 0x8000, 0x7fff, 0xffff, 0x0421, 0x4210, 0x7c00, 0x03e0, 0x001f, 0x0c63, 0x5ad6
+    };
+    const std::vector<uint32_t> display = {
+        0xff000000U,
+        0xff000000U,
+        0xffffffffU,
+        0xffffffffU,
+        0xff080808U,
+        0xff848484U,
+        0xffff0000U,
+        0xff00ff00U,
+        0xff0000ffU,
+        0xff181818U,
+        0xffb5b5b5U
+    };
+    CHECK(row_xrgb(frame_bytes(samples), FramePixelFormat::rgb1555_display, {}) == display);
+    // Through the 5-6-5 word: green's low bit is clear before it is widened,
+    // so white is (255, 251, 255).
+    const std::vector<uint32_t> through_rgb565 = {
+        0xff000000U,
+        0xff000000U,
+        0xfffffbffU,
+        0xfffffbffU,
+        0xff080808U,
+        0xff848284U,
+        0xffff0000U,
+        0xff00fb00U,
+        0xff0000ffU,
+        0xff181818U,
+        0xffb5b2b5U
+    };
+    CHECK(row_xrgb(frame_bytes(samples), FramePixelFormat::rgb1555_rgb565, {}) == through_rgb565);
+
+    // A 5-6-5 window takes the words the game wrote.
+    const auto words =
+        row_rgb565(frame_bytes(recorded_samples), FramePixelFormat::rgb1555_rgb565, {});
+    CHECK(words.size() == 8);
+    for (std::size_t pixel = 0; pixel < words.size(); ++pixel) {
+        CHECK(static_cast<uint8_t>(words[pixel]) == recorded_rgb565[pixel * 2U]);
+        CHECK(static_cast<uint8_t>(words[pixel] >> 8) == recorded_rgb565[pixel * 2U + 1U]);
+    }
+    // The widened colour keeps green's sixth bit on a 5-6-5 window.
+    const std::vector<uint16_t> display_words = {
+        0x0000, 0x0000, 0xffff, 0xffff, 0x0841, 0x8430, 0xf800, 0x07e0, 0x001f, 0x18c3, 0xb5b6
+    };
+    CHECK(row_rgb565(frame_bytes(samples), FramePixelFormat::rgb1555_display, {}) == display_words);
+
+    // Palette indices: red, green, blue and a byte that is not read; an
+    // index the palette does not hold is black.
+    constexpr uint8_t palette[] = {
+        0x01, 0x02, 0x03, 0xee, 0xff, 0x80, 0x00, 0xee, 0x10, 0x20, 0x30, 0xee, 0x12, 0x34
+    };
+    constexpr uint8_t indices[] = {2, 0, 1, 3, 255};
+    CHECK(
+        row_xrgb(frame_bytes(indices), FramePixelFormat::indexed8, palette) ==
+        (std::vector<uint32_t>{0xff102030U, 0xff010203U, 0xffff8000U, 0xff000000U, 0xff000000U})
+    );
+    CHECK(
+        row_rgb565(frame_bytes(indices), FramePixelFormat::indexed8, palette) ==
+        (std::vector<uint16_t>{0x1106, 0x0000, 0xfc00, 0x0000, 0x0000})
+    );
+
+    // 32-bit words lose their top byte; RGB bytes are red first.
+    constexpr uint32_t xrgb[] = {0x00123456U, 0x80abcdefU, 0xffffffffU};
+    CHECK(
+        row_xrgb(frame_bytes(xrgb), FramePixelFormat::xrgb8888, {}) ==
+        (std::vector<uint32_t>{0xff123456U, 0xffabcdefU, 0xffffffffU})
+    );
+    CHECK(
+        row_rgb565(frame_bytes(xrgb), FramePixelFormat::xrgb8888, {}) ==
+        (std::vector<uint16_t>{0x11aa, 0xae7d, 0xffff})
+    );
+    constexpr uint8_t rgb[] = {0x12, 0x34, 0x56, 0xab, 0xcd, 0xef};
+    CHECK(
+        row_xrgb(frame_bytes(rgb), FramePixelFormat::rgb24, {}) ==
+        (std::vector<uint32_t>{0xff123456U, 0xffabcdefU})
+    );
+    CHECK(
+        row_rgb565(frame_bytes(rgb), FramePixelFormat::rgb24, {}) ==
+        (std::vector<uint16_t>{0x11aa, 0xae7d})
+    );
+
+    // The gamma table maps each widened channel, whatever the format.
+    std::array<uint8_t, 256> inverse{};
+    for (std::size_t level = 0; level < inverse.size(); ++level)
+        inverse[level] = static_cast<uint8_t>(255U - level);
+    constexpr uint16_t red_and_grey[] = {0x7c00, 0x4210};
+    CHECK(
+        row_xrgb(frame_bytes(red_and_grey), FramePixelFormat::rgb1555_display, {}, &inverse) ==
+        (std::vector<uint32_t>{0xff00ffffU, 0xff7b7b7bU})
+    );
+    CHECK(
+        row_xrgb(frame_bytes(red_and_grey), FramePixelFormat::rgb1555_rgb565, {}, &inverse) ==
+        (std::vector<uint32_t>{0xff00ffffU, 0xff7b7d7bU})
+    );
+    CHECK(
+        row_rgb565(frame_bytes(red_and_grey), FramePixelFormat::rgb1555_display, {}, &inverse) ==
+        (std::vector<uint16_t>{0x07ff, 0x7bcf})
+    );
+    CHECK(
+        row_xrgb(frame_bytes(indices), FramePixelFormat::indexed8, palette, &inverse) ==
+        (std::vector<uint32_t>{0xffefdfcfU, 0xfffefdfcU, 0xff007fffU, 0xffffffffU, 0xffffffffU})
+    );
+    CHECK(
+        row_xrgb(frame_bytes(xrgb), FramePixelFormat::xrgb8888, {}, &inverse) ==
+        (std::vector<uint32_t>{0xffedcba9U, 0xff543210U, 0xff000000U})
+    );
+    CHECK(
+        row_rgb565(frame_bytes(xrgb), FramePixelFormat::xrgb8888, {}, &inverse) ==
+        (std::vector<uint16_t>{0xee55, 0x5182, 0x0000})
+    );
+}
+
+void frame_rectangle_is_those_rows_and_columns() {
+    // A frame of 1-5-5-5 samples 7 across in rows 9 samples apart, each
+    // sample its own row and column: red the row, blue the column.
+    constexpr uint32_t columns = 7, rows = 5, stride = 9;
+    std::vector<uint16_t> samples(stride * rows, 0x03e0);
+    for (uint32_t y = 0; y < rows; ++y)
+        for (uint32_t x = 0; x < columns; ++x)
+            samples[y * stride + x] = static_cast<uint16_t>((y << 10) | x);
+    const auto* frame = reinterpret_cast<const uint8_t*>(samples.data());
+    constexpr std::size_t pitch = 3U * 4U + row_slack;
+    std::vector<uint8_t> xrgb(pitch * 3U, untouched);
+    oa::app::convert_frame_xrgb_rect(
+        frame,
+        stride * 2U,
+        FramePixelFormat::rgb1555_display,
+        {},
+        2,
+        1,
+        3,
+        2,
+        xrgb.data(),
+        pitch,
+        nullptr,
+        nullptr
+    );
+    // Row 1 is red 8, row 2 red 16; columns 2 to 4 are blue 16, 24 and 33.
+    constexpr uint32_t expected[2][3] = {
+        {0xff080010U, 0xff080018U, 0xff080021U}, {0xff100010U, 0xff100018U, 0xff100021U}
+    };
+    for (std::size_t y = 0; y < 2; ++y) {
+        for (std::size_t x = 0; x < 3; ++x) {
+            uint32_t word = 0;
+            std::memcpy(&word, &xrgb[y * pitch + x * 4U], 4);
+            CHECK(word == expected[y][x]);
+        }
+        for (std::size_t spare = 12; spare < pitch; ++spare)
+            CHECK(xrgb[y * pitch + spare] == untouched);
+    }
+    for (std::size_t spare = 2 * pitch; spare < xrgb.size(); ++spare)
+        CHECK(xrgb[spare] == untouched);
+
+    constexpr std::size_t narrow_pitch = 2U * 2U + row_slack;
+    std::vector<uint8_t> rgb565(narrow_pitch * 3U, untouched);
+    oa::app::convert_frame_rgb565_rect(
+        frame,
+        stride * 2U,
+        FramePixelFormat::rgb1555_rgb565,
+        {},
+        5,
+        3,
+        2,
+        2,
+        rgb565.data(),
+        narrow_pitch,
+        nullptr,
+        nullptr
+    );
+    // Rows 3 and 4 are red 3 and 4 a bit higher; columns 5 and 6 stay.
+    constexpr uint16_t expected_words[2][2] = {{0x1805, 0x1806}, {0x2005, 0x2006}};
+    for (std::size_t y = 0; y < 2; ++y) {
+        for (std::size_t x = 0; x < 2; ++x) {
+            uint16_t word = 0;
+            std::memcpy(&word, &rgb565[y * narrow_pitch + x * 2U], 2);
+            CHECK(word == expected_words[y][x]);
+        }
+        for (std::size_t spare = 4; spare < narrow_pitch; ++spare)
+            CHECK(rgb565[y * narrow_pitch + spare] == untouched);
+    }
+    for (std::size_t spare = 2 * narrow_pitch; spare < rgb565.size(); ++spare)
+        CHECK(rgb565[spare] == untouched);
+}
+
+void frame_formats_are_the_same_on_every_pool() {
+    std::mt19937 random(test_seed + 2);
+    std::array<uint8_t, 256> gamma{};
+    for (std::size_t level = 0; level < gamma.size(); ++level)
+        gamma[level] = static_cast<uint8_t>((level * level) / 255U);
+    std::vector<std::unique_ptr<job_pool::Pool>> pools;
+    for (const uint32_t threads : pool_sizes)
+        pools.push_back(std::make_unique<job_pool::Pool>(threads));
+    std::vector<uint8_t> palette(256U * oa::app::palette_entry_bytes);
+    for (auto& byte : palette)
+        byte = static_cast<uint8_t>(random());
+    // Many bands and a part band, wider than the block a 16-bit row goes
+    // through 32-bit words in.
+    constexpr uint32_t width = 1001, height = 101;
+    constexpr FramePixelFormat formats[] = {
+        FramePixelFormat::indexed8,
+        FramePixelFormat::rgb1555_display,
+        FramePixelFormat::rgb1555_rgb565,
+        FramePixelFormat::xrgb8888,
+        FramePixelFormat::rgb24
+    };
+    for (const FramePixelFormat format : formats) {
+        const std::size_t frame_pitch = width * oa::app::frame_pixel_bytes(format) + 4U;
+        std::vector<uint8_t> frame(frame_pitch * height);
+        for (auto& byte : frame)
+            byte = static_cast<uint8_t>(random());
+        const std::array<uint8_t, 256>* const tables[] = {nullptr, &gamma};
+        for (const auto* table : tables) {
+            const std::size_t pitch = static_cast<std::size_t>(width) * 4U + row_slack;
+            const auto xrgb = [&](job_pool::Pool* pool) {
+                std::vector<uint8_t> pixels(pitch * height, untouched);
+                oa::app::convert_frame_xrgb_rect(
+                    frame.data(),
+                    frame_pitch,
+                    format,
+                    palette,
+                    0,
+                    0,
+                    width,
+                    height,
+                    pixels.data(),
+                    pitch,
+                    table,
+                    pool
+                );
+                return pixels;
+            };
+            const auto rgb565 = [&](job_pool::Pool* pool) {
+                std::vector<uint8_t> pixels(pitch * height, untouched);
+                oa::app::convert_frame_rgb565_rect(
+                    frame.data(),
+                    frame_pitch,
+                    format,
+                    palette,
+                    0,
+                    0,
+                    width,
+                    height,
+                    pixels.data(),
+                    pitch,
+                    table,
+                    pool
+                );
+                return pixels;
+            };
+            const auto alone = xrgb(nullptr);
+            const auto alone_words = rgb565(nullptr);
+            // Each 16-bit pixel is the top bits of the 32-bit one.
+            bool top_bits = true;
+            for (uint32_t y = 0; y < height; ++y)
+                for (uint32_t x = 0; x < width; ++x) {
+                    uint32_t word = 0;
+                    uint16_t narrow = 0;
+                    std::memcpy(&word, &alone[y * pitch + x * 4U], 4);
+                    std::memcpy(&narrow, &alone_words[y * pitch + x * 2U], 2);
+                    top_bits =
+                        top_bits && narrow == (((word >> 8) & 0xf800U) | ((word >> 5) & 0x07e0U) |
+                                               ((word >> 3) & 0x001fU));
+                }
+            CHECK(top_bits);
+            for (const auto& pool : pools) {
+                CHECK(xrgb(pool.get()) == alone);
+                CHECK(rgb565(pool.get()) == alone_words);
+            }
+        }
+    }
+}
+
 int main() {
+    frame_formats_show_their_colours();
+    frame_rectangle_is_those_rows_and_columns();
+    frame_formats_are_the_same_on_every_pool();
     conversion_packs_each_pixel();
     conversion_is_the_same_on_every_pool();
     rgb565_is_what_sdl_makes_of_xrgb();
@@ -911,7 +1274,8 @@ int main() {
         "overlays of what was painted, over a base and over a key colour, "
         "a keyed overlay's changed bands alone converted again, "
         "pictures filled with one colour, a gamma of 1 as no gamma, "
-        "and the bands two frames differ in"
+        "the bands two frames differ in, "
+        "and a frame in each format a game draws in shown in its stated colours"
     );
     return EXIT_SUCCESS;
 }

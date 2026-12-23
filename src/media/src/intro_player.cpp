@@ -5,6 +5,7 @@
 #include "oa/audio/sound_output.hpp"
 #include "oa/formats/smacker.hpp"
 #include "oa/formats/smacker/decoder.hpp"
+#include "oa/present/output.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -101,15 +102,14 @@ bool write_snapshot(
         error = "snapshot dimensions are invalid";
         return false;
     }
-    std::ofstream output(path, std::ios::binary | std::ios::trunc);
-    if (!output) {
-        error = "cannot create snapshot: " + utf8_text(path);
-        return false;
-    }
-    output << "P6\n" << width << ' ' << height << "\n255\n";
-    for (int row = 0; row < height; ++row)
-        output.write(reinterpret_cast<const char*>(pixels + row * pitch), width * 3);
-    if (!output) {
+    if (!oa::present::output::write_ppm_snapshot(
+            path,
+            pixels,
+            static_cast<std::size_t>(pitch),
+            width,
+            height,
+            oa::present::output::SnapshotFormat::rgb24
+        )) {
         error = "cannot write snapshot: " + utf8_text(path);
         return false;
     }

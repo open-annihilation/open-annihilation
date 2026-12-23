@@ -18,8 +18,10 @@
 #include "oa/app/shell/screen_size.hpp"
 #include "oa/app/shell/web_link.hpp"
 #include "oa/app/shell/window_surface.hpp"
+#include "oa/app/shell/xrgb_conversion.hpp"
 #include "oa/audio/sound_output.hpp"
 #include "oa/kingdoms/present/output.hpp"
+#include "oa/present/output.hpp"
 #include "oa/platform/machine.hpp"
 #include "oa/platform/memory_status.hpp"
 #include "oa/platform/display_modes/sdl.hpp"
@@ -92,6 +94,42 @@ cursor_surface(const present::surface::Frame& picture) {
     return surface;
 }
 
+/// Fills a part of a texture the frame's size from the frame, through the
+/// shell's frame conversion. A 5-6-5 texture takes the game's own 5-6-5
+/// words; any other takes each channel widened.
+///
+/// @param frame the frame
+/// @param format the texture's pixels
+/// @param part the part's rectangle in the texture, inside the frame
+/// @param[out] pixels the part's first row
+/// @param pitch bytes from one row of `pixels` to the next
+void fill_part(
+    const oa::kingdoms::present::surface::Frame& frame,
+    SDL_PixelFormat format,
+    const SDL_Rect& part,
+    uint8_t* pixels,
+    int pitch
+) {
+    const bool narrow = format == SDL_PIXELFORMAT_RGB565;
+    const auto convert =
+        narrow ? oa::app::convert_frame_rgb565_rect : oa::app::convert_frame_xrgb_rect;
+    convert(
+        reinterpret_cast<const uint8_t*>(frame.pixels()),
+        static_cast<std::size_t>(frame.stride()) * sizeof(uint16_t),
+        narrow ? oa::app::FramePixelFormat::rgb1555_rgb565
+               : oa::app::FramePixelFormat::rgb1555_display,
+        {},
+        static_cast<uint32_t>(part.x),
+        static_cast<uint32_t>(part.y),
+        static_cast<uint32_t>(part.w),
+        static_cast<uint32_t>(part.h),
+        pixels,
+        static_cast<std::size_t>(pitch),
+        nullptr,
+        nullptr
+    );
+}
+
 /// Reads back what the renderer drew over the whole window and writes it as
 /// a binary PPM.
 void write_read_back(SDL_Renderer* renderer, const std::filesystem::path& path) {
@@ -106,13 +144,15 @@ void write_read_back(SDL_Renderer* renderer, const std::filesystem::path& path) 
     SDL_DestroySurface(drawn);
     if (words == nullptr)
         throw std::runtime_error(std::string("SDL_ConvertSurface: ") + SDL_GetError());
-    const bool written = output::write_picture(
-        path,
-        words->w,
-        words->h,
-        static_cast<const uint8_t*>(words->pixels),
-        static_cast<std::size_t>(words->pitch)
-    );
+    const bool written = words->w > 0 && words->h > 0 &&
+                         oa::present::output::write_ppm_snapshot(
+                             path,
+                             static_cast<const uint8_t*>(words->pixels),
+                             static_cast<std::size_t>(words->pitch),
+                             words->w,
+                             words->h,
+                             oa::present::output::SnapshotFormat::xrgb8888
+                         );
     SDL_DestroySurface(words);
     if (!written)
         throw std::runtime_error("The snapshot could not be written.");
@@ -602,9 +642,7 @@ void Window::Parts::draw_over_card(
         SDL_BLENDMODE_BLEND_PREMULTIPLIED
     );
     over_card.upload([&](const SDL_Rect& part, uint8_t* pixels, int pitch) {
-        output::convert_xrgb(
-            frame, part.x, part.y, part.w, part.h, pixels, static_cast<std::size_t>(pitch)
-        );
+        fill_part(frame, SDL_PIXELFORMAT_ARGB8888, part, pixels, pitch);
         const int right = std::min(part.x + part.w, battle.card_width);
         const int bottom = std::min(part.y + part.h, battle.card_height);
         for (int y = part.y; y < bottom; ++y) {
@@ -645,15 +683,9 @@ void Window::present(
     )
         parts.uploaded = false;
     if (!on_card && (changed || !parts.uploaded)) {
+        // Each part is a rectangle of the texture, which is the frame's size.
         parts.texture.upload([&](const SDL_Rect& part, uint8_t* pixels, int pitch) {
-            if (format == SDL_PIXELFORMAT_RGB565)
-                output::convert_rgb565(
-                    frame, part.x, part.y, part.w, part.h, pixels, static_cast<std::size_t>(pitch)
-                );
-            else
-                output::convert_xrgb(
-                    frame, part.x, part.y, part.w, part.h, pixels, static_cast<std::size_t>(pitch)
-                );
+            fill_part(frame, format, part, pixels, pitch);
         });
         parts.uploaded = true;
     }

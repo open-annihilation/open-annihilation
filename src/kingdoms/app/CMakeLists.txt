@@ -76,6 +76,7 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-kingdoms-sim-b
   oa-kingdoms-data-campaign-runtime oa-data-campaign-file oa-kingdoms-data-persist oa-data-saves
   oa-data-mutator-library oa-data-key-library
   oa-app-shell-battle-camera oa-app-shell-frame oa-app-shell-script-save
+  oa-app-shell-frame-conversion oa-present-output
   oa-kingdoms-ui-screens-endgame
   oa-kingdoms-ui-screens-movies oa-audio-output
   oa-kingdoms-ui-screens-dialogs

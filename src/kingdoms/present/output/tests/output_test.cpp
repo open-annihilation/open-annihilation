@@ -2,16 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // A Kingdoms frame's samples: the game's own expansions for a picture file
-// of the frame and for a 5-6-5 display, the colour the window shows, a picture drawn
-// into a frame, and the pictures a snapshot writes.
+// of the frame and for a 5-6-5 display, the colour the window shows, a
+// picture drawn into a frame, and the picture file of a frame.
 
 #include "oa/kingdoms/present/output.hpp"
 
 #include "oa/test/check.hpp"
 
 #include <cstdint>
-#include <cstdio>
-#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -319,65 +317,6 @@ Frame numbered(int32_t width, int32_t height, int32_t stride) {
     return frame;
 }
 
-uint32_t word_at(const std::vector<uint8_t>& bytes, std::size_t at) {
-    uint32_t word = 0;
-    std::memcpy(&word, bytes.data() + at, 4);
-    return word;
-}
-
-void the_window_rows_are_the_rectangle() {
-    const Frame frame = numbered(5, 4, 7);
-    std::vector<uint8_t> xrgb(3 * 20, 0x5a);
-    oa::kingdoms::present::output::convert_xrgb(frame, 1, 2, 3, 2, xrgb.data(), 20);
-    for (int row = 0; row < 2; ++row) {
-        for (int column = 0; column < 3; ++column) {
-            const uint16_t sample = frame.pixels()[(2 + row) * 7 + 1 + column];
-            OA_CHECK(
-                word_at(xrgb, static_cast<std::size_t>(row * 20 + column * 4)) ==
-                oa::kingdoms::present::output::display_colour(sample)
-            );
-        }
-        // The pitch's slack is left alone.
-        for (int slack = 12; slack < 20; ++slack)
-            OA_CHECK(xrgb[static_cast<std::size_t>(row * 20 + slack)] == 0x5a);
-    }
-    OA_CHECK(xrgb[40] == 0x5a);
-
-    std::vector<uint8_t> rgb565(3 * 10, 0x5a);
-    oa::kingdoms::present::output::convert_rgb565(frame, 3, 0, 2, 2, rgb565.data(), 10);
-    for (int row = 0; row < 2; ++row) {
-        for (int column = 0; column < 2; ++column) {
-            uint16_t got = 0;
-            std::memcpy(&got, rgb565.data() + row * 10 + column * 2, 2);
-            OA_CHECK(
-                got == oa::kingdoms::present::output::sample_as_rgb565(
-                           frame.pixels()[row * 7 + 3 + column]
-                       )
-            );
-        }
-        OA_CHECK(rgb565[static_cast<std::size_t>(row * 10 + 4)] == 0x5a);
-    }
-    // The row after the rectangle is left alone.
-    for (std::size_t at = 20; at < 30; ++at)
-        OA_CHECK(rgb565[at] == 0x5a);
-
-    // A rectangle that leaves the frame, or is empty, converts nothing.
-    std::vector<uint8_t> untouched(64, 0x5a);
-    oa::kingdoms::present::output::convert_xrgb(frame, 3, 0, 3, 1, untouched.data(), 16);
-    oa::kingdoms::present::output::convert_xrgb(frame, 0, 3, 1, 2, untouched.data(), 16);
-    oa::kingdoms::present::output::convert_xrgb(frame, -1, 0, 1, 1, untouched.data(), 16);
-    oa::kingdoms::present::output::convert_xrgb(frame, 0, 0, 0, 1, untouched.data(), 16);
-    oa::kingdoms::present::output::convert_rgb565(frame, 4, 3, 2, 1, untouched.data(), 16);
-    for (const uint8_t byte : untouched)
-        OA_CHECK(byte == 0x5a);
-    // The last column and row are inside.
-    oa::kingdoms::present::output::convert_xrgb(frame, 4, 3, 1, 1, untouched.data(), 16);
-    OA_CHECK(
-        word_at(untouched, 0) ==
-        oa::kingdoms::present::output::display_colour(frame.pixels()[3 * 7 + 4])
-    );
-}
-
 void the_picture_is_clipped_to_the_frame() {
     Frame frame(4, 3);
     const Frame picture = numbered(3, 2, 3);
@@ -412,11 +351,14 @@ std::string read_file(const std::filesystem::path& path) {
 }
 
 void the_snapshot_is_the_window_colour() {
-    Frame frame(2, 2);
+    // A stride wider than the frame: the picture holds the frame's columns only.
+    Frame frame(2, 2, 3);
     frame.pixels()[0] = 0x7c00;
     frame.pixels()[1] = 0x83e0;
-    frame.pixels()[2] = 0x001f;
-    frame.pixels()[3] = 0x4210;
+    frame.pixels()[2] = 0x7fff;
+    frame.pixels()[3] = 0x001f;
+    frame.pixels()[4] = 0x4210;
+    frame.pixels()[5] = 0x7fff;
     const std::filesystem::path path = scratch_file("oa-kingdoms-output-snapshot");
     OA_CHECK(oa::kingdoms::present::output::write_snapshot(path, frame));
     const std::string expected =
@@ -425,12 +367,19 @@ void the_snapshot_is_the_window_colour() {
     OA_CHECK(read_file(path) == expected);
     std::filesystem::remove(path);
 
+    const std::vector<uint8_t> words{0x03, 0x02, 0x01, 0xff, 0x06, 0x05, 0x04, 0x00};
+    OA_CHECK(oa::kingdoms::present::output::write_picture(path, 2, 1, words.data(), 8));
+    OA_CHECK(
+        read_file(path) ==
+        std::string("P6\n2 1\n255\n") + std::string("\x01\x02\x03\x04\x05\x06", 6)
+    );
+    std::filesystem::remove(path);
+
     const Frame empty(0, 0);
     OA_CHECK(!oa::kingdoms::present::output::write_snapshot(path, empty));
     OA_CHECK(!std::filesystem::exists(path));
-    const std::vector<uint8_t> words(16, 0);
-    OA_CHECK(!oa::kingdoms::present::output::write_picture(path, 0, 1, words.data(), 16));
-    OA_CHECK(!oa::kingdoms::present::output::write_picture(path, 1, 0, words.data(), 16));
+    OA_CHECK(!oa::kingdoms::present::output::write_picture(path, 0, 1, words.data(), 8));
+    OA_CHECK(!oa::kingdoms::present::output::write_picture(path, 1, 0, words.data(), 8));
     OA_CHECK(!oa::kingdoms::present::output::write_picture(path, 1, 1, nullptr, 4));
     OA_CHECK(!std::filesystem::exists(path));
     OA_CHECK(!oa::kingdoms::present::output::write_picture(
@@ -447,7 +396,6 @@ void the_snapshot_is_the_window_colour() {
 int main() {
     the_expansion_matches_the_rows();
     the_window_colour_repeats_the_top_bits();
-    the_window_rows_are_the_rectangle();
     the_picture_is_clipped_to_the_frame();
     the_snapshot_is_the_window_colour();
     return oa::test::check_exit_status();

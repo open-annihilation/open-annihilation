@@ -78,7 +78,6 @@ void render_set_texture_palette(SoftwareTexture& texture, oa_ref32 palette) noex
 struct FrameHooks;
 struct PaletteLock;
 struct DisplayMode;
-struct ModeHooks;
 struct SoftwareHooks;
 struct SurfaceDescription;
 
@@ -351,23 +350,11 @@ struct SoftwareBackend {
         int32_t height,
         int32_t depth
     );
-    /// Composes the cursor and presents the frame to the window or a locked surface.
-    /// @param[in,out] backend current display
-    /// @param[in,out] hooks display operations and lock
-    static void present(KingdomsSoftwareBackend& backend, SoftwareHooks& hooks);
     /// Reports the software renderer's texture capabilities.
     /// @param selector texture constraint or feature to query
     /// @return zero for absent features, one for enabled features and minimum sizes, or the maximum dimension or aspect ratio
     [[nodiscard]] static int32_t query_value(int32_t selector) noexcept;
 
-    /// Lists 16-bit display modes in desktop size order or device enumeration order.
-    /// @param backend current renderer and active frame dimensions
-    /// @param[out] modes storage for the eight window sizes or the device's mode list
-    /// @param hooks desktop and device operations
-    /// @return number of accepted modes, or zero when enumeration fails
-    [[nodiscard]] static uint32_t enum_modes(
-        const KingdomsSoftwareBackend& backend, std::span<DisplayMode> modes, const ModeHooks& hooks
-    );
     /// Reads a rectangle into consecutive packed rows without clipping.
     ///
     /// @param backend the draw settings supplying the source pitch
@@ -385,35 +372,6 @@ struct SoftwareBackend {
         uint32_t width,
         int32_t rows,
         std::span<uint8_t> destination
-    ) noexcept;
-
-    /// Copies packed frame rows to the locked display, leaving pitch padding untouched.
-    ///
-    /// @param backend the draw settings supplying the row width
-    /// @param frame the resolved frame of packed 16-bit samples
-    /// @param surface the locked display's row count, byte pitch and pixel reference
-    /// @param[out] destination the resolved first row with room for all rows at the given pitch
-    static void copy_rows(
-        const KingdomsSoftwareBackend& backend,
-        std::span<const uint8_t> frame,
-        const SurfaceDescription& surface,
-        std::span<uint8_t> destination
-    ) noexcept;
-
-    /// Expands 1-5-5-5 samples into a locked 5-6-5 display in groups of two or four.
-    ///
-    /// @param backend the draw settings supplying the row width
-    /// @param frame the resolved frame of packed 16-bit samples
-    /// @param surface the locked display's row count and byte pitch
-    /// @param[out] destination the resolved first row with room for all rows at the given pitch
-    /// @param paired whether to read two pixel pairs before each store
-    /// @quirk The low green bit stays clear and only complete groups are written.
-    static void convert_rows(
-        const KingdomsSoftwareBackend& backend,
-        std::span<const uint8_t> frame,
-        const SurfaceDescription& surface,
-        std::span<uint8_t> destination,
-        bool paired = true
     ) noexcept;
 
     /// Returns the cached frame and computes its row stride.

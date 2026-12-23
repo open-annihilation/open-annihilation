@@ -10,6 +10,7 @@
 #include "renderer_ladder.hpp"
 #include "menu_controls.hpp"
 #include "terrain.hpp"
+#include "oa/app/shell/xrgb_conversion.hpp"
 
 #include "oa/kingdoms/present/output.hpp"
 #include "oa/kingdoms/present/palette.hpp"
@@ -50,18 +51,24 @@ uint16_t packed(uint32_t colour) {
     );
 }
 
-/// Returns a frame's pixels in the colours the battle's pictures take.
-std::vector<uint32_t> expanded(const present::surface::Frame& frame) {
+/// Returns a frame's pixels as 32-bit words in one of the two colours a
+/// 1-5-5-5 sample is shown in.
+std::vector<uint32_t>
+expanded(const present::surface::Frame& frame, oa::app::FramePixelFormat shown) {
     std::vector<uint32_t> pixels(static_cast<std::size_t>(frame.pixel_count()));
-    present::output::convert_xrgb(
-        frame,
+    oa::app::convert_frame_xrgb_rect(
+        reinterpret_cast<const uint8_t*>(frame.pixels()),
+        static_cast<std::size_t>(frame.stride()) * sizeof(uint16_t),
+        shown,
+        {},
         0,
         0,
-        frame.width(),
-        frame.height(),
+        static_cast<uint32_t>(frame.width()),
+        static_cast<uint32_t>(frame.height()),
         reinterpret_cast<uint8_t*>(pixels.data()),
         static_cast<std::size_t>(frame.width()) * sizeof(uint32_t),
-        present::output::display_rgb565
+        nullptr,
+        nullptr
     );
     return pixels;
 }
@@ -151,16 +158,8 @@ void GroundPicture::show_ground(
     const auto asked = renderer();
     const auto mode = asked.value_or(Renderer::software);
     const bool ladder = choice != nullptr && choice->check_ladder;
-    std::vector<uint32_t> software(static_cast<std::size_t>(frame.pixel_count()));
-    present::output::convert_xrgb(
-        frame,
-        0,
-        0,
-        frame.width(),
-        frame.height(),
-        reinterpret_cast<uint8_t*>(software.data()),
-        static_cast<std::size_t>(frame.width()) * sizeof(uint32_t)
-    );
+    const std::vector<uint32_t> software =
+        expanded(frame, oa::app::FramePixelFormat::rgb1555_display);
 
     // The card takes the colours as the player sees them.
     constexpr std::size_t entry_bytes = 4;
@@ -377,11 +376,11 @@ void MatchSoftware::present(
         std::vector<uint32_t> drawn(static_cast<std::size_t>(frame.pixel_count()));
         if (!picture.card.read_back(picture.card.context, drawn))
             throw std::runtime_error("The card's picture could not be read back.");
-        card = expanded(frame);
+        card = expanded(frame, oa::app::FramePixelFormat::rgb1555_rgb565);
         lay_under([&](std::size_t i) { card[i] = drawn[i]; });
     }
     std::ranges::copy(words, frame.pixels());
-    const auto software = expanded(frame);
+    const auto software = expanded(frame, oa::app::FramePixelFormat::rgb1555_rgb565);
     std::vector<uint32_t> textured;
     if (mode == Renderer::hardware_2d || compared(Renderer::hardware_2d))
         textured = through_texture(software, frame.width(), frame.height());

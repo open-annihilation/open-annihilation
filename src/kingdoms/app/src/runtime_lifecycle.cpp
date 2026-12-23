@@ -321,6 +321,8 @@ void shutdown_game(void* context) {
                                 ? *runtime.composed
                                 : whole_battle(runtime);
         const auto& pixels = runtime.ground.pixels;
+        // The battle's picture is 32-bit words already; any other frame is
+        // written in the window's colours.
         const bool written = (pixels.empty() || runtime.paused ||
                               (runtime.battle && battle_menu_open(*runtime.battle)))
                                  ? output::write_snapshot(runtime.snapshot, frame)

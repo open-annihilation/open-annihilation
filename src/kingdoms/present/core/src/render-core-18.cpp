@@ -286,56 +286,6 @@ void SoftwareMmxBackend::clear(
     }
 }
 
-void SoftwareMmxBackend::copy_rows(
-    const KingdomsSoftwareMmxBackend& backend,
-    const SurfaceDescription& surface,
-    const FrameHooks& hooks
-) {
-    const auto width = draw_settings(backend).width;
-    if (!surface.height || !width)
-        return;
-    const auto* src = resolve(hooks, software_fields(backend).display.frame);
-    auto* dst = resolve(hooks, surface.pixels);
-    constexpr uintptr_t alignment_mask = 7;
-    const bool wide = ((reinterpret_cast<uintptr_t>(dst) | uint32_t(width)) & alignment_mask) == 0;
-    const uint32_t bytes = uint32_t(width) * pixel_bytes;
-    for (uint32_t row = 0; row < surface.height; ++row) {
-        auto* target = dst + static_cast<int32_t>(row * surface.pitch);
-        const auto* source = src + row * bytes;
-        if (wide)
-            copy_groups<uint64_t>(target, source, bytes);
-        else
-            copy_groups<uint32_t>(target, source, bytes);
-    }
-}
-
-void SoftwareMmxBackend::convert_rows(
-    const KingdomsSoftwareMmxBackend& backend,
-    const SurfaceDescription& surface,
-    const FrameHooks& hooks
-) {
-    const auto width = draw_settings(backend).width;
-    const int32_t groups = width / group_pixels;
-    if (!surface.height || groups <= 0)
-        return;
-    const auto* src = resolve(hooks, software_fields(backend).display.frame);
-    auto* dst = resolve(hooks, surface.pixels);
-    constexpr uint64_t rgb = 0x7fff7fff7fff7fffull;
-    constexpr uint64_t blue = 0x001f001f001f001full;
-    for (uint32_t row = 0; row < surface.height; ++row) {
-        const auto* source = src + row * width * pixel_bytes;
-        auto* target = dst + static_cast<int32_t>(row * surface.pitch);
-        for (int32_t i = 0; i < groups; ++i) {
-            const auto samples = read_block<uint64_t>(source);
-            // Blue never borrows from the next sample.
-            const uint64_t converted = ((samples & rgb) << 1) - (samples & blue);
-            std::memcpy(target, &converted, sizeof converted);
-            source += sizeof samples;
-            target += sizeof converted;
-        }
-    }
-}
-
 namespace {
 
 /// Finds the smallest power of two that covers this side.

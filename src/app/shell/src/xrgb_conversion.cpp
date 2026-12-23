@@ -3,6 +3,8 @@
 
 #include "oa/app/shell/xrgb_conversion.hpp"
 
+#include "oa/present/output.hpp"
+
 #include <algorithm>
 #include <bit>
 #include <cstring>
@@ -39,6 +41,222 @@ void gamma_xrgb_row(uint32_t* row, int width, const std::array<uint8_t, 256>& ta
     }
 }
 
+namespace {
+
+/// Most palette entries a frame's indices reach and overlay_key_colour reads.
+constexpr std::size_t most_palette_entries = 256;
+
+/// The opaque colours of a palette's entries, 0xffRRGGBB.
+using PaletteColours = std::array<uint32_t, most_palette_entries>;
+
+/// Pixels convert_frame_rgb565_rect converts at once on their way through
+/// 32-bit words.
+constexpr int rgb565_block_pixels = 256;
+
+/// Returns the opaque colours of a palette's entries; an entry the palette
+/// does not hold whole is black.
+PaletteColours palette_colours(std::span<const uint8_t> palette) noexcept {
+    PaletteColours colours;
+    colours.fill(0xff000000u);
+    const std::size_t entries = std::min(palette.size() / palette_entry_bytes, colours.size());
+    for (std::size_t entry = 0; entry < entries; ++entry) {
+        const uint8_t* rgb = palette.data() + entry * palette_entry_bytes;
+        colours[entry] = 0xff000000u | (static_cast<uint32_t>(rgb[0]) << 16) |
+                         (static_cast<uint32_t>(rgb[1]) << 8) | static_cast<uint32_t>(rgb[2]);
+    }
+    return colours;
+}
+
+/// Converts one row of a frame into opaque XRGB8888 words, before the gamma.
+///
+/// @param[out] out `width` words
+/// @param in the row's first pixel
+/// @param width pixels in the row
+/// @param format the frame's pixels
+/// @param colours the palette's colours, read for `indexed8` alone
+void frame_row_xrgb(
+    uint32_t* out,
+    const uint8_t* in,
+    int width,
+    FramePixelFormat format,
+    const PaletteColours& colours
+) noexcept {
+    switch (format) {
+    case FramePixelFormat::indexed8:
+        for (int x = 0; x < width; ++x)
+            out[x] = colours[in[x]];
+        return;
+    case FramePixelFormat::rgb1555_display:
+        for (int x = 0; x < width; ++x, in += sizeof(uint16_t)) {
+            uint16_t sample = 0;
+            std::memcpy(&sample, in, sizeof sample);
+            out[x] = present::output::rgb1555_display(sample);
+        }
+        return;
+    case FramePixelFormat::rgb1555_rgb565:
+        for (int x = 0; x < width; ++x, in += sizeof(uint16_t)) {
+            uint16_t sample = 0;
+            std::memcpy(&sample, in, sizeof sample);
+            out[x] = present::output::rgb1555_rgb565_display(sample);
+        }
+        return;
+    case FramePixelFormat::xrgb8888:
+        for (int x = 0; x < width; ++x, in += sizeof(uint32_t)) {
+            uint32_t word = 0;
+            std::memcpy(&word, in, sizeof word);
+            out[x] = 0xff000000u | word;
+        }
+        return;
+    case FramePixelFormat::rgb24:
+        break;
+    }
+    pack_rgb24_row(out, in, width);
+}
+
+/// Converts one row of a frame into RGB565 words: the top bits of the
+/// XRGB8888 words frame_row_xrgb gives, through the gamma table.
+///
+/// @param[out] out `width` words
+/// @param in the row's first pixel
+/// @param width pixels in the row
+/// @param format the frame's pixels
+/// @param colours the palette's colours, read for `indexed8` alone
+/// @param gamma the display gamma's table; null when the gamma is 1
+void frame_row_rgb565(
+    uint16_t* out,
+    const uint8_t* in,
+    int width,
+    FramePixelFormat format,
+    const PaletteColours& colours,
+    const std::array<uint8_t, 256>* gamma
+) noexcept {
+    if (format == FramePixelFormat::rgb24) {
+        pack_rgb24_rgb565_row(out, in, width, gamma);
+        return;
+    }
+    std::array<uint32_t, rgb565_block_pixels> words;
+    const std::size_t pixel_bytes = frame_pixel_bytes(format);
+    for (int done = 0; done < width; done += rgb565_block_pixels) {
+        const int block = std::min(width - done, rgb565_block_pixels);
+        frame_row_xrgb(
+            words.data(), in + static_cast<std::size_t>(done) * pixel_bytes, block, format, colours
+        );
+        if (gamma != nullptr)
+            gamma_xrgb_row(words.data(), block, *gamma);
+        for (int x = 0; x < block; ++x) {
+            const uint32_t word = words[static_cast<std::size_t>(x)];
+            out[done + x] = static_cast<uint16_t>(
+                ((word >> 8) & 0xf800u) | ((word >> 5) & 0x07e0u) | ((word >> 3) & 0x001fu)
+            );
+        }
+    }
+}
+
+/// Converts a rectangle of a frame in bands of xrgb_band_rows rows, a row at
+/// a time.
+///
+/// @param frame the frame's first pixel
+/// @param frame_pitch bytes from one row of the frame to the next
+/// @param format the frame's pixels
+/// @param palette the palette's bytes, read for `indexed8` alone
+/// @param x the rectangle's first column
+/// @param y the rectangle's first row
+/// @param height rows of the rectangle
+/// @param pool threads to convert the bands on; null for the calling thread
+/// @param convert_row converts one row, given its row in the rectangle, its
+///        first pixel and the palette's colours
+template <typename ConvertRow>
+void convert_frame_bands(
+    const uint8_t* frame,
+    std::size_t frame_pitch,
+    FramePixelFormat format,
+    std::span<const uint8_t> palette,
+    uint32_t x,
+    uint32_t y,
+    uint32_t height,
+    platform::job_pool::Pool* pool,
+    ConvertRow&& convert_row
+) noexcept {
+    const PaletteColours colours =
+        format == FramePixelFormat::indexed8 ? palette_colours(palette) : PaletteColours{};
+    const uint8_t* first = frame + static_cast<std::size_t>(y) * frame_pitch +
+                           static_cast<std::size_t>(x) * frame_pixel_bytes(format);
+    platform::job_pool::run_bands(
+        pool, platform::job_pool::bands_of_rows(height, xrgb_band_rows), [&](uint32_t band) {
+            const uint32_t first_row = band * xrgb_band_rows;
+            const uint32_t end_row = std::min(height, first_row + xrgb_band_rows);
+            for (uint32_t row = first_row; row < end_row; ++row)
+                convert_row(row, first + static_cast<std::size_t>(row) * frame_pitch, colours);
+        }
+    );
+}
+
+} // namespace
+
+void convert_frame_xrgb_rect(
+    const uint8_t* frame,
+    std::size_t frame_pitch,
+    FramePixelFormat format,
+    std::span<const uint8_t> palette,
+    uint32_t x,
+    uint32_t y,
+    uint32_t width,
+    uint32_t height,
+    uint8_t* pixels,
+    std::size_t pitch,
+    const std::array<uint8_t, 256>* gamma,
+    platform::job_pool::Pool* pool
+) noexcept {
+    const auto row_pixels = static_cast<int>(width);
+    convert_frame_bands(
+        frame,
+        frame_pitch,
+        format,
+        palette,
+        x,
+        y,
+        height,
+        pool,
+        [&](uint32_t row, const uint8_t* in, const PaletteColours& colours) {
+            auto* out = reinterpret_cast<uint32_t*>(pixels + static_cast<std::size_t>(row) * pitch);
+            frame_row_xrgb(out, in, row_pixels, format, colours);
+            if (gamma != nullptr)
+                gamma_xrgb_row(out, row_pixels, *gamma);
+        }
+    );
+}
+
+void convert_frame_rgb565_rect(
+    const uint8_t* frame,
+    std::size_t frame_pitch,
+    FramePixelFormat format,
+    std::span<const uint8_t> palette,
+    uint32_t x,
+    uint32_t y,
+    uint32_t width,
+    uint32_t height,
+    uint8_t* pixels,
+    std::size_t pitch,
+    const std::array<uint8_t, 256>* gamma,
+    platform::job_pool::Pool* pool
+) noexcept {
+    const auto row_pixels = static_cast<int>(width);
+    convert_frame_bands(
+        frame,
+        frame_pitch,
+        format,
+        palette,
+        x,
+        y,
+        height,
+        pool,
+        [&](uint32_t row, const uint8_t* in, const PaletteColours& colours) {
+            auto* out = reinterpret_cast<uint16_t*>(pixels + static_cast<std::size_t>(row) * pitch);
+            frame_row_rgb565(out, in, row_pixels, format, colours, gamma);
+        }
+    );
+}
+
 void convert_rgb24_xrgb(
     const uint8_t* rgb,
     uint32_t width,
@@ -63,26 +281,12 @@ void convert_rgb24_xrgb_rect(
     const std::array<uint8_t, 256>* gamma,
     platform::job_pool::Pool* pool
 ) noexcept {
-    const auto row_pixels = static_cast<int>(width);
-    platform::job_pool::run_bands(
-        pool, platform::job_pool::bands_of_rows(height, xrgb_band_rows), [&](uint32_t band) {
-            const uint32_t first_row = band * xrgb_band_rows;
-            const uint32_t end_row = std::min(height, first_row + xrgb_band_rows);
-            for (uint32_t y = first_row; y < end_row; ++y) {
-                auto* row =
-                    reinterpret_cast<uint32_t*>(pixels + static_cast<std::size_t>(y) * pitch);
-                pack_rgb24_row(row, rgb + static_cast<std::size_t>(y) * rgb_pitch, row_pixels);
-                if (gamma != nullptr)
-                    gamma_xrgb_row(row, row_pixels, *gamma);
-            }
-        }
+    convert_frame_xrgb_rect(
+        rgb, rgb_pitch, FramePixelFormat::rgb24, {}, 0, 0, width, height, pixels, pitch, gamma, pool
     );
 }
 
 namespace {
-
-/// Most palette entries overlay_key_colour reads.
-constexpr std::size_t most_palette_entries = 256;
 
 /// Most bytes fill_rgb24 copies at once: whole pixels, few enough that the
 /// block copied from stays in the processor's cache.
@@ -400,19 +604,8 @@ void convert_rgb24_rgb565_rect(
     const std::array<uint8_t, 256>* gamma,
     platform::job_pool::Pool* pool
 ) noexcept {
-    const auto row_pixels = static_cast<int>(width);
-    platform::job_pool::run_bands(
-        pool, platform::job_pool::bands_of_rows(height, xrgb_band_rows), [&](uint32_t band) {
-            const uint32_t first_row = band * xrgb_band_rows;
-            const uint32_t end_row = std::min(height, first_row + xrgb_band_rows);
-            for (uint32_t y = first_row; y < end_row; ++y)
-                pack_rgb24_rgb565_row(
-                    reinterpret_cast<uint16_t*>(pixels + static_cast<std::size_t>(y) * pitch),
-                    rgb + static_cast<std::size_t>(y) * rgb_pitch,
-                    row_pixels,
-                    gamma
-                );
-        }
+    convert_frame_rgb565_rect(
+        rgb, rgb_pitch, FramePixelFormat::rgb24, {}, 0, 0, width, height, pixels, pitch, gamma, pool
     );
 }
 

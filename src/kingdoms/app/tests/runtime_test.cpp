@@ -804,12 +804,20 @@ std::filesystem::path scratch_picture(const char* name) {
            (std::string(name) + "-" + std::to_string(generator()) + ".ppm");
 }
 
-// The frame as a snapshot without a window writes it.
+// The frame as a snapshot without a window writes it: the header, then each
+// sample's window colour, red first.
 std::string expected(const Frame& frame) {
-    const std::filesystem::path path = scratch_picture("oa-kingdoms-window-expected");
-    OA_CHECK(oa::kingdoms::present::output::write_snapshot(path, frame));
-    std::string bytes = read_all(path);
-    std::filesystem::remove(path);
+    std::string bytes =
+        "P6\n" + std::to_string(frame.width()) + ' ' + std::to_string(frame.height()) + "\n255\n";
+    for (int32_t y = 0; y < frame.height(); ++y)
+        for (int32_t x = 0; x < frame.width(); ++x) {
+            const uint32_t colour = oa::kingdoms::present::output::display_colour(
+                frame.pixels()[y * frame.stride() + x]
+            );
+            bytes += static_cast<char>(colour >> 16);
+            bytes += static_cast<char>(colour >> 8);
+            bytes += static_cast<char>(colour);
+        }
     return bytes;
 }
 

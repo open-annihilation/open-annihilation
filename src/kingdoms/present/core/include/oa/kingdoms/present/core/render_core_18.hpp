@@ -219,29 +219,6 @@ void clear(
     int32_t,
     const FrameHooks& hooks
 );
-
-/// Copies whole rows, eight bytes at a time for an aligned surface and width.
-///
-/// @param backend frame width and cached pixels
-/// @param surface locked destination with height and signed byte pitch
-/// @param hooks pixel access
-void copy_rows(
-    const KingdomsSoftwareMmxBackend& backend,
-    const SurfaceDescription& surface,
-    const FrameHooks& hooks
-);
-
-/// Expands complete groups of four pixels from 1-5-5-5 to 5-6-5.
-///
-/// @param backend frame width and cached pixels
-/// @param surface locked destination with height and signed byte pitch
-/// @param hooks pixel access
-/// @quirk Each row keeps its last incomplete group. The low green bit is zero.
-void convert_rows(
-    const KingdomsSoftwareMmxBackend& backend,
-    const SurfaceDescription& surface,
-    const FrameHooks& hooks
-);
 } // namespace SoftwareMmxBackend
 
 /// Sizes a texture and builds each smaller level from the full picture.

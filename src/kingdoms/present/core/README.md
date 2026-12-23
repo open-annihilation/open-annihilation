@@ -71,7 +71,7 @@ Three operations await support in the shared drawing library (`src/present/drawi
 
 `CursorDisplay` holds the current sample and three surface references for the saved background, the new background and the composed picture. The display supplies a writable `CursorUpdate::target` before drawing. The update records areas with exclusive far edges. The pointer service supplies the position in screen pixels and the picture store supplies the encoded bytes through `CursorHooks`.
 
-The pixels under a cursor are kept, put back and moved by the shared `save_under`, `restore_under` and `move_cursor` (`oa/present/drawing/cursor.hpp`), and a cursor is stamped by the shared `paint_cursor`. This module keeps what is the display's own: `draw_software_cursor`, the update bracket, and for the 16-bit frame `frame_plane`, `drawn_extent`, `cursor_reaches_columns`, the row copy `copy_sample_pairs` and the two clear tests `put_cached_sample` and `put_opaque_sample`. The video worker (`video_draw_cursor_thread`) is the caller of `move_cursor`; `SoftwareBackend::lock_frame`, `unlock_frame` and `present` are the callers of the 16-bit save, restore and paint.
+The pixels under a cursor are kept, put back and moved by the shared `save_under`, `restore_under` and `move_cursor` (`oa/present/drawing/cursor.hpp`), and a cursor is stamped by the shared `paint_cursor`. This module keeps what is the display's own: `draw_software_cursor`, the update bracket, and for the 16-bit frame `frame_plane`, `drawn_extent`, `cursor_reaches_columns`, the row copy `copy_sample_pairs` and the two clear tests `put_cached_sample` and `put_opaque_sample`. The video worker (`video_draw_cursor_thread`) is the caller of `move_cursor`; `SoftwareBackend::lock_frame` and `unlock_frame` are the callers of the 16-bit save, restore and paint.
 
 `render_blit_span_row` draws alternating runs. Left clipping can consume encoded bytes during the first transparent run, so a literal can reach the following row. Reads and writes stop at the supplied buffers. `kingdoms-present-core` checks these runs, the cursor gates and the surface ownership flag, and holds the recorded overlapping moves and saved pixels against the shared functions.
 
@@ -209,13 +209,12 @@ picture references and pixel access. Wide drawing starts with the common
 software constructor and its worker. Frame pitch counts pixels.
 The locked surface pitch counts bytes and can be negative.
 
-The MMX backend clears complete groups of four pixels across the frame,
-copies whole rows and converts complete groups within each row to 5-6-5.
+The MMX backend clears complete groups of four pixels across the frame.
 `render_init_texture_metrics` stores the levels in `ImageBuffers`.
 The device supplies the size query through `TextureHooks`. Each level samples
 the full picture with `render_average_tiles`.
 `kingdoms-present-core` checks cursor clipping, masks, lock transitions,
-overlapping rows, partial groups, texture formats and level placement.
+partial groups, texture formats and level placement.
 
 ## Software drawing
 
@@ -233,14 +232,18 @@ counts and peaks, palette bytes and frame setup.
 
 ## Software display
 
-Unit 15 opens a display through `RendererFactory`. The selected mode supplies
-the text and full-screen flag. `SoftwareBackend` changes modes, composes the
-cursor and copies packed frames or expands them to 5-6-5. The shared
-bitmap writer saves unpadded bottom-up frames. A window size can use the
-exact available budget. A device mode needs space left over. Textures can borrow a plane or own a
-copy. The display owner supplies `FactoryHooks`, `ModeHooks` and a common
-`SoftwareHooks` for device operations, cursor updates and synchronization.
-The core test checks those calls, mode lists, texture colours and frame bytes.
+Unit 15 opens a display through `RendererFactory`. The selected mode
+supplies the text and full-screen flag. `SoftwareBackend` changes modes and
+reads packed rectangles of the frame. The shared bitmap writer saves
+unpadded bottom-up frames. Textures can borrow a plane or own a copy. The
+display owner supplies `FactoryHooks` and a common `SoftwareHooks` for
+device operations, cursor updates and synchronization. The device lists no
+display modes, presents no frame and copies no rows to a display: the
+window's sizes come from `oa::platform::display_modes` and the frame reaches
+the window through the shell's frame conversion
+(`oa/app/shell/xrgb_conversion.hpp`), both called by the Kingdoms start
+(`src/kingdoms/app`).
+The core test checks those calls, texture colours and frame bytes.
 
 ## Model faces
 

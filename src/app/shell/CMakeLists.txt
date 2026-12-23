@@ -236,6 +236,17 @@ set(oa_app_shell_parts oa-app-shell-includes oa-app-shell-user-folder oa-app-she
   oa-app-shell-acceleration oa-app-shell-frame oa-app-shell-battle-camera oa-app-shell-game
   oa-app-shell-tone oa-app-shell-picker oa-app-shell-settings-store)
 
+# A game's frames converted into the window's pixels: from the format the
+# game draws in (palette indices, 1-5-5-5 samples, 32-bit words or RGB bytes)
+# into XRGB8888 or RGB565 rows, through the display gamma's table, in bands
+# on the drawing threads. Built with or without the platform layer.
+add_library(oa-app-shell-frame-conversion src/xrgb_conversion.cpp)
+add_library(oa::app::shell_frame_conversion ALIAS oa-app-shell-frame-conversion)
+target_include_directories(oa-app-shell-frame-conversion PUBLIC include)
+target_compile_features(oa-app-shell-frame-conversion PUBLIC cxx_std_20)
+target_link_libraries(oa-app-shell-frame-conversion PUBLIC oa-platform-job-pool
+  PRIVATE oa-present-output oa-options)
+
 if(OA_BUILD_PLATFORM)
   # What the platform provides beyond SDL (haptics, the default game folder,
   # the window's opening and bringing game files in), and the touch and pen
@@ -282,16 +293,17 @@ if(OA_BUILD_PLATFORM)
   # The game's renderer: made by walking SDL's render drivers, described and
   # logged, its first frame's tier decided after the start-up function test;
   # window-size textures and the accelerated tier's drawing on the card,
-  # with the frames' conversion for the textures. The known pattern's
-  # processor picture is oa-app-render-pattern, which a caller links itself.
+  # with the frames' conversion for the textures
+  # (oa-app-shell-frame-conversion). The known pattern's processor picture
+  # is oa-app-render-pattern, which a caller links itself.
   add_library(oa-app-shell-render-host src/render_host.cpp src/graphics_report.cpp
-    src/scaled_world.cpp src/xrgb_conversion.cpp)
+    src/scaled_world.cpp)
   add_library(oa::app::shell_render_host ALIAS oa-app-shell-render-host)
   target_include_directories(oa-app-shell-render-host PUBLIC include)
   target_compile_features(oa-app-shell-render-host PUBLIC cxx_std_20)
   target_link_libraries(oa-app-shell-render-host PUBLIC oa-app-shell-render-policy
     oa-app-shell-renderer-state oa-platform-render-probe oa-ui-engine-settings
-    oa-app-shell-acceleration oa-platform-job-pool
+    oa-app-shell-acceleration oa-platform-job-pool oa-app-shell-frame-conversion
     PRIVATE oa-platform-shims oa-base-float-precision SDL3::SDL3 oa-options)
 
   # The battlefield the card draws, shown as the engine's classic picture.
@@ -628,8 +640,8 @@ if(BUILD_TESTING)
       # packed through the gamma table, rows of any width, and the same bytes
       # on pools of 2, 3, 4 and 8 threads as on the calling thread alone.
       add_executable(oa-app-xrgb-conversion-test tests/xrgb_conversion_test.cpp)
-      target_link_libraries(oa-app-xrgb-conversion-test PRIVATE oa-app-shell-render-host oa-app-render-pattern
-        oa-platform-job-pool SDL3::SDL3 oa-options)
+      target_link_libraries(oa-app-xrgb-conversion-test PRIVATE oa-app-shell-frame-conversion
+        oa-app-render-pattern oa-platform-job-pool SDL3::SDL3 oa-options)
       add_test(NAME app-xrgb-conversion COMMAND oa-app-xrgb-conversion-test)
 
       # The texture limit the render policy corrects from the probe's report,

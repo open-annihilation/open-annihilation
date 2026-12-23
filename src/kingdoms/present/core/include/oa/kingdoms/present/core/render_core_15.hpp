@@ -194,52 +194,6 @@ OA_ASSERT_OFFSET(SurfaceDescription, bit_count, 84);
 OA_ASSERT_OFFSET(SurfaceDescription, channel_masks, 88);
 OA_ASSERT_OFFSET(SurfaceDescription, caps, 104);
 
-/// Appends a window size if both buffers fit in the desktop's pixel budget.
-/// @param[out] modes caller's mode storage
-/// @param[in,out] count number of modes already written
-/// @param width width in pixels
-/// @param height height in pixels
-/// @param budget signed byte budget
-void render_append_sized_mode(
-    std::span<DisplayMode> modes, uint32_t& count, uint32_t width, uint32_t height, int32_t budget
-);
-
-/// Accepts a device mode only when its buffers leave memory to spare.
-/// @param surface mode offered by the display device
-/// @param[out] modes caller's mode storage
-/// @param[in,out] count number of modes already written
-/// @param budget unsigned byte budget
-/// @return one to continue enumeration
-/// @quirk A device mode at the exact budget is excluded even though the same window size fits.
-[[nodiscard]] int32_t render_enum_display_modes(
-    const SurfaceDescription& surface,
-    std::span<DisplayMode> modes,
-    uint32_t& count,
-    uint32_t budget
-);
-
-/// Display operations used by software rendering. A missing operation ends the program on use.
-struct ModeHooks {
-    void* context{};
-    /// Reads a desktop dimension in pixels. Index one gives height, zero gives width.
-    int32_t (*metric)(void*, int32_t index){};
-    /// Fills total and free byte counts for the device and capability mask. Status is ignored.
-    int32_t (*memory)(
-        void*, oa_ref32 device, uint32_t caps, uint32_t& total, uint32_t& available
-    ){};
-    /// Calls accept for each matching mode with the caller's list, count and budget. Negative status means failure.
-    int32_t (*enumerate)(
-        void*,
-        oa_ref32 device,
-        uint32_t flags,
-        const SurfaceDescription& filter,
-        std::span<DisplayMode> modes,
-        uint32_t& count,
-        uint32_t budget,
-        decltype(&render_enum_display_modes) accept
-    ){};
-};
-
 /// Display and cursor operations. Every callback is required when reached.
 /// The display owner serializes worker updates with reads of the backend.
 struct SoftwareHooks {
