@@ -313,56 +313,6 @@ enum class FlightMode : uint8_t {
     const data::match_rules::MatchRulesView& rules = {}
 ) noexcept;
 
-/// Returns the area damage scale at a distance from the blast.
-///
-/// @param weapon weapon definition (edge effectiveness)
-/// @param reach distance from the blast, world units
-/// @param radius area of effect, world units
-/// @return edge + (1 - edge) * (reach / radius - 1)^2; exactly 1 at reach 0
-[[nodiscard]] float
-area_damage_scale(const WeaponDef& weapon, int32_t reach, int32_t radius) noexcept;
-
-inline constexpr int32_t area_blast_unit_capacity = 20;
-inline constexpr int32_t area_blast_feature_capacity = 64;
-
-// What one area blast has already damaged: units, and the origin plots of
-// features.
-struct AreaBlastVisits {
-    int32_t unit_count{};
-    int32_t feature_count{};
-    const Unit* units[area_blast_unit_capacity]{};
-    uint32_t feature_plots[area_blast_feature_capacity]{};
-};
-
-/// Notes a unit an area blast reached.
-///
-/// Once 20 are noted, further units are damaged without being remembered.
-///
-/// @param[in,out] visits what the blast has damaged
-/// @param unit unit reached
-/// @return false when the unit was noted before
-[[nodiscard]]
-bool note_blast_unit(AreaBlastVisits& visits, const Unit& unit) noexcept;
-
-/// Notes a feature's origin plot an area blast reached, up to 64.
-///
-/// @param[in,out] visits what the blast has damaged
-/// @param plot the feature's origin plot index
-/// @return false when the plot was noted before
-[[nodiscard]]
-bool note_blast_feature(AreaBlastVisits& visits, uint32_t plot) noexcept;
-
-/// Returns the distance from a point to a box.
-///
-/// @param point blast centre, 16.16 world coordinates
-/// @param low box minimum corner
-/// @param high box maximum corner
-/// @return the signed high word of the 16.16 length of each axis's gap outside
-///         [low, high] (zero inside), in world units
-[[nodiscard]] int32_t blast_reach_to_box(
-    const FixedVector& point, const FixedVector& low, const FixedVector& high
-) noexcept;
-
 /// Returns the bearing from a unit to an impact, relative to its heading.
 ///
 /// @param impact impact point, 16.16 world coordinates

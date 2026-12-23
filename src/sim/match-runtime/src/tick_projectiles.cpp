@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "tick_internal.hpp"
+#include "oa/sim/projectiles_shared/area_blast.hpp"
 #include "oa/sim/weapon_execution/interceptor.hpp"
 #include "oa/sim/weapon_execution/projectile_contact.hpp"
 #include "oa/sim/weapon_execution/projectile_pool.hpp"
@@ -9,6 +10,7 @@
 #include "oa/sim/unit_movement/terrain.hpp"
 
 #include <cstring>
+#include <optional>
 
 namespace oa::sim::match_runtime {
 
@@ -301,101 +303,98 @@ void Match::detonate_area(
     const sim::combat_state::WeaponDefinition& definition,
     const oa::WeaponDef& weapon
 ) {
+    namespace blast = sim::projectiles_shared;
     auto& world = state();
     auto* source = projectile_source(shot);
-    const auto radius = static_cast<int32_t>(definition.areaofeffect >> 1);
-    const auto pad = radius / 16 + 1;
-    const auto center_x = static_cast<int32_t>(static_cast<int16_t>(shot.position.x >> 16)) / 16;
-    const auto center_z = static_cast<int32_t>(static_cast<int16_t>(shot.position.z >> 16)) / 16;
-    const auto width = static_cast<int32_t>(spatial_.terrain_width);
-    const auto height = static_cast<int32_t>(spatial_.terrain_height);
-    auto x0 = center_x - pad;
-    auto x1 = center_x + pad;
-    auto z0 = center_z - pad;
-    auto z1 = center_z + pad;
-    if (x0 < 0)
-        x0 = 0;
-    if (z0 < 0)
-        z0 = 0;
-    if (x1 > width)
-        x1 = width;
-    if (z1 > height)
-        z1 = height;
-    sim::weapon_execution::AreaBlastVisits visits{};
-    auto enemy = 0;
-    auto friendly = 0;
-    for (auto z = z0; z < z1; ++z) {
-        for (auto x = x0; x < x1; ++x) {
-            const auto index = static_cast<std::size_t>(z) * static_cast<std::size_t>(width) +
-                               static_cast<std::size_t>(x);
-            if (index >= spatial_.plots.size())
-                continue;
-            const auto& plot = spatial_.plots[index];
-            const uint16_t occupants[2] = {plot.ground, plot.air};
-            for (const auto id : occupants) {
-                if (id == 0 || id >= slots_.size() || slots_[id].unit == nullptr)
-                    continue;
-                auto& victim = slots_[id];
-                if (&victim == source ||
-                    !sim::weapon_execution::note_blast_unit(visits, victim.record))
-                    continue;
-                const auto* bounds = bounds_for(*victim.unit);
-                const auto& at = victim.record.position;
-                const auto reach = bounds ? sim::weapon_execution::blast_reach_to_box(
-                                                {shot.position.x, shot.position.y, shot.position.z},
-                                                {wrapping_add(at.x, bounds->bounds_min_x),
-                                                 wrapping_add(at.y, bounds->bounds_min_y),
-                                                 wrapping_add(at.z, bounds->bounds_min_z)},
-                                                {wrapping_add(at.x, bounds->bounds_max_x),
-                                                 wrapping_add(at.y, bounds->model_height),
-                                                 wrapping_add(at.z, bounds->bounds_max_z)}
-                                            )
-                                          : base::game_math::truncated_length(
-                                                wrapping_sub(shot.position.x, at.x),
-                                                wrapping_sub(shot.position.y, at.y),
-                                                wrapping_sub(shot.position.z, at.z)
-                                            ) >> 16;
-                if (reach >= radius)
-                    continue;
-                // Edge effectiveness falls off with the reach.
-                const auto amount = apply_projectile_damage(
-                    shot, victim, sim::weapon_execution::area_damage_scale(weapon, reach, radius)
-                );
-                if (victim.record.owner_index == shot.owner_index)
-                    friendly += amount;
-                else
-                    enemy += amount;
-            }
-            // weapon_ground_skip_flag skips features. A continuation walks back
-            // to the origin. Only the origin cell of a record-bearing feature
-            // measures from the record's position (PlacedFeature.model.position,
-            // whatever bytes a sprite record keeps there); every other cell
-            // measures from the footprint centre feature placement uses at
-            // that cell. The blast records at most 0x40 origins; a full set
-            // still damages.
-            if ((definition.flags & sim::combat_state::weapon_ground_skip_flag) != 0)
-                continue;
-            const auto& canonical = world.plots[index];
-            auto origin = index;
-            auto origin_x = x;
-            auto origin_z = z;
-            if (canonical.feature == sim::feature_runtime::feature_continuation) {
-                origin_x = x - static_cast<int32_t>(canonical.feature_record >> 8);
-                origin_z = z - static_cast<int32_t>(canonical.feature_record & 0xffu);
-                const auto* at = oa::world_plot(&world, origin_x, origin_z);
-                if (at == nullptr)
-                    continue;
-                origin = static_cast<std::size_t>(at - world.plots);
-            }
-            const auto word = world.plots[origin].feature;
+
+    /// The match's records, as the blast walk reads them.
+    struct Access {
+        using Cell = std::size_t; ///< Index into the plots.
+        using Victim = sim::unit_spawn::Slot;
+
+        Match& match;
+        oa::World& world;
+        oa::Projectile& shot;
+        const sim::combat_state::WeaponDefinition& definition;
+        const oa::WeaponDef& weapon;
+        const Victim* source;
+
+        int32_t width() const { return static_cast<int32_t>(match.spatial_.terrain_width); }
+
+        int32_t depth() const { return static_cast<int32_t>(match.spatial_.terrain_height); }
+
+        std::optional<Cell> cells(int32_t x, int32_t z, int32_t count) const {
+            const auto* plot = oa::world_plot(&world, x, z);
+            if (plot == nullptr)
+                return std::nullopt;
+            const auto index = static_cast<std::size_t>(plot - world.plots);
+            if (index + static_cast<std::size_t>(count) > match.spatial_.plots.size())
+                return std::nullopt;
+            return index;
+        }
+
+        blast::Vector centre() const { return {shot.position.x, shot.position.y, shot.position.z}; }
+
+        float edge() const { return weapon.edge_effectiveness; }
+
+        Victim* occupant(Cell cell, blast::Layer layer) const {
+            const auto& plot = match.spatial_.plots[cell];
+            const uint16_t id = layer == blast::Layer::ground ? plot.ground : plot.air;
+            if (id == 0 || id >= match.slots_.size() || match.slots_[id].unit == nullptr)
+                return nullptr;
+            auto& unit = match.slots_[id];
+            return &unit == source ? nullptr : &unit;
+        }
+
+        /// A unit whose type has no bounds is a point.
+        blast::Box box(const Victim& unit) const {
+            const auto& at = unit.record.position;
+            const auto* bounds = match.bounds_for(*unit.unit);
+            if (bounds == nullptr)
+                return {{at.x, at.y, at.z}, {at.x, at.y, at.z}};
+            return {
+                {wrapping_add(at.x, bounds->bounds_min_x),
+                 wrapping_add(at.y, bounds->bounds_min_y),
+                 wrapping_add(at.z, bounds->bounds_min_z)},
+                {wrapping_add(at.x, bounds->bounds_max_x),
+                 wrapping_add(at.y, bounds->model_height),
+                 wrapping_add(at.z, bounds->bounds_max_z)}
+            };
+        }
+
+        bool own(const Victim& unit) const { return unit.record.owner_index == shot.owner_index; }
+
+        int32_t damage(Victim& unit, float scale) const {
+            return match.apply_projectile_damage(shot, unit, scale);
+        }
+
+        bool skips_features() const {
+            return (definition.flags & sim::combat_state::weapon_ground_skip_flag) != 0;
+        }
+
+        uint16_t feature(Cell cell) const { return world.plots[cell].feature; }
+
+        blast::BackStep back(Cell cell) const {
+            const uint16_t steps = world.plots[cell].feature_record;
+            return {steps >> 8, steps & 0xff};
+        }
+
+        /// Only the origin cell of a record-bearing feature measures from the
+        /// record's position (PlacedFeature.model.position, whatever bytes a
+        /// sprite record keeps there). Every other cell measures from the
+        /// footprint centre feature placement uses at that cell.
+        std::optional<blast::Vector>
+        feature_position(Cell cell, int32_t x, int32_t z, Cell anchor) const {
+            const uint16_t word = world.plots[anchor].feature;
             if (word >= OA_PLOT_FEATURE_RESERVED || word >= world.feature_def_count)
-                continue;
+                return std::nullopt;
+            const auto& plot = world.plots[cell];
             FixedVec3 point{};
-            if ((canonical.flags & OA_PLOT_FLAG_ANIMATING_FEATURE) != 0) {
+            if ((plot.flags & OA_PLOT_FLAG_ANIMATING_FEATURE) != 0) {
                 const auto* record =
-                    sim::feature_runtime::feature_record(world, canonical.feature_record);
+                    sim::feature_runtime::feature_record(world, plot.feature_record);
                 if (record == nullptr)
-                    continue;
+                    return std::nullopt;
                 std::memcpy(&point, &record->model.position, sizeof point);
             } else {
                 point = sim::feature_runtime::feature_center(
@@ -405,22 +404,17 @@ void Match::detonate_area(
                     world.feature_defs[word]
                 );
             }
-            const auto reach = static_cast<int32_t>(static_cast<int16_t>(
-                base::game_math::truncated_length(
-                    wrapping_sub(shot.position.x, point.x),
-                    wrapping_sub(shot.position.y, point.y),
-                    wrapping_sub(shot.position.z, point.z)
-                ) >>
-                16
-            ));
-            if (reach >= radius ||
-                !sim::weapon_execution::note_blast_feature(visits, static_cast<uint32_t>(origin)))
-                continue;
-            sim::feature_runtime::damage_feature(
-                world, feature_host(), origin, origin_x, origin_z, weapon
-            );
+            return blast::Vector{point.x, point.y, point.z};
         }
-    }
+
+        void damage_feature(Cell anchor, int32_t x, int32_t z) const {
+            sim::feature_runtime::damage_feature(world, match.feature_host(), anchor, x, z, weapon);
+        }
+    } access{*this, world, shot, definition, weapon, source};
+
+    const auto dealt = blast::walk_area(
+        access, static_cast<int32_t>(definition.areaofeffect >> 1), {.centre_always = false}
+    );
     // An interceptor's blast detonates every other live shot inside it, and
     // shares each one it set off once it has gone off here.
     if ((definition.flags & OA_WEAPON_FLAG_INTERCEPTOR) != 0) {
@@ -442,7 +436,7 @@ void Match::detonate_area(
         }
     }
     if (source)
-        record_shot_reaction(*source, enemy, friendly);
+        record_shot_reaction(*source, dealt.other, dealt.own);
 }
 
 std::optional<std::size_t> Match::plot_index_under(int32_t x, int32_t z) const {

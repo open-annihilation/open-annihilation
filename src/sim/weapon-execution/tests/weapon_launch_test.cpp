@@ -4,6 +4,7 @@
 #include "oa/sim/weapon_execution/weapon_launch.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/sim/projectiles_shared/area_blast.hpp"
 #include "oa/sim/unit_movement/movement.hpp"
 
 #include <bit>
@@ -15,6 +16,7 @@
 #include <vector>
 
 using namespace oa::sim::weapon_execution;
+namespace blast = oa::sim::projectiles_shared;
 using oa::Game;
 using oa::Unit;
 using oa::UnitDef;
@@ -351,10 +353,15 @@ void damage_rules() {
     check(projectile_damage(-7, 1.0F, nullptr, *game) == -3, "halve truncates to zero");
     WeaponDef weapon{};
     weapon.edge_effectiveness = 0.25F;
-    check(area_damage_scale(weapon, 0, 40) == 1.0F, "centre takes full damage");
-    check(area_damage_scale(weapon, 40, 40) == 0.25F, "rim takes edge damage");
+    check(
+        blast::damage_scale(0, 40, weapon.edge_effectiveness) == 1.0F, "centre takes full damage"
+    );
+    check(blast::damage_scale(40, 40, weapon.edge_effectiveness) == 0.25F, "rim takes edge damage");
     weapon.edge_effectiveness = 0.0F;
-    check(area_damage_scale(weapon, 20, 40) == 0.25F, "half radius falls off quadratically");
+    check(
+        blast::damage_scale(20, 40, weapon.edge_effectiveness) == 0.25F,
+        "half radius falls off quadratically"
+    );
     Unit unit{};
     check(
         impact_direction({units(5), 0, 0}, unit) == oa::base::game_math::direction(units(5), 0),
@@ -596,38 +603,31 @@ void line_and_dropped_constructors() {
 /// measures from the box edges and keeps the sign-extended high word of the
 /// 16.16 length.
 void area_blast_visits_and_reach() {
-    AreaBlastVisits visits{};
-    Unit units_seen[area_blast_unit_capacity + 1]{};
+    blast::Visited<const Unit*, blast::unit_capacity> unit_visits;
+    blast::Visited<uint32_t, blast::feature_capacity> feature_visits;
+    Unit units_seen[blast::unit_capacity + 1]{};
     check(
-        note_blast_unit(visits, units_seen[0]) && !note_blast_unit(visits, units_seen[0]),
+        unit_visits.accept(&units_seen[0]) && !unit_visits.accept(&units_seen[0]),
         "a unit is damaged once"
     );
-    for (int32_t i = 1; i <= area_blast_unit_capacity; ++i)
-        check(note_blast_unit(visits, units_seen[i]), "new units are damaged");
-    check(visits.unit_count == area_blast_unit_capacity, "20 units remembered");
-    check(note_blast_unit(visits, units_seen[area_blast_unit_capacity]), "past 20 a unit repeats");
+    for (std::size_t i = 1; i <= blast::unit_capacity; ++i)
+        check(unit_visits.accept(&units_seen[i]), "new units are damaged");
+    check(unit_visits.count == 20, "20 units remembered");
+    check(unit_visits.accept(&units_seen[20]), "past 20 a unit repeats");
     for (uint32_t plot = 0; plot < 70; ++plot)
-        check(note_blast_feature(visits, plot), "new feature origins");
+        check(feature_visits.accept(plot), "new feature origins");
     check(
-        visits.feature_count == area_blast_feature_capacity && !note_blast_feature(visits, 5) &&
-            note_blast_feature(visits, 69),
+        feature_visits.count == 64 && !feature_visits.accept(5) && feature_visits.accept(69),
         "64 feature origins remembered"
     );
-    const FixedVector low{units(10), units(0), units(10)};
-    const FixedVector high{units(20), units(8), units(20)};
-    check(blast_reach_to_box({units(15), units(4), units(15)}, low, high) == 0, "inside the box");
-    check(
-        blast_reach_to_box({units(23), units(4), units(24)}, low, high) == 5,
-        "3-4-5 outside the corner"
-    );
-    check(
-        blast_reach_to_box({units(5), units(4), units(15)}, low, high) == 5, "below the low edge"
-    );
+    const blast::Box box{{units(10), units(0), units(10)}, {units(20), units(8), units(20)}};
+    check(blast::box_reach({units(15), units(4), units(15)}, box) == 0, "inside the box");
+    check(blast::box_reach({units(23), units(4), units(24)}, box) == 5, "3-4-5 outside the corner");
+    check(blast::box_reach({units(5), units(4), units(15)}, box) == 5, "below the low edge");
     constexpr int32_t far_gap = 0x70000000;
     const auto far_length =
         std::bit_cast<uint32_t>(oa::base::game_math::truncated_length(far_gap, 0, far_gap));
-    const auto far =
-        blast_reach_to_box({units(20) + far_gap, units(4), units(20) + far_gap}, low, high);
+    const auto far = blast::box_reach({units(20) + far_gap, units(4), units(20) + far_gap}, box);
     check(
         far < 0 && far == static_cast<int16_t>(far_length >> 16), "the high word is sign-extended"
     );

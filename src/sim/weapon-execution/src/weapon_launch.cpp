@@ -344,47 +344,6 @@ int32_t projectile_damage(
     return damage;
 }
 
-float area_damage_scale(const WeaponDef& weapon, int32_t reach, int32_t radius) noexcept {
-    if (reach == 0)
-        return 1.0F;
-    const auto edge = static_cast<double>(weapon.edge_effectiveness);
-    const auto fraction = static_cast<double>(reach) / static_cast<double>(radius) - 1.0;
-    return static_cast<float>(fraction * fraction * (1.0 - edge) + edge);
-}
-
-bool note_blast_unit(AreaBlastVisits& visits, const Unit& unit) noexcept {
-    for (int32_t i = 0; i < visits.unit_count; ++i)
-        if (visits.units[i] == &unit)
-            return false;
-    if (visits.unit_count < area_blast_unit_capacity)
-        visits.units[visits.unit_count++] = &unit;
-    return true;
-}
-
-bool note_blast_feature(AreaBlastVisits& visits, uint32_t plot) noexcept {
-    for (int32_t i = 0; i < visits.feature_count; ++i)
-        if (visits.feature_plots[i] == plot)
-            return false;
-    if (visits.feature_count < area_blast_feature_capacity)
-        visits.feature_plots[visits.feature_count++] = plot;
-    return true;
-}
-
-int32_t blast_reach_to_box(
-    const FixedVector& point, const FixedVector& low, const FixedVector& high
-) noexcept {
-    FixedVector gap{};
-    for (std::size_t axis = 0; axis < gap.size(); ++axis) {
-        if (point[axis] < low[axis])
-            gap[axis] = wrap_sub(low[axis], point[axis]);
-        else if (high[axis] < point[axis])
-            gap[axis] = wrap_sub(point[axis], high[axis]);
-    }
-    const auto length =
-        std::bit_cast<uint32_t>(base::game_math::truncated_length(gap[0], gap[1], gap[2]));
-    return static_cast<int16_t>(length >> 16);
-}
-
 uint16_t impact_direction(const FixedVector& impact, const Unit& unit) noexcept {
     return static_cast<uint16_t>(
         base::game_math::direction(

@@ -30,7 +30,8 @@ target_link_libraries(oa-kingdoms-sim-features-placement
          oa::kingdoms::core::unit oa::kingdoms::data::defs_movement
          oa::kingdoms::sim::combat oa::sim::match_records oa::data::save_bank
          oa::kingdoms::sim::script oa::sim::sprite_animation
-  PRIVATE oa::formats::tdf oa::base::game_math oa::base::rand15 oa-options)
+  PRIVATE oa::formats::tdf oa::base::game_math oa::base::rand15 oa::sim::projectiles_shared
+          oa-options)
 target_compile_features(oa-kingdoms-sim-features-placement PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

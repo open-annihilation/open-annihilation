@@ -65,7 +65,8 @@ The placement target also publishes these headers under
 - `scatter.hpp` supplies `net_send_area_tile_damage` for
   `map::ImpactHooks::scatter_wide`. Bind the impact context to the match's
   `combat::ShotEnv` and its `feature_events` to `FeatureEvents` for the same map.
-  The walk visits both occupants before the feature. It uses the supplied
+  The walk is [the one both games share](../../../sim/projectiles-shared/README.md).
+  It visits both occupants before the feature. It uses the supplied
   score function when present and combat's damage calculation otherwise.
 - `scan.hpp` runs the visible features' sound timers. `update.hpp` advances
   the picture cursors and the active list, including fire, sinking, falling
