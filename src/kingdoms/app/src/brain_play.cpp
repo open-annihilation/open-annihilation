@@ -114,27 +114,6 @@ std::string packed_text(const char* text, int bytes) {
     return out;
 }
 
-std::string folder_id(std::string_view spec) {
-    std::size_t start = 0;
-    for (std::size_t index = 0; index < spec.size(); ++index) {
-        if (spec[index] == '/' || spec[index] == '\\')
-            start = index + 1;
-    }
-    if (start >= spec.size())
-        return {};
-    return std::string(spec.substr(start));
-}
-
-std::string printed_id(std::string_view spec) {
-    if (oa::app::brain_match_folder(spec)) {
-        const std::string id = folder_id(spec);
-        return id.empty() ? std::string("brain") : id;
-    }
-    if (!spec.empty())
-        return std::string(spec);
-    return "brain";
-}
-
 const char* order_command(const char* name, bool flag) {
     if (name == nullptr)
         return nullptr;
@@ -495,7 +474,7 @@ std::string seat_one(
     if (player < 0 || player >= OA_KINGDOMS_PLAYER_COUNT)
         return "the seat is out of range";
     HeldSeat& held = match.seats[static_cast<std::size_t>(player)];
-    held.id = printed_id(spec);
+    held.id = oa::app::seat_name({}, spec);
     if (oa::app::brain_match_builtin(spec)) {
         held.used = true;
         held.builtin = true;
@@ -601,14 +580,6 @@ void pool_amounts(const BrainMatch& match, int seat, double& stored, double& pro
     produced = pool.produced;
 }
 
-std::string status_of(const HeldSeat& held) {
-    if (!held.used || held.builtin)
-        return "built-in";
-    if (held.stopped)
-        return "stopped-at " + std::to_string(held.stopped_tick);
-    return "playing";
-}
-
 uint32_t tick_limit(uint64_t ticks) {
     return ticks > UINT32_MAX ? UINT32_MAX : static_cast<uint32_t>(ticks);
 }
@@ -669,7 +640,7 @@ open_brain_match(const BrainMatchSources& sources, std::ostream& out, std::strin
                 seat_one(*match, index, asked.spec, asked.level, facts, sources.user_folder);
             if (!reason.empty()) {
                 const std::string id = match->seats[static_cast<std::size_t>(index)].id.empty()
-                                           ? printed_id(asked.spec)
+                                           ? oa::app::seat_name({}, asked.spec)
                                            : match->seats[static_cast<std::size_t>(index)].id;
                 refuse_seat(out, index + 1, id, reason, error);
                 return nullptr;
@@ -756,48 +727,40 @@ void write_brain_match_report(const BrainMatch* match, std::ostream& out) {
             winner = 255;
         }
     }
-    oa::app::write_brain_match_heading(out, match->map_name, match->seed, match->ticks);
+    oa::app::BrainMatchReport report;
+    report.map = match->map_name;
+    report.seed = match->seed;
+    report.ticks = match->ticks;
+    report.tick = tick;
+    report.winner = winner;
+    report.reason = reason;
     for (int player = 0; player < 2; ++player) {
-        const HeldSeat& held = match->seats[static_cast<std::size_t>(player)];
-        const int seat = player + 1;
-        if (!held.used || held.builtin) {
-            const char* level = "hard";
+        const auto index = static_cast<std::size_t>(player);
+        const HeldSeat& held = match->seats[index];
+        auto& row = report.rows[index];
+        row.builtin = !held.used || held.builtin;
+        row.side = held.used ? held.side : player;
+        if (row.builtin) {
             if (held.builtin_difficulty == 0)
-                level = "easy";
+                row.level = "easy";
             else if (held.builtin_difficulty == 1)
-                level = "medium";
-            oa::app::write_brain_match_builtin(out, seat, level, held.used ? held.side : player);
+                row.level = "medium";
         } else {
-            oa::app::write_brain_match_brain(
-                out, seat, held.id, held.version, held.level, held.side
-            );
+            row.id = held.id;
+            row.version = held.version;
+            row.level = held.level;
+            row.instructions = held.instructions;
+            if (held.stopped) {
+                row.stopped_tick = held.stopped_tick;
+                row.stop_reason = held.stop_reason;
+            }
         }
-    }
-    oa::app::write_brain_match_end(out, tick, winner, reason);
-    for (int player = 0; player < 2; ++player) {
-        const HeldSeat& held = match->seats[static_cast<std::size_t>(player)];
-        const bool brain = held.used && !held.builtin;
         double stored = 0;
         double produced = 0;
         pool_amounts(*match, player, stored, produced);
-        const std::string status = status_of(held);
-        oa::app::write_brain_match_totals(
-            out,
-            player + 1,
-            live_count(*match, player),
-            0,
-            0,
-            0,
-            oa::app::brain_match_whole(stored),
-            0,
-            oa::app::brain_match_whole(produced),
-            0,
-            brain,
-            held.instructions,
-            status
-        );
-        if (brain && held.stopped)
-            oa::app::write_brain_match_stopped(out, player + 1, held.stop_reason);
+        row.units = live_count(*match, player);
+        row.metal = oa::app::brain_match_whole(stored);
+        row.metal_produced = oa::app::brain_match_whole(produced);
     }
     std::vector<sim::brains::DigestUnit> units;
     if (match->units != nullptr && match->unit_count > 0) {
@@ -820,10 +783,10 @@ void write_brain_match_report(const BrainMatch* match, std::ostream& out) {
             units.push_back(row);
         }
     }
-    const uint64_t digest = sim::brains::world_digest(
+    report.digest = sim::brains::world_digest(
         units.empty() ? nullptr : units.data(), static_cast<int>(units.size()), tick
     );
-    oa::app::write_brain_match_digest(out, digest);
+    oa::app::write_brain_match_report(out, report);
 }
 
 } // namespace oa::kingdoms::app

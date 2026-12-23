@@ -77,18 +77,6 @@ constexpr std::string_view kSeatNotSeated = "seat {number}: {brain} was not seat
 /// A match whose view could not open.
 constexpr std::string_view kViewNotOpen = "the match view could not open";
 
-/// The last path piece of a brain folder. A separator is `/` or `\`.
-std::string folder_id(std::string_view folder) {
-    std::size_t start = 0;
-    for (std::size_t index = 0; index < folder.size(); ++index) {
-        if (folder[index] == '/' || folder[index] == '\\')
-            start = index + 1;
-    }
-    if (start >= folder.size())
-        return {};
-    return std::string(folder.substr(start));
-}
-
 int32_t builtin_difficulty(std::string_view level) {
     if (level == "easy")
         return OA_DIFFICULTY_EASY;

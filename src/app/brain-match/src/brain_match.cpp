@@ -269,4 +269,71 @@ void write_brain_match_digest(std::ostream& out, uint64_t digest) {
     out << "brain match: digest " << text.str() << '\n';
 }
 
+std::string folder_id(std::string_view spec) {
+    std::size_t start = 0;
+    for (std::size_t index = 0; index < spec.size(); ++index) {
+        if (spec[index] == '/' || spec[index] == '\\')
+            start = index + 1;
+    }
+    if (start >= spec.size())
+        return {};
+    return std::string(spec.substr(start));
+}
+
+/// The id the report may print. A folder contributes its last piece, never
+/// the path.
+std::string seat_name(std::string_view recorded, std::string_view spec) {
+    if (!recorded.empty())
+        return std::string(recorded);
+    if (brain_match_folder(spec)) {
+        const std::string id = folder_id(spec);
+        if (!id.empty())
+            return id;
+        return "brain";
+    }
+    if (!spec.empty())
+        return std::string(spec);
+    return "brain";
+}
+
+void write_brain_match_report(std::ostream& out, const BrainMatchReport& report) {
+    write_brain_match_heading(out, report.map, report.seed, report.ticks);
+    int seat = 0;
+    for (const auto& row : report.rows) {
+        ++seat;
+        if (row.builtin)
+            write_brain_match_builtin(out, seat, row.level.empty() ? "hard" : row.level, row.side);
+        else
+            write_brain_match_brain(out, seat, row.id, row.version, row.level, row.side);
+    }
+    write_brain_match_end(out, report.tick, report.winner, report.reason);
+    seat = 0;
+    for (const auto& row : report.rows) {
+        ++seat;
+        std::string status = "playing";
+        if (row.builtin)
+            status = "built-in";
+        else if (row.stopped_tick)
+            status = "stopped-at " + std::to_string(*row.stopped_tick);
+        write_brain_match_totals(
+            out,
+            seat,
+            row.units,
+            row.built,
+            row.lost,
+            row.kills,
+            row.metal,
+            row.energy,
+            row.metal_produced,
+            row.energy_produced,
+            !row.builtin,
+            row.instructions,
+            status
+        );
+        if (!row.builtin && row.stopped_tick)
+            write_brain_match_stopped(out, seat, row.stop_reason);
+    }
+    write_brain_match_digest(out, report.digest);
+}
+
 } // namespace oa::app

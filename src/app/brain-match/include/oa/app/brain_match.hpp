@@ -243,4 +243,45 @@ void write_brain_match_side_lacked(std::ostream& out, int seat, int32_t side, ui
 /// @param digest the world digest
 void write_brain_match_digest(std::ostream& out, uint64_t digest);
 
+/// One player's identity, totals and optional script stop.
+struct BrainMatchRow {
+    bool builtin{};
+    std::string id;
+    std::string version;
+    std::string level;
+    int side{};
+    int64_t units{};
+    int64_t built{};
+    int64_t lost{};
+    int64_t kills{};
+    int64_t metal{};
+    int64_t energy{};
+    int64_t metal_produced{};
+    int64_t energy_produced{};
+    uint64_t instructions{};
+    std::optional<uint32_t> stopped_tick;
+    std::string stop_reason;
+};
+
+/// A completed match in seat order, with the game's own world digest.
+struct BrainMatchReport {
+    std::string map;
+    uint32_t seed{};
+    uint64_t ticks{};
+    std::array<BrainMatchRow, 2> rows{};
+    uint32_t tick{};
+    uint8_t winner{255};
+    BrainMatchEnd reason{BrainMatchEnd::going};
+    uint64_t digest{};
+};
+
+/// Return the last component of a folder seat's path.
+[[nodiscard]] std::string folder_id(std::string_view spec);
+
+/// Prefer the recorded id and never display the full folder path.
+[[nodiscard]] std::string seat_name(std::string_view recorded, std::string_view spec);
+
+/// Write both seats, the result, totals, stops and digest in report order.
+void write_brain_match_report(std::ostream& out, const BrainMatchReport& report);
+
 } // namespace oa::app

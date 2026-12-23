@@ -30,40 +30,6 @@
 namespace oa::app {
 namespace {
 
-/// The last path piece of a folder seat. A separator is `/` or `\`.
-std::string folder_id(std::string_view spec) {
-    std::size_t start = 0;
-    for (std::size_t index = 0; index < spec.size(); ++index) {
-        if (spec[index] == '/' || spec[index] == '\\')
-            start = index + 1;
-    }
-    if (start >= spec.size())
-        return {};
-    return std::string(spec.substr(start));
-}
-
-/// The id the report may print. A folder contributes its last piece, never
-/// the path.
-std::string seat_name(std::string_view recorded, const BrainMatchSeat& seat) {
-    if (!recorded.empty())
-        return std::string(recorded);
-    if (brain_match_folder(seat.spec)) {
-        const std::string id = folder_id(seat.spec);
-        if (!id.empty())
-            return id;
-        return "brain";
-    }
-    if (!seat.spec.empty())
-        return seat.spec;
-    return "brain";
-}
-
-std::string builtin_level_word(std::string_view level) {
-    if (level.empty())
-        return "hard";
-    return std::string(level);
-}
-
 int32_t builtin_difficulty(std::string_view level) {
     if (level == "easy")
         return OA_DIFFICULTY_EASY;
@@ -180,7 +146,7 @@ int Runtime::run_headless_brain_match(std::size_t ticks) {
         const bool seated = oa::sim::brains::brain_seated(*match_, player);
         if (seated && brain_unseated_reason_[player].empty())
             continue;
-        const std::string id = seat_name(brain_unseated_id_[player], seats[player]);
+        const std::string id = seat_name(brain_unseated_id_[player], seats[player].spec);
         const std::string reason = brain_unseated_reason_[player].empty()
                                        ? std::string("the brain could not be seated")
                                        : brain_unseated_reason_[player];
@@ -250,53 +216,41 @@ int Runtime::run_headless_brain_match(std::size_t ticks) {
     }
 
     const std::array<uint32_t, 2> live = live_units();
-    write_brain_match_heading(std::cout, options_.brain_map, brain_match_seed_, ticks);
+    BrainMatchReport report;
+    report.map = options_.brain_map;
+    report.seed = brain_match_seed_;
+    report.ticks = ticks;
+    report.tick = match_->state().game.tick;
+    report.winner = winner;
+    report.reason = reason;
     for (uint8_t player = 0; player < 2; ++player) {
-        const int seat = static_cast<int>(player) + 1;
-        // The side the seat played, which the match start may have changed
-        // from the one asked for: a side computer players cannot take.
-        const int side = static_cast<int>(match_->state().player_info[player].side);
-        if (brain_match_builtin(seats[player].spec))
-            write_brain_match_builtin(
-                std::cout, seat, builtin_level_word(seats[player].level), side
-            );
-        else {
-            const std::string id = seat_name(brain_seat_id_[player], seats[player]);
-            const std::string level =
-                brain_seat_level_[player].empty() ? seats[player].level : brain_seat_level_[player];
-            write_brain_match_brain(std::cout, seat, id, brain_seat_version_[player], level, side);
+        auto& row = report.rows[player];
+        row.side = static_cast<int>(match_->state().player_info[player].side);
+        row.builtin = brain_match_builtin(seats[player].spec);
+        row.level = seats[player].level;
+        if (!row.builtin) {
+            row.id = seat_name(brain_seat_id_[player], seats[player].spec);
+            row.version = brain_seat_version_[player];
+            if (!brain_seat_level_[player].empty())
+                row.level = brain_seat_level_[player];
+            if (brain_seat_stopped_[player]) {
+                row.stopped_tick = brain_stop_tick_[player];
+                row.stop_reason = brain_stop_text_[player];
+            }
         }
-    }
-    write_brain_match_end(std::cout, match_->state().game.tick, winner, reason);
-    for (uint8_t player = 0; player < 2; ++player) {
         const oa::Player& record = match_->state().game.players[player];
-        const bool builtin = brain_match_builtin(seats[player].spec);
-        const bool stopped = !builtin && brain_seat_stopped_[player];
-        std::string status = "playing";
-        if (builtin)
-            status = "built-in";
-        else if (stopped)
-            status = "stopped-at " + std::to_string(brain_stop_tick_[player]);
-        const int seat = static_cast<int>(player) + 1;
-        write_brain_match_totals(
-            std::cout,
-            seat,
-            static_cast<int64_t>(live[player]),
-            static_cast<int64_t>(record.units_created),
-            static_cast<int64_t>(record.losses),
-            static_cast<int64_t>(record.kills),
-            brain_match_whole(static_cast<double>(record.metal)),
-            brain_match_whole(static_cast<double>(record.energy)),
-            brain_match_whole(record.metal_produced_total),
-            brain_match_whole(record.energy_produced_total),
-            !builtin,
-            oa::sim::brains::seat_instructions(*match_, player),
-            status
-        );
-        if (stopped)
-            write_brain_match_stopped(std::cout, seat, brain_stop_text_[player]);
+        row.units = live[player];
+        row.built = static_cast<int64_t>(record.units_created);
+        row.lost = static_cast<int64_t>(record.losses);
+        row.kills = static_cast<int64_t>(record.kills);
+        row.metal = brain_match_whole(static_cast<double>(record.metal));
+        row.energy = brain_match_whole(static_cast<double>(record.energy));
+        row.metal_produced = brain_match_whole(record.metal_produced_total);
+        row.energy_produced = brain_match_whole(record.energy_produced_total);
+        row.instructions = oa::sim::brains::seat_instructions(*match_, player);
     }
-    write_brain_match_digest(std::cout, match_world_digest());
+    report.digest = match_world_digest();
+    write_brain_match_report(std::cout, report);
     std::cout.flush();
     const char* reason_word = end_word(reason);
     const uint32_t stopped = match_->state().game.tick;
