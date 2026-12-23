@@ -452,6 +452,66 @@ struct ModelSpray {
     }
 };
 
+/// The picture the processor keeps of a unit drawn from the model an
+/// installed graphics pack gives it: an index plane and a height plane, and
+/// the display's texture of the first. It is drawn again only when what it
+/// shows has changed.
+struct PackPicture {
+    /// The index plane, then the height plane, each of the picture's size.
+    /// The texture borrows the first, so the bytes move only as they grow.
+    std::vector<uint8_t> planes{};
+    present::core::Picture image{}; ///< its size, hotspot and key; no reference
+    int32_t width{};                ///< the columns the model takes of it
+    int32_t height{};               ///< and the rows
+    oa_ref32 texture{};             ///< the display's texture of the index plane
+    oa_ref32 palette{};             ///< the ramp the texture shows it in
+    const uint8_t* bound{};         ///< where the planes were when the texture took them
+    /// What the planes were drawn from, folded to one number; 0 for nothing.
+    uint64_t drawn_from{};
+    /// The cached pieces alone, before water or a death colours them: what
+    /// the glow over a unit under construction is made of.
+    std::vector<uint8_t> glow{};
+    uint64_t pose{};          ///< the pose the frame last recorded, folded to one number
+    uint64_t pose_revision{}; ///< the frame that pose was first recorded in
+};
+
+/// How the display mixes one rectangle, as the walk left it.
+struct PackMix {
+    decltype(KingdomsSoftwareBackend::blend_enabled) blend{};
+    decltype(KingdomsSoftwareBackend::weighted_blend) weighted{};
+    decltype(KingdomsSoftwareBackend::key_enabled) keyed{};
+    decltype(KingdomsSoftwareBackend::index_key) index_key{};
+    decltype(KingdomsSoftwareBackend::sample_key) sample_key{};
+};
+
+/// What the walk knows of one unit a graphics pack gives the model of, kept
+/// until the next walk for the draws that show it (draw_pack_model,
+/// draw_pack_shadow).
+struct PackDraw {
+    uint32_t mesh{};                         ///< its place among the frame's meshes
+    PackPicture* kept{};                     ///< the unit's picture
+    const MatchPalette* colours{};           ///< its side's colours and tables
+    const MatchPalette* building{};          ///< the colours of the glow over its construction
+    present::core::PicturePoint at{};        ///< where its position lies, frame pixels
+    present::core::PicturePoint shadow_at{}; ///< and where its shadow's does
+    PackMix body{};
+    PackMix shadow{};
+    PackMix glow{};
+    uint8_t opacity{255};
+    uint8_t shadow_opacity{};
+    uint8_t glow_opacity{};
+    bool shows_body{};   ///< the walk reached its body
+    bool shows_shadow{}; ///< and its shadow
+    bool shows_glow{};   ///< and the glow over its construction
+    uint8_t detail{1};   ///< frame pixels to each of the picture's
+    bool filter{};       ///< a coarser picture is smoothed
+    bool doubled{};      ///< its cached pieces are drawn at twice the size and halved
+    bool tints{};        ///< the heights up to `cut` take the water's colours
+    bool erases{};       ///< the heights up to `cut` do not show
+    uint8_t cut{};
+    uint32_t tick{}; ///< the time the glow is coloured for
+};
+
 /// Keeps each instance's private points paired with its type's shared geometry.
 struct MatchModel {
     std::unique_ptr<ModelWake> wake{};
@@ -461,6 +521,9 @@ struct MatchModel {
     /// Its pose of the model an installed graphics pack gives it, once a
     /// frame has drawn it so. It goes with `state`.
     std::unique_ptr<present::model::DrawnPose> drawn{};
+    /// The picture the processor keeps of it so drawn. It goes with `state`,
+    /// back to the match's spare ones (Setup::pack_spare).
+    std::unique_ptr<PackPicture> pack{};
 
     /// Resolves the script's piece numbers and the owning model's local links.
     sim::script::calls::PieceTable table() {
@@ -657,9 +720,31 @@ struct Setup {
     /// own (oa::present::model_binding::Replacements), found as the frames
     /// draw them. `geometry` names their pictures, so it goes first.
     oa::present::model_binding::Replacements replacements{};
+
+    /// Where the packs are read from.
+    struct PackSource {
+        /// What the player chose for the battle's picture, whether or not
+        /// the card draws it; null where no picture is asked for.
+        const GroundPicture* player{};
+        std::filesystem::path user{}; ///< the player's folder, once a frame was drawn
+        std::string map{};            ///< and the map's name
+    } packs{};
+
     /// The name the game's archives give each model a frame looked for a
     /// replacement of, by its root.
     std::map<oa_ref32, std::string> model_archives{};
+    /// The units of the frame being recorded that a pack gives the model of,
+    /// in the order of their places among its meshes.
+    std::vector<PackDraw> pack_draws{};
+    /// Pictures of units that are gone, for the next unit a pack gives a
+    /// model: the display's texture of one borrows its bytes.
+    std::vector<std::unique_ptr<PackPicture>> pack_spare{};
+    /// The picture a shadow or a glow is laid from, made anew for each.
+    PackPicture pack_scratch{};
+    /// The draws of those units, as the display's replay calls them.
+    present::scene::PackDraws pack_hooks{};
+    /// The cached pieces at twice the size, before they are halved.
+    std::vector<uint8_t> pack_doubled{};
     present::model::ModelCache geometry{};
     // One model per live unit and animated feature. Unit slot zero is unused,
     // leaving one model available for the building under the pointer.
@@ -1339,11 +1424,55 @@ void bind_models(Setup& setup);
 
 /// Binds the player's installed graphics packs for the frame the world walk
 /// is about to record (oa::app::bind_live_picture_replacements), so that the
-/// walk finds each unit's replacement model. A frame the card will not draw
-/// binds none, and its units are the game's own.
-/// @param setup the match, whose picture knows the player's Graphics folder
-/// @param card the card will draw the frame
-void bind_model_replacements(Setup& setup, bool card);
+/// walk finds each unit's replacement model. The renderer the player chose
+/// decides what of a pack is held: Software and Hardware 2D hold the models
+/// and their pictures alone. The folders are read when that choice changes,
+/// not each frame, and a zoomed view, which Software draws, keeps what the
+/// chosen renderer holds.
+/// @param[in,out] setup the match (Setup::packs)
+void bind_model_replacements(Setup& setup);
+
+/// Draws the body of a unit a graphics pack gives the model of, on the
+/// device a recorded frame is being drawn on: the shared raster fills the
+/// unit's kept planes when what they show has changed
+/// (oa::present::model_pipeline::draw_mesh), a death, the water or a digger's
+/// ground then colours or cuts them as they do the game's own picture, and
+/// the picture is laid at the unit's opacity. The glow over a unit under
+/// construction follows it. Bound as present::scene::PackDraws::body.
+/// @param context the match
+/// @param frame the frame being drawn
+/// @param mesh the unit's place among the frame's meshes
+/// @param[in,out] backend the device
+/// @param covers lay it without its mix
+void draw_pack_model(
+    void* context,
+    const present::scene::KingdomsFrame& frame,
+    uint32_t mesh,
+    present::core::SoftwareBackend& backend,
+    bool covers
+);
+
+/// Lays the shadow such a unit casts (oa::present::scene::MeshShadow::picture),
+/// half and half with the ground or at the strength it fades in with. Bound
+/// as present::scene::PackDraws::shadow, with the same arguments.
+void draw_pack_shadow(
+    void* context,
+    const present::scene::KingdomsFrame& frame,
+    uint32_t mesh,
+    present::core::SoftwareBackend& backend,
+    bool covers
+);
+
+/// Returns the draws of units a graphics pack gives the model of, bound to
+/// the match (draw_pack_model, draw_pack_shadow).
+/// @param setup the match, which outlives the result's use
+[[nodiscard]] present::scene::PackDraws pack_draws(Setup& setup);
+
+/// Returns the picture kept of a unit a pack gives the model of, taking one
+/// a unit that is gone left behind before making another.
+/// @param[in,out] setup the match
+/// @param[in,out] model the unit's model
+[[nodiscard]] PackPicture& pack_picture(Setup& setup, MatchModel& model);
 
 /// Connects the map and mission definitions to the match's live image and model stores.
 void bind_feature_assets(Setup& setup);

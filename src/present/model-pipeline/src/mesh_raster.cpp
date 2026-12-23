@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The processor's drawing of a posed model's faces into an index plane and
-// a depth plane, and a graphics pack's picture as palette indices.
+// a depth plane, what a posed model covers, and a graphics pack's picture as
+// palette indices.
 #include "oa/present/model_pipeline/mesh_raster.hpp"
 
 #include "oa/present/colour_vision/colour_vision.hpp"
@@ -84,7 +85,67 @@ struct FaceSpans {
     bool yield_equal{}; ///< leave a pixel whose height the plane already has
 };
 
-/// Walks one convex face's edges and fills its spans.
+/// The rows one convex face crosses, as its edges bound them.
+struct FaceRows {
+    int32_t top{};    ///< the first row
+    int32_t bottom{}; ///< the row after the last; `top` where it crosses none
+};
+
+/// Walks one convex face's edges, and keeps where they cross each row.
+///
+/// @param corners the face's corners on the planes, in order
+/// @param places where each corner lies on the picture; null for a face of one colour
+/// @param last_column a face wholly to the right of it crosses no row
+/// @param end_row the row after the last one kept
+/// @param[in,out] table takes the crossings, from the first row on
+/// @return the rows
+FaceRows walk_face(
+    std::span<const Corner> corners,
+    const TexturePlace* places,
+    int32_t last_column,
+    int32_t end_row,
+    std::vector<drawing::PolygonSpanRow>& table
+) {
+    const auto count = static_cast<int32_t>(corners.size());
+    const auto bounds = drawing::polygon_bounds(
+        corners.data(), count, {no_vertex_low, no_vertex_high, no_vertex_low, no_vertex_high}
+    );
+    if (bounds.max_x < 0 || bounds.min_x > last_column || bounds.max_y < 0 ||
+        bounds.min_y > end_row)
+        return {};
+    const FaceRows crossed{std::max(bounds.min_y, int32_t{0}), std::min(bounds.max_y, end_row)};
+    if (crossed.bottom <= crossed.top)
+        return {};
+    // An edge walk may write past the rows read for a twisted face.
+    const auto rows = static_cast<std::size_t>(crossed.bottom - crossed.top);
+    const std::size_t needed = rows * corners.size() + corners.size();
+    if (table.size() < needed)
+        table.resize(needed);
+    std::fill(
+        table.begin(),
+        table.begin() + static_cast<std::ptrdiff_t>(rows) + 1,
+        drawing::PolygonSpanRow{}
+    );
+    const std::span<drawing::PolygonSpanRow> into(table);
+    if (places != nullptr)
+        drawing::scan_polygon(
+            into,
+            corners.data(),
+            count,
+            bounds,
+            crossed.top,
+            crossed.bottom,
+            drawing::divide_steps,
+            [places](int32_t corner) noexcept { return places[corner]; }
+        );
+    else
+        drawing::scan_polygon(
+            into, corners.data(), count, bounds, crossed.top, crossed.bottom, drawing::divide_steps
+        );
+    return crossed;
+}
+
+/// Fills one convex face's spans.
 ///
 /// @param planes the planes
 /// @param corners the face's projected corners, in order
@@ -103,57 +164,14 @@ void fill_face(
     const FaceSpans& spans,
     std::vector<drawing::PolygonSpanRow>& table
 ) {
-    const auto count = static_cast<int32_t>(corners.size());
-    const auto bounds = drawing::polygon_bounds(
-        corners.data(), count, {no_vertex_low, no_vertex_high, no_vertex_low, no_vertex_high}
-    );
     // The last column and the last row stay as they are.
     const int32_t clip_right = planes.width - 1;
-    const int32_t last_row = planes.height - 1;
-    int32_t top = bounds.min_y;
-    int32_t bottom = bounds.max_y;
-    if (bounds.max_x < 0 || bounds.min_x > clip_right || bottom < 0 || top > last_row)
-        return;
-    top = std::max(top, int32_t{0});
-    bottom = std::min(bottom, last_row);
-    if (bottom <= top)
-        return;
-    // An edge walk may write past the rows read for a twisted face.
-    const auto rows = static_cast<std::size_t>(bottom - top);
-    const std::size_t needed = rows * corners.size() + corners.size();
-    if (table.size() < needed)
-        table.resize(needed);
-    std::fill(
-        table.begin(),
-        table.begin() + static_cast<std::ptrdiff_t>(rows) + 1,
-        drawing::PolygonSpanRow{}
-    );
-    if (places != nullptr)
-        drawing::scan_polygon(
-            std::span<drawing::PolygonSpanRow>(table),
-            corners.data(),
-            count,
-            bounds,
-            top,
-            bottom,
-            drawing::divide_steps,
-            [places](int32_t corner) noexcept { return places[corner]; }
-        );
-    else
-        drawing::scan_polygon(
-            std::span<drawing::PolygonSpanRow>(table),
-            corners.data(),
-            count,
-            bounds,
-            top,
-            bottom,
-            drawing::divide_steps
-        );
+    const FaceRows crossed = walk_face(corners, places, clip_right, planes.height - 1, table);
     const drawing::TexturedSpanSource<uint8_t, Address, Shade> source{
         address, shade, spans.key, spans.skip_key, spans.shaded, spans.yield_equal
     };
     std::size_t cursor = 0;
-    for (int32_t y = top; y < bottom; ++y, ++cursor) {
+    for (int32_t y = crossed.top; y < crossed.bottom; ++y, ++cursor) {
         drawing::PolygonSpanRow& row = table[cursor];
         if (static_cast<int32_t>(uint32_t(row.right) - uint32_t(row.left)) <= 0)
             continue;
@@ -326,6 +344,10 @@ void draw_mesh(
     const std::span<const uint8_t> table = look.shade;
     const std::size_t shade_rows = table.size() / shade_row_indices;
     const bool through_table = look.lit && shade_rows != 0;
+    // A cover without texels covers nothing.
+    const scene::FacePicture* cover = look.cover;
+    if (cover != nullptr && (cover->indices == nullptr || cover->width <= 0 || cover->height <= 0))
+        cover = nullptr;
     Scratch& held = scratch();
     for (std::size_t n = pieces.size(); n != 0; --n) {
         const scene::MeshPiece& piece = pieces[n - 1];
@@ -346,8 +368,10 @@ void draw_mesh(
             if (face.primitive >= source.primitives.size())
                 continue;
             const auto& indices = source.primitives[face.primitive].vertex_indices;
-            const bool own = !face.corners.empty();
-            const std::size_t count = own ? face.corners.size() : indices.size();
+            const bool packs = !face.corners.empty();
+            // A cover lies over a face as a game's own picture does.
+            const bool own = packs && cover == nullptr;
+            const std::size_t count = packs ? face.corners.size() : indices.size();
             if (count < 3 || indices.size() < count)
                 continue;
             int32_t face_row = unlit_shade_row;
@@ -400,7 +424,7 @@ void draw_mesh(
                 }
                 return stored;
             };
-            if ((face.flags & scene::face_colored) != 0) {
+            if (cover == nullptr && (face.flags & scene::face_colored) != 0) {
                 const uint8_t colour = face.color;
                 fill_face(
                     planes,
@@ -415,7 +439,8 @@ void draw_mesh(
                 );
                 continue;
             }
-            const scene::FacePicture* const picture = picture_of(face, look);
+            const scene::FacePicture* const picture =
+                cover != nullptr ? cover : picture_of(face, look);
             if (picture == nullptr)
                 continue;
             const int32_t width = picture->width;
@@ -428,7 +453,8 @@ void draw_mesh(
                          static_cast<uint32_t>(scene::texel_place(face.corners[corner].v, height))}
                     );
             } else {
-                if (count != stretched_corners && !(policy.textured_triangles && count == 3))
+                if (count != stretched_corners &&
+                    !((policy.textured_triangles || packs) && count == 3))
                     continue;
                 const uint32_t right = drawing::polygon::fixed(width - policy.texture_inset);
                 const uint32_t bottom = drawing::polygon::fixed(height - policy.texture_inset);
@@ -461,6 +487,75 @@ void draw_mesh(
             );
         }
     }
+}
+
+ModelCover cover_model(
+    const scene::MeshModel& model,
+    std::span<const scene::MeshPiece> pieces,
+    bool shadow,
+    int32_t max_side
+) {
+    ModelCover cover;
+    if (model.model == nullptr)
+        return cover;
+    // Every face's corners on the screen, one face after another.
+    std::vector<Corner> corners;
+    std::vector<std::size_t> counts;
+    Bounds bounds(true);
+    for (const scene::MeshPiece& piece : pieces) {
+        if ((piece.flags & scene::piece_visible) == 0 ||
+            piece.object >= model.model->objects.size())
+            continue;
+        for (const auto& face : model.model->objects[piece.object].primitives) {
+            const auto& indices = face.vertex_indices;
+            if (indices.size() < 3 ||
+                std::any_of(indices.begin(), indices.end(), [&](uint16_t index) {
+                    return index >= piece.points.size();
+                }))
+                continue;
+            for (const uint16_t index : indices) {
+                const auto& point = piece.points[index];
+                const auto at = project_fixed(point.x, point.y, point.z, 1, shadow, false);
+                bounds.extend(at.x, at.y);
+                corners.push_back({at.x, at.y, at.depth, 0});
+            }
+            counts.push_back(indices.size());
+        }
+    }
+    if (counts.empty() || bounds.max_x <= bounds.min_x || bounds.max_y <= bounds.min_y)
+        return cover;
+    const int64_t width = int64_t{bounds.max_x} - bounds.min_x;
+    const int64_t height = int64_t{bounds.max_y} - bounds.min_y;
+    if (width > max_side || height > max_side)
+        return cover;
+    cover.width = static_cast<int32_t>(width);
+    cover.height = static_cast<int32_t>(height);
+    cover.origin_x = -bounds.min_x;
+    cover.origin_y = -bounds.min_y;
+    cover.pixels.assign(static_cast<std::size_t>(width * height), 0);
+    for (Corner& corner : corners) {
+        corner.x -= bounds.min_x;
+        corner.y -= bounds.min_y;
+    }
+    auto& table = scratch().rows;
+    std::span<const Corner> rest(corners);
+    for (const std::size_t count : counts) {
+        const FaceRows crossed =
+            walk_face(rest.first(count), nullptr, cover.width, cover.height, table);
+        rest = rest.subspan(count);
+        for (int32_t y = crossed.top; y < crossed.bottom; ++y) {
+            // A face turned away runs its sides the other way round.
+            const auto& row = table[static_cast<std::size_t>(y - crossed.top)];
+            const int32_t low = std::clamp(std::min(row.left, row.right), 0, cover.width);
+            const int32_t high = std::clamp(std::max(row.left, row.right), 0, cover.width);
+            std::fill_n(
+                cover.pixels.begin() + static_cast<std::ptrdiff_t>(y) * cover.width + low,
+                high - low,
+                uint8_t{1}
+            );
+        }
+    }
+    return cover;
 }
 
 } // namespace oa::present::model_pipeline

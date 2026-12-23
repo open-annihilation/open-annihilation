@@ -33,11 +33,13 @@ A model is recorded twice. `record_mesh` adds a `model` entry where its body dra
 
 `record_shadow` records a model's shadow before the model, at its place among the draws. `record_shimmer` records the glow over a unit under construction as a picture in the side's construction colours; the device draws the `commit` that follows instead, so `shimmers` names those pictures. The mesh also says how strongly it covers, and that it is the silhouette of a dying unit.
 
+A unit an installed graphics pack gives the model of (`MeshModel::from_pack`) has no rectangles: its `model` entry and its shadow's `model_shadow` entry are what the device draws, through the match's `PackDraws`. Its pose keeps its number from frame to frame until a piece moves (`MeshRequest::pose_revision`), so its picture is not drawn again while it stands still.
+
 A rectangle that the mesh can stand in for names it (`DeviceQuad::mesh`). The match leaves out a body under construction, below the sea, dug into the ground or drawn as a silhouette.
 
 ## The replay
 
-`replay_pending` draws what the device has not drawn yet: the ground, the draws under the fog, the fog, and the draws over it. The match calls it after each rectangle of `layers`, whose texture the next model writes over, and before anything writes to the display itself. `replay_draws` and `replay_quads` draw a part of a frame for the pictures made from it afterwards. A ring is drawn a line for each pair of its points, and a bolt by the shared `draw_bolt`. All of them put the device's blend and keys back. Given a `BlendMap`, they also count what was mixed on each pixel, which is how a card's picture is compared (`docs/kingdoms/rendering.md`). A picture made for a card skips the points: the match draws those on the desktop layer over it as they are recorded.
+`replay_pending` draws what the device has not drawn yet: the ground, the draws under the fog, the fog, and the draws over it. The match calls it after each rectangle of `layers`, whose texture the next model writes over, and before anything writes to the display itself. `replay_draws` and `replay_quads` draw a part of a frame for the pictures made from it afterwards. Where a `model` or `model_shadow` entry is a pack's model, `replay_draws` and `replay_pending` call the match's `PackDraws`, which fills the unit's picture with the shared raster (`oa::present::model_pipeline::draw_mesh`) and lays it on the device; without one such an entry draws nothing, as every other mesh entry does. A ring is drawn a line for each pair of its points, and a bolt by the shared `draw_bolt`. All of them put the device's blend and keys back. Given a `BlendMap`, they also count what was mixed on each pixel, which is how a card's picture is compared (`docs/kingdoms/rendering.md`). A picture made for a card skips the points: the match draws those on the desktop layer over it as they are recorded.
 
 ## The profile
 

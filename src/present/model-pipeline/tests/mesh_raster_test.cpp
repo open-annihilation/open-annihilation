@@ -334,6 +334,53 @@ void an_unlit_picture_can_yield_at_one_height() {
     OA_CHECK(earlier.at(5, 5) == 81);
 }
 
+void a_cover_lies_over_every_face_in_place_of_its_own() {
+    // A face of one colour, a square of a pack's two triangles with a picture
+    // and coordinates of their own, and a game's own face with a picture.
+    const std::array<uint8_t, 1> plain_texel{99};
+    const scene::FacePicture plain{plain_texel.data(), 1, 1};
+    const std::array<scene::PicturePoint, 3> upper{top_left, top_left, top_left};
+    const std::array<scene::PicturePoint, 3> lower{top_left, top_left, top_left};
+    Shape shape;
+    scene::MeshFace& colour = shape.rectangle(0, 0, 8, 8, 1);
+    colour.flags = scene::face_colored;
+    colour.color = 40;
+    scene::MeshFace& first = shape.polygon({{12, 0}, {20, 0}, {20, 8}, {20, 8}}, 1);
+    first.corners = upper;
+    first.indexed = &plain;
+    scene::MeshFace& second = shape.polygon({{12, 0}, {20, 8}, {12, 8}, {12, 8}}, 1);
+    second.corners = lower;
+    second.indexed = &plain;
+    shape.rectangle(0, 12, 8, 20, 1).picture = &plain;
+    shape.ready();
+    ModelPolicy policy{};
+    policy.texture_inset = 0;
+    MeshLook look;
+    look.policy = &policy;
+    Planes own;
+    draw_mesh(own.planes(), shape.mesh, shape.pieces, {}, look, place, nullptr);
+    OA_CHECK(own.at(2, 2) == 40 && own.at(6, 6) == 40);
+    OA_CHECK(own.at(18, 2) == 99 && own.at(14, 6) == 99 && own.at(2, 14) == 99);
+    // In stone each shows the four blocks of the cover, stretched over its
+    // corners: the pack's first triangle from the picture's top left, top
+    // right and bottom right, though every corner of its own names one texel.
+    look.cover = &blocks;
+    Planes stone;
+    draw_mesh(stone.planes(), shape.mesh, shape.pieces, {}, look, place, nullptr);
+    OA_CHECK(stone.at(1, 1) == 11 && stone.at(6, 1) == 12);
+    OA_CHECK(stone.at(1, 6) == 13 && stone.at(6, 6) == 14);
+    OA_CHECK(stone.at(15, 1) == 11 && stone.at(18, 1) == 12 && stone.at(19, 5) == 14);
+    OA_CHECK(stone.at(1, 13) == 11 && stone.at(6, 18) == 14);
+    for (const uint8_t index : stone.indices)
+        OA_CHECK(index != 40 && index != 99);
+    // A cover without texels covers nothing.
+    const scene::FacePicture none{};
+    look.cover = &none;
+    Planes bare;
+    draw_mesh(bare.planes(), shape.mesh, shape.pieces, {}, look, place, nullptr);
+    OA_CHECK(bare.indices == own.indices);
+}
+
 void leaves_out_a_face_turned_away() {
     // The same square with its corners in the other order: bottom left, bottom
     // right, top right, top left.
@@ -395,6 +442,7 @@ int main() {
     reads_a_lit_mesh_through_the_shade_table();
     draws_the_pieces_a_pass_names();
     an_unlit_picture_can_yield_at_one_height();
+    a_cover_lies_over_every_face_in_place_of_its_own();
     leaves_out_a_face_turned_away();
     indexes_a_packs_picture();
     return oa::test::check_exit_status();

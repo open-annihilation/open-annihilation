@@ -37,7 +37,7 @@ present::model::DrawnGeometry* replacement_model(
     bool feature,
     uint8_t colour_set
 ) {
-    const auto* lookup = oa::present::gpu_world::bound_drawing_replacements();
+    const auto* lookup = oa::present::gpu_world::bound_model_replacements();
     if (lookup == nullptr || lookup->model_count() == 0)
         return nullptr;
     ready_mesh(active, geometry);
@@ -78,6 +78,70 @@ struct MatchPainter : present::model::IndexedLayers {
     /// own model whose pose it takes; null for the game's own.
     present::model::DrawnGeometry* drawn{};
     MatchModel* live{};
+    /// The side's colours, and those of the glow over a construction; null
+    /// for a map feature's.
+    const MatchPalette* colours{};
+    const MatchPalette* building{};
+    bool doubled{}; ///< the cached pieces are drawn at twice the size and halved
+
+    /// Returns what the frame's draws need of a unit a pack gives the model
+    /// of, noted the first time one of its layers is reached.
+    /// @param place the unit's place among the frame's meshes
+    PackDraw& noted(uint32_t place) {
+        auto& draws = active.pack_draws;
+        if (draws.empty() || draws.back().mesh != place) {
+            const auto found = std::ranges::find(draws, place, &PackDraw::mesh);
+            if (found != draws.end())
+                return *found;
+            auto& note = draws.emplace_back();
+            note.mesh = place;
+            note.kept = &pack_picture(active, *live);
+            note.colours = colours;
+            note.building = building;
+            note.doubled = doubled;
+            note.filter = scene.filter;
+            note.tick = scene.tick;
+        }
+        return draws.back();
+    }
+
+    /// Reads how the display mixes the rectangle the walk is about to lay.
+    PackMix mix() const {
+        const auto& record = active.software->record;
+        return {
+            record.blend_enabled,
+            record.weighted_blend,
+            record.key_enabled,
+            record.index_key,
+            record.sample_key
+        };
+    }
+
+    /// Numbers the pose just recorded: a pack's model is posed again each
+    /// frame, and its number changes only when a piece has moved or shows
+    /// otherwise.
+    /// @param first the first of the pieces the pose added to the frame
+    uint64_t pose_revision(std::size_t first) {
+        constexpr uint64_t prime = 0x100000001b3;
+        uint64_t folded = 0xcbf29ce484222325;
+        const auto fold = [&](uint64_t word) { folded = (folded ^ word) * prime; };
+        const auto& world = active.software->world;
+        for (const auto& piece : std::span(world.mesh_pieces).subspan(first)) {
+            fold(piece.object);
+            fold(piece.flags);
+            for (const auto& point : piece.points) {
+                fold(static_cast<uint32_t>(point.x));
+                fold(static_cast<uint32_t>(point.y));
+                fold(static_cast<uint32_t>(point.z));
+            }
+        }
+        auto& kept = pack_picture(active, *live);
+        if (kept.pose != folded || kept.pose_revision == 0) {
+            kept.pose = folded;
+            kept.pose_revision = world.revision;
+        }
+        return kept.pose_revision;
+    }
 
     /// Records the model's pose at this place among the draws, once.
     void record() {
@@ -104,6 +168,8 @@ struct MatchPainter : present::model::IndexedLayers {
         request.shows_cached =
             scene.layers.unit.build_remaining < 0.5f && object.first_surface.picture;
         request.shows_moving = object.second_surface.picture != 0;
+        if (drawn)
+            request.pose_revision = pose_revision(first);
         recorded = present::scene::record_mesh(world, request, first, reserved) + 1;
     }
 
@@ -198,13 +264,59 @@ struct MatchPainter : present::model::IndexedLayers {
             const bool fades =
                 (unit.flags & OA_KINGDOMS_UNIT_STRUCTURE) != 0 && unit.build_remaining != 0;
             const auto shape = drawn ? cover_picture(true) : layer_picture(layer, unpacked);
-            if (!shape.pixels.empty())
+            if (!shape.pixels.empty()) {
                 reserved = present::scene::record_shadow(
                     display.world,
                     shape,
                     std::max<int32_t>(scene.layers.sea, height(unit)),
                     fades ? std::optional(alpha) : std::nullopt
                 );
+                // The frame's draws reach the shadow before the mesh is recorded.
+                if (drawn)
+                    display.world.meshes[*reserved].model = request.model;
+            }
+        }
+        if (drawn) {
+            // A pack's model has no rectangle of the game's: the frame's
+            // draws lay its shadow, its body and its glow where the mesh and
+            // its shadow stand among them (draw_pack_model, draw_pack_shadow).
+            if (!display.recording)
+                return;
+            const auto& object = scene.layers.object;
+            if (&layer == &object.shadow) {
+                if (!reserved)
+                    return;
+                auto& note = noted(*reserved);
+                note.shows_shadow = true;
+                note.shadow_at = at;
+                note.shadow_opacity = alpha;
+                note.shadow = mix();
+                return;
+            }
+            auto& note = noted(recorded - 1);
+            if (&layer == &object.build_shimmer) {
+                note.shows_glow = true;
+                note.glow_opacity = alpha;
+                note.glow = mix();
+                return;
+            }
+            if (note.shows_body)
+                return;
+            note.shows_body = true;
+            note.at = at;
+            note.opacity = alpha;
+            note.body = mix();
+            note.detail = std::max<uint8_t>(layer.detail_divisor, 1);
+            const int32_t height = unit.pos_y >> 16;
+            if (height < scene.layers.sea) {
+                note.tints = true;
+                note.cut = static_cast<uint8_t>(present::model::water_line(scene.layers));
+            } else if (scene.layers.traits & OA_KINGDOMS_TRAIT_DIGGER) {
+                constexpr uint8_t digger_ground = 125;
+                note.erases = true;
+                note.cut = digger_ground;
+            }
+            return;
         }
         const auto first = display.world.layers.size();
         IndexedLayers::quad(layer, at, alpha);
@@ -570,8 +682,16 @@ void draw_match_model(void* context, present::model::ModelView view) {
     MatchPainter painter{indexed, active, request};
     painter.drawn = drawn;
     painter.live = live;
-    if (!scenery_colours)
+    painter.colours = &colours;
+    painter.doubled = mesh.double_size;
+    if (!scenery_colours) {
         painter.build_colours = present::scene::build_colour_set(static_cast<uint8_t>(side_index));
+        painter.building = &active.build_colours.at(side_index);
+    }
+    // The game's own picture of a unit a pack gives the model of is not
+    // shown, so it is neither painted nor handed to the display.
+    if (drawn)
+        scene.layers.paint = scene.layers.upload = false;
     model::ui_hud_draw_overlay_scene(painter, scene, active.pace->refresh);
     // A model with nothing of its body to show is in the frame too.
     painter.record();

@@ -143,8 +143,8 @@ uint32_t record_mesh(
     mesh.colour_set = request.colour_set;
     mesh.model = request.model;
     mesh.pose = request.pose;
-    // The match poses a model again without saying whether it moved.
-    mesh.pose_revision = frame.revision;
+    // The match poses a model of the game's again without saying whether it moved.
+    mesh.pose_revision = request.pose_revision.value_or(frame.revision);
     mesh.first_piece = static_cast<uint32_t>(first_piece);
     mesh.piece_count = static_cast<uint32_t>(frame.mesh_pieces.size() - first_piece);
     mesh.position = {request.position.x, request.position.y, request.position.z};

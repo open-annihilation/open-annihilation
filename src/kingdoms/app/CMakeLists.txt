@@ -2906,11 +2906,25 @@ Ticks run: 1470 of 1470.
       set(oa_pack_models_memory --pack-memory 8192)
     endif()
     oa_add_kingdoms_native_check(native-kingdoms-pack-models ${Python3_EXECUTABLE}
-      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_pack_models.py" ${oa_pack_models_memory}
-      $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)
-    if(TEST native-kingdoms-pack-models)
-      set_tests_properties(native-kingdoms-pack-models PROPERTIES TIMEOUT 600 PROCESSORS 3)
-    endif()
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_pack_models.py"
+      card ${oa_pack_models_memory} $<TARGET_FILE:oa-game>
+      --game kingdoms --headless-check --skip-intro --mute --seed 7)
+    # The same lodestones as Software and Hardware 2D draw them, and a zombie
+    # a pack gives a model of, in the ice.
+    oa_add_kingdoms_native_check(native-kingdoms-pack-models-processor ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_pack_models.py"
+      processor ${oa_pack_models_memory} $<TARGET_FILE:oa-game>
+      --game kingdoms --headless-check --skip-intro --mute --seed 7)
+    oa_add_kingdoms_native_check(native-kingdoms-pack-models-ice ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_pack_models.py"
+      ice $<TARGET_FILE:oa-tool> $<TARGET_FILE:oa-game>
+      --game kingdoms --headless-check --skip-intro --mute --seed 7)
+    foreach(check IN ITEMS native-kingdoms-pack-models native-kingdoms-pack-models-processor
+        native-kingdoms-pack-models-ice)
+      if(TEST ${check})
+        set_tests_properties(${check} PROPERTIES TIMEOUT 600 PROCESSORS 3)
+      endif()
+    endforeach()
 
     function(oa_kingdoms_terrain_refusal id status message)
       set(path "${oa_kingdoms_checks}/terrain-${id}")

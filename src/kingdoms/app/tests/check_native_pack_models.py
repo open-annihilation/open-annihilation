@@ -2,9 +2,10 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""A Kingdoms battle in Full 3D draws a unit from an installed pack's model.
+"""A Kingdoms battle draws a unit from an installed pack's model.
 
-Usage: check_native_pack_models.py [--pack-memory KIB] GAME [ARGUMENT...]
+Usage: check_native_pack_models.py card|processor [--pack-memory KIB] GAME [ARGUMENT...]
+       check_native_pack_models.py ice TOOL GAME [ARGUMENT...]
 
 The check writes a small graphics pack into the player's Graphics folder. It
 is drawn here: nothing in it is read from a game. The pack names two models.
@@ -18,10 +19,18 @@ carry a small square each, and the last piece is one small triangle.
 The hall's model has one node, which is no piece of the hall, so the hall is
 drawn as the game draws it and the log names the pieces.
 
+With `card` the battles are drawn by Full 3D. With `processor` they are drawn
+by Software and by Hardware 2D, which show the same picture; the pack's
+colours are then the game's own nearest ones, and nothing outside the
+replaced units and their shadows differs from the picture without the pack.
+With `ice` a mod gives Aramon's archers a weapon that freezes, and a zombie
+the pack gives a model of its own ends as a statue in the ice.
+
 Two battles are played, each with the pack and without it. In the first the
 player builds a lodestone and a hall, and a raid reaches the lodestone: the
 lodestone is seen while it is built, finished and damaged, and the hall
-finished. In the second the computer, the other owner, has a lodestone.
+finished. In the second the computer, the other owner, has a lodestone,
+which the processor also draws while it is built.
 With the pack, the squares show the pack's colours and the owner's colours
 at named points, and their own shadow lies on the ground beside them; while
 the lodestone is built the glow lies over the squares. Without the pack
@@ -39,7 +48,8 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from battle_steps import check, native_offline, ppm_pixel
+from battle_steps import check, darien_steps, native_offline, ppm_pixel
+from check_native_mod_unit import archives
 
 PACK = "pack-models-check"
 EDGE = 64
@@ -95,11 +105,17 @@ def mark(along, block):
     return points, (inside,) * 4, (0, 3, 2, 0, 2, 1)
 
 
+def level(height):
+    """A level square about a point above the piece's origin, as `square` lays it."""
+    points, coordinates, indices = square(0.0)
+    return tuple((x, height, z) for x, _, z in points), coordinates, indices
+
+
 def model(pieces, squares):
     """A glTF binary with one node for each piece.
 
-    With `squares`, the first piece carries the two squares and each piece
-    named in MARKS a mark of its own.
+    `squares` are the first piece's: one of the plain picture and one of the
+    owner's, or none. With them each piece named in MARKS has a mark of its own.
     """
     blob = bytearray()
     views = []
@@ -128,8 +144,8 @@ def model(pieces, squares):
     meshes = []
     for index, name in enumerate(pieces):
         if index == 0 and squares:
-            meshes.append({"primitives": [triangles(*square(-CENTRE), 0),
-                                          triangles(*square(CENTRE), 1)]})
+            meshes.append({"primitives": [triangles(*shape, material)
+                                          for material, shape in enumerate(squares)]})
             continue
         if squares and name in MARKS:
             meshes.append({"primitives": [triangles(*mark(*MARKS[name]), 0)]})
@@ -151,30 +167,31 @@ def model(pieces, squares):
             struct.pack("<I", len(blob)) + b"BIN\x00" + bytes(blob))
 
 
-MANIFEST = f"""oagfx: 1
-id: {PACK}
-name: Pack models check
-version: "1.0"
-author:
-  name: The Open Annihilation Authors
-description: Two models drawn for one check.
-priority: 10
-licence: GPL-3.0-only. Original work of the Open Annihilation Authors.
-supportedGames: [kingdoms]
-assets:
-  - original: objects3d/tarlode.3do
-    file: objects3d/tarlode.glb
-    role: model
-    surfaces:
+SURFACES = f"""    surfaces:
       - material: body
         texture: {PACK}/body
       - material: owner
         texture: {PACK}/owner
         owner-colour: true
-  - original: objects3d/tarhell.3do
-    file: objects3d/tarhell.glb
-    role: model
-  - original: {PACK}/body
+"""
+
+
+def manifest(models):
+    """The pack's manifest. `models` names each unit's model and whether its parts take the pictures."""
+    listed = "".join(f"  - original: objects3d/{name}.3do\n    file: objects3d/{name}.glb\n    role: model\n" +
+                     (SURFACES if pictured else "") for name, pictured in models)
+    return f"""oagfx: 1
+id: {PACK}
+name: Pack models check
+version: "1.0"
+author:
+  name: The Open Annihilation Authors
+description: Models drawn for one check.
+priority: 10
+licence: GPL-3.0-only. Original work of the Open Annihilation Authors.
+supportedGames: [kingdoms]
+assets:
+{listed}  - original: {PACK}/body
     file: textures/body.rgba
     role: texture
     format: rgba8
@@ -189,39 +206,59 @@ assets:
 """
 
 
-def write_pack(user, lodestone=LODESTONE, hall=("no-piece-of-the-hall",)):
-    """Write the pack into the player's Graphics folder."""
+LODESTONE_AND_HALL = {"tarlode": (LODESTONE, (square(-CENTRE), square(CENTRE))),
+                      "tarhell": (("no-piece-of-the-hall",), ())}
+
+
+def write_pack(user, models):
+    """Write the pack into the player's Graphics folder. Returns how many bytes its models take."""
     root = Path(user) / "Graphics" / PACK
     (root / "objects3d").mkdir(parents=True)
     (root / "textures").mkdir()
-    (root / "oagfx.yaml").write_text(MANIFEST, encoding="utf-8")
-    (root / "objects3d" / "tarlode.glb").write_bytes(model(lodestone, True))
-    (root / "objects3d" / "tarhell.glb").write_bytes(model(hall, False))
+    (root / "oagfx.yaml").write_text(manifest([(name, bool(squares)) for name, (_, squares) in models.items()]),
+                                     encoding="utf-8")
     (root / "textures" / "body.rgba").write_bytes(blocks(BODY_BLOCKS, 2))
     (root / "textures" / "owner.rgba").write_bytes(blocks(OWNER_BLOCKS, 2))
+    size = 0
+    for name, (pieces, squares) in models.items():
+        size += (root / "objects3d" / f"{name}.glb").write_bytes(model(pieces, squares))
+    return size
 
 
-def battle(command, name, ticks, display, terrain, pack, lodestone=LODESTONE, facts=()):
-    """Run one battle to a tick in Full 3D. Returns its report, its notes and its picture."""
+# The renderers, and how a report names each where it has no window.
+RENDERERS = {"full-3d": "SDL software card executor", "software": "software",
+             "hardware-2d": "SDL software texture"}
+
+
+def battle(command, name, ticks, display, renderer, models, steps=(None,), facts=()):
+    """Run one battle to a tick, with a pack of `models` or without one.
+
+    Returns its report, the lines it wrote of the pack and its picture.
+    """
     with tempfile.TemporaryDirectory() as folder:
         user = Path(folder) / "player"
         (user / "Graphics").mkdir(parents=True)
-        if pack:
-            write_pack(user, lodestone)
+        size = write_pack(user, models) if models else 0
         pictures, notes = [], []
-        report = check([*command, "--renderer=full-3d", "--terrain", terrain, "--resolution", "640x480",
-                        "--match-ticks", str(ticks)], name, [None], None,
-                       "Renderer: full-3d (SDL software card executor)", f"Ticks run: {ticks} of {ticks}.",
+        report = check([*command, f"--renderer={renderer}", "--match-ticks", str(ticks)], name, list(steps), None,
+                       f"Renderer: {renderer} ({RENDERERS[renderer]})", f"Ticks run: {ticks} of {ticks}.",
                        *facts, display=display, snapshot=True, pictures=pictures, notes=notes,
                        extra=("--user-folder", str(user)), timeout=240)
+        if models:
+            # The models and the two pictures are all this pack has, and all
+            # any renderer holds of it.
+            held = (f"open-annihilation: graphics packs for {renderer}: {len(models)} models of {size} bytes, "
+                    f"pictures of {2 * EDGE * EDGE * 4} bytes, materials of 0 bytes, 0 suns, 0 effect lists, "
+                    "0 shader sources")
+            if notes.count(held) != 1:
+                sys.exit(f"{name}: the game did not say once {held!r}: {notes}")
+            notes.remove(held)
         return report, notes, pictures[0]
 
 
 # What the game says of the pack: the lodestone is drawn from it, and the
 # hall, whose model has none of its pieces, is not.
 SAID = f"open-annihilation: graphics pack {PACK}: objects3d/"
-# The start of the one line that says what the packs hold: this one's two models.
-HELD = "open-annihilation: graphics packs for full-3d: 2 models of "
 LODESTONE_NOTE = SAID + "tarlode.3do: drawn from the pack's model, 19 points"
 HALL_NOTE = (SAID + "tarhell.3do: the replacement is missing pieces: targround, buildpad, emitbuild, "
              "damage1, damage2, damage10, damage3, damage4, damage5, damage6, damage7, damage8, "
@@ -259,6 +296,12 @@ VIEWS = {
                     "159c9d4ad5bc03112bcb03f8ac6465bb1795c1d52e1403d1d0db9d71689f5d01"),
 }
 
+# The computer's lodestone while it is built, which the processor's check
+# also reads.
+OTHER_BUILT = "other owner, being built"
+BUILT_VIEW = ("Inner Circle", CIRCLE, CIRCLE_MOVES, 500, 299, "Viewing seat 1, slot 299, build remaining 0.329412.",
+              [LODESTONE_NOTE], None)
+
 # Points of the frame, counted from where the lodestone stands in it. The
 # squares are held 56 above it, which lifts them 28 rows. The game turns a
 # model half way round, so the plain square lies to the west with its
@@ -280,14 +323,26 @@ HIDDEN_MARK = (0, -58)
 OWNER_SHADES = {0: ((165, 195, 255), (57, 81, 132)), 1: ((255, 73, 0), (148, 0, 0))}
 
 
-def view(command, name, pack):
+# Each view's frame in Software without the pack, recorded as the ones above.
+PROCESSOR_FRAMES = {
+    "being built": "2331f8d5aadffbe0ce2e0fa0d0f4afa2ebefd97d64397780ee4285d2bbaf9264",
+    "finished": "39aa74feabe56e1b84afb5793831af3dca435a4c40a25ef1ff1de98ba1e2f760",
+    "damaged": "ee372c3c448428740d93ea4da3c7432c1b59a1c853c0570b11a8fbdf67a8157c",
+    "other owner": "8fa2366abb47d12d744d0406c2ccb6fc6b90bc1d2f563dde4bde7359b46ba347",
+    OTHER_BUILT: "61d91cb2af7125613461258e62d52601af0d0f6ec3bdec0670dc806fee4f2146",
+}
+
+
+def view(command, name, pack, renderer="full-3d"):
     """Play one view's battle, with the pack or without. Returns its report, notes and frame."""
-    terrain, display, moves, ticks, slot, fact, _, _ = VIEWS[name]
-    return battle(command, f"{name}, {'with' if pack else 'without'} the pack", ticks,
-                  dict(display, moves=moves, view_unit=slot), terrain, pack, facts=(fact,))
+    terrain, display, moves, ticks, slot, fact, _, _ = VIEWS.get(name, BUILT_VIEW)
+    return battle([*command, "--terrain", terrain, "--resolution", "640x480"],
+                  f"{name}, {renderer}, {'with' if pack else 'without'} the pack", ticks,
+                  dict(display, moves=moves, view_unit=slot), renderer, LODESTONE_AND_HALL if pack else None,
+                  facts=(fact,))
 
 
-def peak(command, name, pack):
+def peak(command, name, pack, renderer):
     """Play one view's battle and return the most memory the game held, in KiB."""
     terrain, display, moves, ticks, slot, fact, _, _ = VIEWS[name]
     with tempfile.TemporaryDirectory() as folder:
@@ -295,14 +350,14 @@ def peak(command, name, pack):
         user = home / "player"
         (user / "Graphics").mkdir(parents=True)
         if pack:
-            write_pack(user)
+            write_pack(user, LODESTONE_AND_HALL)
         inputs = home / "events.json"
         inputs.write_text(json.dumps(dict(display, steps=[], moves=moves, view_unit=slot)),
                           encoding="utf-8")
         output = home / "report.txt"
         with output.open("wb") as report_file:
             child = subprocess.Popen(
-                [*command, "--renderer=full-3d", "--terrain", terrain, "--resolution", "640x480",
+                [*command, f"--renderer={renderer}", "--terrain", terrain, "--resolution", "640x480",
                  "--match-ticks", str(ticks), "--user-folder", user, "--preferences-file",
                  native_offline.ensure(home / "preferences.conf"), "--frames", "1",
                  "--input-events", inputs, "--snapshot", home / "frame.ppm"],
@@ -343,21 +398,25 @@ def health(report, slot):
     return int(found[1])
 
 
-def main(command, allowance):
-    """Play every view both ways at once, then hold each frame to its rules.
+def hold_memory(command, renderer, allowance):
+    """Play the longest battle with the pack and without for the memory it takes.
 
-    The longest battle is played twice more for the memory it takes with the
-    pack and without: no more than `allowance` KiB apart, where one is given.
+    Where an allowance is given the pack takes no more than its KiB.
     """
-    runs = [(name, pack) for name in VIEWS for pack in (True, False)]
-    with ThreadPoolExecutor(max_workers=len(runs) + 2) as pool:
-        held = [pool.submit(peak, command, "damaged", pack) for pack in (True, False)]
-        results = dict(zip(runs, pool.map(lambda run: view(command, *run), runs)))
-        with_pack, without = (run.result() for run in held)
-    print(f"pack models: the damaged battle peaks at {with_pack} KiB with the pack and {without} KiB "
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        with_pack, without = pool.map(lambda pack: peak(command, "damaged", pack, renderer), (True, False))
+    print(f"pack models: the damaged battle in {renderer} peaks at {with_pack} KiB with the pack and {without} KiB "
           "without")
     if allowance and with_pack > without + allowance:
         sys.exit(f"The pack takes more than {allowance} KiB")
+
+
+def card(command, allowance):
+    """Play every view both ways in Full 3D at once, then hold each frame to its rules."""
+    runs = [(name, pack) for name in VIEWS for pack in (True, False)]
+    with ThreadPoolExecutor(max_workers=len(runs)) as pool:
+        results = dict(zip(runs, pool.map(lambda run: view(command, *run), runs)))
+    hold_memory(command, "full-3d", allowance)
     failures = []
     shown = {}
     for name, (_, _, _, _, slot, _, said, base) in VIEWS.items():
@@ -367,9 +426,8 @@ def main(command, allowance):
         digest = hashlib.sha256(plain).hexdigest()
         if silent or digest != base:
             failures.append(f"{name}: without the pack the frame is {digest} with notes {silent}")
-        about = [note for note in notes if not note.startswith(HELD)]
-        if len(notes) != len(about) + 1 or sorted(about) != sorted(said):
-            failures.append(f"{name}: the game said {notes}, not {HELD!r} once and {said}")
+        if sorted(notes) != sorted(said):
+            failures.append(f"{name}: the game said {notes}, not {said}")
         x, y, left, top, right, bottom = placed(report, slot)
         at = lambda point, picture=frame: ppm_pixel(picture, x + point[0], y + point[1])
         if name == "hall":
@@ -427,16 +485,205 @@ def main(command, allowance):
           f"shadow {done[2]}")
 
 
+# A channel of a colour the processor draws is this near the card's at most:
+# it takes the nearest of the game's own colours, and lights by its table.
+PROCESSOR_LEVELS = 48
+
+# How far from where a lodestone stands its picture, the pack's squares and
+# either model's shadow reach, in columns and rows.
+REACH = (-34, -62, 46, 28)
+
+
+def near(colour, other):
+    """Tells whether every channel of a colour is near another's, as the processor's is to the card's."""
+    return all(abs(a - b) <= PROCESSOR_LEVELS for a, b in zip(colour, other))
+
+
+def apart(frame, plain):
+    """The pixels two frames differ at."""
+    header = len(plain) - 640 * 480 * 3
+    if len(frame) != len(plain) or frame[:header] != plain[:header]:
+        sys.exit("two frames of one battle have not one size")
+    return {((at - header) // 3 % 640, (at - header) // 3 // 640)
+            for at in range(header, len(plain)) if frame[at] != plain[at]}
+
+
+def processor(command, allowance):
+    """Play the lodestones' views in Software and in Hardware 2D, and hold each frame to its rules."""
+    views = [*(name for name in VIEWS if name != "hall"), OTHER_BUILT]
+    runs = [(name, pack, renderer) for name in views
+            for pack, renderer in ((True, "software"), (False, "software"), (True, "hardware-2d"))]
+    with ThreadPoolExecutor(max_workers=len(runs)) as pool:
+        results = dict(zip(runs, pool.map(lambda run: view(command, *run), runs)))
+    hold_memory(command, "software", allowance)
+    failures = []
+    shown = {}
+    for name in views:
+        slot, said = (VIEWS.get(name, BUILT_VIEW)[field] for field in (4, 6))
+        report, notes, frame = results[name, True, "software"]
+        _, silent, plain = results[name, False, "software"]
+        _, second_notes, second = results[name, True, "hardware-2d"]
+        if silent or sorted(notes) != sorted(said) or sorted(second_notes) != sorted(said):
+            failures.append(f"{name}: the game said {notes}, {second_notes} and without the pack {silent}")
+        digest = hashlib.sha256(plain).hexdigest()
+        if digest != PROCESSOR_FRAMES[name]:
+            failures.append(f"{name}: without the pack the frame is {digest}")
+        if second != frame:
+            failures.append(f"{name}: Hardware 2D's picture is not Software's")
+        # Every lodestone of the frame is the pack's, and nothing else is.
+        lodestones = re.findall(r"^FINAL slot (\d+) tarlode ", report, re.MULTILINE)
+        places = [(int(x), int(y)) for each, x, y in re.findall(
+            r"^Model slot (\d+) at (-?\d+),(-?\d+) ", report, re.MULTILINE) if each in lodestones]
+        differing = apart(frame, plain)
+        outside = [(x, y) for x, y in differing if not any(
+            left <= x - at_x <= right and top <= y - at_y <= bottom
+            for at_x, at_y in places for left, top, right, bottom in (REACH,))]
+        if not differing or outside:
+            failures.append(f"{name}: of {len(differing)} pixels the pack changes, {len(outside)} are away from the "
+                            f"lodestones at {places}: {sorted(outside)[:5]}")
+        x, y = placed(report, slot)[:2]
+        at = lambda point, picture=frame: ppm_pixel(picture, x + point[0], y + point[1])
+        body = [at(point) for point in BODY_POINTS]
+        owner = [at(point) for point in OWNER_POINTS]
+        shadow = [at(point) for point in SHADOW_POINTS]
+        ground = [at(point, plain) for point in SHADOW_POINTS]
+        shown[name] = (body, owner, shadow, [at(point, plain) for point in (*BODY_POINTS, *OWNER_POINTS)])
+        # A shadow that is still fading in darkens the ground by less.
+        growing = name in ("being built", OTHER_BUILT)
+        if not all(darker(*pair, 15 if growing else 30) for pair in zip(shadow, ground)):
+            failures.append(f"{name}: no shadow of the squares at {SHADOW_POINTS}: {shadow} over {ground}")
+        if growing:
+            continue
+        for (_, _, block), colour in zip(BODY_POINTS, body):
+            if nearest_block(colour) != block:
+                failures.append(f"{name}: {colour} is not block {block} of the pack's picture")
+        first, second_block = (body[[block for _, _, block in BODY_POINTS].index(MARKS[piece][1])]
+                               for piece in ("tarlode", "tarlode_off"))
+        if at(SHOWN_MARK) != first or at(HIDDEN_MARK) == second_block:
+            failures.append(f"{name}: the shown piece's mark is {at(SHOWN_MARK)} for {first}, and "
+                            f"the hidden piece's place {at(HIDDEN_MARK)} beside {second_block}")
+        seat = int(re.search(r"Viewing seat (\d+),", report)[1])
+        if not all(near(*pair) for pair in zip(owner, OWNER_SHADES[seat])):
+            failures.append(f"{name}: the owner's square shows {owner}, far from {OWNER_SHADES[seat]}")
+    if failures:
+        sys.exit("\n".join(failures))
+    built, done, hurt, other, other_built = (shown[name] for name in views)
+    for name, early, late in (("being built", built, done), (OTHER_BUILT, other_built, other)):
+        for point, glowing, finished, without in zip((*BODY_POINTS, *OWNER_POINTS), early[0] + early[1],
+                                                     late[0] + late[1], early[3]):
+            if glowing in (finished, without):
+                sys.exit(f"{name}: no glow over the squares at {point[:2]}: {glowing}")
+        if not all(sum(fading) > sum(dark) for fading, dark in zip(early[2], late[2])):
+            sys.exit(f"{name}: the squares' shadow is as dark as when finished: {early[2]}, {late[2]}")
+    if other[0] != done[0] or set(other[1]) & set(done[1]):
+        sys.exit(f"The two owners' lodestones show {done[:2]} and {other[:2]}")
+    full, left = (health(results[name, True, "software"][0], 131) for name in ("finished", "damaged"))
+    if not 0 < left < full or hurt[:3] != done[:3]:
+        sys.exit(f"damaged: health {left} of {full}, showing {hurt} for {done}")
+    print(f"pack models by the processor: built, finished at {full}, damaged at {left}; body {done[0]}; "
+          f"owners {done[1]} and {other[1]}; shadow {done[2]}")
+
+
+# The pieces of the zombie, as the game's files name them.
+ZOMBIE = ("targround", "hip", "torso", "ruparm", "rarm", "rhand", "emitwpnR", "rhand_10", "luparm", "larm", "lhand",
+          "emitwpnL", "lhand_10", "neck", "head", "head_5", "emitbloodL1", "emitbloodL2", "emitbloodR1",
+          "emitbloodR2", "rupleg", "rleg", "rfoot", "emitwakeR", "lupleg", "lleg", "lfoot", "emitwakeL")
+# A zombie of the computer's walks to Emen, and is struck between these ticks.
+ALIVE, FROZEN = 190, 250
+WALKER = 265
+# The two shades of its owner's square, light then dark, in the campaign's
+# colours for the computer's army: measured from Full 3D's frame.
+WALKER_SHADES = ((198, 40, 8), (99, 0, 0))
+
+# The zombie turns as it walks, so its two squares lie over its first piece's
+# own upright line, the owner's above the plain one: whichever way it faces,
+# their middles are these rows above where it stands.
+BODY_HEIGHT, OWNER_HEIGHT = 80.0, 128.0
+BODY_MIDDLE, OWNER_MIDDLE = -40, -64
+# How far around the middle a square reaches however it is turned.
+INSIDE = 5
+
+
+def freezing_mod(tool, folder):
+    """A mod folder in which the weapon of Aramon's archers freezes what it hits."""
+    install = Path(os.environ["OA_KINGDOMS_GAME_DIR"])
+    empty, stock = folder / "empty", folder / "ARAARCH.fbi"
+    empty.mkdir()
+    subprocess.run([tool, "asset-extract", empty, "units/ARAARCH.fbi", stock, *archives(install)],
+                   capture_output=True, timeout=120, check=True)
+    changed, count = re.subn(rb"(?m)^\ttype = Ballistic;", b"\ttype = line of sight;\r\n\tsubtype = turntofrozen;",
+                             stock.read_bytes())
+    if count != 1:
+        sys.exit(f"ARAARCH.fbi has {count} ballistic weapons, not one")
+    (folder / "mod" / "units").mkdir(parents=True)
+    (folder / "mod" / "units" / "ARAARCH.fbi").write_bytes(changed)
+    return folder / "mod"
+
+
+def middle(frame, x, y):
+    """The pixels well inside a square, by row, whichever way it is turned."""
+    return [ppm_pixel(frame, x + across, y + down)
+            for down in range(-INSIDE, INSIDE + 1) for across in range(-INSIDE, INSIDE + 1)]
+
+
+def ice(command):
+    """A zombie drawn from the pack's model is drawn from it in the ice too, under the ice's own picture."""
+    tool, *command = command
+    models = {"tarzom": (ZOMBIE, (level(BODY_HEIGHT), level(OWNER_HEIGHT)))}
+    # Emen walks to where the archers' range ends, and the zombie that meets
+    # him there is struck.
+    display = dict(view_unit=72, moves=[dict(tick=1, slot=72, x=81, z=156)])
+    with tempfile.TemporaryDirectory() as folder:
+        mod = freezing_mod(tool, Path(folder))
+        play = lambda ticks, renderer, pack: battle(
+            [*command, "--mod-dir", str(mod)], f"ice at {ticks}, {renderer}, {'with' if pack else 'without'} the pack",
+            ticks, display, renderer, models if pack else None, darien_steps(),
+            ("Book of Darien, chapter 1: All Hell Broken Loose",))
+        runs = [*((ticks, renderer, True) for ticks in (ALIVE, FROZEN) for renderer in ("software", "hardware-2d")),
+                (FROZEN, "software", False)]
+        with ThreadPoolExecutor(max_workers=len(runs)) as pool:
+            results = dict(zip(runs, pool.map(lambda run: play(*run), runs)))
+    for ticks in (ALIVE, FROZEN):
+        if results[ticks, "software", True][2] != results[ticks, "hardware-2d", True][2]:
+            sys.exit(f"ice at {ticks}: Hardware 2D's picture is not Software's")
+    # Alive it shows the pack's four blocks, and its owner's two shades.
+    report, _, frame = results[ALIVE, "software", True]
+    x, y = placed(report, WALKER)[:2]
+    body, owner = (set(middle(frame, x, y + rows)) for rows in (BODY_MIDDLE, OWNER_MIDDLE))
+    if len(body) != 4 or {nearest_block(colour) for colour in body} != {0, 1, 2, 3}:
+        sys.exit(f"alive: the plain square shows {body}")
+    if len(owner) != 2 or not all(near(*pair) for pair in zip(sorted(owner, reverse=True), WALKER_SHADES)):
+        sys.exit(f"alive: the owner's square shows {owner}, far from {WALKER_SHADES}")
+    # In the ice both squares show one picture, the ice's: every colour of it
+    # is one the statue of the game's own model shows.
+    report, _, frame = results[FROZEN, "software", True]
+    _, _, plain = results[FROZEN, "software", False]
+    statues = re.findall(r"^Feature model \d+ at (-?\d+),(-?\d+) layers (-?\d+),(-?\d+)\.\.(-?\d+),(-?\d+) ",
+                         report, re.MULTILINE)
+    if len(statues) != 1 or re.search(rf"^Model slot {WALKER} ", report, re.MULTILINE):
+        sys.exit(f"frozen: not one statue in the zombie's place: {statues}\n{report}")
+    x, y, left, top, right, bottom = (int(word) for word in statues[0])
+    body, owner = (middle(frame, x, y + rows) for rows in (BODY_MIDDLE, OWNER_MIDDLE))
+    own = {ppm_pixel(plain, across, down) for across in range(left, right) for down in range(top, bottom)
+           if ppm_pixel(plain, across, down) != ppm_pixel(frame, across, down)}
+    if body != owner or len(set(body)) < 2 or not set(body) <= own:
+        sys.exit(f"frozen: the squares show {set(body)} and {set(owner)}, and the game's own statue {own}")
+    print(f"pack models in the ice: {len(set(body))} colours of the ice on both squares at {x},{y}")
+
+
 def record(command):
     """Print each view's frame without the pack, to record from an earlier game."""
-    for name in VIEWS:
-        print(name, hashlib.sha256(view(command, name, False)[2]).hexdigest())
+    for name in (*VIEWS, OTHER_BUILT):
+        for renderer in ("full-3d", "software"):
+            print(name, renderer, hashlib.sha256(view(command, name, False, renderer)[2]).hexdigest())
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "--record":
-        record(sys.argv[2:])
-    elif sys.argv[1] == "--pack-memory":
-        main(sys.argv[3:], int(sys.argv[2]))
+    mode, *arguments = sys.argv[1:]
+    allowed = 0
+    if arguments[0] == "--pack-memory":
+        allowed, arguments = int(arguments[1]), arguments[2:]
+    if mode in ("card", "processor"):
+        {"card": card, "processor": processor}[mode](arguments, allowed)
     else:
-        main(sys.argv[1:], 0)
+        {"ice": ice, "--record": record}[mode](arguments)

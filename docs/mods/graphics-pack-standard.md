@@ -408,8 +408,9 @@ pack that uses them sets `requires.engine` to the release it was made with.
 
 ### How a model is drawn
 
-Software, Hardware 2D and Full 3D draw a unit of a Total Annihilation unit
-type whose model the pack names from the pack's model. The match still moves
+Software, Hardware 2D and Full 3D draw a unit of a unit type whose model
+the pack names from the pack's model, in Total Annihilation and in Kingdoms.
+The match still moves
 and hits the shipped model, so a pack changes no simulation result, and a
 saved game or a network game is the same with it or without. The pointer
 finds a unit by the triangles drawn, so on Full 3D it finds the pack's model;
@@ -458,15 +459,21 @@ it.
   [A model's own pictures](#a-models-own-pictures) says.
 - The model is lit as the game lights its own models in these renderers: a
   Total Annihilation building through the game's shade table when Shading
-  is on, a mobile unit unlit.
+  is on, a mobile unit unlit; a Kingdoms unit through its side's shade
+  table when shading is on.
+- A Kingdoms side has a palette of its own, so one picture can show slightly
+  different colours on two sides' units.
 - A unit being built shows the game's build effect over the pack's model,
-  and its shadow, its tint under water and its cloak are the game's own,
-  made from the pack's shape.
+  and its shadow, its tint under water, its cloak and its fading at death
+  are the game's own, made from the pack's shape.
+- A Kingdoms unit turned to stone or frozen shows the game's stone or ice
+  over the pack's model in place of the pack's pictures.
 - A model without `surfaces` is drawn in the shipped piece's most common
   face, as everywhere else.
 - Zoom scales the finished picture, as it does for the game's own models.
 
-Kingdoms' Software and Hardware 2D do not draw a pack's models yet.
+Both games draw these the same way. A model that stands still is kept as
+drawn, so it costs no more each frame than the game's own.
 
 ### What each renderer draws from a pack
 

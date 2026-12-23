@@ -524,6 +524,7 @@ std::string check_match(
     setup->trace_path = trace_digest;
     setup->report = &out;
     setup->snapshot_tick = ticks;
+    setup->packs.player = picture;
     // The card holds one match's ground: this is another.
     if (picture)
         ++picture->match;

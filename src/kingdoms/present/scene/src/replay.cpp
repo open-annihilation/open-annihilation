@@ -3,11 +3,13 @@
 
 #include "oa/kingdoms/present/scene/replay.hpp"
 
-#include "device_state.hpp"
+#include "oa/kingdoms/present/scene/device_state.hpp"
 #include "oa/present/effects_shared/effects.hpp"
 
+#include "oa/kingdoms/present/core.hpp"
 #include "oa/kingdoms/present/core/render_core_03.hpp"
 #include "oa/kingdoms/present/core/render_core_19.hpp"
+#include "oa/kingdoms/present/core/require_hook.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -293,7 +295,8 @@ void replay_draws(
     std::size_t last,
     core::SoftwareBackend& backend,
     const DevicePictures& pictures,
-    BlendMap* map
+    BlendMap* map,
+    const PackDraws* pack
 ) {
     const StateHold hold(backend.record);
     Replay device{backend, pictures};
@@ -334,6 +337,33 @@ void replay_draws(
         case DrawKind::pixel_square:
             device.point(frame.squares[draw.index]);
             break;
+        case DrawKind::model:
+        case DrawKind::model_shadow: {
+            // The device draws a model's rectangles instead, but a pack's
+            // model has none.
+            const auto& mesh = frame.meshes[draw.index];
+            if (pack == nullptr || mesh.model == nullptr || !mesh.model->from_pack)
+                break;
+            const bool body = draw.kind == DrawKind::model;
+            const auto paint = core::require_hook(
+                body ? pack->body : pack->shadow,
+                body ? "pack model body" : "pack model shadow",
+                core::not_implemented
+            );
+            if (tracer) {
+                const auto& fade = body ? mesh.opacity : mesh.shadow.opacity;
+                const auto mix = fade                        ? Mix::weighted
+                                 : !body || mesh.translucent ? Mix::half
+                                                             : Mix::cover;
+                BlendMap::Pixel under{};
+                under.mesh = true;
+                tracer->note(mix, under, {}, [&](const Replay& scratch) {
+                    paint(pack->context, frame, draw.index, scratch.backend, true);
+                });
+            }
+            paint(pack->context, frame, draw.index, backend, false);
+            break;
+        }
         case DrawKind::ring:
             if (tracer)
                 tracer->lines([&](const Replay& scratch) {
@@ -349,7 +379,7 @@ void replay_draws(
             device.bolt(frame.path_points, frame.bolts[draw.index]);
             break;
         default:
-            // A model, its shadow or a shot: the device draws its rectangles instead.
+            // A shot: the device draws its rectangles instead.
             break;
         }
     }
@@ -359,7 +389,8 @@ void replay_pending(
     const KingdomsFrame& frame,
     ReplayMark& mark,
     core::SoftwareBackend& backend,
-    const DevicePictures& pictures
+    const DevicePictures& pictures,
+    const PackDraws* pack
 ) {
     const auto rest = [&](const std::vector<DeviceQuad>& list, std::size_t& drawn) {
         replay_quads(std::span(list).subspan(drawn), backend, pictures);
@@ -367,7 +398,7 @@ void replay_pending(
     };
     const auto until = [&](std::size_t end) {
         if (mark.draws < end) {
-            replay_draws(frame, mark.draws, end, backend, pictures);
+            replay_draws(frame, mark.draws, end, backend, pictures, nullptr, pack);
             mark.draws = end;
         }
     };

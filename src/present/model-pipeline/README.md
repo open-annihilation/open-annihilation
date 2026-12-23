@@ -57,6 +57,7 @@ the bounds — is this module.
 `cover_model` gives the pixels a posed model's faces fall on, as its body
 or as the shadow it leans on the ground, from the pieces a recorded frame
 holds (`scene::MeshPiece`). Every face of a shown piece counts, whichever
-way it faces. A game that keeps its own pictures of a model's shadow and of
-the glow over its construction uses the cover for a model an installed
-graphics pack gives, which has no such pictures.
+way it faces, and its edges are walked as `draw_mesh` walks them. A game
+that keeps its own pictures of a model's shadow and of the glow over its
+construction uses the cover for a model an installed graphics pack gives,
+which has no such pictures.

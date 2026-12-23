@@ -3,7 +3,7 @@
 
 #include "oa/kingdoms/present/scene/frame.hpp"
 
-#include "device_state.hpp"
+#include "oa/kingdoms/present/scene/device_state.hpp"
 #include "oa/base/game_math.hpp"
 #include "oa/kingdoms/present/output.hpp"
 #include "oa/kingdoms/present/palette.hpp"

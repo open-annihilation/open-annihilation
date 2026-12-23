@@ -90,6 +90,10 @@ struct MatchSoftware {
     present::scene::KingdomsFrame world{};
     /// How much of the frame this display has drawn itself.
     present::scene::ReplayMark replayed{};
+    /// The match's drawing of the meshes a graphics pack gives the model of,
+    /// which a frame holds no rectangle for. Null draws none. It outlives
+    /// the display's use.
+    const present::scene::PackDraws* pack{};
 
     /// Where the points of the next batch are in the world, 16.16, in the
     /// order of its vertices. The visit that draws them fills it, and the

@@ -7,8 +7,15 @@
 #include "match_setup.hpp"
 
 #include "oa/app/shell/live_picture_replacements.hpp"
+#include "oa/kingdoms/present/core/render_core_14.hpp"
+#include "oa/kingdoms/present/core/render_core_20.hpp"
+#include "oa/kingdoms/present/core/render_core_21.hpp"
+#include "oa/kingdoms/present/scene/device_state.hpp"
 #include "oa/platform/preferences/identity.hpp"
+#include "oa/present/drawing/rle.hpp"
 #include "oa/present/gpu_world/face_textures.hpp"
+#include "oa/present/model_pipeline.hpp"
+#include "oa/present/model_pipeline/mesh_raster.hpp"
 
 namespace oa::kingdoms::app {
 
@@ -72,9 +79,450 @@ oa_ref32 release_model_emitter(void* owner, oa_ref32 link, uint8_t flags) {
     return link;
 }
 
+/// The planes and tables one draw of a pack's picture reads, named for the
+/// steps that take a picture by reference. The match's own store keeps
+/// every address it is asked to name, and these change from draw to draw.
+struct PlaneStore {
+    std::array<uint8_t*, 8> held{};
+    std::size_t count{};
+
+    [[nodiscard]] present::core::PictureAccess access() noexcept {
+        present::core::PictureAccess names{};
+        names.context = this;
+        names.resolve = [](void* context, present::core::PictureReference reference) {
+            return static_cast<PlaneStore*>(context)->held.at(reference - 1);
+        };
+        names.refer = [](void* context, const void* address) {
+            auto& store = *static_cast<PlaneStore*>(context);
+            auto* bytes = const_cast<uint8_t*>(static_cast<const uint8_t*>(address));
+            for (std::size_t i = 0; i < store.count; ++i)
+                if (store.held[i] == bytes)
+                    return static_cast<present::core::PictureReference>(i + 1);
+            store.held.at(store.count) = bytes;
+            return static_cast<present::core::PictureReference>(++store.count);
+        };
+        return names;
+    }
+};
+
+/// Folds words into one number that tells one draw's sources from another's.
+class Fold {
+  public:
+
+    void operator()(uint64_t word) noexcept {
+        constexpr uint64_t prime = 0x100000001b3;
+        number_ = (number_ ^ word) * prime;
+    }
+
+    /// @return the number, never the 0 that stands for nothing drawn
+    [[nodiscard]] uint64_t number() const noexcept { return number_ | 1; }
+
+  private:
+
+    uint64_t number_{0xcbf29ce484222325};
+};
+
+/// The longest side of a kept picture, as of a model layer's texture.
+constexpr int32_t pack_picture_limit = 512;
+
+/// Gives a kept picture planes of a size, filled as an empty picture is, and
+/// the display's texture of them in a ramp.
+/// @param[in,out] active the match, whose display holds the texture
+/// @param[in,out] kept the picture
+/// @param width the columns the model takes
+/// @param height the rows
+/// @param ramp the 256 samples its indices show as
+void size_pack_picture(
+    Setup& active, PackPicture& kept, int32_t width, int32_t height, const uint16_t* ramp
+) {
+    auto& display = *active.software;
+    int32_t wide{}, high{};
+    present::core::render_round_surface_extent(display.drawing(), width, height, wide, high);
+    wide = std::min(wide, pack_picture_limit);
+    high = std::min(high, pack_picture_limit);
+    const auto count = static_cast<std::size_t>(wide) * static_cast<std::size_t>(high);
+    if (kept.planes.size() < count * 2)
+        kept.planes.resize(count * 2);
+    const bool resized = kept.image.width != wide || kept.image.height != high;
+    kept.image.width = static_cast<uint16_t>(wide);
+    kept.image.height = static_cast<uint16_t>(high);
+    kept.image.key = present::model::model_image_key;
+    kept.width = std::min(width, wide);
+    kept.height = std::min(height, high);
+    std::fill_n(kept.planes.data(), count, kept.image.key);
+    std::fill_n(kept.planes.data() + count, count, uint8_t{});
+    const auto names = active.radar_images.access();
+    const auto palette = names.refer(names.context, ramp);
+    if (kept.texture && !resized && kept.bound == kept.planes.data()) {
+        auto& texture = display.texture(kept.texture);
+        display.backend.track_bytes(texture);
+        if (kept.palette != palette)
+            display.backend.set_surface_palette(texture, palette);
+    } else {
+        if (kept.texture)
+            display.backend.release_surface(kept.texture);
+        constexpr int32_t indexed = 6;
+        kept.texture = display.backend.bind_surface(
+            indexed, wide, high, names.refer(names.context, kept.planes.data()), palette
+        );
+        kept.bound = kept.planes.data();
+    }
+    kept.palette = palette;
+}
+
+/// Names a kept picture's planes for the steps that take a picture.
+present::core::Picture named(PackPicture& kept, const present::core::PictureAccess& names) {
+    auto image = kept.image;
+    const auto count = static_cast<std::size_t>(image.width) * image.height;
+    image.data = names.refer(names.context, kept.planes.data());
+    image.aux = names.refer(names.context, kept.planes.data() + count);
+    return image;
+}
+
+/// A device a recorded frame is being drawn on, and the display whose
+/// textures it draws with.
+struct PackDevice {
+    MatchSoftware& display;
+    present::core::SoftwareBackend& backend;
+    KingdomsDrawHolder holder{0, 0, 1};
+};
+
+/// Lays a kept picture on a device, in a mix the walk left.
+/// @param device the device and the display that holds the picture's texture
+/// @param kept the picture
+/// @param at where its hotspot lies, frame pixels
+/// @param mix how it mixes with what lies under it
+/// @param opacity how strongly it covers that, where the mix weighs it
+/// @param detail frame pixels to each of the picture's
+/// @param filter a coarser picture is smoothed
+/// @param covers lay it without its mix
+void lay_pack_picture(
+    PackDevice& device,
+    const PackPicture& kept,
+    present::core::PicturePoint at,
+    const PackMix& mix,
+    uint8_t opacity,
+    uint8_t detail,
+    bool filter,
+    bool covers
+) {
+    auto& record = device.backend.record;
+    record.blend_enabled = covers ? 0 : mix.blend;
+    record.weighted_blend = covers ? 0 : mix.weighted;
+    record.key_enabled = mix.keyed;
+    record.index_key = mix.index_key;
+    record.sample_key = mix.sample_key;
+    auto draw = present::scene::device_scene(device).draw;
+    draw.blit_sprite =
+        [](void* context, oa_ref32, oa_ref32 texture, const present::core::HandlerQuad& corners) {
+            auto& target = *static_cast<PackDevice*>(context);
+            target.backend.blit_sprite(target.display.texture(texture), corners);
+        };
+    KingdomsModelLayer layer{};
+    layer.resource = kept.texture;
+    layer.width = kept.width;
+    layer.height = kept.height;
+    layer.uploaded_width = layer.picture_width = kept.image.width;
+    layer.uploaded_height = layer.picture_height = kept.image.height;
+    layer.detail_divisor = detail;
+    present::model::ui_hud_submit_overlay_quad(layer, &kept.image, at, opacity, filter, draw, {});
+}
+
+/// Finds what the walk noted of a mesh a pack gives the model of.
+const PackDraw* noted_pack_draw(const Setup& active, uint32_t mesh) {
+    const auto found = std::ranges::lower_bound(active.pack_draws, mesh, {}, &PackDraw::mesh);
+    return found != active.pack_draws.end() && found->mesh == mesh ? &*found : nullptr;
+}
+
+/// Where a posed point of a pack's model lies on its picture.
+struct PackPlacing {
+    int32_t detail{};
+    bool doubled{};
+    int32_t origin_x{};
+    int32_t origin_y{};
+    int32_t raised{}; ///< added to every height, so that none is the empty plane's
+};
+
+oa::present::drawing::DepthVertex
+place_pack_point(void* context, const oa::present::scene::FixedPoint& point) {
+    const auto& placing = *static_cast<const PackPlacing*>(context);
+    auto vertex = oa::present::model_pipeline::project_fixed(
+        point.x, point.y, point.z, placing.detail, false, placing.doubled
+    );
+    vertex.x += placing.origin_x;
+    vertex.y += placing.origin_y;
+    vertex.depth += placing.raised;
+    return vertex;
+}
+
+/// Fills a unit's kept planes from the model a pack gives it, as the frame
+/// poses it, and colours or cuts them as the walk noted.
+/// @param[in,out] active the match
+/// @param mesh the unit's mesh in the frame
+/// @param pieces its posed pieces
+/// @param noted what the walk noted of it
+void fill_pack_picture(
+    Setup& active,
+    const oa::present::scene::MeshDraw& mesh,
+    std::span<const oa::present::scene::MeshPiece> pieces,
+    const PackDraw& noted
+) {
+    namespace pipeline = oa::present::model_pipeline;
+    namespace frame = oa::present::scene;
+    auto& kept = *noted.kept;
+    pipeline::Bounds bounds(true);
+    for (const auto& piece : pieces) {
+        if (!(piece.flags & frame::piece_visible))
+            continue;
+        for (const auto& point : piece.points) {
+            const auto vertex =
+                pipeline::project_fixed(point.x, point.y, point.z, noted.detail, false, false);
+            bounds.extend(vertex.x, vertex.y);
+        }
+    }
+    kept.glow.clear();
+    if (bounds.empty()) {
+        kept.width = kept.height = 0;
+        return;
+    }
+    // The margin a model layer is measured with.
+    constexpr int32_t margin = 2;
+    const int32_t left = bounds.min_x - margin;
+    const int32_t top = bounds.min_y - margin;
+    const auto& colours = *noted.colours;
+    size_pack_picture(
+        active, kept, bounds.max_x + margin - left, bounds.max_y + margin - top, colours.set.ramp
+    );
+    kept.image.origin_x = static_cast<int16_t>(-left);
+    kept.image.origin_y = static_cast<int16_t>(-top);
+    const auto count = static_cast<std::size_t>(kept.image.width) * kept.image.height;
+    PlaneStore store{};
+    const auto names = store.access();
+    const auto image = named(kept, names);
+    constexpr int32_t body_raised = 50;
+    constexpr int32_t digger_raised = 125;
+    PackPlacing placing{
+        noted.detail,
+        false,
+        kept.image.origin_x,
+        kept.image.origin_y,
+        mesh.digger ? digger_raised : body_raised
+    };
+    pipeline::MeshLook look{};
+    look.policy = &active.profile.rules.model;
+    look.shade = colours.tables.shade;
+    look.team = mesh.team;
+    look.lit = mesh.lit && !colours.tables.shade.empty();
+    look.cover = mesh.cover;
+    look.still = true;
+    constexpr uint8_t grouped = frame::piece_visible | frame::piece_cached;
+    const pipeline::PiecePass cached{grouped, grouped};
+    const pipeline::PiecePass moving{grouped, frame::piece_visible};
+    if (noted.doubled && !colours.tables.alpha.empty()) {
+        // The cached pieces are drawn at twice the size and halved, as the
+        // game's own picture of a structure is.
+        auto twice = kept.image;
+        twice.width = static_cast<uint16_t>(kept.image.width * 2);
+        twice.height = static_cast<uint16_t>(kept.image.height * 2);
+        twice.origin_x = static_cast<int16_t>(kept.image.origin_x * 2);
+        twice.origin_y = static_cast<int16_t>(kept.image.origin_y * 2);
+        auto& work = active.pack_doubled;
+        if (work.size() < count * 8)
+            work.resize(count * 8);
+        std::fill_n(work.data(), count * 4, twice.key);
+        std::fill_n(work.data() + count * 4, count * 4, uint8_t{});
+        twice.data = names.refer(names.context, work.data());
+        twice.aux = names.refer(names.context, work.data() + count * 4);
+        PackPlacing doubled = placing;
+        doubled.doubled = true;
+        doubled.origin_x = twice.origin_x;
+        doubled.origin_y = twice.origin_y;
+        pipeline::draw_mesh(
+            {work.data(), work.data() + count * 4, twice.width, twice.height},
+            *mesh.model,
+            pieces,
+            cached,
+            look,
+            place_pack_point,
+            &doubled
+        );
+        present::core::render_halve_picture(twice, image, names, colours.tables.alpha);
+        present::model::render_copy_sparse_depth(twice, image, names);
+    } else {
+        pipeline::draw_mesh(
+            {kept.planes.data(), kept.planes.data() + count, kept.image.width, kept.image.height},
+            *mesh.model,
+            pieces,
+            cached,
+            look,
+            place_pack_point,
+            &placing
+        );
+    }
+    if (noted.shows_glow)
+        kept.glow.assign(kept.planes.data(), kept.planes.data() + count);
+    look.still = false;
+    pipeline::draw_mesh(
+        {kept.planes.data(), kept.planes.data() + count, kept.image.width, kept.image.height},
+        *mesh.model,
+        pieces,
+        moving,
+        look,
+        place_pack_point,
+        &placing
+    );
+    if (mesh.silhouette) {
+        present::model::render_model_silhouette(image, *mesh.silhouette, names);
+    } else if (noted.tints && !colours.tables.blue.empty()) {
+        auto tinted = image;
+        present::core::CursorDisplay water{};
+        water.blue = names.refer(names.context, colours.tables.blue.data());
+        present::core::render_remap_picture(&tinted, noted.cut, names, water);
+    } else if (noted.erases) {
+        present::core::render_write_picture_key(image, noted.cut, names);
+    }
+}
+
 } // namespace
 
 namespace match_calls {
+
+PackPicture& pack_picture(Setup& setup, MatchModel& model) {
+    if (!model.pack) {
+        if (setup.pack_spare.empty()) {
+            model.pack = std::make_unique<PackPicture>();
+        } else {
+            model.pack = std::move(setup.pack_spare.back());
+            setup.pack_spare.pop_back();
+            model.pack->drawn_from = 0;
+            model.pack->pose = 0;
+            model.pack->pose_revision = 0;
+        }
+    }
+    return *model.pack;
+}
+
+void draw_pack_model(
+    void* context,
+    const present::scene::KingdomsFrame& frame,
+    uint32_t place,
+    present::core::SoftwareBackend& backend,
+    bool covers
+) {
+    auto& active = match(context);
+    const auto* noted = noted_pack_draw(active, place);
+    if (noted == nullptr || !noted->shows_body)
+        return;
+    const auto& mesh = frame.meshes[place];
+    const auto pieces = oa::present::scene::pieces_of(frame, mesh);
+    auto& kept = *noted->kept;
+    Fold from;
+    from(reinterpret_cast<uintptr_t>(mesh.model));
+    from(mesh.pose_revision);
+    for (const auto& piece : pieces)
+        from(piece.flags);
+    for (const auto& object : mesh.model->objects)
+        for (const auto& face : object.faces)
+            if (face.cursor != nullptr)
+                from(face.cursor->frame_index);
+    from(reinterpret_cast<uintptr_t>(mesh.cover));
+    from(reinterpret_cast<uintptr_t>(noted->colours));
+    from(mesh.team);
+    from(mesh.lit);
+    from(mesh.digger);
+    from(mesh.silhouette ? 0x100u | *mesh.silhouette : 0u);
+    from(noted->detail);
+    from(noted->doubled);
+    from(noted->tints);
+    from(noted->erases);
+    from(noted->cut);
+    from(noted->shows_glow);
+    if (kept.drawn_from != from.number() || !kept.texture) {
+        fill_pack_picture(active, mesh, pieces, *noted);
+        kept.drawn_from = from.number();
+    }
+    if (kept.width <= 0 || kept.height <= 0)
+        return;
+    PackDevice device{*active.software, backend};
+    lay_pack_picture(
+        device, kept, noted->at, noted->body, noted->opacity, noted->detail, noted->filter, covers
+    );
+    if (!noted->shows_glow || kept.glow.empty() || noted->building == nullptr ||
+        noted->building->set.ramp == nullptr)
+        return;
+    // The glow is the cached pieces' picture coloured for the time, in the
+    // side's construction colours.
+    auto& glow = active.pack_scratch;
+    size_pack_picture(active, glow, kept.width, kept.height, noted->building->set.ramp);
+    glow.image.origin_x = kept.image.origin_x;
+    glow.image.origin_y = kept.image.origin_y;
+    std::copy(kept.glow.begin(), kept.glow.end(), glow.planes.begin());
+    PlaneStore store{};
+    const auto names = store.access();
+    const auto image = named(glow, names);
+    present::model::render_build_shimmer(
+        active.active_types.pictures.record, &image, noted->tick, names
+    );
+    lay_pack_picture(
+        device,
+        glow,
+        noted->at,
+        noted->glow,
+        noted->glow_opacity,
+        noted->detail,
+        noted->filter,
+        covers
+    );
+}
+
+void draw_pack_shadow(
+    void* context,
+    const present::scene::KingdomsFrame& frame,
+    uint32_t place,
+    present::core::SoftwareBackend& backend,
+    bool covers
+) {
+    auto& active = match(context);
+    const auto* noted = noted_pack_draw(active, place);
+    if (noted == nullptr || !noted->shows_shadow)
+        return;
+    const auto& picture = frame.meshes[place].shadow.picture;
+    if (picture.rows.empty() || picture.width <= 0 || picture.height <= 0 ||
+        picture.width > pack_picture_limit || picture.height > pack_picture_limit)
+        return;
+    auto& laid = active.pack_scratch;
+    size_pack_picture(active, laid, picture.width, picture.height, noted->colours->set.ramp);
+    laid.image.origin_x = static_cast<int16_t>(picture.origin_x);
+    laid.image.origin_y = static_cast<int16_t>(picture.origin_y);
+    const present::core::PictureRect whole{0, 0, picture.width - 1, picture.height - 1};
+    if (!oa::present::drawing::decode_rle_rows(
+            laid.planes.data(), laid.image.width, whole, picture.rows, whole
+        ))
+        return;
+    // Whatever index the rows hold where the shadow falls, it darkens the
+    // ground as the game's own does: with the first colour.
+    constexpr uint8_t shadow_index = 0;
+    const auto count = static_cast<std::size_t>(laid.image.width) * laid.image.height;
+    for (auto& index : std::span(laid.planes).first(count))
+        if (index != laid.image.key)
+            index = shadow_index;
+    PackDevice device{*active.software, backend};
+    constexpr uint8_t full_size = 1;
+    lay_pack_picture(
+        device,
+        laid,
+        noted->shadow_at,
+        noted->shadow,
+        noted->shadow_opacity,
+        full_size,
+        false,
+        covers
+    );
+}
+
+present::scene::PackDraws pack_draws(Setup& setup) {
+    return {&setup, draw_pack_model, draw_pack_shadow};
+}
 
 present::core::PictureHooks model_picture_hooks(void* context) {
     present::core::PictureHooks pictures{};
@@ -87,18 +535,24 @@ present::core::PictureHooks model_picture_hooks(void* context) {
     return pictures;
 }
 
-void bind_model_replacements(Setup& setup, bool card) {
-    const auto map = map_stem(setup.selected.strings[1]);
-    if (card && setup.picture && !setup.picture->graphics.empty())
-        oa::app::bind_live_picture_replacements(
-            oa::ui::engine_settings::Renderer::full_3d,
-            setup.picture->graphics.parent_path(),
-            map,
-            {},
-            oa::platform::kingdoms().id
-        );
-    else
-        oa::present::gpu_world::bind_drawing_replacements(nullptr, map);
+void bind_model_replacements(Setup& setup) {
+    using oa::ui::engine_settings::Renderer;
+    auto& packs = setup.packs;
+    if (packs.player == nullptr || packs.player->graphics.empty()) {
+        oa::present::gpu_world::bind_model_replacements(nullptr);
+        return;
+    }
+    if (packs.user.empty()) {
+        packs.user = packs.player->graphics.parent_path();
+        packs.map = map_stem(setup.selected.strings[1]);
+    }
+    oa::app::bind_live_picture_replacements(
+        packs.player->renderer().value_or(Renderer::software),
+        packs.user,
+        packs.map,
+        {},
+        oa::platform::kingdoms().id
+    );
 }
 
 void bind_models(Setup& setup) {
@@ -187,6 +641,8 @@ void bind_models(Setup& setup) {
         if (!model)
             records::not_implemented("unit model release");
         state.models.at(link - 1).drawn.reset();
+        if (auto& pack = state.models.at(link - 1).pack)
+            state.pack_spare.push_back(std::move(pack));
         present::model::PieceHooks release{};
         release.context = owner;
         release.drop_emitter = release_model_emitter;

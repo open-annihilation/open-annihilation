@@ -110,6 +110,10 @@ struct MeshLook {
     /// the light, and every other piece of it the table's unlit row.
     bool lit{};
     bool still{}; ///< a running picture shows its first (scene::MeshDraw::still)
+    /// The picture that covers every face in place of its own
+    /// (scene::MeshDraw::cover): a unit in stone or ice. Null where each face
+    /// shows its own.
+    const scene::FacePicture* cover{};
 };
 
 /// The shade row that leaves an index as it is (ColourTables::shade).
@@ -142,6 +146,11 @@ using ProjectPoint = drawing::DepthVertex (*)(void* context, const scene::FixedP
 /// - any other face with a picture, a running one or a team's, stretched
 ///   over its four corners, or its three where the policy's
 ///   `textured_triangles` says so; another count of corners is passed over.
+///
+/// Under a cover (MeshLook::cover) every face shows the cover instead,
+/// stretched over its corners as a game's own picture is: a face of a colour
+/// and a pack's face too, whose own coordinates and picture are not read. A
+/// pack's face of three corners is always so covered.
 ///
 /// A face is drawn where its corners run down its right side on the planes,
 /// and is left out where it is turned away, whether the model is a game's

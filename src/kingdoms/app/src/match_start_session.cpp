@@ -922,7 +922,10 @@ void bind_session(Setup& setup) {
             active.picture && (active.presenting || active.sampled >= active.snapshot_tick);
         // Every world walk starts here, so the packs are bound before the
         // first model of the frame is found.
-        bind_model_replacements(active, card);
+        bind_model_replacements(active);
+        active.pack_draws.clear();
+        active.pack_hooks = pack_draws(active);
+        active.software->pack = &active.pack_hooks;
         active.software->begin_picture(card);
         const auto classic_count = active.game.hot_index;
         std::vector<uint16_t> classic_ids;

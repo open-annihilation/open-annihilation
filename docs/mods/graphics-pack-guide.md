@@ -6,9 +6,9 @@ for every renderer: Software, Hardware 2D and Full 3D draw a pack's models
 with the pictures their `surfaces` name and their owner's colour. Full 3D
 also draws replacement textures, terrain, effects and shaders. Legacy 3D
 keeps the shipped art and models, reading only a pack's map `suns` for
-real-time sun shadows. In Kingdoms a pack's models show in Full 3D; its
-Software and Hardware 2D follow. For installation and the switches in
-Settings, see
+real-time sun shadows. In Kingdoms the same three renderers draw a pack's
+models, and none draws its other parts yet. For installation and the
+switches in Settings, see
 [Playing with graphics packs](../graphics-packs/playing-with-graphics-packs.md).
 
 This guide walks through replacing one unit from start to finish: finding

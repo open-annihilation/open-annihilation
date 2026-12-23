@@ -132,6 +132,9 @@ struct MeshRequest {
     bool silhouette{};                              ///< it dies, and shows one index
     bool shows_cached{true};                        ///< the device draws its cached pieces
     bool shows_moving{true};                        ///< and the others
+    /// As MeshDraw::pose_revision, for a model whose pose the match can tell
+    /// from the one before. None numbers the pose anew each frame.
+    std::optional<uint64_t> pose_revision{};
 };
 
 /// An indexed picture the match keeps no longer than the walk.

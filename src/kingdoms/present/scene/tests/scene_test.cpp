@@ -1528,6 +1528,125 @@ void check_mesh_layers() {
     }
 }
 
+/// What the match was asked to draw of a pack's meshes, and where it draws.
+struct PackCalls {
+    struct Call {
+        bool body{};
+        uint32_t mesh{};
+        bool covers{};
+    };
+
+    std::vector<Call> calls{};
+
+    static constexpr std::size_t shadow_pixel = 3 * columns + 5;
+    static constexpr std::size_t body_pixel = 6 * columns + 5;
+    static constexpr std::size_t body_alone = 9 * columns + 5;
+    static constexpr uint16_t shadow_sample = 0x1111;
+    static constexpr uint16_t body_sample = 0x2222;
+
+    [[nodiscard]] scene::PackDraws draws() {
+        scene::PackDraws pack{};
+        pack.context = this;
+        pack.shadow = [](void* context,
+                         const scene::KingdomsFrame&,
+                         uint32_t mesh,
+                         core::SoftwareBackend& backend,
+                         bool covers) {
+            static_cast<PackCalls*>(context)->calls.push_back({false, mesh, covers});
+            backend.frame.pixels()[shadow_pixel] = shadow_sample;
+        };
+        pack.body = [](void* context,
+                       const scene::KingdomsFrame&,
+                       uint32_t mesh,
+                       core::SoftwareBackend& backend,
+                       bool covers) {
+            static_cast<PackCalls*>(context)->calls.push_back({true, mesh, covers});
+            backend.frame.pixels()[body_pixel] = body_sample;
+            backend.frame.pixels()[body_alone] = body_sample;
+        };
+        return pack;
+    }
+};
+
+/// A mesh a graphics pack gives the model of has no rectangle. The match
+/// draws its shadow and its body, each at its place among the draws, and a
+/// mesh of the game's own is left to its rectangles.
+void check_pack_draws() {
+    using oa::present::scene::DrawKind;
+    constexpr int32_t bounds[4]{0, 0, columns, rows};
+    const SmallPicture small;
+    oa::present::scene::MeshModel own{};
+    oa::present::scene::MeshModel packs{};
+    packs.from_pack = true;
+    const auto line = [](scene::KingdomsFrame& frame, int32_t row) {
+        frame.draws.push_back({DrawKind::line, static_cast<uint32_t>(frame.lines.size())});
+        frame.lines.push_back({2, row, 9, row, {255, 255, 255}, false});
+    };
+    const auto record = [&](scene::KingdomsFrame& frame) {
+        // The game's own mesh, then a line under the pack's shadow, the
+        // pack's mesh, and a line over its body.
+        scene::MeshRequest request{};
+        request.model = &own;
+        const auto first = scene::record_shadow(frame, small.layer(1), 0, {});
+        frame.meshes[first].model = &own;
+        scene::record_mesh(frame, request, 0, first);
+        line(frame, 3);
+        const auto place = scene::record_shadow(frame, small.layer(1), 0, {});
+        frame.meshes[place].model = &packs;
+        request.model = &packs;
+        scene::record_mesh(frame, request, 0, place);
+        line(frame, 6);
+        return place;
+    };
+
+    // Without the match's operations the device draws the two lines alone.
+    Device bare(bounds);
+    record(bare.draws);
+    scene::replay_draws(bare.draws, 0, bare.draws.draws.size(), bare.backend, {});
+    const auto* plain = bare.frame.pixels();
+    const uint16_t line_sample = plain[PackCalls::shadow_pixel];
+    OA_CHECK(line_sample != backdrop && plain[PackCalls::body_pixel] == line_sample);
+    OA_CHECK(plain[PackCalls::body_alone] == backdrop);
+
+    Device device(bounds);
+    const auto place = record(device.draws);
+    PackCalls match;
+    const auto pack = match.draws();
+    scene::ReplayMark mark{};
+    scene::replay_pending(device.draws, mark, device.backend, {}, &pack);
+    OA_CHECK(match.calls.size() == 2);
+    if (match.calls.size() == 2) {
+        OA_CHECK(!match.calls[0].body && match.calls[0].mesh == place && !match.calls[0].covers);
+        OA_CHECK(match.calls[1].body && match.calls[1].mesh == place && !match.calls[1].covers);
+    }
+    const auto* drawn = device.frame.pixels();
+    // The shadow lies over the line recorded before it, and the body under
+    // the line recorded after it.
+    OA_CHECK(drawn[PackCalls::shadow_pixel] == PackCalls::shadow_sample);
+    OA_CHECK(drawn[PackCalls::body_pixel] == line_sample);
+    OA_CHECK(drawn[PackCalls::body_alone] == PackCalls::body_sample);
+    // What is drawn is not drawn again.
+    scene::replay_pending(device.draws, mark, device.backend, {}, &pack);
+    OA_CHECK(match.calls.size() == 2);
+
+    // A comparison of renderers is told which pixels the pack's mesh covers
+    // or is mixed over: it is drawn twice more for that, without its mix.
+    Device compared(bounds);
+    record(compared.draws);
+    PackCalls traced;
+    const auto tracing = traced.draws();
+    scene::BlendMap map(columns, rows);
+    scene::replay_draws(
+        compared.draws, 0, compared.draws.draws.size(), compared.backend, {}, &map, &tracing
+    );
+    OA_CHECK(traced.calls.size() == 6);
+    OA_CHECK(std::ranges::count(traced.calls, true, &PackCalls::Call::covers) == 4);
+    OA_CHECK(map.pixels[PackCalls::shadow_pixel].mesh && map.pixels[PackCalls::shadow_pixel].half);
+    OA_CHECK(map.pixels[PackCalls::body_alone].mesh && !map.pixels[PackCalls::body_alone].half);
+    OA_CHECK(!map.pixels[PackCalls::body_pixel].mesh && map.pixels[PackCalls::body_pixel].line);
+    OA_CHECK(!map.pixels[0].mesh);
+}
+
 } // namespace
 
 void check_model_archive() {
@@ -1598,5 +1717,6 @@ int main() {
     check_shadows();
     check_shimmers();
     check_mesh_layers();
+    check_pack_draws();
     return oa::test::check_exit_status();
 }

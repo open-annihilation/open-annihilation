@@ -7,8 +7,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <limits>
-#include <vector>
 
 namespace oa::present::model_pipeline {
 
@@ -162,91 +160,6 @@ bool two_plane_size(
         return false;
     pixels = static_cast<std::size_t>(count);
     return true;
-}
-
-ModelCover cover_model(
-    const scene::MeshModel& model,
-    std::span<const scene::MeshPiece> pieces,
-    bool shadow,
-    int32_t max_side
-) {
-    ModelCover cover;
-    if (model.model == nullptr)
-        return cover;
-    // Every face's corners on the screen, one face after another.
-    std::vector<drawing::DepthVertex> corners;
-    std::vector<int32_t> counts;
-    int32_t left = std::numeric_limits<int32_t>::max();
-    int32_t top = left;
-    int32_t right = std::numeric_limits<int32_t>::min();
-    int32_t bottom = right;
-    for (const scene::MeshPiece& piece : pieces) {
-        if ((piece.flags & scene::piece_visible) == 0 ||
-            piece.object >= model.model->objects.size())
-            continue;
-        for (const auto& face : model.model->objects[piece.object].primitives) {
-            const auto& indices = face.vertex_indices;
-            if (indices.size() < 3 ||
-                std::any_of(indices.begin(), indices.end(), [&](uint16_t index) {
-                    return index >= piece.points.size();
-                }))
-                continue;
-            for (const uint16_t index : indices) {
-                const auto& point = piece.points[index];
-                const auto at = project_fixed(point.x, point.y, point.z, 1, shadow, false);
-                left = std::min(left, at.x);
-                right = std::max(right, at.x);
-                top = std::min(top, at.y);
-                bottom = std::max(bottom, at.y);
-                corners.push_back(at);
-            }
-            counts.push_back(static_cast<int32_t>(indices.size()));
-        }
-    }
-    if (counts.empty() || right <= left || bottom <= top)
-        return cover;
-    const int64_t width = int64_t{right} - left;
-    const int64_t height = int64_t{bottom} - top;
-    if (width > max_side || height > max_side)
-        return cover;
-    cover.width = static_cast<int32_t>(width);
-    cover.height = static_cast<int32_t>(height);
-    cover.origin_x = -left;
-    cover.origin_y = -top;
-    cover.pixels.assign(static_cast<std::size_t>(width * height), 0);
-    std::vector<drawing::PolygonSpanRow> rows;
-    const drawing::DepthVertex* face = corners.data();
-    for (const int32_t count : counts) {
-        std::vector<drawing::DepthVertex> outline(face, face + count);
-        face += count;
-        for (auto& corner : outline) {
-            corner.x -= left;
-            corner.y -= top;
-        }
-        const auto& first = outline.front();
-        const auto bounds =
-            drawing::polygon_bounds(outline.data(), count, {first.x, first.x, first.y, first.y});
-        if (bounds.max_y == bounds.min_y)
-            continue;
-        rows.assign(static_cast<std::size_t>(bounds.max_y - bounds.min_y), {});
-        drawing::scan_polygon(
-            rows, outline.data(), count, bounds, bounds.min_y, bounds.max_y, [](int32_t extent) {
-                return drawing::divide_steps(extent);
-            }
-        );
-        for (int32_t y = bounds.min_y; y < bounds.max_y; ++y) {
-            // A face turned away runs its sides the other way round.
-            const auto& row = rows[static_cast<std::size_t>(y - bounds.min_y)];
-            const int32_t low = std::clamp(std::min(row.left, row.right), 0, cover.width);
-            const int32_t high = std::clamp(std::max(row.left, row.right), 0, cover.width);
-            std::fill_n(
-                cover.pixels.begin() + static_cast<std::ptrdiff_t>(y) * cover.width + low,
-                high - low,
-                uint8_t{1}
-            );
-        }
-    }
-    return cover;
 }
 
 } // namespace oa::present::model_pipeline

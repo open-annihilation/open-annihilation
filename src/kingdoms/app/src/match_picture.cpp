@@ -87,7 +87,9 @@ void draw_battlefield(MatchSoftware& source, MatchSoftware& target, present::sce
             auto end = first + 1;
             while (end < last && !points(end))
                 ++end;
-            present::scene::replay_draws(world, first, end, target.backend, pictures, map);
+            present::scene::replay_draws(
+                world, first, end, target.backend, pictures, map, source.pack
+            );
             first = end;
         }
     };
@@ -244,7 +246,7 @@ void MatchSoftware::dim(bool recorded) {
 
 void MatchSoftware::replay() {
     if (recording && !for_card)
-        present::scene::replay_pending(world, replayed, backend, device_pictures());
+        present::scene::replay_pending(world, replayed, backend, device_pictures(), pack);
 }
 
 present::scene::DevicePictures MatchSoftware::device_pictures() noexcept {

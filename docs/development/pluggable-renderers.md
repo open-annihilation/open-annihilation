@@ -53,7 +53,11 @@ it and read nothing else of a pack, the processor drawing the model through
 the raster both games share (`model_pipeline::draw_mesh`); Full 3D claims it
 beside programmable materials, which bring a pack's other parts; Legacy 3D
 does not. Legacy 3D and Full 3D claim depth and heat distortion.
-Neither claims programmable materials. No built-in renderer draws a
+Both games' Software and Hardware 2D draw a pack's models this way. In
+Kingdoms the walk of the world records a replaced unit as a mesh with no
+rectangle of the game's own picture, and its display draws that mesh at its
+place among the others (`present::scene::PackDraws`), from planes kept until
+the unit moves or shows otherwise. No built-in renderer draws a
 replacement sprite yet: that picture is recorded, not used by any picture.
 
 The app owns renderer selection, input and fallback
