@@ -71,9 +71,10 @@ class Replacements {
     /// pieces or keeps a piece the shipped model has not got, which the line
     /// names (drawn_model), a model that does not fit its surfaces
     /// (graphics_pack::model_surface_problem), or a surface whose picture the
-    /// lookup does not hold as colours. A refused model leaves the unit drawn
-    /// from the game's own, and no other model is refused with it. Another
-    /// lookup finds every model again.
+    /// lookup does not hold as colours or is longer on an edge than
+    /// scene::longest_colour_picture_edge. A refused model leaves the unit
+    /// drawn from the game's own, and no other model is refused with it.
+    /// Another lookup finds every model again.
     ///
     /// @param lookup the installed packs' lookup; null finds nothing
     /// @param archive_name the name the game's archive gives the model, such

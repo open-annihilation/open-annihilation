@@ -170,8 +170,11 @@ struct Replacements::Impl {
     ///
     /// @param name the picture's stored name
     /// @param cut_out whether its material leaves its clear texels out
-    /// @return the picture, or null when the lookup holds none as colours
-    HeldPicture* picture_of(const std::string& name, bool cut_out) {
+    /// @param[out] problem why there is none, in words that follow the
+    ///     picture's name; left alone when there is one
+    /// @return the picture, or null when the lookup holds none as colours or
+    ///     it is longer than scene::longest_colour_picture_edge
+    HeldPicture* picture_of(const std::string& name, bool cut_out, std::string& problem) {
         // A material that cuts its picture out and one that does not show two
         // pictures of the same texels.
         const std::string key = name + (cut_out ? "\ncut" : "");
@@ -180,11 +183,18 @@ struct Replacements::Impl {
         const materials::ResolvedTexture resolved = lookup->texture(name, {});
         const materials::Picture& source = resolved.picture;
         const std::size_t bytes = std::size_t{source.width} * source.height * texel_bytes;
-        constexpr uint32_t longest_edge = 32767;
         if (!resolved.enhanced || source.format != materials::PixelFormat::rgba8 ||
-            source.width == 0 || source.height == 0 || source.width > longest_edge ||
-            source.height > longest_edge || source.pixels.size() != bytes)
+            source.width == 0 || source.height == 0 || source.pixels.size() != bytes) {
+            problem = "cannot be read as colours";
             return nullptr;
+        }
+        constexpr uint32_t longest_edge = scene::longest_colour_picture_edge;
+        if (source.width > longest_edge || source.height > longest_edge) {
+            problem = "is " + std::to_string(source.width) + " by " +
+                      std::to_string(source.height) + " pixels, and a model's own picture is " +
+                      "at most " + std::to_string(longest_edge) + " on an edge";
+            return nullptr;
+        }
         auto made = std::make_unique<HeldPicture>();
         made->name = name;
         made->texels.assign(source.pixels.begin(), source.pixels.end());
@@ -265,9 +275,10 @@ std::shared_ptr<const Model> Replacements::find(
             );
             if (listed == resolved.surfaces.end())
                 continue;
-            HeldPicture* const picture = impl.picture_of(listed->texture, material.cut_out);
+            std::string unfit;
+            HeldPicture* const picture = impl.picture_of(listed->texture, material.cut_out, unfit);
             if (picture == nullptr)
-                return refuse("the picture " + listed->texture + " cannot be read as colours");
+                return refuse("the picture " + listed->texture + " " + unfit);
             dressed->materials[index] = {picture, listed->owner_colour};
         }
     }

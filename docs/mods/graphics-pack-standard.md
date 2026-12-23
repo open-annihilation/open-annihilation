@@ -371,9 +371,11 @@ laid by the triangle's own three coordinates:
 - The pack's `materials`, its maps and its sun do not act on a model's own
   pictures.
 
-A model whose file does not fit its `surfaces`, or one of whose pictures
-cannot be read as colours, is not drawn: the game says so in its log and
-draws that unit type from its shipped model.
+A picture that `surfaces` name is at most 2044 pixels on an edge, which is
+less than a texture asset may have. A model whose file does not fit its
+`surfaces`, or one of whose pictures is larger than that or cannot be read as
+colours, is not drawn: the game says so in its log and draws that unit type
+from its shipped model.
 
 ### Kept pieces
 

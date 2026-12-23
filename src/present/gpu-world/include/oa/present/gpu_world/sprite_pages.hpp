@@ -46,6 +46,10 @@ inline constexpr uint32_t cell_alignment = 2;
 inline constexpr uint32_t min_page_size = 64;
 /// Largest page side: a texture size every card the engine draws on holds.
 inline constexpr uint32_t max_page_size = 2048;
+static_assert(
+    scene::longest_colour_picture_edge + 2 * frame_gutter <= max_page_size,
+    "the largest page holds the largest picture a pack's model may show"
+);
 /// Page side the limits default to: 4 MiB of texels a page.
 inline constexpr uint32_t default_page_size = 1024;
 /// Texel memory the limits default to: eight default pages, or two of the

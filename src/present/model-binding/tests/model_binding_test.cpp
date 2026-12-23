@@ -810,6 +810,23 @@ void refuses_a_model_whose_surfaces_do_not_fit() {
     OA_CHECK(
         replacements.find(&no_material, "objects3d/thing.3do", shipped, rules.profile) == nullptr
     );
+    // A picture of 2044 pixels on an edge is the longest a model may show;
+    // one more refuses the model, across or down.
+    const auto found_with = [&](uint32_t width, uint32_t height) {
+        materials::Lookup sized;
+        materials::TextureAsset picture;
+        const std::vector<uint8_t> texels(std::size_t{width} * height * 4, 200);
+        picture.name = "thing/body";
+        picture.picture = {width, height, texels, materials::PixelFormat::rgba8};
+        OA_CHECK(sized.install(picture, {"pack", 1}).status == materials::InstallStatus::installed);
+        install_thing(sized, oa::test::painted_triangle_glb(), {{"body", "thing/body", false}}, {});
+        binding::Replacements fresh;
+        return fresh.find(&sized, "objects3d/thing.3do", shipped, rules.profile) != nullptr;
+    };
+    OA_CHECK(found_with(2044, 1));
+    OA_CHECK(found_with(1, 2044));
+    OA_CHECK(!found_with(2045, 1));
+    OA_CHECK(!found_with(1, 2045));
     // No lookup, and a lookup with no model, find nothing.
     materials::Lookup empty;
     OA_CHECK(replacements.find(nullptr, "objects3d/thing.3do", shipped, rules.profile) == nullptr);

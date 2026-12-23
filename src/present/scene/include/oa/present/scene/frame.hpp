@@ -206,6 +206,10 @@ struct ColourPicture {
     bool cut_out{}; ///< a texel whose alpha is below colour_cut_out_alpha is left out
 };
 
+/// The longest width or height a ColourPicture may have, in texels: a card's
+/// largest page holds one such picture and the gutter about it.
+inline constexpr int32_t longest_colour_picture_edge = 2044;
+
 /// The alpha below which a texel of a cut-out ColourPicture is left out.
 inline constexpr uint8_t colour_cut_out_alpha = 128;
 

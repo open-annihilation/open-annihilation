@@ -453,8 +453,9 @@ item below:
 
 Give each triangle list a named material and a pair of texture coordinates
 (`TEXCOORD_0`) at each vertex. Save the picture separately as an `rgba8`
-texture asset. Give its `original` a name beginning with your pack's
-`id` and a slash, such as `ridge-commander/banner`.
+texture asset of at most 2044 pixels on an edge: a model with a larger one
+is refused, and the shipped model is drawn. Give its `original` a name
+beginning with your pack's `id` and a slash, such as `ridge-commander/banner`.
 
 In the model's `surfaces`, match each `material` to its exact name in
 the `.glb` and set `texture` to the picture's `original`. For a banner

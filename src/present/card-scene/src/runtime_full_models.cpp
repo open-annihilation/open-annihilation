@@ -213,11 +213,11 @@ card::Sampling game_shadow_sampling(float zoom) noexcept {
     return zoom < 1.0F ? card::Sampling::linear : card::Sampling::pixel_art;
 }
 
-/// A texture's frames: as it is, in each shade row, both of those read
-/// through the table under water, and filled with each index.
 /// How many times as bright the bright page holds a picture: what its halved
 /// corner colours are multiplied back by.
 constexpr uint32_t bright_page_gain = 2;
+/// A texture's frames: as it is, in each shade row, both of those read
+/// through the table under water, and filled with each index.
 constexpr uint64_t first_shade_variant = 1;
 constexpr uint64_t blue_variants = first_shade_variant + renderer_model_shading::shade_rows;
 constexpr uint64_t first_solid_variant = 2 * blue_variants;

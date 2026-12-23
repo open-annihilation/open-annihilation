@@ -1133,6 +1133,14 @@ void test_colour_pictures() {
     OA_CHECK((at(again, 0, 0) == Texel{100, 80, 40, full_alpha}));
     OA_CHECK((at(again, 1, 0) == Texel{200, 210, 0, full_alpha}));
 
+    // The largest picture a pack's model may show has a page, and 2048
+    // pixels on an edge, with the gutter about them, have none.
+    const std::vector<uint8_t> row(std::size_t{2048} * 4, 90);
+    const oa::present::scene::ColourPicture longest{"thing/long", row.data(), 2044, 1, false};
+    OA_CHECK(pages.colour_frame(6, longest).status == FrameStatus::ok);
+    const oa::present::scene::ColourPicture too_long{"thing/long", row.data(), 2048, 1, false};
+    OA_CHECK(pages.colour_frame(7, too_long).status == FrameStatus::too_large);
+
     const oa::present::scene::ColourPicture unreadable{"thing/none", nullptr, 2, 2, false};
     OA_CHECK(pages.colour_frame(4, unreadable).status == FrameStatus::malformed);
     const oa::present::scene::ColourPicture flat{"thing/flat", texels.data(), 2, 0, false};
