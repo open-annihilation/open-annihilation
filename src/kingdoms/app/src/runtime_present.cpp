@@ -493,6 +493,7 @@ namespace runtime_calls {
 void release_menu_pictures(Runtime& runtime) {
     runtime.hover.release();
     runtime.pictures.release_pictures();
+    runtime.menu_icons = {};
 }
 
 const Frame* cursor_picture(Runtime& runtime) {

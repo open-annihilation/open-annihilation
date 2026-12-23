@@ -52,7 +52,18 @@ An earlier build with every section uploaded, same seed, 54,000 ticks and pool o
 
 ## Opening a chapter from the menu
 
-`native-kingdoms-campaign-memory` (Linux 64-bit builds without the sanitizers) opens the first chapter of the Book of Darien and a skirmish on Abnar's Terrace from the main menu, as a player does, plays 300 ticks of each and reads each run's peak resident memory. It fails when the chapter passes 129,760 KiB or the skirmish 122,760 KiB: the highest of five farm runs plus 8 MiB. These are regression ceilings, far under the 256 MiB a Kingdoms battle may use on the period Windows XP machine; before the feature pictures were decoded on first use and the menu's clips and pictures were released, the chapter peaked at about 240,000 KiB and the skirmish at about 145,000 KiB on the same build.
+`native-kingdoms-campaign-memory` (Linux 64-bit builds without the sanitizers) opens the first chapter of the Book of Darien and a skirmish on Abnar's Terrace from the main menu, as a player does, plays 300 ticks of each and reads each run's peak resident memory. It fails when the chapter passes 138,192 KiB or the skirmish 132,000 KiB: the highest of 81 runs of each, 27 on each of three farm machines on 23 December 2026, plus 8 MiB.
+
+| Battle | Median on each machine | Highest | Ceiling | Left under 256 MiB at the highest |
+|---|---:|---:|---:|---:|
+| Darien chapter 1 | 127,440 to 129,524 KiB | 130,000 KiB | 138,192 KiB | 132,144 KiB |
+| Abnar's Terrace | 121,660 to 123,008 KiB | 123,808 KiB | 132,000 KiB | 138,336 KiB |
+
+The peak counts the pages of the game's own file that are mapped, so it moves by 2 to 4 MiB between runs and between machines; private memory repeats to a few hundred KiB on one machine.
+
+The first ceilings, of 19 December 2026, were 129,760 and 122,760 KiB. By 23 December the skirmish's median peak had grown by about 7,500 KiB on one machine, about 2,700 KiB of it private memory and most of the rest mapped pages of a larger program. On the heap, the relay's resend ring (519 KiB) and the menus' decoded button icons (512 KiB) were held through the battle for nothing: the ring is now made with the first record sent, and the icons go when a battle loads. What stays is the War Room's screens, made at the start of the program (about 430 KiB), the shared model texture index (364 KiB) and the full skirmish room's controls (about 350 KiB).
+
+These are regression ceilings, far under the 256 MiB a Kingdoms battle may use on the period Windows XP machine; before the feature pictures were decoded on first use and the menu's clips and pictures were released, the chapter peaked at about 240,000 KiB and the skirmish at about 145,000 KiB on the same build.
 
 ## Platform targets
 

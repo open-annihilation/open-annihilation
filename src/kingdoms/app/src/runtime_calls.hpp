@@ -220,8 +220,9 @@ bool main_buttons_visible(const Runtime& runtime);
 /// its text.
 bool compose_menu(Runtime& runtime);
 
-/// A battle is about to load: the menu's figure clips and the pictures of the
-/// screens behind it go, and are read again when those screens are next drawn.
+/// A battle is about to load: the menu's figure clips, its button icons and the
+/// pictures of the screens behind it go, and are read again when those screens
+/// are next drawn.
 void release_menu_pictures(Runtime& runtime);
 
 /// Puts the menu with the cursor at the pointer into the presented frame.

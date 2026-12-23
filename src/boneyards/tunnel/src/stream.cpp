@@ -20,10 +20,6 @@ uint16_t load_be16(const uint8_t* in) noexcept {
 
 } // namespace
 
-Stream::Stream() {
-    slots_.resize(resend_capacity);
-}
-
 bool Stream::enqueue(std::span<const uint8_t> record, std::span<uint8_t> out, size_t& written) {
     written = 0;
     if (record.size() > max_record_bytes)
@@ -35,6 +31,8 @@ bool Stream::enqueue(std::span<const uint8_t> record, std::span<uint8_t> out, si
     if (!encode_stream(frame, out, written))
         return false;
 
+    if (slots_.empty())
+        slots_.resize(resend_capacity);
     const size_t index = static_cast<size_t>(next_seq_ % resend_capacity);
     Slot& slot = slots_[index];
     if (slot.used && slot.sequence != next_seq_ && buffered_ > 0)
@@ -86,6 +84,8 @@ Inbound Stream::on_inbound(
 
 bool Stream::take_resend(uint64_t sequence, std::span<uint8_t> out, size_t& written) const {
     written = 0;
+    if (slots_.empty())
+        return false;
     const size_t index = static_cast<size_t>(sequence % resend_capacity);
     const Slot& slot = slots_[index];
     if (!slot.used || slot.sequence != sequence)

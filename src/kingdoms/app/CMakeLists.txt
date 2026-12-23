@@ -1009,7 +1009,7 @@ if(BUILD_TESTING)
     # plus 8 MiB (KiB). Other builds lay memory out differently.
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND NOT OA_SANITIZERS)
       oa_add_kingdoms_native_check(native-kingdoms-campaign-memory ${Python3_EXECUTABLE}
-        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_campaign_memory.py" 129760 122760
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_campaign_memory.py" 138192 132000
         $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute)
     endif()
     # A live order around an obstacle. The picture and digest pins stay as they are.
