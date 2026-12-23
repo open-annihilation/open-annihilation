@@ -4,6 +4,7 @@
 #include "oa/data/defs/categories.hpp"
 
 #include "oa/data/defs/unit_records.hpp"
+#include "oa/data/defs_shared/category_mask.hpp"
 #include "oa/formats/tdf.hpp"
 
 #include <cstdint>
@@ -58,10 +59,7 @@ void category_mask_set(CategoryMask* mask, uint16_t type_id) noexcept {
 }
 
 void category_mask_or(CategoryMask* mask, const CategoryMask* other) noexcept {
-    const uint32_t words =
-        mask->word_count < other->word_count ? mask->word_count : other->word_count;
-    for (uint32_t word = 0; word < words; ++word)
-        mask->words[word] |= other->words[word];
+    defs_shared::merge_category({mask->words, mask->word_count}, {other->words, other->word_count});
 }
 
 bool category_mask_contains(const CategoryMask* mask, uint16_t type_id) noexcept {
@@ -206,15 +204,18 @@ bool resolve_type_or_category(
     uint32_t count,
     const char* name
 ) noexcept {
-    const uint16_t type_id = unit_defs_type_id(table, count, name);
-    if (type_id != 0) {
-        category_mask_set(target, type_id);
-        return true;
-    }
-    const CategoryMask* category = category_registry_find_or_add(registry, name);
-    if (category != nullptr)
-        category_mask_or(target, category);
-    return false;
+    return defs_shared::add_type_or_category(
+        {target->words, target->word_count},
+        name,
+        [&](const char* key) { return unit_defs_type_id(table, count, key); },
+        [&](const char* key) -> std::span<const uint32_t> {
+            const auto* mask = category_registry_find_or_add(registry, key);
+            if (mask == nullptr)
+                return {};
+            return {mask->words, mask->word_count};
+        },
+        [&](uint16_t id) { category_mask_set(target, id); }
+    );
 }
 
 } // namespace oa::data::defs

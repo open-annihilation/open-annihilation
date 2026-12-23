@@ -3,6 +3,9 @@
 Shared table and unit-definition helpers used by both Total Annihilation and
 Total Annihilation: Kingdoms:
 
+- `oa/data/defs_shared/category_mask.hpp` adds a unit by name or merges a
+  category into the selection (`add_type_or_category`, `merge_category`).
+  Each game supplies its lookups and its rule for an out-of-range unit.
 - `oa/data/defs_shared/flag_keys.hpp`: on/off keys read into the bits of a flag
   word (`read_flags`) from each game's table of `FlagKey` rows, and the same
   rule for one value (`with_flag`).

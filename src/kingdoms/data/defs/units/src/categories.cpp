@@ -3,6 +3,7 @@
 
 #include "oa/kingdoms/data/defs_units/categories.hpp"
 
+#include "oa/data/defs_shared/category_mask.hpp"
 #include "oa/formats/tdf.hpp"
 
 #include <algorithm>
@@ -66,18 +67,21 @@ bool defs_or_name_into_bitset(
     std::span<uint32_t, 16> bits, const char* text, const UnitTable& units, UnitCategories& table
 ) {
     CategoryLookup lookup{units, table};
-    if (const auto id = type_id(&lookup, text)) {
-        const auto word = static_cast<std::size_t>(id >> 5);
-        if (word >= bits.size())
-            throw std::out_of_range("unit outside selection mask");
-        bits[word] |= uint32_t{1} << (id & 31);
-        return true;
-    }
-    const auto link = defs_get_category_mask(table, text);
-    const auto& category = table.masks[link - 1];
-    for (std::size_t i = 0; i < bits.size(); ++i)
-        bits[i] |= category[i];
-    return false;
+    return oa::data::defs_shared::add_type_or_category(
+        bits,
+        text,
+        [&](const char* name) { return type_id(&lookup, name); },
+        [&](const char* name) -> std::span<const uint32_t> {
+            const auto link = defs_get_category_mask(table, name);
+            return table.masks[link - 1];
+        },
+        [&](uint16_t id) {
+            const auto word = static_cast<std::size_t>(id >> 5);
+            if (word >= bits.size())
+                throw std::out_of_range("unit outside selection mask");
+            bits[word] |= uint32_t{1} << (id & 31);
+        }
+    );
 }
 
 void defs_load_category(UnitCategories& table, const LoadedUnit& unit) {
