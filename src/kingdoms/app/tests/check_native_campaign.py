@@ -182,9 +182,9 @@ def main(command):
     darien_start = check(command, "Darien start", darien + [start, [read[0]]],
           "cfa52b0d30b69cc7cdf80dd2427d6a20a13a654b505e7888b202dbaea0110912",
           "Mission objectives: 1 victory, 1 defeat.", "MoveUnitToRadius NPCEMEN at 130,76 radius 15",
-          "Campaign file: camps/book of darien.tdf", "Movie not played: movies/takmission01_mt.bik",
+          "Campaign file: camps/book of darien.tdf",
           "missions/takmission01_mt.ota, 61 unit placements, 1 markers, 0 features",
-          r"Movie not played: Movies\ARAMON.bik", "Terrain loaded: 148 sections, 36864 plots, 9216 sight words.",
+          "Terrain loaded: 148 sections, 36864 plots, 9216 sight words.",
           "StartPos1: 77,173 cells", "missions/takmission01_mt.tnt, 9216 graphic cells",
           "missions/takmission01_mt.cob, 1443 bytes, 3 entries, program bound",
           "Campaign seat 0 ARAMON colour 3 active 1", "Campaign seat 1 TAROS colour 1 active 1",
@@ -199,7 +199,7 @@ def main(command):
           "Mission objectives: 1 victory, 1 defeat.", "KillAllOfType VERTRANS", "AllUnitsKilledOfType TARCSHIP",
           "Campaign file: camps/the iron plague.tdf", "Mission description: Destroy Verunan ships",
           "missions/takx01_dh.ota, 22 unit placements, 2 markers, 0 features",
-          r"Movie not played: Movies\TAROS.bik", "Terrain loaded: 76 sections, 43200 plots, 10800 sight words.",
+          "Terrain loaded: 76 sections, 43200 plots, 10800 sight words.",
           "missions/takx01_dh.tnt, 10800 graphic cells",
           "missions/takx01_dh.cob, 1856 bytes, 3 entries, program bound",
           "Campaign seat 0 TAROS colour 1 active 1", "Campaign seat 1 VERUNA colour 0 active 1",
@@ -370,7 +370,7 @@ def main(command):
             sys.exit(f"The defeat left the chapter before Proceed on frame {frames}\n{report}")
     # Proceed on the next frame plays the chapter again, without the book.
     # Defeat Proceed is 534,407 36x51, so its centre is 552,432.
-    restart = early + [None] * (1026 - len(early)) + [click(552, 432)]
+    restart = early + [None] * (1026 - len(early)) + [click(552, 432) + key(27, 41)]
     report = check([*command, "--seed", "7"], "live defeat restart",
                    restart, None, *ordered,
                    "Campaign battle at tick 930,", 'text "Defeat": its text is drawn.',
@@ -381,7 +381,7 @@ def main(command):
             report.count("Ready for play.") != 2 or
             "Ready for play." not in after or
             "OA screen bod" in after or
-            "Campaign movie Movies\\ARAMON.bik" not in after or
+            "Campaign movie Movies\\ARAMON.bik: skipped" not in after or
             lost != 930):
         sys.exit(f"Defeat did not replay the chapter\n{report}")
 

@@ -464,7 +464,7 @@ bool prove_progress(const std::filesystem::path& folder, const std::vector<Missi
     OA_CHECK(lost.output.find(side_movie) != std::string::npos);
     OA_CHECK(lost.output.find("Replay mission") != std::string::npos);
     OA_CHECK(count_occurrences(lost.output, "\nProceed\n") == 1);
-    OA_CHECK(followed(lost.output, "\nProceed\n", side_movie));
+    OA_CHECK(followed(lost.output, "\nProceed\n", side_movie + ": finished"));
     OA_CHECK(followed(lost.output, "\nProceed\n", "Ready for play."));
     OA_CHECK(followed(lost.output, "\nProceed\n", "Campaign mission: missions/" + facts[0].name));
     OA_CHECK(!followed(lost.output, "\nProceed\n", "OA screen bod"));
@@ -630,9 +630,11 @@ bool prove_iron_ending(const std::filesystem::path& folder, const std::vector<Mi
     OA_CHECK(run.status == 0);
     OA_CHECK(run.output.find("Campaign progress ") == std::string::npos);
     OA_CHECK(count_occurrences(run.output, "\nProceed\n") == 1);
-    OA_CHECK(followed(run.output, "\nProceed\n", "Campaign movie Movies\\Victory.bik"));
-    OA_CHECK(followed(run.output, "\nProceed\n", "Campaign movie Movies\\Credits.bik"));
-    OA_CHECK(followed(run.output, "\nProceed\n", "Campaign movie Movies\\PostTakCredits.bik"));
+    OA_CHECK(followed(run.output, "\nProceed\n", "Campaign movie Movies\\Victory.bik: finished"));
+    OA_CHECK(followed(run.output, "\nProceed\n", "Campaign movie Movies\\Credits.bik: finished"));
+    OA_CHECK(
+        followed(run.output, "\nProceed\n", "Campaign movie Movies\\PostTakCredits.bik: finished")
+    );
     OA_CHECK(followed(run.output, "\nProceed\n", "OA screen mainmenu1"));
     OA_CHECK(!followed(run.output, "\nProceed\n", "OA screen bod"));
     OA_CHECK(run.output.find("Chapter " + last.name + "\n") != std::string::npos);

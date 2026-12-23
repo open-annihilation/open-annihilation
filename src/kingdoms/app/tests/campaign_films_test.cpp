@@ -1,0 +1,296 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The films of the two campaigns, in the application and without a window.
+// Before a chapter come its side's film and its own; after a won chapter comes
+// the film the installation has for it, which is one chapter's of the Book of
+// Darien. The side is the one the mission file names for its first player, and
+// a film is a file in Movies. One argument selects the part to run.
+
+#include "campaign.hpp"
+#include "runtime.hpp"
+
+#include "oa/kingdoms/app/start.hpp"
+#include "oa/test/check.hpp"
+#include "oa/test/game_data.hpp"
+#include "oa/test/scratch_directory.hpp"
+
+#include <algorithm>
+#include <cstdint>
+#include <cstdio>
+#include <filesystem>
+#include <initializer_list>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace {
+
+namespace app = oa::kingdoms::app;
+namespace fs = std::filesystem;
+using Kind = app::MenuEvent::Kind;
+using Screen = oa::kingdoms::ui::screens_campaign::Screen;
+using Lines = std::vector<std::string>;
+
+constexpr const char* darien = "book of darien.tdf";
+constexpr const char* plague = "the iron plague.tdf";
+constexpr std::string_view film_report = "Campaign movie ";
+const app::MenuEvent escape{Kind::key, 0, 0, app::menu_keys::escape};
+
+/// Prepares a run without a window, sound or the start's own movie.
+void prepare(app::Runtime& run, const fs::path& folder, const fs::path& home) {
+    run.folder = folder;
+    run.profiles = home;
+    run.headless = true;
+    run.seed = 7;
+    run.preferences_file = home / "options";
+    run.skip_intro = true;
+    run.cinema.muted = true;
+    run.frame_limit = 64;
+}
+
+/// The films a run reported, in order, each with how it ended.
+Lines films(const app::Runtime& run) {
+    Lines found;
+    for (const auto& line : run.pending)
+        if (line.starts_with(film_report))
+            found.push_back(line.substr(film_report.size()));
+    return found;
+}
+
+/// Compares the reported films and prints the whole report when they differ.
+void expect_films(const app::Runtime& run, const Lines& expected) {
+    const auto found = films(run);
+    if (found != expected)
+        for (const auto& line : run.pending)
+            std::fprintf(stderr, "report: %.200s\n", line.c_str());
+    OA_CHECK(found == expected);
+}
+
+/// Position of the first report that holds a text, past the end when none does.
+std::size_t line_of(const app::Runtime& run, std::string_view text) {
+    const auto at = std::find_if(run.pending.begin(), run.pending.end(), [&](const auto& line) {
+        return line.find(text) != std::string::npos;
+    });
+    return static_cast<std::size_t>(at - run.pending.begin());
+}
+
+/// Plays one chapter of the Book of Darien from its loading to Proceed.
+struct Walk {
+    fs::path home{oa::test::make_scratch_directory("kingdoms-films")};
+    app::Runtime run{};
+
+    /// @param folder installation
+    /// @param page chapter, counted from one
+    /// @param keys keys waiting for the first film, after the one that leaves the story's
+    /// @param won how the chapter ends
+    Walk(
+        const fs::path& folder,
+        uint32_t page,
+        std::initializer_list<app::MenuEvent> keys = {},
+        bool won = true
+    ) {
+        prepare(run, folder, home);
+        run.progress[{"Walker", darien}] = page;
+        run.campaign_walk = true;
+        run.campaign_chapters = 1;
+        run.campaign_defeat = !won;
+        // The story's own film comes first, as on any first visit to the book.
+        run.cinema.input = {escape};
+        run.cinema.input.insert(run.cinema.input.end(), keys);
+        auto hooks = run.game_hooks();
+        const bool walked = hooks.create(hooks.context);
+        if (!walked)
+            std::fprintf(stderr, "walk: %s\n", run.problem.c_str());
+        OA_CHECK(walked && run.problem.empty());
+    }
+
+    ~Walk() { fs::remove_all(home); }
+
+    Walk(const Walk&) = delete;
+    Walk& operator=(const Walk&) = delete;
+};
+
+/// Chapter 24 has a film before it and one after its victory, whose panel waits for it.
+void after_victory(const fs::path& folder) {
+    const Walk whole(folder, 24);
+    expect_films(
+        whole.run,
+        {"Movies\\ARAMON.bik: finished",
+         "movies/takmission24_mt.bik: finished",
+         "movies/posttakmission24_mt.bik: finished"}
+    );
+    const auto film = line_of(whole.run, "Campaign movie movies/posttakmission24_mt.bik");
+    OA_CHECK(line_of(whole.run, "Ready for play.") < film);
+    OA_CHECK(film < line_of(whole.run, "Opened guis/VictoryARA.gui"));
+    OA_CHECK(line_of(whole.run, "Opened guis/VictoryARA.gui") < whole.run.pending.size());
+}
+
+/// Escape leaves a film. Before a chapter it leaves out the film that would follow.
+void skipped(const fs::path& folder) {
+    const Walk both(folder, 24, {escape, escape});
+    expect_films(
+        both.run, {"Movies\\ARAMON.bik: skipped", "movies/posttakmission24_mt.bik: skipped"}
+    );
+    OA_CHECK(both.run.cinema.input.empty());
+    // The first chapter has no film after it.
+    const Walk first(folder, 1, {escape});
+    expect_films(
+        first.run,
+        {"Movies\\ARAMON.bik: skipped", "movies/posttakmission01_mt.bik: not in this installation"}
+    );
+    OA_CHECK(line_of(first.run, "Opened guis/VictoryARA.gui") < first.run.pending.size());
+    // A lost chapter shows its films again on Proceed, once, and has none of its own.
+    const Walk lost(folder, 1, {escape, escape}, false);
+    expect_films(lost.run, {"Movies\\ARAMON.bik: skipped", "Movies\\ARAMON.bik: skipped"});
+    OA_CHECK(line_of(lost.run, "Opened guis/Defeat.gui") < lost.run.pending.size());
+}
+
+/// An installation without its Movies folder plays the chapter without films.
+void missing(const fs::path& folder) {
+    const auto bare = oa::test::make_scratch_directory("kingdoms-no-films");
+    for (const auto& entry : fs::directory_iterator(folder))
+        if (entry.path().filename() != "Movies")
+            fs::create_symlink(entry.path(), bare / entry.path().filename());
+    {
+        const Walk walk(bare, 24);
+        expect_films(
+            walk.run,
+            {"Movies\\ARAMON.bik: not in this installation",
+             "movies/takmission24_mt.bik: not in this installation",
+             "movies/posttakmission24_mt.bik: not in this installation"}
+        );
+        OA_CHECK(line_of(walk.run, "Ready for play.") < walk.run.pending.size());
+        OA_CHECK(line_of(walk.run, "Opened guis/VictoryARA.gui") < walk.run.pending.size());
+    }
+    fs::remove_all(bare);
+}
+
+uint32_t clock_now;
+
+/// Drives the book as a player does, on a clock the test moves.
+struct Desk {
+    fs::path home{oa::test::make_scratch_directory("kingdoms-films-book")};
+    app::Runtime run{};
+    oa::app::GameHooks hooks{};
+
+    explicit Desk(const fs::path& folder) {
+        prepare(run, folder, home);
+        clock_now = 0;
+        run.clock_ms = [] { return clock_now; };
+        hooks = run.game_hooks();
+        OA_CHECK(hooks.create(hooks.context));
+    }
+
+    ~Desk() { fs::remove_all(home); }
+
+    Desk(const Desk&) = delete;
+    Desk& operator=(const Desk&) = delete;
+
+    void send(std::initializer_list<app::MenuEvent> events) {
+        run.cinema.input = events;
+        OA_CHECK(hooks.receive_input(hooks.context));
+    }
+
+    void key(int32_t code) { send({{Kind::key, 0, 0, code}, {Kind::key_up, 0, 0, code}}); }
+
+    void click(int32_t x, int32_t y) {
+        send({{Kind::move, x, y}, {Kind::press, x, y}, {Kind::release, x, y}});
+    }
+
+    /// Lets the clock run and takes one frame.
+    void wait(uint32_t milliseconds) {
+        clock_now += milliseconds;
+        send({});
+    }
+
+    /// Runs one frame of the battle.
+    void step() { OA_CHECK(hooks.step(hooks.context)); }
+
+    [[nodiscard]] bool shows(const char* film) const {
+        const auto& journal = run.story->journal;
+        return journal.screen == Screen::movie && journal.film() == film &&
+               run.cinema.film == film && !journal.picture().pixels.empty();
+    }
+};
+
+/// Play in the book shows the side's film, then the chapter's own.
+void book(const fs::path& folder) {
+    Desk desk(folder);
+    desk.click(320, 300);
+    desk.key('a');
+    desk.key(app::menu_keys::enter);
+    desk.key(app::menu_keys::enter);
+    OA_CHECK(desk.run.story != nullptr);
+    if (!desk.run.story)
+        return;
+    OA_CHECK(desk.shows("Movies\\ARAMON.bik"));
+    // Its 105 pictures at 15 a second last seven seconds.
+    desk.wait(6900);
+    OA_CHECK(desk.shows("Movies\\ARAMON.bik"));
+    desk.wait(200);
+    OA_CHECK(desk.shows("Movies/takmission01_mt.bik"));
+    OA_CHECK(desk.run.story->journal.picture().index == 0 && !desk.run.battle);
+    desk.wait(1000);
+    OA_CHECK(desk.run.story->journal.picture().index == 15);
+    desk.key(app::menu_keys::escape);
+    OA_CHECK(desk.run.story->journal.screen == Screen::loading && desk.run.battle);
+    // The load does not show them a second time.
+    expect_films(desk.run, {});
+    // Restart does, as the game loads the chapter anew.
+    desk.key(app::menu_keys::enter);
+    OA_CHECK(desk.run.showing_battle);
+    desk.step();
+    desk.key(app::menu_keys::f1);
+    desk.step();
+    desk.click(256, 204);
+    desk.step();
+    // The first of the two films takes the key that waits behind the button.
+    desk.send({{Kind::move, 325, 200}, {Kind::press, 325, 200}, {Kind::release, 325, 200}, escape});
+    desk.step();
+    expect_films(desk.run, {"Movies\\ARAMON.bik: skipped"});
+    OA_CHECK(desk.run.battle != nullptr);
+}
+
+/// The alternate ending's mission has no film: its side's plays and the load follows.
+void alternate(const fs::path& folder) {
+    Desk desk(folder);
+    desk.run.progress[{"a", plague}] = 25;
+    desk.click(320, 300);
+    desk.key('a');
+    desk.click(368, 236);
+    desk.key(app::menu_keys::enter);
+    OA_CHECK(desk.run.story && desk.run.story->journal.page() == 25);
+    if (!desk.run.story)
+        return;
+    desk.send(
+        {{Kind::key, 0, 0, app::menu_keys::left_shift}, {Kind::key, 0, 0, app::menu_keys::enter}}
+    );
+    OA_CHECK(desk.run.story->journal.launch_mission() == "takx26_dh");
+    OA_CHECK(desk.shows("Movies\\CREON.bik"));
+    // Its 122 pictures at 15 a second last a little over eight seconds.
+    desk.wait(8000);
+    OA_CHECK(desk.shows("Movies\\CREON.bik"));
+    desk.wait(200);
+    OA_CHECK(desk.run.story->journal.screen == Screen::loading && desk.run.battle);
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    const auto folder = oa::test::require_kingdoms_game_directory("the campaign films");
+    const std::string_view part = argc > 1 ? argv[1] : "";
+    if (part == "victory")
+        after_victory(folder);
+    else if (part == "skipped")
+        skipped(folder);
+    else if (part == "missing")
+        missing(folder);
+    else if (part == "book")
+        book(folder);
+    else if (part == "alternate")
+        alternate(folder);
+    else
+        OA_CHECK(false);
+    return oa::test::check_exit_status();
+}

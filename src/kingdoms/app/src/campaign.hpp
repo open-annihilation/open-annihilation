@@ -121,6 +121,8 @@ struct Campaign {
     std::optional<present::surface::Frame> battle_picture{};
     /// Present each stage during synchronous setup. Empty in a headless run.
     std::function<void(const present::surface::Frame&)> present_loading{};
+    /// The films before the chapter have been shown, or skipped, for the next load.
+    bool films_shown{};
     std::string chapter_label{};
     std::string mission_path{};
     sim::scenario::mission_state::Mission mission{};

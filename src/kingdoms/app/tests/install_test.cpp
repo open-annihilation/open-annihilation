@@ -509,7 +509,8 @@ void timing(const std::filesystem::path& folder) {
     std::ofstream(inputs) << begin << R"(
         {"frame":3,"events":[{"kind":"key_down","scancode":40,"keycode":13}]},
         {"frame":4,"events":[{"kind":"key_down","scancode":40,"keycode":13}]}]})";
-    const auto end = snapshot(folder, inputs, 5, 55000);
+    // One frame ends the side's film and the next the chapter's.
+    const auto end = snapshot(folder, inputs, 6, 55000);
     OA_CHECK(
         end.report.find("Chapter takmission01_mt\nOA screen bod\nMission movie\nLoadScreen\n") !=
             std::string::npos &&
@@ -1579,7 +1580,8 @@ void chapter_movie(const std::filesystem::path& folder) {
                 run.frame->pixels() + run.frame->pixel_count()
             )
         );
-        OA_CHECK(run.cinema.film == "movies/takmission01_mt.bik");
+        // Escape in the side's film leaves out the chapter's.
+        OA_CHECK(run.cinema.film == "Movies\\ARAMON.bik");
         OA_CHECK(
             run.story &&
             run.story->journal.screen == oa::kingdoms::ui::screens_campaign::Screen::loading

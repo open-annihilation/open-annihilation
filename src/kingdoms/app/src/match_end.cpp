@@ -12,6 +12,7 @@
 #include "oa/kingdoms/core/ui.h"
 #include "oa/kingdoms/sim/ai/knowledge.hpp"
 #include "oa/kingdoms/sim/features/objects.hpp"
+#include "oa/kingdoms/sim/scenario/mission_units.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 #include "oa/platform/files.hpp"
 
@@ -55,11 +56,13 @@ MatchEnd::MatchEnd(
     const AssetStore& mounted,
     std::vector<std::string>& output,
     Campaign* campaign,
-    const std::filesystem::path& profile_root
+    const std::filesystem::path& profile_root,
+    std::function<int32_t(const char*)> player
 )
     : files(mounted), input(*battle.desktop), reports(output), mission(battle.mission),
       rules(battle.rules), players(battle.players), resolve(battle.resolve),
       view_size{battle.picture.width(), battle.picture.height()}, game(battle.game),
+      play_film(std::move(player)),
       destination(std::make_unique<ResultRoom>(files, battle.map, reports)) {
     display.records = input.desktop_records();
     playfield = &input.panel();
@@ -314,12 +317,10 @@ void MatchEnd::bind_campaign() {
         const auto& player = self.resolve(self.players, info);
         return player.side;
     };
-    movies.slot = [](void*, oa_ref32, int32_t) -> const char* { return nullptr; };
-    movies.play = [](void* c, const char* path) {
-        if (path != nullptr)
-            from(c).reports.push_back(std::string("Campaign movie ") + path);
-        return OA_KINGDOMS_MOVIE_PLAYED;
+    movies.slot = [](void* c, oa_ref32, int32_t slot) {
+        return sim::scenario::mission_units::sim_mission_string(from(c).mission, slot);
     };
+    movies.play = [](void* c, const char* path) { return from(c).play_film(path); };
     replay.context = this;
     replay.select_mission = [](void* c, oa_ref32, int32_t number) {
         auto& self = from(c);

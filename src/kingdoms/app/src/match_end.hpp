@@ -14,6 +14,7 @@
 
 #include <exception>
 #include <filesystem>
+#include <functional>
 #include <string>
 
 namespace oa::kingdoms::app {
@@ -28,12 +29,14 @@ class MatchEnd {
     /// A campaign binds the endgame progress hooks before the result screen opens.
     /// @param campaign selected book, null for a skirmish
     /// @param profile_root folder that holds SavedGames
+    /// @param player plays a campaign film to its end and returns how it ended
     MatchEnd(
         const MatchFinish& battle,
         const AssetStore& files,
         std::vector<std::string>& reports,
         Campaign* campaign,
-        const std::filesystem::path& profile_root
+        const std::filesystem::path& profile_root,
+        std::function<int32_t(const char*)> player
     );
     /// Advances the finish clock and delivers the frame pump's end event.
     bool advance(std::size_t frame);
@@ -94,6 +97,7 @@ class MatchEnd {
     ui::frontend::LeaveMatchScratch scratch{};
     ui::frontend::BattleLeaveHooks lobby{};
     media::video::CampaignMovieHooks movies{};
+    std::function<int32_t(const char*)> play_film;
     media::video::SideMovieHooks replay{};
     std::unique_ptr<ResultRoom> destination;
     netgame::lobby::BattleMenuState room{};

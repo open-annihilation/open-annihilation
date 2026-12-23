@@ -677,7 +677,7 @@ void play(
     click(501, 374);
     heard.requests.clear();
     click(562, 431);
-    OA_CHECK(run.cinema.film == "movies/takmission39_mt.bik" && !run.battle);
+    OA_CHECK(run.cinema.film == "Movies\\ARAMON.bik" && !run.battle);
     run.cinema.input.push_back({Kind::key, 0, 0, '.'});
     run.cinema.input.push_back({Kind::key_up, 0, 0, '.'});
     step();

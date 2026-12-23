@@ -722,6 +722,28 @@ if(BUILD_TESTING)
   oa_kingdoms_game_data_tests(kingdoms-app-data)
   set_tests_properties(kingdoms-app-data PROPERTIES TIMEOUT 180)
 
+  # The campaigns' films before and after their chapters, each part on its own.
+  add_executable(oa-kingdoms-app-campaign-films-test tests/campaign_films_test.cpp)
+  target_include_directories(oa-kingdoms-app-campaign-films-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-campaign-films-test PRIVATE oa-kingdoms-app
+    oa-kingdoms-data-campaign oa-kingdoms-data-languages oa-kingdoms-sim-scenario
+    oa-formats-bink oa-formats-gui oa-formats-hpi oa-formats-tdf
+    oa-ui-first-run oa-ui-settings oa-ui-key-bindings oa-app-automation-input oa-audio-output
+    oa-kingdoms-audio-music oa-kingdoms-platform oa-kingdoms-ui-gui oa-kingdoms-ui-shell
+    oa-kingdoms-ui-screens-campaign oa-kingdoms-ui-screens-dialogs
+    oa-kingdoms-ui-screens-ingame-menus oa-kingdoms-ui-screens-loadsave
+    oa-kingdoms-ui-screens-movies oa-kingdoms-ui-screens-multiplayer
+    oa-kingdoms-ui-screens-options oa-kingdoms-ui-screens-skirmish oa-platform-preferences
+    oa-platform-shims oa-test-support oa-test-game-data ${oa_kingdoms_app_test_pattern} oa-options)
+  foreach(part victory skipped missing book alternate)
+    add_test(NAME kingdoms-app-campaign-films-${part}-data
+      COMMAND oa-kingdoms-app-campaign-films-test ${part})
+    oa_kingdoms_game_data_tests(kingdoms-app-campaign-films-${part}-data)
+    set_tests_properties(kingdoms-app-campaign-films-${part}-data PROPERTIES TIMEOUT 300)
+    set_property(TEST kingdoms-app-campaign-films-${part}-data APPEND PROPERTY ENVIRONMENT
+      "SDL_VIDEO_DRIVER=dummy" "SDL_AUDIO_DRIVER=dummy" "SDL_RENDER_DRIVER=software")
+  endforeach()
+
   # Walks representative chapters of both books through the application.
   # Separate from the adventure data test so a menu snapshot does not also
   # end a chapter.

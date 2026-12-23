@@ -126,10 +126,8 @@ std::string ui_start_match_loading(Setup& setup, std::ostream& out) {
     movies.slot = [](void* owner, oa_ref32, int32_t slot) {
         return scenario::mission_units::sim_mission_string(match(owner).selected, slot);
     };
-    movies.play = [](void* owner, const char* path) -> int32_t {
-        *match(owner).report << "Movie not played: " << path << '\n';
-        return OA_KINGDOMS_MOVIE_NOT_PLAYED;
-    };
+    // The chapter's launch has shown its films, before the loading screen opened.
+    movies.play = [](void*, const char*) -> int32_t { return OA_KINGDOMS_MOVIE_NOT_PLAYED; };
     constexpr int32_t loading_phase = 1;
     video::video_play_named_movie(game, loading_phase, movies);
     music::music_stop_stream(setup.player, {});

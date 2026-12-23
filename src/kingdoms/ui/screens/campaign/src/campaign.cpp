@@ -247,6 +247,8 @@ struct Adventure::State {
     bool multiple{};
     bool balance{};
     sim::core::units::MissionHeader mission{};
+    std::vector<std::string> films{}; ///< movies still to show, the next one last
+    std::string film{};
     std::optional<AssetData> movie{};
     bink::Reader reader{};
     bink::Frame frame{};
@@ -824,20 +826,35 @@ void Adventure::dispatch(std::string_view name) {
 
 void Adventure::play() {
     auto& s = *state_;
-    s.movie = s.store.read_if_present("Movies/" + s.selected + ".bik", LoosePolicy::prefer_loose);
-    if (s.movie && bink::Reader::open(s.movie->bytes, s.reader) == bink::Error::none) {
-        screen = Screen::movie;
-        advance(0);
-    } else {
-        load();
+    s.films = {"Movies/" + s.selected + ".bik"};
+    if (auto side = side_film ? side_film(s.selected) : std::string{}; !side.empty())
+        s.films.push_back(std::move(side));
+    next_film();
+}
+
+void Adventure::next_film() {
+    auto& s = *state_;
+    while (!s.films.empty()) {
+        s.film = std::move(s.films.back());
+        s.films.pop_back();
+        // The reader borrows the movie's bytes, so it goes first.
+        s.reader = {};
+        s.movie = s.store.read_if_present(s.film, LoosePolicy::prefer_loose);
+        if (s.movie && bink::Reader::open(s.movie->bytes, s.reader) == bink::Error::none &&
+            s.reader.decode(0, s.frame) == bink::Error::none) {
+            screen = Screen::movie;
+            return;
+        }
     }
+    load();
 }
 
 void Adventure::load() {
     auto& s = *state_;
-    // The chapter movie has ended or been skipped; it is not played again from
-    // here. The reader borrows the movie's bytes, so it goes first. Its last
-    // picture stays.
+    // The chapter's movies have ended or been skipped, and a skip leaves out the
+    // ones not shown yet. The reader borrows the movie's bytes, so it goes
+    // first. Its last picture stays.
+    s.films.clear();
     s.reader = {};
     s.movie.reset();
     root = panel(s.store, "guis/loadscreen.gui", problem);
@@ -965,11 +982,15 @@ void Adventure::advance(uint64_t elapsed) {
     const auto index = elapsed * movie.fps_numerator / (milliseconds * movie.fps_denominator);
     if (index >= movie.frame_count ||
         s.reader.decode(static_cast<uint32_t>(index), s.frame) != bink::Error::none)
-        load();
+        next_film();
 }
 
 const bink::Frame& Adventure::picture() const {
     return state_->frame;
+}
+
+const std::string& Adventure::film() const {
+    return state_->film;
 }
 
 void Adventure::information_click(std::string_view name) {

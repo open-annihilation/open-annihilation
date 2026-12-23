@@ -29,8 +29,10 @@ its parent and the briefing page to `fill_game_info` for placement in the guide.
 The scrolling list keeps the latest 65,535 orders. Its slider is a
 separate control and does not count toward the row limit.
 
-The application loads the selected mission when the chapter movie ends
-or the player skips it. Press Enter to begin playing or Escape to return.
+Play opens the side's movie, which the application names (`side_film`), then
+the chapter's own. A missing one is passed over and a skip leaves out both.
+The application loads the selected mission when they end
+or the player skips them. Press Enter to begin playing or Escape to return.
 A victory advances the active book for this player during the session.
 Load Game opens the player's saved battles from the book or pause menu.
 Resuming a battle returns the journal to its saved chapter without unlocking later pages.

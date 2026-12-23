@@ -210,8 +210,11 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             runtime.story->victory.reset();
             runtime.story->loading_picture.reset();
             // A loss plays the chapter again. A win returns to the book.
-            if (replay)
+            // Proceed has shown the chapter's films again.
+            if (replay) {
+                runtime.story->films_shown = true;
                 return start_chapter(runtime);
+            }
             if (!show_chapter(runtime))
                 return false;
             bind_adventure(runtime);
@@ -589,6 +592,9 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         runtime.game = std::make_unique<KingdomsGame>();
         runtime.story = std::make_unique<Campaign>(*runtime.store, *runtime.game);
         runtime.story->moves = runtime.script.moves;
+        runtime.story->journal.side_film = [&runtime](std::string_view mission) {
+            return side_film(*runtime.store, "missions/" + std::string(mission) + ".ota");
+        };
         if (runtime.window)
             runtime.story->present_loading = [&runtime](const Frame& frame) {
                 runtime.pace.sample();
@@ -990,11 +996,16 @@ bool receive_input(void* context) {
     if (runtime.story && runtime.story->journal.screen == Screen::movie) {
         auto& journal = runtime.story->journal;
         const auto previous = journal.picture().index;
+        const std::string film = journal.film();
         journal.advance(runtime.now - runtime.started);
         if (journal.screen != Screen::movie) {
             runtime.cinema.end_chapter();
             if (!start_chapter(runtime))
                 return false;
+        } else if (film != journal.film()) {
+            // The side's film is over and the chapter's own begins.
+            runtime.cinema.end_chapter();
+            bind_adventure(runtime);
         } else if (previous != journal.picture().index)
             runtime.cinema.sound(journal.picture());
         changed = true;

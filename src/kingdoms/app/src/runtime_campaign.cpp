@@ -5,6 +5,8 @@
 // lists, binding the book, choosing a row, starting a chapter or its battle
 // briefing, and walking the campaigns.
 
+#include "match_setup.hpp"
+
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "runtime_calls.hpp"
 
@@ -208,7 +210,8 @@ void bind_adventure(Runtime& runtime) {
         return;
     } else if (state.screen == Screen::movie) {
         runtime.started = runtime.now;
-        runtime.cinema.begin_chapter(state.picture(), runtime.story->mission.strings[7]);
+        runtime.story->films_shown = true;
+        runtime.cinema.begin_chapter(state.picture(), state.film());
         return;
     } else {
         if (state.screen == Screen::choice || state.screen == Screen::book)
@@ -254,6 +257,51 @@ bool show_chapter(Runtime& runtime) {
     );
     runtime.pending.push_back("Chapter " + std::string(story.journal.mission()));
     return true;
+}
+
+std::string side_film(const AssetStore& store, const std::string& mission_path) {
+    namespace tdf = oa::formats::tdf;
+    const auto source = store.read_if_present(mission_path);
+    tdf::OwnedDocument document;
+    if (!source || !document.parse(
+                       {reinterpret_cast<const char*>(source->bytes.data()), source->bytes.size()}
+                   ))
+        return {};
+    const auto* header = tdf::find_child(document.root(), "GlobalHeader");
+    const char* row = header ? tdf::find_value(header, "Player1") : nullptr;
+    auto sides = std::make_unique<data::defs_sides::SideTable>();
+    if (!row || !read_table(store, "gamedata/sidedata.tdf", *sides, data::defs_sides::load_text))
+        return {};
+    // A player line that names no side is played as the first one.
+    int8_t side = 0;
+    (void)assign_declared_side(side, row, sides->sides, sides->count);
+    if (side >= sides->count)
+        return {};
+    std::string path(media::video::side_movie_pattern);
+    path.replace(path.find("%s"), 2, sides->sides[side].name);
+    return path;
+}
+
+int32_t play_campaign_film(Runtime& runtime, const char* path) {
+    auto& cinema = runtime.cinema;
+    if (path == nullptr || *path == '\0')
+        return 0;
+    // A window closed during one film ends the ones after it.
+    if (cinema.quit)
+        return OA_KINGDOMS_MOVIE_INTERRUPTED;
+    auto movies = cinema.screens(*runtime.store);
+    movies.hooks.pause(movies.hooks.context, true);
+    const int32_t result = movies.video_play_bink(path);
+    movies.hooks.pause(movies.hooks.context, false);
+    if (cinema.failure)
+        std::rethrow_exception(cinema.failure);
+    runtime.pending.push_back(
+        std::string("Campaign movie ") + path +
+        (result == OA_KINGDOMS_MOVIE_PLAYED        ? ": finished"
+         : result == OA_KINGDOMS_MOVIE_INTERRUPTED ? ": skipped"
+                                                   : ": not in this installation")
+    );
+    return result;
 }
 
 bool choose_row(
@@ -308,6 +356,15 @@ bool choose_row(
 
 namespace {
 
+/// Plays the films before the chapter: its side's, then its own. Skipping the
+/// first leaves out the second.
+void play_chapter_films(Runtime& runtime) {
+    const auto& story = *runtime.story;
+    const auto side = side_film(*runtime.store, story.mission_path);
+    if (play_campaign_film(runtime, side.c_str()) != OA_KINGDOMS_MOVIE_INTERRUPTED)
+        (void)play_campaign_film(runtime, story.mission.strings[7]);
+}
+
 /// Ends a loaded chapter at tick 0 by opening its result panel. Proceed,
 /// sent later through the menu, is what leaves that panel.
 bool finish_walked_chapter(Runtime& runtime) {
@@ -327,6 +384,7 @@ namespace runtime_calls {
 
 bool start_chapter(Runtime& runtime, const char* saved) {
     auto& story = *runtime.story;
+    const bool films_shown = std::exchange(story.films_shown, false);
     if (!story.journal.problem.empty()) {
         fail(runtime, story.journal.problem);
         return false;
@@ -364,6 +422,8 @@ bool start_chapter(Runtime& runtime, const char* saved) {
         }
         runtime.battle = std::move(battle);
     }
+    if (!films_shown)
+        play_chapter_films(runtime);
     release_menu_pictures(runtime);
     story.loading_picture.reset();
     runtime.pending.emplace_back("LoadScreen");

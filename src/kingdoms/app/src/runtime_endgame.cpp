@@ -24,7 +24,12 @@ void begin_finish(Runtime& runtime, const MatchFinish& finish) {
         runtime.frozen = finish.picture;
     ++runtime.match_opens;
     runtime.match = std::make_unique<MatchEnd>(
-        finish, *runtime.store, runtime.pending, runtime.story.get(), runtime.profiles
+        finish,
+        *runtime.store,
+        runtime.pending,
+        runtime.story.get(),
+        runtime.profiles,
+        [&runtime](const char* path) { return play_campaign_film(runtime, path); }
     );
 }
 

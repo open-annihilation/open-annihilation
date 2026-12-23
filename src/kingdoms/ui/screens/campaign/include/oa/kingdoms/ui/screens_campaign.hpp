@@ -10,6 +10,7 @@
 #include "oa/kingdoms/ui/frontend/lobby.hpp"
 #include "oa/kingdoms/ui/screens_campaign/choice.hpp"
 
+#include <functional>
 #include <map>
 #include <memory>
 #include <span>
@@ -110,12 +111,16 @@ class Adventure {
     /// @param wrap wraps text in the specified label's font
     /// @param context drawing services
     void brief(bool information, void (*wrap)(void*, const Widget&, std::string&), void* context);
-    /// Advances a playing movie or opens the loading panel after its last frame.
-    /// @param elapsed milliseconds since the movie began
+    /// Advances a playing movie. After its last frame the chapter's next movie
+    /// opens, or the loading panel when there is none.
+    /// @param elapsed milliseconds since this movie began
     void advance(uint64_t elapsed);
     /// Returns the current movie picture.
     /// @return decoded frame, empty before playback
     [[nodiscard]] const oa::formats::bink::Frame& picture() const;
+    /// Returns the path of the movie last opened.
+    /// @return installed movie name, empty before playback
+    [[nodiscard]] const std::string& film() const;
     /// Returns the selected mission's name.
     /// @return the name from the campaign table
     [[nodiscard]] std::string_view mission() const;
@@ -154,6 +159,9 @@ class Adventure {
     KingdomsListBox rows{};
     bool shift{};
     std::string problem{};
+    /// Names the side's movie that comes before a mission's own. Unset or
+    /// empty leaves the mission's movie alone.
+    std::function<std::string(std::string_view mission)> side_film{};
 
   private:
 
@@ -161,8 +169,10 @@ class Adventure {
     std::unique_ptr<State> state_;
     /// Loads the selected chapter's map and presents the completed load stages.
     void load();
-    /// Opens the chapter movie, falling through to map load when none is available.
+    /// Lists the side's movie and the chapter's, and opens the first.
     void play();
+    /// Opens the next listed movie, falling through to map load when none is available.
+    void next_film();
     /// Routes one book or profile notification to the active journal.
     /// @param name sender of the click or choice
     void dispatch(std::string_view name);
