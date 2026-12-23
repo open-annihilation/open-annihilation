@@ -6,6 +6,7 @@
 // frame draws, and the three screens as War Room dialogues.
 
 #include "oa/boneyards/kingdoms_crusades_movies.hpp"
+#include "oa/kingdoms/ui/gui/panel_parts.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -24,6 +25,7 @@ using kingdoms_crusades::IndexedPicture;
 using kingdoms_crusades::Owner;
 using kingdoms_crusades::Territory;
 using oa::formats::gui::Widget;
+namespace parts = oa::kingdoms::ui::gui::panel;
 namespace shown = oa::kingdoms::ui::screens_multiplayer;
 
 constexpr int32_t kScreenWidth = 640;
@@ -196,21 +198,15 @@ int scan_change(Scanner& in, uint32_t* frame, uint32_t* terr_id, std::string* ow
 // ----------------------------------------------------------------------------
 // The panel.
 
-Widget* find_control(Widget& panel, std::string_view name) {
-    for (Widget& control : panel.children)
-        if (control.name.text == name)
-            return &control;
-    return nullptr;
-}
-
 void set_caption(Widget& panel, std::string_view name, const std::string& text) {
-    Widget* control = find_control(panel, name);
+    Widget* control = parts::find(panel, name);
     if (control == nullptr)
         return;
-    const std::size_t face = static_cast<std::size_t>(std::max(control->state, 0));
-    if (control->texts.size() <= face)
-        control->texts.resize(face + 1);
-    control->texts[face].text = {static_cast<int32_t>(text.size()), text};
+    // Movie labels use the first face even when no face is selected.
+    const auto state = control->state;
+    control->state = std::max(state, 0);
+    parts::caption(*control, text);
+    control->state = state;
 }
 
 bool read_file(const char* path, std::vector<uint8_t>* bytes) {
@@ -235,7 +231,7 @@ std::vector<MapPiece> map_pieces(Widget& panel) {
     std::vector<MapPiece> pieces;
     for (int index = 0; index < 4; ++index) {
         const std::string name = "LargeMap" + std::to_string(index);
-        const Widget* control = find_control(panel, name);
+        const Widget* control = parts::find(panel, name);
         if (control == nullptr)
             return {};
         pieces.push_back(MapPiece{name, control->x, control->y, control->width, control->height});
@@ -1655,7 +1651,7 @@ struct MovieDialogues::State {
         std::size_t index = 0;
         for (const MovieLabel& label : labels) {
             const std::string name = "Text" + std::to_string(++index);
-            Widget* control = find_control(panel, name);
+            Widget* control = parts::find(panel, name);
             if (control == nullptr)
                 continue;
             control->x = label.x;
@@ -1807,11 +1803,11 @@ void MovieDialogues::opened(Widget& panel, const oa::AssetStore&) {
     }
     int32_t number = 0;
     for (MovieLabel& place : state.labels)
-        if (const Widget* label = find_control(panel, "Text" + std::to_string(++number)))
+        if (const Widget* label = parts::find(panel, "Text" + std::to_string(++number)))
             place = MovieLabel{label->x, label->y, label->width, label->height};
     // The movie draws its pieces, lines and shields itself; its Okay
     // button takes presses but is never drawn.
-    if (Widget* okay = find_control(panel, "Okay")) {
+    if (Widget* okay = parts::find(panel, "Okay")) {
         okay->frames.clear();
         for (auto& caption : okay->texts)
             caption.text = {};

@@ -7,6 +7,7 @@
 #include "oa/formats/hpi.hpp"
 #include "oa/kingdoms/data/persist/save-02.hpp"
 #include "oa/kingdoms/ui/gui/button_edit.hpp"
+#include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 #include "oa/kingdoms/ui/screens_loadsave.hpp"
 #include "oa/platform/files.hpp"
@@ -80,9 +81,8 @@ bool save_leaf(std::string_view leaf) {
 }
 
 Widget& child(Widget& parent, std::string_view name) {
-    for (auto& item : parent.children)
-        if (item.name.text == name)
-            return item;
+    if (Widget* item = gui::panel::find(parent, name))
+        return *item;
     throw std::runtime_error("Missing saved-game control " + std::string(name));
 }
 

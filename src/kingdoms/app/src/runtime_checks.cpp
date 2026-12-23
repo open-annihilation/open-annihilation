@@ -7,45 +7,11 @@
 #include "match_setup.hpp"
 #include "runtime_calls.hpp"
 
-#if defined(_WIN32)
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <windows.h>
-#else
-#include <sys/resource.h>
-#endif
+#include "oa/platform/system.hpp"
 
 namespace oa::kingdoms::app {
 
 namespace {
-
-/// Processor time this process has used, in microseconds. Empty when the host
-/// cannot say, so a missing counter is not stored as zero.
-std::optional<uint64_t> process_cpu_microseconds() {
-#if defined(_WIN32)
-    FILETIME created{}, exited{}, kernel{}, user{};
-    if (!GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user))
-        return std::nullopt;
-    const auto ticks = [](FILETIME value) {
-        return (static_cast<uint64_t>(value.dwHighDateTime) << 32) |
-               static_cast<uint64_t>(value.dwLowDateTime);
-    };
-    return (ticks(kernel) + ticks(user)) / 10;
-#else
-    rusage usage{};
-    if (getrusage(RUSAGE_SELF, &usage) != 0)
-        return std::nullopt;
-    const auto microseconds = [](const timeval& time) {
-        return static_cast<uint64_t>(time.tv_sec) * 1000000ull +
-               static_cast<uint64_t>(time.tv_usec);
-    };
-    return microseconds(usage.ru_utime) + microseconds(usage.ru_stime);
-#endif
-}
 
 /// Digests of the software frame after the pumps that first pass two ticks.
 void note_castle_picture(Setup& state) {
@@ -293,7 +259,7 @@ std::size_t advance_match(Setup& state, std::size_t count, tick::ReplayOutput ou
         const auto batch = room < 2 ? room : static_cast<std::size_t>(2);
         const auto uploads = state.ground_cache.loads();
         const bool time_frame = state.castle_check && output == tick::ReplayOutput::desktop;
-        const auto began_cpu = time_frame ? process_cpu_microseconds() : std::nullopt;
+        const auto began_cpu = time_frame ? oa::platform::process_cpu_microseconds() : std::nullopt;
         const auto began_wall = std::chrono::steady_clock::now();
         const auto ran = tick::pump_match_ticks(
             game,
@@ -317,7 +283,7 @@ std::size_t advance_match(Setup& state, std::size_t count, tick::ReplayOutput ou
             // cold view, not that sample. When the processor time cannot be read,
             // the wall time is kept: a missing counter must not record zero and
             // pass the ceiling.
-            const auto ended_cpu = process_cpu_microseconds();
+            const auto ended_cpu = oa::platform::process_cpu_microseconds();
             uint64_t us = 0;
             if (began_cpu && ended_cpu && *ended_cpu >= *began_cpu) {
                 us = *ended_cpu - *began_cpu;

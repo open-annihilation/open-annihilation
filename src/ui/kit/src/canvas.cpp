@@ -11,8 +11,7 @@
 
 #include "oa/platform/text_font.hpp"
 #include "oa/ui/kit/text.hpp"
-#include "oa/ui/frontend_renderer.hpp"
-#include "oa/ui/frontend_renderer/artless.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/paint/painter.hpp"
 
 #include "kept_coverage.hpp"
@@ -29,7 +28,7 @@
 
 namespace oa::ui::kit {
 
-namespace renderer = oa::ui::frontend_renderer;
+namespace renderer = artless;
 namespace paint = oa::ui::paint;
 namespace text_font = oa::platform::text_font;
 

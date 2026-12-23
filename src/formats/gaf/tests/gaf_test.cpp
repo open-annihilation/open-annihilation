@@ -350,6 +350,181 @@ void malformed_and_bounded_inputs() {
     );
 }
 
+// What the sprite loader needs of a record besides what a frame keeps: where
+// the record and its data lie, and the whole duration word.
+void frame_sources_in_file_order() {
+    std::vector<uint8_t> bytes(320);
+    put32(bytes, 0, 0x00010100U);
+    put32(bytes, 4, 1);
+    put32(bytes, 12, 16);
+    put16(bytes, 16, 2);
+    put32(bytes, 56, 72);
+    put32(bytes, 60, 0xbeef0007U);
+    put32(bytes, 64, 200);
+    put32(bytes, 68, 9);
+    frame_header(bytes, 72, 4, 4, 0, 0, 0, false, 2, 0, 96);
+    put32(bytes, 96, 104);
+    put32(bytes, 100, 136);
+    frame_header(bytes, 104, 2, 1, 0, 0, 0, false, 0, 0, 168);
+    // No rows, so its data offset is not used and may lie past the file.
+    frame_header(bytes, 136, 2, 0, 0, 0, 0, true, 0, 0, 0xfffffff0U);
+    frame_header(bytes, 200, 1, 1, 0, 0, 0, false, 0, 0, 240);
+    std::vector<gaf::FrameSource> sources;
+    const auto result = gaf::parse(
+        bytes,
+        gaf::PixelData::checked,
+        UINT16_MAX,
+        gaf::Game::totala,
+        gaf::limit::nesting_depth,
+        &sources
+    );
+    require(result.ok(), result.error ? result.error->message : "layered GAF did not parse");
+    require(sources.size() == 4, "a frame or layer has no source, or more than one");
+    const auto matches =
+        [&sources](std::size_t index, uint32_t record, uint32_t data, uint32_t duration) {
+            const auto& source = sources[index];
+            return source.record_offset == record && source.data_offset == data &&
+                   source.duration_word == duration;
+        };
+    require(matches(0, 72, 96, 0xbeef0007U), "a layered frame's source disagreed");
+    require(
+        matches(1, 104, 168, 0) && matches(2, 136, 0xfffffff0U, 0), "a layer's source disagreed"
+    );
+    require(matches(3, 200, 240, 9), "a frame after a layered one has another's source");
+}
+
+/// Requires a file to fail with one error, whether its pixels are kept or not.
+void require_error(
+    const std::vector<uint8_t>& bytes,
+    gaf::ErrorCode code,
+    gaf::FilePart part,
+    std::size_t offset,
+    std::string_view message
+) {
+    for (const auto pixels : {gaf::PixelData::decoded, gaf::PixelData::checked}) {
+        const auto result = gaf::parse(bytes, pixels);
+        require(
+            !result.ok() && result.error->code == code && result.error->part == part &&
+                result.error->offset == offset,
+            message
+        );
+    }
+}
+
+void errors_name_the_part_of_the_file() {
+    using enum gaf::ErrorCode;
+    using gaf::FilePart;
+    require_error(
+        std::vector<uint8_t>(11), truncated, FilePart::file_header, 0, "short header's error"
+    );
+
+    auto bytes = one_frame_file();
+    put32(bytes, 12, 250);
+    require_error(
+        bytes, offset_out_of_range, FilePart::sequence, 250, "outside sequence header's error"
+    );
+
+    bytes = one_frame_file(250);
+    require_error(
+        bytes, offset_out_of_range, FilePart::frame_record, 250, "outside frame record's error"
+    );
+
+    bytes = one_frame_file();
+    frame_header(bytes, 64, 1, 1, 0, 0, 0, false, 2, 0, 252);
+    require_error(
+        bytes, offset_out_of_range, FilePart::layer_table, 252, "outside layer table's error"
+    );
+
+    bytes = one_frame_file();
+    frame_header(bytes, 64, 3, 2, 0, 0, 0, false, 0, 0, 251);
+    require_error(bytes, truncated, FilePart::pixels, 251, "outside raw pixels' error");
+
+    // Row 0 repeats without a value, and row 1 lies past the file: the row
+    // outside the file is reported first.
+    bytes = one_frame_file();
+    frame_header(bytes, 64, 2, 2, 0, 0, 0, true, 0, 0, 88);
+    put16(bytes, 88, 1);
+    bytes[90] = 14;
+    require_error(
+        bytes, malformed_compression, FilePart::rows, 90, "a repeat without its value's error"
+    );
+    put16(bytes, 91, 0x1000);
+    require_error(bytes, truncated, FilePart::rows, 93, "outside row's error");
+    // A literal run of three with one byte left, then a row that stops short.
+    put16(bytes, 88, 2);
+    bytes[90] = 8;
+    put16(bytes, 92, 0);
+    require_error(
+        bytes, malformed_compression, FilePart::rows, 90, "a literal without its bytes' error"
+    );
+    bytes[90] = 3;
+    bytes[91] = 1;
+    require_error(
+        bytes, malformed_compression, FilePart::rows, 92, "a row short of the width's error"
+    );
+}
+
+// A count past its limit in a file too short for its table is a short file.
+void tables_are_checked_before_limits() {
+    using enum gaf::ErrorCode;
+    using gaf::FilePart;
+    auto bytes = one_frame_file();
+    put32(bytes, 4, 0x7fff);
+    require_error(bytes, truncated, FilePart::file_header, 12, "short sequence table's error");
+    bytes.resize(12 + std::size_t{0x7fff} * 4);
+    require_error(bytes, sequence_limit, FilePart::file_header, 4, "sequence limit's error");
+
+    bytes = one_frame_file();
+    put16(bytes, 16, 0xffff);
+    require_error(bytes, truncated, FilePart::sequence, 56, "short frame table's error");
+    bytes.resize(56 + std::size_t{0xffff} * 8);
+    require_error(bytes, frame_limit, FilePart::sequence, 16, "frame limit's error");
+}
+
+/// Returns a file of one frame whose layers nest one in the next, with one
+/// pixel in the last.
+///
+/// @param levels records, the frame's among them
+std::vector<uint8_t> nested_file(std::size_t levels) {
+    constexpr std::size_t spacing = 32;
+    auto bytes = one_frame_file();
+    bytes.resize(64 + (levels + 1) * spacing);
+    for (std::size_t level = 0; level < levels; ++level) {
+        const auto at = 64 + level * spacing;
+        const bool last = level + 1 == levels;
+        frame_header(
+            bytes, at, 1, 1, 0, 0, 0, false, last ? 0 : 1, 0, static_cast<uint32_t>(at + 24)
+        );
+        if (!last)
+            put32(bytes, at + 24, static_cast<uint32_t>(at + spacing));
+    }
+    return bytes;
+}
+
+void nesting_stops_at_the_callers_depth() {
+    const auto parse_to = [](const std::vector<uint8_t>& bytes, std::size_t deepest) {
+        return gaf::parse(bytes, gaf::PixelData::checked, UINT16_MAX, gaf::Game::totala, deepest);
+    };
+    require(parse_to(nested_file(1), 1).ok(), "a frame without layers was refused at one level");
+    require(parse_to(nested_file(2), 2).ok(), "a layer was refused at two levels");
+    auto three = nested_file(3);
+    // The middle record's layer table lies past the file: it is refused for
+    // its layers before the table is looked at.
+    put32(three, 96 + 16, 0xfffffff0U);
+    const auto refused = parse_to(three, 2);
+    require(
+        !refused.ok() && refused.error->code == gaf::ErrorCode::nesting_limit &&
+            refused.error->part == gaf::FilePart::frame_record && refused.error->offset == 96,
+        "a layer with layers was accepted at two levels"
+    );
+    require(gaf::parse(nested_file(32)).ok(), "32 levels of records were refused");
+    const auto deep = gaf::parse(nested_file(33));
+    require(
+        !deep.ok() && deep.error->code == gaf::ErrorCode::nesting_limit,
+        "33 levels of records were accepted"
+    );
+}
+
 // A frame's size is refused before anything of it is decoded: past 4096 by
 // 4096 pixels, or past the side a caller allows; a frame whose rows are not
 // in the file fails before its buffers are made.
@@ -1089,6 +1264,10 @@ int main() {
         fitted_layers_match_the_frame();
         layer_past_every_side_is_drawn_whole();
         rendered_frame_keeps_the_pixel_limit();
+        frame_sources_in_file_order();
+        errors_name_the_part_of_the_file();
+        tables_are_checked_before_limits();
+        nesting_stops_at_the_callers_depth();
         sample_formats_palette_and_version();
         compressed_literal_transparency_index_is_still_written();
         frame_at_rejects_out_of_range_indices();

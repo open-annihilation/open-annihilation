@@ -4,6 +4,7 @@
 #include "oa/sim/weapon_execution/retaliation.hpp"
 
 #include "oa/sim/ballistics.hpp"
+#include "oa/sim/unit_events/slot_targets.hpp"
 #include "oa/sim/weapon_execution/weapon_keys.hpp"
 #include "oa/core/player.h"
 #include "oa/core/unit_def.h"
@@ -51,33 +52,20 @@ uint32_t head_flags(const RetaliationHooks& hooks, const Unit& unit, bool* prese
 Unit* slot_target_unit(World& world, const Unit& unit, uint8_t slot) noexcept {
     if (slot >= OA_UNIT_WEAPON_COUNT)
         return nullptr;
-    const UnitWeapon& weapon = unit.weapons[slot];
-    if (weapon.target_b != OA_UNIT_TARGET_IS_UNIT || weapon.target_a == 0)
+    const auto index = unit_events::slot_aim(unit.weapons[slot]).id();
+    if (!index || static_cast<int16_t>(index) < 0 || index >= world.unit_slot_count)
         return nullptr;
-    const int16_t index = weapon.target_a;
-    if (index < 0 || static_cast<uint32_t>(index) >= world.unit_slot_count)
-        return nullptr;
-    return world_unit_at(&world, static_cast<uint32_t>(index));
+    return world_unit_at(&world, index);
 }
 
 void aim_slot_at_unit(Unit& shooter, const Unit& target, uint8_t slot) noexcept {
-    if (slot >= OA_UNIT_WEAPON_COUNT)
-        return;
-    UnitWeapon& weapon = shooter.weapons[slot];
-    weapon.target_a = static_cast<int16_t>(target.id);
-    weapon.target_b = OA_UNIT_TARGET_IS_UNIT;
-    shooter.events = static_cast<uint16_t>(shooter.events & retarget_event_mask);
+    if (slot < OA_UNIT_WEAPON_COUNT)
+        unit_events::retarget(shooter, slot, unit_events::unit_aim(target.id), retarget_event_mask);
 }
 
 void aim_slot_at_point(Unit& shooter, const FixedVec3& point, uint8_t slot) noexcept {
-    if (slot >= OA_UNIT_WEAPON_COUNT)
-        return;
-    UnitWeapon& weapon = shooter.weapons[slot];
-    weapon.target_a = static_cast<int16_t>(static_cast<uint32_t>(point.x) >> 16);
-    weapon.target_b = static_cast<int16_t>(static_cast<uint32_t>(point.z) >> 16);
-    if (weapon.target_b == OA_UNIT_TARGET_IS_UNIT)
-        weapon.target_b = OA_UNIT_TARGET_IS_UNIT + 1;
-    shooter.events = static_cast<uint16_t>(shooter.events & retarget_event_mask);
+    if (slot < OA_UNIT_WEAPON_COUNT)
+        unit_events::retarget(shooter, slot, unit_events::ground_aim(point), retarget_event_mask);
 }
 
 bool slot_reaches_unit(

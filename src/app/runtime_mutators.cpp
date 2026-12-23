@@ -262,34 +262,6 @@ bool serves_chosen_ota(
 
 } // namespace
 
-bool resolve_run_mutator(
-    std::string_view text,
-    std::string_view version,
-    const std::filesystem::path& folder,
-    mutators::ResolvedMutator* resolved,
-    std::string* error
-) {
-    return resolve_run_mutator(
-        text, version, oa::data::mutator_library::list_installed(folder), resolved, error
-    );
-}
-
-bool resolve_run_mutator(
-    std::string_view text,
-    std::string_view version,
-    const oa::data::mutator_library::Listing& listing,
-    mutators::ResolvedMutator* resolved,
-    std::string* error
-) {
-    std::optional<mutators::ResolvedMutator> found =
-        mutators::resolve_run_choice(text, version, listing, error);
-    if (!found)
-        return false;
-    if (resolved != nullptr)
-        *resolved = std::move(*found);
-    return true;
-}
-
 void Runtime::destroy_mutator_state(MutatorState* state) noexcept {
     delete state;
 }
@@ -348,23 +320,14 @@ void Runtime::take_command_line_mutators() {
     const oa::data::mutator_library::Listing listing = oa::data::mutator_library::list_installed(
         user_folder_ / std::string(oa::data::mutator_library::mutators_folder_name)
     );
-    std::vector<mutators::ResolvedMutator> chosen;
-    chosen.reserve(options_.mutators.size());
-    for (std::size_t index = 0; index < options_.mutators.size(); ++index) {
-        const std::string& value = options_.mutators[index];
-        const std::string version = index < options_.mutator_versions.size()
-                                        ? options_.mutator_versions[index]
-                                        : std::string{};
-        mutators::ResolvedMutator resolved;
-        std::string error;
-        if (!resolve_run_mutator(value, version, listing, &resolved, &error)) {
-            if (index < options_.mutator_fields.size() && !options_.mutator_fields[index].empty())
-                throw std::runtime_error(options_.mutator_fields[index] + ": " + error);
-            throw std::runtime_error("--mutator: " + value + ": " + error);
-        }
-        chosen.push_back(std::move(resolved));
+    auto run = mutators::resolve_run_list(options_.mutators, options_.mutator_versions, listing);
+    if (!run.error.empty()) {
+        const std::size_t index = run.chosen.size();
+        if (index < options_.mutator_fields.size() && !options_.mutator_fields[index].empty())
+            throw std::runtime_error(options_.mutator_fields[index] + ": " + run.error);
+        throw std::runtime_error("--mutator: " + options_.mutators[index] + ": " + run.error);
     }
-    choose_match_mutators(std::move(chosen));
+    choose_match_mutators(std::move(run.chosen));
 }
 
 std::string Runtime::launch_mutator_refusal(
@@ -380,26 +343,14 @@ std::string Runtime::launch_mutator_refusal(
     const oa::data::mutator_library::Listing listing = oa::data::mutator_library::list_installed(
         user_folder_ / std::string(oa::data::mutator_library::mutators_folder_name)
     );
-    std::vector<mutators::PipelineMutator> listed;
-    std::vector<std::string> installed;
-    listed.reserve(texts.size());
-    installed.reserve(texts.size());
-    for (std::size_t index = 0; index < texts.size(); ++index) {
-        const std::string version = index < versions.size() ? versions[index] : std::string{};
+    const auto run = mutators::resolve_run_list(texts, versions, listing);
+    if (!run.error.empty()) {
+        const std::size_t index = run.chosen.size();
         const std::string field =
             index < fields.size() ? fields[index] : std::string("content.mutators");
-        std::string error;
-        mutators::ResolvedMutator resolved;
-        if (!resolve_run_mutator(texts[index], version, listing, &resolved, &error))
-            return std::string(source) + ": " + field + ": " + error;
-        mutators::PipelineMutator entry;
-        entry.package = resolved.package_folder;
-        entry.manifest = resolved.manifest;
-        entry.options = resolved.options;
-        installed.push_back(oa::formats::oamut::version_text(resolved.manifest.version));
-        listed.push_back(std::move(entry));
+        return std::string(source) + ": " + field + ": " + run.error;
     }
-    const std::string refusal = mutators::list_refusal(listed, installed);
+    const std::string refusal = run.refusal();
     if (!refusal.empty())
         return std::string(source) + ": content.mutators: " + refusal;
     return {};
@@ -422,19 +373,13 @@ std::string Runtime::take_launch_mutators(
     const oa::data::mutator_library::Listing listing = oa::data::mutator_library::list_installed(
         user_folder_ / std::string(oa::data::mutator_library::mutators_folder_name)
     );
-    std::vector<mutators::ResolvedMutator> chosen;
-    chosen.reserve(texts.size());
-    for (std::size_t index = 0; index < texts.size(); ++index) {
-        const std::string version = index < versions.size() ? versions[index] : std::string{};
-        mutators::ResolvedMutator resolved;
-        if (!resolve_run_mutator(texts[index], version, listing, &resolved, nullptr))
-            return std::string(source) + ": content.mutators: a mutator could not be read";
-        chosen.push_back(std::move(resolved));
-    }
+    auto run = mutators::resolve_run_list(texts, versions, listing);
+    if (!run.error.empty())
+        return std::string(source) + ": content.mutators: a mutator could not be read";
     options_.mutators = std::move(texts);
     options_.mutator_versions = std::move(versions);
     options_.mutator_fields = std::move(fields);
-    choose_match_mutators(std::move(chosen));
+    choose_match_mutators(std::move(run.chosen));
     return {};
 }
 
@@ -562,14 +507,8 @@ Runtime::mutator_pipeline_input(const std::vector<mutators::ResolvedMutator>& ch
     mutators::PipelineInput input;
     input.clash_default = mutator_clash_default();
     input.mutators.reserve(chosen.size());
-    for (const mutators::ResolvedMutator& one : chosen) {
-        mutators::PipelineMutator item;
-        item.package = one.package_folder;
-        item.manifest = one.manifest;
-        item.options = one.options;
-        item.clashes = one.clashes;
-        input.mutators.push_back(std::move(item));
-    }
+    for (const mutators::ResolvedMutator& one : chosen)
+        input.mutators.push_back(mutators::pipeline_mutator(one));
     if (const oa::data::mod_profile::ModProfile* profile = mod_profile()) {
         input.mod.id = profile->id;
         input.mod.version = profile->version;

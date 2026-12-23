@@ -109,6 +109,12 @@ struct PipelineMutator {
     std::optional<oa::formats::oamut::ClashMode> clashes{};
 };
 
+/// Builds a pipeline entry with the player's options and clash choice.
+///
+/// @param resolved the package chosen for this run
+/// @return the entry in play order
+[[nodiscard]] PipelineMutator pipeline_mutator(const ResolvedMutator& resolved);
+
 /// What one run needs. The same input produces the same layer, journal and report.
 struct PipelineInput {
     /// The mutators, top of the list first.

@@ -5,6 +5,7 @@
 
 #include "oa/kingdoms/ui/hud/readout.hpp"
 
+#include "oa/base/geometry/camera.hpp"
 #include "oa/base/game_math.hpp"
 #include "oa/kingdoms/ui/hud.hpp"
 #include "oa/kingdoms/ui/hud/desktop.hpp"
@@ -651,9 +652,7 @@ void draw_build_preview(const KingdomsGame& game, DragView& view, const DragHook
     ghost.pos_y = game.point_z;
     ghost.pos_z = game.point_y;
     const auto x = pixel_difference(game.point_x >> pixel_shift, game.view_x);
-    const auto y = pixel_difference(
-        (game.point_y >> pixel_shift) - ((game.point_z >> pixel_shift) >> 1), game.view_y
-    );
+    const auto y = oa::base::geometry::whole_view_row(game.point_z, game.point_y, game.view_y);
     if (!required(hooks.inside, "inside")(ctx, view.playfield, x, y))
         return;
     const auto device = required(hooks.acquire, "acquire")(ctx);
@@ -698,13 +697,9 @@ void ui_hud_draw_selected_model(
             box = {x1, y1, x2, y2};
         } else {
             box.x1 = pixel_difference(game.drag_x0 >> pixel_shift, game.view_x);
-            box.y1 = pixel_difference(
-                (game.drag_y0 >> pixel_shift) - ((game.drag_z0 >> pixel_shift) >> 1), game.view_y
-            );
+            box.y1 = oa::base::geometry::whole_view_row(game.drag_z0, game.drag_y0, game.view_y);
             box.x2 = pixel_difference(game.drag_x1 >> pixel_shift, game.view_x);
-            box.y2 = pixel_difference(
-                (game.drag_y1 >> pixel_shift) - ((game.drag_z1 >> pixel_shift) >> 1), game.view_y
-            );
+            box.y2 = oa::base::geometry::whole_view_row(game.drag_z1, game.drag_y1, game.view_y);
         }
         if (game.order_mode == build_mode) {
             const auto colour =

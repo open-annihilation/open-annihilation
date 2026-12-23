@@ -7,13 +7,13 @@
 #include "oa/base/game_math.hpp"
 #include "oa/base/rand15.hpp"
 #include "oa/sim/particles_shared.hpp"
+#include "oa/kingdoms/sim/features/picture_cursor.hpp"
 
 #include <algorithm>
 
 namespace oa::kingdoms::present::effects {
 namespace {
-
-namespace animation = oa::sim::sprite_animation;
+namespace packed = oa::kingdoms::sim::features::picture;
 
 constexpr int fraction_bits = 16;
 constexpr uint32_t fraction_mask = 0xffff;
@@ -425,17 +425,7 @@ bool render_step_particle_transform(DamageFlame& particle, ParticleSequences seq
     if (particle.life <= 0)
         return false;
     auto& clock = particle.cursor;
-    animation::Cursor cursor{
-        clock.frame,
-        clock.remaining,
-        clock.repeat,
-        clock.sequence ? picture(sequences, clock.sequence) : nullptr
-    };
-    (void)animation::tick(cursor);
-    clock.frame = cursor.frame_index;
-    clock.remaining = cursor.remaining_ticks;
-    if (!cursor.active())
-        clock.sequence = 0;
+    packed::step(clock, clock.sequence ? picture(sequences, clock.sequence) : nullptr);
     return clock.sequence != 0;
 }
 
@@ -444,12 +434,7 @@ DamageFlame& render_init_spray_particle(
 ) {
     particle.life = damage_life;
     particle.position = position;
-    animation::Cursor cursor{};
-    animation::initialize(cursor, picture(sequences, sequence), 0);
-    particle.cursor.frame = cursor.frame_index;
-    particle.cursor.remaining = cursor.remaining_ticks;
-    particle.cursor.repeat = cursor.repeat_flag;
-    particle.cursor.sequence = sequence;
+    packed::bind(particle.cursor, picture(sequences, sequence), sequence);
     return particle;
 }
 

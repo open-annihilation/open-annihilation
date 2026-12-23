@@ -25,7 +25,7 @@
 #include "oa/formats/fnt.hpp"
 #include "oa/formats/content_needs.hpp"
 #include "oa/test/check.hpp"
-#include "oa/ui/frontend_renderer.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/components.hpp"
 #include "oa/ui/kit/controls.hpp"
 #include "oa/ui/kit/input.hpp"

@@ -28,11 +28,15 @@ std::string game_start_ids(std::span<const GameStart> starts) {
 }
 
 std::string_view first_refused_word(
-    std::span<const std::string> command_words, std::span<const std::string_view> honoured
-) noexcept {
-    for (const std::string& word : command_words)
-        if (std::ranges::find(honoured, std::string_view(word)) == honoured.end())
+    std::span<const std::string> command_words,
+    std::span<const std::string_view> honoured,
+    const std::function<bool(const std::string&, bool)>& accepts
+) {
+    for (const std::string& word : command_words) {
+        const bool listed = std::ranges::find(honoured, std::string_view(word)) != honoured.end();
+        if (!(accepts ? accepts(word, listed) : listed))
             return word;
+    }
     return {};
 }
 

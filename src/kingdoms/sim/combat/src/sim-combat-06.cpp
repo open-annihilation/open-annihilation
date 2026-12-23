@@ -4,6 +4,7 @@
 #include "oa/kingdoms/sim/combat.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/sim/unit_events/slot_targets.hpp"
 #include "oa/sim/unit_events.hpp"
 
 #include <algorithm>
@@ -12,6 +13,7 @@
 
 namespace oa::kingdoms::sim::combat {
 namespace {
+namespace events = oa::sim::unit_events;
 
 constexpr uint32_t held_for_removal = 0x1000;
 constexpr uint8_t local_player = 1;
@@ -38,34 +40,21 @@ T* need(T* value, const char* name) {
     return value;
 }
 
-/// Replaces both target words while keeping the last resolved world point.
-void write_unit_target(KingdomsWeaponSlot& weapon, WeaponTarget target, uint16_t index) {
-    target.unit_or_x = static_cast<int16_t>(index);
-    target.marker_or_z = unit_target;
-    std::memcpy(weapon.block_after_weapon, &target, sizeof target);
-}
-
 /// Visits the selected slots in order. Clearing a target can change later slots.
 void change_busy(KingdomsUnit& unit, uint8_t slot, bool busy, const TargetHooks& hooks) {
-    constexpr auto all = std::size(KingdomsUnit{}.weapons);
-    if (slot > all)
+    if (slot > events::all_weapon_slots)
         not_implemented("weapon slot");
-    const auto change = [&](uint32_t index) {
+    events::change_tracking(slot, [&](uint8_t index) {
         auto& weapon = unit.weapons[index];
         if (!weapon.weapon || ((weapon.flags & OA_KINGDOMS_SLOT_ATTACHED) != 0) == busy)
-            return;
+            return false;
         if (busy)
             weapon.flags |= OA_KINGDOMS_SLOT_ATTACHED;
         else
             weapon.flags &= static_cast<uint16_t>(~OA_KINGDOMS_SLOT_ATTACHED);
         need(hooks.clear_weapon_target, "sim_clear_weapon_target")(hooks.context, unit, index);
-    };
-    if (slot == all) {
-        for (uint32_t index = 0; index < all; ++index)
-            change(index);
-    } else {
-        change(slot);
-    }
+        return true;
+    });
 }
 
 /// Resolves the unit's current definition.
@@ -164,10 +153,9 @@ KingdomsUnit* sim_weapon_target(const ShotEnv& env, KingdomsUnit& unit, uint32_t
         not_implemented("weapon slot");
     if (!selected_slot(env, unit, slot))
         return nullptr;
-    const auto target = read_target(unit.weapons[slot]);
-    if (target.marker_or_z != unit_target || !target.unit_or_x)
+    const auto index = events::slot_aim(unit.weapons[slot], read_target).id();
+    if (!index)
         return nullptr;
-    const auto index = static_cast<uint16_t>(target.unit_or_x);
     auto* other = unit_from(env.units, static_cast<oa_ref32>(index) + 1);
     if (other && (other->flags & OA_KINGDOMS_UNIT_ALIVE) && !(other->flags & held_for_removal))
         return other;
@@ -178,38 +166,37 @@ KingdomsUnit* sim_weapon_target(const ShotEnv& env, KingdomsUnit& unit, uint32_t
 void sim_set_weapon_target(
     const ShotEnv& env, KingdomsUnit& unit, const KingdomsUnit& target, uint32_t slot
 ) {
-    constexpr uint32_t retained_dirty_bits = 0xfe08ffffu;
     if (slot >= std::size(unit.weapons))
         not_implemented("weapon slot");
     if (!selected_slot(env, unit, slot))
         return;
-    auto& weapon = unit.weapons[slot];
-    write_unit_target(weapon, read_target(weapon), target.slot_index);
-    unit.dirty_bits &= retained_dirty_bits;
+    events::retarget(
+        unit, slot, events::unit_aim(target.slot_index), events::retained_dirty_bits, read_target
+    );
 }
 
 void sim_clear_weapon_target(const ShotEnv& env, KingdomsUnit& unit, uint32_t slot) {
     if (slot >= std::size(unit.weapons))
         not_implemented("weapon slot");
-    auto& weapon = unit.weapons[slot];
-    const auto target = read_target(weapon);
-    if (target.unit_or_x == 0 && target.marker_or_z == unit_target)
-        return;
-    write_unit_target(weapon, target, 0);
-
-    if (!selected_slot(env, unit, slot))
-        return;
-    need(env.calls.run_script, "run_script")(
-        env.calls.context,
-        unit.script,
-        "TargetCleared",
-        0,
-        0,
-        1,
-        static_cast<int32_t>(slot),
-        0,
-        0,
-        0
+    events::clear_aim(
+        unit.weapons[slot],
+        [&] {
+            if (!selected_slot(env, unit, slot))
+                return;
+            need(env.calls.run_script, "run_script")(
+                env.calls.context,
+                unit.script,
+                "TargetCleared",
+                0,
+                0,
+                1,
+                static_cast<int32_t>(slot),
+                0,
+                0,
+                0
+            );
+        },
+        read_target
     );
 }
 
@@ -231,25 +218,30 @@ int32_t sim_weapon_slot_holds_id(const KingdomsUnit& unit, const KingdomsUnit& o
 }
 
 void sim_apply_paralyze(orders::OrderQueueEnv& queue, KingdomsUnit& unit, int32_t ticks) {
-    if (!(unit.flags & OA_KINGDOMS_UNIT_ALIVE) || (unit.flags & held_for_removal) ||
-        !local(queue, unit) ||
-        (definition(queue, unit).trait_flags & OA_KINGDOMS_TRAIT_IMMUNE_PARALYZER))
-        return;
-    const auto kind =
-        need(queue.hooks.kind_for_name, "kind_for_name")(queue.hooks.context, "paralyze");
-    if (!kind)
-        return;
-    if (unit.node_list) {
-        auto& store = *need(queue.orders, "order store");
-        if (unit.node_list >= store.capacity)
-            not_implemented("order head");
-        auto& head = need(store.orders, "orders")[unit.node_list];
-        if (head.kind == kind) {
-            head.count = static_cast<int32_t>(
-                static_cast<uint32_t>(head.count) + static_cast<uint32_t>(ticks)
-            );
-            return;
+    uint8_t kind = 0;
+    orders::KingdomsOrder* head = nullptr;
+    const auto action = events::paralysis_entry(
+        (unit.flags & OA_KINGDOMS_UNIT_ALIVE) && !(unit.flags & held_for_removal),
+        [&] { return local(queue, unit); },
+        [&] { return definition(queue, unit).trait_flags & OA_KINGDOMS_TRAIT_IMMUNE_PARALYZER; },
+        [&] {
+            kind =
+                need(queue.hooks.kind_for_name, "kind_for_name")(queue.hooks.context, "paralyze");
+            if (!kind || !unit.node_list)
+                return false;
+            auto& store = *need(queue.orders, "order store");
+            if (unit.node_list >= store.capacity)
+                not_implemented("order head");
+            head = &need(store.orders, "orders")[unit.node_list];
+            return head->kind == kind;
         }
+    );
+    if (action == events::ParalyzeAction::none || !kind)
+        return;
+    if (action == events::ParalyzeAction::extend) {
+        head->count =
+            static_cast<int32_t>(static_cast<uint32_t>(head->count) + static_cast<uint32_t>(ticks));
+        return;
     }
     constexpr int32_t keep_marked = 1;
     constexpr int32_t at_head = 1;

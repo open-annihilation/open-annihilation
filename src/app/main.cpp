@@ -1768,48 +1768,33 @@ void refuse_unusable_mutators(const Options& options) {
     if (options.mutators.empty() || options.no_mutators)
         return;
     const std::optional<fs::path> player = launch_user_folder(options);
-    fs::path mutators_folder;
-    if (player)
-        mutators_folder = *player / std::string(oa::data::mutator_library::mutators_folder_name);
+    oa::data::mutator_library::Listing listing;
+    if (player) {
+        listing = oa::data::mutator_library::list_installed(
+            *player / std::string(oa::data::mutator_library::mutators_folder_name)
+        );
+    }
     const std::string launch_source = netgame_context().options.launch_source;
-    std::vector<oa::data::mutators::PipelineMutator> listed;
-    std::vector<std::string> versions;
-    listed.reserve(options.mutators.size());
-    versions.reserve(options.mutators.size());
-    for (std::size_t index = 0; index < options.mutators.size(); ++index) {
-        const std::string& value = options.mutators[index];
+    const auto run =
+        oa::data::mutators::resolve_run_list(options.mutators, options.mutator_versions, listing);
+    if (!run.error.empty()) {
+        const std::size_t index = run.chosen.size();
         const bool from_file =
             index < options.mutator_fields.size() && !options.mutator_fields[index].empty();
         const std::string prefix = from_file
                                        ? launch_source + ": " + options.mutator_fields[index] + ": "
                                        : std::string("--mutator: ");
-        std::string error;
-        const std::optional<oa::data::mutators::MutatorChoice> choice =
-            oa::data::mutators::parse_choice(value, &error);
-        if (!choice) {
-            if (from_file)
-                throw netgame::LaunchRefusal(prefix + error);
-            throw std::runtime_error(prefix + error);
-        }
-        if (!choice->by_path && !player) {
+        const auto choice = oa::data::mutators::parse_choice(options.mutators[index]);
+        if (!choice && !from_file)
+            throw std::runtime_error(prefix + run.error);
+        if (choice && !choice->by_path && !player) {
             throw netgame::LaunchRefusal(
                 prefix + "no player folder can be worked out for \"" + choice->target + "\""
             );
         }
-        const std::string version = index < options.mutator_versions.size()
-                                        ? options.mutator_versions[index]
-                                        : std::string{};
-        oa::data::mutators::ResolvedMutator resolved;
-        if (!resolve_run_mutator(value, version, mutators_folder, &resolved, &error))
-            throw netgame::LaunchRefusal(prefix + error);
-        oa::data::mutators::PipelineMutator entry;
-        entry.package = resolved.package_folder;
-        entry.manifest = resolved.manifest;
-        entry.options = resolved.options;
-        versions.push_back(oa::formats::oamut::version_text(resolved.manifest.version));
-        listed.push_back(std::move(entry));
+        throw netgame::LaunchRefusal(prefix + run.error);
     }
-    const std::string refusal = oa::data::mutators::list_refusal(listed, versions);
+    const std::string refusal = run.refusal();
     if (!refusal.empty()) {
         const bool from_file =
             !options.mutator_fields.empty() && !options.mutator_fields.front().empty();
@@ -1889,17 +1874,6 @@ void sample_mod_switch(void* context) {
     sample->memory->sample(sample->restarts);
 }
 
-/// The install the shell can start for each menu. The argument --game-dir
-/// belongs to the game it was supplied for, never to the other game.
-struct GameFolders {
-    fs::path ta;
-    fs::path kingdoms;
-    fs::path ta_demo;
-    fs::path tak_demo;
-    bool ta_managed{};
-    bool found_kingdoms{};
-};
-
 namespace library = oa::ui::library;
 using Slot = library::GameSlot;
 
@@ -1954,9 +1928,7 @@ struct GameLibrary {
     }
 
     /// Returns where a full game's folder is kept.
-    fs::path& full_folder(GameId game) {
-        return game == GameId::kingdoms ? folders.kingdoms : folders.ta;
-    }
+    fs::path& full_folder(GameId game) { return folders[game_row(game).full]; }
 
     /// Checks a new installation before updating the Library. Changing the
     /// mounted game asks the outer loop to start it again with those files.
@@ -2046,14 +2018,8 @@ struct GameLibrary {
 
     /// Returns the row's installation. A missing full game enters Game files.
     const fs::path& folder(Slot slot) const {
-        if (slot == Slot::totala)
-            return folders.ta;
-        if (slot == Slot::kingdoms)
-            return folders.kingdoms;
         const auto& added = download.installed(slot);
-        if (!added.empty())
-            return added;
-        return slot == Slot::totala_demo ? folders.ta_demo : folders.tak_demo;
+        return added.empty() ? folders[slot] : added;
     }
 
     /// Use the files actually mounted, including after setup or a change in Active.
@@ -2066,9 +2032,9 @@ struct GameLibrary {
              ));
         playing = demo ? Slot::totala_demo : Slot::totala;
         if (demo)
-            folders.ta_demo = directory.installation;
+            folders[Slot::totala_demo] = directory.installation;
         else if (!directory.installation.empty()) {
-            folders.ta = directory.installation;
+            folders[Slot::totala] = directory.installation;
             folders.ta_managed = directory.source == GameDirectorySource::managed;
         }
     }
@@ -2077,17 +2043,15 @@ struct GameLibrary {
     static library::Games read(void* context) {
         auto& self = *static_cast<GameLibrary*>(context);
         library::Games games;
-        for (size_t i = 0; i < games.rows.size(); ++i) {
-            const auto slot = static_cast<Slot>(i);
-            auto& row = games.rows[i];
-            row.playing = slot == self.playing;
-            row.installed = row.playing || !self.folder(slot).empty();
-            if (row.installed && slot == Slot::totala)
-                row.version = "3.1c";
-            if (row.installed && slot == Slot::kingdoms)
-                row.version = "v4.0BB";
-            if (row.installed && slot == Slot::kingdoms_demo)
-                row.version = "v2.0";
+        for (const auto game : {GameId::totala, GameId::kingdoms}) {
+            const auto& install = game_row(game);
+            for (const auto slot : {install.full, install.demo}) {
+                auto& row = games.rows[static_cast<size_t>(slot)];
+                row.playing = slot == self.playing;
+                row.installed = row.playing || !self.folder(slot).empty();
+                if (row.installed)
+                    row.version = slot == install.full ? install.version : install.demo_version;
+            }
         }
         self.download.update(games);
         return games;
@@ -3004,63 +2968,42 @@ GameFolders
 installed_games(const Options& options, const oa::platform::preferences::Values& values) {
     GameFolders result;
     const auto player = launch_user_folder(options).value_or(fs::path{});
-    result.ta_demo = installed_demo(player, demo_1997);
-    result.tak_demo = installed_demo(player, kingdoms_demo);
-    result.ta = options.game_dir;
-    if (result.ta.empty()) {
-        if (const auto stored = stored_game_directory(values))
-            result.ta = path_from_utf8(*stored);
-        else if (const auto env = oa::platform::environment_value("OA_GAME_DIR"))
-            result.ta = path_from_utf8(*env);
-    }
-    const auto& hooks = game_files_hooks();
-    std::string folder;
-    if (hooks.game_folder && hooks.game_folder(hooks.context, &folder) && !folder.empty())
-        result.ta = path_from_utf8(folder);
-    if (!result.ta.empty()) {
-        if (archive_matches(result.ta / std::string(demo_1997.archive_name), demo_1997))
-            result.ta_demo = std::exchange(result.ta, {});
-        else if (!usable(inspect_game_install(result.ta)))
-            result.ta.clear();
-    }
-    if (result.ta.empty() && !player.empty()) {
-        const auto* base = oa::data::content_bundles::find_bundle("totala");
-        if (base) {
-            const auto managed = bundle_folder(player, *base);
-            if (usable(inspect_game_install(managed))) {
-                result.ta = managed;
-                result.ta_managed = true;
-            }
+    for (const auto game : {GameId::totala, GameId::kingdoms}) {
+        const auto& row = game_row(game);
+        result[row.demo] = installed_demo(player, *row.demo_files);
+        if (row.search) {
+            row.search(row, options, values, player, result);
+            continue;
+        }
+        auto& full = result[row.full];
+        const auto& demo = *row.demo_files;
+        if (const auto env = oa::platform::environment_value(row.environment))
+            full = path_from_utf8(*env);
+        if (!full.empty() && !row.present(full)) {
+            if (archive_matches(full / std::string(demo.archive_name), demo))
+                result[row.demo] = full;
+            full.clear();
+        }
+        if (full.empty()) {
+            const game_files::KingdomsFolders search{
+                .preferences_file = options.preferences_file,
+                .user_folder = options.user_folder,
+                .unattended = true
+            };
+            if (const auto saved = game_files::kingdoms_files(search, game_files_hooks(), {}))
+                full = saved->folder;
         }
     }
-
-    if (const auto env = oa::platform::environment_value("OA_KINGDOMS_GAME_DIR"))
-        result.kingdoms = path_from_utf8(*env);
-    if (!result.kingdoms.empty() && !oa::inspect_kingdoms_install(result.kingdoms).present) {
-        if (archive_matches(
-                result.kingdoms / std::string(kingdoms_demo.archive_name), kingdoms_demo
-            ))
-            result.tak_demo = result.kingdoms;
-        result.kingdoms.clear();
-    }
-    if (result.kingdoms.empty()) {
-        const game_files::KingdomsFolders search{
-            .preferences_file = options.preferences_file,
-            .user_folder = options.user_folder,
-            .unattended = true
-        };
-        if (const auto saved = game_files::kingdoms_files(search, hooks, {}))
-            result.kingdoms = saved->folder;
-    }
-    if (result.ta.empty() || result.kingdoms.empty()) {
+    if (result[Slot::totala].empty() || result[Slot::kingdoms].empty()) {
         for (const auto& found : game_files::locate_game_folders_here()) {
-            if (found.game_id == "totala" && result.ta.empty() &&
-                usable(inspect_game_install(found.folder)))
-                result.ta = found.folder;
-            if (found.game_id == "kingdoms" && result.kingdoms.empty() &&
-                oa::inspect_kingdoms_install(found.folder).present) {
-                result.kingdoms = found.folder;
-                result.found_kingdoms = true;
+            for (const auto game : {GameId::totala, GameId::kingdoms}) {
+                const auto& row = game_row(game);
+                if (found.game_id == row.token && result[row.full].empty() &&
+                    row.present(found.folder)) {
+                    result[row.full] = found.folder;
+                    if (game == GameId::kingdoms)
+                        result.found_kingdoms = true;
+                }
             }
         }
     }
@@ -3109,14 +3052,10 @@ bool GameLibrary::install(Slot slot, SDL_Window* window) {
     const GameFolders found =
         installed_games(discovery, prefs::load(preference_file(launch.preferences_file)));
     const GameRow& row = game_row(game);
-    if (game == GameId::kingdoms) {
-        folders.kingdoms = found.kingdoms;
-        folders.tak_demo = found.tak_demo;
-    } else {
-        folders.ta = found.ta;
+    folders[row.full] = found[row.full];
+    folders[row.demo] = found[row.demo];
+    if (game == GameId::totala)
         folders.ta_managed = found.ta_managed;
-        folders.ta_demo = found.ta_demo;
-    }
     const Slot ready = folder(row.full).empty() ? row.demo : row.full;
     if (folder(ready).empty())
         return false;
@@ -3236,13 +3175,13 @@ std::optional<ChosenStart> pick_game(
     oa::ui::kit::Frame frame = oa::ui::kit::frame_of(viewport);
 
     const picker::Installs installs = installs_present(
-        !folders.ta.empty(),
-        !folders.kingdoms.empty(),
-        !folders.ta_demo.empty(),
-        !folders.tak_demo.empty(),
+        !folders[Slot::totala].empty(),
+        !folders[Slot::kingdoms].empty(),
+        !folders[Slot::totala_demo].empty(),
+        !folders[Slot::kingdoms_demo].empty(),
         kTouchFirst,
-        folders.ta,
-        folders.kingdoms
+        folders[Slot::totala],
+        folders[Slot::kingdoms]
     );
     auto screen = open_game_picker(installs, frame.area.width, frame.area.height);
 
@@ -3745,7 +3684,8 @@ int main(int argc, char** argv) {
         std::optional<GameId> remembered;
         auto last = prefs::last_game(values);
         if (last)
-            remembered = last->starts_with("kingdoms") ? GameId::kingdoms : GameId::totala;
+            remembered = last->starts_with(game_row(GameId::kingdoms).token) ? GameId::kingdoms
+                                                                             : GameId::totala;
         GameFolders folders;
         if ((interactive || remembered || parsed.check_library) &&
             (!parsed.check_game_files || !events.empty()) && find_game_start(starts, "kingdoms")) {
@@ -3756,8 +3696,8 @@ int main(int argc, char** argv) {
         }
         LibraryDemoDownload download(parsed);
         const auto none_found = [&folders] {
-            return folders.ta.empty() && folders.kingdoms.empty() && folders.ta_demo.empty() &&
-                   folders.tak_demo.empty();
+            return folders[Slot::totala].empty() && folders[Slot::kingdoms].empty() &&
+                   folders[Slot::totala_demo].empty() && folders[Slot::kingdoms_demo].empty();
         };
         bool set_up_two = false;
         if (!forced && profile && (attended || setup_presses != nullptr) && none_found() &&
@@ -3768,21 +3708,21 @@ int main(int argc, char** argv) {
             const auto file = preference_file(parsed.preferences_file);
             values = prefs::load(file);
             folders = installed_games(parsed, values);
-            const bool ta = !folders.ta.empty() || !folders.ta_demo.empty();
-            const bool kingdoms = !folders.kingdoms.empty() || !folders.tak_demo.empty();
+            const bool ta = !folders[Slot::totala].empty() || !folders[Slot::totala_demo].empty();
+            const bool kingdoms =
+                !folders[Slot::kingdoms].empty() || !folders[Slot::kingdoms_demo].empty();
             set_up_two = ta && kingdoms;
             if (ta != kingdoms) {
-                const std::string_view played = !folders.ta.empty()         ? "totala"
-                                                : !folders.ta_demo.empty()  ? "totala-demo"
-                                                : !folders.kingdoms.empty() ? "kingdoms"
-                                                                            : "kingdoms-demo";
-                prefs::remember_last_game(values, played);
+                const auto& row = game_row(ta ? GameId::totala : GameId::kingdoms);
+                prefs::remember_last_game(
+                    values, folders[row.full].empty() ? row.demo_id : row.token
+                );
                 prefs::save(file, values);
                 last = prefs::last_game(values);
                 remembered = ta ? GameId::totala : GameId::kingdoms;
             }
         }
-        const bool both = !folders.ta.empty() && !folders.kingdoms.empty();
+        const bool both = !folders[Slot::totala].empty() && !folders[Slot::kingdoms].empty();
         const auto choice = choose_start(
             named ? named->id : std::string_view{}, remembered, both, attended || !events.empty()
         );
@@ -3794,18 +3734,20 @@ int main(int argc, char** argv) {
             .forced = forced,
             .remembered = remembered.has_value(),
             .explicit_folder = !parsed.game_dir.empty(),
-            .has_ta = !folders.ta.empty(),
+            .has_ta = !folders[Slot::totala].empty(),
             .found_kingdoms = folders.found_kingdoms
         };
         const bool discovered_only_kingdoms = discovery.start_kingdoms();
         GameId game = choice == StartChoice::kingdoms || discovered_only_kingdoms ? GameId::kingdoms
                                                                                   : GameId::totala;
-        const bool last_ta_demo = last == "totala-demo" && !folders.ta_demo.empty();
-        const bool last_tak_demo = last == "kingdoms-demo" && !folders.tak_demo.empty();
+        const bool last_ta_demo =
+            last == game_row(GameId::totala).demo_id && !folders[Slot::totala_demo].empty();
+        const bool last_tak_demo =
+            last == game_row(GameId::kingdoms).demo_id && !folders[Slot::kingdoms_demo].empty();
         // Let the player locate a missing game or play the other one.
         const bool missing_last =
-            (remembered == GameId::totala && folders.ta.empty() && !last_ta_demo) ||
-            (remembered == GameId::kingdoms && folders.kingdoms.empty() && !last_tak_demo);
+            (remembered == GameId::totala && folders[Slot::totala].empty() && !last_ta_demo) ||
+            (remembered == GameId::kingdoms && folders[Slot::kingdoms].empty() && !last_tak_demo);
         const bool ask = choice == StartChoice::ask || set_up_two ||
                          ((missing_last || (!remembered && !events.empty())) &&
                           (attended || !events.empty()) && find_game_start(starts, "kingdoms"));
@@ -3826,8 +3768,8 @@ int main(int argc, char** argv) {
             game,
             open_files,
             open_installer,
-            folders.kingdoms,
-            folders.ta,
+            folders[Slot::kingdoms],
+            folders[Slot::totala],
             folders.ta_managed,
             parsed.game_dir,
             demo_route
@@ -3842,7 +3784,7 @@ int main(int argc, char** argv) {
             picked_demo,
             game,
             parsed.game_dir,
-            folders.ta_demo,
+            folders[Slot::totala_demo],
             last_ta_demo,
             last_tak_demo,
             forced,
@@ -3850,8 +3792,7 @@ int main(int argc, char** argv) {
         );
         GameLibrary games{
             std::move(folders),
-            game == GameId::kingdoms ? (demo ? Slot::kingdoms_demo : Slot::kingdoms)
-                                     : (demo ? Slot::totala_demo : Slot::totala),
+            demo ? game_row(game).demo : game_row(game).full,
             {},
             download,
             parsed,
@@ -3867,14 +3808,15 @@ int main(int argc, char** argv) {
                 profile && kingdoms ? preference_file(parsed.preferences_file) : fs::path{};
             const auto player_files = kingdoms ? launch_user_folder(parsed) : std::nullopt;
             menus::OpenRequest menu{
-                .both_installed = !games.folders.ta.empty() && !games.folders.kingdoms.empty(),
+                .both_installed =
+                    !games.folders[Slot::totala].empty() && !games.folders[Slot::kingdoms].empty(),
                 .command_line_chose = forced,
                 .phone = kTouchFirst,
                 .playing = kingdoms ? menus::GameShown::kingdoms : menus::GameShown::totala,
                 .found_folder = discovered_only_kingdoms && !ask && !switched,
                 .profile = menu_profile.empty() ? nullptr : &menu_profile,
                 .files = player_files ? &*player_files : nullptr,
-                .ta_folder = &games.folders.ta
+                .ta_folder = &games.folders[Slot::totala]
             };
             menus::SwitchHooks hooks{menu, &games, GameLibrary::read, GameLibrary::press};
             if (kingdoms && profile && attended)
@@ -3942,7 +3884,8 @@ int main(int argc, char** argv) {
                     options,
                     starts,
                     game_files_hooks(),
-                    forced ? oa::platform::environment_value("OA_KINGDOMS_GAME_DIR").value_or("")
+                    forced ? oa::platform::environment_value(game_row(GameId::kingdoms).environment)
+                                 .value_or("")
                            : "",
                     [&](const Options& start,
                         const game_files::ImportPaths& paths,
@@ -3953,10 +3896,10 @@ int main(int argc, char** argv) {
                                     selected.folder / std::string(kingdoms_demo.archive_name),
                                     kingdoms_demo
                                 )) {
-                                games.folders.tak_demo = selected.folder;
+                                games.folders[Slot::kingdoms_demo] = selected.folder;
                                 games.playing = Slot::kingdoms_demo;
                             } else {
-                                games.folders.kingdoms = selected.folder;
+                                games.folders[Slot::kingdoms] = selected.folder;
                                 games.playing = Slot::kingdoms;
                             }
                         }
@@ -4017,10 +3960,10 @@ int main(int argc, char** argv) {
                 (attended || discovered_only_kingdoms || switched || games.requested || ask)) {
                 const auto file = preference_file(parsed.preferences_file);
                 auto saved = prefs::load(file);
-                constexpr std::string_view ids[]{
-                    "totala", "totala-demo", "kingdoms", "kingdoms-demo"
-                };
-                prefs::remember_last_game(saved, ids[static_cast<size_t>(games.playing)]);
+                const auto& row = game_row(game);
+                prefs::remember_last_game(
+                    saved, games.playing == row.demo ? row.demo_id : row.token
+                );
                 prefs::save(file, saved);
             }
             if (!games.requested) {

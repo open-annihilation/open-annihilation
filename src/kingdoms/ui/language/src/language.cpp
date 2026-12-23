@@ -115,17 +115,6 @@ char folded(char letter) noexcept {
     return letter;
 }
 
-bool names_system(std::string_view choice) noexcept {
-    constexpr std::string_view token = oa::data::languages::system_choice;
-    if (choice.size() != token.size())
-        return false;
-    for (std::size_t index = 0; index < choice.size(); ++index) {
-        if (folded(choice[index]) != token[index])
-            return false;
-    }
-    return true;
-}
-
 void copy_text(char* dest, std::size_t size, std::string_view text) noexcept {
     const std::size_t count = text.size() < size - 1 ? text.size() : size - 1;
     if (count != 0)
@@ -444,7 +433,7 @@ const char* command_word(std::string_view word) noexcept {
 }
 
 bool destination_keeps(const char* choice, bool kingdoms) noexcept {
-    if (choice == nullptr || choice[0] == '\0' || names_system(choice))
+    if (choice == nullptr || choice[0] == '\0' || oa::data::languages::names_system(choice))
         return true;
     if (!kingdoms)
         return true;
@@ -458,7 +447,7 @@ const char* resolve_run(const char* command, const char* shared, const char* sto
     if (const char* word = command_word(command == nullptr ? std::string_view{} : command))
         return word;
     if (shared != nullptr && shared[0] != '\0' && destination_keeps(shared, true)) {
-        if (names_system(shared))
+        if (oa::data::languages::names_system(shared))
             return system_word();
         if (const char* word = command_word(shared))
             return word;

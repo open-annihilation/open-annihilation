@@ -9,7 +9,7 @@
 #include "oa/data/mod_profile/registry.hpp"
 #include "oa/formats/oamod/package_keys.hpp"
 #include "oa/formats/oamut/manifest.hpp"
-#include "oa/ui/frontend_renderer/artless.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/tag_icon.hpp"
 #include "oa/ui/kit/theme.hpp"
 #include "oa/ui/library/screen.hpp"

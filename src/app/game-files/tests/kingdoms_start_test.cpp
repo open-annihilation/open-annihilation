@@ -196,7 +196,7 @@ void explicit_start(const fs::path& root) {
     const auto stored = root / "stored-mod";
     const auto file = root / "mods.conf";
     prefs::Values values;
-    remember_kingdoms_mod_directory(values, stored);
+    remember_mod_directory(values, stored, kingdoms_mod_directory_preference);
     prefs::save(file, values);
     options.mod_dir.clear();
     options.mod_file.clear();

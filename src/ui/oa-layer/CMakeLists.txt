@@ -19,7 +19,7 @@ if(OA_BUILD_PLATFORM)
   target_include_directories(oa-ui-oa-layer PUBLIC include)
   target_compile_features(oa-ui-oa-layer PUBLIC cxx_std_20)
   target_link_libraries(oa-ui-oa-layer PUBLIC oa-app-shell-game-surface oa-ui-display-layout
-    oa-ui-engine-settings oa-ui-frontend-renderer oa-ui-kit oa-ui-pad-controls
+    oa-ui-engine-settings oa-ui-kit oa-ui-pad-controls
     oa-ui-screen-registry oa-platform-text-font SDL3::SDL3
     PRIVATE oa-data-input-actions oa-data-languages oa-platform-shims oa-present oa-present-renderer
     oa-ui-key-bindings oa-ui-key-editor oa-ui-library oa-ui-paint oa-ui-settings oa-options)

@@ -250,6 +250,16 @@ void follow_view(
     );
 }
 
+/// Drops both fractions before subtracting half the whole height, rounded down.
+/// @param y height in 16.16 units
+/// @param z depth in 16.16 units
+/// @param origin vertical view origin in pixels
+/// @return vertical pixel relative to the origin, with 32-bit wrap
+[[nodiscard]] constexpr int32_t whole_view_row(int32_t y, int32_t z, int32_t origin = 0) noexcept {
+    const auto row = view_pixel(z) - (view_pixel(y) >> 1);
+    return static_cast<int32_t>(static_cast<uint32_t>(row) - static_cast<uint32_t>(origin));
+}
+
 /// Halves a short camera gap toward zero and caps larger steps.
 /// @param current origin in pixels
 /// @param target destination in pixels

@@ -3,6 +3,7 @@
 
 // Single-player controls, seat changes, match rules and launch checks.
 #include "pointer.hpp"
+#include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "oa/kingdoms/ui/screens_skirmish.hpp"
 #include "oa/kingdoms/ui/screens_skirmish/dialogs.hpp"
 #include "oa/kingdoms/ui/screens_skirmish/room.hpp"
@@ -32,6 +33,7 @@
 #include <vector>
 
 namespace {
+using oa::kingdoms::ui::gui::panel::find_deep;
 using namespace oa::kingdoms::ui::screens_skirmish;
 using oa::formats::gui::Widget;
 
@@ -1947,7 +1949,7 @@ inline constexpr RoomShuffleCall room_shuffle_calls[] = {
 // End of reference cases zzzhpykgwy.
 
 Widget& named(Widget& root, std::string_view name) {
-    auto* widget = find(root, name);
+    auto* widget = find_deep(root, name);
     OA_CHECK(widget);
     if (!widget)
         std::abort();
@@ -2129,7 +2131,7 @@ void walk_players(Walk& path) {
 void walk_rules(Walk& path) {
     auto& rules = path.battle.rules;
     for (auto& group : path.layout.children) {
-        if (auto* text = find(group, "Static0")) {
+        if (auto* text = find_deep(group, "Static0")) {
             path.passive(group);
             path.passive(*text);
         }

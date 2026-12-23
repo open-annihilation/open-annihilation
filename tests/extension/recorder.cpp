@@ -94,7 +94,8 @@ namespace kit = oa::ui::kit;
 // tokens read the active tone set, not a hook, so the count is unchanged.
 // Version 24 moves nine hooks onto the shell table. This extension fills
 // both. No hook was added, so the two counts are 40 and 9.
-constexpr uint32_t kExtensionApiVersionRecorded = 24;
+// Version 25 moves RGB drawing into the kit and keeps both hook tables.
+constexpr uint32_t kExtensionApiVersionRecorded = 25;
 constexpr std::size_t kTotalaHookCount = 40;
 constexpr std::size_t kShellHookCount = 9;
 static_assert(kTotalaHookCount + kShellHookCount == 49);

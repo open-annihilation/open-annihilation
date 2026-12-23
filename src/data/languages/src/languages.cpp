@@ -281,6 +281,10 @@ void ensure_seeded() {
 
 } // namespace
 
+bool names_system(std::string_view text) noexcept {
+    return same_tag(text, system_choice);
+}
+
 std::span<const Language* const> known_languages() noexcept {
     ensure_seeded();
     const std::vector<const Language*>& live = registry().live;

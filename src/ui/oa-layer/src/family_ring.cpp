@@ -6,7 +6,7 @@
 
 #include "oa/ui/oa_layer/family_ring.hpp"
 
-#include "oa/ui/frontend_renderer.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/canvas.hpp"
 #include "oa/ui/kit/components.hpp"
 #include "oa/ui/kit/layout.hpp"
@@ -25,7 +25,7 @@ namespace {
 
 namespace kit = oa::ui::kit;
 namespace paint = oa::ui::paint;
-namespace renderer = oa::ui::frontend_renderer;
+namespace renderer = oa::ui::kit::artless;
 
 /// The largest picture the ring is drawn into, on either side. A control
 /// larger than the window the game presents is not given a ring.

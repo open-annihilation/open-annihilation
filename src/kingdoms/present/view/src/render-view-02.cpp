@@ -98,24 +98,16 @@ int32_t average(int32_t a, int32_t b) {
     return static_cast<int32_t>(static_cast<uint32_t>(a) + static_cast<uint32_t>(b)) / 2;
 }
 
-/// Projects the integer parts of the coordinates before subtracting the frame origin.
-struct Pixel {
-    int32_t x{};
-    int32_t y{};
-};
+} // namespace
 
-/// Subtracts half the integer altitude, rounding the half down.
-Pixel project(CellPoint point, const OrderFrame& frame) {
-    const int32_t y = (point.z >> fractional_bits) - ((point.y >> fractional_bits) >> 1);
+core::PicturePoint project_order_point(CellPoint point, const OrderFrame& frame) noexcept {
     return {
         static_cast<int32_t>(
             static_cast<uint32_t>(point.x >> fractional_bits) - static_cast<uint32_t>(frame.x)
         ),
-        static_cast<int32_t>(static_cast<uint32_t>(y) - static_cast<uint32_t>(frame.z))
+        oa::base::geometry::whole_view_row(point.y, point.z, frame.z)
     };
 }
-
-} // namespace
 
 void console_blend_saved_point(
     KingdomsGame& game, uint8_t no_shake, int32_t magnitude, int32_t duration
@@ -533,8 +525,8 @@ void render_draw_clipped_beam(
     const auto visible = require(hooks.visible, "console_test_point_in_view");
     if (!visible(hooks.context, a) && !visible(hooks.context, b))
         return;
-    const auto start = project(a, frame);
-    const auto finish = project(b, frame);
+    const auto start = project_order_point(a, frame);
+    const auto finish = project_order_point(b, frame);
     const auto flags = require(hooks.unit, "bound unit")(hooks.context, order.bound).flags;
     const auto ink = (flags & selected) ? yellow : white;
     const auto [left, right] = std::minmax(start.x, finish.x);

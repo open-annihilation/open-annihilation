@@ -434,11 +434,6 @@
       "reason": "this shared module still includes or links the game module"
     },
     {
-      "from": "src/ui/brain-picker",
-      "to": "src/ui/frontend-renderer",
-      "reason": "this shared module still includes or links the game module"
-    },
-    {
       "from": "src/ui/engine-settings",
       "to": "src/present",
       "reason": "this shared module still includes or links the game module"
@@ -449,28 +444,8 @@
       "reason": "this shared module still includes or links the game module"
     },
     {
-      "from": "src/ui/engine-settings",
-      "to": "src/ui/frontend-renderer",
-      "reason": "this shared module still includes or links the game module"
-    },
-    {
       "from": "src/ui/kit",
       "to": "src/present",
-      "reason": "this shared module still includes or links the game module"
-    },
-    {
-      "from": "src/ui/kit",
-      "to": "src/ui/frontend-renderer",
-      "reason": "this shared module still includes or links the game module"
-    },
-    {
-      "from": "src/ui/library",
-      "to": "src/ui/frontend-renderer",
-      "reason": "this shared module still includes or links the game module"
-    },
-    {
-      "from": "src/ui/map-browser",
-      "to": "src/ui/frontend-renderer",
       "reason": "this shared module still includes or links the game module"
     },
     {
@@ -479,19 +454,9 @@
       "reason": "this shared module still includes or links the game module"
     },
     {
-      "from": "src/ui/mutator-picker",
-      "to": "src/ui/frontend-renderer",
-      "reason": "this shared module still includes or links the game module"
-    },
-    {
       "from": "src/ui/oa-layer",
       "to": "src/present",
       "reason": "the layer keeps its drawings until the game's text settings change, which oa/present/game_text.hpp holds"
-    },
-    {
-      "from": "src/ui/oa-layer",
-      "to": "src/ui/frontend-renderer",
-      "reason": "the layer draws on the kit's surface, which oa/ui/frontend_renderer.hpp and artless.hpp declare"
     },
     {
       "from": "src/ui/services",

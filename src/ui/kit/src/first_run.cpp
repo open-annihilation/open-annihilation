@@ -13,7 +13,7 @@
 #include "oa/ui/kit/text.hpp"
 #include "oa/ui/kit/theme.hpp"
 
-#include "oa/ui/frontend_renderer/artless.hpp"
+#include "oa/ui/kit/artless.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -26,7 +26,7 @@
 
 namespace oa::ui::kit {
 
-namespace renderer = oa::ui::frontend_renderer;
+namespace renderer = artless;
 namespace text_font = oa::platform::text_font;
 
 namespace {

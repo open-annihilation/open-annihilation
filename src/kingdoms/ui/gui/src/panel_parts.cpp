@@ -55,6 +55,15 @@ Widget* find(Widget& root, std::string_view name) {
     return nullptr;
 }
 
+Widget* find_deep(Widget& root, std::string_view name) {
+    if (root.name.text == name)
+        return &root;
+    for (auto& child : root.children)
+        if (auto* found = find_deep(child, name))
+            return found;
+    return nullptr;
+}
+
 std::string typed(Widget& root, std::string_view name) {
     const Widget* entry = find(root, name);
     return entry != nullptr ? entry->edit_text.text : std::string{};
@@ -80,6 +89,13 @@ void caption(Widget& w, std::string_view text, std::optional<int32_t> alignment)
     const auto slot = static_cast<std::size_t>(w.state);
     if (w.texts.size() <= slot)
         w.texts.resize(slot + 1);
+    caption_existing(w, text, alignment);
+}
+
+void caption_existing(Widget& w, std::string_view text, std::optional<int32_t> alignment) {
+    if (w.state < 0 || static_cast<std::size_t>(w.state) >= w.texts.size())
+        return;
+    const auto slot = static_cast<std::size_t>(w.state);
     w.texts[slot].text = {static_cast<int32_t>(text.size()), std::string(text)};
     if (alignment)
         w.texts[slot].alignment = *alignment;

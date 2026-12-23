@@ -37,7 +37,7 @@
 #include "oa/platform/text_font.hpp"
 #include "oa/ui/display_layout.hpp"
 #include "oa/ui/engine_settings/dialog.hpp"
-#include "oa/ui/frontend_renderer.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/components.hpp"
 #include "oa/ui/kit/components_more.hpp"
 #include "oa/ui/kit/gallery.hpp"
@@ -238,7 +238,7 @@ struct LayerPlacement {
 struct LayerDrawing {
     /// The colours, row by row: points_width × points_height points times
     /// the scale.
-    oa::ui::frontend_renderer::Surface picture{};
+    oa::ui::kit::artless::Surface picture{};
     /// Each pixel's opacity, one byte a pixel of picture, row by row: 0
     /// clear, 255 opaque. Empty for an opaque screen, every pixel of which
     /// is opaque.
@@ -569,13 +569,13 @@ centred_placement(const LayerView& view, int32_t width_points, int32_t height_po
 /// @param ground the grey every pixel starts at: 0, black, or 255, white,
 ///     over which a screen that is not opaque is drawn a second time
 /// @return the picture, opaque
-[[nodiscard]] oa::ui::frontend_renderer::Surface layer_drawing(
+[[nodiscard]] oa::ui::kit::artless::Surface layer_drawing(
     int32_t points_width,
     int32_t points_height,
     int32_t scale_percent,
     const oa::ui::kit::Fonts* fonts,
     oa::platform::text_font::FontStack* modern_fonts,
-    const oa::ui::frontend_renderer::RgbaPicture& icon,
+    const oa::ui::kit::artless::RgbaPicture& icon,
     const std::function<void(const oa::ui::kit::Canvas&)>& draw,
     uint8_t ground = 0
 );
@@ -604,7 +604,7 @@ centred_placement(const LayerView& view, int32_t width_points, int32_t height_po
     int32_t scale_percent,
     const oa::ui::kit::Fonts* fonts,
     oa::platform::text_font::FontStack* modern_fonts,
-    const oa::ui::frontend_renderer::RgbaPicture& icon,
+    const oa::ui::kit::artless::RgbaPicture& icon,
     const std::function<void(const oa::ui::kit::Canvas&)>& draw
 );
 
@@ -648,6 +648,12 @@ struct WindowPosition {
 /// @param modifiers SDL_Keymod bits
 /// @return true for the paste shortcut
 [[nodiscard]] bool layer_paste(uint32_t sdl_key, uint16_t modifiers) noexcept;
+
+/// Maps a gamepad focus step to the key a layer screen takes.
+///
+/// @param action the gamepad action
+/// @return the matching key, or nothing for an action outside focus handling
+[[nodiscard]] std::optional<kit::Key> focus_key(pad_controls::Action action) noexcept;
 
 /// Returns the key a press means to a screen of the OA layer: Enter, Escape,
 /// the arrows, Space, Tab and Shift+Tab, Page Up and Page Down, Home and End,
@@ -1186,7 +1192,7 @@ class OaLayer {
     /// opacity once for each that shows.
     ///
     /// @param[in,out] frame the composed frame
-    void darken_front_end(oa::ui::frontend_renderer::Surface& frame) const;
+    void darken_front_end(oa::ui::kit::artless::Surface& frame) const;
 
     /// Draws each screen that shows on the front end into the frame, at its
     /// place mapped through the picture's rectangle, darkened once for each
@@ -1197,7 +1203,7 @@ class OaLayer {
     /// window, that is the screen drawn at 1× at its place.
     ///
     /// @param[in,out] frame the composed frame
-    void compose_front_end(oa::ui::frontend_renderer::Surface& frame) const;
+    void compose_front_end(oa::ui::kit::artless::Surface& frame) const;
 
     /// Draws the match's layer again when what it shows changed: the
     /// in-game OA Settings button while the in-game menu's column shows,
@@ -1226,7 +1232,7 @@ class OaLayer {
     /// Draws the match's layer over a composed match frame, at the display gamma.
     ///
     /// @param[in,out] frame the composed frame, at the window's size
-    void compose_match(oa::ui::frontend_renderer::Surface& frame);
+    void compose_match(oa::ui::kit::artless::Surface& frame);
 
     /// Draws the layer into the window, in the window's own pixels
     /// (RenderState::use_window_pixels), before the software cursor: on the
@@ -1596,14 +1602,14 @@ class OaLayer {
     ///
     /// @return the icon's pixels, which last as long as the layer; an empty
     ///         picture, which draws the OA mark, when it cannot be decoded
-    [[nodiscard]] oa::ui::frontend_renderer::RgbaPicture app_icon() const;
+    [[nodiscard]] oa::ui::kit::artless::RgbaPicture app_icon() const;
 
     /// Returns the settings icon the Settings button and the settings
     /// dialog's header draw: its visible part, decoded on first use.
     ///
     /// @return the icon's pixels, which last as long as the layer; an empty
     ///         picture, which draws the OA mark, when it cannot be decoded
-    [[nodiscard]] oa::ui::frontend_renderer::RgbaPicture settings_icon() const;
+    [[nodiscard]] oa::ui::kit::artless::RgbaPicture settings_icon() const;
 
     /// Marks the control the family's focus ring is drawn around as showing
     /// it (AutomationControl::focus_shown). A control of the layer keeps the
@@ -1675,7 +1681,7 @@ class OaLayer {
         std::vector<uint8_t>& rgba,
         int32_t width,
         int32_t height,
-        const oa::ui::frontend_renderer::Surface& source,
+        const oa::ui::kit::artless::Surface& source,
         const oa::ui::display_layout::Rect& rect,
         std::span<const uint8_t> opacity = {}
     );

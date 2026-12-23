@@ -10,7 +10,7 @@
 #include "oa/base/text/line_break.hpp"
 #include "oa/formats/fnt.hpp"
 #include "oa/ui/decoded.hpp"
-#include "oa/ui/frontend_renderer/game_text.hpp"
+#include "oa/ui/kit/artless.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -25,7 +25,7 @@ namespace oa::ui::kit {
 
 namespace {
 
-namespace renderer = oa::ui::frontend_renderer;
+namespace renderer = artless;
 namespace present = oa::present;
 namespace text_font = oa::platform::text_font;
 
@@ -209,6 +209,20 @@ int32_t width_of(const FaceFont& font, std::string_view shown) {
             width += present::modern_text_advance(run.text, font.face, 1, run.size).value_or(0);
     }
     return width;
+}
+
+/// Tells whether two glyphs draw the same picture: the same size, hotspot
+/// and coverage, and the same pixel wherever one is drawn.
+bool same_picture(const formats::fnt::Glyph& glyph, const formats::fnt::Glyph& other) {
+    if (glyph.width != other.width || glyph.height != other.height ||
+        glyph.origin_x != other.origin_x || glyph.origin_y != other.origin_y ||
+        glyph.coverage != other.coverage || glyph.pixels.size() != other.pixels.size())
+        return false;
+    const std::size_t drawn = std::min(glyph.coverage.size(), glyph.pixels.size());
+    for (std::size_t at = 0; at < drawn; ++at)
+        if (glyph.coverage[at] != 0 && glyph.pixels[at] != other.pixels[at])
+            return false;
+    return true;
 }
 
 } // namespace
@@ -684,6 +698,20 @@ void draw_boxed_text(
     lay_boxed_modern(target, placement, fonts, shown, type, tracking, placed, capital_rows, colour);
 }
 
+present::FontCharacters fnt_font_characters(const formats::fnt::Font& font) {
+    if (font.gaf_backed) {
+        const auto& box = font.glyphs[0];
+        return present::FontCharacters::gui_font([&font, &box](uint8_t byte) {
+            const auto& glyph = font.glyphs[byte];
+            return glyph && glyph->width != 0 && glyph->height != 0 &&
+                   !(box && same_picture(*glyph, *box));
+        });
+    }
+    return present::FontCharacters::fnt_font([&font](uint8_t byte) {
+        return font.glyphs[byte].has_value() && font.glyphs[byte]->width != 0;
+    });
+}
+
 Fonts load_game_fonts(oa::AssetStore& assets) {
     const std::vector<uint8_t> bytes = assets.read(game_palette_path).bytes;
     oa::PaletteBytes palette{};
@@ -701,8 +729,8 @@ Fonts load_game_fonts(oa::AssetStore& assets) {
         oa::ui::decoded::require(oa::formats::fnt::load_gaf(assets, small_font), small_font),
         palette
     );
-    fonts.regular_characters = renderer::fnt_font_characters(fonts.regular.font);
-    fonts.small_characters = renderer::fnt_font_characters(fonts.small.font);
+    fonts.regular_characters = fnt_font_characters(fonts.regular.font);
+    fonts.small_characters = fnt_font_characters(fonts.small.font);
     return fonts;
 }
 

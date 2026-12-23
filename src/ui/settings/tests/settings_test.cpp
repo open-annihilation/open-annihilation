@@ -12,7 +12,7 @@
 #include "oa/test/overlay_pointer.hpp"
 #include "oa/test/scratch_directory.hpp"
 #include "oa/ui/engine_settings.hpp"
-#include "oa/ui/frontend_renderer.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/components.hpp"
 #include "oa/ui/kit/input.hpp"
 #include "oa/ui/kit/theme.hpp"

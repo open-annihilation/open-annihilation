@@ -55,6 +55,7 @@
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/netgame/sync/unit_checksum.hpp"
 #include "oa/platform/log_files.hpp"
+#include "oa/platform/system.hpp"
 #include "oa/present/game_text.hpp"
 #include "oa/sim/ai.hpp"
 #include "oa/sim/feature_runtime.hpp"
@@ -98,18 +99,6 @@
 #include <thread>
 #include <utility>
 #include <vector>
-
-#if defined(_WIN32)
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <windows.h>
-#else
-#include <sys/resource.h>
-#endif
 
 namespace oa::app {
 
@@ -231,30 +220,6 @@ constexpr uint32_t kLoopbackVictoryTicks = 180;
 constexpr int kLoopbackOverlayBottom = 480 - 32 - 32;
 constexpr uint8_t kLoopbackOverlayFontHeight = 11;
 
-/// Processor time this process has used, in microseconds. Zero when the host
-/// cannot say.
-uint64_t process_cpu_us() {
-#if defined(_WIN32)
-    FILETIME created{}, exited{}, kernel{}, user{};
-    if (!GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user))
-        return 0;
-    const auto ticks = [](FILETIME value) {
-        return (static_cast<uint64_t>(value.dwHighDateTime) << 32) |
-               static_cast<uint64_t>(value.dwLowDateTime);
-    };
-    return (ticks(kernel) + ticks(user)) / 10;
-#else
-    rusage usage{};
-    if (getrusage(RUSAGE_SELF, &usage) != 0)
-        return 0;
-    const auto microseconds = [](const timeval& time) {
-        return static_cast<uint64_t>(time.tv_sec) * 1000000ull +
-               static_cast<uint64_t>(time.tv_usec);
-    };
-    return microseconds(usage.ru_utime) + microseconds(usage.ru_stime);
-#endif
-}
-
 // A loopback check's wait on the other machine. Rounds since progress, and a
 // budget of processor time plus a capped pause (kLoopbackWaitRounds).
 class LoopbackWait {
@@ -267,7 +232,7 @@ class LoopbackWait {
     /// @return whether the wait may go on
     bool next_round(uint64_t progress = 0) {
         const auto now = Clock::now();
-        const uint64_t cpu = process_cpu_us();
+        const uint64_t cpu = oa::platform::process_cpu_microseconds().value_or(0);
         if (progress > most_progress_) {
             most_progress_ = progress;
             rounds_since_progress_ = 0;
@@ -305,10 +270,11 @@ class LoopbackWait {
     using Clock = std::chrono::steady_clock;
     Clock::time_point started_at_{Clock::now()}; ///< when the wait began
     Clock::time_point last_wall_{started_at_};   ///< the previous round's wall time
-    uint64_t last_cpu_us_{process_cpu_us()};     ///< the previous round's processor time
-    uint32_t charged_ms_{};                      ///< processor time and capped pause since progress
-    uint64_t most_progress_{};                   ///< the highest progress figure seen
-    uint32_t rounds_since_progress_{};           ///< rounds since its progress last grew
+    /// The previous round's processor time.
+    uint64_t last_cpu_us_{oa::platform::process_cpu_microseconds().value_or(0)};
+    uint32_t charged_ms_{};            ///< processor time and capped pause since progress
+    uint64_t most_progress_{};         ///< the highest progress figure seen
+    uint32_t rounds_since_progress_{}; ///< rounds since its progress last grew
 };
 
 // A unit's movement as its owner's record for one tick leaves it.

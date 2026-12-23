@@ -13,7 +13,7 @@
 #include "oa/formats/fnt.hpp"
 #include "oa/platform/preferences/identity.hpp"
 #include "oa/test/check.hpp"
-#include "oa/ui/frontend_renderer.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/layout.hpp"
 #include "oa/ui/kit/theme.hpp"
 #include "oa/ui/library/games.hpp"

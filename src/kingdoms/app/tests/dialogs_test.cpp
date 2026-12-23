@@ -883,10 +883,10 @@ void network_units(const fs::path& folder, bool hosting, uint16_t stored, bool p
     const auto let_go = [&](int32_t x, int32_t y) {
         static_cast<void>(LoadProbe::take_sent(room));
         LoadProbe::reach(room, LanStage::seated);
-        OA_CHECK(take_units_slider(game, {Kind::release, x, y}) == true);
+        OA_CHECK(take_room_slider(game, {Kind::release, x, y}) == true);
         LoadProbe::reach(room, LanStage::idle);
         OA_CHECK(LoadProbe::take_sent(room).size() == 1);
-        OA_CHECK(!game.units_held);
+        OA_CHECK(!game.slider_held);
     };
     const auto middle = [](const oa::formats::gui::Widget& part) {
         return std::pair{part.x + part.width / 2, part.y + part.height / 2};
@@ -901,7 +901,7 @@ void network_units(const fs::path& folder, bool hosting, uint16_t stored, bool p
     const auto [grip, row] = part("sbutton");
     send(Kind::move, grip, row);
     send(Kind::press, grip, row);
-    OA_CHECK(game.units_held != nullptr);
+    OA_CHECK(game.slider_held != nullptr);
     send(Kind::move, 639, row);
     OA_CHECK(shown() == std::to_string(end));
     OA_CHECK(room.host_info().unit_modulus_low == 150);

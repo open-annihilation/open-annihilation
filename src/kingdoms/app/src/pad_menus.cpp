@@ -18,25 +18,26 @@ Move move_of(int32_t sdl_button) noexcept {
     const auto button = pc::button_of(static_cast<uint8_t>(sdl_button), pc::PadType::standard);
     if (!button)
         return Move::none;
-    switch (pc::binding_for(pc::MapContext{}, pc::Layer::menus, *button).action) {
-    case pc::Action::focus_up:
-        return Move::up;
-    case pc::Action::focus_down:
-        return Move::down;
-    case pc::Action::focus_left:
-        return Move::left;
-    case pc::Action::focus_right:
-        return Move::right;
-    case pc::Action::focus_previous:
-        return Move::previous;
-    case pc::Action::focus_next:
-        return Move::next;
-    case pc::Action::press:
-        return Move::press;
-    case pc::Action::back:
+    const auto action = pc::binding_for(pc::MapContext{}, pc::Layer::menus, *button).action;
+    if (action == pc::Action::back)
         return Move::back;
-    case pc::Action::default_button:
+    if (action == pc::Action::default_button)
         return Move::default_button;
+    switch (pc::focus_step(action)) {
+    case pc::FocusStep::up:
+        return Move::up;
+    case pc::FocusStep::down:
+        return Move::down;
+    case pc::FocusStep::left:
+        return Move::left;
+    case pc::FocusStep::right:
+        return Move::right;
+    case pc::FocusStep::previous:
+        return Move::previous;
+    case pc::FocusStep::next:
+        return Move::next;
+    case pc::FocusStep::press:
+        return Move::press;
     default:
         return Move::none;
     }

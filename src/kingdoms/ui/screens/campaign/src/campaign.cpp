@@ -11,6 +11,7 @@
 #include "oa/kingdoms/data/campaign.hpp"
 #include "oa/kingdoms/data/campaign_runtime.hpp"
 #include "oa/kingdoms/data/languages.hpp"
+#include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "oa/kingdoms/ui/language.hpp"
 #include "oa/kingdoms/sim/core/units.hpp"
 #include "oa/kingdoms/ui/ingame_menus/battle_menus.hpp"
@@ -47,15 +48,6 @@ constexpr oa_ref32 player_slot = 1, first_mission_slot = 3;
 constexpr oa_ref32 book_slot = campaign::campaign_mission_capacity + 1;
 constexpr oa_ref32 campaign_slot = first_mission_slot + campaign::campaign_mission_capacity;
 constexpr profiles::ViewSize display{640, 480};
-
-/// Sets a displayed label without disturbing its font and alignment.
-void caption(Widget* child, std::string_view value, int32_t alignment) {
-    if (!child || static_cast<size_t>(child->state) >= child->texts.size())
-        return;
-    auto& shown = child->texts[static_cast<size_t>(child->state)];
-    shown.alignment = alignment;
-    shown.text = {static_cast<int32_t>(value.size()), std::string(value)};
-}
 
 /// Opens one installed panel, refusing incomplete documents.
 Widget panel(const AssetStore& store, const char* file, std::string& problem) {
@@ -216,7 +208,8 @@ void tdf_load_campaign_chapter(
     std::string_view balance
 ) {
     const auto number = static_cast<uint32_t>(index) + 1;
-    caption(find_control(root, "ChapterNumber"), std::to_string(number), 0);
+    if (auto* label = find_control(root, "ChapterNumber"))
+        gui::panel::caption_existing(*label, std::to_string(number), 0);
     if (auto* image = find_control(root, "ChapterImage"); image && !image->frames.empty()) {
         image->frames.front().frame = chapter_picture(file, index, image->state_count);
     }
@@ -224,7 +217,8 @@ void tdf_load_campaign_chapter(
     if (!balance.empty())
         line.append(" (").append(balance).append(")");
     constexpr int32_t title_style = 21;
-    caption(find_control(root, "ChapterText"), line, title_style);
+    if (auto* label = find_control(root, "ChapterText"))
+        gui::panel::caption_existing(*label, line, title_style);
 }
 
 struct Adventure::State {
@@ -721,7 +715,8 @@ void Adventure::dispatch(std::string_view name) {
         return label && label->kind == Kind::static_widget ? label : nullptr;
     };
     load_hooks.set_caption = [](void*, void* label, const char* text, int32_t style) {
-        caption(static_cast<Widget*>(label), text, style);
+        if (label)
+            gui::panel::caption_existing(*static_cast<Widget*>(label), text, style);
     };
     load_hooks.current_book = [](void* context) -> const reader::CampaignBook* {
         return &Journal::get(context).volume;

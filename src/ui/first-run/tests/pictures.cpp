@@ -11,7 +11,7 @@
 #include "oa/formats/png.hpp"
 #include "oa/platform/text_font.hpp"
 #include "oa/present/game_text.hpp"
-#include "oa/ui/frontend_renderer/artless.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/canvas.hpp"
 #include "oa/ui/kit/components.hpp"
 #include "oa/ui/paint/painter.hpp"

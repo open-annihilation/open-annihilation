@@ -6,7 +6,7 @@
 // are drawn. The dialog is laid out in points, one point a pixel of the
 // game's 640x480 picture, at its size class (Dialog::size_class: Compact,
 // 0.7.3's 480 by 324, Regular or Large), and drawn without the game's art
-// (oa/ui/frontend_renderer/artless.hpp) in the game's own fonts at a whole
+// (oa/ui/kit/artless.hpp) in the game's own fonts at a whole
 // scale. A host places it, darkens what lies under it, turns its events into
 // dialog points and puts the settings it reports in effect.
 #pragma once
@@ -16,8 +16,7 @@
 #include "oa/data/languages.hpp"
 #include "oa/present/game_text.hpp"
 #include "oa/ui/engine_settings.hpp"
-#include "oa/ui/frontend_renderer.hpp"
-#include "oa/ui/frontend_renderer/artless.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/canvas.hpp"
 #include "oa/ui/kit/components_more.hpp"
 #include "oa/ui/kit/input.hpp"

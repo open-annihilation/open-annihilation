@@ -413,6 +413,11 @@ void launched_room_reaches_the_start() {
     }
     OA_CHECK(host.stage() == LanStage::starting);
     OA_CHECK(guest.stage() >= LanStage::opening);
+    // The room takes the first fifteen characters of the launch's session name.
+    OA_CHECK(
+        guest_log.str().find("Kingdoms game 15 0c0ffee0d15ea5e 7 oa_host 15 abnar's terrace") !=
+        std::string::npos
+    );
     // Both rooms play the host's rules, and each player has the launch's kingdom.
     constexpr const char* rules = "Kingdoms room rules units 250 tournament 1 watching 0\n";
     OA_CHECK(host_log.str().find(rules) != std::string::npos);
@@ -899,8 +904,19 @@ void launched_room_advertises_its_launch() {
                      host, true, "oa_host", "0c0ffee0d15ea5e0", "", "", host_address, "", "", {}
         )
                      .empty());
-        OA_CHECK(guest.name("oa_joiner", "0c0ffee0d15ea5e0"));
-        OA_CHECK(guest.addresses(guest_address, host_address));
+        OA_CHECK(prepare_launched_room(
+                     guest,
+                     false,
+                     "oa_joiner",
+                     "0c0ffee0d15ea5e0",
+                     "",
+                     "",
+                     guest_address,
+                     host_address,
+                     "",
+                     {}
+        )
+                     .empty());
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
         while (!guest.selection() && std::chrono::steady_clock::now() < deadline) {
             OA_CHECK(host.poll(true).empty());

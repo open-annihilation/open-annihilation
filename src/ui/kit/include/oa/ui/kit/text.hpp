@@ -12,8 +12,7 @@
 #include "oa/formats/hpi.hpp"
 #include "oa/platform/text_font.hpp"
 #include "oa/present/game_text.hpp"
-#include "oa/ui/frontend_renderer.hpp"
-#include "oa/ui/frontend_renderer/artless.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/theme.hpp"
 
 #include <array>
@@ -72,10 +71,19 @@ enum class FontRole : uint8_t {
     return role == FontRole::small ? oa::present::TextFace::status : oa::present::TextFace::message;
 }
 
+/// Gives the characters an FNT font draws: the bytes it has glyphs for. A
+/// GUI font read as one (formats::fnt::Font::gaf_backed) draws its GUI
+/// font's characters: every glyph that is not the picture of glyph 0, its
+/// box for a missing character.
+///
+/// @param font the font
+/// @return the characters
+[[nodiscard]] present::FontCharacters fnt_font_characters(const formats::fnt::Font& font);
+
 /// The fonts a screen draws its texts in.
 struct Fonts {
-    oa::ui::frontend_renderer::TextFont regular; ///< labels, values and buttons
-    oa::ui::frontend_renderer::TextFont small;   ///< the section heading, the hints and the version
+    artless::TextFont regular; ///< labels, values and buttons
+    artless::TextFont small;   ///< the section heading, the hints and the version
     /// The characters each font draws, for UTF-8 texts such as a language's
     /// name in itself; the modern fonts draw the others.
     oa::present::FontCharacters regular_characters{};
@@ -320,8 +328,8 @@ tracked_width(const Fonts& fonts, FontRole role, std::string_view text, int32_t 
 /// @param colour the colour, red, green and blue
 /// @return the pen column after the text, in points
 int32_t draw_text(
-    oa::ui::frontend_renderer::Surface& target,
-    const oa::ui::frontend_renderer::Placement& placement,
+    artless::Surface& target,
+    const artless::Placement& placement,
     const Fonts& fonts,
     FontRole role,
     std::string_view text,
@@ -353,12 +361,12 @@ enum class Align : uint8_t {
 /// @param colour the text's colour, red, green and blue
 /// @param tracking extra columns after each glyph but the last
 void draw_boxed_text(
-    oa::ui::frontend_renderer::Surface& target,
-    const oa::ui::frontend_renderer::Placement& placement,
+    artless::Surface& target,
+    const artless::Placement& placement,
     const Fonts& fonts,
     FontRole role,
     std::string_view shown,
-    const oa::ui::frontend_renderer::SourceRect& box,
+    const artless::SourceRect& box,
     Align align,
     std::array<uint8_t, 3> colour,
     int32_t tracking = 0
@@ -379,12 +387,12 @@ void draw_boxed_text(
 /// @param colour the text's colour, red, green and blue
 /// @param tracking extra columns after each glyph but the last
 void draw_boxed_text(
-    oa::ui::frontend_renderer::Surface& target,
-    const oa::ui::frontend_renderer::Placement& placement,
+    artless::Surface& target,
+    const artless::Placement& placement,
     const Fonts& fonts,
     TextLevel level,
     std::string_view shown,
-    const oa::ui::frontend_renderer::SourceRect& box,
+    const artless::SourceRect& box,
     Align align,
     std::array<uint8_t, 3> colour,
     int32_t tracking = 0

@@ -317,7 +317,9 @@
 /// it hands the shell is freed when that game shuts down, through the
 /// release function its registration names. No hook was added. The functions
 /// an extension calls stay free functions.
-#define OA_EXTENSION_API_VERSION 24
+/// Version 25 moves the RGB surface, drawing without game art and FNT
+/// character selection into the UI kit. The hook tables are unchanged.
+#define OA_EXTENSION_API_VERSION 25
 /// The Total Annihilation table's own version (Extension). Raise it when
 /// that table's hooks change apart from the shared contract. It starts at 1
 /// beside version 24 of the shared contract.

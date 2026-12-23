@@ -69,6 +69,22 @@ void check_captions() {
     }
     panel::caption(w, "Leave", 1);
     OA_CHECK(w.texts[2].text.text == "Leave" && w.texts[2].alignment == 1);
+    w.texts[2].kind = 2;
+    panel::caption_existing(w, "Ready");
+    OA_CHECK(w.texts[2].text.text == "Ready" && w.texts[2].text.length == 5);
+    OA_CHECK(w.texts[2].kind == 2 && w.texts[2].alignment == 1);
+    panel::caption_existing(w, "Go", 0);
+    OA_CHECK(w.texts[2].text.text == "Go" && w.texts[2].alignment == 0);
+    for (const int state : {-1, 3}) {
+        w.state = state;
+        panel::caption_existing(w, "Wait");
+        OA_CHECK(
+            w.texts.size() == 3 && w.texts[0].text.text.empty() && w.texts[2].text.text == "Go"
+        );
+    }
+    odd.state = 0;
+    panel::caption_existing(odd, "Wait");
+    OA_CHECK(odd.texts.empty());
 }
 
 void check_order() {
@@ -78,6 +94,13 @@ void check_order() {
     outer.children.push_back(inner);
     outer.children.push_back(control(Kind::button, "Last", 0, 9));
     Widget root;
+    OA_CHECK(panel::find_deep(outer, "Outer") == &outer);
+    OA_CHECK(panel::find_deep(outer, "Leaf") == &outer.children[0].children[0]);
+    OA_CHECK(panel::find_deep(outer, "Absent") == nullptr);
+    Widget duplicate = outer;
+    duplicate.children[1].name.text = "Leaf";
+    OA_CHECK(panel::find_deep(duplicate, "Leaf") == &duplicate.children[0].children[0]);
+
     panel::append(root, outer);
     std::string names;
     for (const auto& w : root.children) {

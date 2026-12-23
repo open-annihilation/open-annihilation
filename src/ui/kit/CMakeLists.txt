@@ -13,7 +13,7 @@
 # the kit is declared stable.
 add_library(oa-ui-kit src/text.cpp src/wrap.cpp src/layout.cpp src/input.cpp src/canvas.cpp src/components.cpp
   src/chrome.cpp src/controls.cpp src/components_more.cpp src/first_run.cpp src/gallery.cpp
-  src/keys.cpp)
+  src/keys.cpp src/artless.cpp)
 # Declared rows: a settings page as a table (include/oa/ui/kit/rows.hpp).
 target_sources(oa-ui-kit PRIVATE src/rows.cpp)
 # Many lines of text and a caret, for a screen that edits a file
@@ -32,7 +32,7 @@ add_library(oa::ui::kit ALIAS oa-ui-kit)
 target_include_directories(oa-ui-kit PUBLIC include)
 target_compile_features(oa-ui-kit PUBLIC cxx_std_20)
 # The canvas's smooth form paints with oa-ui-paint in the bundled modern fonts.
-target_link_libraries(oa-ui-kit PUBLIC oa-ui-paint oa-platform-text-font oa-ui-frontend-renderer
+target_link_libraries(oa-ui-kit PUBLIC oa-ui-paint oa-platform-text-font
   oa-present oa-formats-fnt oa-formats-hpi oa-platform-preferences PRIVATE oa-base-text oa-ui-decoded
   oa-options oa-present-colour-vision)
 

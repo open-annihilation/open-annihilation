@@ -35,22 +35,8 @@ int32_t average(int32_t a, int32_t b) {
     return static_cast<int32_t>(static_cast<uint32_t>(a) + static_cast<uint32_t>(b)) / 2;
 }
 
-/// A pixel of the view.
-struct Pixel {
-    int32_t x{};
-    int32_t y{};
-};
-
-/// Projects the integer parts of a point, less half its altitude rounded down, from the frame's origin.
-Pixel project(CellPoint point, const OrderFrame& frame) {
-    const int32_t y = (point.z >> fractional_bits) - ((point.y >> fractional_bits) >> 1);
-    return {
-        static_cast<int32_t>(
-            static_cast<uint32_t>(point.x >> fractional_bits) - static_cast<uint32_t>(frame.x)
-        ),
-        static_cast<int32_t>(static_cast<uint32_t>(y) - static_cast<uint32_t>(frame.z))
-    };
-}
+using present::core::PicturePoint;
+using present::view::project_order_point;
 
 namespace marks = oa::ui::order_marks;
 
@@ -115,7 +101,9 @@ marks::Sequence timing_of(const formats::gaf::Sequence& sequence) {
 }
 
 /// Draws a cursor picture's frame at a pixel.
-void blit(const MarkView& view, const formats::gaf::Sequence& sequence, int32_t index, Pixel at) {
+void blit(
+    const MarkView& view, const formats::gaf::Sequence& sequence, int32_t index, PicturePoint at
+) {
     const auto& sprites = view.hooks.sprites;
     require(sprites.draw, "ui_hud_draw_scene_node")(
         sprites.context, formats::gaf::frame_at(&sequence, index), at.x, at.y, picture_blend, 0, 0
@@ -180,21 +168,21 @@ void render_draw_range_ring(
     const auto ground = [&](const marks::Point& at) {
         return int32_t{sim::map::map_ground_height(view.game, view.plots, cell(at))};
     };
-    const auto inside = [&](Pixel at) {
+    const auto inside = [&](PicturePoint at) {
         return oa::base::geometry::rect_contains_point(&view.clip, at.x, at.y);
     };
     std::vector<present::core::HandlerVertex> vertices;
     vertices.reserve(static_cast<size_t>(count) * 2);
     int32_t angle = 0;
     for (int32_t i = 0; i < count; ++i) {
-        const auto from = project(
+        const auto from = project_order_point(
             cell(
                 marks::circle_point(mark(centre), static_cast<uint16_t>(angle), magnitude, ground)
             ),
             frame
         );
         angle += step;
-        const auto to = project(
+        const auto to = project_order_point(
             cell(
                 marks::circle_point(mark(centre), static_cast<uint16_t>(angle), magnitude, ground)
             ),
@@ -215,7 +203,7 @@ void render_draw_range_ring(
         return;
     const auto half = static_cast<int32_t>(vertices.size()) / 2;
     const auto& at = vertices[static_cast<size_t>(std::min(half, place * 3))];
-    const Pixel pen{static_cast<int32_t>(at.x), static_cast<int32_t>(at.y)};
+    const PicturePoint pen{static_cast<int32_t>(at.x), static_cast<int32_t>(at.y)};
     if (!inside(pen))
         return;
     require(view.hooks.label, "text_draw_glyphs")(
@@ -285,7 +273,7 @@ void render_draw_weapon_overlay(
         not_implemented("order cursor");
     const auto& picture = picture_of(view, game.*cursors[cursor]);
     const auto index = marks::target_frame(game.sim_tick, timing_of(picture));
-    const auto at = project(target, frame);
+    const auto at = project_order_point(target, frame);
     locked(view, [&](oa_ref32 backend) {
         require(hooks.draw.set_state, "set_state")(hooks.draw.context, backend, picture_state);
         blit(view, picture, index, at);
@@ -324,7 +312,7 @@ void render_draw_cursor_path(
         [&](const marks::Point& at, int32_t index) {
             if (!in_view(view, cell(at)))
                 return false;
-            blit(view, pips, index, project(cell(at), frame));
+            blit(view, pips, index, project_order_point(cell(at), frame));
             return true;
         }
     );
@@ -349,7 +337,7 @@ void render_draw_target_ring(
         point = centre;
         return;
     }
-    const auto origin = project(centre, frame);
+    const auto origin = project_order_point(centre, frame);
     std::array<present::core::HandlerVertex, marks::ring_points> vertices{};
     const auto points = marks::target_ring({origin.x, origin.y}, radius);
     for (size_t i = 0; i < points.size(); ++i)

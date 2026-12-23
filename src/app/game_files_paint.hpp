@@ -8,7 +8,7 @@
 // settings dialog draws it. The folder chooser paints its layout here too.
 #pragma once
 
-#include "oa/ui/frontend_renderer/artless.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/game_files.hpp"
 #include "oa/ui/paint/painter.hpp"
 

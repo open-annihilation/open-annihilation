@@ -152,6 +152,29 @@ struct ResolvedMutator {
     std::string* error = nullptr
 );
 
+/// The choices resolved before the first error, in request order.
+struct RunList {
+    std::vector<ResolvedMutator> chosen;
+    std::string error; ///< empty on success, otherwise for the choice at chosen.size()
+
+    /// Checks the order and compatibility of the resolved list.
+    ///
+    /// @return the list's refusal, or an empty string when it can run
+    [[nodiscard]] std::string refusal() const;
+};
+
+/// Resolves the mutators named for a run, stopping at the first bad choice.
+///
+/// @param texts the choices in play order
+/// @param versions required versions by position, with missing entries unrestricted
+/// @param listing the player's installed mutators
+/// @return the resolved choices and any error, before list checks
+[[nodiscard]] RunList resolve_run_list(
+    const std::vector<std::string>& texts,
+    const std::vector<std::string>& versions,
+    const oa::data::mutator_library::Listing& listing
+);
+
 /// Types the options of an installed mutator a choice already names.
 ///
 /// This is the id branch of `resolve_choice` after the Mutators folder has

@@ -3,6 +3,7 @@
 
 // The battle room and the dialogs called by the campaign and network menus.
 #include "oa/kingdoms/ui/screens_skirmish.hpp"
+#include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "oa/kingdoms/ui/screens_skirmish/dialogs.hpp"
 #include "oa/kingdoms/ui/screens_skirmish/preview.hpp"
 #include "oa/kingdoms/ui/screens_skirmish/room.hpp"
@@ -57,6 +58,7 @@ std::string read_map_package(
 }
 
 namespace {
+using gui::panel::find_deep;
 
 constexpr std::string_view package_folder = "kmap/";
 constexpr std::string_view description_extension = ".ota";
@@ -162,16 +164,6 @@ using formats::gui::Widget;
 using present::surface::Frame;
 constexpr int32_t enter_key = 13;
 constexpr int32_t escape_key = 27;
-
-/// Changes the text in the current face without losing its alignment.
-void caption(Widget& w, std::string_view text) {
-    if (w.state < 0 || w.state >= formats::gui::limit::states)
-        return;
-    const auto slot = static_cast<size_t>(w.state);
-    if (w.texts.size() <= slot)
-        w.texts.resize(slot + 1);
-    w.texts[slot].text = {static_cast<int32_t>(text.size()), std::string(text)};
-}
 
 /// The two installed lists in Choose Map scroll independently. Drawing
 /// and input use the same laid-out children, including their shown flags.
@@ -416,7 +408,7 @@ struct Setup::State {
         for (auto& child : root().children) {
             if (child.kind != Kind::list_box)
                 continue;
-            auto* control = find(child, "slider");
+            auto* control = find_deep(child, "slider");
             if (!control || index == scrolls.size())
                 return false;
             auto& scroll = scrolls[index++];
@@ -435,15 +427,15 @@ struct Setup::State {
     void select(int32_t index) {
         selected = index;
         preview.read(store, maps[index], map_side);
-        if (auto* list = find(root(), "MapList"))
+        if (auto* list = find_deep(root(), "MapList"))
             list->selection = selected;
-        if (auto* label = find(root(), "MapDescription"))
-            caption(*label, preview.description);
+        if (auto* label = find_deep(root(), "MapDescription"))
+            gui::panel::caption(*label, preview.description);
         if (page == Page::room) {
             match.map = maps[index];
             match.capacity = preview.capacity;
         }
-        if (auto* label = find(root(), "TextLine")) {
+        if (auto* label = find_deep(root(), "TextLine")) {
             std::string text = preview.description;
             if (wrap)
                 wrap(*label, text);
@@ -453,13 +445,13 @@ struct Setup::State {
                 lines.push_back(text.substr(begin, end - begin));
                 begin = text.find_first_not_of("\r\n", end);
             }
-            find(root(), "MapInfo")->first_row = 0;
+            find_deep(root(), "MapInfo")->first_row = 0;
         }
         if (page == Page::choose_map)
             dialogs.select_map(maps[index]);
         if (page == Page::view_map)
-            if (auto* label = find(root(), "MapName"))
-                caption(*label, shown_map_name(maps[index]));
+            if (auto* label = find_deep(root(), "MapName"))
+                gui::panel::caption(*label, shown_map_name(maps[index]));
     }
 
     /// Keeps the list template off the desktop and draws only its visible rows.
@@ -472,7 +464,7 @@ struct Setup::State {
                                 : list.name.text == "PlayerList" ? "PlayerName"
                                 : page == Page::room             ? "MapNameTemplate"
                                                                  : "MapName";
-        auto* label = find(list, label_name);
+        auto* label = find_deep(list, label_name);
         if (!label)
             return;
         auto scroll = std::find_if(scrolls.begin(), scrolls.end(), [&](const Scroll& owner) {
@@ -487,7 +479,7 @@ struct Setup::State {
                 continue;
             auto line = *label;
             line.y = row.top;
-            caption(line, names[i]);
+            gui::panel::caption(line, names[i]);
             if (info && line.state >= 0 && static_cast<size_t>(line.state) < line.texts.size()) {
                 constexpr int32_t align_left = 1;
                 line.texts[static_cast<size_t>(line.state)].alignment = align_left;
@@ -514,12 +506,12 @@ struct Setup::State {
         control.hittable = source.kind != Kind::static_widget;
         control.children.clear();
         if (source.kind == Kind::single_edit)
-            caption(control, source.edit_text.text);
+            gui::panel::caption(control, source.edit_text.text);
         if (source.name.text == "HelpText") {
             if (page == Page::players)
-                caption(control, dialogs.question());
+                gui::panel::caption(control, dialogs.question());
             if (page == Page::room)
-                caption(control, room.notice());
+                gui::panel::caption(control, room.notice());
         }
         display.children.push_back(std::move(control));
         sources.push_back(&source);
@@ -592,12 +584,12 @@ struct Setup::State {
     bool option_tab(const std::string& name) {
         if (!load_screen(store, name + "Options", tab))
             return false;
-        const auto* anchor = find(dialog, "PlaceHolderForOptionPages");
+        const auto* anchor = find_deep(dialog, "PlaceHolderForOptionPages");
         if (!anchor)
             return false;
         place(tab, anchor->x - tab.x, anchor->y - tab.y);
         for (const auto& flag : flags)
-            if (auto* w = find(tab, flag.control))
+            if (auto* w = find_deep(tab, flag.control))
                 w->state = edited.flag(flag.section, flag.key, (w->state == 4) != flag.reversed) !=
                                    flag.reversed
                                ? 4
@@ -613,13 +605,13 @@ struct Setup::State {
             live = edited;
             return finish(Outcome::applied);
         }
-        if (&w == find(dialog, name) &&
+        if (&w == find_deep(dialog, name) &&
             (name == "Interface" || name == "Music" || name == "Sound" || name == "Visual")) {
             if (!option_tab(name))
                 return Outcome::failed;
         } else {
             for (const auto& flag : flags)
-                if (&w == find(tab, flag.control)) {
+                if (&w == find_deep(tab, flag.control)) {
                     w.state = w.state == 4 ? 3 : 4;
                     edited.set_flag(flag.section, flag.key, (w.state == 4) != flag.reversed);
                 }
@@ -713,7 +705,7 @@ bool Setup::open(Page page, std::string_view current) {
         if (page != Page::room &&
             !s.dialogs.open_map(s.dialog, page == Page::view_map, s.maps[index]))
             return false;
-        if (auto* list = find(s.root(), "MapList")) {
+        if (auto* list = find_deep(s.root(), "MapList")) {
             list->first_row = index;
             list->item_count = static_cast<int32_t>(s.maps.size());
         }
@@ -768,7 +760,7 @@ Outcome Setup::click(size_t index, int32_t x, int32_t y, bool twice) {
         return Outcome::stay;
     }
     for (auto& scroll : s.scrolls) {
-        if (scroll.list && find(*scroll.list, w.name.text) == &w)
+        if (scroll.list && find_deep(*scroll.list, w.name.text) == &w)
             return s.list_click(scroll, w, x, y, twice);
     }
     if (s.page != Page::room)
@@ -883,7 +875,7 @@ Outcome Setup::key(int32_t code) {
 
 void Setup::draw(Frame& frame) const {
     auto& s = *state_;
-    if (auto* box = find(s.root(), s.page == Page::room ? "SelectedMapView" : "MapView"))
+    if (auto* box = find_deep(s.root(), s.page == Page::room ? "SelectedMapView" : "MapView"))
         s.preview.draw(frame, *box);
     for (const auto& scroll : s.scrolls) {
         const auto selected = scroll.box.selection;

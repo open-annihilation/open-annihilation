@@ -14,6 +14,7 @@
 #include "oa/ui/library/library.hpp"
 
 #include <SDL3/SDL.h>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -100,9 +101,38 @@ enum class CopyStart : uint8_t {
     done,    ///< the game is there
 };
 
+/// The installations available to the shell, including demos.
+struct GameFolders {
+    std::array<std::filesystem::path, game_count * 2> paths{};
+    bool ta_managed{};     ///< TA came from the player's managed copy
+    bool found_kingdoms{}; ///< Kingdoms was discovered on this machine
+
+    /// Returns the installation for a Library slot.
+    const std::filesystem::path& operator[](ui::library::GameSlot slot) const {
+        return paths[static_cast<std::size_t>(slot)];
+    }
+
+    /// Returns the installation to update for a Library slot.
+    std::filesystem::path& operator[](ui::library::GameSlot slot) {
+        return paths[static_cast<std::size_t>(slot)];
+    }
+};
+
 /// One game, as the setup and the Library's Locate see it.
 struct GameRow {
-    std::string_view token{};        ///< its word in automation names and reports
+    std::string_view token{};        ///< its full game's last-played id and automation name
+    std::string_view demo_id{};      ///< the demo's last-played id
+    std::string_view version{};      ///< version the Library shows for the full game
+    std::string_view demo_version{}; ///< version the Library shows for the demo, if known
+    const char* environment{};       ///< variable naming the installation
+    /// Overrides the environment and saved folder search for a game with extra locations.
+    void (*search)(
+        const GameRow&,
+        const Options&,
+        const platform::preferences::Values&,
+        const std::filesystem::path&,
+        GameFolders&
+    ){};
     std::string_view name{};         ///< its name, a catalogue text
     std::string_view step_title{};   ///< the game step's title when it is the only game
     std::string_view folder_title{}; ///< the folder dialog's title for `play`

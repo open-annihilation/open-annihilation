@@ -12,7 +12,6 @@
 #include "menu_panels.hpp"
 #include "pad_menus.hpp"
 #include "picture_pace.hpp"
-#include "room_chat.hpp"
 #include "oa/kingdoms/ui/screens_mainmenu/menu_movie.hpp"
 #include "terrain.hpp"
 
@@ -280,7 +279,6 @@ struct Runtime {
     std::unique_ptr<ui::screens_skirmish::ComputerNames> computer_names{};
     bool in_war_room{};
     bool war_room_launch_active{}; ///< a War Room launch's battle room is open
-    bool live_room_line_sent{};    ///< the live check's one room line has been sent
     bool launch_opening{};         ///< the launched guest room is still searching
 
     /// A battle the War Room told this run to launch, copied from the
@@ -321,7 +319,10 @@ struct Runtime {
 
     std::optional<LaunchedBattle> launch_plan{};
     std::optional<HeldWarRoomScores> launch_scores{};
-    RoomChat room_chat{}; ///< the online battle room's chat
+    /// The online battle room's chat lines, the oldest first.
+    std::vector<ui::screens_multiplayer::DialogueRow> room_lines{};
+    /// The chat line being typed, kept while a dialog covers the battle room.
+    std::string room_typed{};
 
     /// Returns whether the online battle room is the panel on screen: not a
     /// map dialog over it, the War Room or the battle.
@@ -332,9 +333,10 @@ struct Runtime {
 
     Extension online_table{};
     std::unique_ptr<LanRoom> lan{};
-    /// The network room's unit slider while the host holds it. Its controls are the
-    /// panel's own, so a panel that opens lets go of it first.
-    std::unique_ptr<ui::gui::panel::ScrollBar> units_held{};
+    /// The network room's unit slider while the host holds it, or the bar of the online
+    /// room's chat list with the list. Its controls are the panel's own, so a panel that
+    /// opens lets go of it first.
+    std::unique_ptr<ui::gui::panel::ScrollBar> slider_held{};
     /// The campaign panels use the same game and clock until the player returns to the menu.
     std::unique_ptr<KingdomsGame> game{};
     std::filesystem::path profiles{};

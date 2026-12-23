@@ -15,6 +15,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -305,6 +306,38 @@ void test_rejected_files() {
     const Sprite* empty = oa::present::gaf_frame(&gaf.sequences[0], 1);
     CHECK(empty != nullptr && empty->height == 0 && empty->data == nullptr);
 
+    // A row-RLE frame of no columns loads whatever its rows' lengths, which
+    // are never read.
+    bytes = sample_gaf();
+    put_u16(bytes, frame_rle, 0);
+    put_u16(bytes, rle_stream, 0x1000);
+    CHECK(relocate(bytes, gaf) == GafStatus::ok);
+    const Sprite* narrow = oa::present::gaf_frame(&gaf.sequences[0], 1);
+    CHECK(narrow != nullptr && narrow->width == 0 && narrow->data == gaf.bytes.data() + rle_stream);
+
+    // A raw frame of no pixels may name the end of the file, and nothing past it.
+    bytes = sample_gaf();
+    put_u16(bytes, frame_raw, 0);
+    put_u32(bytes, frame_raw + 0x10, sample_size);
+    CHECK(relocate(bytes, gaf) == GafStatus::ok);
+    const Sprite* at_end = oa::present::gaf_frame(&gaf.sequences[0], 0);
+    CHECK(at_end != nullptr && at_end->data == gaf.bytes.data() + sample_size);
+    put_u32(bytes, frame_raw + 0x10, sample_size + 1);
+    CHECK(relocate(bytes, gaf) == GafStatus::pixels_outside);
+    CHECK(gaf.bytes.empty() && gaf.sequences.empty() && gaf.sprites.empty());
+
+    // A child that is its own parent has children.
+    bytes = sample_gaf();
+    put_u32(bytes, child_table, frame_composite);
+    CHECK(relocate(bytes, gaf) == GafStatus::nested_children);
+
+    // A frame past the GAF reader's pixel bound is too large, wherever its
+    // pixels lie.
+    bytes = sample_gaf();
+    put_u16(bytes, frame_raw, 0xFFFF);
+    put_u16(bytes, frame_raw + 2, 0xFFFF);
+    CHECK(relocate(bytes, gaf) == GafStatus::too_large);
+
     std::vector<uint8_t> huge(oa::present::gaf_max_bytes + 1, 0);
     CHECK(relocate(huge, gaf) == GafStatus::too_large);
     CHECK(
@@ -414,6 +447,119 @@ void test_installed_sweep(const oa::AssetStore& assets) {
     CHECK(counts.files > 0 && counts.mismatched == 0);
 }
 
+// A 64-bit FNV-1a digest of whole numbers, each as eight little-endian bytes.
+struct Digest {
+    uint64_t value = 0xCBF29CE484222325;
+
+    void add(uint64_t number) {
+        for (int i = 0; i < 8; ++i) {
+            value = (value ^ (number >> (8 * i) & 0xFF)) * 0x100000001B3;
+        }
+    }
+};
+
+// Every field of every relocated record, with pointers as offsets into the
+// file or places in the record lists.
+uint64_t digest_records(const GafSprites& gaf) {
+    Digest digest;
+    digest.add(gaf.version);
+    digest.add(gaf.sequence_count);
+    digest.add(gaf.reserved_after_sequence_count);
+    for (const auto& sequence : gaf.sequences) {
+        digest.add(sequence.frame_count);
+        digest.add(sequence.repeat_flags);
+        digest.add(sequence.reserved_after_repeat_flags);
+        for (const char* c = sequence.name; c != std::end(sequence.name) && *c != '\0'; ++c) {
+            digest.add(static_cast<uint8_t>(*c));
+        }
+        digest.add(
+            sequence.frames == nullptr ? ~uint64_t{0}
+                                       : static_cast<uint64_t>(sequence.frames - gaf.slots.data())
+        );
+    }
+    for (const auto& slot : gaf.slots) {
+        digest.add(static_cast<uint64_t>(slot.frame - gaf.sprites.data()));
+        digest.add(slot.duration);
+    }
+    for (const Sprite& sprite : gaf.sprites) {
+        digest.add(sprite.width);
+        digest.add(sprite.height);
+        digest.add(static_cast<uint16_t>(sprite.origin_x));
+        digest.add(static_cast<uint16_t>(sprite.origin_y));
+        digest.add(sprite.key);
+        digest.add(sprite.encoding);
+        digest.add(sprite.child_count);
+        digest.add(sprite.child_draw_mode);
+        digest.add(sprite.reserved_after_child_draw_mode);
+        digest.add(sprite.aux == nullptr ? 0 : 1);
+        if (sprite.data == nullptr) {
+            digest.add(~uint64_t{0});
+        } else if (sprite.child_count != 0) {
+            digest.add(
+                static_cast<uint64_t>(
+                    static_cast<Sprite* const*>(sprite.data) - gaf.children.data()
+                )
+            );
+        } else {
+            digest.add(
+                static_cast<uint64_t>(static_cast<const uint8_t*>(sprite.data) - gaf.bytes.data())
+            );
+        }
+    }
+    for (const Sprite* child : gaf.children) {
+        digest.add(static_cast<uint64_t>(child - gaf.sprites.data()));
+    }
+    return digest.value;
+}
+
+struct RecordedFile {
+    const char* name{};
+    size_t bytes{};
+    size_t sequences{};
+    size_t slots{};
+    size_t sprites{};
+    size_t children{};
+    uint64_t digest{};
+};
+
+// The files the game loads as sprites: the radar's and loading screen's, and
+// the GUI fonts. The values were recorded while the loader read the file
+// itself, apart from the GAF reader it uses now.
+constexpr RecordedFile recorded_files[] = {
+    {"anims/FX.GAF", 145504, 30, 339, 339, 0, 0x618497AA126CB730},
+    {"anims/commongui.gaf", 899912, 64, 260, 550, 290, 0xB6F84137F641FA9C},
+    {"anims/hattfont11.gaf", 28948, 1, 256, 256, 0, 0xFBD9C032206EA45C},
+    {"anims/hattfont12.gaf", 37620, 1, 256, 256, 0, 0x328CFBE80A0AE9A0},
+};
+
+void test_recorded_files(const oa::AssetStore& assets) {
+    for (const RecordedFile& recorded : recorded_files) {
+        const auto bytes = oa::test::read_game_file(assets, recorded.name);
+        GafSprites gaf;
+        const bool loaded = relocate(bytes, gaf) == GafStatus::ok;
+        const uint64_t digest = digest_records(gaf);
+        const bool same = loaded && bytes.size() == recorded.bytes &&
+                          gaf.sequences.size() == recorded.sequences &&
+                          gaf.slots.size() == recorded.slots &&
+                          gaf.sprites.size() == recorded.sprites &&
+                          gaf.children.size() == recorded.children && digest == recorded.digest;
+        if (!same) {
+            std::fprintf(
+                stderr,
+                "{\"%s\", %zu, %zu, %zu, %zu, %zu, 0x%016llX},\n",
+                recorded.name,
+                bytes.size(),
+                gaf.sequences.size(),
+                gaf.slots.size(),
+                gaf.sprites.size(),
+                gaf.children.size(),
+                static_cast<unsigned long long>(digest)
+            );
+        }
+        CHECK(same);
+    }
+}
+
 // The radar's FX.GAF sequences, found by name as a game load looks them up.
 void test_radar_logos(const oa::AssetStore& assets) {
     const auto bytes = oa::test::read_game_file(assets, "anims/fx.gaf");
@@ -446,6 +592,7 @@ int main(int argc, char** argv) {
     if (oa::test::game_data_requested(argc, argv)) {
         const auto assets = oa::test::require_game_assets("the installed GAF sweep");
         test_installed_sweep(assets);
+        test_recorded_files(assets);
         test_radar_logos(assets);
     } else {
         test_sample_records();

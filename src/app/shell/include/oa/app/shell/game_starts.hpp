@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -136,9 +137,12 @@ find_game_start(std::span<const GameStart> starts, std::string_view word) noexce
 ///
 /// @param command_words the options and switches the command line gave
 /// @param honoured the options a start can honour
+/// @param accepts optional game rule given each word and whether it is listed
 /// @return that word, or empty when every word is honoured
 [[nodiscard]] std::string_view first_refused_word(
-    std::span<const std::string> command_words, std::span<const std::string_view> honoured
-) noexcept;
+    std::span<const std::string> command_words,
+    std::span<const std::string_view> honoured,
+    const std::function<bool(const std::string&, bool)>& accepts = {}
+);
 
 } // namespace oa::app

@@ -22,6 +22,7 @@
 #include <span>
 #include <sstream>
 #include <string>
+#include <system_error>
 #include <vector>
 
 namespace {
@@ -377,6 +378,99 @@ void a_matching_network_that_is_not_a_network(const TempTree& tree) {
     OA_CHECK(error.find("does not match") == std::string::npos);
 }
 
+/// Seats the brain in a folder against the built-in player.
+///
+/// @param folder the package folder
+/// @param[out] seated true when the match opened
+/// @return the sentence the match was refused with, or nothing
+std::string refusal_of(const std::filesystem::path& folder, bool& seated) {
+    const std::string spec = folder.string() + ",builtin";
+    app::BrainMatchSources sources;
+    sources.ticks = 10;
+    sources.brain_match = spec;
+    std::string error;
+    std::string report;
+    seated = open_of(sources, error, report) != nullptr;
+    return error;
+}
+
+/// Makes a symbolic link, where the system allows one.
+///
+/// @param target what the link names
+/// @param link the link's path
+/// @param folder true when the target is a folder
+/// @return true when the link is there
+bool linked(const std::filesystem::path& target, const std::filesystem::path& link, bool folder) {
+    std::error_code code;
+    if (folder)
+        std::filesystem::create_directory_symlink(target, link, code);
+    else
+        std::filesystem::create_symlink(target, link, code);
+    std::error_code status;
+    if (!code && std::filesystem::is_symlink(link, status))
+        return true;
+    std::cerr << "brain play: skipped a symbolic link case\n";
+    return false;
+}
+
+void a_link_in_the_package_is_refused(const TempTree& tree) {
+    const auto folder = package_at(tree, "holds-a-link", boom_script());
+    if (!linked(folder / "brain.lua", folder / "linked.lua", false))
+        return;
+    bool seated = true;
+    OA_CHECK(refusal_of(folder, seated) == "a brain package cannot hold a symbolic link");
+    OA_CHECK(!seated);
+}
+
+void a_linked_folder_is_refused(const TempTree& tree) {
+    const auto folder = package_at(tree, "link-target", boom_script());
+    const auto link = tree.path / "linked-folder";
+    if (!linked(folder, link, true))
+        return;
+    bool seated = true;
+    OA_CHECK(refusal_of(link, seated) == "the brain folder could not be read");
+    OA_CHECK(!seated);
+}
+
+void a_package_over_the_size_guard_is_refused(const TempTree& tree) {
+    const auto folder = package_at(tree, "too-large", boom_script());
+    write_file(folder / "data" / "plans.csv", "plan\n");
+    std::filesystem::resize_file(folder / "data" / "plans.csv", (uintmax_t{128} << 20) + 1);
+    bool seated = true;
+    OA_CHECK(refusal_of(folder, seated) == "the brain package is larger than 128 MiB");
+    OA_CHECK(!seated);
+}
+
+void a_network_is_held_to_its_file(const TempTree& tree) {
+    const auto folder = tree.path / "changed-network";
+    const std::string yaml = std::string(manifest_text()) +
+                             "networks:\n  - id: scout\n    file: nets/scout.oann\n    sha256: \"" +
+                             std::string(64, '0') + "\"\n";
+    write_file(folder / "oabrain.yaml", yaml);
+    write_file(folder / "brain.lua", boom_script());
+    bool seated = true;
+    OA_CHECK(refusal_of(folder, seated) == "nets/scout.oann is not among the package files");
+    OA_CHECK(!seated);
+    write_file(folder / "nets" / "scout.oann", "scout");
+    seated = true;
+    OA_CHECK(
+        refusal_of(folder, seated) == "nets/scout.oann does not match its sha256 in oabrain.yaml"
+    );
+    OA_CHECK(!seated);
+}
+
+// The folder's name is not the manifest's id. The record in the folder below
+// is left out, and its size does not count.
+void a_nested_origin_record_is_left_out(const TempTree& tree) {
+    const auto folder = package_at(tree, "another-name", boom_script());
+    const auto record = folder / "data" / ".oa-origin.yaml";
+    write_file(record, "origin\n");
+    std::filesystem::resize_file(record, (uintmax_t{128} << 20) + 1);
+    bool seated = false;
+    OA_CHECK(refusal_of(folder, seated).empty());
+    OA_CHECK(seated);
+}
+
 void a_stopped_brain_names_tick_zero(const TempTree& tree) {
     const auto folder = package_at(tree, "boom", boom_script());
     oa::kingdoms::KingdomsPlayerPool pool{};
@@ -563,6 +657,42 @@ void a_named_level_is_the_one_asked(const TempTree& tree) {
     OA_CHECK(text.find("seat 2 built-in level hard side 1") != std::string::npos);
 }
 
+// The script says the difficulty it was seated at. This game has no names of
+// its own for the difficulties: a level plays at the word its manifest writes.
+void a_level_plays_at_its_manifest_difficulty(const TempTree& tree) {
+    const auto folder = tree.path / "says-difficulty";
+    write_file(folder / "oabrain.yaml", two_level_manifest());
+    write_file(
+        folder / "brain.lua",
+        "local hooks = {}\n"
+        "function hooks.onTick()\n"
+        "  error(\"plays at \" .. me.difficulty)\n"
+        "end\n"
+        "return hooks\n"
+    );
+    const std::string spec = folder.string() + "," + folder.string();
+    app::BrainMatchSources sources;
+    sources.ticks = 10;
+    sources.brain_match = spec;
+    sources.brain_levels = "patrol,second";
+    std::string error;
+    std::string report;
+    auto match = open_of(sources, error, report);
+    OA_CHECK(match != nullptr);
+    if (match == nullptr)
+        return;
+    app::brain_match_play(match.get(), 0);
+    app::brain_match_play(match.get(), 1);
+    std::ostringstream out;
+    app::write_brain_match_report(match.get(), out);
+    const std::string text = out.str();
+    const std::size_t first = text.find("plays at hard");
+    const std::size_t second = text.find("plays at easy");
+    OA_CHECK(first != std::string::npos);
+    OA_CHECK(second != std::string::npos);
+    OA_CHECK(first < second);
+}
+
 void a_missing_level_unseats(const TempTree& tree) {
     const auto folder = two_level_package(tree, "missing-level");
     const std::string spec = folder.string() + ",builtin";
@@ -692,6 +822,11 @@ int main() {
     folder_name_is_the_last_piece(tree);
     a_file_is_not_a_brain_folder(tree);
     a_matching_network_that_is_not_a_network(tree);
+    a_link_in_the_package_is_refused(tree);
+    a_linked_folder_is_refused(tree);
+    a_package_over_the_size_guard_is_refused(tree);
+    a_network_is_held_to_its_file(tree);
+    a_nested_origin_record_is_left_out(tree);
     a_missing_side_record_keeps_the_seat_index();
     null_units_are_a_draw();
     a_stopped_brain_names_tick_zero(tree);
@@ -700,6 +835,7 @@ int main() {
     builtin_levels_are_printed();
     a_built_in_level_must_be_named();
     a_named_level_is_the_one_asked(tree);
+    a_level_plays_at_its_manifest_difficulty(tree);
     a_missing_level_unseats(tree);
     a_brain_builds_the_named_type(tree);
     a_stockpile_is_refused(tree);

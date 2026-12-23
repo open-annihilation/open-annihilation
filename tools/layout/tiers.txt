@@ -22,6 +22,7 @@ src/app/automation shared
 src/app/battle-benchmark shared
 src/app/benchmark-suite shared
 src/app/brain-match shared
+src/app/brain-package shared
 src/app/card shared
 src/app/command-line totala
 src/app/content shared

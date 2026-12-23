@@ -131,8 +131,8 @@ void draw_tool_icon(const Canvas& canvas, const Rect& rect, ToolIcon icon, Colou
 /// registry card. The spans point at pixels kept elsewhere for as long as
 /// the mark is set. An empty full picture leaves the drawn plate.
 struct OpenAnnihilationMark {
-    oa::ui::frontend_renderer::RgbaPicture full{};     ///< the icon's visible part
-    oa::ui::frontend_renderer::RgbaPicture prepared{}; ///< that icon filtered down
+    artless::RgbaPicture full{};     ///< the icon's visible part
+    artless::RgbaPicture prepared{}; ///< that icon filtered down
 };
 
 /// Gives the kit the app icon it draws as the maker's mark. An empty mark

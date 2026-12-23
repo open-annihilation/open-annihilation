@@ -13,7 +13,7 @@
 #include "oa/ui/kit/components.hpp"
 #include "oa/ui/kit/state_colours.hpp"
 
-#include "oa/ui/frontend_renderer/artless.hpp"
+#include "oa/ui/kit/artless.hpp"
 
 #include <algorithm>
 #include <array>
@@ -27,7 +27,7 @@
 
 namespace oa::ui::kit {
 
-namespace renderer = oa::ui::frontend_renderer;
+namespace renderer = artless;
 
 namespace {
 

@@ -1052,21 +1052,6 @@ struct Runtime::BrainRoomScreen final : LayerScreen {
         return LayerAnswer::pass;
     }
 
-    /// The step along the original screen's order that this key fired.
-    ///
-    /// The cell sits in that order, which follows the player's key layout:
-    /// Next button and Previous button, Tab and Shift+Tab with the game's own.
-    ///
-    /// @return tab or back tab; nothing when neither fired
-    [[nodiscard]] std::optional<kit::Key> order_step() const {
-        const MenuMove move = runtime_.menu_move(MenuMoveCount::down).move;
-        if (move == MenuMove::next)
-            return kit::Key::tab;
-        if (move == MenuMove::previous)
-            return kit::Key::back_tab;
-        return std::nullopt;
-    }
-
     /// Takes the open menu's keys, the information key, Escape when a card
     /// is open, and the keys a focused cell holds.
     ///
@@ -1110,7 +1095,7 @@ struct Runtime::BrainRoomScreen final : LayerScreen {
     ///
     /// @return none or redraw when the screen takes the step; pass otherwise
     LayerAnswer shortcut(uint32_t /*sdl_key*/, uint16_t /*modifiers*/) override {
-        if (const std::optional<kit::Key> step = order_step())
+        if (const std::optional<kit::Key> step = runtime_.order_step())
             return key(*step, 0);
         return LayerAnswer::pass;
     }
@@ -1121,20 +1106,8 @@ struct Runtime::BrainRoomScreen final : LayerScreen {
     /// @param action the gamepad action
     /// @return none or redraw when the screen takes it; pass otherwise
     LayerAnswer pad_action(pad::Action action) override {
-        if (action == pad::Action::press)
-            return key(kit::Key::enter, 0);
-        if (action == pad::Action::focus_next)
-            return key(kit::Key::tab, 0);
-        if (action == pad::Action::focus_previous)
-            return key(kit::Key::back_tab, 0);
-        if (action == pad::Action::focus_up)
-            return key(kit::Key::up, 0);
-        if (action == pad::Action::focus_down)
-            return key(kit::Key::down, 0);
-        if (action == pad::Action::focus_left)
-            return key(kit::Key::left, 0);
-        if (action == pad::Action::focus_right)
-            return key(kit::Key::right, 0);
+        if (const auto pressed = oa::ui::oa_layer::focus_key(action))
+            return key(*pressed, 0);
         return LayerAnswer::pass;
     }
 

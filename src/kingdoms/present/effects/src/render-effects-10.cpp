@@ -5,6 +5,7 @@
 
 #include "oa/base/game_math.hpp"
 #include "oa/base/rand15.hpp"
+#include "oa/kingdoms/present/view/projection.hpp"
 #include "oa/kingdoms/sim/orders/order_reach.hpp"
 
 #include <array>
@@ -60,15 +61,6 @@ int32_t difference(int32_t x, int32_t y) {
 /// Adds a signed offset with 32-bit wrap.
 int32_t sum(int32_t x, int32_t y) {
     return static_cast<int32_t>(static_cast<uint32_t>(x) + static_cast<uint32_t>(y));
-}
-
-/// Projects whole coordinates, rounding half the whole height down.
-PicturePoint project(const KingdomsGame& game, CellPoint p) {
-    using sim::visibility::world_short;
-    return {
-        difference(world_short(p.x), game.view_x),
-        difference(world_short(p.z) - (world_short(p.y) >> 1), game.view_y)
-    };
 }
 
 /// Opens the current drawing holder and returns its locked backend.
@@ -308,8 +300,8 @@ void render_draw_lightning(
     CellPoint from, CellPoint to, const LightningStyle& style, LightningDraw& draw
 ) {
     const auto& game = *require(draw.match.game, "game");
-    const auto first = project(game, from);
-    const auto last = project(game, to);
+    const auto first = view::project_world_point(game, from);
+    const auto last = view::project_world_point(game, to);
     const auto count =
         sim::orders::sim_order_axis_reach(difference(last.x, first.x), difference(last.y, first.y));
     const auto size = static_cast<size_t>(count) + 1;
@@ -366,13 +358,13 @@ void render_draw_textured_beam(
     if (!seen(from) && !seen(to))
         return;
     if (definition(shot, match).weapon_art)
-        picture(shot, project(game, to), draw.sprites);
+        picture(shot, view::project_world_point(game, to), draw.sprites);
     if (!shot.effect) {
         render_draw_lightning(to, from, style_of(weapon), draw);
         return;
     }
-    auto a = project(game, from);
-    auto b = project(game, to);
+    auto a = view::project_world_point(game, from);
+    auto b = view::project_world_point(game, to);
     int32_t x1 = a.x, x2 = b.x, y1 = a.y, y2 = b.y;
     if (!clip_axis(x1, x2, y1, y2, draw.width) || !clip_axis(y1, y2, x1, x2, draw.height))
         return;

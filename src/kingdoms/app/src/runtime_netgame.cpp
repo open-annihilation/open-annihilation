@@ -5,6 +5,7 @@
 // chat and recording, the launch of a battle the War Room started, and the
 // room's input.
 
+#include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "runtime_calls.hpp"
 
 namespace oa::kingdoms::app {
@@ -15,11 +16,69 @@ const char* room_panel(const Runtime& runtime) {
     return runtime.war_room_launch_active ? "bybattlemenumulti" : "battlemenumulti";
 }
 
+int wheel_rows(const MenuEvent& event) {
+    constexpr float rows_per_notch = 3;
+    return -static_cast<int>(event.notches * rows_per_notch);
+}
+
 } // namespace runtime_calls
 
 namespace {
 
 bool launch_failed(Runtime& runtime, std::string problem);
+
+/// The chat list of the battle rooms.
+constexpr std::string_view room_list = "UserChat";
+
+/// Puts the online room's chat lines in its list, broken into rows as the War
+/// Room's own chat is. The list follows the newest line unless the player has
+/// scrolled back.
+///
+/// @param[in,out] runtime the run, with the room's panel open
+void fill_room_list(Runtime& runtime) {
+    constexpr int32_t row_pixels = 287;
+    // A list whose bar is held is filled again when the bar is let go.
+    if (runtime.slider_held && runtime.slider_held->moves_rows())
+        return;
+    auto& root = runtime.panel_root;
+    const auto* box = ui::gui::panel::find(root, room_list);
+    if (box == nullptr)
+        return;
+    multiplayer::DialogueList list;
+    list.control = room_list;
+    list.shape = multiplayer::DialogueRows::wrapped;
+    list.rows = runtime.room_lines;
+    list.follows = true;
+    list.wrap = row_pixels;
+    const auto as_written = [](const std::string& text) { return text; };
+    multiplayer::fill_list(
+        root,
+        static_cast<std::size_t>(box - root.children.data()),
+        list,
+        as_written,
+        runtime.session
+    );
+}
+
+/// Adds one line to the online room's chat.
+///
+/// @param[in,out] runtime the run
+/// @param seat the writer's seat
+/// @param text what they wrote
+void show_room_line(Runtime& runtime, uint32_t seat, std::string_view text) {
+    constexpr multiplayer::DialogueColour player_line{0xe6, 0xe6, 0xaa};
+    constexpr auto most_lines = static_cast<std::size_t>(ui::gui::panel::RowList::usual_limit);
+    const auto name = runtime.lan->player_name(seat);
+    multiplayer::DialogueRow line;
+    line.text = name.empty() ? std::string(text) : name + ": " + std::string(text);
+    line.colour = player_line;
+    std::cout << "Kingdoms war room chat " << line.text << '\n' << std::flush;
+    auto& lines = runtime.room_lines;
+    if (lines.size() == most_lines)
+        lines.erase(lines.begin());
+    lines.push_back(std::move(line));
+    fill_room_list(runtime);
+}
 
 } // namespace
 
@@ -45,10 +104,18 @@ bool open_room(Runtime& runtime) {
             problem = "This installation has no online battle room.";
         return launch_failed(runtime, std::move(problem));
     }
-    for (auto& control : panels.root->children)
-        if (same_name(control.name.text, "Chat"))
-            control.edit_text.text = runtime.room_chat.typed;
-    return open_panel(runtime, room_panel(runtime), Destination::pause, &*panels.root);
+    // The panel is made anew for every change in the room. Its chat list stays
+    // where the player left it.
+    std::optional<formats::gui::Widget> shown;
+    if (!runtime.room_lines.empty() && runtime.online_room_open())
+        if (const auto* list = ui::gui::panel::find(runtime.panel_root, room_list))
+            shown = *list;
+    if (!open_panel(runtime, room_panel(runtime), Destination::pause, &*panels.root))
+        return false;
+    if (auto* list = ui::gui::panel::find(runtime.panel_root, room_list); list && shown)
+        *list = std::move(*shown);
+    fill_room_list(runtime);
+    return true;
 }
 
 bool close_room_dialog(Runtime& runtime) {
@@ -75,7 +142,8 @@ WarRoomLaunchEnd end_launch(Runtime& runtime, const Runtime::WarRoomScoreHandoff
     }
     runtime.launch_plan.reset();
     runtime.launch_scores.reset();
-    runtime.room_chat = {};
+    runtime.room_lines.clear();
+    runtime.room_typed.clear();
     end_war_room_launch(runtime.online_table, &end);
     return end;
 }
@@ -143,7 +211,7 @@ bool connection_error(Runtime& runtime, std::string problem) {
         return false;
     for (auto& control : runtime.panel_root.children)
         if (same_name(control.name.text, "GameStatus"))
-            caption(control, "Disconnected");
+            ui::gui::panel::caption_existing(control, "Disconnected");
     return true;
 }
 
@@ -225,7 +293,9 @@ bool take_room_line(Runtime& runtime) {
         runtime.pending.push_back(notice);
     } else if (!line.empty()) {
         notice = runtime.lan->send_chat(line);
-        if (notice.empty())
+        if (notice.empty() && runtime.war_room_launch_active)
+            show_room_line(runtime, runtime.lan->game().local_seat, line);
+        else if (notice.empty())
             notice = line;
     }
     runtime.menu->set_chat({}, std::move(notice));
@@ -302,7 +372,7 @@ bool connect_room(
         return connection_error(runtime, std::move(error));
     for (auto& control : runtime.panel_root.children)
         if (same_name(control.name.text, "GameStatus"))
-            caption(control, hosting ? "Hosting" : "Joining");
+            ui::gui::panel::caption_existing(control, hosting ? "Hosting" : "Joining");
     return true;
 }
 
@@ -478,37 +548,6 @@ bool drive_war_room_launch(Runtime& runtime) {
 
 namespace {
 
-/// Sends the live check's room line once, the first time another seat is occupied.
-///
-/// Only a host whose run asked the War Room for a battle sends it, and only
-/// when OA_BY_LIVE_SERVER is set. The shown text is built by send_room_chat.
-///
-/// @param[in,out] runtime the run whose room is open
-void offer_live_room_line(Runtime& runtime) {
-    if (runtime.live_room_line_sent || !runtime.lan)
-        return;
-    if (!war_room_battle_requested(runtime.online_table))
-        return;
-    const auto live = oa::platform::environment_value("OA_BY_LIVE_SERVER");
-    if (!live || live->empty())
-        return;
-    const auto& game = runtime.lan->game();
-    if (runtime.lan->info(game.local_seat).host == 0)
-        return;
-    bool remote = false;
-    for (int seat = 0; seat < OA_KINGDOMS_PLAYER_COUNT; ++seat) {
-        if (seat == game.local_seat)
-            continue;
-        if (game.players[seat].occupied != 0)
-            remote = true;
-    }
-    if (!remote)
-        return;
-    runtime.live_room_line_sent = true;
-    runtime.room_chat.typed = "live line";
-    (void)runtime_calls::send_room_chat(runtime);
-}
-
 /// Tells a guest, once for each map the host chooses, that it does not have
 /// the map. The guest can be ready all the same: the host sends the map as the
 /// match loads.
@@ -563,16 +602,18 @@ std::string room_rows(const LanRoom& lan) {
 
 namespace {
 
-/// Shows the limit the held slider stands at.
+/// Shows the rows or the unit limit the held slider stands at.
 ///
 /// @param[in,out] runtime the run
 /// @param before the slider's place before the event
 /// @return whether it moved
-bool show_units(Runtime& runtime, int32_t before) {
-    runtime.units_held->display();
-    const int32_t place = runtime.units_held->slider.value;
+bool show_slider(Runtime& runtime, int32_t before) {
+    runtime.slider_held->display();
+    const int32_t place = runtime.slider_held->slider.value;
     if (place == before)
         return false;
+    if (runtime.slider_held->moves_rows())
+        return true;
     (void)ui::gui::panel::recaption(
         runtime.panel_root, "NumberOfUnits", std::to_string(OA_KINGDOMS_UNIT_MODULUS_MIN + place)
     );
@@ -581,11 +622,11 @@ bool show_units(Runtime& runtime, int32_t before) {
 
 } // namespace
 
-std::optional<bool> take_units_slider(Runtime& runtime, const MenuEvent& event) {
+std::optional<bool> take_room_slider(Runtime& runtime, const MenuEvent& event) {
     namespace panel = ui::gui::panel;
     if (event.right || event.middle || !runtime.in_room || runtime.lan_background)
         return {};
-    auto& held = runtime.units_held;
+    auto& held = runtime.slider_held;
     if (event.kind == MenuEvent::Kind::press) {
         auto& root = runtime.panel_root;
         const auto* hit = panel::control_at(root, event.x, event.y);
@@ -593,14 +634,23 @@ std::optional<bool> take_units_slider(Runtime& runtime, const MenuEvent& event) 
             return {};
         const auto place = static_cast<std::size_t>(hit - root.children.data());
         const auto parts = panel::slider_at(root, place);
-        if (parts.empty() || !same_name(parts.front().name.text, units_slider_name))
+        if (parts.empty())
+            return {};
+        const auto track = static_cast<std::size_t>(parts.data() - root.children.data());
+        const bool chat = runtime.online_room_open() && track > 0 &&
+                          root.children[track - 1].name.text == room_list;
+        if (!chat && !same_name(parts.front().name.text, units_slider_name))
             return {};
         (void)runtime.menu->handle({MenuEvent::Kind::move, event.x, event.y});
-        held = std::make_unique<panel::ScrollBar>(parts);
+        if (chat && parts.front().state == oa::boneyards::ops::face::disabled)
+            return false;
+        if (chat)
+            held = std::make_unique<panel::RowList>(root, track - 1);
+        else
+            held = std::make_unique<panel::ScrollBar>(parts);
         const int32_t before = held->slider.value;
-        const auto track = static_cast<std::size_t>(parts.data() - root.children.data());
         held->press(place - track, event.x, event.y);
-        (void)show_units(runtime, before);
+        (void)show_slider(runtime, before);
         return true;
     }
     if (!held)
@@ -609,11 +659,17 @@ std::optional<bool> take_units_slider(Runtime& runtime, const MenuEvent& event) 
     if (event.kind == MenuEvent::Kind::move) {
         (void)runtime.menu->handle(event);
         held->move(event.x, event.y);
-        return show_units(runtime, before);
+        return show_slider(runtime, before);
     }
     if (event.kind != MenuEvent::Kind::release)
         return {};
     held->release();
+    if (held->moves_rows()) {
+        held->display();
+        held.reset();
+        fill_room_list(runtime);
+        return true;
+    }
     const int32_t units = OA_KINGDOMS_UNIT_MODULUS_MIN + held->slider.value;
     held.reset();
     if (auto error = runtime.lan->choose_units(units); !error.empty())
@@ -622,12 +678,12 @@ std::optional<bool> take_units_slider(Runtime& runtime, const MenuEvent& event) 
     return open_room(runtime);
 }
 
-bool repeat_units_slider(Runtime& runtime) {
-    if (!runtime.units_held)
+bool repeat_room_slider(Runtime& runtime) {
+    if (!runtime.slider_held)
         return false;
-    const int32_t before = runtime.units_held->slider.value;
-    runtime.units_held->pulse();
-    return show_units(runtime, before);
+    const int32_t before = runtime.slider_held->slider.value;
+    runtime.slider_held->pulse();
+    return show_slider(runtime, before);
 }
 
 namespace runtime_calls {
@@ -666,12 +722,10 @@ bool poll_room(Runtime& runtime) {
         do {
             if (auto error = lan.poll(!runtime.headless); !error.empty())
                 return connection_error(runtime, std::move(error));
-            offer_live_room_line(runtime);
         } while (runtime.headless && !runtime.opponents && lan.stage() < LanStage::starting &&
                  !(host && lan.stage() == LanStage::ready) &&
                  !(!host && lan.stage() == LanStage::seated));
     }
-    offer_live_room_line(runtime);
     if (lan.stage() == LanStage::starting) {
         drop_message(runtime);
         release_menu_pictures(runtime);
@@ -782,7 +836,7 @@ bool poll_room(Runtime& runtime) {
         before_map != lan.host_info().map_name || before_units != lan.settings().unit_modulus;
     // A message over the room stays until it is answered; the room under it is then drawn anew.
     // So does the unit slider while the host holds it.
-    if (!runtime.room_stale || (runtime.requester && runtime.behind_dialog) || runtime.units_held)
+    if (!runtime.room_stale || (runtime.requester && runtime.behind_dialog) || runtime.slider_held)
         return false;
     runtime.room_stale = false;
     runtime.room_rows = room_rows(lan);
@@ -796,21 +850,6 @@ bool poll_room(Runtime& runtime) {
 
 } // namespace runtime_calls
 
-namespace {
-
-/// Adds one line to the online room's chat.
-///
-/// @param[in,out] runtime the run
-/// @param line the line as shown
-void show_room_line(Runtime& runtime, const std::string& line) {
-    const auto face =
-        runtime.pictures.load_face(*runtime.store, *runtime.frame, RoomChat::font.data());
-    runtime.room_chat.add(runtime.pictures, face, line);
-    std::cout << "Kingdoms war room chat " << line << '\n' << std::flush;
-}
-
-} // namespace
-
 namespace runtime_calls {
 
 bool take_room_chat(Runtime& runtime) {
@@ -820,24 +859,10 @@ bool take_room_chat(Runtime& runtime) {
     std::string text;
     bool arrived = false;
     while (runtime.lan->take_chat(seat, text)) {
-        const auto name = runtime.lan->player_name(seat);
-        show_room_line(runtime, name.empty() ? text : name + ": " + text);
+        show_room_line(runtime, seat, text);
         arrived = true;
     }
     return arrived;
-}
-
-bool send_room_chat(Runtime& runtime) {
-    const auto text = std::exchange(runtime.room_chat.typed, {});
-    if (text.find_first_not_of(' ') == std::string::npos)
-        return false;
-    const auto error = runtime.lan->send_chat(text);
-    show_room_line(
-        runtime,
-        error.empty() ? runtime.lan->player_name(runtime.lan->game().local_seat) + ": " + text
-                      : error
-    );
-    return open_room(runtime);
 }
 
 void leave_panel(Runtime& runtime) {
@@ -855,10 +880,8 @@ bool take_war_room_input(Runtime& runtime, const MenuEvent& event) {
         return false;
     auto& screens = *runtime.opponents;
     const auto before = screens.current();
-    if (event.kind == MenuEvent::Kind::wheel) {
-        constexpr float rows_per_notch = 3;
-        return screens.wheel(event.x, event.y, -static_cast<int>(event.notches * rows_per_notch));
-    }
+    if (event.kind == MenuEvent::Kind::wheel)
+        return screens.wheel(event.x, event.y, wheel_rows(event));
     if (event.kind == MenuEvent::Kind::text)
         screens.type(event.text);
     else if (event.kind == MenuEvent::Kind::press || event.kind == MenuEvent::Kind::release)

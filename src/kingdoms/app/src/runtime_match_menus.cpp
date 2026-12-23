@@ -16,7 +16,7 @@ bool open_panel(
     Runtime& runtime, const char* name, Destination next, oa::formats::gui::Widget* prepared
 ) {
     drop_message(runtime);
-    runtime.units_held.reset();
+    runtime.slider_held.reset();
     if (runtime.room && same_name(name, kSkirmishScreen))
         runtime.panel_root = runtime.room->panel;
     else if (prepared) {
@@ -95,7 +95,10 @@ bool open_panel(
     }
     runtime.dialog = next;
     // The room's panel is made again whenever the other player changes a setting.
-    const auto chat = runtime.menu && runtime.menu->chatting() ? runtime.menu->edit_text() : "";
+    if (runtime.menu && runtime.menu->chatting())
+        runtime.room_typed = runtime.menu->edit_text();
+    if (!runtime.in_room)
+        runtime.room_typed.clear();
     // A panel can replace another over the same covered menu. The pointer is
     // where the last live panel left it. A paused battle has neither menu.
     const auto* previous = runtime.menu ? runtime.menu.get() : runtime.covered_menu.get();
@@ -120,8 +123,8 @@ bool open_panel(
     else
         runtime.menu =
             std::make_unique<MenuInput>(runtime.panel_root, nullptr, nullptr, runtime.sound.get());
-    if (!chat.empty())
-        runtime.menu->set_chat(chat, {});
+    if (!runtime.room_typed.empty())
+        runtime.menu->set_chat(runtime.room_typed, {});
     if (runtime.in_setup)
         runtime.menu->bind_skirmish(solo_rules(runtime));
     if (address) {

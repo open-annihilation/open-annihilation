@@ -77,8 +77,7 @@ bool return_from_battle(Runtime& runtime) {
     if (runtime.in_room) {
         if (runtime.war_room_launch_active) {
             const auto end = end_launch(runtime, handed);
-            if (!war_room_single_battle(runtime.online_table, false))
-                show_war_room(runtime);
+            show_war_room(runtime);
             std::cout << "Kingdoms war room launch: direct packets " << end.direct_packets << '\n'
                       << "Kingdoms war room launch: returned to the War Room\n"
                       << "Kingdoms war room launch: passed\n"

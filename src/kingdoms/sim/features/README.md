@@ -72,11 +72,15 @@ The placement target also publishes these headers under
   the picture cursors and the active list, including fire, sinking, falling
   and decay. The match resolves sequences, models, effects, sight and audio.
   The effects and simulation random streams advance independently.
+- `picture_cursor.hpp` loads, stores, binds and steps a packed picture cursor
+  with the shared animation clock. The map features, the world effects and the
+  model pictures all use it. The caller passes the resolved sequence.
 - `archive.hpp` writes the definition names and three feature lists to the
   saved battle. Loading resolves saved indices, links replacements, then
   places static pictures, animating pictures and models in that order.
   The caller supplies the scratch arrays and the definition file lifetime.
 
-Each header has a matching test in this module. The tests check calls and
+Each header but `picture_cursor.hpp` has a matching test in this module; the
+tests of the units that play a picture cover that one. The tests check calls and
 changes to match records, including a wide impact through the map dispatcher
 and restoring a battle with a different definition order.

@@ -653,6 +653,7 @@ void show_war_room(Runtime& runtime);
 bool connection_error(Runtime& runtime, std::string problem);
 
 /// Takes the line typed in the battle room. `.record` stays on this machine.
+/// The online room's chat list shows the player's own line too.
 bool take_room_line(Runtime& runtime);
 
 /// Keeps the same connection from Update through Join, and while waiting for a guest.
@@ -698,17 +699,16 @@ void disarm_live_war_room_pump();
 /// Services an armed live session, at most ten times a second.
 void pump_live_war_room_during_match();
 
+/// Returns the rows of a list a turn of the wheel passes, positive toward its end.
+///
+/// @param event the turn
+[[nodiscard]] int wheel_rows(const MenuEvent& event);
+
 /// Shows the chat lines the other players have sent to the online room.
 ///
 /// @param[in,out] runtime the run
 /// @return true when a line arrived
 bool take_room_chat(Runtime& runtime);
-
-/// Sends the line typed in the online room and shows it to its writer.
-///
-/// @param[in,out] runtime the run
-/// @return true when the frame changed
-bool send_room_chat(Runtime& runtime);
 
 /// Leaves an open battle room by its Previous button or Escape: to the War
 /// Room when the War Room launched it, otherwise to the main menu.

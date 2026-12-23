@@ -7,8 +7,9 @@ layout, limits, unit-script extensions, data keys, standard hacks with
 parameters, and visual strings and media. This module resolves one against
 the registry into the records the engine reads, with its canonical form and
 hashes. Target `oa-data-mod-profile`, header `oa/data/mod_profile.hpp`,
-namespace `oa::data::mod_profile`. It takes bytes and plain values and never
-opens a file; `src/app/mod-profile/src/mod_profile_loader.cpp` does the file work.
+namespace `oa::data::mod_profile`. The resolver takes bytes and plain values.
+`oa/data/mod_profile/files.hpp` provides folder lookup, bounded profile reads and
+diagnostics for named installation archives.
 `supportedGames` and `requiredExpansions` are package facts: written, they
 enter the full hash only, and an omitted list is not filled into the
 canonical form. Omitting `supportedGames` means `totala` for Total Annihilation

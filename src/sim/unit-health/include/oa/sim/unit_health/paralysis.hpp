@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "oa/sim/unit_events/slot_targets.hpp"
 #include "oa/core/unit.h"
 #include "oa/core/world.h"
 
@@ -20,11 +21,7 @@ inline constexpr int32_t paralysis_wait_limit = 0x708; // ticks per Paralyzed wa
 inline constexpr uint32_t mission_result_waiting = 1;
 inline constexpr uint32_t mission_result_finished = 5;
 
-enum class ParalyzeAction : uint8_t {
-    none,   // not live, not locally simulated, or immune
-    extend, // add the amount to the head paralyze order's duration
-    insert, // push a new paralyze order carrying the amount to the head of the queue
-};
+using unit_events::ParalyzeAction;
 
 // Effects outside the canonical records, run where the game runs them.
 struct ParalysisHooks {

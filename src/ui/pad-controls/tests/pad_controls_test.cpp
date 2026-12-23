@@ -1534,10 +1534,94 @@ void sdl_buttons_and_grip_keys() {
     OA_CHECK(!pad::grip_of_key(0).has_value());
 }
 
+/// Checks the menu controls in docs/controllers.md, including actions left to the screen.
+void menu_focus_steps() {
+    using pad::FocusStep;
+    OA_CHECK(pad::focus_step(Action::focus_up) == FocusStep::up);
+    OA_CHECK(pad::focus_step(Action::focus_down) == FocusStep::down);
+    OA_CHECK(pad::focus_step(Action::focus_left) == FocusStep::left);
+    OA_CHECK(pad::focus_step(Action::focus_right) == FocusStep::right);
+    OA_CHECK(pad::focus_step(Action::focus_previous) == FocusStep::previous);
+    OA_CHECK(pad::focus_step(Action::focus_next) == FocusStep::next);
+    OA_CHECK(pad::focus_step(Action::press) == FocusStep::press);
+    for (const Action action : {
+             Action::none,
+             Action::left_button,
+             Action::right_button,
+             Action::queue,
+             Action::add,
+             Action::force,
+             Action::groups_layer,
+             Action::game_layer,
+             Action::standing_layer,
+             Action::order_ring,
+             Action::build_ring,
+             Action::queue_toggle,
+             Action::add_toggle,
+             Action::centre,
+             Action::follow,
+             Action::clear,
+             Action::stop,
+             Action::select_type,
+             Action::commander,
+             Action::next_unit,
+             Action::next_report,
+             Action::select_menu,
+             Action::unit_info,
+             Action::game_menu,
+             Action::previous_page,
+             Action::next_page,
+             Action::zoom_in,
+             Action::zoom_out,
+             Action::unit_jump,
+             Action::group,
+             Action::chat,
+             Action::kill_board,
+             Action::pause,
+             Action::health_bars,
+             Action::faster,
+             Action::slower,
+             Action::clear_messages,
+             Action::team_menu,
+             Action::share_panel,
+             Action::screenshot,
+             Action::fire_orders,
+             Action::move_orders,
+             Action::cloak,
+             Action::on_off,
+             Action::self_destruct,
+             Action::ring_arm,
+             Action::ring_close,
+             Action::ring_give,
+             Action::ring_reduce,
+             Action::minimap,
+             Action::sheet_up,
+             Action::sheet_down,
+             Action::sheet_pick,
+             Action::sheet_close,
+             Action::back,
+             Action::default_button,
+             Action::info,
+             Action::wheel_up,
+             Action::wheel_down,
+             Action::library_search,
+             Action::library_action,
+             Action::keys_overlay,
+             Action::photo_mode,
+             Action::photo_capture,
+             Action::photo_leave,
+             Action::photo_freeze,
+             Action::photo_panel,
+             Action::photo_mark,
+         })
+        OA_CHECK(pad::focus_step(action) == FocusStep::none);
+}
+
 } // namespace
 
 /// Runs the checks.
 int main() {
+    menu_focus_steps();
     acceleration_follows_the_thumb_speed();
     pointer_speed_scales_the_gain();
     landing_ignores_a_nudge();

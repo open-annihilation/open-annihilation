@@ -653,6 +653,64 @@ whole bar drawn from its `ProgressLook`), `progress_busy`, `backdrop` and
 `sheet`. Their painter is the screen's own; `paint` draws nothing for them on either
 form of the canvas.
 
+## Drawing without the game's art
+
+The kit draws on an RGB `Surface` through `kit::artless`. Its
+`blend_rect` blends a colour over a rectangle. Each
+channel of each pixel becomes the opacity's share of the colour, in 256ths,
+and the rest of the pixel, rounded to the nearest. The rectangle is clipped
+to the surface. An opacity of 0 leaves the pixels and `blend_opaque` paints
+the colour, so it fills as well as tints. The match's "+stats" panel darkens
+the battlefield under it this way. `frontend-renderer` tests it.
+
+`oa/ui/kit/artless.hpp` draws the Open Annihilation settings
+dialog and its OA button on the RGB surface in flat colours. Everything is
+given in source pixels (the 640x480 screen) and drawn through a `Placement`,
+which puts source pixel (0, 0) at a surface pixel and draws each source pixel
+as a square block of `scale` surface pixels; a scale below 1 draws nothing.
+Every primitive clips to the surface, and to the placement's `clip`, a
+rectangle of source pixels, when it is not empty; the settings dialog clips
+the rows of a section that scrolls this way. A surface whose pixels do not
+fill its size is left as it is.
+
+- `fill_source_rect` and `blend_source_rect` fill or blend a rectangle as
+  `blend_rect` does; a fill one pixel high or wide is a hairline, and a
+  blend darkens what lies under the dialog.
+- `draw_bevel` draws a one-pixel raised edge inside a rectangle: light along
+  the top and left, dark along the whole bottom and right, so the top right
+  and bottom left corners are dark. `draw_outline` draws a one-pixel ring.
+- `draw_text` draws text with a game font's glyphs, placed as
+  `oa::formats::fnt::raster_text` places them, in one colour, and returns
+  the pen column after it; `text_width` measures it. Given a plain `Font`,
+  every glyph pixel is drawn in the colour, which suits a one-bit FNT font.
+  Given a `TextFont` from `text_font`, each glyph pixel is blended by its
+  palette colour's brightness: the colour that rings most glyph edges, and
+  anything darker, draws nothing; the brightest colour draws the text
+  colour; the colours between draw in proportion. The game's shaded GUI
+  fonts (`hattfont12`, `hattfont11`) so keep their shading and lose their
+  dark outline, which on a flat panel would thicken every letter into a
+  block. Their glyphs at 0xD7 and 0xB7 are empty boxes.
+- `draw_mark` draws a one-bit picture. `oa_mark_thin` (9x5, strokes one
+  pixel wide) and `oa_mark_bold` (13x7, uprights two pixels wide) hold the
+  letters "OA" of the OA mark.
+- `draw_picture` draws an RGBA picture (`RgbaPicture`), such as the Open
+  Annihilation icon, scaled to fill a rectangle at the surface's own
+  resolution, not in source pixel blocks: each surface pixel shows the
+  alpha-weighted mean of the picture's pixels its share covers, laid over
+  the surface by their mean alpha, so a large picture shrinks smoothly and
+  its clear parts leave the surface as it is.
+
+`load_game_fonts` uses `fnt_font_characters` from `oa/ui/kit/text.hpp`
+to find the bytes each font can draw. For a GUI font read from a GAF, a
+glyph that repeats the box at slot zero counts as missing. The modern
+fonts draw those characters instead.
+
+The placement rules in `oa/ui/kit/menu_buttons.hpp` put Library and
+Settings together on either game's main menu. The two 48-pixel squares
+sit 12 pixels apart and 12 pixels from the edges of the 640 by 480
+picture. When an overlay covers the bottom corner, the pair moves to
+the top corner on the same side.
+
 ## The canvas's two forms
 
 A `Canvas` draws in one of two forms, and the components keep one set of

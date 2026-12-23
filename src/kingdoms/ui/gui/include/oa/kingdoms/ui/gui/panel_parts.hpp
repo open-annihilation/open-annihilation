@@ -31,6 +31,13 @@ namespace oa::kingdoms::ui::gui::panel {
 /// @return the control, or null when the panel has none of that name
 [[nodiscard]] formats::gui::Widget* find(formats::gui::Widget& root, std::string_view name);
 
+/// Searches the panel itself, then its descendants in depth-first order.
+///
+/// @param root the panel
+/// @param name the control's name in the screen file
+/// @return the control, or null when the panel has none of that name
+[[nodiscard]] formats::gui::Widget* find_deep(formats::gui::Widget& root, std::string_view name);
+
 /// Returns the text in a panel's entry.
 ///
 /// @param root the panel
@@ -59,6 +66,15 @@ bool set_face(formats::gui::Widget& root, std::string_view name, int32_t face);
 /// @param text the caption
 /// @param alignment its place in the control, or nothing to keep the file's
 void caption(formats::gui::Widget& w, std::string_view text, std::optional<int32_t> alignment = {});
+
+/// Updates the current face only if it already has a caption.
+///
+/// @param[in,out] w the control
+/// @param text the caption
+/// @param alignment its place in the control, or nothing to keep the file's
+void caption_existing(
+    formats::gui::Widget& w, std::string_view text, std::optional<int32_t> alignment = {}
+);
 
 /// Writes a caption in a named control's current state when it differs from
 /// the one there.

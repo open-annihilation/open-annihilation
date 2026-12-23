@@ -12,7 +12,7 @@
 #include "oa/present/renderer/render_state.hpp"
 #include "oa/app/shell/window_icon.hpp"
 #include "oa/ui/engine_settings/dialog.hpp"
-#include "oa/ui/frontend_renderer/artless.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/key_bindings/dispatcher.hpp"
 #include "oa/ui/kit/components.hpp"
 #include "oa/ui/kit/layout.hpp"
@@ -48,7 +48,7 @@ using oa::app::visible_part;
 using oa::app::WindowIcon;
 
 namespace settings = oa::ui::engine_settings;
-namespace artless = oa::ui::frontend_renderer;
+namespace artless = oa::ui::kit::artless;
 namespace kit = oa::ui::kit;
 namespace paint = oa::ui::paint;
 

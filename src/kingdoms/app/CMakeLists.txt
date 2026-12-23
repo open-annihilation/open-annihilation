@@ -37,7 +37,7 @@ target_sources(oa-kingdoms-app PRIVATE src/match_setup.cpp src/match_story.cpp s
   src/runtime_checks.cpp src/runtime_pointer.cpp src/runtime_hotkeys.cpp
   src/runtime_camera.cpp
   src/runtime_match_view.cpp src/runtime_mutators.cpp)
-target_sources(oa-kingdoms-app PRIVATE src/game_sound.cpp src/menu_panels.cpp src/room_chat.cpp src/lan.cpp src/campaign.cpp src/campaign_restore.cpp src/campaign_save.cpp src/cinema.cpp src/loading.cpp src/terrain.cpp src/match_terrain.cpp
+target_sources(oa-kingdoms-app PRIVATE src/game_sound.cpp src/menu_panels.cpp src/lan.cpp src/campaign.cpp src/campaign_restore.cpp src/campaign_save.cpp src/cinema.cpp src/loading.cpp src/terrain.cpp src/match_terrain.cpp
   src/saved_units.cpp src/gauge_images.cpp src/seat_picture.cpp src/match_types.cpp src/match_motion.cpp src/match_trace.cpp
   src/leader_board.cpp src/widget_desk.cpp src/diplomacy.cpp src/match_display.cpp src/match_picture.cpp src/match_walk.cpp src/match_keys.cpp src/map_features.cpp src/match_shroud.cpp src/match_radar.cpp)
 target_sources(oa-kingdoms-app PRIVATE src/match_end.cpp src/result_room.cpp
@@ -100,8 +100,8 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-kingdoms-sim-b
   oa-kingdoms-sim-features-placement oa-kingdoms-present-core oa-sim-occupancy-shared oa-sim-sight oa-sim-feature-lists oa-kingdoms-sim-visibility
   oa-kingdoms-sim-spells
   oa-data-limits
-  oa-app-brain-match oa-sim-brains oa-data-brain-library oa-formats-oabrain
-  oa-formats-oamut oa-formats-oamod)
+  oa-app-brain-match oa-app-brain-package oa-sim-brains oa-data-brain-library
+  oa-formats-oamut)
 if(OA_BUILD_PLATFORM)
   target_sources(oa-kingdoms-app PRIVATE src/score.cpp)
   target_compile_definitions(oa-kingdoms-app PRIVATE OA_KINGDOMS_AUDIO)
@@ -292,7 +292,8 @@ if(BUILD_TESTING)
     oa_kingdoms_game_data_tests(${oa_playback_test})
   endforeach()
   add_executable(oa-kingdoms-app-room-chat-test tests/room_chat_test.cpp)
-  target_include_directories(oa-kingdoms-app-room-chat-test PRIVATE src)
+  target_include_directories(oa-kingdoms-app-room-chat-test PRIVATE src
+    $<TARGET_PROPERTY:oa-kingdoms-app,INCLUDE_DIRECTORIES>)
   target_link_libraries(oa-kingdoms-app-room-chat-test PRIVATE
     oa-kingdoms-app oa-kingdoms-app-multiplayer-fixture oa-kingdoms-netgame-lobby oa-netgame
     oa-kingdoms-session-recording oa-kingdoms-platform oa-kingdoms-ui-screens-loadsave
@@ -512,7 +513,7 @@ if(BUILD_TESTING)
   if(OA_BUILD_PLATFORM)
     target_compile_definitions(oa-kingdoms-app-test PRIVATE OA_KINGDOMS_TEST_WINDOW=1)
     target_include_directories(oa-kingdoms-app-test PRIVATE src)
-    target_link_libraries(oa-kingdoms-app-test PRIVATE SDL3::SDL3 oa-kingdoms-ui-screens-skirmish
+    target_link_libraries(oa-kingdoms-app-test PRIVATE SDL3::SDL3 oa-kingdoms-ui-screens-skirmish oa-ui-key-bindings
       oa-kingdoms-ui-screens-ingame-menus oa-kingdoms-ui-screens-dialogs
       oa-kingdoms-ui-screens-options oa-kingdoms-ui-screens-loadsave oa-kingdoms-audio-sound
       oa-kingdoms-audio-music oa-kingdoms-ui-shell oa-kingdoms-platform oa-ui-engine-settings

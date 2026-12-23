@@ -6,6 +6,7 @@
 // and the Atlas of Darien.
 
 #include "runtime_calls.hpp"
+#include "oa/kingdoms/ui/gui/panel_parts.hpp"
 
 namespace oa::kingdoms::app {
 
@@ -157,11 +158,11 @@ bool open_main_menu(Runtime& runtime, bool earlier) {
 
 void bind_caller(Runtime& runtime) {
     auto& root = *runtime.caller;
-    if (auto* label = setup::find(root, "MapName")) {
+    if (auto* label = ui::gui::panel::find_deep(root, "MapName")) {
         for (auto& face : label->texts)
             face.text = {static_cast<int32_t>(runtime.network_map.size()), runtime.network_map};
     }
-    if (auto* label = setup::find(root, "BookName")) {
+    if (auto* label = ui::gui::panel::find_deep(root, "BookName")) {
         for (auto& face : label->texts)
             face.text = {
                 static_cast<int32_t>(runtime.player_profiles.current.size()),
@@ -242,8 +243,9 @@ bool open_caller(Runtime& runtime, std::string_view name, bool viewer) {
 
 std::filesystem::path player_saves_folder(const Runtime& runtime, std::string_view game_id) {
     const std::filesystem::path saves{std::string(oa::platform::application().saves_folder)};
-    if (runtime.launch != nullptr && !runtime.launch->user_folder.empty())
-        return runtime.launch->user_folder / saves;
+    if (runtime.launch != nullptr && runtime.launch->user_folder &&
+        !runtime.launch->user_folder->empty())
+        return *runtime.launch->user_folder / saves;
     return oa::platform::preferences::default_user_folder() / std::string(game_id) / saves;
 }
 

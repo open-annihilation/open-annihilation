@@ -4,6 +4,7 @@
 // Presentation choices, the debug grid and menu sparks each start their own sequence.
 #include "oa/app/app.hpp"
 #include "oa/app/offline_services.hpp"
+#include "oa/ui/frontend_renderer.hpp"
 #include "presentation_interpolation.hpp"
 #include "oa/test/check.hpp"
 

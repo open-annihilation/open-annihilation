@@ -6,9 +6,10 @@
 
 #include "oa/app/mod_profile.hpp"
 
+#include "oa/data/mod_profile/files.hpp"
+
 #include <algorithm>
 #include <cctype>
-#include <cstdint>
 #include <fstream>
 #include <iterator>
 #include <optional>
@@ -71,21 +72,6 @@ std::string_view trimmed(std::string_view text) {
     return text;
 }
 
-/// Finds an entry of a folder by name, compared without case.
-///
-/// @param folder the folder
-/// @param name the name
-/// @return the entry's path, or nullopt
-std::optional<fs::path> entry_named(const fs::path& folder, std::string_view name) {
-    std::error_code error;
-    const auto wanted = lowered(name);
-    for (fs::directory_iterator entry{folder, error}, end; !error && entry != end;
-         entry.increment(error))
-        if (lowered(utf8(entry->path().filename())) == wanted)
-            return entry->path();
-    return std::nullopt;
-}
-
 /// Reads a file of at most mod_ini_most_bytes.
 ///
 /// @param file the file
@@ -101,24 +87,6 @@ std::optional<std::string> read_small_file(const fs::path& file) {
     if (!in)
         return std::nullopt;
     return std::string{std::istreambuf_iterator<char>{in}, std::istreambuf_iterator<char>{}};
-}
-
-/// Reads a profile's bytes, one past the largest the profile reader takes,
-/// so that it refuses a file too large.
-///
-/// @param file the profile
-/// @param[out] bytes its bytes
-/// @return true when the file could be read
-bool read_profile_bytes(const fs::path& file, std::vector<uint8_t>& bytes) {
-    std::ifstream in{file, std::ios::binary};
-    if (!in)
-        return false;
-    bytes.clear();
-    for (std::istreambuf_iterator<char> at{in}, end;
-         at != end && bytes.size() <= formats::oamod::max_input_bytes;
-         ++at)
-        bytes.push_back(static_cast<uint8_t>(*at));
-    return true;
 }
 
 /// Adds each diagnostic, formatted, to a list of lines.
@@ -140,7 +108,7 @@ mod_profile::Settings mod_settings_of(
     const platform::preferences::Values* preferences
 ) {
     for (const auto& folder : folders) {
-        const auto file = entry_named(folder, profile.identity.settings_file);
+        const auto file = mod_profile::find_profile_file(folder, profile.identity.settings_file);
         if (!file)
             continue;
         const auto text = read_small_file(*file);
@@ -239,7 +207,7 @@ folder_profile_source(const std::vector<fs::path>& folders, const ModChoice& cho
         file = *found;
     }
     ProfileSource source{};
-    if (!read_profile_bytes(file, source.text))
+    if (mod_profile::read_profile_bytes(file, source.text) == mod_profile::ProfileRead::open_failed)
         return std::nullopt;
     source.name = utf8(file);
     source.options.accept_unimplemented_hacks = choice.accept_unimplemented_hacks;
@@ -259,7 +227,7 @@ folder_profile_source(const std::vector<fs::path>& folders, const ModChoice& cho
 }
 
 std::vector<fs::path> list_mod_folders(const fs::path& game_folder) {
-    const auto mods = entry_named(game_folder, mods_folder_name);
+    const auto mods = mod_profile::find_profile_file(game_folder, mods_folder_name);
     if (!mods)
         return {};
     return list_mods_in(*mods);

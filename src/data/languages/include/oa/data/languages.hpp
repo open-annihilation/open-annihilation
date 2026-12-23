@@ -107,6 +107,12 @@ struct LanguageEntry {
 /// The word the settings keep for the operating system's choice of language.
 inline constexpr std::string_view system_choice = "system";
 
+/// Tests whether a preference names the system default.
+///
+/// @param text the stored preference
+/// @return true for "system" in any ASCII letter case
+[[nodiscard]] bool names_system(std::string_view text) noexcept;
+
 /// The most languages a fallback chain holds: a language, the fallbacks an
 /// entry may list and English.
 inline constexpr std::size_t most_chain_languages = 6;

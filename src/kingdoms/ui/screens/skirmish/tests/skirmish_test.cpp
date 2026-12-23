@@ -3,6 +3,7 @@
 
 // Room navigation and the map and player lists over the mounted game.
 #include "oa/kingdoms/ui/screens_skirmish.hpp"
+#include "oa/kingdoms/ui/gui/panel_parts.hpp"
 
 #include "oa/kingdoms/ui/screens_skirmish/room.hpp"
 #include "oa/kingdoms/ui/screens_skirmish/dialogs.hpp"
@@ -18,6 +19,7 @@
 #include <string>
 
 namespace {
+using oa::kingdoms::ui::gui::panel::find_deep;
 using namespace oa::kingdoms::ui::screens_skirmish;
 using oa::formats::gui::Widget;
 
@@ -113,8 +115,8 @@ void check_return(
     Widget options, music;
     OA_CHECK(load_screen(store, "options", options));
     OA_CHECK(load_screen(store, "MusicOptions", music));
-    const auto* anchor = find(options, "PlaceHolderForOptionPages");
-    const auto* toggle = find(music, "MusicOn");
+    const auto* anchor = find_deep(options, "PlaceHolderForOptionPages");
+    const auto* toggle = find_deep(music, "MusicOn");
     OA_CHECK(anchor && toggle);
     if (!anchor || !toggle)
         return;

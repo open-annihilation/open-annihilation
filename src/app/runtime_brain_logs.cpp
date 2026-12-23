@@ -397,18 +397,11 @@ std::optional<InstalledBrain> read_packed_brain(const fs::path& file, std::strin
         error = "oabrain.yaml is missing";
         return std::nullopt;
     }
-    std::vector<oa::formats::oabrain::Problem> problems;
-    if (!oa::formats::oabrain::read_manifest(manifest->second, brain.manifest, problems)) {
-        error = problems.empty() ? "oabrain.yaml could not be read"
-                                 : oa::formats::oabrain::describe(problems.front());
+    if (!read_package_manifest(manifest->second, brain.manifest, error))
         return std::nullopt;
-    }
     for (const auto& held : brain.files) {
-        if (oa::formats::oabrain::file_role(held.first, brain.manifest) ==
-            oa::formats::oabrain::FileRole::outside) {
-            error = held.first + " is not a file a brain may hold";
+        if (!package_may_hold(held.first, brain.manifest, error))
             return std::nullopt;
-        }
     }
     return brain;
 }

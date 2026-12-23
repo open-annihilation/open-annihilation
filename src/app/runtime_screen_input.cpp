@@ -136,6 +136,15 @@ MenuMoveHit Runtime::menu_move(MenuMoveCount count_as) const {
     return menu_move_fired(actions.data(), actions.size(), count_as);
 }
 
+std::optional<oa::ui::kit::Key> Runtime::order_step() const {
+    const MenuMove move = menu_move(MenuMoveCount::down).move;
+    if (move == MenuMove::next)
+        return oa::ui::kit::Key::tab;
+    if (move == MenuMove::previous)
+        return oa::ui::kit::Key::back_tab;
+    return std::nullopt;
+}
+
 MenuMove Runtime::ring_move(const ScreenInput& input) const {
     if (screen_bound_asked_)
         return screen_bound_move_;

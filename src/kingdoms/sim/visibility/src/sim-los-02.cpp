@@ -6,6 +6,7 @@
 
 #include "oa/kingdoms/sim/visibility.hpp"
 
+#include "oa/base/geometry/camera.hpp"
 #include "oa/base/game_math.hpp"
 #include "oa/kingdoms/sim/map/terrain.hpp"
 #include "oa/sim/sight.hpp"
@@ -233,8 +234,7 @@ int32_t effect_screen_x(const MapPoint& point, int32_t view_x) noexcept {
 }
 
 int32_t effect_screen_y(const MapPoint& point, int32_t view_y) noexcept {
-    const int32_t y = world_short(point.z) - (world_short(point.y) >> 1);
-    return screen_difference(y, view_y);
+    return oa::base::geometry::whole_view_row(point.y, point.z, view_y);
 }
 
 bool point_visible(

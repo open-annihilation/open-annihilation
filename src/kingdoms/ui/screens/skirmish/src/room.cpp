@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/kingdoms/ui/screens_skirmish/room.hpp"
+#include "oa/kingdoms/ui/gui/panel_parts.hpp"
 
 #include "oa/kingdoms/ui/screens_skirmish.hpp"
 
@@ -30,6 +31,7 @@
 
 namespace oa::kingdoms::ui::screens_skirmish {
 namespace {
+using gui::panel::find_deep;
 
 namespace lobby = netgame::lobby;
 namespace lang = data::languages;
@@ -135,7 +137,7 @@ struct Panel {
         h.find_child =
             [](void* p, KingdomsWindow*, const char* name, const char*) -> KingdomsWindow* {
             auto& panel = get(p);
-            if (!panel.loaded || !find(*panel.root, name))
+            if (!panel.loaded || !find_deep(*panel.root, name))
                 return nullptr;
             return &panel.help;
         };
@@ -214,7 +216,8 @@ struct Room::State {
     Widget* row(size_t index) {
         for (auto& group : panel.root->children)
             if (group.kind == Kind::group_box && group.name.text.size() == 1 &&
-                group.name.text[0] == '0' + static_cast<int>(index) && find(group, "PlayerName"))
+                group.name.text[0] == '0' + static_cast<int>(index) &&
+                find_deep(group, "PlayerName"))
                 return &group;
         return nullptr;
     }
@@ -223,7 +226,7 @@ struct Room::State {
         const auto ref = window_reference(*this, &window);
         for (size_t i = 0; i < std::size(option_names); ++i)
             if (menu.options.picture[i] == ref)
-                return *find(*panel.root, option_names[i]);
+                return *find_deep(*panel.root, option_names[i]);
         lobby::not_implemented("battle option window");
     }
 
@@ -309,15 +312,17 @@ struct Room::State {
         auto& group = *row(index);
         const auto& seat = game.players[index];
         auto& player = seat_info(index);
-        auto& side = *find(group, "PlayerSide");
-        auto& team = *find(group, "PlayerTeam");
-        auto& colour = *find(group, "PlayerColor");
-        set_caption(*find(group, "PlayerName"), seat.occupied ? seat.name : names.label("Empty"));
-        if (auto* ping = find(group, "PlayerPing")) {
+        auto& side = *find_deep(group, "PlayerSide");
+        auto& team = *find_deep(group, "PlayerTeam");
+        auto& colour = *find_deep(group, "PlayerColor");
+        set_caption(
+            *find_deep(group, "PlayerName"), seat.occupied ? seat.name : names.label("Empty")
+        );
+        if (auto* ping = find_deep(group, "PlayerPing")) {
             ping->enabled = seat.occupied != 0;
             set_caption(*ping, "0");
         }
-        if (auto* button = find(group, "PlayerReady")) {
+        if (auto* button = find_deep(group, "PlayerReady")) {
             button->enabled = seat.occupied != 0;
             button->state = seat.status == human ? checked : unchecked;
         }
@@ -443,14 +448,14 @@ struct Room::State {
             return false;
         for (size_t i = 0; i < OA_KINGDOMS_PLAYER_COUNT; ++i) {
             auto* group = row(i);
-            if (group && (!find(*group, "PlayerSide") || !find(*group, "PlayerTeam") ||
-                          !find(*group, "PlayerColor")))
+            if (group && (!find_deep(*group, "PlayerSide") || !find_deep(*group, "PlayerTeam") ||
+                          !find_deep(*group, "PlayerColor")))
                 return false;
         }
         for (size_t i = 0; i < std::size(option_names); ++i) {
             if (i == watching || i == status || (i == script && !local))
                 continue;
-            auto* w = find(root, option_names[i]);
+            auto* w = find_deep(root, option_names[i]);
             if (!w || (i == limit && !slider.bind(*w)))
                 return false;
             auto& window = i == limit ? slider.units.window : pictures[i];
@@ -482,8 +487,8 @@ struct Room::State {
             if (row(i))
                 paint_row(i);
         if (local && !local->empty())
-            set_caption(*find(*row(game.local_seat), "PlayerName"), local->c_str());
-        if (auto* load = find(root, "LoadSkirmish"))
+            set_caption(*find_deep(*row(game.local_seat), "PlayerName"), local->c_str());
+        if (auto* load = find_deep(root, "LoadSkirmish"))
             load->enabled = 1;
         paint_rules();
         return true;
@@ -649,7 +654,7 @@ struct Room::State {
         if (name == "Play")
             return ui_battle_room_reject_reason();
         for (uint8_t i = 0; i < OA_KINGDOMS_PLAYER_COUNT; ++i)
-            if (auto* group = row(i); group && find(*group, name) == &control)
+            if (auto* group = row(i); group && find_deep(*group, name) == &control)
                 return ui_clear_player_row(i, name);
         for (size_t i = 0; i < std::size(option_names); ++i)
             if (menu.options.picture[i] && option_names[i] == name &&
@@ -706,8 +711,8 @@ bool Room::paint_map_caller(
     auto caller = std::make_unique<State>(*battle);
     if (!caller->prepare(store, root) || !caller->bind(&player, viewer))
         return false;
-    if (auto* list = find(root, "UserChat")) {
-        auto* bar = find(*list, "slider");
+    if (auto* list = find_deep(root, "UserChat")) {
+        auto* bar = find_deep(*list, "slider");
         Slider chat;
         if (!bar || !chat.bind(*bar))
             return false;
@@ -715,7 +720,7 @@ bool Room::paint_map_caller(
     }
     // Slow Game and the unit limit occupy the same row.
     for (auto& child : root.children)
-        if (child.kind == Kind::group_box && find(child, "SlowGame"))
+        if (child.kind == Kind::group_box && find_deep(child, "SlowGame"))
             child.enabled = false;
     return true;
 }

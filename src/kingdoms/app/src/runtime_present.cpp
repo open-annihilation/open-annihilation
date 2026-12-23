@@ -125,6 +125,26 @@ void draw_game_selection(Frame& frame, const formats::gui::Widget& box) {
     fill_rectangle(frame, box.x, top, box.width, height, mark);
 }
 
+/// Draws the rows of a list box that are in view.
+///
+/// @param[in,out] runtime the run, with the frame being composed
+/// @param[in,out] box the list box, which loses its rows out of view
+/// @return false when a row cannot be drawn
+bool draw_list_rows(Runtime& runtime, formats::gui::Widget& box) {
+    if (box.children.empty())
+        return true;
+    std::erase_if(box.children, [&](const auto& row) {
+        return row.y < box.y || row.y + row.height > box.y + box.height;
+    });
+    // The room's chat keeps its selection on the newest line, unshaded.
+    if (box.name.text != "UserChat")
+        draw_game_selection(*runtime.composed, box);
+    auto cells = draw_controls(*runtime.store, box, *runtime.composed, runtime.pictures);
+    if (!cells.problem.empty())
+        fail(runtime, std::move(cells.problem));
+    return runtime.problem.empty();
+}
+
 /// Drains a sample to grey. Diplomacy's disabled frame is the same gold eagle
 /// as its enabled frame, so it is drawn grey beside Control's grey crown.
 uint16_t grey_sample(uint16_t pixel) {
@@ -307,20 +327,8 @@ bool compose_menu(Runtime& runtime) {
             runtime.opponents->draw_pictures(source, *runtime.composed, true);
             using formats::gui::Kind;
             for (auto& w : panel.children) {
-                if (w.kind == Kind::list_box && !w.children.empty()) {
-                    std::erase_if(w.children, [&](const auto& row) {
-                        return row.y < w.y || row.y + row.height > w.y + w.height;
-                    });
-                    // The room's chat keeps its selection on the newest line, unshaded.
-                    if (w.name.text != "UserChat")
-                        draw_game_selection(*runtime.composed, w);
-                    auto cells =
-                        draw_controls(*runtime.store, w, *runtime.composed, runtime.pictures);
-                    if (!cells.problem.empty()) {
-                        fail(runtime, std::move(cells.problem));
-                        return false;
-                    }
-                }
+                if (w.kind == Kind::list_box && !draw_list_rows(runtime, w))
+                    return false;
                 if (w.kind == Kind::single_edit || w.kind == Kind::edit_box) {
                     // A War Room line starts at the left, where its caret is
                     // measured from, and a box of several lines at its top left.
@@ -369,10 +377,19 @@ bool compose_menu(Runtime& runtime) {
     for (std::size_t index = 0; index < shown.children.size(); ++index)
         shown.children[index].state = runtime.menu->state(index);
     // The held slider keeps its own faces.
-    if (runtime.units_held)
-        for (const auto& part : runtime.units_held->widgets)
+    if (runtime.slider_held)
+        for (const auto& part : runtime.slider_held->widgets)
             shown.children.at(static_cast<std::size_t>(&part - runtime.panel_root.children.data()))
                 .state = part.state;
+    // So does the bar of the online room's chat, which its list set.
+    formats::gui::Widget* chat = nullptr;
+    if (!battle_dialog && runtime.online_room_open())
+        chat = ui::gui::panel::find(shown, "UserChat");
+    if (chat != nullptr) {
+        const auto bar = static_cast<std::size_t>(chat - shown.children.data()) + 1;
+        for (std::size_t part = bar; part < bar + ui::gui::panel::ScrollBar::parts; ++part)
+            shown.children.at(part).state = runtime.panel_root.children.at(part).state;
+    }
     const auto help = !battle_dialog && setup_visible(runtime)
                           ? runtime.menu->help_text()
                           : runtime.overlay.help_text(runtime.menu->help_text());
@@ -419,8 +436,6 @@ bool compose_menu(Runtime& runtime) {
             highlight_row(frame, choices.window.left, choices.window.width, field);
         }
     }
-    const bool chatting = !battle_dialog && runtime.online_room_open();
-    const auto lines = chatting ? runtime.room_chat.rows(shown) : formats::gui::Widget{};
     auto drawn = draw_controls(
         *runtime.store,
         shown,
@@ -429,12 +444,12 @@ bool compose_menu(Runtime& runtime) {
         runtime.version,
         runtime.menu.get()
     );
-    if (chatting && drawn.problem.empty())
-        drawn = draw_controls(*runtime.store, lines, *runtime.composed, runtime.pictures);
     if (!drawn.problem.empty()) {
         fail(runtime, std::move(drawn.problem));
         return false;
     }
+    if (chat != nullptr && !draw_list_rows(runtime, *chat))
+        return false;
     if (runtime.options_dialog) {
         if (!draw_options(runtime, *runtime.composed))
             return false;

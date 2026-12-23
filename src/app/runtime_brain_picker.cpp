@@ -418,32 +418,6 @@ bool value_allowed(const mutators::OptionSpec& spec, std::string_view value) {
     return std::find(spec.values.begin(), spec.values.end(), value) != spec.values.end();
 }
 
-/// The key a menu action hands the picker. Empty when the action is not one.
-///
-/// @param action the gamepad action
-/// @return the key; nothing when the picker does not take it as a key
-std::optional<kit::Key> key_of(oa::ui::pad_controls::Action action) {
-    using oa::ui::pad_controls::Action;
-    switch (action) {
-    case Action::press:
-        return kit::Key::enter;
-    case Action::focus_next:
-        return kit::Key::tab;
-    case Action::focus_previous:
-        return kit::Key::back_tab;
-    case Action::focus_up:
-        return kit::Key::up;
-    case Action::focus_down:
-        return kit::Key::down;
-    case Action::focus_left:
-        return kit::Key::left;
-    case Action::focus_right:
-        return kit::Key::right;
-    default:
-        return std::nullopt;
-    }
-}
-
 } // namespace
 
 /// The pictures the rows' badges point at. A deque, so a new picture does
@@ -533,7 +507,7 @@ struct Runtime::BrainPickerScreen final : LayerScreen {
             );
         if (action == Action::default_button)
             return take(brains::picker_command(picker_, state_, list_, brains::ScreenCommand::use));
-        if (const std::optional<kit::Key> pressed = key_of(action))
+        if (const std::optional<kit::Key> pressed = oa::ui::oa_layer::focus_key(action))
             return take(brains::picker_key(picker_, state_, list_, *pressed));
         return LayerAnswer::pass;
     }

@@ -7,6 +7,7 @@
 #include "oa/base/rand15.hpp"
 #include "oa/kingdoms/present/view/projection.hpp"
 #include "oa/sim/particles_shared/pool.hpp"
+#include "oa/kingdoms/sim/features/picture_cursor.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -20,8 +21,8 @@ std::span<const std::string_view> not_implemented_render_effects_06() noexcept {
 }
 
 namespace {
+namespace packed = oa::kingdoms::sim::features::picture;
 
-namespace animation = oa::sim::sprite_animation;
 constexpr unsigned cell_shift = 8;
 constexpr int32_t random_scale = oa::base::rand15::kRand15Max + 1;
 constexpr uint32_t release_storage = 1;
@@ -86,28 +87,6 @@ void append(ParticleRange<T>& store, oa_ref32 head, const T& particle, const cha
     sentinel.previous = ref;
     node(store, entry.previous).next = ref;
     entry.particle = particle;
-}
-
-/// Starts a sequence, preserving the cursor's unused bytes.
-void bind_picture(KingdomsFeatureCursor& dest, ParticleSequence sequence) {
-    animation::Cursor cursor{};
-    animation::initialize(cursor, sequence.frames, 0);
-    dest.sequence = sequence.ref;
-    dest.frame = cursor.frame_index;
-    dest.remaining = cursor.remaining_ticks;
-    dest.repeat = cursor.repeat_flag;
-}
-
-/// Advances the cursor and clears its link when the sequence completes.
-void step_picture(KingdomsFeatureCursor& dest, const formats::gaf::Sequence& frames) {
-    animation::Cursor cursor{
-        dest.frame, dest.remaining, dest.repeat, dest.sequence ? &frames : nullptr
-    };
-    static_cast<void>(animation::tick(cursor));
-    dest.frame = cursor.frame_index;
-    dest.remaining = cursor.remaining_ticks;
-    if (!cursor.active())
-        dest.sequence = 0;
 }
 
 /// Moves a point by one tick of velocity.
@@ -201,7 +180,7 @@ HailParticle& render_init_particle_animation(
     particle.position = position;
     particle.velocity = velocity;
     particle.landing = landing;
-    bind_picture(particle.animation, sequence);
+    packed::bind(particle.animation, sequence.frames, sequence.ref);
     particle.interval = interval;
     if (interval >= 0)
         particle.next_smoke = game.sim_tick;
@@ -228,7 +207,7 @@ bool render_step_particle_gravity(
         render_forward_spawn_effect(world, particle.position, particle.landing, no_light);
         return false;
     }
-    step_picture(particle.animation, frames);
+    packed::step(particle.animation, &frames);
     if (particle.next_smoke <= game.sim_tick) {
         require(hooks.smoke, "render_spawn_smoke")(
             hooks.context, state.smoke, 1, particle.position, 0, 0, 0
@@ -266,12 +245,12 @@ void render_spawn_velocity_burst(
 ListParticle&
 render_init_list_particle(ListParticle& particle, CellPoint point, ParticleSequence sequence) {
     particle.position = point;
-    bind_picture(particle.animation, sequence);
+    packed::bind(particle.animation, sequence.frames, sequence.ref);
     return particle;
 }
 
 bool render_xform_and_flag(ListParticle& particle, const formats::gaf::Sequence& frames) {
-    step_picture(particle.animation, frames);
+    packed::step(particle.animation, &frames);
     return particle.animation.sequence != 0;
 }
 

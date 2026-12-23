@@ -5,7 +5,7 @@
 add_library(oa-kingdoms-ui-screens-hud src/hud.cpp)
 add_library(oa::kingdoms::ui::screens_hud ALIAS oa-kingdoms-ui-screens-hud)
 target_include_directories(oa-kingdoms-ui-screens-hud PUBLIC include)
-target_link_libraries(oa-kingdoms-ui-screens-hud PUBLIC oa-formats-gui)
+target_link_libraries(oa-kingdoms-ui-screens-hud PUBLIC oa-formats-gui PRIVATE oa-kingdoms-ui-gui)
 target_compile_features(oa-kingdoms-ui-screens-hud PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

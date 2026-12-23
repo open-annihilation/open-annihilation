@@ -5,6 +5,7 @@
 
 #include "oa/kingdoms/present/effects/render_effects_07.hpp"
 
+#include "oa/base/geometry/camera.hpp"
 #include "oa/base/rand15.hpp"
 #include "oa/sim/particles_shared/emit_sfx.hpp"
 #include "oa/kingdoms/present/effects.hpp"
@@ -426,9 +427,9 @@ void render_blit_particle_frame(
     const core::CursorDisplay& display,
     const SteamHooks& hooks
 ) {
-    const auto height = puff.position.y >> world_fraction_bits;
-    const auto y =
-        static_cast<int16_t>((puff.position.z >> world_fraction_bits) - (height >> 1) - view_y);
+    const auto y = static_cast<int16_t>(
+        oa::base::geometry::whole_view_row(puff.position.y, puff.position.z, view_y)
+    );
     const auto x = static_cast<int16_t>((puff.position.x >> world_fraction_bits) - view_x);
     const auto* frame =
         require(hooks.frame, "steam frame")(hooks.context, puff.sequence, puff.frame);

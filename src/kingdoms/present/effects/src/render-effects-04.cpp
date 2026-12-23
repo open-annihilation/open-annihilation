@@ -8,6 +8,7 @@
 #include "oa/base/game_math.hpp"
 #include "oa/base/rand15.hpp"
 #include "oa/base/geometry.hpp"
+#include "oa/kingdoms/sim/features/picture_cursor.hpp"
 
 #include <algorithm>
 #include <cstring>
@@ -16,6 +17,7 @@
 
 namespace oa::kingdoms::present::effects {
 namespace {
+namespace packed = oa::kingdoms::sim::features::picture;
 namespace animation = oa::sim::sprite_animation;
 namespace math = oa::base::game_math;
 
@@ -50,24 +52,12 @@ const formats::gaf::Sequence* picture(oa_ref32 token, const PictureHooks& pictur
 
 /// Binds a picture without disturbing the bytes between repeat and sequence.
 void start(KingdomsFeatureCursor& cursor, oa_ref32 token, const PictureHooks& pictures) {
-    animation::Cursor active{};
-    animation::initialize(active, picture(token, pictures), 0);
-    cursor.frame = active.frame_index;
-    cursor.remaining = active.remaining_ticks;
-    cursor.repeat = active.repeat_flag;
-    cursor.sequence = token;
+    packed::bind(cursor, picture(token, pictures), token);
 }
 
 /// Steps a packed cursor and clears a spent picture.
 void advance(KingdomsFeatureCursor& cursor, const PictureHooks& pictures) {
-    animation::Cursor active{
-        cursor.frame, cursor.remaining, cursor.repeat, picture(cursor.sequence, pictures)
-    };
-    (void)animation::tick(active);
-    cursor.frame = active.frame_index;
-    cursor.remaining = active.remaining_ticks;
-    if (!active.active())
-        cursor.sequence = 0;
+    packed::step(cursor, picture(cursor.sequence, pictures));
 }
 
 /// Returns a sprite's slot to the match after crossing its two links.
@@ -798,9 +788,7 @@ void render_draw_sprite_ring(
         require(draw.source, "source blend")(draw.context, backend, source_factor);
         require(draw.destination, "destination blend")(draw.context, backend, destination_factor);
         const auto cursor = scene.models.at(unit.script_machine).ring;
-        const animation::Cursor active{
-            cursor.frame, cursor.remaining, cursor.repeat, picture(cursor.sequence, scene.pictures)
-        };
+        const auto active = packed::load(cursor, picture(cursor.sequence, scene.pictures));
         require(scene.pictures.draw, "ui_hud_draw_scene_node")(
             scene.pictures.context, animation::current_frame(active), x, y, 0, 1, uint32_t(alpha)
         );

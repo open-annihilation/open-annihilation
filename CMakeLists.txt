@@ -501,11 +501,14 @@ add_library(oa::app::brain_lab ALIAS oa-app-brain-lab)
 target_link_libraries(oa-app-brain-lab PUBLIC oa-app-headers oa-ui-kit
   PRIVATE oa-ui-map-previews oa-formats-oabrain oa-formats-oascript oa-data-brain-library
   oa-data-script-host oa-platform-shims oa-options)
+# One reader of an installed brain's package and one resolver of its seat, for
+# both games (src/app/brain-package).
+add_subdirectory(src/app/brain-package)
 # Brains seated on this machine's computer players (brain_seats.hpp).
 add_library(oa-app-brain-seats src/app/brain_seats.cpp)
 add_library(oa::app::brain_seats ALIAS oa-app-brain-seats)
-target_link_libraries(oa-app-brain-seats PUBLIC oa-app-headers oa-sim-brains oa-formats-oabrain
-  oa-data-brain-library oa-data-match-rules PRIVATE oa-base-sha256 oa-formats-zip
+target_link_libraries(oa-app-brain-seats PUBLIC oa-app-headers oa-app-brain-package oa-sim-brains
+  oa-formats-oabrain oa-data-brain-library oa-data-match-rules PRIVATE oa-formats-zip
   oa-platform-shims oa-options)
 # The players' build pages, one reader for the brains' menus and the HUD
 # (build_menu_pages.hpp).

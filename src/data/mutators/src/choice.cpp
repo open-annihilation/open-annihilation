@@ -6,6 +6,7 @@
 
 #include "oa/base/sha256.hpp"
 #include "oa/data/mutator_library/library.hpp"
+#include "oa/data/mutators/pipeline.hpp"
 #include "oa/formats/oamod.hpp"
 #include "oa/formats/oamut/manifest.hpp"
 #include "oa/platform/files.hpp"
@@ -733,6 +734,41 @@ std::optional<ResolvedMutator> resolve_run_choice(
         }
     }
     return found;
+}
+
+RunList resolve_run_list(
+    const std::vector<std::string>& texts,
+    const std::vector<std::string>& versions,
+    const oa::data::mutator_library::Listing& listing
+) {
+    RunList run;
+    run.chosen.reserve(texts.size());
+    for (std::size_t index = 0; index < texts.size(); ++index) {
+        std::string_view version;
+        if (index < versions.size())
+            version = versions[index];
+        auto found = resolve_run_choice(texts[index], version, listing, &run.error);
+        if (!found)
+            break;
+        run.chosen.push_back(std::move(*found));
+    }
+    return run;
+}
+
+std::string RunList::refusal() const {
+    std::vector<PipelineMutator> listed;
+    std::vector<std::string> installed;
+    listed.reserve(chosen.size());
+    installed.reserve(chosen.size());
+    for (const ResolvedMutator& one : chosen) {
+        listed.push_back(pipeline_mutator(one));
+        installed.push_back(oamut::version_text(one.manifest.version));
+    }
+    return list_refusal(listed, installed);
+}
+
+PipelineMutator pipeline_mutator(const ResolvedMutator& resolved) {
+    return {resolved.package_folder, resolved.manifest, resolved.options, resolved.clashes};
 }
 
 } // namespace oa::data::mutators

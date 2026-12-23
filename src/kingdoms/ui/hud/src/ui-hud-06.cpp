@@ -4,6 +4,7 @@
 // Radar pictures and camera outline, player logos and phase timing display.
 #include "oa/kingdoms/ui/hud.hpp"
 
+#include "oa/base/geometry/camera.hpp"
 #include "oa/base/game_math.hpp"
 #include "oa/kingdoms/present/core/picture_tiles.hpp"
 
@@ -76,7 +77,7 @@ PicturePoint ui_hud_project_radar_point(
     const RadarPanel& panel, const KingdomsGame& game, const sim::map::CellPoint& point
 ) {
     const int32_t x = point.x >> fractional_bits;
-    const int32_t y = (point.z >> fractional_bits) - ((point.y >> fractional_bits) >> 1);
+    const int32_t y = oa::base::geometry::whole_view_row(point.y, point.z);
     return {
         project(x, panel.map_width, game.screen_div_x, panel.inset_x, panel.x),
         project(y, panel.map_height, game.screen_div_y, panel.inset_y, panel.y)

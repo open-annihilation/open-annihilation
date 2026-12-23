@@ -204,10 +204,10 @@ int started(const Launch& launch, const RunningExtensions* active_extensions) {
         runtime.session = *launch.multiplayer;
     else
         bind_lan(runtime);
-    if (!launch.host_player.empty() || !launch.host_game.empty() || !launch.host_password.empty()) {
+    if (!launch.player_name.empty() || !launch.game_name.empty() || !launch.game_password.empty()) {
         ui::multiplayer::HostCommand command;
         const auto refused = ui::multiplayer::accept_host_texts(
-            launch.host_player, launch.host_game, launch.host_password, command
+            launch.player_name, launch.game_name, launch.game_password, command
         );
         if (!refused.empty()) {
             write_problem(refused);
@@ -233,9 +233,9 @@ int started(const Launch& launch, const RunningExtensions* active_extensions) {
         named.sequence.text = icon.sequence;
         return picture_count(*runtime.store, runtime.pictures, named);
     };
-    const auto folder = launch.user_folder.empty()
+    const auto folder = !launch.user_folder || launch.user_folder->empty()
                             ? oa::platform::preferences::default_user_folder() / "Kingdoms"
-                            : launch.user_folder;
+                            : *launch.user_folder;
     // This directory holds Keys.tdf alone, so a loose root here cannot shadow a save.
     runtime.custom_keys = folder / "keys" / "Keys.tdf";
     runtime.session.folder = oa::app::recordings_folder(folder, launch.mod_id);

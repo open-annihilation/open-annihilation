@@ -305,6 +305,10 @@ An extension chooses one table with `GAME`, or fills both with
 `SHELL_INIT`, as [Registering one](#registering-one) says. An extension
 built against version 23 stops at the `static_assert` below.
 
+Version 25 puts RGB drawing in `oa/ui/kit/artless.hpp` and the list of
+characters a bitmap font draws in `oa/ui/kit/text.hpp`. Both hook tables
+stay the same. The menu headers still expose the same names.
+
 An extension states the version it follows, so that a build against a
 table of another version stops until its author has read the change. The
 automation endpoint's fixture window
@@ -314,7 +318,8 @@ so:
 ```cpp
 // Version 24 moves take_option, text and startup onto the shell table.
 // This extension fills both tables. No hook was added.
-constexpr uint32_t kExtensionApiVersionFollowed = 24;
+// Version 25 moves RGB drawing into the kit and keeps both hook tables.
+constexpr uint32_t kExtensionApiVersionFollowed = 25;
 static_assert(
     oa::app::extension_api_version == kExtensionApiVersionFollowed,
     "the engine's extension table changed: follow its change, then raise "

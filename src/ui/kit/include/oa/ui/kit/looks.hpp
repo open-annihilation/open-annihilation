@@ -8,7 +8,7 @@
 // here looks a word up: a caller passes the caption it wants shown.
 #pragma once
 
-#include "oa/ui/frontend_renderer/artless.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/tag_icon.hpp"
 #include "oa/ui/kit/chrome.hpp"
 #include "oa/ui/kit/text.hpp"
@@ -26,7 +26,7 @@ namespace oa::ui::kit {
 
 /// A rectangle in points. One point is one pixel of the 640 by 480 picture.
 /// The same rectangle the settings geometry uses, so it passes straight through.
-using Rect = oa::ui::frontend_renderer::SourceRect;
+using Rect = artless::SourceRect;
 
 /// A one-bit mark the kit draws.
 enum class Mark : uint8_t {
@@ -361,7 +361,7 @@ struct ListRowLook {
     Colour badge_colour{}; ///< the badge's face behind its letters
     /// The badge's picture. It refers to pixels the screen keeps, which must
     /// outlive the display list. Empty, the letters or a blank badge show.
-    oa::ui::frontend_renderer::RgbaPicture badge{};
+    artless::RgbaPicture badge{};
     /// A tag icon drawn on badge_colour when the picture is not drawable.
     /// It takes the place of the letters. None leaves the letters, or the
     /// dashed square when there are none.
@@ -447,7 +447,7 @@ struct TabsLook {
 struct CardLook {
     /// The preview's picture. It refers to pixels the screen keeps, which
     /// must outlive the display list. Empty, the placeholder shows.
-    oa::ui::frontend_renderer::RgbaPicture picture{};
+    artless::RgbaPicture picture{};
     std::string placeholder{};     ///< the words on the empty preview, already looked up
     std::string title{};           ///< the title, already looked up
     std::string subtitle{};        ///< the line under it, already looked up
@@ -465,7 +465,7 @@ struct CardLook {
 struct ArtCardLook {
     /// The banner's art. Refers to pixels the caller keeps. Empty draws the
     /// neutral well.
-    oa::ui::frontend_renderer::RgbaPicture picture{};
+    artless::RgbaPicture picture{};
     /// A message centred inside the empty well when picture is empty, such
     /// as what the player can do to fill it, already looked up: body text in
     /// colour::text_secondary, wrapped to up to three lines no wider than two
@@ -546,7 +546,7 @@ struct ProgressLook {
 struct PictureLook {
     /// The picture. It refers to pixels the screen keeps, which must outlive
     /// the display list.
-    oa::ui::frontend_renderer::RgbaPicture picture{};
+    artless::RgbaPicture picture{};
 };
 
 /// What a language card's pill says. The words are the caller's; the state
@@ -568,7 +568,7 @@ struct LanguageCardLook {
     std::string letters{};
     /// The pack's badge. It refers to pixels the screen keeps. Empty, the
     /// letters are drawn on a grey ground, accent while the card is active.
-    oa::ui::frontend_renderer::RgbaPicture badge{};
+    artless::RgbaPicture badge{};
     std::string own_name{};     ///< the language's own name, in the regular font
     std::string english_name{}; ///< its English name, in the small font
     std::string facts{};        ///< the facts line, in the small font
@@ -705,10 +705,10 @@ struct CallToActionLook {
 /// are drawn on face, cut to the whole letters that fit, as a list row cuts
 /// them, with no ellipsis. Otherwise the badge is a dashed blank square.
 struct BadgeLook {
-    oa::ui::frontend_renderer::RgbaPicture picture{}; ///< the picture; empty draws none
-    std::optional<TagIcon> tag{};                     ///< the tag's icon, when there is no picture
-    std::string letters{};      ///< the letters, when there is no picture or tag
-    Colour face = colour::hint; ///< the ground behind a tag icon or the letters
+    artless::RgbaPicture picture{}; ///< the picture; empty draws none
+    std::optional<TagIcon> tag{};   ///< the tag's icon, when there is no picture
+    std::string letters{};          ///< the letters, when there is no picture or tag
+    Colour face = colour::hint;     ///< the ground behind a tag icon or the letters
 };
 
 /// A drag handle: two columns of four dots. The rectangle it is drawn in

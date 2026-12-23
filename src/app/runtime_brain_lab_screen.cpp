@@ -141,33 +141,6 @@ library::TextHooks text_hooks() {
     return library::TextHooks{nullptr, shown_word};
 }
 
-/// The key a gamepad's menu action hands the setup. Empty when the action
-/// is not one.
-///
-/// @param action the gamepad action
-/// @return the key; nothing when the setup does not take it as a key
-std::optional<kit::Key> key_of(oa::ui::pad_controls::Action action) {
-    using oa::ui::pad_controls::Action;
-    switch (action) {
-    case Action::press:
-        return kit::Key::enter;
-    case Action::focus_next:
-        return kit::Key::tab;
-    case Action::focus_previous:
-        return kit::Key::back_tab;
-    case Action::focus_up:
-        return kit::Key::up;
-    case Action::focus_down:
-        return kit::Key::down;
-    case Action::focus_left:
-        return kit::Key::left;
-    case Action::focus_right:
-        return kit::Key::right;
-    default:
-        return std::nullopt;
-    }
-}
-
 /// What the setup read of its map: its name, players and size, its
 /// settings' schemas, its size in squares and its preview.
 struct MapRead {
@@ -305,7 +278,7 @@ struct Runtime::BrainLabScreen final : LayerScreen {
         // Y opens the map browser, as on the skirmish's map list.
         if (action == oa::ui::pad_controls::Action::library_search)
             return press(setup_window::choose_map);
-        if (const std::optional<kit::Key> pressed = key_of(action))
+        if (const std::optional<kit::Key> pressed = oa::ui::oa_layer::focus_key(action))
             return key(*pressed, 0);
         return LayerAnswer::pass;
     }

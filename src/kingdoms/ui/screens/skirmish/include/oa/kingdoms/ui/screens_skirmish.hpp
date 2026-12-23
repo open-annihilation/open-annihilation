@@ -142,12 +142,6 @@ void sort_network_maps(std::vector<std::string>& names);
 [[nodiscard]] bool
 load_screen(const AssetStore& store, std::string_view name, formats::gui::Widget& root);
 
-/// Searches the root and its descendants in file order.
-/// @param[in,out] root start of the search
-/// @param name exact control name
-/// @return the first match or null
-[[nodiscard]] formats::gui::Widget* find(formats::gui::Widget& root, std::string_view name);
-
 /// The active panel or dialog. Closing a dialog leaves its caller in charge.
 enum class Page { room, choose_map, view_map, players, options };
 

@@ -33,7 +33,7 @@
 #include "oa/ui/engine_settings/dialog.hpp"
 #include "oa/ui/engine_settings/notice.hpp"
 #include "oa/ui/engine_settings/prompt.hpp"
-#include "oa/ui/frontend_renderer/artless.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/key_bindings/dispatcher.hpp"
 #include "oa/ui/kit/canvas.hpp"
 #include "oa/ui/kit/components.hpp"
@@ -134,7 +134,7 @@ namespace render_policy = oa::app::render_policy;
 namespace settings = oa::ui::engine_settings;
 namespace layout = oa::ui::display_layout;
 namespace kit = oa::ui::kit;
-namespace artless = oa::ui::frontend_renderer;
+namespace artless = oa::ui::kit::artless;
 namespace paint = oa::ui::paint;
 namespace text_font = oa::platform::text_font;
 
@@ -2424,6 +2424,28 @@ bool layer_paste(uint32_t sdl_key, uint16_t modifiers) noexcept {
         return true;
 #endif
     return (modifiers & SDL_KMOD_CTRL) != 0;
+}
+
+std::optional<kit::Key> focus_key(pad_controls::Action action) noexcept {
+    using pad_controls::FocusStep;
+    switch (pad_controls::focus_step(action)) {
+    case FocusStep::up:
+        return kit::Key::up;
+    case FocusStep::down:
+        return kit::Key::down;
+    case FocusStep::left:
+        return kit::Key::left;
+    case FocusStep::right:
+        return kit::Key::right;
+    case FocusStep::previous:
+        return kit::Key::back_tab;
+    case FocusStep::next:
+        return kit::Key::tab;
+    case FocusStep::press:
+        return kit::Key::enter;
+    default:
+        return std::nullopt;
+    }
 }
 
 std::optional<kit::Key> layer_key(uint32_t sdl_key, uint16_t modifiers, bool in_match) noexcept {

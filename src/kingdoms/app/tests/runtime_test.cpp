@@ -2925,7 +2925,7 @@ void one_host_name_is_copied() {
     oa::kingdoms::app::Launch launch;
     launch.folder = "/no/such/kingdoms";
     launch.headless = true;
-    launch.host_player = "Ada";
+    launch.player_name = "Ada";
     std::string out;
     std::string err;
     const int status = run_launch(launch, out, err);
@@ -2938,7 +2938,7 @@ void one_host_name_is_copied() {
     OA_CHECK(out.find("Host form Ada") != std::string::npos);
     OA_CHECK(err.find("does not exist") != std::string::npos);
 
-    launch.host_player = std::string(16, 'B');
+    launch.player_name = std::string(16, 'B');
     const int refused = run_launch(launch, out, err);
     if (refused != 2 || err != "--player-name: is longer than 15 characters\n" ||
         out.find("Host form") != std::string::npos)
@@ -3236,7 +3236,7 @@ void saved_names_open_the_host_room() {
     launch.preferences_file = preferences;
     launch.input_events = input;
     launch.frame_limit = 5;
-    launch.host_game = "Isle";
+    launch.game_name = "Isle";
     launch.multiplayer = &session;
     launch.user_folder = folder.path();
     std::string out;

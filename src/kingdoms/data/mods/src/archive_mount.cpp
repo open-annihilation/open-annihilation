@@ -3,7 +3,7 @@
 
 #include "oa/kingdoms/data/mods/archive_mount.hpp"
 
-#include "oa/platform/files.hpp"
+#include "oa/data/mod_profile/files.hpp"
 
 namespace oa::kingdoms::data::mods {
 
@@ -16,25 +16,14 @@ std::string installation_archive_refusal(
         return {};
     std::string archive_errors;
     for (const auto& archive : discovered) {
-        if (archive.mounted || archive.already_mounted || archive.hiding || archive.left_out ||
-            archive.error.empty())
-            continue;
-        const std::string name = oa::platform::path_to_utf8(archive.path.filename());
-        bool required = false;
-        for (const auto& wanted : profile->layout.installation_archives)
-            required = required || oa::same_archive_file_name(name, wanted);
-        if (!required)
+        const auto error = oa::data::mod_profile::installation_archive_error(
+            profile_file, profile->layout.installation_archives, archive
+        );
+        if (!error || error->message.empty())
             continue;
         if (!archive_errors.empty())
             archive_errors += "\n  ";
-        archive_errors += oa::data::mod_profile::format_diagnostic(
-            oa::data::mod_profile::Diagnostic{
-                oa::platform::path_to_utf8(profile_file),
-                {},
-                "layout.installation-archives",
-                archive.error
-            }
-        );
+        archive_errors += oa::data::mod_profile::format_diagnostic(*error);
     }
     if (archive_errors.empty())
         return {};

@@ -4694,9 +4694,11 @@ no brain installed and none chosen, the row is unchanged. The screen is
 `runtime_brain_room.cpp` (`brain-room`), kept while the battle room is in
 front. A recording does not seat a brain. A saved game names each
 computer seat's brain and seats that brain before the first tick. The
-package is read by `oa-app-brain-seats` (`brain_seats.hpp`); the seat
-itself lives in the simulation. A level's `difficulty` is read there by the
-names the mod gives its difficulties (`level_difficulty`), as the menus show
+package is read by `oa-app-brain-package` (`brain_package.hpp`), which
+Kingdoms reads its brains with too, and `oa-app-brain-seats`
+(`brain_seats.hpp`) gives it this game's words and rules; the seat itself
+lives in the simulation. A level's `difficulty` is read by
+`oa-app-brain-seats` by the names the mod gives its difficulties (`level_difficulty`), as the menus show
 them, for every seat, setup and battle room: under a mod whose menus call
 difficulty 0 Hard, a `hard` level plays difficulty 0 and earns its income.
 

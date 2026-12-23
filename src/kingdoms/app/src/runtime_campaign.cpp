@@ -5,6 +5,7 @@
 // lists, binding the book, choosing a row, starting a chapter or its battle
 // briefing, and walking the campaigns.
 
+#include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "runtime_calls.hpp"
 
 namespace oa::kingdoms::app {
@@ -100,7 +101,7 @@ bool compose_adventure(Runtime& runtime) {
         std::erase_if(book.children, [](const auto& child) { return !child.enabled; });
         for (auto& field : book.children)
             if (same_name(field.name.text, "HelpText"))
-                caption(field, "");
+                ui::gui::panel::caption_existing(field, "");
         if (!draw(book, true))
             return false;
         dim_frame(frame);

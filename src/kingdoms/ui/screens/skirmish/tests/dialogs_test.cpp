@@ -3,6 +3,7 @@
 
 // Map and player dialog notifications, edits and the installed controls.
 #include "oa/kingdoms/ui/screens_skirmish.hpp"
+#include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "oa/kingdoms/ui/screens_skirmish/dialogs.hpp"
 
 #include "oa/kingdoms/ui/screens_skirmish/room.hpp"
@@ -24,6 +25,7 @@
 #include <vector>
 
 namespace {
+using oa::kingdoms::ui::gui::panel::find_deep;
 using namespace oa::kingdoms::ui::screens_skirmish;
 using oa::formats::gui::Kind;
 using oa::formats::gui::Widget;
@@ -1391,8 +1393,8 @@ void check_chooser_files(Widget chooser, const fs::path& folder) {
     files.discover(plan);
     Widget root;
     OA_CHECK(load_screen(files, "choosemap", root));
-    OA_CHECK(find(root, "absent"));
-    OA_CHECK(!find(*named(root, "MapList"), "slider"));
+    OA_CHECK(find_deep(root, "absent"));
+    OA_CHECK(!find_deep(*named(root, "MapList"), "slider"));
     oa::kingdoms::platform::Options options{};
     Setup setup(files, *battle, profiles, options);
     OA_CHECK(!setup.open(Page::choose_map));

@@ -51,3 +51,8 @@ enables load and unload effects for remote units with a mobile carrier.
 keeps motion on a drop. Its local handler applies the accepted link
 directly. `unit-events-carry` exercises the other choices with a different
 unit layout.
+
+`oa/sim/unit_events/slot_targets.hpp` handles weapon target words, retarget events,
+clear notifications and changes to one or all three slots. Each game checks
+slot availability and resolves unit ids against its own pool. Paralysis checks
+ownership and immunity before consulting the head of the order queue.

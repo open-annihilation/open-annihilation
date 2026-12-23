@@ -22,11 +22,10 @@ inline constexpr size_t gaf_header_size = 0x0C;
 inline constexpr size_t gaf_sequence_size = 0x28; // frame slots follow the record
 inline constexpr size_t gaf_frame_slot_size = 8;
 inline constexpr size_t gaf_frame_header_size = 0x18;
-// Loader bounds; the game's largest GAF is 5.5 MB with 5183 headers, and a
-// mod's effects file can pass 230 MB. The byte bound is the GAF reader's
-// input bound (oa::formats::gaf::limit::input_bytes).
+// The largest file the loader takes. The game's largest GAF is 5.5 MB, and a
+// mod's effects file can pass 230 MB. The GAF reader reads the file, and all
+// its bounds hold (oa::formats::gaf::limit); this one is its input bound.
 inline constexpr size_t gaf_max_bytes = 256 * 1024 * 1024;
-inline constexpr size_t gaf_max_headers = 256 * 1024;
 
 // One entry of a sequence's frame list.
 struct GafFrameSlot {
@@ -59,14 +58,14 @@ struct GafSprites {
 
 enum class GafStatus : uint8_t {
     ok,
-    too_large, // above gaf_max_bytes or gaf_max_headers
+    too_large, // above gaf_max_bytes or another bound of oa::formats::gaf::limit
     short_header,
     sequence_outside, // a sequence record or its frame list leaves the file
     header_outside,   // a frame or child header leaves the file
     children_outside, // a child table leaves the file
     shared_header,    // a header reached twice
     nested_children,  // a child with children of its own
-    pixels_outside,   // raw pixels leave the file
+    pixels_outside,   // raw pixels, or the data offset of a raw frame of none, leave the file
     malformed_rows,   // a row-RLE stream leaves the file or a row stops short of its width
 };
 

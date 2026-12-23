@@ -12,8 +12,8 @@
 // The list combines the running extensions by these rules:
 // - the first that takes it, asking the last extension in the list first:
 //   honours_option, network_available, online_entry, online_dialogue,
-//   lobby_launch, take_war_room_launch, war_room_battle_noted,
-//   war_room_launch_notice and war_room_single_battle;
+//   lobby_launch, take_war_room_launch, war_room_session_named
+//   and war_room_launch_notice;
 // - every extension, in list order: run_paths, online_pump, battle_handover,
 //   end_of_game_report and war_room_launch_ended;
 // - every extension, in reverse list order: online_leave and shutdown.
@@ -47,7 +47,7 @@
 /// with static_assert. Raise it when a hook here is added, removed or
 /// renamed, or its parameters, return, null meaning, call order or error
 /// behaviour change.
-#define OA_KINGDOMS_EXTENSION_API_VERSION 5
+#define OA_KINGDOMS_EXTENSION_API_VERSION 6
 
 namespace oa::kingdoms::ui::screens_multiplayer {
 class WarRoomDialogue;
@@ -366,15 +366,15 @@ struct Extension {
     /// @param[out] end what the battle's end hands back; may be null
     void (*war_room_launch_ended)(void* context, WarRoomLaunchEnd* end){};
 
-    /// Tells whether this run asks the War Room for a battle.
+    /// Tells whether this run was started with a War Room session to enter.
     ///
     /// Asked when a scripted match decides whether the connection
-    /// screen must open. The last extension in the list is asked first.
-    /// A null hook counts as false.
+    /// screen must open, whose control enters the War Room. The last
+    /// extension in the list is asked first. A null hook counts as false.
     ///
     /// @param context Extension::context
-    /// @return true when a War Room battle role is configured
-    bool (*war_room_battle_noted)(void* context){};
+    /// @return true when the command line names the session's server or replies
+    bool (*war_room_session_named)(void* context){};
 
     /// Gives the sentence the player is shown when a launched battle's
     /// relay cannot be reached, once for each failure.
@@ -387,18 +387,6 @@ struct Extension {
     /// @return the sentence, which the extension keeps until this hook
     ///         is called again; null when none waits
     const char* (*war_room_launch_notice)(void* context){};
-
-    /// Tells whether this run plays one War Room battle and then leaves.
-    ///
-    /// Asked when a launched battle ends, and again each frame after that
-    /// leave. The last extension in the list is asked first. A null hook
-    /// counts as false.
-    ///
-    /// @param context Extension::context
-    /// @param offline true to ask whether the leave has reached offline
-    /// @return true when this run's one battle has ended, and, when offline
-    ///         is true, only once the session has reached offline
-    bool (*war_room_single_battle)(void* context, bool offline){};
 };
 
 /// An extension the build registered with oa_add_extension and GAME kingdoms.
@@ -620,26 +608,16 @@ void report_end_of_game(const Extension& table, const GameReport& report);
 /// @param[out] end what the battle's end hands back; may be null
 void end_war_room_launch(const Extension& table, WarRoomLaunchEnd* end);
 
-/// Asks the combined table whether this run asks the War Room for a battle.
+/// Asks the combined table whether this run was started with a War Room session to enter.
 ///
 /// @param table the combined table
-/// @return true when a running extension has a battle role configured
-[[nodiscard]] bool war_room_battle_requested(const Extension& table);
+/// @return true when a running extension was given the session's server or replies
+[[nodiscard]] bool war_room_session_named(const Extension& table);
 
 /// Asks the combined table for the sentence a failed relay gives the player.
 ///
 /// @param table the combined table
 /// @return the sentence; null when no running extension has one waiting
 [[nodiscard]] const char* war_room_launch_notice(const Extension& table);
-
-/// Asks whether this run plays one War Room battle and then leaves.
-///
-/// A null hook counts as false.
-///
-/// @param table the combined table
-/// @param offline true to ask whether the leave has reached offline
-/// @return true when that one battle has ended, and, when offline is true,
-///         only once the session has reached offline
-[[nodiscard]] bool war_room_single_battle(const Extension& table, bool offline);
 
 } // namespace oa::kingdoms::app

@@ -16,7 +16,7 @@
 #include "oa/present/game_text.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_assets.hpp"
-#include "oa/ui/frontend_renderer/artless.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/canvas.hpp"
 #include "oa/ui/kit/controls.hpp"
 #include "oa/ui/kit/input.hpp"

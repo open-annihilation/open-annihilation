@@ -851,7 +851,7 @@ void narrow_row(std::vector<int32_t>& widths, int32_t room, int32_t gap) {
     }
 }
 
-namespace renderer = oa::ui::frontend_renderer;
+namespace renderer = artless;
 
 /// A check, 9 by 7: a step that finished, and an ok callout.
 constexpr std::array<uint8_t, 9 * 7> kCheckBits{

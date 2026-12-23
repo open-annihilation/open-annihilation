@@ -183,6 +183,23 @@ struct Frame {
     std::vector<Frame> layers;
 };
 
+/// Words of a frame's record that Frame does not keep, for a loader that
+/// points into the file. They are apart from Frame because an archive's
+/// frames stay loaded, tens of thousands of them, and nothing else reads
+/// these.
+struct FrameSource {
+    /// Where the record lies in the file, from its start. Two frames with
+    /// the same offset are one record that the file reaches twice.
+    uint32_t record_offset{};
+    /// on_disk::FrameInfo::data_offset, as read: the layer pointer table of a
+    /// frame with layers, else its pixel data. It may lie past the file when
+    /// the frame has no pixels.
+    uint32_t data_offset{};
+    /// on_disk::FrameListItem::duration, as read; Frame::duration is its low
+    /// 16 bits. Zero for a layer, which has no frame-list item.
+    uint32_t duration_word{};
+};
+
 struct Sequence {
     std::string name;
     uint16_t repeat_flags = 0;
@@ -221,10 +238,22 @@ enum class ErrorCode {
     unknown_format,
 };
 
+/// Which part of a file an error is about.
+enum class FilePart : uint8_t {
+    none,         ///< not found while reading a file: an error of a render
+    file_header,  ///< the file as a whole, its header or its sequence pointer table
+    sequence,     ///< a sequence header or its frame table
+    frame_record, ///< the record of a frame or layer
+    layer_table,  ///< a frame's layer pointer table
+    pixels,       ///< raw samples
+    rows,         ///< compressed rows
+};
+
 struct Error {
     ErrorCode code = ErrorCode::none;
     std::size_t offset = 0;
     std::string message;
+    FilePart part = FilePart::none;
 };
 
 struct ParseResult {
@@ -314,12 +343,20 @@ struct RenderResult {
 /// @param largest_side widest and tallest frame or layer accepted, in
 ///     pixels; a larger one fails with side_limit before it is decoded
 /// @param game which frame formats are accepted
-/// @return the archive, or the first error and its byte offset
+/// @param deepest levels of frame records accepted: 1 takes no layers, 2
+///     takes layers without layers of their own. A record with layers at the
+///     last level fails with nesting_limit before its pointer table is read
+/// @param[out] sources null, or where to add one entry for every frame and
+///     layer, each frame followed by its layers, in the archive's order
+/// @return the archive, or the first error, its byte offset and the part of
+///     the file it is about
 [[nodiscard]] ParseResult parse(
     std::span<const uint8_t> bytes,
     PixelData pixels = PixelData::decoded,
     uint16_t largest_side = UINT16_MAX,
-    Game game = Game::totala
+    Game game = Game::totala,
+    std::size_t deepest = limit::nesting_depth,
+    std::vector<FrameSource>* sources = nullptr
 );
 
 /// Parses one sequence of a file, with every frame's pixels and coverage

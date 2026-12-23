@@ -29,18 +29,19 @@ struct Runtime;
 /// The control that sets the units per player in the battle rooms.
 inline constexpr std::string_view units_slider_name = "MaxUnits";
 
-/// Gives a pointer event to the unit slider of the network room the player hosts. The
-/// limit goes to the other players when the slider is let go.
+/// Gives a pointer event to a slider of the network room: the unit slider of the player
+/// who hosts it, or the bar of the online room's chat. The unit limit goes to the other
+/// players when its slider is let go.
 ///
 /// @param[in,out] runtime the run
 /// @param event the event
-/// @return whether the frame changed, or nothing when the slider does not take the event
-[[nodiscard]] std::optional<bool> take_units_slider(Runtime& runtime, const MenuEvent& event);
+/// @return whether the frame changed, or nothing when neither slider takes the event
+[[nodiscard]] std::optional<bool> take_room_slider(Runtime& runtime, const MenuEvent& event);
 
-/// Repeats the arrow of the unit slider the host holds down.
+/// Repeats the arrow of the room's slider the player holds down.
 ///
 /// @param[in,out] runtime the run
 /// @return whether the frame changed
-bool repeat_units_slider(Runtime& runtime);
+bool repeat_room_slider(Runtime& runtime);
 
 } // namespace oa::kingdoms::app

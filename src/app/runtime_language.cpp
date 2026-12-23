@@ -131,23 +131,6 @@ std::string_view trimmed_preference(std::string_view text) noexcept {
     return text;
 }
 
-/// Tells whether a preference names System default, without regard to case.
-///
-/// @param text the preference
-/// @return true for "system"
-bool names_system(std::string_view text) noexcept {
-    if (text.size() != languages::system_choice.size())
-        return false;
-    for (std::size_t index = 0; index < text.size(); ++index) {
-        char letter = text[index];
-        if (letter >= 'A' && letter <= 'Z')
-            letter = static_cast<char>(letter - 'A' + 'a');
-        if (letter != languages::system_choice[index])
-            return false;
-    }
-    return true;
-}
-
 } // namespace
 
 void Runtime::load_language_packs() {
@@ -297,7 +280,7 @@ void Runtime::reload_language_packs() {
             preference_values_.find(std::string{oa::ui::engine_settings::key::language});
         if (found != preference_values_.end()) {
             const std::string_view raw = trimmed_preference(found->second);
-            if (!names_system(raw)) {
+            if (!languages::names_system(raw)) {
                 if (const languages::Language* language = languages::find_by_tag(raw);
                     language != nullptr && languages::playable(*language) &&
                     (state.shown == nullptr || state.shown->tag != language->tag))

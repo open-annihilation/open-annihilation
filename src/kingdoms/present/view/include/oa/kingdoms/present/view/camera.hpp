@@ -9,6 +9,7 @@
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/media/video/display.hpp"
 #include "oa/kingdoms/present/core/render_core_01.hpp"
+#include "oa/kingdoms/present/core/render_core_05.hpp"
 #include "oa/kingdoms/present/core/render_core_07.hpp"
 #include "oa/kingdoms/sim/ai/knowledge.hpp"
 #include "oa/kingdoms/sim/ai/profile.hpp"
@@ -65,6 +66,13 @@ OA_ASSERT_SIZE(OrderFrame, 52);
 OA_ASSERT_OFFSET(OrderFrame, before_origin, 0);
 OA_ASSERT_OFFSET(OrderFrame, x, 44);
 OA_ASSERT_OFFSET(OrderFrame, z, 48);
+
+/// Projects an order mark or beam endpoint relative to the drawing frame.
+/// @param point world position in 16.16 units
+/// @param frame pixel origin of the order overlay
+/// @return screen pixel before clipping
+[[nodiscard]] core::PicturePoint
+project_order_point(sim::map::CellPoint point, const OrderFrame& frame) noexcept;
 
 /// Radar access for camera placement. The match owns the widget.
 struct ViewRadarHooks {

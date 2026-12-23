@@ -39,10 +39,8 @@ Target `oa-boneyards-kingdoms-launch`, header
 
 - `boneyards-kingdoms-launch`: a refused reply stores nothing, a plain
   reply is stored whole with its login name and taken once, a launch
-  stored while a battle ends is kept until the War Room is left, a route
-  is installed when its launch is taken and removed when that launch ends,
-  and a battle request reaches the bound War Room session with the battle it
-  names.
+  stored while a battle ends is kept until the War Room is left, and a route
+  is installed when its launch is taken and removed when that launch ends.
 - `boneyards-kingdoms-launch-crusades-battle`: the rules read from replies
   with and without each field, in and out of the Crusades, against recorded
   cases.
@@ -52,7 +50,9 @@ Target `oa-boneyards-kingdoms-launch`, header
   places its launch names and waits for as many players.
 - `native-kingdoms-warroom-launch`: two Kingdoms copies, each with an
   online replay whose launch names a relay on 127.0.0.1 and overlay
-  addresses 10.66.1.10 and 10.66.1.11, meet in the online battle room,
+  addresses 10.66.1.10 and 10.66.1.11. The players type their login, and one
+  hosts a locked battle from the host dialogue while the other opens it from
+  the list and gives its password. They meet in the online battle room,
   play to tick 300 through the local relay and return to the War Room;
   neither side may report a direct packet and the relay must forward data
   frames from both overlays. That match has no result, so neither side sends
@@ -64,7 +64,8 @@ Target `oa-boneyards-kingdoms-launch`, header
   replay holds one score request per listed seat, and the other side's holds
   none. In another the joiner leaves and the host wins: the host reports both
   seats, the joiner's under the id it played with. In the last three the
-  players enter the Crusades, and the launch names a territory's battle of
+  players enter the Crusades and ask from the Crusades' war room, and the
+  launch names a territory's battle of
   250 units, a tournament with nobody watching. One is played over the relay
   until a side wins, and each of its score requests names the territory. One
   has a locked room, where the host's presses change neither the map nor the

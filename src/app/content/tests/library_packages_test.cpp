@@ -791,7 +791,10 @@ void test_kingdoms_start_folder() {
     recorded_mod = "stale";
     OA_CHECK(oa::app::game_files::start_named_game(options, starts, {}, {}, choose) == 3);
     OA_CHECK(recorded_mod.empty());
-    OA_CHECK(oa::app::chosen_kingdoms_mod_directory({}).empty());
+    OA_CHECK(
+        oa::app::chosen_mod_directory({}, false, {}, oa::app::kingdoms_mod_directory_preference)
+            .empty()
+    );
 }
 
 /// A second map does not replace the pack's name, and a head-only call does not either.

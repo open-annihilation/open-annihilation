@@ -8,7 +8,7 @@
 // arrive already looked up. The arithmetic is the settings dialog's.
 #pragma once
 
-#include "oa/ui/frontend_renderer/artless.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/tag_icon.hpp"
 
 #include <cstdint>
@@ -20,7 +20,7 @@
 namespace oa::ui::kit {
 
 /// A rectangle in points. One point is one pixel of the 640 by 480 picture.
-using Rect = oa::ui::frontend_renderer::SourceRect;
+using Rect = artless::SourceRect;
 
 struct Canvas;
 struct DisplayList;

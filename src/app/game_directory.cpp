@@ -5,6 +5,7 @@
 #include "oa/app/game_directory.hpp"
 #include "oa/data/content_bundles.hpp"
 #include "oa/data/content_bundles/record.hpp"
+#include "oa/data/mod_profile/files.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/platform/dataless.hpp"
 #include "oa/platform/files.hpp"
@@ -302,21 +303,10 @@ void discover_archives(
         std::cerr << "open-annihilation: skipping archive " << path_to_utf8(outcome.path.filename())
                   << ": " << outcome.error << '\n';
         install.skipped.push_back(SkippedArchive{outcome.path, outcome.error});
-        const std::string name = path_to_utf8(outcome.path.filename());
-        bool named = false;
-        for (const auto& archive : plan.installation_archives)
-            named = named || oa::same_archive_file_name(name, archive);
-        if (!named)
-            continue;
-        // The profile was resolved before discovery, so the line of the name
-        // is not kept. The diagnostic names the file and the layout path.
-        install.profile_errors.push_back(
-            data::mod_profile::format_diagnostic(
-                data::mod_profile::Diagnostic{
-                    path_to_utf8(profile_file), {}, "layout.installation-archives", outcome.error
-                }
-            )
-        );
+        if (const auto error = data::mod_profile::installation_archive_error(
+                profile_file, plan.installation_archives, outcome
+            ))
+            install.profile_errors.push_back(data::mod_profile::format_diagnostic(*error));
     }
     take_mounted(root, probe, install);
 }
@@ -928,43 +918,29 @@ void remember_game_directory(
 }
 
 fs::path chosen_mod_directory(
-    const fs::path& mod_dir, bool base_game, const oa::platform::preferences::Values& values
+    const fs::path& mod_dir,
+    bool base_game,
+    const oa::platform::preferences::Values& values,
+    std::string_view key
 ) {
     if (!mod_dir.empty())
         return mod_dir;
     if (base_game)
         return {};
-    const auto found = values.find(std::string(mod_directory_preference));
+    const auto found = values.find(std::string(key));
     if (found == values.end() || found->second.empty())
         return {};
     return path_from_utf8(found->second);
 }
 
-void remember_mod_directory(oa::platform::preferences::Values& values, const fs::path& folder) {
-    if (folder.empty()) {
-        values.erase(std::string(mod_directory_preference));
-        return;
-    }
-    values[std::string(mod_directory_preference)] =
-        path_to_utf8(fs::absolute(folder).lexically_normal());
-}
-
-fs::path chosen_kingdoms_mod_directory(const oa::platform::preferences::Values& values) {
-    const auto found = values.find(std::string(kingdoms_mod_directory_preference));
-    if (found == values.end() || found->second.empty())
-        return {};
-    return path_from_utf8(found->second);
-}
-
-void remember_kingdoms_mod_directory(
-    oa::platform::preferences::Values& values, const fs::path& folder
+void remember_mod_directory(
+    oa::platform::preferences::Values& values, const fs::path& folder, std::string_view key
 ) {
     if (folder.empty()) {
-        values.erase(std::string(kingdoms_mod_directory_preference));
+        values.erase(std::string(key));
         return;
     }
-    values[std::string(kingdoms_mod_directory_preference)] =
-        path_to_utf8(fs::absolute(folder).lexically_normal());
+    values[std::string(key)] = path_to_utf8(fs::absolute(folder).lexically_normal());
 }
 
 uint64_t copied_content_bundles_walks() noexcept {

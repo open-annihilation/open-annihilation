@@ -6,6 +6,7 @@
 #include "oa/base/game_math/extended.hpp"
 #include "oa/formats/objects3d/piece_tree.hpp"
 #include "oa/kingdoms/core/game.h"
+#include "oa/kingdoms/sim/features/picture_cursor.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -15,6 +16,7 @@
 
 namespace oa::kingdoms::present::model {
 namespace {
+namespace packed = oa::kingdoms::sim::features::picture;
 
 constexpr uint16_t cached_piece = 2;
 constexpr int turn_threshold = 8;
@@ -205,12 +207,7 @@ std::unique_ptr<ModelState> render_alloc_model_object_state(
 void start_picture_cursor(
     KingdomsFeatureCursor& play, const formats::gaf::Sequence* sequence, oa_ref32 link
 ) noexcept {
-    oa::sim::sprite_animation::Cursor cursor{};
-    oa::sim::sprite_animation::initialize(cursor, sequence, 0);
-    play.frame = cursor.frame_index;
-    play.remaining = cursor.remaining_ticks;
-    play.repeat = cursor.repeat_flag;
-    play.sequence = link;
+    packed::bind(play, sequence, link);
 }
 
 void bind_build_emitter(

@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// An installed brain read from the player's folder, and the seat a match
-// asks for. The simulation never reads the package itself.
+// An installed brain read from the player's folder by this game's rules, and
+// the seat a match asks for. The simulation never reads the package itself.
 #pragma once
 
+#include "oa/app/brain_package.hpp"
 #include "oa/data/brain_library/library.hpp"
 #include "oa/data/brain_library/seats.hpp"
 #include "oa/data/match_rules.hpp"
@@ -26,11 +27,6 @@ namespace oa::app {
 /// The folder of installed brains under the player's own folder.
 /// The brain library defines the name; the installer uses the same one.
 using oa::data::brain_library::brains_folder_name;
-
-/// The most bytes of files one installed brain may hold, taken together.
-inline constexpr uintmax_t installed_package_bytes = uintmax_t{128} << 20;
-
-struct InstalledBrain;
 
 /// The brain, level and options one seat was given.
 ///
@@ -61,17 +57,6 @@ struct BrainSeatChoice {
     uint32_t turn_millis{};
 };
 
-/// One brain read from disk. `files` holds every package file except the
-/// installer's origin record, in byte order of the path.
-struct InstalledBrain {
-    /// The package folder.
-    std::filesystem::path folder;
-    /// The manifest.
-    oa::formats::oabrain::Manifest manifest;
-    /// Package path and bytes, path separators `/`.
-    std::vector<std::pair<std::string, std::vector<uint8_t>>> files;
-};
-
 /// Whether `installed`'s files are this build's Classic.
 ///
 /// The id, the name and the folder are not consulted. The views of the
@@ -80,47 +65,6 @@ struct InstalledBrain {
 /// @param installed the brain
 /// @return true when the files match this build's Classic
 [[nodiscard]] bool package_is_classic(const InstalledBrain& installed);
-
-/// One option resolved to the value a seat stores.
-struct ResolvedOption {
-    /// The option's id.
-    std::string id;
-    /// Which kind of value this is.
-    oa::sim::brains::OptionKind kind{};
-    /// A toggle's value.
-    bool toggle{};
-    /// A number's value, or a numeric choice's value when `text` is empty.
-    double number{};
-    /// A choice's text. Empty when the choice's value is `number`.
-    std::string text;
-};
-
-/// One network the manifest names, with the digest text it stated.
-struct ResolvedNetwork {
-    /// The name a script will ask for.
-    std::string id;
-    /// Package path, such as `nets/scout.oann`.
-    std::string path;
-    /// 64 lower-case hex digits.
-    std::string sha256;
-};
-
-/// A choice applied to one installed brain.
-struct ResolvedSeat {
-    /// The level's id.
-    std::string level;
-    /// OA_DIFFICULTY_EASY, MEDIUM or HARD: the level's difficulty read by the
-    /// mod's names.
-    int32_t difficulty{};
-    /// The manifest's version, as text. `seat_spec` views this string.
-    std::string version;
-    /// The manifest's full-awareness flag.
-    bool full_awareness{};
-    /// The options, in the manifest's order.
-    std::vector<ResolvedOption> options;
-    /// The networks, in the manifest's order.
-    std::vector<ResolvedNetwork> networks;
-};
 
 /// The `classic.oabrain` that travels beside this program.
 ///
@@ -267,28 +211,6 @@ void log_classic_substitution(uint8_t player, bool swapped, std::string_view arc
     const oa::data::match_rules::AiDifficultyNames& names,
     ResolvedSeat& out,
     std::string& error
-);
-
-/// Fills the views `seat_brain` takes.
-///
-/// `files`, `options` and `networks` are cleared and filled. The spec's
-/// views point into `installed`, `resolved` and those vectors, and last
-/// only as long as all of them do. The bank is the brain profile's default.
-///
-/// @param player engine player index, 0 to 9
-/// @param installed the brain
-/// @param resolved the level, the options and the networks
-/// @param[out] files one entry per stored file
-/// @param[out] options one entry per resolved option
-/// @param[out] networks one entry per resolved network
-/// @return the spec
-[[nodiscard]] oa::sim::brains::SeatSpec seat_spec(
-    uint8_t player,
-    const InstalledBrain& installed,
-    const ResolvedSeat& resolved,
-    std::vector<oa::sim::brains::PackageFile>& files,
-    std::vector<oa::sim::brains::OptionValue>& options,
-    std::vector<oa::sim::brains::NetworkFile>& networks
 );
 
 /// The notice when a seated brain's turn fails.

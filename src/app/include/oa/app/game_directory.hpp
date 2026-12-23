@@ -484,9 +484,13 @@ void remember_game_directory(
 /// @param mod_dir the --mod-dir folder; empty when not given
 /// @param base_game whether --base-game was given
 /// @param values loaded preferences
+/// @param key the game's mod folder preference
 /// @return the mod folder; empty for the base game
 [[nodiscard]] fs::path chosen_mod_directory(
-    const fs::path& mod_dir, bool base_game, const oa::platform::preferences::Values& values
+    const fs::path& mod_dir,
+    bool base_game,
+    const oa::platform::preferences::Values& values,
+    std::string_view key = mod_directory_preference
 );
 
 /// Stores the chosen mod folder in the preferences.
@@ -494,28 +498,17 @@ void remember_game_directory(
 /// @param[in,out] values preferences to update
 /// @param folder the mod folder, stored absolute and normalised as UTF-8;
 ///        empty forgets the choice, for the base game
-void remember_mod_directory(oa::platform::preferences::Values& values, const fs::path& folder);
+/// @param key the game's mod folder preference
+void remember_mod_directory(
+    oa::platform::preferences::Values& values,
+    const fs::path& folder,
+    std::string_view key = mod_directory_preference
+);
 
 /// The preference that stores the Kingdoms mod folder. It is not the Total
 /// Annihilation mod folder.
 inline constexpr std::string_view kingdoms_mod_directory_preference =
     "open-annihilation.kingdoms.mod-directory";
-
-/// Returns the Kingdoms mod folder stored in the preferences.
-///
-/// @param values loaded preferences
-/// @return the folder; empty when none is stored
-[[nodiscard]] fs::path
-chosen_kingdoms_mod_directory(const oa::platform::preferences::Values& values);
-
-/// Stores the Kingdoms mod folder in the preferences.
-///
-/// @param[in,out] values preferences to update
-/// @param folder the mod folder, stored absolute and normalised as UTF-8;
-///        empty forgets the choice
-void remember_kingdoms_mod_directory(
-    oa::platform::preferences::Values& values, const fs::path& folder
-);
 
 /// Lists the base games and expansions wholly present in a folder.
 ///

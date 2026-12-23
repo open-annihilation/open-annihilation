@@ -12,6 +12,7 @@
 #include "oa/kingdoms/sim/movement/path_nav.hpp"
 #include "oa/kingdoms/sim/movement/track.hpp"
 #include "oa/kingdoms/sim/visibility/sight.hpp"
+#include "oa/sim/unit_events/slot_targets.hpp"
 #include "oa/sim/unit_events.hpp"
 
 #include <algorithm>
@@ -298,19 +299,13 @@ int32_t sim_weapon_accepts_point(
 void sim_aim_ground(
     const ShotEnv& env, KingdomsUnit& unit, const map::CellPoint& point, uint32_t slot
 ) {
-    constexpr uint32_t retained_dirty_bits = 0xfe08ffffu;
     if (slot >= std::size(unit.weapons))
         not_implemented("weapon slot");
     if (!selected_slot(env, unit, slot))
         return;
-    auto& equipped = unit.weapons[slot];
-    auto target = read_target(equipped);
-    target.unit_or_x = visibility::world_short(point.x);
-    target.marker_or_z = static_cast<uint16_t>(visibility::world_short(point.z));
-    if (target.marker_or_z == unit_target)
-        ++target.marker_or_z;
-    std::memcpy(equipped.block_after_weapon, &target, sizeof target);
-    unit.dirty_bits &= retained_dirty_bits;
+    events::retarget(
+        unit, slot, events::ground_aim(point), events::retained_dirty_bits, read_target
+    );
 }
 
 bool sim_weapon_point(

@@ -515,7 +515,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             return open_pause(runtime);
     }
     if (!runtime.overlay.modal())
-        if (const auto taken = take_units_slider(runtime, event))
+        if (const auto taken = take_room_slider(runtime, event))
             return *taken;
     if (event.kind == MenuEvent::Kind::move) {
         const auto at = overlay_point(runtime, event);
@@ -535,13 +535,9 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         return true;
     if (runtime.overlay.modal())
         return false;
-    if (chatting && key && event.key == menu_keys::enter)
-        return send_room_chat(runtime);
-    if (chatting && event.kind == MenuEvent::Kind::wheel)
-        return runtime.room_chat.scroll(runtime.panel_root, event);
+    if (chatting && event.kind == MenuEvent::Kind::wheel && !runtime.slider_held)
+        return ui::gui::panel::wheel(runtime.panel_root, event.x, event.y, wheel_rows(event));
     const bool changed = runtime.menu->handle(event);
-    if (chatting)
-        runtime.room_chat.typed = runtime.menu->edit_text();
     if (runtime.menu->take_information()) {
         runtime.information = true;
         runtime.options_dialog = std::make_unique<options::Screen>(
@@ -577,9 +573,9 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
                 runtime.cinema.input.pop_front();
         }
         // Scripted matches use the fixed two-seat setup and start directly.
-        // A War Room battle is the exception: its entry lives on the
-        // connection screen, so the screens open for it either way.
-        if (!runtime.match_ticks || war_room_battle_requested(runtime.online_table)) {
+        // A run with a War Room session is the exception: its entry lives on
+        // the connection screen, so the screens open for it either way.
+        if (!runtime.match_ticks || war_room_session_named(runtime.online_table)) {
             if (runtime.session.context == &runtime)
                 runtime.session.expansion = campaign::expansion_installed(
                     *runtime.store, runtime.options.flag("", "PretendNoExpansion", false)
@@ -972,11 +968,6 @@ bool receive_input(void* context) {
         );
     }
     pump_war_room(runtime.online_table, runtime.now);
-    // One live battle leaves after its score report. The closed line is
-    // printed by the pump above, on the frame logout finishes, and the
-    // process then exits. Until that frame the run's frame limit still holds.
-    if (war_room_single_battle(runtime.online_table, true))
-        return false;
     if (!runtime.match && runtime.options_dialog && !runtime.overlay.modal())
         changed = runtime.options_dialog->pulse() || changed;
     auto& cinema = runtime.cinema;
@@ -1064,7 +1055,7 @@ bool receive_input(void* context) {
         changed = true;
     }
     changed = drive_war_room_launch(runtime) || changed;
-    changed = repeat_units_slider(runtime) || changed;
+    changed = repeat_room_slider(runtime) || changed;
     changed = poll_room(runtime) || changed;
     changed = take_room_chat(runtime) || changed;
     if (!runtime.problem.empty()) {

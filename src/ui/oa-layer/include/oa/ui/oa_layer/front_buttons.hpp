@@ -12,7 +12,7 @@
 
 #include "oa/app/shell/window_icon.hpp"
 #include "oa/ui/display_layout.hpp"
-#include "oa/ui/frontend_renderer/artless.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/looks.hpp"
 #include "oa/ui/screen_registry.hpp"
 
@@ -57,9 +57,9 @@ struct FrontButtons {
     /// pixels that were there before it, so a larger window can put the menu
     /// back and draw the icon in its own pixels.
     struct ButtonPixels {
-        oa::ui::frontend_renderer::SourceRect at{}; ///< where it stands, in source pixels
-        std::vector<uint8_t> under{};               ///< the menu before the button, red green blue
-        std::vector<uint8_t> drawn{};               ///< the button, red green blue
+        oa::ui::kit::artless::SourceRect at{}; ///< where it stands, in source pixels
+        std::vector<uint8_t> under{};          ///< the menu before the button, red green blue
+        std::vector<uint8_t> drawn{};          ///< the button, red green blue
         oa::ui::kit::OaButtonState state{oa::ui::kit::OaButtonState::idle};
         oa::ui::kit::OaButtonMark mark{};
         bool kept{}; ///< under and drawn were copied this frame
@@ -116,7 +116,7 @@ struct FrontButtons {
     ///
     /// @return the icon's pixels, which last as long as the layer; an empty
     ///         picture, which draws the OA mark, when it cannot be decoded
-    [[nodiscard]] oa::ui::frontend_renderer::RgbaPicture mods_icon();
+    [[nodiscard]] oa::ui::kit::artless::RgbaPicture mods_icon();
 
     /// Takes an input of the main menu: hovering and pressing the buttons,
     /// and the Settings key. Under a modal screen of the layer, and while
@@ -130,14 +130,14 @@ struct FrontButtons {
     /// replace_scaled needs. Nothing while they do not show.
     ///
     /// @param[in,out] surface the main menu's picture; null draws nothing
-    void draw(oa::ui::frontend_renderer::Surface* surface);
+    void draw(oa::ui::kit::artless::Surface* surface);
 
     /// Notes that this frame's cursor covers a button a larger window draws
     /// again in its own pixels (cursor_above), when it does.
     ///
     /// @param cursor the cursor's rectangle, in the picture's pixels
     /// @return true when it does, so the cursor stays out of the picture
-    bool hold_cursor(const oa::ui::frontend_renderer::SourceRect& cursor);
+    bool hold_cursor(const oa::ui::kit::artless::SourceRect& cursor);
 
     /// Copies the window-size Library and Settings buttons from a presented
     /// frame into a reference, so the reference holds those squares as the
@@ -152,9 +152,9 @@ struct FrontButtons {
     /// @param covered a rectangle of the reference left unchanged, in the
     ///        frame's pixels; empty leaves every button pixel
     void copy_presented(
-        const oa::ui::frontend_renderer::Surface& presented,
-        oa::ui::frontend_renderer::Surface& reference,
-        oa::ui::frontend_renderer::SourceRect covered
+        const oa::ui::kit::artless::Surface& presented,
+        oa::ui::kit::artless::Surface& reference,
+        oa::ui::kit::artless::SourceRect covered
     ) const;
 
     /// When the window shows the buttons larger than the picture's squares,
@@ -165,7 +165,7 @@ struct FrontButtons {
     /// @param[out] frame the copy, when this returns true
     /// @return true when frame holds that copy
     [[nodiscard]] bool
-    replace_scaled(const oa::ui::frontend_renderer::Surface& picture, std::vector<uint8_t>& frame);
+    replace_scaled(const oa::ui::kit::artless::Surface& picture, std::vector<uint8_t>& frame);
 
     /// Draws the icons prepared by replace_scaled, in the window's own
     /// pixels.
@@ -186,9 +186,9 @@ struct FrontButtons {
     /// @param library where the Library button will be drawn
     /// @param settings where the Settings button will be drawn
     void keep_button_under(
-        const oa::ui::frontend_renderer::Surface& surface,
-        oa::ui::frontend_renderer::SourceRect library,
-        oa::ui::frontend_renderer::SourceRect settings
+        const oa::ui::kit::artless::Surface& surface,
+        oa::ui::kit::artless::SourceRect library,
+        oa::ui::kit::artless::SourceRect settings
     );
 
     /// Copies both buttons after they are drawn, with the look each one has.
@@ -198,7 +198,7 @@ struct FrontButtons {
     /// @param library_mark what the Library button wears
     /// @param settings_state how the Settings button looks
     void keep_button_drawn(
-        const oa::ui::frontend_renderer::Surface& surface,
+        const oa::ui::kit::artless::Surface& surface,
         oa::ui::kit::OaButtonState library_state,
         const oa::ui::kit::OaButtonMark& library_mark,
         oa::ui::kit::OaButtonState settings_state
@@ -219,7 +219,7 @@ struct FrontButtons {
     /// @param passes how many times the frame was darkened
     /// @return true when the frame was put back and the texture will be drawn
     bool prepare_sharp_button(
-        const oa::ui::frontend_renderer::Surface& picture,
+        const oa::ui::kit::artless::Surface& picture,
         std::vector<uint8_t>& frame,
         const ButtonPixels& kept,
         int32_t window_x,

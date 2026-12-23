@@ -8,7 +8,7 @@
 
 #include "oa/platform/text_font.hpp"
 #include "oa/test/check.hpp"
-#include "oa/ui/frontend_renderer/artless.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/canvas.hpp"
 #include "oa/ui/kit/theme.hpp"
 #include "oa/ui/paint/painter.hpp"

@@ -3485,7 +3485,9 @@ std::string prepare_launched_room(
     const std::string& advertised,
     std::span<const std::string> maps
 ) {
-    if (!room.name(player, session))
+    // Every machine cuts the name alike, so the players still find their host.
+    constexpr std::size_t session_name_length = 15;
+    if (!room.name(player, session.substr(0, session_name_length)))
         return "The launch's names are too long for a room.";
     // The War Room names a map as its screens show it; the room uses the map's own name.
     if (std::ranges::none_of(maps, [&](const auto& map) { return same_name(map, mission); })) {

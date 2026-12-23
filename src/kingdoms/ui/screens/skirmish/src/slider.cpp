@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "slider.hpp"
+#include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "window_store.hpp"
 
 #include "oa/kingdoms/ui/gui/button_edit.hpp"
@@ -16,6 +17,7 @@
 
 namespace oa::kingdoms::ui::screens_skirmish {
 namespace {
+using gui::panel::find_deep;
 
 using formats::gui::Widget;
 using gui::ToolkitAccess;
@@ -73,9 +75,9 @@ gui::ToolkitAccess Slider::access() {
 }
 
 bool Slider::bind(Widget& slider) {
-    auto* thumb = find(slider, "sbutton");
-    auto* inc = find(slider, "incbutton");
-    auto* dec = find(slider, "decbutton");
+    auto* thumb = find_deep(slider, "sbutton");
+    auto* inc = find_deep(slider, "incbutton");
+    auto* dec = find_deep(slider, "decbutton");
     const auto a = access();
     const auto parent = a.reference(&units);
     panel_ = nullptr;
@@ -114,11 +116,11 @@ bool Slider::bind(Widget& slider) {
 KingdomsWindow* Slider::window(Widget& w) {
     if (&w == panel_)
         return &units.window;
-    if (&w == find(*panel_, "sbutton"))
+    if (&w == find_deep(*panel_, "sbutton"))
         return &thumb_;
-    if (&w == find(*panel_, "incbutton"))
+    if (&w == find_deep(*panel_, "incbutton"))
         return &inc_;
-    if (&w == find(*panel_, "decbutton"))
+    if (&w == find_deep(*panel_, "decbutton"))
         return &dec_;
     return nullptr;
 }

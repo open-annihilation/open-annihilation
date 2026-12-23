@@ -4,6 +4,7 @@
 // Project particles and units, pick features, capture tiled pictures and check display timers.
 #include "oa/kingdoms/present/view/projection.hpp"
 
+#include "oa/base/geometry/camera.hpp"
 #include "oa/kingdoms/ui/frontend/messages.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/scratch_directory.hpp"
@@ -5145,6 +5146,13 @@ int main() {
         flame_cases, flame_calls, view::render_blit_world_sprite, true
     );
     check_sprites<view::KeyedSprite>(hail_cases, hail_calls, view::render_blit_keyed_sprite, true);
+    // The first circle lands one pixel below the joint projection.
+    const auto& circle = circle_cases[0];
+    const auto height = circle.item_pos[1];
+    const auto depth = circle.item_pos[2];
+    const auto row = oa::base::geometry::whole_view_row(height, depth, circle.game_view[1]);
+    OA_CHECK(row == circle_calls[circle.first_call].arguments[2].offset);
+    OA_CHECK(row == oa::base::geometry::view_row(height, depth) - circle.game_view[1] + 1);
     check_sprites<view::TimedSprite>(circle_cases, circle_calls, view::render_blit_timed_sprite);
     check_sprites<view::DueSprite>(due_cases, due_calls, view::render_draw_due_sprite);
     check_quads();

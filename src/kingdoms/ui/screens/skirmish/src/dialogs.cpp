@@ -3,6 +3,7 @@
 
 // Dialog owners for the player list, the map chooser and its read-only view.
 #include "oa/kingdoms/ui/screens_skirmish/dialogs.hpp"
+#include "oa/kingdoms/ui/gui/panel_parts.hpp"
 
 #include "oa/kingdoms/data/languages.hpp"
 #include "oa/kingdoms/ui/frontend/lobby.hpp"
@@ -18,6 +19,7 @@
 
 namespace oa::kingdoms::ui::screens_skirmish {
 namespace {
+using gui::panel::find_deep;
 namespace profiles = frontend::profiles;
 using formats::gui::Kind;
 using formats::gui::Widget;
@@ -80,7 +82,7 @@ bool retire_folder(const fs::path& folder, std::string_view name) {
 
 /// Checks the class before binding controls with fields past the window.
 bool has(Widget& tree, std::string_view name, Kind kind) {
-    auto* hit = find(tree, name);
+    auto* hit = find_deep(tree, name);
     return hit && hit->kind == kind;
 }
 
@@ -271,7 +273,7 @@ struct Dialogs::State {
         hooks.set_state = [](void* p, KingdomsButton& target, int32_t next) {
             if (next >= 0 && next < target.state_count) {
                 target.state_index = next;
-                find(*owner(p).root, "OK")->state = next;
+                find_deep(*owner(p).root, "OK")->state = next;
             }
         };
         hooks.notify = [](void* p, KingdomsWindow&, KingdomsWindow&, const char* name) {
@@ -389,7 +391,7 @@ bool Dialogs::open_map(Widget& root, bool view_only, std::string_view current) {
     auto& s = *state_;
     s.root = &root;
     s.field = nullptr;
-    s.list = find(root, "MapInfo");
+    s.list = find_deep(root, "MapInfo");
     s.prompt.clear();
     s.chooser = {};
     s.maps.selected_slot = window_reference(s, &s.maps.selected);
@@ -408,23 +410,23 @@ bool Dialogs::open_map(Widget& root, bool view_only, std::string_view current) {
     };
     hooks.load = [](void* p, profiles::MapChooser&, const char*) {
         auto& state = State::owner(p);
-        state.ok = window(*find(*state.root, "OK"));
+        state.ok = window(*find_deep(*state.root, "OK"));
         if (!state.chooser.view_only) {
-            state.cancel = window(*find(*state.root, "Cancel"));
+            state.cancel = window(*find_deep(*state.root, "Cancel"));
             state.map_list = {};
-            state.map_list.window = window(*find(*state.root, "MapList"));
+            state.map_list.window = window(*find_deep(*state.root, "MapList"));
         }
         state.rows = {};
         state.rows.window = window(*state.list);
-        state.row = window(*find(*state.root, "LineTemplate"));
-        state.label = window(*find(*state.root, "MapView"));
+        state.row = window(*find_deep(*state.root, "LineTemplate"));
+        state.label = window(*find_deep(*state.root, "MapView"));
     };
     hooks.wrap = [](void* p, KingdomsWindow& view) {
-        find(*State::owner(p).root, "MapView")->enabled = view.enabled = 1;
+        find_deep(*State::owner(p).root, "MapView")->enabled = view.enabled = 1;
     };
     hooks.write_template = [](void* p, std::ostream& output, KingdomsGroupBox& line) {
         output << line.height;
-        find(*State::owner(p).root, "LineTemplate")->enabled = 0;
+        find_deep(*State::owner(p).root, "LineTemplate")->enabled = 0;
     };
     hooks.clear = [](void* p, KingdomsListBox& list) {
         auto& info = *State::owner(p).list;
@@ -437,7 +439,7 @@ bool Dialogs::open_map(Widget& root, bool view_only, std::string_view current) {
         int32_t height{};
         if (data.lines >> height && height > 0 && state.list->height >= 0)
             state.list->last_row = state.list->height / height - 1;
-        if (auto* row = find(*state.root, "MapNameEntryTemplate"))
+        if (auto* row = find_deep(*state.root, "MapNameEntryTemplate"))
             row->enabled = 0;
     };
     profiles::ui_open_map_chooser(s.chooser, s.maps, current, view_only, s.windows(), hooks);
@@ -453,8 +455,8 @@ bool Dialogs::open_players(Widget& root, std::string_view current) {
         return false;
     auto& s = *state_;
     s.root = &root;
-    s.list = find(root, "PlayerList");
-    s.field = find(root, "PlayerEditName");
+    s.list = find_deep(root, "PlayerList");
+    s.field = find_deep(root, "PlayerEditName");
     s.prompt.clear();
     s.player_dialog.window = window(root);
     if (!current.empty())
@@ -463,16 +465,16 @@ bool Dialogs::open_players(Widget& root, std::string_view current) {
     s.read_names();
     s.rows = {};
     s.rows.window = window(*s.list);
-    s.row = window(*find(root, "ListNameTemplate"));
-    s.label = window(*find(root, "PlayerName"));
-    s.ok = window(*find(root, "OK"));
-    s.cancel = window(*find(root, "Cancel"));
-    if (auto* button = find(root, "Delete"))
+    s.row = window(*find_deep(root, "ListNameTemplate"));
+    s.label = window(*find_deep(root, "PlayerName"));
+    s.ok = window(*find_deep(root, "OK"));
+    s.cancel = window(*find_deep(root, "Cancel"));
+    if (auto* button = find_deep(root, "Delete"))
         s.remove = window(*button);
     s.edit = {};
     s.edit.window = window(*s.field);
     s.field->edit_text.text.clear();
-    find(root, "ListNameTemplate")->enabled = 0;
+    find_deep(root, "ListNameTemplate")->enabled = 0;
     s.refresh_players();
     s.update_text();
     return true;
@@ -485,7 +487,7 @@ void Dialogs::select_map(std::string_view name) {
 
 DialogAction Dialogs::click(Widget& control, bool double_click) {
     auto& s = *state_;
-    if (!s.root || !s.prompt.empty() || find(*s.root, control.name.text) != &control)
+    if (!s.root || !s.prompt.empty() || find_deep(*s.root, control.name.text) != &control)
         return DialogAction::none;
     auto* source = s.control(control.name.text);
     if (!source)
@@ -522,7 +524,7 @@ DialogAction Dialogs::key(int32_t code) {
     if (code == enter_key || code == escape_key) {
         const auto& key_name = code == enter_key ? s.root->enter_key : s.root->escape_key;
         auto* button =
-            find(*s.root, key_name.empty() ? (code == enter_key ? "OK" : "Cancel") : key_name);
+            find_deep(*s.root, key_name.empty() ? (code == enter_key ? "OK" : "Cancel") : key_name);
         if (button)
             return click(*button);
         s.root = nullptr;

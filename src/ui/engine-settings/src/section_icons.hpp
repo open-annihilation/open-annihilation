@@ -8,7 +8,7 @@
 #pragma once
 
 #include "oa/ui/engine_settings/dialog.hpp"
-#include "oa/ui/frontend_renderer/artless.hpp"
+#include "oa/ui/kit/artless.hpp"
 
 #include <cstdint>
 

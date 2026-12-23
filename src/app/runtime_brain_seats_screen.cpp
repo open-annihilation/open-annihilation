@@ -1248,20 +1248,8 @@ struct Runtime::BrainSeatsScreen final : LayerScreen {
     /// @param action the gamepad action
     /// @return none or redraw when the screen takes it; pass otherwise
     LayerAnswer pad_action(pad::Action action) override {
-        if (action == pad::Action::press)
-            return key(kit::Key::enter, 0);
-        if (action == pad::Action::focus_next)
-            return key(kit::Key::tab, 0);
-        if (action == pad::Action::focus_previous)
-            return key(kit::Key::back_tab, 0);
-        if (action == pad::Action::focus_up)
-            return key(kit::Key::up, 0);
-        if (action == pad::Action::focus_down)
-            return key(kit::Key::down, 0);
-        if (action == pad::Action::focus_left)
-            return key(kit::Key::left, 0);
-        if (action == pad::Action::focus_right)
-            return key(kit::Key::right, 0);
+        if (const auto pressed = oa::ui::oa_layer::focus_key(action))
+            return key(*pressed, 0);
         return LayerAnswer::pass;
     }
 

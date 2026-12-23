@@ -331,6 +331,15 @@ enum class Action : uint8_t {
     photo_mark,
 };
 
+/// A move between menu controls or a press on the focused control.
+enum class FocusStep : uint8_t { none, up, down, left, right, previous, next, press };
+
+/// Returns the focus step shared by menus in both games.
+///
+/// @param action the gamepad action
+/// @return the step, or none for actions the screen handles separately
+[[nodiscard]] FocusStep focus_step(Action action) noexcept;
+
 /// One button's meaning in a layer.
 struct Binding {
     Action action{Action::none}; ///< what it does

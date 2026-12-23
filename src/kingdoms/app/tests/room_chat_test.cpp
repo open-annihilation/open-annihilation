@@ -12,11 +12,12 @@
 #include "loopback_address.hpp"
 #include "capture_records.hpp"
 #include "lan.hpp"
-#include "runtime.hpp"
+#include "runtime_calls.hpp"
 
 #include "oa/app/shell/web_address_opener.hpp"
 #include "oa/kingdoms/app/multiplayer_fixture.hpp"
 #include "oa/kingdoms/netgame/records.hpp"
+#include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "oa/kingdoms/ui/screens_multiplayer.hpp"
 #include "oa/platform/system.hpp"
 #include "oa/test/check.hpp"
@@ -548,6 +549,145 @@ void screen_fallback_names(oa::AssetStore& assets) {
     }
 }
 
+/// One machine in the installed online battle room.
+struct OnlineRoom {
+    std::ostringstream log;
+    oa::kingdoms::platform::Options preferences;
+    app::MenuPanels panels;
+    netgame::lobby::BattleRoomMenu controls{};
+    app::Runtime runtime;
+
+    OnlineRoom(oa::AssetStore& assets, bool hosting) : panels(assets, preferences) {
+        runtime.lan = std::make_unique<app::LanRoom>(hosting, log);
+        app::LoadProbe::arm(*runtime.lan, hosting ? 1 : 2, hosting ? 2 : 1);
+        static_cast<void>(app::LoadProbe::take_sent(*runtime.lan));
+        app::fixture::bind_chat_font(runtime.session, assets);
+        panels.open(app::menu::Destination::machine, &controls, 1, 1);
+        OA_CHECK(panels.root.has_value());
+        // The room draws the list's bar after the list.
+        if (panels.root) {
+            runtime.panel_root = *panels.root;
+            ui::gui::panel::flatten(runtime.panel_root);
+        }
+        runtime.menu = std::make_unique<app::MenuInput>(runtime.panel_root);
+        runtime.war_room_launch_active = runtime.in_room = true;
+        OA_CHECK(runtime.online_room_open());
+    }
+
+    /// Types a line and presses Enter.
+    void say(std::string_view line) {
+        using app::MenuEvent;
+        for (char letter : line)
+            static_cast<void>(runtime.menu->handle({MenuEvent::Kind::key, 0, 0, letter}));
+        OA_CHECK(runtime.menu->edit_text() == line);
+        static_cast<void>(
+            runtime.menu->handle({MenuEvent::Kind::key, 0, 0, app::menu_keys::enter})
+        );
+        OA_CHECK(runtime.menu->take_action() == app::MenuAction::chat);
+        OA_CHECK(app::runtime_calls::take_room_line(runtime));
+        OA_CHECK(runtime.menu->edit_text().empty());
+    }
+
+    /// Takes what the other machine sent and shows it.
+    bool hear(OnlineRoom& other) {
+        for (const auto& record : app::LoadProbe::take_sent(*other.runtime.lan)) {
+            app::LoadProbe::feed(*runtime.lan, record);
+            OA_CHECK(app::LoadProbe::dispatch(*runtime.lan));
+        }
+        return app::runtime_calls::take_room_chat(runtime);
+    }
+
+    /// The chat list's box.
+    const oa::formats::gui::Widget& list() {
+        auto* found = ui::gui::panel::find(runtime.panel_root, "UserChat");
+        OA_CHECK(found != nullptr);
+        return found != nullptr ? *found : runtime.panel_root;
+    }
+
+    /// The words of a row of the chat list.
+    std::string row(std::size_t index) {
+        const auto& rows = list().children;
+        OA_CHECK(index < rows.size() && !rows[index].texts.empty());
+        return index < rows.size() && !rows[index].texts.empty()
+                   ? rows[index].texts.front().text.text
+                   : std::string{};
+    }
+};
+
+/// In the online battle room a line one player types reaches the other one's
+/// list, and both lists show it with its writer's name.
+void online_rooms_chat(oa::AssetStore& assets) {
+    OnlineRoom host(assets, true);
+    OnlineRoom guest(assets, false);
+    host.say("hello, room");
+    OA_CHECK(host.list().item_count == 1 && host.row(0) == "Host: hello, room");
+    OA_CHECK(guest.list().item_count == 0);
+    OA_CHECK(guest.hear(host));
+    // The guest's own seat is the first of its machine, so its host has the other name.
+    const auto writer = guest.runtime.lan->player_name(1);
+    OA_CHECK(guest.list().item_count == 1 && guest.row(0) == writer + ": hello, room");
+    guest.say("hello back");
+    OA_CHECK(host.hear(guest));
+    OA_CHECK(host.list().item_count == 2 && guest.list().item_count == 2);
+    OA_CHECK(host.row(1) == host.runtime.lan->player_name(1) + ": hello back");
+    OA_CHECK(!host.hear(guest));
+
+    // The recorder's command stays on the machine it is typed on.
+    host.say(".record evening");
+    OA_CHECK(app::LoadProbe::take_sent(*host.runtime.lan).empty());
+    OA_CHECK(host.list().item_count == 2);
+
+    // A long line takes more rows and loses nothing.
+    const std::string sentence =
+        "shall we take the bridge together, or hold the gate until the dragons arrive?";
+    host.say(sentence);
+    OA_CHECK(guest.hear(host));
+    const auto rows = static_cast<std::size_t>(guest.list().item_count);
+    OA_CHECK(rows > 3);
+    std::string joined;
+    for (std::size_t row = 2; row < rows; ++row)
+        joined += guest.row(row);
+    std::erase(joined, ' ');
+    auto expected = writer + ":" + sentence;
+    std::erase(expected, ' ');
+    OA_CHECK(joined == expected);
+
+    // A full list follows its newest line until the player scrolls back.
+    for (int line = 0; line < 30; ++line)
+        host.say("line " + std::to_string(line));
+    OA_CHECK(guest.hear(host));
+    auto& shown = guest.list();
+    OA_CHECK(shown.last_row == shown.item_count - 1);
+    app::MenuEvent wheel{app::MenuEvent::Kind::wheel, shown.x + 5, shown.y + 5};
+    wheel.notches = 100;
+    OA_CHECK(
+        ui::gui::panel::wheel(
+            guest.runtime.panel_root, wheel.x, wheel.y, app::runtime_calls::wheel_rows(wheel)
+        )
+    );
+    OA_CHECK(shown.first_row == 0);
+    host.say("one more");
+    OA_CHECK(guest.hear(host));
+    OA_CHECK(shown.first_row == 0);
+
+    // The bar's lower arrow goes down one row, and the lines that come while it is
+    // held are in the list once it is let go.
+    const auto pointer = [&](app::MenuEvent::Kind kind) {
+        const auto& arrow = *(&shown + 4);
+        return app::take_room_slider(
+            guest.runtime, {kind, arrow.x + arrow.width / 2, arrow.y + arrow.height / 2}
+        );
+    };
+    OA_CHECK(pointer(app::MenuEvent::Kind::press) == true);
+    OA_CHECK(shown.first_row == 1);
+    const auto before = shown.item_count;
+    host.say("while held");
+    OA_CHECK(guest.hear(host));
+    OA_CHECK(shown.item_count == before);
+    OA_CHECK(pointer(app::MenuEvent::Kind::release) == true);
+    OA_CHECK(shown.item_count == before + 1 && shown.first_row == 1);
+}
+
 } // namespace
 
 int main() {
@@ -599,6 +739,7 @@ int main() {
             return oa::test::check_exit_status();
         std::printf("room-chat screen %s ran\n", scenario);
     }
+    online_rooms_chat(assets);
     screen_match_names_win(assets);
     screen_fallback_names(assets);
     std::printf("room-chat screen names ran\n");

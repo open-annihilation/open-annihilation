@@ -28,7 +28,7 @@
 // the full hash is its SHA-256, and the sim hash the SHA-256 of its sim-scope
 // part, which every machine of a network game must share.
 //
-// This layer reads bytes and plain values only and never opens a file.
+// The resolver takes bytes and plain values; mod_profile/files.hpp reads files.
 #pragma once
 
 #include "oa/base/sha256.hpp"

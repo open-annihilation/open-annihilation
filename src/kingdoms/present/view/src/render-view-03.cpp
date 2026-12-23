@@ -3,6 +3,7 @@
 
 #include "oa/kingdoms/present/view/projection.hpp"
 
+#include "oa/base/geometry/camera.hpp"
 #include "oa/base/bytes.hpp"
 #include "oa/kingdoms/present/view.hpp"
 #include "oa/sim/selection_shared.hpp"
@@ -42,7 +43,7 @@ int32_t difference(int32_t x, int32_t y) noexcept {
 PicturePoint project_world_point(const KingdomsGame& game, CellPoint point) noexcept {
     return {
         difference(world_short(point.x), game.view_x),
-        difference(world_short(point.z) - (world_short(point.y) >> 1), game.view_y)
+        oa::base::geometry::whole_view_row(point.y, point.z, game.view_y)
     };
 }
 
@@ -246,14 +247,14 @@ bool render_project_unit_quad(
     for (const auto& corner : corners) {
         battle::AxisVector rotated{};
         battle::sim_rotate_vector_three_axes(corner, rotated, angles);
-        const auto height = world_short(
-            static_cast<int32_t>(
-                static_cast<uint32_t>(unit.pos_y) + static_cast<uint32_t>(rotated.y)
-            )
+        const auto height = static_cast<int32_t>(
+            static_cast<uint32_t>(unit.pos_y) + static_cast<uint32_t>(rotated.y)
         );
         *next++ = {
             world_short(static_cast<int32_t>(x + static_cast<uint32_t>(rotated.x))),
-            world_short(static_cast<int32_t>(z - static_cast<uint32_t>(rotated.z))) - (height >> 1)
+            oa::base::geometry::whole_view_row(
+                height, static_cast<int32_t>(z - static_cast<uint32_t>(rotated.z))
+            )
         };
     }
     if (!core::render_point_in_polygon(

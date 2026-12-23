@@ -20,13 +20,4 @@ bool load_screen(const AssetStore& store, std::string_view name, Widget& root) {
     return true;
 }
 
-Widget* find(Widget& root, std::string_view name) {
-    if (root.name.text == name)
-        return &root;
-    for (auto& child : root.children)
-        if (auto* found = find(child, name))
-            return found;
-    return nullptr;
-}
-
 } // namespace oa::kingdoms::ui::screens_skirmish

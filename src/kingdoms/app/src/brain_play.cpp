@@ -13,12 +13,9 @@
 #include "oa/kingdoms/ui/screens_skirmish/room.hpp"
 
 #include "oa/app/brain_match.hpp"
-#include "oa/base/sha256.hpp"
+#include "oa/app/brain_package.hpp"
 #include "oa/base/text.hpp"
 #include "oa/data/brain_library/library.hpp"
-#include "oa/formats/oabrain/manifest.hpp"
-#include "oa/formats/oamod.hpp"
-#include "oa/formats/oamut/manifest.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/sim/brains/seat.hpp"
 
@@ -26,7 +23,6 @@
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
-#include <fstream>
 #include <iostream>
 #include <optional>
 #include <string>
@@ -36,7 +32,17 @@
 namespace oa::kingdoms::app {
 namespace {
 
-constexpr std::size_t kPackageBytes = std::size_t{128} << 20;
+/// The words this game refuses a package with, and its rules. The folder of
+/// a brain named by its path need not have the brain's id.
+constexpr oa::app::PackagePolicy package_policy{
+    .missing = "the brain folder could not be read",
+    .unreadable = "the brain folder could not be read",
+    .link = "a brain package cannot hold a symbolic link",
+    .outside_path = "the brain folder could not be read",
+    .too_large = "the brain package is larger than 128 MiB",
+    .refuse_folder_link = true,
+    .origin_anywhere = true,
+};
 
 struct HeldSeat {
     bool used{false};
@@ -54,17 +60,6 @@ struct HeldSeat {
     std::string commander{};
     uint64_t instructions{};
     oa::sim::brains::ToolSeat tool{};
-};
-
-struct LoadedFile {
-    std::string path{};
-    std::vector<uint8_t> bytes{};
-};
-
-struct OptionStore {
-    std::string id{};
-    std::string text{};
-    oa::sim::brains::OptionValue value{};
 };
 
 } // namespace
@@ -410,137 +405,6 @@ bool play_order_of(void* context, const oa::sim::brains::PlayedOrder* order) {
     );
 }
 
-std::string read_one(
-    const std::filesystem::path& root,
-    const std::filesystem::path& path,
-    std::vector<LoadedFile>& files,
-    std::size_t& total
-) {
-    std::error_code code;
-    const std::filesystem::path relative = std::filesystem::relative(path, root, code);
-    if (code)
-        return "the brain folder could not be read";
-    const std::string generic = oa::platform::path_to_generic_utf8(relative);
-    if (generic.empty() || generic == ".." || generic.rfind("../", 0) == 0 ||
-        generic.find("/../") != std::string::npos)
-        return "the brain folder could not be read";
-    std::ifstream in(path, std::ios::binary);
-    if (!in)
-        return "the brain folder could not be read";
-    in.seekg(0, std::ios::end);
-    const auto end = in.tellg();
-    if (end < 0)
-        return "the brain folder could not be read";
-    const auto size = static_cast<std::size_t>(end);
-    if (size > kPackageBytes || total > kPackageBytes - size)
-        return "the brain package is larger than 128 MiB";
-    in.seekg(0, std::ios::beg);
-    LoadedFile file;
-    file.path = generic;
-    file.bytes.resize(size);
-    if (size != 0 &&
-        !in.read(reinterpret_cast<char*>(file.bytes.data()), static_cast<std::streamsize>(size)))
-        return "the brain folder could not be read";
-    total += size;
-    files.push_back(std::move(file));
-    return {};
-}
-
-std::string read_tree(
-    const std::filesystem::path& root,
-    const std::filesystem::path& dir,
-    std::vector<LoadedFile>& files,
-    std::size_t& total
-) {
-    std::error_code code;
-    std::filesystem::directory_iterator cursor(dir, code);
-    if (code)
-        return "the brain folder could not be read";
-    const std::filesystem::directory_iterator end;
-    while (cursor != end) {
-        const std::filesystem::directory_entry entry = *cursor;
-        std::error_code status;
-        if (entry.is_symlink(status) || status)
-            return "a brain package cannot hold a symbolic link";
-        if (entry.is_directory(status)) {
-            const std::string nested = read_tree(root, entry.path(), files, total);
-            if (!nested.empty())
-                return nested;
-        } else if (entry.is_regular_file(status) && entry.path().filename() != ".oa-origin.yaml") {
-            const std::string read = read_one(root, entry.path(), files, total);
-            if (!read.empty())
-                return read;
-        }
-        cursor.increment(code);
-        if (code)
-            return "the brain folder could not be read";
-    }
-    return {};
-}
-
-std::string load_folder(
-    const std::filesystem::path& folder,
-    std::vector<LoadedFile>& files,
-    oa::formats::oabrain::Manifest& manifest
-) {
-    std::error_code code;
-    if (std::filesystem::is_symlink(folder, code) || code ||
-        !std::filesystem::is_directory(folder, code) || code)
-        return "the brain folder could not be read";
-    std::size_t total = 0;
-    const std::string walked = read_tree(folder, folder, files, total);
-    if (!walked.empty())
-        return walked;
-    const LoadedFile* manifest_file = nullptr;
-    for (const LoadedFile& file : files) {
-        if (file.path == oa::formats::oabrain::manifest_file)
-            manifest_file = &file;
-    }
-    if (manifest_file == nullptr)
-        return "oabrain.yaml is missing";
-    std::vector<oa::formats::oabrain::Problem> problems;
-    if (!oa::formats::oabrain::read_manifest(manifest_file->bytes, manifest, problems)) {
-        if (problems.empty())
-            return "oabrain.yaml could not be read";
-        return oa::formats::oabrain::describe(problems.front());
-    }
-    for (const LoadedFile& file : files) {
-        if (oa::formats::oabrain::file_role(file.path, manifest) ==
-            oa::formats::oabrain::FileRole::outside)
-            return file.path + " is not a file a brain may hold";
-    }
-    return {};
-}
-
-void store_option(const oa::formats::oamut::Option& option, OptionStore& made) {
-    made.id = option.id;
-    made.text.clear();
-    made.value = {};
-    made.value.id = made.id;
-    if (option.type == oa::formats::oamut::OptionType::number) {
-        made.value.kind = oa::sim::brains::OptionKind::number;
-        made.value.number = oa::formats::oamod::number_to_double(option.number_default);
-        return;
-    }
-    if (option.type == oa::formats::oamut::OptionType::choice) {
-        made.value.kind = oa::sim::brains::OptionKind::choice;
-        if (option.values.empty())
-            return;
-        const std::size_t index =
-            option.default_index < option.values.size() ? option.default_index : 0;
-        const oa::formats::oamut::ChoiceValue& listed = option.values[index];
-        if (listed.number) {
-            made.value.number = oa::formats::oamod::number_to_double(listed.number_value);
-            return;
-        }
-        made.text = listed.text;
-        made.value.text = made.text;
-        return;
-    }
-    made.value.kind = oa::sim::brains::OptionKind::toggle;
-    made.value.toggle = option.toggle_default;
-}
-
 std::string open_reason(const oa::data::script_host::ScriptError& error) {
     const std::string text = oa::data::script_host::describe(error);
     if (!text.empty())
@@ -558,77 +422,24 @@ std::string seat_package(
     const oa::data::brain_facts::GameFacts& facts
 ) {
     HeldSeat& held = match.seats[static_cast<std::size_t>(player)];
-    std::vector<LoadedFile> loaded;
-    oa::formats::oabrain::Manifest manifest;
-    const std::string loaded_error = load_folder(folder, loaded, manifest);
-    if (!loaded_error.empty())
-        return loaded_error;
-    if (!manifest.id.empty())
-        held.id = manifest.id;
-    if (manifest.levels.empty())
-        return "the brain has no level";
-    const oa::formats::oabrain::Level* level = nullptr;
-    if (asked_level.empty())
-        level = &manifest.levels.front();
-    else {
-        level = oa::formats::oabrain::find_level(manifest, asked_level);
-        if (level == nullptr)
-            return "unknown level " + std::string(asked_level);
-    }
-    std::vector<oa::sim::brains::NetworkFile> networks;
-    networks.reserve(manifest.networks.size());
-    for (const oa::formats::oabrain::Network& network : manifest.networks) {
-        const LoadedFile* file = nullptr;
-        for (const LoadedFile& candidate : loaded) {
-            if (candidate.path == network.file)
-                file = &candidate;
-        }
-        if (file == nullptr)
-            return network.file + " is not among the package files";
-        const std::optional<oa::base::sha256::Digest> digest =
-            oa::base::sha256::parse_hex(network.sha256);
-        if (!digest)
-            return network.file + " has no sha256";
-        if (oa::base::sha256::digest_of(file->bytes) != *digest)
-            return network.file + " does not match its sha256 in oabrain.yaml";
-        oa::sim::brains::NetworkFile row;
-        row.id = network.id;
-        row.path = network.file;
-        row.sha256 = *digest;
-        networks.push_back(row);
-    }
-    std::vector<OptionStore> stored;
-    stored.reserve(manifest.options.size());
-    for (const oa::formats::oamut::Option& option : manifest.options) {
-        OptionStore made;
-        store_option(option, made);
-        stored.push_back(std::move(made));
-    }
-    std::vector<oa::sim::brains::OptionValue> options;
-    options.reserve(stored.size());
-    for (OptionStore& made : stored) {
-        made.value.id = made.id;
-        made.value.text = made.text;
-        options.push_back(made.value);
-    }
-    std::vector<oa::sim::brains::PackageFile> files;
-    files.reserve(loaded.size());
-    for (const LoadedFile& file : loaded)
-        files.push_back(oa::sim::brains::PackageFile{file.path, file.bytes});
+    std::string error;
+    const std::optional<oa::app::InstalledBrain> installed =
+        oa::app::read_brain_package(folder, package_policy, error);
+    if (!installed)
+        return error;
+    held.id = installed->manifest.id;
+    oa::app::ResolvedSeat resolved;
+    if (!oa::app::resolve_package_seat(*installed, asked_level, {}, true, resolved, error))
+        return error;
+    resolved.difficulty = static_cast<int32_t>(resolved.manifest_difficulty);
 
+    std::vector<oa::sim::brains::PackageFile> files;
+    std::vector<oa::sim::brains::OptionValue> options;
+    std::vector<oa::sim::brains::NetworkFile> networks;
     oa::sim::brains::ToolSeatSpec spec;
-    spec.spec.player = static_cast<uint8_t>(player);
-    spec.spec.id = manifest.id;
-    spec.spec.name = manifest.name;
-    spec.spec.entry = manifest.entry;
-    spec.spec.level = level->id;
-    const std::string version = oa::formats::oamut::version_text(manifest.version);
-    spec.spec.version = version;
-    spec.spec.difficulty = static_cast<int32_t>(level->difficulty);
-    spec.spec.full_awareness = manifest.full_awareness;
-    spec.spec.options = options;
-    spec.spec.files = files;
-    spec.spec.networks = networks;
+    spec.spec = oa::app::seat_spec(
+        static_cast<uint8_t>(player), *installed, resolved, files, options, networks
+    );
     // ComputerHost is still the Total Annihilation host. Kingdoms leaves its
     // world null and answers through the calls below.
     spec.calls.host.context = &match;
@@ -653,13 +464,14 @@ std::string seat_package(
         match.definitions.empty() ? nullptr : match.definitions.data();
     bind_definitions(spec, defs, match.definitions.size());
 
-    oa::data::script_host::ScriptError error;
-    std::optional<oa::sim::brains::ToolSeat> opened = oa::sim::brains::ToolSeat::open(spec, error);
+    oa::data::script_host::ScriptError open_error;
+    std::optional<oa::sim::brains::ToolSeat> opened =
+        oa::sim::brains::ToolSeat::open(spec, open_error);
     if (!opened)
-        return open_reason(error);
+        return open_reason(open_error);
     held.tool = std::move(*opened);
-    held.version = version;
-    held.level = level->id;
+    held.version = resolved.version;
+    held.level = resolved.level;
     held.used = true;
     const oa::sim::brains::SeatOutcome& outcome = held.tool.outcome();
     if (outcome.load_ran)

@@ -16,7 +16,6 @@
 #include "oa/data/mutators/loadout.hpp"
 #include "oa/data/mutators/pipeline.hpp"
 #include "oa/netgame/room_loadout/room_loadout.hpp"
-#include "oa/formats/oamut/manifest.hpp"
 #include "oa/netgame/presence.hpp"
 #include "oa/netgame/records.hpp"
 #include "oa/ui/frontend_multiplayer/lobby.hpp"
@@ -29,7 +28,6 @@
 #include <exception>
 #include <filesystem>
 #include <iostream>
-#include <map>
 #include <optional>
 #include <ostream>
 #include <string>
@@ -41,7 +39,6 @@ namespace oa::app {
 
 namespace mutators = oa::data::mutators;
 namespace mp = oa::ui::frontend_multiplayer;
-namespace oamut = oa::formats::oamut;
 
 namespace {
 
@@ -102,19 +99,6 @@ std::filesystem::file_time_type mutators_stamp(
             latest = when;
     }
     return latest;
-}
-
-/// The clash mode a mutator plays when the player and its manifest name none.
-///
-/// The same preference the match start reads, so the room's digest is the
-/// one that start makes.
-///
-/// @param values the preferences
-/// @return the mode
-oamut::ClashMode clash_default_of(const std::map<std::string, std::string>& values) {
-    const auto stored = values.find(std::string{mutators::clash_default_preference});
-    return stored == values.end() ? mutators::clash_setting_default
-                                  : mutators::clash_from_setting(stored->second);
 }
 
 /// The clash-mode mask on the host's current presence record.
@@ -822,8 +806,7 @@ void Runtime::greet_room_peers() {
 void Runtime::remember_wanted() {
     RoomMutatorState& state = ensure_room_mutators();
     const std::string sim = simulation_hash(*this);
-    const mutators::Loadout loadout =
-        mutators::loadout_of(state.chosen, clash_default_of(preference_values_));
+    const mutators::Loadout loadout = mutators::loadout_of(state.chosen, mutator_clash_default());
     const oa::base::sha256::Digest digest = mutators::loadout_digest(loadout);
     const uint32_t modes = mutators::presence_clash_mask(loadout);
     if (state.wanted_set && state.wanted_stamp == state.chosen_stamp && state.wanted_sim == sim &&

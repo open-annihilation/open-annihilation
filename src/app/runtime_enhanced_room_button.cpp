@@ -752,11 +752,8 @@ struct Runtime::EnhancedRoomScreen final : LayerScreen {
     ///
     /// @return none or redraw when the switch takes the step; pass otherwise
     LayerAnswer shortcut(uint32_t /*sdl_key*/, uint16_t /*modifiers*/) override {
-        const MenuMove move = runtime_.menu_move(MenuMoveCount::down).move;
-        if (move == MenuMove::next)
-            return answer_key(kit::Key::tab);
-        if (move == MenuMove::previous)
-            return answer_key(kit::Key::back_tab);
+        if (const auto step = runtime_.order_step())
+            return answer_key(*step);
         return LayerAnswer::pass;
     }
 
@@ -765,20 +762,8 @@ struct Runtime::EnhancedRoomScreen final : LayerScreen {
     /// @param action the gamepad action
     /// @return none or redraw when the switch takes it; pass otherwise
     LayerAnswer pad_action(pad::Action action) override {
-        if (action == pad::Action::press)
-            return answer_key(kit::Key::enter);
-        if (action == pad::Action::focus_next)
-            return answer_key(kit::Key::tab);
-        if (action == pad::Action::focus_previous)
-            return answer_key(kit::Key::back_tab);
-        if (action == pad::Action::focus_up)
-            return answer_key(kit::Key::up);
-        if (action == pad::Action::focus_down)
-            return answer_key(kit::Key::down);
-        if (action == pad::Action::focus_left)
-            return answer_key(kit::Key::left);
-        if (action == pad::Action::focus_right)
-            return answer_key(kit::Key::right);
+        if (const auto pressed = oa::ui::oa_layer::focus_key(action))
+            return answer_key(*pressed);
         return LayerAnswer::pass;
     }
 

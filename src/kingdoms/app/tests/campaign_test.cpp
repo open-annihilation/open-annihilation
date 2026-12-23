@@ -6,6 +6,7 @@
 #include "oa/kingdoms/sim/map/footprint.hpp"
 #include "oa/kingdoms/sim/scenario/mission_end.hpp"
 #include "oa/kingdoms/sim/scenario/victory.hpp"
+#include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "oa/data/campaign_file.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/scratch_directory.hpp"
@@ -265,12 +266,12 @@ void check_captions() {
     oa::formats::gui::Widget title;
     title.texts.resize(2);
     title.state = 0;
-    oa::kingdoms::app::caption(title, "Book of Darien");
+    oa::kingdoms::ui::gui::panel::caption_existing(title, "Book of Darien");
     title.state = 1;
-    oa::kingdoms::app::caption(title, "The Iron Plague");
+    oa::kingdoms::ui::gui::panel::caption_existing(title, "The Iron Plague");
     for (int state : {-1, 2}) {
         title.state = state;
-        oa::kingdoms::app::caption(title, "");
+        oa::kingdoms::ui::gui::panel::caption_existing(title, "");
     }
     OA_CHECK(title.texts[0].text.text == "Book of Darien" && title.texts[0].text.length == 14);
     OA_CHECK(title.texts[1].text.text == "The Iron Plague" && title.texts[1].text.length == 15);

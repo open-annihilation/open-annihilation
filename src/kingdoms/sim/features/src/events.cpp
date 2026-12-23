@@ -6,6 +6,7 @@
 
 #include "oa/base/game_math.hpp"
 #include "oa/kingdoms/sim/features.hpp"
+#include "oa/kingdoms/sim/features/picture_cursor.hpp"
 
 #include <cstddef>
 #include <span>
@@ -126,13 +127,8 @@ void bind_picture(
     const FeatureEvents& events, FeatureAnimation& animation, std::size_t offset, oa_ref32 sequence
 ) {
     const auto* frames = require(events.sequence, "feature sequence")(events.context, sequence);
-    oa::sim::sprite_animation::Cursor cursor{};
-    oa::sim::sprite_animation::initialize(cursor, require(frames, "feature sequence"), 0);
     auto value = picture_cursor(animation, offset);
-    value.frame = cursor.frame_index;
-    value.remaining = cursor.remaining_ticks;
-    value.repeat = cursor.repeat_flag;
-    value.sequence = sequence;
+    picture::bind(value, require(frames, "feature sequence"), sequence);
     set_picture_cursor(animation, offset, value);
 }
 

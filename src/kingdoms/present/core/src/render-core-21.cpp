@@ -9,6 +9,7 @@
 #include "oa/formats/hpi.hpp"
 #include "oa/present/drawing/sprite.hpp"
 #include "oa/sim/sprite_animation.hpp"
+#include "oa/kingdoms/sim/features/picture_cursor.hpp"
 
 #include <algorithm>
 #include <cstring>
@@ -43,25 +44,9 @@ std::span<const std::string_view> pending_render_core_21() noexcept {
 }
 
 namespace {
+namespace packed = oa::kingdoms::sim::features::picture;
 namespace anim = oa::sim::sprite_animation;
 namespace drawing = oa::present::drawing;
-
-/// Resolves a cursor only for the duration of one animation operation.
-anim::Cursor animation_cursor(
-    const KingdomsFeatureCursor& cursor, const formats::gaf::Sequence* sequence
-) noexcept {
-    return {cursor.frame, cursor.remaining, cursor.repeat, cursor.sequence ? sequence : nullptr};
-}
-
-/// Saves the playback state without touching the bytes after the repeat flag.
-void store_cursor(
-    KingdomsFeatureCursor& cursor, const anim::Cursor& playback, oa_ref32 reference
-) noexcept {
-    cursor.frame = playback.frame_index;
-    cursor.remaining = playback.remaining_ticks;
-    cursor.repeat = playback.repeat_flag;
-    cursor.sequence = playback.active() ? reference : 0;
-}
 
 using oa::base::game_math::truncate_low32;
 constexpr unsigned fraction_bits = 16;
@@ -129,13 +114,13 @@ void render_release_held_palette(oa_ref32& held, const HeldPaletteHooks& hooks) 
 const formats::gaf::Frame* render_frame_pointer(
     const KingdomsFeatureCursor& cursor, const formats::gaf::Sequence* sequence
 ) noexcept {
-    return anim::current_frame(animation_cursor(cursor, sequence));
+    return anim::current_frame(packed::load(cursor, sequence));
 }
 
 int32_t render_store_frame_index(
     KingdomsFeatureCursor& cursor, const formats::gaf::Sequence* sequence, int32_t index
 ) noexcept {
-    const auto playback = animation_cursor(cursor, sequence);
+    const auto playback = packed::load(cursor, sequence);
     if (!playback.sequence || index >= static_cast<int32_t>(playback.sequence->frames.size()))
         return 0;
     cursor.frame = static_cast<uint16_t>(index);
@@ -145,7 +130,7 @@ int32_t render_store_frame_index(
 uint16_t render_frame_delay(
     const KingdomsFeatureCursor& cursor, const formats::gaf::Sequence* sequence
 ) noexcept {
-    return anim::frame_duration(animation_cursor(cursor, sequence));
+    return anim::frame_duration(packed::load(cursor, sequence));
 }
 
 void render_bind_frame_sequence(
@@ -154,26 +139,21 @@ void render_bind_frame_sequence(
     const formats::gaf::Sequence& sequence,
     int32_t index
 ) noexcept {
-    anim::Cursor playback{};
-    anim::initialize(playback, &sequence, index);
-    store_cursor(cursor, playback, reference);
+    packed::bind(cursor, &sequence, reference, index);
 }
 
 bool render_step_frame(
     KingdomsFeatureCursor& cursor, const formats::gaf::Sequence* sequence
 ) noexcept {
-    auto playback = animation_cursor(cursor, sequence);
-    const bool advanced = anim::tick(playback);
-    store_cursor(cursor, playback, cursor.sequence);
-    return advanced;
+    return packed::step(cursor, sequence);
 }
 
 void render_step_frame_by_time(
     KingdomsFeatureCursor& cursor, const formats::gaf::Sequence* sequence, int16_t delta
 ) noexcept {
-    auto playback = animation_cursor(cursor, sequence);
+    auto playback = packed::load(cursor, sequence);
     anim::advance_elapsed_unbounded(playback, delta);
-    store_cursor(cursor, playback, cursor.sequence);
+    packed::store(cursor, playback, playback.active() ? cursor.sequence : 0);
 }
 
 void render_picture_header_size(

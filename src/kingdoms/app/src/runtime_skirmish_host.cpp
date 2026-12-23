@@ -8,6 +8,7 @@
 // battle starts with.
 
 #include "match_setup.hpp"
+#include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "runtime_calls.hpp"
 
 namespace oa::kingdoms::app {
@@ -187,24 +188,24 @@ void show_listing(Runtime& runtime) {
                 if (same_name(entry.name.text, "GameInfoTemplate"))
                     for (auto& label : entry.children) {
                         if (same_name(label.name.text, "GameName"))
-                            caption(label, row->game);
+                            ui::gui::panel::caption_existing(label, row->game);
                         else if (same_name(label.name.text, "HostName"))
-                            caption(label, row->host);
+                            ui::gui::panel::caption_existing(label, row->host);
                         else
                             continue;
                         fields.push_back(std::move(label));
                     }
         } else if (same_name(control.name.text, "GameStatus"))
-            caption(control, row ? "Open" : "No games");
+            ui::gui::panel::caption_existing(control, row ? "Open" : "No games");
         else if (row) {
             if (same_name(control.name.text, "Game"))
-                caption(control, row->game);
+                ui::gui::panel::caption_existing(control, row->game);
             if (same_name(control.name.text, "Host"))
-                caption(control, row->host);
+                ui::gui::panel::caption_existing(control, row->host);
             if (same_name(control.name.text, "MapName"))
-                caption(control, row->map);
+                ui::gui::panel::caption_existing(control, row->map);
             if (same_name(control.name.text, "NumPlayers"))
-                caption(control, std::to_string(row->current_players));
+                ui::gui::panel::caption_existing(control, std::to_string(row->current_players));
         }
     }
     for (auto& label : fields)
@@ -338,13 +339,23 @@ bool prepare_setup(Runtime& runtime) {
     }
     auto& controls = runtime.panel_root.children;
     std::vector<oa::formats::gui::Widget> fields;
+    // A slider the room moves itself has its arrows and its thumb after it.
+    const auto add_with_parts = [&](oa::formats::gui::Widget& control) {
+        oa::formats::gui::Widget flat;
+        ui::gui::panel::append(flat, std::move(control));
+        std::ranges::move(flat.children, std::back_inserter(fields));
+    };
     for (auto& control : controls) {
         if (room && same_name(control.name.text, room->may_choose_map() ? "ViewMap" : "Map"))
             continue;
         if (room && same_name(control.name.text, "MapName"))
-            caption(control, std::string(setup::shown_map_name(room->host_info().map_name)));
+            ui::gui::panel::caption_existing(
+                control, setup::shown_map_name(room->host_info().map_name)
+            );
         if (room && same_name(control.name.text, "MapDescription"))
-            caption(control, std::string(setup::shown_map_name(room->host_info().map_name)));
+            ui::gui::panel::caption_existing(
+                control, setup::shown_map_name(room->host_info().map_name)
+            );
         if ((!room || runtime.choosing_map()) && same_name(control.name.text, "MapList")) {
             if (auto error = append_list_rows(
                     control,
@@ -363,6 +374,10 @@ bool prepare_setup(Runtime& runtime) {
                 return false;
             }
             append_list_bar(control, fields, &runtime.map_list);
+            continue;
+        }
+        if (room && runtime.war_room_launch_active && same_name(control.name.text, "UserChat")) {
+            add_with_parts(control);
             continue;
         }
         if (runtime.room && control.kind == oa::formats::gui::Kind::check_box) {
@@ -400,7 +415,7 @@ bool prepare_setup(Runtime& runtime) {
         for (auto& child : control.children) {
             if (row && same_name(child.name.text, "PlayerName")) {
                 // A click on an empty row seats a computer player there.
-                caption(
+                ui::gui::panel::caption_existing(
                     child, seated ? room->player_name(slot) : runtime.computer_names->label("Empty")
                 );
                 child.hittable = !seated || room->own_seat(slot);
@@ -416,7 +431,7 @@ bool prepare_setup(Runtime& runtime) {
                 // The room has a narrower side column. Use the gap up to the colour swatch.
                 if (colour != control.children.end() && colour->x > child.x)
                     child.width = colour->x - child.x;
-                caption(child, side);
+                ui::gui::panel::caption_existing(child, side);
                 if (child.state >= 0 && static_cast<size_t>(child.state) < child.texts.size()) {
                     const auto text = child.texts[static_cast<size_t>(child.state)].text;
                     for (auto& line : child.texts)
@@ -434,14 +449,10 @@ bool prepare_setup(Runtime& runtime) {
                 const uint8_t clamped = std::min(room->seat_team(slot), ui::multiplayer::no_team);
                 child.state = ui::multiplayer::team_stage_base + static_cast<int32_t>(clamped);
             } else if (same_name(child.name.text, "NumberOfUnits"))
-                caption(child, std::to_string(rules.unit_modulus));
+                ui::gui::panel::caption_existing(child, std::to_string(rules.unit_modulus));
             else if (same_name(child.name.text, "MaxUnits")) {
-                // The host's slider: its track, then the two arrows and the thumb.
-                if (!room->may_choose_units())
-                    continue;
-                auto parts = std::exchange(child.children, {});
-                fields.push_back(std::move(child));
-                std::ranges::move(parts, std::back_inserter(fields));
+                if (room->may_choose_units())
+                    add_with_parts(child);
                 continue;
             } else if (child.kind == oa::formats::gui::Kind::check_box) {
                 const auto value = setup_rule(child.name.text, rules);

@@ -6,15 +6,13 @@
 
 #include "oa/kingdoms/data/mods.hpp"
 
-#include "oa/base/text.hpp"
 #include "oa/data/mod_profile.hpp"
+#include "oa/data/mod_profile/files.hpp"
 #include "oa/data/mod_profile/games.hpp"
-#include "oa/formats/oamod.hpp"
 #include "oa/platform/files.hpp"
 
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
 #include <optional>
 #include <string>
 #include <system_error>
@@ -35,38 +33,6 @@ std::string folder_text(const fs::path& folder) {
     if (error)
         return oa::platform::path_to_utf8(folder.lexically_normal());
     return oa::platform::path_to_utf8(absolute.lexically_normal());
-}
-
-/// The folder's oamod.yaml, whatever the case of the name.
-std::optional<fs::path> profile_file(const fs::path& folder) {
-    std::error_code error;
-    fs::directory_iterator entry{folder, error};
-    const fs::directory_iterator end;
-    while (entry != end) {
-        if (error)
-            break;
-        const fs::path path = entry->path();
-        const bool found =
-            oa::base::text::iequals(oa::platform::path_to_utf8(path.filename()), kProfileFile);
-        // Advance before returning. A directory holds the profile beside other files, and the
-        // match is not always the first name the listing returns.
-        entry.increment(error);
-        if (found)
-            return path;
-    }
-    return std::nullopt;
-}
-
-bool read_profile(const fs::path& file, std::vector<uint8_t>& bytes) {
-    std::ifstream input{file, std::ios::binary};
-    if (!input)
-        return false;
-    bytes.clear();
-    for (std::istreambuf_iterator<char> at{input}, end;
-         at != end && bytes.size() <= oa::formats::oamod::max_input_bytes;
-         ++at)
-        bytes.push_back(static_cast<uint8_t>(*at));
-    return static_cast<bool>(input) || input.eof();
 }
 
 struct Store {
@@ -103,10 +69,11 @@ InstalledMods publish_installed(std::span<const fs::path> folders) {
     options.game = oa::data::mod_profile::kingdoms_base_game_id;
     std::vector<uint8_t> bytes;
     for (const fs::path& folder : folders) {
-        const std::optional<fs::path> file = profile_file(folder);
+        const auto file = oa::data::mod_profile::find_profile_file(folder, kProfileFile);
         if (!file)
             continue;
-        if (!read_profile(*file, bytes))
+        if (oa::data::mod_profile::read_profile_bytes(*file, bytes) !=
+            oa::data::mod_profile::ProfileRead::complete)
             continue;
         const oa::data::mod_profile::ResolveResult result = oa::data::mod_profile::resolve_profile(
             bytes, oa::platform::path_to_utf8(*file), options

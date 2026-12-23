@@ -555,7 +555,7 @@ class LoadProbe {
 /// @param[in,out] room the room to configure; not yet open
 /// @param hosting true to host the battle, false to join it
 /// @param player the War Room login name, which names this machine's player
-/// @param session the launch reply's session name, which names the game
+/// @param session the launch reply's session name, whose first 15 characters name the game
 /// @param password the launch reply's password, empty for an open battle
 /// @param mission the launch reply's mission text, which names the map
 /// @param local address of the local interface, empty for every interface

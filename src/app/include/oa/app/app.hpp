@@ -8,7 +8,7 @@
 #include "oa/app/shell/camera_zoom.hpp"
 #include "oa/data/enhanced_mode.hpp"
 #include "oa/data/mod_profile.hpp"
-#include "oa/ui/frontend_renderer.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/frontend_state/game_entry.hpp"
 #include "oa/ui/frontend_state/initialization.hpp"
 #include "oa/ui/frontend_state/main_menu.hpp"

@@ -15,9 +15,6 @@ namespace oa::boneyards::kingdoms_launch {
 namespace {
 
 std::optional<LaunchPlan> g_pending{};
-BattleRequester g_requester{};
-bool g_session_ready{};
-bool g_battle_role{};
 std::atomic<bool> g_relay_failed{};
 
 /// Marks the relay failure the shared route reports, for the War Room
@@ -150,39 +147,10 @@ bool launch_pending() noexcept {
 void finish_launch() {
     oa::boneyards::tunnel::remove_overlay_route();
     *oa::kingdoms::netgame::launch::net_get_online_launch_block() = {};
-    g_session_ready = false;
 }
 
 void drop_launch() {
     g_pending.reset();
-}
-
-void note_battle_role(bool present) noexcept {
-    g_battle_role = present;
-}
-
-bool battle_role_noted() noexcept {
-    return g_battle_role;
-}
-
-void note_session_ready() noexcept {
-    g_session_ready = true;
-}
-
-bool session_ready() noexcept {
-    return g_session_ready;
-}
-
-void bind_battle_requester(BattleRequester requester) noexcept {
-    g_requester = requester;
-}
-
-bool request_battle(bool hosting, const std::string& game_id, const std::string& password) {
-    if (g_requester == nullptr)
-        return false;
-    return g_requester(
-        hosting, hosting ? nullptr : game_id.c_str(), password.empty() ? nullptr : password.c_str()
-    );
 }
 
 uint64_t direct_packets() noexcept {

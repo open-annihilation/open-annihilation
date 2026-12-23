@@ -22,6 +22,7 @@ target_link_libraries(oa-kingdoms-present-effects
          oa-kingdoms-core-combat oa-kingdoms-data-defs-effects oa-base-geometry
          oa-kingdoms-core-game oa-sim-sprite-animation oa-formats-tdf
          oa-kingdoms-core-unit oa-kingdoms-sim-core oa-kingdoms-sim-orders
+  PRIVATE oa-kingdoms-sim-features
   PRIVATE oa::sim::particle_steps oa::sim::particles_shared oa-base-game-math
           oa-base-rand15 oa-formats-gaf oa-base-bytes oa-present-model-pipeline oa-options)
 target_compile_features(oa-kingdoms-present-effects PUBLIC cxx_std_20)

@@ -30,35 +30,19 @@ resolve_command_mutators(const Launch& launch, const std::filesystem::path& user
     const oa::data::mutator_library::Listing listing = oa::data::mutator_library::list_installed(
         user_folder / std::string(oa::data::mutator_library::mutators_folder_name)
     );
-    std::vector<oa::data::mutators::PipelineMutator> listed;
-    std::vector<std::string> installed;
-    for (std::size_t index = 0; index != launch.mutators.size(); ++index) {
-        const std::string& value = launch.mutators[index];
-        std::string version;
-        if (index < launch.mutator_versions.size())
-            version = launch.mutator_versions[index];
-        std::string error;
-        const std::optional<oa::data::mutators::ResolvedMutator> found =
-            oa::data::mutators::resolve_run_choice(value, version, listing, &error);
-        if (!found) {
-            out.error = "open-annihilation: --mutator: " + value + ": " + error;
-            return out;
-        }
-        oa::data::mutators::PipelineMutator entry;
-        entry.package = found->package_folder;
-        entry.manifest = found->manifest;
-        entry.options = found->options;
-        installed.push_back(oa::formats::oamut::version_text(found->manifest.version));
-        listed.push_back(std::move(entry));
-        out.chosen.push_back(*found);
+    auto run =
+        oa::data::mutators::resolve_run_list(launch.mutators, launch.mutator_versions, listing);
+    if (!run.error.empty()) {
+        out.chosen = std::move(run.chosen);
+        out.error = "open-annihilation: --mutator: " + launch.mutators[out.chosen.size()] + ": " +
+                    run.error;
+        return out;
     }
-    // A list the manifests refuse, as Total Annihilation refuses it: one id
-    // twice, a prerequisite that is not above it, or two that conflict.
-    const std::string refusal = oa::data::mutators::list_refusal(listed, installed);
-    if (!refusal.empty()) {
-        out.chosen.clear();
+    const std::string refusal = run.refusal();
+    if (!refusal.empty())
         out.error = "open-annihilation: --mutator: " + refusal;
-    }
+    else
+        out.chosen = std::move(run.chosen);
     return out;
 }
 
@@ -83,6 +67,7 @@ int run(const Launch& launch) {
 
 namespace {
 
+// [kingdoms-options]
 constexpr std::array<std::string_view, 33> kHonouredOptions{
     "--game",
     "--game-dir",
@@ -118,6 +103,7 @@ constexpr std::array<std::string_view, 33> kHonouredOptions{
     "--brain-map",
     "--language",
 };
+// [kingdoms-options]
 
 } // namespace
 
@@ -127,53 +113,47 @@ std::span<const std::string_view> honoured_options() noexcept {
 
 int start_from_command_line(const oa::app::GameStartFacts& facts) {
     std::string interface_language;
-    std::string_view refused;
     std::optional<RunningExtensions> early_online;
-    for (std::size_t index = 0; index < facts.command_words.size(); ++index) {
-        const std::string& word = facts.command_words[index];
-        // The word is kept as given. Packs are read later, so a language the
-        // installation did not ship can still be chosen here.
+    bool needs_language = false;
+    const auto accepts = [&](const std::string& word, bool listed) {
+        if (needs_language) {
+            if (word.empty())
+                return false;
+            // A pack read later may supply a language the installation did not ship.
+            interface_language = word;
+            needs_language = false;
+            return true;
+        }
         if (word == "--language") {
-            if (index + 1 >= facts.command_words.size() || facts.command_words[index + 1].empty()) {
-                write_problem("Kingdoms takes --language with the language's word.");
-                return 2;
-            }
-            interface_language = facts.command_words[++index];
-            continue;
+            needs_language = true;
+            return true;
         }
         if (const char* language = ui::language::command_word(word)) {
             interface_language = language;
-            continue;
+            return true;
         }
-        bool honoured = false;
-        for (const std::string_view option : kHonouredOptions) {
-            if (word == option) {
-                honoured = true;
-                break;
-            }
-        }
-        if (!honoured) {
-            if (!early_online)
-                early_online.emplace();
-            honoured = extension_honours_option(early_online->table(), word.c_str());
-        }
-        if (!honoured) {
-            refused = word;
-            break;
-        }
+        if (listed)
+            return true;
+        if (!early_online)
+            early_online.emplace();
+        return extension_honours_option(early_online->table(), word.c_str());
+    };
+    const auto options = honoured_options();
+    const auto refused = oa::app::first_refused_word(facts.command_words, options, accepts);
+    if (needs_language) {
+        write_problem("Kingdoms takes --language with the language's word.");
+        return 2;
     }
     if (!refused.empty()) {
         std::string message("Kingdoms cannot do what ");
         message.append(refused);
-        message.append(
-            " asks yet. This start takes only --game, --game-dir, --skip-intro, --mute, "
-            "--preferences-file, --headless-check, --frames, --snapshot, --input-events, "
-            "--terrain, --match-ticks, --seed, --trace-digest, --give-orders, --resolution, "
-            "--play-demo, --net-record, --mutator, --no-mutators, --user-folder, --host, --join, "
-            "--player-name, --game-name, --game-password, --mod, --mod-dir, "
-            "--check-map-side, --brain-match, --brain-levels, --brain-sides, "
-            "--brain-map and --language."
-        );
+        message.append(" asks yet. This start takes only ");
+        for (std::size_t index = 0; index < options.size(); ++index) {
+            if (index != 0)
+                message.append(index + 1 == options.size() ? " and " : ", ");
+            message.append(options[index]);
+        }
+        message.append(".");
         write_problem(message);
         return 2;
     }
@@ -243,45 +223,13 @@ int start_from_command_line(const oa::app::GameStartFacts& facts) {
         }
         return 0;
     }
-    Launch launch;
-    launch.folder = facts.folder;
-    launch.headless = facts.headless;
+    Launch launch{facts};
     launch.skip_intro =
         std::ranges::find(facts.command_words, "--skip-intro") != facts.command_words.end();
-    launch.preferences_file = facts.preferences_file;
     launch.mute = std::ranges::find(facts.command_words, "--mute") != facts.command_words.end();
-    launch.snapshot = facts.snapshot;
-    launch.frame_limit = facts.frame_limit;
-    launch.input_events = facts.input_events;
-    launch.terrain_map = facts.terrain_map;
-    launch.ground = facts.ground;
-    launch.match_ticks = facts.match_ticks;
-    launch.seed = facts.seed;
-    launch.trace_digest = facts.trace_digest;
-    launch.give_orders = facts.give_orders;
-    launch.match_width = facts.match_width;
-    launch.match_height = facts.match_height;
-    if (std::ranges::find(facts.command_words, "--play-demo") != facts.command_words.end())
-        launch.play_demo = facts.play_demo;
-    launch.net_record = facts.net_record;
-    launch.mutators = facts.mutators;
-    launch.mutator_versions = facts.mutator_versions;
-    if (facts.no_mutators)
-        launch.no_mutators = true;
-    if (facts.user_folder) {
-        if (!facts.user_folder->empty())
-            launch.user_folder = *facts.user_folder;
-    }
-    launch.host_player = facts.player_name;
-    launch.host_game = facts.game_name;
-    launch.host_password = facts.game_password;
-    launch.mod_folder = facts.mod_folder;
-    launch.mod_file = facts.mod_file;
+    if (std::ranges::find(facts.command_words, "--play-demo") == facts.command_words.end())
+        launch.play_demo.clear();
     launch.check_map_side = check_map_side;
-    launch.brain_match = facts.brain_match;
-    launch.brain_levels = facts.brain_levels;
-    launch.brain_sides = facts.brain_sides;
-    launch.brain_map = facts.brain_map;
     if (launch.terrain_map.empty() && !launch.brain_map.empty())
         launch.terrain_map = launch.brain_map;
     launch.interface_language = std::move(interface_language);

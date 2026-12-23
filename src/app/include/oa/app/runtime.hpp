@@ -92,6 +92,7 @@
 #include "oa/data/mutators/hacks.hpp"
 #include "oa/data/mutators/dry_run.hpp"
 #include "oa/ui/key_bindings/dispatcher.hpp"
+#include "oa/ui/kit/input.hpp"
 #include "oa/ui/pad_controls.hpp"
 #include "oa/app/shell/acceleration_status.hpp"
 #include "oa/app/content_copy.hpp"
@@ -520,43 +521,6 @@ enum class RecordedFile : uint8_t {
 namespace content {
 class Service;
 } // namespace content
-
-/// Resolves one mutator named for this run.
-///
-/// `version` empty is not checked against the installed package. On failure
-/// `*error` is the reason, without a file or an option in front of it, and
-/// `*resolved` is left untouched.
-///
-/// @param text the choice, as `--mutator` writes it
-/// @param version the version a launch required; empty when it named none
-/// @param folder the player's Mutators folder
-/// @param[out] resolved the package, when it can be used
-/// @param[out] error the reason, when it cannot; may be null
-/// @return true when the mutator can be used
-[[nodiscard]] bool resolve_run_mutator(
-    std::string_view text,
-    std::string_view version,
-    const std::filesystem::path& folder,
-    oa::data::mutators::ResolvedMutator* resolved,
-    std::string* error
-);
-
-/// Resolves one mutator named for this run from a listing already made, for
-/// a caller that resolves several from one listing of the Mutators folder.
-///
-/// @param text the choice, as `--mutator` writes it
-/// @param version the version a launch required; empty when it named none
-/// @param listing the player's Mutators folder, listed
-/// @param[out] resolved the package, when it can be used
-/// @param[out] error the reason, when it cannot; may be null
-/// @return true when the mutator can be used
-[[nodiscard]] bool resolve_run_mutator(
-    std::string_view text,
-    std::string_view version,
-    const oa::data::mutator_library::Listing& listing,
-    oa::data::mutators::ResolvedMutator* resolved,
-    std::string* error
-);
 
 /// What a caller hands the mutator picker, and what the picker hands back.
 struct MutatorPickerRequest {
@@ -4923,6 +4887,11 @@ class Runtime final : public menu::Host,
     /// @param count_as which reports count
     /// @return the move and the id of the action that fired it, or none
     [[nodiscard]] MenuMoveHit menu_move(MenuMoveCount count_as) const;
+
+    /// Reads Next button and Previous button in the player's key layout. [runtime_screen_input.cpp]
+    ///
+    /// @return Tab or Shift+Tab, or nothing when neither fired
+    [[nodiscard]] std::optional<oa::ui::kit::Key> order_step() const;
 
     /// The screen action this key still means.
     ///

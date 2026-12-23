@@ -9,7 +9,7 @@ target_include_directories(oa-boneyards-kingdoms-crusades PUBLIC include)
 target_link_libraries(oa-boneyards-kingdoms-crusades
   PUBLIC oa-boneyards-screens oa-kingdoms-ui-screens-multiplayer-dialogue
   PRIVATE oa-base-rand15 oa-ui-label-table oa-formats-fnt oa-formats-gaf oa-formats-hpi oa-formats-png oa-platform-shims
-    oa-options oa::boneyards::rover_detail oa-kingdoms-present-palette)
+    oa-options oa::boneyards::rover_detail oa-kingdoms-present-palette oa-kingdoms-ui-gui)
 target_compile_features(oa-boneyards-kingdoms-crusades PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

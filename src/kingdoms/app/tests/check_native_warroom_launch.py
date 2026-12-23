@@ -4,9 +4,11 @@
 
 """Plays War Room battles the launch reply starts, with two Kingdoms copies.
 
-Each copy runs under its own online replay: it opens the War Room, logs in
-from the replay, and asks to host or join the battle the replay then
-launches. Each side binds an address of its own, and the pairs play at the
+Each copy runs under its own online replay and is played by its input script
+alone: it opens the War Room, types a name and a password on the login
+console, and hosts the battle from the host dialogue, or opens it from the
+list of battles and gives its password. The replay answers that request with
+the launch. Each side binds an address of its own, and the pairs play at the
 same time. Both players meet in the online battle room, whose panel each
 side must name.
 
@@ -46,7 +48,8 @@ side must name.
   in the room, and each plays to tick 300 under the launch's rules with no
   direct packet, over a relay that carries all four.
 
-The live, idle, leave, gone and locked pairs run at the player's pace on the
+In the Crusades the players ask from the war room of the Crusades' own
+console. The live, idle, leave, gone and locked pairs run at the player's pace on the
 dummy drivers; the others run headless.
 """
 
@@ -56,6 +59,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -105,31 +109,49 @@ ESCAPE = (27, 41)
 PLAY = (560, 430)
 READY = (76, 69)
 CHAT = (150, 378)
-# The Ok of the box that tells a new player of the Crusades, then the Crusades
-# button of the War Room console, and the frames they are pressed in.
+# The War Room's own way in: the connection screen's control, then the login
+# console once the update console's pass of sixty frames is over.
+OPPONENTS, BONEYARDS = (518, 300), (450, 43)
+LOGIN_FRAME = 72
+LOGIN_NAME, LOGIN_PASSWORD, OKAY = (200, 140), (200, 203), (503, 376)
+# The Ok of the box that tells a new player of the Crusades, and of the box
+# that explains their war room.
 TOLD_OK = (460, 235)
-TOLD_OK_FRAME = 60
-CRUSADES = (141, 432)
-CRUSADES_FRAME = 70
+CRUSADES, WAR_CONSOLE = (141, 432), (251, 417)
+# The War Room console's battles: the tab, its Host button and the first battle.
+BATTLES, HOST, FIRST_BATTLE = (530, 110), (510, 368), (460, 149)
+PASSWORD_OK = (400, 291)
+# The Crusades' host dialogue: its Ok, and the choice of four players.
+CRUSADES_HOST_OK, FOUR_PLAYERS = (362, 336), (341, 263)
+BATTLE_NAME = "dawn"
+# The frames between two presses that wait for an answer of the replay's.
+ANSWER = 12
+# The frame of the second battle's presses, long after both have returned from
+# the first, and the frames of a run that plays two.
+SECOND_FRAME, SECOND_FRAMES = 6000, 12000
 CRUSADES_SCREEN = "Multiplayer screen bymetaconsole"
-# The reply comes once both players are in the Crusades.
-CRUSADES_DELAY = 200
 CRUSADES_DATA = (
     Path(__file__).resolve().parents[4]
     / "src/boneyards/kingdoms/ui/screens/by-meta/tests/data/kingdoms_meta_console.replay"
 )
+BATTLES_DATA = (
+    Path(__file__).resolve().parents[4]
+    / "src/boneyards/kingdoms/warroom/tests/data/kingdoms_battles.replay"
+)
+LISTED_BATTLE = "0c0ffee0d15ea504"
 # Geola's Inlet's chat area, which both players log in to: a launch is only for
 # the area its battle was asked for in.
 TERRITORY = 8195
-BATTLE_REQUESTED = "War Room: battle requested {[GameManager<U:area_id=%x>" % TERRITORY
+# What the host dialogue asked for: the area, the name, the password and the players.
+BATTLE_REQUESTED = re.compile(
+    r"^War Room: battle requested \{\[GameManager(?:<I:5th_race=[01]>)?<U:area_id=([0-9a-f]+)>"
+    r"<S:command=host_game><S:name=(\w+)>(?:<I:on_death=\d>)?<S:password=(\w+)><I:players=(\d+)>", re.M
+)
 # The service writes an unsigned number in base 16: 250 units.
 CRUSADES_RULES = "<I:game_type=4><U:max_units=fa>"
 ROOM_RULES = "Kingdoms room rules units %d tournament %d watching %d\n"
 CRUSADES_ROOM_RULES = ROOM_RULES % (250, 1, 0)
-ENTER_CRUSADES = {TOLD_OK_FRAME: click(*TOLD_OK), CRUSADES_FRAME: click(*CRUSADES)}
 LEAVE_FRAME = 600
-# The box that tells a new player of the Crusades is closed well before that.
-TOLD_FRAME = 500
 # Frame 600 comes ten seconds in at the player's pace. A search that held
 # each frame for a second would take minutes to reach it.
 LEAVE_SECONDS = 45
@@ -155,6 +177,70 @@ def launch_line(role):
     raise SystemExit(f"no launch record in {name}")
 
 
+def typed(text):
+    """The text a player types, as the window gives it."""
+    return [{"kind": "text", "text": text}]
+
+
+def ask_steps(role, frame, dialogue_ok=OKAY, choices=(), wait=ANSWER):
+    """The presses on the battles' list that ask for a battle, from a frame on.
+
+    The host fills in the host dialogue. A joiner opens the first battle
+    listed and gives its password.
+    """
+    if role == "host":
+        presses = [
+            click(*HOST), typed(BATTLE_NAME), type_keys("\t"), typed(PASSWORD),
+            *(click(*choice) for choice in choices), click(*dialogue_ok),
+        ]
+    else:
+        presses = [click(*FIRST_BATTLE) * 2, click(*OKAY), typed(PASSWORD), click(*PASSWORD_OK)]
+    return {frame + wait * at: events for at, events in enumerate(presses)}
+
+
+def entry_steps(role, name, password, crusades=False, choices=(), wait=ANSWER):
+    """The presses that log a player in and ask for a battle in the War Room's dialogues.
+
+    wait is the frames an answer may take: a replay's few, or a real
+    service's many.
+    """
+    steps = {
+        2: click(*OPPONENTS), 3: click(*BONEYARDS),
+        LOGIN_FRAME: click(*LOGIN_NAME), LOGIN_FRAME + 1: typed(name),
+        LOGIN_FRAME + 2: click(*LOGIN_PASSWORD), LOGIN_FRAME + 3: typed(password),
+        LOGIN_FRAME + 4: click(*OKAY),
+    }  # fmt: skip
+    presses = [TOLD_OK]
+    if crusades:
+        presses += [CRUSADES, WAR_CONSOLE, TOLD_OK]
+    presses += [BATTLES]
+    frame = LOGIN_FRAME + 4
+    for press in presses:
+        frame += wait
+        steps[frame] = click(*press)
+    dialogue_ok = CRUSADES_HOST_OK if crusades else OKAY
+    return steps | ask_steps(role, frame + wait, dialogue_ok, choices, wait)
+
+
+def battle_lines(area):
+    """The answers that list one battle and tell who opens it that it is locked.
+
+    They are the locked battle's of the War Room entry check's replies, as this
+    check's battle.
+    """
+    answers = {"answer enter_battles ": "", "then ": LISTED_BATTLE, "answer get_battle ": LISTED_BATTLE}
+    text = ""
+    for line in BATTLES_DATA.read_text(encoding="utf-8").splitlines():
+        for start, words in answers.items():
+            if line.startswith(start) and words in line:
+                text += line.replace("<U:area_id=7>", f"<U:area_id={area:x}>") + "\n"
+                del answers[start]
+                break
+    if answers:
+        raise SystemExit(f"no locked battle in {BATTLES_DATA.name}")
+    return text.replace(LISTED_BATTLE, GAME_ID)
+
+
 def entry_line():
     """The answer to entering the Crusades, from the meta console check's replies."""
     for line in CRUSADES_DATA.read_text(encoding="utf-8").splitlines():
@@ -167,7 +253,9 @@ def crusades_text(text):
     """The same replies for a player who enters the Crusades, whose launch is a territory's."""
     text = re.sub(r"^(progress 8 0 \d+) 0$", rf"\1 {TERRITORY}", text, count=1, flags=re.M)
     for old, new in (
-        ("\ndelay 5\n", f"\ndelay 5\n{entry_line()}\n\ndelay {CRUSADES_DELAY}\n"),
+        ("\ndelay 5\n", f"\ndelay 5\n{entry_line()}\n"),
+        ("dossier ALLEGIANCE string A\n",
+         "dossier ALLEGIANCE string A\ndossier CRUSADES_ALLEGIANCE int 1\n"),
         ("<U:area_id=1>", f"<U:area_id={TERRITORY:x}>"),
         ("<I:tournament=0>", "<I:tournament=1>" + CRUSADES_RULES),
     ):
@@ -177,7 +265,7 @@ def crusades_text(text):
     return text
 
 
-def replay_text(role, address, fields=None, password=None, launches=1, changes=()):
+def replay_text(role, address, fields=None, password=None, launches=1, changes=(), crusades=False):
     """One side's online replies, naming this pair's address in the launches.
 
     changes are pairs of a field of the launch and what stands in its place.
@@ -188,6 +276,7 @@ def replay_text(role, address, fields=None, password=None, launches=1, changes=(
         if launch.count(old) != 1:
             raise SystemExit(f"the launch names {old!r} {launch.count(old)} times")
         launch = launch.replace(old, new)
+    listed = battle_lines(TERRITORY if crusades else 1)
     text = (
         "progress 4 0 0 0\n"
         "progress 7 0 0 0\n"
@@ -197,49 +286,35 @@ def replay_text(role, address, fields=None, password=None, launches=1, changes=(
         "dossier USER_STATUS int 1\n"
         f"dossier LOGINNAME string {user}\n"
         "dossier ALLEGIANCE string A\n"
-    ) + f"\ndelay 5\n{launch}\n" * launches
+        "\n"
+        "delay 5\n"
+    ) + f"{listed}{launch}\n" * launches
     text = overlay_check.rewrite_launch(text, address, fields)
     if password is not None:
         text = text.replace(f"<S:password={PASSWORD}>", f"<S:password={password}>")
-    return text
+    return crusades_text(text) if crusades else text
 
 
 def side_command(
-    args, role, folder, replay, ticks, frames, steps, headless, give_orders=False, seed=None, *,
-    server=None, game=None,
+    args, role, folder, replay, ticks, frames, headless, give_orders=False, seed=None, *,
+    server=None,
 ):
     """One side's command.
 
     server names a server list and then no replay is passed, even when
-    replay is also set. game None keeps the recorded battle id; game ""
-    leaves the id out.
+    replay is also set.
     """
-    events = folder / "events.json"
-    steps = {2: click(518, 300), 3: click(450, 43)} | (steps or {})
-    events.write_text(
-        json.dumps({"steps": [{"frame": f, "events": e} for f, e in sorted(steps.items())]}),
-        encoding="utf-8",
-    )
     online = []
     if server is not None:
         online = ["--boneyards-server", str(server)]
     elif replay is not None:
         online = ["--boneyards-replay", str(replay)]
-    if game is None:
-        game_args = ["--check-warroom-game", GAME_ID]
-    elif game != "":
-        game_args = ["--check-warroom-game", str(game)]
-    else:
-        game_args = []
     command = [
         args.game, "--game", "kingdoms", "--game-dir", os.environ["OA_KINGDOMS_GAME_DIR"],
         *(["--headless-check"] if headless else []), "--skip-intro", "--mute",
         *online,
-        "--check-warroom-launch", "host" if role == "host" else "join",
-        *game_args,
-        "--check-warroom-password", PASSWORD,
         "--frames", str(frames),
-        "--input-events", str(events),
+        "--input-events", str(folder / "events.json"),
         "--preferences-file", str(native_offline.ensure(folder / "preferences.conf")),
     ]
     if ticks is not None:
@@ -254,7 +329,7 @@ def side_command(
 class Side:
     def __init__(
         self, args, role, folder, replay, bind, ticks, frames, steps, headless, give_orders, seed, *,
-        server=None, game=None, environment=None,
+        server=None,
     ):
         self.role = role
         folder.mkdir(parents=True, exist_ok=True)
@@ -265,16 +340,21 @@ class Side:
             SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy", SDL_RENDER_DRIVER="software",
             OA_KINGDOMS_BIND_ADDRESS=bind,
         )
-        if environment:
-            env.update(environment)
-        # The joiner's account is copied into OA_BY_USER before the process
-        # starts. Neither game process is given the join names.
-        env.pop("OA_BY_JOIN_USER", None)
-        env.pop("OA_BY_JOIN_PASSWORD", None)
+        # The script holds the password a player types, so only its owner may read it.
+        self.script = folder / "events.json"
+        self.script.unlink(missing_ok=True)
+        with open(os.open(self.script, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w",
+                  encoding="utf-8") as script:
+            json.dump(
+                {"steps": [{"frame": f, "events": e} for f, e in sorted(steps.items())]}, script
+            )
+        # A live check's accounts are typed on the login console and nowhere else.
+        for name in ("OA_BY_USER", "OA_BY_PASSWORD", "OA_BY_JOIN_USER", "OA_BY_JOIN_PASSWORD"):
+            env.pop(name, None)
         self.process = subprocess.Popen(
             side_command(
-                args, role, folder, replay, ticks, frames, steps, headless, give_orders, seed,
-                server=server, game=game,
+                args, role, folder, replay, ticks, frames, headless, give_orders, seed,
+                server=server,
             ),
             cwd=folder, stdout=self.log, stderr=subprocess.STDOUT, env=env,
         )
@@ -311,7 +391,10 @@ def start_side(
     args, pair, role, relay=None, ticks=None, frames=3000, steps=None, headless=True,
     password=None, launches=1, give_orders=False, seed=None, crusades=False, changes=(),
 ):
-    """Starts one side of a pair; the relay is left to the caller."""
+    """Starts one side of a pair; the relay is left to the caller.
+
+    steps are pressed after those that ask for the battle.
+    """
     number = ROLES.index(role)
     binds = addresses(PAIRS.index(pair), max(2, number + 1))
     folder = Path(args.work) / pair / role
@@ -321,8 +404,10 @@ def start_side(
         fields = overlay_check.overlay_fields(relay.port, *overlay_check.SIDES[number])
     address = overlay_check.HOST_OVERLAY if relay is not None else binds[0]
     replay = folder / f"{role}.replay"
-    text = replay_text(role, address, fields, password, launches, changes)
-    replay.write_text(crusades_text(text) if crusades else text, encoding="utf-8")
+    text = replay_text(role, address, fields, password, launches, changes, crusades)
+    replay.write_text(text, encoding="utf-8")
+    choices = [FOUR_PLAYERS] if changes == FOUR else []
+    steps = entry_steps(role, PLAYERS[role][0], PASSWORD, crusades, choices) | (steps or {})
     return Side(
         args, role, folder, replay, binds[number], ticks, frames, steps, headless, give_orders, seed
     )
@@ -389,10 +474,26 @@ def judge(pair, side, code, text, checks):
 
 def entered_in_order(role, text):
     """Checks that a player met the others from the Crusades, where the host asked for the battle."""
-    checks = {"in the Crusades": in_order(text, CRUSADES_SCREEN, BATTLE_ROOM)}
+    return {"in the Crusades": in_order(text, CRUSADES_SCREEN, *dialogues(role, True), BATTLE_ROOM)}
+
+
+def dialogues(role, crusades=False):
+    """The screens a player asks for a battle in, in order."""
     if role == "host":
-        checks["asked for in the territory"] = BATTLE_REQUESTED in text
-    return checks
+        kind = "meta" if crusades else ""
+        return [f"Multiplayer screen by{kind}warconsole", f"Multiplayer screen by{kind}battlehostdialogue"]
+    return ["Multiplayer screen bybattleformingdialogue", "Multiplayer screen oa_by_battle_password"]
+
+
+def asked_for(role, text, crusades=False, launches=1, players=2):
+    """Checks that the War Room's dialogues logged the player in and asked for the battle."""
+    asked = BATTLE_REQUESTED.findall(text)
+    request = (f"{TERRITORY if crusades else 1:x}", BATTLE_NAME, PASSWORD, str(players))
+    return {
+        "logged in on the console": f"War Room: login received for {PLAYERS[role][0]}.\n" in text,
+        "asked in the dialogues": in_order(text, *dialogues(role, crusades) * launches),
+        "the dialogue's request": asked == ([request] * launches if role == "host" else []),
+    }
 
 
 def play_ticks(args, pair, overlay, launches):
@@ -402,7 +503,11 @@ def play_ticks(args, pair, overlay, launches):
     sides = []
     try:
         for role in ("host", "join"):
-            sides.append(start_side(args, pair, role, relay, 300, launches=launches))
+            steps = ask_steps(role, SECOND_FRAME) if launches > 1 else None
+            sides.append(start_side(
+                args, pair, role, relay, 300, SECOND_FRAMES if launches > 1 else 3000, steps,
+                launches=launches,
+            ))
         deadline = time.monotonic() + args.timeout
         results = [(side, *side.wait(deadline)) for side in sides]
     finally:
@@ -421,7 +526,7 @@ def play_ticks(args, pair, overlay, launches):
             "the launch's map": ROOM_MAP in text,
             "no score report": not score_lines(text),
             "the launch's rules": text.count(rules) == launches,
-        }
+        } | asked_for(side.role, text, launches=launches)
         if side.role == "join":
             checks["the host's game"] = re.search(SESSION % MAP, text, re.M) is not None
         if overlay:
@@ -454,8 +559,8 @@ def play_four(args):
     try:
         for role in ROLES:
             sides.append(start_side(
-                args, "four", role, relay, 300, frames=FOUR_FRAMES, steps=ENTER_CRUSADES,
-                crusades=True, changes=FOUR,
+                args, "four", role, relay, 300, frames=FOUR_FRAMES, crusades=True,
+                changes=FOUR,
             ))
         deadline = time.monotonic() + args.timeout
         results = [(side, *side.wait(deadline)) for side in sides]
@@ -476,20 +581,25 @@ def play_four(args):
             "the launch's rules": rules[-1:] == [CRUSADES_ROOM_RULES],
             "no direct packets": no_direct_packets(text),
             "no score report": not score_lines(text),
-        } | entered_in_order(side.role, text)
+        } | entered_in_order(side.role, text) | asked_for(side.role, text, True, players=len(ROLES))
         if side.role != "host":
             checks["the host's game"] = re.search(SESSION % MAP_OF_FOUR, text, re.M) is not None
         ok = judge("four", side.role, code, text, checks) and ok
     return ok
 
 
-def play_live(args):
-    """An overlay launch the players start, and leave by the battle menu."""
+def leave_steps(frame):
+    """The presses that leave a battle by its menu, from a frame on."""
     # The network game's exit menu puts Main Menu 45 columns right of the
     # single-player one.
     leave = leave_battle()
     leave[2] = click(301, 200)
-    leaving = {2400 + 10 * step: events for step, events in enumerate(leave)}
+    return {frame + 10 * step: events for step, events in enumerate(leave)}
+
+
+def play_live(args):
+    """An overlay launch the players start, and leave by the battle menu."""
+    leaving = leave_steps(2400)
     host_steps = {900: click(*CHAT), 910: type_keys("hello\r")}
     host_steps |= {frame: click(*PLAY) for frame in range(1500, 2000, 60)}
     relay = overlay_check.Relay(args.relay)
@@ -552,8 +662,7 @@ def play_leave(args):
     """A joiner that leaves while searching stays out of the room its host then opens."""
     began = time.monotonic()
     joiner = start_side(
-        args, "leave", "join", frames=2400, steps={TOLD_FRAME: key(*ESCAPE), LEAVE_FRAME: key(*ESCAPE)},
-        headless=False
+        args, "leave", "join", frames=2400, steps={LEAVE_FRAME: key(*ESCAPE)}, headless=False
     )
     host = None
     try:
@@ -673,8 +782,8 @@ def play_result(args, pair="result", crusades=False):
     try:
         for role in ("host", "join"):
             sides.append(start_side(
-                args, pair, role, relay, RESULT_TICKS, steps=ENTER_CRUSADES if crusades else None,
-                give_orders=True, seed=1, crusades=crusades,
+                args, pair, role, relay, RESULT_TICKS, give_orders=True, seed=1,
+                crusades=crusades,
             ))
         deadline = time.monotonic() + max(args.timeout, 240.0)
         results = [(side, *side.wait(deadline)) for side in sides]
@@ -698,6 +807,7 @@ def play_result(args, pair="result", crusades=False):
             checks["the launch's rules"] = text.count(CRUSADES_ROOM_RULES) == 1
             checks["no direct packets"] = no_direct_packets(text)
             checks |= entered_in_order(side.role, text)
+        checks |= asked_for(side.role, text, crusades)
         ok = judge(pair, side.role, code, text, checks) and ok
     winners = [item for item in parsed if item[3] is not None and item[3][1] is not None]
     losers = [item for item in parsed if VICTORY.search(item[2]) is None]
@@ -745,9 +855,7 @@ SCORE_SEAT = re.compile(r"<U:dpid=([0-9a-f]+)>.*<I:last=1>.*<I:winner=([01])>")
 
 def play_gone(args):
     """The joiner leaves a live battle; the host wins it and reports both seats."""
-    leave = leave_battle()
-    leave[2] = click(301, 200)
-    leaving = {2400 + 10 * step: events for step, events in enumerate(leave)}
+    leaving = leave_steps(2400)
     host_steps = {frame: click(*PLAY) for frame in range(1500, 2000, 60)}
     sides = []
     try:
@@ -806,8 +914,8 @@ def play_locked(args):
     try:
         for role, steps in (("host", host_steps), ("join", guest_steps)):
             sides.append(start_side(
-                args, "locked", role, frames=3600, steps=ENTER_CRUSADES | steps | leaving,
-                headless=False, crusades=True, changes=TWO_KINGDOMS,
+                args, "locked", role, frames=3600, steps=steps | leaving, headless=False,
+                crusades=True, changes=TWO_KINGDOMS,
             ))
         deadline = time.monotonic() + args.timeout
         results = [(side, *side.wait(deadline)) for side in sides]
@@ -856,6 +964,9 @@ def main():
     )
     args = parser.parse_args()
     chosen = args.only or PAIRS
+    # A player kept from an earlier run is not told of the Crusades again.
+    for pair in chosen:
+        shutil.rmtree(Path(args.work) / pair, ignore_errors=True)
     # Both overlay pairs' routes are their own processes' and each relay has
     # its own port. Off Linux every pair shares one address, so they take turns.
     at_once = len(chosen) if sys.platform.startswith("linux") else 1

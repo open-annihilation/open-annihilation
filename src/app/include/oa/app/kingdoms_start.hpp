@@ -117,7 +117,12 @@ template <class Command, class Choose>
                                                        : oa::platform::preferences::default_file();
             std::error_code missing;
             if (std::filesystem::exists(file, missing) && !missing)
-                kingdoms_mod = chosen_kingdoms_mod_directory(oa::platform::preferences::load(file));
+                kingdoms_mod = chosen_mod_directory(
+                    {},
+                    false,
+                    oa::platform::preferences::load(file),
+                    kingdoms_mod_directory_preference
+                );
         } catch (const std::exception&) {
             kingdoms_mod.clear();
         }

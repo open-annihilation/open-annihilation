@@ -7,6 +7,27 @@
 
 namespace oa::ui::pad_controls {
 
+FocusStep focus_step(Action action) noexcept {
+    switch (action) {
+    case Action::focus_up:
+        return FocusStep::up;
+    case Action::focus_down:
+        return FocusStep::down;
+    case Action::focus_left:
+        return FocusStep::left;
+    case Action::focus_right:
+        return FocusStep::right;
+    case Action::focus_previous:
+        return FocusStep::previous;
+    case Action::focus_next:
+        return FocusStep::next;
+    case Action::press:
+        return FocusStep::press;
+    default:
+        return FocusStep::none;
+    }
+}
+
 std::optional<PadButton> button_of(uint8_t button, PadType type) noexcept {
     const bool deck = type == PadType::steam_deck;
     switch (button) {

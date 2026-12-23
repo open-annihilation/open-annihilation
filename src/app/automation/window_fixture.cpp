@@ -37,7 +37,8 @@
 // tone set. It is not a hook, and this extension does not select one.
 // Version 24 moves take_option, text and startup onto the shell table.
 // This extension fills both tables. No hook was added.
-constexpr uint32_t kExtensionApiVersionFollowed = 24;
+// Version 25 moves RGB drawing into the kit and keeps both hook tables.
+constexpr uint32_t kExtensionApiVersionFollowed = 25;
 static_assert(
     oa::app::extension_api_version == kExtensionApiVersionFollowed,
     "the engine's extension table changed: follow its change, then raise "

@@ -13,6 +13,7 @@
 #include "oa/kingdoms/ui/ingame_menus/menu_actions.hpp"
 #include "oa/kingdoms/present/surface.hpp"
 
+#include <cstddef>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -204,6 +205,28 @@ struct Session {
     std::string saved_game{};
     std::string saved_password{};
 };
+
+/// Returns the player's wording of an English text.
+using Wording = std::function<std::string(const std::string&)>;
+
+/// Puts rows in a list box, in place of the rows it has: a dialogue's lists
+/// over the War Room and the chat of the online battle room.
+///
+/// The view stays at its first row unless the list follows its newest one and
+/// its end was in view.
+///
+/// @param[in,out] root the panel
+/// @param place the list box's place in the panel
+/// @param list the rows
+/// @param wording the player's language
+/// @param session the faces, text widths and pictures the rows are measured by
+void fill_list(
+    formats::gui::Widget& root,
+    std::size_t place,
+    const DialogueList& list,
+    const Wording& wording,
+    const Session& session
+);
 
 /// Owns a visit to the multiplayer screens. The installation and the session's
 /// borrowed records must outlive the visit.

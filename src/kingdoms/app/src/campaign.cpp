@@ -6,6 +6,7 @@
 #include "oa/data/campaign_file.hpp"
 #include "oa/data/mission_table.hpp"
 #include "oa/kingdoms/data/languages.hpp"
+#include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "oa/kingdoms/ui/language.hpp"
 
 #include <algorithm>
@@ -176,14 +177,6 @@ CampaignFile::~CampaignFile() {
     formats::tdf::document_free(&campaign);
 }
 
-void caption(oa::formats::gui::Widget& widget, const std::string& text) {
-    if (widget.state < 0 || static_cast<size_t>(widget.state) >= widget.texts.size())
-        return;
-    auto& shown = widget.texts[static_cast<size_t>(widget.state)].text;
-    shown.text = text;
-    shown.length = static_cast<int32_t>(text.size());
-}
-
 std::string read_panel(const AssetStore& store, const char* name, Widget& panel) {
     const auto file = store.read_if_present(std::string("guis/") + name + ".gui");
     if (!file)
@@ -311,7 +304,7 @@ std::string append_list_rows(
                 row.y += (i - list.first_visible) * group.height;
                 for (auto& text : row.texts)
                     text.alignment = 1;
-                caption(row, title(static_cast<size_t>(i)));
+                ui::gui::panel::caption_existing(row, title(static_cast<size_t>(i)));
             }
         }
     return {};
@@ -489,17 +482,17 @@ std::string Campaign::read_orders(const AssetStore& store) {
     const auto top = (journal.book.height - briefing.height) / 2;
     for (auto& field : briefing.children) {
         if (same_name(field.name.text, "Static0"))
-            caption(field, "Briefing");
+            ui::gui::panel::caption_existing(field, "Briefing");
         if (same_name(field.name.text, "Line0"))
-            caption(field, chapter_label + " " + std::to_string(page));
+            ui::gui::panel::caption_existing(field, chapter_label + " " + std::to_string(page));
         if (same_name(field.name.text, "Line1"))
-            caption(field, book().titles.at(page - 1));
+            ui::gui::panel::caption_existing(field, book().titles.at(page - 1));
         if (same_name(field.name.text, "Line2")) {
             constexpr int32_t wrap_left = 21;
             field.height = briefing.height - field.y;
             for (auto& line : field.texts)
                 line.alignment = wrap_left;
-            caption(field, orders.empty() ? "No briefing found." : orders);
+            ui::gui::panel::caption_existing(field, orders.empty() ? "No briefing found." : orders);
         }
         field.x += left;
         field.y += top;

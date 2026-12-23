@@ -2466,19 +2466,16 @@ int32_t first_run(Builder& b, Point at, int32_t width, std::string_view /*word*/
 /// A 16 by 16 checker kept for the gallery's life, in two kit colours.
 ///
 /// @return the picture
-oa::ui::frontend_renderer::RgbaPicture badge_checker() {
+artless::RgbaPicture badge_checker() {
     static std::vector<uint8_t> pixels;
     if (pixels.empty()) {
         constexpr uint32_t side = 16;
-        pixels.assign(
-            static_cast<std::size_t>(side) * side * oa::ui::frontend_renderer::picture_pixel_bytes,
-            0
-        );
+        pixels.assign(static_cast<std::size_t>(side) * side * artless::picture_pixel_bytes, 0);
         for (uint32_t y = 0; y < side; ++y) {
             for (uint32_t x = 0; x < side; ++x) {
                 const Colour ink = ((x / 8) ^ (y / 8)) == 0 ? colour::hint : colour::text;
-                const std::size_t at = (static_cast<std::size_t>(y) * side + x) *
-                                       oa::ui::frontend_renderer::picture_pixel_bytes;
+                const std::size_t at =
+                    (static_cast<std::size_t>(y) * side + x) * artless::picture_pixel_bytes;
                 pixels[at] = ink.r;
                 pixels[at + 1] = ink.g;
                 pixels[at + 2] = ink.b;

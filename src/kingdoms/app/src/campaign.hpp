@@ -24,11 +24,6 @@ namespace oa::kingdoms::app {
 /// @return error text, empty on success
 std::string read_panel(const AssetStore& store, const char* name, formats::gui::Widget& panel);
 
-/// Sets the displayed caption, retaining the control's alignment.
-/// @param[in,out] widget control to update
-/// @param text replacement caption
-void caption(formats::gui::Widget& widget, const std::string& text);
-
 /// Places the installed scroll track and its buttons at the right of a list.
 /// @param control list with slider children
 /// @param[out] scrollbars controls to draw on the panel

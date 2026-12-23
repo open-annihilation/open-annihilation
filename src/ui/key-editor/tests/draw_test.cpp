@@ -32,7 +32,7 @@
 #include "oa/test/check.hpp"
 #include "oa/test/game_assets.hpp"
 #include "oa/test/game_data.hpp"
-#include "oa/ui/frontend_renderer.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/key_bindings/layout.hpp"
 #include "oa/ui/key_editor/model.hpp"
 #include "oa/ui/key_editor/overlay.hpp"

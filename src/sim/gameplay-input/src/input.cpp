@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/gameplay_input/input.hpp"
+#include "oa/base/geometry/camera.hpp"
 #include "oa/core/map_plot.h"
 #include "oa/sim/order_scheduler.hpp"
 #include <algorithm>
@@ -41,7 +42,7 @@ ScreenPoint project(
     const auto x = wrap_sub(wrap_add(local.x, world.x), fixed(camera.pixel_x));
     const auto z = wrap_sub(wrap_sub(world.z, fixed(camera.pixel_z)), local.z);
     const auto y = wrap_add(local.y, world.y);
-    return {high(x) + 128, high(z) - (high(y) >> 1) + 32};
+    return {high(x) + 128, oa::base::geometry::whole_view_row(y, z) + 32};
 }
 
 bool inside_clockwise(std::span<const ScreenPoint> polygon, ScreenPoint point) noexcept {
@@ -159,7 +160,7 @@ formats::objects3d::FixedVector3 ground_point_on_shown_map(
     if (shown_width <= 0 || shown_height <= 0)
         return point;
     const int32_t column = point.x >> 16;
-    const int32_t row = (point.z >> 16) - ((point.y >> 16) >> 1);
+    const int32_t row = oa::base::geometry::whole_view_row(point.y, point.z);
     if (column >= 0 && column < shown_width && row >= 0 && row < shown_height)
         return point;
     return terrain_intersection(

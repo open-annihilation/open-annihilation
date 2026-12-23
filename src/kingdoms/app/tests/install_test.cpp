@@ -8,6 +8,7 @@
 // says so.
 
 #include "oa/kingdoms/app/start.hpp"
+#include "oa/kingdoms/ui/gui/panel_parts.hpp"
 
 #include "skirmish.hpp"
 #include "oa/kingdoms/ui/screens_skirmish/room.hpp"
@@ -17,7 +18,6 @@
 #include "loading.hpp"
 #include "oa/kingdoms/netgame/lobby/battle_room.hpp"
 #include "oa/platform/preferences.hpp"
-#include "room_chat.hpp"
 #include "runtime.hpp"
 #include "stand_in_menu.hpp"
 
@@ -676,8 +676,8 @@ panel_control(const oa::formats::gui::Widget& widget, std::string_view name) {
     return nullptr;
 }
 
-/// The lobby opens the installed online battle room with its chat list, its
-/// options named after their rules, and room for the chat's rows.
+/// The lobby opens the installed online battle room with its chat list and its
+/// options named after their rules.
 void installed_online_room(const std::filesystem::path& folder) {
     using namespace oa::kingdoms;
     oa::AssetStore assets(folder);
@@ -702,47 +702,6 @@ void installed_online_room(const std::filesystem::path& folder) {
     OA_CHECK(label != nullptr && !label->texts.empty());
     if (label != nullptr && !label->texts.empty())
         OA_CHECK(label->texts.front().text.text == "Monarch Expendable");
-
-    present::surface::Frame frame(640, 480);
-    app::PictureCache pictures;
-    const auto face = pictures.load_face(assets, frame, app::RoomChat::font.data());
-    OA_CHECK(face >= 0);
-    app::RoomChat chat;
-    chat.add(pictures, face, "Ada: hello");
-    auto rows = chat.rows(*panels.root);
-    OA_CHECK(rows.children.size() == 1);
-    OA_CHECK(!rows.children.empty() && rows.children[0].texts[0].text.text == "Ada: hello");
-
-    // A long line takes more rows and loses nothing.
-    const std::string sentence =
-        "Ada: shall we take the bridge together, or hold the gate until the dragons arrive?";
-    chat.add(pictures, face, sentence);
-    rows = chat.rows(*panels.root);
-    OA_CHECK(rows.children.size() > 2);
-    std::string joined;
-    for (std::size_t row = 1; row < rows.children.size(); ++row)
-        joined += rows.children[row].texts[0].text.text;
-    OA_CHECK(joined == sentence);
-
-    // A full list follows its newest line, and the wheel brings back the first.
-    for (int line = 0; line < 30; ++line)
-        chat.add(pictures, face, "line " + std::to_string(line));
-    rows = chat.rows(*panels.root);
-    OA_CHECK(rows.children.size() == 10);
-    OA_CHECK(!rows.children.empty() && rows.children.back().texts[0].text.text == "line 29");
-    const auto* list = panel_control(*panels.root, "UserChat");
-    OA_CHECK(list != nullptr);
-    if (list == nullptr)
-        return;
-    app::MenuEvent wheel{};
-    wheel.kind = app::MenuEvent::Kind::wheel;
-    wheel.notches = 100;
-    OA_CHECK(!chat.scroll(*panels.root, wheel)); // the pointer is off the list
-    wheel.x = list->x + 5;
-    wheel.y = list->y + 5;
-    OA_CHECK(chat.scroll(*panels.root, wheel));
-    rows = chat.rows(*panels.root);
-    OA_CHECK(!rows.children.empty() && rows.children[0].texts[0].text.text == "Ada: hello");
 }
 
 void navigate(const std::filesystem::path& folder, const char* menu) {
@@ -1314,7 +1273,7 @@ void selection_keys(std::ostream& events, bool retry) {
 void check_skirmish_start(
     const std::filesystem::path& installation, const std::filesystem::path& scratch
 ) {
-    oa::kingdoms::app::Launch request{.folder = installation, .headless = true};
+    oa::kingdoms::app::Launch request{{.folder = installation, .headless = true}};
     request.terrain_map = "Abnar's Terrace";
     request.match_ticks = 0;
     request.seed = 0;
@@ -1404,7 +1363,7 @@ void check_skirmish_start(
     run_installed(request, 2, err);
     OA_CHECK(err == "Skirmish settings need --terrain and --match-ticks.\n");
 
-    oa::kingdoms::app::Launch menu{.folder = installation, .headless = true};
+    oa::kingdoms::app::Launch menu{{.folder = installation, .headless = true}};
     menu.skip_intro = true;
     menu.mute = true;
     menu.input_events = scratch / "play.json";
@@ -2206,12 +2165,12 @@ void pin_setup_edges(const std::filesystem::path& folder) {
     OA_CHECK(caller_run.caller);
     if (!caller_run.caller)
         return;
-    if (!setup::find(*caller_run.caller, "PlayerSide")) {
+    if (!oa::kingdoms::ui::gui::panel::find_deep(*caller_run.caller, "PlayerSide")) {
         for (const auto& child : caller_run.caller->children)
             std::fprintf(stderr, "caller child %s\n", child.name.text.c_str());
     }
-    OA_CHECK(setup::find(*caller_run.caller, "PlayerSide"));
-    const auto* play = setup::find(*caller_run.caller, "Play");
+    OA_CHECK(oa::kingdoms::ui::gui::panel::find_deep(*caller_run.caller, "PlayerSide"));
+    const auto* play = oa::kingdoms::ui::gui::panel::find_deep(*caller_run.caller, "Play");
     OA_CHECK(play && play->enabled == 0 && play->hittable == 0);
     for (const auto& child : caller_run.caller->children)
         if (child.enabled != 0 && child.kind != oa::formats::gui::Kind::button)
@@ -2249,7 +2208,7 @@ void pin_setup_edges(const std::filesystem::path& folder) {
     OA_CHECK(room_report.find("OA button oa.") == std::string::npos);
 
     auto room_panel = room.skirmish->panel();
-    const auto* options = setup::find(room_panel, "Options");
+    const auto* options = oa::kingdoms::ui::gui::panel::find_deep(room_panel, "Options");
     OA_CHECK(options);
     if (options) {
         const int32_t options_x = options->x + options->width / 2;
@@ -2308,7 +2267,7 @@ void pin_setup_edges(const std::filesystem::path& folder) {
     }
 
     if (room.store && room.frame) {
-        auto* help = setup::find(room_panel, "HelpText");
+        auto* help = oa::kingdoms::ui::gui::panel::find_deep(room_panel, "HelpText");
         OA_CHECK(help);
         if (help) {
             oa::formats::gui::Widget bad;
@@ -2381,7 +2340,7 @@ int main(int argc, char** argv) {
             );
         }
         std::string err;
-        const std::string report = run_installed({.folder = folder, .headless = true}, 1, err);
+        const std::string report = run_installed({{.folder = folder, .headless = true}}, 1, err);
         std::error_code error;
         std::filesystem::remove_all(folder, error);
         if (!report.empty() || err != "The main menu names no background picture.\n")
@@ -2486,8 +2445,9 @@ int main(int argc, char** argv) {
     loading_panel(installed, directory);
     const std::string expected = std::string(kName) + kInstalledArchives + kMenu;
     std::string err;
-    const std::string report =
-        run_installed({.folder = installed, .headless = true, .skip_intro = true}, 0, err);
+    oa::kingdoms::app::Launch launch{{.folder = installed, .headless = true}};
+    launch.skip_intro = true;
+    const std::string report = run_installed(launch, 0, err);
     if (report != expected || !err.empty())
         std::fprintf(stderr, "report:\n%s%s", report.c_str(), err.c_str());
     OA_CHECK(err.empty());

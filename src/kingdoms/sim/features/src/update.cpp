@@ -6,6 +6,7 @@
 
 #include "oa/base/rand15.hpp"
 #include "oa/kingdoms/sim/features.hpp"
+#include "oa/kingdoms/sim/features/picture_cursor.hpp"
 
 #include <cstddef>
 
@@ -29,24 +30,20 @@ T needed(T value, const char* name) {
 }
 
 /// Resolves a packed sequence reference for the shared animation clock.
-animation::Cursor resolve(const FeatureUpdate& update, const KingdomsFeatureCursor& source) {
+const formats::gaf::Sequence*
+resolve(const FeatureUpdate& update, const KingdomsFeatureCursor& source) {
     if (!source.sequence)
         return {};
     auto* sequence =
         needed(update.events.sequence, "feature sequence")(update.events.context, source.sequence);
-    return {source.frame, source.remaining, source.repeat, needed(sequence, "feature sequence")};
+    return needed(sequence, "feature sequence");
 }
 
 /// Advances the frame and timer, dropping a sequence that just finished.
 void tick_cursor(const FeatureUpdate& update, KingdomsFeatureCursor& source) {
     if (!source.sequence)
         return;
-    auto cursor = resolve(update, source);
-    (void)animation::tick(cursor);
-    source.frame = cursor.frame_index;
-    source.remaining = cursor.remaining_ticks;
-    if (!cursor.active())
-        source.sequence = 0;
+    picture::step(source, resolve(update, source));
 }
 
 /// Ticks one overlapping cursor, returning whether it still has a sequence.
@@ -77,7 +74,8 @@ void emit_smoke(FeatureUpdate& update, FeatureAnimation& anim, const KingdomsFea
     const auto key =
         static_cast<uint16_t>(anim.cell_x) | (static_cast<uint32_t>(anim.cell_z) << fraction_bits);
     auto point = sim_feature_centre(objects.game, objects.plots, key, def);
-    const auto cursor = resolve(update, picture_cursor(anim, offsetof(FeatureAnimation, model)));
+    const auto model = picture_cursor(anim, offsetof(FeatureAnimation, model));
+    const auto cursor = picture::load(model, resolve(update, model));
     const auto* frame = needed(animation::current_frame(cursor), "feature frame");
     auto* random_state = needed(update.scan.random_state, "effect random stream");
     point.x = shift_whole(point.x, smoke_offset(random_state, frame->width) - frame->origin_x);

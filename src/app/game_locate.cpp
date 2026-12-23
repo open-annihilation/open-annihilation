@@ -6,11 +6,13 @@
 #include "folder_chooser_screen.hpp"
 #include "game_files_screen.hpp"
 #include "oa/app/app.hpp"
+#include "oa/app/content_copy.hpp"
 #include "oa/app/game_directory.hpp"
 #include "oa/app/game_files_import.hpp"
 #include "oa/app/setup_before_game.hpp"
 #include "oa/app/shell/game_files_hooks.hpp"
 #include "oa/app/shell/settings_folder.hpp"
+#include "oa/data/content_bundles.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/platform/preferences/identity.hpp"
@@ -89,6 +91,44 @@ bool ask_game_files(
     return run_game_files_screen(screen) == GameFilesEnd::play;
 }
 
+void search_totala(
+    const GameRow& row,
+    const Options& options,
+    const prefs::Values& values,
+    const fs::path& player,
+    GameFolders& folders
+) {
+    auto& full = folders[row.full];
+    const auto& demo = *row.demo_files;
+    full = options.game_dir;
+    if (full.empty()) {
+        if (const auto stored = stored_game_directory(values))
+            full = path_from_utf8(*stored);
+        else if (const auto env = oa::platform::environment_value(row.environment))
+            full = path_from_utf8(*env);
+    }
+    const auto& hooks = game_files_hooks();
+    std::string folder;
+    if (hooks.game_folder && hooks.game_folder(hooks.context, &folder) && !folder.empty())
+        full = path_from_utf8(folder);
+    if (!full.empty()) {
+        if (archive_matches(full / std::string(demo.archive_name), demo))
+            folders[row.demo] = std::exchange(full, {});
+        else if (!row.present(full))
+            full.clear();
+    }
+    if (full.empty() && !player.empty()) {
+        const auto* base = oa::data::content_bundles::find_bundle(row.token);
+        if (base) {
+            const auto managed = bundle_folder(player, *base);
+            if (row.present(managed)) {
+                full = managed;
+                folders.ta_managed = true;
+            }
+        }
+    }
+}
+
 bool totala_present(const fs::path& folder) {
     return usable(inspect_game_install(folder));
 }
@@ -162,6 +202,11 @@ const GameRow& game_row(GameId game) noexcept {
     static const GameRow rows[game_count]{
         {
             .token = "totala",
+            .demo_id = "totala-demo",
+            .version = "3.1c",
+            .demo_version = "",
+            .environment = "OA_GAME_DIR",
+            .search = search_totala,
             .name = "Total Annihilation",
             .step_title = "Locate Total Annihilation Game Files",
             .folder_title = "Choose the Total Annihilation folder",
@@ -182,6 +227,10 @@ const GameRow& game_row(GameId game) noexcept {
         },
         {
             .token = "kingdoms",
+            .demo_id = "kingdoms-demo",
+            .version = "v4.0BB",
+            .demo_version = "v2.0",
+            .environment = "OA_KINGDOMS_GAME_DIR",
             .name = oa::ui::library::words::game_kingdoms,
             .step_title = "Locate Total Annihilation: Kingdoms Game Files",
             .folder_title = "Choose the Kingdoms folder",

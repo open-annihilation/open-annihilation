@@ -95,58 +95,13 @@ struct LaunchSetup {
 /// @return true while a stored launch has not been taken
 [[nodiscard]] bool launch_pending() noexcept;
 
-/// Ends the launched battle's launch: removes the shared overlay route,
-/// clears the live settings and drops the session-ready mark. A launch
-/// stored for a later battle is kept; drop_launch drops it when the player
-/// leaves the War Room.
+/// Ends the launched battle's launch: removes the shared overlay route and
+/// clears the live settings. A launch stored for a later battle is kept;
+/// drop_launch drops it when the player leaves the War Room.
 void finish_launch();
 
 /// Drops any stored launch without touching the overlay route.
 void drop_launch();
-
-/// Notes whether the War Room session was configured with a battle role
-/// to request once it is ready.
-///
-/// @param present true when a host or join role is configured
-void note_battle_role(bool present) noexcept;
-
-/// Tells whether note_battle_role was last given true.
-///
-/// @return true while a battle role is configured for this session
-[[nodiscard]] bool battle_role_noted() noexcept;
-
-/// Notes that the War Room session has its dossier, so a battle may be
-/// requested and a launch reply may follow.
-void note_session_ready() noexcept;
-
-/// Tells whether note_session_ready has been called since finish_launch.
-///
-/// @return true while the War Room session is ready for a battle request
-[[nodiscard]] bool session_ready() noexcept;
-
-/// Asks for a battle through the War Room session.
-///
-/// @param hosting true to host the battle, false to join it
-/// @param game_id the battle to join; ignored when hosting
-/// @param password the battle's password, or null for none
-/// @return false when no requester is bound or the request was refused
-using BattleRequester = bool (*)(bool hosting, const char* game_id, const char* password);
-
-/// Binds the function request_battle calls, which the War Room session
-/// registers while it is open.
-///
-/// @param requester the requester, or null to unbind it
-void bind_battle_requester(BattleRequester requester) noexcept;
-
-/// Requests a battle from the War Room session bound by
-/// bind_battle_requester.
-///
-/// @param hosting true to host the battle, false to join it
-/// @param game_id the battle to join; empty when hosting
-/// @param password the battle's password, empty for none
-/// @return false when no requester is bound or the request was refused
-[[nodiscard]] bool
-request_battle(bool hosting, const std::string& game_id, const std::string& password);
 
 /// Packets this battle sent or received directly while a route was
 /// installed, as the shared socket layer counts them.

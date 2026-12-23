@@ -33,6 +33,14 @@ caller names the game, and each game accepts its own format bytes.
   and origin.
 - A file with no bytes is not an archive. `parse` refuses it.
 
+A loader that points into the file may ask `parse` for a `FrameSource` of
+every frame and layer: where its record lies, its data offset as read and the
+whole second word of its frame-list item. They are not in `Frame`, whose size
+counts for every archive that stays loaded. An error names the part of the
+file it is about (`Error::part`) besides its code and offset. A table that
+does not fit in the file is reported before a count past its limit. The sprite
+loader (`src/present/src/gaf_sprites.cpp`) builds its records from these.
+
 `parse` keeps every simple frame's decoded pixels and coverage by default.
 With `PixelData::checked` it checks them as decoding would, so a file
 parses or fails exactly as it would, and keeps nothing: the archive holds each
@@ -89,8 +97,10 @@ decoded frame at 4096 by 4096 pixels, and all decoded buffers a parse keeps at
 256 MiB; a checked parse keeps none, so its frames may decode past that. It checks
 all offsets, row lengths, run widths, pointer cycles and model sizes, and a
 frame's size, raw pixels or row lengths before it allocates the frame's
-buffers. A caller may also name the widest and tallest frame it takes, as the
-GUI font reader does for its 128-pixel glyphs.
+buffers. A caller may name a smaller depth, as the sprite loader does: its
+sprites have children, and those have none. A caller may also name the widest
+and tallest frame it takes, as the GUI font reader does for its 128-pixel
+glyphs.
 
 The parsed and rendered coverage masks are needed to draw as the game does: raw
 frames skip pixels equal to the frame's transparency key, while compressed

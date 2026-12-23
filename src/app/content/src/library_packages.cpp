@@ -353,14 +353,14 @@ LibraryActionResult act_on_library_package(
             return outcome;
         played_mod = entry->installed->folder;
         if (remembered != nullptr)
-            remember_kingdoms_mod_directory(*remembered, played_mod);
+            remember_mod_directory(*remembered, played_mod, kingdoms_mod_directory_preference);
         outcome.reload = true;
         return outcome;
     }
     if (action == ui::library::Action::switch_off) {
         played_mod.clear();
         if (remembered != nullptr)
-            remember_kingdoms_mod_directory(*remembered, {});
+            remember_mod_directory(*remembered, {}, kingdoms_mod_directory_preference);
         outcome.reload = true;
         return outcome;
     }
@@ -400,7 +400,7 @@ LibraryActionResult act_on_library_package(
     if (removal.removed && one_folder(played_mod, folder)) {
         played_mod.clear();
         if (remembered != nullptr)
-            remember_kingdoms_mod_directory(*remembered, {});
+            remember_mod_directory(*remembered, {}, kingdoms_mod_directory_preference);
     }
     outcome.reload = removal.removed;
     outcome.removal = std::move(removal);

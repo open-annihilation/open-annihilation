@@ -74,15 +74,9 @@ struct MessageSource {
 struct MatchFinish;
 
 /// What one start of Kingdoms is asked to do.
-struct Launch {
+struct Launch : oa::app::GameStartFacts {
     /// Optional file manager binding for hosts without a desktop shell.
     const oa::app::FolderOpenerHooks* opener{};
-    /// The installation folder. Empty reads OA_KINGDOMS_GAME_DIR.
-    std::filesystem::path folder{};
-    /// Preferences selected for this run, or the player's own file when absent.
-    std::optional<std::filesystem::path> preferences_file{};
-    /// True for a run with no window (`--headless-check`).
-    bool headless{false};
     /// Load each selected chapter and end it at tick 0 through Proceed.
     /// The command line does not offer this. A test sets it on Launch.
     bool campaign_walk{false};
@@ -102,20 +96,6 @@ struct Launch {
     bool skip_intro{};
     /// Leave effects, music and movie sound off.
     bool mute{};
-    /// Where the picture the run ends on is written (`--snapshot`); empty
-    /// writes none.
-    std::filesystem::path snapshot{};
-    /// The frames the run draws (`--frames`); none draws until the window
-    /// closes, or one frame in a run with no window.
-    std::optional<std::size_t> frame_limit{};
-    /// The file of device events the run plays (`--input-events`); empty
-    /// for none.
-    std::filesystem::path input_events{};
-    /// Built-in map for a headless terrain or skirmish check, empty for the menu.
-    std::string terrain_map{};
-    oa::app::GroundPresenter ground{};
-    /// Ticks requested for a headless match, including zero for the start alone.
-    std::optional<std::size_t> match_ticks{};
     /// Optional running skirmish at the instant the local outcome is decided.
     /// Its owner keeps the game, player store and desktop alive through run().
     const MatchFinish* finish{};
@@ -125,26 +105,10 @@ struct Launch {
     /// active game, rules and mission kind. They must outlive the open panel.
     std::function<ui::ingame_menus::Menus&(KingdomsGame&, KingdomsMatchSettings&, int32_t)>
         live_menus{};
-    /// Seed for both match generators, including zero. Empty uses the clocks.
-    std::optional<uint32_t> seed{};
-    /// File requested for the per-tick trace, empty for no trace.
-    std::filesystem::path trace_digest{};
-    /// Give the local commander a movement order at match start.
-    bool give_orders{};
-    /// Requested skirmish display size in pixels, zero for the default view.
-    int match_width{};
-    int match_height{};
     /// Multiplayer services owned by the running game for this launch.
     ui::screens_multiplayer::Session* multiplayer{};
-    /// Active profile id and optional Kingdoms user folder.
+    /// Active profile id.
     std::string mod_id{};
-    std::filesystem::path user_folder{};
-    /// Mutators named by `--mutator`, as the player wrote them. Empty plays none.
-    std::vector<std::string> mutators{};
-    /// The version required of each entry of `mutators`. Empty when none was required.
-    std::vector<std::string> mutator_versions{};
-    /// True when `--no-mutators` was given: the start plays none.
-    bool no_mutators{false};
     /// Directory holding an isolated player's SavedGames, empty for installed profiles.
     std::filesystem::path profiles{};
     /// Clock for movie playback and pointer timing. Empty selects the platform clock.
@@ -152,38 +116,8 @@ struct Launch {
     /// Active profile and match request receiver, borrowed for run(). Empty for the menu preview.
     const ui::screens_loadsave::SaveSession* saves{};
     MessageSource messages{};
-    /// Recording named by `--play-demo`. Empty when this start is not watching one.
-    std::filesystem::path play_demo{};
-    /// File named by `--net-record` for the next network game's recording.
-    /// Empty when the option was not given.
-    std::filesystem::path net_record{};
-    /// Player name from `--player-name`. Empty when the option was not given.
-    std::string host_player{};
-    /// Battle name from `--game-name`. Empty when the option was not given.
-    std::string host_game{};
-    /// Password from `--game-password`. Empty when the option was not given.
-    std::string host_password{};
-    /// The mod folder layered over the game data before units, maps and menus
-    /// are read. Empty plays the installation alone.
-    std::filesystem::path mod_folder{};
-    /// The profile file `--mod` named. Empty resolves the folder's own file.
-    std::filesystem::path mod_file{};
     /// True when `--check-map-side` was given.
     bool check_map_side{false};
-    /// Two library specs, an installed brain id, a folder or `builtin`,
-    /// separated by a comma. Empty leaves the original computer player.
-    std::string brain_match{};
-    /// Levels for those seats (`--brain-levels`). Empty selects each brain's
-    /// first level, and hard for a built-in seat. The built-in word is stored
-    /// and printed. The original computer player has one profile, so the word
-    /// does not change its orders.
-    std::string brain_levels{};
-    /// Sides for those seats (`--brain-sides`), two numbers in the game's
-    /// side list. Empty leaves seat 1 on side 0 and seat 2 on side 1.
-    std::string brain_sides{};
-    /// Map named by `--brain-map`. Empty when that option was not given.
-    /// `--terrain` wins when both name a map.
-    std::string brain_map{};
     /// Bare language word on the command line (`german`, `french`, …).
     /// Empty when the command named none. It decides this run.
     std::string interface_language{};
@@ -239,14 +173,10 @@ struct Launch {
 ///     2 for invalid view options or a match that cannot start
 [[nodiscard]] int run(const Launch& launch);
 
-/// The options this start honours: `--game`, `--game-dir`, `--skip-intro`,
-/// `--mute`, `--preferences-file`, `--headless-check`, `--frames`,
-/// `--snapshot`, `--input-events`, `--terrain`, `--match-ticks`, `--seed`,
-/// `--trace-digest`, `--give-orders`, `--resolution`, `--play-demo`, `--net-record`, `--mutator`,
-/// `--no-mutators`, `--user-folder`, `--host`, `--join`, `--player-name`,
-/// `--game-name`, `--game-password`, `--mod`, `--mod-dir`, `--check-map-side`,
-/// `--brain-match`, `--brain-levels`, `--brain-sides`, `--brain-map` and
-/// `--language`. `--host` and `--join` select the headless
+/// The options this start honours, in refusal message order.
+/// @snippet runtime_startup.cpp kingdoms-options
+///
+/// `--host` and `--join` select the headless
 /// network opening exchange. `--player-name`, `--game-name` and `--game-password`
 /// fill the host form on a start that opens the menu. `--mutator` names a
 /// package in the run's Mutators folder. `--no-mutators` plays none. `--mod`
@@ -266,10 +196,7 @@ struct Launch {
 /// does `--frames 0`, and `--snapshot` with a window but without `--frames`.
 /// A headless host or join exchanges player setup over loopback and exits.
 /// `--player-name`, `--game-name` and `--game-password` longer than 15
-/// characters are refused. Otherwise the folder, `--headless-check`,
-/// `--frames`, `--snapshot`, `--input-events`, `--terrain`, `--match-ticks`,
-/// `--seed`, `--trace-digest`, `--mutator`, `--no-mutators`, `--user-folder`,
-/// the host-form names, the mod folder and `--mod` go to run().
+/// characters are refused. Otherwise run() receives the shared start facts.
 /// `--check-map-side` goes there with `--headless-check`. `--brain-match`
 /// names one library spec for each of two seats: an installed id, a folder,
 /// or `builtin`. `--brain-levels` names one level for each of those seats.

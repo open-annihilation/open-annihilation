@@ -6,7 +6,7 @@ add_library(oa-kingdoms-data-mods src/mods.cpp src/archive_mount.cpp)
 add_library(oa::kingdoms::data::mods ALIAS oa-kingdoms-data-mods)
 target_include_directories(oa-kingdoms-data-mods PUBLIC include)
 target_link_libraries(oa-kingdoms-data-mods PRIVATE oa-options oa-data-mod-profile oa-formats-hpi
-  oa-platform-shims oa-base-text)
+  oa-platform-shims)
 target_compile_features(oa-kingdoms-data-mods PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

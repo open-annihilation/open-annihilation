@@ -4,6 +4,7 @@
 #include "oa/kingdoms/ui/screens_campaign/loading.hpp"
 
 #include "controls.hpp"
+#include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "oa/kingdoms/ui/hud/desktop.hpp"
 
 #include <algorithm>
@@ -17,15 +18,6 @@ using oa::formats::gui::Widget;
 constexpr int32_t complete = 100;
 constexpr int32_t colour_record = 3;
 constexpr oa::formats::gui::Colour loading_colour{colour_record, {13, 14, 240, 75}};
-
-/// Updates the displayed caption, retaining the font and text alignment.
-void caption(Widget& widget, std::string_view text) {
-    if (static_cast<std::size_t>(widget.state) >= widget.texts.size())
-        return;
-    auto& shown = widget.texts[static_cast<std::size_t>(widget.state)].text;
-    shown.text = text;
-    shown.length = static_cast<int32_t>(shown.text.size());
-}
 
 /// Binds one named control at a time. Each row update finishes before the next lookup.
 struct Rows {
@@ -67,11 +59,11 @@ struct Rows {
         for (const auto& seat : rows.game.players) {
             if (text == seat.name) {
                 const auto* end = std::find(text, text + sizeof seat.name - 1, '\0');
-                caption(widget, {text, static_cast<std::size_t>(end - text)});
+                gui::panel::caption_existing(widget, {text, static_cast<std::size_t>(end - text)});
                 return;
             }
         }
-        caption(widget, text);
+        gui::panel::caption_existing(widget, text);
     }
 
     /// A value outside the inclusive range leaves the bar where it was.
@@ -105,7 +97,7 @@ void fill_loading(
     for (auto& widget : root.children) {
         const std::string_view name = widget.name.text;
         if (name == "LoadMap")
-            caption(widget, map);
+            gui::panel::caption_existing(widget, map);
         else if (name == "MainProgress") {
             widget.range = complete;
             widget.colour = loading_colour;
@@ -114,7 +106,7 @@ void fill_loading(
             widget.value = 0;
         } else if (name.starts_with("PlayerName") || name.starts_with("PlayerPercent")) {
             widget.enabled = 0;
-            caption(widget, "");
+            gui::panel::caption_existing(widget, "");
         }
     }
     Rows rows{root, game, stages, session};

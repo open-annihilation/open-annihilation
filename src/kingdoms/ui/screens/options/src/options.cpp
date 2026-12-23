@@ -10,6 +10,7 @@
 #include "oa/kingdoms/ui/text/captions.hpp"
 #include "oa/kingdoms/ui/text/fonts.hpp"
 #include "oa/kingdoms/ui/gui/list_edit.hpp"
+#include "oa/kingdoms/ui/gui/panel_parts.hpp"
 
 #include "oa/kingdoms/ui/frontend/dialogs.hpp"
 #include "oa/kingdoms/ui/frontend/options.hpp"
@@ -78,9 +79,7 @@ void caption(Widget& widget, const std::string& text) {
     const auto state = static_cast<size_t>(widget.state);
     if (state >= oa::formats::gui::limit::states)
         throw std::runtime_error("Invalid option label state.");
-    if (widget.texts.size() <= state)
-        widget.texts.resize(state + 1);
-    widget.texts[state].text = {static_cast<int32_t>(text.size()), text};
+    gui::panel::caption(widget, text);
 }
 
 Widget decode(std::string_view bytes) {

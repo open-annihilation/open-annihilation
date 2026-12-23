@@ -3,47 +3,28 @@
 
 #include "oa/present/gaf_sprites.hpp"
 
+#include "oa/formats/gaf.hpp"
+
 #include <algorithm>
 #include <utility>
-#include <cstring>
 
 namespace oa::present {
 
 namespace {
 
-constexpr size_t header_sequence_count = 0x04;
-constexpr size_t header_reserved_after_sequence_count = 0x08;
-constexpr size_t sequence_repeat_flags = 0x02;
-constexpr size_t sequence_reserved_after_repeat_flags = 0x04;
-constexpr size_t sequence_name = 0x08;
-constexpr size_t slot_duration = 0x04;
-constexpr size_t frame_height = 0x02;
-constexpr size_t frame_origin_x = 0x04;
-constexpr size_t frame_origin_y = 0x06;
-constexpr size_t frame_key = 0x08;
-constexpr size_t frame_encoding = 0x09;
-constexpr size_t frame_child_count = 0x0A;
-constexpr size_t frame_child_draw_mode = 0x0B;
-constexpr size_t frame_reserved_after_child_draw_mode = 0x0C;
-constexpr size_t frame_data = 0x10;
-constexpr size_t offset_size = 4;
-constexpr size_t row_length_size = 2;
+namespace gaf = formats::gaf;
 
-// Row-RLE command bits (see rle.hpp).
-constexpr uint8_t rle_skip = 0x01;
-constexpr uint8_t rle_fill = 0x02;
+/// Levels of frame records a sprite takes: a frame and its children.
+constexpr size_t sprite_levels = 2;
 
-// One walk of the file. The first walk (gaf null) checks every offset,
-// counts the records and lists the header offsets; the second fills the
-// records sized from those counts.
-struct Relocation {
-    std::span<const uint8_t> file;
-    GafSprites* gaf = nullptr;
-    size_t sequences = 0;
-    size_t slots = 0;
-    size_t headers = 0;
-    size_t children = 0;
-    std::vector<uint32_t> header_offsets;
+static_assert(gaf_max_bytes == gaf::limit::input_bytes);
+static_assert(gaf_name_size == gaf::layout::sequence_name_bytes);
+
+/// What a parsed file's records need before any of them is made.
+struct RecordCounts {
+    size_t slots{};
+    size_t children{};
+    uint32_t furthest_raw_data{}; ///< largest data offset of a raw frame or child
 };
 
 uint8_t ascii_lower(char c) noexcept {
@@ -64,181 +45,122 @@ bool name_matches(const char (&field)[gaf_name_size], const char* name) noexcept
     return name[gaf_name_size] == '\0';
 }
 
-bool fits(std::span<const uint8_t> file, size_t at, size_t size) noexcept {
-    return at <= file.size() && size <= file.size() - at;
-}
-
-uint16_t u16_at(std::span<const uint8_t> file, size_t at) noexcept {
-    return static_cast<uint16_t>(file[at] | (file[at + 1] << 8));
-}
-
-uint32_t u32_at(std::span<const uint8_t> file, size_t at) noexcept {
-    return static_cast<uint32_t>(file[at]) | (static_cast<uint32_t>(file[at + 1]) << 8) |
-           (static_cast<uint32_t>(file[at + 2]) << 16) |
-           (static_cast<uint32_t>(file[at + 3]) << 24);
-}
-
-// Every row's commands must reach the frame width inside the row, so a
-// clipped decode never reads past its row.
-bool rows_fit(std::span<const uint8_t> file, size_t at, uint32_t width, uint32_t height) noexcept {
-    for (uint32_t row = 0; row < height; ++row) {
-        if (!fits(file, at, row_length_size)) {
-            return false;
-        }
-        const size_t length = u16_at(file, at);
-        at += row_length_size;
-        if (!fits(file, at, length)) {
-            return false;
-        }
-        const size_t end = at + length;
-        uint32_t x = 0;
-        while (length != 0 && x < width) {
-            if (at >= end) {
-                return false;
-            }
-            const uint8_t command = file[at++];
-            if ((command & rle_skip) != 0) {
-                x += command >> 1;
-                continue;
-            }
-            const uint32_t count = std::min<uint32_t>((command >> 2) + 1, width - x);
-            const size_t used = (command & rle_fill) != 0 ? 1 : count;
-            if (end - at < used) {
-                return false;
-            }
-            at += used;
-            x += count;
-        }
-        at = end;
-    }
-    return true;
-}
-
-GafStatus relocate_header(Relocation& r, uint32_t at, bool child, Sprite*& out) {
-    const std::span<const uint8_t> file = r.file;
-    if (!fits(file, at, gaf_frame_header_size)) {
-        return GafStatus::header_outside;
-    }
-    if (r.headers == gaf_max_headers) {
+/// Returns the load status of a file the GAF reader refused.
+///
+/// @param error why it was refused
+/// @return the status of the part the error is about; too_large for a limit,
+///     and nested_children for a child with children, a cycle included
+GafStatus status_of(const gaf::Error& error) noexcept {
+    switch (error.code) {
+    case gaf::ErrorCode::input_limit:
+    case gaf::ErrorCode::sequence_limit:
+    case gaf::ErrorCode::frame_limit:
+    case gaf::ErrorCode::pixel_limit:
+    case gaf::ErrorCode::side_limit:
         return GafStatus::too_large;
+    case gaf::ErrorCode::nesting_limit:
+    case gaf::ErrorCode::pointer_cycle:
+        return GafStatus::nested_children;
+    default:
+        break;
     }
-    Sprite* sprite = r.gaf != nullptr ? &r.gaf->sprites[r.headers] : nullptr;
-    ++r.headers;
-    if (sprite == nullptr) {
-        r.header_offsets.push_back(at);
-    }
-    const uint16_t width = u16_at(file, at);
-    const uint16_t height = u16_at(file, at + frame_height);
-    const uint8_t encoding = file[at + frame_encoding];
-    const uint8_t child_count = file[at + frame_child_count];
-    const uint32_t data = u32_at(file, at + frame_data);
-    if (child_count != 0) {
-        if (child) {
-            return GafStatus::nested_children;
-        }
-        if (!fits(file, data, child_count * offset_size)) {
-            return GafStatus::children_outside;
-        }
-    } else if (encoding == OA_SPRITE_RAW) {
-        if (!fits(file, data, static_cast<size_t>(width) * height)) {
-            return GafStatus::pixels_outside;
-        }
-    } else if (sprite == nullptr && !rows_fit(file, data, width, height)) {
+    switch (error.part) {
+    case gaf::FilePart::sequence:
+        return GafStatus::sequence_outside;
+    case gaf::FilePart::frame_record:
+        return GafStatus::header_outside;
+    case gaf::FilePart::layer_table:
+        return GafStatus::children_outside;
+    case gaf::FilePart::pixels:
+        return GafStatus::pixels_outside;
+    case gaf::FilePart::rows:
         return GafStatus::malformed_rows;
+    case gaf::FilePart::none:
+    case gaf::FilePart::file_header:
+        break;
     }
-    const size_t first_child = r.children;
-    r.children += child_count;
-    for (uint32_t i = 0; i < child_count; ++i) {
-        Sprite* child_sprite = nullptr;
-        const GafStatus status =
-            relocate_header(r, u32_at(file, data + i * offset_size), true, child_sprite);
-        if (status != GafStatus::ok) {
-            return status;
-        }
-        if (sprite != nullptr) {
-            r.gaf->children[first_child + i] = child_sprite;
-        }
-    }
-    if (sprite != nullptr) {
-        sprite->width = width;
-        sprite->height = height;
-        sprite->origin_x = static_cast<int16_t>(u16_at(file, at + frame_origin_x));
-        sprite->origin_y = static_cast<int16_t>(u16_at(file, at + frame_origin_y));
-        sprite->key = file[at + frame_key];
-        sprite->encoding = encoding;
-        sprite->child_count = child_count;
-        sprite->child_draw_mode = file[at + frame_child_draw_mode];
-        sprite->reserved_after_child_draw_mode =
-            u32_at(file, at + frame_reserved_after_child_draw_mode);
-        // A frame with no rows checks no data offset, and one past the file
-        // points nowhere.
-        if (child_count != 0)
-            sprite->data = &r.gaf->children[first_child];
-        else if (data <= r.gaf->bytes.size())
-            sprite->data = r.gaf->bytes.data() + data;
-        else
-            sprite->data = nullptr;
-        sprite->aux = nullptr;
-        out = sprite;
-    }
-    return GafStatus::ok;
+    return GafStatus::short_header;
 }
 
-GafStatus relocate_sequence(Relocation& r, uint32_t at) {
-    const std::span<const uint8_t> file = r.file;
-    if (!fits(file, at, gaf_sequence_size)) {
-        return GafStatus::sequence_outside;
-    }
-    const uint16_t frame_count = u16_at(file, at);
-    if (!fits(
-            file, at, gaf_sequence_size + static_cast<size_t>(frame_count) * gaf_frame_slot_size
-        )) {
-        return GafStatus::sequence_outside;
-    }
-    GafSequence* sequence = r.gaf != nullptr ? &r.gaf->sequences[r.sequences] : nullptr;
-    ++r.sequences;
-    const size_t first_slot = r.slots;
-    r.slots += frame_count;
-    for (uint32_t i = 0; i < frame_count; ++i) {
-        const size_t slot_at = at + gaf_sequence_size + i * gaf_frame_slot_size;
-        Sprite* frame = nullptr;
-        const GafStatus status = relocate_header(r, u32_at(file, slot_at), false, frame);
-        if (status != GafStatus::ok) {
-            return status;
-        }
-        if (sequence != nullptr) {
-            GafFrameSlot& slot = r.gaf->slots[first_slot + i];
-            slot.frame = frame;
-            slot.duration = u32_at(file, slot_at + slot_duration);
+/// Counts the slots and children a parsed file fills.
+///
+/// @param archive parsed file, with at most sprite_levels levels of records
+/// @param sources one for each of its frames and layers
+/// @return the counts, and what the check over all data offsets needs
+RecordCounts
+count_records(const gaf::Archive& archive, const std::vector<gaf::FrameSource>& sources) {
+    RecordCounts counts;
+    auto source = sources.begin();
+    const auto count = [&counts, &source](const gaf::Frame& frame) {
+        if (frame.layers.empty() && !frame.compressed)
+            counts.furthest_raw_data = std::max(counts.furthest_raw_data, source->data_offset);
+        ++source;
+    };
+    for (const gaf::Sequence& sequence : archive.sequences) {
+        counts.slots += sequence.frames.size();
+        for (const gaf::Frame& frame : sequence.frames) {
+            count(frame);
+            counts.children += frame.layers.size();
+            for (const gaf::Frame& layer : frame.layers)
+                count(layer);
         }
     }
-    if (sequence != nullptr) {
-        sequence->frame_count = frame_count;
-        sequence->repeat_flags = u16_at(file, at + sequence_repeat_flags);
-        sequence->reserved_after_repeat_flags =
-            u32_at(file, at + sequence_reserved_after_repeat_flags);
-        std::memcpy(sequence->name, file.data() + at + sequence_name, gaf_name_size);
-        sequence->frames = frame_count != 0 ? &r.gaf->slots[first_slot] : nullptr;
-    }
-    return GafStatus::ok;
+    return counts;
 }
 
-GafStatus walk(Relocation& r) {
-    const auto count = static_cast<int16_t>(u16_at(r.file, header_sequence_count));
-    if (count <= 0) {
-        return GafStatus::ok;
+/// Returns whether two of a file's frames and layers are one record.
+///
+/// @param sources one for each frame and layer
+bool record_reached_twice(const std::vector<gaf::FrameSource>& sources) {
+    const auto not_after = [](const gaf::FrameSource& first, const gaf::FrameSource& second) {
+        return second.record_offset <= first.record_offset;
+    };
+    // Most files list their records in order, each after the one before.
+    if (std::adjacent_find(sources.begin(), sources.end(), not_after) == sources.end())
+        return false;
+    std::vector<uint32_t> offsets;
+    offsets.reserve(sources.size());
+    for (const gaf::FrameSource& source : sources)
+        offsets.push_back(source.record_offset);
+    std::sort(offsets.begin(), offsets.end());
+    return std::adjacent_find(offsets.begin(), offsets.end()) != offsets.end();
+}
+
+/// Adds a frame's sprite, then its children's, to the relocated records.
+///
+/// @param frame parsed frame
+/// @param sources one for each sprite of the file, in the order they are added
+/// @param[in,out] sprites relocated records, holding the file's bytes, with
+///     room reserved for every sprite and child so that none moves
+/// @return the frame's sprite
+Sprite* fill_sprite(
+    const gaf::Frame& frame, const std::vector<gaf::FrameSource>& sources, GafSprites& sprites
+) {
+    const uint32_t data_offset = sources[sprites.sprites.size()].data_offset;
+    Sprite& sprite = sprites.sprites.emplace_back();
+    sprite.width = frame.width;
+    sprite.height = frame.height;
+    sprite.origin_x = frame.origin_x;
+    sprite.origin_y = frame.origin_y;
+    sprite.key = frame.transparency_index;
+    sprite.encoding = frame.format_byte;
+    sprite.child_count = frame.layer_count;
+    sprite.child_draw_mode = frame.special_render_flag;
+    sprite.reserved_after_child_draw_mode = frame.reserved;
+    sprite.aux = nullptr;
+    if (!frame.layers.empty()) {
+        const size_t first_child = sprites.children.size();
+        sprites.children.resize(first_child + frame.layers.size());
+        sprite.data = &sprites.children[first_child];
+        for (size_t i = 0; i < frame.layers.size(); ++i)
+            sprites.children[first_child + i] = fill_sprite(frame.layers[i], sources, sprites);
+    } else if (data_offset <= sprites.bytes.size()) {
+        sprite.data = sprites.bytes.data() + data_offset;
+    } else {
+        // Only a frame of no pixels may name data past the file.
+        sprite.data = nullptr;
     }
-    if (!fits(r.file, gaf_header_size, static_cast<size_t>(count) * offset_size)) {
-        return GafStatus::short_header;
-    }
-    for (int32_t i = 0; i < count; ++i) {
-        const GafStatus status =
-            relocate_sequence(r, u32_at(r.file, gaf_header_size + i * offset_size));
-        if (status != GafStatus::ok) {
-            return status;
-        }
-    }
-    return GafStatus::ok;
+    return &sprite;
 }
 
 } // namespace
@@ -248,7 +170,7 @@ const char* gaf_status_text(GafStatus status) noexcept {
     case GafStatus::ok:
         return "ok";
     case GafStatus::too_large:
-        return "GAF exceeds the loader size or header limit";
+        return "GAF exceeds a loader limit";
     case GafStatus::short_header:
         return "GAF header or sequence table is truncated";
     case GafStatus::sequence_outside:
@@ -271,46 +193,53 @@ const char* gaf_status_text(GafStatus status) noexcept {
 
 namespace {
 
-/// Relocates a GAF, placing the file's bytes in `gaf` once they have passed
+/// Relocates a GAF, placing the file's bytes in `sprites` once they have passed
 /// every check.
 ///
 /// @param file GAF file bytes
-/// @param[out] gaf relocated records; reset first
-/// @param keep puts the file's bytes into gaf.bytes
+/// @param[out] sprites relocated records; reset first
+/// @param keep puts the file's bytes into sprites.bytes
 /// @return ok, or the first check that failed
 template <class Keep>
-GafStatus relocate(std::span<const uint8_t> file, GafSprites& gaf, Keep&& keep) {
-    gaf = GafSprites{};
-    if (file.size() > gaf_max_bytes) {
-        return GafStatus::too_large;
-    }
-    if (!fits(file, 0, gaf_header_size)) {
-        return GafStatus::short_header;
-    }
-    Relocation check{};
-    check.file = file;
-    GafStatus status = walk(check);
-    if (status != GafStatus::ok) {
-        return status;
-    }
-    std::sort(check.header_offsets.begin(), check.header_offsets.end());
-    if (std::adjacent_find(check.header_offsets.begin(), check.header_offsets.end()) !=
-        check.header_offsets.end()) {
+GafStatus relocate(std::span<const uint8_t> file, GafSprites& sprites, Keep&& keep) {
+    sprites = GafSprites{};
+    std::vector<gaf::FrameSource> sources;
+    const gaf::ParseResult parsed = gaf::parse(
+        file, gaf::PixelData::checked, UINT16_MAX, gaf::Game::totala, sprite_levels, &sources
+    );
+    if (!parsed.ok())
+        return status_of(*parsed.error);
+    const gaf::Archive& archive = *parsed.archive;
+    const RecordCounts counts = count_records(archive, sources);
+    // The reader takes a raw frame of no pixels whatever its data offset.
+    if (counts.furthest_raw_data > file.size())
+        return GafStatus::pixels_outside;
+    if (record_reached_twice(sources))
         return GafStatus::shared_header;
+
+    sprites.version = archive.version;
+    sprites.sequence_count = archive.raw_sequence_count;
+    sprites.reserved_after_sequence_count = archive.reserved;
+    keep(sprites.bytes);
+    sprites.sequences.reserve(archive.sequences.size());
+    sprites.slots.reserve(counts.slots);
+    sprites.sprites.reserve(sources.size());
+    sprites.children.reserve(counts.children);
+    for (const gaf::Sequence& source : archive.sequences) {
+        GafSequence& sequence = sprites.sequences.emplace_back();
+        sequence.frame_count = static_cast<uint16_t>(source.frames.size());
+        sequence.repeat_flags = source.repeat_flags;
+        sequence.reserved_after_repeat_flags = source.reserved;
+        std::copy(source.name.begin(), source.name.end(), sequence.name);
+        const size_t first_slot = sprites.slots.size();
+        for (const gaf::Frame& frame : source.frames) {
+            const uint32_t duration = sources[sprites.sprites.size()].duration_word;
+            sprites.slots.push_back({fill_sprite(frame, sources, sprites), duration});
+        }
+        if (!source.frames.empty())
+            sequence.frames = &sprites.slots[first_slot];
     }
-    gaf.version = u32_at(file, 0);
-    gaf.sequence_count = u32_at(file, header_sequence_count);
-    gaf.reserved_after_sequence_count = u32_at(file, header_reserved_after_sequence_count);
-    keep(gaf.bytes);
-    gaf.sequences.resize(check.sequences);
-    gaf.slots.resize(check.slots);
-    gaf.sprites.resize(check.headers);
-    gaf.children.resize(check.children);
-    Relocation fill{};
-    fill.file = std::span<const uint8_t>(gaf.bytes);
-    fill.gaf = &gaf;
-    status = walk(fill);
-    return status;
+    return GafStatus::ok;
 }
 
 } // namespace

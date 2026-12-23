@@ -3,6 +3,7 @@
 
 // Battle frame and selection drawing.
 #include "oa/kingdoms/ui/hud.hpp"
+#include "oa/base/geometry/camera.hpp"
 #include "oa/base/game_math.hpp"
 #include "oa/sim/selection_shared.hpp"
 
@@ -230,8 +231,9 @@ void ui_hud_pose_unit_model(const BattleView& v, const KingdomsUnit& unit) {
         AxisVector rotated{};
         sim::core::battle::sim_rotate_vector_three_axes(points[i], rotated, pose);
         const auto x = int16_t(((origin_x + uint32_t(rotated.x)) >> fixed_bits) + (i >= reverse));
-        const int32_t height = add(unit.pos_y, rotated.y) >> fixed_bits;
-        const int32_t y = (int32_t(origin_z - uint32_t(rotated.z)) >> fixed_bits) - (height >> 1);
+        const int32_t y = oa::base::geometry::whole_view_row(
+            add(unit.pos_y, rotated.y), int32_t(origin_z - uint32_t(rotated.z))
+        );
         vertices[i] = {float(x), float(y), 0, 1, colour, 0, 0, 0};
     }
     const auto device = acquire(h);
@@ -397,8 +399,7 @@ void bars(BattleView& v, uint8_t viewer) {
         if (!u || (u->flags & hidden) || !d.bars)
             continue;
         const int32_t x = sub(u->pos_x >> fixed_bits, v.game.view_x);
-        const int32_t y =
-            sub((u->pos_z >> fixed_bits) - ((u->pos_y >> fixed_bits) >> 1), v.game.view_y);
+        const int32_t y = oa::base::geometry::whole_view_row(u->pos_y, u->pos_z, v.game.view_y);
         const auto& owner = need(h.player, "unit owner")(h.context, u->seat);
         if (owner.index == viewer || (d.debug && d.cheats))
             ui_hud_draw_selection_plate(v, *u, x, add(y, bar_y));

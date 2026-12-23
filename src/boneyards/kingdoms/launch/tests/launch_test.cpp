@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // A War Room launch reply stored for the Kingdoms application, a refused
-// reply, the route of a launch with an overlay, and a battle request through
-// the bound requester.
+// reply, and the route of a launch with an overlay.
 
 #include "oa/boneyards/kingdoms_launch.hpp"
 
@@ -17,19 +16,6 @@ namespace {
 
 using oa::boneyards::LaunchReport;
 using namespace oa::boneyards::kingdoms_launch;
-
-bool g_requested{};
-bool g_hosting{};
-std::string g_game_id{};
-std::string g_password{};
-
-bool record_request(bool hosting, const char* game_id, const char* password) {
-    g_requested = true;
-    g_hosting = hosting;
-    g_game_id = game_id != nullptr ? game_id : "";
-    g_password = password != nullptr ? password : "";
-    return true;
-}
 
 LaunchReport reply(bool creator, int32_t result) {
     LaunchReport launch{};
@@ -179,17 +165,5 @@ int main() {
 
     // No relay failure has been reported yet.
     OA_CHECK(!take_relay_failure());
-
-    // With no requester bound, a battle request fails. Bound, it reaches
-    // the War Room session with the battle it names.
-    OA_CHECK(!request_battle(false, "c0ffee0a11b223", "secret"));
-    bind_battle_requester(record_request);
-    OA_CHECK(request_battle(false, "c0ffee0a11b223", "secret"));
-    OA_CHECK(g_requested && !g_hosting);
-    OA_CHECK(g_game_id == "c0ffee0a11b223" && g_password == "secret");
-    OA_CHECK(request_battle(true, "c0ffee0a11b223", ""));
-    OA_CHECK(g_hosting && g_game_id.empty() && g_password.empty());
-    bind_battle_requester(nullptr);
-    OA_CHECK(!request_battle(true, "", ""));
     return oa::test::check_exit_status();
 }

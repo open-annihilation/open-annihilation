@@ -66,14 +66,8 @@ std::string mount_match_mutators(
         // module is the other game's, so this start does not name it.
         input.seed = seed ? static_cast<uint64_t>(*seed) : 1;
         input.mutators.reserve(list.size());
-        for (const mut::ResolvedMutator& one : list) {
-            mut::PipelineMutator item;
-            item.package = one.package_folder;
-            item.manifest = one.manifest;
-            item.options = one.options;
-            item.clashes = one.clashes;
-            input.mutators.push_back(std::move(item));
-        }
+        for (const mut::ResolvedMutator& one : list)
+            input.mutators.push_back(mut::pipeline_mutator(one));
         return input;
     };
     const mut::MatchMutatorRun run = mut::run_match_mutators(store, playing, prepare);

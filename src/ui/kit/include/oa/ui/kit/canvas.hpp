@@ -19,7 +19,7 @@
 #pragma once
 
 #include "oa/platform/text_font.hpp"
-#include "oa/ui/frontend_renderer/artless.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/layout.hpp"
 #include "oa/ui/kit/text.hpp"
 #include "oa/ui/kit/theme.hpp"
@@ -56,10 +56,10 @@ struct SmoothCanvas {
 /// game's fonts' in the classic look, Barlow's in points in the modern look.
 struct Canvas {
     /// The crisp form's picture; null draws nothing there.
-    oa::ui::frontend_renderer::Surface* surface{};
-    oa::ui::frontend_renderer::Placement placement{}; ///< where points land, and its clip
-    const Fonts* fonts{};                             ///< the game's fonts; null draws no text
-    oa::ui::frontend_renderer::RgbaPicture
+    artless::Surface* surface{};
+    artless::Placement placement{}; ///< where points land, and its clip
+    const Fonts* fonts{};           ///< the game's fonts; null draws no text
+    artless::RgbaPicture
         icon{}; ///< the picture a header or an OA button draws; empty draws the OA mark
     SmoothCanvas
         smooth{}; ///< the smooth form; the crisp form's surface is not read while it paints
@@ -313,9 +313,7 @@ void box_text(
 /// @param canvas where it is drawn
 /// @param rect the rectangle, in points
 /// @param picture the picture; an empty one draws nothing
-void draw_picture(
-    const Canvas& canvas, const Rect& rect, const oa::ui::frontend_renderer::RgbaPicture& picture
-);
+void draw_picture(const Canvas& canvas, const Rect& rect, const artless::RgbaPicture& picture);
 
 /// Draws a picture scaled proportionally to cover a rectangle, cropping the
 /// excess so there are no letterbox bars and no distortion. Horizontal crops
@@ -332,7 +330,7 @@ void draw_picture(
 void draw_picture_cover(
     const Canvas& canvas,
     const Rect& rect,
-    const oa::ui::frontend_renderer::RgbaPicture& picture,
+    const artless::RgbaPicture& picture,
     int32_t top_radius = 0,
     int32_t vertical_bias_percent = 50
 );
@@ -344,9 +342,7 @@ void draw_picture_cover(
 /// @param bits the mark
 /// @param at the mark's top left, in points
 /// @param ink the colour
-void draw_mark(
-    const Canvas& canvas, const oa::ui::frontend_renderer::Mark& bits, Point at, Colour ink
-);
+void draw_mark(const Canvas& canvas, const artless::Mark& bits, Point at, Colour ink);
 
 /// Returns how many of a canvas's own pixels a rectangle covers across and
 /// down: on the crisp form its points times the whole scale, on the smooth

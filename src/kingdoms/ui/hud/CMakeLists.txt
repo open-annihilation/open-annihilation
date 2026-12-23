@@ -31,7 +31,7 @@ target_link_libraries(oa-kingdoms-ui-hud
     oa-kingdoms-ui-ingame-menus oa-kingdoms-ui-frontend oa-kingdoms-sim-core oa-data-save-bank
     oa-kingdoms-present-view oa-netgame-transport
   PRIVATE oa-ui-order-marks oa-ui-range-rings oa-kingdoms-sim-construction oa-options oa-sim-selection-shared oa-base-game-math oa-base-text oa-base-bytes oa-base-rand15
-    oa-kingdoms-sim-economy oa-ui-traffic-readout oa-present-drawing)
+    oa-kingdoms-sim-economy oa-ui-traffic-readout oa-present-drawing oa-base-geometry)
 target_compile_features(oa-kingdoms-ui-hud PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

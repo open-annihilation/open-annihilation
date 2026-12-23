@@ -6,15 +6,24 @@
 
 Skips when OA_BY_LIVE_SERVER, OA_BY_USER, OA_BY_PASSWORD, OA_BY_JOIN_USER or
 OA_BY_JOIN_PASSWORD is unset. A set account and a silent service is a failure.
-The joiner starts first. The host's printed session text is the battle the
-joiner joins. Neither account password is written to a log or this process's
-output.
+Both players press through the War Room's dialogues as a person does. The host
+logs in and hosts a locked battle. Once the service has launched it, the
+joiner logs in, opens the first battle listed and gives the battle's password,
+so the service should list no other battle; a joiner launched into another one
+is stopped at once. The host says a line in the battle room, the joiner makes
+ready and the host presses Play. The joiner leaves the battle by its menu, the
+host wins and hands over the score reports, and both leave the War Room.
+
+Neither account password is written to a log or this process's output. The
+input script that types it is readable by its owner only, and is removed as
+soon as the game has read it.
 """
 
 import argparse
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -24,18 +33,27 @@ sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "src" / "kingdoms" / "app" / "tests"))
 
 import check_native_warroom_launch as launch  # noqa: E402
-from kingdoms_lan import addresses  # noqa: E402
+from battle_steps import click, key  # noqa: E402
+from kingdoms_lan import addresses, type_keys  # noqa: E402
 
 SKIP = 77
-FRAMES = 10_000_000
-TICKS = 6000
+# Frames at the player's pace, sixty to a hundred a second. An answer of the
+# service's may take the first of these.
+ANSWER = 300
+# The joiner starts when the host's battle is launched, so the host's frames
+# run about 2300 ahead of the joiner's.
+READY, LEAVE_BATTLE, JOIN_LEAVES = 2800, 6000, 7500
+# Over the relay the host may only learn that the joiner has left when its wait
+# for a silent player ends, more than a minute later.
+CHAT, PLAY, HOST_LEAVES = 4600, range(5400, 7200, 60), 17000
+AFTER_LEAVING = 900
 DOSSIER = "War Room: dossier loaded"
 CLOSED = "War Room: session closed."
 DISCONNECTED = "War Room: session disconnected."
 RELAY_FAILED = "Transmision Relay Failure"
 DIFFERS = "Kingdoms war room launch: game id differs"
 HANDED = "Kingdoms war room launch: handed score reports"
-HOST_LAUNCH = re.compile(r"^Kingdoms war room launch: host session (\S+) address ", re.M)
+LAUNCHED = re.compile(r"^Kingdoms war room launch: (?:host|join) session (\S+) address ", re.M)
 LAUNCH_LINE = re.compile(r"^Kingdoms war room launch: (?:host|join) session \S+ address .+$", re.M)
 UNIT_LIMIT = re.compile(r"^Kingdoms war room launch: unit limit .+$", re.M)
 HANDED_COUNT = re.compile(r"^Kingdoms war room launch: handed score reports (\d+)$", re.M)
@@ -78,11 +96,24 @@ def server_argument(value, folder):
     return str(path)
 
 
-def write_atomic(path, text):
-    """Writes a whole file, then renames it into place."""
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(text, encoding="utf-8")
-    temporary.replace(path)
+def start(args, role, server, bind, user, password, steps, frames):
+    """Starts one side, and removes its input script once the game has read it."""
+    folder = Path(args.work) / role
+    steps = launch.entry_steps(role, user, password, wait=ANSWER) | steps
+    side = launch.Side(
+        args, role, folder, None, bind, None, frames, steps, False, False, None, server=server
+    )
+    try:
+        side.wait_for(launch.WAR_ROOM, time.monotonic() + 120)
+    finally:
+        side.script.unlink(missing_ok=True)
+    return side
+
+
+def session(text):
+    """The session the service launched this side into; None before that."""
+    found = LAUNCHED.search(text)
+    return found.group(1) if found else None
 
 
 def read_log(side):
@@ -141,9 +172,6 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--game", required=True)
     parser.add_argument("--work", required=True)
-    # 6000 relay ticks on the live map run at about seven a second, so the
-    # wait has to cover that plus the login and the logout. A 560 second
-    # wait stops the match while both sides are still exchanging frames.
     parser.add_argument("--timeout", type=float, default=1200)
     args = parser.parse_args()
     if any(not os.environ.get(name) for name in NEEDED):
@@ -159,45 +187,47 @@ def main():
     work = Path(args.work)
     work.mkdir(parents=True, exist_ok=True)
     server = server_argument(os.environ["OA_BY_LIVE_SERVER"], work)
-    game_file = work / "game-id.txt"
-    write_atomic(game_file, "")
+    # A player kept from an earlier run is not told of the Crusades again.
+    for role in ("host", "join"):
+        shutil.rmtree(work / role, ignore_errors=True)
     host_address, guest_address = addresses(0)
     deadline = time.monotonic() + args.timeout
-    joiner = launch.Side(
-        args, "join", work / "join", None, guest_address, TICKS, FRAMES, None, True, True, 1,
-        server=server, game="",
-        environment={
-            "OA_BY_USER": os.environ["OA_BY_JOIN_USER"],
-            "OA_BY_PASSWORD": os.environ["OA_BY_JOIN_PASSWORD"],
-            "OA_BY_GAME_FILE": str(game_file),
-        },
-    )
-    host = None
-    game_written = False
+    host = joiner = None
     timed_out = False
     try:
-        if not joiner.wait_for(DOSSIER, min(deadline, time.monotonic() + 120)):
+        host = start(
+            args, "host", server, host_address, os.environ["OA_BY_USER"],
+            os.environ["OA_BY_PASSWORD"],
+            {CHAT: click(*launch.CHAT), CHAT + 10: type_keys("live line\r")}
+            | {frame: click(*launch.PLAY) for frame in PLAY}
+            | {HOST_LEAVES: key(*launch.ESCAPE)},
+            HOST_LEAVES + AFTER_LEAVING,
+        )
+        if not host.wait_for(launch.HOSTED, min(deadline, time.monotonic() + 120)):
             announce(host, joiner)
-            print("the service did not send a dossier")
+            print("the service did not launch the host's battle")
             return 1
-        host = launch.Side(
-            args, "host", work / "host", None, host_address, TICKS, FRAMES, None, True, True, 1,
-            server=server, game="",
+        joiner = start(
+            args, "join", server, guest_address, os.environ["OA_BY_JOIN_USER"],
+            os.environ["OA_BY_JOIN_PASSWORD"],
+            {READY: click(*launch.READY), JOIN_LEAVES: key(*launch.ESCAPE)}
+            | launch.leave_steps(LEAVE_BATTLE),
+            JOIN_LEAVES + AFTER_LEAVING,
         )
         while time.monotonic() < deadline:
             host_text = read_log(host)
             join_text = read_log(joiner)
+            if session(join_text) not in (None, session(host_text)):
+                joiner.stop()
+                announce(host, joiner)
+                print("the first battle listed was not the host's")
+                return 1
             if DIFFERS in host_text or DIFFERS in join_text:
                 announce(host, joiner)
                 print(DIFFERS)
                 return 1
             if DISCONNECTED in host_text or DISCONNECTED in join_text:
                 break
-            if not game_written:
-                found = HOST_LAUNCH.search(host_text)
-                if found:
-                    write_atomic(game_file, found.group(1) + "\n")
-                    game_written = True
             if finished(host_text) and finished(join_text):
                 break
             if host.process.poll() is not None and joiner.process.poll() is not None:
@@ -220,7 +250,8 @@ def main():
     finally:
         if host is not None:
             host.stop()
-        joiner.stop()
+        if joiner is not None:
+            joiner.stop()
 
     for text in (host_text, join_text):
         for pattern in (LAUNCH_LINE, UNIT_LIMIT):
@@ -263,24 +294,7 @@ def main():
     ok = launch.judge("join", "join", codes.get("join"), join_text, {
         "room line": chat in join_text,
     }) and ok
-    host_won = launch.VICTORY.search(host_text)
-    join_won = launch.VICTORY.search(join_text)
-    host_lost = launch.DEFEAT.search(host_text)
-    join_lost = launch.DEFEAT.search(join_text)
-    winners = [item for item in (host_won, join_won) if item]
-    losers = [item for item in (host_lost, join_lost) if item]
-    if not winners:
-        print("the match had no winner on the service's map")
-        return 1
-    if len(winners) != 1 or len(losers) != 1:
-        print("the battle did not end as one victory and one defeat")
-        return 1
-    tick = int(winners[0].group(1))
-    if tick > TICKS or int(losers[0].group(1)) > TICKS:
-        print("the battle ran past its tick limit")
-        return 1
-    handed = (above_zero(host_text), above_zero(join_text))
-    if handed.count(True) != 1:
+    if not above_zero(host_text) or above_zero(join_text):
         print("handed counts %s %s" % (counts(host_text), counts(join_text)))
         return 1
     if (DISCONNECTED in host_text or DISCONNECTED in join_text or
