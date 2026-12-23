@@ -4,7 +4,7 @@
 
 """A Kingdoms battle in Full 3D shows a graphics pack's pictures.
 
-Usage: check_native_packs.py card|turned|sun|shadows|shader|cloak GAME [ARGUMENT...]
+Usage: check_native_packs.py card|turned|sun|shadows|shader|cloak|sun-switch GAME [ARGUMENT...]
 
 The check writes a small graphics pack into the player's Graphics folder. It
 is drawn here: nothing in it is read from a game. The pack gives a picture to
@@ -29,18 +29,25 @@ draws the Hunter once it is cloaked, which a mod lets it be: `cloak` takes the
 path of oa-tool before the game's. These three exit with 77 on a machine
 without a graphics device, and the last two in a build that cannot compile
 shaders.
+With `sun-switch` the first battle of a run starts from the menu and its camera is
+turned by the mouse. A pack gives the map a sun, which changes the picture.
+The same pack turned off in an earlier run changes nothing. A pack switched in
+Settings during the battle gives its sun to the next picture, or takes it away.
 """
 
 from concurrent.futures import ThreadPoolExecutor
+import os
 from pathlib import Path
 import re
 import shutil
 import sys
 import tempfile
 
-from battle_steps import check
+from battle_steps import check, click
 from check_native_camera import turn
+from check_native_overlay import ESCAPE, F1, GEAR, OK, SHORTCUT, Shown
 from check_native_pack_models import changed_unit
+from check_native_settings import GRAPHICS, ROW, TO_THE_END
 from check_native_start import ppm_size
 
 PACK = "packs-check"
@@ -439,6 +446,78 @@ def cloaked(mod, command):
             sys.exit(f"{name}: the cloaked Hunter is not drawn by Predator Cloak")
 
 
+def sun_switch(command):
+    """Hold the first battle from the menu to the switch of a pack that gives its map a sun."""
+    manifest = """oagfx: 1
+id: packs-check-sun
+name: Packs check
+version: "1.0"
+author:
+  name: The Open Annihilation Authors
+licence: Original work.
+supportedGames: [kingdoms]
+suns:
+  - map: abnar's terrace
+    direction: [200, 220, 170]
+"""
+    # The report names where each control of a dialog is.
+    os.environ["OA_NOTE_LIBRARY"] = "1"
+
+    def move(x, y):
+        return [{"kind": "pointer_move", "x": x, "y": y}]
+
+    def alt(kind):
+        return [{"kind": kind, "keycode": 1073742050, "scancode": 226}]
+
+    # The setup screen with fixed starts, Play, and the view turned with Alt held.
+    battle = [None, click(121, 298), click(564, 137), click(563, 432), None, move(200, 200), alt("key_down"),
+              [{"kind": "button_down"}], move(240, 270), [{"kind": "button_up"}], alt("key_up"), None, None]
+
+    def play(name, switch, steps, *facts):
+        with tempfile.TemporaryDirectory() as user:
+            preferences = {"open-annihilation.sun-shadows": "1"}
+            if switch is not None:
+                pack = Path(user) / "Graphics" / "packs-check-sun"
+                pack.mkdir(parents=True)
+                (pack / "oagfx.yaml").write_text(manifest, encoding="utf-8")
+                preferences["open-annihilation.graphics-pack.packs-check-sun"] = switch
+            pictures = []
+            report = check([*command, "--renderer=full-3d"], name, steps, None, *facts,
+                           preferences=preferences, snapshot=True, pictures=pictures, notes=[],
+                           extra=("--user-folder", user), timeout=120)
+            return Shown(name, report, pictures[0])
+
+    def press(shown, control):
+        """A click on a control's middle. Without a window its place is one of the game's own points."""
+        x, y, width, height = shown.place(control)
+        return click(x + width // 2, y + height // 2)
+
+    opened = play("Settings", "1", [None, GEAR, None])
+    graphics = [press(opened, GRAPHICS), TO_THE_END]
+    row = play("the pack's row", "1", [None, GEAR, *graphics, None])
+
+    def fight(name, switch, choice=None):
+        """Turn the view, open Settings over the battle, press the pack's row or nothing, and go back."""
+        steps = [*battle, F1, SHORTCUT, *graphics, choice, press(opened, OK), ESCAPE, None, None]
+        return play(name, switch, steps, "Camera yaw 10 pitch 17.5", "Turned view: ").pixels
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        nothing, off, on, turned_off, turned_on = pool.map(lambda run: fight(*run), (
+            ("no pack", None), ("the pack off", "0"), ("the pack on", "1"),
+            ("the pack turned off in the battle", "1", press(row, ROW + ".off")),
+            ("the pack turned on in the battle", "0", press(row, ROW + ".on"))))
+    if on == nothing:
+        sys.exit("the pack's sun does not change the picture: the check measures nothing")
+    if off != nothing:
+        sys.exit("the pack is off, and its sun lights the first battle from the menu")
+    if turned_off != nothing:
+        sys.exit("the pack was turned off during the battle, and its sun still lights it")
+    if turned_on != on:
+        sys.exit("the pack was turned on during the battle, and its sun does not light it")
+    print("the pack's sun comes and goes with its switch, before a battle and during one")
+
+
 if __name__ == "__main__":
     mode, *arguments = sys.argv[1:]
-    {"card": card, "turned": turned, "sun": sun, "shadows": shadows, "shader": shader, "cloak": cloak}[mode](arguments)
+    {"card": card, "turned": turned, "sun": sun, "shadows": shadows, "shader": shader, "cloak": cloak,
+     "sun-switch": sun_switch}[mode](arguments)

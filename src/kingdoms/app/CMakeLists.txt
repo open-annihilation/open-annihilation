@@ -3135,9 +3135,15 @@ Ticks run: 1470 of 1470.
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_packs.py"
       cloak $<TARGET_FILE:oa-tool> $<TARGET_FILE:oa-game>
       --game kingdoms --headless-check --skip-intro --mute --seed 7)
+    # A pack's sun on the first battle from the menu, none from a pack turned
+    # off in an earlier run, and either switched during the battle.
+    oa_add_kingdoms_native_check(native-kingdoms-packs-sun-switch ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_packs.py"
+      sun-switch $<TARGET_FILE:oa-game>
+      --game kingdoms --headless-check --skip-intro --mute --seed 7)
     foreach(check IN ITEMS native-kingdoms-packs native-kingdoms-packs-turned
         native-kingdoms-packs-sun native-kingdoms-packs-shadows native-kingdoms-packs-shader
-        native-kingdoms-packs-cloak)
+        native-kingdoms-packs-cloak native-kingdoms-packs-sun-switch)
       if(TEST ${check})
         set_tests_properties(${check} PROPERTIES TIMEOUT 300 PROCESSORS 3 SKIP_RETURN_CODE 77)
       endif()

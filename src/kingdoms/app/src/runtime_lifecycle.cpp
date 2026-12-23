@@ -99,6 +99,10 @@ bool create_game(void* context) {
         runtime.sound->open(*runtime.store, runtime.options);
     if (runtime.check_map_side)
         return run_map_side_check(runtime);
+    // Before any battle is loaded: a map's light is read with its ground.
+    const auto chosen =
+        read_camera_choices(runtime.preferences_file, keys_folder(runtime)).settings;
+    apply_pack_choices(chosen);
     if (!runtime.terrain_map.empty()) {
         // The skirmish screen applies FavoriteUnitsPerPlayer from its own options
         // section (menu_panels.cpp). A --terrain start is not that screen, so the
@@ -114,13 +118,10 @@ bool create_game(void* context) {
             runtime.skirmish_rules.random_start_locations = *runtime.script.random_start_locations;
         if (!seat_brain_sides(runtime))
             return false;
-        // The menu's battle reads the order button from the same preference.
-        const auto chosen =
-            read_camera_choices(runtime.preferences_file, keys_folder(runtime)).settings;
-        apply_pack_choices(chosen);
         runtime.ground.sun_shadows = chosen.sun_shadows;
         runtime.ground.supersample =
             oa::app::render_policy::supersample_factor(chosen.anti_aliasing);
+        // The menu's battle reads the order button from the same preference.
         runtime.ground.left_click_orders =
             runtime.options.flag("InterfaceOptions", "UseLeftClickIface", true);
         runtime.problem = check_terrain(

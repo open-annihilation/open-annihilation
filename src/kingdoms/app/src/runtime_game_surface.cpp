@@ -30,6 +30,7 @@
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <thread>
@@ -814,11 +815,14 @@ oa::app::EngineServices OaScreens::Parts::engine_services() {
         of(context).marks.relabel();
     };
     engine.apply_graphics_packs =
-        [](void*, std::span<const std::string> off, bool shader_packages) {
+        [](void* context, std::span<const std::string> off, bool shader_packages) {
             // The picture's binding leaves them out of the next frame and brings
-            // back one turned on.
+            // back one turned on. The battle keeps its map's sun itself.
+            const bool switched = !std::ranges::equal(oa::app::graphics_packs_off(), off);
             oa::app::set_graphics_packs_off(off);
             oa::app::set_shader_packages(shader_packages);
+            if (switched && of(context).runtime.battle)
+                set_battle_sun(*of(context).runtime.battle);
         };
     engine.note_timing = [](void*, std::string_view phase, uint32_t began_ms) {
         // A check's standard output is the run's own report.

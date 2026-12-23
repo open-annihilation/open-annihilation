@@ -1568,10 +1568,13 @@ void load_sections(
     std::span<KingdomsTerrainTexel> texels
 );
 
-/// Points the match's render profile at the loaded map: its sections and its
-/// heights. The sun of an installed graphics pack comes with each frame's
-/// packs (bind_model_replacements).
+/// Points the match's render profile at the loaded map: its sections, its
+/// heights and the sun an installed graphics pack gives it (bind_terrain_light).
 void bind_terrain_picture(Setup& state);
+
+/// Reads the sun the installed graphics packs give the loaded map, and lights
+/// the match's render profile by it from the next picture on.
+void bind_terrain_light(Setup& state);
 
 /// Height byte at a map pixel, or zero off the map.
 int battle_height(const Setup& state, MapPixel pixel);

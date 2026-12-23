@@ -310,8 +310,8 @@ bool headless_event(
 );
 
 /// Puts the player's choice of graphics packs and shader packages in effect, for the next
-/// picture that is bound. A battle calls it before its first picture, so that nothing turned
-/// off is read.
+/// picture that is bound. A run calls it before it loads a battle, so that nothing turned off
+/// is read, its map's sun included.
 void apply_pack_choices(const oa::ui::engine_settings::EngineSettings& settings);
 
 /// Gives a battle the player's camera settings, key layout and screenshots folder before its

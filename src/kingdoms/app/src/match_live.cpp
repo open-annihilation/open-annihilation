@@ -224,6 +224,12 @@ void set_battle_visuals(
     battle.state->shot_env.spread_extra = visuals.show_blood;
 }
 
+void set_battle_sun(LiveBattle& battle) {
+    // A battle whose map is not loaded yet reads its sun with it.
+    if (battle.state && battle.state->profile.rules.terrain)
+        match_calls::bind_terrain_light(*battle.state);
+}
+
 void set_battle_screenshots(LiveBattle& battle, const std::filesystem::path& folder) {
     if (battle.state)
         battle.state->screenshots = folder;

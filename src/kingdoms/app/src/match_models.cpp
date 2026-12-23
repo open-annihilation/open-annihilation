@@ -618,24 +618,11 @@ present::core::PictureHooks model_picture_hooks(void* context) {
     return pictures;
 }
 
-namespace {
-
-/// Gives the map the sun bound with the packs for the frame about to be
-/// drawn, so that one installed or turned off in the battle counts.
-void take_bound_sun(Setup& setup) {
-    setup.profile.terrain.light = oa::present::materials::draw_light();
-    setup.profile.terrain_source.light =
-        setup.profile.terrain.light.enabled ? &setup.profile.terrain.light : nullptr;
-}
-
-} // namespace
-
 void bind_model_replacements(Setup& setup) {
     using oa::ui::engine_settings::Renderer;
     auto& packs = setup.packs;
     if (packs.player == nullptr || packs.player->graphics.empty()) {
         oa::present::gpu_world::bind_model_replacements(nullptr);
-        take_bound_sun(setup);
         return;
     }
     if (packs.user.empty()) {
@@ -649,7 +636,6 @@ void bind_model_replacements(Setup& setup) {
         {},
         oa::platform::kingdoms().id
     );
-    take_bound_sun(setup);
 }
 
 void bind_models(Setup& setup) {

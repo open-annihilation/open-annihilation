@@ -389,6 +389,11 @@ void set_battle_visuals(
     LiveBattle& battle, const ui::screens_options::BattleVisuals& visuals
 ) noexcept;
 
+/// Lights a running match by the sun the graphics packs that are on give its map, from the
+/// next picture on. The player's choice of packs is already in effect.
+/// @param[in,out] battle match whose map takes the sun
+void set_battle_sun(LiveBattle& battle);
+
 /// Chooses the folder a running match writes its posters to.
 /// @param[in,out] battle match that takes the console's poster command
 /// @param folder the player's screenshots folder, made when the first poster is written

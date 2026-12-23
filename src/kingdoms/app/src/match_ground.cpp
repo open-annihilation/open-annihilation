@@ -179,8 +179,15 @@ void bind_terrain_picture(Setup& state) {
     ground.height_stride = sizeof(sim::map::MapPlot);
     ground.revision = oa::present::scene::new_terrain_revision();
     ground.name = present::scene::map_archive_name(state.selected.strings[1]);
-    present::scene::bind_terrain_source(state.profile.terrain_source, ground);
+    bind_terrain_light(state);
     state.profile.rules.terrain = &state.profile.terrain_source;
+}
+
+void bind_terrain_light(Setup& state) {
+    auto& ground = state.profile.terrain;
+    if (state.picture)
+        ground.light = installed_sun(state.picture->graphics, state.selected.strings[1]);
+    present::scene::bind_terrain_source(state.profile.terrain_source, ground);
 }
 
 int battle_height(const Setup& state, MapPixel pixel) {
