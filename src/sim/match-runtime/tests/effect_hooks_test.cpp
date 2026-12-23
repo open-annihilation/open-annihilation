@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include "oa/test/match_services.hpp"
 #include "oa/test/projectile_handle.hpp"
+#include "placement_world.hpp"
 
 using namespace oa;
 #define CHECK(x)                                                                                   \
@@ -199,6 +200,60 @@ void wreck_smoke(sim::match_runtime::Match& match) {
     match.spawn_corpse(*on_land, 2, true);
     CHECK(smoke_layer(match).count == before + 2 && match.wrecks().size() == wrecks);
     std::cout << "corpse and wreck smoke passed\n";
+}
+
+// The recorded wrecks, left by a unit of this match moved to where each died.
+// The scenes' map, feature types and pool take the place of the match's.
+void recorded_wrecks(sim::match_runtime::Match& match) {
+    namespace scenes = oa::test::scenes;
+    auto& world = match.state();
+    auto* dead = match.create({0, 1, {units(40), units(land_height), units(40)}, true, 1, 0});
+    CHECK(dead);
+    auto* type = const_cast<UnitDef*>(world_unit_def_of(&world, &dead->record));
+    CHECK(type);
+    auto defs = oa::test::scene_features();
+    const auto die = [&](const scenes::Scene& scene) {
+        oa::test::start_scene(world, defs, scene);
+        auto& unit = dead->record;
+        unit.position = {scene.position[0], scene.position[1], scene.position[2]};
+        unit.bank = static_cast<int16_t>(scene.angles[0]);
+        unit.heading = static_cast<decltype(unit.heading)>(scene.angles[1]);
+        unit.pitch = static_cast<int16_t>(scene.angles[2]);
+        unit.cell_x = static_cast<int16_t>(scene.at[0]);
+        unit.cell_z = static_cast<int16_t>(scene.at[1]);
+        unit.owner_index = static_cast<uint8_t>(scene.seat);
+        type->corpse = static_cast<decltype(type->corpse)>(scene.word);
+        type->flags = scene.sinks ? type->flags & ~OA_UNIT_DEF_FLAG_IS_FEATURE
+                                  : type->flags | OA_UNIT_DEF_FLAG_IS_FEATURE;
+        const auto before = smoke_layer(match).count;
+        match.spawn_corpse(*dead, static_cast<uint8_t>(scene.level), scene.flag != 0);
+        return smoke_layer(match).count != before;
+    };
+    int32_t ran = 0;
+    for (const auto& scene : scenes::all) {
+        if (scene.step != scenes::Step::wreck)
+            continue;
+        ++ran;
+        const auto* calls = scenes::calls + scene.calls.first;
+        const bool smokes = std::any_of(calls, calls + scene.calls.count, [](const auto& call) {
+            return call.call == scenes::Called::smoke;
+        });
+        if (die(scene) != smokes || !oa::test::scene_ended(world, scene, false))
+            throw std::runtime_error(scene.name);
+    }
+    CHECK(ran != 0);
+    // A first wreck past the feature types is no wreck, and still smokes. A
+    // later wreck cannot be found through it.
+    scenes::Scene missing{};
+    missing.word = static_cast<uint16_t>(defs.size());
+    missing.at[0] = missing.at[1] = 1;
+    missing.level = 1;
+    missing.flag = 1;
+    const auto wrecks = match.wrecks().size();
+    CHECK(die(missing) && match.wrecks().size() == wrecks);
+    missing.level = 2;
+    CHECK(!die(missing) && match.wrecks().size() == wrecks);
+    std::cout << "recorded wrecks passed\n";
 }
 
 // Reclaim, VTOL_Reclaim and Resurrect: the feature box spans the footprint
@@ -426,5 +481,6 @@ int main() {
     sim::match_runtime::Match tweaked(input, tweaked_services);
     tweaked.configure_strategic_environment({0, 0.5F, 0});
     display_rule_explosions(tweaked, art);
+    recorded_wrecks(tweaked);
     return 0;
 }

@@ -191,6 +191,7 @@ src/sim/detection totala
 src/sim/effect-particles totala
 src/sim/feature-lists shared
 src/sim/feature-runtime totala
+src/sim/features-shared shared
 src/sim/gameplay-input totala
 src/sim/ground-orders totala
 src/sim/map-runtime totala

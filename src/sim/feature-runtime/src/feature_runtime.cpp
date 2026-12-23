@@ -5,8 +5,11 @@
 
 #include "oa/base/bytes.hpp"
 #include "oa/sim/feature_lists.hpp"
+#include "oa/sim/features_shared/placement.hpp"
 #include "oa/sim/occupancy_shared/terrain.hpp"
 
+#include <algorithm>
+#include <array>
 #include <cstring>
 #include <initializer_list>
 
@@ -190,22 +193,6 @@ void step_def_cursor(const FeatureHost& host, FeatureDefCursor& def_cursor) noex
     std::memcpy(&def_cursor, &cursor, sizeof(cursor));
 }
 
-void notify_footprint(
-    const FeatureHost& host, const World& world, const MapPlot* plot, const FeatureDef& def
-) noexcept {
-    if (host.footprint_changed == nullptr)
-        return;
-    const auto index = static_cast<int32_t>(plot_index(world, plot));
-    const auto width = map_width(world);
-    host.footprint_changed(
-        host.context,
-        static_cast<int16_t>(index % width),
-        static_cast<int16_t>(index / width),
-        def.footprint_x,
-        def.footprint_z
-    );
-}
-
 void feature_changed(
     const FeatureHost& host, FeatureChange change, int32_t x, int32_t z, const Unit* reclaimer
 ) noexcept {
@@ -248,6 +235,153 @@ const FeatureDef* feature_on_plot(const World& world, const MapPlot* plot) noexc
         return nullptr;
     return feature_def(world, word);
 }
+
+/// The match's plots, feature types and record pool, for the placement steps
+/// both games share. A cell off the map, a word past the table and a slot
+/// outside the pool give null.
+struct PlacementAccess {
+    using Definition = FeatureDef;
+    using Record = PlacedFeature;
+    using Point = FixedVec3;
+    using Angles = std::array<int16_t, 3>;
+    static constexpr uint16_t first_reserved = OA_PLOT_FEATURE_RESERVED;
+    static constexpr uint8_t no_seat = no_player;
+    static constexpr bool reclaim_clears_indestructible = false;
+
+    World& world;
+    const FeatureHost& host;
+
+    int32_t columns() const noexcept { return map_width(world); }
+
+    int32_t rows() const noexcept { return world.game.map_height; }
+
+    MapPlot* cell(features_shared::CellIndex index) const noexcept {
+        const auto cells = static_cast<features_shared::CellIndex>(plot_count(world));
+        return index >= 0 && index < cells ? &world.plots[index] : nullptr;
+    }
+
+    features_shared::CellIndex index_at(int32_t x, int32_t z) const noexcept {
+        const auto* plot = plot_at(world, x, z);
+        return plot != nullptr ? plot - world.plots : features_shared::off_map;
+    }
+
+    const FeatureDef* definition(uint16_t word) const noexcept { return feature_def(world, word); }
+
+    static bool is_picture(const FeatureDef& def) noexcept { return is_sprite(def); }
+
+    static bool is_indestructible(const FeatureDef& def) noexcept {
+        return (def.flags & OA_FEATURE_FLAG_INDESTRUCTIBLE) != 0;
+    }
+
+    static uint16_t reclaimed_form(const FeatureDef& def) noexcept {
+        return reclamate_feature(def);
+    }
+
+    static bool has_record(const MapPlot& plot) noexcept {
+        return (plot.flags & OA_PLOT_FLAG_ANIMATING_FEATURE) != 0;
+    }
+
+    static void set_has_record(MapPlot& plot, bool on) noexcept {
+        plot.flags = static_cast<uint8_t>(
+            on ? plot.flags | OA_PLOT_FLAG_ANIMATING_FEATURE
+               : plot.flags & ~OA_PLOT_FLAG_ANIMATING_FEATURE
+        );
+    }
+
+    static uint16_t slot_word(const MapPlot& plot) noexcept { return plot.feature_record; }
+
+    static void set_slot_word(MapPlot& plot, uint16_t word) noexcept { plot.feature_record = word; }
+
+    static void set_seat(MapPlot& plot, uint8_t player) noexcept {
+        plot.flags = static_cast<uint8_t>(
+            ((player & 0xfu) << plot_player_shift) |
+            (plot.flags & ~OA_PLOT_FLAG_PLAYER_FEATURE_MASK)
+        );
+    }
+
+    PlacedFeature* record(uint16_t slot) const noexcept { return feature_record(world, slot); }
+
+    static bool was_reclaimed(const PlacedFeature& record) noexcept {
+        return (record.state & state_reclaimed) != 0;
+    }
+
+    static features_shared::Pose<Point, Angles> pose(const PlacedFeature& record) noexcept {
+        return {
+            record.model.position,
+            {record.orientation[0], record.orientation[1], record.orientation[2]}
+        };
+    }
+
+    static void
+    set_pose(PlacedFeature& record, const features_shared::Pose<Point, Angles>& pose) noexcept {
+        record.model.position = pose.position;
+        std::memcpy(record.orientation, pose.angles.data(), sizeof(record.orientation));
+    }
+
+    static void begin_record(PlacedFeature& record, uint16_t word, int16_t x, int16_t z) noexcept {
+        record.damage = 0;
+        record.def_index = word;
+        record.cell_x = x;
+        record.cell_z = z;
+    }
+
+    FixedVec3 centre(int16_t x, int16_t z, const FeatureDef& def) const noexcept {
+        return feature_center(world, x, z, def);
+    }
+
+    features_shared::Claim<PlacedFeature> take_record() const noexcept {
+        const auto slot = alloc_feature_slot(world);
+        if (slot >= slot_capacity)
+            return {};
+        return {feature_record(world, slot), static_cast<uint16_t>(slot)};
+    }
+
+    void create_model(PlacedFeature& record, const FeatureDef& def) const noexcept {
+        record.model.object =
+            host.create_object != nullptr ? host.create_object(host.context, &def) : 0;
+    }
+
+    void release(uint16_t slot, const FeatureDef& def) const noexcept {
+        auto* freed = record(slot);
+        if (freed == nullptr)
+            return;
+        if (!is_sprite(def)) {
+            if (host.destroy_object != nullptr)
+                host.destroy_object(host.context, freed->model.object);
+            freed->model.object = 0;
+        }
+        move_feature_slot(world, slot, FeatureList::free_slots);
+    }
+
+    static void before_removal(features_shared::CellIndex, const FeatureDef&) noexcept {}
+
+    /// Starts a vent's smoke at the model, or at the middle of a picture.
+    void after_placement(
+        features_shared::CellIndex index, const FeatureDef& def, const FixedVec3* position
+    ) const noexcept {
+        if ((def.flags & OA_FEATURE_FLAG_GEOTHERMAL) == 0 || host.emit_feature_fx == nullptr)
+            return;
+        const auto vent = position != nullptr ? *position
+                                              : feature_center(
+                                                    world,
+                                                    static_cast<int16_t>(index % columns()),
+                                                    static_cast<int16_t>(index / columns()),
+                                                    def
+                                                );
+        host.emit_feature_fx(host.context, &vent, geothermal_smoke_layer);
+    }
+
+    void footprint_changed(features_shared::CellIndex index, const FeatureDef& def) const noexcept {
+        if (host.footprint_changed != nullptr)
+            host.footprint_changed(
+                host.context,
+                static_cast<int16_t>(index % columns()),
+                static_cast<int16_t>(index / columns()),
+                def.footprint_x,
+                def.footprint_z
+            );
+    }
+};
 
 } // namespace
 
@@ -430,48 +564,8 @@ void move_feature_slot(World& world, int32_t slot, FeatureList to) noexcept {
 bool clear_plot_feature(
     World& world, const FeatureHost& host, std::size_t index, bool force
 ) noexcept {
-    const auto cells = plot_count(world);
-    if (index >= cells)
-        return false;
-    const auto width = static_cast<std::size_t>(map_width(world));
-    if (world.plots[index].feature == feature_continuation) {
-        const auto back = static_cast<std::size_t>(back_z(world.plots[index])) * width +
-                          back_x(world.plots[index]);
-        if (back > index)
-            return false;
-        index -= back;
-    }
-    auto& origin = world.plots[index];
-    if (origin.feature >= OA_PLOT_FEATURE_RESERVED)
-        return false;
-    const auto* def = feature_def(world, origin.feature);
-    if (def == nullptr || (!force && (def->flags & OA_FEATURE_FLAG_INDESTRUCTIBLE) != 0))
-        return false;
-    if ((origin.flags & OA_PLOT_FLAG_ANIMATING_FEATURE) != 0) {
-        if (auto* record = feature_record(world, origin.feature_record); record != nullptr) {
-            if (!is_sprite(*def)) {
-                if (host.destroy_object != nullptr)
-                    host.destroy_object(host.context, record->model.object);
-                record->model.object = 0;
-            }
-            move_feature_slot(world, origin.feature_record, FeatureList::free_slots);
-        }
-    }
-    origin.feature = no_feature;
-    origin.flags = static_cast<uint8_t>(origin.flags & ~OA_PLOT_FLAG_ANIMATING_FEATURE);
-    for (int32_t row = 0; row < def->footprint_z; ++row) {
-        for (int32_t column = 0; column < def->footprint_x; ++column) {
-            const auto cell =
-                index + static_cast<std::size_t>(row) * width + static_cast<std::size_t>(column);
-            if (cell >= cells || world.plots[cell].feature != feature_continuation)
-                continue;
-            world.plots[cell].feature = no_feature;
-            world.plots[cell].flags =
-                static_cast<uint8_t>(world.plots[cell].flags & ~OA_PLOT_FLAG_ANIMATING_FEATURE);
-        }
-    }
-    notify_footprint(host, world, &origin, *def);
-    return true;
+    PlacementAccess access{world, host};
+    return features_shared::clear(access, static_cast<features_shared::CellIndex>(index), force);
 }
 
 PlacedFeature* place_feature(
@@ -483,76 +577,13 @@ PlacedFeature* place_feature(
     const int16_t* orientation,
     uint8_t player
 ) noexcept {
-    const auto cells = plot_count(world);
-    if (def_index == no_feature || index >= cells)
-        return nullptr;
-    auto& origin = world.plots[index];
-    if (def_index == feature_marker) {
-        origin.feature = feature_marker;
-        return nullptr;
-    }
-    const auto* def = feature_def(world, def_index);
-    if (def == nullptr)
-        return nullptr;
-    const auto width = map_width(world);
-    const auto cell_x = static_cast<int16_t>(static_cast<int32_t>(index) % width);
-    const auto cell_z = static_cast<int16_t>(static_cast<int32_t>(index) / width);
-    if (cell_x + def->footprint_x > width || cell_z + def->footprint_z > world.game.map_height)
-        return nullptr;
-    for (int32_t row = 0; row < def->footprint_z; ++row) {
-        for (int32_t column = 0; column < def->footprint_x; ++column) {
-            const auto cell = index + static_cast<std::size_t>(row * width + column);
-            if (world.plots[cell].feature != no_feature &&
-                !clear_plot_feature(world, host, cell, false))
-                return nullptr;
-        }
-    }
-    PlacedFeature* record = nullptr;
-    if (!is_sprite(*def)) {
-        const auto slot = alloc_feature_slot(world);
-        if (slot >= slot_capacity)
-            return nullptr;
-        record = feature_record(world, slot);
-        record->damage = 0;
-        record->def_index = def_index;
-        record->cell_x = cell_x;
-        record->cell_z = cell_z;
-        record->model.position =
-            position != nullptr ? *position : feature_center(world, cell_x, cell_z, *def);
-        if (orientation == nullptr)
-            std::memset(record->orientation, 0, sizeof(record->orientation));
-        else
-            std::memcpy(record->orientation, orientation, sizeof(record->orientation));
-        record->model.object =
-            host.create_object != nullptr ? host.create_object(host.context, def) : 0;
-        origin.flags = static_cast<uint8_t>(origin.flags | OA_PLOT_FLAG_ANIMATING_FEATURE);
-        origin.feature = def_index;
-        origin.feature_record = static_cast<uint16_t>(slot);
-    } else {
-        origin.feature_record = 0;
-        origin.flags = static_cast<uint8_t>(origin.flags & ~OA_PLOT_FLAG_ANIMATING_FEATURE);
-        origin.feature = def_index;
-    }
-    origin.flags = static_cast<uint8_t>(
-        ((player & 0xfu) << plot_player_shift) | (origin.flags & ~OA_PLOT_FLAG_PLAYER_FEATURE_MASK)
+    PlacementAccess access{world, host};
+    PlacementAccess::Angles angles{};
+    if (orientation != nullptr)
+        std::copy_n(orientation, angles.size(), angles.begin());
+    return features_shared::place(
+        access, static_cast<features_shared::CellIndex>(index), def_index, position, &angles, player
     );
-    for (int32_t row = 0; row < def->footprint_z; ++row) {
-        for (int32_t column = 0; column < def->footprint_x; ++column) {
-            if (row == 0 && column == 0)
-                continue;
-            auto& cell = world.plots[index + static_cast<std::size_t>(row * width + column)];
-            cell.flags = static_cast<uint8_t>(cell.flags & ~OA_PLOT_FLAG_ANIMATING_FEATURE);
-            cell.feature = feature_continuation;
-            cell.feature_record = static_cast<uint16_t>((column << 8) | (row & 0xff));
-        }
-    }
-    if ((def->flags & OA_FEATURE_FLAG_GEOTHERMAL) != 0 && host.emit_feature_fx != nullptr) {
-        const auto vent =
-            position != nullptr ? *position : feature_center(world, cell_x, cell_z, *def);
-        host.emit_feature_fx(host.context, &vent, geothermal_smoke_layer);
-    }
-    notify_footprint(host, world, &origin, *def);
-    return record;
 }
 
 void clear_all_features(World& world, const FeatureHost& host) noexcept {
@@ -567,30 +598,8 @@ void clear_all_features(World& world, const FeatureHost& host) noexcept {
 void replace_with_remnant(
     World& world, const FeatureHost& host, int32_t cell_x, int32_t cell_z, bool reclaimed
 ) noexcept {
-    auto* plot = plot_at(world, cell_x, cell_z);
-    if (plot == nullptr || plot->feature >= OA_PLOT_FEATURE_RESERVED)
-        return;
-    const auto* def = feature_def(world, plot->feature);
-    if (def == nullptr)
-        return;
-    auto next = reclaimed ? reclamate_feature(*def) : def->dead_feature;
-    const auto index = plot_index(world, plot);
-    if ((plot->flags & OA_PLOT_FLAG_ANIMATING_FEATURE) == 0) {
-        clear_plot_feature(world, host, index, false);
-        place_feature(world, host, index, next, nullptr, nullptr, no_player);
-        return;
-    }
-    // The freed record keeps its bytes; its position and orientation seed the remnant.
-    const auto* record = feature_record(world, plot->feature_record);
-    if (record == nullptr)
-        return;
-    if ((record->state & state_reclaimed) != 0)
-        next = reclamate_feature(*def);
-    const auto position = record->model.position;
-    int16_t orientation[3];
-    std::memcpy(orientation, record->orientation, sizeof(orientation));
-    clear_plot_feature(world, host, index, false);
-    place_feature(world, host, index, next, &position, orientation, no_player);
+    PlacementAccess access{world, host};
+    features_shared::replace(access, cell_x, cell_z, reclaimed);
 }
 
 void start_feature_sequence(

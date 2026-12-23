@@ -3,6 +3,7 @@
 
 #include "oa/sim/feature_runtime.hpp"
 #include "oa/base/text.hpp"
+#include "placement_world.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -633,11 +634,96 @@ void test_hidden_edges() {
     }
 }
 
+// The recorded scenes through the game's own plots, types and pool. The wreck
+// scenes run in a match.
+void test_recorded_placements() {
+    namespace scenes = oa::test::scenes;
+    auto defs = oa::test::scene_features();
+    std::vector<scenes::Call> calls;
+    std::vector<MapPlot> plots(static_cast<std::size_t>(scenes::map_columns * scenes::map_rows));
+    std::vector<PlacedFeature> records(slot_capacity);
+    World world{};
+    world.plots = plots.data();
+    world.placed_features = reinterpret_cast<uint8_t*>(records.data());
+    world.placed_feature_count = static_cast<uint32_t>(records.size());
+
+    struct Models {
+        const FeatureDef* defs;
+        std::vector<scenes::Call>& calls;
+        int32_t next;
+    } models{defs.data(), calls, scenes::first_model};
+
+    FeatureHost host{};
+    host.context = &models;
+    host.create_object = [](void* context, const FeatureDef* def) -> oa_ref32 {
+        auto& models = *static_cast<Models*>(context);
+        models.calls.push_back(
+            {scenes::Called::create, {static_cast<int32_t>(def - models.defs), 0, 0, 0}}
+        );
+        return static_cast<oa_ref32>(models.next++);
+    };
+    host.destroy_object = [](void* context, oa_ref32 object) {
+        static_cast<Models*>(context)->calls.push_back(
+            {scenes::Called::destroy, {static_cast<int32_t>(object), 0, 0, 0}}
+        );
+    };
+    host.footprint_changed = [](void* context, int16_t x, int16_t z, int16_t width, int16_t depth) {
+        static_cast<Models*>(context)->calls.push_back(
+            {scenes::Called::stamp, {x, z, width, depth}}
+        );
+    };
+    host.emit_feature_fx = [](void* context, const FixedVec3* at, uint32_t layer) {
+        require(layer == geothermal_smoke_layer, "a vent smokes on its layer");
+        static_cast<Models*>(context)->calls.push_back(
+            {scenes::Called::vent, {at->x, at->y, at->z, 0}}
+        );
+    };
+    for (const auto& scene : scenes::all) {
+        if (scene.step == scenes::Step::wreck)
+            continue;
+        oa::test::start_scene(world, defs, scene);
+        calls.clear();
+        models.next = scenes::first_model;
+        const auto [x, z] = scene.at;
+        const auto index = static_cast<std::size_t>(z * scenes::map_columns + x);
+        int32_t result = 0;
+        if (scene.step == scenes::Step::clear) {
+            result = clear_plot_feature(world, host, index, scene.flag != 0) ? 1 : 0;
+        } else if (scene.step == scenes::Step::replace) {
+            replace_with_remnant(world, host, x, z, scene.flag != 0);
+        } else {
+            const FixedVec3 position{scene.position[0], scene.position[1], scene.position[2]};
+            const int16_t angles[3] = {
+                static_cast<int16_t>(scene.angles[0]),
+                static_cast<int16_t>(scene.angles[1]),
+                static_cast<int16_t>(scene.angles[2])
+            };
+            const auto* placed = place_feature(
+                world,
+                host,
+                index,
+                scene.word,
+                scene.has_position ? &position : nullptr,
+                scene.has_angles ? angles : nullptr,
+                static_cast<uint8_t>(scene.seat)
+            );
+            result = placed != nullptr ? static_cast<int32_t>(placed - records.data()) : -1;
+        }
+        const auto* expected = scenes::calls + scene.calls.first;
+        require(
+            result == scene.result && oa::test::scene_ended(world, scene, true) &&
+                std::equal(calls.begin(), calls.end(), expected, expected + scene.calls.count),
+            scene.name
+        );
+    }
+}
+
 } // namespace
 
 int main() {
     test_pool();
     test_place_and_clear();
+    test_recorded_placements();
     test_heights();
     test_damage_and_death();
     test_fire();

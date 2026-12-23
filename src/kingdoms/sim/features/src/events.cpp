@@ -7,6 +7,7 @@
 #include "oa/base/game_math.hpp"
 #include "oa/kingdoms/sim/features.hpp"
 #include "oa/kingdoms/sim/features/picture_cursor.hpp"
+#include "placement_access.hpp"
 
 #include <cstddef>
 #include <span>
@@ -195,23 +196,8 @@ void net_send_map_tile_action(FeatureEvents& events, int32_t x, int32_t z, int32
 }
 
 void sim_replace_feature(FeatureEvents& events, int32_t x, int32_t z, uint8_t reclaim) {
-    auto& objects = events.objects;
-    auto* plot = cell(objects, x, z);
-    if (!plot || plot->feature >= map::feature_index_limit)
-        return;
-    uint16_t replacement =
-        reclaim ? map::feature_none : objects.definitions[plot->feature].dead_feature;
-    const auto* anim = (plot->marks & animated) ? &objects.animations[counter(*plot)] : nullptr;
-    if (anim && (anim->allow & reclaimed))
-        replacement = map::feature_none;
-    (void)net_test_feature_cell(objects, plot, reclaim);
-    if (anim) {
-        const map::CellPoint point{anim->pos_x, anim->pos_y, anim->pos_z};
-        const core::battle::AxisAngles angles{anim->angle_xy, anim->angle_xz, anim->angle_yz};
-        (void)net_place_map_object(objects, plot, replacement, &point, &angles, initial_metal);
-    } else {
-        (void)net_place_map_object(objects, plot, replacement, nullptr, nullptr, initial_metal);
-    }
+    PlacementAccess access{events.objects};
+    oa::sim::features_shared::replace(access, x, z, reclaim != 0);
 }
 
 void net_apply_map_tile_action(FeatureEvents& events, int32_t x, int32_t z, int32_t reclaim) {

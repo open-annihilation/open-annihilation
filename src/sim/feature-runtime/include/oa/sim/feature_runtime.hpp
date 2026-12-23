@@ -8,6 +8,7 @@
 // falling 3DO wrecks and tree reproduction.
 
 #include "oa/core/world.h"
+#include "oa/sim/features_shared/placement.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -52,7 +53,7 @@ inline constexpr uint32_t burning_smoke_layer = 5;
 // Effect layer of a geothermal vent's endless smoke.
 inline constexpr uint32_t geothermal_smoke_layer = 4;
 // Sinking speed of a 3DO wreck once below sea level (16.16 per tick).
-inline constexpr oa_fixed wreck_sink_speed = static_cast<oa_fixed>(0xffffd334u);
+inline constexpr oa_fixed wreck_sink_speed = features_shared::wreck_sink_speed;
 
 // A feature change settled on this machine, for the other players.
 enum class FeatureChange : uint8_t {

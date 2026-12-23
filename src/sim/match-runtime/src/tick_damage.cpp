@@ -6,6 +6,7 @@
 #include "tick_internal.hpp"
 #include "enhanced_state.hpp"
 #include "oa/data/enhanced_mode.hpp"
+#include "oa/sim/features_shared/placement.hpp"
 #include "oa/sim/unit_events.hpp"
 #include "oa/sim/unit_slots_shared.hpp"
 #include "oa/sim/weapon_execution/projectile_pool.hpp"
@@ -24,6 +25,55 @@ constexpr uint32_t attack_notice_category = 2; // sound_announce_if_offscreen
 constexpr uint16_t board_pinned_flag = 0x80;   // Game.graphics_flags: kills board held open
 constexpr int32_t dead_unit_sight_ticks =
     60; // the kill handler remembers the viewer's dead units this long
+
+/// The match's feature types, ground and placement, for the wreck step both
+/// games share. A word past the table gives no form.
+struct WreckAccess {
+    using Record = sim::feature_runtime::PlacedFeature;
+    using Point = FixedVec3;
+    using Angles = std::array<int16_t, 3>;
+    using Pose = sim::features_shared::Pose<Point, Angles>;
+    static constexpr uint16_t first_reserved = OA_PLOT_FEATURE_RESERVED;
+
+    World& world;
+    sim::feature_runtime::FeatureHost host;
+
+    const FeatureDef* wreck_form(uint16_t word) const noexcept {
+        return word < world.feature_def_count ? &world.feature_defs[word] : nullptr;
+    }
+
+    sim::features_shared::CellIndex index_at(int32_t x, int32_t z) const noexcept {
+        const auto* plot = oa::world_plot(&world, x, z);
+        return plot != nullptr ? plot - world.plots : sim::features_shared::off_map;
+    }
+
+    int32_t ground_height(const Point& at) const noexcept {
+        return sim::feature_runtime::sample_height(world, at.x, at.z);
+    }
+
+    int32_t sea_level() const noexcept { return world.game.sea_level; }
+
+    Record* place(
+        sim::features_shared::CellIndex anchor, uint16_t word, const Pose& pose, uint8_t seat
+    ) const noexcept {
+        return sim::feature_runtime::place_feature(
+            world,
+            host,
+            static_cast<std::size_t>(anchor),
+            word,
+            &pose.position,
+            pose.angles.data(),
+            seat
+        );
+    }
+
+    static void sink(Record& record, oa_fixed speed) noexcept {
+        record.model.velocity.z = 0;
+        record.model.velocity.y = speed;
+    }
+
+    static void rest(const Record&) noexcept {}
+};
 
 /// Restarts the unit's damage countdown, as every hit does.
 ///
@@ -418,43 +468,28 @@ void Match::spawn_corpse(sim::unit_spawn::Slot& slot, uint8_t wreck_level, bool 
     const auto* def = oa::world_unit_def_of(&world, &unit);
     if (def == nullptr)
         return;
-    auto corpse = static_cast<uint16_t>(def->corpse);
-    for (; wreck_level >= 2; --wreck_level) {
-        if (corpse >= OA_PLOT_FEATURE_RESERVED || corpse >= world.feature_def_count)
-            return;
-        corpse = world.feature_defs[corpse].dead_feature;
-    }
-    if (corpse >= OA_PLOT_FEATURE_RESERVED)
-        return;
-    const auto* plot = oa::world_plot(&world, unit.cell_x, unit.cell_z);
-    if (plot == nullptr)
-        return;
-    const auto index = static_cast<std::size_t>(plot - world.plots);
-    const int16_t orientation[3] = {unit.bank, static_cast<int16_t>(unit.heading), unit.pitch};
-    const auto ground =
-        sim::feature_runtime::sample_height(world, unit.position.x, unit.position.z);
-    auto* placed = sim::feature_runtime::place_feature(
-        world, feature_host(), index, corpse, &unit.position, orientation, unit.owner_index
+    WreckAccess access{world, feature_host()};
+    const auto wreck = sim::features_shared::place_wreck(
+        access,
+        static_cast<uint16_t>(def->corpse),
+        wreck_level,
+        unit.cell_x,
+        unit.cell_z,
+        {unit.position, {unit.bank, static_cast<int16_t>(unit.heading), unit.pitch}},
+        unit.owner_index,
+        (def->flags & OA_UNIT_DEF_FLAG_IS_FEATURE) == 0
     );
-    // At or under sea level a 3DO corpse sinks, unless the unit is itself a
-    // feature, and does not smoke.
-    if (ground <= static_cast<int32_t>(static_cast<uint8_t>(world.game.sea_level)) &&
-        placed != nullptr) {
-        if ((def->flags & OA_UNIT_DEF_FLAG_IS_FEATURE) == 0) {
-            placed->model.velocity.z = 0;
-            placed->model.velocity.y = sim::feature_runtime::wreck_sink_speed;
-        }
-        smoke = false;
-    }
+    if (wreck.anchor == sim::features_shared::off_map)
+        return;
     // unit_died has already fired, and the dead unit's record still holds
     // its position. A placement that returns no feature leaves no wreck.
-    if (placed != nullptr)
+    if (wreck.record != nullptr)
         emit_event<&EventHooks::wreck_placed>(
-            world, slot.unit_index, corpse, static_cast<uint32_t>(index)
+            world, slot.unit_index, wreck.word, static_cast<uint32_t>(wreck.anchor)
         );
-    if (world.plots[index].feature == corpse)
+    if (world.plots[wreck.anchor].feature == wreck.word)
         wrecks_.push_back(
-            {corpse,
+            {wreck.word,
              slot.unit->position,
              unit.bank,
              slot.yaw,
@@ -462,7 +497,7 @@ void Match::spawn_corpse(sim::unit_spawn::Slot& slot, uint8_t wreck_level, bool 
              static_cast<int32_t>(unit.cell_x),
              static_cast<int32_t>(unit.cell_z)}
         );
-    if (smoke)
+    if (smoke && wreck.smokes)
         sim::effect_particles::spawn_smoke_column(
             effects(),
             world.game,

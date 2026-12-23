@@ -54,6 +54,9 @@ The placement target also publishes these headers under
   animation slot, clears a footprint and places the new object. The match
   supplies terrain, definitions, the animation pool, sacred site storage,
   movement cost updates and model and effect services.
+  Clearing, placing, replacing and leaving a wreck are
+  [the steps both games share](../../../sim/features-shared/README.md), over
+  the access in `src/placement_access.hpp`.
   A dying unit uses its corpse, stone or frozen definition. Later wrecks
   follow the chain of dead features. The anchor includes the corpse offset
   while the water test uses the unit position. Land models receive a decay
