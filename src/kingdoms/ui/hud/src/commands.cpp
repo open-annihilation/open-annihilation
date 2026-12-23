@@ -5,6 +5,7 @@
 #include "oa/kingdoms/present/core/require_hook.hpp"
 #include "oa/kingdoms/ui/hud/commands.hpp"
 
+#include "oa/base/text.hpp"
 #include "oa/kingdoms/ui/hud.hpp"
 #include "oa/kingdoms/ui/hud/unit_card.hpp"
 #include "oa/kingdoms/ui/gui/desktop_routing.hpp"
@@ -18,6 +19,8 @@
 #include <cstring>
 
 namespace oa::kingdoms::ui::hud {
+using base::text::iequals;
+
 namespace {
 using present::core::require_hook;
 
@@ -52,18 +55,6 @@ void set_state(CommandUi& ui, KingdomsWindow& window, int32_t state) {
 /// Gives up one image reference held by the selection.
 void release_image(CommandUi& ui, int32_t image) {
     gui::ToolkitAccess(ui.store, ui.hooks).release_image(image);
-}
-
-/// Compares shortcut and help names independently of the system locale.
-bool same_name(const char* a, const char* b) {
-    const auto fold = [](char c) { return c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c; };
-    while (fold(*a) == fold(*b)) {
-        if (!*a)
-            return true;
-        ++a;
-        ++b;
-    }
-    return false;
 }
 } // namespace
 
@@ -713,7 +704,7 @@ const char* shortcut_button(CommandUi& ui, KingdomsWindow& menu, const char* nam
         {"SpecialWeapon", "SpecialWeapon"}
     };
     for (const auto& shortcut : shortcuts)
-        if (same_name(name, shortcut.action))
+        if (iequals(name, shortcut.action))
             return shortcut.button;
     const auto alternate = [&](const char* on, const char* off) -> const char* {
         const auto* button = find_child(ui, menu, on);
@@ -721,11 +712,11 @@ const char* shortcut_button(CommandUi& ui, KingdomsWindow& menu, const char* nam
             return nullptr;
         return button->state_index == ready_state ? on : off;
     };
-    if (same_name(name, "ToggleCloak"))
+    if (iequals(name, "ToggleCloak"))
         return alternate("Cloaked", "Uncloaked");
-    if (same_name(name, "ToggleGateOpen"))
+    if (iequals(name, "ToggleGateOpen"))
         return alternate("Active", "Inactive");
-    return same_name(name, "Unload") ? "UNLOAD" : nullptr;
+    return iequals(name, "Unload") ? "UNLOAD" : nullptr;
 }
 } // namespace
 
@@ -752,8 +743,8 @@ void ui_hud_set_unit_menu_help(KingdomsWindow* desktop, CommandUi& ui) {
     for (int32_t i = 0; i < access.child_count(menu); ++i) {
         auto* child = access.child_at(menu, i);
         const char* name = access.name(*child);
-        if (same_name(name, "CrystalBall") || same_name(name, "HelpText") ||
-            same_name(name, "PositiveM") || same_name(name, "NegativeM"))
+        if (iequals(name, "CrystalBall") || iequals(name, "HelpText") ||
+            iequals(name, "PositiveM") || iequals(name, "NegativeM"))
             continue;
         child->enabled = 0;
         set_state(ui, *child, disabled_state);
@@ -784,7 +775,7 @@ void ui_hud_sync_patrol_buttons(KingdomsGame& game, const char* command, Command
     auto* menu = find_child(ui, *find_desktop(ui), "UnitMenu");
     if (const auto* name = shortcut_button(ui, *menu, command)) {
         constexpr uint32_t move_fight = 0x400;
-        const bool fight = same_name(command, "MoveFight");
+        const bool fight = iequals(command, "MoveFight");
         ui_hud_click_command_button(find_child(ui, *menu, name), ui);
         if (fight)
             game.command_flags |= move_fight;

@@ -6,6 +6,8 @@
 #include "oa/kingdoms/present/core/picture_tiles.hpp"
 #include "oa/kingdoms/present/core/require_hook.hpp"
 
+#include "oa/base/text.hpp"
+
 #include <algorithm>
 #include <cstring>
 #include <istream>
@@ -15,6 +17,7 @@
 #include <vector>
 
 namespace oa::kingdoms::present::core {
+using base::text::iequals;
 
 std::span<const std::string_view> pending_render_core_07() noexcept {
     return {};
@@ -177,22 +180,6 @@ oa_ref32 copy_name(ImageBuffers& buffers, const char* text) {
     const auto ref = buffers.allocate(size);
     std::memcpy(buffers.bytes(ref).data(), text, size);
     return ref;
-}
-
-/// Folds the Latin capitals of an animation name.
-char folded(char c) {
-    return c >= 'A' && c <= 'Z' ? static_cast<char>(c + ('a' - 'A')) : c;
-}
-
-/// Compares cursor names without changing the spelling saved for a slot.
-bool same_name(const char* a, const char* b) {
-    while (folded(*a) == folded(*b)) {
-        if (!*a)
-            return true;
-        ++a;
-        ++b;
-    }
-    return false;
 }
 
 /// Tests whether an index selects live cursor art.
@@ -577,8 +564,8 @@ int32_t CursorHandler::load(const char* path, const char* sequence) {
     auto data = payload<CursorData>(record);
     for (int32_t i = 0; i < cursor_slots; ++i) {
         auto& slot = data.slots[i];
-        if (same_name(name_text(buffers, slot.path), path) &&
-            same_name(name_text(buffers, slot.sequence), sequence)) {
+        if (iequals(name_text(buffers, slot.path), path) &&
+            iequals(name_text(buffers, slot.sequence), sequence)) {
             ++slot.references;
             publish(record, data);
             return i;

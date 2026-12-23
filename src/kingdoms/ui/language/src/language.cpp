@@ -6,6 +6,7 @@
 
 #include "oa/kingdoms/ui/language.hpp"
 
+#include "oa/base/text.hpp"
 #include "oa/base/text/encoding.hpp"
 #include "oa/data/languages.hpp"
 #include "oa/data/languages/language_pack.hpp"
@@ -64,8 +65,6 @@ std::deque<std::string> g_pack_words;
 /// The campaign reader keeps a briefing only up to this many bytes.
 constexpr std::size_t most_file_bytes = 16u * 1024u * 1024u;
 
-char folded(char letter) noexcept;
-
 /// The pack's word. A different type from the asked word, so the two cannot
 /// be exchanged.
 struct PackWord {
@@ -73,13 +72,7 @@ struct PackWord {
 };
 
 bool same_word(PackWord left, std::string_view right) noexcept {
-    if (left.text.size() != right.size())
-        return false;
-    for (std::size_t index = 0; index != left.text.size(); ++index) {
-        if (folded(left.text[index]) != folded(right[index]))
-            return false;
-    }
-    return true;
+    return base::text::iequals(left.text, right);
 }
 
 const char* pack_wording(std::string_view word, std::string_view id) noexcept {
@@ -177,15 +170,7 @@ bool wav_name(std::string_view name) noexcept {
     const auto dot = name.rfind('.');
     if (dot == std::string_view::npos)
         return false;
-    const std::string_view tail = name.substr(dot);
-    constexpr char wav[] = ".wav";
-    if (tail.size() != sizeof wav - 1)
-        return false;
-    for (std::size_t index = 0; index < tail.size(); ++index) {
-        if (folded(tail[index]) != wav[index])
-            return false;
-    }
-    return true;
+    return base::text::iequals(name.substr(dot), ".wav");
 }
 
 std::string file_key(std::string_view name) {

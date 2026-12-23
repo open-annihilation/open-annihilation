@@ -6,7 +6,7 @@ add_library(oa-kingdoms-ui-screens-mainmenu src/mainmenu.cpp src/menu_movie.cpp)
 add_library(oa::kingdoms::ui::screens_mainmenu ALIAS oa-kingdoms-ui-screens-mainmenu)
 target_include_directories(oa-kingdoms-ui-screens-mainmenu PUBLIC include)
 target_link_libraries(oa-kingdoms-ui-screens-mainmenu PUBLIC oa-kingdoms-core-ui oa-kingdoms-ui-frontend oa-formats-bink oa-formats-hpi oa-formats-gui oa-kingdoms-present-surface
-  PRIVATE oa-options oa-kingdoms-present-palette oa-kingdoms-ui-gui oa-kingdoms-media-video)
+  PRIVATE oa-options oa-base-text oa-kingdoms-present-palette oa-kingdoms-ui-gui oa-kingdoms-media-video)
 target_compile_features(oa-kingdoms-ui-screens-mainmenu PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

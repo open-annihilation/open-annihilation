@@ -5,6 +5,7 @@
 
 #include "oa/kingdoms/ui/text.hpp"
 
+#include "oa/base/text.hpp"
 #include "oa/present/drawing/caption_layout.hpp"
 
 #include <algorithm>
@@ -30,27 +31,6 @@ void require_hook(const void* function, const char* name) {
 int32_t magnitude(int32_t value) {
     const int32_t sign = value >> 31;
     return (value ^ sign) - sign;
-}
-
-/// Folds A-Z to a-z. Every other byte stays as it is.
-unsigned char fold_letter(unsigned char value) {
-    if (value >= 'A' && value <= 'Z')
-        return static_cast<unsigned char>(value - 'A' + 'a');
-    return value;
-}
-
-/// Compares two names ignoring A-Z. Returns 0 when they match and 1 when they do not.
-int compare_names(const char* left, const char* right) {
-    for (;;) {
-        const auto first = fold_letter(static_cast<unsigned char>(*left));
-        const auto second = fold_letter(static_cast<unsigned char>(*right));
-        if (first != second)
-            return 1;
-        if (!first)
-            return 0;
-        ++left;
-        ++right;
-    }
 }
 
 int32_t pair_adjust(
@@ -327,8 +307,7 @@ int32_t find_font(
         FontSlot& slot = words.slots.at(static_cast<std::size_t>(index));
         if (slot.references == 0)
             continue;
-        // Only 1 means the names differ. Any other result keeps this slot.
-        if (compare_names(store.cstr(slot.name), name) == 1)
+        if (!base::text::iequals(store.cstr(slot.name), name))
             continue;
         if (!channel_matches(slot.red, red) || !channel_matches(slot.green, green) ||
             !channel_matches(slot.blue, blue))

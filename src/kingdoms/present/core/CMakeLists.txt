@@ -36,7 +36,7 @@ target_link_libraries(oa-kingdoms-present-core
   PRIVATE oa-sim-sprite-animation
   PRIVATE oa-kingdoms-data-defs-misc
   PRIVATE oa-base-bytes oa-base-game-math oa::formats::palette_sets
-  PRIVATE oa-options oa-kingdoms-present-palette oa-formats-hpi oa-platform-shims)
+  PRIVATE oa-options oa-base-text oa-kingdoms-present-palette oa-formats-hpi oa-platform-shims)
 target_compile_features(oa-kingdoms-present-core PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

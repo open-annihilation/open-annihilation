@@ -11,7 +11,7 @@ target_link_libraries(oa-kingdoms-data-defs-canbuild
     oa::formats::tdf
     oa::kingdoms::data::defs_units
     oa::kingdoms::core::unit)
-target_link_libraries(oa-kingdoms-data-defs-canbuild PRIVATE oa-options)
+target_link_libraries(oa-kingdoms-data-defs-canbuild PRIVATE oa-options oa-base-text)
 target_compile_features(oa-kingdoms-data-defs-canbuild PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

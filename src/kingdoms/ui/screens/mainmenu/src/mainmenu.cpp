@@ -3,11 +3,11 @@
 
 #include "oa/kingdoms/ui/screens_mainmenu.hpp"
 
+#include "oa/base/text.hpp"
 #include "oa/kingdoms/media/video/player.hpp"
 #include "oa/kingdoms/ui/gui/desktop_routing.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 
-#include <algorithm>
 #include <utility>
 #include <new>
 
@@ -60,12 +60,7 @@ constexpr MovieBox kMovieBoxes[] = {
 } // namespace
 
 bool same_name(std::string_view left, std::string_view right) noexcept {
-    const auto lower = [](char c) {
-        return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
-    };
-    return std::equal(left.begin(), left.end(), right.begin(), right.end(), [&](char a, char b) {
-        return lower(a) == lower(b);
-    });
+    return base::text::iequals(left, right);
 }
 
 bool movie_hit_box(std::string_view name, HitBox& box) noexcept {

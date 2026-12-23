@@ -5,6 +5,8 @@
 
 #include "oa/kingdoms/data/persist.hpp"
 
+#include "oa/base/text.hpp"
+
 #include <algorithm>
 #include <bit>
 #include <cstddef>
@@ -12,7 +14,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <functional>
 #include <iterator>
 #include <new>
 #include <string_view>
@@ -198,13 +199,12 @@ bool open_player_account(sb::Bank& bank, int seat) {
 uint8_t find_saved_side(const KingdomsGame& game, const char* name) {
     if (name == nullptr)
         return 0;
-    const auto lower = [](char ch) { return ch >= 'A' && ch <= 'Z' ? ch + ('a' - 'A') : ch; };
     const int32_t side_count = game.side_count;
     const int32_t count = std::min<int32_t>(side_count, OA_KINGDOMS_SIDE_SLOT_COUNT);
     for (int32_t index = 0; index < count; ++index) {
         const auto& side = game.sides[index].name;
         const std::string_view text(side, std::find(std::begin(side), std::end(side), '\0'));
-        if (std::ranges::equal(text, std::string_view(name), std::equal_to<>{}, lower, lower))
+        if (base::text::iequals(text, name))
             return static_cast<uint8_t>(index);
     }
     return 0;

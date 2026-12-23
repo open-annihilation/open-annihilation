@@ -5,6 +5,8 @@
 #include "oa/kingdoms/present/core.hpp"
 #include "oa/kingdoms/present/core/require_hook.hpp"
 
+#include "oa/base/text.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cstring>
@@ -13,6 +15,7 @@
 #include <string>
 
 namespace oa::kingdoms::present::core {
+using base::text::iequals;
 
 std::span<const std::string_view> pending_render_core_08() noexcept {
     return {};
@@ -52,18 +55,6 @@ const char* name_text(const ImageBuffers& buffers, oa_ref32 block) {
 std::string_view file_name(const KingdomsImageSlot& slot) noexcept {
     const std::string_view name(reinterpret_cast<const char*>(&slot), name_capacity);
     return name.substr(0, name.find('\0'));
-}
-
-/// Folds English letters while leaving all other file-name bytes alone.
-char folded(char c) noexcept {
-    return c >= 'A' && c <= 'Z' ? static_cast<char>(c + ('a' - 'A')) : c;
-}
-
-/// Compares both names without depending on the host locale.
-bool same_name(std::string_view a, std::string_view b) noexcept {
-    return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](char lhs, char rhs) {
-        return folded(lhs) == folded(rhs);
-    });
 }
 
 /// Increments the stored count with 32-bit wraparound.
@@ -141,7 +132,7 @@ int32_t ImageHandler::load(const char* path, const char* part, int32_t tag, int3
     const std::string_view file(path);
     int32_t index = 0;
     for (auto& slot : record.slots) {
-        if (same_name(file_name(slot), file) && same_name(name_text(buffers, slot.name), part) &&
+        if (iequals(file_name(slot), file) && iequals(name_text(buffers, slot.name), part) &&
             slot.name_tag == tag && slot.kind_code == flags) {
             retain(slot);
             return index;

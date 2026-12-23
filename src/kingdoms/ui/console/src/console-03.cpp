@@ -3,12 +3,14 @@
 
 #include "oa/kingdoms/ui/console.hpp"
 
+#include "oa/base/text.hpp"
 #include "oa/boneyards/operations.hpp"
 
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <string>
+#include <string_view>
 
 namespace oa::kingdoms::ui::console {
 namespace {
@@ -27,40 +29,6 @@ int32_t handled(int32_t value) {
     return (value & ~UINT8_MAX) | 1;
 }
 
-/// Folds ASCII capitals in a command name.
-unsigned char fold_letter(unsigned char value) {
-    if (value >= 'A' && value <= 'Z') {
-        return static_cast<unsigned char>(value + 0x20);
-    }
-    return value;
-}
-
-/// Matches a complete command without regard to case.
-bool same_text(const char* left, const char* right) {
-    while (fold_letter(static_cast<unsigned char>(*left)) ==
-           fold_letter(static_cast<unsigned char>(*right))) {
-        if (*left == '\0') {
-            return true;
-        }
-        ++left;
-        ++right;
-    }
-    return false;
-}
-
-/// Matches a command and its following space without regard to case.
-bool prefix_text(const char* text, const char* prefix) {
-    const std::size_t count = std::strlen(prefix);
-    for (std::size_t index = 0; index < count; ++index) {
-        const unsigned char left = static_cast<unsigned char>(text[index]);
-        const unsigned char right = static_cast<unsigned char>(prefix[index]);
-        if (fold_letter(left) != fold_letter(right)) {
-            return false;
-        }
-    }
-    return true;
-}
-
 constexpr int32_t line_chars = 0x100;
 constexpr int32_t line_bytes = 0x104;
 static_assert(line_bytes > line_chars, "A full console line must fit with its terminator.");
@@ -74,10 +42,10 @@ constexpr int32_t send_extra = 0;
 constexpr int32_t command_flag = 1;
 constexpr int32_t token_start = 1;
 
-constexpr const char* page_word = "page";
-constexpr const char* page_letter = "p";
-constexpr const char* page_word_prefix = "page ";
-constexpr const char* page_letter_prefix = "p ";
+constexpr std::string_view page_word = "page";
+constexpr std::string_view page_letter = "p";
+constexpr std::string_view page_word_prefix = "page ";
+constexpr std::string_view page_letter_prefix = "p ";
 constexpr const char* token_space = " ";
 
 } // namespace
@@ -163,10 +131,11 @@ int32_t console_handle_dialog_keys(
     int32_t command_result = 0;
     if (plus) {
         const char* body = text + 1;
-        if (same_text(body, page_word) || same_text(body, page_letter) ||
-            prefix_text(body, page_word_prefix) || prefix_text(body, page_letter_prefix)) {
-            page = true;
-        }
+        const std::string_view command(body);
+        page =
+            base::text::iequals(command, page_word) || base::text::iequals(command, page_letter) ||
+            base::text::iequals(command.substr(0, page_word_prefix.size()), page_word_prefix) ||
+            base::text::iequals(command.substr(0, page_letter_prefix.size()), page_letter_prefix);
         command_result =
             need(hooks.dispatch_command, "dispatch_command")(hooks.context, body, command_flag);
     }

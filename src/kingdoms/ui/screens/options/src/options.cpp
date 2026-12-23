@@ -4,6 +4,7 @@
 #include "oa/kingdoms/ui/screens_options.hpp"
 #include "control_pool.hpp"
 #include "defaults.hpp"
+#include "oa/base/text.hpp"
 #include "oa/kingdoms/data/defs_misc.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/kingdoms/data/languages.hpp"
@@ -206,25 +207,9 @@ std::string file_bytes(const std::filesystem::path& path) {
     return {std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
 }
 
-char fold_key(unsigned char byte) {
-    if (byte >= 'A' && byte <= 'Z')
-        return static_cast<char>(byte - 'A' + 'a');
-    return static_cast<char>(byte);
-}
-
 bool key_name_char(unsigned char byte) {
     return (byte >= 'A' && byte <= 'Z') || (byte >= 'a' && byte <= 'z') ||
            (byte >= '0' && byte <= '9') || byte == '_';
-}
-
-bool same_key_name(std::string_view text, size_t begin, size_t end, std::string_view name) {
-    if (end - begin != name.size())
-        return false;
-    for (size_t i = 0; i < name.size(); ++i)
-        if (fold_key(static_cast<unsigned char>(text[begin + i])) !=
-            fold_key(static_cast<unsigned char>(name[i])))
-            return false;
-    return true;
 }
 
 /// Skips a line or block comment when `text[index]` starts one.
@@ -282,11 +267,7 @@ bool edit_custom_key(std::string& text, std::string_view name, std::string_view 
             section.remove_prefix(1);
         while (!section.empty() && (section.back() == ' ' || section.back() == '\t'))
             section.remove_suffix(1);
-        static constexpr char kSection[] = "customkeys";
-        bool match = section.size() == sizeof(kSection) - 1;
-        for (size_t s = 0; match && s < section.size(); ++s)
-            match = fold_key(static_cast<unsigned char>(section[s])) == kSection[s];
-        if (match) {
+        if (base::text::iequals(section, "customkeys")) {
             header = end + 1;
             break;
         }
@@ -410,7 +391,8 @@ bool edit_custom_key(std::string& text, std::string_view name, std::string_view 
                     break;
                 ++i;
             }
-            if (stop != std::string::npos && same_key_name(text, begin, end, name)) {
+            if (stop != std::string::npos &&
+                base::text::iequals(std::string_view(text).substr(begin, end - begin), name)) {
                 equals = mark;
                 semicolon = stop;
             }

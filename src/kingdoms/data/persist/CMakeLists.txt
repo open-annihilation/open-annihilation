@@ -15,7 +15,7 @@ target_link_libraries(oa-kingdoms-data-persist
     oa::base::bytes
     oa::base::layout
   PRIVATE
-    oa-options)
+    oa-options oa-base-text)
 target_compile_features(oa-kingdoms-data-persist PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

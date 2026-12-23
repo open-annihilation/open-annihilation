@@ -5,6 +5,7 @@
 #include "oa/kingdoms/data/defs_units/unit_filter.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/text.hpp"
 #include "oa/data/defs_shared/flag_keys.hpp"
 #include "oa/data/defs_shared/yard_map.hpp"
 #include "oa/data/move_classes/read.hpp"
@@ -22,6 +23,8 @@
 #include <vector>
 
 namespace oa::kingdoms::data::defs_units {
+using base::text::iequals;
+
 namespace {
 
 namespace defs_shared = oa::data::defs_shared;
@@ -168,12 +171,6 @@ constexpr defs_shared::FlagKey special_keys[] = {
     {"optimizeme", OA_KINGDOMS_SPECIAL_OPTIMIZE},
     {"cantbestoned", OA_KINGDOMS_SPECIAL_CANT_STONE},
 };
-
-bool same_name(const char* left, const char* right) noexcept {
-    if (left == nullptr || right == nullptr)
-        return false;
-    return formats::tdf::compare_nocase(left, right) == 0;
-}
 
 std::string lower_copy(std::string text) {
     for (char& character : text) {
@@ -376,7 +373,7 @@ void select_behavior(
 ) {
     const std::string type = read_text(section, "type", text_cap, "");
     assets->type = type;
-    auto is = [&](const char* name) { return same_name(type.c_str(), name); };
+    auto is = [&](const char* name) { return iequals(type.c_str(), name); };
     if (is("Melee")) {
         assets->kind = BehaviorKind::melee;
         return;
@@ -386,14 +383,14 @@ void select_behavior(
         assets->ballistic.lob_preferred = formats::tdf::get_int(section, "lobpreferred", 0);
         assets->ballistic.gravity_adjustment =
             static_cast<float>(formats::tdf::get_double(section, "gravityadjustment", 1.0));
-        assets->kind = same_name(assets->subtype.c_str(), "Dropped") ? BehaviorKind::dropped
-                                                                     : BehaviorKind::ballistic;
+        assets->kind = iequals(assets->subtype.c_str(), "Dropped") ? BehaviorKind::dropped
+                                                                   : BehaviorKind::ballistic;
         return;
     }
     if (is("Line of Sight")) {
         assets->subtype = read_text(section, "subtype", text_cap, "");
         const std::string& subtype = assets->subtype;
-        if (same_name(subtype.c_str(), "lightning")) {
+        if (iequals(subtype.c_str(), "lightning")) {
             assets->kind = BehaviorKind::lightning;
             assets->lightning.bolt_count = formats::tdf::get_int(section, "boltcount", 2);
             assets->lightning.jagginess = formats::tdf::get_int(section, "jagginess", 0xb);
@@ -413,13 +410,13 @@ void select_behavior(
             }
             return;
         }
-        if (same_name(subtype.c_str(), "fire") || same_name(subtype.c_str(), "bluefire") ||
-            same_name(subtype.c_str(), "dieselflame")) {
+        if (iequals(subtype.c_str(), "fire") || iequals(subtype.c_str(), "bluefire") ||
+            iequals(subtype.c_str(), "dieselflame")) {
             assets->flame.emit_time = formats::tdf::get_int(section, "emittime", 30);
-            if (same_name(subtype.c_str(), "fire")) {
+            if (iequals(subtype.c_str(), "fire")) {
                 assets->kind = BehaviorKind::fire;
                 assets->flame.kind = 0;
-            } else if (same_name(subtype.c_str(), "bluefire")) {
+            } else if (iequals(subtype.c_str(), "bluefire")) {
                 assets->kind = BehaviorKind::bluefire;
                 assets->flame.kind = 1;
             } else {
@@ -428,11 +425,11 @@ void select_behavior(
             }
             return;
         }
-        if (same_name(subtype.c_str(), "mindcontrol"))
+        if (iequals(subtype.c_str(), "mindcontrol"))
             assets->kind = BehaviorKind::line_mind;
-        else if (same_name(subtype.c_str(), "turntostone"))
+        else if (iequals(subtype.c_str(), "turntostone"))
             assets->kind = BehaviorKind::line_stone;
-        else if (same_name(subtype.c_str(), "turntofrozen"))
+        else if (iequals(subtype.c_str(), "turntofrozen"))
             assets->kind = BehaviorKind::line_frozen;
         else
             assets->kind = BehaviorKind::line_other;
@@ -443,12 +440,12 @@ void select_behavior(
         KingdomsRemoteBehavior remote{};
         fill_remote(section, &remote, assets);
         const std::string& subtype = assets->subtype;
-        if (same_name(subtype.c_str(), "earthquake")) {
+        if (iequals(subtype.c_str(), "earthquake")) {
             assets->kind = BehaviorKind::earthquake;
             assets->remote = remote;
             return;
         }
-        if (same_name(subtype.c_str(), "hailstorm")) {
+        if (iequals(subtype.c_str(), "hailstorm")) {
             assets->kind = BehaviorKind::hail;
             copy_remote(&assets->hail, remote);
             assets->hail.duration = ticks_of(formats::tdf::get_double(section, "duration", 0.0));
@@ -456,10 +453,9 @@ void select_behavior(
                 formats::tdf::get_int(section, "particlespersecond", 0);
             return;
         }
-        if (same_name(subtype.c_str(), "mindcontrol") ||
-            same_name(subtype.c_str(), "turntofrozen")) {
-            assets->kind = same_name(subtype.c_str(), "mindcontrol") ? BehaviorKind::remote_mind
-                                                                     : BehaviorKind::remote_frozen;
+        if (iequals(subtype.c_str(), "mindcontrol") || iequals(subtype.c_str(), "turntofrozen")) {
+            assets->kind = iequals(subtype.c_str(), "mindcontrol") ? BehaviorKind::remote_mind
+                                                                   : BehaviorKind::remote_frozen;
             assets->remote = remote;
             copy_remote(&assets->bolt, remote);
             fill_bolt(section, &assets->bolt);
@@ -509,7 +505,7 @@ void load_damage(const Block* weapon_section, KingdomsWeapon* weapon, WeaponAsse
     const uint32_t count = formats::tdf::property_count(damage);
     for (uint32_t index = 0; index < count; ++index) {
         const char* key = formats::tdf::property_key_at(damage, static_cast<int32_t>(index));
-        if (key == nullptr || same_name(key, "default"))
+        if (key == nullptr || iequals(key, "default"))
             continue;
         const char* value = formats::tdf::find_value(damage, key);
         std::string name = lower_copy(key);
@@ -628,22 +624,22 @@ void load_weapon(
     uint32_t damage_kind = OA_KINGDOMS_WEAPON_DAMAGE_DEFAULT;
     if (key_present(section, "damagetype")) {
         const std::string kind = read_text(section, "damagetype", text_cap, "");
-        if (same_name(kind.c_str(), "fire"))
+        if (iequals(kind.c_str(), "fire"))
             damage_kind = OA_KINGDOMS_WEAPON_DAMAGE_FIRE;
-        else if (same_name(kind.c_str(), "explosion"))
+        else if (iequals(kind.c_str(), "explosion"))
             damage_kind = OA_KINGDOMS_WEAPON_DAMAGE_EXPLOSION;
-        else if (same_name(kind.c_str(), "paralyzer"))
+        else if (iequals(kind.c_str(), "paralyzer"))
             damage_kind = OA_KINGDOMS_WEAPON_DAMAGE_PARALYZER;
     }
     weapon->flags = (weapon->flags & ~OA_KINGDOMS_WEAPON_DAMAGE_MASK) | damage_kind;
     weapon->lightmap = -1;
     if (key_present(section, "lightmap")) {
         const std::string light = read_text(section, "lightmap", text_cap, "");
-        if (same_name(light.c_str(), "small"))
+        if (iequals(light.c_str(), "small"))
             weapon->lightmap = 0;
-        else if (same_name(light.c_str(), "medium"))
+        else if (iequals(light.c_str(), "medium"))
             weapon->lightmap = 1;
-        else if (same_name(light.c_str(), "large"))
+        else if (iequals(light.c_str(), "large"))
             weapon->lightmap = 2;
     }
     if (scaled32 == 0) {
@@ -674,7 +670,7 @@ uint32_t resolve_side(const LoadContext* context, const std::string& side) {
         return 0;
     const int32_t count = context->side_count;
     for (int32_t index = 0; index < count && index < OA_KINGDOMS_SIDE_SLOT_COUNT; ++index) {
-        if (same_name(context->sides[index].nameprefix, side.c_str()))
+        if (iequals(context->sides[index].nameprefix, side.c_str()))
             return static_cast<uint32_t>(index + 1);
     }
     return 0;
@@ -1312,7 +1308,7 @@ const LoadedUnit* find_by_unitname(const UnitTable* table, const char* unitname)
     if (table == nullptr || unitname == nullptr || unitname[0] == '\0')
         return nullptr;
     for (const LoadedUnit& unit : table->units) {
-        if (same_name(unit.def.unitname, unitname))
+        if (iequals(unit.def.unitname, unitname))
             return &unit;
     }
     return nullptr;
@@ -1322,7 +1318,7 @@ const LoadedUnit* find_by_stem(const UnitTable* table, const char* stem) {
     if (table == nullptr || stem == nullptr || stem[0] == '\0')
         return nullptr;
     for (const LoadedUnit& unit : table->units) {
-        if (same_name(unit.stem.c_str(), stem))
+        if (iequals(unit.stem.c_str(), stem))
             return &unit;
     }
     return nullptr;

@@ -5,6 +5,7 @@
 
 #include "oa/kingdoms/ui/gui/window_record.hpp"
 
+#include "oa/base/text.hpp"
 #include "oa/boneyards/routing.hpp"
 #include "oa/boneyards/toolkit.hpp"
 #include "oa/kingdoms/ui/gui/desktop_routing.hpp"
@@ -15,6 +16,8 @@
 #include <memory>
 
 namespace oa::kingdoms::ui::gui {
+using base::text::iequals;
+
 namespace ops = oa::boneyards::ops;
 
 namespace {
@@ -24,9 +27,6 @@ constexpr uint32_t k_link_in_sum = 0x100;
 constexpr int32_t k_text_style = 0;
 constexpr int32_t k_first_help_version = 2;
 constexpr int32_t k_name_skip_limit = 0x7fffffff;
-constexpr uint8_t k_fold_base = 'A';
-constexpr uint8_t k_fold_span = 26;
-constexpr uint8_t k_fold_add = 'a' - 'A';
 
 /// Resolves the desktop and the windows through their owner's store.
 ToolkitAccess access_of(const DesktopRecords& records) {
@@ -40,33 +40,6 @@ Call required(Call call, const char* name) {
         not_implemented(name);
     }
     return call;
-}
-
-/// Folds A through Z into the matching lower-case letter. Other bytes stay.
-uint8_t fold_letter(uint8_t value) {
-    uint8_t shifted = static_cast<uint8_t>(value - k_fold_base);
-    if (shifted < k_fold_span) {
-        shifted = static_cast<uint8_t>(shifted + k_fold_add);
-    }
-    return static_cast<uint8_t>(shifted + k_fold_base);
-}
-
-/// Whether the two texts match, with A through Z folded.
-bool same_name(const char* catalog_name, const char* query) {
-    const auto* catalog_bytes = reinterpret_cast<const uint8_t*>(catalog_name);
-    const auto* query_bytes = reinterpret_cast<const uint8_t*>(query);
-    for (;;) {
-        const uint8_t query_byte = *query_bytes;
-        const uint8_t catalog_byte = *catalog_bytes;
-        ++query_bytes;
-        ++catalog_bytes;
-        if (query_byte != catalog_byte && fold_letter(query_byte) != fold_letter(catalog_byte)) {
-            return false;
-        }
-        if (query_byte == 0) {
-            return true;
-        }
-    }
 }
 
 /// True when `text` is missing or its first byte is zero.
@@ -135,7 +108,7 @@ uint32_t gui_find_id_for_name(const char* name, oa_ref32 catalog, const ToolkitS
     const auto* names = access.resolve<NameCatalog>(catalog);
     for (oa_ref32 cursor = names->begin; cursor < names->end; cursor += sizeof(NameId)) {
         const auto* entry = access.resolve<NameId>(cursor);
-        if (same_name(access.resolve<char>(entry->name), name)) {
+        if (iequals(access.resolve<char>(entry->name), name)) {
             return entry->id;
         }
     }

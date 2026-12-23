@@ -7,7 +7,7 @@ target_include_directories(oa-kingdoms-ui-screens-options PUBLIC include)
 target_link_libraries(oa-kingdoms-ui-screens-options
   PUBLIC oa-formats-hpi oa-formats-gui oa-kingdoms-platform oa-platform-display-modes
   PRIVATE oa-platform-shims oa-kingdoms-data-defs-misc oa-kingdoms-data-languages oa-kingdoms-ui-text
-    oa-kingdoms-ui-gui oa-kingdoms-ui-frontend oa-options)
+    oa-kingdoms-ui-gui oa-kingdoms-ui-frontend oa-options oa-base-text)
 target_compile_features(oa-kingdoms-ui-screens-options PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

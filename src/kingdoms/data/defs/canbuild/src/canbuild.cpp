@@ -3,6 +3,7 @@
 
 #include "oa/kingdoms/data/defs_canbuild.hpp"
 
+#include "oa/base/text.hpp"
 #include "oa/formats/tdf.hpp"
 #include "oa/kingdoms/core/unit.h"
 
@@ -15,20 +16,16 @@
 #include <utility>
 
 namespace oa::kingdoms::data::defs_canbuild {
+using base::text::iequals;
+
 namespace {
 
 using formats::tdf::OwnedDocument;
 
-bool same_name(const char* left, const char* right) noexcept {
-    if (left == nullptr || right == nullptr)
-        return false;
-    return formats::tdf::compare_nocase(left, right) == 0;
-}
-
 const defs_units::LoadedUnit* unit_named(const defs_units::UnitTable* units, const char* name) {
     for (std::size_t i = 1; i < units->units.size(); ++i) {
         const auto& unit = units->units[i];
-        if (same_name(unit.def.unitname, name))
+        if (iequals(unit.def.unitname, name))
             return &unit;
     }
     return nullptr;
@@ -158,7 +155,7 @@ const BuilderMenu* find_menu(const MenuTable* table, const char* unitname) {
     if (table == nullptr || unitname == nullptr || unitname[0] == '\0')
         return nullptr;
     for (const BuilderMenu& menu : table->builders) {
-        if (same_name(menu.unitname.c_str(), unitname))
+        if (iequals(menu.unitname.c_str(), unitname))
             return &menu;
     }
     return nullptr;

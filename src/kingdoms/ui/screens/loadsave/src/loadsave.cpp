@@ -4,6 +4,7 @@
 // Opening, filtering and rebuilding the saved-game list.
 #include "oa/kingdoms/ui/screens_loadsave.hpp"
 
+#include "oa/base/text.hpp"
 #include "oa/kingdoms/ui/gui/dialog.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 
@@ -72,13 +73,6 @@ uint32_t count_files(
     return need(files.count, "count saved games")(files.context, pattern);
 }
 
-/// Compares a filename with a progress filename or prefix, ignoring ASCII case.
-bool matches(std::string_view name, std::string_view lower) {
-    return std::ranges::equal(name, lower, {}, [](char c) {
-        return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
-    });
-}
-
 /// Closes a chooser which held only campaign progress files.
 void hide_empty(SaveLoadGame& dialog, Menus& menus) {
     auto& base = dialog.dialog;
@@ -111,7 +105,8 @@ void append_row(
 
 bool is_campaign_progress_name(std::string_view stem) {
     constexpr std::string_view expansion = "highwaterexp";
-    return matches(stem, "highwater") || matches(stem.substr(0, expansion.size()), expansion);
+    return base::text::iequals(stem, "highwater") ||
+           base::text::iequals(stem.substr(0, expansion.size()), expansion);
 }
 
 SaveLoadGame* save_open_saved_games_list(int32_t mode, Menus& menus, const FileHooks& files) {
@@ -165,7 +160,7 @@ void fill_saved_game_list(
     for (const auto name : entries.first(std::min<size_t>(entries.size(), count))) {
         if (name.size() < extension.size() || name.size() >= name_bytes ||
             name.find_first_of(forbidden) != std::string_view::npos ||
-            !matches(name.substr(name.size() - extension.size()), extension) ||
+            !base::text::iequals(name.substr(name.size() - extension.size()), extension) ||
             is_campaign_progress_name(name.substr(0, name.size() - extension.size())))
             continue;
         std::memcpy(next, name.data(), name.size());
