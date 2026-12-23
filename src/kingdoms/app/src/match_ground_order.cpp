@@ -6,7 +6,80 @@
 
 #include "match_setup.hpp"
 
+#include "oa/kingdoms/core/combat.h"
+#include "oa/kingdoms/core/game.h"
+#include "oa/kingdoms/core/unit.h"
+#include "oa/kingdoms/netgame/records.hpp"
+#include "oa/kingdoms/netgame/records/delivery.hpp"
+#include "oa/kingdoms/sim/combat/announcements.hpp"
+#include "oa/kingdoms/sim/combat/hits.hpp"
+#include "oa/kingdoms/sim/combat/shots.hpp"
+#include "oa/kingdoms/sim/features/objects.hpp"
+#include "oa/kingdoms/sim/map/cells.hpp"
+#include "oa/kingdoms/sim/map/terrain.hpp"
+#include "oa/kingdoms/sim/movement/class_motion.hpp"
+#include "oa/kingdoms/sim/movement/goals.hpp"
+#include "oa/kingdoms/sim/movement/grades.hpp"
+#include "oa/kingdoms/sim/movement/path_nav.hpp"
+#include "oa/kingdoms/sim/orders/air_patrol.hpp"
+#include "oa/kingdoms/sim/orders/air_strike.hpp"
+#include "oa/kingdoms/sim/orders/chase_orders.hpp"
+#include "oa/kingdoms/sim/orders/flying_goal.hpp"
+#include "oa/kingdoms/sim/orders/formation_span.hpp"
+#include "oa/kingdoms/sim/orders/ground_orders.hpp"
+#include "oa/kingdoms/sim/orders/landing_orders.hpp"
+#include "oa/kingdoms/sim/orders/nearby_units.hpp"
+#include "oa/kingdoms/sim/orders/order_queue.hpp"
+#include "oa/kingdoms/sim/orders/order_text.hpp"
+#include "oa/kingdoms/sim/orders/placement.hpp"
+#include "oa/kingdoms/sim/orders/reclaim_orders.hpp"
+#include "oa/kingdoms/sim/orders/seat_orders.hpp"
+#include "oa/kingdoms/sim/orders/squad_slots.hpp"
+#include "oa/kingdoms/sim/orders/vtol_build.hpp"
+#include "oa/kingdoms/sim/orders/vtol_flight.hpp"
+#include "oa/kingdoms/sim/orders/vtol_formation.hpp"
+
+#include <array>
+#include <bit>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+
 namespace oa::kingdoms::app {
+
+namespace {
+
+/// Air formations use a seat reference for the same counts ground steering reads.
+template <auto Read>
+int32_t flight_slot(void* owner, uint32_t ref, uint32_t number) {
+    auto* seat = match(owner).activity.player_from_ref(owner, ref);
+    if (!seat)
+        return Read(nullptr, static_cast<int32_t>(number), nullptr);
+    return steering_slot<Read>(owner, seat, static_cast<int32_t>(number));
+}
+
+/// An aircraft following a live unit holds a link in the order queue's goal store.
+struct FlightLink {
+    Setup& active;
+    uint8_t* bytes{};
+
+    /// The goal services that rebind this link when its unit changes.
+    sim::movement::GoalHooks hooks() {
+        auto links = point_links();
+        links.context = this;
+        links.link_rebind = [](void* owner,
+                               sim::movement::AirborneLink* link,
+                               KingdomsUnit* subject) {
+            auto& bound = *static_cast<FlightLink*>(owner);
+            const auto offset = static_cast<size_t>(bound.bytes - bound.active.goal_bytes.data());
+            const auto token = static_cast<oa_ref32>(offset / sim::orders::goal_slot_bytes + 1);
+            sim::orders::rebind_flying_goal_link(bound.active.order_queue, token, *link, subject);
+        };
+        return links;
+    }
+};
+
+} // namespace
 
 namespace match_calls {
 

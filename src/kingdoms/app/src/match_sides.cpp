@@ -6,6 +6,52 @@
 
 #include "match_setup.hpp"
 
+#include "map_features.hpp"
+
+#include "oa/base/text.hpp"
+#include "oa/base/text/variant_path.hpp"
+#include "oa/formats/hpi.hpp"
+#include "oa/kingdoms/audio/sound/playback.hpp"
+#include "oa/kingdoms/core/combat.h"
+#include "oa/kingdoms/core/combat/model.h"
+#include "oa/kingdoms/core/combat/point.h"
+#include "oa/kingdoms/core/game.h"
+#include "oa/kingdoms/core/unit.h"
+#include "oa/kingdoms/data/defs_effects/animations.hpp"
+#include "oa/kingdoms/data/defs_units.hpp"
+#include "oa/kingdoms/data/defs_units/mission_units.hpp"
+#include "oa/kingdoms/data/defs_units/snapshot.hpp"
+#include "oa/kingdoms/data/defs_units/unit_filter.hpp"
+#include "oa/kingdoms/netgame/records.hpp"
+#include "oa/kingdoms/netgame/records/session_records.hpp"
+#include "oa/kingdoms/present/core/render_core_03.hpp"
+#include "oa/kingdoms/present/effects/render_effects_04.hpp"
+#include "oa/kingdoms/present/model/faces.hpp"
+#include "oa/kingdoms/present/view/camera.hpp"
+#include "oa/kingdoms/sim/combat/announcements.hpp"
+#include "oa/kingdoms/sim/combat/flight.hpp"
+#include "oa/kingdoms/sim/combat/pulses.hpp"
+#include "oa/kingdoms/sim/combat/shot_walk.hpp"
+#include "oa/kingdoms/sim/combat/shots.hpp"
+#include "oa/kingdoms/sim/combat/slots.hpp"
+#include "oa/kingdoms/sim/combat/trails.hpp"
+#include "oa/kingdoms/sim/core/walk.hpp"
+#include "oa/kingdoms/sim/features/objects.hpp"
+#include "oa/kingdoms/sim/map/cells.hpp"
+#include "oa/kingdoms/sim/scenario/map_script.hpp"
+#include "oa/kingdoms/sim/script/binding.hpp"
+#include "oa/kingdoms/sim/script/calls.hpp"
+#include "oa/kingdoms/sim/script/unit_host.hpp"
+
+#include <array>
+#include <bit>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <ostream>
+#include <span>
+#include <type_traits>
+
 namespace oa::kingdoms::app {
 
 namespace {

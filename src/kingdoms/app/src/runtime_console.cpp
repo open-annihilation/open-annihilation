@@ -5,24 +5,59 @@
 // diplomacy, cycling through units, and the player's command profile.
 
 #include "match_setup.hpp"
+
+#include "campaign.hpp"
+#include "diplomacy.hpp"
+#include "runtime_camera.hpp"
+#include "terrain.hpp"
 #include "widget_shift.hpp"
 
+#include "oa/base/game_math.hpp"
+#include "oa/base/text.hpp"
+#include "oa/kingdoms/app/menu_event.hpp"
+#include "oa/kingdoms/app/menu_input.hpp"
+#include "oa/kingdoms/core/combat.h"
+#include "oa/kingdoms/core/game.h"
+#include "oa/kingdoms/core/net.h"
+#include "oa/kingdoms/core/unit.h"
+#include "oa/kingdoms/data/defs_units/categories.hpp"
+#include "oa/kingdoms/data/defs_units/expression.hpp"
+#include "oa/kingdoms/netgame/match_status/reports.hpp"
+#include "oa/kingdoms/netgame/records.hpp"
 #include "oa/kingdoms/netgame/records/directed_records.hpp"
+#include "oa/kingdoms/netgame/records/transfer_records.hpp"
+#include "oa/kingdoms/present/core/render_core_05.hpp"
 #include "oa/kingdoms/present/view/camera.hpp"
 #include "oa/kingdoms/present/view/projection.hpp"
+#include "oa/kingdoms/sim/ai/knowledge.hpp"
+#include "oa/kingdoms/sim/ai/profile.hpp"
 #include "oa/kingdoms/sim/core/commands.hpp"
+#include "oa/kingdoms/sim/core/walk.hpp"
+#include "oa/kingdoms/sim/scenario/mission_units.hpp"
 #include "oa/kingdoms/sim/spells/mana.hpp"
 #include "oa/kingdoms/sim/visibility/sight.hpp"
+#include "oa/kingdoms/ui/console/commands.hpp"
 #include "oa/kingdoms/ui/console/dialog.hpp"
-#include "oa/ui/services/numbered_file.hpp"
-
-#include "oa/base/text.hpp"
+#include "oa/kingdoms/ui/console/startup.hpp"
+#include "oa/kingdoms/ui/console/unit_commands.hpp"
+#include "oa/kingdoms/ui/frontend/messages.hpp"
+#include "oa/kingdoms/ui/hud/desktop.hpp"
 #include "oa/platform/files.hpp"
+#include "oa/sim/ai_shared.hpp"
+#include "oa/ui/services/numbered_file.hpp"
 
 #include <algorithm>
 #include <array>
+#include <bit>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <memory>
+#include <span>
+#include <stdexcept>
+#include <string>
 #include <system_error>
 #include <utility>
 

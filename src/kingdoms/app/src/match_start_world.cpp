@@ -5,6 +5,19 @@
 
 #include "match_setup.hpp"
 
+#include "oa/formats/tnt.hpp"
+#include "oa/kingdoms/core/combat.h"
+#include "oa/kingdoms/core/game.h"
+#include "oa/kingdoms/core/unit.h"
+#include "oa/kingdoms/netgame/records.hpp"
+#include "oa/kingdoms/sim/core/effect_slot.hpp"
+#include "oa/kingdoms/sim/movement/class_motion.hpp"
+#include "oa/kingdoms/ui/hud/radar.hpp"
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+
 namespace oa::kingdoms::app {
 
 namespace match_calls {

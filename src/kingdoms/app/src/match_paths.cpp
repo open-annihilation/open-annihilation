@@ -6,6 +6,44 @@
 
 #include "match_setup.hpp"
 
+#include "oa/kingdoms/core/combat.h"
+#include "oa/kingdoms/core/game.h"
+#include "oa/kingdoms/core/unit.h"
+#include "oa/kingdoms/core/unit/motion.hpp"
+#include "oa/kingdoms/netgame/records.hpp"
+#include "oa/kingdoms/sim/combat/hits.hpp"
+#include "oa/kingdoms/sim/map/cells.hpp"
+#include "oa/kingdoms/sim/map/footprint.hpp"
+#include "oa/kingdoms/sim/map/path_heap.hpp"
+#include "oa/kingdoms/sim/map/terrain.hpp"
+#include "oa/kingdoms/sim/movement/class_motion.hpp"
+#include "oa/kingdoms/sim/movement/goals.hpp"
+#include "oa/kingdoms/sim/movement/grades.hpp"
+#include "oa/kingdoms/sim/movement/ground.hpp"
+#include "oa/kingdoms/sim/movement/path_nav.hpp"
+#include "oa/kingdoms/sim/movement/path_search.hpp"
+#include "oa/kingdoms/sim/movement/track.hpp"
+#include "oa/kingdoms/sim/movement/vtol_goal.hpp"
+#include "oa/kingdoms/sim/orders/builder_squads.hpp"
+#include "oa/kingdoms/sim/orders/flying_goal.hpp"
+#include "oa/kingdoms/sim/orders/issue_orders.hpp"
+#include "oa/kingdoms/sim/orders/nearby_units.hpp"
+#include "oa/kingdoms/sim/orders/order_queue.hpp"
+#include "oa/kingdoms/sim/orders/order_text.hpp"
+#include "oa/kingdoms/sim/orders/placement.hpp"
+#include "oa/kingdoms/sim/orders/seat_grids.hpp"
+#include "oa/kingdoms/sim/orders/squad_slots.hpp"
+#include "oa/kingdoms/sim/orders/vtol_build.hpp"
+#include "oa/kingdoms/sim/script/calls.hpp"
+#include "oa/kingdoms/sim/script/machine.hpp"
+
+#include <array>
+#include <bit>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <span>
+
 namespace oa::kingdoms::app {
 
 namespace {

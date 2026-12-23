@@ -6,6 +6,34 @@
 
 #include "match_setup.hpp"
 
+#include "oa/formats/gaf.hpp"
+#include "oa/kingdoms/audio/sound/channels.hpp"
+#include "oa/kingdoms/audio/sound/playback.hpp"
+#include "oa/kingdoms/audio/sound/world.hpp"
+#include "oa/kingdoms/core/combat.h"
+#include "oa/kingdoms/core/game.h"
+#include "oa/kingdoms/core/unit.h"
+#include "oa/kingdoms/data/defs_sounds.hpp"
+#include "oa/kingdoms/netgame/records.hpp"
+#include "oa/kingdoms/netgame/records/delivery.hpp"
+#include "oa/kingdoms/netgame/records/session_records.hpp"
+#include "oa/kingdoms/sim/features/events.hpp"
+#include "oa/kingdoms/sim/features/scatter.hpp"
+#include "oa/kingdoms/sim/features/update.hpp"
+#include "oa/kingdoms/sim/map/cells.hpp"
+#include "oa/kingdoms/sim/map/terrain.hpp"
+#include "oa/kingdoms/sim/script/values.hpp"
+#include "oa/sim/script_vm.hpp"
+#include "oa/sim/unit_script.hpp"
+
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <cstddef>
+#include <cstdint>
+#include <ostream>
+#include <string>
+
 namespace oa::kingdoms::app {
 
 namespace match_calls {

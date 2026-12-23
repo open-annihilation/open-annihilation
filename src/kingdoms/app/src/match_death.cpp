@@ -6,6 +6,52 @@
 
 #include "match_setup.hpp"
 
+#include "oa/data/save_bank/bank.hpp"
+#include "oa/kingdoms/core/combat.h"
+#include "oa/kingdoms/core/game.h"
+#include "oa/kingdoms/core/net.h"
+#include "oa/kingdoms/core/unit.h"
+#include "oa/kingdoms/data/defs_units.hpp"
+#include "oa/kingdoms/data/languages.hpp"
+#include "oa/kingdoms/netgame/records.hpp"
+#include "oa/kingdoms/netgame/records/delivery.hpp"
+#include "oa/kingdoms/netgame/records/session_records.hpp"
+#include "oa/kingdoms/netgame/records/setup_records.hpp"
+#include "oa/kingdoms/present/effects/match_emitters.hpp"
+#include "oa/kingdoms/present/effects/render_effects_05.hpp"
+#include "oa/kingdoms/present/effects/render_effects_07.hpp"
+#include "oa/kingdoms/present/model/pieces.hpp"
+#include "oa/kingdoms/sim/combat/announcements.hpp"
+#include "oa/kingdoms/sim/combat/flight.hpp"
+#include "oa/kingdoms/sim/combat/hits.hpp"
+#include "oa/kingdoms/sim/combat/pulses.hpp"
+#include "oa/kingdoms/sim/combat/shots.hpp"
+#include "oa/kingdoms/sim/core/battle.hpp"
+#include "oa/kingdoms/sim/core/phases.hpp"
+#include "oa/kingdoms/sim/core/pool.hpp"
+#include "oa/kingdoms/sim/core/units.hpp"
+#include "oa/kingdoms/sim/map/cells.hpp"
+#include "oa/kingdoms/sim/map/terrain.hpp"
+#include "oa/kingdoms/sim/movement/grades.hpp"
+#include "oa/kingdoms/sim/movement/path_nav.hpp"
+#include "oa/kingdoms/sim/movement/path_search.hpp"
+#include "oa/kingdoms/sim/orders/issue_orders.hpp"
+#include "oa/kingdoms/sim/orders/order_pieces.hpp"
+#include "oa/kingdoms/sim/orders/order_queue.hpp"
+#include "oa/kingdoms/sim/orders/order_text.hpp"
+#include "oa/kingdoms/ui/console/commands.hpp"
+#include "oa/kingdoms/ui/hud/desktop.hpp"
+#include "oa/kingdoms/ui/hud/messages.hpp"
+#include "oa/netgame/match_records/seats.hpp"
+#include "oa/sim/script_vm.hpp"
+#include "oa/sim/unit_script.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <iterator>
+
 namespace oa::kingdoms::app {
 
 namespace {
@@ -14,6 +60,14 @@ void notify_order(void* owner, oa_ref32 slot, int32_t event) {
     sim::orders::sim_or_child_flag(
         match(owner).formations.order(slot), static_cast<uint32_t>(event)
     );
+}
+
+/// Send a complete packed simulation notice through the match's active delivery mode.
+template <class Record>
+void broadcast_notice(void* owner, uint32_t from, const Record& record) {
+    static_assert(alignof(Record) == 1, "only a packed record is sent as it is stored");
+    const auto bytes = std::bit_cast<std::array<uint8_t, sizeof(record)>>(record);
+    records::net_broadcast_record(match(owner).delivery, from, bytes);
 }
 
 } // namespace

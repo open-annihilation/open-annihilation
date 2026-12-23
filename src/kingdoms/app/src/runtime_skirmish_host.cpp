@@ -8,8 +8,48 @@
 // battle starts with.
 
 #include "match_setup.hpp"
-#include "oa/kingdoms/ui/gui/panel_parts.hpp"
+
+#include "campaign.hpp"
+#include "input_script.hpp"
+#include "menu_controls.hpp"
+#include "picture_pace.hpp"
+#include "runtime.hpp"
 #include "runtime_calls.hpp"
+#include "skirmish.hpp"
+#include "unit_ceiling.hpp"
+
+#include "oa/app/brain_match.hpp"
+#include "oa/boneyards/controls.hpp"
+#include "oa/formats/gui.hpp"
+#include "oa/formats/hpi.hpp"
+#include "oa/formats/tdf.hpp"
+#include "oa/kingdoms/app/menu_event.hpp"
+#include "oa/kingdoms/app/menu_input.hpp"
+#include "oa/kingdoms/core/game.h"
+#include "oa/kingdoms/data/defs_sides.hpp"
+#include "oa/kingdoms/netgame/records.hpp"
+#include "oa/kingdoms/platform/options.hpp"
+#include "oa/kingdoms/sim/core/tick.hpp"
+#include "oa/kingdoms/sim/scenario/scenario_script.hpp"
+#include "oa/kingdoms/ui/frontend/messages.hpp"
+#include "oa/kingdoms/ui/gui/panel_parts.hpp"
+#include "oa/kingdoms/ui/multiplayer.hpp"
+#include "oa/kingdoms/ui/screens_skirmish.hpp"
+#include "oa/kingdoms/ui/screens_skirmish/seating.hpp"
+#include "oa/platform/preferences/identity.hpp"
+#include "oa/sim/script_vm.hpp"
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <iostream>
+#include <iterator>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace oa::kingdoms::app {
 

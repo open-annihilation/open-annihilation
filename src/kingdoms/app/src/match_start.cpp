@@ -5,6 +5,8 @@
 
 #include "match_setup.hpp"
 
+#include "oa/formats/tnt.hpp"
+
 namespace oa::kingdoms::app {
 
 namespace match_calls {

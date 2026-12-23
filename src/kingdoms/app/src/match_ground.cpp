@@ -7,7 +7,31 @@
 
 #include "match_setup.hpp"
 
+#include "match_radar.hpp"
+#include "terrain.hpp"
+
+#include "oa/formats/tnt.hpp"
+#include "oa/kingdoms/core/combat.h"
+#include "oa/kingdoms/core/game/terrain.h"
+#include "oa/kingdoms/netgame/records.hpp"
+#include "oa/kingdoms/present/core/render_core_19.hpp"
+#include "oa/kingdoms/present/live.hpp"
+#include "oa/kingdoms/present/scene/terrain_source.hpp"
+#include "oa/kingdoms/present/terrain/sections.hpp"
+#include "oa/kingdoms/present/terrain_cache.hpp"
+#include "oa/kingdoms/sim/map/cells.hpp"
+#include "oa/kingdoms/sim/map/terrain.hpp"
+#include "oa/kingdoms/sim/scenario/mission_files.hpp"
 #include "oa/present/gpu_world/terrain_pictures.hpp"
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <limits>
+#include <optional>
+#include <span>
+#include <string>
 
 namespace oa::kingdoms::app {
 

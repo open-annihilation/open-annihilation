@@ -6,6 +6,50 @@
 
 #include "match_setup.hpp"
 
+#include "oa/data/mission_bind.hpp"
+#include "oa/kingdoms/app/brain_play.hpp"
+#include "oa/kingdoms/audio/sound/channels.hpp"
+#include "oa/kingdoms/core/combat.h"
+#include "oa/kingdoms/core/game.h"
+#include "oa/kingdoms/core/unit.h"
+#include "oa/kingdoms/core/unit/motion.hpp"
+#include "oa/kingdoms/data/defs_movement.hpp"
+#include "oa/kingdoms/media/video/display.hpp"
+#include "oa/kingdoms/netgame/records.hpp"
+#include "oa/kingdoms/sim/ai/knowledge.hpp"
+#include "oa/kingdoms/sim/ai/squads.hpp"
+#include "oa/kingdoms/sim/combat/announcements.hpp"
+#include "oa/kingdoms/sim/combat/hits.hpp"
+#include "oa/kingdoms/sim/combat/shots.hpp"
+#include "oa/kingdoms/sim/combat/trails.hpp"
+#include "oa/kingdoms/sim/core/tick.hpp"
+#include "oa/kingdoms/sim/features/placement.hpp"
+#include "oa/kingdoms/sim/map/cells.hpp"
+#include "oa/kingdoms/sim/map/footprint.hpp"
+#include "oa/kingdoms/sim/movement/track.hpp"
+#include "oa/kingdoms/sim/orders/build_queue.hpp"
+#include "oa/kingdoms/sim/orders/build_sites.hpp"
+#include "oa/kingdoms/sim/orders/builder_squads.hpp"
+#include "oa/kingdoms/sim/orders/builder_tick.hpp"
+#include "oa/kingdoms/sim/orders/formation_span.hpp"
+#include "oa/kingdoms/sim/orders/ground_orders.hpp"
+#include "oa/kingdoms/sim/orders/issue_orders.hpp"
+#include "oa/kingdoms/sim/orders/nearby_units.hpp"
+#include "oa/kingdoms/sim/orders/order_pieces.hpp"
+#include "oa/kingdoms/sim/orders/order_queue.hpp"
+#include "oa/kingdoms/sim/orders/order_text.hpp"
+#include "oa/kingdoms/sim/orders/placement.hpp"
+#include "oa/kingdoms/sim/orders/seat_orders.hpp"
+#include "oa/kingdoms/sim/visibility/sight.hpp"
+#include "oa/kingdoms/ui/hud/desktop.hpp"
+
+#include <algorithm>
+#include <bit>
+#include <cstddef>
+#include <cstdint>
+#include <iterator>
+#include <span>
+
 namespace oa::kingdoms::app {
 
 namespace {

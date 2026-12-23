@@ -7,14 +7,37 @@
 
 #include "match_setup.hpp"
 
+#include "match_keys.hpp"
+#include "match_terrain.hpp"
+#include "match_walk.hpp"
+#include "runtime_camera.hpp"
+
+#include "oa/app/shell/battle_camera.hpp"
 #include "oa/app/shell/battle_camera_state.hpp"
 #include "oa/app/shell/camera_inversion.hpp"
 #include "oa/app/shell/camera_view.hpp"
 #include "oa/app/shell/frame_pacing.hpp"
+#include "oa/app/shell/middle_pan.hpp"
 #include "oa/base/geometry/camera.hpp"
 #include "oa/data/key_library/library.hpp"
+#include "oa/kingdoms/app/menu_event.hpp"
+#include "oa/kingdoms/core/combat.h"
+#include "oa/kingdoms/core/game.h"
+#include "oa/kingdoms/present/core/picture_records.hpp"
 #include "oa/kingdoms/present/live.hpp"
+#include "oa/kingdoms/present/surface.hpp"
+#include "oa/kingdoms/present/view/camera.hpp"
+#include "oa/kingdoms/ui/frontend/messages.hpp"
+#include "oa/kingdoms/ui/hud/desktop.hpp"
+#include "oa/kingdoms/ui/hud/footprints.hpp"
+#include "oa/kingdoms/ui/hud/radar.hpp"
+#include "oa/kingdoms/ui/screens_options.hpp"
 #include "oa/platform/preferences.hpp"
+#include "oa/present/live_camera.hpp"
+#include "oa/ui/engine_settings.hpp"
+#include "oa/ui/key_bindings/chord.hpp"
+#include "oa/ui/key_bindings/input.hpp"
+#include "oa/ui/key_bindings/layout.hpp"
 #include "oa/ui/key_bindings/layout_file.hpp"
 #include "oa/ui/settings/profile.hpp"
 
@@ -23,7 +46,16 @@
 #include <bit>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
 #include <tuple>
+#include <utility>
+#include <vector>
 
 namespace oa::kingdoms::app {
 

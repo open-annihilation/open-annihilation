@@ -6,10 +6,41 @@
 
 #include "match_setup.hpp"
 
+#include "campaign.hpp"
+#include "leader_board.hpp"
+#include "menu_controls.hpp"
+#include "runtime_camera.hpp"
+
+#include "oa/data/mission_bind.hpp"
+#include "oa/formats/gui.hpp"
+#include "oa/formats/hpi.hpp"
+#include "oa/kingdoms/app/menu_input.hpp"
+#include "oa/kingdoms/core/combat.h"
+#include "oa/kingdoms/core/game.h"
+#include "oa/kingdoms/core/ui.h"
+#include "oa/kingdoms/core/unit.h"
+#include "oa/kingdoms/data/languages.hpp"
+#include "oa/kingdoms/netgame/records.hpp"
+#include "oa/kingdoms/present/core/picture_records.hpp"
+#include "oa/kingdoms/present/model/scene.hpp"
+#include "oa/kingdoms/sim/core/phases.hpp"
+#include "oa/kingdoms/sim/orders/order_queue.hpp"
+#include "oa/kingdoms/ui/console/labels.hpp"
+#include "oa/kingdoms/ui/gui/window_record.hpp"
+#include "oa/kingdoms/ui/hud/battle_widgets.hpp"
+#include "oa/kingdoms/ui/hud/desktop.hpp"
+#include "oa/kingdoms/ui/hud/plates.hpp"
+#include "oa/kingdoms/ui/hud/unit_card.hpp"
+#include "oa/kingdoms/ui/ingame_menus/battle_menus.hpp"
 #include "oa/kingdoms/ui/text/fonts.hpp"
 
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace oa::kingdoms::app {
 

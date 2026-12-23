@@ -6,16 +6,65 @@
 
 #include "match_setup.hpp"
 
+#include "map_features.hpp"
+#include "terrain.hpp"
+
 #include "oa/app/shell/live_picture_replacements.hpp"
+#include "oa/base/text/variant_path.hpp"
+#include "oa/formats/cob.hpp"
+#include "oa/formats/tdf.hpp"
+#include "oa/kingdoms/core/combat.h"
+#include "oa/kingdoms/core/combat/model.h"
+#include "oa/kingdoms/core/combat/point.h"
+#include "oa/kingdoms/core/game.h"
+#include "oa/kingdoms/core/ui.h"
+#include "oa/kingdoms/core/unit.h"
+#include "oa/kingdoms/data/defs_units.hpp"
+#include "oa/kingdoms/netgame/records.hpp"
+#include "oa/kingdoms/present/core/picture_records.hpp"
+#include "oa/kingdoms/present/core/render_core_01.hpp"
+#include "oa/kingdoms/present/core/render_core_03.hpp"
+#include "oa/kingdoms/present/core/render_core_04.hpp"
+#include "oa/kingdoms/present/core/render_core_05.hpp"
+#include "oa/kingdoms/present/core/render_core_07.hpp"
 #include "oa/kingdoms/present/core/render_core_14.hpp"
 #include "oa/kingdoms/present/core/render_core_20.hpp"
 #include "oa/kingdoms/present/core/render_core_21.hpp"
+#include "oa/kingdoms/present/effects/render_effects_04.hpp"
+#include "oa/kingdoms/present/effects/render_effects_05.hpp"
+#include "oa/kingdoms/present/effects/render_effects_07.hpp"
+#include "oa/kingdoms/present/model/mesh.hpp"
+#include "oa/kingdoms/present/model/model_cache.hpp"
+#include "oa/kingdoms/present/model/object_pictures.hpp"
+#include "oa/kingdoms/present/model/pieces.hpp"
 #include "oa/kingdoms/present/scene/device_state.hpp"
+#include "oa/kingdoms/present/scene/frame.hpp"
+#include "oa/kingdoms/present/scene/replay.hpp"
+#include "oa/kingdoms/sim/combat/shots.hpp"
+#include "oa/kingdoms/sim/combat/trails.hpp"
+#include "oa/kingdoms/sim/core/battle.hpp"
+#include "oa/kingdoms/sim/features/objects.hpp"
+#include "oa/kingdoms/sim/script/calls.hpp"
+#include "oa/kingdoms/sim/script/unit_host.hpp"
 #include "oa/platform/preferences/identity.hpp"
+#include "oa/present/drawing/polygon.hpp"
 #include "oa/present/drawing/rle.hpp"
 #include "oa/present/gpu_world/face_textures.hpp"
 #include "oa/present/model_pipeline.hpp"
 #include "oa/present/model_pipeline/mesh_raster.hpp"
+#include "oa/present/scene/frame.hpp"
+#include "oa/ui/engine_settings.hpp"
+
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <memory>
+#include <span>
+#include <utility>
+#include <vector>
 
 namespace oa::kingdoms::app {
 
@@ -453,25 +502,19 @@ void draw_pack_glow(Setup& active, const PackDraw& noted, PackDevice& device, bo
     );
 }
 
-} // namespace
-
-namespace match_calls {
-
-PackPicture& pack_picture(Setup& setup, MatchModel& model) {
-    if (!model.pack) {
-        if (setup.pack_spare.empty()) {
-            model.pack = std::make_unique<PackPicture>();
-        } else {
-            model.pack = std::move(setup.pack_spare.back());
-            setup.pack_spare.pop_back();
-            model.pack->drawn_from = 0;
-            model.pack->pose = 0;
-            model.pack->pose_revision = 0;
-        }
-    }
-    return *model.pack;
-}
-
+/// Draws the body of a unit a graphics pack gives the model of, on the
+/// device a recorded frame is being drawn on: the shared raster fills the
+/// unit's kept planes when what they show has changed
+/// (oa::present::model_pipeline::draw_mesh), a death, the water or a digger's
+/// ground then colours or cuts them as they do the game's own picture, and
+/// the picture is laid at the unit's opacity. The glow over a unit under
+/// construction follows it, and is all there is of a unit less than half
+/// built. Bound as present::scene::PackDraws::body.
+/// @param context the match
+/// @param frame the frame being drawn
+/// @param place the unit's place among the frame's meshes
+/// @param[in,out] backend the device
+/// @param covers lay it without its mix
 void draw_pack_model(
     void* context,
     const present::scene::KingdomsFrame& frame,
@@ -491,6 +534,9 @@ void draw_pack_model(
         draw_pack_glow(active, *noted, device, covers);
 }
 
+/// Lays the shadow such a unit casts (oa::present::scene::MeshShadow::picture),
+/// half and half with the ground or at the strength it fades in with. Bound
+/// as present::scene::PackDraws::shadow, with the same arguments.
 void draw_pack_shadow(
     void* context,
     const present::scene::KingdomsFrame& frame,
@@ -534,6 +580,25 @@ void draw_pack_shadow(
         false,
         covers
     );
+}
+
+} // namespace
+
+namespace match_calls {
+
+PackPicture& pack_picture(Setup& setup, MatchModel& model) {
+    if (!model.pack) {
+        if (setup.pack_spare.empty()) {
+            model.pack = std::make_unique<PackPicture>();
+        } else {
+            model.pack = std::move(setup.pack_spare.back());
+            setup.pack_spare.pop_back();
+            model.pack->drawn_from = 0;
+            model.pack->pose = 0;
+            model.pack->pose_revision = 0;
+        }
+    }
+    return *model.pack;
 }
 
 present::scene::PackDraws pack_draws(Setup& setup) {

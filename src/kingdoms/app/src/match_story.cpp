@@ -6,6 +6,43 @@
 
 #include "match_setup.hpp"
 
+#include "prepare_seat.hpp"
+
+#include "menu_controls.hpp"
+
+#include "oa/app/shell/script_save.hpp"
+#include "oa/base/game_math.hpp"
+#include "oa/data/mission_bind.hpp"
+#include "oa/data/save_bank/bank.hpp"
+#include "oa/kingdoms/core/combat.h"
+#include "oa/kingdoms/core/game.h"
+#include "oa/kingdoms/core/unit.h"
+#include "oa/kingdoms/data/defs_units.hpp"
+#include "oa/kingdoms/netgame/lobby/roster.hpp"
+#include "oa/kingdoms/netgame/records.hpp"
+#include "oa/kingdoms/present/view/start_and_cursor.hpp"
+#include "oa/kingdoms/sim/map/cells.hpp"
+#include "oa/kingdoms/sim/map/footprint.hpp"
+#include "oa/kingdoms/sim/orders/command_dispatch.hpp"
+#include "oa/kingdoms/sim/orders/order_queue.hpp"
+#include "oa/kingdoms/sim/orders/order_text.hpp"
+#include "oa/kingdoms/sim/scenario/map_script.hpp"
+#include "oa/kingdoms/sim/scenario/mission_units.hpp"
+#include "oa/kingdoms/sim/script/binding.hpp"
+#include "oa/kingdoms/sim/script/machine.hpp"
+#include "oa/kingdoms/sim/script/program.hpp"
+#include "oa/kingdoms/ui/console/commands.hpp"
+#include "oa/sim/script_vm.hpp"
+#include "oa/sim/unit_script.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <iterator>
+#include <stdexcept>
+#include <utility>
+
 namespace oa::kingdoms::app {
 
 namespace {

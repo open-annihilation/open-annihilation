@@ -6,6 +6,30 @@
 
 #include "match_setup.hpp"
 
+#include "load_clock.hpp"
+
+#include "oa/base/bytes.hpp"
+#include "oa/base/sha256.hpp"
+#include "oa/data/mission_bind.hpp"
+#include "oa/kingdoms/audio/music/tracks.hpp"
+#include "oa/kingdoms/core/combat.h"
+#include "oa/kingdoms/core/game.h"
+#include "oa/kingdoms/core/ui.h"
+#include "oa/kingdoms/media/video/player.hpp"
+#include "oa/kingdoms/netgame/records.hpp"
+#include "oa/kingdoms/sim/core/remote.hpp"
+#include "oa/kingdoms/sim/core/session.hpp"
+#include "oa/kingdoms/sim/core/tick.hpp"
+#include "oa/kingdoms/sim/scenario/map_script.hpp"
+#include "oa/kingdoms/sim/scenario/mission_units.hpp"
+#include "oa/kingdoms/sim/scenario/scenario_script.hpp"
+#include "oa/kingdoms/ui/hud/desktop.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <ostream>
+#include <string>
+
 namespace oa::kingdoms::app {
 
 namespace {

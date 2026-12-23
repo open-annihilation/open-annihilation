@@ -7,8 +7,66 @@
 
 #include "match_setup.hpp"
 
+#include "campaign.hpp"
+#include "menu_controls.hpp"
+#include "prepare_seat.hpp"
+#include "skirmish.hpp"
+
+#include "oa/app/brain_match.hpp"
+#include "oa/base/text.hpp"
+#include "oa/data/campaign_file.hpp"
+#include "oa/data/mission_bind.hpp"
+#include "oa/formats/ota.hpp"
+#include "oa/formats/tdf.hpp"
+#include "oa/formats/tnt.hpp"
+#include "oa/kingdoms/audio/music/tracks.hpp"
+#include "oa/kingdoms/core/combat.h"
+#include "oa/kingdoms/core/game.h"
+#include "oa/kingdoms/core/unit.h"
+#include "oa/kingdoms/data/defs_features.hpp"
+#include "oa/kingdoms/data/defs_movement.hpp"
 #include "oa/kingdoms/data/tdf/asset_open.hpp"
+#include "oa/kingdoms/netgame/lobby/roster.hpp"
+#include "oa/kingdoms/netgame/records/delivery.hpp"
+#include "oa/kingdoms/sim/ai/knowledge.hpp"
+#include "oa/kingdoms/sim/ai/profile.hpp"
+#include "oa/kingdoms/sim/core/pool.hpp"
+#include "oa/kingdoms/sim/core/tick.hpp"
+#include "oa/kingdoms/sim/core/units.hpp"
+#include "oa/kingdoms/sim/features/placement.hpp"
+#include "oa/kingdoms/sim/map/footprint.hpp"
+#include "oa/kingdoms/sim/map/terrain.hpp"
+#include "oa/kingdoms/sim/movement/class_motion.hpp"
+#include "oa/kingdoms/sim/movement/path_grids.hpp"
+#include "oa/kingdoms/sim/orders/issue_orders.hpp"
+#include "oa/kingdoms/sim/orders/order_queue.hpp"
+#include "oa/kingdoms/sim/orders/squad_slots.hpp"
+#include "oa/kingdoms/sim/scenario/map_script.hpp"
+#include "oa/kingdoms/sim/scenario/mission_end.hpp"
+#include "oa/kingdoms/sim/scenario/mission_files.hpp"
+#include "oa/kingdoms/sim/scenario/scenario_script.hpp"
+#include "oa/kingdoms/sim/scenario/victory.hpp"
+#include "oa/kingdoms/sim/script/calls.hpp"
+#include "oa/kingdoms/ui/console/commands.hpp"
+#include "oa/kingdoms/ui/console/dialog.hpp"
+#include "oa/kingdoms/ui/console/message_ring.hpp"
+#include "oa/kingdoms/ui/screens_skirmish/room.hpp"
 #include "oa/kingdoms/ui/screens_skirmish/seating.hpp"
+#include "oa/sim/ai_shared.hpp"
+
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <cstddef>
+#include <cstdint>
+#include <iterator>
+#include <limits>
+#include <optional>
+#include <ostream>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
 
 namespace oa::kingdoms::app {
 

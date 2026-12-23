@@ -6,6 +6,30 @@
 
 #include "match_setup.hpp"
 
+#include "match_keys.hpp"
+#include "menu_controls.hpp"
+#include "runtime_camera.hpp"
+
+#include "oa/kingdoms/app/menu_event.hpp"
+#include "oa/kingdoms/app/menu_input.hpp"
+#include "oa/kingdoms/core/unit.h"
+#include "oa/kingdoms/media/video/display.hpp"
+#include "oa/kingdoms/present/view/camera.hpp"
+#include "oa/kingdoms/session/recorder.hpp"
+#include "oa/kingdoms/sim/orders/placement.hpp"
+#include "oa/kingdoms/ui/console/commands.hpp"
+#include "oa/kingdoms/ui/hud/battle_widgets.hpp"
+#include "oa/kingdoms/ui/hud/desktop.hpp"
+#include "oa/kingdoms/ui/screens_options.hpp"
+#include "oa/ui/engine_settings/escape.hpp"
+#include "oa/ui/touch_hud.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <utility>
+#include <vector>
+
 namespace oa::kingdoms::app {
 
 namespace {

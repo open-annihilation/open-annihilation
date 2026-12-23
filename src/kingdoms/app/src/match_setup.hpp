@@ -11,237 +11,222 @@
 // of the game calls them. A using-directive brings the namespace into
 // oa::kingdoms::app, as an anonymous namespace is brought in, so every body
 // calls them by their plain names. A function only one file calls stays in that
-// file's anonymous namespace. The match_*.cpp files hold what binds the
-// Kingdoms simulation; the runtime_*.cpp files that include this header do the
-// job the other game's runtime file of that name does. runtime_skirmish_host.cpp
-// and runtime_skirmish_start.cpp alone also include runtime_calls.hpp, the menu
+// file's anonymous namespace, and so does a record only one file uses. This
+// header includes what its own declarations need, and each file includes what it
+// uses itself. The match_*.cpp files hold what binds the Kingdoms simulation; the
+// runtime_*.cpp files that include this header do the job the other game's
+// runtime file of that name does. runtime_skirmish_host.cpp and
+// runtime_skirmish_start.cpp alone also include runtime_calls.hpp, the menu
 // side's header.
 #pragma once
 
-#include "skirmish.hpp"
-#include "oa/kingdoms/app/start.hpp"
-#include "game_sound.hpp"
-
 #include "campaign.hpp"
 #include "campaign_save.hpp"
-#include "campaign_restore.hpp"
-#include "oa/kingdoms/ui/hud/radar_preview.hpp"
-#include "input_script.hpp"
-#include "load_clock.hpp"
-#include "loading.hpp"
-#include "match_state.hpp"
+#include "diplomacy.hpp"
+#include "game_sound.hpp"
 #include "lan.hpp"
 #include "leader_board.hpp"
-#include "diplomacy.hpp"
+#include "loading.hpp"
+#include "map_features.hpp"
+#include "match_card.hpp"
 #include "match_display.hpp"
-#include "menu_controls.hpp"
-#include "oa/kingdoms/app/menu_input.hpp"
-#include "oa/kingdoms/ui/screens_options.hpp"
-#include "oa/kingdoms/ui/screens_skirmish/room.hpp"
-#include "oa/kingdoms/app/brain_play.hpp"
-#include "oa/kingdoms/app/brain_publish.hpp"
-#include "oa/app/brain_match.hpp"
-#include "match_keys.hpp"
 #include "match_motion.hpp"
 #include "match_radar.hpp"
-#include "runtime_camera.hpp"
+#include "match_state.hpp"
 #include "match_terrain.hpp"
-#include "terrain.hpp"
-#include "oa/kingdoms/present/live.hpp"
-#include "oa/app/shell/structure_ground.hpp"
-#include "oa/platform/files.hpp"
-#include "match_trace.hpp"
 #include "match_types.hpp"
 #include "match_walk.hpp"
+#include "menu_controls.hpp"
 #include "picture_pace.hpp"
-#include "prepare_seat.hpp"
-#include "seat_picture.hpp"
+#include "runtime_camera.hpp"
 #include "saved_units.hpp"
+#include "seat_picture.hpp"
+#include "skirmish.hpp"
+#include "terrain.hpp"
 
-#include "oa/kingdoms/core/net.hpp"
-#include "oa/kingdoms/netgame/records/setup_records.hpp"
-#include "oa/netgame/match_records/seats.hpp"
-#include "oa/kingdoms/platform/options.hpp"
+#include "oa/app/shell/script_save.hpp"
+#include "oa/base/bytes.hpp"
+#include "oa/base/sha256.hpp"
+#include "oa/data/mission_bind.hpp"
+#include "oa/data/mutators/loadout.hpp"
+#include "oa/data/saves/save_mod.hpp"
+#include "oa/formats/gaf.hpp"
+#include "oa/formats/gui.hpp"
+#include "oa/formats/hpi.hpp"
+#include "oa/formats/ota.hpp"
+#include "oa/formats/palette_sets.hpp"
+#include "oa/formats/tdf.hpp"
+#include "oa/formats/tnt.hpp"
+#include "oa/kingdoms/app/brain_play.hpp"
+#include "oa/kingdoms/app/menu_input.hpp"
 #include "oa/kingdoms/audio/music/tracks.hpp"
-#include "oa/kingdoms/audio/sound.hpp"
+#include "oa/kingdoms/audio/sound/channels.hpp"
+#include "oa/kingdoms/audio/sound/playback.hpp"
+#include "oa/kingdoms/core/combat.h"
+#include "oa/kingdoms/core/combat/model.h"
+#include "oa/kingdoms/core/combat/point.h"
+#include "oa/kingdoms/core/game.h"
+#include "oa/kingdoms/core/game/terrain.h"
+#include "oa/kingdoms/core/net.h"
+#include "oa/kingdoms/core/ui.h"
+#include "oa/kingdoms/core/unit.h"
 #include "oa/kingdoms/data/content_digest.hpp"
-#include "oa/kingdoms/data/defs_units/categories.hpp"
-#include "oa/kingdoms/data/defs_units/snapshot.hpp"
 #include "oa/kingdoms/data/defs_effects/animations.hpp"
+#include "oa/kingdoms/data/defs_features.hpp"
+#include "oa/kingdoms/data/defs_movement.hpp"
+#include "oa/kingdoms/data/defs_sides.hpp"
 #include "oa/kingdoms/data/defs_sounds.hpp"
+#include "oa/kingdoms/data/defs_units.hpp"
+#include "oa/kingdoms/data/defs_units/categories.hpp"
+#include "oa/kingdoms/data/defs_units/mission_units.hpp"
+#include "oa/kingdoms/data/defs_units/snapshot.hpp"
+#include "oa/kingdoms/data/persist/save-02.hpp"
+#include "oa/kingdoms/media/video/display.hpp"
+#include "oa/kingdoms/media/video/show.hpp"
+#include "oa/kingdoms/netgame/lobby/roster.hpp"
+#include "oa/kingdoms/netgame/match_status/reports.hpp"
+#include "oa/kingdoms/netgame/match_status/status.hpp"
+#include "oa/kingdoms/netgame/match_status/unit_stream.hpp"
+#include "oa/kingdoms/netgame/records.hpp"
+#include "oa/kingdoms/netgame/records/delivery.hpp"
+#include "oa/kingdoms/netgame/records/setup_records.hpp"
+#include "oa/kingdoms/netgame/records/transfer_records.hpp"
+#include "oa/kingdoms/netgame/records/unit_records.hpp"
+#include "oa/kingdoms/present/core/picture_records.hpp"
+#include "oa/kingdoms/present/core/render_core_01.hpp"
+#include "oa/kingdoms/present/core/render_core_03.hpp"
+#include "oa/kingdoms/present/core/render_core_05.hpp"
+#include "oa/kingdoms/present/core/render_core_16.hpp"
 #include "oa/kingdoms/present/effects/match_emitters.hpp"
+#include "oa/kingdoms/present/effects/render_effects_04.hpp"
 #include "oa/kingdoms/present/effects/render_effects_05.hpp"
 #include "oa/kingdoms/present/effects/render_effects_06.hpp"
-#include "oa/sim/particles_shared/pool.hpp"
 #include "oa/kingdoms/present/effects/render_effects_07.hpp"
-#include "oa/kingdoms/present/effects/render_effects_10.hpp"
-#include "oa/kingdoms/present/effects/render_effects_04.hpp"
-#include "oa/kingdoms/present/model/feature.hpp"
-#include "oa/kingdoms/present/model/indexed_layers.hpp"
-#include "oa/present/model_binding/replacements.hpp"
-#include "oa/kingdoms/present/core/render_core_04.hpp"
-#include "oa/kingdoms/present/core/render_core_21.hpp"
+#include "oa/kingdoms/present/live.hpp"
+#include "oa/kingdoms/present/model/indexed_layers.hpp" // for the card picture test alone
 #include "oa/kingdoms/present/model/model_cache.hpp"
-#include "oa/sim/sprite_animation.hpp"
 #include "oa/kingdoms/present/model/pieces.hpp"
 #include "oa/kingdoms/present/model/scene.hpp"
 #include "oa/kingdoms/present/model/shot.hpp"
 #include "oa/kingdoms/present/model/textures.hpp"
+#include "oa/kingdoms/present/palette.hpp"
+#include "oa/kingdoms/present/scene/frame.hpp"
+#include "oa/kingdoms/present/scene/render_profile.hpp"
+#include "oa/kingdoms/present/scene/replay.hpp"
+#include "oa/kingdoms/present/surface.hpp"
+#include "oa/kingdoms/present/terrain/sections.hpp"
+#include "oa/kingdoms/present/terrain_cache.hpp"
+#include "oa/kingdoms/present/view/camera.hpp"
+#include "oa/kingdoms/present/view/projection.hpp"
+#include "oa/kingdoms/session/demo.hpp"
+#include "oa/kingdoms/sim/ai/knowledge.hpp"
+#include "oa/kingdoms/sim/ai/squads.hpp"
+#include "oa/kingdoms/sim/combat/announcements.hpp"
+#include "oa/kingdoms/sim/combat/flight.hpp"
+#include "oa/kingdoms/sim/combat/hits.hpp"
+#include "oa/kingdoms/sim/combat/pulses.hpp"
+#include "oa/kingdoms/sim/combat/shot_walk.hpp"
+#include "oa/kingdoms/sim/combat/shots.hpp"
+#include "oa/kingdoms/sim/combat/trails.hpp"
+#include "oa/kingdoms/sim/core/battle.hpp"
+#include "oa/kingdoms/sim/core/commands.hpp"
+#include "oa/kingdoms/sim/core/effect_slot.hpp"
+#include "oa/kingdoms/sim/core/mission_init.hpp"
+#include "oa/kingdoms/sim/core/phases.hpp"
+#include "oa/kingdoms/sim/core/pool.hpp"
+#include "oa/kingdoms/sim/core/session.hpp"
+#include "oa/kingdoms/sim/core/tick.hpp"
+#include "oa/kingdoms/sim/core/units.hpp"
+#include "oa/kingdoms/sim/core/walk.hpp"
+#include "oa/kingdoms/sim/features/events.hpp"
+#include "oa/kingdoms/sim/features/objects.hpp"
+#include "oa/kingdoms/sim/features/placement.hpp"
+#include "oa/kingdoms/sim/features/shore_groups.hpp"
+#include "oa/kingdoms/sim/map/cells.hpp"
+#include "oa/kingdoms/sim/map/footprint.hpp"
+#include "oa/kingdoms/sim/map/minimap.hpp"
+#include "oa/kingdoms/sim/map/paths.hpp"
+#include "oa/kingdoms/sim/map/search_records.hpp"
+#include "oa/kingdoms/sim/map/terrain.hpp"
+#include "oa/kingdoms/sim/movement/class_motion.hpp"
+#include "oa/kingdoms/sim/movement/goals.hpp"
+#include "oa/kingdoms/sim/movement/grades.hpp"
+#include "oa/kingdoms/sim/movement/path_grids.hpp"
+#include "oa/kingdoms/sim/movement/path_nav.hpp"
+#include "oa/kingdoms/sim/movement/path_search.hpp"
+#include "oa/kingdoms/sim/orders/build_sites.hpp"
+#include "oa/kingdoms/sim/orders/builder_squads.hpp"
+#include "oa/kingdoms/sim/orders/builder_tick.hpp"
+#include "oa/kingdoms/sim/orders/command_dispatch.hpp"
+#include "oa/kingdoms/sim/orders/construction_orders.hpp"
+#include "oa/kingdoms/sim/orders/flying_goal.hpp"
+#include "oa/kingdoms/sim/orders/formation_span.hpp"
+#include "oa/kingdoms/sim/orders/ground_orders.hpp"
+#include "oa/kingdoms/sim/orders/issue_orders.hpp"
+#include "oa/kingdoms/sim/orders/nearby_units.hpp"
+#include "oa/kingdoms/sim/orders/order_commands.hpp"
+#include "oa/kingdoms/sim/orders/order_pieces.hpp"
+#include "oa/kingdoms/sim/orders/order_queue.hpp"
+#include "oa/kingdoms/sim/orders/order_text.hpp"
+#include "oa/kingdoms/sim/orders/placement.hpp"
+#include "oa/kingdoms/sim/orders/seat_grids.hpp"
+#include "oa/kingdoms/sim/orders/seat_orders.hpp"
+#include "oa/kingdoms/sim/orders/squad_slots.hpp"
+#include "oa/kingdoms/sim/orders/vtol_build.hpp"
+#include "oa/kingdoms/sim/scenario/mission_end.hpp"
+#include "oa/kingdoms/sim/scenario/mission_state.hpp"
+#include "oa/kingdoms/sim/scenario/scenario_script.hpp"
+#include "oa/kingdoms/sim/scenario/victory.hpp"
+#include "oa/kingdoms/sim/script/binding.hpp"
+#include "oa/kingdoms/sim/script/calls.hpp"
+#include "oa/kingdoms/sim/script/machine.hpp"
+#include "oa/kingdoms/sim/script/program.hpp"
+#include "oa/kingdoms/sim/script/unit_host.hpp"
+#include "oa/kingdoms/sim/script/values.hpp"
+#include "oa/kingdoms/sim/visibility/sight.hpp"
 #include "oa/kingdoms/ui/console/dialog.hpp"
-#include "oa/ui/engine_settings/escape.hpp"
-#include "oa/ui/engine_settings.hpp"
 #include "oa/kingdoms/ui/console/labels.hpp"
-#include "oa/kingdoms/ui/console/message_ring.hpp"
 #include "oa/kingdoms/ui/console/startup.hpp"
 #include "oa/kingdoms/ui/console/unit_commands.hpp"
 #include "oa/kingdoms/ui/frontend/messages.hpp"
+#include "oa/kingdoms/ui/gui/text_handler.hpp"
 #include "oa/kingdoms/ui/hud/battle_widgets.hpp"
-#include "oa/kingdoms/ui/hud/order_marks.hpp"
 #include "oa/kingdoms/ui/hud/desktop.hpp"
-#include "oa/kingdoms/ui/hud/footprints.hpp"
-#include "oa/kingdoms/netgame/records/transfer_records.hpp"
-#include "oa/kingdoms/present/core/render_core_01.hpp"
-#include "oa/kingdoms/ui/hud/commands.hpp"
-#include "oa/kingdoms/ui/hud/unit_card.hpp"
-#include "oa/kingdoms/ui/hud/playfield.hpp"
 #include "oa/kingdoms/ui/hud/plates.hpp"
-#include "oa/kingdoms/present/view/projection.hpp"
+#include "oa/kingdoms/ui/hud/playfield.hpp"
 #include "oa/kingdoms/ui/hud/radar.hpp"
-#include "oa/kingdoms/session/recorder.hpp"
-#include "oa/kingdoms/sim/movement/goals.hpp"
-#include "oa/kingdoms/sim/movement/vtol_goal.hpp"
-#include "oa/kingdoms/sim/orders/air_patrol.hpp"
-#include "oa/kingdoms/sim/orders/air_strike.hpp"
-#include "oa/kingdoms/sim/orders/flying_goal.hpp"
-#include "oa/kingdoms/sim/orders/vtol_flight.hpp"
-#include "oa/kingdoms/sim/orders/vtol_formation.hpp"
-#include "oa/kingdoms/sim/orders/landing_orders.hpp"
-#include <cstring>
-#include "oa/kingdoms/sim/orders/command_dispatch.hpp"
-#include "oa/kingdoms/sim/combat/flight.hpp"
-#include "oa/kingdoms/sim/combat/trails.hpp"
-#include "oa/kingdoms/sim/core/battle.hpp"
-#include "oa/kingdoms/sim/movement/grades.hpp"
-#include "oa/kingdoms/sim/orders/vtol_build.hpp"
-#include "oa/kingdoms/sim/orders/ground_orders.hpp"
-#include "oa/kingdoms/sim/orders/chase_orders.hpp"
-#include "oa/kingdoms/sim/orders/reclaim_orders.hpp"
-#include "oa/kingdoms/sim/orders/seat_orders.hpp"
-#include "oa/kingdoms/sim/orders/construction_orders.hpp"
-#include "oa/kingdoms/sim/orders/order_pieces.hpp"
-#include "oa/kingdoms/sim/combat/announcements.hpp"
-#include "oa/kingdoms/sim/combat/hits.hpp"
-#include "oa/kingdoms/ui/hud/messages.hpp"
-#include "oa/kingdoms/sim/orders/placement.hpp"
-#include "oa/kingdoms/sim/orders/order_text.hpp"
-#include "oa/kingdoms/sim/movement/flyers.hpp"
-#include "oa/sim/unit_script.hpp"
-#include "oa/kingdoms/media/video/display.hpp"
-#include "oa/kingdoms/media/video/player.hpp"
-#include "oa/kingdoms/sim/core/session.hpp"
-#include "oa/kingdoms/netgame/lobby/roster.hpp"
-#include "oa/kingdoms/netgame/match_status/unit_stream.hpp"
-#include "oa/kingdoms/netgame/match_status/status.hpp"
-#include "oa/kingdoms/netgame/match_status/reports.hpp"
-#include "oa/kingdoms/netgame/records/unit_records.hpp"
-#include "oa/kingdoms/netgame/records/status_records.hpp"
-#include "oa/kingdoms/netgame/records/delivery.hpp"
-#include "oa/kingdoms/sim/ai/knowledge.hpp"
-#include "oa/kingdoms/sim/ai/squads.hpp"
-#include "oa/kingdoms/sim/scenario/mission_units.hpp"
-#include "oa/base/game_math.hpp"
-#include "oa/data/campaign_file.hpp"
-#include "oa/sim/ai_shared.hpp"
-#include "oa/kingdoms/sim/economy/pool.hpp"
-#include "oa/kingdoms/sim/map/minimap.hpp"
-#include "oa/kingdoms/sim/map/path_heap.hpp"
-#include "oa/kingdoms/sim/map/paths.hpp"
-#include "oa/kingdoms/sim/map/terrain.hpp"
-#include "oa/kingdoms/sim/movement/class_motion.hpp"
-#include "oa/kingdoms/sim/movement/track.hpp"
-#include "oa/kingdoms/sim/movement/path_nav.hpp"
-#include "oa/kingdoms/sim/scenario/mission_end.hpp"
-#include "oa/kingdoms/sim/scenario/mission_files.hpp"
-#include "oa/kingdoms/sim/script/machine.hpp"
-#include "oa/kingdoms/sim/script/program.hpp"
-#include "oa/kingdoms/sim/scenario/victory.hpp"
-#include "oa/kingdoms/sim/scenario/scenario_script.hpp"
-#include "oa/kingdoms/sim/script/binding.hpp"
-#include "oa/kingdoms/sim/script/unit_host.hpp"
-#include "oa/audio/sound_keys.hpp"
-#include "oa/base/bytes.hpp"
-#include "oa/base/threads.hpp"
-#include "oa/kingdoms/present/core/render_core_03.hpp"
-#include "oa/kingdoms/present/core/render_core_15.hpp"
-#include "oa/kingdoms/present/core/render_core_16.hpp"
-#include "oa/kingdoms/present/surface.hpp"
-#include "oa/kingdoms/present/terrain.hpp"
-#include "oa/kingdoms/present/terrain/sections.hpp"
-#include "oa/kingdoms/present/terrain_cache.hpp"
-#include "oa/platform/memory_status.hpp"
-#include "oa/platform/system.hpp"
-#include "oa/base/text/variant_path.hpp"
-#include "oa/base/sha256.hpp"
-#include "oa/base/text.hpp"
-#include "oa/data/mission_bind.hpp"
-#include "oa/app/shell/script_save.hpp"
-#include "oa/sim/script_state.hpp"
-#include "oa/formats/hpi.hpp"
-#include "oa/formats/palette_sets.hpp"
-#include "oa/formats/tdf.hpp"
-#include "oa/kingdoms/present/palette.hpp"
-#include "oa/kingdoms/sim/features/objects.hpp"
-#include "oa/kingdoms/sim/features/placement.hpp"
-#include "oa/kingdoms/sim/features/update.hpp"
-#include "oa/kingdoms/sim/features/scatter.hpp"
-#include "oa/kingdoms/data/defs_features.hpp"
-#include "oa/kingdoms/data/defs_movement.hpp"
-#include "oa/kingdoms/data/defs_sides.hpp"
-#include "oa/kingdoms/data/defs_canbuild.hpp"
-#include "oa/kingdoms/data/defs_units.hpp"
-#include "oa/kingdoms/sim/core/commands.hpp"
-#include "oa/kingdoms/present/view/camera.hpp"
-#include "oa/kingdoms/present/view/start_and_cursor.hpp"
-#include "oa/kingdoms/sim/core/mission_init.hpp"
-#include "oa/kingdoms/sim/combat/slots.hpp"
-#include "oa/kingdoms/sim/combat/shot_walk.hpp"
-#include "oa/kingdoms/sim/core/pool.hpp"
-#include "oa/kingdoms/sim/core/tick.hpp"
-#include "oa/kingdoms/sim/visibility.hpp"
+#include "oa/kingdoms/ui/hud/radar_setup.hpp"
+#include "oa/kingdoms/ui/hud/readout.hpp"
+#include "oa/kingdoms/ui/hud/selection.hpp"
+#include "oa/kingdoms/ui/hud/unit_card.hpp"
+#include "oa/kingdoms/ui/ingame_menus/battle_menus.hpp"
+#include "oa/kingdoms/ui/screens_skirmish/room.hpp"
+#include "oa/present/model_binding/replacements.hpp"
+#include "oa/sim/particles_shared/pool.hpp"
+#include "oa/ui/engine_settings.hpp"
 
 #include <algorithm>
-#include <cmath>
-#include <utility>
 #include <array>
-#include <bit>
-#include <charconv>
-#include <chrono>
+#include <cmath>
 #include <cstddef>
-#include <cstdio>
 #include <cstdint>
-#include <iostream>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
 #include <fstream>
-#include <iomanip>
+#include <iostream>
 #include <limits>
 #include <map>
 #include <memory>
 #include <optional>
 #include <ostream>
-#include <ranges>
 #include <span>
-#include <stdexcept>
+#include <sstream>
 #include <string>
 #include <string_view>
-#include <sstream>
+#include <tuple>
+#include <utility>
 #include <vector>
-
-#include "oa/data/mod_profile/games.hpp"
-#include "oa/data/mutator_library/library.hpp"
-#include "oa/data/mutators/loadout.hpp"
-#include "oa/data/mutators/match_apply.hpp"
-#include "oa/data/saves/save_mod.hpp"
-#include "oa/data/saves/save_mutators.hpp"
-#include "oa/platform/preferences.hpp"
 
 namespace oa::kingdoms::app {
 
@@ -1174,13 +1159,6 @@ struct MapPixel {
 /// fixed model slots, in the same byte order as the flying blocks.
 constexpr oa_ref32 flying_picture_base = 1 + Setup::model_count * sizeof(KingdomsModelObject);
 
-/// The flying pieces' pool starts past every model reference. A flying piece's model names the
-/// pool's preview unit as its owner, and its model reference lies in the pool's cache, which
-/// follows the pool. Every live unit, the building under the pointer and every live model stay
-/// below both, so a unit or model is never taken for a flying piece.
-constexpr oa_ref32 effect_pool_base = 1 + Setup::model_count;
-static_assert(slot_count + 2 < effect_pool_base);
-
 enum class ConstructionKind { mobile, flying, flying_help, flying_repair, help, building, repair };
 
 /// Common queue services for standing orders, movement and mission patrols.
@@ -1432,38 +1410,6 @@ void bind_models(Setup& setup);
 /// chosen renderer holds.
 /// @param[in,out] setup the match (Setup::packs)
 void bind_model_replacements(Setup& setup);
-
-/// Draws the body of a unit a graphics pack gives the model of, on the
-/// device a recorded frame is being drawn on: the shared raster fills the
-/// unit's kept planes when what they show has changed
-/// (oa::present::model_pipeline::draw_mesh), a death, the water or a digger's
-/// ground then colours or cuts them as they do the game's own picture, and
-/// the picture is laid at the unit's opacity. The glow over a unit under
-/// construction follows it, and is all there is of a unit less than half
-/// built. Bound as present::scene::PackDraws::body.
-/// @param context the match
-/// @param frame the frame being drawn
-/// @param mesh the unit's place among the frame's meshes
-/// @param[in,out] backend the device
-/// @param covers lay it without its mix
-void draw_pack_model(
-    void* context,
-    const present::scene::KingdomsFrame& frame,
-    uint32_t mesh,
-    present::core::SoftwareBackend& backend,
-    bool covers
-);
-
-/// Lays the shadow such a unit casts (oa::present::scene::MeshShadow::picture),
-/// half and half with the ground or at the strength it fades in with. Bound
-/// as present::scene::PackDraws::shadow, with the same arguments.
-void draw_pack_shadow(
-    void* context,
-    const present::scene::KingdomsFrame& frame,
-    uint32_t mesh,
-    present::core::SoftwareBackend& backend,
-    bool covers
-);
 
 /// Returns the draws of units a graphics pack gives the model of, bound to
 /// the match (draw_pack_model, draw_pack_shadow).
@@ -2541,14 +2487,6 @@ oa_ref32 shadow_animation(Setup& state, const auto& assets) {
     return state.animations.find(archive, assets.shadow_art.c_str());
 }
 
-/// Send a complete packed simulation notice through the match's active delivery mode.
-template <class Record>
-void broadcast_notice(void* owner, uint32_t from, const Record& record) {
-    static_assert(alignof(Record) == 1, "only a packed record is sent as it is stored");
-    const auto bytes = std::bit_cast<std::array<uint8_t, sizeof(record)>>(record);
-    records::net_broadcast_record(match(owner).delivery, from, bytes);
-}
-
 /// Visits the live selection in local slot order for the desktop and the command picker.
 template <class Visit>
 void visit_selected(Setup& setup, Visit visit) {
@@ -2598,36 +2536,6 @@ constexpr sim::orders::SquadWithdrawHooks withdrawal{
                                     int32_t y,
                                     int32_t z) {
         sim::orders::sim_set_ground_listed_average(&seat, slot, x, y, z, slots);
-    }
-};
-
-/// Air formations use a seat reference for the same counts ground steering reads.
-template <auto Read>
-int32_t flight_slot(void* owner, uint32_t ref, uint32_t number) {
-    auto* seat = match(owner).activity.player_from_ref(owner, ref);
-    if (!seat)
-        return Read(nullptr, static_cast<int32_t>(number), nullptr);
-    return steering_slot<Read>(owner, seat, static_cast<int32_t>(number));
-}
-
-/// An aircraft following a live unit holds a link in the order queue's goal store.
-struct FlightLink {
-    Setup& active;
-    uint8_t* bytes{};
-
-    /// The goal services that rebind this link when its unit changes.
-    sim::movement::GoalHooks hooks() {
-        auto links = point_links();
-        links.context = this;
-        links.link_rebind = [](void* owner,
-                               sim::movement::AirborneLink* link,
-                               KingdomsUnit* subject) {
-            auto& bound = *static_cast<FlightLink*>(owner);
-            const auto offset = static_cast<size_t>(bound.bytes - bound.active.goal_bytes.data());
-            const auto token = static_cast<oa_ref32>(offset / sim::orders::goal_slot_bytes + 1);
-            sim::orders::rebind_flying_goal_link(bound.active.order_queue, token, *link, subject);
-        };
-        return links;
     }
 };
 

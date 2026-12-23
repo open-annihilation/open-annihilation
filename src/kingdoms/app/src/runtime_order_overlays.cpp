@@ -6,6 +6,31 @@
 
 #include "match_setup.hpp"
 
+#include "match_display.hpp"
+#include "match_radar.hpp"
+
+#include "oa/formats/gaf.hpp"
+#include "oa/kingdoms/core/combat.h"
+#include "oa/kingdoms/core/combat/model.h"
+#include "oa/kingdoms/core/unit.h"
+#include "oa/kingdoms/netgame/records.hpp"
+#include "oa/kingdoms/present/core/render_core_07.hpp"
+#include "oa/kingdoms/present/effects/render_effects_04.hpp"
+#include "oa/kingdoms/present/scene/frame.hpp"
+#include "oa/kingdoms/present/view/camera.hpp"
+#include "oa/kingdoms/sim/map/cells.hpp"
+#include "oa/kingdoms/sim/orders/order_queue.hpp"
+#include "oa/kingdoms/sim/script/binding.hpp"
+#include "oa/kingdoms/ui/console/labels.hpp"
+#include "oa/kingdoms/ui/hud/desktop.hpp"
+#include "oa/kingdoms/ui/hud/order_marks.hpp"
+#include "oa/kingdoms/ui/hud/readout.hpp"
+#include "oa/kingdoms/ui/text/startup.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <span>
+
 namespace oa::kingdoms::app {
 
 namespace {

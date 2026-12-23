@@ -6,6 +6,32 @@
 
 #include "match_setup.hpp"
 
+#include "campaign.hpp"
+#include "campaign_restore.hpp"
+#include "campaign_save.hpp"
+
+#include "oa/data/save_bank/bank.hpp"
+#include "oa/formats/hpi.hpp"
+#include "oa/kingdoms/core/combat.h"
+#include "oa/kingdoms/core/game.h"
+#include "oa/kingdoms/data/defs_features.hpp"
+#include "oa/kingdoms/data/persist/save-01.hpp"
+#include "oa/kingdoms/data/persist/save-02.hpp"
+#include "oa/kingdoms/netgame/lobby/roster.hpp"
+#include "oa/kingdoms/netgame/records.hpp"
+#include "oa/kingdoms/sim/features/archive.hpp"
+#include "oa/kingdoms/ui/hud/playfield.hpp"
+#include "oa/kingdoms/ui/hud/radar_preview.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <iterator>
+#include <optional>
+#include <span>
+#include <utility>
+#include <vector>
+
 namespace oa::kingdoms::app {
 
 namespace {

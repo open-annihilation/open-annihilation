@@ -6,6 +6,32 @@
 
 #include "match_setup.hpp"
 
+#include "loading.hpp"
+#include "menu_controls.hpp"
+#include "picture_pace.hpp"
+
+#include "oa/formats/hpi.hpp"
+#include "oa/kingdoms/app/finish.hpp"
+#include "oa/kingdoms/app/start.hpp"
+#include "oa/kingdoms/core/combat.h"
+#include "oa/kingdoms/core/game.h"
+#include "oa/kingdoms/data/defs_canbuild.hpp"
+#include "oa/kingdoms/data/defs_units.hpp"
+#include "oa/kingdoms/data/languages.hpp"
+#include "oa/kingdoms/platform/options.hpp"
+#include "oa/kingdoms/ui/ingame_menus/battle_menus.hpp"
+#include "oa/kingdoms/ui/screens_options.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
 namespace oa::kingdoms::app {
 
 namespace {

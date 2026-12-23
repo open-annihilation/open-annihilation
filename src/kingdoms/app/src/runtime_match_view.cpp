@@ -5,9 +5,37 @@
 // snapshot, and what it reports when it stops.
 
 #include "match_setup.hpp"
-#include "oa/kingdoms/app/extension.hpp"
 
+#include "match_card.hpp"
+#include "skirmish.hpp"
+
+#include "oa/base/geometry/camera.hpp"
+#include "oa/formats/hpi.hpp"
+#include "oa/kingdoms/app/extension.hpp"
+#include "oa/kingdoms/core/combat.h"
+#include "oa/kingdoms/core/game.h"
+#include "oa/kingdoms/core/net.h"
+#include "oa/kingdoms/core/unit.h"
+#include "oa/kingdoms/netgame/match_status/status.hpp"
+#include "oa/kingdoms/present/surface.hpp"
+#include "oa/kingdoms/present/view/camera.hpp"
+#include "oa/kingdoms/sim/core/phases.hpp"
+#include "oa/kingdoms/sim/core/tick.hpp"
+#include "oa/kingdoms/ui/console/commands.hpp"
 #include "oa/netgame/match_records/score_report.hpp"
+#include "oa/ui/engine_settings.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <iterator>
+#include <optional>
+#include <ostream>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <tuple>
+#include <utility>
+#include <vector>
 
 namespace oa::kingdoms::app {
 

@@ -6,6 +6,30 @@
 
 #include "match_setup.hpp"
 
+#include "skirmish.hpp"
+
+#include "oa/data/save_bank/bank.hpp"
+#include "oa/kingdoms/core/combat.h"
+#include "oa/kingdoms/core/game.h"
+#include "oa/kingdoms/core/unit.h"
+#include "oa/kingdoms/netgame/match_status/reports.hpp"
+#include "oa/kingdoms/netgame/match_status/status.hpp"
+#include "oa/kingdoms/netgame/records.hpp"
+#include "oa/kingdoms/netgame/records/delivery.hpp"
+#include "oa/kingdoms/sim/ai/knowledge.hpp"
+#include "oa/kingdoms/sim/core/session.hpp"
+#include "oa/kingdoms/sim/map/cells.hpp"
+#include "oa/kingdoms/sim/map/footprint.hpp"
+#include "oa/kingdoms/sim/orders/nearby_units.hpp"
+#include "oa/kingdoms/sim/scenario/mission_end.hpp"
+#include "oa/kingdoms/sim/scenario/victory.hpp"
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <span>
+
 namespace oa::kingdoms::app {
 
 namespace {

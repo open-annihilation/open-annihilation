@@ -5,6 +5,24 @@
 
 #include "match_setup.hpp"
 
+#include "oa/kingdoms/core/game.h"
+#include "oa/kingdoms/core/net.h"
+#include "oa/kingdoms/core/unit.h"
+#include "oa/kingdoms/netgame/match_status/unit_stream.hpp"
+#include "oa/kingdoms/netgame/records/session_records.hpp"
+#include "oa/kingdoms/netgame/records/status_records.hpp"
+#include "oa/kingdoms/netgame/records/transfer_records.hpp"
+#include "oa/kingdoms/sim/combat/announcements.hpp"
+#include "oa/kingdoms/sim/core/units.hpp"
+#include "oa/netgame/transport/session.hpp"
+#include "oa/netgame/transport/wire.hpp"
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <span>
+
 namespace oa::kingdoms::app {
 
 namespace {

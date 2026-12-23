@@ -5,9 +5,41 @@
 // by slot, the network starts, the castle picture and stepping the match.
 
 #include "match_setup.hpp"
+
 #include "runtime_calls.hpp"
 
+#include "oa/base/sha256.hpp"
+#include "oa/base/text.hpp"
+#include "oa/formats/gui.hpp"
+#include "oa/kingdoms/app/brain_play.hpp"
+#include "oa/kingdoms/core/game.h"
+#include "oa/kingdoms/core/net.h"
+#include "oa/kingdoms/core/unit.h"
+#include "oa/kingdoms/netgame/records/unit_records.hpp"
+#include "oa/kingdoms/session/demo.hpp"
+#include "oa/kingdoms/sim/core/tick.hpp"
+#include "oa/kingdoms/sim/map/cells.hpp"
+#include "oa/kingdoms/sim/map/terrain.hpp"
+#include "oa/kingdoms/sim/orders/issue_orders.hpp"
+#include "oa/kingdoms/sim/orders/order_pieces.hpp"
+#include "oa/kingdoms/sim/orders/order_queue.hpp"
+#include "oa/kingdoms/sim/orders/order_text.hpp"
+#include "oa/kingdoms/sim/scenario/scenario_script.hpp"
+#include "oa/kingdoms/sim/scenario/victory.hpp"
 #include "oa/platform/system.hpp"
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <optional>
+#include <ostream>
+#include <ranges>
+#include <span>
+#include <string>
+#include <vector>
 
 namespace oa::kingdoms::app {
 

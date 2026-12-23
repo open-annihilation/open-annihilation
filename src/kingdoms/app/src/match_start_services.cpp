@@ -6,7 +6,57 @@
 
 #include "match_setup.hpp"
 
+#include "map_features.hpp"
+
+#include "oa/audio/sound_keys.hpp"
+#include "oa/base/text.hpp"
+#include "oa/formats/hpi.hpp"
+#include "oa/formats/tdf.hpp"
+#include "oa/kingdoms/audio/sound/channels.hpp"
+#include "oa/kingdoms/core/combat.h"
+#include "oa/kingdoms/core/game.h"
+#include "oa/kingdoms/core/unit.h"
+#include "oa/kingdoms/data/defs_canbuild/match_definitions.hpp"
+#include "oa/kingdoms/data/defs_effects/animations.hpp"
+#include "oa/kingdoms/data/defs_features.hpp"
+#include "oa/kingdoms/data/defs_sounds.hpp"
+#include "oa/kingdoms/data/defs_units.hpp"
+#include "oa/kingdoms/data/languages.hpp"
+#include "oa/kingdoms/netgame/records.hpp"
+#include "oa/kingdoms/present/effects/match_emitters.hpp"
+#include "oa/kingdoms/present/effects/render_effects_04.hpp"
+#include "oa/kingdoms/present/effects/render_effects_06.hpp"
+#include "oa/kingdoms/present/model/textures.hpp"
+#include "oa/kingdoms/sim/core/effect_slot.hpp"
+#include "oa/kingdoms/sim/features/placement.hpp"
+#include "oa/kingdoms/sim/movement/path_grids.hpp"
+#include "oa/kingdoms/sim/scenario/mission_state.hpp"
+#include "oa/kingdoms/sim/script/binding.hpp"
+#include "oa/kingdoms/ui/console/message_ring.hpp"
+#include "oa/kingdoms/ui/hud/playfield.hpp"
+#include "oa/kingdoms/ui/hud/radar.hpp"
+#include "oa/kingdoms/ui/hud/radar_setup.hpp"
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <span>
+#include <string>
+#include <utility>
+
 namespace oa::kingdoms::app {
+
+namespace {
+
+/// The flying pieces' pool starts past every model reference. A flying piece's model names the
+/// pool's preview unit as its owner, and its model reference lies in the pool's cache, which
+/// follows the pool. Every live unit, the building under the pointer and every live model stay
+/// below both, so a unit or model is never taken for a flying piece.
+constexpr oa_ref32 effect_pool_base = 1 + Setup::model_count;
+static_assert(slot_count + 2 < effect_pool_base);
+
+} // namespace
 
 namespace match_calls {
 

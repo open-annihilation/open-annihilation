@@ -6,8 +6,59 @@
 
 #include "match_setup.hpp"
 
+#include "match_radar.hpp"
+
+#include "oa/base/rand15.hpp"
+#include "oa/formats/palette_sets.hpp"
+#include "oa/kingdoms/core/combat.h"
+#include "oa/kingdoms/core/unit.h"
+#include "oa/kingdoms/netgame/records.hpp"
+#include "oa/kingdoms/present/core/picture_records.hpp"
+#include "oa/kingdoms/present/core/picture_tiles.hpp"
+#include "oa/kingdoms/present/core/polygon.hpp"
+#include "oa/kingdoms/present/core/render_core_03.hpp"
+#include "oa/kingdoms/present/core/render_core_04.hpp"
+#include "oa/kingdoms/present/core/render_core_05.hpp"
+#include "oa/kingdoms/present/core/render_core_21.hpp"
+#include "oa/kingdoms/present/effects/match_emitters.hpp"
+#include "oa/kingdoms/present/effects/render_effects_04.hpp"
+#include "oa/kingdoms/present/effects/render_effects_05.hpp"
+#include "oa/kingdoms/present/effects/render_effects_06.hpp"
+#include "oa/kingdoms/present/effects/render_effects_07.hpp"
+#include "oa/kingdoms/present/model/feature.hpp"
+#include "oa/kingdoms/present/model/indexed_layers.hpp"
+#include "oa/kingdoms/present/model/layers.hpp"
+#include "oa/kingdoms/present/model/model_cache.hpp"
+#include "oa/kingdoms/present/model/object_pictures.hpp"
+#include "oa/kingdoms/present/model/overlay.hpp"
+#include "oa/kingdoms/present/model/scene.hpp"
+#include "oa/kingdoms/present/model/shot.hpp"
+#include "oa/kingdoms/present/scene/frame.hpp"
 #include "oa/kingdoms/present/scene/model_archive.hpp"
+#include "oa/kingdoms/present/scene/render_profile.hpp"
+#include "oa/kingdoms/present/view/projection.hpp"
+#include "oa/kingdoms/sim/core/battle.hpp"
+#include "oa/kingdoms/sim/features/events.hpp"
+#include "oa/kingdoms/sim/map/cells.hpp"
+#include "oa/kingdoms/sim/map/terrain.hpp"
+#include "oa/kingdoms/sim/script/calls.hpp"
+#include "oa/platform/files.hpp"
 #include "oa/present/gpu_world/face_textures.hpp"
+#include "oa/present/scene/picture_use.hpp"
+#include "oa/sim/sprite_animation.hpp"
+
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <iterator>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string_view>
+#include <vector>
 
 namespace oa::kingdoms::app {
 

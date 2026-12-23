@@ -6,6 +6,43 @@
 
 #include "match_setup.hpp"
 
+#include "oa/base/rand15.hpp"
+#include "oa/formats/gaf.hpp"
+#include "oa/kingdoms/core/combat.h"
+#include "oa/kingdoms/core/combat/model.h"
+#include "oa/kingdoms/core/combat/point.h"
+#include "oa/kingdoms/core/unit.h"
+#include "oa/kingdoms/data/defs_units.hpp"
+#include "oa/kingdoms/netgame/records.hpp"
+#include "oa/kingdoms/present/core/render_core_05.hpp"
+#include "oa/kingdoms/present/core/render_core_07.hpp"
+#include "oa/kingdoms/present/core/render_core_21.hpp"
+#include "oa/kingdoms/present/effects/match_emitters.hpp"
+#include "oa/kingdoms/present/effects/render_effects_04.hpp"
+#include "oa/kingdoms/present/effects/render_effects_05.hpp"
+#include "oa/kingdoms/present/effects/render_effects_06.hpp"
+#include "oa/kingdoms/present/effects/render_effects_07.hpp"
+#include "oa/kingdoms/present/effects/render_effects_10.hpp"
+#include "oa/kingdoms/present/scene/frame.hpp"
+#include "oa/kingdoms/present/view/camera.hpp"
+#include "oa/kingdoms/sim/combat/flight.hpp"
+#include "oa/kingdoms/sim/combat/pulses.hpp"
+#include "oa/kingdoms/sim/combat/shots.hpp"
+#include "oa/kingdoms/sim/map/cells.hpp"
+#include "oa/kingdoms/sim/map/footprint.hpp"
+#include "oa/kingdoms/sim/map/terrain.hpp"
+#include "oa/sim/particles_shared/pool.hpp"
+
+#include <algorithm>
+#include <bit>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <memory>
+#include <new>
+#include <optional>
+#include <span>
+
 namespace oa::kingdoms::app {
 
 namespace {

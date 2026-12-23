@@ -6,6 +6,24 @@
 
 #include "match_setup.hpp"
 
+#include "oa/kingdoms/core/combat.h"
+#include "oa/kingdoms/core/game.h"
+#include "oa/kingdoms/core/unit.h"
+#include "oa/kingdoms/sim/ai/knowledge.hpp"
+#include "oa/kingdoms/sim/combat/hits.hpp"
+#include "oa/kingdoms/sim/core/units.hpp"
+#include "oa/kingdoms/sim/map/cells.hpp"
+#include "oa/kingdoms/sim/map/footprint.hpp"
+#include "oa/kingdoms/sim/movement/track.hpp"
+#include "oa/kingdoms/sim/orders/construction_orders.hpp"
+#include "oa/kingdoms/sim/orders/flying_goal.hpp"
+#include "oa/kingdoms/sim/orders/order_queue.hpp"
+#include "oa/kingdoms/sim/orders/seat_orders.hpp"
+#include "oa/kingdoms/sim/orders/vtol_build.hpp"
+#include "oa/kingdoms/sim/script/calls.hpp"
+
+#include <cstdint>
+
 namespace oa::kingdoms::app {
 
 namespace match_calls {

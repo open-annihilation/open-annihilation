@@ -6,6 +6,34 @@
 
 #include "match_setup.hpp"
 
+#include "menu_controls.hpp"
+
+#include "oa/data/mod_profile/games.hpp"
+#include "oa/data/mutator_library/library.hpp"
+#include "oa/data/mutators/choice.hpp"
+#include "oa/data/mutators/loadout.hpp"
+#include "oa/data/mutators/match_apply.hpp"
+#include "oa/data/mutators/pipeline.hpp"
+#include "oa/data/save_bank/bank.hpp"
+#include "oa/data/saves/save_mod.hpp"
+#include "oa/data/saves/save_mutators.hpp"
+#include "oa/formats/hpi.hpp"
+#include "oa/kingdoms/core/combat.h"
+#include "oa/kingdoms/data/defs_canbuild.hpp"
+#include "oa/kingdoms/data/defs_units.hpp"
+#include "oa/platform/files.hpp"
+#include "oa/platform/preferences.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <optional>
+#include <ostream>
+#include <span>
+#include <string>
+#include <system_error>
+#include <vector>
+
 #ifndef OA_ENGINE_VERSION
 #error "OA_ENGINE_VERSION names the engine for a mutator's requirement"
 #endif

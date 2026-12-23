@@ -6,6 +6,33 @@
 
 #include "match_setup.hpp"
 
+#include "match_state.hpp"
+#include "prepare_seat.hpp"
+#include "skirmish.hpp"
+
+#include "oa/audio/mixer.hpp"
+#include "oa/formats/hpi.hpp"
+#include "oa/kingdoms/audio/sound/channels.hpp"
+#include "oa/kingdoms/core/combat.h"
+#include "oa/kingdoms/core/game.h"
+#include "oa/kingdoms/data/defs_effects.hpp"
+#include "oa/kingdoms/data/defs_sounds.hpp"
+#include "oa/kingdoms/media/video/display.hpp"
+#include "oa/kingdoms/netgame/records.hpp"
+#include "oa/kingdoms/present/effects/render_effects_04.hpp"
+#include "oa/kingdoms/sim/core/pool.hpp"
+#include "oa/kingdoms/sim/map/minimap.hpp"
+#include "oa/kingdoms/sim/map/paths.hpp"
+#include "oa/kingdoms/sim/scenario/scenario_script.hpp"
+#include "oa/kingdoms/ui/hud/desktop.hpp"
+#include "oa/kingdoms/ui/hud/radar_setup.hpp"
+
+#include <bit>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <iterator>
+
 namespace oa::kingdoms::app {
 
 namespace {

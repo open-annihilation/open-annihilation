@@ -6,6 +6,32 @@
 
 #include "match_setup.hpp"
 
+#include "runtime_camera.hpp"
+
+#include "oa/kingdoms/core/combat.h"
+#include "oa/kingdoms/core/unit.h"
+#include "oa/kingdoms/data/defs_units.hpp"
+#include "oa/kingdoms/netgame/records.hpp"
+#include "oa/kingdoms/present/core/render_core_05.hpp"
+#include "oa/kingdoms/present/live.hpp"
+#include "oa/kingdoms/present/view/camera.hpp"
+#include "oa/kingdoms/present/view/projection.hpp"
+#include "oa/kingdoms/sim/core/battle.hpp"
+#include "oa/kingdoms/sim/map/minimap.hpp"
+#include "oa/kingdoms/sim/map/terrain.hpp"
+#include "oa/kingdoms/sim/orders/issue_orders.hpp"
+#include "oa/kingdoms/sim/orders/placement.hpp"
+#include "oa/kingdoms/ui/hud/desktop.hpp"
+#include "oa/kingdoms/ui/hud/playfield.hpp"
+#include "oa/kingdoms/ui/hud/radar.hpp"
+#include "oa/kingdoms/ui/hud/selection.hpp"
+#include "oa/present/live_camera.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <utility>
+
 namespace oa::kingdoms::app {
 
 namespace match_calls {

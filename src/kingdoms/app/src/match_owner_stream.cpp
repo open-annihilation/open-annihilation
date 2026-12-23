@@ -6,6 +6,48 @@
 
 #include "match_setup.hpp"
 
+#include "match_walk.hpp"
+#include "skirmish.hpp"
+
+#include "oa/base/bytes.hpp"
+#include "oa/base/sha256.hpp"
+#include "oa/kingdoms/core/combat.h"
+#include "oa/kingdoms/core/game.h"
+#include "oa/kingdoms/core/net.h"
+#include "oa/kingdoms/core/unit.h"
+#include "oa/kingdoms/netgame/match_status/reports.hpp"
+#include "oa/kingdoms/netgame/match_status/unit_stream.hpp"
+#include "oa/kingdoms/netgame/records.hpp"
+#include "oa/kingdoms/netgame/records/delivery.hpp"
+#include "oa/kingdoms/netgame/records/setup_records.hpp"
+#include "oa/kingdoms/netgame/records/unit_records.hpp"
+#include "oa/kingdoms/sim/core/remote.hpp"
+#include "oa/kingdoms/sim/core/session.hpp"
+#include "oa/kingdoms/sim/core/units.hpp"
+#include "oa/kingdoms/sim/core/walk.hpp"
+#include "oa/kingdoms/sim/movement/carry_links.hpp"
+#include "oa/kingdoms/sim/movement/class_motion.hpp"
+#include "oa/kingdoms/sim/movement/goals.hpp"
+#include "oa/kingdoms/sim/movement/grades.hpp"
+#include "oa/kingdoms/sim/movement/path_nav.hpp"
+#include "oa/kingdoms/sim/orders/flying_goal.hpp"
+#include "oa/kingdoms/sim/orders/issue_orders.hpp"
+#include "oa/kingdoms/sim/orders/order_queue.hpp"
+#include "oa/kingdoms/sim/orders/placement.hpp"
+#include "oa/kingdoms/sim/script/binding.hpp"
+#include "oa/netgame/transport/bitstream.hpp"
+
+#include <array>
+#include <bit>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <iterator>
+#include <optional>
+#include <ostream>
+#include <span>
+#include <string>
+
 namespace oa::kingdoms::app {
 
 namespace {

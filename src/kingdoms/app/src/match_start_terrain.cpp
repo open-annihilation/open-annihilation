@@ -6,6 +6,26 @@
 
 #include "match_setup.hpp"
 
+#include "match_terrain.hpp"
+#include "menu_controls.hpp"
+
+#include "oa/formats/palette_sets.hpp"
+#include "oa/kingdoms/core/combat.h"
+#include "oa/kingdoms/core/game/terrain.h"
+#include "oa/kingdoms/data/defs_units.hpp"
+#include "oa/kingdoms/present/core/render_core_07.hpp"
+#include "oa/kingdoms/present/scene/frame.hpp"
+#include "oa/kingdoms/sim/features/placement.hpp"
+#include "oa/kingdoms/sim/movement/path_search.hpp"
+#include "oa/kingdoms/sim/visibility/shroud.hpp"
+#include "oa/kingdoms/ui/console/startup.hpp"
+#include "oa/kingdoms/ui/console/unit_commands.hpp"
+
+#include <bit>
+#include <cstddef>
+#include <cstdint>
+#include <span>
+
 namespace oa::kingdoms::app {
 
 namespace match_calls {

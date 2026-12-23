@@ -5,6 +5,18 @@
 
 #include "match_setup.hpp"
 
+#include "oa/kingdoms/core/combat.h"
+#include "oa/kingdoms/core/game.h"
+#include "oa/kingdoms/netgame/records.hpp"
+#include "oa/kingdoms/present/core/picture_records.hpp"
+#include "oa/kingdoms/present/core/picture_tiles.hpp"
+#include "oa/kingdoms/ui/hud/messages.hpp"
+#include "oa/kingdoms/ui/text/fonts.hpp"
+#include "oa/present/scene/picture_use.hpp"
+
+#include <cstddef>
+#include <cstdint>
+
 namespace oa::kingdoms::app {
 
 namespace match_calls {
