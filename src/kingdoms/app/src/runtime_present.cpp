@@ -8,6 +8,7 @@
 #include "runtime_calls.hpp"
 
 #include "oa/app/shell/hardware_cursor.hpp"
+#include "oa/present/output.hpp"
 
 namespace oa::kingdoms::app {
 
@@ -89,8 +90,8 @@ void draw_pixel(void* context, int x, int y, uint8_t r, uint8_t g, uint8_t b, ui
     constexpr int opaque = 255;
     if (a < opaque) {
         const auto over = [&](uint8_t colour, int shift) {
-            const int five = (pixel >> shift) & 31;
-            const int under = (five << 3) | (five >> 2);
+            const auto under =
+                static_cast<int>(oa::present::output::widen_five_bits((pixel >> shift) & 31u));
             return static_cast<uint8_t>((colour * a + under * (opaque - a) + opaque / 2) / opaque);
         };
         r = over(r, 10);
@@ -153,8 +154,7 @@ uint16_t grey_sample(uint16_t pixel) {
     if (pixel == present::palette::transparent_sample)
         return pixel;
     const auto channel = [](uint16_t sample, int shift) {
-        const int five = (sample >> shift) & 31;
-        return (five << 3) | (five >> 2);
+        return static_cast<int>(oa::present::output::widen_five_bits((sample >> shift) & 31u));
     };
     const int red = channel(pixel, 10);
     const int green = channel(pixel, 5);
@@ -611,15 +611,11 @@ bool present_pointer_cursor(Runtime& runtime, std::string_view sequence, int32_t
     if (number >= 0 && !runtime.window->holds_cursor(identity)) {
         const auto set = cursor_set(runtime);
         const auto drawn = set.frame(set.context, number, frame);
-        // 1-5-5-5 samples become opaque 32-bit colours, each five-bit part
-        // repeated into its low bits; the key's samples stay clear.
-        const auto wide = [](uint32_t part) { return (part << 3) | (part >> 2); };
+        // 1-5-5-5 samples become opaque 32-bit colours; the key's samples stay clear.
         runtime.cursor_colours.clear();
         for (const uint16_t sample : drawn.samples)
             runtime.cursor_colours.push_back(
-                sample == drawn.key ? 0u
-                                    : 0xff000000u | wide((sample >> 10) & 31u) << 16 |
-                                          wide((sample >> 5) & 31u) << 8 | wide(sample & 31u)
+                sample == drawn.key ? 0u : oa::present::output::rgb1555_display(sample)
             );
         picture = {drawn.width, drawn.height, drawn.hot_x, drawn.hot_y, runtime.cursor_colours};
     }

@@ -210,8 +210,9 @@ battle's `step_game`, with the sequence and frame the pointer shows: the
 resting cursor's first frame on a menu or under a dialog, and in a battle
 the cursor and frame `battle_cursor` and `battle_cursor_frame` chose. With
 the installed game's hardware-cursor option on (Hardware cursor in Settings is
-the same option, and an open Options page's own box counts while it is open) it hands that frame to the window
-(`Window::show_cursor`, over the shell's `oa::app::set_hardware_cursor`),
+the same option, and an open Options page's own box counts while it is open)
+it hands that frame to the window (`Window::show_cursor`, over the shell's
+`oa::app::set_hardware_cursor`),
 which keeps one system cursor for each frame of each cursor until the window
 closes, and the game draws none; when the system refuses, or the option is
 off, the system's pointer is hidden and the game draws the cursor into its
