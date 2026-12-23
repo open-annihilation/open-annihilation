@@ -21,7 +21,6 @@ namespace {
 
 constexpr uint32_t percent = 100;
 constexpr int32_t cell_to_world_shift = 20;
-static_assert(smoke_period == features_shared::smoke_period);
 constexpr int32_t plot_world_units = 16;
 constexpr const char* treeburn_sound = "treeburn";
 

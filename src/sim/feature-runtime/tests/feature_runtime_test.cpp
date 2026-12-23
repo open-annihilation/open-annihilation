@@ -825,7 +825,7 @@ void test_recorded_fires() {
     };
     host.feature_hit_elsewhere = [](void* context, uint16_t weapon, int32_t x, int32_t z) {
         auto& fakes = *static_cast<Fakes*>(context);
-        if (fakes.scene->network != scenes::Network::guest)
+        if (fakes.scene->network != scenes::NetRole::guest)
             return false;
         fakes.calls.push_back({scenes::Called::request, {weapon, x, z, 0}});
         return true;
@@ -837,7 +837,7 @@ void test_recorded_fires() {
             if (change == FeatureChange::ignited)
                 fakes.calls.push_back({scenes::Called::lit, {x, z, 0, 0}});
             else if (
-                change == FeatureChange::destroyed && fakes.scene->network != scenes::Network::alone
+                change == FeatureChange::destroyed && fakes.scene->network != scenes::NetRole::alone
             )
                 fakes.calls.push_back({scenes::Called::destroyed, {x, z, 0, 0}});
         };

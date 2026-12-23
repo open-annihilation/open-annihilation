@@ -9,6 +9,7 @@
 
 #include "oa/core/world.h"
 #include "oa/sim/features_shared/placement.hpp"
+#include "oa/sim/features_shared/tick.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -48,7 +49,7 @@ inline constexpr uint8_t state_no_spread =
 inline constexpr uint8_t state_reclaim_sequence = 0x10;
 
 // A burning feature puffs smoke every third tick into effect layer 5.
-inline constexpr uint32_t smoke_period = 3;
+inline constexpr uint32_t smoke_period = features_shared::smoke_period;
 inline constexpr uint32_t burning_smoke_layer = 5;
 // Effect layer of a geothermal vent's endless smoke.
 inline constexpr uint32_t geothermal_smoke_layer = 4;

@@ -123,14 +123,14 @@ struct FireMap : shared::scene_map::Map {
     void announce_fire(int32_t x, int32_t z) { calls.push_back({scenes::Called::lit, {x, z}}); }
 
     void announce_destroyed(int32_t x, int32_t z) {
-        if (scene->network != scenes::Network::alone)
+        if (scene->network != scenes::NetRole::alone)
             calls.push_back({scenes::Called::destroyed, {x, z}});
     }
 
     bool features_take_damage() const { return scene->mortal; }
 
     bool settled_elsewhere(const Hit& hit, int32_t x, int32_t z) {
-        if (scene->network != scenes::Network::guest)
+        if (scene->network != scenes::NetRole::guest)
             return false;
         calls.push_back({scenes::Called::request, {hit.weapon, x, z}});
         return true;
