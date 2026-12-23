@@ -24,7 +24,8 @@ error as the hook's documentation says. This check fails when:
     `table.hook(table.context, ...)` or `(table.*hook)(...)` in a source
     under src/, comments and string literals left out, where `table` is a
     variable, parameter or member declared with the hook's table as its type
-    anywhere under src/, or an `auto` one initialised from such a name.
+    anywhere under src/, or an `auto` one initialised from such a name in the
+    same file.
 
 Four kinds of source call hooks themselves and are not read, in each app
 tree: hook_call.hpp, which holds call_hook; extension_list.cpp, the
@@ -72,6 +73,8 @@ HOOK_RE = re.compile(r"\(\*(\w+)\)\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)\s*
 ENTRY_RE = re.compile(r"^OA_HOOK_ENTRY\(\s*([\w:]+)\s*,\s*(\w+)\s*,\s*(\w+)\s*\)\s*;", re.M)
 # A name of an expression: identifiers joined by . or ->.
 NAME = r"[A-Za-z_]\w*(?:\s*(?:\.|->)\s*[A-Za-z_]\w*)*"
+# An `auto` variable initialised from a name.
+COPY_RE = re.compile(r"\bauto\s*[&*]*\s*([A-Za-z_]\w*)\s*=\s*(" + NAME + r")\s*;")
 # A call through a member pointer: (table.*hook)(...).
 MEMBER_POINTER_CALL_RE = re.compile(r"\(\s*(" + NAME + r")\s*(?:\.\*|->\*)\s*\w+\s*\)\s*\(")
 
@@ -247,7 +250,8 @@ def table_names(texts, tables):
     """Returns {table: the names declared with it as their type} across sources.
 
     A declaration names the table's type, with or without namespaces, const,
-    & or *; an `auto` declaration initialised from such a name joins it.
+    & or *. A member declared in one file is used in others, so these names
+    count in every file.
     """
     names = {table: set() for table in tables}
     for table in tables:
@@ -262,17 +266,29 @@ def table_names(texts, tables):
         )
         for text in texts:
             names[table].update(m.group(1) for m in declared.finditer(text))
-    copied = re.compile(r"\bauto\s*[&*]*\s*([A-Za-z_]\w*)\s*=\s*(" + NAME + r")\s*;")
-    grew = True
-    while grew:
-        grew = False
-        for text in texts:
-            for match in copied.finditer(text):
-                for table in names:
-                    if last_name(match.group(2)) in names[table] and match.group(1) not in names[table]:
-                        names[table].add(match.group(1))
-                        grew = True
     return names
+
+
+def with_copies(names, text):
+    """Returns table_names' names with those one source copies from them.
+
+    An `auto` declaration initialised from a table's name, or from another
+    copy, joins that table. No member can be `auto`, so a copy counts in its
+    own file only: elsewhere the same name is another variable.
+    """
+    copies = [(m.group(1), last_name(m.group(2))) for m in COPY_RE.finditer(text)]
+    result = {}
+    for table, declared in names.items():
+        known = set(declared)
+        grew = True
+        while grew:
+            grew = False
+            for copy, source in copies:
+                if source in known and copy not in known:
+                    known.add(copy)
+                    grew = True
+        result[table] = known
+    return result
 
 
 def source_files(root, exempt, exempt_directories):
@@ -337,12 +353,13 @@ def check(root):
         (relative, strip_comments_and_strings(path.read_text(encoding="utf-8", errors="replace")), read)
         for relative, path, read in source_files(root, exempt, tuple(exempt_directories))
     ]
-    names = table_names([text for _, text, _ in sources], merged)
+    declared = table_names([text for _, text, _ in sources], merged)
     patterns = {table: direct_call_pattern(hooks) for table, hooks in merged.items() if hooks}
-    all_names = set().union(*names.values()) if names else set()
     for relative, text, read in sources:
         if not read:
             continue
+        names = with_copies(declared, text)
+        all_names = set().union(*names.values())
         found = []
         for table, pattern in patterns.items():
             found += [m for m in pattern.finditer(text) if last_name(m.group(1)) in names[table]]
@@ -416,7 +433,7 @@ void f() {
     "src/app/include/oa/app/runtime.hpp": "class Runtime {\n    Extension extension_;\n};\n",
     "src/app/runtime_other.cpp": """
 void f(const command_line::SwitchHandler* handler, const ReplayHooks& replay, Extension table) {
-    const auto& extension = runtime.extension_;
+    const auto& chosen = runtime.extension_;
     meteor.step(meteor.context);
     reader.close(reader.context);
     (missions.*handler_of)();
@@ -430,7 +447,22 @@ void f() {
     handler->take(handler->context, 'x', nullptr, nullptr);
     if (!replay.step(replay.context)) return;
     (table.*hook)(table.context);
+    const auto& copied = runtime.extension_;
+    const auto extension = copied;
     extension.check_console(extension.context, runtime, enter, nullptr);
+}
+""",
+    # runtime_other.cpp copies a table to `chosen`, and sections_owner.cpp
+    # copies its own `chosen` to `section`: neither is a table here.
+    "src/data/sections.cpp": """
+void f(const Reader* section) {
+    section->startup(section->context, 1);
+    chosen->startup(chosen->context, 1);
+}
+""",
+    "src/data/sections_owner.cpp": """
+void f() {
+    auto& section = chosen;
 }
 """,
     "src/kingdoms/app/include/oa/kingdoms/app/extension.hpp": """
@@ -462,7 +494,7 @@ def self_test():
         lines = sorted(
             int(p.split(":")[1]) for p in problems if p.startswith("src/app/runtime_bad.cpp:")
         )
-        expected_bad = [3, 4, 6, 7, 8, 9]
+        expected_bad = [3, 4, 6, 7, 8, 11]
         failures = []
         if lines != expected_bad:
             failures.append(f"direct calls found on lines {lines}, expected {expected_bad}")
