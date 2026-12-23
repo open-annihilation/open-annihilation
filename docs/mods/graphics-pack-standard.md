@@ -114,9 +114,10 @@ Kingdoms, an Aramon archer, from the base game's archives: `tuniclogo4`
 The string is the model file's archive path in stored form, and the
 extension is part of the name. The lookup is asked for that string. The
 bytes are then read with the glTF binary reader and bound by piece name.
-`objects3d/armcom` is not `objects3d/armcom.3do`. Full 3D, when it claims
-programmable materials, draws every unit of that model from the pack's
-model; see [Model bytes](#model-bytes).
+`objects3d/armcom` is not `objects3d/armcom.3do`. Every renderer that claims
+replacement models (Software, Hardware 2D and Full 3D) draws every unit of
+that model from the pack's model; see [Model bytes](#model-bytes) and
+[What each renderer draws from a pack](#what-each-renderer-draws-from-a-pack).
 
 A pack may name a model the player's installation does not have. The name is
 never asked for, so the asset does nothing and refuses nothing. A pack for
@@ -281,7 +282,9 @@ never followed: a model's pictures are the pack's own texture assets.
 pack's own pictures. Full 3D draws the model with them while its camera is
 not turned, as [A model's own pictures](#a-models-own-pictures) says. With
 the camera turned, the model is drawn in the shipped model's faces, as a
-model without `surfaces` is.
+model without `surfaces` is. Software and Hardware 2D draw the model with
+them too, in the colours of the game's palette
+([In Software and Hardware 2D](#in-software-and-hardware-2d)).
 
 ```yaml
 id: stone-lodes
@@ -403,12 +406,13 @@ pack that uses them sets `requires.engine` to the release it was made with.
 
 ### How a model is drawn
 
-Full 3D draws a unit of a Total Annihilation unit type whose model the pack
-names from the pack's model. The match still moves and hits the shipped
-model, so a pack changes no simulation result, and a saved game or a network
-game is the same with it or without. The pointer finds a unit by the
-triangles drawn, so on Full 3D it finds the pack's model. Each piece of the shipped model
-takes its node's mesh:
+Software, Hardware 2D and Full 3D draw a unit of a Total Annihilation unit
+type whose model the pack names from the pack's model. The match still moves
+and hits the shipped model, so a pack changes no simulation result, and a
+saved game or a network game is the same with it or without. The pointer
+finds a unit by the triangles drawn, so on Full 3D it finds the pack's model;
+in Software and Hardware 2D selection, hits and the pointer keep the shipped
+model. Each piece of the shipped model takes its node's mesh:
 
 - The piece keeps the shipped piece's place: its parent and its offset from
   that parent. The node's own translation is not used, and its rest scale
@@ -434,6 +438,49 @@ The game writes one line to its log for each model: the pack, the model's
 name and how many points it is drawn with, or why it was refused. A model
 that cannot be read or bound leaves that unit type drawn from its shipped
 model; everything else the pack holds still draws.
+
+### In Software and Hardware 2D
+
+In Software and Hardware 2D the processor draws the battlefield, and it
+draws a replaced unit from the pack's model: the same pieces, bound the same
+way, with the pack's pictures and the owner's colour. These renderers read a
+pack's models and the pictures their `surfaces` name, and no other part of
+it.
+
+- The game's frame there holds palette colours. Each texel of a surface's
+  picture takes the palette colour nearest its own: the smallest sum of the
+  differences of red, green and blue, the first entry of the palette where
+  two are as near. A texel a `MASK` material leaves out stays clear.
+- A part with `owner-colour` is drawn in the shades of its owner's colour,
+  chosen by each texel's brightness, as
+  [A model's own pictures](#a-models-own-pictures) says.
+- The model is lit as the game lights its own models in these renderers: a
+  Total Annihilation building through the game's shade table when Shading
+  is on, a mobile unit unlit.
+- A unit being built shows the game's build effect over the pack's model,
+  and its shadow, its tint under water and its cloak are the game's own,
+  made from the pack's shape.
+- A model without `surfaces` is drawn in the shipped piece's most common
+  face, as everywhere else.
+- Zoom scales the finished picture, as it does for the game's own models.
+
+Kingdoms' Software and Hardware 2D do not draw a pack's models yet.
+
+### What each renderer draws from a pack
+
+| Part of a pack | Software | Hardware 2D | Legacy 3D | Full 3D |
+| --- | --- | --- | --- | --- |
+| Models, with the pictures their `surfaces` name and the owner's colour | yes | yes | no | yes |
+| Pictures for the game's own textures, ground and sprites | no | no | no | yes |
+| Materials | no | no | no | yes |
+| A map's sun | no | no | for its sun shadows | yes |
+| Whole-picture effects | no | no | no | yes |
+| Shaders | no | no | no | yes |
+
+Software and Hardware 2D open only a pack's manifest, its models and the
+pictures those models' `surfaces` name; the pack's other files are not read
+and take no memory there. With no pack that gives a model, they read
+nothing after the manifests and draw exactly what they drew before.
 
 ### A model too large for the card
 

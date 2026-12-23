@@ -45,6 +45,12 @@ struct Capabilities {
     bool programmable_materials{};
     /// Hot ground and weapons shimmer.
     bool heat_distortion{};
+    /// A unit is drawn from the model an installed graphics pack gives in
+    /// place of the game's own, with the pack's pictures and its owner's
+    /// colour. A claim apart from programmable materials: a renderer that
+    /// leaves the battlefield to the processor makes it too, and reads
+    /// nothing else of a pack.
+    bool replacement_models{};
 };
 
 /// Reports whether two capability claims are the same.
@@ -57,7 +63,8 @@ constexpr bool operator==(const Capabilities& left, const Capabilities& right) n
            left.turned_view == right.turned_view && left.turned_on_card == right.turned_on_card &&
            left.effects == right.effects && left.depth_buffers == right.depth_buffers &&
            left.programmable_materials == right.programmable_materials &&
-           left.heat_distortion == right.heat_distortion;
+           left.heat_distortion == right.heat_distortion &&
+           left.replacement_models == right.replacement_models;
 }
 
 /// Whether sun shadows start on for this machine and picture.
@@ -101,6 +108,7 @@ enum class Setting : uint8_t {
     programmable_materials,
     heat_distortion,
     effects,
+    replacement_models,
 };
 
 /// The size of the view a renderer keeps resources for, in pixels.

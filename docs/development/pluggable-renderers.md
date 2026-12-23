@@ -45,8 +45,14 @@ has the capability a setting needs. Where it does not, the setting is
 refused and the classic view is what draws. Failing to create resources
 refuses the same way. What a built-in renderer can do is its row of
 `renderer_table`, and that row's type is the seam's `Capabilities`. Depth,
-programmable materials and heat distortion are claims of their own, written
-in that one place. Legacy 3D and Full 3D claim depth and heat distortion.
+programmable materials, heat distortion and replacement models are claims of
+their own, written in that one place. A renderer that claims replacement
+models draws a unit from the model an installed graphics pack gives, with
+the pack's pictures and the owner's colour: Software and Hardware 2D claim
+it and read nothing else of a pack, the processor drawing the model through
+the raster both games share (`model_pipeline::draw_mesh`); Full 3D claims it
+beside programmable materials, which bring a pack's other parts; Legacy 3D
+does not. Legacy 3D and Full 3D claim depth and heat distortion.
 Neither claims programmable materials. No built-in renderer draws a
 replacement sprite yet: that picture is recorded, not used by any picture.
 
@@ -90,8 +96,8 @@ and on `--renderer`, its caption, the level of hardware acceleration it
 presents with, what it can do (`RendererCapabilities`, the seam's
 `Capabilities`: uses the card, draws the battlefield on the card, has the
 turned view, places that view on the card, draws the effects, and on their
-own depth, programmable materials and heat distortion) and the renderer it
-falls back to.
+own depth, programmable materials, heat distortion and replacement models)
+and the renderer it falls back to.
 
 | Renderer | Presents with | Adds over its fallback | Falls back to |
 | --- | --- | --- | --- |

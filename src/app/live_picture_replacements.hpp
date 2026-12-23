@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The pictures installed for the frame the live picture is about to build.
+// The graphics packs installed for the frame a renderer is about to build.
 #pragma once
+
+#include "oa/ui/engine_settings.hpp"
 
 #include <filesystem>
 #include <span>
@@ -10,20 +12,32 @@
 
 namespace oa::app {
 
-/// Binds the player's Graphics packs, standalone Shaders and the mod's packs
-/// for Full 3D. Legacy 3D skips standalone shaders and keeps only the sun.
-/// A change of player folder, game, renderer or list of carried packs reads
-/// the folders again. The carried packs rank below the Graphics folder's at
-/// equal priority (load_installed_replacements). The
-/// sun of `played_map` is bound on every call, including when the folders
-/// were already read.
+/// Binds what a renderer draws of the player's Graphics packs and the mod's
+/// packs. Every renderer that claims replacement models draws a pack's
+/// models, with their pictures and the owner's colour; the other parts are
+/// Full 3D's.
 ///
-/// @param legacy the module building the frame is Legacy 3D
+/// Full 3D binds the packs whole, with the standalone Shaders. Legacy 3D
+/// skips standalone shaders and keeps only the sun. Software and Hardware 2D
+/// read only the packs' models and the pictures their surfaces name
+/// (oa::present::materials::PackParts::models), and bind those for the
+/// units the processor draws; with no pack that gives a model they bind
+/// nothing, and a call that finds the folders already read opens no file
+/// and allocates nothing.
+///
+/// A change of player folder, game, renderer or list of carried packs reads
+/// the folders again, and a line of the log then says what is held of each
+/// part. The carried packs rank below the Graphics folder's at equal
+/// priority (load_installed_replacements). For Full 3D and Legacy 3D the sun
+/// of `played_map` is bound on every call, including when the folders were
+/// already read.
+///
+/// @param renderer the renderer building the frame
 /// @param user the player's folder for this run
 /// @param played_map the map being played; empty leaves the sun off
 /// @param carried the pack folders the mod being played carries; empty for none
 void bind_live_picture_replacements(
-    bool legacy,
+    oa::ui::engine_settings::Renderer renderer,
     const std::filesystem::path& user,
     std::string_view played_map = {},
     std::span<const std::filesystem::path> carried = {}

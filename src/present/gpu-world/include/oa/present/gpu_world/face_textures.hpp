@@ -71,6 +71,18 @@ struct FacePicture {
 /// @return true when a replacement may stand in for a palette frame
 [[nodiscard]] bool replacements_apply(const renderer::Capabilities& capabilities) noexcept;
 
+/// Reports whether the picture that is drawing draws a unit from the model
+/// an installed graphics pack gives in place of the game's own.
+///
+/// True when that picture claims replacement models. Every renderer may:
+/// one that leaves the battlefield to the processor draws the pack's model
+/// there, with the pack's pictures and the owner's colour, and reads nothing
+/// else of a pack.
+///
+/// @param capabilities the claims of the picture that is drawing
+/// @return true when a pack's model may stand in for the game's own
+[[nodiscard]] bool models_apply(const renderer::Capabilities& capabilities) noexcept;
+
 /// The lookup a picture may fill, or null when that picture cannot use one.
 ///
 /// A picture that does not claim programmable materials gets null, and no
@@ -87,12 +99,33 @@ enhanced_lookup(const renderer::Capabilities& capabilities);
 /// @return the lookup, or null
 [[nodiscard]] const materials::Lookup* bound_drawing_replacements() noexcept;
 
+/// Returns the lookup a unit's replacement model is found in
+/// (model_binding::Replacements::find): the one bind_drawing_replacements
+/// stored for a picture with programmable materials, or the one
+/// bind_model_replacements stored for a picture that reads a pack's models
+/// alone. Null where no pack gives a model.
+///
+/// @return the lookup, or null
+[[nodiscard]] const materials::Lookup* bound_model_replacements() noexcept;
+
+/// Binds the installed packs' models for a picture that leaves the
+/// battlefield to the processor, and nothing else of a pack: the lookup
+/// bind_drawing_replacements stores, the sun and the card's lookup are all
+/// cleared.
+///
+/// A null lookup, or one that holds no model, stores null. The pointer is
+/// not copied. It stays valid while the picture draws.
+///
+/// @param lookup the installed models (materials::PackParts::models), or null
+void bind_model_replacements(const materials::Lookup* lookup) noexcept;
+
 /// Binds the lookup the picture that is drawing reads, and the sun of the map
 /// being played.
 ///
 /// The live picture's claim is read from the engine session. A null lookup,
 /// one with no replacements, or a live picture without programmable
-/// materials stores null. The sun is read independently of the replacements.
+/// materials stores null, and the models are then found in what was stored
+/// (bound_model_replacements). The sun is read independently of the replacements.
 /// An empty `played_map`, or a map with no sun in the lookup, leaves the sun
 /// off. The pointer is not copied. It stays valid while the picture draws.
 ///
@@ -132,7 +165,11 @@ card_face_picture(std::string_view name, bool team, uint16_t animated_frame);
 /// carried folder is read as a Graphics folder's pack is, shader included;
 /// one with no readable manifest is passed over with a line in `notes`
 /// naming the folder. A picture that neither claims programmable materials
-/// nor draws on a card returns null, and no folder is opened. Only a picture
+/// nor draws on a card returns null, and no folder is opened, unless it
+/// claims replacement models: it then reads only the packs' models and the
+/// pictures their surfaces name (materials::PackParts::models), and a lookup
+/// that holds no model returns null. A picture that draws the battlefield on
+/// the card reads every part, the map's sun among them. Only a picture
 /// with programmable materials reads `shaders`. A pack whose
 /// manifest cannot be read is passed over, and so is a picture or model of
 /// a pack that cannot be read or stored, each with a line in `notes` naming
@@ -152,6 +189,26 @@ card_face_picture(std::string_view name, bool team, uint16_t animated_frame);
     std::vector<std::string>* notes = nullptr,
     std::span<const std::filesystem::path> carried = {},
     const std::filesystem::path& shaders = {}
+);
+
+/// Reads installed graphics packs and shader packages into one lookup, as
+/// the overload above does, for a picture whose claims the caller names
+/// instead of the engine session's live picture.
+///
+/// @param claims what the picture that will draw claims
+/// @param graphics the player's Graphics folder
+/// @param playing_id the base game being played
+/// @param[out] notes where each pack or part passed over is noted; null keeps none
+/// @param carried the pack folders the mod being played carries
+/// @param shaders the player's Shaders folder, or empty to omit standalone shaders
+/// @return the lookup, or null
+[[nodiscard]] std::unique_ptr<materials::Lookup> load_installed_replacements(
+    const renderer::Capabilities& claims,
+    const std::filesystem::path& graphics,
+    std::string_view playing_id,
+    std::vector<std::string>* notes,
+    std::span<const std::filesystem::path> carried,
+    const std::filesystem::path& shaders
 );
 
 /// The picture a face samples.

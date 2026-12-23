@@ -20,6 +20,12 @@ static_assert(max_name_bytes == oa::formats::graphics_pack::max_archive_name_byt
 
 /// Gives each shader set a fresh number, even across lookup lifetimes.
 /// Zero means the renderer has yet to read a set.
+/// Returns the next lookup's number (Lookup::serial), from 1.
+uint64_t next_lookup_serial() noexcept {
+    static std::atomic<uint64_t> last{0};
+    return ++last;
+}
+
 uint64_t next_shader_generation() noexcept {
     static std::atomic<uint64_t> next{1};
     return next.fetch_add(1, std::memory_order_relaxed);
@@ -124,7 +130,8 @@ constexpr std::size_t max_pack_id_bytes = 64;
 } // namespace
 
 Lookup::Lookup(std::size_t installed_byte_cap) noexcept
-    : byte_cap_(installed_byte_cap), shader_generation_(next_shader_generation()) {
+    : byte_cap_(installed_byte_cap), serial_(next_lookup_serial()),
+      shader_generation_(next_shader_generation()) {
 }
 
 bool Lookup::catalogue_full() const noexcept {
@@ -463,6 +470,23 @@ std::size_t Lookup::texture_count() const noexcept {
 
 std::size_t Lookup::model_count() const noexcept {
     return models_.size();
+}
+
+Lookup::HeldParts Lookup::held_parts() const noexcept {
+    HeldParts held;
+    for (const auto& [name, sources] : models_)
+        for (const ModelSource& source : sources)
+            held.model_bytes += source.bytes.size();
+    for (const auto& [name, sources] : textures_)
+        for (const PictureSource& source : sources)
+            held.picture_bytes += source.pixels.size();
+    for (const auto& [name, sources] : surfaces_)
+        for (const SurfaceSource& source : sources)
+            held.material_bytes += surface_bytes(source);
+    held.suns = suns_.size();
+    held.effects = effects_.size();
+    held.shaders = shaders_.size();
+    return held;
 }
 
 ResolvedTexture

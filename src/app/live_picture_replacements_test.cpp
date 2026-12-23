@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The picture bind reads the player's Graphics folder and the mod's own
-// packs once, and Legacy 3D binds none.
+// packs once, Legacy 3D binds none, and Software and Hardware 2D bind a pack's
+// models alone and cost nothing where no pack gives one.
 #include "live_picture_replacements.hpp"
 
 #include "oa/app/shell/renderer_picture.hpp"
@@ -12,14 +13,63 @@
 #include "oa/test/scratch_directory.hpp"
 
 #include <algorithm>
+#include <atomic>
+#include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <new>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace {
+
+/// How many blocks this program has asked the heap for.
+std::atomic<std::size_t> heap_blocks{0};
+
+} // namespace
+
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmismatched-new-delete"
+#endif
+
+void* operator new(std::size_t size) {
+    heap_blocks.fetch_add(1, std::memory_order_relaxed);
+    if (void* const block = std::malloc(size == 0 ? 1 : size))
+        return block;
+    throw std::bad_alloc();
+}
+
+void* operator new[](std::size_t size) {
+    return ::operator new(size);
+}
+
+void operator delete(void* block) noexcept {
+    std::free(block);
+}
+
+void operator delete[](void* block) noexcept {
+    std::free(block);
+}
+
+void operator delete(void* block, std::size_t) noexcept {
+    std::free(block);
+}
+
+void operator delete[](void* block, std::size_t) noexcept {
+    std::free(block);
+}
+
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
+
+namespace {
+
+using oa::ui::engine_settings::Renderer;
 
 constexpr std::string_view kManifest = R"(oagfx: 1
 id: one-face
@@ -81,7 +131,7 @@ void check_the_bind() {
     const fs::path first = scratch / "player";
     const fs::path second = scratch / "other";
     install_panel(first);
-    oa::app::bind_live_picture_replacements(false, first);
+    oa::app::bind_live_picture_replacements(Renderer::full_3d, first);
     OA_CHECK(panel_bound());
     // The bind registers Full 3D on the live picture. The seam names that
     // picture once it is the one drawing.
@@ -94,20 +144,20 @@ void check_the_bind() {
     // A classic frame clears the live picture. Full 3D binds the installed
     // picture again; the folder is not read a second time.
     oa::present::renderer::engine_session().remove(oa::present::renderer::Path::live);
-    oa::app::bind_live_picture_replacements(false, first);
+    oa::app::bind_live_picture_replacements(Renderer::full_3d, first);
     OA_CHECK(panel_bound());
 
     fs::remove_all(first / "Graphics");
-    oa::app::bind_live_picture_replacements(false, first);
+    oa::app::bind_live_picture_replacements(Renderer::full_3d, first);
     OA_CHECK(panel_bound());
 
-    oa::app::bind_live_picture_replacements(false, second);
+    oa::app::bind_live_picture_replacements(Renderer::full_3d, second);
     OA_CHECK(!panel_bound());
 
     install_panel(first);
-    oa::app::bind_live_picture_replacements(false, first);
+    oa::app::bind_live_picture_replacements(Renderer::full_3d, first);
     OA_CHECK(panel_bound());
-    oa::app::bind_live_picture_replacements(true, first);
+    oa::app::bind_live_picture_replacements(Renderer::legacy_3d, first);
     OA_CHECK(!panel_bound());
 
     // A mod's own pack, in a sub-folder of the mod, binds with an empty
@@ -116,9 +166,9 @@ void check_the_bind() {
     write_bytes(mod_pack / "oagfx.yaml", kManifest);
     write_bytes(mod_pack / "panel.rgba", std::string_view("\x0b\x16\x21\xff", 4));
     const std::vector<fs::path> carried{mod_pack};
-    oa::app::bind_live_picture_replacements(false, second, {}, carried);
+    oa::app::bind_live_picture_replacements(Renderer::full_3d, second, {}, carried);
     OA_CHECK(panel_bound());
-    oa::app::bind_live_picture_replacements(false, second);
+    oa::app::bind_live_picture_replacements(Renderer::full_3d, second);
     OA_CHECK(!panel_bound());
 
     // Legacy 3D binds nothing even when the live picture already claims
@@ -133,13 +183,162 @@ void check_the_bind() {
     };
     oa::present::renderer::engine_session().add(oa::present::renderer::Path::live, hooks);
     install_panel(first);
-    oa::app::bind_live_picture_replacements(true, first);
+    oa::app::bind_live_picture_replacements(Renderer::legacy_3d, first);
     OA_CHECK(!panel_bound());
+}
+
+/// A pack with a face picture, a material, a sun, and a model whose one
+/// surface names a picture of its own.
+constexpr std::string_view kModelManifest = R"(oagfx: 1
+id: one-model
+name: One model
+version: "1.0"
+author:
+  name: The Open Annihilation Authors
+licence: Original work.
+assets:
+  - original: panel
+    file: panel.rgba
+    role: texture
+    format: rgba8
+    width: 1
+    height: 1
+  - original: objects3d/thing.3do
+    file: thing.glb
+    role: model
+    surfaces:
+      - material: body
+        texture: one-model/body
+  - original: one-model/body
+    file: body.rgba
+    role: texture
+    format: rgba8
+    width: 1
+    height: 2
+materials:
+  - original: panel
+    base: panel
+    format: rgba8
+    frames: 1
+suns:
+  - map: "maps/some map.tnt"
+    direction: [192, 224, 160]
+)";
+
+/// Software and Hardware 2D read a pack's models and the pictures their
+/// surfaces name, and nothing else of it; with no model they bind nothing.
+void check_the_models_of_a_processor_drawn_picture() {
+    namespace fs = std::filesystem;
+    namespace gpu = oa::present::gpu_world;
+    oa::app::clear_engine_live_picture();
+    const fs::path scratch = oa::test::make_scratch_directory("oa-live-picture-models-");
+
+    struct ScratchGuard {
+        fs::path path;
+
+        ~ScratchGuard() {
+            std::error_code ignored;
+            fs::remove_all(path, ignored);
+            oa::present::gpu_world::bind_model_replacements(nullptr);
+            oa::present::gpu_world::bind_drawing_replacements(nullptr);
+            oa::present::renderer::engine_session().remove(oa::present::renderer::Path::live);
+        }
+    } guard{scratch};
+
+    // A pack of one face picture gives these renderers nothing.
+    const fs::path faces = scratch / "faces";
+    install_panel(faces);
+    for (const Renderer renderer : {Renderer::software, Renderer::hardware_2d}) {
+        oa::app::bind_live_picture_replacements(renderer, faces);
+        OA_CHECK(gpu::bound_model_replacements() == nullptr);
+        OA_CHECK(gpu::bound_drawing_replacements() == nullptr && !panel_bound());
+    }
+
+    const fs::path player = scratch / "player";
+    const fs::path pack = player / "Graphics" / "only";
+    write_bytes(pack / "oagfx.yaml", kModelManifest);
+    write_bytes(pack / "panel.rgba", std::string_view("\x0b\x16\x21\xff", 4));
+    write_bytes(pack / "thing.glb", "a model's twelve bytes plus");
+    write_bytes(pack / "body.rgba", std::string_view("\x01\x02\x03\xff\x04\x05\x06\xff", 8));
+    for (const Renderer renderer : {Renderer::software, Renderer::hardware_2d}) {
+        oa::app::bind_live_picture_replacements(renderer, player);
+        const oa::present::materials::Lookup* models = gpu::bound_model_replacements();
+        OA_CHECK(models != nullptr);
+        if (models == nullptr)
+            continue;
+        // The model and its surface's picture, and neither the face picture
+        // nor the material's copy of it, nor the sun.
+        const auto held = models->held_parts();
+        OA_CHECK(models->model_count() == 1 && models->texture_count() == 1);
+        OA_CHECK(held.model_bytes == 27 && held.picture_bytes == 8);
+        OA_CHECK(held.material_bytes == 0 && held.suns == 0 && held.effects == 0);
+        OA_CHECK(held.shaders == 0);
+        OA_CHECK(models->model("objects3d/thing.3do", {}).enhanced);
+        OA_CHECK(models->texture("one-model/body", {}).enhanced);
+        OA_CHECK(!models->texture("panel", {}).enhanced);
+        // The card's lookup and the face pictures stay unbound.
+        OA_CHECK(gpu::bound_drawing_replacements() == nullptr && !panel_bound());
+        // The session's live picture was not registered for it.
+        OA_CHECK(
+            !oa::present::renderer::engine_session().registered(oa::present::renderer::Path::live)
+        );
+    }
+
+    // Full 3D reads the same folder whole, and finds its models in what it
+    // binds; a processor-drawn frame after it unbinds the faces again.
+    oa::app::bind_live_picture_replacements(Renderer::full_3d, player);
+    OA_CHECK(panel_bound());
+    OA_CHECK(gpu::bound_model_replacements() == gpu::bound_drawing_replacements());
+    const oa::present::materials::Lookup* whole = gpu::bound_drawing_replacements();
+    OA_CHECK(whole != nullptr);
+    if (whole != nullptr) {
+        const auto held = whole->held_parts();
+        OA_CHECK(whole->texture_count() == 2 && held.picture_bytes == 12);
+        OA_CHECK(held.material_bytes == 4 && held.suns == 1);
+    }
+    oa::app::bind_live_picture_replacements(Renderer::software, player);
+    OA_CHECK(gpu::bound_drawing_replacements() == nullptr && !panel_bound());
+    OA_CHECK(gpu::bound_model_replacements() != nullptr);
+    if (gpu::bound_model_replacements() != nullptr)
+        OA_CHECK(gpu::bound_model_replacements()->texture_count() == 1);
+}
+
+/// With no pack, a bind for a processor-drawn picture reads the folders once:
+/// each later one, as every frame makes, opens no file and allocates nothing.
+void check_a_bind_without_a_pack_costs_nothing() {
+    namespace gpu = oa::present::gpu_world;
+    const std::filesystem::path player = oa::test::make_scratch_directory("oa-live-picture-none-");
+    for (const Renderer renderer : {Renderer::software, Renderer::hardware_2d}) {
+        oa::app::forget_live_picture_replacements();
+        oa::app::bind_live_picture_replacements(renderer, player);
+        OA_CHECK(gpu::bound_model_replacements() == nullptr);
+        // A pack put there now is not seen: the folder is not opened again.
+        const std::filesystem::path pack = player / "Graphics" / "only";
+        write_bytes(pack / "oagfx.yaml", kModelManifest);
+        write_bytes(pack / "thing.glb", "a model's twelve bytes plus");
+        write_bytes(pack / "body.rgba", std::string_view("\x01\x02\x03\xff\x04\x05\x06\xff", 8));
+        const std::size_t before = heap_blocks.load(std::memory_order_relaxed);
+        for (int frame = 0; frame < 8; ++frame)
+            oa::app::bind_live_picture_replacements(renderer, player);
+        OA_CHECK(heap_blocks.load(std::memory_order_relaxed) == before);
+        OA_CHECK(gpu::bound_model_replacements() == nullptr);
+        // Read again, the same folder does give the model.
+        oa::app::forget_live_picture_replacements();
+        oa::app::bind_live_picture_replacements(renderer, player);
+        OA_CHECK(gpu::bound_model_replacements() != nullptr);
+        oa::app::forget_live_picture_replacements();
+        gpu::bind_model_replacements(nullptr);
+        std::filesystem::remove_all(player / "Graphics");
+    }
+    std::error_code ignored;
+    std::filesystem::remove_all(player, ignored);
 }
 
 } // namespace
 
 int main() {
+    check_a_bind_without_a_pack_costs_nothing();
     check_the_bind();
+    check_the_models_of_a_processor_drawn_picture();
     return oa::test::check_exit_status();
 }

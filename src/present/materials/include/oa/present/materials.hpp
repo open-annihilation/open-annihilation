@@ -478,6 +478,28 @@ class Lookup {
     /// @return the count
     [[nodiscard]] std::size_t model_count() const noexcept;
 
+    /// Returns a number no other lookup of this run has, which tells a
+    /// lookup from another made later at its address.
+    ///
+    /// @return the number
+    [[nodiscard]] uint64_t serial() const noexcept { return serial_; }
+
+    /// What a lookup holds in memory, part by part.
+    struct HeldParts {
+        std::size_t model_bytes{};    ///< the models' files
+        std::size_t picture_bytes{};  ///< the pictures, every frame of each
+        std::size_t material_bytes{}; ///< the maps the materials copied
+        std::size_t suns{};           ///< how many maps have a sun
+        std::size_t effects{};        ///< how many packs list whole-picture effects
+        std::size_t shaders{};        ///< how many packs or packages give shaders
+    };
+
+    /// Counts what the lookup holds, part by part: what the installed packs
+    /// cost a renderer that reads them.
+    ///
+    /// @return the bytes and counts
+    [[nodiscard]] HeldParts held_parts() const noexcept;
+
     /// Checks whether a live frame can use any replacement in the lookup.
     ///
     /// @return true for a picture, model, whole-picture effect or unit shader
@@ -830,6 +852,7 @@ class Lookup {
     [[nodiscard]] static Picture picture_of(const StoredPicture& picture);
 
     std::size_t byte_cap_;
+    uint64_t serial_{};
     std::size_t installed_bytes_{0};
     uint64_t next_order_{1};
     std::unordered_map<std::string, std::vector<PictureSource>, ArchiveHash, ArchiveEqual>

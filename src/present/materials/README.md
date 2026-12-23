@@ -44,7 +44,10 @@ library `oa-present-materials`.
   a mod carries and the player has installed, in the order they are
   installed: each one's folder, id, name, version, whether it is for the game
   being played, the models it replaces, and why its manifest was refused. It
-  opens only manifests. `lookup_from_packs` makes the lookup from that list.
+  opens only manifests. `lookup_from_packs` makes the lookup from that list:
+  whole, or with `PackParts::models` only the packs' models and the pictures
+  their surfaces name, for a renderer that leaves the battlefield to the
+  processor. `Lookup::held_parts` counts what a lookup holds of each part.
   `lookup_from_installed_folders` does both for folders the caller names.
 - `install_shaders` keeps one pack's OAShaders, read and checked from the
   folders its `shaders` lists; an empty list drops them. Every pack's list is

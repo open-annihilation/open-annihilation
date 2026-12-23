@@ -15,6 +15,7 @@
 #include "oa/present/materials.hpp"
 #include "oa/present/model/model_library.hpp"
 #include "oa/present/model_binding/replacements.hpp"
+#include "oa/present/model_pipeline/mesh_raster.hpp"
 #include "oa/present/scene/frame.hpp"
 #include "oa/present/scene/render_profile.hpp"
 #include "oa/sim/script_vm.hpp"
@@ -29,6 +30,7 @@
 #include <iostream>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <span>
 #include <sstream>
 #include <string>
@@ -891,6 +893,103 @@ void writes_ten_team_pictures_from_the_teams_shades() {
     OA_CHECK(face.sequence[1].indices[0] == 11);
 }
 
+void indexes_a_picture_in_each_colour_set_it_is_drawn_in() {
+    // Two sets of colours: in the first an index is its grey level, in the
+    // second 255 less it.
+    struct TwoSets {
+        std::array<std::array<uint8_t, 1024>, 2> palettes{};
+        oa::present::GameRenderProfile profile{};
+    } sets;
+
+    for (std::size_t index = 0; index < 256; ++index)
+        for (std::size_t channel = 0; channel < 3; ++channel) {
+            sets.palettes[0][index * 4 + channel] = static_cast<uint8_t>(index);
+            sets.palettes[1][index * 4 + channel] = static_cast<uint8_t>(255 - index);
+        }
+    sets.profile.context = &sets;
+    sets.profile.colours = [](void* context, oa::present::PictureUse, uint8_t set) {
+        oa::present::ColourTables colours;
+        colours.palette = static_cast<const TwoSets*>(context)->palettes[set % 2];
+        return colours;
+    };
+    sets.profile.model.texture_key = 0;
+    sets.profile.model.image_key = 255;
+    const oa::formats::objects3d::Model shipped = one_piece();
+    materials::Lookup lookup;
+    install_thing(
+        lookup, oa::test::painted_triangle_glb(), {{"body", "thing/body", false}}, four_texels
+    );
+    binding::Replacements replacements;
+    const auto drawn = replacements.find(&lookup, "objects3d/thing.3do", shipped, sets.profile);
+    OA_CHECK(drawn != nullptr);
+    if (drawn == nullptr)
+        return;
+    Readied first(drawn);
+    Readied second(drawn);
+    OA_CHECK(replacements.dress(first.mesh, 0, first.faces, 0));
+    OA_CHECK(replacements.dress(second.mesh, 0, second.faces, 1));
+    const scene::FacePicture* const light = first.faces[0].indexed;
+    const scene::FacePicture* const dark = second.faces[0].indexed;
+    OA_CHECK(light != nullptr && dark != nullptr && light != dark);
+    if (light == nullptr || dark == nullptr || light->indices == nullptr ||
+        dark->indices == nullptr)
+        return;
+    // Black, white, the grey of level 128 and a white that is clear but not
+    // cut out. In the first set black's own index, 0, is the texture key and
+    // white's, 255, the image key; in the second it is the other way about.
+    OA_CHECK(light->width == 2 && light->height == 2 && dark->width == 2 && dark->height == 2);
+    OA_CHECK(light->indices[0] == 1 && light->indices[1] == 254);
+    OA_CHECK(light->indices[2] == 128 && light->indices[3] == 254);
+    OA_CHECK(dark->indices[0] == 254 && dark->indices[1] == 1);
+    OA_CHECK(dark->indices[2] == 127 && dark->indices[3] == 1);
+    // The picture's own colours stay beside its indices, the same for both.
+    OA_CHECK(first.faces[0].colours != nullptr);
+    OA_CHECK(first.faces[0].colours == second.faces[0].colours);
+    // A model readied again in a set takes the indices already written.
+    Readied again(drawn);
+    OA_CHECK(replacements.dress(again.mesh, 0, again.faces, 0));
+    OA_CHECK(again.faces[0].indexed == light);
+
+    // The one model drawn under each set shows that set's index at the same
+    // point: the triangle's corner at the picture's top left, which is
+    // black. Each file unit is drawn eight pixels wide here.
+    const auto shown = [&](Readied& readied) {
+        const std::vector<scene::MeshObject> objects{{readied.faces, false}};
+        readied.mesh.objects = objects;
+        const std::vector<scene::MeshPiece> pieces{
+            {0, scene::piece_visible, drawn->objects[0].vertices}
+        };
+        std::array<uint8_t, 16 * 16> indices{};
+        std::array<uint8_t, 16 * 16> depth{};
+        indices.fill(77);
+        oa::present::model_pipeline::MeshLook look;
+        look.policy = &sets.profile.model;
+        // The file's y is the height: the triangle is laid out by x and y.
+        oa::present::model_pipeline::draw_mesh(
+            {indices.data(), depth.data(), 16, 16},
+            readied.mesh,
+            pieces,
+            {},
+            look,
+            [](void*, const scene::FixedPoint& point) {
+                return oa::present::drawing::DepthVertex{point.x >> 13, point.y >> 13, 0};
+            },
+            nullptr
+        );
+        readied.mesh.objects = {};
+        return indices[1 * 16 + 2];
+    };
+    OA_CHECK(shown(first) == 1);
+    OA_CHECK(shown(second) == 254);
+
+    // The game's palette changes: the same pictures hold the new indices.
+    for (std::size_t channel = 0; channel < 3; ++channel)
+        sets.palettes[0][128 * 4 + channel] = 0;
+    replacements.recolour(sets.profile);
+    OA_CHECK(first.faces[0].indexed == light);
+    OA_CHECK(light->indices[2] == 127);
+}
+
 void finds_every_model_again_for_another_lookup() {
     const oa::formats::objects3d::Model shipped = one_piece();
     Rules rules;
@@ -930,6 +1029,28 @@ void finds_every_model_again_for_another_lookup() {
     Readied late(old_model);
     OA_CHECK(replacements.dress(late.mesh, 0, late.faces, 0));
     OA_CHECK(late.faces[0].colours == old_picture);
+
+    // A lookup made at the address of one that is gone is another lookup:
+    // its model, here one with surfaces after one without, is found afresh.
+    std::optional<materials::Lookup> slot;
+    slot.emplace();
+    install_thing(*slot, oa::test::painted_triangle_glb(), {}, {});
+    binding::Replacements at_one_address;
+    const auto bare = at_one_address.find(&*slot, "objects3d/thing.3do", shipped, rules.profile);
+    OA_CHECK(bare != nullptr);
+    slot.reset();
+    slot.emplace();
+    install_thing(
+        *slot, oa::test::painted_triangle_glb(), {{"body", "thing/body", false}}, four_texels
+    );
+    const auto surfaced =
+        at_one_address.find(&*slot, "objects3d/thing.3do", shipped, rules.profile);
+    OA_CHECK(surfaced != nullptr && surfaced != bare);
+    if (surfaced == nullptr)
+        return;
+    Readied surfaced_readied(surfaced);
+    OA_CHECK(at_one_address.dress(surfaced_readied.mesh, 0, surfaced_readied.faces, 0));
+    OA_CHECK(surfaced_readied.faces[0].colours != nullptr);
 }
 
 /// The game's own model of three pieces, each under the one before: a base,
@@ -1238,6 +1359,7 @@ int main() {
     marks_a_model_without_surfaces_and_leaves_its_faces();
     refuses_a_model_whose_surfaces_do_not_fit();
     writes_ten_team_pictures_from_the_teams_shades();
+    indexes_a_picture_in_each_colour_set_it_is_drawn_in();
     finds_every_model_again_for_another_lookup();
     keeps_a_piece_of_the_games_own_model();
     leaves_a_kept_pieces_faces_as_the_game_made_them();

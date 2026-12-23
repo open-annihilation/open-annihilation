@@ -48,6 +48,8 @@ bool supports(const Capabilities& capabilities, Setting setting) noexcept {
         return capabilities.heat_distortion;
     case Setting::effects:
         return capabilities.effects;
+    case Setting::replacement_models:
+        return capabilities.replacement_models;
     }
     return false;
 }
@@ -82,6 +84,8 @@ std::string_view describe(Setting setting) noexcept {
         return "heat distortion";
     case Setting::effects:
         return "effects";
+    case Setting::replacement_models:
+        return "replacement models";
     }
     return "drawing";
 }

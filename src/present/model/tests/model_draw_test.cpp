@@ -3,6 +3,8 @@
 
 #include "oa/present/model/model_draw.hpp"
 #include "oa/present/display.hpp"
+#include "oa/present/model_pipeline.hpp"
+#include "oa/present/model_pipeline/mesh_raster.hpp"
 #include "oa/present/surface.hpp"
 
 #include <algorithm>
@@ -1012,7 +1014,153 @@ void test_policy_shading() {
     CHECK(draw(oa::present::ModelShading::corner_wrapped, 0) == wrapped);
 }
 
+// The raster every game shares draws a model's faces into an image with a
+// depth plane exactly as the image builders draw them, unlit and lit: the
+// turret's barrel over its base, each read through the shade table's row
+// where the building is lit.
+void test_shared_raster_draws_the_builders_image() {
+    namespace pipeline = oa::present::model_pipeline;
+    namespace scene_draws = oa::present::scene;
+    for (const bool lit : {false, true}) {
+        Scene scene(turret_model());
+        scene.unit->flags |= OA_UNIT_FLAG_BUILDING;
+        scene.renderer.policy.shading = oa::present::ModelShading::corner_wrapped;
+        scene.renderer.policy.light_scale = 5.0F;
+        set_model_light(scene.renderer, -80, 100, 25);
+        const ModelRef model = scene.ref();
+        update_model_transforms(model);
+        constexpr auto shaded = static_cast<uint16_t>(oa::sim::model_runtime::PieceFlag::shaded);
+        for (auto& piece : scene.instance.pieces())
+            piece.flags |= shaded;
+        const ImageFrame frame = measure_model_bounds(scene.instance, nullptr);
+        const auto plane = static_cast<std::size_t>(frame.width) * frame.height;
+        oa::present::SpriteBuffer built;
+        allocate_depth_image(built, frame.width, frame.height);
+        built.sprite.origin_x = static_cast<int16_t>(frame.origin_x);
+        built.sprite.origin_y = static_cast<int16_t>(frame.origin_y);
+        if (lit)
+            build_shaded_model_image(scene.renderer, built.sprite, model, 0, pass_all_pieces);
+        else
+            build_model_image(scene.renderer, built.sprite, model, 0, pass_all_pieces);
+
+        oa::present::SpriteBuffer drawn;
+        allocate_depth_image(drawn, frame.width, frame.height);
+        std::vector<scene_draws::MeshPiece> pieces;
+        for (const auto& piece : scene.instance.pieces())
+            pieces.push_back(
+                {piece.object_index,
+                 static_cast<uint8_t>(piece.flags & 7U),
+                 piece.transformed_vertices}
+            );
+        pipeline::MeshLook look;
+        look.policy = &scene.renderer.policy;
+        look.lit = lit;
+        look.still = true;
+        if (lit)
+            look.shade = scene.display.shade;
+        ImageFrame placed = frame;
+        pipeline::draw_mesh(
+            {static_cast<uint8_t*>(drawn.sprite.data),
+             static_cast<uint8_t*>(drawn.sprite.aux),
+             frame.width,
+             frame.height},
+            model.prepared->mesh,
+            pieces,
+            {},
+            look,
+            [](void* context, const scene_draws::FixedPoint& point) {
+                const auto whole = [](int32_t value) {
+                    return static_cast<int32_t>(
+                        static_cast<int16_t>(static_cast<uint32_t>(value) >> 16)
+                    );
+                };
+                const auto& origin = *static_cast<const ImageFrame*>(context);
+                const auto at = pipeline::project_screen(
+                    whole(point.x), whole(point.y), whole(-point.z), false
+                );
+                return oa::present::drawing::DepthVertex{
+                    at.x + origin.origin_x,
+                    at.y + origin.origin_y,
+                    model_depth_base + whole(point.y)
+                };
+            },
+            &placed
+        );
+        const auto* built_pixels = static_cast<const uint8_t*>(built.sprite.data);
+        const auto* built_depth = static_cast<const uint8_t*>(built.sprite.aux);
+        const auto* drawn_pixels = static_cast<const uint8_t*>(drawn.sprite.data);
+        const auto* drawn_depth = static_cast<const uint8_t*>(drawn.sprite.aux);
+        CHECK(std::equal(built_pixels, built_pixels + plane, drawn_pixels));
+        CHECK(std::equal(built_depth, built_depth + plane, drawn_depth));
+        // Both hold the model: the base's ink, as it is or through the
+        // light's row, and the barrel two units above it.
+        const std::size_t centre =
+            static_cast<std::size_t>(frame.origin_y) * frame.width + frame.origin_x;
+        CHECK(drawn_pixels[centre - 4] != image_key);
+        CHECK((drawn_pixels[centre - 4] == ink) == !lit);
+        CHECK(std::count(drawn_depth, drawn_depth + plane, model_depth_base + 2) != 0);
+    }
+}
+
+// A replaced unit without a kept image of its own is drawn from an image with
+// a depth plane, as the passenger of a carrier whose image has none, and as
+// a unit with no image at all: its barrel stands over its base, whose piece
+// comes after it. The game's own model there keeps the flat pieces in their
+// order, the base over the barrel.
+void test_replaced_unit_without_an_image_keeps_its_heights() {
+    // How many pixels of the base's square, at a place on the screen, show
+    // the barrel.
+    const auto barrel_on_base = [](const Scene& scene, int x, int y) {
+        int shown = 0;
+        for (int row = y - 7; row < y + 7; ++row)
+            for (int column = x - 7; column < x + 7; ++column)
+                shown += scene.pixel(column, row) == barrel_ink ? 1 : 0;
+        return shown;
+    };
+
+    struct Passenger {
+        oa::sim::model_runtime::Instance* instance{};
+        const PreparedModel* prepared{};
+        ModelState state{};
+    };
+
+    for (const bool replaced : {false, true}) {
+        Scene scene;
+        const auto shape = turret_model();
+        auto instance = oa::sim::model_runtime::make_instance(shape);
+        PreparedModel prepared = prepare_model(scene.library, shape);
+        prepared.mesh.from_pack = replaced;
+        Passenger passenger{&instance, &prepared, {}};
+        oa::Unit& cargo = scene.world->units[2];
+        cargo.def = oa::oa_ref_from_index(1);
+        constexpr int cargo_x = 140;
+        constexpr int cargo_y = 100;
+        cargo.position = {cargo_x * unit_fixed, 0, cargo_y * unit_fixed};
+        cargo.attach_parent = oa::oa_ref_from_index(1);
+        scene.unit->attach_first_child = oa::oa_ref_from_index(2);
+        scene.renderer.user = &passenger;
+        scene.renderer.model_of = [](void* user, const oa::Unit& unit) -> ModelRef {
+            auto& held = *static_cast<Passenger*>(user);
+            return {held.instance, held.prepared, &held.state, &unit, nullptr};
+        };
+        draw_linked_model(scene.renderer, &scene.screen.surface, scene.ref(), true);
+        CHECK(scene.state.image.sprite.data != nullptr && scene.state.image.sprite.aux == nullptr);
+        CHECK(scene.pixel(cargo_x - 4, cargo_y) == ink);
+        CHECK((barrel_on_base(scene, cargo_x, cargo_y) != 0) == replaced);
+
+        Scene alone(shape);
+        const ModelRef drawn{&instance, &prepared, &alone.state, alone.unit, nullptr};
+        update_model_transforms(drawn);
+        draw_model(alone.renderer, &alone.screen.surface, drawn, 0, 0, true);
+        CHECK(alone.state.image.sprite.data == nullptr);
+        CHECK(alone.pixel(96, 100) == ink);
+        CHECK((barrel_on_base(alone, 100, 100) != 0) == replaced);
+    }
+}
+
 int main() {
+    test_replaced_unit_without_an_image_keeps_its_heights();
+    test_shared_raster_draws_the_builders_image();
     test_policy_shading();
     test_mobile_nanoframe_moving_pieces();
     test_bounds();

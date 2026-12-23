@@ -843,12 +843,17 @@ struct RendererInfo {
 
 /// Every renderer, in the order of Renderer and of the Graphics page.
 inline constexpr std::array<RendererInfo, 4> renderer_table{{
-    {Renderer::software, "software", "Software", HardwareAcceleration::off, {}, std::nullopt},
+    {Renderer::software,
+     "software",
+     "Software",
+     HardwareAcceleration::off,
+     {.replacement_models = true},
+     std::nullopt},
     {Renderer::hardware_2d,
      "hardware-2d",
      "Hardware 2D",
      HardwareAcceleration::basic,
-     {.uses_card = true},
+     {.uses_card = true, .replacement_models = true},
      Renderer::software},
     {Renderer::legacy_3d,
      "legacy-3d",
@@ -873,7 +878,8 @@ inline constexpr std::array<RendererInfo, 4> renderer_table{{
       .effects = true,
       .depth_buffers = true,
       .programmable_materials = true,
-      .heat_distortion = true},
+      .heat_distortion = true,
+      .replacement_models = true},
      Renderer::legacy_3d},
 }};
 

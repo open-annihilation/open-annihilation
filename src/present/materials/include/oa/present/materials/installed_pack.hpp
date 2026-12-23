@@ -98,6 +98,16 @@ struct InstalledPack {
     std::span<const std::filesystem::path> carried = {}
 );
 
+/// Which parts of the installed graphics packs a lookup is read with.
+enum class PackParts : uint8_t {
+    /// Every part: pictures, models, materials, suns, effects and shaders.
+    all,
+    /// The models and the pictures their surfaces name, for a renderer that
+    /// leaves the battlefield to the processor: no other file of a pack is
+    /// opened, and no shader folder is read.
+    models,
+};
+
 /// Reads listed graphics packs, and standalone shader packages, into one lookup.
 ///
 /// Installs the packs for the game being played, in the order given, and
@@ -107,16 +117,22 @@ struct InstalledPack {
 /// is installed. A playing id that is not a base game gives an empty lookup,
 /// and neither a pack nor a shader folder is read.
 ///
+/// With PackParts::models only each pack's models are read, and of its
+/// pictures those a model's surfaces name: no other picture, no material,
+/// sun, effect or shader is read or held, and `shader_folders` is left alone.
+///
 /// @param listed the packs, from installed_packs
 /// @param shader_folders the installed shader package folders
 /// @param playing_id the base game being played
 /// @param[out] notes where each pack or part passed over is noted; null keeps none
+/// @param parts which parts of the packs are read
 /// @return the lookup, or null when the packs could not be held in memory
 [[nodiscard]] std::unique_ptr<Lookup> lookup_from_packs(
     std::vector<InstalledPack> listed,
     std::span<const std::filesystem::path> shader_folders,
     std::string_view playing_id,
-    std::vector<std::string>* notes = nullptr
+    std::vector<std::string>* notes = nullptr,
+    PackParts parts = PackParts::all
 );
 
 /// Reads graphics packs and standalone shader packages into one lookup.

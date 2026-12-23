@@ -10,6 +10,7 @@
 #include "oa/test/scratch_directory.hpp"
 #include "spawn_game_check.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <filesystem>
 #include <iostream>
@@ -43,15 +44,26 @@ int main(int argc, char** argv) {
         std::cerr << launch.output;
     OA_CHECK(status == 0);
     const std::string& said = launch.output;
-    // The game names the pack's model each time the pack changed and was
-    // drawn: without its surfaces, with them, without them again, and with a
-    // kept piece.
+    // What the game measured and what it held of the packs goes to this
+    // test's log, whether it passed or not.
+    for (std::size_t start = 0; start < said.size();) {
+        const std::size_t end = std::min(said.find('\n', start), said.size());
+        const std::string line = said.substr(start, end - start);
+        if (line.find("pack surfaces: ") != std::string::npos ||
+            line.find("graphics packs for ") != std::string::npos)
+            std::cout << line << '\n';
+        start = end + 1;
+    }
+    // The game names the pack's model each time the pack changed or another
+    // renderer read it, and it was drawn: in Full 3D without its surfaces,
+    // with them, without them again, and with a kept piece; in Software whole
+    // and as its model alone; in Hardware 2D; and in Software for the thirty.
     const std::string drawn =
         "graphics pack example-units: objects3d/armcom.3do: drawn from the pack's model";
     std::size_t times = 0;
     for (std::size_t at = said.find(drawn); at != std::string::npos; at = said.find(drawn, at + 1))
         ++times;
-    OA_CHECK(times == 4);
+    OA_CHECK(times == 8);
     // It refuses it once, for the kept piece the commander has not got, in
     // one line that names the piece.
     const std::string refused = "the game's own model is drawn";
@@ -82,6 +94,32 @@ int main(int argc, char** argv) {
         said.find("pack surfaces: the kept piece shows the commander's own colours at ") !=
         std::string::npos
     );
+    // Software and Hardware 2D drew both commanders from the pack's model,
+    // finished, being built and damaged, and nothing else of the pack.
+    for (const char* line : {
+             "pack surfaces: Software, finished: commander 0 of team ",
+             "pack surfaces: Software, finished: commander 1 of team ",
+             "pack surfaces: Software, being built: commander 0 of team ",
+             "pack surfaces: Software, being built: commander 1 of team ",
+             "pack surfaces: Software, damaged: commander 0 of team ",
+             "pack surfaces: Software, damaged: commander 1 of team ",
+             "pack surfaces: Hardware 2D, finished: commander 0 of team ",
+             "pack surfaces: Hardware 2D, finished: commander 1 of team ",
+             "pixels, all by a replaced unit",
+             "pack surfaces: Software draws the whole pack as its model alone",
+             "pack surfaces: Hardware 2D's battlefield is Software's, pixel for pixel",
+             // The model's file and its two pictures of 64 by 64, and no
+             // other part of the pack, are held for these renderers.
+             "graphics packs for software: 1 models of ",
+             "graphics packs for hardware-2d: 1 models of ",
+             " bytes, pictures of 32768 bytes, materials of 0 bytes, 0 suns, 0 effect lists, "
+             "0 shader sources",
+             "pack surfaces: thirty commanders in Software with the pack: ",
+             "pack surfaces: thirty commanders in Software without the pack: 0 drawn",
+         })
+        OA_CHECK(said.find(line) != std::string::npos);
+    // Full 3D holds the whole pack: its eight pictures, the ground among them.
+    OA_CHECK(said.find("graphics packs for full-3d: 1 models of ") != std::string::npos);
 #endif
     return oa::test::check_exit_status();
 }

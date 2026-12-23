@@ -7,6 +7,7 @@
 
 #include "oa/present/model/mesh_raster.hpp"
 #include "oa/present/model_pipeline.hpp"
+#include "oa/present/model_pipeline/mesh_raster.hpp"
 #include "oa/present/blit.hpp"
 #include "oa/present/display.hpp"
 #include "oa/present/drawing/planes.hpp"
@@ -212,6 +213,36 @@ std::size_t plane_size(const Sprite& sprite) noexcept {
     return static_cast<std::size_t>(sprite.width) * sprite.height;
 }
 
+// Where a model's image is drawn: the image, whether it is drawn double
+// size, the depth its heights are counted from and the samples to a game
+// pixel.
+struct ImagePlacement {
+    const Sprite* target{};
+    bool doubled{};
+    int32_t depth_base{};
+    uint32_t samples{1};
+};
+
+// Projects one posed vertex into image space, `samples` to a game pixel;
+// its depth stays in game pixels.
+present::DepthVertex
+project_image_point(const ImagePlacement& placement, const FixedVector3& v) noexcept {
+    int32_t x = hi_at(v.x, placement.samples);
+    int32_t y = hi_at(v.y, placement.samples);
+    int32_t z = hi_at(wrap_sub(0, v.z), placement.samples);
+    if (placement.doubled) {
+        x <<= 1;
+        y <<= 1;
+        z <<= 1;
+    }
+    const auto projected = model_pipeline::project_screen(x, y, z, false);
+    present::DepthVertex vertex{};
+    vertex.x = projected.x + placement.target->origin_x;
+    vertex.y = projected.y + placement.target->origin_y;
+    vertex.depth = placement.depth_base + hi(v.y);
+    return vertex;
+}
+
 // Projects a piece's vertices into image space, `samples` to a game pixel;
 // depths stay in game pixels.
 void project_image_vertices(
@@ -222,24 +253,27 @@ void project_image_vertices(
     uint32_t samples,
     std::vector<present::DepthVertex>& out
 ) {
+    const ImagePlacement placement{&target, doubled, depth_base, samples};
     out.clear();
-    for (const FixedVector3& v : piece.transformed_vertices) {
-        int32_t x = hi_at(v.x, samples);
-        int32_t y = hi_at(v.y, samples);
-        int32_t z = hi_at(wrap_sub(0, v.z), samples);
-        if (doubled) {
-            x <<= 1;
-            y <<= 1;
-            z <<= 1;
-        }
-        const auto projected = model_pipeline::project_screen(x, y, z, false);
-        present::DepthVertex vertex{};
-        vertex.x = projected.x + target.origin_x;
-        vertex.y = projected.y + target.origin_y;
-        vertex.depth = depth_base + hi(v.y);
-        out.push_back(vertex);
-    }
+    for (const FixedVector3& v : piece.transformed_vertices)
+        out.push_back(project_image_point(placement, v));
 }
+
+// Tells whether an installed graphics pack gave the model a unit is drawn
+// from: its faces are in no painting order, so its image always has a depth
+// plane and the shared raster draws it (model_pipeline::draw_mesh).
+bool from_pack(const ModelRef& model) noexcept {
+    return model.prepared != nullptr && model.prepared->mesh.from_pack;
+}
+
+void draw_model_pieces(
+    ModelRenderer& renderer,
+    Surface* target,
+    const ModelRef& model,
+    int32_t camera_x,
+    int32_t camera_z,
+    bool first_frame
+);
 
 // Starts the double-size pass of an anti-aliased building image in the
 // composite buffer; returns the target to draw into. An image drawn finer
@@ -271,6 +305,61 @@ void finish_image_pass(ModelRenderer& renderer, Sprite& image, const Sprite* tar
     if (const present::DisplayContext* display = present::display_context(); display != nullptr)
         present::blend_downsample_sprite(*display, *target, image);
     copy_sparse_depth(*target, image);
+}
+
+// Draws the pieces a pass names of a model a graphics pack gave into an
+// image, with the pack's own pictures and the owner's colour, through the
+// raster every game shares: what build_model_image and
+// build_shaded_model_image draw of such a model.
+void draw_pack_image(
+    ModelRenderer& renderer,
+    Sprite& image,
+    const ModelRef& model,
+    uint8_t owner,
+    int32_t pass,
+    bool lit
+) {
+    thread_local std::vector<scene::MeshPiece> pieces;
+    Sprite* target = begin_image_pass(renderer, image, model, pass);
+    ImagePlacement placement{target, target != &image, vertex_depth_base(model), renderer.samples};
+    pieces.clear();
+    for (const PieceState& piece : model.instance->pieces())
+        pieces.push_back(
+            {piece.object_index,
+             static_cast<uint8_t>(piece.flags & (piece_visible | piece_cached | piece_shaded)),
+             piece.transformed_vertices}
+        );
+    // An unfinished unit draws every visible piece, whichever pass asks.
+    model_pipeline::PiecePass which{};
+    if (pass != pass_all_pieces && model.unit->build_remaining == 0.0F) {
+        which.mask = static_cast<uint8_t>(piece_visible | piece_cached);
+        which.value = static_cast<uint8_t>(
+            pass == pass_cached_pieces ? piece_visible | piece_cached : piece_visible
+        );
+    }
+    model_pipeline::MeshLook look;
+    look.policy = &renderer.policy;
+    look.team = renderer.team_colors[owner % std::size(renderer.team_colors)];
+    look.lit = lit;
+    look.still = pass != pass_moving_pieces;
+    if (const present::DisplayContext* display = present::display_context();
+        lit && display != nullptr && display->shade_table != nullptr)
+        look.shade = {display->shade_table, static_cast<std::size_t>(present::shade_table_size)};
+    model_pipeline::draw_mesh(
+        {static_cast<uint8_t*>(target->data),
+         static_cast<uint8_t*>(target->aux),
+         target->width,
+         target->height},
+        model.prepared->mesh,
+        pieces,
+        which,
+        look,
+        [](void* context, const scene::FixedPoint& point) {
+            return project_image_point(*static_cast<const ImagePlacement*>(context), point);
+        },
+        &placement
+    );
+    finish_image_pass(renderer, image, target);
 }
 
 void allocate_planes(present::SpriteBuffer& buffer, int32_t width, int32_t height, bool depth) {
@@ -784,24 +873,7 @@ void draw_model(
         draw_unit_model(renderer, target, model, camera_x, camera_z, first_frame);
         return;
     }
-    const formats::objects3d::Model& source = model.instance->model();
-    const auto pieces = model.instance->pieces();
-    for (std::size_t n = pieces.size(); n != 0; --n) {
-        const PieceState& piece = pieces[n - 1];
-        if ((piece.flags & piece_visible) != 0)
-            draw_piece_flat(
-                renderer,
-                target,
-                *model.unit,
-                camera_x,
-                camera_z,
-                source.objects[piece.object_index],
-                model.prepared->objects[piece.object_index],
-                piece,
-                model.unit->owner_index,
-                first_frame
-            );
-    }
+    draw_model_pieces(renderer, target, model, camera_x, camera_z, first_frame);
 }
 
 void draw_piece_flat(
@@ -863,9 +935,11 @@ bool build_image_into(
     const ImageFrame frame = retained_frame != nullptr
                                  ? *retained_frame
                                  : measure_bounds_at(*model.instance, nullptr, renderer.samples);
-    const bool depth = retained_depth.value_or(
-        attached || (unit.flags2 & OA_UNIT_FLAG2_Z_BUFFER) != 0 || unit.build_remaining != 0.0F
-    );
+    const bool depth =
+        from_pack(model) ||
+        retained_depth.value_or(
+            attached || (unit.flags2 & OA_UNIT_FLAG2_Z_BUFFER) != 0 || unit.build_remaining != 0.0F
+        );
     if (depth)
         allocate_depth_image(image, frame.width, frame.height);
     else
@@ -903,6 +977,31 @@ bool builds_in_composite(const ModelRenderer& renderer, const ModelRef& model, i
            is_building(*model.unit) && pass != 0;
 }
 
+// Draws every visible piece of a model a graphics pack gave that has no kept
+// image, in the place of the order where draw_piece_flat draws a shipped
+// model's pieces: from an image the shared raster fills, with a depth
+// plane, laid at the unit's place.
+void draw_pack_pieces(
+    ModelRenderer& renderer,
+    Surface* target,
+    const ModelRef& model,
+    int32_t camera_x,
+    int32_t camera_z
+) {
+    thread_local present::SpriteBuffer image;
+    if (!build_image_into(renderer, model, true, pass_all_pieces, image))
+        return;
+    const Unit& unit = *model.unit;
+    const uint32_t samples = renderer.samples;
+    present::draw_sprite(
+        target,
+        &image.sprite,
+        hi_at(wrap_sub(unit.position.x, camera_x), samples) + renderer.origin_x,
+        hi_at(wrap_sub(unit.position.z, camera_z), samples) -
+            (hi_at(unit.position.y, samples) >> 1) + renderer.origin_y
+    );
+}
+
 // Copies an image and its pixels.
 void copy_image(const present::SpriteBuffer& from, present::SpriteBuffer& to) {
     to.pixels = from.pixels;
@@ -932,7 +1031,7 @@ bool prepare_model_image(
             static_cast<int64_t>(frame.width) * frame.height > image_max_pixels)
             return false;
         state.deferred_image = frame;
-        state.deferred_image_depth = attached ||
+        state.deferred_image_depth = from_pack(model) || attached ||
                                      (model.unit->flags2 & OA_UNIT_FLAG2_Z_BUFFER) != 0 ||
                                      model.unit->build_remaining != 0.0F;
     } else {
@@ -1268,6 +1367,10 @@ void unit_model_pass(
         walk_carried([&](const Unit&, const ModelRef& carried) {
             if (!draws)
                 return;
+            if (from_pack(carried)) {
+                draw_pack_pieces(renderer, target, carried, camera_x, camera_z);
+                return;
+            }
             const formats::objects3d::Model& child_source = carried.instance->model();
             const auto child_pieces = carried.instance->pieces();
             for (std::size_t n = child_pieces.size(); n != 0; --n) {
@@ -1406,13 +1509,17 @@ void unit_model_pass(
 
 // Draws a model's visible pieces flat (draw_model without a cached image).
 void draw_model_pieces(
-    const ModelRenderer& renderer,
+    ModelRenderer& renderer,
     Surface* target,
     const ModelRef& model,
     int32_t camera_x,
     int32_t camera_z,
     bool first_frame
 ) {
+    if (from_pack(model)) {
+        draw_pack_pieces(renderer, target, model, camera_x, camera_z);
+        return;
+    }
     const formats::objects3d::Model& source = model.instance->model();
     const auto pieces = model.instance->pieces();
     for (std::size_t n = pieces.size(); n != 0; --n) {
@@ -1501,6 +1608,10 @@ void draw_planned_model(
 void build_model_image(
     ModelRenderer& renderer, Sprite& image, const ModelRef& model, uint8_t owner, int32_t pass
 ) {
+    if (from_pack(model)) {
+        draw_pack_image(renderer, image, model, owner, pass, false);
+        return;
+    }
     thread_local std::vector<present::DepthVertex> projected;
     thread_local std::vector<present::DepthVertex> corners;
     Sprite* target = begin_image_pass(renderer, image, model, pass);
@@ -1542,6 +1653,10 @@ void build_shaded_model_image(
         float z{};
     };
 
+    if (from_pack(model)) {
+        draw_pack_image(renderer, image, model, owner, pass, true);
+        return;
+    }
     thread_local std::vector<present::DepthVertex> projected;
     thread_local std::vector<present::ShadedVertex> corners;
     thread_local std::vector<Normal> faces;

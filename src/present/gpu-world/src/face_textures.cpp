@@ -35,6 +35,9 @@ constexpr uint8_t opaque = 255;
 /// The lookup bound for the picture that is drawing. Null leaves every face
 /// on its palette frame and asks nothing.
 const materials::Lookup* bound_replacements = nullptr;
+// The lookup a unit's replacement model is found in: bound_replacements, or
+// the models a picture drawn by the processor reads.
+const materials::Lookup* bound_models = nullptr;
 
 /// One corner of a face as the edge walk reads it.
 struct Corner {
@@ -367,6 +370,10 @@ bool replacements_apply(const renderer::Capabilities& capabilities) noexcept {
     return capabilities.programmable_materials;
 }
 
+bool models_apply(const renderer::Capabilities& capabilities) noexcept {
+    return capabilities.replacement_models;
+}
+
 std::unique_ptr<materials::Lookup> enhanced_lookup(const renderer::Capabilities& capabilities) {
     return materials::make_lookup(replacements_apply(capabilities));
 }
@@ -387,8 +394,25 @@ void bind_drawing_replacements(
                   !replacements_apply(renderer::engine_session().claims(renderer::Path::live))))
         bound = nullptr;
     bound_replacements = bound;
+    bound_models = bound;
     materials::bind_draw_light(materials::map_light(lookup, played_map));
     materials::bind_card_lookup(bound);
+}
+
+const materials::Lookup* bound_model_replacements() noexcept {
+    return bound_models;
+}
+
+void bind_model_replacements(const materials::Lookup* lookup) noexcept {
+    // A picture drawn by the processor takes no face picture, sun or shader
+    // of a pack, whatever a card's picture bound before it.
+    if (bound_replacements != nullptr) {
+        keep_drawn_faces = true;
+        bound_replacements = nullptr;
+        materials::bind_draw_light(materials::map_light(nullptr, {}));
+        materials::bind_card_lookup(nullptr);
+    }
+    bound_models = lookup != nullptr && lookup->model_count() != 0 ? lookup : nullptr;
 }
 
 const materials::Lookup* bound_drawing_replacements() noexcept {
@@ -436,9 +460,44 @@ std::unique_ptr<materials::Lookup> load_installed_replacements(
     std::span<const std::filesystem::path> carried,
     const std::filesystem::path& shaders
 ) {
-    const renderer::Capabilities claims = renderer::engine_session().claims(renderer::Path::live);
-    if (!sun_shadow_reads_pack(replacements_apply(claims), claims.uses_card))
+    return load_installed_replacements(
+        renderer::engine_session().claims(renderer::Path::live),
+        graphics,
+        playing_id,
+        notes,
+        carried,
+        shaders
+    );
+}
+
+std::unique_ptr<materials::Lookup> load_installed_replacements(
+    const renderer::Capabilities& claims,
+    const std::filesystem::path& graphics,
+    std::string_view playing_id,
+    std::vector<std::string>* notes,
+    std::span<const std::filesystem::path> carried,
+    const std::filesystem::path& shaders
+) {
+    // A picture with programmable materials reads every part of a pack, and
+    // so does one that draws the battlefield on the card, for the map's sun.
+    // One that leaves the battlefield to the processor reads the models
+    // alone, where it claims them.
+    const bool models_only =
+        !replacements_apply(claims) && !claims.draws_on_card && models_apply(claims);
+    if (!models_only && !sun_shadow_reads_pack(replacements_apply(claims), claims.uses_card))
         return nullptr;
+    if (models_only) {
+        std::unique_ptr<materials::Lookup> models = materials::lookup_from_packs(
+            materials::installed_packs(graphics, playing_id, carried),
+            {},
+            playing_id,
+            notes,
+            materials::PackParts::models
+        );
+        if (!models || models->model_count() == 0)
+            return nullptr;
+        return models;
+    }
     // The mod's packs go first, so at equal priority the player's own win.
     std::vector<materials::InstalledPack> packs =
         materials::installed_packs(graphics, playing_id, carried);

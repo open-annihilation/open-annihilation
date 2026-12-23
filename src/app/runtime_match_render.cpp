@@ -13,6 +13,7 @@
 #include "oa/app/far_view.hpp"
 #include "oa/ui/hud/command_buttons.hpp"
 #include "director_state.hpp"
+#include "live_picture_replacements.hpp"
 #include "match_models.hpp"
 #include "photo_state.hpp"
 #include "oa/app/hook_call.hpp"
@@ -142,7 +143,7 @@ int32_t terrain_height(void* user, const oa::FixedVec3& position) {
 std::shared_ptr<const oa::formats::objects3d::Model> unit_replacement(
     MatchModels& models, const oa::formats::objects3d::Model& shipped, const oa::UnitDef* def
 ) {
-    const auto* lookup = oa::present::gpu_world::bound_drawing_replacements();
+    const auto* lookup = oa::present::gpu_world::bound_model_replacements();
     if (lookup == nullptr || lookup->model_count() == 0 || def == nullptr ||
         models.profile == nullptr)
         return nullptr;
@@ -172,13 +173,16 @@ std::shared_ptr<const oa::formats::objects3d::Model> unit_replacement(
 /// @param drawn the model to draw it from
 /// @param[in,out] state the slot's draw state; its pictures are made again
 ///     when the instance is first drawn from this model
+/// @param[out] first_drawn true when the instance is first drawn from this
+///     model, and its points have never been placed
 /// @return the posed instance
 oa::sim::model_runtime::Instance& drawn_unit_instance(
     MatchModels& models,
     uint16_t slot,
     const oa::sim::model_runtime::Instance& instance,
     const std::shared_ptr<const oa::formats::objects3d::Model>& drawn,
-    model_render::ModelState& state
+    model_render::ModelState& state,
+    bool& first_drawn
 ) {
     static std::mutex guard;
     oa::sim::model_runtime::Instance* copy = nullptr;
@@ -191,7 +195,8 @@ oa::sim::model_runtime::Instance& drawn_unit_instance(
             units[slot] = std::make_unique<oa::sim::model_runtime::Instance>();
         copy = units[slot].get();
     }
-    if (copy->model_handle() != drawn)
+    first_drawn = copy->model_handle() != drawn;
+    if (first_drawn)
         invalidate_model_images(state);
     copy->take_drawn_pose(instance, drawn);
     // The pieces were set without the setters, which would mark the
@@ -224,14 +229,21 @@ model_render::ModelRef unit_model(MatchModels& models, uint16_t slot) {
     // A unit an installed pack gives a model of its own is drawn from an
     // instance of that model, posed as its own: the match keeps its own.
     if (const auto drawn = unit_replacement(models, instance.model(), def)) {
-        auto& copy = drawn_unit_instance(models, slot, instance, drawn, state);
-        return {
+        bool first_drawn = false;
+        auto& copy = drawn_unit_instance(models, slot, instance, drawn, state, first_drawn);
+        const model_render::ModelRef shown{
             &copy,
             &model_render::prepare_model(models.library, copy.model_handle()),
             &state,
             &record,
             def
         };
+        // Its points are placed at once: the frame's plan measures a unit by
+        // where its points last lay, and these have lain nowhere yet, so the
+        // processor would cut the first picture of the pack's model short.
+        if (first_drawn)
+            model_render::update_model_transforms(shown);
+        return shown;
     }
     return {
         &instance,
@@ -2615,6 +2627,16 @@ bool Runtime::draw_match_surface() {
         const auto place = match_view_place();
         remember_placed_view(place[0], place[1]);
     }
+    // A renderer that leaves the battlefield to the processor reads the
+    // installed packs' models here, before the units are planned from them.
+    // One that draws it on the card binds its packs with its own frame, and
+    // a frame the processor draws for it, far out or with no window, keeps
+    // what that bound.
+    if (!live_renderer_active() && !full_presentation() &&
+        !oa::ui::engine_settings::renderer_info(asked_renderer()).can.draws_on_card)
+        bind_live_picture_replacements(
+            active_renderer(), user_folder(), played_map_name(), played_mod_graphics_packs()
+        );
     // The frame's place between the ticks. Each draw notes the tick the
     // match is on first, so that the poses of the tick before are at hand.
     auto& models = match_models();

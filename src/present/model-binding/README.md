@@ -62,8 +62,13 @@ Namespace `oa::present::model_binding`, header
   (`scene::MeshFace::corners`) and its material's picture: in the picture's
   own colours (`scene::MeshFace::colours`), or as a team face of ten
   pictures in the game's own indices for a material that takes its owner's
-  colour. `recolour` writes those ten again after the game's team colours
-  change.
+  colour. A picture in its own colours is also written once, for each
+  colour set it is asked in, as the game's palette indices
+  (`scene::MeshFace::indexed`, `model_pipeline::index_picture`), which the
+  processor's raster draws in Software and Hardware 2D. `recolour` writes
+  the team pictures and those indices again after the game's palette or
+  team colours change, which is why the pictures' own colours are kept
+  beside them.
 - `model_for` chooses bytes. `Query::draw` uses the replacement when it
   is not empty, and the shipped bytes otherwise. `Query::simulation`,
   `Query::hit_test` and `Query::selection` use the shipped bytes, the same

@@ -2,8 +2,13 @@
 
 A graphics pack changes how the game looks. It leaves the simulation,
 saved games and network play alone. Models and their own pictures are
-for every renderer. Full 3D also draws replacement textures, terrain,
-effects and shaders. For installation and the switches in Settings, see
+for every renderer: Software, Hardware 2D and Full 3D draw a pack's models
+with the pictures their `surfaces` name and their owner's colour. Full 3D
+also draws replacement textures, terrain, effects and shaders. Legacy 3D
+keeps the shipped art and models, reading only a pack's map `suns` for
+real-time sun shadows. In Kingdoms a pack's models show in Full 3D; its
+Software and Hardware 2D follow. For installation and the switches in
+Settings, see
 [Playing with graphics packs](../graphics-packs/playing-with-graphics-packs.md).
 
 This guide walks through replacing one unit from start to finish: finding
@@ -383,8 +388,9 @@ A replacement model is a **glTF 2.0 binary** (`.glb`), declared under
 
 ### How pieces bind to the shipped model
 
-When Full 3D first draws a unit type whose model a pack replaces, the
-engine binds the `.glb` nodes to the shipped `.3do` pieces:
+When Software, Hardware 2D or Full 3D first draws a unit type whose model a
+pack replaces, the engine binds the `.glb` nodes to the shipped `.3do`
+pieces, the same way in each:
 
 - **Every shipped piece must have a matching node.** Node names match piece
   names ignoring ASCII case, taking the first unused node of that name. If
@@ -404,7 +410,8 @@ engine binds the `.glb` nodes to the shipped `.3do` pieces:
   16.16 fixed point), on the shipped model's stored axes (Y up).
 - **Simulation stays untouched.** Movement, weapon firepoints, hit bounds,
   saved games, network hashes and shattered debris keep the shipped model.
-  In Full 3D, pointer picking uses the drawn triangles of the replacement.
+  In Full 3D, pointer picking uses the drawn triangles of the replacement;
+  in Software and Hardware 2D it keeps the shipped model.
 - **Face colouring.** Each triangle of a bound piece takes the shipped
   piece's most common visible face (its texture or solid colour), or the
   model's most common face when the shipped piece has no visible faces of
@@ -439,7 +446,8 @@ item below:
   cameras, textures and images in the `.glb` are ignored (an image URI is
   never followed). UVs and materials are read only for a model that lists
   [surfaces](graphics-pack-standard.md#surfaces), which Full 3D draws while
-  its camera is not turned.
+  its camera is not turned, and Software and Hardware 2D draw in the game's
+  palette colours.
 
 ### Giving a model its own pictures and team colours
 
@@ -887,7 +895,12 @@ Then test it in the game:
 
 1. Open **Settings › Graphics** and set the renderer to **Full 3D**.
    This lets you check the replacement textures as well as the model.
-   A machine at the 256 MB graphics floor does not reach Full 3D.
+   A machine at the 256 MB graphics floor does not reach Full 3D. Software
+   and Hardware 2D draw a pack's models, with the pictures their `surfaces`
+   name and the owner's colour, in the game's palette colours, and nothing
+   else of it; Legacy 3D reads only map `suns` for sun shadows while
+   keeping the shipped art
+   ([What each renderer draws from a pack](graphics-pack-standard.md#what-each-renderer-draws-from-a-pack)).
 2. Start a skirmish on **Coast to Coast** playing Arm. The Arm Commander
    spawns immediately with the replacement model: its `torso`,
    `torso_crest` and `nanospray` draw with the replacement `glow` texture,

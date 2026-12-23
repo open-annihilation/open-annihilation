@@ -264,6 +264,10 @@ struct MeshFace {
     /// The pack's picture it shows in the picture's own colours, lit as the
     /// game lights a face. Null for a face that shows `picture` or `sequence`.
     const ColourPicture* colours{};
+    /// `colours` as the game's own palette indices, in the set of colours the
+    /// face was readied for, which the processor's raster draws
+    /// (model_pipeline::draw_mesh). Null where `colours` is.
+    const FacePicture* indexed{};
 };
 
 /// The faces of a model's object, in the order they draw.

@@ -419,16 +419,31 @@ void install_pack_shaders(
 /// @param lookup the lookup
 /// @param[out] error why an asset was not installed
 /// @param notes where a refusal is noted and passed over; null stops at the first
+/// @param parts which parts are installed: with PackParts::models the models
+///     and the pictures their surfaces name, and nothing else is opened
 /// @return true when every asset was installed, or each refusal was noted
 bool install_manifest(
     const fs::path& folder,
     const packs::Manifest& manifest,
     Lookup& lookup,
     std::string& error,
-    std::vector<std::string>* notes = nullptr
+    std::vector<std::string>* notes = nullptr,
+    PackParts parts = PackParts::all
 ) {
     const AssetSource source{manifest.id, manifest.priority};
+    const bool models_only = parts == PackParts::models;
+    // A picture is one a model draws when a surface of a model names it.
+    const auto drawn_by_a_model = [&](const packs::Asset& picture) {
+        for (const packs::Asset& model : manifest.assets)
+            if (model.role == packs::AssetRole::model)
+                for (const packs::ModelSurface& surface : model.surfaces)
+                    if (packs::archive_names_equal(surface.texture, picture.original))
+                        return true;
+        return false;
+    };
     for (const packs::Asset& asset : manifest.assets) {
+        if (models_only && asset.role != packs::AssetRole::model && !drawn_by_a_model(asset))
+            continue;
         if (install_asset(folder, asset, source, lookup, error))
             continue;
         if (notes == nullptr)
@@ -440,6 +455,8 @@ bool install_manifest(
                                                            : "; the game's own picture is drawn")
         ));
     }
+    if (models_only)
+        return true;
     if (!install_surfaces(manifest, source, lookup, error, notes))
         return false;
     install_pack_shaders(folder, manifest, source, lookup, notes);
@@ -536,7 +553,8 @@ std::unique_ptr<Lookup> lookup_from_packs(
     std::vector<InstalledPack> listed,
     std::span<const fs::path> shader_folders,
     std::string_view playing_id,
-    std::vector<std::string>* notes
+    std::vector<std::string>* notes,
+    PackParts parts
 ) {
     // An expansion, a profile id and an unknown id are not base games. No
     // shader folder is read for one: a shader package's games are not asked
@@ -556,13 +574,15 @@ std::unique_ptr<Lookup> lookup_from_packs(
                 ));
             else if (pack.for_this_game)
                 static_cast<void>(
-                    install_manifest(pack.folder, pack.manifest, *lookup, error, &noted)
+                    install_manifest(pack.folder, pack.manifest, *lookup, error, &noted, parts)
                 );
             // A manifest may name 32768 assets; it is not kept while the next pack's
             // pictures are read.
             pack = {};
         }
         std::vector<shader_packs::Shader> standalone;
+        if (parts == PackParts::models)
+            return lookup;
         for (const fs::path& folder : shader_folders) {
             shader_packs::Shader shader;
             error.clear();

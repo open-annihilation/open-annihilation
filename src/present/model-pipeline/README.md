@@ -22,6 +22,16 @@ lives here once.
 | `build_texture_index`, `find_texture_sequence`, `fold_texture_name` | one texture index over a game's loaded GAF archives: sequences in load order with one-based links, a folded name kept by its first archive, and each sequence's team flag from the profile's `team_sequence` |
 | `classify_texture_binding` | a face's binding from its sequence's frame count and team flag: empty, single, animated or team |
 | `step_cursors_last_first` | steps registered animation cursors, last registered first |
+| `draw_mesh` (`model_pipeline/mesh_raster.hpp`) | the processor's drawing of a posed model's faces (`scene::MeshModel`, `scene::MeshPiece`) into an index plane and a depth plane, over the shared spans of `oa/present/drawing`: coloured faces, stretched, running and team pictures, and a graphics pack's faces by their own coordinates |
+| `index_picture`, `PaletteMatch` | a graphics pack's picture as a game's palette indices: the nearest index that is neither of the policy's keys, a cut-out texel the texture key |
+
+`draw_mesh` is the one raster for a model a graphics pack gives, in both
+games' Software and Hardware 2D. A game passes its `ModelPolicy`, the shade
+table of the draw's colour set, the draw's team and its own projection of a
+point; nothing in it names a game. Total Annihilation calls it from
+`build_model_image` and `build_shaded_model_image`
+(`src/present/model/src/model_draw.cpp`) for a model marked
+`scene::MeshModel::from_pack`, and keeps its own raster for its own models.
 
 Each game's own records stay in its own module. Its drawing code gathers
 its vertices, normals and faces into these functions and draws what they

@@ -8,6 +8,9 @@
 // pack's model without them shows. A piece the pack keeps is the commander's
 // own and shows the commander's own colours at named points, and a kept
 // piece the commander has not got leaves the commander's own model drawn.
+// Software and Hardware 2D then draw the same two commanders from the pack's
+// model: finished, being built and damaged, with nothing else of the pack
+// and nothing changed around them.
 #include "oa/app/runtime.hpp"
 
 #include "live_picture_replacements.hpp"
@@ -19,16 +22,23 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <map>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
+
+#if defined(__linux__)
+#include <unistd.h>
+#endif
 
 namespace oa::app {
 namespace {
@@ -162,6 +172,21 @@ struct Square {
 std::string said(const Rgb& colour) {
     return std::to_string(colour.red) + "," + std::to_string(colour.green) + "," +
            std::to_string(colour.blue);
+}
+
+/// Returns how much memory the game holds now, for the lines that say what
+/// a pack costs.
+///
+/// @return the resident set in KiB; 0 where the system does not say
+long resident_kib() {
+#if defined(__linux__)
+    std::ifstream in("/proc/self/statm");
+    long total_pages = 0;
+    long resident_pages = 0;
+    if (in >> total_pages >> resident_pages)
+        return resident_pages * (sysconf(_SC_PAGESIZE) / 1024);
+#endif
+    return 0;
 }
 
 /// Reads a whole file.
@@ -300,7 +325,10 @@ int Runtime::check_pack_surfaces(const fs::path& example) {
         bool accelerated{};
         render_policy::LadderState rung{};
 
-        ~Presenter() {
+        ~Presenter() { end(); }
+
+        /// Puts the run back as it was before the card presented.
+        void end() {
             runtime.set_full_presentation(false);
             runtime.switch_accelerated_presentation(accelerated, rung);
             runtime.destroy_match_layer_textures();
@@ -309,6 +337,7 @@ int Runtime::check_pack_surfaces(const fs::path& example) {
             runtime.sdl_.renderer = nullptr;
             if (canvas != nullptr)
                 SDL_DestroySurface(canvas);
+            canvas = nullptr;
             runtime.options_.headless_check = headless;
         }
     } presenter{*this, nullptr, options_.headless_check, accelerated_.on, accelerated_.rung};
@@ -520,48 +549,58 @@ int Runtime::check_pack_surfaces(const fs::path& example) {
         !team_colours[0].empty() && !team_colours[1].empty(),
         "the game's team textures hold no colour for an owner"
     );
-    for (std::size_t index = 0; index < units.size(); ++index) {
-        const ModelDraw& draw = draw_of(units[index]);
-        const Square body = square_of(draw, body_square);
-        for (std::size_t block = 0; block < body_points.size(); ++block) {
-            const auto at = body.pixel(body_points[block].place);
-            const Rgb read = dressed.at(at[0], at[1]);
-            require(
-                read == body_points[block].colour,
-                "commander " + std::to_string(index) + ": block " + std::to_string(block) +
-                    " of the body's picture shows " + said(read) + " at " + std::to_string(at[0]) +
-                    "," + std::to_string(at[1]) + ", not " + said(body_points[block].colour)
-            );
-        }
-        const Square part = square_of(draw, owner_square);
-        std::array<Rgb, 2> shades{};
-        for (std::size_t block = 0; block < owner_points.size(); ++block) {
-            const auto at = part.pixel(owner_points[block]);
-            const Rgb read = dressed.at(at[0], at[1]);
-            const auto& own = team_colours[index];
-            const auto& others = team_colours[1 - index];
-            require(
-                std::find(own.begin(), own.end(), read) != own.end(),
-                "commander " + std::to_string(index) + ": block " + std::to_string(block) +
-                    " of the owner's part shows " + said(read) + " at " + std::to_string(at[0]) +
-                    "," + std::to_string(at[1]) + ", no colour of its owner's team textures"
-            );
-            require(
-                std::find(others.begin(), others.end(), read) == others.end(),
-                "commander " + std::to_string(index) + ": block " + std::to_string(block) +
-                    " of the owner's part shows " + said(read) +
-                    ", a colour of the other owner's team textures"
-            );
-            shades[block] = read;
-        }
-        require(
-            brightness_of(shades[0]) <= brightness_of(shades[1]),
-            "an owner's dark block is brighter than its light block"
-        );
-        std::cout << "pack surfaces: commander " << index << " of team "
-                  << static_cast<int>(teams[index]) << " shows the body's four blocks and "
-                  << said(shades[0]) << " and " << said(shades[1]) << " on its owner's part\n";
-    }
+    // Reads the named points of both commanders in a frame: each block of
+    // the body's picture shows the colour `body_colour` makes of the pack's,
+    // and the owner's part a colour of that owner's team textures, the light
+    // block no darker than the dark one.
+    const auto read_named_points =
+        [&](const Shown& frame, const std::string& drawn_as, const auto& body_colour) {
+            for (std::size_t index = 0; index < units.size(); ++index) {
+                const std::string who = drawn_as + "commander " + std::to_string(index);
+                const ModelDraw& draw = draw_of(units[index]);
+                const Square body = square_of(draw, body_square);
+                for (std::size_t block = 0; block < body_points.size(); ++block) {
+                    const auto at = body.pixel(body_points[block].place);
+                    const Rgb read = frame.at(at[0], at[1]);
+                    const Rgb wanted = body_colour(body_points[block].colour);
+                    require(
+                        read == wanted,
+                        who + ": block " + std::to_string(block) + " of the body's picture shows " +
+                            said(read) + " at " + std::to_string(at[0]) + "," +
+                            std::to_string(at[1]) + ", not " + said(wanted)
+                    );
+                }
+                const Square part = square_of(draw, owner_square);
+                std::array<Rgb, 2> shades{};
+                for (std::size_t block = 0; block < owner_points.size(); ++block) {
+                    const auto at = part.pixel(owner_points[block]);
+                    const Rgb read = frame.at(at[0], at[1]);
+                    const auto& own = team_colours[index];
+                    const auto& others = team_colours[1 - index];
+                    require(
+                        std::find(own.begin(), own.end(), read) != own.end(),
+                        who + ": block " + std::to_string(block) + " of the owner's part shows " +
+                            said(read) + " at " + std::to_string(at[0]) + "," +
+                            std::to_string(at[1]) + ", no colour of its owner's team textures"
+                    );
+                    require(
+                        std::find(others.begin(), others.end(), read) == others.end(),
+                        who + ": block " + std::to_string(block) + " of the owner's part shows " +
+                            said(read) + ", a colour of the other owner's team textures"
+                    );
+                    shades[block] = read;
+                }
+                require(
+                    brightness_of(shades[0]) <= brightness_of(shades[1]),
+                    who + ": the owner's dark block is brighter than its light block"
+                );
+                std::cout << "pack surfaces: " << who << " of team "
+                          << static_cast<int>(teams[index]) << " shows the body's four blocks and "
+                          << said(shades[0]) << " and " << said(shades[1])
+                          << " on its owner's part\n";
+            }
+        };
+    read_named_points(dressed, "", [](const Rgb& colour) { return colour; });
 
     // With the surfaces taken out again, the frame is the one the pack gave
     // before it listed any.
@@ -763,6 +802,314 @@ int Runtime::check_pack_surfaces(const fs::path& example) {
     std::cout << "pack surfaces: the kept piece shows the commander's own colours at "
               << kept_faces.size() << " named points of both commanders, " << owners_differ
               << " of them in each owner's colour\n";
+
+    // Software, then Hardware 2D: the processor draws the battlefield, and
+    // of a pack only its models.
+    presenter.end();
+    using oa::ui::engine_settings::Renderer;
+    // The renderer the player chose, which decides whose packs a frame reads.
+    const auto choose = [&](Renderer renderer) {
+        auto chosen = engine_settings();
+        chosen.set_renderer(renderer);
+        apply_engine_settings(chosen);
+        require(asked_renderer() == renderer, "the renderer chosen is not the one asked for");
+    };
+    choose(Renderer::software);
+    // The battlefield as the processor drew it, before any scaling.
+    const auto processor_frame = [&](Renderer drawing) {
+        render_match_surface();
+        require(active_renderer() == drawing, "the frame was not drawn by the renderer asked");
+        Shown shown;
+        shown.width = static_cast<int>(match_world_cpu_.width);
+        shown.height = static_cast<int>(match_world_cpu_.height);
+        shown.rgb = match_world_cpu_.rgb;
+        require(
+            shown.rgb.size() ==
+                static_cast<std::size_t>(shown.width) * static_cast<std::size_t>(shown.height) * 3,
+            "the processor's battlefield is not whole"
+        );
+        return shown;
+    };
+    const auto reread_frame = [&](Renderer drawing) {
+        forget_live_picture_replacements();
+        release_model_images();
+        return processor_frame(drawing);
+    };
+    // The colour the game's palette holds nearest a colour of the pack's:
+    // the smallest sum of the three differences, the first entry on a tie,
+    // the entry a model leaves empty left out.
+    const auto& policy = render_profile().model;
+    const auto palette_colour = [&](const Rgb& colour) {
+        int least = 3 * 256;
+        Rgb nearest{};
+        for (std::size_t entry = 0; entry < 256; ++entry) {
+            if (entry == policy.texture_key || entry == policy.image_key)
+                continue;
+            const Rgb held{
+                match_palette_[entry * 4],
+                match_palette_[entry * 4 + 1],
+                match_palette_[entry * 4 + 2]
+            };
+            const int apart_by = std::abs(held.red - colour.red) +
+                                 std::abs(held.green - colour.green) +
+                                 std::abs(held.blue - colour.blue);
+            if (apart_by < least) {
+                least = apart_by;
+                nearest = held;
+            }
+        }
+        // The palette holds each of the pack's four colours closely enough
+        // to tell them apart.
+        constexpr int most_apart = 96;
+        require(least <= most_apart, "the palette holds no colour near " + said(colour));
+        return nearest;
+    };
+    // The rectangle round each unit's drawn model and its shadow in the
+    // frame drawn last: left, top, right and bottom, by the unit's number. A
+    // unit on the ground casts its outline a few pixels to the right.
+    using Outlines = std::map<uint16_t, std::array<int, 4>>;
+    constexpr int shadow_reach = 8;
+    const auto outlines_of = [&](bool replaced_alone) {
+        Outlines outlines;
+        const MatchModels* models = drawn_match_models();
+        if (models == nullptr)
+            return outlines;
+        for (const ModelDraw& draw : models->draws.models) {
+            if (draw.model.unit == nullptr || draw.model.instance == nullptr ||
+                draw.model.prepared == nullptr ||
+                (replaced_alone && !draw.model.prepared->mesh.from_pack))
+                continue;
+            const auto& unit = *draw.model.unit;
+            const auto frame = model_render::measure_model_bounds(*draw.model.instance, nullptr);
+            const int left = (unit.position.x >> 16) - match_camera_x_ - frame.origin_x;
+            const int top = (unit.position.z >> 16) - (unit.position.y >> 17) - match_camera_z_ -
+                            frame.origin_y;
+            outlines[unit.id] = {
+                left, top, left + frame.width + shadow_reach, top + frame.height + shadow_reach
+            };
+        }
+        return outlines;
+    };
+
+    fs::remove_all(installed, gone);
+    const Shown unpacked = reread_frame(Renderer::software);
+    for (const uint16_t unit : units)
+        require(
+            &draw_of(unit).model.instance->model() ==
+                &match_->runtime_state(unit).instance->model().model(),
+            "Software drew a commander from a pack's model with no pack installed"
+        );
+    const Outlines own_outlines = outlines_of(false);
+
+    // The whole example: its five face pictures, its material and its two
+    // shaders beside its model, with a map's ground and a sun added.
+    std::string whole = file_text(example / "oagfx.yaml");
+    const std::size_t materials_at = whole.find("\nmaterials:\n");
+    require(materials_at != std::string::npos, "the example's manifest lists no material");
+    whole.insert(
+        materials_at + 1,
+        "  - original: \"maps/some ground.tnt\"\n"
+        "    file: textures/ground.rgba\n"
+        "    role: texture\n"
+        "    format: rgba8\n"
+        "    width: 64\n"
+        "    height: 64\n"
+    );
+    whole += "suns:\n  - map: \"maps/some ground.tnt\"\n    direction: [192, 224, 160]\n";
+    const auto install_whole = [&]() {
+        install(whole);
+        std::error_code failed;
+        fs::copy(
+            example / "shaders",
+            installed / "shaders",
+            fs::copy_options::recursive | fs::copy_options::overwrite_existing,
+            failed
+        );
+        fs::copy_file(
+            example / "textures" / "armpanel1.rgba",
+            installed / "textures" / "ground.rgba",
+            fs::copy_options::overwrite_existing,
+            failed
+        );
+        require(!failed, "the example's shaders and the ground's picture were not copied");
+    };
+    install_whole();
+    const Shown finished = reread_frame(Renderer::software);
+    for (const uint16_t unit : units)
+        require(
+            draw_of(unit).model.prepared->mesh.from_pack,
+            "Software did not draw a commander from the pack's model"
+        );
+    read_named_points(finished, "Software, finished: ", palette_colour);
+    // Around the replaced commanders the frame changed; everywhere else it
+    // is the frame without the pack.
+    require(
+        finished.width == unpacked.width && finished.height == unpacked.height,
+        "the pack changed the size of Software's frame"
+    );
+    // A replaced unit reaches as far as its own model or the pack's does.
+    const Outlines pack_outlines = outlines_of(true);
+    require(pack_outlines.size() >= units.size(), "Software replaced too few commanders");
+    const auto by_a_replaced_unit = [&](int x, int y) {
+        const auto inside = [&](const std::array<int, 4>& box) {
+            return x >= box[0] && x < box[2] && y >= box[1] && y < box[3];
+        };
+        return std::any_of(pack_outlines.begin(), pack_outlines.end(), [&](const auto& replaced) {
+            const auto own = own_outlines.find(replaced.first);
+            return inside(replaced.second) || (own != own_outlines.end() && inside(own->second));
+        });
+    };
+    std::size_t changed_by_a_unit = 0;
+    for (int y = 0; y < finished.height; ++y)
+        for (int x = 0; x < finished.width; ++x) {
+            if (finished.at(x, y) == unpacked.at(x, y))
+                continue;
+            require(
+                by_a_replaced_unit(x, y),
+                "the pack changed Software's frame at " + std::to_string(x) + "," +
+                    std::to_string(y) + ", away from every unit it replaces"
+            );
+            ++changed_by_a_unit;
+        }
+    require(changed_by_a_unit != 0, "the pack's model changed nothing of Software's frame");
+    std::cout << "pack surfaces: Software's frame differs from the one without the pack at "
+              << changed_by_a_unit << " pixels, all by a replaced unit\n";
+
+    // How far Software's picture of the pack's model lies from Full 3D's,
+    // inside the two squares: the largest of the three channel differences.
+    std::vector<int> differences;
+    constexpr int places_across = 32;
+    for (const uint16_t unit : units)
+        for (const std::size_t first_point : {body_square, owner_square}) {
+            const Square square = square_of(draw_of(unit), first_point);
+            for (int down = 2; down < places_across - 2; ++down)
+                for (int across = 2; across < places_across - 2; ++across) {
+                    const auto at = square.pixel(
+                        {static_cast<double>(across) / places_across,
+                         static_cast<double>(down) / places_across}
+                    );
+                    const Rgb full = dressed.at(at[0], at[1]);
+                    const Rgb soft = finished.at(at[0], at[1]);
+                    differences.push_back(
+                        std::max(
+                            {std::abs(full.red - soft.red),
+                             std::abs(full.green - soft.green),
+                             std::abs(full.blue - soft.blue)}
+                        )
+                    );
+                }
+        }
+    std::sort(differences.begin(), differences.end());
+    std::size_t difference_sum = 0;
+    for (const int difference : differences)
+        difference_sum += static_cast<std::size_t>(difference);
+    std::cout << "pack surfaces: Software against Full 3D inside the squares, the largest channel "
+                 "difference: mean "
+              << difference_sum / differences.size() << ", 95% within "
+              << differences[differences.size() * 95 / 100] << ", 99% within "
+              << differences[differences.size() * 99 / 100] << ", most " << differences.back()
+              << "\n";
+
+    // Being built, with a twentieth left, and then damaged to half.
+    auto& records = match_->world().record;
+    for (const uint16_t unit : units)
+        records.units[unit].build_remaining = 0.05F;
+    release_model_images();
+    const Shown building = processor_frame(Renderer::software);
+    read_named_points(building, "Software, being built: ", palette_colour);
+    require(building.rgb != finished.rgb, "a commander being built is drawn as a finished one");
+    std::array<int16_t, 2> healths{};
+    for (std::size_t index = 0; index < units.size(); ++index) {
+        records.units[units[index]].build_remaining = 0.0F;
+        healths[index] = records.units[units[index]].health;
+        records.units[units[index]].health = static_cast<int16_t>(healths[index] / 2);
+        records.units[units[index]].health_percent = 50;
+    }
+    release_model_images();
+    const Shown damaged = processor_frame(Renderer::software);
+    read_named_points(damaged, "Software, damaged: ", palette_colour);
+    for (std::size_t index = 0; index < units.size(); ++index) {
+        records.units[units[index]].health = healths[index];
+        records.units[units[index]].health_percent = 100;
+    }
+
+    // The model and its two pictures alone give the same frame as the whole
+    // pack: nothing else of a pack is drawn here.
+    std::string alone = without_key(manifest, "materials:", true);
+    for (const char* face : {"armpanel3", "corve01b", "armpanel2", "armpanel1", "graynoise3"})
+        alone = without_key(alone, std::string("  - original: ") + face + "\n", true);
+    install(alone);
+    const Shown models_alone = reread_frame(Renderer::software);
+    require(
+        models_alone.rgb == finished.rgb,
+        "the pack's pictures, ground, sun or shaders changed Software's frame"
+    );
+    std::cout << "pack surfaces: Software draws the whole pack as its model alone\n";
+
+    // Hardware 2D presents what the processor drew: the same battlefield.
+    Presenter second{*this, nullptr, options_.headless_check, accelerated_.on, accelerated_.rung};
+    second.canvas = SDL_CreateSurface(frame_width, frame_height, SDL_PIXELFORMAT_XRGB8888);
+    require(second.canvas != nullptr, "Hardware 2D's canvas was not made");
+    sdl_.renderer = SDL_CreateSoftwareRenderer(second.canvas);
+    require(sdl_.renderer != nullptr, "Hardware 2D's renderer was not made");
+    options_.headless_check = false;
+    choose(Renderer::hardware_2d);
+    switch_accelerated_presentation(true, second.rung);
+    set_full_presentation(false);
+    install_whole();
+    const Shown hardware = reread_frame(Renderer::hardware_2d);
+    read_named_points(hardware, "Hardware 2D, finished: ", palette_colour);
+    require(
+        hardware.width == finished.width && hardware.height == finished.height &&
+            hardware.rgb == finished.rgb,
+        "Hardware 2D's battlefield is not Software's"
+    );
+    std::cout << "pack surfaces: Hardware 2D's battlefield is Software's, pixel for pixel\n";
+
+    // Thirty replaced commanders in Software, with the pack and without it:
+    // what the first frame and a later frame cost, and what the game holds.
+    second.end();
+    choose(Renderer::software);
+    constexpr int more_units = 28;
+    constexpr int units_across = 7;
+    constexpr int32_t unit_spacing = 64;
+    for (int placed = 0; placed < more_units; ++placed)
+        (void)place_check_unit(
+            "ARMCOM",
+            owners[static_cast<std::size_t>(placed) % owners.size()],
+            middle_x - 3 * unit_spacing + (placed % units_across) * unit_spacing,
+            middle_z + unit_spacing + (placed / units_across) * (unit_spacing / 2)
+        );
+    step_match_simulation();
+    const auto measure = [&](const char* how) {
+        using clock = std::chrono::steady_clock;
+        forget_live_picture_replacements();
+        release_model_images();
+        const auto begun = clock::now();
+        (void)processor_frame(Renderer::software);
+        const auto first_drawn = clock::now();
+        constexpr int later_frames = 20;
+        for (int frame = 0; frame < later_frames; ++frame)
+            render_match_surface();
+        const auto ended = clock::now();
+        std::size_t replaced = 0;
+        if (const MatchModels* models = drawn_match_models())
+            for (const ModelDraw& draw : models->draws.models)
+                if (draw.model.prepared != nullptr && draw.model.prepared->mesh.from_pack)
+                    ++replaced;
+        const auto microseconds = [](clock::duration time) {
+            return std::chrono::duration_cast<std::chrono::microseconds>(time).count();
+        };
+        std::cout << "pack surfaces: thirty commanders in Software " << how << ": " << replaced
+                  << " drawn from a pack's model, the first frame "
+                  << microseconds(first_drawn - begun) << " microseconds, a later frame "
+                  << microseconds(ended - first_drawn) / later_frames << " microseconds, "
+                  << resident_kib() << " KiB resident\n";
+        return replaced;
+    };
+    require(measure("with the pack") >= 30, "the thirty commanders were not all replaced");
+    fs::remove_all(installed, gone);
+    require(measure("without the pack") == 0, "a commander stayed replaced without the pack");
     return 0;
 }
 

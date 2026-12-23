@@ -1616,7 +1616,11 @@ bool Runtime::render_live_match_surface() {
             Parts::begin_root_prefix_bounds(inputs, parts.scene);
             resolve_root_prefix_fallbacks(models, inputs);
             bind_live_picture_replacements(
-                Parts::legacy, user_folder(), played_map_name(), played_mod_graphics_packs()
+                Parts::legacy ? oa::ui::engine_settings::Renderer::legacy_3d
+                              : oa::ui::engine_settings::Renderer::full_3d,
+                user_folder(),
+                played_map_name(),
+                played_mod_graphics_packs()
             );
             // Full 3D draws the units the installed packs' shaders choose;
             // Legacy 3D draws none.
@@ -4065,7 +4069,10 @@ int Runtime::check_installed_face() {
         set_full_presentation(true);
         reset_live_renderer();
         bind_live_picture_replacements(
-            false, user_folder(), played_map_name(), played_mod_graphics_packs()
+            oa::ui::engine_settings::Renderer::full_3d,
+            user_folder(),
+            played_map_name(),
+            played_mod_graphics_packs()
         );
         render_match_surface();
         if (!full_frame_drawn() || !present_full_match_layers(false)) {

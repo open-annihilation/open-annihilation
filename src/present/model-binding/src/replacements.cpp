@@ -9,13 +9,14 @@
 #include "oa/formats/gltf.hpp"
 #include "oa/formats/graphics_pack/model_surfaces.hpp"
 #include "oa/formats/graphics_pack/names.hpp"
-#include "oa/present/colour_vision/colour_vision.hpp"
 #include "oa/present/model_binding.hpp"
+#include "oa/present/model_pipeline/mesh_raster.hpp"
 
 #include <algorithm>
 #include <array>
 #include <iostream>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -28,7 +29,6 @@ using oa::formats::objects3d::Model;
 
 constexpr std::size_t texel_bytes = 4;
 constexpr std::size_t palette_colours = 256;
-constexpr std::size_t palette_entry_bytes = 4;
 
 /// The pictures of one part that takes its owner's colour, in one of the
 /// game's sets of colours: one a team, in palette indices.
@@ -38,11 +38,22 @@ struct TeamPictures {
     std::array<scene::FacePicture, team_picture_count> pictures{};
 };
 
+/// A pack's picture in one of the game's sets of colours, as palette
+/// indices: what the processor's raster draws of it.
+struct IndexedPicture {
+    uint8_t colour_set{};
+    std::vector<uint8_t> indices{};
+    scene::FacePicture picture{};
+};
+
 /// A pack's picture, copied from the lookup it was read through.
 struct HeldPicture {
     std::string name{};
     std::vector<uint8_t> texels{};
     scene::ColourPicture picture{};
+    /// What it is in the game's indices, one for each colour set a model
+    /// asked for it in. Their addresses stay as they are.
+    std::vector<std::unique_ptr<IndexedPicture>> indexed{};
     /// What it is for each team, a set of pictures for each colour set a
     /// model asked for it in. Their addresses stay as they are.
     std::vector<std::unique_ptr<TeamPictures>> teams{};
@@ -63,6 +74,36 @@ struct Dressed {
     std::vector<Surface> materials{}; ///< by the file's material index
 };
 
+/// Returns the colours a game's models take in one of its sets.
+///
+/// @param profile the game's rules
+/// @param colour_set the set
+/// @return the colours; none for a profile that gives none
+ColourTables colours_of(const GameRenderProfile& profile, uint8_t colour_set) {
+    return profile.colours != nullptr
+               ? profile.colours(profile.context, PictureUse::unit, colour_set)
+               : ColourTables{};
+}
+
+/// Writes a pack's picture in the game's indices for the processor's raster
+/// (model_pipeline::index_picture).
+///
+/// @param source the pack's picture
+/// @param profile the game's rules
+/// @param[in,out] indexed the picture, whose colour set is read
+void write_indexed_picture(
+    const HeldPicture& source, const GameRenderProfile& profile, IndexedPicture& indexed
+) {
+    model_pipeline::PaletteMatch match(
+        colours_of(profile, indexed.colour_set).palette, profile.model
+    );
+    indexed.indices.resize(source.texels.size() / texel_bytes);
+    model_pipeline::index_picture(
+        source.picture, match, profile.model.texture_key, indexed.indices
+    );
+    indexed.picture = {indexed.indices.data(), source.picture.width, source.picture.height};
+}
+
 /// Writes a part's picture for each team in the game's indices (dress).
 ///
 /// @param source the pack's picture
@@ -73,46 +114,13 @@ void write_team_pictures(
 ) {
     const std::size_t count = source.texels.size() / texel_bytes;
     const uint8_t texture_key = profile.model.texture_key;
-    const uint8_t image_key = profile.model.image_key;
-    const auto kept_out = [&](std::size_t index) {
-        return index == texture_key || index == image_key;
-    };
-    // The palette a team with no ramp is matched in: each key takes the
-    // colour of the first index that is neither, so the match never prefers a
-    // key to a colour as near, and a key it still names stands for that
-    // index.
-    std::array<uint8_t, palette_colours * palette_entry_bytes> matched{};
-    std::size_t first_free = 0;
-    while (first_free + 1 < palette_colours && kept_out(first_free))
-        ++first_free;
-    bool palette_read = false;
-    std::unordered_map<uint32_t, uint8_t> nearest;
+    // The palette a team with no ramp is matched in, read when the first
+    // such team asks.
+    std::optional<model_pipeline::PaletteMatch> matched;
     const auto match = [&](const uint8_t* texel) {
-        if (!palette_read) {
-            palette_read = true;
-            const ColourTables colours =
-                profile.colours != nullptr
-                    ? profile.colours(profile.context, PictureUse::unit, team.colour_set)
-                    : ColourTables{};
-            if (colours.palette.size() >= matched.size())
-                std::copy_n(colours.palette.begin(), matched.size(), matched.begin());
-            for (std::size_t index = 0; index < palette_colours; ++index)
-                if (kept_out(index))
-                    std::copy_n(
-                        matched.begin() + first_free * palette_entry_bytes,
-                        palette_entry_bytes,
-                        matched.begin() + index * palette_entry_bytes
-                    );
-        }
-        const uint32_t colour = uint32_t{texel[0]} << 16 | uint32_t{texel[1]} << 8 | texel[2];
-        const auto [found, added] = nearest.try_emplace(colour, uint8_t{});
-        if (added) {
-            const auto index = static_cast<std::size_t>(
-                colour_vision::match_index(matched, {texel[0], texel[1], texel[2]})
-            );
-            found->second = static_cast<uint8_t>(kept_out(index) ? first_free : index);
-        }
-        return found->second;
+        if (!matched)
+            matched.emplace(colours_of(profile, team.colour_set).palette, profile.model);
+        return matched->nearest(texel[0], texel[1], texel[2]);
     };
     for (std::size_t player = 0; player < team_picture_count; ++player) {
         const std::span<const uint8_t> ramp =
@@ -142,6 +150,9 @@ struct Replacements::Impl {
     /// The lookup `models` and `pictures` were made from; another lookup
     /// makes them again.
     const materials::Lookup* lookup{};
+    /// That lookup's own number, which tells it from one made later at its
+    /// address (materials::Lookup::serial).
+    uint64_t lookup_serial{};
     const GameRenderProfile* profile{}; ///< the game's rules, as find() last had them
     /// The drawn model made for each shipped model; null where the pack names
     /// none or its model was refused.
@@ -206,10 +217,11 @@ std::shared_ptr<const Model> Replacements::find(
     Impl& impl = *impl_;
     const std::lock_guard lock(impl.guard);
     impl.profile = &profile;
-    if (impl.lookup != lookup) {
+    if (impl.lookup != lookup || impl.lookup_serial != lookup->serial()) {
         impl.models.clear();
         impl.pictures.clear();
         impl.lookup = lookup;
+        impl.lookup_serial = lookup->serial();
     }
     if (const auto found = impl.models.find(&shipped); found != impl.models.end())
         return found->second;
@@ -306,12 +318,24 @@ bool Replacements::dress(
         face.picture = nullptr;
         face.cursor = nullptr;
         face.flags &= ~(scene::face_colored | scene::face_animated | scene::face_team);
+        HeldPicture& held = *surface.picture;
         if (!surface.owner_colour) {
+            auto indexed =
+                std::find_if(held.indexed.begin(), held.indexed.end(), [&](const auto& picture) {
+                    return picture->colour_set == colour_set;
+                });
+            if (indexed == held.indexed.end()) {
+                auto written = std::make_unique<IndexedPicture>();
+                written->colour_set = colour_set;
+                write_indexed_picture(held, *impl.profile, *written);
+                held.indexed.push_back(std::move(written));
+                indexed = held.indexed.end() - 1;
+            }
             face.sequence = {};
-            face.colours = &surface.picture->picture;
+            face.colours = &held.picture;
+            face.indexed = &(*indexed)->picture;
             continue;
         }
-        HeldPicture& held = *surface.picture;
         auto team = std::find_if(held.teams.begin(), held.teams.end(), [&](const auto& pictures) {
             return pictures->colour_set == colour_set;
         });
@@ -323,6 +347,7 @@ bool Replacements::dress(
             team = held.teams.end() - 1;
         }
         face.colours = nullptr;
+        face.indexed = nullptr;
         face.sequence = (*team)->pictures;
         face.flags |= scene::face_animated | scene::face_team;
     }
@@ -333,9 +358,12 @@ void Replacements::recolour(const GameRenderProfile& profile) {
     Impl& impl = *impl_;
     const std::lock_guard lock(impl.guard);
     impl.profile = &profile;
-    for (const auto& held : impl.held)
+    for (const auto& held : impl.held) {
         for (const auto& team : held->teams)
             write_team_pictures(*held, profile, *team);
+        for (const auto& indexed : held->indexed)
+            write_indexed_picture(*held, profile, *indexed);
+    }
 }
 
 } // namespace oa::present::model_binding

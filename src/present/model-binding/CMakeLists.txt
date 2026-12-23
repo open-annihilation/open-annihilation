@@ -8,7 +8,7 @@ add_library(oa::present::model_binding ALIAS oa-present-model-binding)
 target_include_directories(oa-present-model-binding PUBLIC include)
 target_link_libraries(oa-present-model-binding
   PUBLIC oa-formats-gltf oa-formats-objects3d oa-present-materials oa-present-scene
-  PRIVATE oa-base-game-math oa-formats-graphics-pack oa-present-colour-vision oa-options)
+  PRIVATE oa-base-game-math oa-formats-graphics-pack oa-present-model-pipeline oa-options)
 target_compile_features(oa-present-model-binding PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
