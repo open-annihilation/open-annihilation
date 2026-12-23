@@ -10,14 +10,6 @@ namespace oa::kingdoms::sim::orders::seat_selection {
 
 inline constexpr uint32_t k_unit_stride = sizeof(KingdomsUnit);
 
-/// Whole signed coordinate of a point on the map.
-[[nodiscard]] inline int32_t high_word(int32_t packed) noexcept {
-    constexpr int32_t k_word_shift = 16;
-    return static_cast<int32_t>(
-        static_cast<int16_t>(static_cast<uint32_t>(packed) >> k_word_shift)
-    );
-}
-
 /// Live units that can take orders.
 [[nodiscard]] inline bool live_free(uint32_t flags) noexcept {
     return (flags & OA_KINGDOMS_UNIT_ALIVE) != 0 && (flags & k_order_held) == 0;

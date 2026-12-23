@@ -3,6 +3,7 @@
 
 #include "oa/kingdoms/media/video.hpp"
 
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/present/drawing/cursor.hpp"
 
 #include <algorithm>
@@ -11,6 +12,8 @@
 #include <new>
 
 namespace oa::kingdoms::media::video {
+using oa::base::game_math::wrap_sub;
+
 namespace {
 
 namespace render = oa::kingdoms::present::core;
@@ -52,11 +55,6 @@ uint32_t milliseconds(const ClockHooks& clock) {
     return static_cast<uint32_t>(static_cast<int64_t>(seconds * second_ms));
 }
 
-/// Subtracts screen coordinates with 32-bit wraparound.
-int32_t apart(int32_t position, int32_t origin) {
-    return static_cast<int32_t>(static_cast<uint32_t>(position) - static_cast<uint32_t>(origin));
-}
-
 /// Gets the area up to but excluding the next column and row.
 render::CursorArea area_at(int32_t x, int32_t y, int32_t width, int32_t height) {
     return {
@@ -87,8 +85,8 @@ void move_drawn_cursor(DisplayTables& display, const CursorHooks& hooks) {
     display.mouse.x = pointer_x;
     display.mouse.y = pointer_y;
     const auto& picture = cursor_record<render::Picture>(access, display.cursor);
-    const int32_t x = apart(pointer_x, picture.origin_x);
-    const int32_t y = apart(pointer_y, picture.origin_y);
+    const int32_t x = wrap_sub(pointer_x, picture.origin_x);
+    const int32_t y = wrap_sub(pointer_y, picture.origin_y);
     auto& saved = cursor_record<render::PictureSurface>(access, display.saved_cursor[0]);
     auto& capture = cursor_record<render::PictureSurface>(access, display.saved_cursor[1]);
     auto& composed = cursor_record<render::PictureSurface>(access, display.saved_cursor[2]);

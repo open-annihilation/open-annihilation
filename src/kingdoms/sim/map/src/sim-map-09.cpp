@@ -6,6 +6,7 @@
 #include "oa/kingdoms/sim/map/footprint.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/kingdoms/sim/map/search.hpp"
 #include "oa/kingdoms/sim/map/terrain.hpp"
 #include "oa/kingdoms/sim/movement/flyers.hpp"
@@ -24,6 +25,12 @@
 #include <span>
 
 namespace oa::kingdoms::sim::map {
+using oa::base::game_math::high_word;
+using oa::base::game_math::square_high;
+using oa::base::game_math::squared_high;
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
+
 namespace {
 
 constexpr int32_t cell_shift = 20;
@@ -84,10 +91,6 @@ constexpr int32_t sight_world_shift = 19;
 
 [[nodiscard]] int16_t low_half(uint32_t packed) noexcept {
     return static_cast<int16_t>(packed);
-}
-
-[[nodiscard]] int16_t high_half(uint32_t packed) noexcept {
-    return static_cast<int16_t>(packed >> packed_shift);
 }
 
 [[nodiscard]] int32_t with_low_byte(int32_t value, int32_t low) noexcept {
@@ -338,7 +341,7 @@ struct PlacementView {
 
 [[nodiscard]] spatial::Footprint
 footprint_at(const KingdomsUnitDef& def, uint32_t packed_cell) noexcept {
-    return {low_half(packed_cell), high_half(packed_cell), def.footprint_x, def.footprint_z};
+    return {low_half(packed_cell), high_word(packed_cell), def.footprint_x, def.footprint_z};
 }
 
 /// The yard bytes of a footprint. A footprint with cells and no yard ends the program.
@@ -524,10 +527,6 @@ struct CellGrader {
     return index;
 }
 
-[[nodiscard]] int32_t add_coordinate(int32_t value, int32_t delta) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(value) + static_cast<uint32_t>(delta));
-}
-
 [[nodiscard]] int32_t move_accepted(
     const FootprintHooks& hooks,
     const KingdomsUnitDef& def,
@@ -630,9 +629,8 @@ int32_t map_resolve_aim_position(
             if ((aim.flags & aim_add_bias) != 0) {
                 facing = static_cast<uint16_t>(facing + aim.heading_bias);
             }
-            aim.x = add_coordinate(aim.x, oa::base::game_math::sine_scaled(facing, aim.magnitude));
-            aim.z =
-                add_coordinate(aim.z, oa::base::game_math::cosine_scaled(facing, aim.magnitude));
+            aim.x = wrap_add(aim.x, oa::base::game_math::sine_scaled(facing, aim.magnitude));
+            aim.z = wrap_add(aim.z, oa::base::game_math::cosine_scaled(facing, aim.magnitude));
         }
         aim.y = static_cast<int32_t>(
             static_cast<uint32_t>(aim.y) + (static_cast<uint32_t>(aim.rise) << height_shift)
@@ -658,9 +656,9 @@ int32_t map_resolve_aim_position(
 
 int32_t map_step_water_spray(WaterDroplet& spray, const MapWorld& world) {
     const KingdomsGame& game = match_of(world);
-    spray.x = add_coordinate(spray.x, spray.dx);
-    spray.y = add_coordinate(spray.y, spray.dy);
-    spray.z = add_coordinate(spray.z, spray.dz);
+    spray.x = wrap_add(spray.x, spray.dx);
+    spray.y = wrap_add(spray.y, spray.dy);
+    spray.z = wrap_add(spray.z, spray.dz);
     const int32_t height = map_ground_height(game, plot_span(world), {spray.x, spray.y, spray.z});
     if (static_cast<int32_t>(game.sea_level) <= height)
         return with_low_byte(height, 0);
@@ -776,8 +774,8 @@ void map_visit_units_in_rect(
         missing("visit");
     auto grid = GridAccess::grid(world, world.unit_grid);
     const auto error = UnitGrid::visit_overlapping_units(
-        {low_half(packed_origin), high_half(packed_origin)},
-        {low_half(packed_extent), high_half(packed_extent)},
+        {low_half(packed_origin), high_word(packed_origin)},
+        {low_half(packed_extent), high_word(packed_extent)},
         grid,
         [&](KingdomsUnit& unit) {
             visit(context, unit);
@@ -862,22 +860,16 @@ void sim_visit_area(
     void (*visit)(void*, KingdomsUnit&),
     void* context
 ) {
-    const auto square = [](int32_t value) {
-        return static_cast<uint32_t>((static_cast<int64_t>(value) * value) >> 32);
-    };
-    const auto difference = [](int32_t a, int32_t b) {
-        return static_cast<int32_t>(static_cast<uint32_t>(a) - static_cast<uint32_t>(b));
-    };
-    const auto limit = static_cast<int32_t>(square(radius));
+    const auto limit = squared_high(radius);
     visit_world_buckets(
-        difference(point.x, radius),
-        difference(point.z, radius),
-        add_coordinate(point.x, radius),
-        add_coordinate(point.z, radius),
+        wrap_sub(point.x, radius),
+        wrap_sub(point.z, radius),
+        wrap_add(point.x, radius),
+        wrap_add(point.z, radius),
         world,
         [&](const KingdomsUnit& unit) {
-            const auto x = square(difference(unit.pos_x, point.x));
-            const auto z = square(difference(unit.pos_z, point.z));
+            const auto x = square_high(wrap_sub(unit.pos_x, point.x));
+            const auto z = square_high(wrap_sub(unit.pos_z, point.z));
             return static_cast<int32_t>(x + z) <= limit;
         },
         visit,
@@ -1056,7 +1048,7 @@ void map_refresh_plot_heights(uint32_t origin, uint32_t extent, const MapWorld& 
     const auto& game = match_of(world);
     const auto plots = plot_span(world);
     const int32_t x = low_half(origin);
-    const int32_t z = high_half(origin);
+    const int32_t z = high_word(origin);
     const auto bound = [](int32_t value) { return static_cast<uint32_t>(std::max(value, 0)); };
     grid::plot_extrema(
         plots,
@@ -1064,7 +1056,7 @@ void map_refresh_plot_heights(uint32_t origin, uint32_t extent, const MapWorld& 
         static_cast<uint32_t>(game.map_tiles_x),
         static_cast<uint32_t>(game.map_tiles_y),
         grid::Boundary::preserve,
-        {bound(x), bound(z), bound(x + low_half(extent)), bound(z + high_half(extent))}
+        {bound(x), bound(z), bound(x + low_half(extent)), bound(z + high_word(extent))}
     );
 }
 
@@ -1340,7 +1332,7 @@ uint32_t map_find_passable_cell(
         return packed_cell;
     }
     const int32_t origin_x = low_half(packed_cell);
-    const int32_t origin_z = high_half(packed_cell);
+    const int32_t origin_z = high_word(packed_cell);
     int32_t z_low = origin_z;
     int32_t z_high = origin_z;
     const KingdomsGame& game = match_of(world);

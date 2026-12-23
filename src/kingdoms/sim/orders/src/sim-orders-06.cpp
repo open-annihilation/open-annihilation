@@ -6,6 +6,7 @@
 #include "oa/kingdoms/sim/orders.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include <bit>
 #include <cstddef>
@@ -14,6 +15,11 @@
 #include <cstdlib>
 
 namespace oa::kingdoms::sim::orders {
+using oa::base::game_math::squared_high;
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_neg;
+using oa::base::game_math::wrap_sub;
+
 namespace {
 
 using map::CellPoint;
@@ -114,18 +120,6 @@ T& present(T* value, const char* name) {
     return static_cast<int32_t>(oa::base::game_math::random_bounded(state, bound));
 }
 
-[[nodiscard]] int32_t wrapping_add(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) + static_cast<uint32_t>(right));
-}
-
-[[nodiscard]] int32_t wrapping_sub(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) - static_cast<uint32_t>(right));
-}
-
-[[nodiscard]] int32_t wrapping_neg(int32_t value) noexcept {
-    return static_cast<int32_t>(0u - static_cast<uint32_t>(value));
-}
-
 [[nodiscard]] int32_t toward_zero_half(int32_t value) noexcept {
     return (value - (value >> 31)) >> 1;
 }
@@ -143,14 +137,9 @@ T& present(T* value, const char* name) {
     return high;
 }
 
-[[nodiscard]] int32_t high_square(int32_t value) noexcept {
-    const int64_t product = static_cast<int64_t>(value) * static_cast<int64_t>(value);
-    return static_cast<int32_t>(static_cast<uint64_t>(product) >> 32);
-}
-
 [[nodiscard]] int32_t high_sum(int32_t dx, int32_t dz) noexcept {
     return static_cast<int32_t>(
-        static_cast<uint32_t>(high_square(dx)) + static_cast<uint32_t>(high_square(dz))
+        static_cast<uint32_t>(squared_high(dx)) + static_cast<uint32_t>(squared_high(dz))
     );
 }
 
@@ -171,7 +160,7 @@ definition_at_index(const KingdomsUnitDef* table, int32_t index) noexcept {
     const int32_t shifted = static_cast<int32_t>(
         static_cast<uint32_t>(static_cast<int32_t>(footprint)) << k_footprint_shift
     );
-    return wrapping_add(wrapping_sub(placed, shifted), k_cell_bias) >> k_cell_shift;
+    return wrap_add(wrap_sub(placed, shifted), k_cell_bias) >> k_cell_shift;
 }
 
 [[nodiscard]] uint32_t pack_words(uint16_t low, uint16_t high) noexcept {
@@ -234,9 +223,9 @@ void offset_heading(
     const auto angle = static_cast<uint16_t>(heading);
     const int32_t sine = oa::base::game_math::sine_scaled(angle, magnitude);
     const int32_t cosine = oa::base::game_math::cosine_scaled(angle, magnitude);
-    dest.x = wrapping_add(origin_x, wrapping_neg(sine));
+    dest.x = wrap_add(origin_x, wrap_neg(sine));
     dest.y = origin_y;
-    dest.z = wrapping_add(origin_z, wrapping_neg(cosine));
+    dest.z = wrap_add(origin_z, wrap_neg(cosine));
 }
 
 // References.
@@ -456,7 +445,7 @@ void gather_near(
         const uint8_t got = need(hooks.squad_position, "squad_position")(hooks.context, squad, at);
         if (got == 0)
             continue;
-        const int32_t sum = high_sum(wrapping_sub(at.x, point.x), wrapping_sub(at.z, point.z));
+        const int32_t sum = high_sum(wrap_sub(at.x, point.x), wrap_sub(at.z, point.z));
         if (best_slot == 0 || sum < best_distance) {
             best_slot = slot;
             best_distance = sum;
@@ -561,7 +550,7 @@ int32_t paired_squad_count(const BuildSquad& squad, const SquadLinks& links) {
     const BuildSquad& paired =
         squad_in(links, table_of(links, squad), state.values[squad_value_paired_slot]);
     // A list with a zero begin counts nothing.
-    return wrapping_add(own, squad_list_count(state_of(links, paired)));
+    return wrap_add(own, squad_list_count(state_of(links, paired)));
 }
 
 int32_t open_builder_slot(BuildSquadTable& table, const BuildSiteHooks& hooks) {
@@ -659,8 +648,8 @@ void issue_scattered_build(
             for (int32_t index = 0; index < near.count; ++index) {
                 const KingdomsUnit& other = *near.units[index];
                 const int32_t sum = high_sum(
-                    wrapping_sub(points[attempt].x, other.pos_x),
-                    wrapping_sub(points[attempt].z, other.pos_z)
+                    wrap_sub(points[attempt].x, other.pos_x),
+                    wrap_sub(points[attempt].z, other.pos_z)
                 );
                 if (sum < nearest)
                     nearest = sum;
@@ -757,7 +746,7 @@ void sim_seek_build_site(
 
     if (commit_on && armed) {
         weapon = &present(slot_weapon(unit, 0, hooks), "first weapon");
-        const int32_t gather_radius = wrapping_add(wider(sight, weapon->range), radius);
+        const int32_t gather_radius = wrap_add(wider(sight, weapon->range), radius);
         gather_near(hooks, table_of(hooks.links, squad), origin, gather_radius, near);
         for (int32_t index = 0; index < near.count; ++index) {
             KingdomsUnit* candidate = near.units[index];
@@ -798,16 +787,16 @@ void sim_seek_build_site(
                 }
                 const int32_t reach = wider(sight, weapon->range);
                 if (current != nullptr && (current->marks & k_order_aimed_point) != 0) {
-                    const int32_t dx = wrapping_sub(current->pos_x, candidate->pos_x);
-                    const int32_t dz = wrapping_sub(current->pos_z, candidate->pos_z);
+                    const int32_t dx = wrap_sub(current->pos_x, candidate->pos_x);
+                    const int32_t dz = wrap_sub(current->pos_z, candidate->pos_z);
                     if (high_word_length(planar_squares(dx, dz)) <= reach) {
                         if (draw(random_state, k_early_draw) != 0)
                             return;
                         break;
                     }
                 }
-                const int32_t dx = wrapping_sub(unit.pos_x, candidate->pos_x);
-                const int32_t dz = wrapping_sub(unit.pos_z, candidate->pos_z);
+                const int32_t dx = wrap_sub(unit.pos_x, candidate->pos_x);
+                const int32_t dz = wrap_sub(unit.pos_z, candidate->pos_z);
                 if (high_word_length(planar_squares(dx, dz)) <= reach) {
                     if (draw(random_state, k_early_draw) != 0)
                         return;
@@ -842,11 +831,11 @@ void sim_seek_build_site(
                 offset_heading(
                     candidate, around.pos_x, around.pos_y, around.pos_z, magnitude, heading
                 );
-                const int32_t dx = wrapping_sub(candidate.x, origin.x);
-                const int32_t dy = wrapping_sub(candidate.y, unit.pos_y);
-                const int32_t dz = wrapping_sub(candidate.z, origin.z);
+                const int32_t dx = wrap_sub(candidate.x, origin.x);
+                const int32_t dy = wrap_sub(candidate.y, unit.pos_y);
+                const int32_t dz = wrap_sub(candidate.z, origin.z);
                 const double squares = square(dz) + square(dy) + square(dx);
-                if (high_word_length(squares) > wrapping_add(wider(sight, weapon->range), radius))
+                if (high_word_length(squares) > wrap_add(wider(sight, weapon->range), radius))
                     reject = true;
             } else {
                 const int32_t half = toward_zero_half(radius);
@@ -871,8 +860,7 @@ void sim_seek_build_site(
                 reject = true;
             if (!reject && found == 1 &&
                 high_sum(
-                    wrapping_sub(candidates[0].x, candidate.x),
-                    wrapping_sub(candidates[0].z, candidate.z)
+                    wrap_sub(candidates[0].x, candidate.x), wrap_sub(candidates[0].z, candidate.z)
                 ) < k_separation)
                 reject = true;
             if (!reject) {
@@ -889,8 +877,8 @@ void sim_seek_build_site(
     if (first == 0 || second == 0)
         return;
     if (flyer) {
-        const int32_t dx = wrapping_sub(unit.pos_x, origin.x);
-        const int32_t dz = wrapping_sub(unit.pos_z, origin.z);
+        const int32_t dx = wrap_sub(unit.pos_x, origin.x);
+        const int32_t dz = wrap_sub(unit.pos_z, origin.z);
         if (high_word_length(planar_squares(dx, dz)) > radius) {
             queue_order(hooks, first, 0, &unit, 0, &origin, radius, 0);
             queue_order(hooks, second, 1, &unit, 0, &candidates[0], 0, k_queue_marker);

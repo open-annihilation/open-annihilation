@@ -6,6 +6,7 @@
 #include "oa/kingdoms/sim/orders.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/base/game_math/extended.hpp"
 
 #include <bit>
@@ -15,6 +16,8 @@
 #include <cstring>
 
 namespace oa::kingdoms::sim::orders {
+using oa::base::game_math::wrap_sub;
+
 namespace {
 
 namespace game_math = oa::base::game_math;
@@ -212,11 +215,6 @@ Fn* need(Fn* fn, const char* name) {
     );
     const Extended sum = game_math::add(east, north, Precision::bits_53);
     return chop_low(game_math::square_root(sum, Precision::bits_53));
-}
-
-/// First position minus second, wrapping at 32 bits.
-[[nodiscard]] int32_t difference(int32_t first, int32_t second) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(first) - static_cast<uint32_t>(second));
 }
 
 [[nodiscard]] bool zero_or_unordered(float value) noexcept {
@@ -536,9 +534,9 @@ void offset_by_heading(
     const auto word = static_cast<uint16_t>(heading);
     const int32_t sine = oa::base::game_math::sine_scaled(word, magnitude);
     const int32_t cosine = oa::base::game_math::cosine_scaled(word, magnitude);
-    out.x = difference(unit.pos_x, sine);
+    out.x = wrap_sub(unit.pos_x, sine);
     out.y = unit.pos_y;
-    out.z = difference(unit.pos_z, cosine);
+    out.z = wrap_sub(unit.pos_z, cosine);
 }
 
 [[nodiscard]] int32_t hover_sample(KingdomsOrder& order, uint32_t& random_state) noexcept {
@@ -1013,7 +1011,7 @@ int32_t sim_order_vtol_reclaim_area(
     if (order.state != 1)
         return 7;
     const int32_t length =
-        planar_length(difference(unit.pos_x, target.pos_x), difference(unit.pos_z, target.pos_z));
+        planar_length(wrap_sub(unit.pos_x, target.pos_x), wrap_sub(unit.pos_z, target.pos_z));
     const int32_t bound = static_cast<int16_t>(static_cast<uint32_t>(length) >> k_shift);
     const uint16_t range = weapon_range(unit, hooks);
     const int32_t first = draw(random_state, bound);
@@ -1199,7 +1197,7 @@ int32_t sim_order_vtol_mobile_build(
         const int32_t cosine =
             -oa::base::game_math::cosine_scaled(word, static_cast<int32_t>(magnitude));
         const VtolVec3 point{
-            difference(target.pos_x, sine), target.pos_y, difference(target.pos_z, cosine)
+            wrap_sub(target.pos_x, sine), target.pos_y, wrap_sub(target.pos_z, cosine)
         };
         void* goal = goal_from(order, point, k_goal_bytes, env, hooks);
         need(hooks.set_goal_heading, "set_goal_heading")(hooks.context, goal, word);

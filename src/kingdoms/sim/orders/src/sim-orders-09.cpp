@@ -6,6 +6,7 @@
 #include "oa/kingdoms/sim/orders.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -13,6 +14,9 @@
 #include <cstdint>
 
 namespace oa::kingdoms::sim::orders {
+using oa::base::game_math::high_word;
+using oa::base::game_math::wrap_add;
+
 namespace {
 
 constexpr int32_t map_edge = 0x00c00000;
@@ -62,24 +66,16 @@ Fn* need(Fn* fn, const char* name) {
     return fn;
 }
 
-int32_t wrap_add(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) + static_cast<uint32_t>(right));
-}
-
 int32_t shift16(int32_t delta) noexcept {
     return static_cast<int32_t>(static_cast<uint32_t>(delta) << 16);
 }
 
-int16_t high_word(int32_t fixed) noexcept {
-    return static_cast<int16_t>(static_cast<uint32_t>(fixed) >> 16);
-}
-
 int32_t goal_cell_x(const KingdomsOrder& order) noexcept {
-    return high_word(order.pos_x);
+    return high_word(static_cast<uint32_t>(order.pos_x));
 }
 
 int32_t goal_cell_z(const KingdomsOrder& order) noexcept {
-    return high_word(order.pos_z);
+    return high_word(static_cast<uint32_t>(order.pos_z));
 }
 
 /// Tests the whole altitude word against the match limit.
@@ -461,8 +457,8 @@ int32_t accept_chosen(
     const VtolFormationHooks& hooks
 ) {
     if (order.extra > 0 && (unit.flags & OA_KINGDOMS_UNIT_MOVE_ORDER) == move_order_low) {
-        const int32_t dx = high_word(chosen.pos_x) - goal_cell_x(order);
-        const int32_t dz = high_word(chosen.pos_z) - goal_cell_z(order);
+        const int32_t dx = high_word(static_cast<uint32_t>(chosen.pos_x)) - goal_cell_x(order);
+        const int32_t dz = high_word(static_cast<uint32_t>(chosen.pos_z)) - goal_cell_z(order);
         if (trunc_distance(dx, dz) >= static_cast<int32_t>(def.maneuver_leash))
             return wait_two(order, draw_state, hooks);
     }
@@ -481,8 +477,8 @@ int32_t accept_chosen(
         return wait_two(order, draw_state, hooks);
     }
     if (order.extra < 0) {
-        const int16_t cell_x = high_word(unit.pos_x);
-        const int16_t cell_z = high_word(unit.pos_z);
+        const int16_t cell_x = high_word(static_cast<uint32_t>(unit.pos_x));
+        const int16_t cell_z = high_word(static_cast<uint32_t>(unit.pos_z));
         created.mark_x = cell_x;
         created.mark_z = cell_z;
         queue_order(unit, created, hooks);
@@ -558,8 +554,10 @@ bool credit_ready(
             missing("weapon");
         limit = wrap_add(limit, ranged->range);
     }
-    const int32_t dx = high_word(credit.pos_x) - high_word(unit.pos_x);
-    const int32_t dz = high_word(credit.pos_z) - high_word(unit.pos_z);
+    const int32_t dx = high_word(static_cast<uint32_t>(credit.pos_x)) -
+                       high_word(static_cast<uint32_t>(unit.pos_x));
+    const int32_t dz = high_word(static_cast<uint32_t>(credit.pos_z)) -
+                       high_word(static_cast<uint32_t>(unit.pos_z));
     if (sim_order_axis_reach(dx, dz) >= limit)
         return false;
     return true;
@@ -635,8 +633,10 @@ int32_t formation_far(KingdomsUnit& unit, KingdomsOrder& order, const VtolFormat
     const int32_t goal_x = goal_cell_x(order);
     const int32_t goal_z = goal_cell_z(order);
     const int32_t mark_distance = trunc_distance(order.mark_x - goal_x, order.mark_z - goal_z);
-    const int32_t unit_distance =
-        trunc_distance(high_word(unit.pos_x) - goal_x, high_word(unit.pos_z) - goal_z);
+    const int32_t unit_distance = trunc_distance(
+        high_word(static_cast<uint32_t>(unit.pos_x)) - goal_x,
+        high_word(static_cast<uint32_t>(unit.pos_z)) - goal_z
+    );
     const int32_t limit = static_cast<int32_t>(def.maneuver_leash) / 3 + mark_distance;
     if (unit_distance <= limit) {
         order.state = 0;
@@ -819,8 +819,8 @@ int32_t sim_step_vtol_air_order(
         wait_order(order, 1, hooks);
         {
             KingdomsUnit& target = unit_of(order.bound, hooks, "order target");
-            order.mark_x = high_word(target.pos_x);
-            order.mark_z = high_word(target.pos_z);
+            order.mark_x = high_word(static_cast<uint32_t>(target.pos_x));
+            order.mark_z = high_word(static_cast<uint32_t>(target.pos_z));
         }
         return 1;
     case 1:

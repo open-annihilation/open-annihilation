@@ -3,6 +3,7 @@
 
 // Ground projection, terrain overlays and camera scrolling.
 #include "oa/kingdoms/present/core/require_hook.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/kingdoms/ui/hud/footprints.hpp"
 
 #include "oa/kingdoms/sim/map/terrain.hpp"
@@ -15,6 +16,8 @@
 #include <algorithm>
 
 namespace oa::kingdoms::ui::hud {
+using oa::base::game_math::wrap_sub;
+
 namespace {
 
 namespace drawing = oa::present::drawing;
@@ -41,11 +44,6 @@ const T& at(std::span<const T> values, std::size_t index, std::string_view name)
     if (index >= values.size())
         not_implemented(name);
     return values[index];
-}
-
-/// Subtracts two coordinates with 32-bit wrap.
-int32_t difference(int32_t a, int32_t b) {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) - static_cast<uint32_t>(b));
 }
 
 /// Packs palette components in opaque screen order.
@@ -270,8 +268,8 @@ ScreenPoint ui_hud_project_ground(
 ) {
     const auto height = sim::map::map_ground_height(game, plots, point);
     return {
-        difference(point.x >> world_shift, game.view_x),
-        difference(difference(point.z >> world_shift, game.view_y), height >> 1)
+        wrap_sub(point.x >> world_shift, game.view_x),
+        wrap_sub(wrap_sub(point.z >> world_shift, game.view_y), height >> 1)
     };
 }
 

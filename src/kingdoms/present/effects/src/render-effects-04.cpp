@@ -8,6 +8,7 @@
 #include "oa/present/model_pipeline.hpp"
 #include "oa/sim/particle_steps.hpp"
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/base/rand15.hpp"
 #include "oa/base/geometry.hpp"
 #include "oa/kingdoms/sim/features/picture_cursor.hpp"
@@ -18,6 +19,10 @@
 #include <utility>
 
 namespace oa::kingdoms::present::effects {
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_neg;
+using oa::base::game_math::wrap_sub;
+
 namespace {
 namespace packed = oa::kingdoms::sim::features::picture;
 namespace animation = oa::sim::sprite_animation;
@@ -28,16 +33,6 @@ constexpr int32_t absent = -1;
 constexpr int fraction_bits = 16;
 
 using core::require_hook;
-
-/// Adds two fixed-point values with wrapping.
-int32_t add(int32_t a, int32_t b) {
-    return static_cast<int32_t>(uint32_t(a) + uint32_t(b));
-}
-
-/// Subtracts two positions with wrapping.
-int32_t difference(int32_t a, int32_t b) {
-    return static_cast<int32_t>(uint32_t(a) - uint32_t(b));
-}
 
 /// Resolves a playing cursor's picture.
 const formats::gaf::Sequence* picture(oa_ref32 token, const PictureHooks& pictures) {
@@ -519,7 +514,9 @@ void draw_energy(
         if ((offset.z < 0) == behind) {
             const auto& unit = store.units.at(particle.owner);
             const CellPoint point{
-                add(unit.pos_x, offset.x), add(unit.pos_y, offset.y), add(unit.pos_z, offset.z)
+                wrap_add(unit.pos_x, offset.x),
+                wrap_add(unit.pos_y, offset.y),
+                wrap_add(unit.pos_z, offset.z)
             };
             view::draw_visible_sprite(game, {point, particle.cursor}, store.pictures);
         }
@@ -549,7 +546,7 @@ void render_draw_energy_in_front(
 bool render_step_build_energy_frame(EnergyParticle& particle, const PictureHooks& pictures) {
     if (particle.step < 0 ? particle.position.y <= 0 : particle.position.y > particle.limit)
         return false;
-    particle.position.y = add(particle.position.y, particle.step);
+    particle.position.y = wrap_add(particle.position.y, particle.step);
     advance(particle.cursor, pictures);
     return true;
 }
@@ -567,12 +564,12 @@ EnergyParticle& render_init_particle_velocity(
     particle.owner = owner;
     particle.position = position;
     if (!direction) {
-        particle.position.y = add(particle.position.y, span);
-        particle.step = difference(0, speed);
+        particle.position.y = wrap_add(particle.position.y, span);
+        particle.step = wrap_neg(speed);
         particle.limit = position.y;
     } else {
         particle.step = speed;
-        particle.limit = add(store.units.at(owner).pos_y, span);
+        particle.limit = wrap_add(store.units.at(owner).pos_y, span);
     }
     start(particle.cursor, sequence, store.pictures);
     return particle;
@@ -591,9 +588,9 @@ void render_spawn_particles_on_headings(
     while (amount) {
         const auto angle = static_cast<uint16_t>(oa::base::rand15::rand15_step(&store.random) * 2);
         const CellPoint heading{
-            difference(0, math::sine_scaled(angle, emitter.radius)),
+            wrap_neg(math::sine_scaled(angle, emitter.radius)),
             0,
-            difference(0, math::cosine_scaled(angle, emitter.radius))
+            wrap_neg(math::cosine_scaled(angle, emitter.radius))
         };
         // The upper half of the draw range wraps before the signed division.
         const auto draw = uint32_t(oa::base::rand15::rand15_step(&store.random));
@@ -688,12 +685,14 @@ void render_spawn_unit_effect(PieceScene& scene, KingdomsOrder& order, CellPoint
     const auto offset = uint32_t(type) * uint32_t(sizeof(KingdomsUnitDef));
     auto& row = scene.definitions.at(scene.game.unit_defs + offset);
     const CellPoint a{
-        add(order.pos_x, row.extent_min_x),
-        add(order.pos_y, row.extent_min_y),
-        add(order.pos_z, row.extent_min_z)
+        wrap_add(order.pos_x, row.extent_min_x),
+        wrap_add(order.pos_y, row.extent_min_y),
+        wrap_add(order.pos_z, row.extent_min_z)
     };
     // Both visibility probes use the bottom of the model.
-    const CellPoint b{add(order.pos_x, row.extent_max_x), a.y, add(order.pos_z, row.extent_max_z)};
+    const CellPoint b{
+        wrap_add(order.pos_x, row.extent_max_x), a.y, wrap_add(order.pos_z, row.extent_max_z)
+    };
     const auto visible =
         require_hook(scene.outline.visible, "console_test_point_in_view", not_implemented);
     if (!visible(scene.outline.context, a) && !visible(scene.outline.context, b))
@@ -770,17 +769,17 @@ void render_draw_sprite_ring(
     uint16_t angle = 0;
     for (int32_t i = 0; i < count; ++i, angle = uint16_t(angle + step)) {
         const CellPoint position{
-            add(centre.x, math::sine_scaled(angle, distance)),
+            wrap_add(centre.x, math::sine_scaled(angle, distance)),
             centre.y,
-            add(centre.z, math::cosine_scaled(angle, distance))
+            wrap_add(centre.z, math::cosine_scaled(angle, distance))
         };
         int32_t height = centre.y >> fraction_bits;
         if (height <= sim::map::map_ground_height(scene.game, scene.plots, position))
             height = static_cast<int16_t>(
                 sim::map::map_ground_height(scene.game, scene.plots, position)
             );
-        const auto x = difference(position.x >> fraction_bits, frame.x);
-        const auto y = difference((position.z >> fraction_bits) - (height >> 1), frame.z);
+        const auto x = wrap_sub(position.x >> fraction_bits, frame.x);
+        const auto y = wrap_sub((position.z >> fraction_bits) - (height >> 1), frame.z);
         if (!oa::base::geometry::rect_contains_point(&scene.clip, x, y))
             continue;
         const core::DrawingLock lock(

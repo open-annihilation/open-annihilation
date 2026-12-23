@@ -6,6 +6,7 @@
 #include "oa/kingdoms/sim/orders.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -14,6 +15,13 @@
 #include <cstring>
 
 namespace oa::kingdoms::sim::orders {
+using oa::base::game_math::signed_high_word;
+using oa::base::game_math::squared_high;
+using oa::base::game_math::wrap_abs;
+using oa::base::game_math::wrap_mul;
+using oa::base::game_math::wrap_neg;
+using oa::base::game_math::wrap_sub;
+
 namespace {
 
 /// Slots walked, from 1 through this index.
@@ -239,41 +247,11 @@ int32_t empty_slot(const BuildSquadTable& table, const BuilderTickHooks& hooks) 
     return value >= k_draw_floor ? value : k_draw_floor;
 }
 
-/// Two's-complement negation. The most negative value stays itself.
-[[nodiscard]] int32_t negate_wrap(int32_t value) noexcept {
-    return static_cast<int32_t>(0u - static_cast<uint32_t>(value));
-}
-
-/// Absolute value. The most negative value stays itself.
-[[nodiscard]] int32_t absolute_keep(int32_t value) noexcept {
-    const uint32_t bits = static_cast<uint32_t>(value);
-    const uint32_t sign = value < 0 ? 0xffffffffu : 0u;
-    return static_cast<int32_t>((bits ^ sign) - sign);
-}
-
-[[nodiscard]] int32_t wrap_mul(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) * static_cast<uint32_t>(right));
-}
-
-[[nodiscard]] int32_t wrap_sub(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) - static_cast<uint32_t>(right));
-}
-
-/// High half of a signed square.
-[[nodiscard]] int32_t high_square(int32_t value) noexcept {
-    const int64_t wide = static_cast<int64_t>(value) * static_cast<int64_t>(value);
-    return static_cast<int32_t>(static_cast<uint64_t>(wide) >> 32);
-}
-
 /// Sum of the high halves of the two squared axis deltas. A tie is not smaller.
 [[nodiscard]] int32_t high_rank(int32_t ax, int32_t az, int32_t bx, int32_t bz) noexcept {
-    const uint32_t sum = static_cast<uint32_t>(high_square(wrap_sub(ax, bx))) +
-                         static_cast<uint32_t>(high_square(wrap_sub(az, bz)));
+    const uint32_t sum = static_cast<uint32_t>(squared_high(wrap_sub(ax, bx))) +
+                         static_cast<uint32_t>(squared_high(wrap_sub(az, bz)));
     return static_cast<int32_t>(sum);
-}
-
-[[nodiscard]] int32_t high_word(int32_t value) noexcept {
-    return static_cast<int32_t>(static_cast<int16_t>(static_cast<uint32_t>(value) >> 16));
 }
 
 [[nodiscard]] int32_t world_from_cell(int16_t cell) noexcept {
@@ -285,8 +263,8 @@ int32_t empty_slot(const BuildSquadTable& table, const BuilderTickHooks& hooks) 
 /// Truncated square root of the squared high-word deltas. A tie is not larger.
 [[nodiscard]] int32_t truncated_distance(int32_t ax, int32_t az, int32_t bx, int32_t bz) noexcept {
     namespace gm = oa::base::game_math;
-    const int32_t dx = high_word(ax) - high_word(bx);
-    const int32_t dz = high_word(az) - high_word(bz);
+    const int32_t dx = signed_high_word(ax) - signed_high_word(bx);
+    const int32_t dz = signed_high_word(az) - signed_high_word(bz);
     const gm::Extended x = gm::to_extended(dx);
     const gm::Extended z = gm::to_extended(dz);
     const gm::Extended sum = gm::add(
@@ -399,7 +377,7 @@ void finish_budget(
         budget = draw(random_state, k_scale_draw) + k_budget_base;
     }
     if (draw(random_state, k_draw_floor) == 0) {
-        budget = negate_wrap(budget);
+        budget = wrap_neg(budget);
     }
 }
 
@@ -1016,9 +994,9 @@ void sim_tick_builder(
         state.values[budget_cat6] < 0 ? wrap_sub(ready_six, state.values[quota_cat6]) : ready_six;
     const int32_t over_source = surplus > adjusted ? surplus : adjusted;
     const bool local_over = over_source > 0;
-    bool flag4 = hand4 >= absolute_keep(state.values[budget_cat4]);
-    bool flag5 = hand5 >= absolute_keep(state.values[budget_cat5]);
-    const bool flag6 = hand6 >= absolute_keep(state.values[budget_cat6]);
+    bool flag4 = hand4 >= wrap_abs(state.values[budget_cat4]);
+    bool flag5 = hand5 >= wrap_abs(state.values[budget_cat5]);
+    const bool flag6 = hand6 >= wrap_abs(state.values[budget_cat6]);
 
     bool staged = false;
     if (surplus > 0 && draw(random_state, k_draw_floor) == 0) {

@@ -6,12 +6,16 @@
 #include "oa/kingdoms/sim/orders.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/sim/order_scheduler.hpp"
 
 #include <cstdint>
 #include <cstring>
 
 namespace oa::kingdoms::sim::orders {
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
+
 namespace {
 
 constexpr int32_t map_edge = 0x00c00000;
@@ -84,10 +88,6 @@ Fn* need(Fn* fn, const char* name) {
     return fn;
 }
 
-int32_t wrap_add(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) + static_cast<uint32_t>(right));
-}
-
 int32_t held_altitude(const KingdomsUnit& unit) noexcept {
     int32_t value = 0;
     static_assert(sizeof unit.block_after_sight == sizeof value);
@@ -143,18 +143,14 @@ uint32_t draw(uint32_t& state, uint32_t bound) noexcept {
     return oa::base::game_math::random_bounded(state, bound);
 }
 
-int32_t difference(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) - static_cast<uint32_t>(b));
-}
-
 FlightPos orbit_at(const FlightPos& origin, uint16_t heading, int32_t reach) noexcept {
     const int32_t east = oa::base::game_math::sine_scaled(heading, reach);
     const int32_t north = oa::base::game_math::cosine_scaled(heading, reach);
-    return FlightPos{difference(origin.x, east), origin.y, difference(origin.z, north)};
+    return FlightPos{wrap_sub(origin.x, east), origin.y, wrap_sub(origin.z, north)};
 }
 
 uint16_t heading_back(const FlightPos& from, const FlightPos& to) noexcept {
-    return oa::base::game_math::direction(difference(from.x, to.x), difference(from.z, to.z));
+    return oa::base::game_math::direction(wrap_sub(from.x, to.x), wrap_sub(from.z, to.z));
 }
 
 uint8_t script_of(const char* name, const FlightHooks& hooks) {

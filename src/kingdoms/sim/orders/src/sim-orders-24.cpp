@@ -6,6 +6,7 @@
 #include "oa/kingdoms/sim/orders/construction_orders.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/kingdoms/sim/map/terrain.hpp"
 #include "oa/kingdoms/sim/orders.hpp"
 #include "oa/kingdoms/sim/orders/order_choice.hpp"
@@ -19,6 +20,8 @@
 #include <cstring>
 
 namespace oa::kingdoms::sim::orders {
+using oa::base::game_math::wrap_sub;
+
 namespace {
 
 namespace game_math = oa::base::game_math;
@@ -45,11 +48,6 @@ charge_work(float amount, double change, const KingdomsUnitDef& type, KingdomsPl
     }
     pool.level = static_cast<float>(pool.level - cost);
     return change;
-}
-
-/// Deduct a tick of work with the order timer wrapping at 32 bits.
-int32_t deduct_work(int32_t left, int32_t right) {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) - static_cast<uint32_t>(right));
 }
 
 template <typename Pointer>
@@ -709,7 +707,7 @@ int32_t feature_state_4(
 ) {
     const KingdomsPlayerPool& pool = pool_of(env, seat_of(env, unit));
     const double spent = static_cast<double>(pool.ratio) * extra_scale;
-    order.extra = deduct_work(order.extra, game_math::truncate_low32(spent));
+    order.extra = wrap_sub(order.extra, game_math::truncate_low32(spent));
     if (order.extra <= 0)
         return 1;
     const map::MapPlot* plot = animation_plot(env, order);
@@ -1085,7 +1083,7 @@ constexpr int32_t cancel_kind = 11;
 /// Consume one entry of a finite production run.
 void consume_build(KingdomsOrder& order) {
     if (order.extra < extra_keep)
-        order.extra = deduct_work(order.extra, 1);
+        order.extra = wrap_sub(order.extra, 1);
 }
 
 /// Place a unit at the building's current construction piece.

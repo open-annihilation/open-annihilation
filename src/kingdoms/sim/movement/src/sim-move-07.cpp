@@ -8,6 +8,7 @@
 #include "carry_pool.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/kingdoms/sim/movement/not_implemented.hpp"
 
 #include <cstddef>
@@ -18,6 +19,9 @@
 #include <string_view>
 
 namespace oa::kingdoms::sim::movement {
+using oa::base::game_math::wrap_abs;
+using oa::base::game_math::wrap_sub;
+
 namespace {
 
 /// Names the link routine in a message.
@@ -103,14 +107,6 @@ static_assert(unit_stride == sizeof(KingdomsUnit));
     return static_cast<int32_t>(static_cast<int16_t>(word));
 }
 
-/// Absolute value. The sign is the arithmetic shift, then the value is flipped.
-[[nodiscard]] int32_t absolute_value(int32_t value) noexcept {
-    const int32_t sign = value >> 31;
-    return static_cast<int32_t>(
-        (static_cast<uint32_t>(value) ^ static_cast<uint32_t>(sign)) - static_cast<uint32_t>(sign)
-    );
-}
-
 /// One packed half, wrapped at 16 bits.
 [[nodiscard]] int16_t step_half(int16_t current, int16_t target, int16_t step) noexcept {
     if (target < current) {
@@ -126,11 +122,6 @@ static_assert(unit_stride == sizeof(KingdomsUnit));
 [[nodiscard]] uint32_t pack_pair(int16_t x, int16_t z) noexcept {
     return static_cast<uint16_t>(x) |
            (static_cast<uint32_t>(static_cast<uint16_t>(z)) << coord_half_shift);
-}
-
-/// Wrapped 32-bit difference.
-[[nodiscard]] int32_t wrapped_difference(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) - static_cast<uint32_t>(right));
 }
 
 /// Shared heading of a planar difference as a signed 32-bit word, from -32768
@@ -218,10 +209,9 @@ uint32_t util_step_coord_pair(uint32_t from, uint32_t toward, uint32_t step) noe
 }
 
 int32_t util_max_axis_delta(uint32_t left, uint32_t right) noexcept {
-    const int32_t dx = absolute_value(sign_short(left) - sign_short(right));
-    const int32_t dz = absolute_value(
-        sign_short(left >> coord_half_shift) - sign_short(right >> coord_half_shift)
-    );
+    const int32_t dx = wrap_abs(sign_short(left) - sign_short(right));
+    const int32_t dz =
+        wrap_abs(sign_short(left >> coord_half_shift) - sign_short(right >> coord_half_shift));
     if (dx <= dz)
         return dz;
     return dx;
@@ -343,13 +333,13 @@ void sim_drop_carried_if_clear(
 }
 
 int32_t sim_heading_between_points(const WorldPoint& from, const WorldPoint& to) noexcept {
-    return signed_heading(wrapped_difference(from.x, to.x), wrapped_difference(from.z, to.z));
+    return signed_heading(wrap_sub(from.x, to.x), wrap_sub(from.z, to.z));
 }
 
 int32_t
 sim_heading_or_keep(const WorldPoint& from, const WorldPoint& to, int32_t heading) noexcept {
-    const int32_t dx = wrapped_difference(from.x, to.x);
-    const int32_t dz = wrapped_difference(from.z, to.z);
+    const int32_t dx = wrap_sub(from.x, to.x);
+    const int32_t dz = wrap_sub(from.z, to.z);
     if (dx == 0 && dz == 0)
         return static_cast<int32_t>(static_cast<uint16_t>(heading));
     return signed_heading(dx, dz);

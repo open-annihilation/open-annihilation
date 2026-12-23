@@ -4,6 +4,7 @@
 // Squad centres, areas and movement limits.
 #include "oa/kingdoms/sim/orders/formation_span.hpp"
 
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/kingdoms/sim/ai/squads.hpp"
 #include "oa/kingdoms/sim/orders.hpp"
 
@@ -13,6 +14,9 @@
 #include <ranges>
 
 namespace oa::kingdoms::sim::orders {
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_mul;
+
 namespace {
 
 constexpr uint32_t listed_mark = 0x01000000;
@@ -49,16 +53,6 @@ T* need(T* value, const char* name) {
     return value;
 }
 
-/// Adds two words with wraparound.
-int32_t add(int32_t a, int32_t b) {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) + static_cast<uint32_t>(b));
-}
-
-/// Multiplies two words with wraparound.
-int32_t multiply(int32_t a, int32_t b) {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) * static_cast<uint32_t>(b));
-}
-
 /// Restores the 16.16 scale after signed division in whole world units.
 int32_t average(int32_t sum, int32_t count) {
     return static_cast<int32_t>(static_cast<uint32_t>(sum / count) << fraction_bits);
@@ -66,8 +60,9 @@ int32_t average(int32_t sum, int32_t count) {
 
 /// Computes one more member's contribution from the whole parts of both positions.
 int32_t blend_axis(int32_t center, int32_t position, int32_t count) {
-    const int32_t total = add(multiply(center >> fraction_bits, count), position >> fraction_bits);
-    return average(total, add(count, 1));
+    const int32_t total =
+        wrap_add(wrap_mul(center >> fraction_bits, count), position >> fraction_bits);
+    return average(total, wrap_add(count, 1));
 }
 
 /// Includes the member in the group's centre.
@@ -252,12 +247,12 @@ int32_t sim_order_span(
         const int32_t air_area = sim_air_roster_footprint(view.seat, slot, view.slots);
         const auto surface = nearest_surface(unit, view, true);
         if (surface.count)
-            return std::max(air_area, add(surface.area, footprint(unit)));
+            return std::max(air_area, wrap_add(surface.area, footprint(unit)));
     }
     if (!listed || ops.listed.count(view.seat, slot, view.slots) <= 0)
         return ops.roster.area(view.seat, slot, view.slots);
     const int32_t area = ops.listed.area(view.seat, slot, view.slots);
-    return include ? add(area, footprint(unit)) : area;
+    return include ? wrap_add(area, footprint(unit)) : area;
 }
 
 int32_t sim_order_within_span(
@@ -278,16 +273,16 @@ int32_t sim_order_within_span(
     int32_t area = sim_order_span(unit, include, listed, view);
     const int32_t cells = distance_to(unit, point) / cell_width;
     if (level == loosest)
-        area = multiply(area, quadruple_area);
+        area = wrap_mul(area, quadruple_area);
     else if (level == loose)
-        area = multiply(area, double_area);
+        area = wrap_mul(area, double_area);
     else if (level == tight)
         area /= double_area;
     else if (level == tightest)
         area /= quadruple_area;
     area = std::max(area, minimum_area);
     if (group == Group::air)
-        area = multiply(area, double_area);
+        area = wrap_mul(area, double_area);
     return cells * cells / squared_diameter_factor > area;
 }
 
@@ -350,10 +345,10 @@ int32_t top_speed(const KingdomsUnitDef& type, const movement::Motion& motion) {
 /// Adds this unit's footprint and the whole part of each coordinate.
 void collect(Tally& tally, const KingdomsUnit& unit) {
     ++tally.count;
-    tally.area = add(tally.area, footprint(unit));
-    tally.x = add(tally.x, unit.pos_x >> fraction_bits);
-    tally.y = add(tally.y, unit.pos_y >> fraction_bits);
-    tally.z = add(tally.z, unit.pos_z >> fraction_bits);
+    tally.area = wrap_add(tally.area, footprint(unit));
+    tally.x = wrap_add(tally.x, unit.pos_x >> fraction_bits);
+    tally.y = wrap_add(tally.y, unit.pos_y >> fraction_bits);
+    tally.z = wrap_add(tally.z, unit.pos_z >> fraction_bits);
 }
 
 /// Counts the two populations. A separate unit still limits its group's pace.

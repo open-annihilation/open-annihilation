@@ -7,6 +7,7 @@
 #include "oa/kingdoms/sim/orders/seat_orders.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/kingdoms/sim/orders/flying_goal.hpp"
 #include "oa/kingdoms/sim/orders/order_pieces.hpp"
 
@@ -17,6 +18,9 @@
 #include <cmath>
 
 namespace oa::kingdoms::sim::orders {
+using oa::base::game_math::signed_high_word;
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
 
 namespace {
 
@@ -110,11 +114,6 @@ uint32_t draw(SeatEnv& env, uint32_t bound) {
     return game_math::random_bounded(*env.random_state, bound);
 }
 
-/// Takes the signed whole part of a 16.16 coordinate.
-int32_t high_word(int32_t fixed) noexcept {
-    return static_cast<int32_t>(static_cast<int16_t>(static_cast<uint32_t>(fixed) >> 16));
-}
-
 Extended square_of(int32_t value) {
     const Extended wide = game_math::to_extended(value);
     return game_math::multiply(wide, wide, Precision::bits_53);
@@ -161,16 +160,6 @@ int32_t turn_gate(const KingdomsUnitDef& definition, uint16_t mode) {
         Precision::bits_53
     );
     return game_math::truncate_low32(game_math::to_double(scaled));
-}
-
-/// Subtracts two world coordinates with 32-bit wrapping.
-int32_t difference(int32_t a, int32_t b) {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) - static_cast<uint32_t>(b));
-}
-
-/// Adds positions or blocked counts with 32-bit wrapping.
-int32_t sum_of(int32_t a, int32_t b) {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) + static_cast<uint32_t>(b));
 }
 
 KingdomsUnit* unit_from(SeatEnv& env, uint32_t ref) {
@@ -288,12 +277,10 @@ push_inside(KingdomsUnit& unit, KingdomsOrder& order, const KingdomsGame& game, 
     const int32_t clamped_x = clamp_axis(unit.pos_x, game.screen_div_x);
     const int32_t clamped_z = clamp_axis(unit.pos_z, game.screen_div_y);
     const uint16_t heading =
-        game_math::direction(difference(unit.pos_x, clamped_x), difference(unit.pos_z, clamped_z));
+        game_math::direction(wrap_sub(unit.pos_x, clamped_x), wrap_sub(unit.pos_z, clamped_z));
     const int32_t sine = game_math::sine_scaled(heading, k_ceiling_reach);
     const int32_t cosine = game_math::cosine_scaled(heading, k_ceiling_reach);
-    const map::CellPoint pos{
-        difference(unit.pos_x, sine), unit.pos_y, difference(unit.pos_z, cosine)
-    };
+    const map::CellPoint pos{wrap_sub(unit.pos_x, sine), unit.pos_y, wrap_sub(unit.pos_z, cosine)};
     plant(env, order, pos, true, k_goal_mark, true);
     return 0;
 }
@@ -376,7 +363,7 @@ uint32_t orbit_magnitude(SeatEnv& env, uint16_t build_distance) {
 }
 
 uint32_t orbit_heading(SeatEnv& env, int32_t from_x, int32_t from_z, int32_t to_x, int32_t to_z) {
-    uint32_t heading = game_math::direction(difference(from_x, to_x), difference(from_z, to_z));
+    uint32_t heading = game_math::direction(wrap_sub(from_x, to_x), wrap_sub(from_z, to_z));
     heading = static_cast<uint32_t>(
         static_cast<int32_t>(heading) - static_cast<int32_t>(draw(env, k_orbit_spread))
     );
@@ -463,7 +450,7 @@ place_built(KingdomsUnit& unit, KingdomsOrder& order, const KingdomsUnitDef& bui
         env.queue
     );
     const uint16_t heading = game_math::direction(
-        difference(unit.pos_x, subject->pos_x), difference(unit.pos_z, subject->pos_z)
+        wrap_sub(unit.pos_x, subject->pos_x), wrap_sub(unit.pos_z, subject->pos_z)
     );
     const auto delta = static_cast<uint16_t>(heading - unit.heading);
     sim_script_start_building(unit, order, delta, env.queue);
@@ -471,7 +458,7 @@ place_built(KingdomsUnit& unit, KingdomsOrder& order, const KingdomsUnitDef& bui
 }
 
 int32_t wait_for_cell(KingdomsOrder& order, const KingdomsGame& game) {
-    order.limit = sum_of(order.limit, 1);
+    order.limit = wrap_add(order.limit, 1);
     sim_sleep_piece(order, k_sleep_cell, game);
     return 2;
 }
@@ -501,7 +488,7 @@ int32_t build_phase_2(
     if (open == 0) {
         open = need(env.hooks.cell_open, "cell_open")(env.hooks.context, built, 0, cells, 1, 1);
         if (open == 0)
-            order.limit = sum_of(order.limit, k_blocked_bump);
+            order.limit = wrap_add(order.limit, k_blocked_bump);
         if (order.limit == k_blocked_chat)
             say(env, unit, k_wait_clear);
         if (order.limit <= k_blocked_limit)
@@ -534,7 +521,7 @@ int32_t build_phase_4(KingdomsUnit& unit, KingdomsOrder& order, SeatEnv& env) {
     const int32_t sine = game_math::sine_scaled(word, static_cast<int32_t>(magnitude));
     const int32_t cosine = game_math::cosine_scaled(word, static_cast<int32_t>(magnitude));
     const map::CellPoint pos{
-        sum_of(target->pos_x, sine), target->pos_y, sum_of(target->pos_z, cosine)
+        wrap_add(target->pos_x, sine), target->pos_y, wrap_add(target->pos_z, cosine)
     };
     plant(env, order, pos, false, word);
     order.state = 6;
@@ -630,7 +617,9 @@ int32_t repair_phase_3(KingdomsUnit& unit, KingdomsOrder& order, SeatEnv& env) {
     const auto word = static_cast<uint16_t>(heading);
     const int32_t sine = game_math::sine_scaled(word, static_cast<int32_t>(magnitude));
     const int32_t cosine = game_math::cosine_scaled(word, static_cast<int32_t>(magnitude));
-    const map::CellPoint pos{sum_of(order.pos_x, sine), order.pos_y, sum_of(order.pos_z, cosine)};
+    const map::CellPoint pos{
+        wrap_add(order.pos_x, sine), order.pos_y, wrap_add(order.pos_z, cosine)
+    };
     plant(env, order, pos, false, word);
     order.state = 5;
     return 4;
@@ -668,8 +657,8 @@ repair_phase_5(KingdomsUnit& unit, KingdomsOrder& order, const KingdomsGame& gam
     if (static_cast<uint32_t>(health) >= definition_of(env, *target).max_damage)
         return 1;
     const int32_t reach = planar_reach(
-        high_word(unit.pos_x) - high_word(target->pos_x),
-        high_word(unit.pos_z) - high_word(target->pos_z)
+        signed_high_word(unit.pos_x) - signed_high_word(target->pos_x),
+        signed_high_word(unit.pos_z) - signed_high_word(target->pos_z)
     );
     const int32_t limit = static_cast<int32_t>(definition_of(env, unit).build_distance) << 1;
     if (reach > limit) {
@@ -896,8 +885,8 @@ int32_t sim_order_vtol_repair(
         return repair_fail(unit, env);
     if (order.limit != 0) {
         const int32_t reach = planar_reach(
-            high_word(unit.pos_x) - static_cast<int32_t>(order.mark_x),
-            high_word(unit.pos_z) - static_cast<int32_t>(order.mark_z)
+            signed_high_word(unit.pos_x) - static_cast<int32_t>(order.mark_x),
+            signed_high_word(unit.pos_z) - static_cast<int32_t>(order.mark_z)
         );
         if (reach >= order.limit) {
             activity(env, unit, 0);

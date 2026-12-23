@@ -6,6 +6,7 @@
 
 #include "oa/kingdoms/sim/visibility.hpp"
 
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/base/geometry/camera.hpp"
 #include "oa/base/game_math.hpp"
 #include "oa/kingdoms/sim/map/terrain.hpp"
@@ -18,6 +19,9 @@
 #include <optional>
 
 namespace oa::kingdoms::sim::visibility {
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
+
 namespace {
 
 constexpr int32_t command_toggle = 1;
@@ -221,16 +225,8 @@ int32_t frame_value(int32_t elapsed, const FrameTriple& triple) noexcept {
     return oa::base::game_math::truncate_low32(value);
 }
 
-int32_t screen_difference(int32_t position, int32_t origin) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(position) - static_cast<uint32_t>(origin));
-}
-
-int32_t screen_sum(int32_t position, int32_t offset) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(position) + static_cast<uint32_t>(offset));
-}
-
 int32_t effect_screen_x(const MapPoint& point, int32_t view_x) noexcept {
-    return screen_difference(world_short(point.x), view_x);
+    return wrap_sub(world_short(point.x), view_x);
 }
 
 int32_t effect_screen_y(const MapPoint& point, int32_t view_y) noexcept {
@@ -347,8 +343,7 @@ void draw_raised_at(
         std::as_bytes(std::span{effect.weapon_shadow_state}).first<sizeof(SpritePart)>()
     );
     const int32_t x = effect_screen_x(point, game.view_x);
-    const int32_t y =
-        screen_difference(screen_difference(world_short(point.z), game.view_y), height >> 1);
+    const int32_t y = wrap_sub(wrap_sub(world_short(point.z), game.view_y), height >> 1);
     need(hooks.draw_sprite, "effect sprite draw")(hooks.context, sprite, x, y, 1, 0, 0, height);
 }
 
@@ -570,7 +565,7 @@ void draw_shroud_cells(
     const ShroudDevice& device
 ) {
     const int32_t view_x = game.view_x;
-    const int32_t biased_y = screen_sum(game.view_y, shroud_view_bias);
+    const int32_t biased_y = wrap_add(game.view_y, shroud_view_bias);
     int32_t column = view_x / shroud_cell_pixels;
     int32_t row = biased_y / shroud_cell_pixels;
     const int32_t rem_x = view_x % shroud_cell_pixels;
@@ -579,8 +574,8 @@ void draw_shroud_cells(
     int32_t map_y_bits = 0;
     std::memcpy(&map_x_bits, &game.map_x, sizeof map_x_bits);
     std::memcpy(&map_y_bits, &game.map_y, sizeof map_y_bits);
-    const int32_t right_sum = screen_sum(map_x_bits, view_x);
-    const int32_t bottom_sum = screen_sum(map_y_bits, biased_y);
+    const int32_t right_sum = wrap_add(map_x_bits, view_x);
+    const int32_t bottom_sum = wrap_add(map_y_bits, biased_y);
     int32_t column_end = right_sum / shroud_cell_pixels;
     int32_t row_end = bottom_sum / shroud_cell_pixels;
     int32_t pixel_x = 0;
@@ -636,14 +631,13 @@ void draw_shroud_cells(
 
     if (column <= column_end) {
         for (int32_t r = row; r <= row_end; ++r) {
-            const int32_t x_int = screen_difference(frame.origin_x, pixel_x);
-            const int32_t y_int = screen_difference(
-                screen_sum((r - row) * shroud_cell_pixels, frame.origin_y), pixel_y
-            );
+            const int32_t x_int = wrap_sub(frame.origin_x, pixel_x);
+            const int32_t y_int =
+                wrap_sub(wrap_add((r - row) * shroud_cell_pixels, frame.origin_y), pixel_y);
             const float x0 = static_cast<float>(x_int);
             const float y0 = static_cast<float>(y_int);
-            const float x1 = static_cast<float>(screen_sum(x_int, shroud_cell_pixels));
-            const float y1 = static_cast<float>(screen_sum(y_int, shroud_cell_pixels));
+            const float x1 = static_cast<float>(wrap_add(x_int, shroud_cell_pixels));
+            const float y1 = static_cast<float>(wrap_add(y_int, shroud_cell_pixels));
             ShroudCorner corners[4]{};
             place_corner(corners[0], x0, y0, 0.f, 0.f);
             place_corner(corners[1], x1, y0, 1.f, 0.f);

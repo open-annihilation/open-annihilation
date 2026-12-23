@@ -12,6 +12,7 @@
 #include "oa/kingdoms/sim/orders/seat_grids.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/base/game_math/extended.hpp"
 
 #include <cstdint>
@@ -21,6 +22,11 @@
 #include <span>
 
 namespace oa::kingdoms::sim::orders {
+using oa::base::game_math::squared_high;
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_mul;
+using oa::base::game_math::wrap_sub;
+
 namespace {
 
 namespace game_math = oa::base::game_math;
@@ -75,15 +81,6 @@ Fn* need(Fn* fn, const char* name) {
     if (fn == nullptr)
         not_implemented(name);
     return fn;
-}
-
-int32_t wrap_add(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) + static_cast<uint32_t>(right));
-}
-
-/// First minus second. The subtraction wraps at 32 bits.
-int32_t difference(int32_t first, int32_t second) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(first) - static_cast<uint32_t>(second));
 }
 
 int32_t draw(uint32_t& state, uint32_t bound) noexcept {
@@ -145,21 +142,16 @@ int32_t clamp_axis(int32_t value, int32_t screen_div) noexcept {
     return value;
 }
 
-int32_t square_high(int32_t value) noexcept {
-    const int64_t product = static_cast<int64_t>(value) * value;
-    return static_cast<int32_t>(static_cast<uint64_t>(product) >> 32);
-}
-
 int32_t high_of(int32_t dx, int32_t dy, int32_t dz) noexcept {
-    uint32_t sum = static_cast<uint32_t>(square_high(dx));
-    sum += static_cast<uint32_t>(square_high(dz));
-    sum += static_cast<uint32_t>(square_high(dy));
+    uint32_t sum = static_cast<uint32_t>(squared_high(dx));
+    sum += static_cast<uint32_t>(squared_high(dz));
+    sum += static_cast<uint32_t>(squared_high(dy));
     return static_cast<int32_t>(sum);
 }
 
 int32_t high_horizontal(int32_t dx, int32_t dz) noexcept {
     const uint32_t sum =
-        static_cast<uint32_t>(square_high(dx)) + static_cast<uint32_t>(square_high(dz));
+        static_cast<uint32_t>(squared_high(dx)) + static_cast<uint32_t>(squared_high(dz));
     return static_cast<int32_t>(sum);
 }
 
@@ -486,7 +478,7 @@ scaled_children(const KingdomsUnit& unit, const KingdomsUnit& child, const Order
         count = child_cap;
     else
         count = util_count_children(unit, units, first);
-    return static_cast<int32_t>(static_cast<uint32_t>(count) * static_cast<uint32_t>(half));
+    return wrap_mul(count, half);
 }
 
 } // namespace
@@ -515,11 +507,10 @@ int32_t sim_order_vtol_follow(
             not_implemented("span point");
         const map::CellPoint goal = order_point(order);
         const map::CellPoint at = unit_point(unit);
-        const int32_t slot_sum = high_of(
-            difference(goal.x, got->x), difference(goal.y, got->y), difference(goal.z, got->z)
-        );
+        const int32_t slot_sum =
+            high_of(wrap_sub(goal.x, got->x), wrap_sub(goal.y, got->y), wrap_sub(goal.z, got->z));
         const int32_t here_sum =
-            high_of(difference(goal.x, at.x), difference(goal.y, at.y), difference(goal.z, at.z));
+            high_of(wrap_sub(goal.x, at.x), wrap_sub(goal.y, at.y), wrap_sub(goal.z, at.z));
         if (slot_sum > here_sum) {
             if ((order.marks & far_bit) != 0 && draw(random_state, 4) == 0) {
                 need(hooks.release_formation, "release_formation")(hooks.context, unit);
@@ -552,7 +543,7 @@ int32_t sim_order_vtol_follow(
         const map::CellPoint at = unit_point(unit);
         const uint32_t heading =
             need(hooks.heading_between, "heading_between")(hooks.context, at, goal);
-        const int32_t length = planar_length(difference(at.x, goal.x), difference(at.z, goal.z));
+        const int32_t length = planar_length(wrap_sub(at.x, goal.x), wrap_sub(at.z, goal.z));
         const auto high = static_cast<int16_t>(static_cast<uint32_t>(length) >> 16);
         int32_t lateral = shifted(draw(random_state, 5) + 8, 4);
         int32_t radial = shifted(draw(random_state, 5), 4);
@@ -724,9 +715,8 @@ int32_t sim_order_vtol_landing(
             return 2;
         }
         const KingdomsUnitDef& def = definition_of(unit, env);
-        const int32_t apart = high_horizontal(
-            difference(unit.pos_x, cargo.pos_x), difference(unit.pos_z, cargo.pos_z)
-        );
+        const int32_t apart =
+            high_horizontal(wrap_sub(unit.pos_x, cargo.pos_x), wrap_sub(unit.pos_z, cargo.pos_z));
         if (apart > transport_square(def.transport_distance)) {
             if (!flying && ((events & approach_failed) != 0 || unit.motion == 0) &&
                 need(hooks.motion_word, "motion_word")(hooks.context, cargo.motion) == 0)
@@ -757,8 +747,7 @@ int32_t sim_order_vtol_landing(
                     }
                     if (take) {
                         const int32_t gap = high_horizontal(
-                            difference(cursor->pos_x, unit.pos_x),
-                            difference(cursor->pos_z, unit.pos_z)
+                            wrap_sub(cursor->pos_x, unit.pos_x), wrap_sub(cursor->pos_z, unit.pos_z)
                         );
                         if (gap <= transport_square(definition_of(unit, env).transport_distance)) {
                             if (count == k_nearby_unit_limit)
@@ -906,7 +895,7 @@ int32_t sim_order_vtol_pickup(
         }
         const map::CellPoint goal = order_point(order);
         const int32_t apart =
-            high_horizontal(difference(unit.pos_x, goal.x), difference(unit.pos_z, goal.z));
+            high_horizontal(wrap_sub(unit.pos_x, goal.x), wrap_sub(unit.pos_z, goal.z));
         if (apart > transport_square(def.transport_distance)) {
             const int32_t radius = static_cast<int32_t>(def.transport_distance) - seek_gap;
             if (!flying) {

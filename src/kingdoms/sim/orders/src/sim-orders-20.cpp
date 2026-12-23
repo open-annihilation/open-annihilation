@@ -6,6 +6,7 @@
 #include "oa/kingdoms/sim/orders/order_text.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/kingdoms/sim/orders.hpp"
 #include "unit_callback.hpp"
 #include "oa/kingdoms/sim/orders/order_queue.hpp"
@@ -22,6 +23,8 @@
 #include <utility>
 
 namespace oa::kingdoms::sim::orders {
+using oa::base::game_math::signed_high_word;
+
 namespace {
 
 /// Map units in one world unit. A coordinate is multiplied by this, then
@@ -124,10 +127,6 @@ int32_t cargo_total(
     return static_cast<int32_t>(
         static_cast<uint32_t>(truncated) * static_cast<uint32_t>(mission_scale)
     );
-}
-
-[[nodiscard]] int32_t signed_high_half(int32_t value) noexcept {
-    return static_cast<int32_t>(static_cast<int16_t>(static_cast<uint32_t>(value) >> 16));
 }
 
 } // namespace
@@ -305,8 +304,8 @@ int32_t can_repair_target(
     const RepairFields fields{
         static_cast<uint32_t>(static_cast<int32_t>(target->health)),
         target_def->max_damage,
-        signed_high_half(target_def->extent_or_model),
-        signed_high_half(target->pos_y),
+        signed_high_word(target_def->extent_or_model),
+        signed_high_word(target->pos_y),
         builder_def.max_water_depth,
         sea_level
     };

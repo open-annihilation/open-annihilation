@@ -6,6 +6,7 @@
 #include "oa/kingdoms/present/effects.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/base/rand15.hpp"
 #include "oa/sim/particles_shared.hpp"
 #include "oa/kingdoms/sim/features/picture_cursor.hpp"
@@ -13,6 +14,10 @@
 #include <algorithm>
 
 namespace oa::kingdoms::present::effects {
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_neg;
+using oa::base::game_math::wrap_sub;
+
 namespace {
 namespace packed = oa::kingdoms::sim::features::picture;
 
@@ -29,22 +34,12 @@ constexpr int32_t horizontal_bias = 0x12000;
 constexpr int32_t minimum_rise = 0x2000;
 constexpr int32_t direction_divisor = 4;
 
-/// Adds two fixed-point words with wraparound.
-int32_t add(int32_t a, int32_t b) {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) + static_cast<uint32_t>(b));
-}
-
-/// Subtracts two words with wraparound.
-int32_t subtract(int32_t a, int32_t b) {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) - static_cast<uint32_t>(b));
-}
-
 /// Applies one tick of motion, wrapping each component independently.
 template <class Particle>
 void advance_particle(Particle& particle) {
-    particle.position.x = add(particle.position.x, particle.velocity.x);
-    particle.position.y = add(particle.position.y, particle.velocity.y);
-    particle.position.z = add(particle.position.z, particle.velocity.z);
+    particle.position.x = wrap_add(particle.position.x, particle.velocity.x);
+    particle.position.y = wrap_add(particle.position.y, particle.velocity.y);
+    particle.position.z = wrap_add(particle.position.z, particle.velocity.z);
 }
 
 using core::require_hook;
@@ -144,7 +139,7 @@ picture(ParticleSequences sequences, oa_ref32 slot, const char* name = "damage f
 } // namespace
 
 bool render_step_particle_life(FlameParticle& particle) {
-    particle.life = subtract(particle.life, 1);
+    particle.life = wrap_sub(particle.life, 1);
     if (particle.life <= 0)
         return false;
     advance_particle(particle);
@@ -228,7 +223,7 @@ void render_spawn_nodes_along_segment(
     if (!room)
         return;
     const CellPoint displacement{
-        subtract(to.x, from.x), subtract(to.y, from.y), subtract(to.z, from.z)
+        wrap_sub(to.x, from.x), wrap_sub(to.y, from.y), wrap_sub(to.z, from.z)
     };
     CellPoint velocity{};
     (void)particles::wake_velocity(velocity, displacement, true);
@@ -294,7 +289,7 @@ bool render_step_falling_particle(
     ParticleStore<SplashParticle>& store
 ) {
     advance_particle(particle);
-    particle.velocity.y = subtract(particle.velocity.y, game.gravity);
+    particle.velocity.y = wrap_sub(particle.velocity.y, game.gravity);
     const auto height = particle.position.y >> fraction_bits;
     if (sim::map::map_ground_height(game, plots, particle.position) < height)
         return true;
@@ -418,7 +413,7 @@ void render_drop_oldest_particles(
 }
 
 bool render_step_particle_transform(DamageFlame& particle, ParticleSequences sequences) {
-    particle.life = subtract(particle.life, 1);
+    particle.life = wrap_sub(particle.life, 1);
     if (particle.life <= 0)
         return false;
     auto& clock = particle.cursor;
@@ -487,9 +482,9 @@ void render_emit_circle(
     for (auto left = amount; left; --left) {
         const auto angle = static_cast<uint16_t>(heading);
         const CellPoint velocity{
-            subtract(0, oa::base::game_math::sine_scaled(angle, speed)),
+            wrap_neg(oa::base::game_math::sine_scaled(angle, speed)),
             0,
-            subtract(0, oa::base::game_math::cosine_scaled(angle, speed))
+            wrap_neg(oa::base::game_math::cosine_scaled(angle, speed))
         };
         const auto index = choose(seed, static_cast<int32_t>(pictures.size()));
         CircleParticle particle{};

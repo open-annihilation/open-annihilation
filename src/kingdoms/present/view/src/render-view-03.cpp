@@ -4,6 +4,7 @@
 #include "oa/kingdoms/present/core/require_hook.hpp"
 #include "oa/kingdoms/present/view/projection.hpp"
 
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/base/geometry/camera.hpp"
 #include "oa/present/drawing/bitmap.hpp"
 #include "oa/kingdoms/present/view.hpp"
@@ -13,6 +14,8 @@
 #include <vector>
 
 namespace oa::kingdoms::present::view {
+using oa::base::game_math::wrap_sub;
+
 namespace {
 namespace battle = sim::core::battle;
 using core::PicturePoint;
@@ -26,17 +29,12 @@ constexpr uint8_t plain = 0;
 
 using core::require_hook;
 
-/// Subtracts pixel coordinates with a wrapping 32-bit result.
-int32_t difference(int32_t x, int32_t y) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(x) - static_cast<uint32_t>(y));
-}
-
 } // namespace
 
 /// Projects the integral parts of a world point, halving height toward minus infinity.
 PicturePoint project_world_point(const KingdomsGame& game, CellPoint point) noexcept {
     return {
-        difference(world_short(point.x), game.view_x),
+        wrap_sub(world_short(point.x), game.view_x),
         oa::base::geometry::whole_view_row(point.y, point.z, game.view_y)
     };
 }

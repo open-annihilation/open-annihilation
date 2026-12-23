@@ -4,6 +4,7 @@
 // Reading saved pictures, packing model pieces and updating display colours.
 #include "oa/kingdoms/present/core.hpp"
 
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/base/bytes.hpp"
 #include "oa/base/game_math.hpp"
 #include "oa/formats/palette_sets.hpp"
@@ -14,6 +15,8 @@
 #include <stdexcept>
 
 namespace oa::kingdoms::present::core {
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
 
 std::span<const std::string_view> pending_render_core_04() noexcept {
     static constexpr std::string_view pending[]{"render_closest_palette_index"};
@@ -56,11 +59,6 @@ struct TargetAccess : PictureAccess {
     static const PictureSurface* idle_surface(const Display&) noexcept { return nullptr; }
 };
 
-/// Subtracts a signed hotspot coordinate with 32-bit wrap.
-int32_t from_origin(int32_t position, int16_t origin) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(position) - static_cast<uint32_t>(origin));
-}
-
 } // namespace
 
 int32_t lock_display_surface(
@@ -93,7 +91,7 @@ void render_blit_origin_shifted_rect(
     int32_t y
 ) noexcept {
     render_copy_rect_clipped(
-        access, dst, src, from_origin(x, src.origin_x), from_origin(y, src.origin_y)
+        access, dst, src, wrap_sub(x, src.origin_x), wrap_sub(y, src.origin_y)
     );
 }
 
@@ -106,7 +104,7 @@ void render_shift_by_origin(
     uint8_t key
 ) noexcept {
     render_copy_rect_keyed(
-        access, dst, src, from_origin(x, src.origin_x), from_origin(y, src.origin_y), key
+        access, dst, src, wrap_sub(x, src.origin_x), wrap_sub(y, src.origin_y), key
     );
 }
 
@@ -279,18 +277,9 @@ struct NodeWriter {
     }
 };
 
-/// Adds two 32-bit values with wrap before comparing the signed result.
-int32_t wrapping_sum(int32_t a, int32_t b) {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) + static_cast<uint32_t>(b));
-}
-
 /// Shifts a point into the parent's coordinate space.
 ModelPoint shifted(ModelPoint point, ModelPoint offset) {
-    return {
-        wrapping_sum(point.x, offset.x),
-        wrapping_sum(point.y, offset.y),
-        wrapping_sum(point.z, offset.z)
-    };
+    return {wrap_add(point.x, offset.x), wrap_add(point.y, offset.y), wrap_add(point.z, offset.z)};
 }
 
 constexpr uint32_t main_owner = 0x4d41494e;
@@ -406,7 +395,7 @@ PaletteUpdate::PaletteUpdate(
 )
     : lock_(lock), acquired_(acquire(lock)) {
     const float scale = display.scale;
-    const auto end = wrapping_sum(first, count);
+    const auto end = wrap_add(first, count);
     if (first < end) {
         int32_t i = first;
         do {

@@ -5,6 +5,7 @@
 
 #include "oa/kingdoms/sim/orders.hpp"
 
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/kingdoms/sim/map/terrain.hpp"
 #include "oa/kingdoms/sim/visibility/sight.hpp"
 #include "oa/sim/air_goal_shared.hpp"
@@ -13,6 +14,10 @@
 #include <cstdlib>
 
 namespace oa::kingdoms::sim::orders {
+using oa::base::game_math::square_high;
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
+
 namespace {
 namespace bank = oa::data::save_bank;
 using oa::sim::air_goal_shared::seek_turn_to_heading;
@@ -27,10 +32,6 @@ T* need(T* value, const char* name) {
     if (value == nullptr)
         not_implemented(name);
     return value;
-}
-
-[[nodiscard]] int32_t wrapped_add(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) + static_cast<uint32_t>(right));
 }
 
 /// A clear turn flag leaves the old heading in place.
@@ -137,15 +138,15 @@ void seek_goal_set_heading(SeekGoal& goal, uint16_t heading) {
 
 uint32_t command_rect_contains(const CommandArea& rect, int32_t x, int32_t y) {
     uint32_t result = static_cast<uint32_t>(rect.pad_x);
-    const int32_t left = wrapped_add(rect.origin_x, rect.pad_x);
-    const int32_t right = wrapped_add(wrapped_add(rect.origin_x, rect.extent_x), rect.pad_x);
+    const int32_t left = wrap_add(rect.origin_x, rect.pad_x);
+    const int32_t right = wrap_add(wrap_add(rect.origin_x, rect.extent_x), rect.pad_x);
     if (x < left || right <= x) {
         result &= 0xffffff00u;
         return result;
     }
     result = static_cast<uint32_t>(rect.pad_y);
-    const int32_t bottom = wrapped_add(rect.origin_y, rect.pad_y);
-    const int32_t top = wrapped_add(wrapped_add(rect.origin_y, rect.extent_y), rect.pad_y);
+    const int32_t bottom = wrap_add(rect.origin_y, rect.pad_y);
+    const int32_t top = wrap_add(wrap_add(rect.origin_y, rect.extent_y), rect.pad_y);
     if (y < bottom || top <= y) {
         result &= 0xffffff00u;
         return result;
@@ -434,8 +435,7 @@ constexpr uint32_t reclaimable_feature = 0x80u;
 }
 
 [[nodiscard]] uint32_t squared_gap(int32_t a, int32_t b) noexcept {
-    const int64_t gap = static_cast<int32_t>(static_cast<uint32_t>(a) - static_cast<uint32_t>(b));
-    return static_cast<uint32_t>((gap * gap) >> 32);
+    return square_high(wrap_sub(a, b));
 }
 
 } // namespace
@@ -455,11 +455,11 @@ int32_t nearest_reclaim_point(
     const map::CellPoint& to,
     map::CellPoint& out
 ) {
-    const int32_t y = wrapped_add(from.y, to.y) / 2;
+    const int32_t y = wrap_add(from.y, to.y) / 2;
     int32_t found = 0;
     int32_t best = 0;
-    for (int32_t z = from.z; z <= to.z; z = wrapped_add(z, OA_KINGDOMS_CELL)) {
-        for (int32_t x = from.x; x <= to.x; x = wrapped_add(x, OA_KINGDOMS_CELL)) {
+    for (int32_t z = from.z; z <= to.z; z = wrap_add(z, OA_KINGDOMS_CELL)) {
+        for (int32_t x = from.x; x <= to.x; x = wrap_add(x, OA_KINGDOMS_CELL)) {
             const map::CellPoint point{x, y, z};
             const map::MapPlot* plot = map::map_plot_cell_at_world(game, plots, point);
             if (plot == nullptr ||

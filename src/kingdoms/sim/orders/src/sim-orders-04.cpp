@@ -6,6 +6,7 @@
 #include "oa/kingdoms/sim/orders.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include "oa/kingdoms/sim/map/terrain.hpp"
 
@@ -15,6 +16,10 @@
 #include <cstdlib>
 
 namespace oa::kingdoms::sim::orders {
+using oa::base::game_math::signed_high_word;
+using oa::base::game_math::squared_high;
+using oa::base::game_math::wrap_mul;
+
 namespace {
 
 /// Held unit. The unit record does not name this flag yet.
@@ -114,22 +119,9 @@ Fn* need(Fn* fn, const char* name) {
     return fn;
 }
 
-[[nodiscard]] int32_t high_half(int32_t packed) noexcept {
-    return static_cast<int32_t>(static_cast<int16_t>(static_cast<uint32_t>(packed) >> 16));
-}
-
 [[nodiscard]] int32_t toward_zero(int32_t value, int32_t shift, int32_t mask) noexcept {
     const int32_t adjust = (value >> 31) & mask;
     return (value + adjust) >> shift;
-}
-
-[[nodiscard]] int32_t high_square(int32_t value) noexcept {
-    const auto product = static_cast<int64_t>(value) * static_cast<int64_t>(value);
-    return static_cast<int32_t>(static_cast<uint64_t>(product) >> 32);
-}
-
-[[nodiscard]] int32_t wrap_mul(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) * static_cast<uint32_t>(right));
 }
 
 [[nodiscard]] int32_t squared_delta(int32_t dx, int32_t dz) noexcept {
@@ -352,8 +344,8 @@ void issue_named(KingdomsUnit& unit, const char* name, const BuilderSquadHooks& 
             leash += static_cast<uint32_t>(ranged_weapon.range);
         }
         const int32_t reach = sim_order_axis_reach(
-            high_half(other.pos_x) - high_half(self.pos_x),
-            high_half(other.pos_z) - high_half(self.pos_z)
+            signed_high_word(other.pos_x) - signed_high_word(self.pos_x),
+            signed_high_word(other.pos_z) - signed_high_word(self.pos_z)
         );
         if (reach >= static_cast<int32_t>(leash)) {
             return false;
@@ -499,12 +491,12 @@ void play_reaction_sound(
     const BuilderSquadHooks& hooks
 ) {
     const int32_t from_origin = sim_order_axis_reach(
-        high_half(origin_x) - high_half(candidate.pos_x),
-        high_half(origin_z) - high_half(candidate.pos_z)
+        signed_high_word(origin_x) - signed_high_word(candidate.pos_x),
+        signed_high_word(origin_z) - signed_high_word(candidate.pos_z)
     );
     const int32_t from_builder = sim_order_axis_reach(
-        high_half(builder.pos_x) - high_half(candidate.pos_x),
-        high_half(builder.pos_z) - high_half(candidate.pos_z)
+        signed_high_word(builder.pos_x) - signed_high_word(candidate.pos_x),
+        signed_high_word(builder.pos_z) - signed_high_word(candidate.pos_z)
     );
     const int32_t origin_part = toward_zero(from_origin, 3, 7);
     const int32_t first = draw(random_state, static_cast<uint32_t>(origin_part));
@@ -1047,9 +1039,9 @@ bool average_squad_position(
         if (unit == nullptr || !matches_class(*unit, category, hooks)) {
             continue;
         }
-        sum_x += high_half(unit->pos_x);
-        sum_y += high_half(unit->pos_y);
-        sum_z += high_half(unit->pos_z);
+        sum_x += signed_high_word(unit->pos_x);
+        sum_y += signed_high_word(unit->pos_y);
+        sum_z += signed_high_word(unit->pos_z);
         ++count;
     }
     if (count == 0) {
@@ -1103,7 +1095,7 @@ int32_t sim_count_units_near_point(
         }
         const int32_t dx = point[0] - unit->pos_x;
         const int32_t dz = point[2] - unit->pos_z;
-        if (high_square(dx) + high_square(dz) <= limit) {
+        if (squared_high(dx) + squared_high(dz) <= limit) {
             ++count;
         }
     }
@@ -1134,8 +1126,8 @@ void redistribute(
     int32_t sum_z = 0;
     for (int32_t index = 0; index < ours.count(); ++index) {
         KingdomsUnit* unit = ours.at(index);
-        sum_x += high_half(unit->pos_x);
-        sum_z += high_half(unit->pos_z);
+        sum_x += signed_high_word(unit->pos_x);
+        sum_z += signed_high_word(unit->pos_z);
     }
     while (ours.count() > 1) {
         const int32_t count = ours.count();
@@ -1145,8 +1137,9 @@ void redistribute(
         int32_t best = count;
         for (int32_t index = 0; index < count; ++index) {
             KingdomsUnit* unit = ours.at(index);
-            const int32_t distance =
-                squared_delta(high_half(unit->pos_x) - mean_x, high_half(unit->pos_z) - mean_z);
+            const int32_t distance = squared_delta(
+                signed_high_word(unit->pos_x) - mean_x, signed_high_word(unit->pos_z) - mean_z
+            );
             if (best_distance < distance) {
                 best_distance = distance;
                 best = index;
@@ -1163,8 +1156,8 @@ void redistribute(
         assign_unit(*ours.at(best), other_index, hooks);
         // Removal leaves the former last member in this exact slot.
         const auto& taken = *ours.at(best);
-        const int32_t taken_x = high_half(taken.pos_x);
-        const int32_t taken_z = high_half(taken.pos_z);
+        const int32_t taken_x = signed_high_word(taken.pos_x);
+        const int32_t taken_z = signed_high_word(taken.pos_z);
         sum_x -= taken_x;
         sum_z -= taken_z;
         if (ours.count() == our_before || theirs.count() == other_before) {
@@ -1182,8 +1175,9 @@ void redistribute(
     const int32_t other_count = theirs.count();
     for (int32_t index = 0; index < other_count; ++index) {
         KingdomsUnit* unit = theirs.at(index);
-        const int32_t distance =
-            squared_delta(high_half(unit->pos_x) - mean_x, high_half(unit->pos_z) - mean_z);
+        const int32_t distance = squared_delta(
+            signed_high_word(unit->pos_x) - mean_x, signed_high_word(unit->pos_z) - mean_z
+        );
         if (distance < wrap_mul(ours.count(), threshold)) {
             if (remembered_count >= k_pull_back_limit) {
                 fail("list full: pull_back");

@@ -5,6 +5,7 @@
 // live unit.
 
 #include "oa/kingdoms/sim/core.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/kingdoms/sim/core/pool.hpp"
 #include "oa/kingdoms/sim/core/units.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
@@ -21,6 +22,10 @@
 #include <limits>
 
 namespace oa::kingdoms::sim::core::pool {
+using oa::base::game_math::wrap_abs;
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
+
 namespace {
 
 /// World units in one cell. A coordinate shifts down by this.
@@ -163,23 +168,6 @@ static_assert(unit_stride == sizeof(KingdomsUnit));
     return static_cast<int32_t>(static_cast<uint32_t>(world) + bias) >> cell_shift;
 }
 
-/// Absolute value with wrap. A minimum signed value stays that bit pattern.
-[[nodiscard]] int32_t wrapped_abs(int32_t value) noexcept {
-    const uint32_t bits = static_cast<uint32_t>(value);
-    const uint32_t mask = static_cast<uint32_t>(value >> 31);
-    return static_cast<int32_t>((bits ^ mask) - mask);
-}
-
-/// Difference that wraps the way a 32-bit subtraction does.
-[[nodiscard]] int32_t wrapped_diff(int32_t end, int32_t start) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(end) - static_cast<uint32_t>(start));
-}
-
-/// Sum that wraps the way a 32-bit addition does.
-[[nodiscard]] int32_t wrapped_add(int32_t value, int32_t step) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(value) + static_cast<uint32_t>(step));
-}
-
 /// The hook, or the end of the program naming it when it is not set.
 template <typename Function>
 [[nodiscard]] Function need(Function function, const char* name) noexcept {
@@ -310,9 +298,9 @@ int32_t sim_max_height_along_line(
 ) {
     const KingdomsGame& game = match_of(env);
     const uint32_t slot_count = slots_of(env);
-    const int32_t dx = wrapped_diff(x1, x0);
-    const int32_t dz = wrapped_diff(z1, z0);
-    const int32_t span = std::max(wrapped_abs(dx), wrapped_abs(dz));
+    const int32_t dx = wrap_sub(x1, x0);
+    const int32_t dz = wrap_sub(z1, z0);
+    const int32_t span = std::max(wrap_abs(dx), wrap_abs(dz));
     const int32_t steps = cell_of(span);
     const int32_t intervals = steps + line_intervals;
     int16_t best = 0;
@@ -343,8 +331,8 @@ int32_t sim_max_height_along_line(
                 }
             }
         }
-        x = wrapped_add(x, dx / intervals);
-        z = wrapped_add(z, dz / intervals);
+        x = wrap_add(x, dx / intervals);
+        z = wrap_add(z, dz / intervals);
     }
     return best;
 }

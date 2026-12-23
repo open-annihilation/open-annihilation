@@ -6,6 +6,7 @@
 
 #include "oa/kingdoms/sim/movement/path_search.hpp"
 
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/kingdoms/sim/map/path_heap.hpp"
 #include "oa/sim/ai_shared/path_search.hpp"
 
@@ -18,6 +19,10 @@
 #include <limits>
 
 namespace oa::kingdoms::sim::movement {
+using oa::base::game_math::wrap_abs;
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
+
 namespace {
 
 namespace shared = ::oa::sim::ai_shared;
@@ -95,14 +100,6 @@ constexpr uint64_t road_plain_bits = 0x3f38000000000000ull;
 constexpr uint64_t road_unit_bits = 0x3ef0000000000000ull;
 constexpr uint64_t road_wide_bits = 0x3f54000000000000ull;
 
-[[nodiscard]] int32_t wrap_add(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) + static_cast<uint32_t>(right));
-}
-
-[[nodiscard]] int32_t wrap_sub(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) - static_cast<uint32_t>(right));
-}
-
 [[noreturn]] void missing_record(const char* routine, const char* part) noexcept {
     std::fprintf(stderr, "%s: missing %s\n", routine, part);
     std::fflush(stderr);
@@ -120,11 +117,6 @@ constexpr uint64_t road_wide_bits = 0x3f54000000000000ull;
 
 [[nodiscard]] double bit_double(uint64_t bits) noexcept {
     return std::bit_cast<double>(bits);
-}
-
-[[nodiscard]] int32_t abs_diff(int32_t value) noexcept {
-    const int32_t mask = value >> 31;
-    return wrap_sub(value ^ mask, mask);
 }
 
 template <typename T>
@@ -651,7 +643,7 @@ void path_trace_waypoints(
         unit->flag_tail |= route_result;
     }
     const int32_t manhattan =
-        abs_diff(int32_t{finish.x} - start.x) + abs_diff(int32_t{finish.y} - start.y);
+        wrap_abs(int32_t{finish.x} - start.x) + wrap_abs(int32_t{finish.y} - start.y);
     const auto cell_on_route = [&](shared::RouteCell at) -> const map::SearchCell& {
         return slot_at(cells, search.width * at.y + at.x, "path grid");
     };
@@ -670,8 +662,8 @@ void path_trace_waypoints(
         }
         const int32_t threshold =
             near_dividend / static_cast<int32_t>(choice.definition->speed_byte);
-        const int32_t away_x = abs_diff(int32_t{at.x} - start.x);
-        const int32_t away_y = abs_diff(int32_t{at.y} - start.y);
+        const int32_t away_x = wrap_abs(int32_t{at.x} - start.x);
+        const int32_t away_y = wrap_abs(int32_t{at.y} - start.y);
         if ((unit->flag_tail & route_near) == 0 && away_x < threshold && away_y < threshold) {
             unit->flag_tail |= route_near;
         } else {

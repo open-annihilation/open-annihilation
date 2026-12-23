@@ -4,6 +4,7 @@
 #include "oa/kingdoms/sim/combat.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/base/rand15.hpp"
 
 #include <cmath>
@@ -11,6 +12,8 @@
 #include <limits>
 
 namespace oa::kingdoms::sim::combat {
+using oa::base::game_math::wrap_add;
+
 namespace {
 namespace math = oa::base::game_math;
 namespace battle = oa::kingdoms::sim::core::battle;
@@ -48,11 +51,6 @@ template <class T, size_t N>
 void store_part(uint8_t (&bytes)[N], T part) noexcept {
     static_assert(sizeof(T) == N);
     std::memcpy(bytes, &part, N);
-}
-
-/// Adds a fixed-point displacement with 32-bit wraparound.
-int32_t add(int32_t origin, int32_t step) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(origin) + static_cast<uint32_t>(step));
 }
 
 /// Reads the current match tick.
@@ -116,8 +114,8 @@ map::CellPoint random_point(map::CellPoint centre, const KingdomsWeapon& weapon,
         2 * base::rand15::rand15_step(require(env.random_state, "random_state"))
     );
     const int32_t radius = draw(env, weapon.area_of_effect / 2) * fixed_unit;
-    centre.x = add(centre.x, -math::sine_scaled(angle, radius));
-    centre.z = add(centre.z, -math::cosine_scaled(angle, radius));
+    centre.x = wrap_add(centre.x, -math::sine_scaled(angle, radius));
+    centre.z = wrap_add(centre.z, -math::cosine_scaled(angle, radius));
     return centre;
 }
 
@@ -179,7 +177,7 @@ void start(KingdomsShot& shot, ShotEnv& env, oa_ref32 sequence) {
 /// Applies a centred draw to a base component, truncating after conversion to 16.16.
 int32_t vary(int32_t base, float spread, uint32_t& seed) noexcept {
     const auto sample = battle::sim_park_miller_next(seed, spread + spread);
-    return add(base, math::truncate_low32((math::to_double(sample) - spread) * fixed_unit));
+    return wrap_add(base, math::truncate_low32((math::to_double(sample) - spread) * fixed_unit));
 }
 
 /// Draws X then Z, leaving vertical velocity untouched during flight.
@@ -197,9 +195,9 @@ void vary_step(KingdomsShot& shot, bool initial) noexcept {
 void move(KingdomsShot& shot, const ShotEnv& env) {
     const auto steps = static_cast<uint32_t>(weapon_of(shot, env).velocity_divisor);
     for (uint32_t i = 0; i < steps; ++i) {
-        shot.live_x = add(shot.live_x, shot.step_component_a);
-        shot.live_y = add(shot.live_y, shot.step_y);
-        shot.live_z = add(shot.live_z, shot.step_component_b);
+        shot.live_x = wrap_add(shot.live_x, shot.step_component_a);
+        shot.live_y = wrap_add(shot.live_y, shot.step_y);
+        shot.live_z = wrap_add(shot.live_z, shot.step_component_b);
     }
 }
 
@@ -273,7 +271,7 @@ void sim_start_remote_rings(
         return;
     auto schedule = read_part<RingSchedule>(shot.block_after_wander_seed);
     schedule.deadline = now(env) + static_cast<uint32_t>(remote.ring_delay);
-    schedule.remaining = add(remote.ring_count, -1);
+    schedule.remaining = wrap_add(remote.ring_count, -1);
     store_part(shot.block_after_wander_seed, schedule);
     const auto limit =
         static_cast<uint32_t>(remote.sprite_count) * static_cast<uint32_t>(remote.ring_count);
@@ -393,9 +391,9 @@ void sim_step_wave(
         } else {
             if (tick != shot.ready_tick) {
                 require(env.calls.step_art, "step_art")(env.calls.context, shot.weapon_art_state);
-                shot.live_x = add(shot.live_x, shot.step_component_a);
-                shot.live_y = add(shot.live_y, shot.step_y);
-                shot.live_z = add(shot.live_z, shot.step_component_b);
+                shot.live_x = wrap_add(shot.live_x, shot.step_component_a);
+                shot.live_y = wrap_add(shot.live_y, shot.step_y);
+                shot.live_z = wrap_add(shot.live_z, shot.step_component_b);
                 if (tick < shot.next_tick)
                     return;
                 cursor = read_part<KingdomsFeatureCursor>(shot.weapon_art_state);
@@ -573,8 +571,8 @@ void sim_launch_ground_shot(
     path.spread_x = static_cast<float>(wander.max_variation * z);
     path.spread_z = static_cast<float>(wander.max_variation * x);
     store_part(shot.block_after_wander_seed, path);
-    shot.live_x = add(unit.pos_x, math::truncate_low32(x * launch_distance * fixed_unit));
-    shot.live_z = add(unit.pos_z, math::truncate_low32(z * launch_distance * fixed_unit));
+    shot.live_x = wrap_add(unit.pos_x, math::truncate_low32(x * launch_distance * fixed_unit));
+    shot.live_z = wrap_add(unit.pos_z, math::truncate_low32(z * launch_distance * fixed_unit));
     const auto height =
         map::map_ground_height(*env.game, env.plots, {shot.live_x, shot.live_y, shot.live_z});
     shot.live_y = static_cast<int32_t>(static_cast<uint32_t>(height) << fractional_bits);

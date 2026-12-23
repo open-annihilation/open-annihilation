@@ -8,6 +8,7 @@
 #include "seat_selection.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/base/rand15.hpp"
 #include "oa/sim/selection_shared.hpp"
 
@@ -16,9 +17,14 @@
 #include <cstdlib>
 
 namespace oa::kingdoms::sim::orders {
+using oa::base::game_math::signed_high_word;
+using oa::base::game_math::squared_high;
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_mul;
+using oa::base::game_math::wrap_sub;
+
 namespace {
 
-using seat_selection::high_word;
 using seat_selection::k_unit_stride;
 using seat_selection::live_free;
 using seat_selection::live_selected;
@@ -43,7 +49,6 @@ constexpr int32_t k_plot_best = 0x1869f;
 constexpr int32_t k_hot_best = 0x7fff0000;
 constexpr int64_t k_score_scale = 0x8000;
 constexpr int32_t k_score_shift = 16;
-constexpr int32_t k_square_shift = 32;
 constexpr uint32_t k_low_mask = 0xffffff00u;
 constexpr uint32_t k_slot_mask = 0xffffu;
 constexpr uint32_t k_low_bit = 1u;
@@ -86,23 +91,6 @@ Fn* need(Fn* fn, const char* name) {
     if (fn == nullptr)
         not_implemented(name);
     return fn;
-}
-
-[[nodiscard]] int32_t wrap_sub(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) - static_cast<uint32_t>(right));
-}
-
-[[nodiscard]] int32_t wrap_add(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) + static_cast<uint32_t>(right));
-}
-
-[[nodiscard]] int32_t high_square(int32_t value) noexcept {
-    const auto product = static_cast<int64_t>(value) * static_cast<int64_t>(value);
-    return static_cast<int32_t>(static_cast<uint64_t>(product) >> k_square_shift);
-}
-
-[[nodiscard]] int32_t wrap_square(int32_t value) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(value) * static_cast<uint32_t>(value));
 }
 
 [[nodiscard]] uint8_t low_of(uint32_t value) noexcept {
@@ -388,7 +376,7 @@ void issue_toward_point(IssueWork& work, KingdomsUnit& unit) {
         if ((record.marks & k_close_bit) != 0) {
             const int32_t dx = wrap_sub(unit.pos_x, work.center_x);
             const int32_t dz = wrap_sub(unit.pos_z, work.center_z);
-            const int32_t high = wrap_add(high_square(dx), high_square(dz));
+            const int32_t high = wrap_add(squared_high(dx), squared_high(dz));
             if (high <= work.limit) {
                 if (low_of(work.script_id) == 0)
                     return;
@@ -878,10 +866,9 @@ unit_under_cursor(KingdomsGame& game, const IssueTables& tables, const IssueOrde
             int32_t best = k_plot_best;
             for (int32_t index = 0; index < game.plot_count; ++index) {
                 const PlotMark& mark = tables.plots[index];
-                const int32_t distance = wrap_add(
-                    wrap_square(wrap_sub(mark.x, game.mouse_x)),
-                    wrap_square(wrap_sub(mark.z, game.mouse_y))
-                );
+                const int32_t dx = wrap_sub(mark.x, game.mouse_x);
+                const int32_t dz = wrap_sub(mark.z, game.mouse_y);
+                const int32_t distance = wrap_add(wrap_mul(dx, dx), wrap_mul(dz, dz));
                 if (distance >= k_plot_limit || distance >= best)
                     continue;
                 best = distance;
@@ -1031,8 +1018,8 @@ void sim_issue_build_or_move(
         if (!live_selected(unit.flags) || &unit == work.excluded)
             continue;
         ++count;
-        sum_x += high_word(unit.pos_x);
-        sum_z += high_word(unit.pos_z);
+        sum_x += signed_high_word(unit.pos_x);
+        sum_z += signed_high_word(unit.pos_z);
     }
     if (count == 0)
         return;

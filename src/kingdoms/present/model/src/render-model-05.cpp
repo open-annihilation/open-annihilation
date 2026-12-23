@@ -5,6 +5,7 @@
 #include "oa/kingdoms/present/model.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/formats/objects3d/model_order.hpp"
 #include "oa/present/model_pipeline.hpp"
 #include "oa/kingdoms/present/core/render_core_05.hpp"
@@ -13,14 +14,11 @@
 #include <vector>
 
 namespace oa::kingdoms::present::model {
+using oa::base::game_math::wrap_add;
+
 namespace {
 
 using core::require_hook;
-
-/// Adds two signed 16.16 values with wrap at 32 bits.
-int32_t add_fixed(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) + static_cast<uint32_t>(right));
-}
 
 } // namespace
 
@@ -71,7 +69,7 @@ int32_t render_pick_model_piece(
                                 hooks.context, unit.def
                             );
     const auto& active = cached ? *cached : loaded->def;
-    if (point.y > add_fixed(unit.pos_y, active.extent_or_model))
+    if (point.y > wrap_add(unit.pos_y, active.extent_or_model))
         return 0;
 
     if (!active.model) {
@@ -115,7 +113,7 @@ int32_t render_pick_model_piece(
         int32_t z = vertex.z;
         oa::base::game_math::rotate_xz(static_cast<int16_t>(unit.heading), &x, &z);
         position = {
-            add_fixed(x, unit.pos_x) >> fractional_bits, add_fixed(z, unit.pos_z) >> fractional_bits
+            wrap_add(x, unit.pos_x) >> fractional_bits, wrap_add(z, unit.pos_z) >> fractional_bits
         };
     }
     return core::render_point_in_polygon(

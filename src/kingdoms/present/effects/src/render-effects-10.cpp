@@ -6,6 +6,7 @@
 #include "oa/kingdoms/present/effects.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/base/rand15.hpp"
 #include "oa/kingdoms/present/view/projection.hpp"
 #include "oa/kingdoms/sim/orders/order_reach.hpp"
@@ -16,6 +17,10 @@
 #include <utility>
 
 namespace oa::kingdoms::present::effects {
+using oa::base::game_math::wrap_abs;
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
+
 namespace {
 
 using core::HandlerVertex;
@@ -49,20 +54,10 @@ constexpr int32_t sample_range = base::rand15::kRand15Max + 1;
 
 using core::require_hook;
 
-/// Subtracts signed coordinates with 32-bit wrap.
-int32_t difference(int32_t x, int32_t y) {
-    return static_cast<int32_t>(static_cast<uint32_t>(x) - static_cast<uint32_t>(y));
-}
-
-/// Adds a signed offset with 32-bit wrap.
-int32_t sum(int32_t x, int32_t y) {
-    return static_cast<int32_t>(static_cast<uint32_t>(x) + static_cast<uint32_t>(y));
-}
-
 /// Measures a truncated screen delta, keeping the signed minimum on overflow.
 int32_t magnitude(double delta) {
     const auto value = math::truncate_low32(delta);
-    return value < 0 ? difference(0, value) : value;
+    return wrap_abs(value);
 }
 
 /// Draws the centre line and the two pairs of parallel edges.
@@ -106,16 +101,16 @@ bool clip_axis(int32_t& low, int32_t& high, int32_t& a, int32_t& b, int32_t size
     if (low < -margin) {
         if (low == high)
             return false;
-        const auto fraction = difference(-margin, low) / difference(high, low);
-        a = math::truncate_low32(static_cast<double>(fraction) * difference(b, a) + a);
+        const auto fraction = wrap_sub(-margin, low) / wrap_sub(high, low);
+        a = math::truncate_low32(static_cast<double>(fraction) * wrap_sub(b, a) + a);
         low = -margin;
     }
-    const auto limit = sum(size, margin);
+    const auto limit = wrap_add(size, margin);
     if (high > limit) {
         if (low == high)
             return false;
-        const auto fraction = difference(high, limit) / difference(high, low);
-        b = math::truncate_low32(b - static_cast<double>(fraction) * difference(b, a));
+        const auto fraction = wrap_sub(high, limit) / wrap_sub(high, low);
+        b = math::truncate_low32(b - static_cast<double>(fraction) * wrap_sub(b, a));
         high = limit;
     }
     return true;
@@ -123,8 +118,8 @@ bool clip_axis(int32_t& low, int32_t& high, int32_t& a, int32_t& b, int32_t size
 
 /// Rotates a local rectangle and winds its corners from the negative half-height.
 core::HandlerQuad beam_quad(PicturePoint a, PicturePoint b, const KingdomsEffect& effect) {
-    const int32_t dx = difference(b.x, a.x);
-    const int32_t dy = difference(b.y, a.y);
+    const int32_t dx = wrap_sub(b.x, a.x);
+    const int32_t dy = wrap_sub(b.y, a.y);
     const auto angle = static_cast<int16_t>(math::direction(dy, dx));
     const auto x = static_cast<uint32_t>(dx);
     const auto y = static_cast<uint32_t>(dy);
@@ -134,8 +129,8 @@ core::HandlerQuad beam_quad(PicturePoint a, PicturePoint b, const KingdomsEffect
     const auto corner = [&](int32_t along, int32_t across) {
         math::rotate_xz(angle, &along, &across);
         return HandlerVertex{
-            static_cast<float>(sum(along, a.x)),
-            static_cast<float>(sum(across, a.y)),
+            static_cast<float>(wrap_add(along, a.x)),
+            static_cast<float>(wrap_add(across, a.y)),
             0,
             1,
             white,
@@ -279,8 +274,8 @@ void area_bolt(const KingdomsRemoteBolt& weapon, KingdomsShot& shot, LightningDr
         const auto angle = static_cast<uint16_t>(sample(match.random_state, full_turn));
         const auto radius = sample(match.random_state, def.area_of_effect / 2) * fixed_unit;
         target = centre(owner);
-        target.x = difference(target.x, math::sine_scaled(angle, radius));
-        target.z = difference(target.z, math::cosine_scaled(angle, radius));
+        target.x = wrap_sub(target.x, math::sine_scaled(angle, radius));
+        target.z = wrap_sub(target.z, math::cosine_scaled(angle, radius));
         std::memcpy(shot.block_after_objects, &point_target, sizeof point_target);
         std::memcpy(shot.block_after_live, &target, sizeof target);
     }
@@ -295,7 +290,7 @@ void render_draw_lightning(
     const auto first = view::project_world_point(game, from);
     const auto last = view::project_world_point(game, to);
     const auto count =
-        sim::orders::sim_order_axis_reach(difference(last.x, first.x), difference(last.y, first.y));
+        sim::orders::sim_order_axis_reach(wrap_sub(last.x, first.x), wrap_sub(last.y, first.y));
     const auto size = static_cast<size_t>(count) + 1;
     if (size > draw.points.size())
         not_implemented("lightning points");

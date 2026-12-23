@@ -4,6 +4,7 @@
 // Wide impacts on a map's units and features.
 #include "oa/kingdoms/sim/features/scatter.hpp"
 
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/kingdoms/sim/combat/shots.hpp"
 #include "oa/kingdoms/sim/features.hpp"
 #include "oa/kingdoms/sim/features/events.hpp"
@@ -14,6 +15,8 @@
 #include <optional>
 
 namespace oa::kingdoms::sim::features {
+using oa::base::game_math::wrap_add;
+
 namespace {
 namespace blast = oa::sim::projectiles_shared;
 
@@ -73,12 +76,12 @@ struct Access {
             not_implemented("area unit definition");
         const auto& def = env.definitions.items[unit.def];
         return {
-            {blast::wrapped_sum(unit.pos_x, def.extent_min_x),
-             blast::wrapped_sum(unit.pos_y, def.extent_min_y),
-             blast::wrapped_sum(unit.pos_z, def.extent_min_z)},
-            {blast::wrapped_sum(unit.pos_x, def.extent_max_x),
-             blast::wrapped_sum(unit.pos_y, def.extent_or_model),
-             blast::wrapped_sum(unit.pos_z, def.extent_max_z)}
+            {wrap_add(unit.pos_x, def.extent_min_x),
+             wrap_add(unit.pos_y, def.extent_min_y),
+             wrap_add(unit.pos_z, def.extent_min_z)},
+            {wrap_add(unit.pos_x, def.extent_max_x),
+             wrap_add(unit.pos_y, def.extent_or_model),
+             wrap_add(unit.pos_z, def.extent_max_z)}
         };
     }
 

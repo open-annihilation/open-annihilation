@@ -5,6 +5,7 @@
 #include "oa/kingdoms/data/defs_units/unit_filter.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/base/text.hpp"
 #include "oa/data/defs_shared/flag_keys.hpp"
 #include "oa/data/defs_shared/yard_map.hpp"
@@ -23,6 +24,8 @@
 #include <vector>
 
 namespace oa::kingdoms::data::defs_units {
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
 using base::text::iequals;
 
 namespace {
@@ -1036,11 +1039,10 @@ void fill_unit(
     else
         def.extent_or_model = oa::data::defs_shared::footprint_min(def.footprint_z);
     def.extent_max_z = oa::data::defs_shared::footprint_max(def.footprint_z);
-    def.extent_width_x = oa::data::defs_shared::wrapping_sub(def.extent_max_x, def.extent_min_x);
-    def.extent_width_y = oa::data::defs_shared::wrapping_sub(def.extent_or_model, def.extent_min_y);
-    def.extent_width_z = oa::data::defs_shared::wrapping_sub(def.extent_max_z, def.extent_min_z);
-    def.extent_third =
-        oa::data::defs_shared::wrapping_add(def.extent_width_z, def.extent_width_x) / 3;
+    def.extent_width_x = wrap_sub(def.extent_max_x, def.extent_min_x);
+    def.extent_width_y = wrap_sub(def.extent_or_model, def.extent_min_y);
+    def.extent_width_z = wrap_sub(def.extent_max_z, def.extent_min_z);
+    def.extent_third = wrap_add(def.extent_width_z, def.extent_width_x) / 3;
     load_adjust(&def.adjust_armor, formats::tdf::find_child(info, "AdjustArmor"), 1);
     load_adjust(&def.adjust_attack, formats::tdf::find_child(info, "AdjustAttack"), 1);
     load_adjust(&def.adjust_joy, formats::tdf::find_child(info, "AdjustJoy"), 0);

@@ -7,12 +7,15 @@
 #include "seat_selection.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/kingdoms/sim/orders.hpp"
 #include "oa/sim/selection_shared.hpp"
 
 #include <cstdint>
 
 namespace oa::kingdoms::sim::orders {
+using oa::base::game_math::wrap_sub;
+
 namespace {
 
 constexpr uint32_t reclaim_excluded = 2;
@@ -52,11 +55,6 @@ using seat_selection::live_free;
 /// Accepts zero and unordered build fractions.
 bool finished(float fraction) {
     return !(fraction < 0.0f) && !(fraction > 0.0f);
-}
-
-/// Subtracts in the position word before widening the signed distance.
-double gap(int32_t a, int32_t b) {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) - static_cast<uint32_t>(b));
 }
 
 /// Clears the selection before the desktop redraws its command panel.
@@ -226,8 +224,8 @@ void sim_visit_repair_target(
         ++visit.count;
         return;
     }
-    const double dz = gap(actor.pos_z, target.pos_z);
-    const double dx = gap(actor.pos_x, target.pos_x);
+    const double dz = wrap_sub(actor.pos_z, target.pos_z);
+    const double dx = wrap_sub(actor.pos_x, target.pos_x);
     const double distance = oa::base::game_math::square_root(dx * dx + dz * dz);
     const double ratio = distance * position_scale / rules.radius;
     const double strength = ratio * (1.0 - rules.base) + rules.base;

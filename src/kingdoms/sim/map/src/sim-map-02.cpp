@@ -6,6 +6,7 @@
 
 #include "oa/kingdoms/sim/map/search.hpp"
 
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/kingdoms/sim/map/path_heap.hpp"
 #include "oa/kingdoms/sim/map/paths.hpp"
 #include "oa/sim/ai_shared/path_search.hpp"
@@ -16,6 +17,8 @@
 #include <cstring>
 
 namespace oa::kingdoms::sim::map {
+using oa::base::game_math::wrap_abs;
+
 namespace {
 
 static_assert(sizeof(KingdomsPlayer) == 0x110);
@@ -43,14 +46,6 @@ Fn require_hook(Fn fn, const char* name) {
         end_not_implemented(name);
     }
     return fn;
-}
-
-/// Absolute value by the xor and shift sequence. The most negative value stays.
-[[nodiscard]] int32_t absolute(int32_t value) noexcept {
-    const int32_t sign = value >> 31;
-    return static_cast<int32_t>(
-        (static_cast<uint32_t>(value) ^ static_cast<uint32_t>(sign)) - static_cast<uint32_t>(sign)
-    );
 }
 
 /// Signed divide by 20. Negatives go toward zero.
@@ -168,8 +163,8 @@ void note_reached(
             end_not_implemented("unit speed");
         }
         const int32_t radius = static_cast<int32_t>(0x32u / static_cast<uint32_t>(def->speed_byte));
-        const int32_t dx = absolute(x - static_cast<int32_t>(search.start_x));
-        const int32_t dy = absolute(y - static_cast<int32_t>(search.start_y));
+        const int32_t dx = wrap_abs(x - static_cast<int32_t>(search.start_x));
+        const int32_t dy = wrap_abs(y - static_cast<int32_t>(search.start_y));
         if (dx < radius && dy < radius) {
             search.class5_near_start = 1;
             cell.mark = static_cast<uint8_t>(cell.mark | 0x40);

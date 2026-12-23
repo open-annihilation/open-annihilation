@@ -5,6 +5,7 @@
 #include "oa/kingdoms/present/core/require_hook.hpp"
 #include "oa/kingdoms/present/effects.hpp"
 
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/base/rand15.hpp"
 #include "oa/kingdoms/present/view/projection.hpp"
 #include "oa/sim/particles_shared/pool.hpp"
@@ -16,6 +17,9 @@
 #include <type_traits>
 
 namespace oa::kingdoms::present::effects {
+using oa::base::game_math::wrap_abs;
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
 
 std::span<const std::string_view> not_implemented_render_effects_06() noexcept {
     return {};
@@ -34,21 +38,6 @@ using core::require_hook;
 [[noreturn]] void exhausted(const char* name) {
     std::fprintf(stderr, "full particle store: %s\n", name);
     std::abort();
-}
-
-/// Adds two signed coordinates with 32-bit wrap.
-int32_t add(int32_t a, int32_t b) {
-    return static_cast<int32_t>(uint32_t(a) + uint32_t(b));
-}
-
-/// Subtracts with 32-bit wrap.
-int32_t difference(int32_t a, int32_t b) {
-    return static_cast<int32_t>(uint32_t(a) - uint32_t(b));
-}
-
-/// Returns the signed magnitude with the same wrap at the negative limit.
-int32_t magnitude(int32_t a) {
-    return static_cast<int32_t>(std::abs(int64_t(a)));
 }
 
 /// Resolves a link in the contiguous node range.
@@ -86,7 +75,7 @@ void append(ParticleRange<T>& store, oa_ref32 head, const T& particle, const cha
 
 /// Moves a point by one tick of velocity.
 CellPoint move_point(CellPoint p, CellPoint v) {
-    return {add(p.x, v.x), add(p.y, v.y), add(p.z, v.z)};
+    return {wrap_add(p.x, v.x), wrap_add(p.y, v.y), wrap_add(p.z, v.z)};
 }
 
 /// Writes visible points in list order, leaving the specular word untouched.
@@ -174,7 +163,7 @@ bool render_step_smoke_emitter(const SprayState& state, const ParticleHooks& hoo
 
 bool render_add_particle_velocity(CircleParticle& particle) {
     particle.position = move_point(particle.position, particle.velocity);
-    particle.life = difference(particle.life, 1);
+    particle.life = wrap_sub(particle.life, 1);
     return particle.life > 0;
 }
 
@@ -209,7 +198,7 @@ bool render_step_particle_gravity(
     constexpr unsigned world_shift = 16;
     constexpr int32_t no_light = -1;
     particle.position = move_point(particle.position, particle.velocity);
-    particle.velocity.y = difference(particle.velocity.y, game.gravity);
+    particle.velocity.y = wrap_sub(particle.velocity.y, game.gravity);
     const int32_t ground = sim::map::map_ground_height(game, plots, particle.position);
     if ((particle.position.y >> world_shift) <= ground) {
         particle.position.y =
@@ -327,7 +316,7 @@ namespace {
 int32_t sample_velocity(int32_t low, int32_t high) {
     const uint32_t draw = uint32_t(oa::base::rand15::rand15());
     const int32_t product = int32_t(draw * (uint32_t(high) - uint32_t(low)));
-    return add(low, product / random_scale);
+    return wrap_add(low, product / random_scale);
 }
 
 /// Returns a row-major cell index in the effect's byte plane.
@@ -337,7 +326,7 @@ uint32_t cell(int32_t width, int32_t x, int32_t y) {
 
 /// Tests the interior, leaving an extra row below for rising effects.
 bool interior(const KingdomsEffect& effect, int32_t x, int32_t y) {
-    return x > 0 && x < difference(effect.width, 1) && y > 0 && y < difference(effect.height, 2);
+    return x > 0 && x < wrap_sub(effect.width, 1) && y > 0 && y < wrap_sub(effect.height, 2);
 }
 
 } // namespace
@@ -361,23 +350,23 @@ void render_displace_midpoint_grid(
     int32_t depth
 ) {
     while (x != end_x || y != end_y) {
-        int32_t mx = add(x, end_x) / 2;
-        int32_t my = add(y, end_y) / 2;
-        const int32_t mv = add(value, end_value) / 2;
+        int32_t mx = wrap_add(x, end_x) / 2;
+        int32_t my = wrap_add(y, end_y) / 2;
+        const int32_t mv = wrap_add(value, end_value) / 2;
         const int32_t product =
             int32_t(uint32_t(oa::base::rand15::rand15()) * uint32_t(depth) * 2u);
-        const int32_t displacement = difference(product / random_scale, depth);
-        if (difference(end_x, x) < magnitude(difference(end_y, y)))
-            mx = add(mx, displacement);
+        const int32_t displacement = wrap_sub(product / random_scale, depth);
+        if (wrap_sub(end_x, x) < wrap_abs(wrap_sub(end_y, y)))
+            mx = wrap_add(mx, displacement);
         else
-            my = add(my, displacement);
+            my = wrap_add(my, displacement);
         if (interior(effect, mx, my))
             grid[cell(effect.width, mx, my)] = uint8_t(mv);
         if (depth > 1)
             --depth;
-        if (difference(mx, x) > 1 || magnitude(difference(my, y)) > 1)
+        if (wrap_sub(mx, x) > 1 || wrap_abs(wrap_sub(my, y)) > 1)
             render_displace_midpoint_grid(effect, grid, x, y, value, mx, my, mv, depth);
-        if (difference(end_x, mx) < 2 && magnitude(difference(end_y, my)) < 2)
+        if (wrap_sub(end_x, mx) < 2 && wrap_abs(wrap_sub(end_y, my)) < 2)
             return;
         x = mx;
         y = my;
@@ -403,7 +392,7 @@ void render_stamp_effect_line(
     }
     constexpr int32_t max_depth = 8, cells_per_level = 4;
     const int32_t depth =
-        std::min(max_depth, std::max(end_x - x, magnitude(end_y - y)) / cells_per_level);
+        std::min(max_depth, std::max(end_x - x, wrap_abs(end_y - y)) / cells_per_level);
     const int32_t value = effect.start_intensity >> cell_shift;
     const int32_t far_value = emitter.fade ? 0 : value;
     grid[cell(effect.width, x, y)] = uint8_t(value);
@@ -683,9 +672,9 @@ bool render_diffuse_particle_grid(
     for (oa_ref32 ref = head.next; ref != effect.list_head;) {
         auto& entry = node(particles, ref);
         auto& p = entry.particle;
-        p.x = add(p.x, p.dx);
-        p.y = add(p.y, p.dy);
-        p.intensity = add(p.intensity, p.fade);
+        p.x = wrap_add(p.x, p.dx);
+        p.y = wrap_add(p.y, p.dy);
+        p.intensity = wrap_add(p.intensity, p.fade);
         const oa_ref32 next = entry.next;
         if (p.intensity < 1 || !interior(effect, p.x >> cell_shift, p.y >> cell_shift))
             erase_particle(effect, particles, ref);
@@ -697,9 +686,9 @@ bool render_diffuse_particle_grid(
     auto* grid = store.grid.get();
     constexpr int32_t bottom_margin = 3;
     constexpr unsigned average_shift = 2;
-    for (int32_t row = difference(effect.height, bottom_margin); row > 0; --row) {
+    for (int32_t row = wrap_sub(effect.height, bottom_margin); row > 0; --row) {
         const int32_t source = row + (effect.rise != 0);
-        for (int32_t x = 1; x < difference(width, 1); ++x) {
+        for (int32_t x = 1; x < wrap_sub(width, 1); ++x) {
             const auto center = cell(width, x, source);
             const int32_t sum = grid[center - uint32_t(width)] + grid[center + uint32_t(width)] +
                                 grid[center - 1] + grid[center + 1];

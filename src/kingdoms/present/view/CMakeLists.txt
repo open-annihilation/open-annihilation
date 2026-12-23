@@ -16,7 +16,7 @@ target_link_libraries(oa-kingdoms-present-view
          oa-kingdoms-present-core oa-kingdoms-sim-core oa-kingdoms-sim-map oa-kingdoms-sim-scenario
          oa-kingdoms-sim-orders oa-kingdoms-sim-visibility oa-sim-sprite-animation
          oa-data-save-bank oa-kingdoms-sim-ai oa-kingdoms-media-video
-  PRIVATE oa-options oa-base-bytes oa-base-rand15 oa-sim-selection-shared)
+  PRIVATE oa-options oa-base-bytes oa-base-game-math oa-base-rand15 oa-sim-selection-shared)
 target_compile_features(oa-kingdoms-present-view PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

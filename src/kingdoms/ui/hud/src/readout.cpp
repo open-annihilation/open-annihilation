@@ -8,6 +8,7 @@
 
 #include "oa/base/geometry/camera.hpp"
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/kingdoms/present/view/camera.hpp"
 #include "oa/kingdoms/ui/hud.hpp"
 #include "oa/kingdoms/ui/hud/desktop.hpp"
@@ -22,6 +23,8 @@
 #include <utility>
 
 namespace oa::kingdoms::ui::hud {
+using oa::base::game_math::wrap_sub;
+
 namespace {
 
 constexpr uint32_t readout_white = 0xffffffff;
@@ -564,11 +567,6 @@ constexpr uint32_t drag_white = 0xffffffff;
 constexpr uint32_t drag_black = 0xff000000;
 constexpr int pixel_shift = 16;
 
-/// Subtracts a pixel offset with wrap at 32 bits.
-int32_t pixel_difference(int32_t a, int32_t b) {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) - static_cast<uint32_t>(b));
-}
-
 /// Draws each visible edge as two lines, in clockwise order from the top.
 void draw_band(
     oa_ref32 device,
@@ -635,7 +633,7 @@ void draw_build_preview(const KingdomsGame& game, DragView& view, const DragHook
     ghost.pos_x = game.point_x;
     ghost.pos_y = game.point_z;
     ghost.pos_z = game.point_y;
-    const auto x = pixel_difference(game.point_x >> pixel_shift, game.view_x);
+    const auto x = wrap_sub(game.point_x >> pixel_shift, game.view_x);
     const auto y = oa::base::geometry::whole_view_row(game.point_z, game.point_y, game.view_y);
     if (!require_hook(hooks.inside, "inside", not_implemented)(ctx, view.playfield, x, y))
         return;
@@ -645,9 +643,8 @@ void draw_build_preview(const KingdomsGame& game, DragView& view, const DragHook
     if (!(game.command_flags & placement_valid)) {
         const auto half_height = (def.extent_width_y >> pixel_shift) / 2;
         const auto centre = static_cast<int16_t>((game.point_z >> pixel_shift) + half_height);
-        const auto marker_x = pixel_difference(game.point_x >> pixel_shift, game.view_x);
-        const auto marker_y =
-            pixel_difference((game.point_y >> pixel_shift) - (centre >> 1), game.view_y);
+        const auto marker_x = wrap_sub(game.point_x >> pixel_shift, game.view_x);
+        const auto marker_y = wrap_sub((game.point_y >> pixel_shift) - (centre >> 1), game.view_y);
         const auto frame =
             require_hook(hooks.frame, "frame", not_implemented)(ctx, game.fx_nobuild, first_frame);
         require_hook(hooks.picture, "picture", not_implemented)(
@@ -684,9 +681,9 @@ void ui_hud_draw_selected_model(
             project(ctx, radar(ctx).map, {game.drag_x1, game.drag_z1, game.drag_y1}, x2, y2);
             box = {x1, y1, x2, y2};
         } else {
-            box.x1 = pixel_difference(game.drag_x0 >> pixel_shift, game.view_x);
+            box.x1 = wrap_sub(game.drag_x0 >> pixel_shift, game.view_x);
             box.y1 = oa::base::geometry::whole_view_row(game.drag_z0, game.drag_y0, game.view_y);
-            box.x2 = pixel_difference(game.drag_x1 >> pixel_shift, game.view_x);
+            box.x2 = wrap_sub(game.drag_x1 >> pixel_shift, game.view_x);
             box.y2 = oa::base::geometry::whole_view_row(game.drag_z1, game.drag_y1, game.view_y);
         }
         if (game.order_mode == build_mode) {

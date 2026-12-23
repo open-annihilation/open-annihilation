@@ -7,6 +7,7 @@
 #include "motion_fields.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/kingdoms/sim/movement/surface_rates.hpp"
 #include "oa/kingdoms/sim/movement/not_implemented.hpp"
 #include "oa/kingdoms/sim/script/calls.hpp"
@@ -22,6 +23,8 @@
 #include <type_traits>
 
 namespace oa::kingdoms::sim::movement {
+using oa::base::game_math::wrap_add;
+
 namespace {
 
 using rates::mul_shift;
@@ -412,10 +415,6 @@ constexpr uint16_t surface_obstacles = 0x700u;
 constexpr uint16_t route_probe_bits = 0x7e0u;
 constexpr uint16_t adjacent_obstacle = 0x20u;
 
-int32_t shift_coordinate(int32_t value, int32_t by) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(value) + static_cast<uint32_t>(by));
-}
-
 bool route_visible(
     const WorldPoint& point,
     const KingdomsPlayer& seat,
@@ -446,10 +445,8 @@ void probe_surface(
     WorldPoint point{unit.pos_x, unit.pos_y, unit.pos_z};
     const int32_t distance = (unit.footprint_x + 1) * 16 + definition.sight_distance;
     for (int32_t step = 0; step < distance; step += 16) {
-        point.x =
-            shift_coordinate(point.x, -oa::base::game_math::sine_scaled(unit.heading, cell_step));
-        point.z =
-            shift_coordinate(point.z, -oa::base::game_math::cosine_scaled(unit.heading, cell_step));
+        point.x = wrap_add(point.x, -oa::base::game_math::sine_scaled(unit.heading, cell_step));
+        point.z = wrap_add(point.z, -oa::base::game_math::cosine_scaled(unit.heading, cell_step));
         const auto grade = survey.probe(survey.context, unit, seat, point);
         if (grade >= 5 && route_visible(point, seat, game, survey.sight))
             continue;
@@ -531,7 +528,7 @@ void movement_step_around_cells(
                 if (!x && !z)
                     continue;
                 const WorldPoint point{
-                    shift_coordinate(unit.pos_x, x), unit.pos_y, shift_coordinate(unit.pos_z, z)
+                    wrap_add(unit.pos_x, x), unit.pos_y, wrap_add(unit.pos_z, z)
                 };
                 if (survey.probe(survey.context, unit, seat, point) < 4) {
                     motion.flags = static_cast<uint16_t>(motion.flags | adjacent_obstacle);

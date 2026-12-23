@@ -4,12 +4,14 @@
 // Choosing the order script for a command.
 
 #include "oa/kingdoms/sim/map/terrain.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/kingdoms/sim/orders.hpp"
 #include "oa/sim/sight.hpp"
 
 #include <cstdint>
 
 namespace oa::kingdoms::sim::orders {
+using oa::base::game_math::signed_high_word;
 
 namespace {
 
@@ -98,10 +100,6 @@ Fn* need(Fn* fn, const char* name) {
 
 [[nodiscard]] bool flies(const KingdomsUnitDef& definition) noexcept {
     return (definition.trait_flags & OA_KINGDOMS_TRAIT_CAN_FLY) != 0;
-}
-
-[[nodiscard]] int32_t high_half(int32_t packed) noexcept {
-    return static_cast<int32_t>(static_cast<int16_t>(static_cast<uint32_t>(packed) >> 16));
 }
 
 [[nodiscard]] uint8_t named(const State& state, const char* name) {
@@ -233,9 +231,9 @@ engages(const State& state, const KingdomsWeapon& weapon, const KingdomsUnit& ta
         return true;
     const KingdomsPlayer& seat = seat_of(state, state.unit);
     const auto index = oa::sim::sight::index_at(
-        static_cast<int16_t>(high_half(point.x)),
-        static_cast<int16_t>(high_half(point.y)),
-        static_cast<int16_t>(high_half(point.z)),
+        static_cast<int16_t>(signed_high_word(point.x)),
+        static_cast<int16_t>(signed_high_word(point.y)),
+        static_cast<int16_t>(signed_high_word(point.z)),
         seat.los_pitch,
         seat.los_rows
     );
@@ -468,7 +466,8 @@ reclaim_chosen(const State& state, const KingdomsUnitDef& definition, uint8_t& i
     const State& state, const KingdomsWeapon& selected, const KingdomsUnitDef& definition
 ) {
     const KingdomsUnitDef& target_def = definition_of(state, *state.target);
-    const int32_t height = high_half(target_def.extent_or_model) + high_half(state.target->pos_y);
+    const int32_t height =
+        signed_high_word(target_def.extent_or_model) + signed_high_word(state.target->pos_y);
     const int32_t sea = static_cast<int32_t>(state.game.sea_level);
     const KingdomsWeapon* second = second_weapon(state);
     if (height < sea) {

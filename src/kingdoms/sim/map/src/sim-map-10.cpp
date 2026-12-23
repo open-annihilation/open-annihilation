@@ -7,6 +7,7 @@
 #include "oa/kingdoms/sim/map/terrain.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/data/save_bank/bank.hpp"
 #include "oa/kingdoms/sim/movement/class_motion.hpp"
 #include "oa/kingdoms/sim/movement/surface_rates.hpp"
@@ -25,6 +26,10 @@
 #include <span>
 
 namespace oa::kingdoms::sim::map {
+using oa::base::game_math::signed_high_word;
+using oa::base::game_math::wrap_abs;
+using oa::base::game_math::wrap_sub;
+
 namespace {
 
 constexpr int32_t world_cell_shift = 20;
@@ -116,16 +121,8 @@ Fn require_call(Fn call, const char* name) {
     return call;
 }
 
-int32_t high_half(int32_t value) noexcept {
-    return value >> height_shift;
-}
-
 int32_t shift_up(int32_t value) noexcept {
     return static_cast<int32_t>(static_cast<uint32_t>(value) << height_shift);
-}
-
-int32_t diff32(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) - static_cast<uint32_t>(right));
 }
 
 int32_t low32_trunc(double value) noexcept {
@@ -511,8 +508,8 @@ int32_t sampled_height(
 int32_t
 map_ground_height(const KingdomsGame& game, std::span<const MapPlot> plots, const CellPoint& pos) {
     return oa::sim::occupancy_shared::ground_height(
-        high_half(pos.x),
-        high_half(pos.z),
+        signed_high_word(pos.x),
+        signed_high_word(pos.z),
         game.map_tiles_x,
         game.map_tiles_y,
         [&](int32_t column, int32_t row) { return plot_at(game, plots, column, row)->height; }
@@ -523,7 +520,7 @@ int32_t map_average_cell_bytes(
     const KingdomsGame& game, std::span<const MapPlot> plots, const CellPoint& pos
 ) {
     return oa::sim::occupancy_shared::cell_mean(
-        high_half(pos.x), high_half(pos.z), [&](int32_t column, int32_t row) {
+        signed_high_word(pos.x), signed_high_word(pos.z), [&](int32_t column, int32_t row) {
             return plot_at(game, plots, column, row);
         }
     );
@@ -572,7 +569,7 @@ void map_pick_point_on_height(
         CellPoint sample_pos{world_x, 0, world_z};
         const int32_t sample = sampled_height(game, plots, sample_pos, sea);
         const int32_t y = shift_up(sample);
-        const int32_t projected = high_half(world_z) - (high_half(y) >> 1);
+        const int32_t projected = signed_high_word(world_z) - (signed_high_word(y) >> 1);
         if (projected > query) {
             step -= pick_step_drop;
             if (step < 0) {
@@ -588,7 +585,7 @@ void map_pick_point_on_height(
         CellPoint ahead_pos{world_x, 0, ahead_z};
         const int32_t ahead_sample = sampled_height(game, plots, ahead_pos, sea);
         const int32_t ahead_y = shift_up(ahead_sample);
-        const int32_t ahead = high_half(ahead_z) - (high_half(ahead_y) >> 1);
+        const int32_t ahead = signed_high_word(ahead_z) - (signed_high_word(ahead_y) >> 1);
         int32_t stored_y = y;
         if ((projected < ahead && projected <= query) || query <= ahead) {
             const int32_t span = ahead - projected;
@@ -650,8 +647,8 @@ int32_t hover_offset(
 
 /// Scale the whole world units between the unrotated vertices.
 int32_t slope_span(int32_t a, int32_t b, int32_t scale) {
-    const int32_t delta = diff32(a, b);
-    const auto distance = static_cast<int16_t>(high_half(delta < 0 ? diff32(0, delta) : delta));
+    const int32_t delta = wrap_sub(a, b);
+    const auto distance = static_cast<int16_t>(signed_high_word(wrap_abs(delta)));
     return static_cast<int32_t>((static_cast<int64_t>(distance) * scale) / height_scale);
 }
 } // namespace
@@ -680,7 +677,7 @@ void map_settle_pieces(
         oa::base::game_math::rotate_xz(static_cast<int16_t>(unit.heading), &x, &z);
         CellPoint pos{};
         pos.x = static_cast<int32_t>(static_cast<uint32_t>(unit.pos_x) + static_cast<uint32_t>(x));
-        pos.z = diff32(unit.pos_z, z);
+        pos.z = wrap_sub(unit.pos_z, z);
         int32_t height = map_ground_height(game, plots, pos);
         if (height < 0)
             return;
@@ -769,9 +766,9 @@ void sim_refresh_tracked_point(
     }
     const CellPoint previous = point.point;
     require_call(hooks.write_point, "write_point")(hooks.context, point.point);
-    point.delta_x = diff32(point.point.x, previous.x);
-    point.delta_y = diff32(point.point.y, previous.y);
-    point.delta_z = diff32(point.point.z, previous.z);
+    point.delta_x = wrap_sub(point.point.x, previous.x);
+    point.delta_y = wrap_sub(point.point.y, previous.y);
+    point.delta_z = wrap_sub(point.point.z, previous.z);
     const double dx = static_cast<double>(static_cast<int32_t>(
         static_cast<uint32_t>(unit.pos_x) - static_cast<uint32_t>(point.point.x)
     ));
@@ -1139,8 +1136,9 @@ void map_draw_segment_if_visible(
         return;
     }
     if (scene_mark != 0) {
-        const int32_t dx = high_half(ends.hud.x) - game.view_x;
-        const int32_t dy = (high_half(ends.hud.z) - (high_half(ends.hud.y) >> 1)) - game.view_y;
+        const int32_t dx = signed_high_word(ends.hud.x) - game.view_x;
+        const int32_t dy =
+            (signed_high_word(ends.hud.z) - (signed_high_word(ends.hud.y) >> 1)) - game.view_y;
         const int32_t key = require_call(hooks.hud_key, "hud_key")(hooks.context, mark);
         require_call(hooks.draw_hud, "draw_hud")(hooks.context, key, dx, dy, 0, 0, 0);
     }

@@ -4,6 +4,7 @@
 #include "oa/kingdoms/present/core/require_hook.hpp"
 #include "oa/kingdoms/present/model.hpp"
 
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/base/game_math/extended.hpp"
 #include "oa/formats/objects3d/piece_tree.hpp"
 #include "oa/kingdoms/core/game.h"
@@ -16,6 +17,8 @@
 #include <stdexcept>
 
 namespace oa::kingdoms::present::model {
+using oa::base::game_math::wrap_sub;
+
 namespace {
 namespace packed = oa::kingdoms::sim::features::picture;
 
@@ -35,15 +38,10 @@ oa_ref32 piece_slot(const ModelState& state, size_t index) {
            static_cast<oa_ref32>(sizeof(KingdomsModelObject) + index * sizeof(KingdomsModelPiece));
 }
 
-/// Returns a signed extent with the model's 32-bit wrap.
-int32_t extent(int32_t high, int32_t low) {
-    return static_cast<int32_t>(static_cast<uint32_t>(high) - static_cast<uint32_t>(low));
-}
-
 /// Determines the construction radius from half-spans, rounding the diagonal to nearest even.
 int32_t build_radius(const KingdomsUnitDef& definition, bool structure) {
-    const auto x = extent(definition.extent_max_x, definition.extent_min_x) / 2;
-    const auto z = extent(definition.extent_max_z, definition.extent_min_z) / 2;
+    const auto x = wrap_sub(definition.extent_max_x, definition.extent_min_x) / 2;
+    const auto z = wrap_sub(definition.extent_max_z, definition.extent_min_z) / 2;
     if (structure)
         return std::min(x, z);
     return static_cast<int32_t>(std::llrint(std::sqrt(double(x) * x + double(z) * z)));
@@ -57,7 +55,7 @@ int32_t density(const UnitModel& owner, int32_t radius) {
     if (owner.adjust_detail &&
         static_cast<int32_t>(static_cast<uint32_t>(owner.detail) + 1u) < owner.maximum_detail) {
         const auto divisor =
-            std::min(maximum_divisor, extent(owner.maximum_detail, owner.detail) / 2);
+            std::min(maximum_divisor, wrap_sub(owner.maximum_detail, owner.detail) / 2);
         amount = std::max(1, amount / divisor);
     }
     return amount;
@@ -252,7 +250,7 @@ std::unique_ptr<ModelState> render_build_unit_object_state(
     }
     const auto radius = build_radius(definition, structure);
     const auto amount = density(owner, radius);
-    const auto height = extent(definition.extent_or_model, definition.extent_min_y);
+    const auto height = wrap_sub(definition.extent_or_model, definition.extent_min_y);
     bind_build_emitter(object, slot, owner.reference, radius, height, amount);
     if (!owner.names.empty()) {
         if (hooks.order) {

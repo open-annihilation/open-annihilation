@@ -6,6 +6,7 @@
 #include "oa/kingdoms/sim/combat.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/base/rand15.hpp"
 #include "oa/kingdoms/sim/map/terrain.hpp"
 #include "oa/sim/projectiles_shared/shot_cell.hpp"
@@ -18,6 +19,8 @@
 #include <cstring>
 
 namespace oa::kingdoms::sim::combat {
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
 
 namespace {
 
@@ -125,14 +128,6 @@ Fn need(Fn call, const char* name) noexcept {
 int32_t divide_draw(int32_t draw, int32_t span) noexcept {
     const auto product = static_cast<int64_t>(draw) * static_cast<int64_t>(span);
     return static_cast<int32_t>(product / k_draw_divisor);
-}
-
-int32_t wrapped_sum(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) + static_cast<uint32_t>(right));
-}
-
-int32_t wrapped_diff(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) - static_cast<uint32_t>(right));
 }
 
 /// The unit's live selection can differ from its definition after a switch.
@@ -306,9 +301,9 @@ bool advance_one(KingdomsShot& shot, const KingdomsWeapon& weapon, ShotEnv& env)
     shot.spray_heading = static_cast<uint16_t>(shot.spray_heading + weapon.spin_pitch);
     shot.spray_base = static_cast<uint16_t>(shot.spray_base + weapon.spin_heading);
     shot.roll = static_cast<int16_t>(shot.roll + static_cast<int16_t>(weapon.spin_roll));
-    shot.live_x = wrapped_sum(shot.live_x, shot.step_component_a);
-    shot.live_y = wrapped_sum(shot.live_y, shot.step_y);
-    shot.live_z = wrapped_sum(shot.live_z, shot.step_component_b);
+    shot.live_x = wrap_add(shot.live_x, shot.step_component_a);
+    shot.live_y = wrap_add(shot.live_y, shot.step_y);
+    shot.live_z = wrap_add(shot.live_z, shot.step_component_b);
     return sim_probe_shot_cell(shot, env) == 2;
 }
 
@@ -650,7 +645,7 @@ sim_scatter_weapon_damage(KingdomsShot& shot, KingdomsUnit& unit, float scale, S
     if (env.random_state == nullptr)
         missing("random_state");
     const int32_t draw = oa::base::rand15::rand15_step(env.random_state);
-    const int32_t jitter = wrapped_diff(divide_draw(draw, wrapped_sum(span, span)), span);
+    const int32_t jitter = wrap_sub(divide_draw(draw, wrap_add(span, span)), span);
     stored = static_cast<float>(static_cast<double>(stored) + static_cast<double>(jitter));
     if (env.damage_scale == nullptr)
         missing("damage_scale");
@@ -660,7 +655,7 @@ sim_scatter_weapon_damage(KingdomsShot& shot, KingdomsUnit& unit, float scale, S
         stored =
             static_cast<float>(static_cast<double>(stored) * std::bit_cast<double>(k_half_bits));
     const uint16_t facing = oa::base::game_math::direction(
-        wrapped_diff(shot.live_x, unit.pos_x), wrapped_diff(shot.live_z, unit.pos_z)
+        wrap_sub(shot.live_x, unit.pos_x), wrap_sub(shot.live_z, unit.pos_z)
     );
     const auto heading = static_cast<int32_t>(static_cast<uint16_t>(facing - unit.heading));
     const int32_t damage = oa::base::game_math::truncate_low32(static_cast<double>(stored));
@@ -733,8 +728,7 @@ struct ShotCellAccess {
             return std::nullopt;
         const auto* def = need(def_of(env, *air), "unit_def");
         return shared::AirBand{
-            wrapped_sum(def->extent_min_y, air->pos_y),
-            wrapped_sum(def->extent_or_model, air->pos_y)
+            wrap_add(def->extent_min_y, air->pos_y), wrap_add(def->extent_or_model, air->pos_y)
         };
     }
 
@@ -949,7 +943,7 @@ void sim_start_fire_weapon(KingdomsUnit& unit, KingdomsWeaponSlot& slot, ShotEnv
     if (env.random_state == nullptr)
         missing("random_state");
     const int32_t draw = oa::base::rand15::rand15_step(env.random_state);
-    const int32_t span = wrapped_sum(scaled, scaled);
+    const int32_t span = wrap_add(scaled, scaled);
     const int32_t quotient = divide_draw(draw, span);
     slot.switch_reload = static_cast<uint16_t>(
         static_cast<uint16_t>(reload) + static_cast<uint16_t>(quotient - scaled)
@@ -1017,8 +1011,8 @@ int32_t sim_point_in_weapon_range(
 ) noexcept {
     if (weapon.range == 0)
         return 1;
-    const int32_t dx = wrapped_diff(point[0], unit.pos_x);
-    const int32_t dz = wrapped_diff(point[2], unit.pos_z);
+    const int32_t dx = wrap_sub(point[0], unit.pos_x);
+    const int32_t dz = wrap_sub(point[2], unit.pos_z);
     const int32_t high = oa::base::game_math::squared_magnitude_high(dz, dx, 0);
     const auto range = static_cast<uint32_t>(weapon.range);
     const auto limit = static_cast<int32_t>(range * range);

@@ -5,6 +5,7 @@
 #include "oa/kingdoms/present/core/require_hook.hpp"
 #include "oa/kingdoms/present/view/camera.hpp"
 
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/base/geometry.hpp"
 #include "oa/base/geometry/camera.hpp"
 #include "oa/base/rand15.hpp"
@@ -21,6 +22,8 @@
 #include <utility>
 
 namespace oa::kingdoms::present::view {
+using oa::base::game_math::wrap_add;
+
 namespace {
 
 namespace bank = oa::data::save_bank;
@@ -75,7 +78,7 @@ void bookmark_command(
 
 /// Halves the wrapped sum of two signed values toward zero.
 int32_t average(int32_t a, int32_t b) {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) + static_cast<uint32_t>(b)) / 2;
+    return wrap_add(a, b) / 2;
 }
 
 } // namespace

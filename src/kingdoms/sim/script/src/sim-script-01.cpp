@@ -6,6 +6,7 @@
 #include "oa/kingdoms/sim/script.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/kingdoms/sim/core/cache.hpp"
 #include "oa/kingdoms/sim/map/terrain.hpp"
 #include "oa/sim/air_flight_shared/steering.hpp"
@@ -20,6 +21,9 @@
 #include <new>
 
 namespace oa::kingdoms::sim::script::calls {
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
+
 namespace {
 
 /// Divisor of the road and water multipliers. They are stored in 16.16.
@@ -33,16 +37,6 @@ constexpr int32_t scale_divisor = 65536;
     const double product = static_cast<double>(multiplier) * static_cast<double>(rate);
     const double scaled = product * (1.0 / static_cast<double>(scale_divisor));
     return oa::base::game_math::truncate_low32(scaled);
-}
-
-/// Wrapped 32-bit sum.
-[[nodiscard]] int32_t add32(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) + static_cast<uint32_t>(right));
-}
-
-/// Wrapped 32-bit difference.
-[[nodiscard]] int32_t sub32(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) - static_cast<uint32_t>(right));
 }
 
 /// Unit fields the sea occupy update reads. The height is the whole vertical
@@ -190,15 +184,15 @@ bool query_blood_point(
         oa::kingdoms::sim::script::not_implemented("resolve_vertices");
     const ScriptVertex* vertices =
         hooks.resolve_vertices(hooks.context, pieces[piece_index].vertices);
-    const int32_t world_x = add32(unit->pos_x, vertices[0].x);
-    const int32_t world_y = add32(unit->pos_y, vertices[0].y);
-    const int32_t world_z = sub32(unit->pos_z, vertices[0].z);
+    const int32_t world_x = wrap_add(unit->pos_x, vertices[0].x);
+    const int32_t world_y = wrap_add(unit->pos_y, vertices[0].y);
+    const int32_t world_z = wrap_sub(unit->pos_z, vertices[0].z);
     point.x = world_x;
     point.y = world_y;
     point.z = world_z;
-    direction.x = sub32(add32(unit->pos_x, vertices[1].x), world_x);
-    direction.y = sub32(add32(unit->pos_y, vertices[1].y), world_y);
-    direction.z = sub32(sub32(unit->pos_z, vertices[1].z), world_z);
+    direction.x = wrap_sub(wrap_add(unit->pos_x, vertices[1].x), world_x);
+    direction.y = wrap_sub(wrap_add(unit->pos_y, vertices[1].y), world_y);
+    direction.z = wrap_sub(wrap_sub(unit->pos_z, vertices[1].z), world_z);
     return true;
 }
 
@@ -360,7 +354,7 @@ bool step_flight(
     // Keep the signed decrement in range even when the count wraps.
     if (motion.lifetime == std::numeric_limits<int32_t>::min())
         motion.lifetime = std::numeric_limits<int32_t>::max();
-    request.lifetime = sub32(request.lifetime, 1);
+    request.lifetime = wrap_sub(request.lifetime, 1);
     auto above = [&](const Motion& piece) {
         return (piece.position.y >> whole_shift) > game.sea_level;
     };
@@ -404,8 +398,8 @@ void count_piece_tree(
 ) noexcept {
     const ScriptPiece* node = &root;
     for (;;) {
-        pieces = add32(pieces, 1);
-        vertices = add32(vertices, model_of(links, *node).vertex_count);
+        pieces = wrap_add(pieces, 1);
+        vertices = wrap_add(vertices, model_of(links, *node).vertex_count);
         if (node->child)
             count_piece_tree(linked(links, node->child), pieces, vertices, links);
         if (!node->sibling)
@@ -585,11 +579,13 @@ void launch_flying_piece(
     ScriptVertex low = *points(links, source.vertices);
     ScriptVertex high = low;
     expand_piece_box(source, low, high, links);
-    root.centre = {add32(high.x, low.x) / 2, add32(high.y, low.y) / 2, add32(high.z, low.z) / 2};
+    root.centre = {
+        wrap_add(high.x, low.x) / 2, wrap_add(high.y, low.y) / 2, wrap_add(high.z, low.z) / 2
+    };
     flight.centre = root.centre;
-    root.offset.x = sub32(root.offset.x, model.offset.x);
-    root.offset.y = sub32(root.offset.y, model.offset.y);
-    root.offset.z = sub32(root.offset.z, model.offset.z);
+    root.offset.x = wrap_sub(root.offset.x, model.offset.x);
+    root.offset.y = wrap_sub(root.offset.y, model.offset.y);
+    root.offset.z = wrap_sub(root.offset.z, model.offset.z);
 }
 
 namespace {

@@ -8,6 +8,7 @@
 #include "oa/kingdoms/sim/orders.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -16,6 +17,9 @@
 #include <iterator>
 
 namespace oa::kingdoms::sim::orders {
+using oa::base::game_math::squared_high;
+using oa::base::game_math::wrap_sub;
+
 namespace {
 
 /// Held unit. The unit record does not name this flag yet.
@@ -256,10 +260,6 @@ current_order(const KingdomsUnit& unit, const BuildSiteHooks& sites) {
     return !(remaining < 0.0f) && !(remaining > 0.0f);
 }
 
-[[nodiscard]] int32_t delta(int32_t first, int32_t second) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(first) - static_cast<uint32_t>(second));
-}
-
 [[nodiscard]] bool live_unit(const KingdomsUnit& unit) noexcept {
     return (unit.flags & OA_KINGDOMS_UNIT_ALIVE) != 0 && (unit.flags & k_unit_held) == 0;
 }
@@ -282,15 +282,10 @@ current_order(const KingdomsUnit& unit, const BuildSiteHooks& sites) {
     return static_cast<int32_t>((static_cast<uint32_t>(pixels) + k_map_edge) << k_world_shift);
 }
 
-[[nodiscard]] int32_t high_square(int32_t value) noexcept {
-    const auto product = static_cast<int64_t>(value) * static_cast<int64_t>(value);
-    return static_cast<int32_t>(static_cast<uint64_t>(product) >> 32);
-}
-
 /// True when the plan point is strictly inside 2500 on the added high halves.
 [[nodiscard]] bool plan_is_close(int32_t dx, int32_t dz) noexcept {
     const uint32_t sum =
-        static_cast<uint32_t>(high_square(dx)) + static_cast<uint32_t>(high_square(dz));
+        static_cast<uint32_t>(squared_high(dx)) + static_cast<uint32_t>(squared_high(dz));
     return static_cast<int32_t>(sum) < k_close_limit;
 }
 
@@ -473,7 +468,9 @@ opening_slot(BuildSquadTable& roster, KingdomsUnit& unit, const BuildQueueHooks&
         int32_t anchor[3]{};
         if (build_search_radius(slot, k_opening_spacing, radius, hooks.sites) &&
             builder_position(slot, anchor, hooks) &&
-            !opening_too_far(delta(anchor[0], unit.pos_x), delta(anchor[2], unit.pos_z), radius)) {
+            !opening_too_far(
+                wrap_sub(anchor[0], unit.pos_x), wrap_sub(anchor[2], unit.pos_z), radius
+            )) {
             return nearest;
         }
     }
@@ -908,8 +905,8 @@ void issue_holding(
             if ((node->marks & k_node_holding) == 0) {
                 continue;
             }
-            const int32_t dx = delta(node->pos_x, remembered.pos_x);
-            const int32_t dz = delta(node->pos_z, remembered.pos_z);
+            const int32_t dx = wrap_sub(node->pos_x, remembered.pos_x);
+            const int32_t dz = wrap_sub(node->pos_z, remembered.pos_z);
             if (plan_is_close(dx, dz)) {
                 near = true;
                 break;

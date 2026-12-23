@@ -3,6 +3,7 @@
 
 #include "oa/kingdoms/present/model.hpp"
 
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/formats/objects3d.hpp"
 #include "oa/formats/objects3d/model_order.hpp"
 #include "oa/present/model_binding/replacements.hpp"
@@ -13,6 +14,8 @@
 #include <numeric>
 
 namespace oa::kingdoms::present::model {
+using oa::base::game_math::wrap_neg;
+
 namespace {
 
 namespace frame = oa::present::scene;
@@ -229,11 +232,8 @@ DrawnGeometry& prepare_mesh_model(
             auto& points = kept->points[link];
             // The game turns a model half way round after loading it; the
             // pack's points are stored as the file's are.
-            const auto turned = [](int32_t along) {
-                return static_cast<int32_t>(0U - static_cast<uint32_t>(along));
-            };
             for (const auto& point : drawn->objects[object].vertices)
-                points.push_back({turned(point.x), point.y, turned(point.z)});
+                points.push_back({wrap_neg(point.x), point.y, wrap_neg(point.z)});
             node.vertex_count = static_cast<int32_t>(points.size());
             node.vertices = link;
             node.face_count = 0;

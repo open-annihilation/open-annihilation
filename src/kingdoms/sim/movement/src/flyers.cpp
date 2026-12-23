@@ -7,6 +7,7 @@
 #include "oa/kingdoms/sim/movement.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -15,6 +16,9 @@
 #include <string_view>
 
 namespace oa::kingdoms::sim::movement {
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_mul;
+using oa::base::game_math::wrap_sub;
 
 namespace {
 
@@ -45,18 +49,6 @@ constexpr std::string_view k_restore = "sim_step_flyers_first";
     std::abort();
 }
 
-[[nodiscard]] int32_t wrapping_add(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) + static_cast<uint32_t>(right));
-}
-
-[[nodiscard]] int32_t wrapping_sub(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) - static_cast<uint32_t>(right));
-}
-
-[[nodiscard]] int32_t wrapping_mul(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) * static_cast<uint32_t>(right));
-}
-
 [[nodiscard]] bool alive(const KingdomsUnit& unit) noexcept {
     return (unit.flags & k_unit_alive) != 0;
 }
@@ -76,7 +68,7 @@ constexpr std::string_view k_restore = "sim_step_flyers_first";
 }
 
 [[nodiscard]] int32_t plot_index(int32_t cell_z, int32_t cell_x, int32_t width) noexcept {
-    return wrapping_add(wrapping_mul(cell_z, width), cell_x);
+    return wrap_add(wrap_mul(cell_z, width), cell_x);
 }
 
 [[nodiscard]] int16_t here_coord(int16_t origin, int32_t offset) noexcept {
@@ -155,11 +147,11 @@ void walk_rectangle(
         if (footprint_x > 0) {
             for (int32_t column = 0; column < static_cast<int32_t>(footprint_x); ++column) {
                 visit(index, column, row);
-                index = wrapping_add(index, 1);
+                index = wrap_add(index, 1);
             }
         }
-        const int32_t span = wrapping_sub(game.map_tiles_x, static_cast<int32_t>(footprint_x));
-        index = wrapping_add(index, span);
+        const int32_t span = wrap_sub(game.map_tiles_x, static_cast<int32_t>(footprint_x));
+        index = wrap_add(index, span);
     }
 }
 

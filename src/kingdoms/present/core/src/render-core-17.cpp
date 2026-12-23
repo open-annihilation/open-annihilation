@@ -5,6 +5,7 @@
 #include "oa/kingdoms/present/core.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/kingdoms/present/core/require_hook.hpp"
 #include "oa/kingdoms/present/palette.hpp"
 #include "oa/present/drawing/lines.hpp"
@@ -14,6 +15,7 @@
 #include <new>
 
 namespace oa::kingdoms::present::core {
+using oa::base::game_math::wrap_sub;
 
 std::span<const std::string_view> pending_render_core_17() noexcept {
     return {};
@@ -29,11 +31,6 @@ constexpr int32_t points = 1, pairs = 2, strip = 3;
 constexpr uint16_t opaque = 0x8000;
 constexpr int32_t sample_step = 1 << 16;
 constexpr int32_t packed_rows = 8, index_runs = 7;
-
-/// Subtracts screen coordinates with 32-bit wrap before conversion to double.
-int32_t difference(int32_t a, int32_t b) {
-    return int32_t(uint32_t(a) - uint32_t(b));
-}
 
 /// Packs diffuse colour with bit 31 becoming the interface mark.
 uint16_t sample(uint32_t colour) {
@@ -253,7 +250,7 @@ void SoftwareBackend::release_surface(oa_ref32& handle) {
     if (!handle)
         return;
     auto& texture = *reinterpret_cast<SoftwareTexture*>(buffers.bytes(handle).data());
-    counts.textures = difference(counts.textures, 1);
+    counts.textures = wrap_sub(counts.textures, 1);
     counts.bytes = int32_t(uint32_t(counts.bytes) - storage_bytes(texture));
     require_hook(hooks.release_pixels, "render_release_flagged_pair", not_implemented)(
         texture, hooks.pixels
@@ -356,13 +353,13 @@ void trim_axis(
     int32_t& start, int32_t& end, int32_t low, int32_t high, double& first, double& last
 ) {
     if (start < low) {
-        const double fraction = double(difference(low, start)) / difference(end, start);
+        const double fraction = double(wrap_sub(low, start)) / wrap_sub(end, start);
         const volatile double delta = (last - first) * fraction;
         first += delta;
         start = low;
     }
     if (end > high) {
-        const double fraction = double(difference(end, high)) / difference(end, start);
+        const double fraction = double(wrap_sub(end, high)) / wrap_sub(end, start);
         const volatile double delta = (last - first) * fraction;
         last -= delta;
         end = high;
@@ -378,7 +375,7 @@ int32_t coordinate(int32_t extent, double position) {
 
 /// Forms a wrapped 16.16 numerator before signed division.
 int32_t step(int32_t end, int32_t start, int32_t length) {
-    return int32_t(uint32_t(difference(end, start)) * sample_step) / length;
+    return int32_t(uint32_t(wrap_sub(end, start)) * sample_step) / length;
 }
 
 } // namespace
@@ -417,9 +414,9 @@ void SoftwareBackend::blit_sprite(const SoftwareTexture& texture, const HandlerQ
     d.source_x = coordinate(columns, left);
     d.source_right = coordinate(columns, right);
     if (d.source_y == rows)
-        d.source_y = difference(d.source_y, 1);
+        d.source_y = wrap_sub(d.source_y, 1);
     if (d.source_x == columns)
-        d.source_x = difference(d.source_x, 1);
+        d.source_x = wrap_sub(d.source_x, 1);
     const auto width = d.dest_right - d.dest_x;
     d.x_step = step(d.source_right, d.source_x, width);
     d.y_step = step(d.source_bottom, d.source_y, d.dest_bottom - d.dest_y);

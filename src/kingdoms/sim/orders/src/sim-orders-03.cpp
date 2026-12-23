@@ -10,6 +10,7 @@
 #include "oa/kingdoms/sim/orders/reclaim_orders.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/kingdoms/sim/orders.hpp"
 #include "oa/kingdoms/sim/orders/issue_orders.hpp"
 #include "oa/kingdoms/sim/orders/order_choice.hpp"
@@ -21,6 +22,11 @@
 #include <cstdlib>
 
 namespace oa::kingdoms::sim::orders {
+using oa::base::game_math::high_word;
+using oa::base::game_math::signed_high_word;
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
+
 namespace {
 
 namespace game_math = oa::base::game_math;
@@ -266,14 +272,6 @@ uint32_t draw(ReclaimEnv& env, uint32_t bound) {
     return game_math::random_bounded(*env.random_state, bound);
 }
 
-int32_t wrapped_add(int32_t left, int32_t right) {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) + static_cast<uint32_t>(right));
-}
-
-int32_t wrapped_sub(int32_t left, int32_t right) {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) - static_cast<uint32_t>(right));
-}
-
 int32_t shift_low(int32_t value, int32_t bits) {
     return static_cast<int32_t>(static_cast<uint32_t>(value) << static_cast<uint32_t>(bits));
 }
@@ -285,18 +283,12 @@ int32_t half_toward_zero(int32_t value) {
 }
 
 int32_t half_sum_toward_zero(int32_t left, int32_t right) {
-    return half_toward_zero(wrapped_add(left, right));
+    return half_toward_zero(wrap_add(left, right));
 }
 
 int32_t snap_cell(int32_t value) {
     const uint32_t mask = ~((1u << static_cast<uint32_t>(cell_shift)) - 1u);
     return static_cast<int32_t>(static_cast<uint32_t>(value) & mask);
-}
-
-int16_t high_word(int32_t value) {
-    return static_cast<int16_t>(
-        static_cast<uint32_t>(value) >> static_cast<uint32_t>(height_shift)
-    );
 }
 
 /// Footprint root times `scale`, truncated. `scale` is 16.0 or -16.0.
@@ -549,9 +541,9 @@ int32_t resurrect_approach(
     order.count = game_math::truncate_low32(energy);
     const uint32_t rolled = draw(env, feature.height);
     const int32_t ground = need(env.hooks.ground_height, "ground height")(env.hooks.context, point);
-    point[1] = shift_low(wrapped_add(static_cast<int32_t>(rolled), ground), height_shift);
+    point[1] = shift_low(wrap_add(static_cast<int32_t>(rolled), ground), height_shift);
     const uint16_t facing =
-        game_math::direction(wrapped_sub(unit.pos_x, point[0]), wrapped_sub(unit.pos_z, point[2]));
+        game_math::direction(wrap_sub(unit.pos_x, point[0]), wrap_sub(unit.pos_z, point[2]));
     const auto delta = static_cast<int32_t>(static_cast<uint16_t>(facing - unit.heading));
     sim_script_start_building(unit, order, static_cast<uint16_t>(delta), queue_of(env));
     if (unit.motion == 0)
@@ -561,7 +553,7 @@ int32_t resurrect_approach(
     if (turn_step(definition, mode) == 0)
         return 1;
     const uint16_t again =
-        game_math::direction(wrapped_sub(unit.pos_x, point[0]), wrapped_sub(unit.pos_z, point[2]));
+        game_math::direction(wrap_sub(unit.pos_x, point[0]), wrap_sub(unit.pos_z, point[2]));
     KingdomsOrder& made = take_order(queue_of(env));
     const uint8_t kind = kind_named(env, "FacingNoFormation");
     int32_t count = static_cast<int32_t>(again);
@@ -575,8 +567,8 @@ void orbit_add(ReclaimEnv& env, int32_t& x, int32_t& z, int32_t magnitude) {
     const auto heading = static_cast<uint16_t>(draw(env, roll_heading));
     const int32_t sine = game_math::sine_scaled(heading, magnitude);
     const int32_t cosine = game_math::cosine_scaled(heading, magnitude);
-    x = wrapped_sub(x, sine);
-    z = wrapped_sub(z, cosine);
+    x = wrap_sub(x, sine);
+    z = wrap_sub(z, cosine);
 }
 
 int32_t mine_tail(ReclaimEnv& env, KingdomsOrder& order) {
@@ -755,8 +747,8 @@ int32_t sim_order_resurrect(
         const auto cell_z = static_cast<int32_t>(static_cast<int16_t>(cell >> 16));
         const auto foot_x = static_cast<int32_t>(static_cast<int16_t>(footprint & 0xffffu));
         const auto foot_z = static_cast<int32_t>(static_cast<int16_t>(footprint >> 16));
-        point[0] = shift_low(wrapped_add(foot_x, shift_low(cell_x, 1)), aim_shift);
-        point[2] = shift_low(wrapped_add(foot_z, shift_low(cell_z, 1)), aim_shift);
+        point[0] = shift_low(wrap_add(foot_x, shift_low(cell_x, 1)), aim_shift);
+        point[2] = shift_low(wrap_add(foot_z, shift_low(cell_z, 1)), aim_shift);
         return resurrect_approach(env, unit, definition, order, feature, point);
     }
     if (order.state == 2) {
@@ -894,8 +886,8 @@ int32_t sim_order_standby_mine(
         );
         order.pieces |= pieces_watch;
         sleep_order(env, order, 1);
-        order.mark_x = high_word(unit.pos_x);
-        order.mark_z = high_word(unit.pos_z);
+        order.mark_x = high_word(static_cast<uint32_t>(unit.pos_x));
+        order.mark_z = high_word(static_cast<uint32_t>(unit.pos_z));
         order.count = 0;
         order.extra = 0;
         return 1;
@@ -934,12 +926,10 @@ int32_t sim_order_standby_mine(
         if ((unit.flags & OA_KINGDOMS_UNIT_MOVE_ORDER) != move_ground) {
             follow = true;
         } else {
-            const auto dx = wrapped_sub(
-                static_cast<int32_t>(high_word(subject->pos_x)), static_cast<int32_t>(order.mark_x)
-            );
-            const auto dz = wrapped_sub(
-                static_cast<int32_t>(high_word(subject->pos_z)), static_cast<int32_t>(order.mark_z)
-            );
+            const auto dx =
+                wrap_sub(signed_high_word(subject->pos_x), static_cast<int32_t>(order.mark_x));
+            const auto dz =
+                wrap_sub(signed_high_word(subject->pos_z), static_cast<int32_t>(order.mark_z));
             const int32_t distance = static_cast<int32_t>(game_math::distance(dx, dz));
             if (distance < static_cast<int32_t>(definition.maneuver_leash))
                 follow = true;
@@ -1031,7 +1021,7 @@ int32_t sim_order_attack_special(
                 return 8;
         }
         order.limit += 1;
-        int32_t radius = wrapped_add(
+        int32_t radius = wrap_add(
             shift_low(static_cast<int32_t>(unit.footprint_x), footprint_shift), order.count
         );
         KingdomsUnit* target = unit_from(env, order.target);
@@ -1039,14 +1029,14 @@ int32_t sim_order_attack_special(
         if (target != nullptr && alive_unit(*target)) {
             const int32_t grown =
                 half_toward_zero(scaled_footprint(definition_of(env, *target), footprint_scale));
-            radius = wrapped_add(radius, grown);
+            radius = wrap_add(radius, grown);
             centre = target;
         }
         const int32_t point[3] = {centre->pos_x, centre->pos_y, centre->pos_z};
         order_attach_ring(
             order,
             point,
-            static_cast<uint32_t>(wrapped_add(radius, wrapped_add(radius, radius))),
+            static_cast<uint32_t>(wrap_add(radius, wrap_add(radius, radius))),
             static_cast<uint32_t>(radius),
             queue_of(env)
         );
@@ -1059,9 +1049,8 @@ int32_t sim_order_attack_special(
         order.limit = 0;
         return 1;
     }
-    int32_t radius = wrapped_add(
-        shift_low(static_cast<int32_t>(unit.footprint_x), footprint_shift), order.count
-    );
+    int32_t radius =
+        wrap_add(shift_low(static_cast<int32_t>(unit.footprint_x), footprint_shift), order.count);
     KingdomsUnit* target = unit_from(env, order.target);
     int32_t x = unit.pos_x;
     int32_t y = unit.pos_y;
@@ -1070,7 +1059,7 @@ int32_t sim_order_attack_special(
         const int32_t grown = half_toward_zero(
             scaled_footprint(definition_of(env, *target), footprint_scale_negative)
         );
-        radius = wrapped_sub(radius, grown);
+        radius = wrap_sub(radius, grown);
         x = target->pos_x;
         y = target->pos_y;
         z = target->pos_z;
@@ -1139,8 +1128,8 @@ int32_t sim_order_move_seek_pickup(
             target->footprint_x > target->footprint_z ? target->footprint_x : target->footprint_z
         );
         const auto own = static_cast<int32_t>(unit.footprint_x);
-        order.count = shift_low(wrapped_add(wrapped_add(wider, own), near_pad), footprint_shift);
-        order.extra = shift_low(wrapped_add(wrapped_add(wider, own), far_pad), footprint_shift);
+        order.count = shift_low(wrap_add(wrap_add(wider, own), near_pad), footprint_shift);
+        order.extra = shift_low(wrap_add(wrap_add(wider, own), far_pad), footprint_shift);
         return 1;
     }
     KingdomsUnit* credit = nullptr;
@@ -1235,14 +1224,14 @@ int32_t sim_order_move_seek_pickup(
         const uint16_t mode =
             need(env.hooks.motion_word, "motion word")(env.hooks.context, unit.motion);
         if (turn_step(definition, mode) >= turn_gate) {
-            const int32_t dx = wrapped_sub(unit.pos_x, target->pos_x);
-            const int32_t dy = wrapped_sub(unit.pos_y, target->pos_y);
-            const int32_t dz = wrapped_sub(unit.pos_z, target->pos_z);
+            const int32_t dx = wrap_sub(unit.pos_x, target->pos_x);
+            const int32_t dy = wrap_sub(unit.pos_y, target->pos_y);
+            const int32_t dz = wrap_sub(unit.pos_z, target->pos_z);
             const int32_t distance = game_math::truncated_length(dx, dy, dz);
-            const auto high = static_cast<int32_t>(high_word(distance));
+            const auto high = signed_high_word(distance);
             if (high <= order.extra && high >= order.count) {
                 const uint16_t facing = game_math::direction(
-                    wrapped_sub(unit.pos_x, target->pos_x), wrapped_sub(unit.pos_z, target->pos_z)
+                    wrap_sub(unit.pos_x, target->pos_x), wrap_sub(unit.pos_z, target->pos_z)
                 );
                 KingdomsOrder& made = take_order(queue_of(env));
                 const uint8_t kind = kind_named(env, "Facing");

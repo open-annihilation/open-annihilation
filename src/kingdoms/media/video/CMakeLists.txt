@@ -12,6 +12,7 @@ target_link_libraries(oa-kingdoms-media-video
     oa-kingdoms-core-ui
     oa-kingdoms-present-core
   PRIVATE
+    oa-base-game-math
     oa-options
     oa-present-display-tables)
 target_compile_features(oa-kingdoms-media-video PUBLIC cxx_std_20)

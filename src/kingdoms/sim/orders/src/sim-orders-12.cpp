@@ -6,6 +6,7 @@
 #include "oa/kingdoms/sim/orders.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/base/game_math/extended.hpp"
 
 #include <cstdint>
@@ -18,6 +19,9 @@
 static_assert(oa::kingdoms::sim::orders::air_patrol_not_implemented.size() == 0);
 
 namespace oa::kingdoms::sim::orders {
+using oa::base::game_math::signed_high_word;
+using oa::base::game_math::wrap_sub;
+
 namespace {
 
 namespace game_math = oa::base::game_math;
@@ -162,15 +166,6 @@ int32_t planar_length(int32_t dx, int32_t dz) noexcept {
     );
     const Extended sum = game_math::add(east, north, Precision::bits_53);
     return chop_low(game_math::square_root(sum, Precision::bits_53));
-}
-
-/// First position minus second, wrapping at 32 bits.
-int32_t difference(int32_t first, int32_t second) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(first) - static_cast<uint32_t>(second));
-}
-
-int16_t high_word(int32_t fixed) noexcept {
-    return static_cast<int16_t>(static_cast<uint32_t>(fixed) >> 16);
 }
 
 CellPoint unit_point(const KingdomsUnit& unit) noexcept {
@@ -366,10 +361,8 @@ int32_t outside_span(
 }
 
 int32_t leash_length(const KingdomsUnit& unit, const KingdomsOrder& order) noexcept {
-    const int32_t dx =
-        static_cast<int32_t>(high_word(unit.pos_x)) - static_cast<int32_t>(order.mark_x);
-    const int32_t dz =
-        static_cast<int32_t>(high_word(unit.pos_z)) - static_cast<int32_t>(order.mark_z);
+    const int32_t dx = signed_high_word(unit.pos_x) - static_cast<int32_t>(order.mark_x);
+    const int32_t dz = signed_high_word(unit.pos_z) - static_cast<int32_t>(order.mark_z);
     return planar_length(dx, dz);
 }
 
@@ -709,8 +702,8 @@ int32_t air_switch(
         return high_stage(unit, order, random_state, env, hooks);
     }
     case 5: {
-        const int32_t dx = difference(unit.pos_x, order.pos_x);
-        const int32_t dz = difference(unit.pos_z, order.pos_z);
+        const int32_t dx = wrap_sub(unit.pos_x, order.pos_x);
+        const int32_t dz = wrap_sub(unit.pos_z, order.pos_z);
         const uint16_t heading = game_math::direction(dx, dz);
         const int32_t hold =
             static_cast<int32_t>(game_math::random_bounded(random_state, scatter_draw)) + hold_bias;

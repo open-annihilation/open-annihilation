@@ -6,6 +6,7 @@
 #include "oa/kingdoms/sim/orders.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -14,6 +15,12 @@
 #include <cstring>
 
 namespace oa::kingdoms::sim::orders {
+using oa::base::game_math::signed_high_word;
+using oa::base::game_math::wrap_abs;
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_neg;
+using oa::base::game_math::wrap_sub;
+
 namespace {
 
 /// Held unit. The unit record does not name this flag yet.
@@ -186,24 +193,8 @@ Fn* need(Fn* fn, const char* name) {
     return fn;
 }
 
-[[nodiscard]] int32_t neg32(int32_t value) noexcept {
-    return static_cast<int32_t>(0u - static_cast<uint32_t>(value));
-}
-
-[[nodiscard]] int32_t add32(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) + static_cast<uint32_t>(right));
-}
-
-[[nodiscard]] int32_t high_half(int32_t packed) noexcept {
-    return static_cast<int32_t>(static_cast<int16_t>(static_cast<uint32_t>(packed) >> 16));
-}
-
 [[nodiscard]] int32_t draw(uint32_t& state, uint32_t bound) noexcept {
     return static_cast<int32_t>(oa::base::game_math::random_bounded(state, bound));
-}
-
-[[nodiscard]] int32_t sub32(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) - static_cast<uint32_t>(right));
 }
 
 /// Length in the plane, as the shared tier works it.
@@ -435,11 +426,15 @@ issue_cruise(KingdomsUnit& unit, KingdomsOrder& order, OrderQueueEnv& env, const
     StrikePoint clamped{unit.pos_x, unit.pos_y, unit.pos_z};
     clamped.x = clamp_edge(unit.pos_x, game.screen_div_x);
     clamped.z = clamp_edge(unit.pos_z, game.screen_div_y);
-    const uint16_t heading =
-        oa::base::game_math::direction(sub32(unit.pos_x, clamped.x), sub32(unit.pos_z, clamped.z));
-    const int32_t along_x = neg32(oa::base::game_math::sine_scaled(heading, k_cruise_magnitude));
-    const int32_t along_z = neg32(oa::base::game_math::cosine_scaled(heading, k_cruise_magnitude));
-    const StrikePoint point{add32(unit.pos_x, along_x), unit.pos_y, add32(unit.pos_z, along_z)};
+    const uint16_t heading = oa::base::game_math::direction(
+        wrap_sub(unit.pos_x, clamped.x), wrap_sub(unit.pos_z, clamped.z)
+    );
+    const int32_t along_x = wrap_neg(oa::base::game_math::sine_scaled(heading, k_cruise_magnitude));
+    const int32_t along_z =
+        wrap_neg(oa::base::game_math::cosine_scaled(heading, k_cruise_magnitude));
+    const StrikePoint point{
+        wrap_add(unit.pos_x, along_x), unit.pos_y, wrap_add(unit.pos_z, along_z)
+    };
     const GoalAllocation goal = take_goal(env, k_goal_bytes);
     need(hooks.make_move_at, "make_move_at")(hooks.context, goal.bytes, order, point);
     need(hooks.move_radius, "move_radius")(hooks.context, goal.bytes, k_cruise_radius);
@@ -452,8 +447,8 @@ issue_cruise(KingdomsUnit& unit, KingdomsOrder& order, OrderQueueEnv& env, const
     if (order.limit == 0) {
         return false;
     }
-    const int32_t dx = sub32(high_half(unit.pos_x), static_cast<int32_t>(order.mark_x));
-    const int32_t dz = sub32(high_half(unit.pos_z), static_cast<int32_t>(order.mark_z));
+    const int32_t dx = wrap_sub(signed_high_word(unit.pos_x), static_cast<int32_t>(order.mark_x));
+    const int32_t dz = wrap_sub(signed_high_word(unit.pos_z), static_cast<int32_t>(order.mark_z));
     return planar_length(dx, dz) >= order.limit;
 }
 
@@ -602,26 +597,26 @@ void apply_surge(
     }
     if (scaled > cap) {
         const int32_t along_x =
-            neg32(oa::base::game_math::sine_scaled(unit.heading, k_surge_magnitude));
+            wrap_neg(oa::base::game_math::sine_scaled(unit.heading, k_surge_magnitude));
         const int32_t along_z =
-            neg32(oa::base::game_math::cosine_scaled(unit.heading, k_surge_magnitude));
-        point.x = add32(point.x, along_x);
-        point.z = add32(point.z, along_z);
+            wrap_neg(oa::base::game_math::cosine_scaled(unit.heading, k_surge_magnitude));
+        point.x = wrap_add(point.x, along_x);
+        point.z = wrap_add(point.z, along_z);
     }
 }
 
 void add_negated_trig(StrikePoint& point, uint16_t heading, int32_t magnitude) {
-    const int32_t along_x = neg32(oa::base::game_math::sine_scaled(heading, magnitude));
-    const int32_t along_z = neg32(oa::base::game_math::cosine_scaled(heading, magnitude));
-    point.x = add32(point.x, along_x);
-    point.z = add32(point.z, along_z);
+    const int32_t along_x = wrap_neg(oa::base::game_math::sine_scaled(heading, magnitude));
+    const int32_t along_z = wrap_neg(oa::base::game_math::cosine_scaled(heading, magnitude));
+    point.x = wrap_add(point.x, along_x);
+    point.z = wrap_add(point.z, along_z);
 }
 
 void subtract_negated_trig(StrikePoint& point, uint16_t heading, int32_t magnitude) {
-    const int32_t along_x = neg32(oa::base::game_math::sine_scaled(heading, magnitude));
-    const int32_t along_z = neg32(oa::base::game_math::cosine_scaled(heading, magnitude));
-    point.x = add32(point.x, neg32(along_x));
-    point.z = add32(point.z, neg32(along_z));
+    const int32_t along_x = wrap_neg(oa::base::game_math::sine_scaled(heading, magnitude));
+    const int32_t along_z = wrap_neg(oa::base::game_math::cosine_scaled(heading, magnitude));
+    point.x = wrap_add(point.x, wrap_neg(along_x));
+    point.z = wrap_add(point.z, wrap_neg(along_z));
 }
 
 int32_t issue_attack(
@@ -642,7 +637,7 @@ int32_t issue_attack(
         hooks.context, goal.bytes, order, point, pace.pace
     );
     const uint16_t facing = oa::base::game_math::direction(
-        sub32(unit.pos_x, order.pos_x), sub32(unit.pos_z, order.pos_z)
+        wrap_sub(unit.pos_x, order.pos_x), wrap_sub(unit.pos_z, order.pos_z)
     );
     need(hooks.move_face, "move_face")(hooks.context, goal.bytes, static_cast<int32_t>(facing));
     bind_goal(hooks, order, goal.token);
@@ -663,8 +658,9 @@ StrikePoint approach_point(
     const AirMotion motion = motion_of(hooks, unit);
     StrikePoint point{order.pos_x, order.pos_y, order.pos_z};
     apply_surge(point, unit, *def, motion);
-    uint16_t heading =
-        oa::base::game_math::direction(sub32(point.x, unit.pos_x), sub32(point.z, unit.pos_z));
+    uint16_t heading = oa::base::game_math::direction(
+        wrap_sub(point.x, unit.pos_x), wrap_sub(point.z, unit.pos_z)
+    );
     if (jitter) {
         const int32_t turn = draw(random_state, k_draw_heading);
         heading = static_cast<uint16_t>(
@@ -703,7 +699,7 @@ int32_t break_approach(
     const int32_t spread =
         static_cast<int32_t>((static_cast<uint32_t>(first) << 16) - static_cast<uint32_t>(first));
     const int32_t second = draw(random_state, static_cast<uint32_t>(half));
-    const int32_t units = add32(add32(range, spread), second);
+    const int32_t units = wrap_add(wrap_add(range, spread), second);
     const int32_t magnitude = static_cast<int32_t>(static_cast<uint32_t>(units) << 16);
     const StrikePoint point = approach_point(unit, order, magnitude, random_state, true, hooks);
     return issue_attack(unit, order, point, saved, env, hooks);
@@ -718,7 +714,7 @@ int32_t evade_or_approach(
     OrderQueueEnv& env,
     const AirHooks& hooks
 ) {
-    order.count = add32(order.count, saved);
+    order.count = wrap_add(order.count, saved);
     const int32_t sum = draw(random_state, k_draw_count) + draw(random_state, k_draw_count);
     if (order.count < sum) {
         return direct_approach(unit, order, range, saved, random_state, env, hooks);
@@ -823,8 +819,8 @@ int32_t strike_state_two(
     }
     const Bearings bearings = read_bearings(unit, *target);
     const int32_t length =
-        planar_length(sub32(unit.pos_x, order.pos_x), sub32(unit.pos_z, order.pos_z));
-    const int32_t high = high_half(length);
+        planar_length(wrap_sub(unit.pos_x, order.pos_x), wrap_sub(unit.pos_z, order.pos_z));
+    const int32_t high = signed_high_word(length);
     const uint32_t slot =
         need(hooks.selected_weapon, "selected_weapon")(hooks.context, unit) & 0xffu;
     const KingdomsWeapon* weapon = slot_weapon(hooks, unit, slot);
@@ -880,10 +876,10 @@ int32_t strike_state_two(
     if (draw(random_state, k_draw_break) != 0) {
         if (bearings.target_to_unit_all != 0 && bearings.unit_to_target_all != 0) {
             if (draw(random_state, k_draw_five) == 0) {
-                order.count = add32(order.count, saved);
+                order.count = wrap_add(order.count, saved);
             }
         } else {
-            order.count = add32(order.count, saved);
+            order.count = wrap_add(order.count, saved);
         }
         const int32_t sum = draw(random_state, k_draw_count) + draw(random_state, k_draw_count);
         if (order.count < sum) {
@@ -970,13 +966,10 @@ hover_altitude(const AirHooks& hooks, const KingdomsUnit& unit, uint32_t slot) {
     return static_cast<int32_t>(definition_of(hooks, unit)->hover_attack_altitude);
 }
 
-[[nodiscard]] int32_t abs32(int32_t value) noexcept {
-    return value < 0 ? neg32(value) : value;
-}
-
 [[nodiscard]] int32_t wander_magnitude(int32_t hover, uint32_t& random_state) {
-    const int32_t mixed = add32(add32(draw(random_state, k_draw_eight), hover), -k_hover_bias);
-    return static_cast<int32_t>(static_cast<uint32_t>(abs32(mixed)) << 16);
+    const int32_t mixed =
+        wrap_add(wrap_add(draw(random_state, k_draw_eight), hover), -k_hover_bias);
+    return static_cast<int32_t>(static_cast<uint32_t>(wrap_abs(mixed)) << 16);
 }
 
 void finish_hover_move(
@@ -1009,7 +1002,7 @@ GoalAllocation hover_move(
     need(hooks.make_move_at, "make_move_at")(hooks.context, move.bytes, order, point);
     const StrikePoint order_point{order.pos_x, order.pos_y, order.pos_z};
     const uint16_t heading = oa::base::game_math::direction(
-        sub32(point.x, order_point.x), sub32(point.z, order_point.z)
+        wrap_sub(point.x, order_point.x), wrap_sub(point.z, order_point.z)
     );
     need(hooks.move_heading, "move_heading")(
         hooks.context, move.bytes, static_cast<int32_t>(heading)
@@ -1033,27 +1026,29 @@ int32_t ground_case_three(
         update_order_aim(hooks, unit, order, slot);
     }
     uint32_t heading_word = oa::base::game_math::direction(
-        sub32(unit.pos_x, order.pos_x), sub32(unit.pos_z, order.pos_z)
+        wrap_sub(unit.pos_x, order.pos_x), wrap_sub(unit.pos_z, order.pos_z)
     );
     if (draw(random_state, k_draw_percent) == 0) {
         if (draw(random_state, k_draw_coin) == 0) {
             const int32_t turn = draw(random_state, k_draw_turn);
-            heading_word = static_cast<uint32_t>(add32(static_cast<int32_t>(heading_word), turn));
+            heading_word =
+                static_cast<uint32_t>(wrap_add(static_cast<int32_t>(heading_word), turn));
         } else {
             const int32_t turn = draw(random_state, k_draw_turn);
-            heading_word = static_cast<uint32_t>(sub32(static_cast<int32_t>(heading_word), turn));
+            heading_word =
+                static_cast<uint32_t>(wrap_sub(static_cast<int32_t>(heading_word), turn));
         }
     }
     const int32_t length =
-        planar_length(sub32(unit.pos_x, order.pos_x), sub32(unit.pos_z, order.pos_z));
-    const int32_t high = high_half(length);
+        planar_length(wrap_sub(unit.pos_x, order.pos_x), wrap_sub(unit.pos_z, order.pos_z));
+    const int32_t high = signed_high_word(length);
     int32_t magnitude_units = high;
-    if (abs32(sub32(high, hover)) > k_hover_close) {
+    if (wrap_abs(wrap_sub(high, hover)) > k_hover_close) {
         magnitude_units =
-            abs32(add32(add32(draw(random_state, k_draw_eight), hover), -k_hover_bias));
+            wrap_abs(wrap_add(wrap_add(draw(random_state, k_draw_eight), hover), -k_hover_bias));
     } else if (draw(random_state, k_draw_percent) == 0) {
         magnitude_units =
-            abs32(add32(add32(draw(random_state, k_draw_eight), hover), -k_hover_bias));
+            wrap_abs(wrap_add(wrap_add(draw(random_state, k_draw_eight), hover), -k_hover_bias));
     }
     const int32_t magnitude = static_cast<int32_t>(static_cast<uint32_t>(magnitude_units) << 16);
     StrikePoint point{order.pos_x, order.pos_y, order.pos_z};
@@ -1121,8 +1116,8 @@ int32_t ground_body(
         }
         need(hooks.set_busy, "set_busy")(hooks.context, unit, k_busy_aim);
         const int32_t length =
-            planar_length(sub32(order.pos_x, unit.pos_x), sub32(order.pos_z, unit.pos_z));
-        if (high_half(length) > hover + k_hover_far) {
+            planar_length(wrap_sub(order.pos_x, unit.pos_x), wrap_sub(order.pos_z, unit.pos_z));
+        if (signed_high_word(length) > hover + k_hover_far) {
             const StrikePoint aim{order.pos_x, order.pos_y, order.pos_z};
             const GoalAllocation move = take_goal(env, k_goal_bytes);
             need(hooks.make_move_at, "make_move_at")(hooks.context, move.bytes, order, aim);
@@ -1172,7 +1167,7 @@ int32_t ground_body(
             sleep_for(hooks, order, k_sleep_one);
             return 4;
         }
-        order.count = add32(order.count, 1);
+        order.count = wrap_add(order.count, 1);
         if (order.extra != 0 && draw(random_state, k_draw_coin) == 0) {
             const int32_t replaced = chosen_or_continue(unit, order, hooks);
             if (replaced == 5) {
@@ -1215,16 +1210,16 @@ int32_t ground_body(
 int32_t
 sim_vtol_bearing_ahead(const KingdomsUnit& first, const KingdomsUnit& second, int32_t offset) {
     const uint16_t bearing = oa::base::game_math::direction(
-        sub32(second.pos_x, first.pos_x), sub32(second.pos_z, first.pos_z)
+        wrap_sub(second.pos_x, first.pos_x), wrap_sub(second.pos_z, first.pos_z)
     );
     const int32_t bearing_sine =
-        neg32(oa::base::game_math::sine_scaled(bearing, k_bearing_magnitude));
+        wrap_neg(oa::base::game_math::sine_scaled(bearing, k_bearing_magnitude));
     const int32_t bearing_cosine =
-        neg32(oa::base::game_math::cosine_scaled(bearing, k_bearing_magnitude));
+        wrap_neg(oa::base::game_math::cosine_scaled(bearing, k_bearing_magnitude));
     const uint16_t face = face_heading(offset, second.heading);
-    const int32_t face_sine = neg32(oa::base::game_math::sine_scaled(face, k_bearing_magnitude));
+    const int32_t face_sine = wrap_neg(oa::base::game_math::sine_scaled(face, k_bearing_magnitude));
     const int32_t face_cosine =
-        neg32(oa::base::game_math::cosine_scaled(face, k_bearing_magnitude));
+        wrap_neg(oa::base::game_math::cosine_scaled(face, k_bearing_magnitude));
     const int16_t face_sine_hi = static_cast<int16_t>(static_cast<uint32_t>(face_sine) >> 16);
     const int16_t bearing_sine_hi = static_cast<int16_t>(static_cast<uint32_t>(bearing_sine) >> 16);
     const int16_t face_cosine_hi = static_cast<int16_t>(static_cast<uint32_t>(face_cosine) >> 16);

@@ -5,6 +5,7 @@
 #include "oa/kingdoms/sim/combat.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/kingdoms/sim/core/commands.hpp"
 #include "oa/kingdoms/sim/core/walk.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
@@ -23,6 +24,8 @@
 #include <limits>
 
 namespace oa::kingdoms::sim::combat {
+using oa::base::game_math::wrap_sub;
+
 namespace {
 
 namespace events = oa::sim::unit_events;
@@ -232,11 +235,6 @@ movement::Motion& target_motion(core::units::UnitEnv& world, const KingdomsUnit&
     return need(store.blocks, "unit motion")[unit.motion - 1];
 }
 
-/// Subtracts two world coordinates before widening the difference.
-int32_t difference(int32_t a, int32_t b) {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) - static_cast<uint32_t>(b));
-}
-
 /// Scales a velocity or flight time by a 16.16 multiplier.
 int32_t scaled(int32_t value, int32_t factor) {
     return static_cast<int32_t>((static_cast<int64_t>(value) * factor) >> coordinate_shift);
@@ -249,9 +247,9 @@ void lead_point(
     namespace math = oa::base::game_math;
     constexpr int32_t lead_fraction = 0xcccc;
     constexpr double fixed_unit = 65536.0;
-    const double dx = difference(unit.pos_x, point.x);
-    const double dy = difference(unit.pos_y, point.y);
-    const double dz = difference(unit.pos_z, point.z);
+    const double dx = wrap_sub(unit.pos_x, point.x);
+    const double dy = wrap_sub(unit.pos_y, point.y);
+    const double dz = wrap_sub(unit.pos_z, point.z);
     const auto distance = math::truncate_low32(math::square_root(dz * dz + dy * dy + dx * dx));
     const auto ticks = math::truncate_low32(static_cast<double>(distance) / speed * fixed_unit);
     const auto lead = scaled(ticks, lead_fraction);
@@ -361,7 +359,7 @@ void sim_refresh_weapon_aim(
     resolved.position = point;
     std::memcpy(slot.block_after_weapon, &resolved, sizeof resolved);
     const map::CellPoint delta{
-        difference(point.x, origin.x), difference(point.y, origin.y), difference(point.z, origin.z)
+        wrap_sub(point.x, origin.x), wrap_sub(point.y, origin.y), wrap_sub(point.z, origin.z)
     };
     need(calls.solve_aim, "solve_aim")(calls.context, behavior, unit, slot, delta);
 }
@@ -507,7 +505,7 @@ bool inside_minimum_range(
         return static_cast<uint32_t>(oa::base::game_math::squared_magnitude_high(d, 0, 0));
     };
     const auto distance =
-        square(difference(point.x, unit.pos_x)) + square(difference(point.z, unit.pos_z));
+        square(wrap_sub(point.x, unit.pos_x)) + square(wrap_sub(point.z, unit.pos_z));
     return static_cast<int32_t>(distance) < static_cast<int32_t>(minimum * minimum);
 }
 

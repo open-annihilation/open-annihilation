@@ -4,10 +4,13 @@
 // The seat and screen walks used to choose and issue commands.
 #include "seat_selection.hpp"
 
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/kingdoms/sim/orders.hpp"
 #include "oa/sim/selection_shared.hpp"
 
 namespace oa::kingdoms::sim::orders {
+using oa::base::game_math::signed_high_word;
+
 namespace seat_selection {
 
 [[nodiscard]] Window local_window(const KingdomsGame& game, bool seat_slots) noexcept {
@@ -70,15 +73,15 @@ unit_at(const KingdomsGame& game, const IssueTables& tables, uint32_t address) {
 /// A unit's whole map numbers, for the shared screen-box test.
 struct UnitMapAccess {
     [[nodiscard]] static int32_t map_x(const KingdomsUnit& unit) noexcept {
-        return high_word(unit.pos_x);
+        return signed_high_word(unit.pos_x);
     }
 
     [[nodiscard]] static int32_t map_y(const KingdomsUnit& unit) noexcept {
-        return high_word(unit.pos_y);
+        return signed_high_word(unit.pos_y);
     }
 
     [[nodiscard]] static int32_t map_z(const KingdomsUnit& unit) noexcept {
-        return high_word(unit.pos_z);
+        return signed_high_word(unit.pos_z);
     }
 };
 
@@ -101,14 +104,13 @@ struct UnitMapAccess {
 void order_drag_rectangle(
     const KingdomsGame& game, int32_t& left, int32_t& right, int32_t& top, int32_t& bottom
 ) {
-    using seat_selection::high_word;
     const oa::sim::selection_shared::ScreenBox box = oa::sim::selection_shared::screen_box(
-        high_word(game.drag_x0),
-        high_word(game.drag_z0),
-        high_word(game.drag_y0),
-        high_word(game.drag_x1),
-        high_word(game.drag_z1),
-        high_word(game.drag_y1),
+        signed_high_word(game.drag_x0),
+        signed_high_word(game.drag_z0),
+        signed_high_word(game.drag_y0),
+        signed_high_word(game.drag_x1),
+        signed_high_word(game.drag_z1),
+        signed_high_word(game.drag_y1),
         game.view_x,
         game.view_y,
         0,

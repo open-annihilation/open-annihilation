@@ -5,6 +5,7 @@
 
 #include "oa/kingdoms/ui/text.hpp"
 
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/base/text.hpp"
 #include "oa/present/drawing/caption_layout.hpp"
 
@@ -14,6 +15,8 @@
 #include <string>
 
 namespace oa::kingdoms::ui::text::fonts {
+using oa::base::game_math::wrap_abs;
+
 namespace {
 
 /// Empty sequence names. A picture handler treats an empty name as its first
@@ -25,12 +28,6 @@ char reload_sequence[4] = {};
 void require_hook(const void* function, const char* name) {
     if (function == nullptr)
         ::oa::kingdoms::ui::text::not_implemented(name);
-}
-
-/// Size of a signed value. The most negative value stays as it is.
-int32_t magnitude(int32_t value) {
-    const int32_t sign = value >> 31;
-    return (value ^ sign) - sign;
 }
 
 int32_t pair_adjust(
@@ -272,8 +269,8 @@ void text_load_font_glyphs(
             glyph.surface = surface;
             glyph.width = width;
             glyph.height = height;
-            glyph.extra = magnitude(origin_x) + tracking_for_frame;
-            glyph.y_origin = magnitude(origin_y);
+            glyph.extra = wrap_abs(origin_x) + tracking_for_frame;
+            glyph.y_origin = wrap_abs(origin_y);
             if (frame == 0x49) {
                 slot.line_height = height;
                 slot.extra_spacing = height + height / 2;

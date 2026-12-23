@@ -3,6 +3,7 @@
 
 #include "oa/kingdoms/present/model.hpp"
 
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/kingdoms/present/core/render_core_04.hpp"
 #include "oa/present/model_pipeline.hpp"
 
@@ -12,6 +13,8 @@
 #include <utility>
 
 namespace oa::kingdoms::present::model {
+using oa::base::game_math::wrap_neg;
+
 namespace {
 
 constexpr oa_ref32 first_block = sizeof(uint32_t);
@@ -33,8 +36,8 @@ Record* resolve(LoadedGeometry& model, oa_ref32 ref, std::size_t count = 1) {
 
 /// Keeps Y and reverses both horizontal coordinates with 32-bit wrap.
 void reverse_axes(KingdomsPoint& point) {
-    point.x = static_cast<int32_t>(0u - static_cast<uint32_t>(point.x));
-    point.z = static_cast<int32_t>(0u - static_cast<uint32_t>(point.z));
+    point.x = wrap_neg(point.x);
+    point.z = wrap_neg(point.z);
 }
 
 /// Applies the orientation to every occurrence of a point in the packed tree.

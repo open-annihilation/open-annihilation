@@ -8,6 +8,7 @@
 #include "oa/kingdoms/sim/movement/path_nav.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/base/game_math/extended.hpp"
 #include "oa/sim/occupancy_shared/placement.hpp"
 
@@ -19,6 +20,10 @@
 #include <cstring>
 
 namespace oa::kingdoms::sim::movement {
+using oa::base::game_math::wrap_abs;
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
+
 namespace {
 
 using MoveClass = data::defs_movement::MovementClass;
@@ -61,21 +66,6 @@ Fn* need(Fn* fn, const char* name) noexcept {
         not_implemented(name);
     }
     return fn;
-}
-
-[[nodiscard]] int32_t wrap_add(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) + static_cast<uint32_t>(right));
-}
-
-[[nodiscard]] int32_t wrap_sub(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) - static_cast<uint32_t>(right));
-}
-
-/// Absolute value. The most negative word stays the most negative word.
-[[nodiscard]] int32_t abs_word(int32_t value) noexcept {
-    const uint32_t bits = static_cast<uint32_t>(value);
-    const uint32_t mask = static_cast<uint32_t>(value >> 31);
-    return static_cast<int32_t>((bits ^ mask) - mask);
 }
 
 /// Cell of one axis. The footprint is widened, shifted by 19, removed from the
@@ -683,14 +673,14 @@ int32_t sim_footprints_overlap(
     const int32_t span_ax = static_cast<int32_t>(unit_a.footprint_x) << 19;
     const int32_t span_bx = static_cast<int32_t>(unit_b.footprint_x) << 19;
     const int32_t gap_x =
-        wrap_sub(abs_word(wrap_sub(edge_ax, edge_bx)), wrap_add(span_ax, span_bx));
+        wrap_sub(wrap_abs(wrap_sub(edge_ax, edge_bx)), wrap_add(span_ax, span_bx));
     if (gap_x >= 0x80000) {
         return 0;
     }
     const int32_t span_az = static_cast<int32_t>(unit_a.footprint_z) << 19;
     const int32_t span_bz = static_cast<int32_t>(unit_b.footprint_z) << 19;
     const int32_t gap_z =
-        wrap_sub(abs_word(wrap_sub(edge_az, edge_bz)), wrap_add(span_az, span_bz));
+        wrap_sub(wrap_abs(wrap_sub(edge_az, edge_bz)), wrap_add(span_az, span_bz));
     if (gap_z >= 0x80000) {
         return 0;
     }

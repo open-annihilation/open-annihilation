@@ -5,6 +5,7 @@
 
 #include "oa/kingdoms/present/core.hpp"
 
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/base/bytes.hpp"
 #include "oa/base/game_math.hpp"
 #include "oa/kingdoms/present/palette.hpp"
@@ -14,6 +15,7 @@
 #include <cstring>
 
 namespace oa::kingdoms::present::core {
+using oa::base::game_math::wrap_sub;
 
 std::span<const std::string_view> pending_render_core_18() noexcept {
     return {};
@@ -39,11 +41,6 @@ uint8_t* resolve(const FrameHooks& hooks, oa_ref32 ref) {
     if (!hooks.pixels)
         not_implemented("frame pixels");
     return hooks.pixels(hooks.context, ref);
-}
-
-/// Subtracts screen coordinates with signed wrap.
-int32_t difference(int32_t a, int32_t b) {
-    return static_cast<int32_t>(uint32_t(a) - uint32_t(b));
 }
 
 /// Copies in forward groups, keeping each group intact even for overlapping rows.
@@ -207,8 +204,8 @@ void update_frame(
         const auto& state = fields.frame;
         const auto cursor = read_block<CursorShape>(backend.draw.stored_words);
         const auto mode = draw_settings(backend);
-        const int32_t x = difference(state.cursor_x, cursor.hot_x);
-        const int32_t y = difference(state.cursor_y, cursor.hot_y);
+        const int32_t x = wrap_sub(state.cursor_x, cursor.hot_x);
+        const int32_t y = wrap_sub(state.cursor_y, cursor.hot_y);
         auto frame = frame_plane(resolve(hooks, pixels), pitch, mode.width, mode.height);
         auto under =
             frame_plane(resolve(hooks, state.saved[0]), cursor.width, cursor.width, cursor.height);

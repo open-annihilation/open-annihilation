@@ -6,6 +6,7 @@
 #include "oa/kingdoms/sim/orders/nearby_units.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/kingdoms/sim/map/search.hpp"
 #include "oa/kingdoms/sim/map/terrain.hpp"
 #include "oa/kingdoms/sim/orders/builder_squads.hpp"
@@ -17,6 +18,11 @@
 #include <cstdlib>
 
 namespace oa::kingdoms::sim::orders {
+using oa::base::game_math::squared_high;
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_mul;
+using oa::base::game_math::wrap_sub;
+
 namespace {
 
 /// Held unit. The unit record does not name this flag yet.
@@ -123,23 +129,6 @@ Fn* need(Fn* fn, const char* name) {
     return fn;
 }
 
-[[nodiscard]] int32_t add_wrap(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) + static_cast<uint32_t>(right));
-}
-
-[[nodiscard]] int32_t sub_wrap(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) - static_cast<uint32_t>(right));
-}
-
-[[nodiscard]] int32_t wrap_mul(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) * static_cast<uint32_t>(right));
-}
-
-[[nodiscard]] int32_t high_square(int32_t value) noexcept {
-    const auto product = static_cast<int64_t>(value) * static_cast<int64_t>(value);
-    return static_cast<int32_t>(static_cast<uint64_t>(product) >> 32);
-}
-
 /// A score multiplied by the penalty, wrapping in 32 bits.
 [[nodiscard]] int32_t penalised(int32_t score) noexcept {
     return static_cast<int32_t>(
@@ -153,8 +142,8 @@ Fn* need(Fn* fn, const char* name) {
 
 [[nodiscard]] bool
 inside_radius(const KingdomsUnit& unit, const WorldPoint& point, int32_t squared) noexcept {
-    const int32_t sum = add_wrap(
-        high_square(sub_wrap(point.x, unit.pos_x)), high_square(sub_wrap(point.z, unit.pos_z))
+    const int32_t sum = wrap_add(
+        squared_high(wrap_sub(point.x, unit.pos_x)), squared_high(wrap_sub(point.z, unit.pos_z))
     );
     return sum <= squared;
 }
@@ -200,7 +189,7 @@ void append_unit(NearbyUnitList& list, KingdomsUnit* unit) noexcept {
     if (list.count >= k_nearby_unit_limit)
         end_full("nearby units");
     list.units[list.count] = unit;
-    list.count = add_wrap(list.count, 1);
+    list.count = wrap_add(list.count, 1);
 }
 
 void append_listed(
@@ -495,7 +484,7 @@ namespace {
     const int32_t along = scaled / turn;
     const int32_t bound = along / divisor;
     int32_t extra = draw_bounded(random_state, bound);
-    extra = add_wrap(extra, draw_bounded(random_state, bound));
+    extra = wrap_add(extra, draw_bounded(random_state, bound));
     return extra;
 }
 
@@ -600,20 +589,20 @@ namespace {
     if ((definition.capability_flags & OA_KINGDOMS_CAP_FIRE_AT_WILL_RANDOM) != 0) {
         const int32_t bound = k_fire_bound / divisor;
         int32_t score = half_toward_zero(draw_bounded(random_state, bound));
-        score = add_wrap(score, draw_bounded(random_state, bound));
+        score = wrap_add(score, draw_bounded(random_state, bound));
         return score;
     }
-    const int32_t sum = add_wrap(
-        high_square(sub_wrap(unit.pos_x, target.pos_x)),
-        high_square(sub_wrap(unit.pos_z, target.pos_z))
+    const int32_t sum = wrap_add(
+        squared_high(wrap_sub(unit.pos_x, target.pos_x)),
+        squared_high(wrap_sub(unit.pos_z, target.pos_z))
     );
     const int32_t bound = sum / divisor;
     int32_t score = half_toward_zero(draw_bounded(random_state, bound));
-    score = add_wrap(score, draw_bounded(random_state, bound));
+    score = wrap_add(score, draw_bounded(random_state, bound));
     if (extra != 0) {
-        score = add_wrap(score, draw_bounded(random_state, bound));
-        score = add_wrap(score, draw_bounded(random_state, bound));
-        score = add_wrap(score, draw_bounded(random_state, bound));
+        score = wrap_add(score, draw_bounded(random_state, bound));
+        score = wrap_add(score, draw_bounded(random_state, bound));
+        score = wrap_add(score, draw_bounded(random_state, bound));
     }
     return score;
 }
@@ -673,7 +662,7 @@ KingdomsUnit* sim_pick_nearby_slot(
             if (divisor != 0) {
                 int32_t score =
                     distance_score(unit, *target, definition, divisor, extra, random_state);
-                score = add_wrap(
+                score = wrap_add(
                     score, heading_term(unit, *target, definition, divisor, random_state, hooks)
                 );
                 const int32_t ranged = need(hooks.weapon_min_range, "weapon_min_range")(
@@ -697,7 +686,7 @@ KingdomsUnit* sim_pick_nearby_slot(
                 }
             }
         }
-        attempts = add_wrap(attempts, 1);
+        attempts = wrap_add(attempts, 1);
         if (attempts >= k_pick_attempts)
             break;
     }
@@ -725,9 +714,9 @@ void copy_picture_anchor_mirrored(
     const SeatPicture& picture = picture_at(seat, seats);
     const int32_t shifted =
         static_cast<int32_t>(static_cast<uint32_t>(game.map_pixels_x) << k_map_shift);
-    out.x = sub_wrap(shifted, picture.anchor.x);
+    out.x = wrap_sub(shifted, picture.anchor.x);
     out.y = 0;
-    out.z = sub_wrap(shifted, picture.anchor.z);
+    out.z = wrap_sub(shifted, picture.anchor.z);
 }
 
 int32_t build_type_weight(
@@ -880,7 +869,7 @@ int32_t classify_search_cell(
     if (grid.classes == 0)
         end_named("search classes");
     const int32_t row = cell_z >> k_class_row_shift;
-    const int32_t index = add_wrap(wrap_mul(static_cast<int32_t>(grid.width), row), cell_x);
+    const int32_t index = wrap_add(wrap_mul(static_cast<int32_t>(grid.width), row), cell_x);
     if (static_cast<std::size_t>(index) >= views.classes.size())
         end_named("search classes");
     const uint32_t word = views.classes[static_cast<std::size_t>(index)];
@@ -898,7 +887,7 @@ int32_t classify_search_cell(
             return 3;
         if (grid.span_x != grid.span_z)
             return 3;
-        const int32_t base = sub_wrap(cell_x, cell_z);
+        const int32_t base = wrap_sub(cell_x, cell_z);
         int32_t current_z = cell_z;
         for (int32_t outer = 0; outer < grid.span_x; ++outer) {
             for (int32_t inner = 0; inner < k_gate_inner; ++inner) {
@@ -920,7 +909,7 @@ int32_t classify_search_cell(
                 if (found != 0)
                     return found;
             }
-            current_z = add_wrap(current_z, 1);
+            current_z = wrap_add(current_z, 1);
         }
         return 3;
     }

@@ -5,6 +5,7 @@
 
 #include "oa/kingdoms/sim/orders.hpp"
 
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/kingdoms/sim/map/terrain.hpp"
 #include "oa/sim/sight.hpp"
 
@@ -16,6 +17,8 @@
 static_assert(oa::kingdoms::sim::orders::order_commands_not_implemented.size() == 0);
 
 namespace oa::kingdoms::sim::orders {
+using oa::base::game_math::signed_high_word;
+
 namespace {
 
 constexpr uint32_t command_mask = 0xffu;
@@ -81,7 +84,6 @@ constexpr uint32_t search_flag_second = 0x10u;
 constexpr uint32_t occupy_mask = 3u;
 constexpr uint32_t occupy_air = 2u;
 
-constexpr uint32_t high_shift = 16u;
 constexpr uint32_t type_shift = 5u;
 constexpr uint32_t type_mask = 0x1fu;
 constexpr uint32_t slot_mask = 0xffu;
@@ -179,10 +181,6 @@ uint8_t behavior_byte(
     return need(fn, name)(context, weapon);
 }
 
-int32_t high_half(int32_t fixed) noexcept {
-    return static_cast<int16_t>(static_cast<uint32_t>(fixed) >> high_shift);
-}
-
 /// Whether the seat of `unit` has the tile under `point` in sight. The
 /// grid holds one word for each tile, `los_pitch` words to a row, and the
 /// seat's bit is the match's periodic seat.
@@ -194,9 +192,9 @@ bool sight_visible(
 ) noexcept {
     const KingdomsPlayer* seat = player_of(unit, world);
     const auto index = oa::sim::sight::index_at(
-        static_cast<int16_t>(high_half(point.x)),
-        static_cast<int16_t>(high_half(point.y)),
-        static_cast<int16_t>(high_half(point.z)),
+        static_cast<int16_t>(signed_high_word(point.x)),
+        static_cast<int16_t>(signed_high_word(point.y)),
+        static_cast<int16_t>(signed_high_word(point.z)),
         seat->los_pitch,
         seat->los_rows
     );

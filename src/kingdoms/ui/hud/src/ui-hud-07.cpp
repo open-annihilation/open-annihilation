@@ -7,6 +7,7 @@
 #include "oa/kingdoms/ui/hud.hpp"
 #include "oa/base/geometry/camera.hpp"
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/sim/selection_shared.hpp"
 
 #include <array>
@@ -14,6 +15,9 @@
 #include <cstdlib>
 
 namespace oa::kingdoms::ui::hud {
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
+
 namespace {
 
 using sim::core::battle::AxisVector;
@@ -55,16 +59,6 @@ T& at(std::span<T, Extent> store, size_t index, const char* name) {
     if (index >= store.size())
         not_implemented(name);
     return store[index];
-}
-
-/// Adds two signed coordinates with 32-bit wraparound.
-int32_t add(int32_t a, int32_t b) {
-    return int32_t(uint32_t(a) + uint32_t(b));
-}
-
-/// Subtracts two signed coordinates with 32-bit wraparound.
-int32_t sub(int32_t a, int32_t b) {
-    return int32_t(uint32_t(a) - uint32_t(b));
 }
 
 /// Enters the current text context.
@@ -171,10 +165,10 @@ void ui_hud_draw_selection_plate(
             h,
             device,
             v.display.bar_texture,
-            sub(x, half_width),
-            sub(y, above),
-            add(x, half_width),
-            add(y, below),
+            wrap_sub(x, half_width),
+            wrap_sub(y, above),
+            wrap_add(x, half_width),
+            wrap_add(y, below),
             float(row) * scale,
             float(row + 1) * scale,
             &unit
@@ -192,9 +186,11 @@ void ui_hud_pose_unit_model(const BattleView& v, const KingdomsUnit& unit) {
     AxisVector low{}, high{};
     require_hook(h.bounds, "model bounds", not_implemented)(h.context, def.model, low, high, 0);
     constexpr double expansion = 1.2;
-    const int32_t radius_x = truncate_low32((sub(high.x, low.x) / 2) * expansion);
-    const int32_t radius_z = truncate_low32((sub(high.z, low.z) / 2) * expansion);
-    const AxisVector centre{add(low.x, high.x) / 2, add(low.y, high.y) / 2, add(low.z, high.z) / 2};
+    const int32_t radius_x = truncate_low32((wrap_sub(high.x, low.x) / 2) * expansion);
+    const int32_t radius_z = truncate_low32((wrap_sub(high.z, low.z) / 2) * expansion);
+    const AxisVector centre{
+        wrap_add(low.x, high.x) / 2, wrap_add(low.y, high.y) / 2, wrap_add(low.z, high.z) / 2
+    };
     constexpr int quarter_bits = 14;
     constexpr int quarter_ticks = 30;
     constexpr uint16_t step = 0x2aaa;
@@ -219,9 +215,9 @@ void ui_hud_pose_unit_model(const BattleView& v, const KingdomsUnit& unit) {
     for (size_t i = 0; i < count; ++i) {
         const auto angle = angles.at(i);
         points[i] = {
-            add(centre.x, oa::base::game_math::sine_scaled(angle, radius_x)),
+            wrap_add(centre.x, oa::base::game_math::sine_scaled(angle, radius_x)),
             centre.y,
-            add(centre.z, oa::base::game_math::cosine_scaled(angle, radius_z))
+            wrap_add(centre.z, oa::base::game_math::cosine_scaled(angle, radius_z))
         };
     }
     const uint32_t origin_x = uint32_t(unit.pos_x) - (uint32_t(v.game.view_x) << fixed_bits);
@@ -235,7 +231,7 @@ void ui_hud_pose_unit_model(const BattleView& v, const KingdomsUnit& unit) {
         sim::core::battle::sim_rotate_vector_three_axes(points[i], rotated, pose);
         const auto x = int16_t(((origin_x + uint32_t(rotated.x)) >> fixed_bits) + (i >= reverse));
         const int32_t y = oa::base::geometry::whole_view_row(
-            add(unit.pos_y, rotated.y), int32_t(origin_z - uint32_t(rotated.z))
+            wrap_add(unit.pos_y, rotated.y), int32_t(origin_z - uint32_t(rotated.z))
         );
         vertices[i] = {float(x), float(y), 0, 1, colour, 0, 0, 0};
     }
@@ -384,8 +380,8 @@ void squad(const BattleView& v, const KingdomsPlayer& owner, int32_t number, int
         label[length++] = 'F';
     text::startup::text_draw_glyphs(
         ui,
-        sub(x, half_glyph + (length - 1) * glyph),
-        add(y, label_y),
+        wrap_sub(x, half_glyph + (length - 1) * glyph),
+        wrap_add(y, label_y),
         label,
         font_slot,
         text_limit,
@@ -403,12 +399,12 @@ void bars(BattleView& v, uint8_t viewer) {
         auto* u = live_unit(v, at(v.hot_ids, i, "hot ids"));
         if (!u || (u->flags & hidden) || !d.bars)
             continue;
-        const int32_t x = sub(u->pos_x >> fixed_bits, v.game.view_x);
+        const int32_t x = wrap_sub(u->pos_x >> fixed_bits, v.game.view_x);
         const int32_t y = oa::base::geometry::whole_view_row(u->pos_y, u->pos_z, v.game.view_y);
         const auto& owner =
             require_hook(h.player, "unit owner", not_implemented)(h.context, u->seat);
         if (owner.index == viewer || (d.debug && d.cheats))
-            ui_hud_draw_selection_plate(v, *u, x, add(y, bar_y));
+            ui_hud_draw_selection_plate(v, *u, x, wrap_add(y, bar_y));
         if (int32_t(u->squad_index) > 0 && (owner.index == viewer || (d.debug && d.cheats)))
             squad(v, owner, int32_t(u->squad_index), x, y);
     }
@@ -436,19 +432,19 @@ void ui_hud_refresh_selection(BattleView& v, int32_t draw) {
     int32_t skip = 0;
     if (top < 0) {
         skip = -top;
-        height = add(height, top);
+        height = wrap_add(height, top);
         top = 0;
     }
-    if (sub(g.map_tiles_y, 1) < add(height, top))
-        height = sub(sub(g.map_tiles_y, top), 1);
+    if (wrap_sub(g.map_tiles_y, 1) < wrap_add(height, top))
+        height = wrap_sub(wrap_sub(g.map_tiles_y, top), 1);
     int32_t left = g.view_x / cell_size - left_margin;
     int32_t width = v.rows.columns;
     if (left < 0) {
-        width = add(width, left);
+        width = wrap_add(width, left);
         left = 0;
     }
-    if (sub(g.map_tiles_x, 1) < add(width, left))
-        width = sub(sub(g.map_tiles_x, left), 1);
+    if (wrap_sub(g.map_tiles_x, 1) < wrap_add(width, left))
+        width = wrap_sub(wrap_sub(g.map_tiles_x, left), 1);
     phase(v, 7);
     if (draw) {
         require_hook(h.bind, "bind scene", not_implemented)(h.context, device, line_stage, 0);
@@ -532,7 +528,7 @@ void debug_lines(BattleView& v) {
         const auto& def =
             require_hook(h.definition, "unit definition", not_implemented)(h.context, unit->def);
         char line[line_bytes]{};
-        int32_t y = sub(d.height, bar_height);
+        int32_t y = wrap_sub(d.height, bar_height);
         auto print = [&](double gap) {
             y = truncate_low32(double(y) - height * gap);
             text::startup::text_draw_glyphs(ui, debug_x, y, line, font_slot, text_limit, v.text);
@@ -575,7 +571,7 @@ void debug_lines(BattleView& v) {
                     h.context, weapons[i]
                 );
                 const uint32_t velocity = uint32_t(w.velocity_divisor) * w.velocity_step;
-                y = sub(y, height);
+                y = wrap_sub(y, height);
                 std::snprintf(
                     line,
                     sizeof line,
@@ -618,8 +614,8 @@ void status_line(BattleView& v, const char* line, bool clock) {
     int32_t width{}, height{};
     if (v.text_handler)
         gui::measure_text(*v.text_handler, font_slot, &width, &height, line, v.text_hooks);
-    const auto x = clock ? sub(sub(v.display.width, width), clock_inset) : lag_x;
-    const auto y = clock ? clock_y : sub(sub(v.display.height, height), lag_inset);
+    const auto x = clock ? wrap_sub(wrap_sub(v.display.width, width), clock_inset) : lag_x;
+    const auto y = clock ? clock_y : wrap_sub(wrap_sub(v.display.height, height), lag_inset);
     text::startup::text_draw_glyphs(ui, x, y, line, font_slot, text_limit, v.text);
     leave(h);
 }
@@ -638,7 +634,7 @@ void panel_fills(const BattleView& v, oa_ref32 device) {
                 device,
                 d.filler_texture,
                 bar->width,
-                sub(d.height, bar->height),
+                wrap_sub(d.height, bar->height),
                 d.width,
                 d.height,
                 0,
@@ -649,7 +645,7 @@ void panel_fills(const BattleView& v, oa_ref32 device) {
                 h,
                 device,
                 d.filler_texture,
-                sub(d.width, menu->width),
+                wrap_sub(d.width, menu->width),
                 menu_top,
                 d.width,
                 d.height,
@@ -666,10 +662,10 @@ void ui_hud_follow_rate(BattleFrameDisplay& d) {
     constexpr int32_t normal_speed = 30;
     if (!d.automatic)
         d.speed = normal_speed;
-    else if (d.rate < sub(d.speed, d.margin))
-        d.speed = sub(d.speed, 1);
-    else if (add(d.speed, d.margin) < d.rate)
-        d.speed = add(d.speed, 1);
+    else if (d.rate < wrap_sub(d.speed, d.margin))
+        d.speed = wrap_sub(d.speed, 1);
+    else if (wrap_add(d.speed, d.margin) < d.rate)
+        d.speed = wrap_add(d.speed, 1);
 }
 
 void ui_hud_refresh_ingame_desktop(BattleView& v, int32_t draw) {
@@ -681,7 +677,7 @@ void ui_hud_refresh_ingame_desktop(BattleView& v, int32_t draw) {
     const auto lock = lock_frame(h);
     const auto device = lock.device;
     require_hook(h.clip, "battle viewport", not_implemented)(
-        h.context, device, {0, 0, sub(d.width, panel_width), sub(d.height, bar_height)}
+        h.context, device, {0, 0, wrap_sub(d.width, panel_width), wrap_sub(d.height, bar_height)}
     );
     phase(v, 21);
     sim::map::map_draw_terrain(

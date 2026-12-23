@@ -6,6 +6,7 @@
 #include "oa/kingdoms/sim/orders/chase_orders.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/kingdoms/sim/orders/order_reach.hpp"
 #include "oa/kingdoms/sim/map/terrain.hpp"
 
@@ -16,6 +17,8 @@
 #include <string_view>
 
 namespace oa::kingdoms::sim::orders {
+using oa::base::game_math::signed_high_word;
+
 namespace {
 
 using map::feature_continuation;
@@ -60,10 +63,6 @@ uint32_t draw(ChaseEnv& env, int32_t bound) {
     return oa::base::game_math::random_bounded(*env.random_state, static_cast<uint32_t>(bound));
 }
 
-int32_t whole(int32_t fixed) noexcept {
-    return static_cast<int32_t>(static_cast<int16_t>(static_cast<uint32_t>(fixed) >> 16));
-}
-
 int32_t trunc_distance(int32_t dz, int32_t dx) noexcept {
     const double z = static_cast<double>(dz);
     const double x = static_cast<double>(dx);
@@ -71,14 +70,14 @@ int32_t trunc_distance(int32_t dz, int32_t dx) noexcept {
 }
 
 int32_t origin_distance(const KingdomsUnit& unit, const KingdomsOrder& order) noexcept {
-    const int32_t dz = whole(unit.pos_z) - static_cast<int32_t>(order.mark_z);
-    const int32_t dx = whole(unit.pos_x) - static_cast<int32_t>(order.mark_x);
+    const int32_t dz = signed_high_word(unit.pos_z) - static_cast<int32_t>(order.mark_z);
+    const int32_t dx = signed_high_word(unit.pos_x) - static_cast<int32_t>(order.mark_x);
     return trunc_distance(dz, dx);
 }
 
 int32_t aim_distance(const KingdomsUnit& unit, const KingdomsOrder& order) noexcept {
-    const int32_t dz = whole(unit.pos_z) - whole(order.pos_z);
-    const int32_t dx = whole(unit.pos_x) - whole(order.pos_x);
+    const int32_t dz = signed_high_word(unit.pos_z) - signed_high_word(order.pos_z);
+    const int32_t dx = signed_high_word(unit.pos_x) - signed_high_word(order.pos_x);
     return trunc_distance(dz, dx);
 }
 

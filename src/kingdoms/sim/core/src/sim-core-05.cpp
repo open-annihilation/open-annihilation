@@ -7,6 +7,7 @@
 
 #include "oa/kingdoms/sim/core.hpp"
 
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/base/game_loop.hpp"
 #include "oa/base/game_math.hpp"
 #include "oa/base/rand15.hpp"
@@ -19,6 +20,9 @@
 #include <cstdlib>
 
 namespace oa::kingdoms::sim::core::commands {
+using oa::base::game_math::wrap_abs;
+using oa::base::game_math::wrap_neg;
+
 namespace {
 
 /// Sign bit of a binary32 value.
@@ -169,18 +173,6 @@ float stored_balance(double result, float current, float amount) noexcept {
     return std::bit_cast<float>(chosen | quiet_bit);
 }
 
-/// Absolute value. The most negative integer stays the most negative integer.
-[[nodiscard]] int32_t signed_abs(int32_t value) noexcept {
-    const uint32_t bits = static_cast<uint32_t>(value);
-    const uint32_t mask = static_cast<uint32_t>(value >> 31);
-    return static_cast<int32_t>((bits ^ mask) - mask);
-}
-
-/// Negation. The most negative integer stays the most negative integer.
-[[nodiscard]] int32_t wrapping_neg(int32_t value) noexcept {
-    return static_cast<int32_t>(0u - static_cast<uint32_t>(value));
-}
-
 void send_activity(const ActivityHooks& activity, KingdomsUnit& unit, int32_t mode) noexcept {
     require_hook(activity.send, "net_send_unit_activity");
     activity.send(activity.context, unit, cloak_activity_bit, mode);
@@ -234,7 +226,7 @@ void sim_tick_mana_and_cloak(
 HeadingVector sim_heading_vector_negated(uint16_t heading, int32_t magnitude) noexcept {
     const int32_t along = oa::base::game_math::sine_scaled(heading, magnitude);
     const int32_t across = oa::base::game_math::cosine_scaled(heading, magnitude);
-    return HeadingVector{wrapping_neg(along), 0, wrapping_neg(across)};
+    return HeadingVector{wrap_neg(along), 0, wrap_neg(across)};
 }
 
 void sim_set_object_cache_scale(
@@ -319,7 +311,7 @@ void sim_command_set_wind(
 
     int32_t span = wind_long_span;
     int32_t extra = wind_long_extra;
-    if (signed_abs(game.wind_y) > game.wind_x) {
+    if (wrap_abs(game.wind_y) > game.wind_x) {
         span = wind_short_span;
         extra = wind_short_extra;
     }

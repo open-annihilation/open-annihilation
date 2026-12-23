@@ -6,6 +6,7 @@
 #include "oa/kingdoms/sim/orders/ground_orders.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/kingdoms/sim/orders/nearby_units.hpp"
 #include "oa/kingdoms/sim/orders/order_reach.hpp"
 
@@ -14,6 +15,11 @@
 #include <cstdlib>
 
 namespace oa::kingdoms::sim::orders {
+using oa::base::game_math::high_word;
+using oa::base::game_math::signed_high_word;
+using oa::base::game_math::square_high;
+using oa::base::game_math::wrap_neg;
+
 namespace {
 
 constexpr uint32_t order_held_bit = 0x1000u;
@@ -80,19 +86,6 @@ uint32_t draw(OrderEnv& env, uint32_t bound) noexcept {
     return oa::base::game_math::random_bounded(*env.random_state, bound);
 }
 
-int32_t high_signed(int32_t value) noexcept {
-    return static_cast<int32_t>(static_cast<int16_t>(static_cast<uint32_t>(value) >> 16));
-}
-
-int16_t high_word(int32_t value) noexcept {
-    return static_cast<int16_t>(static_cast<uint32_t>(value) >> 16);
-}
-
-uint32_t square_high(int32_t value) noexcept {
-    const int64_t wide = static_cast<int64_t>(value) * static_cast<int64_t>(value);
-    return static_cast<uint32_t>(static_cast<uint64_t>(wide) >> 32);
-}
-
 uint32_t high_sum(int32_t x, int32_t y, int32_t z) noexcept {
     return square_high(x) + square_high(y) + square_high(z);
 }
@@ -141,13 +134,9 @@ bool select_is_both(uint32_t unit_flags) noexcept {
     return (unit_flags & OA_KINGDOMS_UNIT_WEAPON_SELECT) == OA_KINGDOMS_UNIT_WEAPON_SELECT;
 }
 
-int32_t wrapped_neg(int32_t value) noexcept {
-    return static_cast<int32_t>(0u - static_cast<uint32_t>(value));
-}
-
 void set_marks(KingdomsOrder& order, int32_t x, int32_t z) noexcept {
-    order.mark_x = high_word(x);
-    order.mark_z = high_word(z);
+    order.mark_x = high_word(static_cast<uint32_t>(x));
+    order.mark_z = high_word(static_cast<uint32_t>(z));
 }
 
 [[noreturn]] void list_full(const char* name) noexcept {
@@ -445,8 +434,8 @@ int32_t queue_credit(
 ) noexcept {
     if (order.extra > 0 && (unit.flags & OA_KINGDOMS_UNIT_MOVE_ORDER) == move_order_one) {
         const int32_t root = planar_root(
-            high_signed(candidate.pos_x) - high_signed(order.pos_x),
-            high_signed(candidate.pos_z) - high_signed(order.pos_z)
+            signed_high_word(candidate.pos_x) - signed_high_word(order.pos_x),
+            signed_high_word(candidate.pos_z) - signed_high_word(order.pos_z)
         );
         if (root >= static_cast<int32_t>(definition.maneuver_leash))
             return hand_off(order);
@@ -531,8 +520,8 @@ bool credit_accepted(
         );
     }
     const int32_t distance = sim_order_axis_reach(
-        high_signed(credit.pos_x) - high_signed(unit.pos_x),
-        high_signed(credit.pos_z) - high_signed(unit.pos_z)
+        signed_high_word(credit.pos_x) - signed_high_word(unit.pos_x),
+        signed_high_word(credit.pos_z) - signed_high_word(unit.pos_z)
     );
     if (distance >= reach)
         return false;
@@ -1023,7 +1012,7 @@ int32_t sim_order_standby_wander_and_move_ground_formation(
     if (order.limit > 0) {
         if (within(env, unit, 0, order.limit) == 0)
             return 5;
-    } else if (within(env, unit, 1, wrapped_neg(order.limit)) == 0) {
+    } else if (within(env, unit, 1, wrap_neg(order.limit)) == 0) {
         return 5;
     }
     if (order.state > 3)
@@ -1057,8 +1046,8 @@ int32_t sim_order_standby_wander_and_move_ground_formation(
         return hand_off(order);
     if (order.extra > 0 && (unit.flags & OA_KINGDOMS_UNIT_MOVE_ORDER) == move_order_one) {
         const int32_t root = planar_root(
-            high_signed(candidate->pos_x) - high_signed(order.pos_x),
-            high_signed(candidate->pos_z) - high_signed(order.pos_z)
+            signed_high_word(candidate->pos_x) - signed_high_word(order.pos_x),
+            signed_high_word(candidate->pos_z) - signed_high_word(order.pos_z)
         );
         if (root >= static_cast<int32_t>(definition.maneuver_leash))
             return hand_off(order);
@@ -1129,10 +1118,10 @@ int32_t sim_order_move_ground_formation_standby(
     }
     if (order.state != 3)
         return 7;
-    const int32_t unit_dx = high_signed(unit.pos_x) - high_signed(order.pos_x);
-    const int32_t unit_dz = high_signed(unit.pos_z) - high_signed(order.pos_z);
-    const int32_t mark_dx = static_cast<int32_t>(order.mark_x) - high_signed(order.pos_x);
-    const int32_t mark_dz = static_cast<int32_t>(order.mark_z) - high_signed(order.pos_z);
+    const int32_t unit_dx = signed_high_word(unit.pos_x) - signed_high_word(order.pos_x);
+    const int32_t unit_dz = signed_high_word(unit.pos_z) - signed_high_word(order.pos_z);
+    const int32_t mark_dx = static_cast<int32_t>(order.mark_x) - signed_high_word(order.pos_x);
+    const int32_t mark_dz = static_cast<int32_t>(order.mark_z) - signed_high_word(order.pos_z);
     const int32_t mark_distance = planar_root(mark_dx, mark_dz);
     const int32_t second = planar_root(unit_dx, unit_dz);
     const int32_t threshold = mark_distance + leash_third(definition.maneuver_leash);

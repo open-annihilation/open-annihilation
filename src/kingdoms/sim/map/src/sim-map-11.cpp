@@ -7,6 +7,7 @@
 #include "oa/kingdoms/sim/map/paths.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/sim/ai_shared/path_search.hpp"
 
 #include <cstdint>
@@ -15,6 +16,9 @@
 #include <cstring>
 
 namespace oa::kingdoms::sim::map {
+using oa::base::game_math::wrap_mul;
+using oa::base::game_math::wrap_neg;
+
 namespace {
 
 /// Tight corner, used by the even classes.
@@ -79,19 +83,9 @@ constexpr uint32_t position_written_bit = 0x4000;
     std::abort();
 }
 
-/// Low 32 bits of a product, read as signed.
-[[nodiscard]] int32_t mul_low(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) * static_cast<uint32_t>(right));
-}
-
 /// Delta times the octant scale. The product keeps its low 32 bits.
 [[nodiscard]] int32_t scale_delta(int32_t delta) noexcept {
-    return mul_low(delta, static_cast<int32_t>(octant_scale));
-}
-
-/// Negates a delta. The most negative value stays most negative.
-[[nodiscard]] int32_t negate_delta(int32_t delta) noexcept {
-    return static_cast<int32_t>(0U - static_cast<uint32_t>(delta));
+    return wrap_mul(delta, static_cast<int32_t>(octant_scale));
 }
 
 /// Corner width for a movement class.
@@ -172,10 +166,10 @@ void clear_cell_at(MarkedCells& path, int32_t index) noexcept {
 
 /// Octant once both deltas are known non-negative. `dx` is already absolute.
 [[nodiscard]] uint32_t octant_positive(int32_t dx, int32_t dy, int32_t threshold) noexcept {
-    if (scale_delta(dx) > mul_low(threshold, dy)) {
+    if (scale_delta(dx) > wrap_mul(threshold, dy)) {
         return 6;
     }
-    if (scale_delta(dy) <= mul_low(threshold, dx)) {
+    if (scale_delta(dy) <= wrap_mul(threshold, dx)) {
         return 5;
     }
     return 4;
@@ -220,30 +214,30 @@ uint32_t path_octant_from_delta(int32_t dx, int32_t dy, uint32_t move_class) noe
         if (dy >= 0) {
             return octant_positive(dx, dy, threshold);
         }
-        const int32_t north = negate_delta(dy);
-        if (scale_delta(dx) > mul_low(threshold, north)) {
+        const int32_t north = wrap_neg(dy);
+        if (scale_delta(dx) > wrap_mul(threshold, north)) {
             return 6;
         }
-        if (scale_delta(north) <= mul_low(threshold, dx)) {
+        if (scale_delta(north) <= wrap_mul(threshold, dx)) {
             return 7;
         }
         return 0;
     }
-    const int32_t west = negate_delta(dx);
+    const int32_t west = wrap_neg(dx);
     if (dy >= 0) {
-        if (scale_delta(west) > mul_low(threshold, dy)) {
+        if (scale_delta(west) > wrap_mul(threshold, dy)) {
             return 2;
         }
-        if (scale_delta(dy) > mul_low(threshold, west)) {
+        if (scale_delta(dy) > wrap_mul(threshold, west)) {
             return 4;
         }
         return 3;
     }
-    const int32_t north = negate_delta(dy);
-    if (scale_delta(west) > mul_low(threshold, north)) {
+    const int32_t north = wrap_neg(dy);
+    if (scale_delta(west) > wrap_mul(threshold, north)) {
         return 2;
     }
-    if (scale_delta(north) <= mul_low(threshold, west)) {
+    if (scale_delta(north) <= wrap_mul(threshold, west)) {
         return 1;
     }
     return 0;

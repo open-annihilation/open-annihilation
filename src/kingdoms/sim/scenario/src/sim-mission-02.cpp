@@ -6,6 +6,7 @@
 #include "oa/kingdoms/sim/scenario.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/base/rand15.hpp"
 #include "oa/data/mission_bind.hpp"
 #include "oa/kingdoms/sim/orders/order_choice.hpp"
@@ -18,6 +19,8 @@
 #include <utility>
 
 namespace oa::kingdoms::sim::scenario {
+using oa::base::game_math::signed_high_word;
+
 namespace {
 
 using map_script::CommandWords;
@@ -69,10 +72,6 @@ Function require(Function function, const char* name) {
     return std::bit_cast<int32_t>(value) / 2;
 }
 
-[[nodiscard]] int32_t high_half(int32_t value) noexcept {
-    return static_cast<int16_t>(static_cast<uint32_t>(value) >> 16);
-}
-
 [[nodiscard]] uint32_t pack_cells(int16_t low, int16_t high) noexcept {
     return static_cast<uint16_t>(low) | (static_cast<uint32_t>(static_cast<uint16_t>(high)) << 16);
 }
@@ -111,8 +110,8 @@ Function require(Function function, const char* name) {
 void view_from_point(
     const KingdomsGame& game, const CellPoint& point, const MapScriptHooks& hooks
 ) {
-    const int32_t x = high_half(point.x) - half_bits(game.map_x);
-    const int32_t y = high_half(point.z) - half_bits(game.map_y);
+    const int32_t x = signed_high_word(point.x) - half_bits(game.map_x);
+    const int32_t y = signed_high_word(point.z) - half_bits(game.map_y);
     require(hooks.set_view, "view")(hooks.context, x, y, 0);
 }
 
@@ -250,8 +249,8 @@ void place_multiplayer(
         view_x = half_bits(game.map_x);
         view_y = half_bits(game.map_y);
     } else {
-        view_x = high_half(remembered.x) - half_bits(game.map_x);
-        view_y = high_half(remembered.z) - half_bits(game.map_y);
+        view_x = signed_high_word(remembered.x) - half_bits(game.map_x);
+        view_y = signed_high_word(remembered.z) - half_bits(game.map_y);
     }
     require(hooks.set_view, "view")(hooks.context, view_x, view_y, 0);
     require(hooks.finish_starts, "match finish")(hooks.context, finish_first, finish_second);

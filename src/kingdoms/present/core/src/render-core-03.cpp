@@ -4,6 +4,7 @@
 // Renderer resources, frame statistics and team-coloured pictures.
 #include "oa/kingdoms/present/core.hpp"
 
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/kingdoms/data/defs_misc.hpp"
 #include "oa/kingdoms/present/core/require_hook.hpp"
@@ -20,6 +21,8 @@
 #include <type_traits>
 
 namespace oa::kingdoms::present::core {
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
 
 std::span<const std::string_view> pending_render_core_03() noexcept {
     return {};
@@ -41,16 +44,6 @@ struct RendererLock {
         require_hook(hooks.unlock, "unlock_renderer", not_implemented)(hooks.context);
     }
 };
-
-/// Adds two pixel coordinates with 32-bit wrap.
-int32_t add(int32_t x, int32_t y) {
-    return static_cast<int32_t>(static_cast<uint32_t>(x) + static_cast<uint32_t>(y));
-}
-
-/// Subtracts two pixel coordinates with 32-bit wrap.
-int32_t subtract(int32_t x, int32_t y) {
-    return static_cast<int32_t>(static_cast<uint32_t>(x) - static_cast<uint32_t>(y));
-}
 
 /// Returns a sample offset in the plane, with 32-bit row arithmetic.
 int32_t offset(int32_t x, int32_t y, int32_t stride) {
@@ -211,7 +204,7 @@ void render_write_palette_ramp(
     if (!edit.ramp) {
         effect.palette[edit.first] = edit.start;
     } else {
-        const int32_t length = subtract(edit.last, edit.first);
+        const int32_t length = wrap_sub(edit.last, edit.first);
         if (length <= 0)
             return;
         constexpr unsigned green_shift = 8, blue_shift = 16;
@@ -327,13 +320,15 @@ FramePixels prepare(
         target, sprite, sprite.origin_x, sprite.origin_y, 0, access, work.display, work.hooks
     );
     frame.x = hotspot_x - sprite.origin_x;
-    frame.y = subtract(hotspot_y - sprite.origin_y, bias);
+    frame.y = wrap_sub(hotspot_y - sprite.origin_y, bias);
     if (clip) {
         for (int32_t c = 0; c < sprite.width; ++c) {
             const int32_t x = frame.x + (half ? c / block_side + sprite.width / quarter : c);
             for (int32_t r = 0; r < sprite.height; ++r) {
-                const int32_t y = add(frame.y, half ? r / block_side + sprite.height / quarter : r);
-                if (x < clip->x1 || x + half > clip->x2 || y < clip->y1 || add(y, half) > clip->y2)
+                const int32_t y =
+                    wrap_add(frame.y, half ? r / block_side + sprite.height / quarter : r);
+                if (x < clip->x1 || x + half > clip->x2 || y < clip->y1 ||
+                    wrap_add(y, half) > clip->y2)
                     frame.pixels[offset(c, r, frame.pitch)] = masked_index;
             }
         }
@@ -357,7 +352,7 @@ void average_block(const FramePixels& frame, uint32_t team, int32_t start, uint1
     uint32_t r = 0, g = 0, b = 0, count = 0;
     for (int32_t x = 0; x < block_side; ++x) {
         for (int32_t y = 0; y < block_side; ++y) {
-            const auto index = frame.pixels[add(start, offset(x, y, frame.pitch))];
+            const auto index = frame.pixels[wrap_add(start, offset(x, y, frame.pitch))];
             if (const auto* colour = lookup(frame, team, index, false)) {
                 r += colour->red;
                 g += colour->green;
@@ -392,8 +387,9 @@ void copy_window(
     const int32_t step = half ? block_side : 1;
     for (int32_t row = 0; row < height; ++row) {
         for (int32_t col = 0; col < width; ++col) {
-            const int32_t src = offset(add(sx, col * step), add(sy, row * step), frame.pitch);
-            auto* out = destination + offset(add(dx, col), add(dy, row), stride);
+            const int32_t src =
+                offset(wrap_add(sx, col * step), wrap_add(sy, row * step), frame.pitch);
+            auto* out = destination + offset(wrap_add(dx, col), wrap_add(dy, row), stride);
             if (half)
                 average_block(frame, team, src, out);
             else if (const auto* colour = lookup(frame, team, frame.pixels[src], direct))
@@ -416,21 +412,21 @@ uint8_t draw_edges(
     const PictureAccess& access,
     const PictureHooks& hooks
 ) {
-    const int32_t left = subtract(edges.split_x, frame.x);
-    const int32_t top = subtract(edges.split_y, frame.y);
+    const int32_t left = wrap_sub(edges.split_x, frame.x);
+    const int32_t top = wrap_sub(edges.split_y, frame.y);
     const int32_t columns = half ? (frame.sprite.width + 1) / block_side : frame.sprite.width;
     const int32_t rows = half ? (frame.sprite.height + 1) / block_side : frame.sprite.height;
     for (size_t i = 0; i < std::extent_v<decltype(PictureEdges::pixels)>; ++i) {
         const bool right = (i % 2) != 0;
         const bool bottom = i >= 2;
-        const int32_t width = right ? subtract(edges.width, edges.split_x) : edges.split_x;
-        const int32_t height = bottom ? subtract(edges.height, edges.split_y) : edges.split_y;
-        const int32_t sx = right ? (half ? add(left, left) : left) : 0;
-        const int32_t sy = bottom ? (half ? add(top, top) : top) : 0;
+        const int32_t width = right ? wrap_sub(edges.width, edges.split_x) : edges.split_x;
+        const int32_t height = bottom ? wrap_sub(edges.height, edges.split_y) : edges.split_y;
+        const int32_t sx = right ? (half ? wrap_add(left, left) : left) : 0;
+        const int32_t sy = bottom ? (half ? wrap_add(top, top) : top) : 0;
         const int32_t dx = right ? edges.right_shift : frame.x;
         const int32_t dy = bottom ? 0 : frame.y;
-        const int32_t across = right ? subtract(columns, half ? sx / block_side : sx) : left;
-        int32_t down = bottom ? subtract(rows, half ? sy / block_side : sy) : top;
+        const int32_t across = right ? wrap_sub(columns, half ? sx / block_side : sx) : left;
+        int32_t down = bottom ? wrap_sub(rows, half ? sy / block_side : sy) : top;
         if (!half && !bottom && static_cast<uint32_t>(down) > static_cast<uint32_t>(frame.rows))
             down = frame.rows;
         auto* out = reinterpret_cast<uint16_t*>(access.resolve(access.context, edges.pixels[i]));
@@ -494,8 +490,8 @@ uint8_t render_blit_sprite_rgb565(
 ) {
     constexpr int32_t width = 32, height = 34;
     const auto frame = prepare(source, clip, bias, false, workspace);
-    const int32_t across = std::min<int32_t>(frame.sprite.width, subtract(width, frame.x));
-    const int32_t down = std::min<int32_t>(frame.sprite.height, subtract(height, frame.y));
+    const int32_t across = std::min<int32_t>(frame.sprite.width, wrap_sub(width, frame.x));
+    const int32_t down = std::min<int32_t>(frame.sprite.height, wrap_sub(height, frame.y));
     copy_window(
         frame, team, 0, 0, destination, frame.x, frame.y, stride, across, down, false, true
     );
@@ -521,10 +517,10 @@ void render_draw_alpha_marker(
         return MarkerVertex{u, v, 0.0f, 1.0f, colour, 0, 0.0f, 0.0f};
     };
     const float cx = static_cast<float>(x), cy = static_cast<float>(y);
-    const float left = static_cast<float>(subtract(x, width)),
-                right = static_cast<float>(add(x, width));
-    const float top = static_cast<float>(subtract(y, height)),
-                bottom = static_cast<float>(add(y, height));
+    const float left = static_cast<float>(wrap_sub(x, width)),
+                right = static_cast<float>(wrap_add(x, width));
+    const float top = static_cast<float>(wrap_sub(y, height)),
+                bottom = static_cast<float>(wrap_add(y, height));
     const auto centre = vertex(cx, cy, (alpha << alpha_shift) | marker_white);
     if (!fan) {
         require_hook(hooks.mode, "marker_mode", not_implemented)(hooks.context, alpha_mode);

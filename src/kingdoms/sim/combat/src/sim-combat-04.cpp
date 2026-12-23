@@ -4,11 +4,15 @@
 #include "oa/kingdoms/sim/combat.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include <array>
 #include <cmath>
 
 namespace oa::kingdoms::sim::combat {
+using oa::base::game_math::wrap_neg;
+using oa::base::game_math::wrap_sub;
+
 namespace {
 namespace math = oa::base::game_math;
 
@@ -34,11 +38,6 @@ const KingdomsWeapon& weapon_at(const ShotEnv& env, oa_ref32 ref) {
     if (!ref || !env.weapons.items || ref >= static_cast<uint32_t>(env.weapons.count))
         not_implemented("weapon");
     return env.weapons.items[ref];
-}
-
-/// Subtracts coordinates with wraparound at either world edge.
-int32_t difference(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) - static_cast<uint32_t>(b));
 }
 
 /// Rounds the unit's near edge and compares distances between cell centres.
@@ -209,7 +208,7 @@ int32_t set_velocity(
     bool timed
 ) {
     const auto y = math::sine_scaled(slot.aim_b, speed);
-    shot.step_y = timed ? difference(0, y) : y;
+    shot.step_y = timed ? wrap_neg(y) : y;
     const auto horizontal = math::cosine_scaled(slot.aim_b, speed);
     const auto yaw = static_cast<uint16_t>(unit.heading + slot.aim_a);
     shot.step_component_a = math::sine_scaled(yaw, horizontal);
@@ -319,9 +318,9 @@ void steer(KingdomsShot& shot, const ShotEnv& env, const map::CellPoint& point, 
     constexpr float pixel = 1.0f / static_cast<float>(fixed_unit);
     const auto step = defs_scale_vector(shot_velocity(shot), pixel);
     const Vec3f target{
-        static_cast<float>(difference(point.x, shot.live_x)) * pixel,
-        static_cast<float>(difference(point.y, shot.live_y)) * pixel,
-        static_cast<float>(difference(point.z, shot.live_z)) * pixel
+        static_cast<float>(wrap_sub(point.x, shot.live_x)) * pixel,
+        static_cast<float>(wrap_sub(point.y, shot.live_y)) * pixel,
+        static_cast<float>(wrap_sub(point.z, shot.live_z)) * pixel
     };
     const auto angle = defs_angle_between_vectors(step, target);
     if (angle == 0)
@@ -508,7 +507,7 @@ void sim_init_interpolated_shot(
     ShotEnv& env
 ) {
     launch_position(shot, unit, slot, site, env);
-    const double height = difference(shot.pos_b, shot.live_y) / fixed_unit;
+    const double height = wrap_sub(shot.pos_b, shot.live_y) / fixed_unit;
     const double magnitude = std::abs(height);
     const double gravity = env.game->gravity / fixed_unit;
     auto ticks = math::truncate_low32(math::square_root((magnitude + magnitude) / gravity));
@@ -518,8 +517,8 @@ void sim_init_interpolated_shot(
     shot.spray_heading = downward;
     shot.spray_base = 0;
     shot.roll = 0;
-    shot.step_component_a = difference(shot.pos_a, shot.live_x) / ticks;
-    shot.step_component_b = difference(shot.pos_c, shot.live_z) / ticks;
+    shot.step_component_a = wrap_sub(shot.pos_a, shot.live_x) / ticks;
+    shot.step_component_b = wrap_sub(shot.pos_c, shot.live_z) / ticks;
     appearance(shot, unit, weapon_at(env, slot.weapon), site, env, true);
 }
 
@@ -562,7 +561,7 @@ void sim_step_ballistic_shot(
         math::truncate_low32(gravity / static_cast<int32_t>(count * count) * fixed_unit);
     for (uint32_t i = 0; i < static_cast<uint32_t>(weapon_at(env, shot.weapon).velocity_divisor);
          ++i) {
-        shot.step_y = difference(shot.step_y, fall);
+        shot.step_y = wrap_sub(shot.step_y, fall);
         move_shot(shot);
         const auto& weapon = weapon_at(env, shot.weapon);
         if (weapon.spin_pitch || weapon.spin_heading || weapon.spin_roll)

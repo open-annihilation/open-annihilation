@@ -5,6 +5,7 @@
 #include "oa/kingdoms/present/core.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/formats/gaf.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/present/drawing/planes.hpp"
@@ -19,6 +20,7 @@
 #include <limits>
 
 namespace oa::kingdoms::present::core {
+using oa::base::game_math::wrap_add;
 
 void render_write_picture_key(
     const Picture& picture, uint8_t threshold, const PictureAccess& access
@@ -118,11 +120,6 @@ void leave(const HeldPaletteHooks& hooks) {
 uint32_t sample_step(uint16_t size, int32_t scaled) noexcept {
     const auto extent = static_cast<int32_t>(static_cast<uint32_t>(size) << fraction_bits);
     return static_cast<uint32_t>(extent / scaled);
-}
-
-/// Converts the hotspot and length to inclusive screen edges with 32-bit wraparound.
-int32_t edge(int32_t start, int32_t delta) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(start) + static_cast<uint32_t>(delta));
 }
 
 } // namespace
@@ -292,7 +289,7 @@ void render_blit_picture_or_children(
         static_cast<uint32_t>(y) - static_cast<uint32_t>(truncate_low32(picture.origin_y * sy))
     );
     PictureRect src{0, 0, width - 1, height - 1};
-    PictureRect dst{left, top, edge(left, src.x2), edge(top, src.y2)};
+    PictureRect dst{left, top, wrap_add(left, src.x2), wrap_add(top, src.y2)};
     const auto dx = sample_step(picture.width, width);
     const auto dy = sample_step(picture.height, height);
     PictureRect clip;

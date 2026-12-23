@@ -9,6 +9,7 @@
 #include "oa/kingdoms/sim/core/mission_init.hpp"
 #include "oa/kingdoms/sim/scenario/mission_units.hpp"
 
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/base/game_loop.hpp"
 #include "oa/base/game_math.hpp"
 #include "oa/base/rand15.hpp"
@@ -22,6 +23,8 @@
 #include <ctime>
 
 namespace oa::kingdoms::sim::core::tick {
+using oa::base::game_math::wrap_abs;
+
 namespace {
 
 constexpr int k_seat_count = 10;
@@ -79,12 +82,6 @@ uint32_t& runtime_seed(MatchClock& clock) noexcept {
 void reseed(MatchClock& clock) noexcept {
     oa::base::game_math::seed_random(clock.generator, autostop_seed);
     runtime_seed(clock) = autostop_seed;
-}
-
-int32_t absolute(int32_t value) noexcept {
-    const uint32_t bits = static_cast<uint32_t>(value);
-    const uint32_t sign = static_cast<uint32_t>(value >> 31);
-    return static_cast<int32_t>((bits ^ sign) - sign);
 }
 
 oa_ref32 seat_offset(const KingdomsGame& game, const KingdomsPlayer& player) noexcept {
@@ -324,7 +321,7 @@ void sim_step_wind(KingdomsGame& game, MatchClock& clock) noexcept {
     const uint16_t heading = static_cast<uint16_t>(game.wind_dir);
     game.wind_x = oa::base::game_math::sine_scaled(heading, game.wind_speed);
     game.wind_y = oa::base::game_math::cosine_scaled(heading, game.wind_speed);
-    const int32_t abs_y = absolute(game.wind_y);
+    const int32_t abs_y = wrap_abs(game.wind_y);
     const int32_t scale = abs_y <= game.wind_x ? k_wind_wide : k_wind_narrow;
     const int32_t gap = abs_y <= game.wind_x ? k_wind_wide_gap : k_wind_narrow_gap;
     const int32_t roll = oa::base::rand15::draw15(runtime_seed(clock));

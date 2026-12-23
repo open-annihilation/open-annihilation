@@ -9,6 +9,7 @@
 #include "oa/kingdoms/sim/movement/not_implemented.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/base/game_math/extended.hpp"
 #include "oa/sim/ai_shared/ground_goals.hpp"
 
@@ -18,15 +19,17 @@
 #include <cstring>
 
 namespace oa::kingdoms::sim::movement {
+using oa::base::game_math::wrap_abs;
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_mul;
+using oa::base::game_math::wrap_neg;
+using oa::base::game_math::wrap_sub;
+
 namespace {
 
 namespace gm = oa::base::game_math;
 namespace bank = oa::data::save_bank;
 namespace shared = oa::sim::ai_shared::ground_goals;
-using shared::absolute;
-using shared::wrap_add;
-using shared::wrap_mul;
-using shared::wrap_sub;
 
 constexpr int32_t k_radius_wide = 30000;
 constexpr int32_t k_square_bias = 0x80;
@@ -135,9 +138,9 @@ GoalCell cell_from_unit(int32_t world_x, int32_t world_z, const KingdomsUnit& un
 
 int32_t shift_then_abs(int32_t value) {
     const int32_t shifted = static_cast<int32_t>(
-        static_cast<uint32_t>(absolute(value)) << static_cast<uint32_t>(k_ring_shift)
+        static_cast<uint32_t>(wrap_abs(value)) << static_cast<uint32_t>(k_ring_shift)
     );
-    return absolute(shifted);
+    return wrap_abs(shifted);
 }
 
 /// Squares, sum and root of two shifted gaps, each step rounded to 53 bits.
@@ -427,8 +430,8 @@ void path_push_ring_samples(const RingGoal& goal, const KingdomsUnit* unit, Goal
         append_cell(cells, cell, "ring_samples");
     }
     for (uint16_t heading : k_ring_headings) {
-        const int32_t step_x = wrap_sub(0, oa::base::game_math::sine_scaled(heading, radius));
-        const int32_t step_z = wrap_sub(0, oa::base::game_math::cosine_scaled(heading, radius));
+        const int32_t step_x = wrap_neg(oa::base::game_math::sine_scaled(heading, radius));
+        const int32_t step_z = wrap_neg(oa::base::game_math::cosine_scaled(heading, radius));
         const GoalCell cell =
             cell_from_unit(wrap_add(centre_x, step_x), wrap_add(centre_z, step_z), steered);
         append_cell(cells, cell, "ring_samples");

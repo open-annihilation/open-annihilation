@@ -3,6 +3,7 @@
 
 #include "oa/kingdoms/ui/gui/list_edit.hpp"
 
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/boneyards/toolkit.hpp"
 #include "oa/kingdoms/ui/gui.hpp"
 #include "oa/kingdoms/ui/gui/desktop_routing.hpp"
@@ -14,6 +15,8 @@
 #include <ostream>
 
 namespace oa::kingdoms::ui::gui {
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
 namespace ops = oa::boneyards::ops;
 
 namespace {
@@ -35,19 +38,9 @@ Function required(Function operation, const char* name) {
     return operation;
 }
 
-/// Computes a row or screen coordinate with 32-bit wraparound.
-int32_t add(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) + static_cast<uint32_t>(b));
-}
-
-/// Computes a distance with the same wraparound as the endpoints.
-int32_t subtract(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) - static_cast<uint32_t>(b));
-}
-
 /// Counts both endpoints of the visible page.
 int32_t page_size(const KingdomsListBox& list) noexcept {
-    return add(subtract(list.last_visible, list.first_visible), 1);
+    return wrap_add(wrap_sub(list.last_visible, list.first_visible), 1);
 }
 
 /// Ends a control line and marks the stream bad if its position is unavailable.
@@ -96,14 +89,14 @@ void gui_select_list_index(KingdomsListBox& list, int32_t index, const ListSelec
     index = std::max(index, 0);
     const auto count = list.item_count;
     if (index >= count) {
-        index = subtract(count, 1);
+        index = wrap_sub(count, 1);
     }
     if (list.selection == index) {
         return;
     }
     const auto span = page_size(list);
     list.selection = index;
-    list.first_visible = add(index, span) > count ? subtract(count, span) : index;
+    list.first_visible = wrap_add(index, span) > count ? wrap_sub(count, span) : index;
     required(hooks.layout_slider, "list slider layout")(hooks.context, list);
     required(hooks.notice_selection, "list selection notice")(hooks.context, list);
 }
@@ -149,22 +142,22 @@ bool list_box_on_key(
         choose(0);
         break;
     case keys.end:
-        choose(subtract(list.item_count, 1));
+        choose(wrap_sub(list.item_count, 1));
         break;
     case keys.page_up:
-        gui_select_list_index(list, subtract(list.selection, page_size(list)), hooks);
+        gui_select_list_index(list, wrap_sub(list.selection, page_size(list)), hooks);
         break;
     case keys.page_down:
-        gui_select_list_index(list, add(list.selection, page_size(list)), hooks);
+        gui_select_list_index(list, wrap_add(list.selection, page_size(list)), hooks);
         break;
     case keys.up:
         if (list.selection > 0) {
-            choose(subtract(list.selection, 1));
+            choose(wrap_sub(list.selection, 1));
         }
         break;
     case keys.down:
-        if (list.selection < subtract(list.item_count, 1)) {
-            choose(add(list.selection, 1));
+        if (list.selection < wrap_sub(list.item_count, 1)) {
+            choose(wrap_add(list.selection, 1));
         }
         break;
     default:
@@ -219,14 +212,14 @@ void gui_draw_inset_centered(const KingdomsSingleEdit& edit, const EditDrawHooks
     if (height == -1) {
         const auto line =
             required(hooks.font_line, "font line height")(hooks.context, edit.window.font_id);
-        height = subtract(line, k_font_trim);
+        height = wrap_sub(line, k_font_trim);
     }
     const auto inset = edit.inset;
-    if (run > subtract(edit.window.width, add(inset, inset))) {
+    if (run > wrap_sub(edit.window.width, wrap_add(inset, inset))) {
         return;
     }
-    const auto y = add(edit.window.top, subtract(edit.window.height, height) / 2);
-    const auto x = subtract(add(add(edit.window.left, inset), run), k_caret_width);
+    const auto y = wrap_add(edit.window.top, wrap_sub(edit.window.height, height) / 2);
+    const auto x = wrap_sub(wrap_add(wrap_add(edit.window.left, inset), run), k_caret_width);
     required(hooks.draw_run, "draw centered run")(
         hooks.context, x, y, k_caret_width, height, single_edit_caret_colour(edit)
     );
