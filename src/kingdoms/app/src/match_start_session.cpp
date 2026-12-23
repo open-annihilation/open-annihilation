@@ -569,6 +569,9 @@ void bind_session(Setup& setup) {
                                            uint32_t alpha) {
         draw_world_frame(match(owner), frame, {{x, y}, shadow, fade, alpha});
     };
+    setup.world_effects.pictures.place = [](void* owner, const sim::map::CellPoint& point) {
+        match(owner).software->note_places({&point, 1});
+    };
     setup.world_effects.pictures.standing =
         [](void* owner, const formats::gaf::Frame* frame, int32_t x, int32_t y, int32_t elevation) {
             draw_world_frame(match(owner), frame, {.at = {x, y}, .elevation = elevation});
@@ -874,7 +877,7 @@ void bind_session(Setup& setup) {
     battle.node = [](void* context, oa_ref32 link) {
         auto& active = display_match(context);
         if (link && link == active.spray.splash) {
-            const auto& box = active.play_area;
+            const auto& box = drawn_area(active);
             effects::render_draw_visible_particles(
                 active.splash.list,
                 active.emitters.spots,
@@ -891,10 +894,12 @@ void bind_session(Setup& setup) {
         const auto& head = wake.nodes.at(slot.emitter.list.sentinel);
         slot.sentinel = {head.next, head.prev};
         const auto& frame = active.software->frame;
-        effects::ParticleView camera{
-            active.game,
-            {frame.clip_left(), frame.clip_top(), frame.clip_right(), frame.clip_bottom()}
-        };
+        Rect32 clip{frame.clip_left(), frame.clip_top(), frame.clip_right(), frame.clip_bottom()};
+        if (active.turned_reach) {
+            const auto& reach = *active.turned_reach;
+            clip = {reach.x1, reach.y1, reach.x2, reach.y2};
+        }
+        effects::ParticleView camera{active.game, clip};
         const auto& display = active.battle.hooks;
         effects::ParticleDrawHooks draw{};
         draw.context = context;
@@ -958,6 +963,8 @@ void bind_session(Setup& setup) {
         active.spots_drawn = 0;
         auto& view = active.battle;
         auto& env = active.env;
+        aim_turned_view(active, true);
+        reach_turned_view(active);
         if (active.camera)
             active.camera->begin_world();
         active.software->bind_view(
@@ -970,6 +977,13 @@ void bind_session(Setup& setup) {
         }
         active.software->bind_radar(view, *active.battle_map);
         bind_order_marks(active);
+        view.hooks.screen = nullptr;
+        if (active.camera && active.camera->places_points())
+            view.hooks.screen = [](void* context,
+                                   const sim::map::CellPoint& point,
+                                   present::core::PicturePoint& at) {
+                return turned_place(display_match(context), point, at);
+            };
         view.display.filler_texture = active.game.fx_black_texture;
         view.display.message_limit = active.options.max_text_lines;
         view.display.show_all_messages = active.options.chat_level != 0;
@@ -1013,7 +1027,9 @@ void bind_session(Setup& setup) {
         active.pack_draws.clear();
         active.pack_hooks = pack_draws(active);
         active.software->pack = &active.pack_hooks;
-        active.software->begin_picture(card);
+        active.software->begin_picture(
+            card, active.camera ? active.camera->card_aim() : std::nullopt
+        );
         const auto classic_count = active.game.hot_index;
         std::vector<uint16_t> classic_ids;
         const bool countable =
@@ -1029,6 +1045,7 @@ void bind_session(Setup& setup) {
             std::copy(classic_ids.begin(), classic_ids.end(), active.hot.begin());
             active.game.hot_index = classic_count;
             view.turned_rows = 0;
+            view.feature_reach.reset();
         }
     };
     hooks.dispatch_keys = [](void* owner) {
@@ -1051,6 +1068,7 @@ void bind_session(Setup& setup) {
     };
     hooks.list_units = [](void* owner) {
         auto& active = match(owner);
+        aim_turned_view(active, false);
         const auto& box = active.play_area;
         present::view::render_list_playfield_units(
             active.game,

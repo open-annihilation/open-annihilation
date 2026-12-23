@@ -11722,6 +11722,12 @@ class Runtime final : public menu::Host,
     /// installed pictures.
     /// @return zero when each pack drew as it should
     int check_pack_limits();
+    /// One windowless match whose view is turned, tilted and zoomed, drawn
+    /// through the table a game with a battle of its own draws its turned view
+    /// by (LivePictureHooks). It prints what the picture holds and its digest,
+    /// and the ground under some of its points.
+    /// @return zero when the picture was drawn and its picks lie on its ground
+    int check_turned_frame();
     /// One windowless match of the mod played. With OA_MOD_PACKS=draws the
     /// mod carries graphics packs: the last one, written with a picture for
     /// each of the commander's faces, is drawn; a pack of the player's own at
@@ -24321,6 +24327,8 @@ class Runtime final : public menu::Host,
     // [Schema N] the session object selected for the match being built.
     std::string session_schema_;
     std::optional<oa::formats::tnt::Map> selected_tnt_;
+    /// The number of selected_tnt_ (oa::present::scene::new_terrain_revision).
+    uint64_t selected_tnt_revision_{};
     std::string selected_map_name_runtime_;
     /// The last map select_map could not load that was not a refused pack
     /// map; map_refusal says its terrain does not exist. Empty when none.

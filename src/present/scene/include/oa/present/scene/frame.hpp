@@ -130,7 +130,8 @@ struct SpriteDraw {
     /// The feature's or the effect's place in the world, for a camera that
     /// can turn.
     std::optional<FixedPoint> world_position{};
-    /// An explosion, which may need clearance above the ground at its impact.
+    /// An explosion, or another picture that faces the camera where something
+    /// stands: it may need clearance above the ground there.
     bool surface_effect{};
     /// A size and an opacity of the picture's own, for the compact effects of
     /// rapid fire.
@@ -176,6 +177,9 @@ struct LineDraw {
     int32_t y1{};
     Rgb color{};
     bool marked{}; ///< as SquareDraw::marked
+    /// Its ends' places in the world, for a camera that can turn, which leaves
+    /// out a line without them.
+    std::optional<std::array<FixedPoint, 2>> world{};
 };
 
 /// A unit shown as a dot of its owner's colour, drawn without its model.
@@ -278,7 +282,20 @@ struct MeshFace {
 struct MeshObject {
     std::span<const MeshFace> faces{};
     bool skips_first{}; ///< the first is the ground plate the object is picked by, never drawn
+    /// The same faces covered with the game's own textures, where a graphics
+    /// pack's own pictures cover `faces`; empty where they cover none
+    /// (game_faces).
+    std::span<const MeshFace> game_faces{};
 };
+
+/// Returns an object's faces covered with the game's own textures, for a view
+/// that does not draw a pack model's own pictures.
+///
+/// @param object the object
+/// @return the faces, in the order of MeshObject::faces
+[[nodiscard]] constexpr std::span<const MeshFace> game_faces(const MeshObject& object) noexcept {
+    return object.game_faces.empty() ? object.faces : object.game_faces;
+}
 
 /// A model and what covers its faces, filled once when a game readies the
 /// model for drawing.
@@ -322,6 +339,12 @@ struct MeshPicture {
     int32_t origin_y{};
     uint32_t revision{}; ///< changes each time the game draws the picture again
     bool current{};      ///< it shows every piece where the mesh has it
+    /// The game draws the model by way of this picture. It may know the
+    /// picture's size and leave its pixels undrawn (`indices` null) for a
+    /// frame whose backend draws the model's faces itself.
+    bool held{};
+    bool deep{};  ///< it keeps a height for each pixel, given in `depth` or not
+    bool whole{}; ///< it holds every piece, those not marked piece_cached too
 };
 
 /// What a model's shadow on the ground is shaped as.
@@ -385,6 +408,14 @@ struct BuildBands {
     std::optional<BuildScan> scan{}; ///< the sweep along the ground; none as it climbs
 };
 
+/// What a graphics pack's shader asks about a unit, beside its type.
+struct MeshCondition {
+    int32_t health{};
+    uint32_t damage_countdown{}; ///< ticks its hit still shows
+    uint16_t kills{};
+    bool cloaked{};
+};
+
 /// A unit or a 3D feature, posed.
 struct MeshDraw {
     uint32_t id{};            ///< the unit's number, which caches its pictures
@@ -403,19 +434,24 @@ struct MeshDraw {
     MeshPicture image{};
     MeshShadow shadow{};
     std::optional<BuildBands> build{}; ///< how it shows while it is built; none once it is
-    bool drawn{};                      ///< false for one its carrier draws
-    bool still{};                      ///< its running textures show their first picture
-    bool lit{};                        ///< its pieces marked piece_lit are shaded by the light
-    bool structure{};                  ///< a building
-    bool own{};                        ///< the viewer's, shown under water
-    bool digger{};                     ///< its lower part lies under the ground
-    bool floats{};                     ///< a ship
-    bool hovers{};                     ///< a hovercraft
-    bool flies{};                      ///< an aircraft
-    bool translucent{};                ///< drawn half and half with what is under it
-    bool plain{};                      ///< drawn from its own faces, never from a stand-in for them
-    bool on_map{};                     ///< as SpriteDraw::on_map
-    bool scenery{}; ///< not a unit of the match: a feature, or a building being placed
+    float to_build{};      ///< how much of it is still to be built, 1 for all of it; 0 once it is
+    int32_t footprint_x{}; ///< 16-pixel cells of the ground it stands on, across; 0 for none
+    int32_t footprint_z{}; ///< and down
+    MeshCondition condition{};
+    bool linked{};      ///< it carries another, or is carried by one
+    bool drawn{};       ///< false for one its carrier draws
+    bool still{};       ///< its running textures show their first picture
+    bool lit{};         ///< its pieces marked piece_lit are shaded by the light
+    bool structure{};   ///< a building
+    bool own{};         ///< the viewer's, shown under water
+    bool digger{};      ///< its lower part lies under the ground
+    bool floats{};      ///< a ship
+    bool hovers{};      ///< a hovercraft
+    bool flies{};       ///< an aircraft
+    bool translucent{}; ///< drawn half and half with what is under it
+    bool plain{};       ///< drawn from its own faces, never from a stand-in for them
+    bool on_map{};      ///< as SpriteDraw::on_map
+    bool scenery{};     ///< not a unit of the match: a feature, or a building being placed
     /// The one picture every face shows, coloured ones too: a unit turned to
     /// stone or ice. Null where each face shows its own.
     const FacePicture* cover{};

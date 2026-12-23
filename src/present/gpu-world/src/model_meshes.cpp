@@ -651,4 +651,21 @@ int32_t shade_row(
     return model_pipeline::shade_row(policy, normal_x, normal_y, normal_z);
 }
 
+std::optional<int32_t> face_shade_row(
+    std::span<const formats::objects3d::FixedVector3> points,
+    const std::array<uint16_t, 3>& corners,
+    const present::ModelPolicy& policy
+) noexcept {
+    const auto [first, second, third] = corners;
+    if (std::max({first, second, third}) >= points.size())
+        return std::nullopt;
+    if (first == second || second == third || third == first)
+        return shade_row(0.0F, 1.0F, 0.0F, policy);
+    const auto& a = points[first];
+    const auto& b = points[second];
+    const auto& c = points[third];
+    const auto normal = model_pipeline::face_normal(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+    return shade_row(normal.x, normal.y, normal.z, policy);
+}
+
 } // namespace oa::present::gpu_world

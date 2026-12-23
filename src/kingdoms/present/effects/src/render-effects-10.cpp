@@ -61,11 +61,18 @@ int32_t magnitude(double delta) {
 }
 
 /// Draws the centre line and the two pairs of parallel edges.
+/// @param lines the display
+/// @param device its backend
+/// @param a the segment's first pixel
+/// @param b its last pixel
+/// @param ends the map points at both
+/// @param style the lines' colours
 void draw_segment(
     const view::OutlineHooks& lines,
     oa_ref32 device,
     PicturePoint a,
     PicturePoint b,
+    const std::array<CellPoint, 2>& ends,
     const LightningStyle& style
 ) {
     const float x = static_cast<float>(a.x);
@@ -87,6 +94,18 @@ void draw_segment(
     pair(-1, style.middle_color);
     pair(2, style.outer_color);
     pair(-2, style.outer_color);
+    if (lines.draw.places) {
+        // Each parallel edge lies as far beside the centre line on the map.
+        std::array<CellPoint, vertices.size()> places{};
+        for (size_t i = 0; i < places.size(); ++i) {
+            const auto& vertex = vertices[i];
+            const auto& end = i % 2 == 0 ? a : b;
+            places[i] = ends[i % 2];
+            places[i].x += static_cast<int32_t>(vertex.x - static_cast<float>(end.x)) * fixed_unit;
+            places[i].z += static_cast<int32_t>(vertex.y - static_cast<float>(end.y)) * fixed_unit;
+        }
+        lines.draw.places(lines.draw.context, places);
+    }
     require_hook(lines.submit, "submit", not_implemented)(
         lines.context, device, line_list, vertices
     );
@@ -197,7 +216,12 @@ CellPoint muzzle(const KingdomsUnit& owner, const KingdomsShot& shot, const Ligh
 }
 
 /// Draws the shot's current picture with no tint.
-void picture(const KingdomsShot& shot, PicturePoint at, const view::SpriteHooks& sprites) {
+void picture(
+    const KingdomsShot& shot,
+    PicturePoint at,
+    const CellPoint& place,
+    const view::SpriteHooks& sprites
+) {
     KingdomsFeatureCursor cursor{};
     std::memcpy(&cursor, shot.weapon_art_state, sizeof cursor);
     oa::sim::sprite_animation::Cursor animation{};
@@ -207,6 +231,8 @@ void picture(const KingdomsShot& shot, PicturePoint at, const view::SpriteHooks&
             sprites.context, cursor.sequence
         );
     const auto* frame = oa::sim::sprite_animation::current_frame(animation);
+    if (sprites.place)
+        sprites.place(sprites.context, place);
     require_hook(sprites.draw, "draw_scene_node", not_implemented)(
         sprites.context, frame, at.x, at.y, 0, 0, 0
     );
@@ -297,6 +323,14 @@ void render_draw_lightning(
     auto points = draw.points.first(size);
     points.front() = first;
     points.back() = last;
+    // The bolt climbs evenly from one end to the other, however it bends.
+    const auto placed = [&](size_t i, PicturePoint at) {
+        const auto climb = int64_t{to.y} - from.y;
+        const auto height = static_cast<int32_t>(
+            from.y + (count == 0 ? 0 : climb * static_cast<int64_t>(i) / count)
+        );
+        return view::unproject_point(at, height, game.view_x, game.view_y);
+    };
     const auto& lines = draw.lines;
     const core::DrawingLock lock(lines.draw, not_implemented);
     const auto device = lock.device;
@@ -318,7 +352,7 @@ void render_draw_lightning(
             const auto b = points[i];
             if (base::geometry::rect_contains_point(&draw.clip, a.x, a.y) ||
                 base::geometry::rect_contains_point(&draw.clip, b.x, b.y))
-                draw_segment(lines, device, a, b, style);
+                draw_segment(lines, device, a, b, {placed(i - 1, a), placed(i, b)}, style);
         }
     }
 }
@@ -350,7 +384,7 @@ void render_draw_textured_beam(
     if (!seen(from) && !seen(to))
         return;
     if (definition(shot, match).weapon_art)
-        picture(shot, view::project_world_point(game, to), draw.sprites);
+        picture(shot, view::project_world_point(game, to), to, draw.sprites);
     if (!shot.effect) {
         render_draw_lightning(to, from, style_of(weapon), draw);
         return;

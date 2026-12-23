@@ -11,12 +11,13 @@
 #include "world_draws.hpp"
 #include "oa/present/card_scene/body_lod_counts.hpp"
 #include "scene_model_work_counts.hpp"
-#include "oa/formats/tnt.hpp"
+#include "oa/present/scene/terrain_source.hpp"
 #include "oa/platform/job_pool.hpp"
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <exception>
 #include <optional>
 #include <string>
@@ -37,9 +38,34 @@ struct AtlasRect {
     [[nodiscard]] bool operator==(const AtlasRect&) const = default;
 };
 
+/// Bytes of one tile's palette indices.
+inline constexpr std::size_t terrain_tile_bytes =
+    std::size_t{present::scene::terrain_cell_edge} * present::scene::terrain_cell_edge;
+
+/// The scene's own copy of the map's grids, taken again when the terrain
+/// source has another revision, so that the drawing threads never ask the
+/// source.
+struct TerrainGrid {
+    const void* context{};       ///< TerrainSource::context it was taken from
+    uint64_t revision{};         ///< TerrainSource::revision it was taken at
+    uint32_t attribute_width{};  ///< height cells across, two to a tile's edge
+    uint32_t attribute_height{}; ///< height cells down
+    uint32_t tile_width{};       ///< tiles across
+    uint32_t tile_height{};      ///< tiles down
+    /// Tiles along one edge of each of the source's pictures.
+    uint32_t picture_tiles{};
+    /// The tiles the source's pictures hold. A place without a picture names
+    /// this one, which there is not.
+    uint32_t tile_count{};
+    std::vector<uint8_t> heights{}; ///< row by row
+    /// Each place's tile: its picture's tiles before it, row by row, and
+    /// those of the pictures before.
+    std::vector<uint32_t> tile_indices{};
+};
+
 /// Exact source bytes backing a reusable terrain atlas rectangle.
 struct TerrainMaterial {
-    std::array<uint8_t, formats::tnt::layout::tile_bytes> pixels{};
+    std::array<uint8_t, terrain_tile_bytes> pixels{};
     AtlasRect rectangle{};
     uint64_t drawn{}; ///< the last terrain pass to draw it (Scene::terrain_passes)
 };
@@ -52,7 +78,7 @@ struct TileDemand {
 
 /// The exact inputs of a terrain tile survey, beside its owned source bytes.
 struct TerrainDemandKey {
-    const formats::tnt::Map* map{};
+    const void* map{};                    ///< TerrainGrid::context
     std::array<uint32_t, 4> dimensions{}; ///< height and tile grids, across then down
     std::array<int32_t, 4> crop{};
     std::array<uint32_t, 4> depth{}; ///< exact bits of the projection's depth row
@@ -89,17 +115,16 @@ static_assert(sizeof(TerrainDemandCache) < TerrainDemandCache::storage_limit);
 /// the same squares, draw the same ground; so do two whose pictures differ
 /// by no more than the margin the ground was drawn with.
 struct GroundSource {
-    const formats::tnt::Map* map{};
+    const void* map{};      ///< TerrainGrid::context
     uint32_t map_width{};   ///< height cells across
     uint32_t map_height{};  ///< height cells down
     uint32_t tile_width{};  ///< tiles across
     uint32_t tile_height{}; ///< tiles down
-    /// The bytes of the tiles' art, which every tile drawn lies within.
-    std::size_t tile_art_bytes{};
+    uint32_t tile_count{};  ///< every tile drawn is below it
     std::vector<uint8_t> heights{};
     uint8_t lowest{};  ///< the least of heights
     uint8_t highest{}; ///< the greatest of heights
-    std::vector<uint16_t> tile_indices{};
+    std::vector<uint32_t> tile_indices{};
     /// The painted rectangle drawn, in map pixels.
     std::array<int32_t, 4> crop{};
     int32_t step{}; ///< height cells a side of each square of ground drawn
@@ -122,6 +147,8 @@ struct GroundSource {
     int32_t sight_height{};
     bool mapping{}; ///< ground beyond the sight cells is never mapped
     bool dithered{};
+    float unseen{};         ///< the brightness of ground out of sight
+    bool greys{};           ///< which the grey palette shows, and not black
     bool contained_views{}; ///< contained camera pictures may share this ground
     /// Where the map's picture shows its water art, which each ground
     /// vertex takes (Vertex::water_art), and the sample of it the ground
@@ -290,7 +317,7 @@ struct DetailPoseContext {
 struct DetailPosePiece {
     uint32_t object_index{};
     uint32_t point_count{};
-    uint16_t flags{};
+    uint8_t flags{}; ///< MeshPiece::flags
 };
 
 /// Piece choices measured from one exact local pose in a read-only detail range.
@@ -306,7 +333,7 @@ struct DetailBodyGeometry {
 
 /// Exact local extrema and front-face eligibility shared within one build.
 struct DetailPose {
-    const present::model::PreparedModel* prepared{};
+    const present::scene::MeshModel* mesh{};
     const formats::objects3d::Model* model{};
     DetailPoseContext context{};
     uint32_t first_piece{}, piece_count{}, first_point{};
@@ -420,8 +447,9 @@ struct ShadowPicture {
     /// Where its material's coverage, or alpha, starts in its band's
     /// ShadowBand::texels.
     std::size_t texels{};
-    float left{}; ///< the shadow's left edge, in map pixels
-    float top{};  ///< its top edge, in world rows
+    float left{};      ///< the shadow's left edge, in map pixels
+    float top{};       ///< its top edge, in world rows
+    float strength{1}; ///< how dark it is, of the frame's own shadows' half
     /// An aircraft's soft shadow, which lies on the water under it.
     bool soft{};
     AtlasRect rectangle{}; ///< its material in the atlas, once packed
@@ -472,6 +500,7 @@ struct PassList {
     std::size_t peak{};         ///< the most vertices the list held at once
     uint32_t drawn{};           ///< the shadows, models, cards or particles listed
     uint32_t nano_particles{};
+    uint32_t lines{}; ///< the lines listed after the particles
     /// The first of its draws the pass did not list, for want of a material
     /// not yet packed: the thread that builds the frame lists them once the
     /// passes before it are joined, and packs it. The pass's end once it
@@ -578,6 +607,21 @@ struct RootPrefixBoundsMemo {
 
 static_assert(sizeof(RootPrefixBoundsMemo) < RootPrefixBoundsMemo::storage_limit);
 
+/// One of the game's sets of colours, as a frame draws in it.
+struct FrameColours {
+    present::PictureUse use{};
+    uint8_t set{};
+    PaletteBytes palette{};
+    uint64_t digest{};            ///< of the palette's bytes
+    std::vector<uint8_t> shade{}; ///< 32 rows of 256 indices, or none
+    /// The palette through each row of the shade table, which a lit model's
+    /// textures are drawn in, with the digests material() finds them by: made
+    /// once for each palette and table. Of no use without a table.
+    std::array<PaletteBytes, 32> shade_palettes{};
+    std::array<uint64_t, 32> shade_digests{};
+    uint64_t shade_source{}; ///< the digest of the palette and table they were made from
+};
+
 /// Presentation geometry and cached pixels; no simulation state is retained.
 struct Scene {
     std::vector<renderer_live_gpu::Vertex> vertices{};
@@ -680,15 +724,10 @@ struct Scene {
     /// build.
     const PaletteBytes* frame_palette{};
     uint64_t frame_palette_digest{};
-    /// The frame's palette through each row of the shade table, which a lit
-    /// building's textures are drawn in (models), with the digests material()
-    /// finds them by: made once for each palette and table, kept from frame
-    /// to frame, read by the drawing threads. Ready where the frame has a
-    /// table; the digest of the palette and the table they were made from.
-    std::array<PaletteBytes, 32> shade_palettes{};
-    std::array<uint64_t, 32> shade_palette_digests{};
-    uint64_t shade_palettes_source{};
-    bool shade_palettes_ready{};
+    /// The colours the frame's pictures and models draw in, one for each kind
+    /// and set they name, found before the passes run and read by the drawing
+    /// threads. Kept from frame to frame, each at its address.
+    std::deque<FrameColours> colours{};
     PaletteBytes terrain_palette{};
     PaletteBytes terrain_grey_palette{};
     std::size_t terrain_vertex_count{};
@@ -745,6 +784,7 @@ struct Scene {
     uint32_t shadow_count{};
     uint32_t particle_count{};
     uint32_t nano_particle_count{};
+    uint32_t line_count{};
     /// Reuse the previous ground buffer while splitting presentation foundations.
     std::vector<renderer_live_gpu::Vertex> foundation_vertices{};
     /// Half-transparent units held back while the opaque scene is built, then
@@ -758,6 +798,7 @@ struct Scene {
     std::vector<renderer_live_gpu::PackShadedRange> shaded_ranges{};
     /// The lists of the passes after the terrain.
     PassLists passes{};
+    TerrainGrid terrain_grid{}; ///< the map as the last frame took it
     /// The model types the card keeps (Inputs::models_on_card), and the
     /// frame's models drawn from them: each run among the vertices before
     /// its ModelRun::vertex, which the pick takes too.
@@ -788,18 +829,39 @@ struct Scene {
 
 /// Read-only frame inputs. The planner owns all model and sprite references.
 struct Inputs {
-    const formats::tnt::Map* map{};
+    /// The map's cells, pictures and heights. Required.
+    const present::scene::TerrainSource* terrain{};
+    /// The scene's copy of `terrain`, which build() takes; a caller leaves it
+    /// null.
+    const TerrainGrid* map{};
     const PaletteBytes* palette{};
-    const WorldDrawList* draws{};
+    /// The game's rules, which give each picture and model the colours of its
+    /// kind and set. Null: every one takes `palette` and `shade_table`.
+    const present::GameRenderProfile* profile{};
+    /// The battlefield's draws, whose view gives the camera and the sea. Required.
+    const present::scene::Frame* frame{};
+    /// Beside each of the frame's meshes, what only the game that plans models
+    /// ahead of the card knows of it: a body placed by the card alone
+    /// (ModelDraw::root_prefix), a draw it left out, and the instance whose
+    /// pieces the card may place. Empty for a game that does not.
+    std::span<const ModelDraw> planned{};
+    /// The player has models cast shadows, so one of `planned` without the
+    /// pixels for its shadow is refused, whatever it casts.
+    bool planned_shadows{};
     full::SightView sight{};
-    uint16_t graphics_flags{};
     std::span<const uint8_t> shade_table{}; ///< classic indexed building shade rows
     /// The entry each index of the ground takes out of sight
     /// (present::ColourTables::gray); empty draws it there as it is.
     std::span<const uint8_t> gray_table{};
+    /// The frame's own shadows, of models and pictures, are drawn. False where
+    /// the map's sun lays theirs instead.
+    bool drawn_shadows{true};
+    present::FogLook fog{}; ///< what the game's fog makes of ground out of sight
     /// How lit models are lit: the game's model policy, independent of camera.
     oa::present::ModelPolicy policy{};
-    int32_t sea_level{};
+    /// The steps a strength of a draw's own is lowered to
+    /// (GameRenderProfile::blend_steps).
+    uint8_t blend_steps{};
     float detail_scale{
         1
     }; ///< pixels per world pixel; values below one enable distant detail reduction
@@ -817,7 +879,6 @@ struct Inputs {
     std::array<float, 12> clip_projection{};
     uint32_t clip_width{};
     uint32_t clip_height{};
-    std::array<uint8_t, full::team_colour_players> team_colors{};
     /// Projected models no larger than this many pixels become owner
     /// coloured markers. Zero preserves the full-model policy. When
     /// enabled, the same markers also bound crowded scenes to the GPU's
@@ -836,9 +897,6 @@ struct Inputs {
     int32_t top{};
     int32_t right{};
     int32_t bottom{};
-    /// The planner's map origin, added back to its sprite placements.
-    int32_t camera_x{};
-    int32_t camera_y{};
     uint32_t tick{}; ///< simulation time for construction emission; unchanged when paused
     /// An unfinished mobile unit waits to be built before its moving pieces
     /// show their running texture frames, as a building does

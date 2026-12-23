@@ -10,9 +10,11 @@
 #include "oa/base/game_math/wrap.hpp"
 #include "oa/sim/selection_shared.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstdio>
 #include <cstdlib>
+#include <utility>
 
 namespace oa::kingdoms::ui::hud {
 using oa::base::game_math::wrap_add;
@@ -226,6 +228,7 @@ void ui_hud_pose_unit_model(const BattleView& v, const KingdomsUnit& unit) {
         int16_t(unit.bank), int16_t(unit.heading), int16_t(unit.pitch)
     };
     std::array<TerrainVertex, count> vertices{};
+    std::array<sim::map::CellPoint, count> places{};
     for (size_t i = 0; i < count; ++i) {
         AxisVector rotated{};
         sim::core::battle::sim_rotate_vector_three_axes(points[i], rotated, pose);
@@ -234,9 +237,16 @@ void ui_hud_pose_unit_model(const BattleView& v, const KingdomsUnit& unit) {
             wrap_add(unit.pos_y, rotated.y), int32_t(origin_z - uint32_t(rotated.z))
         );
         vertices[i] = {float(x), float(y), 0, 1, colour, 0, 0, 0};
+        places[i] = {
+            wrap_add(unit.pos_x, rotated.x),
+            wrap_add(unit.pos_y, rotated.y),
+            wrap_sub(unit.pos_z, rotated.z)
+        };
     }
     const auto lock = lock_frame(h);
     const auto device = lock.device;
+    if (h.places)
+        h.places(h.context, places);
     require_hook(h.bind, "bind lines", not_implemented)(h.context, device, line_stage, 0);
     require_hook(h.lines, "draw lines", not_implemented)(h.context, device, line_list, vertices);
 }
@@ -362,6 +372,48 @@ void features(BattleView& v, int32_t left, int32_t width, int32_t z, uint8_t vie
     }
 }
 
+/// Whole cells of the map: the first of each axis, and how many.
+struct Cells {
+    int32_t left{};
+    int32_t top{};
+    int32_t width{};
+    int32_t height{};
+};
+
+/// Returns the cells whose features are drawn: the window's, or those a turned
+/// view shows with them.
+Cells reached_cells(const BattleView& v, const Cells& window) {
+    if (!v.feature_reach)
+        return window;
+    // A tall feature shows from its row on up, and a wide one from its column.
+    constexpr int32_t margin = 2;
+    const auto& reach = *v.feature_reach;
+    const auto span = [](int32_t first, int32_t last, int32_t begin, int32_t count, int32_t map) {
+        const int32_t from = std::clamp(std::min(first / cell_size - margin, begin), 0, map);
+        const int32_t to =
+            std::clamp(std::max(last / cell_size + 1 + margin, begin + count), from, map);
+        return std::pair{from, to - from};
+    };
+    const auto [left, width] =
+        span(reach.x1, reach.x2, window.left, window.width, v.game.map_tiles_x - 1);
+    const auto [top, height] =
+        span(reach.y1, reach.y2, window.top, window.height, v.game.map_tiles_y - 1);
+    return {left, top, width, height};
+}
+
+/// Takes the walk's own mark off the cells outside the window, which the view
+/// from above does not touch.
+void forget_deferred(BattleView& v, const Cells& drawn, const Cells& window) {
+    for (int32_t z = drawn.top; z < drawn.top + drawn.height; ++z)
+        for (int32_t x = drawn.left; x < drawn.left + drawn.width; ++x) {
+            const bool inside = x >= window.left && x < window.left + window.width &&
+                                z >= window.top && z < window.top + window.height;
+            if (!inside)
+                at(v.plots, size_t(z) * v.game.map_tiles_x + x, "battle plots").marks &=
+                    uint16_t(~deferred);
+        }
+}
+
 /// Prints a squad number and its formation suffix under the health bar.
 void squad(const BattleView& v, const KingdomsPlayer& owner, int32_t number, int32_t x, int32_t y) {
     constexpr int32_t radix = 10;
@@ -403,10 +455,14 @@ void bars(BattleView& v, uint8_t viewer) {
         const int32_t y = oa::base::geometry::whole_view_row(u->pos_y, u->pos_z, v.game.view_y);
         const auto& owner =
             require_hook(h.player, "unit owner", not_implemented)(h.context, u->seat);
+        // A view that shows the unit elsewhere has both under it there.
+        present::core::PicturePoint at{x, y};
+        if (h.screen && !h.screen(h.context, {u->pos_x, u->pos_y, u->pos_z}, at))
+            continue;
         if (owner.index == viewer || (d.debug && d.cheats))
-            ui_hud_draw_selection_plate(v, *u, x, wrap_add(y, bar_y));
+            ui_hud_draw_selection_plate(v, *u, at.x, wrap_add(at.y, bar_y));
         if (int32_t(u->squad_index) > 0 && (owner.index == viewer || (d.debug && d.cheats)))
-            squad(v, owner, int32_t(u->squad_index), x, y);
+            squad(v, owner, int32_t(u->squad_index), at.x, at.y);
     }
 }
 } // namespace
@@ -452,16 +508,21 @@ void ui_hud_refresh_selection(BattleView& v, int32_t draw) {
             draw_row(v, row, Layer::nodes);
     }
     phase(v, 8);
-    for (int32_t i = 0; i < height; ++i)
-        features(v, left, width, top + i, viewer, false);
+    // A turned view draws the features it shows beside those of the window.
+    const auto drawn = reached_cells(v, {left, top, width, height});
+    for (int32_t i = 0; i < drawn.height; ++i)
+        features(v, drawn.left, drawn.width, drawn.top + i, viewer, false);
     phase(v, 9);
-    for (int32_t i = 0; i < height; ++i) {
-        if (draw)
-            draw_row(v, skip + i, Layer::ground);
+    for (int32_t i = 0; i < drawn.height; ++i) {
+        const int32_t row = drawn.top + i - top;
+        if (draw && row >= 0 && row < height)
+            draw_row(v, skip + row, Layer::ground);
         phase(v, 10);
-        features(v, left, width, top + i, viewer, true);
+        features(v, drawn.left, drawn.width, drawn.top + i, viewer, true);
         phase(v, 12);
     }
+    if (v.feature_reach)
+        forget_deferred(v, drawn, {left, top, width, height});
     if (draw) {
         require_hook(h.effects, "visible effects", not_implemented)(h.context);
         phase(v, 14);

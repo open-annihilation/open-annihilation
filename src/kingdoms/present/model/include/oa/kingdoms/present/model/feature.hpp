@@ -33,6 +33,9 @@ struct FeatureDraw {
     /// Optional submission of a standing body with its terrain elevation.
     void (*standing)(void*, const formats::gaf::Frame*, int32_t, int32_t, int32_t){};
     void (*draw)(void*, const formats::gaf::Frame*, int32_t, int32_t, uint8_t, int32_t, uint32_t){};
+    /// Optional. Hands over the 16.16 map place of the next `draw`'s picture, for a
+    /// view from another side.
+    void (*place)(void*, const sim::map::CellPoint& point){};
     /// Draws a live feature's attached emitter after its picture layers.
     void (*effect)(void*, oa_ref32){};
     /// The white picture of a frame (see `whitened_frame`), kept as long as the frame.

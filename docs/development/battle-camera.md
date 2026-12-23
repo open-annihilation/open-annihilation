@@ -11,10 +11,10 @@ remembers is `battle_camera_state.hpp` beside it, and the controller is
 Total Annihilation is the controller's first client: `Runtime::camera_`, whose
 adapter `src/app/ta_camera_adapter.cpp` fills. Its other code still reads some
 of the camera's fields by their own names in `Runtime`, which refer to the
-controller's `State`. Kingdoms gives the controller its middle pan, its wheel
-and its zoom keys (`src/kingdoms/app/src/runtime_camera.cpp`), in the classic
-view of every renderer. Its other camera input, and its turned view, are its
-own until its whole adapter is written; what that supplies is set out below.
+controller's `State`. Kingdoms is its second: every camera input of a battle and
+its turned view go through the controller
+(`src/kingdoms/app/src/runtime_camera.cpp`). What its adapter supplies is set
+out below.
 
 ## What the controller does
 
@@ -95,10 +95,11 @@ means.
 ## The turned pick
 
 `BattleCamera::pick` asks for the ground the picture draws, `ground_hit`, and a
-turned view zooms about the point it gives. Total Annihilation answers it.
-Kingdoms answers it once its battle draws through the shared live picture. The controller steps down
-`height_at` only where `ground_hit` is null or answers nothing. That step is the
-fallback for a frame with no drawn ground, not a second rule for one game.
+turned view zooms about the point it gives. Both games answer it from the live
+picture they share (`LivePicture::ground_hit`), Kingdoms through its table
+(`oa/app/shell/live_picture.hpp`). The controller steps down `height_at` only
+where `ground_hit` is null or answers nothing. That step is the fallback for a
+frame with no drawn ground, not a second rule for one game.
 
 ## What stays with each game
 
@@ -110,7 +111,7 @@ edges. A game keeps no scroll of its own; it supplies its speed through
   sea level, its match record's camera fields and saved views, its follow and
   report cycling, photo mode, the director's shots, and the pick against the
   drawn ground. It draws no shake.
-- Kingdoms, once the controller takes all its camera input: the map's plots and heights, the start entry's view, its report
+- Kingdoms: the map's plots and heights, the start entry's view, its report
   marks, the BMP screenshots, and the key table `keys.tdf`.
   - Its glide and its shake are worked out each tick, because the shake draws
     from the match's random numbers. They reach the controller only as values,

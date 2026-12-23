@@ -5,10 +5,11 @@ Kingdoms offers three renderers: **Software**, **Hardware 2D** and **Full 3D**
 processor and expands it to display RGB. Hardware 2D presents that same frame
 through the graphics card. Full 3D draws the battlefield on the card, at the
 battle's own size, with the card scene both games share
-([src/present/card-scene](../../src/present/card-scene/README.md)). It draws
-the top-down default view at zoom 1. A zoomed view is drawn by Software and
-scaled, and turning the view is refused, until the shared scene has a camera
-for them. Legacy 3D has no Kingdoms picture of its own and draws as Full 3D.
+([src/present/card-scene](../../src/present/card-scene/README.md)), at any zoom.
+A turned view of the same record is the live picture both games share
+([src/kingdoms/present/live](../../src/kingdoms/present/live/README.md)).
+Software and Hardware 2D scale Software's picture to zoom, and do not turn it.
+Legacy 3D has no Kingdoms picture of its own and draws as Full 3D.
 
 The match records each frame's battlefield once
 ([src/kingdoms/present/scene](../../src/kingdoms/present/scene/README.md)).

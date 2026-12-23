@@ -19,6 +19,7 @@
 #include "oa/kingdoms/ui/hud/messages.hpp"
 #include "oa/kingdoms/ui/text/startup.hpp"
 
+#include <optional>
 #include <span>
 #include <string_view>
 
@@ -60,6 +61,13 @@ struct BattleFrameHooks {
     void (*lines)(
         void*, oa_ref32 device, int32_t primitive, std::span<const sim::map::TerrainVertex>
     ){};
+    /// Optional. Hands over the 16.16 map places of the next lines' vertices, for a
+    /// view from another side.
+    void (*places)(void*, std::span<const sim::map::CellPoint> points){};
+    /// Optional. Finds the pixel the drawn view shows a 16.16 map point at, for a
+    /// view turned to another side; false off the battlefield. Null: the view is
+    /// from above.
+    bool (*screen)(void*, const sim::map::CellPoint& point, present::core::PicturePoint& at){};
     /// Resolves a writable definition including its model cache. Null is fatal.
     KingdomsUnitDef& (*definition)(void*, oa_ref32){};
     /// Opens the model cache. Null is fatal.
@@ -231,6 +239,9 @@ struct BattleView {
     /// Rows above the classic window still drawn when the camera is turned.
     /// Zero keeps a unit whose base is above the window out of the picture.
     int32_t turned_rows{};
+    /// The map pixels a turned view shows, whose features are drawn too; both
+    /// far edges inclusive. None: those about the classic window.
+    std::optional<present::core::PictureRect> feature_reach{};
 };
 
 /// Draws a health bar centred at the given screen position.

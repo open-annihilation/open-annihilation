@@ -5,7 +5,7 @@ namespace {
 
 /// Records actual packets, sampled picks and every per-unit body decision.
 void body_detail_pose_signature(
-    const char* name, const live::Scene& scene, const live::Inputs& in
+    const char* name, const live::Scene& scene, const live::TestInputs& in
 ) {
     InteriorCullSignature result;
     result.word(interior_cull_signature(scene, in));

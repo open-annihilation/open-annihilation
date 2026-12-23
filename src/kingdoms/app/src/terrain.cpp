@@ -69,6 +69,7 @@ class BareGround {
         binding_.context = this;
         binding_.section = section;
         binding_.heights = map.heights.data();
+        binding_.revision = oa::present::scene::new_terrain_revision();
         binding_.light = light;
         present::scene::bind_terrain_source(source_, binding_);
     }

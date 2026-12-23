@@ -48,6 +48,8 @@ struct Release {
     void operator()(SDL_Renderer* renderer) const noexcept { SDL_DestroyRenderer(renderer); }
 
     void operator()(SDL_Surface* surface) const noexcept { SDL_DestroySurface(surface); }
+
+    void operator()(SDL_Texture* texture) const noexcept { SDL_DestroyTexture(texture); }
 };
 
 } // namespace
@@ -100,6 +102,7 @@ struct BattleCard::Parts {
 
     void ensure_ground(const CardView& view);
     void ensure_target(const CardView& view);
+    void lay(const CardView& view);
     void draw(const CardView& view);
 };
 
@@ -158,7 +161,57 @@ void BattleCard::Parts::ensure_target(const CardView& view) {
     height = view.height;
 }
 
+void BattleCard::Parts::lay(const CardView& view) {
+    ensure_target(view);
+    counts = {};
+    drawn = false;
+    const std::unique_ptr<SDL_Texture, Release> picture{SDL_CreateTexture(
+        renderer,
+        SDL_PIXELFORMAT_XRGB8888,
+        SDL_TEXTUREACCESS_STATIC,
+        view.view_width,
+        view.view_height
+    )};
+    if (!picture)
+        throw full::CardError(std::string("SDL_CreateTexture: ") + SDL_GetError());
+    SDL_Texture* const before = SDL_GetRenderTarget(renderer);
+    const SDL_FRect place{
+        0, 0, static_cast<float>(view.view_width), static_cast<float>(view.view_height)
+    };
+    const char* failed = nullptr;
+    if (!SDL_UpdateTexture(
+            picture.get(),
+            nullptr,
+            view.drawn.data(),
+            view.view_width * static_cast<int>(bytes_per_pixel)
+        ))
+        failed = "SDL_UpdateTexture: ";
+    else if (
+        !SDL_SetTextureBlendMode(picture.get(), SDL_BLENDMODE_NONE) ||
+        !SDL_SetTextureScaleMode(picture.get(), SDL_SCALEMODE_NEAREST)
+    )
+        failed = "SDL_SetTextureBlendMode: ";
+    else if (!SDL_SetRenderTarget(renderer, executor.target_texture(target)))
+        failed = "SDL_SetRenderTarget: ";
+    else if (
+        !SDL_SetRenderDrawColor(renderer, 0, 0, 0, SDL_ALPHA_OPAQUE) || !SDL_RenderClear(renderer)
+    )
+        failed = "SDL_RenderClear: ";
+    else if (!SDL_RenderTexture(renderer, picture.get(), nullptr, &place))
+        failed = "SDL_RenderTexture: ";
+    std::string problem = failed == nullptr ? std::string{} : failed + std::string(SDL_GetError());
+    if (!SDL_SetRenderTarget(renderer, before) && problem.empty())
+        problem = std::string("SDL_SetRenderTarget: ") + SDL_GetError();
+    if (!problem.empty())
+        throw full::CardError(problem);
+    drawn = true;
+}
+
 void BattleCard::Parts::draw(const CardView& view) {
+    if (!view.drawn.empty()) {
+        lay(view);
+        return;
+    }
     ensure_ground(view);
     ensure_target(view);
     frame.reset();
@@ -174,10 +227,19 @@ void BattleCard::Parts::draw(const CardView& view) {
     land.camera_y = view.camera_y;
     land.width = static_cast<uint32_t>(view.view_width);
     land.height = static_cast<uint32_t>(view.view_height);
-    const auto pass = ft::plan_terrain_draw(1.0F, false).passes[0];
+    land.scale = view.zoom;
+    land.whole_pixels = view.zoom != 1.0F;
+    const auto plan = ft::plan_terrain_draw(view.zoom, false);
     counts = {};
-    counts.terrain =
-        ft::append_terrain_tiles(frame, atlas, ground, land, pass, target, &battlefield);
+    for (std::size_t i = 0; i < plan.pass_count; ++i) {
+        // Between whole zooms the ground is filtered: a texel covers no whole
+        // number of the picture's pixels.
+        auto pass = plan.passes[i];
+        if (plan.through_target)
+            pass.sampling = card::Sampling::linear;
+        counts.terrain +=
+            ft::append_terrain_tiles(frame, atlas, ground, land, pass, target, &battlefield);
+    }
 
     scene::StageInputs inputs{};
     auto& sprites = inputs.sprites;
@@ -187,6 +249,7 @@ void BattleCard::Parts::draw(const CardView& view) {
     sprites.view.height = view.view_height;
     sprites.view.camera_x = view.camera_x;
     sprites.view.camera_y = view.camera_y;
+    sprites.view.zoom = view.zoom;
     sprites.view.target = target;
     sprites.view.truncate_geometry = executor.capabilities().geometry_truncates;
     sprites.view.keeps_fractions = true;
@@ -357,6 +420,7 @@ CardPort offscreen_port(BattleCard& card) noexcept {
                 throw std::runtime_error(problem);
             return true;
         },
+        nullptr,
         "SDL software card executor"
     };
 }
@@ -389,9 +453,12 @@ through_texture(std::span<const uint32_t> pixels, int32_t width, int32_t height)
 }
 
 void report_card(std::ostream& report, const CardView& view, const CardCounts& counts) {
-    report << "Card scene: " << view.width << 'x' << view.height << ", " << counts.terrain
-           << " terrain quads, " << counts.sprites << " sprites, " << counts.meshes << " meshes, "
-           << counts.shadows << " shadows, " << counts.shroud << " shroud tiles.\n";
+    report << "Card scene: " << view.width << 'x' << view.height;
+    if (view.zoom != 1.0F)
+        report << " at zoom " << view.zoom;
+    report << ", " << counts.terrain << " terrain quads, " << counts.sprites << " sprites, "
+           << counts.meshes << " meshes, " << counts.shadows << " shadows, " << counts.shroud
+           << " shroud tiles.\n";
 }
 
 } // namespace oa::kingdoms::app

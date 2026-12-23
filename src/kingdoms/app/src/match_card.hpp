@@ -16,6 +16,9 @@
 #include <string_view>
 #include <vector>
 
+namespace oa::app {
+class RendererHost;
+}
 struct SDL_Renderer;
 struct SDL_Texture;
 
@@ -57,8 +60,13 @@ struct CardView {
     int32_t height{};      ///< the picture's height, the battle's own
     int32_t view_width{};  ///< the battlefield's width, from the left edge
     int32_t view_height{}; ///< the battlefield's height, from the top edge
+    float zoom{1};         ///< its pixels to a map pixel
     int32_t camera_x{};    ///< the map pixel at the battlefield's left edge
     int32_t camera_y{};    ///< the map pixel at the battlefield's top edge
+    /// The battlefield's picture where something else drew it, an opaque XRGB
+    /// pixel for each of view_width by view_height: it is laid down as it is
+    /// and the frame is not drawn.
+    std::span<const uint32_t> drawn{};
 };
 
 /// Why the card drew no picture.
@@ -169,6 +177,9 @@ struct CardPort {
     /// Reads the last picture back (BattleCard::read_back); false once it is
     /// gone.
     bool (*read_back)(void* context, std::span<uint32_t> pixels){};
+    /// Gives the window's renderer, whose device a turned view shares. Null:
+    /// none.
+    oa::app::RendererHost* (*host)(void* context){};
     std::string_view name{}; ///< what the report calls the card
 };
 

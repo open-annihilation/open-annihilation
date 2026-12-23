@@ -74,7 +74,8 @@ struct KingdomsFrame : oa::present::scene::Frame {
     /// The points of `mesh_pieces`, a buffer for each mesh. A buffer keeps its
     /// place as the list grows.
     std::vector<std::vector<oa::present::scene::FixedPoint>> points{};
-    uint64_t revision{}; ///< changes each time the frame is emptied
+    std::size_t unplaced_points{}; ///< the points, of paths too, laid on the map's floor
+    uint64_t revision{};           ///< changes each time the frame is emptied
 };
 
 /// A picture without layers, as the match keeps it. It stays at one address,
@@ -108,6 +109,8 @@ struct SpriteRequest {
     /// One of the effects both games draw: smoke, a flame, an explosion or a
     /// shot's picture. Its layers are appended by the shared effect draws.
     bool effect{};
+    /// Its map place where it has no elevation, for a view from another side.
+    std::optional<KingdomsPoint> place{};
 };
 
 /// What the match knows of a posed unit, feature or thrown piece.
@@ -179,7 +182,8 @@ void fill_view(
     const KingdomsGame& game,
     int32_t width,
     int32_t height,
-    const oa::present::scene::FrameArea& clip
+    const oa::present::scene::FrameArea& clip,
+    float scale = 1
 ) noexcept;
 
 /// Records a batch of points or lines as the device would draw it.
@@ -193,8 +197,9 @@ void fill_view(
 /// @param[in,out] frame the frame
 /// @param primitive 1 for points, 2 for pairs, 3 for a strip; any other draws nothing
 /// @param vertices places in frame pixels and colours; an odd pair's last point is left out
-/// @param places where each point is in the world, 16.16, in the order of `vertices`. A
-///     point past the end of them lies on the map's floor under its pixel.
+/// @param places where each vertex is in the world, 16.16, in the order of `vertices`. A
+///     point past the end of them lies on the map's floor under its pixel, and a line has
+///     no place in the world unless both its ends have one.
 void record_lines(
     KingdomsFrame& frame,
     int32_t primitive,
@@ -206,15 +211,19 @@ void record_lines(
 /// of one colour, each line two of the frame's path points. A line takes the
 /// colour and the mark of the end it arrives at.
 ///
-/// A path point's place in the world is the map pixel it shows over, at
-/// height 0: the batch does not say how high the line lies.
+/// A path point whose place in the world is not given takes the map pixel it
+/// shows over, at height 0: the batch does not say how high the line lies.
 ///
 /// @param[in,out] frame the frame
 /// @param primitive 2 for pairs, 3 for a strip
 /// @param vertices places in frame pixels and colours; an odd pair's last point is left out
+/// @param places where each vertex is in the world, 16.16, in the order of `vertices`
 /// @return false for any other primitive, which records nothing
 bool record_ring(
-    KingdomsFrame& frame, int32_t primitive, std::span<const core::HandlerVertex> vertices
+    KingdomsFrame& frame,
+    int32_t primitive,
+    std::span<const core::HandlerVertex> vertices,
+    std::span<const KingdomsPoint> places = {}
 );
 
 /// Records one step of a bolt from the batch the game draws it with: five
@@ -227,9 +236,13 @@ bool record_ring(
 /// @param[in,out] frame the frame
 /// @param primitive 2 for pairs, the only primitive a step is drawn with
 /// @param vertices the batch's points in frame pixels, with their colours
+/// @param places where each vertex is in the world, 16.16, in the order of `vertices`
 /// @return false for a batch that is not such a step, which records nothing
 bool record_bolt_step(
-    KingdomsFrame& frame, int32_t primitive, std::span<const core::HandlerVertex> vertices
+    KingdomsFrame& frame,
+    int32_t primitive,
+    std::span<const core::HandlerVertex> vertices,
+    std::span<const KingdomsPoint> places = {}
 );
 
 /// Records a rectangle with the device's current state.

@@ -698,7 +698,7 @@ if(OA_BUILD_PLATFORM)
     oa-present-card-scene oa-formats-tnt oa-app-renderer-water oa-platform-job-pool
     oa-app-renderer-effects
     oa-present-shader-packs
-    PRIVATE oa-app-card-transform oa-present oa-present-photo oa-present-scene oa-sim-visibility-state
+    PRIVATE oa-app-card-transform oa-present oa-present-photo oa-present-scene oa-present-effects-shared oa-sim-visibility-state
     oa-base-float-precision oa-platform-render-probe oa-ui-hud oa-options
     oa-formats-hpi oa-formats-gaf oa-formats-objects3d oa-present-world-renderer
     oa-sim-model-runtime)
@@ -718,6 +718,13 @@ if(OA_BUILD_PLATFORM)
     # full run stretches about 2.4 times. Debug gets three times
     # the limit; every other build keeps 60 s.
     set_tests_properties(app-renderer-live-scene PROPERTIES TIMEOUT $<IF:$<CONFIG:Debug>,180,60>)
+    # These draw frames planned as the game plans them (live_scene_test_inputs.hpp).
+    foreach(oa_live_part scene gpu picking)
+      target_sources(oa-app-renderer-live-${oa_live_part}-test PRIVATE src/app/world_draws.cpp)
+      target_link_libraries(oa-app-renderer-live-${oa_live_part}-test PRIVATE oa-present-model
+        oa-present-gpu-world oa-sim-effect-particles oa-sim-model-runtime oa-present-world-renderer
+        oa-formats-gaf oa-present-shader-packs)
+    endforeach()
     # The scene's terrain is held to the simulation's own ground.
     target_link_libraries(oa-app-renderer-live-scene-test PRIVATE oa-sim-unit-movement
       oa-app-ta-render-profile)
@@ -728,9 +735,10 @@ if(OA_BUILD_PLATFORM)
     # The picture bind that reads the player's Graphics folder is the
     # shell's (oa-app-shell-picture-replacements), with its test.
     add_executable(oa-app-renderer-live-card-picture-test
-      src/app/renderer_live_card_picture_test.cpp)
+      src/app/renderer_live_card_picture_test.cpp src/app/world_draws.cpp)
     target_link_libraries(oa-app-renderer-live-card-picture-test PRIVATE
-      oa-app-renderer-live oa-present-gpu-world oa-test-support oa-options)
+      oa-app-renderer-live oa-present-gpu-world oa-present-model oa-sim-effect-particles
+      oa-present-world-renderer oa-formats-gaf oa-present-shader-packs oa-test-support oa-options)
     add_test(NAME app-renderer-live-card-picture
       COMMAND oa-app-renderer-live-card-picture-test)
     set_tests_properties(app-renderer-live-card-picture PROPERTIES TIMEOUT 60)
@@ -1385,9 +1393,10 @@ set(oa_game_sources src/app/main.cpp src/app/ta_shell.cpp
   src/app/runtime_camera.cpp
   src/app/runtime_campaign.cpp
   src/app/runtime_live_renderer.cpp
+  src/app/live_battle.cpp src/app/live_picture.cpp
   src/app/live_unit_shading.cpp
   src/app/runtime_graphics_pack_switch_check.cpp
-  src/app/runtime_pack_limits_check.cpp
+  src/app/runtime_pack_limits_check.cpp src/app/runtime_turned_frame_check.cpp
   src/app/runtime_pack_surfaces_check.cpp
   src/app/runtime_live_overlays.cpp
   src/app/runtime_live_unit_overlays.cpp
@@ -2078,6 +2087,14 @@ if(OA_BUILD_PLATFORM)
       set_tests_properties(native-live-renderer-legacy PROPERTIES
         TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT} SKIP_RETURN_CODE 77
         ENVIRONMENT "SDL_AUDIO_DRIVER=dummy")
+      # One turned and zoomed frame through the table that draws every game's
+      # turned battle, by the processor, so it runs without a graphics card.
+      if(Python3_EXECUTABLE)
+        add_test(NAME native-live-turned-frame COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_turned_frame.py"
+          $<TARGET_FILE:oa-game> "${OA_GAME_DIR}")
+        set_tests_properties(native-live-turned-frame PROPERTIES TIMEOUT 180)
+      endif()
       add_test(NAME native-renderer-proof COMMAND oa-game --game-dir "${OA_GAME_DIR}"
         --check-renderer-proof --snapshot "${CMAKE_CURRENT_BINARY_DIR}/native-checks/renderer-proof"
         --preferences-file "${CMAKE_CURRENT_BINARY_DIR}/native-checks/renderer-proof.conf")

@@ -299,6 +299,24 @@ namespace {
             return std::nullopt;
         return setup.camera->followed_point();
     };
+    adapter.ground_hit =
+        [](void* context, float x, float y) -> std::optional<oa::app::GroundPoint> {
+        auto& setup = setup_of(context);
+        setup.picked_drawn_ground = false;
+        if (!setup.picture || !setup.picture->choice)
+            return std::nullopt;
+        const auto& live = setup.picture->choice->live;
+        if (live.ground_hit == nullptr)
+            return std::nullopt;
+        const auto& area = battle_screen_area(setup);
+        const auto hit = live.ground_hit(
+            live.context, x - static_cast<float>(area.x1), y - static_cast<float>(area.y1)
+        );
+        setup.picked_drawn_ground = hit.has_value();
+        if (!hit)
+            return std::nullopt;
+        return oa::app::GroundPoint{(*hit)[0], (*hit)[1], (*hit)[2]};
+    };
     adapter.shake_offset = [](void* context) {
         auto& setup = setup_of(context);
         if (!setup.camera)
@@ -386,6 +404,116 @@ std::optional<oa::app::renderer_live_camera::Matrix> MatchCamera::projection() c
     return camera_.projection();
 }
 
+void MatchCamera::prepare_turned(
+    const oa::app::LivePictureHooks& live, const oa::present::scene::TerrainSource& terrain
+) {
+    // A turn from a place past this zoom's limits is pulled in first.
+    camera_.settle_turn();
+    auto& state = camera_.state();
+    turned_camera_ = live.prepare(
+        live.context,
+        {.terrain = &terrain,
+         .pose = state.pose,
+         .corner = camera_.view_place(),
+         .zoom = camera_.zoom(),
+         .width = screen_.x2 - screen_.x1 + 1,
+         .height = screen_.y2 - screen_.y1 + 1,
+         .pivot_held = state.pivot_held,
+         .pivot_height = state.view.focus_y}
+    );
+    // The view turns about one height until it is straightened.
+    state.pivot_held = true;
+    if (turned_camera_)
+        camera_.note_drawn(turned_camera_->view, turned_camera_->projection);
+}
+
+bool MatchCamera::screen_place(
+    const sim::map::CellPoint& point, present::core::PicturePoint& at
+) const {
+    const auto inside = [&] {
+        return screen_.x1 <= at.x && at.x <= screen_.x2 && screen_.y1 <= at.y && at.y <= screen_.y2;
+    };
+    if (!places_points())
+        return inside();
+    if (!turned_camera_) {
+        const auto above = present::view::project_world_point(state_.game, point);
+        const auto scaled = [&](int32_t pixel) {
+            return static_cast<int32_t>(std::lround(static_cast<float>(pixel) * zoom()));
+        };
+        at = {scaled(above.x) + screen_.x1, scaled(above.y) + screen_.y1};
+        return inside();
+    }
+    const auto pixels = [](int32_t fixed) {
+        constexpr float fraction = 65536.0F;
+        return static_cast<float>(fixed) / fraction;
+    };
+    const auto found = oa::app::renderer_live_camera::screen_point(
+        turned_camera_->projection, pixels(point.x), pixels(point.y), pixels(point.z)
+    );
+    at = {found[0] + screen_.x1, found[1] + screen_.y1};
+    return inside();
+}
+
+bool MatchCamera::came_to_rest() noexcept {
+    const float now = camera_.zoom();
+    const auto& state = camera_.state();
+    const auto shown = turned() ? state.pose : oa::app::renderer_live_camera::State{};
+    if (now != state.zoom_target || state.dragging ||
+        (now == pictured_zoom_ && shown.yaw_degrees == pictured_pose_.yaw_degrees &&
+         shown.pitch_degrees == pictured_pose_.pitch_degrees))
+        return false;
+    pictured_zoom_ = now;
+    pictured_pose_ = shown;
+    return true;
+}
+
+bool MatchCamera::places_points() const noexcept {
+    return turned_camera_.has_value() || (zoomed() && state_.picture != nullptr);
+}
+
+std::optional<CardAim> MatchCamera::card_aim() const {
+    if (!places_points())
+        return std::nullopt;
+    const auto& reach = drawn_area(state_);
+    return CardAim{
+        .zoom = zoom(),
+        .reach =
+            {reach.x1 - screen_.x1,
+             reach.y1 - screen_.y1,
+             reach.x2 - screen_.x1,
+             reach.y2 - screen_.y1},
+        .size = {screen_.x2 - screen_.x1 + 1, screen_.y2 - screen_.y1 + 1}
+    };
+}
+
+void MatchCamera::keep_turned() {
+    turned_drawn_ = TurnedPlace{camera_.pose(), camera_.view_place(), camera_.zoom()};
+}
+
+bool MatchCamera::return_to_drawn() {
+    if (!turned_drawn_)
+        return false;
+    const auto& pose = camera_.pose();
+    const auto& last = *turned_drawn_;
+    if (pose.yaw_degrees == last.pose.yaw_degrees &&
+        pose.pitch_degrees == last.pose.pitch_degrees && camera_.view_place() == last.corner &&
+        camera_.zoom() == last.zoom)
+        return false;
+    auto& state = camera_.state();
+    state.pose = last.pose;
+    state.zoom = state.zoom_target = last.zoom;
+    camera_.place_as_given(last.corner[0], last.corner[1]);
+    fit();
+    return true;
+}
+
+void MatchCamera::turn_for_check() {
+    if (turned())
+        return;
+    std::ignore = camera_.turn_to(check_yaw, check_pitch);
+    fit();
+}
+
 std::optional<oa::app::GroundPoint> MatchCamera::pick(float x, float y) const {
     return camera_.pick(x, y);
 }
@@ -421,6 +549,7 @@ void MatchCamera::centre_on(int32_t x, int32_t z) {
 }
 
 void MatchCamera::set_turned_drawable(bool drawable) {
+    turned_drawable_ = drawable;
     camera_.use_renderer(
         {.turned_drawable = drawable, .furthest_zoom = furthest_zoom(state_, screen_)}
     );
@@ -519,8 +648,10 @@ void MatchCamera::fit() {
     const auto box = ui::hud::radar_camera_box(game, panel);
     panel.camera_width = box.width;
     panel.camera_height = box.height;
-    // Software draws a zoomed view whole and scales it.
-    if (zoomed())
+    // The card draws a zoomed view. For the others Software draws it whole and
+    // scales it.
+    if (zoomed() && state_.picture != nullptr &&
+        state_.picture->renderer() != oa::ui::engine_settings::Renderer::full_3d)
         state_.picture = nullptr;
 }
 
@@ -701,7 +832,8 @@ bool MatchCamera::take(const MenuEvent& event) {
         input.kind = keys::InputKind::button;
         input.down = event.kind == Kind::press;
         // The refusal at the press is Kingdoms': the shared camera stays silent.
-        if (event.kind == Kind::press && action == "pointer.camera-orbit" && state_.picture) {
+        if (event.kind == Kind::press && action == "pointer.camera-orbit" && state_.picture &&
+            !turned_drawable_) {
             if (!std::exchange(told_refusal_, true))
                 *state_.report << present::live::refused_message << '\n';
             return true;
@@ -804,6 +936,12 @@ void MatchCamera::begin_world() {
     if (!zoomed())
         return;
     auto& software = *state_.software;
+    if (state_.picture != nullptr) {
+        // The card draws the zoom. The pointer alone is at the map's scale.
+        if (map_pointer())
+            software.world_drawn = [](void* owner) { setup_of(owner).camera->release_pointer(); };
+        return;
+    }
     const auto& area = state_.play_area;
     const auto size = world_frame_size(area);
     if (!world_ || world_->width() != size.x || world_->height() != size.y)

@@ -398,6 +398,7 @@ CardPort Window::card() {
             parts.drop_card({CardStop::call, std::move(problem)}, policy::FullDrop::card_failure);
             return false;
         },
+        [](void* context) { return &static_cast<Parts*>(context)->host; },
         "SDL card executor"
     };
 }
@@ -515,6 +516,9 @@ void Window::accept_text(bool on) {
 
 void Window::Parts::drop_textures() noexcept {
     card.close();
+    // The turned view draws on this renderer's device, which goes with it.
+    if (battle_renderer != nullptr && battle_renderer->live.release != nullptr)
+        battle_renderer->live.release(battle_renderer->live.context);
     over_card.reset();
     texture.reset();
     dialog.reset();

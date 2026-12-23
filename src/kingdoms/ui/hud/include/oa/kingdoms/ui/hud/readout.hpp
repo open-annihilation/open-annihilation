@@ -214,6 +214,13 @@ struct DragHooks {
     oa_ref32 (*frame)(void*, oa_ref32, int32_t){};
     /// Draws a picture at a pixel position with the given options.
     void (*picture)(void*, oa_ref32, int32_t, int32_t, uint8_t, int32_t, uint32_t){};
+    /// Optional. Hands over the 16.16 map place of the next picture, for a view from
+    /// another side.
+    void (*place)(void*, const sim::map::CellPoint& point){};
+    /// Optional. Finds the pixel the drawn view shows a 16.16 map point at, for a
+    /// view turned to another side; false off the battlefield. Null: the view is
+    /// from above.
+    bool (*screen)(void*, const sim::map::CellPoint& point, present::core::PicturePoint& at){};
 };
 
 /// Draws the clipped selection band or a model at the pending build site.

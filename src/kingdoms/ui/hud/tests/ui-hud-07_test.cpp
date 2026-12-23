@@ -4,6 +4,7 @@
 // Battle frame calls, texture coordinates, rotating dashes and depth order.
 #include "oa/kingdoms/ui/hud/selection.hpp"
 #include "oa/test/check.hpp"
+#include "oa/base/geometry/camera.hpp"
 
 #include <algorithm>
 #include <array>
@@ -11,7 +12,9 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #ifndef _WIN32
@@ -2858,6 +2861,7 @@ struct Fixture {
     std::array<oa_ref32, 2> heads{};
     std::array<uint16_t, 2> counts{};
     std::vector<Call> calls{};
+    std::vector<sim::map::CellPoint> placed{}; ///< the next lines' places
     size_t next{};
     const Drawing& drawing;
     size_t vertex{};
@@ -2946,6 +2950,18 @@ struct Fixture {
         }
     }
 
+    // Each vertex is drawn where its place shows, the inner half a pixel aside.
+    void check_places(std::span<const TerrainVertex> vertices) {
+        OA_CHECK(placed.size() == vertices.size());
+        for (size_t i = 0; i < std::min(placed.size(), vertices.size()); ++i) {
+            const auto& at = placed[i];
+            const auto x = int16_t((at.x >> 16) - game.view_x + (i * 2 >= vertices.size()));
+            const auto y = oa::base::geometry::whole_view_row(at.y, at.z - (game.view_y << 16));
+            OA_CHECK(vertices[i].x == float(x) && vertices[i].y == float(y));
+        }
+        placed.clear();
+    }
+
     void finish() {
         OA_CHECK(next == calls.size());
         OA_CHECK(vertex == drawing.vertices.size());
@@ -2991,7 +3007,11 @@ struct Fixture {
             self(p).take("lines", {device, word(kind), stack, word(uint32_t(vertices.size()))});
             for (const auto& vertex : vertices)
                 OA_CHECK(vertex.specular == 0);
+            self(p).check_places(vertices);
             self(p).check_vertices(vertices);
+        };
+        h.places = [](void* p, std::span<const sim::map::CellPoint> points) {
+            self(p).placed.assign(points.begin(), points.end());
         };
         h.definition = [](void* p, oa_ref32 id) -> KingdomsUnitDef& {
             OA_CHECK(id == 8);
@@ -3501,6 +3521,83 @@ void test_depth_order() {
     }
 }
 
+/// A turned view draws the features of every cell it shows, once each and the
+/// tall ones after, and leaves no mark of its walk outside the window.
+void test_reached_features() {
+    constexpr int32_t tiles = 40, cell = 16;
+    constexpr uint16_t walked = 0x4000, own = 0x3;
+
+    struct Walk {
+        std::vector<std::pair<int32_t, int32_t>> drawn{};
+        sim::orders::CursorObject cursor{};
+    };
+
+    const auto walk = [&](std::optional<present::core::PictureRect> reach,
+                          std::vector<sim::map::MapPlot>& plots) {
+        KingdomsGame game{};
+        BattleView v{game};
+        Walk log;
+        game.map_tiles_x = game.map_tiles_y = tiles;
+        game.view_x = 26 * cell;
+        game.view_y = 40 * cell;
+        std::array<KingdomsFeature, 2> types{};
+        types[1].height = 10;
+        std::array<oa_ref32, 20> units{};
+        std::array<oa_ref32, 5> heads{};
+        std::array<uint16_t, 5> counts{};
+        v.plots = plots;
+        v.features = types;
+        v.rows = {4, 5, 0x1000, units, heads, counts};
+        v.feature_reach = reach;
+        auto& h = v.hooks;
+        h.context = &log;
+        h.holder = [](void*) { return oa_ref32{1}; };
+        h.acquire = [](void*, oa_ref32) { return oa_ref32{1}; };
+        h.release = [](void*, oa_ref32) {};
+        h.state = [](void*, oa_ref32, int32_t) {};
+        h.pass = [](void*, oa_ref32, int32_t) {};
+        h.feature = [](void* p, sim::map::MapPlot&, int32_t x, int32_t z) {
+            static_cast<Walk*>(p)->drawn.emplace_back(x, z);
+        };
+        h.key = [](void*, int32_t) { return int32_t{0}; };
+        h.input = [](void*, oa_ref32) {};
+        v.phases.read_cycles = [](void*) { return uint64_t{0}; };
+        ui_hud_refresh_selection(v, 0);
+        return log.drawn;
+    };
+    const auto plots_of = [&] {
+        std::vector<sim::map::MapPlot> plots(tiles * tiles);
+        for (size_t i = 0; i < plots.size(); ++i) {
+            plots[i].feature = i % 3 == 0 ? 1 : 0;
+            plots[i].marks = own;
+        }
+        return plots;
+    };
+    auto window = plots_of();
+    // The window's own cells: columns 6 to 9 and rows 8 to 12.
+    const auto classic = walk({}, window);
+    OA_CHECK(classic.size() == 20);
+    auto turned = plots_of();
+    const auto drawn =
+        walk(present::core::PictureRect{10 * cell, 12 * cell, 14 * cell, 20 * cell}, turned);
+    // Two cells more on every side of what shows, and the window's with them.
+    const int32_t left = 6, right = 16, top = 8, bottom = 22;
+    OA_CHECK(drawn.size() == size_t((right - left + 1) * (bottom - top + 1)));
+    auto each = drawn;
+    std::ranges::sort(each);
+    OA_CHECK(std::ranges::adjacent_find(each) == each.end());
+    OA_CHECK((each.front() == std::pair{left, top} && each.back() == std::pair{right, bottom}));
+    const auto tall = [&](const auto& at) { return (at.second * tiles + at.first) % 3 == 0; };
+    OA_CHECK(std::ranges::is_partitioned(drawn, [&](const auto& at) { return !tall(at); }));
+    for (int32_t z = 0; z < tiles; ++z)
+        for (int32_t x = 0; x < tiles; ++x) {
+            const auto at = size_t(z) * tiles + x;
+            const bool inside = x >= 6 && x < 10 && z >= 8 && z < 13;
+            OA_CHECK(turned[at].marks == (inside ? window[at].marks : own));
+            OA_CHECK(inside || (window[at].marks & walked) == 0);
+        }
+}
+
 void check_pixels(const vis::ShroudPicture& picture, bool shown) {
     constexpr uint8_t rows[][14] = {
         {0xff, 0x6f, 0xff, 0x6f, 0xff, 0x6f, 0xff, 0x7f, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
@@ -3695,6 +3792,7 @@ int main() {
     test_bars();
     test_rings();
     test_depth_order();
+    test_reached_features();
     test_frame();
     test_without_measurement();
     return oa::test::check_exit_status();

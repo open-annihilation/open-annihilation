@@ -1,0 +1,164 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// A battle's turned view: when it is drawn, what it is drawn from, and what
+// happens when it cannot be.
+
+#include "match_turned.hpp"
+#include "match_setup.hpp"
+
+#include "oa/kingdoms/present/live.hpp"
+#include "oa/sim/sight.hpp"
+
+#include <algorithm>
+#include <cstddef>
+#include <string>
+#include <utility>
+
+namespace oa::kingdoms::app {
+
+void fill_sight(
+    const KingdomsGame& game,
+    const KingdomsMatchSettings& rules,
+    std::span<const uint16_t> words,
+    std::span<const uint8_t> bytes,
+    TurnedSight& sight
+) {
+    // Rows of the shroud above the map's own first row of pixels.
+    constexpr std::size_t rows_above = 2;
+    const auto across = static_cast<std::size_t>(std::max(0, game.map_tiles_x / 2));
+    const auto down = static_cast<std::size_t>(std::max(0, game.map_tiles_y / 2));
+    sight.view = {};
+    sight.coverage.clear();
+    if (down <= rows_above || words.size() < across * down)
+        return;
+    const auto rows = down - rows_above;
+    const auto& seat = game.players[game.periodic_seat];
+    const auto pitch = static_cast<std::size_t>(seat.los_pitch);
+    sight.coverage.resize(across * rows);
+    for (std::size_t row = 0; row < rows; ++row) {
+        const auto from = (row + rows_above) * pitch;
+        if (from >= bytes.size())
+            break;
+        const auto count = std::min({across, pitch, bytes.size() - from});
+        std::ranges::copy(
+            bytes.subspan(from, count),
+            sight.coverage.begin() + static_cast<std::ptrdiff_t>(row * across)
+        );
+    }
+    sight.view.coverage = sight.coverage;
+    sight.view.player_bits = words.subspan(across * rows_above, across * rows);
+    sight.view.width = static_cast<int32_t>(across);
+    sight.view.height = static_cast<int32_t>(rows);
+    sight.view.mapped_bits = static_cast<uint16_t>(oa::sim::sight::seat_bit(game.periodic_seat));
+    sight.view.line_of_sight = rules.los_on != 0;
+    sight.view.mapping = true;
+}
+
+namespace match_calls {
+
+namespace {
+
+/// Returns the table that draws the turned view, or null where there is none.
+const oa::app::LivePictureHooks* live_table(const GroundPicture* picture) {
+    if (picture == nullptr || picture->choice == nullptr || picture->choice->live.draw == nullptr)
+        return nullptr;
+    return &picture->choice->live;
+}
+
+/// Has the turned picture made of the frame just walked.
+///
+/// @param[in,out] state the match
+/// @param[in,out] picture takes the picture
+/// @param[out] reason why it was not drawn
+/// @return LiveStop::none when it was, or when the view is not turned
+oa::app::LiveStop draw_walked(Setup& state, GroundPicture& picture, std::string& reason) {
+    auto& turned = picture.turned;
+    turned.drawn = false;
+    const auto* live = live_table(&picture);
+    const auto* camera = state.camera ? state.camera->turned_camera() : nullptr;
+    if (live == nullptr || camera == nullptr)
+        return oa::app::LiveStop::none;
+    // A check has the first turned frame fail, as a driver would.
+    if (picture.choice->fail_card && !std::exchange(state.turn_failed_as_asked, true)) {
+        reason = "failed as asked";
+        return oa::app::LiveStop::failed;
+    }
+    auto& software = *state.software;
+    auto& game = state.game;
+    const auto& bytes = state.los.at(game.periodic_seat);
+    fill_sight(game, state.rules, state.sight_words, bytes, state.turned_sight);
+    const auto& area = state.camera->screen_area();
+    oa::app::LiveView view{};
+    view.frame = &software.world;
+    view.profile = software.profile;
+    view.match = picture.match;
+    view.camera = *camera;
+    view.zoom = turned.zoom = state.camera->zoom();
+    view.width = area.x2 - area.x1 + 1;
+    view.height = area.y2 - area.y1 + 1;
+    view.sight = state.turned_sight.view;
+    view.tick = game.sim_tick;
+    view.sun_shadows = state.camera->sun_shadows();
+    view.name = "kingdoms";
+    turned.pixels.resize(
+        static_cast<std::size_t>(view.width) * static_cast<std::size_t>(view.height)
+    );
+    const auto stop = live->draw(live->context, view, turned.pixels, turned.counts, reason);
+    turned.drawn = stop == oa::app::LiveStop::none;
+    return stop;
+}
+
+} // namespace
+
+bool turns_on_card(GroundPicture& picture) {
+    const auto* live = live_table(&picture);
+    if (live == nullptr)
+        return false;
+    auto& card = picture.card;
+    return live->ready(live->context, card.host != nullptr ? card.host(card.context) : nullptr);
+}
+
+bool turned_place(Setup& state, const sim::map::CellPoint& point, present::core::PicturePoint& at) {
+    return state.camera->screen_place(point, at);
+}
+
+void aim_turned_view(Setup& state, bool drawing) {
+    if (!state.camera)
+        return;
+    if (drawing && state.picture && state.picture->choice && state.picture->choice->check_turned &&
+        !state.presenting && state.sampled >= state.snapshot_tick)
+        state.camera->turn_for_check();
+    const auto* live = live_table(state.picture);
+    const auto* profile = state.software ? state.software->profile : nullptr;
+    if (live == nullptr || profile == nullptr || profile->terrain == nullptr ||
+        !state.camera->turned())
+        state.camera->forget_turned();
+    else
+        state.camera->prepare_turned(*live, *profile->terrain);
+}
+
+bool draw_turned_view(Setup& state, GroundPicture& picture) {
+    std::string reason;
+    const auto stop = draw_walked(state, picture, reason);
+    if (stop == oa::app::LiveStop::none) {
+        if (picture.turned.drawn)
+            state.camera->keep_turned();
+        return true;
+    }
+    if (stop == oa::app::LiveStop::room && state.camera->return_to_drawn())
+        return false;
+    state.camera->refuse_turn();
+    if (!std::exchange(state.told_turn_failed, true))
+        *state.report << present::live::refused_message << " (" << reason << ")\n";
+    return true;
+}
+
+} // namespace match_calls
+
+LiveBattle::~LiveBattle() {
+    if (const auto* live = match_calls::live_table(ground))
+        live->forget(live->context);
+}
+
+} // namespace oa::kingdoms::app

@@ -7,6 +7,7 @@
 #include "oa/kingdoms/app/menu_event.hpp"
 #include "oa/app/shell/battle_renderer.hpp"
 #include "match_card.hpp"
+#include "match_turned.hpp"
 #include "oa/kingdoms/present/surface.hpp"
 #include "oa/present/materials/lighting.hpp"
 #include "oa/kingdoms/session/demo.hpp"
@@ -84,6 +85,12 @@ struct GroundPicture {
     const oa::app::BattleRendererChoice* choice{};
     /// The card a Full 3D battle is drawn on.
     CardPort card{};
+    /// The battlefield as the turned view shows it, in place of the card's own
+    /// drawing while the view is turned.
+    TurnedPicture turned{};
+    /// The player has a map's sun cast shadows, for a battle that reads no
+    /// other settings.
+    bool sun_shadows{};
     /// How the last battle frame was drawn; empty before the first.
     std::optional<BattleShown> shown{};
     /// The number of the match drawn, whose ground the card holds.

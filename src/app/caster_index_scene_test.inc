@@ -106,7 +106,7 @@ void check_caster_index_payload(const live::Scene& ordinary, const live::Scene& 
 /// @param cast_count the ordinary picture, cut and sheared records expected
 /// @return the Enhanced frame for additional policy checks
 live::Scene
-caster_index_frame(const live::Inputs& inputs, std::size_t index_count, std::size_t cast_count) {
+caster_index_frame(const live::TestInputs& inputs, std::size_t index_count, std::size_t cast_count) {
     OA_CHECK(inputs.unit_marker_pixels == 0);
     auto ordinary_inputs = inputs;
     ordinary_inputs.body_lod_enabled = false;

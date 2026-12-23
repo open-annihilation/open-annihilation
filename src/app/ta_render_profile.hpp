@@ -92,10 +92,12 @@ struct TaRenderProfile {
 ///
 /// @param profile the game's profile
 /// @param map the match's map; null when it has none
+/// @param revision the map's number (oa::present::scene::new_terrain_revision)
 /// @param light the sun the match is drawing with; null when none is bound
 void bind_match_terrain(
     TaRenderProfile& profile,
     const oa::formats::tnt::Map* map,
+    uint64_t revision,
     const oa::present::materials::MapLight* light
 ) noexcept;
 

@@ -39,6 +39,16 @@ PicturePoint project_world_point(const KingdomsGame& game, CellPoint point) noex
     };
 }
 
+CellPoint
+unproject_point(PicturePoint screen, int32_t height, int32_t origin_x, int32_t origin_z) noexcept {
+    constexpr int fraction_bits = 16;
+    const auto whole = [](int32_t pixels) {
+        return static_cast<int32_t>(static_cast<uint32_t>(pixels) << fraction_bits);
+    };
+    const auto raised = oa::base::geometry::view_pixel(height) >> 1;
+    return {whole(screen.x + origin_x), height, whole(screen.y + origin_z + raised)};
+}
+
 namespace {
 /// Clips the projected center unless the caller has tested the world position.
 void draw_cursor(
@@ -64,10 +74,13 @@ void draw_cursor(
         hooks.standing(hooks.context, frame, p.x, p.y, world_short(position.y));
     else if (blend && hooks.blended)
         hooks.blended(hooks.context, frame, p.x, p.y, world_short(position.y));
-    else
+    else {
+        if (hooks.place)
+            hooks.place(hooks.context, position);
         require_hook(hooks.draw, "draw_scene_node", not_implemented)(
             hooks.context, frame, p.x, p.y, blend, 0, 0
         );
+    }
 }
 } // namespace
 

@@ -8,6 +8,11 @@ base: the tower's base on the slope stays whole.
 ground: the hill beside that tower meets the ground the units stand on.
 tall: a tower whose classic anchor is just above the window is still drawn
 when the camera tilts.
+zoom: the turned and zoomed view shows the king's bolt and all that is drawn
+with it: his ring, health plate and squad number, the marks of his order, the
+bolt's explosion and ground explored before.
+fail: a turned picture that fails is told once, and the same record is drawn from
+above, as a battle that never turned shows it.
 tap: three taps of an arrow key move a tilted and zoomed view three cells, and
 one tap moves it one cell where it lies against the map's edge.
 
@@ -31,13 +36,20 @@ from check_native_start import ppm_size, region_digest
 
 # Abnar's Terrace, seed 7, the finished Aramon tower and the king beside it.
 # Alt-drag from (200, 200) to (240, 270) is yaw 10, pitch 17.5.
-BASE = (244, 184, 24, 24, "c04137896ef2f7096e0934612b15c3e2e3e22a8081ceb6b746ab386467697d43")
-GROUND = (280, 248, 16, 16, "2ad2f947b8650f1295fba94ff9d7623eecd1c689fd5ef557d4c76ac01dcff2ea")
+BASE = (244, 184, 24, 24, "717fe9348c2be737c3cce2600c36117481c2db815bcf10d2a6e740cb02c9f324")
+GROUND = (280, 248, 16, 16, "b88f02f9c715bf454ceb0d56ccae00a9a5b860a6877dd4462dcd8e411cb48bf9")
 # The roof in the top rows. The classic anchor of that tower is at y -14.
-TALL = (276, 0, 24, 16, "94866cd806ad1aecff0f39f3c3857f2e28f9be6a3fdb80030e4c5e73eb450166")
+TALL = (276, 0, 24, 16, "6c3865e1a911af66555f551faa1ed20c57bbacb1db96a60c2fd9f195d244c7b4")
+
+# The whole battlefield left of the panel and above the build buttons, at the
+# tick the bolt strikes the ground two notches of zoom nearer.
+ZOOM = (0, 0, 512, 380, "c6349a6f7f9927bccf4f34066801d3fe798d86c89a3c78192f987029a20139b2")
+ZOOM_TICKS = 245
+
+REFUSED = ("Full 3D needs graphics support this machine does not have. The classic view is used. "
+           "(failed as asked)")
 
 CAMERA = "Camera yaw 10 pitch 17.5 zoom 1 unlocked 0 focus 0,0."
-STABLE = "Turned terrain: stable at the same focus."
 
 
 def move(x, y):
@@ -82,6 +94,36 @@ def pick_steps():
     ]
 
 
+def click(x, y):
+    """A left click in game space."""
+    return [move(x, y), button("button_down", x, y), button("button_up", x, y)]
+
+
+def press(code, scan):
+    """A key pressed and let go."""
+    return [{"kind": kind, "keycode": code, "scancode": scan} for kind in ("key_down", "key_up")]
+
+
+def bolt_steps():
+    """Select the king, make him squad 1 and have his lightning strike the ground.
+
+    The view turns as in the other pictures and zooms in two notches. Shift is
+    then held, which shows the marks of his order.
+    """
+    control = {"keycode": 1073742048, "scancode": 224}
+    notch = {"kind": "wheel", "x": 256, "y": 200, "dx": 0, "dy": 1, "space": "game"}
+    squad = [{"kind": "key_down", **control}, *press(49, 30), {"kind": "key_up", **control}]
+    return [
+        (10, click(256, 185)),
+        (12, squad),
+        (200, click(543, 322)),
+        (203, press(97, 4) + click(330, 150)),
+        *[(203 + frame, events) for frame, events in tilt_steps()],
+        (210, [move(256, 200), notch, notch]),
+        (230, [{"kind": "key_down", "keycode": 1073742049, "scancode": 225}]),
+    ]
+
+
 def tap_steps(taps, at_edge=False):
     """Tilt, zoom in three notches, then tap the right arrow once the zoom has settled.
 
@@ -97,12 +139,17 @@ def tap_steps(taps, at_edge=False):
 
 
 def script(home, steps, follow):
-    """Write the battle input. The tower is ordered on the first tick."""
+    """Write the battle input. The tower is ordered on the first tick.
+
+    A battle that follows nothing (None) orders no tower, starts from the
+    map's own places and shows its units' health.
+    """
     path = home / "events.json"
-    body = {
-        "steps": [{"frame": frame, "events": events} for frame, events in steps],
-        "moves": [{"tick": 1, "slot": 127, "x": 41, "z": 186, "build": "ARAAT"}],
-    }
+    body = {"steps": [{"frame": frame, "events": events} for frame, events in steps]}
+    if follow is None:
+        body.update(random_start_locations=False, show_damage=True)
+    else:
+        body["moves"] = [{"tick": 1, "slot": 127, "x": 41, "z": 186, "build": "ARAAT"}]
     if follow:
         body["view_unit"] = 131
     path.write_text(json.dumps(body), encoding="utf-8")
@@ -122,8 +169,11 @@ def preferences(home):
     return path
 
 
-def launch(game, home, steps, follow, ticks=1100):
-    """Run the battle on the dummy driver and return the report and the picture."""
+def launch(game, home, steps, follow, ticks=1100, turned=True, extra=()):
+    """Run the battle on the dummy driver and return the report and the picture.
+
+    `turned` is whether its last frame shows the turned view.
+    """
     picture = home / "frame.ppm"
     env = dict(os.environ)
     env["HOME"] = str(home)
@@ -138,7 +188,7 @@ def launch(game, home, steps, follow, ticks=1100):
             "--skip-intro",
             "--mute",
             "--renderer=full-3d",
-            "--check-live-renderer",
+            *(["--check-live-renderer"] if turned else []),
             "--terrain",
             "Abnar's Terrace",
             "--resolution",
@@ -155,6 +205,7 @@ def launch(game, home, steps, follow, ticks=1100):
             str(preferences(home)),
             "--input-events",
             str(script(home, steps, follow)),
+            *extra,
         ],
         env=env,
         capture_output=True,
@@ -173,6 +224,8 @@ def launch(game, home, steps, follow, ticks=1100):
         sys.exit(f"battle exited {result.returncode}\n{report}\n{result.stderr!r}")
     if not picture.is_file():
         sys.exit(f"no picture\n{report}")
+    if ("Turned view: " in report) != turned or "Without a place in the turned view" in report:
+        sys.exit(f"the view was not turned, or something of it was left out\n{report}")
     return report, picture.read_bytes()
 
 
@@ -220,10 +273,8 @@ def main(mode, game):
             require(
                 report,
                 CAMERA,
-                "Structure base slot 131.",
                 "Battle view: 640x480 at 408,2737 pixels, visible units: 2.",
-                "Posed triangles: 489.",
-                STABLE,
+                " ground triangles, 2 models, 4 sprites, 2 shadows, 0 points, 0 lines.",
             )
             pin(mode, data, BASE)
         elif mode == "ground":
@@ -232,9 +283,7 @@ def main(mode, game):
                 report,
                 CAMERA,
                 "Battle view: 640x480 at 408,2737 pixels, visible units: 2.",
-                "Standing pictures: 1.",
-                "Posed triangles: 489.",
-                STABLE,
+                " ground triangles, 2 models, 4 sprites, 2 shadows, 0 points, 0 lines.",
             )
             pin(mode, data, GROUND)
         elif mode == "tall":
@@ -244,8 +293,7 @@ def main(mode, game):
                 CAMERA,
                 "Model slot 131 at 303,-14 layers 277,-83..329,12 287,-86..319,-34 ",
                 "Battle view: 640x480 at 361,2967 pixels, visible units: 2.",
-                "Posed triangles: 317.",
-                STABLE,
+                " ground triangles, 2 models, 4 sprites, 2 shadows, 0 points, 0 lines.",
             )
             pin(mode, data, TALL)
         elif mode == "pick":
@@ -253,10 +301,37 @@ def main(mode, game):
             require(
                 report,
                 CAMERA,
-                "Structure base slot 131.",
                 "Slot 131 screen 342,135 cell 41,186",
                 "Selected slot 131",
             )
+        elif mode == "zoom":
+            report, data = launch(game, home, bolt_steps(), None, ZOOM_TICKS)
+            # Four pictures stand on the ground in view. The order adds its
+            # cursor and three pips, and the bolt its explosion. The ring is
+            # twelve lines, and the rest are the bolt's.
+            require(
+                report,
+                "Selected slot 54",
+                "ORDER slot 54 Suppress ",
+                "Camera yaw 10 pitch 17.5 zoom 1.3225",
+                "Mixed shroud cells: 46.",
+                "Turned view: 512x432 at zoom 1.3225, ",
+                " ground triangles, 1 models, 9 sprites, 1 shadows, 0 points, 642 lines.",
+            )
+            pin(mode, data, ZOOM)
+        elif mode == "fail":
+            report, data = launch(game, home, tilt_steps(), True, turned=False,
+                                  extra=["--fail-full-3d-check"])
+            require(report, CAMERA, "Card scene: 640x480, ")
+            if report.count(REFUSED) != 1:
+                sys.exit(f"the failure was not told once\n{report}")
+            plain, straight = launch(game, home, [(4, [move(240, 270)])], True, turned=False)
+            require(plain, "Card scene: 640x480, ")
+            # Outside this the shroud's last cells fade against the ones the wider
+            # walk of the turned view knows, and the radar still outlines that view.
+            inside = (640, 32, 32, 480, 368)
+            if region_digest(data, *inside) != region_digest(straight, *inside):
+                sys.exit("the record drawn from above differs from a battle that never turned")
         elif mode == "tap":
             still, _ = launch(game, home, tap_steps(0), False, 100)
             report, data = launch(game, home, tap_steps(3), False, 100)
@@ -279,6 +354,6 @@ def main(mode, game):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3 or sys.argv[1] not in ("base", "ground", "tall", "pick", "tap"):
-        sys.exit("usage: check_turned_picture.py base|ground|tall|pick|tap GAME")
+    if len(sys.argv) != 3 or sys.argv[1] not in ("base", "ground", "tall", "pick", "zoom", "fail", "tap"):
+        sys.exit("usage: check_turned_picture.py base|ground|tall|pick|zoom|fail|tap GAME")
     main(sys.argv[1], sys.argv[2])

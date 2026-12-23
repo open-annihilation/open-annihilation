@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include "live_scene_test_inputs.hpp"
 #include "renderer_live_picking.hpp"
 #include "oa/test/check.hpp"
 #include "oa/platform/job_pool.hpp"
@@ -259,7 +260,7 @@ void produced_scene_projection() {
     marker.position = {128 * fixed, 40 * fixed, 128 * fixed};
     oa::app::WorldDrawList draws{};
     draws.unit_markers = {oa::app::unit_marker_draw(&marker, marker.position)};
-    scene::Inputs in{};
+    scene::TestInputs in{};
     in.map = &map;
     in.palette = &palette;
     in.draws = &draws;

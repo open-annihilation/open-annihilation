@@ -1,0 +1,162 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The turned picture of a battle, for a game that opens a window of its own:
+// the table by which it has its frame drawn as a scene in space, and asks
+// what it drew. The game brings the frame, its rules and its camera.
+#pragma once
+
+#include "oa/present/live_camera.hpp"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+
+namespace oa::present {
+struct GameRenderProfile;
+
+namespace scene {
+struct Frame;
+struct TerrainSource;
+} // namespace scene
+} // namespace oa::present
+
+namespace oa::app {
+
+class RendererHost;
+
+/// Where a battle's camera is, for a picture not yet drawn.
+struct LivePlace {
+    const oa::present::scene::TerrainSource* terrain{}; ///< the map. Required
+    renderer_live_camera::State pose{};
+    std::array<double, 2> corner{}; ///< map pixels of the unturned view's top-left corner
+    float zoom{1};                  ///< picture pixels to a map pixel
+    int32_t width{};                ///< the picture's size
+    int32_t height{};
+    bool pivot_held{};    ///< the picture before turned about `pivot_height`
+    float pivot_height{}; ///< that height, which a held turn keeps
+};
+
+/// The geometry one picture is drawn through.
+struct LiveCamera {
+    renderer_live_camera::View view{};
+    renderer_live_camera::Matrix projection{};
+    /// The part of the map the picture reaches, as the unturned view paints
+    /// it: left, top, right and bottom in map pixels.
+    std::array<int32_t, 4> crop{};
+};
+
+/// What the player sees of the map, in cells of 32 map pixels.
+struct LiveSight {
+    std::span<const uint16_t> coverage{};    ///< above 0 where a cell is in sight now
+    std::span<const uint16_t> player_bits{}; ///< the players who have seen each cell
+    int32_t width{};                         ///< cells across
+    int32_t height{};
+    uint16_t mapped_bits{}; ///< the bits of player_bits that count for the player
+    bool line_of_sight{};   ///< ground out of sight is shaded
+    bool mapping{};         ///< ground never seen is black
+};
+
+/// One picture asked for.
+struct LiveView {
+    const oa::present::scene::Frame* frame{};
+    /// The game's rules, whose terrain is the map's.
+    const oa::present::GameRenderProfile* profile{};
+    /// A number that changes with the match, whose pictures are kept until it
+    /// does. Above 0.
+    uint64_t match{};
+    LiveCamera camera{};
+    float zoom{1};
+    int32_t width{};
+    int32_t height{};
+    LiveSight sight{};
+    uint32_t tick{};         ///< the simulation's time
+    bool sun_shadows{true};  ///< the player has the map's sun cast shadows, where it has one
+    std::string_view name{}; ///< what a check's report calls the game
+};
+
+/// What a picture was drawn from.
+struct LiveCounts {
+    std::size_t ground{};   ///< triangles of ground
+    uint32_t models{};      ///< units, map models and shots
+    uint32_t sprites{};     ///< pictures
+    uint32_t shadows{};     ///< shadows of models
+    uint32_t particles{};   ///< points
+    uint32_t lines{};       ///< lines
+    std::size_t vertices{}; ///< corners of every triangle listed
+    /// The processor drew it, in the order the scene lists its triangles, for
+    /// a check on a machine without a graphics device.
+    bool by_processor{};
+};
+
+/// Why no picture was drawn.
+enum class LiveStop : uint8_t {
+    none,        ///< one was
+    unavailable, ///< the machine has no device that can
+    room,        ///< the frame needs more than the renderer holds
+    failed,      ///< a call failed
+};
+
+/// Draws the turned picture of a game's battle, and answers what lies under
+/// its points. A null table: the game's view does not turn.
+struct LivePictureHooks {
+    void* context{};
+
+    /// Tells whether the machine can draw the picture. The first time, it
+    /// opens the device and holds it to the processor (Full3dCheck), which
+    /// the host remembers from one run to the next.
+    ///
+    /// @param context LivePictureHooks::context
+    /// @param host the window's renderer, whose device the picture shares, or
+    ///     null for a run with no window
+    bool (*ready)(void* context, RendererHost* host){};
+
+    /// Works out the geometry of a picture.
+    ///
+    /// @param context LivePictureHooks::context
+    /// @param place where the camera is
+    /// @return the geometry, or nothing for a camera that shows none
+    std::optional<LiveCamera> (*prepare)(void* context, const LivePlace& place){};
+
+    /// Draws a picture. The picks after it answer for it.
+    ///
+    /// @param context LivePictureHooks::context
+    /// @param view the frame and the camera
+    /// @param[out] pixels one opaque XRGB pixel for each of the picture's
+    /// @param[out] counts what it was drawn from
+    /// @param[out] error why it was not drawn
+    /// @return LiveStop::none once `pixels` holds it
+    LiveStop (*draw)(
+        void* context,
+        const LiveView& view,
+        std::span<uint32_t> pixels,
+        LiveCounts& counts,
+        std::string& error
+    ){};
+
+    /// Finds the ground the last picture shows at one of its points.
+    ///
+    /// @param context LivePictureHooks::context
+    /// @param x column, from the picture's left
+    /// @param y row, from its top
+    /// @return x, height and z in 16.16 map pixels, or nothing off the ground
+    ///     and before a picture was drawn
+    std::optional<std::array<int32_t, 3>> (*ground_hit)(void* context, float x, float y){};
+
+    /// Forgets the last picture and the match's pictures, at a match's end.
+    ///
+    /// @param context LivePictureHooks::context
+    void (*forget)(void* context){};
+
+    /// Lets go of everything made on the device of the host `ready` was given. A window
+    /// calls it before its renderer goes, and the device with it.
+    ///
+    /// @param context LivePictureHooks::context
+    void (*release)(void* context){};
+};
+
+} // namespace oa::app

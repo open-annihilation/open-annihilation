@@ -65,8 +65,7 @@ if(BUILD_TESTING AND OA_SELF_CHECKS AND IS_DIRECTORY "${OA_GAME_DIR}")
         --preferences-file "${oa_sun_shadow_offline}/preferences.conf")
     set_tests_properties(games-sun-shadow-frame PROPERTIES TIMEOUT 600
       ENVIRONMENT "SDL_AUDIO_DRIVER=dummy;SDL_VIDEO_DRIVER=dummy;OA_GAME_DIR=${OA_GAME_DIR}")
-    # Off until the shared card scene draws the turned view of a Kingdoms
-    # battle, which is where the sun's shadows fall.
+    # A Kingdoms battle lays the same shadows in its turned view.
     if(IS_DIRECTORY "${OA_KINGDOMS_GAME_DIR}")
       set(oa_kingdoms_sun_offline "${CMAKE_BINARY_DIR}/offline-preferences/kingdoms-sun-shadow-frame")
       file(MAKE_DIRECTORY "${oa_kingdoms_sun_offline}/data")
@@ -75,7 +74,7 @@ if(BUILD_TESTING AND OA_SELF_CHECKS AND IS_DIRECTORY "${OA_GAME_DIR}")
         COMMAND oa-app-sun-shadow-frame-test $<TARGET_FILE:oa-game> "${OA_KINGDOMS_GAME_DIR}" --kingdoms
           --data-dir "${oa_kingdoms_sun_offline}/data"
           --preferences-file "${oa_kingdoms_sun_offline}/preferences.conf")
-      set_tests_properties(kingdoms-sun-shadow-frame PROPERTIES DISABLED TRUE TIMEOUT 600
+      set_tests_properties(kingdoms-sun-shadow-frame PROPERTIES TIMEOUT 600
         ENVIRONMENT "SDL_AUDIO_DRIVER=dummy;SDL_VIDEO_DRIVER=dummy;OA_KINGDOMS_GAME_DIR=${OA_KINGDOMS_GAME_DIR}")
     endif()
   endif()

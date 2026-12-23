@@ -28,6 +28,7 @@
 #include "oa/core/world.h"
 #include "oa/sim/match_runtime.hpp"
 #include "oa/sim/match_runtime/mission_unit_binding.hpp"
+#include "oa/present/scene/terrain_source.hpp"
 #include "oa/present/world_renderer/world_camera.hpp"
 #include "oa/ui/campaign/campaign.hpp"
 #include "oa/ui/campaign/single_player.hpp"
@@ -891,6 +892,7 @@ bool Runtime::load_campaign_map(std::string_view mission_file) {
     selected_map_metadata_ = std::move(*parsed.metadata);
     selected_ota_document_ = std::move(scenario_document);
     selected_tnt_ = std::move(*terrain.map);
+    selected_tnt_revision_ = oa::present::scene::new_terrain_revision();
     selected_map_name_runtime_ = stem;
     if (unloadable_map_name_ == stem)
         unloadable_map_name_.clear();

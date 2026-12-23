@@ -173,7 +173,8 @@ add_library(oa-app-shell-game src/game_session.cpp src/game_starts.cpp)
 add_library(oa::app::shell_game ALIAS oa-app-shell-game)
 target_include_directories(oa-app-shell-game PUBLIC include)
 target_compile_features(oa-app-shell-game PUBLIC cxx_std_20)
-target_link_libraries(oa-app-shell-game PUBLIC oa-app-mod-profile oa-data-limits PRIVATE oa-options)
+target_link_libraries(oa-app-shell-game PUBLIC oa-app-mod-profile oa-data-limits
+  oa-present-live-camera PRIVATE oa-options)
 
 # The kit's tone set for the game the shell is showing. No game is the
 # neutral set drawn before a game is chosen.

@@ -303,6 +303,8 @@ void BattleStage::emit_shroud(const full::SpriteStageInputs& inputs, card::CardF
         view.origin_y +
         (static_cast<float>(list.fog.camera_y - view.camera_y) * view.zoom - pan_y) * view.scale;
     placement.scale = full::pixels_per_map_pixel(view);
+    // The shroud's quads meet each other as the ground's do.
+    placement.whole_pixels = placement.scale != 1.0F;
     const full_fog::TilePictures pictures{
         this,
         [](void* context,

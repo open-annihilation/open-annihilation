@@ -68,7 +68,9 @@ Namespace `oa::present::model_binding`, header
   processor's raster draws in Software and Hardware 2D. `recolour` writes
   the team pictures and those indices again after the game's palette or
   team colours change, which is why the pictures' own colours are kept
-  beside them.
+  beside them. Total Annihilation keeps the faces as they were before
+  `dress` beside them (`scene::MeshObject::game_faces`): the turned view
+  draws those, as it draws a model without surfaces.
 - `model_for` chooses bytes. `Query::draw` uses the replacement when it
   is not empty, and the shipped bytes otherwise. `Query::simulation`,
   `Query::hit_test` and `Query::selection` use the shipped bytes, the same

@@ -1861,7 +1861,7 @@ void choose_shadow(
     const bool submerged_standin =
         unit.type_index == 0 && static_cast<int16_t>(unit_height) < game.sea_level;
     const bool digger = (flags & OA_UNIT_DEF_FLAG_DIGGER) != 0;
-    const bool depth = model.state->image.sprite.aux != nullptr;
+    const bool depth = planned_image_depth(*model.state);
     shadow.ground = ground;
     shadow.softens = vehicle_shadow && (flags & OA_UNIT_DEF_FLAG_CAN_FLY) != 0;
     if (is_building(unit) && !digger) {
@@ -1974,7 +1974,13 @@ void describe_model(
     mesh.floats = (flags & OA_UNIT_DEF_FLAG_FLOATER) != 0;
     mesh.hovers = (flags & OA_UNIT_DEF_FLAG_CAN_HOVER) != 0;
     mesh.flies = (flags & OA_UNIT_DEF_FLAG_CAN_FLY) != 0;
-    mesh.translucent = (unit.state_flags & unit_state_cloaked) != 0 || game.debug_overlay != 0;
+    const bool cloaked = (unit.state_flags & unit_state_cloaked) != 0;
+    mesh.translucent = cloaked || game.debug_overlay != 0;
+    mesh.to_build = unit.build_remaining;
+    mesh.footprint_x = unit.footprint_x;
+    mesh.footprint_z = unit.footprint_z;
+    mesh.condition = {unit.health, unit.damage_countdown, unit.veteran_level, cloaked};
+    mesh.linked = unit.attach_parent != 0 || unit.attach_first_child != 0;
 }
 
 } // namespace
@@ -1985,7 +1991,8 @@ void describe_mesh(
     const LinkedDraw& linked,
     const ModelDrawPlan& plan,
     scene::MeshDraw& mesh,
-    std::vector<scene::MeshPiece>& pieces
+    std::vector<scene::MeshPiece>& pieces,
+    bool by_faces
 ) {
     std::vector<scene::MeshDraw> carried = std::move(mesh.carried);
     carried.clear();
@@ -2004,19 +2011,33 @@ void describe_mesh(
             describe_model(renderer, child.model, held, pieces);
     }
     const Sprite& image = model.state->image.sprite;
-    if (!plan.from_image || image.data == nullptr)
+    const auto& left_undrawn = model.state->deferred_image;
+    if (by_faces || (plan.from_image && image.data == nullptr && left_undrawn)) {
+        if (left_undrawn) {
+            mesh.image.width = left_undrawn->width;
+            mesh.image.height = left_undrawn->height;
+            mesh.image.origin_x = left_undrawn->origin_x;
+            mesh.image.origin_y = left_undrawn->origin_y;
+        }
+    } else if (!plan.from_image || image.data == nullptr) {
         return;
-    mesh.image = {
-        static_cast<const uint8_t*>(image.data),
-        static_cast<const uint8_t*>(image.aux),
-        image.key,
-        image.width,
-        image.height,
-        image.origin_x,
-        image.origin_y,
-        model.state->image_builds,
-        image_is_current(model)
-    };
+    } else {
+        mesh.image = {
+            static_cast<const uint8_t*>(image.data),
+            static_cast<const uint8_t*>(image.aux),
+            image.key,
+            image.width,
+            image.height,
+            image.origin_x,
+            image.origin_y,
+            model.state->image_builds,
+            image_is_current(model)
+        };
+    }
+    mesh.image.held = true;
+    mesh.image.deep = by_faces ? (model.unit->flags2 & OA_UNIT_FLAG2_Z_BUFFER) != 0
+                               : planned_image_depth(*model.state);
+    mesh.image.whole = model.state->image_unfinished;
     choose_shadow(renderer, model, plan.ground, mesh.shadow);
 }
 

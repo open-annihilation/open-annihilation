@@ -38,6 +38,9 @@ struct PreparedMesh {
     oa::present::scene::MeshModel model{}; ///< names no model until it is prepared
     std::vector<oa::present::scene::MeshObject> objects{};
     std::vector<oa::present::scene::MeshFace> faces{}; ///< each object's in turn, as they draw
+    /// `faces` before a graphics pack's own pictures covered any of them, for
+    /// a view that draws none (scene::game_faces); empty where they cover none.
+    std::vector<oa::present::scene::MeshFace> game_faces{};
     std::deque<RunningTexture> running{};
     std::map<oa_ref32, uint32_t> object_of{}; ///< which object a packed node is
 };

@@ -37,6 +37,8 @@
 #include "oa/platform/files.hpp"
 #include "oa/platform/job_pool.hpp"
 #include "oa/platform/render_probe.hpp"
+#include "live_picture.hpp"
+#include "live_scene_frame.hpp"
 #include "oa/app/shell/live_picture_replacements.hpp"
 #include "live_unit_shading.hpp"
 #include "oa/app/package_install/oagfx.hpp"
@@ -225,30 +227,6 @@ preplanning_visibility::FrameView visibility_frame(
     return frame;
 }
 
-/// The frame's triangles the pick passes over at once where its point lies
-/// outside their bounds (LiveRenderer::pick_blocks).
-constexpr std::size_t pick_block_triangles = 32;
-/// The blocks of triangles a drawing thread projects at a time.
-constexpr std::size_t pick_band_blocks = 512;
-
-/// Whether bounds of triangles, in the picture's pixels, can hold a point
-/// renderer_live_camera::triangle_hit accepts on one of them: the point lies
-/// within them widened as triangle_hit widens a triangle's, by a share of a
-/// width and a height no triangle among them exceeds.
-///
-/// @param bounds least across, least down, most across and most down
-/// @param x the point across
-/// @param y the point down
-/// @return false where none of the triangles takes the point
-bool pick_bounds_hold(const std::array<float, 4>& bounds, float x, float y) {
-    const double margin_x =
-        (double(bounds[2]) - bounds[0]) * renderer_live_camera::triangle_bounds_tolerance;
-    const double margin_y =
-        (double(bounds[3]) - bounds[1]) * renderer_live_camera::triangle_bounds_tolerance;
-    return x >= bounds[0] - margin_x && x <= bounds[2] + margin_x && y >= bounds[1] - margin_y &&
-           y <= bounds[3] + margin_y;
-}
-
 /// A scene triangle that can reach the pixels the lights' visibility asks
 /// for, with the pixels its bounds cover.
 struct VisibilityReach {
@@ -275,166 +253,9 @@ ground_query_check::State ground_query_check::read() noexcept {
     return ground_query_observations;
 }
 
-namespace {
-/// Full 3D, the turned view on the card: its scene (renderer_live_scene),
-/// card renderer (renderer_live_gpu) and pick (renderer_live_picking).
-/// Legacy 3D (LegacyTurned) gives the same names for its own, so that one
-/// body of the runtime drives either (Runtime::LiveRenderer::turned).
-struct FullTurned {
-    using Scene = renderer_live_scene::Scene;
-    using Inputs = renderer_live_scene::Inputs;
-    using CardCorner = renderer_live_scene::CardCorner;
-    using Context = renderer_live_gpu::Context;
-    using Vertex = renderer_live_gpu::Vertex;
-    using Result = renderer_live_gpu::Result;
-    using Lights = renderer_live_gpu::Lights;
-    using DepthCue = renderer_live_gpu::DepthCue;
-    using AtlasUpdate = renderer_live_gpu::AtlasUpdate;
-    using WaterEffects = renderer_live_gpu::WaterEffects;
-    using KeptGround = renderer_live_gpu::KeptGround;
-    using ModelDraws = renderer_live_gpu::ModelDraws;
-    using Overlay = renderer_live_gpu::Overlay;
-    static constexpr bool legacy = false;
-    static constexpr auto largest_vertex_count = renderer_live_gpu::largest_vertex_count;
-    static constexpr auto build = &renderer_live_scene::build;
-    static constexpr auto card_draws = &renderer_live_scene::card_draws;
+namespace {} // namespace
 
-    /// Starts a frame's root-prefix bounds, at the scene's default byte limit.
-    static void begin_root_prefix_bounds(Inputs& inputs, Scene& scene) noexcept {
-        renderer_live_scene::begin_root_prefix_bounds(inputs, scene);
-    }
-
-    static constexpr auto cached_card_type = &renderer_live_scene::cached_card_type;
-    static constexpr auto card_corner = &renderer_live_scene::card_corner;
-    static constexpr auto render = &renderer_live_gpu::render;
-    static constexpr auto read_picture = &renderer_live_gpu::read_picture;
-    static constexpr auto compose_overlay = &renderer_live_gpu::compose_overlay;
-    static constexpr auto composed = &renderer_live_gpu::composed;
-    static constexpr auto read_composed = &renderer_live_gpu::read_composed;
-    static constexpr auto device = &renderer_live_gpu::device;
-    static constexpr auto opened_device = &renderer_live_gpu::opened_device;
-    static constexpr auto device_multisamples = &renderer_live_gpu::device_multisamples;
-    static constexpr auto draws_lights = &renderer_live_gpu::draws_lights;
-    static constexpr auto draws_markers = &renderer_live_gpu::draws_markers;
-    static constexpr auto draws_models = &renderer_live_gpu::draws_models;
-    static constexpr auto ground_coordinates = &renderer_live_picking::ground_coordinates;
-    static constexpr auto project_block = &renderer_live_picking::project_block;
-};
-
-/// Legacy 3D, the turned view as 0.9.3 drew it: its scene
-/// (renderer_legacy_scene), card renderer (renderer_legacy_gpu) and pick
-/// (renderer_legacy_picking), by FullTurned's names.
-struct LegacyTurned {
-    using Scene = renderer_legacy_scene::Scene;
-    using Inputs = renderer_legacy_scene::Inputs;
-    using CardCorner = renderer_legacy_scene::CardCorner;
-    using Context = renderer_legacy_gpu::Context;
-    using Vertex = renderer_legacy_gpu::Vertex;
-    using Result = renderer_legacy_gpu::Result;
-    using Lights = renderer_legacy_gpu::Lights;
-    using DepthCue = renderer_legacy_gpu::DepthCue;
-    using AtlasUpdate = renderer_legacy_gpu::AtlasUpdate;
-    using WaterEffects = renderer_legacy_gpu::WaterEffects;
-    using KeptGround = renderer_legacy_gpu::KeptGround;
-    using ModelDraws = renderer_legacy_gpu::ModelDraws;
-    using Overlay = renderer_legacy_gpu::Overlay;
-    static constexpr bool legacy = true;
-    static constexpr auto largest_vertex_count = renderer_legacy_gpu::largest_vertex_count;
-    static constexpr auto build = &renderer_legacy_scene::build;
-    static constexpr auto card_draws = &renderer_legacy_scene::card_draws;
-
-    /// Starts a frame's root-prefix bounds, at the scene's default byte limit.
-    static void begin_root_prefix_bounds(Inputs& inputs, Scene& scene) noexcept {
-        renderer_legacy_scene::begin_root_prefix_bounds(inputs, scene);
-    }
-
-    static constexpr auto cached_card_type = &renderer_legacy_scene::cached_card_type;
-    static constexpr auto card_corner = &renderer_legacy_scene::card_corner;
-    static constexpr auto render = &renderer_legacy_gpu::render;
-    static constexpr auto read_picture = &renderer_legacy_gpu::read_picture;
-    static constexpr auto compose_overlay = &renderer_legacy_gpu::compose_overlay;
-    static constexpr auto composed = &renderer_legacy_gpu::composed;
-    static constexpr auto read_composed = &renderer_legacy_gpu::read_composed;
-    static constexpr auto device = &renderer_legacy_gpu::device;
-    static constexpr auto opened_device = &renderer_legacy_gpu::opened_device;
-    static constexpr auto device_multisamples = &renderer_legacy_gpu::device_multisamples;
-    static constexpr auto draws_lights = &renderer_legacy_gpu::draws_lights;
-    static constexpr auto draws_markers = &renderer_legacy_gpu::draws_markers;
-    static constexpr auto draws_models = &renderer_legacy_gpu::draws_models;
-    static constexpr auto ground_coordinates = &renderer_legacy_picking::ground_coordinates;
-    static constexpr auto project_block = &renderer_legacy_picking::project_block;
-};
-
-/// A turned view module's scene, the window's scene set aside while a
-/// turned photo packs its own from a fresh one, and its card renderer.
-///
-/// @tparam Module FullTurned or LegacyTurned
-template <class Module>
-struct TurnedParts : Module {
-    typename Module::Scene scene{};
-    std::optional<typename Module::Scene> parked_scene{};
-    typename Module::Context gpu{};
-};
-
-/// The live picture's frame: the arguments of the module's render. The
-/// registered context is the module's card context. The seam does not read this.
-template <class Module>
-struct TurnedFrame {
-    std::span<const typename Module::Vertex> vertices{};
-    std::span<const uint8_t> texture_rgba{};
-    uint32_t texture_width{};
-    uint32_t texture_height{};
-    uint64_t atlas_revision{};
-    uint32_t output_width{};
-    uint32_t output_height{};
-    const std::array<float, 12>* projection{};
-    std::vector<uint8_t>* output_rgba{};
-    std::string* error{};
-    uint32_t requested_supersample{};
-    const typename Module::AtlasUpdate* atlas_update{};
-    const typename Module::WaterEffects* water{};
-    const typename Module::KeptGround* ground{};
-    std::function<void()> while_drawing{};
-    const typename Module::Lights* lights{};
-    const typename Module::ModelDraws* models{};
-    const typename Module::DepthCue* depth{};
-    typename Module::Result* result{};
-};
-
-/// The turned picture's own draw. `context` is the module's card context.
-template <class Module>
-void draw_turned(void* context, const oa::present::renderer::Scene& scene) {
-    auto* gpu = static_cast<typename Module::Context*>(context);
-    const auto* frame = static_cast<const TurnedFrame<Module>*>(scene.prepared);
-    if (gpu == nullptr || frame == nullptr || frame->result == nullptr ||
-        frame->projection == nullptr || frame->output_rgba == nullptr || frame->error == nullptr)
-        return;
-    *frame->result = Module::render(
-        *gpu,
-        frame->vertices,
-        frame->texture_rgba,
-        frame->texture_width,
-        frame->texture_height,
-        frame->atlas_revision,
-        frame->output_width,
-        frame->output_height,
-        *frame->projection,
-        *frame->output_rgba,
-        *frame->error,
-        frame->requested_supersample,
-        frame->atlas_update,
-        frame->water,
-        frame->ground,
-        frame->while_drawing,
-        frame->lights,
-        frame->models,
-        frame->depth
-    );
-}
-
-} // namespace
-
-struct Runtime::LiveRenderer {
+struct Runtime::LiveRenderer : LivePicture {
     /// The battle camera's, whose turn these members name.
     BattleCamera::State& state;
     renderer_live_camera::State& camera = state.pose;
@@ -467,37 +288,10 @@ struct Runtime::LiveRenderer {
     ViewHold& classic_hold = state.classic_hold;
     double& pulled_x = state.pulled_x;
     double& pulled_z = state.pulled_z;
-    /// Full 3D's scene, set-aside scene and card renderer, which draw the
-    /// turned view unless Legacy 3D's do. The window's scene is set aside
-    /// while a turned photo packs its own from a fresh one, and put back
-    /// before the window's frame is drawn.
-    TurnedParts<FullTurned> full{};
-    /// Legacy 3D's, which draw the turned view in Full 3D's place: made
-    /// with the renderer while Runtime::set_live_renderer_legacy selects it.
-    std::unique_ptr<TurnedParts<LegacyTurned>> legacy{};
     /// One initial retained-ground preparation attempt in this Scene/match lifetime.
     bool initial_ground_queries_attempted{};
     bool scene_built{};                  ///< the last frame's scene was built
     uint64_t root_prefix_source_frame{}; ///< observed planner frame successfully drawn by the GPU
-    std::vector<uint8_t> rgba{};
-    std::vector<std::array<float, 3>> projected{};
-    std::vector<uint16_t> triangle_units{};
-    UnitBounds unit_bounds{};
-    /// The bounds of each model the card draws (Scene::cards), in the
-    /// window's pixels, as a unit's are.
-    std::vector<oa::Rect32> card_bounds{};
-    /// The bounds of each block of pick_block_triangles of the frame's
-    /// triangles, in the picture's pixels, which the pick passes over where
-    /// its point lies outside them (pick_bounds_hold): least across, least
-    /// down, most across and most down of their finite corners. Unbounded
-    /// where a sliver among them may take a point past its own bounds.
-    std::vector<std::array<float, 4>> pick_blocks{};
-    /// The kept ground whose corners projected and blocks the pick holds:
-    /// its revision (Scene::ground_revision, none for no kept ground), its
-    /// vertices and the camera they were projected through.
-    uint64_t picked_ground_revision{};
-    std::size_t picked_ground_vertices{};
-    renderer_live_camera::Matrix picked_projection{};
     bool& dragging = state.dragging;
     uint8_t& drag_button = state.drag_button;
     bool& orbiting = state.orbiting;
@@ -563,29 +357,6 @@ struct Runtime::LiveRenderer {
     };
 
     Overlay overlay{};
-
-    /// Calls visit with the parts of the module that draws the turned view:
-    /// Legacy 3D's when it is made, Full 3D's otherwise.
-    ///
-    /// @param visit takes the module's TurnedParts; it returns the same type for either
-    /// @return what visit returns
-    template <class Visit>
-    decltype(auto) turned(Visit&& visit) {
-        if (legacy)
-            return visit(*legacy);
-        return visit(full);
-    }
-
-    /// Calls visit with the parts of the module that draws the turned view.
-    ///
-    /// @param visit takes the module's TurnedParts; it returns the same type for either
-    /// @return what visit returns
-    template <class Visit>
-    decltype(auto) turned(Visit&& visit) const {
-        if (legacy)
-            return visit(std::as_const(*legacy));
-        return visit(full);
-    }
 };
 
 void Runtime::drop_live_team_frames() {
@@ -608,7 +379,7 @@ void Runtime::destroy_live_renderer(LiveRenderer* renderer) noexcept {
 Runtime::LiveRenderer& Runtime::ensure_live_renderer() {
     if (!live_renderer_) {
         camera_->reset_pose();
-        live_renderer_.reset(new LiveRenderer{camera_state_});
+        live_renderer_.reset(new LiveRenderer{{}, camera_state_});
         if (live_renderer_legacy_)
             live_renderer_->legacy = std::make_unique<TurnedParts<LegacyTurned>>();
         // A turned view in the game's window draws on the device the window
@@ -1203,7 +974,7 @@ SDL_GPUDevice* Runtime::open_turned_view_device() {
 void Runtime::set_live_models_on_card(bool allowed) noexcept {
     if (!live_renderer_) {
         camera_->reset_pose();
-        live_renderer_.reset(new LiveRenderer{camera_state_});
+        live_renderer_.reset(new LiveRenderer{{}, camera_state_});
         if (live_renderer_legacy_)
             live_renderer_->legacy = std::make_unique<TurnedParts<LegacyTurned>>();
     }
@@ -1343,10 +1114,8 @@ bool Runtime::prepare_preplanning_visibility_frame(preplanning_visibility::Frame
         return false;
     const auto width = match_layout_.battlefield_width();
     const auto height = match_layout_.battlefield_height();
-    const auto& map = *selected_tnt_;
-    if (width <= 0 || height <= 0 || map.attribute_width == 0 || map.attribute_height == 0 ||
-        map.attributes.size() <
-            static_cast<std::size_t>(map.attribute_width) * map.attribute_height)
+    const auto& map = *render_profile().terrain;
+    if (width <= 0 || height <= 0 || map.cells_x <= 0 || map.cells_y <= 0)
         return false;
     const auto& live = *live_renderer_;
     const auto prepared = renderer_live_frame::prepare(
@@ -1452,8 +1221,9 @@ bool Runtime::render_live_match_surface() {
     const float height = tiling ? static_cast<float>(photo_tile_whole_height_)
                                 : static_cast<float>(match_layout_.battlefield_height());
     const bool turned = live_renderer_active();
+    const auto& terrain = *render_profile().terrain;
     const auto prepared = renderer_live_frame::prepare(
-        map, live.camera, place, zoom, width, height, turned, live.pivot_held, live.view.focus_y
+        terrain, live.camera, place, zoom, width, height, turned, live.pivot_held, live.view.focus_y
     );
     live.pivot_held = turned;
     live.view = prepared.view;
@@ -1499,15 +1269,27 @@ bool Runtime::render_live_match_surface() {
             const auto terrain_colours = picture_colours(oa::present::PictureUse::terrain);
             const oa::PaletteBytes palette = palette_bytes(terrain_colours);
             typename Parts::Inputs inputs{};
-            inputs.map = &map;
             inputs.palette = &palette;
             inputs.gray_table = terrain_colours.gray;
-            inputs.draws = &models.draws;
-            inputs.graphics_flags = models.renderer.graphics_flags;
-            inputs.moving_pieces_once_built = models.renderer.moving_pieces_once_built;
             inputs.shade_table = picture_colours(oa::present::PictureUse::unit).shade;
+            if constexpr (Parts::legacy) {
+                inputs.map = &map;
+                inputs.draws = &models.draws;
+                inputs.graphics_flags = models.renderer.graphics_flags;
+                inputs.moving_pieces_once_built = models.renderer.moving_pieces_once_built;
+                inputs.sea_level = map.sea_level;
+                inputs.camera_x = models.renderer.camera_x;
+                inputs.camera_y = models.renderer.camera_y;
+                std::copy_n(
+                    models.renderer.team_colors,
+                    full::team_colour_players,
+                    inputs.team_colors.begin()
+                );
+            } else {
+                inputs.terrain = render_profile().terrain;
+                name_planned_frame(inputs, models.draws, models.renderer);
+            }
             inputs.policy = render_profile().model;
-            inputs.sea_level = map.sea_level;
             inputs.detail_scale = zoom;
             // The sliders' strengths, which a lava sea leaves at none.
             const auto levels = water_levels();
@@ -1591,11 +1373,6 @@ bool Runtime::render_live_match_surface() {
                     inputs.owner_colors[owner].begin()
                 );
             }
-            inputs.camera_x = models.renderer.camera_x;
-            inputs.camera_y = models.renderer.camera_y;
-            std::copy_n(
-                models.renderer.team_colors, full::team_colour_players, inputs.team_colors.begin()
-            );
             const auto& sight = match_->sight();
             inputs.sight.coverage = match_->player_coverage(match_view_player());
             inputs.sight.player_bits = sight.player_bits;
@@ -1615,6 +1392,9 @@ bool Runtime::render_live_match_surface() {
             inputs.bottom = prepared.crop[3];
             Parts::begin_root_prefix_bounds(inputs, parts.scene);
             resolve_root_prefix_fallbacks(models, inputs);
+            // The frame's models stand as they are drawn once none is planned
+            // again.
+            describe_meshes(models.draws, models.renderer);
             bind_live_picture_replacements(
                 Parts::legacy ? oa::ui::engine_settings::Renderer::legacy_3d
                               : oa::ui::engine_settings::Renderer::full_3d,
@@ -1657,17 +1437,16 @@ bool Runtime::render_live_match_surface() {
             }
             // While this frame publishes a mask, a feature keeps the sun
             // shadow and not its own drawn shadow as well.
-            if (shadows_enabled && sun_casts && !reuse_scene) {
+            const bool sun_replaces = shadows_enabled && sun_casts && !reuse_scene;
+            if constexpr (!Parts::legacy)
+                inputs.drawn_shadows = !sun_replaces;
+            else if (sun_replaces) {
                 std::erase_if(models.draws.sprites, [](const auto& sprite) {
                     return sprite.shadow;
                 });
                 models.draws.shadow_level = 0;
             }
-            int shadows_after = 0;
-            for (const auto& sprite : models.draws.sprites) {
-                if (sprite.shadow)
-                    ++shadows_after;
-            }
+            const int shadows_after = sun_replaces ? 0 : shadows_before;
             std::string error;
             Span building(Stage::scene_build);
             // A frame a check draws again on the card takes the scene drawn
@@ -1696,14 +1475,11 @@ bool Runtime::render_live_match_surface() {
             if (lay_now) {
                 std::vector<oa::present::gpu_world::SunCaster> casters;
                 std::vector<uint8_t> heights;
-                const auto field = sun_shadow_ta_field(
+                const auto field = sun_shadow_field(
                     parts.scene,
-                    &models.draws,
-                    inputs.map,
-                    inputs.left,
-                    inputs.top,
-                    inputs.right,
-                    inputs.bottom,
+                    models.draws,
+                    terrain,
+                    {inputs.left, inputs.top, inputs.right, inputs.bottom},
                     casters,
                     heights
                 );
@@ -1724,8 +1500,8 @@ bool Runtime::render_live_match_surface() {
                     match_layout_.width,
                     match_layout_.height,
                     parts.scene,
-                    &models.draws,
-                    inputs.map,
+                    models.draws,
+                    terrain,
                     laid,
                     shadows_before,
                     shadows_after,
@@ -1916,7 +1692,7 @@ bool Runtime::render_live_match_surface() {
                     return Parts::Result::failed;
                 // The turned view enters the live picture. Legacy 3D and Full 3D
                 // share that slot; the module that is up is the one registered.
-                TurnedFrame<Parts> frame;
+                TurnedFrame<typename Parts::Drawn> frame;
                 frame.vertices = parts.scene.vertices;
                 frame.texture_rgba = parts.scene.texture_rgba;
                 frame.texture_width = parts.scene.texture_width;
@@ -1942,37 +1718,7 @@ bool Runtime::render_live_match_surface() {
                     parts.gpu.pack_shaded = parts.scene.shaded_ranges;
                     parts.gpu.pack_shading = oa::present::shader_packs::bound_unit_shading();
                 }
-                typename Parts::Result drawn = Parts::Result::failed;
-                frame.result = &drawn;
-                oa::present::renderer::Hooks hooks;
-                hooks.context = &parts.gpu;
-                hooks.create_resources = picture_resources;
-                hooks.resize = picture_resize;
-                hooks.draw = &draw_turned<Parts>;
-                hooks.teardown = picture_teardown;
-                const oa::ui::engine_settings::Renderer which =
-                    live_renderer_legacy_ ? oa::ui::engine_settings::Renderer::legacy_3d
-                                          : oa::ui::engine_settings::Renderer::full_3d;
-                bind_engine_path(oa::present::renderer::Path::live, which, hooks);
-                // Opening the session brings the classic picture up. A turned
-                // frame can be the first picture, before the card or the bands
-                // have registered, so an empty classic registration stands in
-                // until they do. It claims nothing and draws nothing.
-                if (!oa::present::renderer::engine_session().registered(
-                        oa::present::renderer::Path::classic
-                    ))
-                    oa::present::renderer::engine_session().add(
-                        oa::present::renderer::Path::classic, oa::present::renderer::Hooks{}
-                    );
-                const uint32_t width = match_world_cpu_.width > 0 ? frame.output_width : 0U;
-                const uint32_t height = match_world_cpu_.height > 0 ? frame.output_height : 0U;
-                if (!oa::present::renderer::present(
-                        oa::present::renderer::Path::live,
-                        oa::present::renderer::View{width, height},
-                        &frame
-                    ))
-                    return Parts::Result::failed;
-                return drawn;
+                return present_turned(parts, frame);
             };
             auto result = draw();
             // Optional marker resources can fail independently of the ordinary
@@ -2237,110 +1983,18 @@ bool Runtime::render_live_match_surface() {
 
 void Runtime::rebuild_live_picking() {
     auto& live = *live_renderer_;
-    live.turned([&](auto& parts) {
-        using Parts = std::remove_cvref_t<decltype(parts)>;
-        // Every vertex through the camera, and each block of triangles' bounds,
-        // in bands on the drawing threads, which are idle while the card draws.
-        // The kept ground, the same vertices while its revision is, keeps its
-        // corners and its whole blocks from the frame before through the same
-        // camera.
-        const auto& vertices = parts.scene.vertices;
-        const std::size_t ground = parts.scene.terrain_vertex_count;
-        const bool ground_held = parts.scene.ground_revision != 0 &&
-                                 live.picked_ground_revision == parts.scene.ground_revision &&
-                                 live.picked_ground_vertices == ground &&
-                                 live.picked_projection == live.projection &&
-                                 live.projected.size() >= ground;
-        live.projected.resize(vertices.size());
-        const std::size_t triangles = vertices.size() / 3;
-        const std::size_t blocks = (triangles + pick_block_triangles - 1) / pick_block_triangles;
-        live.pick_blocks.resize(blocks);
-        const std::size_t first_projected = ground_held ? ground / 3 / pick_block_triangles : 0;
-        const auto coordinates = Parts::ground_coordinates(
-            parts.scene, frame_presentation().compact_picking_coordinates
-        );
-        oa::platform::job_pool::run_bands(
-            draw_pool_.get(),
-            static_cast<uint32_t>(
-                (blocks - std::min(blocks, first_projected) + pick_band_blocks - 1) /
-                pick_band_blocks
-            ),
-            [&](uint32_t band) {
-                const std::size_t first_block =
-                    first_projected + std::size_t{band} * pick_band_blocks;
-                const std::size_t end_block = std::min(blocks, first_block + pick_band_blocks);
-                for (std::size_t block = first_block; block < end_block; ++block) {
-                    const std::size_t first = block * pick_block_triangles * 3;
-                    const std::size_t end =
-                        std::min(triangles * 3, first + pick_block_triangles * 3);
-                    live.pick_blocks[block] = Parts::project_block(
-                        vertices, coordinates, live.projection, first, end, live.projected
-                    );
-                }
-            }
-        );
-        live.triangle_units.resize(triangles);
-        // Terrain has no unit ranges. Kept terrain therefore keeps its zero IDs.
-        const std::size_t first_cleared = ground_held ? std::min(ground / 3, triangles) : 0;
-        std::fill(
-            live.triangle_units.begin() + static_cast<std::ptrdiff_t>(first_cleared),
-            live.triangle_units.end(),
-            0
-        );
-        live.picked_ground_revision = parts.scene.ground_revision;
-        live.picked_ground_vertices = ground;
-        live.picked_projection = live.projection;
-        live.unit_bounds.begin_frame();
-        for (const auto& range : parts.scene.unit_ranges) {
-            if (range.unit_id == 0 || range.vertex_count == 0 ||
-                range.first_vertex + range.vertex_count > live.projected.size() ||
-                !match_->unit_shown(match_view_player(), range.unit_id))
-                continue;
-            auto& bounds = live.unit_bounds.touch(range.unit_id);
-            for (std::size_t index = range.first_vertex;
-                 index < range.first_vertex + range.vertex_count;
-                 ++index) {
-                const auto& point = live.projected[index];
-                bounds.x1 = std::min(
-                    bounds.x1, static_cast<int32_t>(std::floor(point[0])) + match_layout_.left
-                );
-                bounds.y1 = std::min(
-                    bounds.y1, static_cast<int32_t>(std::floor(point[1])) + match_layout_.top
-                );
-                bounds.x2 = std::max(
-                    bounds.x2, static_cast<int32_t>(std::ceil(point[0])) + match_layout_.left
-                );
-                bounds.y2 = std::max(
-                    bounds.y2, static_cast<int32_t>(std::ceil(point[1])) + match_layout_.top
-                );
-                live.triangle_units[index / 3] = range.unit_id;
-            }
-        }
-        // The models the card draws: each one's bounds over the corners it
-        // draws, which the scene worked out through the same camera as these
-        // vertices.
-        const auto& cards = parts.scene.cards;
-        live.card_bounds.assign(cards.units.size(), oa::Rect32{1, 1, 0, 0});
-        for (std::size_t at = 0; at < cards.units.size(); ++at) {
-            const auto& drawn = cards.units[at];
-            if (drawn.index_count == 0)
-                continue;
-            const oa::Rect32 bounds{
-                static_cast<int32_t>(std::floor(drawn.left)) + match_layout_.left,
-                static_cast<int32_t>(std::floor(drawn.top)) + match_layout_.top,
-                static_cast<int32_t>(std::ceil(drawn.right)) + match_layout_.left,
-                static_cast<int32_t>(std::ceil(drawn.bottom)) + match_layout_.top
-            };
-            live.card_bounds[at] = bounds;
-            if (drawn.unit_id == 0 || !match_->unit_shown(match_view_player(), drawn.unit_id))
-                continue;
-            auto& merged = live.unit_bounds.touch(drawn.unit_id);
-            merged.x1 = std::min(merged.x1, bounds.x1);
-            merged.y1 = std::min(merged.y1, bounds.y1);
-            merged.x2 = std::max(merged.x2, bounds.x2);
-            merged.y2 = std::max(merged.y2, bounds.y2);
-        }
-    });
+    live.rebuild_picking(
+        live.projection,
+        {match_layout_.left,
+         match_layout_.top,
+         this,
+         [](void* runtime, uint16_t id) {
+             auto& self = *static_cast<Runtime*>(runtime);
+             return self.match_->unit_shown(self.match_view_player(), id);
+         },
+         draw_pool_.get(),
+         frame_presentation().compact_picking_coordinates}
+    );
 }
 
 std::optional<oa::Rect32> Runtime::live_unit_bounds(uint16_t id) const {
@@ -2399,223 +2053,29 @@ std::optional<oa::sim::ground_orders::Point> Runtime::live_ground_point(float x,
 std::optional<oa::sim::ground_orders::Point> Runtime::live_ground_hit(float x, float y) const {
     if (!live_renderer_ || live_renderer_->failed || !battlefield_contains(x, y))
         return std::nullopt;
-    const auto& live = *live_renderer_;
-    return live.turned([&](const auto& parts) {
-        float best_depth = -std::numeric_limits<float>::infinity();
-        std::optional<oa::sim::ground_orders::Point> result;
-        constexpr float fixed_scale = 65536;
-        const float picture_x = x - match_layout_.left;
-        const float picture_y = y - match_layout_.top;
-        const std::size_t block_vertices = pick_block_triangles * 3;
-        for (std::size_t index = 0;
-             index + 2 < parts.scene.terrain_vertex_count && index + 2 < live.projected.size();
-             index += 3) {
-            // A block none of whose triangles can hold the point is passed over.
-            if (index % block_vertices == 0 && index / block_vertices < live.pick_blocks.size() &&
-                !pick_bounds_hold(live.pick_blocks[index / block_vertices], picture_x, picture_y)) {
-                index += block_vertices - 3;
-                continue;
-            }
-            std::array<float, 3> weights{};
-            float depth{};
-            if (!renderer_live_camera::triangle_hit(
-                    {live.projected[index], live.projected[index + 1], live.projected[index + 2]},
-                    picture_x,
-                    picture_y,
-                    weights,
-                    depth
-                ) ||
-                depth <= best_depth)
-                continue;
-            float world_x{}, height{}, world_z{};
-            for (std::size_t corner = 0; corner < weights.size(); ++corner) {
-                const auto& vertex = parts.scene.vertices[index + corner];
-                world_x += vertex.x * weights[corner];
-                height += vertex.height * weights[corner];
-                world_z += vertex.z * weights[corner];
-            }
-            // The drawn coastal relief may extend beyond the last simulation cell.
-            if (world_x < 0 || world_z < 0 ||
-                world_x >= selected_tnt_->attribute_width * terrain_cell_edge ||
-                world_z >= selected_tnt_->attribute_height * terrain_cell_edge)
-                continue;
-            best_depth = depth;
-            result = oa::sim::ground_orders::Point{
-                static_cast<int32_t>(world_x * fixed_scale),
-                static_cast<int32_t>(height * fixed_scale),
-                static_cast<int32_t>(world_z * fixed_scale)
-            };
-        }
-        return result;
-    });
+    const auto hit = live_renderer_->ground_hit(
+        x - match_layout_.left,
+        y - match_layout_.top,
+        static_cast<float>(selected_tnt_->attribute_width * terrain_cell_edge),
+        static_cast<float>(selected_tnt_->attribute_height * terrain_cell_edge)
+    );
+    if (!hit)
+        return std::nullopt;
+    return oa::sim::ground_orders::Point{(*hit)[0], (*hit)[1], (*hit)[2]};
 }
 
 uint16_t Runtime::live_unit_under(float x, float y) const {
     if (!live_renderer_ || live_renderer_->failed || !battlefield_contains(x, y))
         return 0;
-    const auto& live = *live_renderer_;
-    return live.turned([&](const auto& parts) {
-        using Parts = std::remove_cvref_t<decltype(parts)>;
-        uint16_t picked{};
-        float best_depth = -std::numeric_limits<float>::infinity();
-        const float picture_x = x - match_layout_.left;
-        const float picture_y = y - match_layout_.top;
-        // The models the card draws whose triangles can hold the pointer are
-        // tested where their triangles fall among the frame's, as their
-        // vertices would have been.
-        const auto& cards = parts.scene.cards;
-        std::vector<std::size_t> held;
-        for (std::size_t at = 0; at < cards.units.size(); ++at) {
-            const auto& drawn = cards.units[at];
-            if (drawn.index_count != 0 &&
-                ((!drawn.root_prefix && !drawn.bounded) ||
-                 pick_bounds_hold(
-                     {drawn.left, drawn.top, drawn.right, drawn.bottom}, picture_x, picture_y
-                 )))
-                held.push_back(at);
+    return live_renderer_->unit_under(
+        live_renderer_->projection,
+        x - match_layout_.left,
+        y - match_layout_.top,
+        this,
+        [](const void* runtime, uint16_t id) {
+            return static_cast<const Runtime*>(runtime)->live_unit_bounds(id).has_value();
         }
-        std::size_t next_held = 0;
-        const auto& m = live.projection;
-        std::vector<uint32_t> listed_corners;
-        const auto test_held = [&](std::size_t before) {
-            for (; next_held < held.size() && cards.units[held[next_held]].vertex <= before;
-                 ++next_held) {
-                const auto& drawn = cards.units[held[next_held]];
-                // Full 3D draws some in their types' groups, whose corners
-                // card_unit_corners finds again; Legacy 3D gives every draw its
-                // triangles' index words.
-                bool listed = false;
-                if constexpr (!Parts::legacy) {
-                    listed = drawn.listed;
-                    if (listed)
-                        renderer_live_scene::card_unit_corners(
-                            parts.scene.card_types, cards, drawn, listed_corners
-                        );
-                }
-                const auto indices = listed ? std::span<const uint32_t>(listed_corners)
-                                            : std::span<const uint32_t>(cards.indices)
-                                                  .subspan(drawn.first_index, drawn.index_count);
-                // The card culls the triangles of a listed or root-prefix draw
-                // facing away, and the pick takes the rest only inside their bounds.
-                const bool culled = listed || drawn.root_prefix;
-                for (std::size_t first = 0; first + 2 < indices.size(); first += 3) {
-                    std::array<typename Parts::CardCorner, 3> corners{};
-                    std::array<std::array<float, 3>, 3> points{};
-                    for (std::size_t corner = 0; corner < corners.size(); ++corner) {
-                        const auto& made = corners[corner] = Parts::card_corner(
-                            parts.scene.card_types, cards, drawn, indices[first + corner]
-                        );
-                        points[corner] = {
-                            m[0] * made.x + m[1] * made.height + m[2] * made.z + m[3],
-                            m[4] * made.x + m[5] * made.height + m[6] * made.z + m[7],
-                            m[8] * made.x + m[9] * made.height + m[10] * made.z + m[11]
-                        };
-                    }
-                    std::array<float, 3> weights{};
-                    float depth{};
-                    if (culled) {
-                        // The card draws only clockwise triangles.
-                        // Picture coordinates run down, so their signed area is positive.
-                        const double area = (double(points[1][0]) - points[0][0]) *
-                                                (double(points[2][1]) - points[0][1]) -
-                                            (double(points[1][1]) - points[0][1]) *
-                                                (double(points[2][0]) - points[0][0]);
-                        if (!(area > 0))
-                            continue;
-                    }
-                    const bool hit = culled ? renderer_live_camera::triangle_hit_inside_bounds(
-                                                  points, picture_x, picture_y, weights, depth
-                                              )
-                                            : renderer_live_camera::triangle_hit(
-                                                  points, picture_x, picture_y, weights, depth
-                                              );
-                    if (!hit || depth <= best_depth)
-                        continue;
-                    float u{}, v{}, opacity{};
-                    for (std::size_t corner = 0; corner < weights.size(); ++corner) {
-                        u += corners[corner].u * weights[corner];
-                        v += corners[corner].v * weights[corner];
-                        opacity += 1.0F * weights[corner];
-                    }
-                    const auto column = std::clamp(
-                        static_cast<int32_t>(u * parts.scene.texture_width),
-                        0,
-                        static_cast<int32_t>(parts.scene.texture_width) - 1
-                    );
-                    const auto row = std::clamp(
-                        static_cast<int32_t>(v * parts.scene.texture_height),
-                        0,
-                        static_cast<int32_t>(parts.scene.texture_height) - 1
-                    );
-                    const auto alpha_index =
-                        (static_cast<std::size_t>(row) * parts.scene.texture_width + column) * 4 +
-                        3;
-                    const auto id = drawn.unit_id;
-                    if (alpha_index >= parts.scene.texture_rgba.size() ||
-                        parts.scene.texture_rgba[alpha_index] * (id != 0 ? 1.0F : opacity) < 128)
-                        continue;
-                    if (id != 0 && !live_unit_bounds(id))
-                        continue;
-                    best_depth = depth;
-                    picked = id;
-                }
-            }
-        };
-        const std::size_t block_vertices = pick_block_triangles * 3;
-        for (std::size_t index = 0; index + 2 < live.projected.size(); index += 3) {
-            if (next_held < held.size())
-                test_held(index);
-            // A block none of whose triangles can hold the pointer is passed
-            // over; the models among its triangles are tested before the next.
-            if (index % block_vertices == 0 && index / block_vertices < live.pick_blocks.size() &&
-                !pick_bounds_hold(live.pick_blocks[index / block_vertices], picture_x, picture_y)) {
-                index += block_vertices - 3;
-                continue;
-            }
-            std::array<float, 3> weights{};
-            float depth{};
-            if (!renderer_live_camera::triangle_hit(
-                    {live.projected[index], live.projected[index + 1], live.projected[index + 2]},
-                    picture_x,
-                    picture_y,
-                    weights,
-                    depth
-                ) ||
-                depth <= best_depth)
-                continue;
-            float u{}, v{}, opacity{};
-            for (std::size_t corner = 0; corner < weights.size(); ++corner) {
-                const auto& vertex = parts.scene.vertices[index + corner];
-                u += vertex.u * weights[corner];
-                v += vertex.v * weights[corner];
-                opacity += vertex.opacity * weights[corner];
-            }
-            const auto column = std::clamp(
-                static_cast<int32_t>(u * parts.scene.texture_width),
-                0,
-                static_cast<int32_t>(parts.scene.texture_width) - 1
-            );
-            const auto row = std::clamp(
-                static_cast<int32_t>(v * parts.scene.texture_height),
-                0,
-                static_cast<int32_t>(parts.scene.texture_height) - 1
-            );
-            const auto alpha_index =
-                (static_cast<std::size_t>(row) * parts.scene.texture_width + column) * 4 + 3;
-            // Smoke and translucent ground overlays do not block gameplay picks;
-            // a unit is picked wherever its texels cover, a cloaked one too.
-            const auto id = live.triangle_units[index / 3];
-            if (alpha_index >= parts.scene.texture_rgba.size() ||
-                parts.scene.texture_rgba[alpha_index] * (id != 0 ? 1.0F : opacity) < 128)
-                continue;
-            if (id != 0 && !live_unit_bounds(id))
-                continue;
-            best_depth = depth;
-            picked = id;
-        }
-        test_held(std::numeric_limits<std::size_t>::max());
-        return picked;
-    });
+    );
 }
 
 std::vector<uint8_t> Runtime::live_terrain_visibility_mask() const {
@@ -3223,7 +2683,7 @@ int Runtime::check_sun_shadows() {
                 const int32_t pixel_z = (site_z * 2 + yard.footprint_z) * 8;
                 if (!any_site)
                     any_site = std::pair{site_x, site_z};
-                if (!detail::sloped(&*selected_tnt_, pixel_x, pixel_z))
+                if (!detail::sloped(*render_profile().terrain, pixel_x, pixel_z))
                     flat_site = std::pair{site_x, site_z};
             }
         }

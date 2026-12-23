@@ -11,6 +11,7 @@
 #include "oa/formats/tnt.hpp"
 #include "oa/present/colour_vision/colour_vision.hpp"
 #include "oa/present/gaf_sprites.hpp"
+#include "oa/present/scene/terrain_source.hpp"
 #include "oa/present/surface.h"
 #include <algorithm>
 #include <array>
@@ -536,6 +537,7 @@ map_modal::LoadedPicture Runtime::load_picture(std::string_view terrain_path) {
             throw std::runtime_error("cannot parse map terrain: " + parsed.error->message);
         }
         selected_tnt_ = std::move(*parsed.map);
+        selected_tnt_revision_ = oa::present::scene::new_terrain_revision();
     }
     auto& picture = map_picture_state();
     if (selected_tnt_->minimap) {
@@ -660,6 +662,7 @@ int32_t Runtime::select_map(std::string_view name) {
         );
     selected_ota_document_ = std::move(scenario_document);
     selected_tnt_ = std::move(*terrain.map);
+    selected_tnt_revision_ = oa::present::scene::new_terrain_revision();
     selected_map_name_runtime_ = name;
     selected_start_markers_.clear();
     if (unloadable_map_name_ == name)

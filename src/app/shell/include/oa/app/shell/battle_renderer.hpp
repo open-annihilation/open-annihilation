@@ -6,6 +6,8 @@
 // before each battle frame, since Settings may change it during a match.
 #pragma once
 
+#include "oa/app/shell/live_picture.hpp"
+
 #include <cstdint>
 #include <optional>
 
@@ -29,6 +31,11 @@ struct BattleRendererChoice {
     bool fail_card{};
     /// Take SDL's software renderer for a card that can draw the battle.
     bool force_capable{};
+    /// Turn the battle's view for the picture of a check that moves no camera
+    /// (--check-live-renderer).
+    bool check_turned{};
+    /// Draws the battle's turned view; a null table refuses the turn.
+    LivePictureHooks live{};
 };
 
 } // namespace oa::app

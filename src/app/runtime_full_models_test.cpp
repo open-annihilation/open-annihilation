@@ -4473,6 +4473,16 @@ void test_pack_colours() {
         OA_CHECK(shows(pack_pixel(drawn, unit_x, 1), 40, 200, 40));
         OA_CHECK(shows(pack_pixel(drawn, unit_x, 2), 40, 40, 200));
         OA_CHECK(shows(pack_pixel(drawn, unit_x, 3), 100, 100, 100));
+        // The faces the game's own model gives stay beside the pack's, for a
+        // view that draws none of its pictures.
+        const auto& object = draw::prepare_model(scene.library, pack.drawn).mesh.objects[0];
+        const auto game_faces = oa::present::scene::game_faces(object);
+        OA_CHECK(game_faces.size() == object.faces.size() && !game_faces.empty());
+        for (std::size_t at = 0; at < game_faces.size(); ++at) {
+            OA_CHECK(object.faces[at].colours != nullptr);
+            OA_CHECK(game_faces[at].colours == nullptr && game_faces[at].corners.empty());
+            OA_CHECK(game_faces[at].primitive == object.faces[at].primitive);
+        }
         // Nothing past the square.
         OA_CHECK(drawn.at(unit_x + pack_half_side + 4, unit_z)[3] == 0);
         OA_CHECK(card.stage.counts().frames_placed == 1);

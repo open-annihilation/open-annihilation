@@ -51,6 +51,69 @@ uint16_t packed(uint32_t colour) {
     );
 }
 
+/// Writes the line that names the turned view and what it was drawn from.
+void report_turned(
+    std::ostream& report, int32_t width, int32_t height, const TurnedPicture& turned
+) {
+    const auto& counts = turned.counts;
+    report << "Turned view: " << width << 'x' << height << " at zoom " << turned.zoom << ", "
+           << counts.ground << " ground triangles, " << counts.models << " models, "
+           << counts.sprites << " sprites, " << counts.shadows << " shadows, " << counts.particles
+           << " points, " << counts.lines << " lines.\n";
+}
+
+/// Returns what drew a turned view, as the report calls it.
+std::string_view turned_backend(const TurnedPicture& turned) noexcept {
+    return turned.counts.by_processor ? "CPU depth fallback" : "live GPU";
+}
+
+/// Draws a map's bare ground from another side, for a check.
+///
+/// @param live the renderer that turns a view
+/// @param profile the ground's colours and its cells
+/// @param match its number
+/// @param camera the map pixel at the picture's top left, seen from above
+/// @param width the picture's width
+/// @param height its height
+/// @return the picture; throws std::runtime_error where there is none
+TurnedPicture turned_ground(
+    const oa::app::LivePictureHooks& live,
+    const oa::present::GameRenderProfile& profile,
+    uint64_t match,
+    std::pair<int32_t, int32_t> camera,
+    int32_t width,
+    int32_t height
+) {
+    if (live.draw == nullptr || !live.ready(live.context, nullptr))
+        throw std::runtime_error("This build cannot turn the terrain.");
+    oa::app::LivePlace place{};
+    place.terrain = profile.terrain;
+    place.pose = {check_yaw, check_pitch, true};
+    place.corner = {static_cast<double>(camera.first), static_cast<double>(camera.second)};
+    place.width = width;
+    place.height = height;
+    const auto prepared = live.prepare(live.context, place);
+    if (!prepared)
+        throw std::runtime_error("The turned terrain has no view.");
+    const oa::present::scene::Frame bare{};
+    oa::app::LiveView view{};
+    view.frame = &bare;
+    view.profile = &profile;
+    view.match = match;
+    view.camera = *prepared;
+    view.width = width;
+    view.height = height;
+    view.name = "kingdoms";
+    TurnedPicture turned;
+    turned.pixels.resize(static_cast<std::size_t>(width) * static_cast<std::size_t>(height));
+    std::string reason;
+    if (live.draw(live.context, view, turned.pixels, turned.counts, reason) !=
+        oa::app::LiveStop::none)
+        throw std::runtime_error("The turned terrain could not be drawn: " + reason);
+    turned.drawn = true;
+    return turned;
+}
+
 /// Returns a frame's pixels as 32-bit words in one of the two colours a
 /// 1-5-5-5 sample is shown in.
 std::vector<uint32_t>
@@ -105,6 +168,22 @@ void draw_battlefield(MatchSoftware& source, MatchSoftware& target, present::sce
     draw(0, fog);
     present::scene::replay_quads(world.shroud, target.backend, pictures, map);
     draw(fog, world.draws.size());
+}
+
+/// Counts what the walk recorded without a place on the map; nothing where it
+/// placed everything. A turned view leaves out such pictures and lines, and
+/// lays such points on the map's floor.
+void report_unplaced(std::ostream& report, const present::scene::KingdomsFrame& world) {
+    const auto pictures = std::ranges::count_if(world.sprites, [](const auto& sprite) {
+        return !sprite.world_position;
+    });
+    const auto lines =
+        std::ranges::count_if(world.lines, [](const auto& line) { return !line.world; });
+    const auto points = world.unplaced_points;
+    if (pictures == 0 && lines == 0 && points == 0)
+        return;
+    report << "Without a place in the turned view: " << pictures << " pictures, " << lines
+           << " lines, " << points << " points.\n";
 }
 
 /// Returns the battlefield's part of a frame, which starts at its top left.
@@ -188,6 +267,17 @@ void GroundPicture::show_ground(
     view.camera_x = camera.first;
     view.camera_y = camera.second;
 
+    if (choice != nullptr && choice->check_turned) {
+        if (mode != Renderer::full_3d)
+            throw std::runtime_error("The turned terrain needs a 3D renderer.");
+        const auto turned =
+            turned_ground(choice->live, profile, view.match, camera, frame.width(), frame.height());
+        pixels = turned.pixels;
+        report << "Renderer: " << graphics::renderer_text(mode) << " (" << turned_backend(turned)
+               << ")\n";
+        report_turned(report, frame.width(), frame.height(), turned);
+        return;
+    }
     for (const auto candidate : {Renderer::software, Renderer::hardware_2d, Renderer::full_3d}) {
         if (candidate != mode && (!ladder || asked))
             continue;
@@ -219,10 +309,17 @@ void GroundPicture::show_ground(
     }
 }
 
-void MatchSoftware::begin_picture(bool card) {
+void MatchSoftware::note_places(std::span<const KingdomsPoint> points) {
+    if (recording)
+        placed.assign(points.begin(), points.end());
+}
+
+void MatchSoftware::begin_picture(bool card, std::optional<CardAim> shown) {
     present::scene::clear_frame(world);
     replayed = {};
+    placed.clear();
     for_card = card;
+    aim = card ? shown : std::nullopt;
     if (card)
         std::fill_n(frame.pixels(), frame.pixel_count(), uint16_t{});
     recording = true;
@@ -295,8 +392,13 @@ CardResult MatchSoftware::draw_on_card(
         ui::hud::not_implemented("battle camera");
     if (!profile || !profile->terrain)
         ui::hud::not_implemented("battle terrain");
-    const auto field = battlefield(frame, game);
+    auto field = battlefield(frame, game);
+    if (aim) {
+        field.width = aim->size.x;
+        field.height = aim->size.y;
+    }
     CardView view{};
+    view.zoom = aim ? aim->zoom : 1.0F;
     view.frame = &world;
     view.profile = profile;
     view.match = picture.match;
@@ -304,8 +406,13 @@ CardResult MatchSoftware::draw_on_card(
     view.height = frame.height();
     view.view_width = field.width;
     view.view_height = field.height;
-    view.camera_x = game.view_x;
-    view.camera_y = game.view_y;
+    // The record keeps its own camera. A turned view that failed is straightened
+    // after the walk, which can move the match's.
+    view.camera_x = aim ? world.view.camera_x : game.view_x;
+    view.camera_y = aim ? world.view.camera_y : game.view_y;
+    const auto& turned = picture.turned;
+    if (turned.drawn)
+        view.drawn = turned.pixels;
     CardCounts counts{};
     auto result = picture.card.draw(picture.card.context, view, counts);
     picture.shown =
@@ -313,8 +420,12 @@ CardResult MatchSoftware::draw_on_card(
     if (report != nullptr && result.stop == CardStop::none) {
         report_shroud(*report);
         *report << "Renderer: " << oa::ui::engine_settings::renderer_text(Renderer::full_3d) << " ("
-                << picture.card.name << ")\n";
-        report_card(*report, view, counts);
+                << (turned.drawn ? turned_backend(turned) : picture.card.name) << ")\n";
+        if (turned.drawn) {
+            report_turned(*report, view.view_width, view.view_height, turned);
+            report_unplaced(*report, world);
+        } else
+            report_card(*report, view, counts);
     }
     return result;
 }
@@ -328,11 +439,17 @@ void MatchSoftware::present(
         ui::hud::not_implemented("battle camera");
     const auto asked = picture.renderer();
     const auto mode = asked.value_or(Renderer::software);
-    const bool ladder = picture.choice != nullptr && picture.choice->check_ladder;
+    // Every renderer draws the battle from above at the map's own scale, and
+    // only one of them otherwise.
+    const bool ladder = picture.choice != nullptr && picture.choice->check_ladder && !aim;
     const auto compared = [&](Renderer renderer) {
         return ladder && (!asked || *asked == renderer);
     };
     auto field = battlefield(frame, game);
+    if (aim) {
+        field.width = aim->size.x;
+        field.height = aim->size.y;
+    }
     const std::vector<uint16_t> desktop(frame.pixels(), frame.pixels() + frame.pixel_count());
     field.desktop = desktop;
     const auto shows_through = [&](int32_t x, int32_t y) {

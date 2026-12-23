@@ -45,6 +45,10 @@ struct MarkHooks {
     /// Draws text at the pen in a font slot, -1 for the handler's own, up to
     /// `limit` bytes, inside the text handler's lock.
     void (*label)(void*, int32_t x, int32_t y, const char* text, int32_t slot, int32_t limit){};
+    /// Optional. Finds the pixel the drawn view shows a 16.16 map point at, for a
+    /// view turned to another side; false off the battlefield. Null: the view is
+    /// from above.
+    bool (*screen)(void*, const sim::map::CellPoint& point, present::core::PicturePoint& at){};
     /// Borrows the drawing holder and its backend, sets the blend rule and
     /// releases the holder.
     present::core::HandlerDrawHooks draw{};

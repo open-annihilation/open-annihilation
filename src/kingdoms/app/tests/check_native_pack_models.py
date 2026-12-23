@@ -5,6 +5,7 @@
 """A Kingdoms battle draws a unit from an installed pack's model.
 
 Usage: check_native_pack_models.py card|processor [--pack-memory KIB] GAME [ARGUMENT...]
+       check_native_pack_models.py turned GAME [ARGUMENT...]
        check_native_pack_models.py ice|scenes TOOL GAME [ARGUMENT...]
 
 The check writes a small graphics pack into the player's Graphics folder. It
@@ -23,6 +24,9 @@ With `card` the battles are drawn by Full 3D. With `processor` they are drawn
 by Software and by Hardware 2D, which show the same picture; the pack's
 colours are then the game's own nearest ones, and nothing outside the
 replaced units and their shadows differs from the picture without the pack.
+With `turned` the camera is turned: the lodestone is the pack's model in the
+shipped model's faces, the same picture as from a pack that names no pictures
+for it.
 With `ice` a mod gives Aramon's archers a weapon that freezes, and a zombie
 the pack gives a model of its own ends as a statue in the ice.
 With `scenes` Full 3D draws that statue, the lodestone a player is about to
@@ -213,13 +217,16 @@ LODESTONE_AND_HALL = {"tarlode": (LODESTONE, (square(-CENTRE), square(CENTRE))),
                       "tarhell": (("no-piece-of-the-hall",), ())}
 
 
-def write_pack(user, models):
-    """Write the pack into the player's Graphics folder. Returns how many bytes its models take."""
+def write_pack(user, models, surfaces=True):
+    """Write the pack into the player's Graphics folder. Returns how many bytes its models take.
+
+    Without `surfaces` it names no picture for any model.
+    """
     root = Path(user) / "Graphics" / PACK
     (root / "objects3d").mkdir(parents=True)
     (root / "textures").mkdir()
-    (root / "oagfx.yaml").write_text(manifest([(name, bool(squares)) for name, (_, squares) in models.items()]),
-                                     encoding="utf-8")
+    listed = [(name, surfaces and bool(squares)) for name, (_, squares) in models.items()]
+    (root / "oagfx.yaml").write_text(manifest(listed), encoding="utf-8")
     (root / "textures" / "body.rgba").write_bytes(blocks(BODY_BLOCKS, 2))
     (root / "textures" / "owner.rgba").write_bytes(blocks(OWNER_BLOCKS, 2))
     size = 0
@@ -660,6 +667,37 @@ def middle(frame, x, y):
             for down in range(-INSIDE, INSIDE + 1) for across in range(-INSIDE, INSIDE + 1)]
 
 
+def turned(command):
+    """With the camera turned a model with pictures of its own is drawn as one without them is."""
+    terrain, display, moves, ticks, slot, fact, said, _ = VIEWS["finished"]
+
+    def play(pack, surfaces):
+        name = f"turned, {'with' if pack else 'without'} the pack{'' if surfaces else ', no surfaces'}"
+        with tempfile.TemporaryDirectory() as folder:
+            user = Path(folder) / "player"
+            (user / "Graphics").mkdir(parents=True)
+            if pack:
+                write_pack(user, LODESTONE_AND_HALL, surfaces)
+            pictures, notes = [], []
+            check([*command, "--renderer=full-3d", "--check-live-renderer", "--terrain", terrain,
+                   "--resolution", "640x480", "--match-ticks", str(ticks)], name, [None], None, fact,
+                  "Turned view: 512x432 at zoom 1, ", display=dict(display, moves=moves, view_unit=slot),
+                  turned=True, pictures=pictures, notes=notes, extra=("--user-folder", str(user)), timeout=240)
+            about = [note for note in notes if note.startswith(SAID)]
+            if len(notes) != len(about) + pack or sorted(about) != (sorted(said) if pack else []):
+                sys.exit(f"{name}: the game said {notes}")
+            return pictures[0]
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        with_pictures, without, shipped = pool.map(lambda run: play(*run),
+                                                   ((True, True), (True, False), (False, True)))
+    if with_pictures != without:
+        sys.exit("turned: the pack's pictures change how its lodestone is drawn")
+    if with_pictures == shipped:
+        sys.exit("turned: the pack's lodestone is not drawn")
+    print("pack models: with the camera turned, a model with pictures of its own is drawn as one without")
+
+
 def hold_statue(report, frame, plain):
     """Hold the frozen zombie of a frame to the ice's picture.
 
@@ -780,4 +818,4 @@ if __name__ == "__main__":
     if mode in ("card", "processor"):
         {"card": card, "processor": processor}[mode](arguments, allowed)
     else:
-        {"ice": ice, "scenes": scenes, "--record": record}[mode](arguments)
+        {"turned": turned, "ice": ice, "scenes": scenes, "--record": record}[mode](arguments)

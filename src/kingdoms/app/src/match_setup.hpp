@@ -665,6 +665,13 @@ struct Setup {
     present::core::PictureRect play_area{};
     /// The view's pan and zoom, once the player's choices are known.
     std::unique_ptr<MatchCamera> camera{};
+    /// How far the turned view reaches past the play area, in the pixels of the
+    /// view from above; none while the view is not turned.
+    std::optional<present::core::PictureRect> turned_reach{};
+    TurnedSight turned_sight{};  ///< the sight the turned view was last drawn with
+    bool picked_drawn_ground{};  ///< the last turned pick found the ground the picture shows
+    bool turn_failed_as_asked{}; ///< the turned frame a check has fail was asked for
+    bool told_turn_failed{};     ///< the report names a turned view that could not be drawn
     std::unique_ptr<ui::hud::Radar> battle_map{};
     ui::hud::RadarLoad radar_load{};
     MatchRadar radar_images{};
@@ -1986,10 +1993,46 @@ void bind_radar_textures(Setup& setup, RadarRenderer& renderer);
 /// The desktop and saved game capture rebuild the same pair of radar layers.
 ui::hud::RadarLayout radar_layout(Setup& active);
 
+// Defined in match_turned.cpp.
+
+/// Tells whether the battle's view can be turned: there is a renderer for it,
+/// and it can draw on this machine.
+[[nodiscard]] bool turns_on_card(GroundPicture& picture);
+
+/// Finds where the turned view shows a map point (MatchCamera::screen_place),
+/// for a drawing hook whose context is the match.
+bool turned_place(Setup& state, const sim::map::CellPoint& point, present::core::PicturePoint& at);
+
+/// Returns the part of the map this frame draws, in the pixels of the view
+/// from above: the play area, or all the turned view reaches.
+[[nodiscard]] const present::core::PictureRect& drawn_area(const Setup& state) noexcept;
+
+/// Works out this frame's turned view before the lists and the walk, which
+/// reach as far as it does; none while the view is not turned.
+///
+/// @param[in,out] state the match
+/// @param drawing the frame is about to be drawn, for which a check turns the
+///     view
+void aim_turned_view(Setup& state, bool drawing);
+
+/// Draws the walked battlefield as the turned view shows it, for the card to
+/// lay down (MatchSoftware::draw_on_card); nothing while the view is not
+/// turned. Where it cannot be drawn the view is straightened, and the card
+/// draws the same walk from above; where it needs more room than there is,
+/// the view goes back to where it was last drawn.
+///
+/// @param[in,out] state the match, just walked
+/// @param[in,out] picture takes the picture
+/// @return false when the frame before stays up instead
+[[nodiscard]] bool draw_turned_view(Setup& state, GroundPicture& picture);
+
 // Defined in runtime_pointer_roles.cpp.
 
-/// Lists units the turned camera can still see outside the classic window.
-/// The classic list is left in place when the camera is not turned.
+/// Works out how far the turned view reaches (Setup::turned_reach).
+void reach_turned_view(Setup& active);
+
+/// Lists the units and the features the turned view shows outside the classic
+/// window. The classic list is left in place when the camera is not turned.
 /// @return true when the hot list was replaced and must be restored
 bool widen_turned_list(Setup& active, ui::hud::BattleView& view);
 
@@ -2051,7 +2094,8 @@ void draw_world_frame(
 /// The camera of a visit that draws flames, hail or circle particles. Their
 /// pictures reach the frame as effects.
 /// @param state the match
-/// @return the play area, with the match's effect pictures
+/// @return the part of the map this frame draws (drawn_area), with the match's
+///     effect pictures
 [[nodiscard]] effects::ParticleView particle_view(Setup& state);
 
 /// The draw lock such a visit holds.
@@ -2825,6 +2869,8 @@ struct BattleGesture {
             *state.report << '\n';
             if (state.camera && state.camera->turned())
                 present::live::write_order_cell(order->pos_x, order->pos_z, state.report);
+            if (state.camera && state.camera->turned() && state.picked_drawn_ground)
+                *state.report << "Order target on the drawn ground\n";
             int queued = 0;
             for (uint32_t ref = unit.node_list; ref != 0 && queued < 8;) {
                 const auto* node = state.formations.order(ref);
@@ -2910,6 +2956,13 @@ using namespace match_calls;
 /// The match keeps pointers into its own records. Move ownership, never the records.
 /// The report must outlive shutdown, which can also raise mission events.
 struct LiveBattle {
+    LiveBattle() = default;
+    LiveBattle(const LiveBattle&) = delete;
+    LiveBattle& operator=(const LiveBattle&) = delete;
+
+    /// Has the turned view forget the match (defined in match_turned.cpp).
+    ~LiveBattle();
+
     std::optional<data::persist::SavedGame> resume{};
     bool external_saves{};
     bool use_left_click{};

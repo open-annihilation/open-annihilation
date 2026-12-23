@@ -42,7 +42,7 @@ target_sources(oa-kingdoms-app PRIVATE src/match_setup.cpp src/match_story.cpp s
   src/runtime_match_view.cpp src/runtime_mutators.cpp)
 target_sources(oa-kingdoms-app PRIVATE src/game_sound.cpp src/menu_panels.cpp src/lan.cpp src/campaign.cpp src/campaign_restore.cpp src/campaign_save.cpp src/cinema.cpp src/loading.cpp src/terrain.cpp src/match_terrain.cpp
   src/saved_units.cpp src/gauge_images.cpp src/seat_picture.cpp src/match_types.cpp src/match_motion.cpp src/match_trace.cpp
-  src/leader_board.cpp src/widget_desk.cpp src/diplomacy.cpp src/match_display.cpp src/match_picture.cpp src/renderer_ladder.cpp src/match_walk.cpp src/match_keys.cpp src/map_features.cpp src/match_shroud.cpp src/match_radar.cpp)
+  src/leader_board.cpp src/widget_desk.cpp src/diplomacy.cpp src/match_display.cpp src/match_picture.cpp src/match_turned.cpp src/renderer_ladder.cpp src/match_walk.cpp src/match_keys.cpp src/map_features.cpp src/match_shroud.cpp src/match_radar.cpp)
 target_sources(oa-kingdoms-app PRIVATE src/match_end.cpp src/result_room.cpp
   src/brain_order.cpp src/brain_play.cpp src/pad_menus.cpp)
 add_library(oa::kingdoms::app ALIAS oa-kingdoms-app)
@@ -474,6 +474,13 @@ if(BUILD_TESTING)
     oa-kingdoms-sim-visibility oa-test-support oa-options)
   add_test(NAME kingdoms-app-match-shroud COMMAND oa-kingdoms-app-match-shroud-test)
 
+  add_executable(oa-kingdoms-app-match-turned-test tests/match_turned_test.cpp)
+  target_include_directories(oa-kingdoms-app-match-turned-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-match-turned-test PRIVATE oa-kingdoms-app
+    oa-kingdoms-sim-visibility oa-kingdoms-present-effects oa-kingdoms-present-view
+    oa-kingdoms-ui-hud oa-test-support oa-options)
+  add_test(NAME kingdoms-app-match-turned COMMAND oa-kingdoms-app-match-turned-test)
+
   add_executable(oa-kingdoms-app-map-features-test tests/map_features_test.cpp)
   target_include_directories(oa-kingdoms-app-map-features-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-map-features-test PRIVATE oa-kingdoms-app
@@ -504,7 +511,7 @@ if(BUILD_TESTING)
     # check_match shares a file with the runtime's start, which reaches the
     # window, so a test that reaches the battle or its terrain links it as well.
     foreach(oa_battle_test map-side match-motion flying-repair owner-stream-flyer mirror-stop capture playback
-        lan-room launch-rules lan-control match-display battle-picture card-models)
+        lan-room launch-rules lan-control match-display battle-picture card-models match-turned)
       target_link_libraries(oa-kingdoms-app-${oa_battle_test}-test PRIVATE
         ${oa_kingdoms_app_test_pattern})
     endforeach()
@@ -2729,7 +2736,9 @@ Ticks run: 1470 of 1470.
 
     # Exercise the same frozen desktop and trace through the selected renderer.
     # The ground check supplies the renderer, turn and list of possible backends.
-    function(oa_kingdoms_battle_renderer scene pictures triangles map report ticks trace pin)
+    # `counts` is what the turned view draws of the scene: models, pictures,
+    # shadows of models, points and lines.
+    function(oa_kingdoms_battle_renderer scene counts map report ticks trace pin)
       set(battle_outputs "")
       set(battle "${oa_setup_path}-${scene}-${mode}")
       file(READ "${oa_setup_path}-frame-${report}.txt" desktop)
@@ -2748,33 +2757,46 @@ Ticks run: 1470 of 1470.
       set(objects "")
       if(turn)
         set(battle_digest "")
-        set(objects "Standing pictures: ${pictures}.\nPosed triangles: ${triangles}.\n")
-      endif()
-      # A turned picture names each structure base it levels. The slot is
-      # stable; the depth's printed digits are not, so the log omits them.
-      # The keep has two posed bodies, and each one names slot 22.
-      set(bases "")
-      if(turn AND scene STREQUAL "complete")
-        set(bases "Structure base slot 131.\n")
-      elseif(turn AND scene STREQUAL "product")
-        set(bases "Structure base slot 22.\nStructure base slot 22.\n")
-      elseif(turn AND scene STREQUAL "wall")
-        set(bases "Structure base slot 0.\n")
-      elseif(turn AND scene STREQUAL "fire")
-        set(bases "Structure base slot 130.\n")
-      elseif(turn AND scene STREQUAL "gate")
-        set(bases "Structure base slot 74.\n")
-      elseif(turn AND scene STREQUAL "wreck")
-        set(bases "Structure base slot 0.\n")
-      endif()
-      # The tower's health plate is the 32 by 5 bar under the model. A turn
-      # drops that bar by 24 pixels. The bar's pixels stay the same.
-      if(scene STREQUAL "health")
-        set(plate_y 271)
-        if(turn)
-          set(plate_y 295)
+        set(ladder "")
+        string(REPLACE " " ";" counts "${counts}")
+        list(GET counts 0 models)
+        list(GET counts 1 pictures)
+        list(GET counts 2 shadows)
+        list(GET counts 3 points)
+        list(GET counts 4 lines)
+        string(CONCAT objects "Turned view: 512x432 at zoom 1, N ground triangles, ${models} models, "
+          "${pictures} sprites, ${shadows} shadows, ${points} points, ${lines} lines.\n")
+        # The turned view reaches past the window. It draws the blood on the
+        # ground there, and names a model that stands there.
+        set(spots_fire 80 81)
+        set(spots_flight 9 10)
+        set(spots_hit 9 10)
+        set(spots_gate 158 199)
+        set(spots_wreck 152 199)
+        if(DEFINED spots_${scene})
+          list(GET spots_${scene} 0 window_spots)
+          list(GET spots_${scene} 1 reached_spots)
+          string(REPLACE ", ${window_spots} ground spots" ", ${reached_spots} ground spots"
+            desktop "${desktop}")
         endif()
-        list(APPEND battle_digest --region 195 ${plate_y} 32 5
+        if(scene STREQUAL "fire")
+          string(REGEX REPLACE "(Model slot 130 at [^\n]*\n)"
+            "\\1Model slot 264 at -87,233 layers -130,186..-45,276 -121,120..-54,262 shadow projected\n"
+            desktop "${desktop}")
+        elseif(scene STREQUAL "wreck")
+          string(REGEX REPLACE "(Feature model 5 at [^\n]*\n)"
+            "\\1Model slot 264 at -168,-97 layers -211,-144..-126,-54 -202,-210..-135,-68 shadow projected\n"
+            desktop "${desktop}")
+        endif()
+      endif()
+      # The king's health plate is the 32 by 5 bar under his model. It follows
+      # him in a turned view, and its pixels stay the same.
+      if(scene STREQUAL "health")
+        set(plate 195 271)
+        if(turn)
+          set(plate 206 279)
+        endif()
+        list(APPEND battle_digest --region ${plate} 32 5
           9eb5b6b368a8fe78194aaeae5fa705af0ccb2db256f3198348dc2f0209ffd919)
       elseif(scene STREQUAL "drag")
         # Both strokes across the top of the pointer rectangle, including its corners.
@@ -2783,8 +2805,8 @@ Ticks run: 1470 of 1470.
       endif()
       foreach(backend IN LISTS backends)
         list(LENGTH battle_outputs index)
-        set(result "${bases}Renderer: ${renderer} (${backend})\n")
-        string(APPEND result "${card}${objects}${turn}${ladder}")
+        set(result "Renderer: ${renderer} (${backend})\n")
+        string(APPEND result "${card}${objects}${ladder}")
         string(REGEX REPLACE "(Mixed shroud cells: [0-9]+\\.\n)([BR][a-z]+[ a-z]*: [^\n]*\n)*" "\\1${result}"
           selected "${desktop}")
         file(WRITE "${battle}-${index}.txt" "${selected}")
@@ -2802,8 +2824,7 @@ Ticks run: 1470 of 1470.
 
     # At the classic angle and native scale every pixel of the ground must
     # match the software picture. Each case also checks the path used to draw
-    # it. The cases of the turned view stay registered and do not run: a
-    # Kingdoms battle on the card is not turned yet.
+    # it. The cases of the turned view draw the same battle from another side.
     function(oa_kingdoms_ground_renderer mode)
       set(path "${oa_kingdoms_checks}/ground-${mode}")
       set(check --check-renderer-ladder)
@@ -2814,9 +2835,13 @@ Ticks run: 1470 of 1470.
         string(REPLACE "-turned" "" renderer "${mode}")
         set(check --check-live-renderer)
         set(digest "")
-        set(turn "Turned terrain: stable at the same focus.\n")
+        set(turn "Turned view: 1280x960 at zoom 1, N ground triangles, 0 models, 0 sprites, 0 shadows, 0 points, 0 lines.\n")
       endif()
       set(card "")
+      set(ladder "Renderer ladder: ${renderer}, 0 differing pixels.\n")
+      if(turn)
+        set(ladder "")
+      endif()
       if(mode STREQUAL "full-3d")
         set(card "Card scene: 1280x960, N terrain quads, N sprites, N meshes, N shadows, N shroud tiles.\n")
       endif()
@@ -2826,7 +2851,7 @@ Ticks run: 1470 of 1470.
         set(expected "${path}-${index}.txt")
         file(WRITE "${expected}" "Total Annihilation: Kingdoms\nArchives mounted: 16\n"
           "Terrain: Abnar's Terrace, 288x224 cells\nStartPos1: 37,190 cells\n"
-          "Renderer: ${renderer} (${backend})\n${card}${turn}Renderer ladder: ${renderer}, 0 differing pixels.\n"
+          "Renderer: ${renderer} (${backend})\n${card}${turn}${ladder}"
           "View: 1280x960 at 0,2560 pixels\nColours: palettes/veruna.pcx\n"
           "Ground textures only. No match was started.\n")
         list(APPEND outputs --stdout "${expected}")
@@ -2841,25 +2866,25 @@ Ticks run: 1470 of 1470.
           "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_battle.py" tall ${renderer}
           $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute)
       endif()
-      oa_kingdoms_battle_renderer(battle 2 241 ${oa_replay_100})
-      oa_kingdoms_battle_renderer(pointer 2 241 ${oa_replay_pointer})
-      oa_kingdoms_battle_renderer(walking 2 241 ${oa_replay_walking})
-      oa_kingdoms_battle_renderer(stationary 2 241 ${oa_replay_stationary})
-      oa_kingdoms_battle_renderer(construction 12 241 ${oa_replay_construction})
-      oa_kingdoms_battle_renderer(complete 1 489 ${oa_replay_complete})
-      oa_kingdoms_battle_renderer(builder 2 241 ${oa_replay_builder})
-      oa_kingdoms_battle_renderer(health 12 241 ${oa_replay_health})
-      oa_kingdoms_battle_renderer(selected 2 241 ${oa_replay_selected})
-      oa_kingdoms_battle_renderer(product 2 424 ${oa_replay_product})
-      oa_kingdoms_battle_renderer(drag 2 241 ${oa_replay_drag})
-      oa_kingdoms_battle_renderer(flight 0 505 ${oa_replay_flight})
-      oa_kingdoms_battle_renderer(hit 0 505 ${oa_replay_hit})
-      oa_kingdoms_battle_renderer(wall 6 321 ${oa_replay_wall})
-      oa_kingdoms_battle_renderer(tower 18 241 ${oa_replay_tower})
-      oa_kingdoms_battle_renderer(destruct 1 241 ${oa_replay_destruct})
-      oa_kingdoms_battle_renderer(fire 0 793 ${oa_replay_fire})
-      oa_kingdoms_battle_renderer(gate 0 288 ${oa_replay_gate})
-      oa_kingdoms_battle_renderer(wreck 0 366 ${oa_replay_wreck})
+      oa_kingdoms_battle_renderer(battle "1 4 1 0 0" ${oa_replay_100})
+      oa_kingdoms_battle_renderer(pointer "1 4 1 0 0" ${oa_replay_pointer})
+      oa_kingdoms_battle_renderer(walking "1 4 1 0 0" ${oa_replay_walking})
+      oa_kingdoms_battle_renderer(stationary "1 4 1 0 0" ${oa_replay_stationary})
+      oa_kingdoms_battle_renderer(construction "1 16 1 0 0" ${oa_replay_construction})
+      oa_kingdoms_battle_renderer(complete "2 4 2 0 0" ${oa_replay_complete})
+      oa_kingdoms_battle_renderer(builder "1 4 1 0 12" ${oa_replay_builder})
+      oa_kingdoms_battle_renderer(health "1 16 1 0 0" ${oa_replay_health})
+      oa_kingdoms_battle_renderer(selected "1 4 1 0 12" ${oa_replay_selected})
+      oa_kingdoms_battle_renderer(product "3 5 2 0 0" ${oa_replay_product})
+      oa_kingdoms_battle_renderer(drag "1 4 1 0 0" ${oa_replay_drag})
+      oa_kingdoms_battle_renderer(flight "2 7 2 9 0" ${oa_replay_flight})
+      oa_kingdoms_battle_renderer(hit "2 8 2 14 0" ${oa_replay_hit})
+      oa_kingdoms_battle_renderer(wall "2 8 2 0 0" ${oa_replay_wall})
+      oa_kingdoms_battle_renderer(tower "2 21 2 0 0" ${oa_replay_tower})
+      oa_kingdoms_battle_renderer(destruct "1 3 1 0 0" ${oa_replay_destruct})
+      oa_kingdoms_battle_renderer(fire "3 9 4 84 0" ${oa_replay_fire})
+      oa_kingdoms_battle_renderer(gate "2 10 2 161 0" ${oa_replay_gate})
+      oa_kingdoms_battle_renderer(wreck "2 4 2 152 0" ${oa_replay_wreck})
       foreach(scene IN ITEMS aramon taros factory factory-late siege duel remains ruins
           lightning victory defeat victory-close defeat-close alkhest
           darien darien-selection darien-shots darien-death darien-wreck)
@@ -2868,11 +2893,11 @@ Ticks run: 1470 of 1470.
           ${scene} "${oa_setup_path}" ${renderer} ${check} ${backends} --
           $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute)
       endforeach()
-      # The king's lightning in flight: a bolt on the screen. Full 3D does not
-      # carry it yet. The card's lines lie up to a pixel off the device's, and
+      # The king's lightning in flight: a bolt on the screen, which the turned
+      # view draws too. Full 3D from above does not carry it yet. The card's lines lie up to a pixel off the device's, and
       # where the three colours of a bolt cross, two pixels of this frame fall
       # outside the blend rule.
-      if(NOT mode MATCHES "3d")
+      if(NOT mode MATCHES "3d" OR mode MATCHES "-turned$")
         oa_add_kingdoms_battle_snapshot(native-kingdoms-bolt-${mode} ${Python3_EXECUTABLE}
           "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_battle.py"
           bolt "${oa_setup_path}" ${renderer} ${check} ${backends} --
@@ -2927,6 +2952,11 @@ Ticks run: 1470 of 1470.
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_pack_models.py"
       processor ${oa_pack_models_memory} $<TARGET_FILE:oa-game>
       --game kingdoms --headless-check --skip-intro --mute --seed 7)
+    # And as the turned view does, in the shipped model's faces.
+    oa_add_kingdoms_native_check(native-kingdoms-pack-models-turned ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_pack_models.py"
+      turned $<TARGET_FILE:oa-game>
+      --game kingdoms --headless-check --skip-intro --mute --seed 7)
     oa_add_kingdoms_native_check(native-kingdoms-pack-models-ice ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_pack_models.py"
       ice $<TARGET_FILE:oa-tool> $<TARGET_FILE:oa-game>
@@ -2938,7 +2968,8 @@ Ticks run: 1470 of 1470.
       scenes $<TARGET_FILE:oa-tool> $<TARGET_FILE:oa-game>
       --game kingdoms --headless-check --skip-intro --mute --seed 7)
     foreach(check IN ITEMS native-kingdoms-pack-models native-kingdoms-pack-models-processor
-        native-kingdoms-pack-models-ice native-kingdoms-pack-models-scenes)
+        native-kingdoms-pack-models-turned native-kingdoms-pack-models-ice
+        native-kingdoms-pack-models-scenes)
       if(TEST ${check})
         set_tests_properties(${check} PROPERTIES TIMEOUT 600 PROCESSORS 3)
       endif()
@@ -2957,12 +2988,6 @@ Ticks run: 1470 of 1470.
     oa_kingdoms_terrain_refusal(flat-turn 1 "Kingdoms could not start: The turned terrain needs a 3D renderer."
       --game kingdoms --headless-check --terrain "Abnar's Terrace" --renderer=software
       --check-live-renderer)
-    get_property(oa_registered DIRECTORY PROPERTY TESTS)
-    foreach(check IN LISTS oa_registered)
-      if(check MATCHES "^native-kingdoms-.*-full-3d-turned$" OR check STREQUAL "native-kingdoms-terrain-flat-turn")
-        set_tests_properties(${check} PROPERTIES DISABLED TRUE)
-      endif()
-    endforeach()
     oa_kingdoms_terrain_refusal(no-map 2 "${oa_match_usage}"
       --game kingdoms --headless-check --match-ticks 0)
     oa_kingdoms_terrain_refusal(match-window 2 "${oa_match_usage}"

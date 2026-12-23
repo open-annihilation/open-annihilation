@@ -115,6 +115,7 @@ void record_shimmer(
     draw.key = picture_number(full);
     draw.place = {at.x, at.y};
     draw.world_position = oa::present::scene::FixedPoint{unit.x, unit.y, unit.z};
+    draw.surface_effect = true;
     draw.opacity = opacity;
     const auto place = static_cast<uint32_t>(frame.sprites.size());
     frame.shimmers.push_back(place);

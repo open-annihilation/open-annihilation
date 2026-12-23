@@ -633,9 +633,14 @@ void draw_build_preview(const KingdomsGame& game, DragView& view, const DragHook
     ghost.pos_x = game.point_x;
     ghost.pos_y = game.point_z;
     ghost.pos_z = game.point_y;
-    const auto x = wrap_sub(game.point_x >> pixel_shift, game.view_x);
-    const auto y = oa::base::geometry::whole_view_row(game.point_z, game.point_y, game.view_y);
-    if (!require_hook(hooks.inside, "inside", not_implemented)(ctx, view.playfield, x, y))
+    present::core::PicturePoint at{
+        wrap_sub(game.point_x >> pixel_shift, game.view_x),
+        oa::base::geometry::whole_view_row(game.point_z, game.point_y, game.view_y)
+    };
+    if (hooks.screen ? !hooks.screen(ctx, {game.point_x, game.point_z, game.point_y}, at)
+                     : !require_hook(hooks.inside, "inside", not_implemented)(
+                           ctx, view.playfield, at.x, at.y
+                       ))
         return;
     const auto device = require_hook(hooks.acquire, "acquire", not_implemented)(ctx);
     require_hook(hooks.state, "state", not_implemented)(ctx, device, model_state);
@@ -647,6 +652,13 @@ void draw_build_preview(const KingdomsGame& game, DragView& view, const DragHook
         const auto marker_y = wrap_sub((game.point_y >> pixel_shift) - (centre >> 1), game.view_y);
         const auto frame =
             require_hook(hooks.frame, "frame", not_implemented)(ctx, game.fx_nobuild, first_frame);
+        if (hooks.place)
+            hooks.place(
+                ctx,
+                {game.point_x,
+                 static_cast<int32_t>(static_cast<uint32_t>(int32_t{centre}) << pixel_shift),
+                 game.point_y}
+            );
         require_hook(hooks.picture, "picture", not_implemented)(
             ctx, frame, marker_x, marker_y, 0, 0, 0
         );
@@ -685,6 +697,14 @@ void ui_hud_draw_selected_model(
             box.y1 = oa::base::geometry::whole_view_row(game.drag_z0, game.drag_y0, game.view_y);
             box.x2 = wrap_sub(game.drag_x1 >> pixel_shift, game.view_x);
             box.y2 = oa::base::geometry::whole_view_row(game.drag_z1, game.drag_y1, game.view_y);
+            if (hooks.screen) {
+                // The band runs to a corner off the field too, clipped below.
+                present::core::PicturePoint first{box.x1, box.y1};
+                present::core::PicturePoint last{box.x2, box.y2};
+                (void)hooks.screen(ctx, {game.drag_x0, game.drag_z0, game.drag_y0}, first);
+                (void)hooks.screen(ctx, {game.drag_x1, game.drag_z1, game.drag_y1}, last);
+                box = {first.x, first.y, last.x, last.y};
+            }
         }
         if (game.order_mode == build_mode) {
             const auto colour =

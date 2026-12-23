@@ -425,6 +425,21 @@ struct MatchPainter : present::model::IndexedLayers {
         const auto* frame = present::core::render_frame_pointer(
             cursor, active.animations.sequence(cursor.sequence)
         );
+        // It lies on the ground under the unit.
+        const auto& unit = scene.layers.unit;
+        constexpr int fixed_shift = 16;
+        const auto ground = static_cast<uint32_t>(sim::map::map_ground_height(
+            active.game, active.env.plots, {unit.pos_x, unit.pos_y, unit.pos_z}
+        ));
+        pictures.place(
+            pictures.context,
+            present::view::unproject_point(
+                at,
+                static_cast<int32_t>(ground << fixed_shift),
+                active.game.view_x,
+                active.game.view_y
+            )
+        );
         pictures.draw(pictures.context, frame, at.x, at.y, shadow, fade, opacity);
     }
 
@@ -458,7 +473,7 @@ struct MatchPainter : present::model::IndexedLayers {
     static void draw_attached(Setup& active, oa_ref32 link) {
         if (link > spray_base) {
             auto& spray = model_spray(active, link);
-            const auto& box = active.play_area;
+            const auto& box = drawn_area(active);
             effects::render_draw_spray_particles(
                 spray.emitter.list,
                 spray.store.drops,
@@ -497,7 +512,7 @@ struct MatchPainter : present::model::IndexedLayers {
             smoke_draw.context = &active;
             smoke_draw.smoke = [](void* session, const effects::SmokeSprite& puff) {
                 auto& state = match(session);
-                const auto& box = state.play_area;
+                const auto& box = drawn_area(state);
                 effects::render_draw_smoke_sprite(
                     state.game,
                     {box.x1, box.y1, box.x2, box.y2},
@@ -512,11 +527,8 @@ struct MatchPainter : present::model::IndexedLayers {
             return;
         }
         const auto& list = model_fire(active, link).emitter;
-        const auto& box = active.play_area;
         const auto& hooks = active.battle.hooks;
-        const effects::ParticleView camera{
-            active.game, {box.x1, box.y1, box.x2, box.y2}, effect_pictures(active)
-        };
+        const auto camera = particle_view(active);
         const effects::ParticleDrawHooks device{
             hooks.context, hooks.holder, hooks.acquire, hooks.release
         };
@@ -1053,6 +1065,7 @@ void draw_feature(void* context, sim::map::MapPlot& plot, int32_t x, int32_t z) 
     };
     draw.draw = active.world_effects.pictures.draw;
     draw.standing = active.world_effects.pictures.standing;
+    draw.place = active.world_effects.pictures.place;
     draw.first = [](void* owner, oa_ref32 link) -> const formats::gaf::Frame* {
         const auto* sequence = match(owner).animations.sequence(link);
         return sequence && !sequence->frames.empty() ? &sequence->frames.front() : nullptr;

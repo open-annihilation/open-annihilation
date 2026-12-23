@@ -31,8 +31,10 @@ void lay_grid(KingdomsFrame& frame, int32_t left, int32_t top) {
     // The first tile starts on the view's first pixel or before it.
     fog.offset_x = left - (floor_divided(left - 1, edge) + 1) * edge;
     fog.offset_z = top - (floor_divided(top - 1, edge) + 1) * edge;
-    fog.width = (frame.view.width - fog.offset_x + edge - 1) / edge;
-    fog.height = (frame.view.height - fog.offset_z + edge - 1) / edge;
+    // Zoomed out, the view shows more of the map than the frame has pixels.
+    const auto& view = frame.view;
+    fog.width = (std::max(view.width, view.clip.right) - fog.offset_x + edge - 1) / edge;
+    fog.height = (std::max(view.height, view.clip.bottom) - fog.offset_z + edge - 1) / edge;
     fog.camera_x = frame.view.camera_x;
     fog.camera_y = frame.view.camera_y;
     fog.first_cell_x = floor_divided(fog.camera_x + fog.offset_x - half_cell, edge);

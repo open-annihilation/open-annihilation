@@ -18,24 +18,47 @@ from check_native_skirmish import FRAMES, fallen_gate, outcome_orders
 # Where a finished structure is in view, which Software alone smooths.
 SMOOTHED = ("aramon", "factory", "factory-late", "siege", "duel", "remains", "ruins")
 
-# Camera origin, visible units, mixed sight cells, standing cutouts and posed triangles.
+# Camera origin, visible units and mixed sight cells.
 CIRCLE = {
-    "aramon": (249, 2377, 2, 53, 1, 489),
-    "taros": (2264, 312, 2, 68, 85, 264),
-    "factory": (249, 2377, 2, 53, 1, 489),
-    "factory-late": (2264, 312, 2, 68, 85, 264),
-    "siege": (2320, 633, 2, 27, 0, 288),
-    "duel": (2248, 828, 1, 65, 0, 264),
-    "remains": (2253, 817, 1, 65, 0, 264),
-    "ruins": (2272, 769, 4, 68, 26, 366),
-    "lightning": (2260, 300, 3, 64, 0, 505),
-    "bolt": (2335, 638, 2, 64, 18, 241),
-    "victory": (192, 2408, 0, 43, 2, 0),
-    "defeat": (192, 2408, 0, 43, 2, 0),
+    "aramon": (249, 2377, 2, 53),
+    "taros": (2264, 312, 2, 68),
+    "factory": (249, 2377, 2, 53),
+    "factory-late": (2264, 312, 2, 68),
+    "siege": (2320, 633, 2, 27),
+    "duel": (2248, 828, 1, 65),
+    "remains": (2253, 817, 1, 65),
+    "ruins": (2272, 769, 4, 68),
+    "lightning": (2260, 300, 3, 64),
+    "bolt": (2335, 638, 2, 64),
+    "victory": (192, 2408, 0, 43),
+    "defeat": (192, 2408, 0, 43),
     # The close victory camera sits on the king at (149, 47). The tower
     # that stands beside him is the second unit in that view.
-    "victory-close": (2128, 511, 2, 51, 1, 241),
-    "defeat-close": (2356, 446, 1, 53, 0, 264),
+    "victory-close": (2128, 511, 2, 51),
+    "defeat-close": (2356, 446, 1, 53),
+}
+# What the turned view draws: models, pictures, shadows of models, points and lines.
+TURNED = {
+    "aramon": (2, 3, 2, 0, 0),
+    "taros": (1, 88, 1, 0, 0),
+    "factory": (2, 3, 2, 0, 0),
+    "factory-late": (2, 88, 2, 0, 0),
+    "siege": (2, 4, 2, 161, 0),
+    "duel": (2, 7, 2, 5, 0),
+    "remains": (2, 7, 2, 5, 0),
+    "ruins": (4, 42, 3, 115, 0),
+    "lightning": (2, 5, 2, 6, 0),
+    "bolt": (1, 39, 1, 0, 560),
+    "victory": (0, 3, 0, 0, 0),
+    "defeat": (0, 3, 0, 0, 0),
+    "victory-close": (2, 4, 2, 560, 0),
+    "defeat-close": (1, 3, 1, 442, 0),
+    "alkhest": (1, 7, 1, 0, 0),
+    "darien": (12, 81, 0, 0, 0),
+    "darien-selection": (12, 81, 0, 0, 144),
+    "darien-shots": (5, 91, 0, 28, 0),
+    "darien-death": (4, 93, 0, 47, 0),
+    "darien-wreck": (4, 93, 0, 47, 0),
 }
 
 
@@ -125,6 +148,8 @@ def main(scene, setup, renderer, comparison, *args):
     card = renderer == "full-3d" and not turned
     facts = [CARD_LADDER, "Card scene: 640x480, "] if card else [
         f"Renderer ladder: {renderer}, 0 differing pixels."]
+    if turned:
+        facts = []
     ticks = 100
     region = None
     if scene in CIRCLE:
@@ -132,7 +157,7 @@ def main(scene, setup, renderer, comparison, *args):
         command += ["--terrain", "Inner Circle", "--resolution", "640x480"]
         ticks, requested, display, frame, trace = circle_frame(scene, setup, facts)
         display["random_start_locations"] = False
-        x, y, count, mixed, standing, triangles = CIRCLE[scene]
+        x, y, count, mixed = CIRCLE[scene]
         view = f"{x},{y} pixels, visible units: {count}"
         if scene.startswith(("victory", "defeat")):
             # The solid stem of the gold T stays on the desktop in both cameras.
@@ -141,10 +166,10 @@ def main(scene, setup, renderer, comparison, *args):
         elif scene == "siege":
             # The fireball in flight toward the gate, below it, just left
             # the enemy monarch to the south. The turned camera draws it
-            # lower and to the right.
+            # to the right.
             if turned:
-                region = (215, 380, 11, 11,
-                          "6fb51dba2ddfb9a88f4932d3f1df23ba7a8a2b961179688b17087376229dc672")
+                region = (221, 340, 11, 11,
+                          "b9c0d6d7b8fda0ea0f52c069b0d50ac891ba7eeafde6142a3c79fa7060e44f94")
             else:
                 region = (195, 335, 11, 11,
                           "107827b9210ade1471deeaae15f9fc7ced0e6b10b8becaed984a4d6e7a3091eb")
@@ -154,7 +179,7 @@ def main(scene, setup, renderer, comparison, *args):
         frame = "5b5ff73ef12a29f11dcd1db4da10048e5347cd9418fcc40243654cf496100dce"
         trace = "0580fd3d460b18f43aeb1ce2ad136b3dc65e44eb0f35ed227b698c912c78afdf"
         facts += ["Terrain: Alkhest Quadrille, 322x328 cells", "arrived at tick 34"]
-        view, mixed, standing, triangles = "528,664 pixels, visible units: 1", 58, 3, 241
+        view, mixed = "528,664 pixels, visible units: 1", 58
     else:
         steps = darien_steps()
         facts += ["Book of Darien, chapter 1: All Hell Broken Loose", "Mission started. Live units: 62."]
@@ -169,7 +194,7 @@ def main(scene, setup, renderer, comparison, *args):
                     region = (0, 0, 512, 432, "1c142bf2149bd6c08693643c22d58794b5b19ccd834416cb8c3424b8d5d91bc1")
             trace = "c7d9e278e3e9180e243afe61d416695c0e1d38aaccfbf4f95d1465481fe89034"
             facts.append("Map ticks: 100, trigger hits: 22, victory checks: 4, defeat checks: 4.")
-            view, mixed, standing, triangles = "976,2512 pixels, visible units: 12", 24, 3, 2136
+            view, mixed = "976,2512 pixels, visible units: 12", 24
         else:
             moves = [(1, 72, 81, 116)]
             display = dict(view_unit=72)
@@ -189,7 +214,7 @@ def main(scene, setup, renderer, comparison, *args):
                           "Tick 200: state 924b19f9, units 62, players 3, projectiles 7",
                           "Model slot 265 at 232,214", "health 472 seat 1 orders Attack_Melee",
                           "Linked shot pictures: 4.", "Blood drawn: 28 drops, 0 ground spots."]
-                view, mixed, standing, triangles = "1039,2245 pixels, visible units: 5", 43, 10, 566
+                view, mixed = "1039,2245 pixels, visible units: 5", 43
             elif scene == "darien-blood":
                 # The same encounter later: every drop has landed by tick 260,
                 # and the zombie's blood lies on the ground as 49 spots.
@@ -198,7 +223,7 @@ def main(scene, setup, renderer, comparison, *args):
                 trace = "fb8d08ed339060e2ef978064f09c296a71c4928290d43612842f15dda20846a5"
                 facts += ["Tick 200: state 924b19f9, units 62, players 3, projectiles 7",
                           "Blood drawn: 0 drops, 49 ground spots."]
-                view, mixed, standing, triangles = "1039,2158 pixels, visible units: 3", 50, 0, 0
+                view, mixed = "1039,2158 pixels, visible units: 3", 50
             elif scene == "darien-shots-off":
                 # With show blood off no hit asks for the blood piece, sprays
                 # or draws anything: the match plays as the original plays it
@@ -212,7 +237,7 @@ def main(scene, setup, renderer, comparison, *args):
                           "Tick 200: state 924b19f9, units 62, players 3, projectiles 7",
                           "Model slot 265 at 232,214", "health 479 seat 1 orders Attack_Melee",
                           "Linked shot pictures: 4."]
-                view, mixed, standing, triangles = "1039,2245 pixels, visible units: 5", 43, 10, 566
+                view, mixed = "1039,2245 pixels, visible units: 5", 43
             elif scene == "darien-death":
                 moves = [(1, 72, 81, 156)]
                 ticks = 250
@@ -221,7 +246,7 @@ def main(scene, setup, renderer, comparison, *args):
                 facts += ["Tick 200: state f2996ea9, units 62, players 3, projectiles 7",
                           "Feature model 63 at 232,213 layers 182,188..246,227 empty shadow none",
                           "MOVE slot 72 final XYZ 84912341,5242880,164004622 arrived at tick 204"]
-                view, mixed, standing, triangles = "1039,2246 pixels, visible units: 4", 43, 6, 566
+                view, mixed = "1039,2246 pixels, visible units: 4", 43
             elif scene == "darien-wreck":
                 moves = [(1, 72, 81, 156)]
                 ticks = 280
@@ -230,7 +255,7 @@ def main(scene, setup, renderer, comparison, *args):
                 facts += ["Tick 200: state f2996ea9, units 62, players 3, projectiles 7",
                           "Feature model 63 at 232,213 layers 182,188..246,227 empty shadow none",
                           "MOVE slot 72 final XYZ 84912341,5242880,164004622 arrived at tick 204"]
-                view, mixed, standing, triangles = "1039,2246 pixels, visible units: 4", 43, 6, 566
+                view, mixed = "1039,2246 pixels, visible units: 4", 43
             else:
                 sys.exit(f"Unknown scene {scene}")
 
@@ -244,17 +269,18 @@ def main(scene, setup, renderer, comparison, *args):
         if scene in SMOOTHED:
             preferences = UNSMOOTHED
     if turned:
-        facts += [f"Standing pictures: {standing}.", "Turned terrain: stable at the same focus."]
-        if triangles:
-            facts.append(f"Posed triangles: {triangles}.")
+        # Nothing the walk recorded may lack a place on the map.
+        without += ("Without a place in the turned view",)
+        models, pictures, shadows, points, lines = TURNED[scene]
+        facts += ["Turned view: 512x432 at zoom 1, ",
+                  f" ground triangles, {models} models, {pictures} sprites, {shadows} shadows, "
+                  f"{points} points, {lines} lines."]
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "battle.oat"
         command += ["--match-ticks", str(requested), "--trace-digest", path]
         report = check(command, scene, steps, None if turned else frame, *facts,
                        moves=moves, display=display, turned=turned, region=region,
                        preferences=preferences, without=without, snapshot=card)
-        if turned and not triangles and "Posed triangles:" in report:
-            sys.exit(f"Unexpected models in {scene}\n{report}")
         if not any(f"Renderer: {renderer} ({backend})" in report.splitlines() for backend in backends):
             sys.exit(f"Unexpected renderer for {scene}\n{report}")
         if scene in ("duel", "remains", "ruins"):
@@ -329,13 +355,13 @@ def play(renderer, backend, *args):
 
 if __name__ == "__main__":
     if sys.argv[1] == "tall":
-        # At maximum height the terrain leaves too little space on its page for the commander.
+        # The tallest battlefield shows the most ground at once.
         renderer = sys.argv[2]
         check([*sys.argv[3:], "--terrain", "Abnar's Terrace", "--resolution", "640x2048",
                "--match-ticks", "100", "--seed", "7", f"--renderer={renderer}", "--check-live-renderer"],
-              "tall battlefield", [None], None, "Battle view: 640x2048", "Posed triangles: 241.",
-              "Turned terrain: stable at the same focus.", f"Renderer ladder: {renderer}, 0 differing pixels.",
-              turned=True, size=(640, 2048))
+              "tall battlefield", [None], None, "Battle view: 640x2048", "Turned view: 512x2000 at zoom 1, ",
+              " ground triangles, 1 models, 4 sprites, 1 shadows, 0 points, 0 lines.",
+              turned=True, size=(640, 2048), without=("Without a place in the turned view",))
     elif sys.argv[1] == "play":
         play(*sys.argv[2:])
     else:

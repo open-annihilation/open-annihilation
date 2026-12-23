@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // A Full 3D frame packs an installed face into the card's model pages.
+#include "live_scene_test_inputs.hpp"
 #include "renderer_live_scene.hpp"
 
 #include "oa/formats/gaf.hpp"
@@ -64,7 +65,7 @@ struct Stage {
     oa::app::WorldDrawList draws{};
     std::array<uint16_t, 1> coverage{1};
     std::array<uint16_t, 1> mapped{1};
-    live::Inputs inputs{};
+    live::TestInputs inputs{};
     live::Scene scene{};
     std::string error{};
     std::shared_ptr<models::Model> source{std::make_shared<models::Model>()};
@@ -704,6 +705,54 @@ void check_a_lit_face() {
     OA_CHECK(!find_texel(plain.scene, shaded).has_value());
 }
 
+/// A graphics pack's model with pictures of its own is drawn turned in the
+/// game's own faces, as one without them is: a face the pack covers in
+/// colours of its own, and one it gives its owner's colour, each keep the
+/// installed picture of the texture the game names there. So both where the
+/// card draws the model and where the frame's vertices do.
+void check_a_dressed_model() {
+    const Claims claims;
+    const std::vector<uint8_t> own_texels = {200, 48, 40, 255};
+    const oa::present::scene::ColourPicture own{"own", own_texels.data(), 1, 1, false};
+    const std::array<oa::present::scene::PicturePoint, 3> corners{{{0, 0}, {65536, 0}, {0, 65536}}};
+    const uint8_t team_index = kFallback;
+    std::array<oa::present::scene::FacePicture, 10> team{};
+    team.fill({&team_index, 1, 1});
+    const auto picture = solid(1, 1, 90, 160, 230);
+    const uint8_t shown[4] = {90, 160, 230, 255};
+    for (const bool on_card : {true, false})
+        for (const bool owner_colour : {true, false}) {
+            Stage stage;
+            stage.inputs.models_on_card = on_card;
+            OA_CHECK(install(stage, "panel", 0, picture, 1, 1));
+            gpu::bind_drawing_replacements(&stage.lookup, "");
+            add_face(stage, "panel", 0, true, 0);
+            prepare(stage);
+            live::BoundTestInputs bound(stage.inputs);
+            drawing::PreparedObject& object = stage.prepared.objects[0];
+            object.game_faces = object.faces;
+            for (auto& face : object.faces) {
+                face.corners = corners;
+                face.picture = nullptr;
+                face.cursor = nullptr;
+                face.sequence = {};
+                face.flags = 0;
+                if (owner_colour) {
+                    face.sequence = team;
+                    face.flags = oa::present::scene::face_animated | oa::present::scene::face_team;
+                } else {
+                    face.colours = &own;
+                }
+            }
+            stage.prepared.mesh_objects[0] = drawing::mesh_object(object);
+            stage.prepared.mesh.from_pack = true;
+            OA_CHECK(live::build(bound.get(), stage.scene, stage.error));
+            OA_CHECK(find_texel(stage.scene, shown).has_value());
+            OA_CHECK(stage.scene.model_count == 1);
+            OA_CHECK(on_card == !stage.scene.cards.instances.empty());
+        }
+}
+
 } // namespace
 
 int main() {
@@ -719,5 +768,6 @@ int main() {
     check_the_atlas_height();
     check_the_rows();
     check_a_lit_face();
+    check_a_dressed_model();
     return oa::test::check_exit_status();
 }

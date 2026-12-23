@@ -51,6 +51,7 @@ Total Annihilation plans `oa::app::WorldDrawList` (`src/app/world_draws.hpp`), w
 - A model (`MeshDraw`) is its posed pieces and the faces of its type (`MeshModel`), with what its game settled about it: whether it is lit, how it is being built, what shadow it casts. `image` is the picture the game's own rasteriser keeps of it, if it keeps one. A model's pieces lie in `mesh_pieces`; `pieces_of` finds them. `cover` is there for a unit turned to stone or ice, whose every face shows the one picture. `piece_still` holds a running texture at its first picture on the pieces marked `piece_cached`.
 - A picture (`SpriteDraw`) is `frame`, palette indices in the colours `use` and `colour_set` name, or `packed`, 16-bit texels with colours of their own. `opacity` is there for a picture that fades; one without it is copied.
 - `fog` is drawn over the first `fog_start` draws, which are all of them unless the planner says otherwise. Without `tiles` the frame has none; without `shapes` the edges of the fog fade instead of following the game's cut-outs.
+- A line has the places of its two ends in the world where its game knows them (`LineDraw::world`), and a square has an entry in `spatial_particles`. A camera that can turn leaves out a line, a square or a picture without one.
 - `commit` and `commit_always` are where a rasteriser that draws models in a working picture of its own writes it back. A backend without one passes them over.
 
 A member arrives with the first backend that reads it.

@@ -99,11 +99,18 @@ marks::Sequence timing_of(const formats::gaf::Sequence& sequence) {
     return {static_cast<uint16_t>(sequence.frames.size()), sequence.frames.front().duration};
 }
 
-/// Draws a cursor picture's frame at a pixel.
+/// Draws a cursor picture's frame at a map point.
 void blit(
-    const MarkView& view, const formats::gaf::Sequence& sequence, int32_t index, PicturePoint at
+    const MarkView& view,
+    const OrderFrame& frame,
+    const formats::gaf::Sequence& sequence,
+    int32_t index,
+    const CellPoint& point
 ) {
     const auto& sprites = view.hooks.sprites;
+    const auto at = project_order_point(point, frame);
+    if (sprites.place)
+        sprites.place(sprites.context, point);
     require_hook(sprites.draw, "ui_hud_draw_scene_node", not_implemented)(
         sprites.context, formats::gaf::frame_at(&sequence, index), at.x, at.y, picture_blend, 0, 0
     );
@@ -170,31 +177,32 @@ void render_draw_range_ring(
     };
     std::vector<present::core::HandlerVertex> vertices;
     vertices.reserve(static_cast<size_t>(count) * 2);
+    std::vector<CellPoint> places;
     int32_t angle = 0;
     for (int32_t i = 0; i < count; ++i) {
-        const auto from = project_order_point(
-            cell(
-                marks::circle_point(mark(centre), static_cast<uint16_t>(angle), magnitude, ground)
-            ),
-            frame
+        const auto first = cell(
+            marks::circle_point(mark(centre), static_cast<uint16_t>(angle), magnitude, ground)
         );
+        const auto from = project_order_point(first, frame);
         angle += step;
-        const auto to = project_order_point(
-            cell(
-                marks::circle_point(mark(centre), static_cast<uint16_t>(angle), magnitude, ground)
-            ),
-            frame
+        const auto last = cell(
+            marks::circle_point(mark(centre), static_cast<uint16_t>(angle), magnitude, ground)
         );
+        const auto to = project_order_point(last, frame);
         if (!inside(from) && !inside(to))
             continue;
         vertices.push_back(vertex(from.x, from.y, colour));
         vertices.push_back(vertex(to.x, to.y, colour));
+        places.push_back(first);
+        places.push_back(last);
     }
     if (!vertices.empty()) {
         locked(view, [&](oa_ref32 backend) {
             require_hook(view.hooks.state, "state", not_implemented)(
                 view.hooks.context, backend, ring_mode, 0
             );
+            if (view.hooks.draw.places)
+                view.hooks.draw.places(view.hooks.draw.context, places);
             require_hook(view.hooks.submit, "submit", not_implemented)(
                 view.hooks.context, backend, line_list, vertices
             );
@@ -203,9 +211,11 @@ void render_draw_range_ring(
     if (!label || vertices.empty())
         return;
     const auto half = static_cast<int32_t>(vertices.size()) / 2;
-    const auto& at = vertices[static_cast<size_t>(std::min(half, place * 3))];
-    const PicturePoint pen{static_cast<int32_t>(at.x), static_cast<int32_t>(at.y)};
-    if (!inside(pen))
+    const auto chosen = static_cast<size_t>(std::min(half, place * 3));
+    const auto& at = vertices[chosen];
+    PicturePoint pen{static_cast<int32_t>(at.x), static_cast<int32_t>(at.y)};
+    if (view.hooks.screen ? !view.hooks.screen(view.hooks.context, places[chosen], pen)
+                          : !inside(pen))
         return;
     require_hook(view.hooks.label, "text_draw_glyphs", not_implemented)(
         view.hooks.context, pen.x, pen.y, label, label_font, label_bytes
@@ -278,12 +288,11 @@ void render_draw_weapon_overlay(
         not_implemented("order cursor");
     const auto& picture = picture_of(view, game.*cursors[cursor]);
     const auto index = marks::target_frame(game.sim_tick, timing_of(picture));
-    const auto at = project_order_point(target, frame);
     locked(view, [&](oa_ref32 backend) {
         require_hook(hooks.draw.set_state, "set_state", not_implemented)(
             hooks.draw.context, backend, picture_state
         );
-        blit(view, picture, index, at);
+        blit(view, frame, picture, index, target);
         point = target;
     });
 }
@@ -319,7 +328,7 @@ void render_draw_cursor_path(
         [&](const marks::Point& at, int32_t index) {
             if (!in_view(view, cell(at)))
                 return false;
-            blit(view, pips, index, project_order_point(cell(at), frame));
+            blit(view, frame, pips, index, cell(at));
             return true;
         }
     );
@@ -352,8 +361,14 @@ void render_draw_target_ring(
     const auto points = marks::target_ring({origin.x, origin.y}, radius);
     for (size_t i = 0; i < points.size(); ++i)
         vertices[i] = vertex(points[i].x, points[i].y, red);
+    std::array<CellPoint, marks::ring_points> places{};
+    for (size_t i = 0; i < points.size(); ++i)
+        places[i] =
+            present::view::unproject_point({points[i].x, points[i].y}, centre.y, frame.x, frame.z);
     locked(view, [&](oa_ref32 backend) {
         require_hook(hooks.state, "state", not_implemented)(hooks.context, backend, ring_mode, 0);
+        if (hooks.draw.places)
+            hooks.draw.places(hooks.draw.context, places);
         require_hook(hooks.submit, "submit", not_implemented)(
             hooks.context, backend, line_strip, vertices
         );

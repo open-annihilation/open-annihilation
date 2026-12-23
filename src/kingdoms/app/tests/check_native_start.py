@@ -87,10 +87,12 @@ def picture_failures(args):
 
 
 def without_counts(out):
-    """The report with the card's counts of drawn things and model pixels as N."""
+    """The report with the card's counts of drawn things, ground and model pixels as N."""
     out = re.sub(r"^(Card scene: \d+x\d+), [1-9]\d* terrain quads, \d+ sprites, \d+ meshes, "
                  r"\d+ shadows, \d+ shroud tiles\.$",
                  r"\1, N terrain quads, N sprites, N meshes, N shadows, N shroud tiles.", out, flags=re.M)
+    out = re.sub(r"^(Turned view: \d+x\d+ at zoom [\d.]+, )[1-9]\d*( ground triangles, )", r"\1N\2", out,
+                 flags=re.M)
     return re.sub(r"^(Blend rule: outside it 0 opaque, 0 blended and )\d+( mesh pixels of )\d+(, 0 on a seam\.)$",
                   r"\1N\2N\3", out, flags=re.M)
 

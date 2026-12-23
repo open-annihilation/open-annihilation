@@ -23,28 +23,32 @@ namespace gpu = renderer_live_gpu;
 namespace model = present::model;
 namespace card = present::gpu_world;
 
-/// Matches the immutable model, prepared textures and complete piece object order.
+/// Matches a retained type's model, coverings and complete piece order.
 /// @param type the retained model type
-/// @param instance the model and current pieces
-/// @param prepared the prepared textures used by the draw
+/// @param handle the model drawn, by its owner
+/// @param mesh the model and what covers its faces
+/// @param pieces the drawn pieces, in order
+/// @param object_of gives a piece's object
 /// @param detail none for complete geometry, otherwise a coarse body variant
-/// @return true when the retained type describes the instance
+/// @return true when the retained type describes the draw
+template <typename Piece, typename ObjectOf>
 bool same_card_type(
     const CardType& type,
-    const sim::model_runtime::Instance& instance,
-    const present::model::PreparedModel& prepared,
+    const std::shared_ptr<const formats::objects3d::Model>& handle,
+    const present::scene::MeshModel& mesh,
+    std::span<const Piece> pieces,
+    ObjectOf object_of,
     std::optional<body_lod::Quality> detail = {}
 ) noexcept {
-    const auto& handle = instance.model_handle();
-    const auto pieces = instance.pieces();
-    if (!handle || type.prepared != &prepared || type.body_detail != detail ||
-        type.model.owner_before(handle) || handle.owner_before(type.model) ||
-        type.objects.size() != pieces.size())
-        return false;
-    for (std::size_t piece = 0; piece < pieces.size(); ++piece)
-        if (type.objects[piece] != pieces[piece].object_index)
-            return false;
-    return true;
+    return handle && type.mesh == &mesh && type.body_detail == detail &&
+           !type.model.owner_before(handle) && !handle.owner_before(type.model) &&
+           std::equal(
+               type.objects.begin(),
+               type.objects.end(),
+               pieces.begin(),
+               pieces.end(),
+               [&](uint32_t object, const Piece& piece) { return object == object_of(piece); }
+           );
 }
 
 /// The most corners, vertices and pieces a type holds, and textures.
@@ -98,9 +102,10 @@ namespace {
 /// its textures, and model_image_key_bit for a polygon of the image key.
 ///
 /// @param polygon the polygon
+/// @param image_key the colour that leaves a hole
 /// @return the word
-uint32_t card_polygon_textures(const CardPolygon& polygon) noexcept {
-    const bool key = polygon.colored && polygon.color == model::image_key;
+uint32_t card_polygon_textures(const CardPolygon& polygon, uint8_t image_key) noexcept {
+    const bool key = polygon.colored && polygon.color == image_key;
     return uint32_t{polygon.first_slot} |
            (uint32_t{polygon.running_slot} << gpu::model_texture_bits) |
            (key ? gpu::model_image_key_bit : 0);
@@ -112,7 +117,8 @@ uint32_t card_polygon_textures(const CardPolygon& polygon) noexcept {
 /// @param[out] type the type, its model and textures already set
 /// @param[out] records its triangle corners
 /// @param source the model
-/// @param pieces the instance's pieces
+/// @param pieces the drawn pieces
+/// @param textured_triangles faces of three corners show their textures too
 /// @param[out] refusal where a limit of the card stops the model, the limit
 ///             and the model's count; left alone otherwise
 /// @return false where the card cannot draw the model
@@ -120,7 +126,8 @@ bool fill_type(
     CardType& type,
     std::vector<uint32_t>& records,
     const formats::objects3d::Model& source,
-    std::span<const sim::model_runtime::PieceState> pieces,
+    std::span<const present::scene::MeshPiece> pieces,
+    bool textured_triangles,
     std::string* refusal = nullptr
 ) {
     const auto over = [&](const char* what, uint64_t limit, uint64_t count) {
@@ -131,7 +138,7 @@ bool fill_type(
     };
     if (pieces.size() > field_limit)
         return over("pieces", field_limit, pieces.size());
-    const auto& prepared = *type.prepared;
+    const auto covers = type.mesh->objects;
     std::map<std::pair<SlotKind, const void*>, uint16_t> slots;
     // Each texture once, as the first primitive to draw with it finds it.
     const auto slot = [&](SlotKind kind, const void* key, CardSlot made) -> int32_t {
@@ -146,8 +153,8 @@ bool fill_type(
     };
     uint32_t vertices = 0;
     for (uint32_t piece = 0; piece < pieces.size(); ++piece) {
-        const uint32_t object_index = pieces[piece].object_index;
-        if (object_index >= source.objects.size() || object_index >= prepared.objects.size())
+        const uint32_t object_index = pieces[piece].object;
+        if (object_index >= source.objects.size() || object_index >= covers.size())
             return false;
         const auto& object = source.objects[object_index];
         type.objects.push_back(object_index);
@@ -155,72 +162,63 @@ bool fill_type(
         type.piece_polygons.push_back(static_cast<uint32_t>(type.polygons.size()));
         if (object.vertices.size() > field_limit - vertices)
             return over("vertices", field_limit, uint64_t{vertices} + object.vertices.size());
-        for (const auto& primitive : prepared.objects[object_index].primitives) {
-            if (static_cast<int32_t>(primitive.source_index) == object.selection_primitive)
+        for (const auto& face : present::scene::game_faces(covers[object_index])) {
+            if (static_cast<int32_t>(face.primitive) == object.selection_primitive)
                 continue;
-            if (primitive.source_index >= object.primitives.size())
+            if (face.primitive >= object.primitives.size())
                 return false;
-            const auto& corners = object.primitives[primitive.source_index].vertex_indices;
+            const auto& corners = object.primitives[face.primitive].vertex_indices;
             if (corners.size() < 3)
                 continue;
-            const bool colored = (primitive.flags & model::primitive_colored) != 0;
-            // A textured polygon draws only with four corners.
-            if (!colored && corners.size() != 4)
+            const bool colored = (face.flags & present::scene::face_colored) != 0;
+            // A textured polygon draws only with four corners, or with three
+            // where the game's do.
+            if (!colored && corners.size() != 4 && !(textured_triangles && corners.size() == 3))
                 continue;
             for (const uint16_t corner : corners)
                 if (corner >= object.vertices.size())
                     return false;
-            const std::string_view texture_name =
-                object.primitives[primitive.source_index].texture_name;
+            const std::string_view texture_name = object.primitives[face.primitive].texture_name;
+            const CardSlot first_picture{
+                .face = &face, .first_frame = true, .texture_name = texture_name
+            };
             int32_t first = 0;
             int32_t running = 0;
             if (colored) {
                 first = running = slot(
                     SlotKind::color,
-                    reinterpret_cast<const void*>(uintptr_t{primitive.color}),
-                    {nullptr, false, primitive.color}
+                    reinterpret_cast<const void*>(uintptr_t{face.color}),
+                    {nullptr, false, face.color}
                 );
-            } else if ((primitive.flags & model::primitive_animated) == 0) {
-                first = running = slot(
-                    SlotKind::fixed,
-                    primitive.frame,
-                    {.primitive = &primitive, .first_frame = true, .texture_name = texture_name}
-                );
-            } else if ((primitive.flags & model::primitive_team) != 0) {
-                first = running = slot(
-                    SlotKind::team,
-                    primitive.texture,
-                    {.primitive = &primitive, .first_frame = true, .texture_name = texture_name}
-                );
+            } else if ((face.flags & present::scene::face_animated) == 0) {
+                first = running = slot(SlotKind::fixed, face.picture, first_picture);
+            } else if ((face.flags & present::scene::face_team) != 0) {
+                first = running = slot(SlotKind::team, face.sequence.data(), first_picture);
             } else {
-                first = slot(
-                    SlotKind::first,
-                    primitive.texture,
-                    {.primitive = &primitive, .first_frame = true, .texture_name = texture_name}
-                );
+                first = slot(SlotKind::first, face.sequence.data(), first_picture);
                 running = slot(
                     SlotKind::running,
-                    &primitive,
-                    {.primitive = &primitive, .first_frame = false, .texture_name = texture_name}
+                    &face,
+                    {.face = &face, .first_frame = false, .texture_name = texture_name}
                 );
             }
             if (first < 0 || running < 0)
                 return over("textures", slot_limit, 0);
             CardPolygon polygon;
             polygon.piece = piece;
-            polygon.primitive = primitive.source_index;
+            polygon.primitive = face.primitive;
             polygon.record = static_cast<uint32_t>(records.size() / 2);
             polygon.corners = static_cast<uint32_t>(corners.size());
             polygon.first_slot = static_cast<uint16_t>(first);
             polygon.running_slot = static_cast<uint16_t>(running);
             polygon.colored = colored;
-            polygon.color = primitive.color;
+            polygon.color = face.color;
             if ((corners.size() - 2) * 3 > field_limit - polygon.record)
                 return over(
                     "triangle corners", field_limit, polygon.record + (corners.size() - 2) * 3
                 );
             // A fan from the first corner, as the scene lists a polygon.
-            const uint32_t textures = card_polygon_textures(polygon);
+            const uint32_t textures = card_polygon_textures(polygon, type.image_key);
             for (std::size_t fan = 1; fan + 1 < corners.size(); ++fan)
                 for (const std::size_t corner : {std::size_t{0}, fan, fan + 1}) {
                     records.push_back(
@@ -247,13 +245,15 @@ bool fill_body_type(
     CardType& type,
     std::vector<uint32_t>& records,
     const formats::objects3d::Model& source,
-    std::span<const sim::model_runtime::PieceState> pieces,
+    std::span<const present::scene::MeshPiece> pieces,
+    bool textured_triangles,
     body_lod::Quality quality
 ) {
     CardType complete;
-    complete.prepared = type.prepared;
+    complete.mesh = type.mesh;
+    complete.image_key = type.image_key;
     std::vector<uint32_t> complete_records;
-    if (!fill_type(complete, complete_records, source, pieces))
+    if (!fill_type(complete, complete_records, source, pieces, textured_triangles))
         return false;
     type.objects = complete.objects;
     type.slots = std::move(complete.slots);
@@ -268,7 +268,7 @@ bool fill_body_type(
         std::vector<uint32_t> primitives;
         for (uint32_t at = first; at < last; ++at) {
             const auto& polygon = complete.polygons[at];
-            if (!polygon.colored || polygon.color != model::image_key)
+            if (!polygon.colored || polygon.color != type.image_key)
                 primitives.push_back(polygon.primitive);
         }
         const auto body = body_lod::make_piece(object, primitives, quality);
@@ -286,7 +286,7 @@ bool fill_body_type(
             faces.push_back({triangle.vertices, triangle.primitive, body.reduced});
         for (uint32_t at = first; at < last; ++at) {
             const auto& polygon = complete.polygons[at];
-            if (!polygon.colored || polygon.color != model::image_key)
+            if (!polygon.colored || polygon.color != type.image_key)
                 continue;
             const auto& corners = object.primitives[polygon.primitive].vertex_indices;
             for (std::size_t fan = 1; fan + 1 < corners.size(); ++fan)
@@ -322,7 +322,7 @@ bool fill_body_type(
             if (polygon.record > field_limit - polygon.corners)
                 return false;
             const auto& original = object.primitives[face.primitive].vertex_indices;
-            const uint32_t textures = card_polygon_textures(polygon);
+            const uint32_t textures = card_polygon_textures(polygon, type.image_key);
             for (std::size_t corner = 0; corner < face.vertices.size(); ++corner) {
                 const auto compact_vertex = compact[face.vertices[corner]];
                 polygon.body_vertices[corner] = static_cast<uint16_t>(compact_vertex);
@@ -389,7 +389,7 @@ void count_cast_corners(CardType& type) {
             const auto& polygon = type.polygons[at];
             const uint32_t count = (polygon.corners - 2) * 3;
             silhouette += count;
-            if (!polygon.colored || polygon.color != model::image_key)
+            if (!polygon.colored || polygon.color != type.image_key)
                 picture += count;
         }
         type.piece_picture_corners.push_back(picture);
@@ -399,45 +399,57 @@ void count_cast_corners(CardType& type) {
 
 } // namespace
 
-int32_t card_type(
-    CardTypes& types,
-    const sim::model_runtime::Instance& instance,
-    const present::model::PreparedModel& prepared
-) {
-    return card_type(types, instance, prepared, {});
+const present::scene::FacePicture*
+shown_picture(const present::scene::MeshFace& face, bool first_frame, uint8_t team) noexcept {
+    const present::scene::FacePicture* picture = face.picture;
+    if ((face.flags & present::scene::face_animated) != 0) {
+        std::size_t index = 0;
+        if ((face.flags & present::scene::face_team) != 0) {
+            index = team;
+        } else if (!first_frame) {
+            if (face.cursor == nullptr || face.cursor->sequence == nullptr)
+                return nullptr;
+            index = face.cursor->frame_index;
+        }
+        picture = index < face.sequence.size() ? &face.sequence[index] : nullptr;
+    }
+    return picture != nullptr && picture->indices != nullptr ? picture : nullptr;
 }
 
 int32_t card_type(
     CardTypes& types,
-    const sim::model_runtime::Instance& instance,
-    const present::model::PreparedModel& prepared,
+    const present::scene::MeshModel& mesh,
+    std::span<const present::scene::MeshPiece> pieces,
+    bool textured_triangles,
     std::optional<body_lod::Quality> detail
 ) {
-    const auto& handle = instance.model_handle();
+    const auto handle = mesh.owner.lock();
     if (!handle)
         return -1;
-    const auto pieces = instance.pieces();
+    const auto object_of = [](const present::scene::MeshPiece& piece) { return piece.object; };
     auto& made = types.by_model[handle.get()];
     for (const uint32_t index : made) {
         const auto& type = types.types[index];
-        if (same_card_type(type, instance, prepared, detail))
+        if (same_card_type(type, handle, mesh, pieces, object_of, detail))
             return type.drawable ? static_cast<int32_t>(index) : -1;
     }
     CardType type;
     type.model = handle;
-    type.prepared = &prepared;
+    type.mesh = &mesh;
+    type.image_key = types.image_key;
     type.body_detail = detail;
     std::vector<uint32_t> records;
     // A model the card cannot draw is kept too, its pieces alone, so that
     // the frames after find it at once.
     std::string refusal;
-    type.drawable = detail ? fill_body_type(type, records, *handle, pieces, *detail)
-                           : fill_type(type, records, *handle, pieces, &refusal);
+    type.drawable =
+        detail ? fill_body_type(type, records, *handle, pieces, textured_triangles, *detail)
+               : fill_type(type, records, *handle, pieces, textured_triangles, &refusal);
     if (!type.drawable) {
         types.refusal = std::move(refusal);
         type.objects.clear();
         for (const auto& piece : pieces)
-            type.objects.push_back(piece.object_index);
+            type.objects.push_back(piece.object);
         type.piece_vertices.clear();
         type.source_vertices.clear();
         type.source_vertex_counts.clear();
@@ -472,8 +484,13 @@ bool cached_card_type(
     const auto found = types.by_model.find(handle.get());
     if (found == types.by_model.end())
         return false;
+    const auto pieces = instance.pieces();
+    const auto object_of = [](const sim::model_runtime::PieceState& piece) {
+        return piece.object_index;
+    };
     for (const uint32_t index : found->second)
-        if (index < types.types.size() && same_card_type(types.types[index], instance, prepared))
+        if (index < types.types.size() &&
+            same_card_type(types.types[index], handle, prepared.mesh, pieces, object_of))
             return types.types[index].drawable;
     return false;
 }
@@ -483,7 +500,7 @@ void trim_card_types(CardTypes& types) {
         return;
     types.types.clear();
     types.by_model.clear();
-    types.by_instance.clear();
+    types.by_pose.clear();
     types.records.clear();
     types.vertices.clear();
     types.revision = new_revision();
@@ -606,8 +623,7 @@ int64_t body_card_positions(
     ModelCards& cards,
     uint32_t type_index,
     const CardType& type,
-    std::span<const sim::model_runtime::PieceState> pieces,
-    std::span<const std::vector<formats::objects3d::FixedVector3>> shown
+    std::span<const present::scene::MeshPiece> pieces
 ) {
     using Point = formats::objects3d::FixedVector3;
     if (type.piece_vertices.size() != pieces.size() + 1 || type.piece_vertices.front() != 0 ||
@@ -617,8 +633,7 @@ int64_t body_card_positions(
     if (type.source_vertices.size() != count)
         return -1;
     const auto points = [&](std::size_t piece) -> std::span<const Point> {
-        return piece < shown.size() ? std::span<const Point>{shown[piece]}
-                                    : std::span<const Point>{pieces[piece].transformed_vertices};
+        return pieces[piece].points;
     };
     for (std::size_t piece = 0; piece < pieces.size(); ++piece) {
         const auto first = type.piece_vertices[piece];
@@ -716,18 +731,16 @@ int64_t card_positions(
     ModelCards& cards,
     uint32_t type_index,
     const CardType& type,
-    std::span<const sim::model_runtime::PieceState> pieces,
-    std::span<const std::vector<formats::objects3d::FixedVector3>> shown
+    std::span<const present::scene::MeshPiece> pieces
 ) {
     if (type.body_detail)
-        return body_card_positions(cards, type_index, type, pieces, shown);
+        return body_card_positions(cards, type_index, type, pieces);
     using Point = formats::objects3d::FixedVector3;
     static_assert(sizeof(Point) == 3 * sizeof(int32_t));
     if (type.piece_vertices.size() != pieces.size() + 1 || type.piece_vertices.front() != 0)
         return -1;
     const auto points = [&](std::size_t piece) -> std::span<const Point> {
-        return piece < shown.size() ? std::span<const Point>{shown[piece]}
-                                    : std::span<const Point>{pieces[piece].transformed_vertices};
+        return pieces[piece].points;
     };
     for (std::size_t piece = 0; piece < pieces.size(); ++piece)
         if (type.piece_vertices[piece + 1] < type.piece_vertices[piece] ||
@@ -1177,7 +1190,7 @@ void card_unit_corners(
         const bool picture = (word & gpu::model_piece_picture) != 0;
         for (uint32_t at = type.piece_polygons[piece]; at < type.piece_polygons[piece + 1]; ++at) {
             const auto& polygon = type.polygons[at];
-            if (picture && polygon.colored && polygon.color == model::image_key)
+            if (picture && polygon.colored && polygon.color == type.image_key)
                 continue;
             const std::size_t slot = std::size_t{instance.textures} +
                                      (first ? polygon.first_slot : polygon.running_slot);

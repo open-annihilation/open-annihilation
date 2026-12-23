@@ -6,6 +6,7 @@
 #include "match_terrain.hpp"
 
 #include "match_card.hpp"
+#include "match_turned.hpp"
 #include "oa/base/geometry.hpp"
 #include "oa/formats/gaf.hpp"
 #include "oa/kingdoms/core/combat/model.h"
@@ -88,17 +89,17 @@ struct MatchSoftware {
     /// The battlefield as the walk leaves it. Its draws borrow the live
     /// textures and pictures until the next walk begins.
     present::scene::KingdomsFrame world{};
+    /// The 16.16 map places of what is drawn next: one for each vertex of a
+    /// batch in the order it has them, or a picture's own. The visit that draws
+    /// it fills them (note_places, match_calls::point_places), and drawing it
+    /// empties them.
+    std::vector<KingdomsPoint> placed{};
     /// How much of the frame this display has drawn itself.
     present::scene::ReplayMark replayed{};
     /// The match's drawing of the meshes a graphics pack gives the model of,
     /// which a frame holds no rectangle for. Null draws none. It outlives
     /// the display's use.
     const present::scene::PackDraws* pack{};
-
-    /// Where the points of the next batch are in the world, 16.16, in the
-    /// order of its vertices. The visit that draws them fills it, and the
-    /// batch empties it.
-    std::vector<KingdomsPoint> point_places{};
 
     /// The walk is under way, so draws go into `world`.
     bool recording{};
@@ -108,6 +109,22 @@ struct MatchSoftware {
 
     /// Whether the walk's draws are kept until a picture is made of them.
     [[nodiscard]] bool deferred() const noexcept { return recording && for_card; }
+
+    /// Set while the view is turned or zoomed on the card: nothing of the
+    /// battlefield is then left on this display, which lies over it.
+    std::optional<CardAim> aim{};
+
+    /// Keeps the map places of what is drawn next, for the record.
+    /// @param points one for each vertex of the lines or points, or a picture's own
+    void note_places(std::span<const KingdomsPoint> points);
+
+    /// Returns the map places kept for a batch about to be recorded.
+    /// @param vertices how many vertices it has
+    /// @return a place for each of them, or none where another number were kept
+    [[nodiscard]] std::span<const KingdomsPoint> places_of(std::size_t vertices) const noexcept {
+        return placed.size() == vertices ? std::span<const KingdomsPoint>(placed)
+                                         : std::span<const KingdomsPoint>{};
+    }
 
     /// The desktop drawn so far is dimmed, and the recorded world still has to be.
     bool world_dims{};
@@ -123,7 +140,9 @@ struct MatchSoftware {
     /// view's reset.
     /// @param card the frame is drawn by a picture afterwards, over a
     ///     transparent desktop; otherwise this display replays it as it goes
-    void begin_picture(bool card);
+    /// @param shown how that picture shows the battlefield, where it is turned
+    ///     or zoomed
+    void begin_picture(bool card, std::optional<CardAim> shown = {});
 
     /// Draws what the walk has recorded and this display has not drawn yet.
     /// Called before anything draws to the display itself.

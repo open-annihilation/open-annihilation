@@ -698,13 +698,16 @@ bool ground_shadow(
 /// @param plan the model's draw (plan_model_draw)
 /// @param[out] mesh the draw; `on_map`, `plain` and `scenery` are left off
 /// @param[in,out] pieces the frame's pieces, which the model's are added to
+/// @param by_faces the draw takes the model's faces and has no picture planned:
+///     the mesh is described as one whose picture is left undrawn
 void describe_mesh(
     const ModelRenderer& renderer,
     const ModelRef& model,
     const LinkedDraw& linked,
     const ModelDrawPlan& plan,
     scene::MeshDraw& mesh,
-    std::vector<scene::MeshPiece>& pieces
+    std::vector<scene::MeshPiece>& pieces,
+    bool by_faces = false
 );
 
 /// Stores a new root shift when any rotation word moved by at least shift_threshold.

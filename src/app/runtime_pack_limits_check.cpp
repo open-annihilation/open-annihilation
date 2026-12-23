@@ -467,11 +467,21 @@ int Runtime::check_pack_limits() {
             for (const auto& face : piece.primitives)
                 corners += (face.vertex_indices.size() - 2) * 3;
         require(corners > 65536, "the huge commander is not past the card's limits");
-        // The card refuses the model, and says which of its limits.
+        // The card refuses the model, and says which of its limits. Without a
+        // card no frame has described its meshes yet.
+        describe_meshes(match_models().draws, match_models().renderer);
         renderer_live_scene::CardTypes types;
         require(
-            renderer_live_scene::card_type(types, *drawn->model.instance, *drawn->model.prepared) <
-                0,
+            renderer_live_scene::card_type(
+                types,
+                drawn->model.prepared->mesh,
+                oa::present::scene::pieces_of(
+                    match_models().draws,
+                    match_models().draws.meshes.at(
+                        static_cast<std::size_t>(drawn - match_models().draws.models.data())
+                    )
+                )
+            ) < 0,
             "the card took the huge commander"
         );
         require(

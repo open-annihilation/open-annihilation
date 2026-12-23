@@ -891,10 +891,16 @@ std::string check_match(
     }
     if (!live && pending.empty() && setup->battle_map && setup->software && !setup->camera) {
         setup->camera = std::make_unique<match_calls::MatchCamera>(*setup);
-        setup->camera->choose(read_camera_choices(std::nullopt, user_folder));
+        auto choices = read_camera_choices(std::nullopt, user_folder);
+        choices.settings.sun_shadows = picture && picture->sun_shadows;
+        setup->camera->choose(choices);
         setup->camera->start_battle();
-        setup->camera->set_turned_drawable(false);
-        setup->picture = picture && picture->choice && !setup->camera->zoomed() ? picture : nullptr;
+        setup->picture = picture && picture->choice ? picture : nullptr;
+        setup->camera->set_turned_drawable(
+            setup->picture &&
+            setup->picture->renderer() == oa::ui::engine_settings::Renderer::full_3d &&
+            turns_on_card(*setup->picture)
+        );
     }
     const auto missing = ticks || snapshot || live ? pending_tick(*setup, output) : std::string{};
     if (snapshot && !ticks && pending.empty() && missing.empty()) {
@@ -1216,8 +1222,10 @@ std::string check_match(
         if (!world.bolts.empty() || !world.rings.empty())
             out << "Effect primitives: " << world.bolts.size() << " bolts, " << world.rings.size()
                 << " rings.\n";
-        if (setup->picture)
+        if (setup->picture) {
+            std::ignore = match_calls::draw_turned_view(*setup, *setup->picture);
             setup->software->present(*setup->picture, setup->battle, out);
+        }
         snapshot->emplace(std::move(frame));
     }
     write_brain_match_report(setup->brain_match.get(), out);

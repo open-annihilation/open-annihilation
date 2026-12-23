@@ -82,7 +82,7 @@ struct InteriorCullSignature {
 };
 
 /// Covers ordered packet data, emitted surfaces, pick bounds and sampled command picks.
-uint64_t interior_cull_signature(const live::Scene& scene, const live::Inputs& in) {
+uint64_t interior_cull_signature(const live::Scene& scene, const live::TestInputs& in) {
     namespace gpu = oa::app::renderer_live_gpu;
     static_assert(sizeof(gpu::Vertex) == 19 * sizeof(float));
     static_assert(sizeof(gpu::ModelInstance) == 14 * sizeof(uint32_t));

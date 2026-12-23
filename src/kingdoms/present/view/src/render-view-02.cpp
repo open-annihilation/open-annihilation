@@ -584,6 +584,18 @@ void render_draw_clipped_beam(
     OutlineVertices vertices{};
     const auto lines =
         clipped_outline({start.x, start.y, finish.x, finish.y}, width, height, ink, ink, vertices);
+    if (!lines.empty() && draw.places) {
+        // The box lies level, half way up between the two points.
+        std::array<CellPoint, std::tuple_size_v<OutlineVertices>> places{};
+        for (size_t i = 0; i < lines.size(); ++i)
+            places[i] = unproject_point(
+                {static_cast<int32_t>(lines[i].x), static_cast<int32_t>(lines[i].y)},
+                middle.y,
+                frame.x,
+                frame.z
+            );
+        draw.places(draw.context, std::span(places).first(lines.size()));
+    }
     if (!lines.empty())
         require_hook(hooks.submit, "submit", not_implemented)(
             hooks.context, backend, line_list, lines

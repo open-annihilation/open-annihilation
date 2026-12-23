@@ -30,6 +30,7 @@
 #include "renderer_proof.hpp"
 #endif
 #include "screen_size.hpp"
+#include "live_battle.hpp"
 #include "sun_shadow_check.hpp"
 #include "oa/app/shell/battle_renderer.hpp"
 #include "oa/formats/graphics_pack/names.hpp"
@@ -300,9 +301,11 @@ bool battle_renderer_choice(Options& options, BattleRendererChoice& choice) {
     choice.check_ladder = options.check_renderer_ladder;
     choice.fail_card = options.fail_full_3d_check;
     choice.force_capable = options.force_capable;
+    choice.check_turned = options.check_live_renderer;
     std::erase_if(options.command_words, [&](std::string_view word) {
         return names_renderer(word) || word == "--check-renderer-ladder" ||
-               word == "--fail-full-3d-check" || word == "--force-capable";
+               word == "--fail-full-3d-check" || word == "--force-capable" ||
+               word == "--check-live-renderer";
     });
     return true;
 }
@@ -3721,6 +3724,8 @@ TurnEnd start_kingdoms(GameTurn& turn) {
     bool cancelled = false;
     BattleRendererChoice battle_renderer;
     const bool own_battle = battle_renderer_choice(options, battle_renderer);
+    LiveBattle live_battle(options.fail_full_3d_check);
+    battle_renderer.live = live_battle.hooks();
     games.battle_renderer = &battle_renderer;
     std::optional<int> result = game_files::start_named_game(
         options,

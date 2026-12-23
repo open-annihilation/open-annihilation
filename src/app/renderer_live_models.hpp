@@ -30,13 +30,13 @@
 namespace oa::app::renderer_live_scene {
 
 /// A texture a model type's polygons draw with: a palette colour, or the
-/// frame present::model::primitive_texture gives a primitive drawing its
-/// first frame or its running one. A frame finds it in the atlas once for
+/// picture shown_picture gives a face drawing its first one or its running
+/// one. A frame finds it in the atlas once for
 /// each team that draws the type.
 struct CardSlot {
-    /// The primitive whose frame it is; null for a colour.
-    const present::model::PreparedPrimitive* primitive{};
-    bool first_frame{}; ///< the primitive's first frame, not its running one
+    /// The face whose picture it is; null for a colour.
+    const present::scene::MeshFace* face{};
+    bool first_frame{}; ///< the face's first picture, not its running one
     uint8_t color{};    ///< the palette colour, for a colour
     /// The 3DO texture name, as stored. Empty for a colour. It addresses a
     /// replacement; the view stays valid while the model the type keeps lives.
@@ -66,7 +66,7 @@ struct CardType {
     /// The model, by its handle's ownership: another model made where a
     /// freed one was never passes for it.
     std::weak_ptr<const formats::objects3d::Model> model{};
-    const present::model::PreparedModel* prepared{};
+    const present::scene::MeshModel* mesh{};
     /// None keeps the complete topology; a value names a coarse body variant.
     std::optional<body_lod::Quality> body_detail{};
     /// Original per-piece vertex indices packed in piece_vertices order. Empty
@@ -92,6 +92,9 @@ struct CardType {
     /// The card draws the model; one it cannot is kept, its pieces alone,
     /// so that a frame finds that at once.
     bool drawable{};
+    /// The colour of a polygon that leaves a hole in a unit's picture
+    /// (ModelPolicy::image_key).
+    uint8_t image_key{1};
 };
 
 /// The types find_card_types found for an instance: complete, low and
@@ -99,7 +102,7 @@ struct CardType {
 /// model and model.
 struct CardInstanceTypes {
     uint64_t revision{};
-    const present::model::PreparedModel* prepared{};
+    const present::scene::MeshModel* mesh{};
     const formats::objects3d::Model* model{};
     std::array<int32_t, 3> types{-1, -1, -1};
 };
@@ -107,6 +110,7 @@ struct CardInstanceTypes {
 /// The model types the card keeps, and their triangle corners, as
 /// renderer_live_gpu::ModelDraws::corners holds them.
 struct CardTypes {
+    uint8_t image_key{1}; ///< CardType::image_key of the types made next
     std::vector<CardType> types{};
     /// The types made from each model, by its address.
     std::unordered_map<const formats::objects3d::Model*, std::vector<uint32_t>> by_model{};
@@ -126,10 +130,10 @@ struct CardTypes {
     /// Coarse variants found before workers start; -1 where unavailable.
     std::vector<int32_t> body_draw_types_low{};
     std::vector<int32_t> body_draw_types_medium{};
-    /// Each instance's types as a frame found them, so that a later frame
-    /// drawing the same instance of the same model need not compare its
+    /// Each pose's types (MeshDraw::pose) as a frame found them, so that a
+    /// later frame drawing the same pose of the same model need not compare its
     /// pieces with every type's again.
-    std::unordered_map<const sim::model_runtime::Instance*, CardInstanceTypes> by_instance{};
+    std::unordered_map<const void*, CardInstanceTypes> by_pose{};
     /// Why the card could not draw the last model card_type first found it
     /// could not, when a limit of the card was the reason: the limit and the
     /// model's count. Empty otherwise. find_card_types says it once, with
@@ -143,6 +147,7 @@ struct CardTable {
     uint32_t type{};
     uint8_t team{};
     uint32_t first{};
+    uint8_t colour_set{}; ///< MeshDraw::colour_set
 };
 
 /// A frame's model draw on the card, for the pick: the unit it draws, where
@@ -323,32 +328,33 @@ struct CardCorner {
     float v{};
 };
 
-/// Returns a type for an instance's model and pieces, made and its corners
+/// Returns the picture a face shows.
+///
+/// @param face a face of a model
+/// @param first_frame it shows the first picture of its sequence, not the running one
+/// @param team the picture of a team's sequence
+/// @return the picture, or null where the face has none that can be drawn
+[[nodiscard]] const present::scene::FacePicture*
+shown_picture(const present::scene::MeshFace& face, bool first_frame, uint8_t team) noexcept;
+
+/// Returns a type for a model and its pieces, made and its corners
 /// added to the records when there is none yet; none where the card cannot
 /// draw the model: a vertex index past its object's vertices, or more
 /// corners, vertices, pieces or textures than a type holds.
 ///
 /// @param[in,out] types the types kept
-/// @param instance the instance drawn
-/// @param prepared the model's textures as prepared
+/// @param mesh the model and what covers its faces, its owner alive
+/// @param pieces the drawn pieces, in their order
+/// @param textured_triangles faces of three corners show their textures too
+///     (ModelPolicy::textured_triangles)
+/// @param detail none for complete geometry, otherwise a coarse body variant
 /// @return the type's place in types.types, or -1
 [[nodiscard]] int32_t card_type(
     CardTypes& types,
-    const sim::model_runtime::Instance& instance,
-    const present::model::PreparedModel& prepared
-);
-
-/// Returns a complete or coarse type with the same material and piece identity.
-/// @param[in,out] types the retained types and triangle corners
-/// @param instance the instance drawn
-/// @param prepared the model's prepared textures
-/// @param detail none for complete geometry, otherwise a coarse body variant
-/// @return the type's place in types.types, or -1 when unsupported
-[[nodiscard]] int32_t card_type(
-    CardTypes& types,
-    const sim::model_runtime::Instance& instance,
-    const present::model::PreparedModel& prepared,
-    std::optional<body_lod::Quality> detail
+    const present::scene::MeshModel& mesh,
+    std::span<const present::scene::MeshPiece> pieces,
+    bool textured_triangles = false,
+    std::optional<body_lod::Quality> detail = {}
 );
 
 /// Checks whether an existing drawable type matches the model and piece order.
@@ -399,23 +405,20 @@ void unmark_cards(ModelCards& cards) noexcept;
 /// draw's vertices taken while it was planned, or an instance's never built.
 ///
 /// Returns model-relative x, height and negated z coordinates; an instance adds
-/// its own world translation when the coordinates are read. Shown vertices
-/// replace the corresponding pieces' transformed vertices. Invalid piece
+/// its own world translation when the coordinates are read. Invalid piece
 /// sizes or exhausted vertex capacity leave the lists unchanged. The bounded
 /// cache verifies source vertices exactly and never changes drawing order.
 ///
 /// @param[in,out] cards the frame's model draws and retained lookup memory
 /// @param type_index the type's place in the scene's kept types
 /// @param type the kept type's piece and vertex ranges
-/// @param pieces the instance's posed pieces
-/// @param shown interpolated piece vertices, or an empty range
+/// @param pieces the draw's posed pieces
 /// @return the first listed vertex, or -1 for invalid sizes or vertex capacity
 [[nodiscard]] int64_t card_positions(
     ModelCards& cards,
     uint32_t type_index,
     const CardType& type,
-    std::span<const sim::model_runtime::PieceState> pieces,
-    std::span<const std::vector<formats::objects3d::FixedVector3>> shown
+    std::span<const present::scene::MeshPiece> pieces
 );
 
 /// Places an instance's vertices on the card: its pieces' records, from the

@@ -11,6 +11,8 @@
 #include "oa/app/shell/frame_pacing.hpp"
 #include "engine_settings_state.hpp"
 #include "full_presentation.hpp"
+#include "live_scene_frame.hpp"
+#include "map_terrain.hpp"
 #include "match_models.hpp"
 #include "device_state.hpp"
 #include "renderer_effect_sources.hpp"
@@ -116,6 +118,10 @@ int Runtime::check_live_renderer() {
     const auto limits = oa::platform::environment_value("OA_PACK_LIMITS");
     if (limits.has_value() && !limits->empty() && limits->front() == '1')
         return check_pack_limits();
+    // OA_TURNED_FRAME=1 draws one turned frame through the games' shared table.
+    const auto turned_frame = oa::platform::environment_value("OA_TURNED_FRAME");
+    if (turned_frame.has_value() && !turned_frame->empty() && turned_frame->front() == '1')
+        return check_turned_frame();
     // OA_MOD_PACKS=draws or none runs the mod's graphics packs match.
     const auto mod_packs = oa::platform::environment_value("OA_MOD_PACKS");
     if (mod_packs.has_value() && !mod_packs->empty())
@@ -2866,20 +2872,19 @@ int Runtime::check_live_renderer() {
         if (flashes.sprites.empty())
             continue;
         renderer_live_scene::Inputs inputs;
-        inputs.map = &*selected_tnt_;
+        inputs.terrain = render_profile().terrain;
         inputs.palette = &match_palette_;
         inputs.gray_table = picture_colours(oa::present::PictureUse::terrain).gray;
-        inputs.draws = &flashes;
+        name_planned_frame(inputs, flashes, models.renderer);
+        flashes.view.sea_level = 0;
         inputs.sight.mapping = false;
         inputs.sight.line_of_sight = false;
-        inputs.camera_x = models.renderer.camera_x;
-        inputs.camera_y = models.renderer.camera_y;
         inputs.left = inputs.top = std::numeric_limits<int32_t>::max();
         inputs.right = inputs.bottom = std::numeric_limits<int32_t>::min();
         for (const auto& sprite : flashes.sprites) {
             const auto& flash_frame = *sprite.frame;
-            const int32_t left = inputs.camera_x + sprite.place.x - flash_frame.origin_x;
-            const int32_t top = inputs.camera_y + sprite.place.y - flash_frame.origin_y;
+            const int32_t left = flashes.view.camera_x + sprite.place.x - flash_frame.origin_x;
+            const int32_t top = flashes.view.camera_y + sprite.place.y - flash_frame.origin_y;
             inputs.left = std::min(inputs.left, left);
             inputs.top = std::min(inputs.top, top);
             inputs.right = std::max(inputs.right, left + static_cast<int32_t>(flash_frame.width));
@@ -3820,27 +3825,22 @@ int Runtime::check_live_renderer() {
                 ),
                 "the diagnostic camera is invalid"
             );
+            const MapTerrain water_terrain(water_map);
             renderer_live_scene::Inputs inputs{};
-            inputs.map = &water_map;
+            inputs.terrain = &water_terrain.source();
             inputs.palette = &match_palette_;
             inputs.gray_table = picture_colours(oa::present::PictureUse::terrain).gray;
-            inputs.draws = &draws;
-            inputs.graphics_flags = planned.renderer.graphics_flags;
+            name_planned_frame(inputs, draws, planned.renderer);
+            describe_meshes(draws, planned.renderer);
+            draws.view.sea_level = sea;
             inputs.shade_table = planned.display.shade;
-            inputs.policy = planned.renderer.policy;
-            inputs.sea_level = sea;
             inputs.detail_scale = diagnostic_zoom;
             inputs.clip_projection = projection;
             inputs.clip_width = diagnostic_width;
             inputs.clip_height = diagnostic_height;
             inputs.view_direction = {projection[8], projection[9], projection[10]};
-            inputs.camera_x = planned.renderer.camera_x;
-            inputs.camera_y = planned.renderer.camera_y;
             inputs.sight.mapping = false;
             inputs.sight.line_of_sight = false;
-            std::copy_n(
-                planned.renderer.team_colors, full::team_colour_players, inputs.team_colors.begin()
-            );
             inputs.tick = match_->simulation().tick;
             inputs.water.sea_level = static_cast<float>(sea);
             inputs.water.seconds = inputs.tick / 30.0F;

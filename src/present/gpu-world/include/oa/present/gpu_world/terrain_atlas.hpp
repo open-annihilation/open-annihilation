@@ -224,6 +224,7 @@ terrain_atlas_footprint(uint32_t slots, uint64_t grid_cells, uint32_t page_edge)
 struct TileSourceBinding {
     const formats::tnt::Map* map{};
     const materials::MapLight* light{}; ///< null: no sun
+    uint64_t revision{};                ///< TerrainSource::revision of the map as it stands
 };
 
 /// Fills a terrain source from a tile map.

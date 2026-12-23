@@ -8,13 +8,13 @@
 // check writes, and the camera it turns to. The running game includes it.
 
 #include "oa/app/package_install/oagfx.hpp"
-#include "oa/core/unit.h"
-#include "oa/formats/tnt.hpp"
 #include "oa/platform/system.hpp"
 #include "oa/present/gpu_world/sun_shadows.hpp"
-#include "oa/sim/model_runtime/instance.hpp"
+#include "oa/present/scene/frame.hpp"
+#include "oa/present/scene/terrain_source.hpp"
 
 #include <algorithm>
+#include <array>
 #include <bitset>
 #include <cmath>
 #include <cstdint>
@@ -23,6 +23,8 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -87,6 +89,9 @@ inline std::filesystem::path sun_shadow_pack_folder(const std::filesystem::path&
            "sun-shadow";
 }
 
+/// Edge of the squares a map has a height for, in map pixels.
+inline constexpr int32_t sun_shadow_height_cell = 16;
+
 /// One bit per card unit id, so checking every posed building takes one pass.
 using SunShadowCardUnits = std::bitset<UINT16_MAX + 1u>;
 
@@ -125,93 +130,103 @@ void sun_shadow_model_casters(
     }
 }
 
-/// The box of a building the card did not pack. The frame posed its
-/// vertices; local z is negated, as the scene places those vertices.
-template <typename Draw>
-bool sun_shadow_posed_box(const Draw& draw, oa::present::gpu_world::SunCaster& box) {
-    if (draw.stand_in >= 0 || draw.preplan_omitted)
+/// The box of a model the card did not pack: a building, or a model kept in
+/// layers. Local z is negated, as the scene places those vertices.
+inline bool sun_shadow_posed_box(
+    const oa::present::scene::Frame& frame,
+    const oa::present::scene::MeshDraw& mesh,
+    oa::present::gpu_world::SunCaster& box
+) {
+    if (mesh.scenery || !mesh.drawn || (!mesh.structure && !mesh.layered))
         return false;
-    const auto* unit = draw.model.unit;
-    const auto* instance = draw.model.instance;
-    if (unit == nullptr || instance == nullptr)
-        return false;
-    if ((unit->flags & OA_UNIT_FLAG_BUILDING) == 0)
-        return false;
-    const oa::FixedVec3& at = draw.shown_position ? *draw.shown_position : unit->position;
-    const float origin_x = static_cast<float>(at.x) / 65536.0F;
-    const float origin_y = static_cast<float>(at.y) / 65536.0F;
-    const float origin_z = static_cast<float>(at.z) / 65536.0F;
-    bool any = false;
-    float min_x = 0;
-    float min_y = 0;
-    float min_z = 0;
-    float max_x = 0;
-    float max_y = 0;
-    float max_z = 0;
-    const auto take = [&](float x, float y, float z) {
-        if (!any) {
-            min_x = max_x = x;
-            min_y = max_y = y;
-            min_z = max_z = z;
-            any = true;
-            return;
-        }
-        min_x = std::min(min_x, x);
-        min_y = std::min(min_y, y);
-        min_z = std::min(min_z, z);
-        max_x = std::max(max_x, x);
-        max_y = std::max(max_y, y);
-        max_z = std::max(max_z, z);
+    constexpr float fixed = 65536.0F;
+    const std::array origin{
+        static_cast<float>(mesh.position.x) / fixed,
+        static_cast<float>(mesh.position.y) / fixed,
+        static_cast<float>(mesh.position.z) / fixed
     };
-    constexpr uint16_t visible = static_cast<uint16_t>(oa::sim::model_runtime::PieceFlag::visible);
-    const auto pieces = instance->pieces();
-    for (std::size_t piece = 0; piece < pieces.size(); ++piece) {
-        if ((pieces[piece].flags & visible) == 0)
+    constexpr float none = std::numeric_limits<float>::infinity();
+    std::array low{none, none, none};
+    std::array high{-none, -none, -none};
+    for (const auto& piece : oa::present::scene::pieces_of(frame, mesh)) {
+        if ((piece.flags & oa::present::scene::piece_visible) == 0)
             continue;
-        const auto visit = [&](const auto& points) {
-            for (const auto& point : points) {
-                take(
-                    origin_x + static_cast<float>(point.x) / 65536.0F,
-                    origin_y + static_cast<float>(point.y) / 65536.0F,
-                    origin_z - static_cast<float>(point.z) / 65536.0F
-                );
+        for (const auto& point : piece.points) {
+            const std::array placed{
+                origin[0] + static_cast<float>(point.x) / fixed,
+                origin[1] + static_cast<float>(point.y) / fixed,
+                origin[2] - static_cast<float>(point.z) / fixed
+            };
+            for (std::size_t axis = 0; axis < placed.size(); ++axis) {
+                low[axis] = std::min(low[axis], placed[axis]);
+                high[axis] = std::max(high[axis], placed[axis]);
             }
-        };
-        if (piece < draw.shown_vertices.size())
-            visit(draw.shown_vertices[piece]);
-        else
-            visit(pieces[piece].transformed_vertices);
+        }
     }
-    if (!any)
+    if (low[0] > high[0])
         return false;
-    box.x0 = static_cast<int32_t>(std::floor(min_x));
-    box.y0 = static_cast<int32_t>(std::floor(min_y));
-    box.z0 = static_cast<int32_t>(std::floor(min_z));
-    box.x1 = static_cast<int32_t>(std::floor(max_x)) + 1;
-    box.y1 = static_cast<int32_t>(std::floor(max_y)) + 1;
-    box.z1 = static_cast<int32_t>(std::floor(max_z)) + 1;
+    const auto edge = [](float value) { return static_cast<int32_t>(std::floor(value)); };
+    box = {
+        edge(low[0]),
+        edge(low[1]),
+        edge(low[2]),
+        edge(high[0]) + 1,
+        edge(high[1]) + 1,
+        edge(high[2]) + 1
+    };
     return true;
 }
 
-/// Gathers buildings drawn as vertices unless their card already supplied a box.
+/// Gathers models drawn as vertices unless their card already supplied a box.
 /// @param boxed the unit ids with valid card boxes
-/// @param models the frame's posed models
+/// @param frame the frame's posed models
 /// @param[in,out] selection the frame's shared caster list
-template <typename Models>
-void sun_shadow_posed_casters(
+inline void sun_shadow_posed_casters(
     const SunShadowCardUnits& boxed,
-    const Models& models,
+    const oa::present::scene::Frame& frame,
     oa::present::gpu_world::SunCasterSelection& selection
 ) {
     namespace gpu = oa::present::gpu_world;
-    for (const auto& draw : models) {
-        if (draw.model.unit != nullptr && boxed.test(draw.model.unit->id))
+    for (const auto& mesh : frame.meshes) {
+        if (boxed.test(static_cast<uint16_t>(mesh.id)))
             continue;
         gpu::SunCaster box{};
-        if (!sun_shadow_posed_box(draw, box))
+        if (!sun_shadow_posed_box(frame, mesh, box))
             continue;
         selection.consider(box, gpu::SunCasterKind::unit);
     }
+}
+
+/// The size of a sprite's picture, or none for a sprite without one.
+inline std::optional<std::array<int32_t, 2>>
+sun_shadow_sprite_size(const oa::present::scene::SpriteDraw& sprite) {
+    if (sprite.frame != nullptr)
+        return std::array<int32_t, 2>{sprite.frame->width, sprite.frame->height};
+    if (sprite.packed != nullptr)
+        return std::array<int32_t, 2>{sprite.packed->width, sprite.packed->height};
+    return std::nullopt;
+}
+
+/// The box a standing sprite casts its shadow from.
+///
+/// @param sprite the picture
+/// @param[out] box the box
+/// @return false for a shadow, an explosion, and a sprite with no picture or place
+template <typename Sprite>
+bool sun_shadow_picture_box(const Sprite& sprite, oa::present::gpu_world::SunCaster& box) {
+    namespace gpu = oa::present::gpu_world;
+    const auto size = sun_shadow_sprite_size(sprite);
+    if (sprite.shadow || sprite.explosion || !size || !sprite.world_position)
+        return false;
+    const auto place = *sprite.world_position;
+    return gpu::sun_shadow_sprite_box(
+        gpu::sun_shadow_pixels(place.x),
+        gpu::sun_shadow_pixels(place.y),
+        gpu::sun_shadow_pixels(place.z),
+        (*size)[0],
+        (*size)[1],
+        box
+    );
 }
 
 /// Gathers standing sprites, skipping shadows, explosions and missing pictures or positions.
@@ -223,79 +238,67 @@ void sun_shadow_sprite_casters(
 ) {
     namespace gpu = oa::present::gpu_world;
     for (const auto& sprite : sprites) {
-        if (sprite.shadow)
-            continue;
-        if (sprite.explosion)
-            continue;
-        if (sprite.frame == nullptr)
-            continue;
-        if (!sprite.world_position)
-            continue;
-        const auto place = *sprite.world_position;
         gpu::SunCaster box{};
-        if (!gpu::sun_shadow_sprite_box(
-                gpu::sun_shadow_pixels(place.x),
-                gpu::sun_shadow_pixels(place.y),
-                gpu::sun_shadow_pixels(place.z),
-                static_cast<int32_t>(sprite.frame->width),
-                static_cast<int32_t>(sprite.frame->height),
-                box
-            ))
+        if (!sun_shadow_picture_box(sprite, box))
             continue;
         selection.consider(box, gpu::SunCasterKind::feature);
     }
 }
 
-/// Copies a map's height bytes. An empty map leaves the vectors empty,
+/// Copies a map's height bytes. A map without cells leaves the vectors empty,
 /// and every sample is then height 0.
-template <typename Map>
-void sun_shadow_copy_heights(
-    const Map* map, std::vector<uint8_t>& heights, int32_t& columns, int32_t& rows
+inline void sun_shadow_copy_heights(
+    const oa::present::scene::TerrainSource& terrain,
+    std::vector<uint8_t>& heights,
+    int32_t& columns,
+    int32_t& rows
 ) {
-    columns = 0;
-    rows = 0;
+    constexpr int32_t cells = oa::present::scene::terrain_cell_edge / sun_shadow_height_cell;
+    columns = std::max(terrain.cells_x, 0) * cells;
+    rows = std::max(terrain.cells_y, 0) * cells;
     heights.clear();
-    if (map == nullptr)
-        return;
-    if (map->attribute_width == 0)
-        return;
-    columns = static_cast<int32_t>(map->attribute_width);
-    rows = static_cast<int32_t>(map->attribute_height);
-    heights.resize(map->attributes.size());
-    for (std::size_t index = 0; index < map->attributes.size(); ++index)
-        heights[index] = map->attributes[index].height;
+    heights.reserve(static_cast<std::size_t>(columns) * static_cast<std::size_t>(rows));
+    for (int32_t row = 0; row < rows; ++row)
+        for (int32_t column = 0; column < columns; ++column)
+            heights.push_back(
+                static_cast<uint8_t>(terrain.height(
+                    terrain.context, column * sun_shadow_height_cell, row * sun_shadow_height_cell
+                ))
+            );
 }
 
-/// The field a Total Annihilation frame lays. The spans address `casters`
-/// and `heights`, which the caller keeps until the lay returns.
-template <typename Scene, typename Sprite, typename Map>
-oa::present::gpu_world::SunShadowField sun_shadow_ta_field(
+/// The field a battle's frame lays. The spans address `casters` and
+/// `heights`, which the caller keeps until the lay returns.
+///
+/// @param scene the built frame
+/// @param frame what it was built from
+/// @param terrain the map
+/// @param crop the ground laid on: left, top, right and bottom in map pixels
+/// @param[out] casters what stands in the sun
+/// @param[out] heights the map's heights
+template <typename Scene>
+oa::present::gpu_world::SunShadowField sun_shadow_field(
     const Scene& scene,
-    const Sprite* draws,
-    const Map* map,
-    int32_t left,
-    int32_t top,
-    int32_t right,
-    int32_t bottom,
+    const oa::present::scene::Frame& frame,
+    const oa::present::scene::TerrainSource& terrain,
+    const std::array<int32_t, 4>& crop,
     std::vector<oa::present::gpu_world::SunCaster>& casters,
     std::vector<uint8_t>& heights
 ) {
     namespace gpu = oa::present::gpu_world;
     gpu::SunShadowField field;
-    field.left = left;
-    field.top = top;
-    field.right = right;
-    field.bottom = bottom;
+    field.left = crop[0];
+    field.top = crop[1];
+    field.right = crop[2];
+    field.bottom = crop[3];
     gpu::SunCasterSelection selection(field);
     SunShadowCardUnits boxed;
     sun_shadow_model_casters(scene, selection, boxed);
-    if (draws != nullptr) {
-        sun_shadow_posed_casters(boxed, draws->models, selection);
-        sun_shadow_sprite_casters(draws->sprites, selection);
-    }
+    sun_shadow_posed_casters(boxed, frame, selection);
+    sun_shadow_sprite_casters(frame.sprites, selection);
     selection.finish(casters);
-    field.cell = static_cast<int32_t>(oa::formats::tnt::layout::attribute_cell_pixels);
-    sun_shadow_copy_heights(map, heights, field.height_columns, field.height_rows);
+    field.cell = sun_shadow_height_cell;
+    sun_shadow_copy_heights(terrain, heights, field.height_columns, field.height_rows);
     field.heights = heights;
     field.casters = casters;
     return field;
@@ -328,50 +331,69 @@ sun_shadow_print_missing(const char* picture, int width, const char* kind, const
 
 namespace detail {
 
-/// The attribute cell that holds a world coordinate, rounding down.
-inline int32_t floor_cell(int32_t value, int32_t edge) noexcept {
-    int32_t quotient = value / edge;
-    if (value < 0 && value % edge != 0)
-        --quotient;
-    return quotient;
-}
-
-/// The height byte at one attribute cell, or -1 off the map.
-template <typename Map>
-int height_at(const Map* map, int32_t column, int32_t row) {
-    if (map == nullptr || column < 0 || row < 0)
-        return -1;
-    if (static_cast<uint32_t>(column) >= map->attribute_width)
-        return -1;
-    if (static_cast<uint32_t>(row) >= map->attribute_height)
-        return -1;
-    const std::size_t index =
-        static_cast<std::size_t>(row) * map->attribute_width + static_cast<std::size_t>(column);
-    if (index >= map->attributes.size())
-        return -1;
-    return map->attributes[index].height;
-}
-
 /// Whether the ground under a world point changes height in the next cell.
-template <typename Map>
-bool sloped(const Map* map, int32_t x, int32_t z) {
-    constexpr int32_t cell = static_cast<int32_t>(oa::formats::tnt::layout::attribute_cell_pixels);
-    const int32_t column = floor_cell(x, cell);
-    const int32_t row = floor_cell(z, cell);
-    const int here = height_at(map, column, row);
-    const int next = height_at(map, column + 1, row);
-    if (here < 0 || next < 0)
+inline bool sloped(const oa::present::scene::TerrainSource& terrain, int32_t x, int32_t z) {
+    const int32_t width = terrain.cells_x * oa::present::scene::terrain_cell_edge;
+    const int32_t height = terrain.cells_y * oa::present::scene::terrain_cell_edge;
+    if (x < 0 || z < 0 || x + sun_shadow_height_cell >= width || z >= height)
         return false;
-    return here != next;
+    return terrain.height(terrain.context, x, z) !=
+           terrain.height(terrain.context, x + sun_shadow_height_cell, z);
 }
 
 } // namespace detail
+
+/// Prints one line for a battle Runtime does not run: what the lay stored,
+/// and the brightness of the first unit.
+///
+/// @param name what the line calls the game
+/// @param scene the built frame, laid
+/// @param laid what the lay stored
+template <typename Scene>
+void sun_shadow_report_battle(
+    std::string_view name, const Scene& scene, const oa::present::gpu_world::SunShadowLaid& laid
+) {
+    const int mask =
+        laid.mask.empty() ? 255 : *std::min_element(laid.mask.begin(), laid.mask.end());
+    std::cout << "sun shadow " << name << ": draw " << (laid.draw ? 1 : 0) << " cell "
+              << laid.grid.cell << " columns " << laid.grid.columns << " rows " << laid.grid.rows
+              << " casters " << laid.casters.size() << " mask " << mask << " brightness "
+              << (scene.unit_ranges.empty()
+                      ? 255
+                      : sun_shadow_brightness_byte(
+                            scene.vertices[scene.unit_ranges.front().first_vertex].brightness
+                        ))
+              << '\n';
+}
+
+/// The brightness of the first standing vertex inside a box, or 255 for none.
+///
+/// @param scene the turned view's vertices
+/// @param box the box, in map pixels
+template <typename Scene>
+int sun_shadow_brightness_in(const Scene& scene, const oa::present::gpu_world::SunCaster& box) {
+    namespace gpu = oa::present::gpu_world;
+    const std::size_t ground = std::min(scene.terrain_vertex_count, scene.vertices.size());
+    for (std::size_t index = ground; index < scene.vertices.size(); ++index) {
+        const auto& vertex = scene.vertices[index];
+        const int32_t x = static_cast<int32_t>(std::lround(vertex.x));
+        const int32_t y = static_cast<int32_t>(std::lround(vertex.height));
+        const int32_t z = static_cast<int32_t>(std::lround(vertex.z));
+        if (x < box.x0 || x >= box.x1 || y < box.y0 || y >= box.y1 || z < box.z0 || z >= box.z1)
+            continue;
+        if (vertex.terrain_size == gpu::sun_shadow_feature_nearest ||
+            vertex.terrain_size == gpu::sun_shadow_feature_filtered)
+            continue;
+        return sun_shadow_brightness_byte(vertex.brightness);
+    }
+    return 255;
+}
 
 /// Prints the mask and the brightness the frame stored, for one unit, one
 /// building and one tree, on flat ground and on a slope. A kind the frame
 /// does not hold is printed missing. The wide-view line and the shadow
 /// counts are printed with them.
-template <typename Scene, typename Draws, typename Map>
+template <typename Scene>
 void sun_shadow_report_frame(
     const char* picture,
     int width,
@@ -379,8 +401,8 @@ void sun_shadow_report_frame(
     int window_width,
     int window_height,
     const Scene& scene,
-    const Draws* draws,
-    const Map* map,
+    const oa::present::scene::Frame& frame,
+    const oa::present::scene::TerrainSource& terrain,
     const oa::present::gpu_world::SunShadowLaid& laid,
     int shadows_before,
     int shadows_after,
@@ -460,20 +482,17 @@ void sun_shadow_report_frame(
         }
         match_unit(box);
         bool building = longest >= 24;
-        if (draws != nullptr) {
-            for (const auto& model : draws->models) {
-                const auto* body = model.model.unit;
-                if (body == nullptr || body->id != unit.unit_id)
-                    continue;
-                building = (body->flags & OA_UNIT_FLAG_BUILDING) != 0;
-                break;
-            }
+        for (const auto& mesh : frame.meshes) {
+            if (mesh.scenery || mesh.id != unit.unit_id)
+                continue;
+            building = mesh.structure;
+            break;
         }
         const int32_t x = (box.x0 + box.x1) / 2;
         const int32_t z = (box.z0 + box.z1) / 2;
         const int mask = mask_at(x, z);
         const int brightness = sun_shadow_brightness_byte(instance.brightness);
-        const bool slope = detail::sloped(map, x, z);
+        const bool slope = detail::sloped(terrain, x, z);
         if (slope)
             ++slopes;
         if (building) {
@@ -487,90 +506,38 @@ void sun_shadow_report_frame(
         }
     }
     // A shaded building is drawn as vertices, not as a card unit.
-    if (draws != nullptr) {
-        for (const auto& model : draws->models) {
+    {
+        for (const auto& mesh : frame.meshes) {
             gpu::SunCaster box{};
-            if (!sun_shadow_posed_box(model, box))
+            if (!sun_shadow_posed_box(frame, mesh, box))
                 continue;
-            const auto* body = model.model.unit;
-            if (body == nullptr)
-                continue;
-            bool seen = false;
-            for (const uint16_t id : counted) {
-                if (id == body->id) {
-                    seen = true;
-                    break;
-                }
-            }
-            if (seen)
+            const auto id = static_cast<uint16_t>(mesh.id);
+            if (std::find(counted.begin(), counted.end(), id) != counted.end())
                 continue;
             match_unit(box);
             ++buildings;
-            counted.push_back(body->id);
+            counted.push_back(id);
             const int32_t x = (box.x0 + box.x1) / 2;
             const int32_t z = (box.z0 + box.z1) / 2;
             const int mask = mask_at(x, z);
-            int brightness = 255;
-            const std::size_t ground = std::min(scene.terrain_vertex_count, scene.vertices.size());
-            for (std::size_t index = ground; index < scene.vertices.size(); ++index) {
-                const auto& vertex = scene.vertices[index];
-                const int32_t vx = static_cast<int32_t>(std::lround(vertex.x));
-                const int32_t vy = static_cast<int32_t>(std::lround(vertex.height));
-                const int32_t vz = static_cast<int32_t>(std::lround(vertex.z));
-                if (vx < box.x0 || vx >= box.x1 || vy < box.y0 || vy >= box.y1 || vz < box.z0 ||
-                    vz >= box.z1)
-                    continue;
-                if (vertex.terrain_size == gpu::sun_shadow_feature_nearest)
-                    continue;
-                if (vertex.terrain_size == gpu::sun_shadow_feature_filtered)
-                    continue;
-                brightness = sun_shadow_brightness_byte(vertex.brightness);
-                break;
-            }
-            const bool slope = detail::sloped(map, x, z);
+            const int brightness = sun_shadow_brightness_in(scene, box);
+            const bool slope = detail::sloped(terrain, x, z);
             if (slope)
                 ++slopes;
             take(slope ? building_slope : building_flat, mask, brightness);
         }
     }
-    if (draws != nullptr) {
-        for (const auto& sprite : draws->sprites) {
-            if (sprite.shadow || sprite.explosion || sprite.frame == nullptr ||
-                !sprite.world_position)
-                continue;
-            const auto place = *sprite.world_position;
+    {
+        for (const auto& sprite : frame.sprites) {
             gpu::SunCaster box{};
-            if (!gpu::sun_shadow_sprite_box(
-                    gpu::sun_shadow_pixels(place.x),
-                    gpu::sun_shadow_pixels(place.y),
-                    gpu::sun_shadow_pixels(place.z),
-                    static_cast<int32_t>(sprite.frame->width),
-                    static_cast<int32_t>(sprite.frame->height),
-                    box
-                ))
+            if (!sun_shadow_picture_box(sprite, box))
                 continue;
             ++trees;
             const int32_t x = (box.x0 + box.x1) / 2;
             const int32_t z = (box.z0 + box.z1) / 2;
             const int mask = mask_at(x, z);
-            int brightness = 255;
-            const std::size_t ground = std::min(scene.terrain_vertex_count, scene.vertices.size());
-            for (std::size_t index = ground; index < scene.vertices.size(); ++index) {
-                const auto& vertex = scene.vertices[index];
-                const int32_t vx = static_cast<int32_t>(std::lround(vertex.x));
-                const int32_t vy = static_cast<int32_t>(std::lround(vertex.height));
-                const int32_t vz = static_cast<int32_t>(std::lround(vertex.z));
-                if (vx < box.x0 || vx >= box.x1 || vy < box.y0 || vy >= box.y1 || vz < box.z0 ||
-                    vz >= box.z1)
-                    continue;
-                if (vertex.terrain_size == gpu::sun_shadow_feature_nearest)
-                    continue;
-                if (vertex.terrain_size == gpu::sun_shadow_feature_filtered)
-                    continue;
-                brightness = sun_shadow_brightness_byte(vertex.brightness);
-                break;
-            }
-            const bool slope = detail::sloped(map, x, z);
+            const int brightness = sun_shadow_brightness_in(scene, box);
+            const bool slope = detail::sloped(terrain, x, z);
             if (slope)
                 ++slopes;
             take(slope ? tree_slope : tree_flat, mask, brightness);

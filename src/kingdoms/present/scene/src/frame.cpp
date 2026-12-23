@@ -9,6 +9,7 @@
 #include "oa/kingdoms/present/palette.hpp"
 #include "oa/present/effects_shared/effects.hpp"
 
+#include <array>
 #include <limits>
 
 namespace oa::kingdoms::present::scene {
@@ -49,6 +50,11 @@ int32_t fixed(int32_t pixels) noexcept {
     return static_cast<int32_t>(static_cast<uint32_t>(pixels) << fixed_bits);
 }
 
+/// Returns a map place as the shared record holds it.
+oa::present::scene::FixedPoint map_place(const KingdomsPoint& point) noexcept {
+    return {point.x, point.y, point.z};
+}
+
 /// Hands a point the device would draw to the shared effect draws, as a
 /// square of one pixel with its place in the world.
 /// @param place where it is in the world, or null for the map's floor under it
@@ -68,12 +74,14 @@ void record_point(
     pixel.right = pixel.left + 1;
     pixel.bottom = pixel.top + 1;
     pixel.color = ink(vertex.colour);
-    if (place)
-        pixel.world = {place->x, place->y, place->z};
-    else
+    if (place) {
+        pixel.world = map_place(*place);
+    } else {
         pixel.world = {
             fixed(pixel.left + frame.view.camera_x), 0, fixed(pixel.top + frame.view.camera_y)
         };
+        ++frame.unplaced_points;
+    }
     // The colour is the device's own, and the device draws a point only with its mark.
     oa::present::effects::EffectTables tables{};
     tables.marked = true;
@@ -82,21 +90,23 @@ void record_point(
 
 /// A line takes the colour of the end it arrives at.
 void record_line(
-    KingdomsFrame& frame, const core::HandlerVertex& from, const core::HandlerVertex& to
+    KingdomsFrame& frame,
+    std::span<const core::HandlerVertex, 2> ends,
+    std::span<const KingdomsPoint> places
 ) {
-    append(
-        frame,
-        DrawKind::line,
-        frame.lines,
-        LineDraw{
-            truncate_low32(from.x),
-            truncate_low32(from.y),
-            truncate_low32(to.x),
-            truncate_low32(to.y),
-            ink(to.colour),
-            (to.colour & mark_bit) != 0
-        }
-    );
+    const auto& from = ends[0];
+    const auto& to = ends[1];
+    LineDraw line{
+        truncate_low32(from.x),
+        truncate_low32(from.y),
+        truncate_low32(to.x),
+        truncate_low32(to.y),
+        ink(to.colour),
+        (to.colour & mark_bit) != 0
+    };
+    if (!places.empty())
+        line.world = {map_place(places[0]), map_place(places[1])};
+    append(frame, DrawKind::line, frame.lines, line);
 }
 
 /// The frame pixel a vertex is drawn at.
@@ -108,9 +118,22 @@ bool marked(const core::HandlerVertex& vertex) noexcept {
     return (vertex.colour & mark_bit) != 0;
 }
 
-/// Appends a point of a ring or a bolt, on the map pixel it shows over. The
-/// sums wrap, as the frame's places do.
-void append_path_point(KingdomsFrame& frame, FramePoint place) {
+/// Appends a point of a ring or a bolt.
+///
+/// @param place the frame pixel it is drawn at
+/// @param places where the batch's vertices are in the world, or none
+/// @param vertex its vertex in the batch. One with no place lies on the map
+///     pixel it shows over; the sums wrap, as the frame's places do
+void append_path_point(
+    KingdomsFrame& frame,
+    FramePoint place,
+    std::span<const KingdomsPoint> places,
+    std::size_t vertex
+) {
+    if (vertex < places.size()) {
+        frame.path_points.push_back({place, map_place(places[vertex])});
+        return;
+    }
     const auto on_map = [](int32_t shown, int32_t camera) {
         const auto sum = static_cast<uint32_t>(shown) + static_cast<uint32_t>(camera);
         return fixed(static_cast<int32_t>(sum));
@@ -119,6 +142,7 @@ void append_path_point(KingdomsFrame& frame, FramePoint place) {
     frame.path_points.push_back(
         {place, {on_map(place.x, view.camera_x), 0, on_map(place.y, view.camera_y)}}
     );
+    ++frame.unplaced_points;
 }
 
 /// What the walk of one picture needs at each of its leaves.
@@ -151,8 +175,12 @@ struct SpriteWalk {
                 fixed(height),
                 fixed(request.at.y + frame.view.camera_y + (height >> 1))
             };
+        } else if (request.place) {
+            world = map_place(*request.place);
         }
-        if (stands && request.label)
+        // What stands over the units faces the camera, clear of the ground.
+        const bool level = stands && request.label;
+        if (level)
             frame.labels.push_back(static_cast<uint32_t>(frame.sprites.size()));
         if (request.effect) {
             // A layer of an effect both games draw goes to the frame as theirs do.
@@ -170,6 +198,7 @@ struct SpriteWalk {
             item.in_world = world.has_value();
             if (world)
                 item.world = *world;
+            item.surface_effect = level;
             oa::present::effects::dispatch_effects(frame, {&item, 1}, {});
             return;
         }
@@ -183,6 +212,7 @@ struct SpriteWalk {
         if (weighted)
             draw.opacity = static_cast<uint8_t>(colour >> 24);
         draw.world_position = world;
+        draw.surface_effect = level;
         append(frame, half ? DrawKind::blended_sprite : DrawKind::sprite, frame.sprites, draw);
     }
 };
@@ -216,6 +246,7 @@ void clear_frame(KingdomsFrame& frame) noexcept {
     frame.mesh_pieces.clear();
     frame.projectiles.clear();
     frame.points.clear();
+    frame.unplaced_points = 0;
     ++frame.revision;
     frame.ground.clear();
     frame.layers.clear();
@@ -234,7 +265,8 @@ void fill_view(
     const KingdomsGame& game,
     int32_t width,
     int32_t height,
-    const oa::present::scene::FrameArea& clip
+    const oa::present::scene::FrameArea& clip,
+    float scale
 ) noexcept {
     oa::present::scene::View view{};
     view.camera_x = game.view_x;
@@ -242,6 +274,7 @@ void fill_view(
     view.width = width;
     view.height = height;
     view.clip = clip;
+    view.scale = scale;
     view.shown_map = {
         -game.view_x, -game.view_y, game.screen_div_x - game.view_x, game.screen_div_y - game.view_y
     };
@@ -257,6 +290,13 @@ void record_lines(
     std::span<const core::HandlerVertex> vertices,
     std::span<const KingdomsPoint> places
 ) {
+    const auto line = [&](std::size_t from) {
+        record_line(
+            frame,
+            vertices.subspan(from).first<2>(),
+            from + 2 <= places.size() ? places.subspan(from, 2) : std::span<const KingdomsPoint>{}
+        );
+    };
     constexpr int32_t points = 1;
     constexpr int32_t pairs = 2;
     constexpr int32_t strip = 3;
@@ -267,11 +307,11 @@ void record_lines(
         break;
     case pairs:
         for (std::size_t i = 1; i < vertices.size(); i += 2)
-            record_line(frame, vertices[i - 1], vertices[i]);
+            line(i - 1);
         break;
     case strip:
         for (std::size_t i = 1; i < vertices.size(); ++i)
-            record_line(frame, vertices[i - 1], vertices[i]);
+            line(i - 1);
         break;
     default:
         break;
@@ -279,7 +319,10 @@ void record_lines(
 }
 
 bool record_ring(
-    KingdomsFrame& frame, int32_t primitive, std::span<const core::HandlerVertex> vertices
+    KingdomsFrame& frame,
+    int32_t primitive,
+    std::span<const core::HandlerVertex> vertices,
+    std::span<const KingdomsPoint> places
 ) {
     constexpr int32_t pairs = 2;
     constexpr int32_t strip = 3;
@@ -295,15 +338,18 @@ bool record_ring(
             append(frame, DrawKind::ring, frame.rings, RingDraw{first, 0, colour, marked(to)});
             ring = &frame.rings.back();
         }
-        append_path_point(frame, pixel(vertices[i - 1]));
-        append_path_point(frame, pixel(to));
+        append_path_point(frame, pixel(vertices[i - 1]), places, i - 1);
+        append_path_point(frame, pixel(to), places, i);
         ring->count += 2;
     }
     return true;
 }
 
 bool record_bolt_step(
-    KingdomsFrame& frame, int32_t primitive, std::span<const core::HandlerVertex> vertices
+    KingdomsFrame& frame,
+    int32_t primitive,
+    std::span<const core::HandlerVertex> vertices,
+    std::span<const KingdomsPoint> places
 ) {
     constexpr int32_t pairs = 2;
     constexpr std::size_t step_points = 10;
@@ -345,14 +391,14 @@ bool record_bolt_step(
         const auto& end = frame.path_points.back().place;
         if (end.x == from.x && end.y == from.y && last.inner == step.inner &&
             last.middle == step.middle && last.outer == step.outer && last.marked == step.marked) {
-            append_path_point(frame, to);
+            append_path_point(frame, to, places, 1);
             ++last.count;
             return true;
         }
     }
     append(frame, DrawKind::bolt, frame.bolts, step);
-    append_path_point(frame, from);
-    append_path_point(frame, to);
+    append_path_point(frame, from, places, 0);
+    append_path_point(frame, to, places, 1);
     return true;
 }
 

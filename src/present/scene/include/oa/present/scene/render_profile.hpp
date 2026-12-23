@@ -175,6 +175,11 @@ struct GameRenderProfile {
     /// 0: none. A picture mixed half and half is exactly half in every game.
     uint8_t blend_steps{};
 
+    /// The turned view mixes a DrawKind::blended_sprite half and half with
+    /// what is behind it, as the unturned view does. False: it draws the
+    /// picture whole.
+    bool turned_blends_half{};
+
     /// Widens a texel of PackedFormat::argb1555 to the colour the player
     /// sees. Null: each 5 bits repeat their highest ones below them.
     ///

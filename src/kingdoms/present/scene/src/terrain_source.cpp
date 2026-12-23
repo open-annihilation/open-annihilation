@@ -53,6 +53,7 @@ void bind_terrain_source(
     oa::present::scene::TerrainSource& source, TerrainBinding& binding
 ) noexcept {
     source.context = &binding;
+    source.revision = binding.revision;
     source.cells_x = binding.columns;
     source.cells_y = binding.rows;
     source.pictures = binding.sections;

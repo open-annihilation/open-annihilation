@@ -8,6 +8,7 @@
 // and no sun shadow.
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 
 namespace oa::present::materials {
@@ -27,9 +28,21 @@ struct TerrainCell {
     uint16_t v{};       ///< row of the cell's origin in the picture
 };
 
+/// Gives a map just loaded, or changed, its number (TerrainSource::revision).
+///
+/// @return a number above 0 that no other map of the run has
+[[nodiscard]] inline uint64_t new_terrain_revision() noexcept {
+    static std::atomic<uint64_t> last{0};
+    return last.fetch_add(1, std::memory_order_relaxed) + 1;
+}
+
 /// One game's terrain pictures, heights and map light.
 struct TerrainSource {
     void* context{}; ///< handed to `cell`, `indices` and `height`
+    /// Changes whenever a cell, a picture or a height may differ from what the
+    /// source gave before, so that a drawer keeps its own copy of the map
+    /// until then (new_terrain_revision).
+    uint64_t revision{};
 
     int32_t cells_x{};      ///< cells across the map
     int32_t cells_y{};      ///< cells down the map

@@ -79,7 +79,9 @@ struct PreparedPrimitive {
 struct PreparedObject {
     std::vector<PreparedPrimitive> primitives; // load-time draw order
     std::vector<scene::MeshFace> faces;        // the primitives as the shared backends read them
-    bool skips_first{};                        // the first record is the selection primitive
+    std::vector<scene::MeshFace>
+        game_faces;     // `faces` before a pack's pictures covered them, or empty
+    bool skips_first{}; // the first record is the selection primitive
 };
 
 /// Returns an object's faces as the shared backends read them.
@@ -87,7 +89,7 @@ struct PreparedObject {
 /// @param object prepared object
 /// @return its faces, valid while the prepared object lives
 [[nodiscard]] inline scene::MeshObject mesh_object(const PreparedObject& object) noexcept {
-    return {object.faces, object.skips_first};
+    return {object.faces, object.skips_first, object.game_faces};
 }
 
 struct PreparedModel {

@@ -1261,6 +1261,8 @@ struct PictureTrace {
     size_t index{};
     const size_t stop{};
     std::array<Frame, 203> frames{};
+    const KingdomsGame* game{};
+    sim::map::CellPoint placed{}; ///< the next picture's map place
 
     const auto& take(uint8_t which) {
         OA_CHECK(index < stop);
@@ -1916,7 +1918,9 @@ void check(const Case& c) {
         c.anim_effect;
     }, PictureTrace<feature_smoke_calls>, PictureTrace<draw_map_feature_calls>>;
     Draws trace{c.first_call, c.first_call + c.call_count};
+    trace.game = &*game;
     present::model::FeatureDraw h{&trace, c.graphics_shadows != 0};
+    h.place = [](void* p, const sim::map::CellPoint& point) { Draws::get(p).placed = point; };
     if constexpr (requires { c.anim_effect; }) {
         live.effect = static_cast<oa_ref32>(c.anim_effect.buffer);
         h.effect = [](void* p, oa_ref32 link) {
@@ -1964,6 +1968,10 @@ void check(const Case& c) {
         OA_CHECK(frame - log.frames.data() == args[0].offset);
         OA_CHECK(x == static_cast<int32_t>(args[1].offset));
         OA_CHECK(y == static_cast<int32_t>(args[2].offset));
+        // The picture is drawn where its place on the map shows.
+        const auto& at = log.placed;
+        OA_CHECK((at.x >> 16) - log.game->view_x == x);
+        OA_CHECK((at.z >> 16) - (at.y >> 17) - log.game->view_y == y);
         OA_CHECK(shade == static_cast<uint8_t>(args[3].offset));
         OA_CHECK(fade == args[4].offset && alpha == args[5].offset);
     };

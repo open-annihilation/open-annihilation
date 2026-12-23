@@ -402,8 +402,13 @@ void draw_bolt(Setup& state, const defs::WeaponAssets& assets, KingdomsShot& sho
         const auto kind = static_cast<int32_t>(primitive);
         // A step of a bolt joins the frame's record as one, which every
         // renderer draws alike. Anything else stays the lines it is.
-        if (display.recording && present::scene::record_bolt_step(display.world, kind, vertices))
+        if (display.recording &&
+            present::scene::record_bolt_step(
+                display.world, kind, vertices, display.places_of(vertices.size())
+            )) {
+            display.placed.clear();
             return;
+        }
         const auto draw = display.drawing();
         draw.lines(draw.context, device, kind, vertices);
     };
@@ -673,7 +678,7 @@ present::view::SpriteHooks effect_pictures(Setup& state) {
 }
 
 effects::ParticleView particle_view(Setup& state) {
-    const auto& box = state.play_area;
+    const auto& box = drawn_area(state);
     return {state.game, {box.x1, box.y1, box.x2, box.y2}, effect_pictures(state)};
 }
 
@@ -683,8 +688,10 @@ effects::ParticleDrawHooks particle_device(const Setup& state) {
 }
 
 effects::PointPlaces point_places(Setup& state) {
+    // A picture that was placed and then not drawn leaves its place behind.
+    state.software->placed.clear();
     return {&state, [](void* owner, const sim::map::CellPoint& position) {
-                match(owner).software->point_places.push_back({position.x, position.y, position.z});
+                match(owner).software->placed.push_back({position.x, position.y, position.z});
             }};
 }
 

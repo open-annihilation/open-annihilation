@@ -5,6 +5,7 @@
 #pragma once
 
 #include "oa/base/layout.h"
+#include "oa/kingdoms/core/combat/point.h"
 #include "oa/kingdoms/core/game/terrain.h"
 #include "oa/kingdoms/core/ui.h"
 #include "oa/kingdoms/present/core/picture_records.hpp"
@@ -131,6 +132,9 @@ struct HandlerDrawHooks {
     void (*bind)(void*, oa_ref32 backend, int32_t stage, oa_ref32 texture){};
     /// Sends one primitive batch to the active backend. Required for lines.
     void (*lines)(void*, oa_ref32 backend, int32_t primitive, std::span<const HandlerVertex>){};
+    /// Optional. Hands over the 16.16 map places of what the next call draws, one
+    /// for each of its vertices, for a view from another side.
+    void (*places)(void*, std::span<const KingdomsPoint> points){};
 };
 
 /// Fills a battle rectangle with the minimum texture in the active display.

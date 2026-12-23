@@ -40,7 +40,7 @@ Result draw_depth(
     const renderer_live_camera::Matrix* camera,
     std::vector<uint8_t>& pixels,
     std::string& error,
-    std::span<const float> brightness
+    std::span<const std::array<float, 4>> tints
 ) {
     pixels.clear();
     error.clear();
@@ -129,17 +129,30 @@ Result draw_depth(
                 const size_t source = (size_t{ty} * frame.texture_width + tx) * channels;
                 if (!frame.texture[source + 3])
                     continue;
-                std::copy_n(frame.texture.data() + source, channels, pixels.data() + at * channels);
-                if (brightness.size() == frame.vertices.size()) {
-                    const double scale =
-                        a * brightness[i] + b * brightness[i + 1] + c * brightness[i + 2];
-                    for (int channel = 0; channel < 3; ++channel) {
-                        const double scaled = pixels[at * channels + channel] * scale;
-                        pixels[at * channels + channel] =
-                            static_cast<uint8_t>(std::clamp(scaled, 0.0, 255.0));
-                    }
+                if (tints.size() != frame.vertices.size()) {
+                    std::copy_n(
+                        frame.texture.data() + source, channels, pixels.data() + at * channels
+                    );
+                    depths[at] = depth;
+                    continue;
                 }
-                depths[at] = depth;
+                const auto tint = [&](std::size_t channel) {
+                    return a * tints[i][channel] + b * tints[i + 1][channel] +
+                           c * tints[i + 2][channel];
+                };
+                constexpr std::size_t alpha = 3;
+                const double cover =
+                    std::clamp(tint(alpha) * frame.texture[source + alpha] / opaque, 0.0, 1.0);
+                for (std::size_t channel = 0; channel < alpha; ++channel) {
+                    auto& shown = pixels[at * channels + channel];
+                    const double drawn = frame.texture[source + channel] * tint(channel);
+                    shown = static_cast<uint8_t>(
+                        std::clamp(shown + (drawn - shown) * cover, 0.0, 255.0)
+                    );
+                }
+                // What lets something behind it through hides nothing after it.
+                if (cover == 1)
+                    depths[at] = depth;
             }
         }
     }

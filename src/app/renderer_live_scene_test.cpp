@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Live terrain preserves painted coordinates, visibility and bounded atlas reuse.
+#include "live_scene_test_inputs.hpp"
 #include "renderer_live_scene.hpp"
 #include "ground_index.hpp"
 #include "model_shadow_metadata.hpp"
@@ -165,7 +166,7 @@ struct Fixture {
     oa::app::WorldDrawList draws{};
     std::array<uint16_t, 1> coverage{1};
     std::array<uint16_t, 1> mapped{viewer_bit};
-    live::Inputs inputs{};
+    live::TestInputs inputs{};
     live::Scene scene{};
     std::string error{};
     std::array<uint8_t, 256> gray{};
@@ -261,7 +262,9 @@ void check_ground_points(const live::Scene& scene) {
 
 /// Deferred image metadata preserves geometry, materials, detail decisions
 /// and emitted-face picking bounds on both model drawing paths.
-void check_deferred_image_draw(const live::Inputs& inputs, oa::present::model::ModelState& state) {
+void check_deferred_image_draw(
+    const live::TestInputs& inputs, oa::present::model::ModelState& state
+) {
     const auto prior_deferred = state.deferred_image;
     const bool prior_depth = state.deferred_image_depth;
     for (const bool on_card : {false, true}) {
@@ -1121,7 +1124,7 @@ void coarse_ground_far_out() {
                           std::string& error,
                           oa::formats::tnt::Map& map,
                           oa::PaletteBytes& palette,
-                          live::Inputs& inputs) {
+                          live::TestInputs& inputs) {
         map.tile_width = map.tile_height = across;
         map.attribute_width = map.attribute_height = across * 2;
         map.tile_count = across * across;
@@ -1418,7 +1421,7 @@ void contained_camera_ground() {
         in.tiles_hold_while_moving = true;
         in.ground_holds_contained_views = contained;
     };
-    const auto zoom = [&](live::Inputs& in, float scale) {
+    const auto zoom = [&](live::TestInputs& in, float scale) {
         for (std::size_t row : {std::size_t{0}, std::size_t{4}}) {
             for (std::size_t column = 0; column < 4; ++column)
                 in.clip_projection[row + column] = projection[row + column] * scale;
@@ -5669,7 +5672,7 @@ void terrain_demand_room_and_empty_views() {
 void terrain_demand_storage_fallback() {
     TerrainDemandPair pair;
     auto& map = pair.fixture.map;
-    constexpr uint32_t declared_tiles = 1280;
+    constexpr uint32_t declared_tiles = 1020;
     map.tile_width = map.tile_height = declared_tiles;
     map.tile_count = 1;
     map.tile_indices.assign(static_cast<std::size_t>(declared_tiles) * declared_tiles, 0);
@@ -6213,7 +6216,9 @@ CardFrame card_frame(const live::Scene& scene, const std::array<float, 3>* view 
 /// draws (same_frame): the same vertices, unit by unit, once its card
 /// draws are in their places, and the same atlas; and whether each card
 /// draw's bounds are its corners' through the frame's camera.
-bool same_on_card(const live::Scene& on_card, const live::Scene& vertices, const live::Inputs& in) {
+bool same_on_card(
+    const live::Scene& on_card, const live::Scene& vertices, const live::TestInputs& in
+) {
     const auto frame = card_frame(on_card, &in.view_direction);
     std::vector<uint16_t> units(vertices.vertices.size(), 0);
     for (const auto& range : vertices.unit_ranges)
@@ -9666,7 +9671,7 @@ struct ShadowViewFixture {
     std::vector<oa::Unit> units{};
     oa::app::WorldDrawList few{};
     oa::app::WorldDrawList many{};
-    oa::app::renderer_live_scene::Inputs inputs{};
+    oa::app::renderer_live_scene::TestInputs inputs{};
 
     /// Builds a shared posed model whose ordinary shadow allowance is substantial.
     /// @param population visible unit and offscreen units in the army
@@ -11447,6 +11452,7 @@ void underwater_features() {
 #include "body_detail_pose_test.inc"
 #include "physical_model_multirange_test.inc"
 #include "omitted_model_snapshots_test.inc"
+#include "second_game_scene_test.inc"
 
 namespace {
 
@@ -12712,5 +12718,6 @@ int main() {
     surface_explosions();
     model_face_winding();
     bounds_and_invalid_inputs();
+    second_game_scene_tests();
     return oa::test::check_exit_status();
 }

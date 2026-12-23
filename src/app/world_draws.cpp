@@ -131,8 +131,21 @@ void describe_meshes(WorldDrawList& list, const oa::present::model::ModelRendere
             model.unit = &list.stand_ins[static_cast<std::size_t>(drawn.stand_in)];
         MeshDraw& mesh = list.meshes[at];
         oa::present::model::describe_mesh(
-            renderer, model, drawn.plan.linked, drawn.plan.model, mesh, list.mesh_pieces
+            renderer,
+            model,
+            drawn.plan.linked,
+            drawn.plan.model,
+            mesh,
+            list.mesh_pieces,
+            drawn.root_prefix.has_value()
         );
+        // A turned view draws each model where the frame's plan found it, its
+        // records having moved on since.
+        if (drawn.shown_position)
+            mesh.position = scene_position(*drawn.shown_position);
+        for (std::size_t piece = 0; piece < drawn.shown_vertices.size() && piece < mesh.piece_count;
+             ++piece)
+            list.mesh_pieces[mesh.first_piece + piece].points = drawn.shown_vertices[piece];
         mesh.on_map = drawn.on_map;
         mesh.scenery = scenery;
         mesh.plain = model.unit != nullptr && drawn_by_pack_shader(*model.unit);

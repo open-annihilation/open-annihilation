@@ -115,6 +115,14 @@ def zooms(run, name):
         require(abs(furthest - NOTCH ** (2 * sign)) < 0.001,
                 f"{name}: two notches gave a scale of {furthest}", report)
         require(scales[-1] == 1, f"{name}: the view stayed at a scale of {scales[-1]}", report)
+        if name == "full-3d":
+            # The card of a run without a window draws the zoomed battle itself. A scaled picture of
+            # Software's has no line of the card's at that scale.
+            carded = [float(zoom) for zoom in
+                      re.findall(r"^Card scene: \d+x\d+ at zoom ([\d.]+), [1-9]\d* terrain quads, ",
+                                 report, re.M)]
+            require(any(abs(zoom - NOTCH ** (2 * sign)) < 0.001 for zoom in carded),
+                    f"{name}: the card drew no picture at the zoom, only {carded}", report)
 
 
 def switched_off(run, name):
@@ -191,6 +199,29 @@ def picked(run, name):
     require(slot(KING, *zoomed) == [], f"{name}: a click where the king was drawn before still took it")
 
 
+def turned(run, name):
+    """An order given in the turned view goes to the ground the picture shows there."""
+    def alt(kind):
+        return {"kind": kind, "keycode": 1073742050, "scancode": 226}
+
+    turn_view = [[move(200, 200)], [alt("key_down")], [{"kind": "button_down"}], [move(240, 270)],
+                 [{"kind": "button_up"}], [alt("key_up")], None]
+    target = (330, 250)
+    report = check(run, f"{name} turned order", fixed_start() + [click(*KING), None, None] + turn_view +
+                   [click(*target), None, None, *[None] * 200, [move(20, 20)], None], None)
+    require("Camera yaw 10 pitch 17.5" in report, f"{name}: the view did not turn", report)
+    require("Order target on the drawn ground" in report,
+            f"{name}: the order's place was not read from the picture", report)
+    require("Turned view: " in report and "Without a place in the turned view" not in report,
+            f"{name}: the turned view was not drawn whole", report)
+    # The king stops where the picture showed the ground under the pointer.
+    screens = re.findall(r"^Slot (\d+) screen (-?\d+),(-?\d+) cell", report, re.M)
+    require(screens, f"{name}: no unit on the turned picture", report)
+    _, column, row = screens[-1]
+    require(abs(int(column) - target[0]) <= 12 and abs(int(row) - target[1]) <= 12,
+            f"{name}: the king stopped at {column},{row}, not under {target}", report)
+
+
 def boxed(run, name):
     """A selection box dragged onto the side panel reaches the zoomed view's edge."""
     king = re.findall(r"^Selected slot (\d+)",
@@ -230,6 +261,8 @@ def main(renderer, command):
     cases = [(case, window, f"{renderer} window") for case in
              (drags, zooms, switched_off, inverted, moved_layout)]
     cases += [(case, run, renderer) for case in (distances, picked, boxed, drawn)]
+    if renderer == "full-3d":
+        cases += [(case, run, renderer) for case in (zooms, turned)]
     with ThreadPoolExecutor(max_workers=4) as pool:
         runs = [(case.__name__, pool.submit(case, *words)) for case, *words in cases]
     failed = [f"{case}: {run.exception()}" for case, run in runs if run.exception()]

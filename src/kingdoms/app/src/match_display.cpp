@@ -295,7 +295,11 @@ void MatchSoftware::draw_animation(
     }
     const auto& picture = entry->second.picture;
     if (recording) {
-        present::scene::record_sprite(world, picture, request, backend, device_pictures());
+        auto placed_request = request;
+        if (!placed.empty())
+            placed_request.place = placed.front();
+        placed.clear();
+        present::scene::record_sprite(world, picture, placed_request, backend, device_pictures());
         return;
     }
     present::core::ScenePictures scene{};
@@ -429,11 +433,16 @@ present::core::HandlerDrawHooks MatchSoftware::drawing() {
         auto& active = display(context, device);
         constexpr int32_t points = 1;
         if (active.recording)
-            present::scene::record_lines(active.world, primitive, vertices, active.point_places);
-        active.point_places.clear();
-        // A card's picture leaves points to the desktop layer over it.
-        if (!active.recording || (active.for_card && primitive == points))
+            present::scene::record_lines(
+                active.world, primitive, vertices, active.places_of(vertices.size())
+            );
+        active.placed.clear();
+        // A card's picture from above leaves points to the desktop layer over it.
+        if (!active.recording || (active.for_card && !active.aim && primitive == points))
             active.backend.draw_batch(primitive, vertices, static_cast<int32_t>(vertices.size()));
+    };
+    draw.places = [](void* context, std::span<const KingdomsPoint> points) {
+        screen(context).note_places(points);
     };
     return draw;
 }
@@ -577,12 +586,14 @@ void MatchSoftware::bind_view(
         auto& active = display(context, device);
         auto& frame = active.frame;
         frame.set_clip(rect.left, rect.top, rect.right, rect.bottom);
+        const auto& aim = active.aim;
+        oa::present::scene::FrameArea clip{
+            frame.clip_left(), frame.clip_top(), frame.clip_right(), frame.clip_bottom()
+        };
+        if (aim)
+            clip = {aim->reach.x1, aim->reach.y1, aim->reach.x2 + 1, aim->reach.y2 + 1};
         present::scene::fill_view(
-            active.world,
-            *active.game,
-            frame.width(),
-            frame.height(),
-            {frame.clip_left(), frame.clip_top(), frame.clip_right(), frame.clip_bottom()}
+            active.world, *active.game, frame.width(), frame.height(), clip, aim ? aim->zoom : 1.0F
         );
     };
     h.reset = [](void* context, oa_ref32 device) {
@@ -605,6 +616,15 @@ void MatchSoftware::bind_view(
                 std::span<const KingdomsDrawVertex, 4> corners,
                 const KingdomsUnit* unit) {
         auto& active = display(context, device);
+        if (unit && active.aim) {
+            // The picture is not laid pixel on pixel under this display, and the
+            // plate keeps its size over it.
+            active.backend.blit_sprite(
+                active.texture(texture),
+                std::to_array({corners[0], corners[1], corners[2], corners[3]})
+            );
+            return;
+        }
         if (!active.recording || !unit) {
             draw_quad(active, texture, corners.data(), QuadList::layers);
             return;
@@ -622,6 +642,7 @@ void MatchSoftware::bind_view(
         );
     };
     h.lines = draw.lines;
+    h.places = draw.places;
 
     auto& ground = view.terrain;
     ground.context = this;

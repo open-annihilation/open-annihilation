@@ -5,12 +5,16 @@
 // camera chords, all through the battle camera both games share.
 #pragma once
 
+#include "match_turned.hpp"
 #include "oa/app/shell/battle_camera.hpp"
+#include "oa/app/shell/live_picture.hpp"
 #include "oa/kingdoms/present/core/render_core_04.hpp"
 #include "oa/kingdoms/present/surface.hpp"
+#include "oa/kingdoms/sim/map/cells.hpp"
 #include "oa/ui/engine_settings.hpp"
 #include "oa/ui/key_bindings/layout.hpp"
 
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <optional>
@@ -85,6 +89,11 @@ class MatchCamera {
     /// @return true while the playfield does not show one pixel for each map pixel
     [[nodiscard]] bool zoomed() const;
 
+    /// Tells once, at the first frame a new zoom or turn has come to rest at.
+    ///
+    /// @return true for that frame
+    [[nodiscard]] bool came_to_rest() noexcept;
+
     /// @return the current zoom, screen pixels a map pixel covers
     [[nodiscard]] float zoom() const;
 
@@ -96,6 +105,58 @@ class MatchCamera {
 
     /// @return the turned view's transform, counted from the map's corner
     [[nodiscard]] std::optional<oa::app::renderer_live_camera::Matrix> projection() const;
+
+    /// Works out the picture of the turned view as the camera is now, and takes
+    /// it as the drawn one, which projection() and pick() then answer for.
+    ///
+    /// @param live the renderer that will draw it
+    /// @param terrain the map
+    void prepare_turned(
+        const oa::app::LivePictureHooks& live, const oa::present::scene::TerrainSource& terrain
+    );
+
+    /// Returns the geometry prepare_turned worked out.
+    ///
+    /// @return the turned picture's geometry, or null where the view shows none
+    [[nodiscard]] const oa::app::LiveCamera* turned_camera() const noexcept {
+        return turned_camera_ ? &*turned_camera_ : nullptr;
+    }
+
+    /// @return true while the card draws the view turned or zoomed, so that a
+    ///     map point lies elsewhere than the view from above has it
+    [[nodiscard]] bool places_points() const noexcept;
+
+    /// Returns how the card draws the view while places_points.
+    ///
+    /// @return the zoom, the map it shows and its size on the screen; nothing
+    ///     while the view lies pixel on pixel
+    [[nodiscard]] std::optional<CardAim> card_aim() const;
+
+    /// Finds where the card's picture shows a map point.
+    ///
+    /// @param point the point, 16.16
+    /// @param[in,out] at its frame pixel, wherever it lies; unchanged unless
+    ///     places_points
+    /// @return true for a pixel of the battlefield
+    bool screen_place(const sim::map::CellPoint& point, present::core::PicturePoint& at) const;
+
+    /// Drops that geometry, for a frame drawn from above.
+    void forget_turned() noexcept { turned_camera_.reset(); }
+
+    /// Notes that the turned view was drawn as it is now, for return_to_drawn.
+    void keep_turned();
+
+    /// Puts the view back to where its turned picture was last drawn, after
+    /// one that needs more room than the renderer holds.
+    ///
+    /// @return false when none was drawn, or the view is there already
+    bool return_to_drawn();
+
+    /// Turns the view for a check that moves no camera, unless it is turned.
+    void turn_for_check();
+
+    /// @return whether the player has a map's sun cast shadows
+    [[nodiscard]] bool sun_shadows() const noexcept { return settings_.sun_shadows; }
 
     /// Finds the ground under a frame point of the turned view.
     [[nodiscard]] std::optional<oa::app::GroundPoint> pick(float x, float y) const;
@@ -211,9 +272,22 @@ class MatchCamera {
     bool chase_active_{};
     float pointer_x_{};
     float pointer_y_{};
+
+    /// A turned view that was drawn.
+    struct TurnedPlace {
+        oa::app::renderer_live_camera::State pose{};
+        std::array<double, 2> corner{};
+        float zoom{1};
+    };
+
+    std::optional<oa::app::LiveCamera> turned_camera_{};
+    std::optional<TurnedPlace> turned_drawn_{};
     float shown_zoom_{1.0F};
-    float told_zoom_{1.0F}; ///< the scale the report last named
-    bool told_refusal_{};   ///< the report names the turn this battle cannot show
+    float told_zoom_{1.0F};     ///< the scale the report last named
+    float pictured_zoom_{1.0F}; ///< the scale of the last picture it named
+    oa::app::renderer_live_camera::State pictured_pose_{}; ///< and its turn
+    bool turned_drawable_{};                               ///< a turned view can be drawn
+    bool told_refusal_{}; ///< the report names the turn this battle cannot show
     bool was_turned_{};
     uint64_t frames_{};
     bool focused_{true};

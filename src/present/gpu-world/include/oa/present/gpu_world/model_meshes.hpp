@@ -30,6 +30,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -422,6 +423,20 @@ void vertex_normals(
 /// @return the row
 [[nodiscard]] int32_t shade_row(
     float normal_x, float normal_y, float normal_z, const present::ModelPolicy& policy
+) noexcept;
+
+/// Returns the shade row of a face under a policy that lights each face by its
+/// own normal (ModelShading::face_ambient).
+///
+/// @param points the piece's posed points
+/// @param corners the face's first three corners among them; one named twice
+///     faces the face straight up
+/// @param policy the game's light, scale and shading rule
+/// @return the row, or none for a corner past the points
+[[nodiscard]] std::optional<int32_t> face_shade_row(
+    std::span<const formats::objects3d::FixedVector3> points,
+    const std::array<uint16_t, 3>& corners,
+    const present::ModelPolicy& policy
 ) noexcept;
 
 } // namespace oa::present::gpu_world

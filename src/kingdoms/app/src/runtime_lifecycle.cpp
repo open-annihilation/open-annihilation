@@ -5,6 +5,7 @@
 // and pending lines it writes, and shutting it down.
 
 #include "runtime_calls.hpp"
+#include "runtime_camera.hpp"
 
 namespace oa::kingdoms::app {
 
@@ -112,6 +113,8 @@ bool create_game(void* context) {
         if (!seat_brain_sides(runtime))
             return false;
         // The menu's battle reads the order button from the same preference.
+        runtime.ground.sun_shadows =
+            read_camera_choices(runtime.preferences_file, runtime.user_folder).settings.sun_shadows;
         runtime.ground.left_click_orders =
             runtime.options.flag("InterfaceOptions", "UseLeftClickIface", true);
         runtime.problem = check_terrain(
@@ -310,6 +313,8 @@ void shutdown_game(void* context) {
     }
     if (runtime.window)
         runtime.window->close();
+    else if (runtime.ground.choice && runtime.ground.choice->live.release)
+        runtime.ground.choice->live.release(runtime.ground.choice->live.context);
     // A window's snapshot is taken on the last of the frames asked for; a
     // run that ended before it writes none, and says so.
     if (runtime.window && runtime.reported && !runtime.snapshot.empty() && runtime.frame_limit &&

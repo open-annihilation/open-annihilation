@@ -36,31 +36,31 @@ namespace oa::kingdoms::app {
 
 namespace match_calls {
 
-bool widen_turned_list(Setup& active, ui::hud::BattleView& view) {
-    if (!active.camera || !active.camera->turned())
-        return false;
-    const auto matrix = active.camera->projection();
-    if (!matrix)
-        return false;
+void reach_turned_view(Setup& active) {
+    active.turned_reach.reset();
+    const auto* camera = active.camera ? active.camera->turned_camera() : nullptr;
     const auto& box = active.play_area;
     const int width = box.x2 - box.x1 + 1;
     const int height = box.y2 - box.y1 + 1;
-    if (width <= 0 || height <= 0)
-        return false;
+    if (camera == nullptr || width <= 0 || height <= 0)
+        return;
+    active.turned_reach = box;
     constexpr float tall_margin = 256.F;
     oa::app::renderer_live_camera::TerrainBounds bounds{};
     if (!oa::app::renderer_live_camera::visible_terrain_bounds(
-            *matrix, static_cast<float>(width), static_cast<float>(height), tall_margin, bounds
+            camera->projection,
+            static_cast<float>(width),
+            static_cast<float>(height),
+            tall_margin,
+            bounds
         ))
-        return false;
-    // The bounds count from the map's corner; the list below counts from the view.
+        return;
+    // The bounds count from the map's corner; the area counts from the view.
     bounds.min_x -= static_cast<float>(active.game.view_x);
     bounds.max_x -= static_cast<float>(active.game.view_x);
     bounds.min_y -= static_cast<float>(active.game.view_y);
     bounds.max_y -= static_cast<float>(active.game.view_y);
     constexpr int32_t force_top = 96;
-    constexpr int32_t cell = 16;
-    constexpr int32_t row_margin = 32 * cell;
     const auto side = [](float near_edge, float far_edge, float span, int32_t forced) {
         constexpr int32_t cap = 1024;
         const int32_t before = std::max(forced, static_cast<int32_t>(std::floor(0.F - near_edge)));
@@ -74,18 +74,41 @@ bool widen_turned_list(Setup& active, ui::hud::BattleView& view) {
         side(bounds.min_x, bounds.max_x, static_cast<float>(width), 0);
     const auto [extra_top, extra_bottom] =
         side(bounds.min_y, bounds.max_y, static_cast<float>(height), force_top);
+    active.turned_reach = present::core::PictureRect{
+        box.x1 - extra_left, box.y1 - extra_top, box.x2 + extra_right, box.y2 + extra_bottom
+    };
+}
+
+const present::core::PictureRect& drawn_area(const Setup& state) noexcept {
+    return state.turned_reach ? *state.turned_reach : state.play_area;
+}
+
+bool widen_turned_list(Setup& active, ui::hud::BattleView& view) {
+    view.feature_reach.reset();
+    if (!active.turned_reach)
+        return false;
+    const auto& reach = *active.turned_reach;
+    const auto& box = active.play_area;
     present::view::render_list_playfield_units(
         active.game,
         active.rules,
-        {box.x1 - extra_left, box.y1 - extra_top, box.x2 + extra_right, box.y2 + extra_bottom},
+        {reach.x1, reach.y1, reach.x2, reach.y2},
         active.slots,
         active.definitions,
         active.plots,
         active.sight.buffers,
         active.hot
     );
-    const int32_t past = std::max(int32_t{0}, extra_top - row_margin);
+    constexpr int32_t cell = 16;
+    constexpr int32_t row_margin = 32 * cell;
+    const int32_t past = std::max(int32_t{0}, box.y1 - reach.y1 - row_margin);
     view.turned_rows = std::min(int32_t{64}, (past + cell - 1) / cell);
+    view.feature_reach = present::core::PictureRect{
+        active.game.view_x + reach.x1 - box.x1,
+        active.game.view_y + reach.y1 - box.y1,
+        active.game.view_x + reach.x2 - box.x1,
+        active.game.view_y + reach.y2 - box.y1
+    };
     return true;
 }
 
@@ -223,9 +246,14 @@ void pick_battle_point(Setup& state) {
         if (const auto point = state.camera->pick(
                 static_cast<float>(game.mouse_x), static_cast<float>(game.mouse_y)
             )) {
+            // The drawn ground gives the place, and the match its height there.
             game.point_x = point->x;
-            game.point_z = point->y;
             game.point_y = point->z;
+            const auto height = int32_t{
+                sim::map::map_ground_height(game, state.env.plots, {point->x, point->y, point->z})
+            };
+            constexpr int fixed_shift = 16;
+            game.point_z = static_cast<int32_t>(static_cast<uint32_t>(height) << fixed_shift);
             cell.x =
                 static_cast<int16_t>(static_cast<int32_t>(static_cast<uint32_t>(point->x) >> 20));
             cell.z =

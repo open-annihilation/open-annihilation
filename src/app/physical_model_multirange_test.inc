@@ -90,7 +90,7 @@ std::vector<std::array<float, 3>> multiple_range_shadow_points(const live::Scene
 }
 
 /// Samples command-picking triangles from the current physical surface and translucent ranges.
-std::vector<uint16_t> multiple_range_picks(const live::Scene& scene, const live::Inputs& in) {
+std::vector<uint16_t> multiple_range_picks(const live::Scene& scene, const live::TestInputs& in) {
     auto frame = card_frame(scene);
     const auto opaque = frame.vertices.size();
     frame.vertices.insert(

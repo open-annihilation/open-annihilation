@@ -262,11 +262,10 @@ void check_kingdoms(
         "--preferences-file",
         preferences.string(),
     };
-    if (!data_dir.empty()) {
-        launch.args.push_back("--data-dir");
-        launch.args.push_back(data_dir.string());
-    }
     launch.env = quiet_drivers();
+    // Kingdoms takes no --data-dir. Its data folder is found from the home folder.
+    if (!data_dir.empty())
+        launch.env.emplace_back("HOME", data_dir.string());
     const int status = oa::app::run_game(launch);
     show_shadow_lines(launch.output);
     if (status != 0)

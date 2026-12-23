@@ -799,6 +799,11 @@ void render_draw_sprite_ring(
         );
         const auto cursor = scene.models.at(unit.script_machine).ring;
         const auto active = packed::load(cursor, picture(cursor.sequence, scene.pictures));
+        if (scene.pictures.place)
+            scene.pictures.place(
+                scene.pictures.context,
+                {position.x, static_cast<int32_t>(uint32_t(height) << fraction_bits), position.z}
+            );
         require_hook(scene.pictures.draw, "ui_hud_draw_scene_node", not_implemented)(
             scene.pictures.context, animation::current_frame(active), x, y, 0, 1, uint32_t(alpha)
         );

@@ -3,6 +3,7 @@
 
 // Exercise persistent GPU resources, atlas revisions, resizing and invalid input without a window.
 #include "renderer_live_gpu.hpp"
+#include "live_scene_test_inputs.hpp"
 #include "renderer_live_scene.hpp"
 #include "renderer_live_picking.hpp"
 #include "renderer_effects.hpp"
@@ -3815,7 +3816,7 @@ void scene_marker_readback() {
         oa::app::WorldDrawList draws{};
         std::array<uint16_t, 1> coverage{1};
         std::array<uint16_t, 1> mapped{1};
-        live_scene::Inputs inputs{};
+        live_scene::TestInputs inputs{};
         std::array<oa::Unit, 6> units{};
         std::array<runtime::Instance, 6> instances{};
         drawing::PreparedModel prepared{};
@@ -4147,7 +4148,7 @@ void placed_scene_readback() {
         oa::app::WorldDrawList draws{};
         std::array<uint16_t, 1> coverage{1};
         std::array<uint16_t, 1> mapped{1};
-        live_scene::Inputs inputs{};
+        live_scene::TestInputs inputs{};
         std::shared_ptr<object::Model> turreted{};
         std::shared_ptr<object::Model> block{};
         drawing::PreparedModel turreted_prepared{};
@@ -4553,7 +4554,7 @@ void frame_effect_material_readback() {
     draws.models[0].model.def = &definition;
     draws.models[0].plan.linked.drawn = true;
     draws.models[0].plan.model.from_image = true;
-    live_scene::Inputs inputs{};
+    live_scene::TestInputs inputs{};
     inputs.map = &map;
     inputs.palette = &palette;
     inputs.draws = &draws;
@@ -4673,7 +4674,7 @@ void parallel_ground_indices_readback() {
     sprite.soft_effect = true;
     sprite.effect_opacity = 0.7F;
     draws.draws.push_back({oa::app::WorldDrawKind::blended_sprite, 0});
-    live::Inputs in{};
+    live::TestInputs in{};
     in.map = &map;
     in.palette = &palette;
     in.draws = &draws;
@@ -5087,7 +5088,7 @@ void strategic_marker_bands_readback() {
     draws.unit_markers.resize(population);
     draws.shown_map_width = width;
     draws.shown_map_height = height;
-    live_scene::Inputs inputs;
+    live_scene::TestInputs inputs;
     inputs.map = &map;
     inputs.palette = &palette;
     inputs.draws = &draws;
@@ -5276,7 +5277,7 @@ void large_marker_scene_readback() {
         draw.model.unit = &unit;
         draw.plan.linked.drawn = true;
     }
-    live_scene::Inputs inputs;
+    live_scene::TestInputs inputs;
     inputs.map = &map;
     inputs.palette = &palette;
     inputs.draws = &draws;
@@ -5437,7 +5438,7 @@ void deferred_geometry_shadow_readback() {
     draw.model.state = &state;
     draw.plan.linked.drawn = true;
     draw.plan.model.from_image = true;
-    live_scene::Inputs inputs;
+    live_scene::TestInputs inputs;
     inputs.map = &map;
     inputs.palette = &palette;
     inputs.draws = &draws;
@@ -5550,7 +5551,7 @@ struct ShadowViewFixture {
     std::vector<oa::Unit> units{};
     oa::app::WorldDrawList few{};
     oa::app::WorldDrawList many{};
-    oa::app::renderer_live_scene::Inputs inputs{};
+    oa::app::renderer_live_scene::TestInputs inputs{};
 
     /// Builds a shared posed model whose ordinary shadow allowance is substantial.
     /// @param population visible unit and offscreen units in the army
@@ -5798,7 +5799,7 @@ void contained_ground_readback() {
     marker.position = {512 * fixed, 20 * fixed, 512 * fixed};
     oa::app::WorldDrawList draws{};
     draws.unit_markers = {oa::app::unit_marker_draw(&marker, marker.position)};
-    live::Inputs in{};
+    live::TestInputs in{};
     in.map = &map;
     in.palette = &palette;
     in.draws = &draws;
@@ -6315,7 +6316,7 @@ void replacement_on_the_card() {
     draw.model.instance = &instance;
     draw.model.prepared = &prepared;
     draw.plan.linked.drawn = true;
-    live_scene::Inputs inputs;
+    live_scene::TestInputs inputs;
     inputs.map = &map;
     inputs.palette = &palette;
     inputs.draws = &draws;

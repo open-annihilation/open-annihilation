@@ -300,16 +300,15 @@ std::string step_battle(
             fixed ? battle.display_frames : display_clock(state), battle_cursor(battle)
         );
     // The world walk records for the card or draws for Software, so the card
-    // is asked before it. Software draws a zoomed view whole and scales it.
+    // is asked before it.
     using oa::ui::engine_settings::Renderer;
     auto* const ground = battle.ground;
     const auto asked = ground ? ground->renderer() : std::nullopt;
-    const bool zoomed = state.camera && state.camera->zoomed();
-    const bool card = asked == Renderer::full_3d && !zoomed && ground->card.ready &&
+    const bool card = asked == Renderer::full_3d && ground->card.ready &&
                       ground->card.ready(ground->card.context);
     state.picture = card ? ground : nullptr;
     if (state.camera)
-        state.camera->set_turned_drawable(false);
+        state.camera->set_turned_drawable(card && turns_on_card(*ground));
     const bool first = !state.presenting;
     const bool had_arrived = state.arrived.has_value();
     if (first) {
@@ -353,7 +352,6 @@ std::string step_battle(
             " battle at tick " + std::to_string(game.sim_tick) + ", visible units " +
             std::to_string(game.hot_index) + "."
         );
-    // The view may have been zoomed since the card was asked.
     const auto drawn = state.picture                    ? Renderer::full_3d
                        : asked == Renderer::hardware_2d ? Renderer::hardware_2d
                                                         : Renderer::software;
@@ -367,9 +365,15 @@ std::string step_battle(
         return problem;
     if (!state.leader_board.news.empty())
         messages.push_back(std::exchange(state.leader_board.news, {}));
-    const bool report_picture = asked && (changed || finished);
+    // A zoom or a turn is named with its picture once it has come to rest.
+    const bool moved = state.picture && state.camera && state.camera->came_to_rest();
+    const bool report_picture = asked && (changed || finished || moved);
     battle.shown = BattleShown{.drawn = drawn};
     if (state.picture) {
+        if (!draw_turned_view(state, *ground)) {
+            battle.drawn.reset();
+            return {};
+        }
         const auto result =
             state.software->draw_on_card(*ground, game, report_picture ? &battle.report : nullptr);
         battle.shown = ground->shown;

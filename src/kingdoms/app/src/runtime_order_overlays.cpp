@@ -42,13 +42,16 @@ Setup& preview_match(void* context) {
 
 /// The services the marks of queued orders draw with, over the match's records.
 ui::hud::MarkView order_mark_view(Setup& active) {
-    const auto& box = active.play_area;
+    const auto& box = drawn_area(active);
     // The ShowRanges command has no handler yet, so the range display stays off.
     ui::hud::MarkView view{active.game, active.battle.plots, {box.x1, box.y1, box.x2, box.y2}};
     auto& hooks = view.hooks;
     hooks.context = &active;
     hooks.visible = [](void* owner, const sim::map::CellPoint& point) -> int32_t {
-        return present::view::console_test_point_in_view(match(owner).game, point);
+        auto& state = match(owner);
+        present::core::PicturePoint at{};
+        return state.turned_reach ? turned_place(state, point, at)
+                                  : present::view::console_test_point_in_view(state.game, point);
     };
     hooks.kind_flags = [](void* owner, uint8_t kind) {
         return ui::console::sim_named_record_at(match(owner).labels, kind).options;
@@ -100,12 +103,22 @@ ui::hud::MarkView order_mark_view(Setup& active) {
         // The marks submit only the lines of range rings and target rings, so
         // a batch of lines joins the frame's record as rings.
         auto& display = *state.software;
-        if (display.recording && present::scene::record_ring(display.world, kind, vertices))
+        if (display.recording &&
+            present::scene::record_ring(
+                display.world, kind, vertices, display.places_of(vertices.size())
+            )) {
+            display.placed.clear();
             return;
+        }
         const auto& draw = state.order_marks.draw.device;
         draw.lines(draw.context, device, kind, vertices);
     };
     hooks.sprites = active.world_effects.pictures;
+    if (active.camera && active.camera->places_points())
+        hooks.screen =
+            [](void* owner, const sim::map::CellPoint& point, present::core::PicturePoint& at) {
+                return turned_place(match(owner), point, at);
+            };
     return view;
 }
 
@@ -172,6 +185,16 @@ ui::hud::DragHooks placement_drawing(ui::hud::BattleView& view) {
         const auto& images = state.world_effects.pictures;
         images.draw(images.context, picture, x, y, shadow, fade, alpha);
     };
+    draw.place = [](void* context, const sim::map::CellPoint& point) {
+        const auto& images = preview_match(context).world_effects.pictures;
+        images.place(images.context, point);
+    };
+    if (view.hooks.screen)
+        draw.screen =
+            [](void* context, const sim::map::CellPoint& point, present::core::PicturePoint& at) {
+                const auto& hooks = static_cast<ui::hud::BattleView*>(context)->hooks;
+                return hooks.screen(hooks.context, point, at);
+            };
     return draw;
 }
 
@@ -217,7 +240,8 @@ void bind_order_marks(Setup& active) {
         records::not_implemented("order mark range");
     };
     const auto& box = active.play_area;
-    scene.clip = {box.x1, box.y1, box.x2, box.y2};
+    const auto& reach = drawn_area(active);
+    scene.clip = {reach.x1, reach.y1, reach.x2, reach.y2};
     scene.plots = active.battle.plots;
     scene.width = box.x2;
     scene.height = box.y2;

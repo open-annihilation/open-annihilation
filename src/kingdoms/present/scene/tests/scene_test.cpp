@@ -1501,6 +1501,76 @@ void check_shimmers() {
     OA_CHECK(device.matches());
 }
 
+/// Lines, points and flat pictures keep the map places handed over with them,
+/// a point only where the device draws it. Without them a line has none, and
+/// each point is counted as laid on the map's floor.
+void check_places() {
+    using namespace oa::present::scene;
+    constexpr uint32_t marked = 0xff00ff00, unmarked = 0x0000ff00;
+    const std::array<core::HandlerVertex, 4> vertices{{
+        {1, 1, 0, 1, marked, 0, 0, 0},
+        {2, 2, 0, 1, unmarked, 0, 0, 0},
+        {90, 2, 0, 1, marked, 0, 0, 0},
+        {3, 1, 0, 1, marked, 0, 0, 0},
+    }};
+    const std::array<KingdomsPoint, 4> places{{{1, 2, 3}, {4, 5, 6}, {7, 8, 9}, {10, 11, 12}}};
+    const auto same = [](const FixedPoint& a, const KingdomsPoint& b) {
+        return a.x == b.x && a.y == b.y && a.z == b.z;
+    };
+    scene::KingdomsFrame frame;
+    KingdomsGame game{};
+    scene::fill_view(frame, game, 8, 4, {0, 0, 8, 4}, 1.5F);
+    OA_CHECK(frame.view.scale == 1.5F);
+    scene::record_lines(frame, 1, vertices, places);
+    OA_CHECK(frame.squares.size() == 2 && frame.spatial_particles.size() == 2);
+    OA_CHECK(frame.unplaced_points == 0);
+    OA_CHECK(same(frame.spatial_particles.front().position, places[0]));
+    OA_CHECK(same(frame.spatial_particles.back().position, places[3]));
+    OA_CHECK(frame.spatial_particles.back().color == frame.squares.back().color);
+    scene::record_lines(frame, 2, vertices, places);
+    OA_CHECK(frame.lines.size() == 2 && frame.lines[1].world);
+    if (frame.lines.size() == 2 && frame.lines[1].world)
+        OA_CHECK(
+            same((*frame.lines[1].world)[0], places[2]) &&
+            same((*frame.lines[1].world)[1], places[3])
+        );
+    scene::record_lines(frame, 3, vertices, places);
+    OA_CHECK(frame.lines.size() == 5 && frame.lines[4].world);
+    if (frame.lines.size() == 5 && frame.lines[4].world)
+        OA_CHECK(same((*frame.lines[4].world)[0], places[2]));
+    scene::clear_frame(frame);
+    OA_CHECK(frame.spatial_particles.empty());
+    scene::record_lines(frame, 1, vertices);
+    scene::record_lines(frame, 2, vertices);
+    OA_CHECK(frame.squares.size() == 2 && frame.unplaced_points == 2);
+    OA_CHECK(frame.lines.size() == 2 && !frame.lines[0].world);
+    // A ring's points take the places of their vertices, a strip's twice.
+    scene::clear_frame(frame);
+    OA_CHECK(scene::record_ring(frame, 3, vertices, places));
+    OA_CHECK(frame.path_points.size() == 6 && frame.unplaced_points == 0);
+    constexpr std::array<std::size_t, 6> strip{0, 1, 1, 2, 2, 3};
+    for (std::size_t at = 0; at < std::min(strip.size(), frame.path_points.size()); ++at)
+        OA_CHECK(same(frame.path_points[at].world, places[strip[at]]));
+    // A bolt's points take the places of its centre line's ends.
+    std::array<core::HandlerVertex, 10> step{};
+    std::array<KingdomsPoint, 10> step_places{};
+    constexpr std::array<float, 5> rows{2, 3, 1, 4, 0};
+    for (std::size_t at = 0; at < step.size(); ++at) {
+        step[at] = {at % 2 == 0 ? 1.0F : 7.0F, rows[at / 2], 0, 1, marked, 0, 0, 0};
+        step_places[at] = {static_cast<int32_t>(at) + 20, 30, 40};
+    }
+    scene::clear_frame(frame);
+    OA_CHECK(scene::record_bolt_step(frame, 2, step, step_places));
+    OA_CHECK(frame.path_points.size() == 2 && frame.unplaced_points == 0);
+    if (frame.path_points.size() == 2)
+        OA_CHECK(
+            same(frame.path_points[0].world, step_places[0]) &&
+            same(frame.path_points[1].world, step_places[1])
+        );
+    OA_CHECK(scene::record_ring(frame, 2, vertices));
+    OA_CHECK(frame.unplaced_points == 4);
+}
+
 /// A model shows the pieces of the layers the device draws.
 void check_mesh_layers() {
     using namespace oa::present::scene;
@@ -1716,6 +1786,7 @@ int main() {
     check_shroud();
     check_shadows();
     check_shimmers();
+    check_places();
     check_mesh_layers();
     check_pack_draws();
     return oa::test::check_exit_status();

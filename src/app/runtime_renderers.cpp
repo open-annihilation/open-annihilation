@@ -9,8 +9,8 @@
 #include "oa/app/runtime.hpp"
 
 #include "engine_settings_state.hpp"
-#include "full_3d_check.hpp"
 #include "full_presentation.hpp"
+#include "live_picture.hpp"
 #include "oa/app/shell/graphics_report.hpp"
 #include "oa/app/shell/render_host.hpp"
 #include "render_run.hpp"
@@ -280,22 +280,8 @@ void Runtime::run_full_3d_check_if_due() {
         );
         return;
     }
-    // The device names the records from here, and a record or cache made on
-    // another card drops; a pass cached for its interface, adapter and this
-    // build skips the check.
-    host.note_full_3d_device(device);
-    if (host.full_3d_checked()) {
-        turned.check = registry::SelfCheck::passed;
-        return;
-    }
-    const Full3dCheck result = run_full_3d_check(device, options_.fail_full_3d_check);
-    std::cout << graphics_log_prefix << "Full 3D self-check: " << result.vertices
-              << " vertices placed in " << static_cast<int>(result.milliseconds + 0.5) << " ms, "
-              << (result.passed ? std::string("as the processor places them") : result.failure)
-              << '\n'
-              << std::flush;
+    const auto result = LivePicture::check_device(host, device, options_.fail_full_3d_check);
     turned.check = result.passed ? registry::SelfCheck::passed : registry::SelfCheck::failed;
-    host.note_full_3d_check(result.passed);
     if (!result.passed)
         step_down_from_full_3d(registry::TurnedCardReason::check_failed, result.failure);
 }

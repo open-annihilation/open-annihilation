@@ -5,6 +5,7 @@
 #include "renderer_proof_gpu.hpp"
 #include "renderer_live_camera.hpp"
 
+#include <array>
 #include <span>
 
 namespace oa::app::renderer_proof {
@@ -24,13 +25,15 @@ struct Frame {
 /// @param camera live projection, null for classic
 /// @param[out] pixels packed RGBA pixels
 /// @param[out] error reason for a failed draw
+/// @param tints what each vertex multiplies red, green and blue by, and how much
+///     of it covers what the triangles before drew; none for all of them 1
 /// @return success or failed for invalid inputs
 renderer_proof_gpu::Result draw_depth(
     const Frame& frame,
     const renderer_live_camera::Matrix* camera,
     std::vector<uint8_t>& pixels,
     std::string& error,
-    std::span<const float> brightness = {}
+    std::span<const std::array<float, 4>> tints = {}
 );
 
 /// The narrow proof seam; the production world renderer contract remains provisional.

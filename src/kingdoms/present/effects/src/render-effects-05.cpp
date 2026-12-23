@@ -278,6 +278,8 @@ void render_draw_smoke_sprite(
         oa::formats::gaf::frame_at(&frames, particle.frame), "particle frame", not_implemented
     );
     const auto submit = require_hook(hooks.draw, "draw_scene_node", not_implemented);
+    if (hooks.place)
+        hooks.place(hooks.context, particle.position);
     submit(hooks.context, frame, point.screen.x, point.screen.y, 1, 0, 0);
 }
 

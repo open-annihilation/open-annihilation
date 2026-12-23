@@ -40,6 +40,22 @@ void render_draw_map_feature(
         static_cast<uint32_t>(project(z, type.footprint_z, game.view_y)) -
         static_cast<uint32_t>(lift)
     );
+    // Its pictures lie on the ground at its middle, at the height they are
+    // raised by.
+    const auto lay =
+        [&](const formats::gaf::Frame* frame, uint8_t blend, int32_t mode = 0, uint32_t alpha = 0) {
+            if (hooks.place) {
+                const auto whole = [](int32_t pixels) {
+                    constexpr int fraction_bits = 16;
+                    return static_cast<int32_t>(static_cast<uint32_t>(pixels) << fraction_bits);
+                };
+                hooks.place(
+                    ctx,
+                    {whole(left + game.view_x), whole(lift * 2), whole(top + lift + game.view_y)}
+                );
+            }
+            hooks.draw(ctx, frame, left, top, blend, mode, alpha);
+        };
     const formats::gaf::Frame *shade{}, *back{}, *body{}, *front{};
     const FeatureAnimation* live{};
     if (plot.marks & animated) {
@@ -89,15 +105,7 @@ void render_draw_map_feature(
             constexpr double opaque = 255.0;
             const auto opacity = static_cast<int32_t>(static_cast<double>(live->scale) * opaque);
             constexpr int32_t vertex_opacity = 1;
-            hooks.draw(
-                ctx,
-                hooks.whitened(ctx, picture),
-                left,
-                top,
-                0,
-                vertex_opacity,
-                static_cast<uint32_t>(opacity)
-            );
+            lay(hooks.whitened(ctx, picture), 0, vertex_opacity, static_cast<uint32_t>(opacity));
             hooks.release(ctx);
             return;
         }
@@ -121,15 +129,15 @@ void render_draw_map_feature(
             body = lookup(type.seq_name, type.animation_cursor);
     }
     if (shade && !(type.flags & OA_KINGDOMS_FEATURE_NO_SHADOW))
-        hooks.draw(ctx, shade, left, top, (type.flags & OA_KINGDOMS_FEATURE_SHAD_TRANS) != 0, 0, 0);
+        lay(shade, (type.flags & OA_KINGDOMS_FEATURE_SHAD_TRANS) != 0);
     if (back)
-        hooks.draw(ctx, back, left, top, 1, 0, 0);
+        lay(back, 1);
     if (body && hooks.standing && type.height && !(type.flags & OA_KINGDOMS_FEATURE_ANIM_TRANS))
         hooks.standing(ctx, body, left, top, lift * 2);
     else if (body)
-        hooks.draw(ctx, body, left, top, (type.flags & OA_KINGDOMS_FEATURE_ANIM_TRANS) != 0, 0, 0);
+        lay(body, (type.flags & OA_KINGDOMS_FEATURE_ANIM_TRANS) != 0);
     if (front)
-        hooks.draw(ctx, front, left, top, 1, 0, 0);
+        lay(front, 1);
     if (live) {
         if (!hooks.state)
             not_implemented("feature drawing state");

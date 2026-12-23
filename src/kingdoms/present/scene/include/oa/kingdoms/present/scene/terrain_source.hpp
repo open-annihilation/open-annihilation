@@ -30,6 +30,7 @@ struct TerrainBinding {
     /// The height of the map's first 16-pixel cell. Null: the ground is flat.
     const uint8_t* heights{};
     std::size_t height_stride{1}; ///< bytes from one cell's height to the next
+    uint64_t revision{};          ///< TerrainSource::revision of the map as it stands
     /// The sun an installed pack gives the map, off for none.
     oa::present::materials::MapLight light{};
 };

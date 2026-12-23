@@ -532,6 +532,7 @@ void bind_tile_source(scene::TerrainSource& source, TileSourceBinding& binding) 
     source.indices = &tile_picture;
     source.height = &tile_height;
     source.light = binding.light;
+    source.revision = binding.revision;
     source.picture_side = static_cast<int32_t>(tile_edge);
     if (binding.map == nullptr) {
         source.cells_x = 0;

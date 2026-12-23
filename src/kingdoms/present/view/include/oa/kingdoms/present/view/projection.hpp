@@ -134,7 +134,20 @@ struct SpriteHooks {
     void (*standing)(void*, const formats::gaf::Frame*, int32_t, int32_t, int32_t){};
     /// Optional half-blended particle at its projected hotspot and original elevation.
     void (*blended)(void*, const formats::gaf::Frame*, int32_t, int32_t, int32_t){};
+    /// Optional. Hands over the 16.16 map place of the frame the next `draw` draws,
+    /// for a view from another side.
+    void (*place)(void*, const sim::map::CellPoint& point){};
 };
+
+/// Returns the map point that shows at a pixel of the view from above.
+/// @param screen pixel, counted from `origin_x` and `origin_z`
+/// @param height the point's height in 16.16 units
+/// @param origin_x map pixel at the pixels' first column
+/// @param origin_z map pixel at their first row
+/// @return the point, which project_world_point places at `screen`
+[[nodiscard]] sim::map::CellPoint unproject_point(
+    core::PicturePoint screen, int32_t height, int32_t origin_x, int32_t origin_z
+) noexcept;
 
 /// Draws the current frame of a world sprite that has passed the camera and sight tests.
 /// @param game camera origin

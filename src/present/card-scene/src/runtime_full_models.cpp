@@ -6385,20 +6385,14 @@ int32_t Emitter::face_row(
 ) const {
     if (uint64_t{run.first_vertex} + 3 > mesh.source_vertex.size())
         return draw::unlit_shade;
-    const uint16_t first = mesh.source_vertex[run.first_vertex];
-    const uint16_t second = mesh.source_vertex[run.first_vertex + 1];
-    const uint16_t third = mesh.source_vertex[run.first_vertex + 2];
-    if (std::max({first, second, third}) >= points.size())
-        return draw::unlit_shade;
-    // A face that names a corner twice faces straight up.
-    if (first == second || second == third || third == first)
-        return gw::shade_row(0.0F, 1.0F, 0.0F, in_.policy);
-    const FixedVector3& a = points[first];
-    const FixedVector3& b = points[second];
-    const FixedVector3& c = points[third];
-    const auto normal =
-        oa::present::model_pipeline::face_normal(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
-    return gw::shade_row(normal.x, normal.y, normal.z, in_.policy);
+    return gw::face_shade_row(
+               points,
+               {mesh.source_vertex[run.first_vertex],
+                mesh.source_vertex[run.first_vertex + 1],
+                mesh.source_vertex[run.first_vertex + 2]},
+               in_.policy
+    )
+        .value_or(draw::unlit_shade);
 }
 
 void Emitter::blend_layers(const Canvas& surface, float share) {

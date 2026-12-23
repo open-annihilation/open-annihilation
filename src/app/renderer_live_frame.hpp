@@ -5,7 +5,7 @@
 
 #include "renderer_live_camera.hpp"
 #include "renderer_live_gpu.hpp"
-#include "oa/formats/tnt.hpp"
+#include "oa/present/scene/terrain_source.hpp"
 
 #include <algorithm>
 #include <array>
@@ -25,7 +25,7 @@ struct Prepared {
 };
 
 /// Prepares the current view and its painted terrain crop in one arithmetic path.
-/// @param map the selected terrain
+/// @param terrain the map, whose cells and heights are read
 /// @param camera current orientation
 /// @param place the current exact view place
 /// @param zoom current screen pixels per map pixel
@@ -36,7 +36,7 @@ struct Prepared {
 /// @param pivot_height the preceding view's pivot height
 /// @return the current view, projection and crop; projected is false for invalid geometry
 [[nodiscard]] inline Prepared prepare(
-    const oa::formats::tnt::Map& map,
+    const oa::present::scene::TerrainSource& terrain,
     const renderer_live_camera::State& camera,
     const std::array<double, 2>& place,
     float zoom,
@@ -52,27 +52,16 @@ struct Prepared {
     const float focus_x = static_cast<float>(place[0]) + width / (2 * zoom);
     const float focus_y = static_cast<float>(place[1]) + height / (2 * zoom);
     float elevation{};
-    if (map.attribute_width && map.attribute_height && !map.attributes.empty()) {
-        constexpr double least_coordinate = std::numeric_limits<int>::min();
-        constexpr double greatest_coordinate = std::numeric_limits<int>::max();
+    if (terrain.cells_x > 0 && terrain.cells_y > 0 && terrain.height != nullptr) {
+        constexpr double least_coordinate = std::numeric_limits<int32_t>::min();
+        constexpr double greatest_coordinate = std::numeric_limits<int32_t>::max();
         if (!std::isfinite(focus_x) || !std::isfinite(focus_y) ||
             double{focus_x} < least_coordinate || double{focus_x} > greatest_coordinate ||
             double{focus_y} < least_coordinate || double{focus_y} > greatest_coordinate)
             return result;
-        const auto column = std::clamp(
-            static_cast<int>(focus_x) / terrain_cell_edge,
-            0,
-            static_cast<int>(map.attribute_width) - 1
-        );
-        const auto row = std::clamp(
-            static_cast<int>(focus_y) / terrain_cell_edge,
-            0,
-            static_cast<int>(map.attribute_height) - 1
-        );
-        const auto index = static_cast<std::size_t>(row) * map.attribute_width + column;
-        if (index >= map.attributes.size())
-            return result;
-        elevation = map.attributes[index].height;
+        elevation = static_cast<float>(terrain.height(
+            terrain.context, static_cast<int32_t>(focus_x), static_cast<int32_t>(focus_y)
+        ));
     }
     // A held orbit pivot keeps its height while the view crosses terrain cells.
     if (turned && pivot_held)
@@ -83,8 +72,8 @@ struct Prepared {
     result.projected = renderer_live_camera::projection(camera, result.view, result.projection);
     if (!result.projected || !turned)
         return result;
-    const int32_t map_width = static_cast<int32_t>(map.attribute_width) * terrain_cell_edge;
-    const int32_t map_height = static_cast<int32_t>(map.attribute_height) * terrain_cell_edge;
+    const int32_t map_width = terrain.cells_x * oa::present::scene::terrain_cell_edge;
+    const int32_t map_height = terrain.cells_y * oa::present::scene::terrain_cell_edge;
     result.crop = {0, 0, map_width, map_height};
     constexpr float terrain_margin = 2 * terrain_cell_edge;
     renderer_live_camera::TerrainBounds visible{};

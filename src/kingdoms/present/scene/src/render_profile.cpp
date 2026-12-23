@@ -144,6 +144,7 @@ KingdomsRenderProfile::KingdomsRenderProfile() noexcept {
     rules.fog.corner_darkness = explored_corner;
     constexpr uint8_t channel_steps = 32;
     rules.blend_steps = channel_steps;
+    rules.turned_blends_half = true;
     rules.widen_sample = widen_sample;
 }
 
