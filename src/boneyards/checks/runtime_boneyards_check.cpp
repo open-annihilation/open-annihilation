@@ -13,7 +13,7 @@
 #include "galaxy_graphics.hpp"
 
 #include "oa/app/app.hpp"
-#include "oa/app/asset_files.hpp"
+#include "oa/data/defs/asset_files.hpp"
 #include "oa/app/check_host.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/boneyards/console/status_widget.hpp"
@@ -1232,7 +1232,9 @@ int check_boneyards_post_login(const CheckHost& host, const Options& options, st
     if (probe.planets_drawn < kDrawnPlanetsNeeded)
         return kEntryMapNotDrawn;
 
-    const oa::data::defs::Files files = asset_files(*host.assets(host.context));
+    const auto files = oa::data::defs::asset_store_files(
+        host.assets(host.context), oa::data::defs::AssetLimit::file
+    );
     for (const char* name : {kGreenSlideSound, kBigButtonSound, kMoreSound}) {
         const auto at = std::find(heard.names.begin(), heard.names.end(), name);
         const std::string resource =

@@ -5,7 +5,7 @@
 // viewpoint side of the deathmatch commander respawn.
 #include "oa/app/runtime.hpp"
 
-#include "oa/app/asset_files.hpp"
+#include "oa/data/defs/asset_files.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/app/hook_call.hpp"
 #include "oa/app/mod_profile_loader.hpp"
@@ -164,7 +164,8 @@ void Runtime::load_side_table() {
     const SideBytes bytes = side_bytes(assets_, side_data_path());
     side_data_missing_ = bytes.missing;
     side_data_digest_ = bytes.digest;
-    const oa::data::defs::Files files = asset_files(assets_);
+    const auto files =
+        oa::data::defs::asset_store_files(&assets_, oa::data::defs::AssetLimit::file);
     // Side.font stays null: the match HUD loads the viewed side's font by its
     // name and nothing reads the handle.
     const bool loaded = oa::data::defs::load_side_data(
@@ -202,7 +203,8 @@ void Runtime::load_match_side_table() {
     }
     // Parsed aside, so a table that cannot be played leaves the one in place.
     const auto fresh = std::make_unique<oa::data::defs::SideTable>();
-    const oa::data::defs::Files files = asset_files(assets_);
+    const auto files =
+        oa::data::defs::asset_store_files(&assets_, oa::data::defs::AssetLimit::file);
     const bool loaded = oa::data::defs::load_side_data(
         &files, fresh.get(), side_files_language_.c_str(), nullptr, limits_.sides.count
     );
@@ -229,7 +231,8 @@ void Runtime::restore_run_side_table() noexcept {
 }
 
 std::string Runtime::side_data_path() const {
-    const oa::data::defs::Files files = asset_files(assets_);
+    const auto files =
+        oa::data::defs::asset_store_files(&assets_, oa::data::defs::AssetLimit::file);
     char path[oa::data::defs::path_capacity];
     oa::data::defs::build_variant_path(
         &files,
@@ -244,7 +247,8 @@ std::string Runtime::side_data_path() const {
 }
 
 std::vector<oa::data::defs::SideMissingFile> Runtime::missing_side_files() const {
-    const oa::data::defs::Files files = asset_files(assets_);
+    const auto files =
+        oa::data::defs::asset_store_files(&assets_, oa::data::defs::AssetLimit::file);
     std::array<oa::data::defs::SideMissingFile, oa::data::defs::side_missing_file_capacity>
         missing{};
     const auto count = oa::data::defs::side_missing_files(
@@ -257,7 +261,8 @@ void Runtime::require_side_files() {
     // A mod's games start without them, and it warns of them.
     if (plays_mod())
         return;
-    const oa::data::defs::Files files = asset_files(assets_);
+    const auto files =
+        oa::data::defs::asset_store_files(&assets_, oa::data::defs::AssetLimit::file);
     if (auto gap = first_side_file_gap(files, side_table_, side_files_language_.c_str());
         !gap.empty())
         throw std::runtime_error(gap);
@@ -270,7 +275,7 @@ std::string Runtime::side_data_problem_over(
     // from both, as that start mounts them.
     oa::AssetStore probe(std::vector<fs::path>{folder, game_folder});
     std::ignore = probe.discover(discovery_plan_of(nullptr));
-    const oa::data::defs::Files files = asset_files(probe);
+    const auto files = oa::data::defs::asset_store_files(&probe, oa::data::defs::AssetLimit::file);
     // Without a profile the base game's layout names the data's folders.
     const oa::data::defs::DataLayout base_layout;
     char path[oa::data::defs::path_capacity];

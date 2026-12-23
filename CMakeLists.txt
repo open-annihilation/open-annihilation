@@ -1424,7 +1424,7 @@ set(oa_game_sources src/app/main.cpp src/app/ta_shell.cpp
   src/app/runtime_saveload.cpp src/app/runtime_brain_saves.cpp src/app/runtime_saves.cpp
   src/app/runtime_recordings.cpp
   src/app/runtime_recorded_mutators.cpp
-  src/app/runtime_sides.cpp src/app/asset_files.cpp
+  src/app/runtime_sides.cpp
   src/app/runtime_platform.cpp
   src/app/runtime_endgame.cpp src/app/runtime_radar.cpp
   src/app/runtime_kill_board.cpp

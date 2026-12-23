@@ -3,7 +3,7 @@
 
 // Unit naming, GAF sequence helpers and game cursors.
 #include "oa/app/runtime.hpp"
-#include "oa/app/asset_files.hpp"
+#include "oa/data/defs/asset_files.hpp"
 #include "oa_layer.hpp"
 #include "oa/data/languages/unit_texts.hpp"
 #include "oa/sim/gameplay_input/order_cursor.hpp"
@@ -70,7 +70,8 @@ std::string Runtime::match_side_font() const {
 }
 
 std::string Runtime::match_side_file(oa::data::defs::SideFile file) const {
-    const oa::data::defs::Files files = asset_files(assets_);
+    const auto files =
+        oa::data::defs::asset_store_files(&assets_, oa::data::defs::AssetLimit::file);
     char path[oa::data::defs::path_capacity];
     if (!oa::data::defs::side_file_path(
             &files,

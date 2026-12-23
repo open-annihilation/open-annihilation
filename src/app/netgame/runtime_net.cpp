@@ -8,7 +8,7 @@
 // pause, speed and leave. --net-loopback-check hosts and joins in one
 // process over 127.0.0.1, runs the in-game team panels over the session
 // and compares both worlds after a settled run.
-#include "oa/app/asset_files.hpp"
+#include "oa/data/defs/asset_files.hpp"
 #include "oa/app/battle_recording.hpp"
 #include "oa/app/mutators_memory.hpp"
 #include "oa/app/pack_map_source.hpp"
@@ -1350,7 +1350,7 @@ std::vector<ServedHeader> served_unit_headers(const oa::AssetStore& assets) {
         ~Weapons() { oa::data::defs::weapon_tdf_set_free(&set); }
     } weapons;
 
-    const oa::data::defs::Files files = asset_files(assets);
+    const auto files = oa::data::defs::asset_store_files(&assets, oa::data::defs::AssetLimit::file);
     const auto& layout = oa::data::defs::data_layout();
     const oa::data::defs::UnitHeaderSources sources{
         "", &weapons.set, layout.build_version[0], layout.build_version[1], false, false, nullptr

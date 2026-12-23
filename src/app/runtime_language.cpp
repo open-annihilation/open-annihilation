@@ -17,7 +17,7 @@
 #include "oa/app/game_directory.hpp"
 #include "oa/app/runtime.hpp"
 
-#include "oa/app/asset_files.hpp"
+#include "oa/data/defs/asset_files.hpp"
 #include "oa/app/content/downloads.hpp"
 #include "oa/app/content/service.hpp"
 #include "oa/app/content/settings.hpp"
@@ -783,7 +783,8 @@ void Runtime::apply_language_now() {
         load_common_fonts();
         // A language's fallbacks' tables, tried after its own.
         state.fallback_tables.clear();
-        const auto files = asset_files(assets_);
+        const auto files =
+            oa::data::defs::asset_store_files(&assets_, oa::data::defs::AssetLimit::file);
         const auto path =
             std::string(oa::data::defs::directory_name(oa::data::defs::DataDirectory::gamedata)) +
             "\\translate.tdf";

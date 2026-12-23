@@ -3,7 +3,7 @@
 
 // The in-game message log (Game.chat_lines) drawn over the battlefield, and
 // the game speed keys that post to it.
-#include "oa/app/asset_files.hpp"
+#include "oa/data/defs/asset_files.hpp"
 #include "oa/data/defs/layout.hpp"
 #include "oa/app/hook_call.hpp"
 #include "oa/ui/decoded.hpp"
@@ -125,7 +125,8 @@ void Runtime::load_translations(const char* language) {
     // A missing or unreadable file leaves every text as it is. Most games
     // have no translation file, so only one that is there and does not load
     // is reported.
-    const auto files = asset_files(assets_);
+    const auto files =
+        oa::data::defs::asset_store_files(&assets_, oa::data::defs::AssetLimit::file);
     const auto path =
         std::string(oa::data::defs::directory_name(oa::data::defs::DataDirectory::gamedata)) +
         '\\' + kTranslationFile;

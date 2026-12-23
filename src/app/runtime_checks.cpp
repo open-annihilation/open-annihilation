@@ -6,7 +6,7 @@
 #include "oa/app/game_directory.hpp"
 #include "oa/data/defs/layout.hpp"
 #include "map_picture_state.hpp"
-#include "oa/app/asset_files.hpp"
+#include "oa/data/defs/asset_files.hpp"
 #include "oa/ui/hud/order_panel.hpp"
 #include "oa/ui/frontend_dialogs.hpp"
 #include "oa/data/persist/save_sections.hpp"

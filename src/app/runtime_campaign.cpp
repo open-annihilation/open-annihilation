@@ -11,7 +11,7 @@
 #include "oa/base/text/line_break.hpp"
 #include "oa/data/languages/translation.hpp"
 #include "oa/ui/decoded.hpp"
-#include "oa/app/asset_files.hpp"
+#include "oa/data/defs/asset_files.hpp"
 
 #include "oa/platform/files.hpp"
 #include "oa/sim/ai.hpp"
@@ -1761,7 +1761,8 @@ void Runtime::show_mission_briefing() {
     widget_text_stages_.clear();
     widget_caption_only_.clear();
     briefing_art_ = {};
-    const oa::data::defs::Files files = asset_files(assets_);
+    const auto files =
+        oa::data::defs::asset_store_files(&assets_, oa::data::defs::AssetLimit::file);
     uint8_t* planet_gaf = nullptr;
     uint32_t planet_gaf_size = 0;
     if (oa::data::defs::read_named_gaf(

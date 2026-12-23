@@ -9,7 +9,7 @@
 #include "engine_settings_state.hpp"
 #include "oa/app/hook_call.hpp"
 #include "oa/app/match_console.hpp"
-#include "oa/app/asset_files.hpp"
+#include "oa/data/defs/asset_files.hpp"
 #include "oa/app/game_directory.hpp"
 #include "oa/base/text.hpp"
 #include "oa/data/content_shims.hpp"
@@ -560,7 +560,8 @@ void Runtime::console_kill_units_of_type(uint16_t type) {
 void Runtime::console_reload_unit_type(uint16_t type) {
     if (!match_)
         return;
-    const oa::data::defs::Files files = asset_files(assets_);
+    const auto files =
+        oa::data::defs::asset_store_files(&assets_, oa::data::defs::AssetLimit::file);
     const oa::data::defs::UnitDefLoadHost corpses{
         &feature_table_, [](void* context, const char* name) {
             const auto& table = *static_cast<const oa::sim::map_runtime::FeatureDefTable*>(context);

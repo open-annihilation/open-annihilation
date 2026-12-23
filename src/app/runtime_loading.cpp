@@ -6,7 +6,7 @@
 #include "engine_settings_state.hpp"
 #include "oa/app/hook_call.hpp"
 #include "oa/ui/decoded.hpp"
-#include "oa/app/asset_files.hpp"
+#include "oa/data/defs/asset_files.hpp"
 #include "oa/data/campaign/campaign_file.hpp"
 #include "oa/sim/scenario/commander_rules.hpp"
 #include "oa/sim/selection.hpp"
@@ -46,7 +46,7 @@ bool read_image_palette(void* context, const char* path, uint8_t* palette) {
 } // namespace
 
 oa::PaletteBytes load_active_palette(const oa::AssetStore& assets) {
-    const oa::data::defs::Files files = asset_files(assets);
+    const auto files = oa::data::defs::asset_store_files(&assets, oa::data::defs::AssetLimit::file);
     oa::PaletteBytes palette{};
     static_assert(palette.size() == oa::data::defs::palette_file_bytes);
     if (!oa::data::defs::load_palette_file(

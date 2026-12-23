@@ -11,7 +11,7 @@
 #include "oa/app/view_rules.hpp"
 #include "oa/data/defs/layout.hpp"
 #include "map_picture_state.hpp"
-#include "oa/app/asset_files.hpp"
+#include "oa/data/defs/asset_files.hpp"
 #include "oa/app/game_directory.hpp"
 #include "oa/app/hook_call.hpp"
 #include "oa/app/package_install/inbox.hpp"
@@ -1334,7 +1334,8 @@ std::optional<int> Runtime::begin_run() {
         return 0;
     }
     // The main menu checks Revision.GPF once, as it first opens.
-    const oa::data::defs::Files files = asset_files(assets_);
+    const auto files =
+        oa::data::defs::asset_store_files(&assets_, oa::data::defs::AssetLimit::file);
     if (oa::data::defs::revision_gpf_mismatch(&files, nullptr))
         std::cerr << "warning: gamedata/version.tdf does not name Revision.GPF "
                   << oa::data::defs::expected_gpf_version
@@ -2421,7 +2422,8 @@ uint32_t Runtime::current_extension_state() const {
 }
 
 void Runtime::load_all_sounds() {
-    const oa::data::defs::Files files = asset_files(assets_);
+    const auto files =
+        oa::data::defs::asset_store_files(&assets_, oa::data::defs::AssetLimit::file);
     const oa::data::defs::SoundCache cache{
         &audio_registry_,
         [](void* context) { static_cast<oa::audio::game_audio::Registry*>(context)->clear(); },

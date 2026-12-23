@@ -9,7 +9,7 @@
 #include "panel_first_draw.hpp"
 #include "tag_actions.hpp"
 
-#include "oa/app/asset_files.hpp"
+#include "oa/data/defs/asset_files.hpp"
 #include "oa/data/defs/categories.hpp"
 #include "oa/data/defs/files.hpp"
 #include "oa/data/defs/layout.hpp"
@@ -256,7 +256,8 @@ void Runtime::gather_tag_words() {
     gathered_tags_.clear();
     oa::data::defs::CategoryRegistry scratch{};
     oa::data::defs::category_registry_init(&scratch);
-    const oa::data::defs::Files files = asset_files(assets_);
+    const auto files =
+        oa::data::defs::asset_store_files(&assets_, oa::data::defs::AssetLimit::file);
     std::vector<std::string> unit_files;
     files.list(
         files.context,

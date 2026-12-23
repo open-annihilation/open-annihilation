@@ -9,13 +9,17 @@
 
 namespace oa::data::defs {
 
+enum class AssetLimit { tdf, file };
+
 /// Returns a file boundary that reads through a host asset store.
 ///
-/// Paths have '\\' turned into '/'; reads larger than formats::tdf::max_input_bytes
+/// Paths have '\\' turned into '/'; reads larger than the selected limit
 /// and store exceptions fail; listings follow the store's mount order.
 ///
 /// @param store asset store; must outlive the returned boundary
+/// @param limit TDF input bound or the full 32-bit file size range
 /// @return the boundary, with `store` as its context
-[[nodiscard]] Files asset_store_files(const AssetStore* store) noexcept;
+[[nodiscard]] Files
+asset_store_files(const AssetStore* store, AssetLimit limit = AssetLimit::tdf) noexcept;
 
 } // namespace oa::data::defs

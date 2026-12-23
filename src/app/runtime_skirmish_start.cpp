@@ -6,7 +6,7 @@
 #include "oa/platform/files.hpp"
 #include "oa/ui/hud/unit_labels.hpp"
 #include "engine_settings_state.hpp"
-#include "oa/app/asset_files.hpp"
+#include "oa/data/defs/asset_files.hpp"
 #include "oa/app/build_menu_pages.hpp"
 #include "oa/app/hook_call.hpp"
 #include "oa/app/match_console.hpp"
@@ -634,7 +634,8 @@ void Runtime::bootstrap_match(const MatchBootstrap& bootstrap) {
     // world loads the lava explosions into the water explosion slot.
     weapon_registry_ = oa::sim::combat_state::WeaponRegistry{};
     weapon_model_names_.clear();
-    const oa::data::defs::Files files = asset_files(assets_);
+    const auto files =
+        oa::data::defs::asset_store_files(&assets_, oa::data::defs::AssetLimit::file);
     std::size_t installed_weapons = 0;
     {
         const auto weapon_table = std::make_unique<oa::data::defs::WeaponTable>();

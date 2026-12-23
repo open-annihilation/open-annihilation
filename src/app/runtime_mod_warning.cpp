@@ -14,7 +14,7 @@
 
 #include "user_folder_state.hpp"
 
-#include "oa/app/asset_files.hpp"
+#include "oa/data/defs/asset_files.hpp"
 #include "oa/app/game_directory.hpp"
 #include "oa/app/mutators_memory.hpp"
 #include "oa/app/runtime.hpp"
@@ -219,7 +219,8 @@ ModStartGaps Runtime::mod_start_gaps() {
     // A folder without a profile plays by 3.1c's own rules, and its units
     // and commanders are not looked for.
     if (mod_profile() != nullptr) {
-        const defs::Files files = asset_files(assets_);
+        const auto files =
+            oa::data::defs::asset_store_files(&assets_, oa::data::defs::AssetLimit::file);
         const std::vector<std::string> listed = unit_files(files);
         // The commanders' own files first, which are their units' names in
         // the game and its mods: a mod that plays whole reads no others.
