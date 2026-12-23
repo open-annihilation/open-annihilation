@@ -75,7 +75,7 @@ def circle_frame(scene, setup, facts):
         facts += ["Model slot 54 at 256,216", "Model slot 277 at 291,240"]
         return (ticks, ticks, dict(moves=moves, view_unit=54),
                 "28ec096759a16c911999ea28b557e307d757b2851d25622d26ddc27358820ffe",
-                "8c4cf8b10352e3937adc02038286e70acc8b779b17571869c4d1b35815cfb511")
+                "ad0ee4c7111b782f0e18386d229dccfc913f64d8d89510ea28f58f5f4b4e4c7a")
     if scene == "bolt":
         # The king's lightning is in flight from tick 2526 to tick 2536 of
         # the same approach.
@@ -85,7 +85,7 @@ def circle_frame(scene, setup, facts):
         facts += ["Model slot 54 at 256,216", "Effect primitives: 2 bolts, 0 rings."]
         return (ticks, ticks, dict(moves=moves, view_unit=54),
                 "81c531ab67ed73610f903143ee4d132d8aa3951cbff5e81c71d92609d638ef05",
-                "287f11aec5e1aa1345edaead9271e8341079aea22ef40d98d25671d081752376")
+                "8325de5380682647aa2bb92ab244e913435b76287ba4af5d14dbd3830e6cffe5")
     if scene.startswith(("victory", "defeat")):
         won = not scene.startswith("defeat")
         orders, retreat = outcome_orders(f"{setup}-flight.json", won)
@@ -209,9 +209,9 @@ def main(scene, setup, renderer, comparison, *args):
             if scene == "darien-shots":
                 ticks = 205
                 frame = "2d8c6b96dd0c3a80033e2b4c277cc4ab2833661c561e4451d2171d94ff3e9fac"
-                trace = "607d67e77def36a84ce23adca1e438337080213763572ad1d35d9b758ecacd93"
-                facts += ["Tick 100: state 9cfa4f68, units 62, players 3, projectiles 0",
-                          "Tick 200: state 924b19f9, units 62, players 3, projectiles 7",
+                trace = "32b7297c3200e4bdb9683835a13e07afe6983ef7da3b1fb6d404b7f0f97c3556"
+                facts += ["Tick 100: state 82c55648, units 62, players 3, projectiles 0",
+                          "Tick 200: state ce08f2e6, units 62, players 3, projectiles 7",
                           "Model slot 265 at 232,214", "health 472 seat 1 orders Attack_Melee",
                           "Linked shot pictures: 4.", "Blood drawn: 28 drops, 0 ground spots."]
                 view, mixed = "1039,2245 pixels, visible units: 5", 43
@@ -220,8 +220,8 @@ def main(scene, setup, renderer, comparison, *args):
                 # and the zombie's blood lies on the ground as 49 spots.
                 ticks = 260
                 frame = "bd7fe2c9be4a5f0d333b9ce3a1669a40acb9dc34f765e66e78cd5bf1e448e0db"
-                trace = "fb8d08ed339060e2ef978064f09c296a71c4928290d43612842f15dda20846a5"
-                facts += ["Tick 200: state 924b19f9, units 62, players 3, projectiles 7",
+                trace = "cb2560cdbc02c741be92e9511b10db52942188aa9e29beab6c4395e6687ce7e7"
+                facts += ["Tick 200: state ce08f2e6, units 62, players 3, projectiles 7",
                           "Blood drawn: 0 drops, 49 ground spots."]
                 view, mixed = "1039,2158 pixels, visible units: 3", 50
             elif scene == "darien-shots-off":
@@ -231,28 +231,28 @@ def main(scene, setup, renderer, comparison, *args):
                 preferences = {r"VisualOptions\PixelSamplingRate": 0}
                 without = ("Blood drawn:",)
                 ticks = 205
-                frame = "fd7b1a501a75ccfda4d721c1403aaf111aeb778f5d1fadc8f8cfe6afa3c7c898"
-                trace = "ce64d799428cc527cceb97e89026af7297e6412d4cfb7080e104124f8de2bf0b"
-                facts += ["Tick 100: state 9cfa4f68, units 62, players 3, projectiles 0",
-                          "Tick 200: state 924b19f9, units 62, players 3, projectiles 7",
+                frame = "bf27807e8ddd6e5734d942502f42643cc5a94484d2368ea747b9e660116f246e"
+                trace = "7a45a7ceb72b386256dbf4158f8083befcd8dfaa253fdbacdabd092f1a22491e"
+                facts += ["Tick 100: state 82c55648, units 62, players 3, projectiles 0",
+                          "Tick 200: state ce08f2e6, units 62, players 3, projectiles 7",
                           "Model slot 265 at 232,214", "health 479 seat 1 orders Attack_Melee",
                           "Linked shot pictures: 4."]
                 view, mixed = "1039,2245 pixels, visible units: 5", 43
             elif scene == "darien-death":
                 moves = [(1, 72, 81, 156)]
                 ticks = 250
-                frame = "0c54d16f7facdb6348d9ba24e574dab011731495ec8b0af688055d98c5b7fac5"
-                trace = "c11fefaca3d4b709eec2d6fcac6d04a9ff82905418676ff53c69f26541f8470d"
-                facts += ["Tick 200: state f2996ea9, units 62, players 3, projectiles 7",
+                frame = "9a4e0b414fa194a63dcb8550a2eac4a52f8b1059fa625fe5373465411db9c2c7"
+                trace = "5ab4fe34392733f529ee17ab12bd52bd79488552b57e76a9e07134cbe9a3b305"
+                facts += ["Tick 200: state 2d9d1556, units 62, players 3, projectiles 7",
                           "Feature model 63 at 232,213 layers 182,188..246,227 empty shadow none",
                           "MOVE slot 72 final XYZ 84912341,5242880,164004622 arrived at tick 204"]
                 view, mixed = "1039,2246 pixels, visible units: 4", 43
             elif scene == "darien-wreck":
                 moves = [(1, 72, 81, 156)]
                 ticks = 280
-                frame = "3a393b2ff241917e10d7d0d96d27d0a622bd683a6f299a206f414f4f6d3213f5"
-                trace = "5e24e66fe46b195a190dcb5c8c32a8590bb07373cf406100a387acb559eb8d76"
-                facts += ["Tick 200: state f2996ea9, units 62, players 3, projectiles 7",
+                frame = "db9dc6e0f6ebaa04fe1b2c8a2bb7ffb4e944ea2589ccf3afd4ac5a12051414c6"
+                trace = "030c1abba7813bfde8e55a0b652244c993f2af14b6b36477278cf6b260d45f4a"
+                facts += ["Tick 200: state 2d9d1556, units 62, players 3, projectiles 7",
                           "Feature model 63 at 232,213 layers 182,188..246,227 empty shadow none",
                           "MOVE slot 72 final XYZ 84912341,5242880,164004622 arrived at tick 204"]
                 view, mixed = "1039,2246 pixels, visible units: 4", 43

@@ -6,6 +6,7 @@
 
 #include "match_setup.hpp"
 
+#include "input_script.hpp"
 #include "runtime_calls.hpp"
 
 #include "oa/base/sha256.hpp"
@@ -213,6 +214,66 @@ bool issue_replay_move(Setup& state, uint32_t slot, std::ostream& out) {
     return issue_ground_order(state, slot, destination, out);
 }
 
+std::string give_scripted_order(Setup& state, const MatchMove& move, std::ostream& out) {
+    out << "Order after tick " << move.tick << ": ";
+    if (move.light) {
+        if (light_feature(state, move.x, move.z, out))
+            return {};
+        return "Could not light a feature at cell " + std::to_string(move.x) + "," +
+               std::to_string(move.z) + " after tick " + std::to_string(move.tick) + ".";
+    }
+    // A player cannot order a unit that has died, nor attack one.
+    const auto gone = [&state](uint32_t slot) {
+        return slot >= state.slots.size() || !(state.slots[slot].flags & OA_KINGDOMS_UNIT_ALIVE) ||
+               state.slots[slot].health <= 0;
+    };
+    if (gone(move.slot) || (move.target && gone(move.target))) {
+        out << "slot " << (gone(move.slot) ? move.slot : move.target) << " is gone\n";
+        return {};
+    }
+    bool issued = false;
+    if (move.target) {
+        auto& target = state.slots[move.target];
+        issued = target.slot_index == move.target && issue_ground_order(
+                                                         state,
+                                                         move.slot,
+                                                         {target.pos_x, target.pos_y, target.pos_z},
+                                                         out,
+                                                         {},
+                                                         nullptr,
+                                                         attack_mode,
+                                                         &target
+                                                     );
+    } else {
+        constexpr int32_t cell = scale * (1 << 16);
+        const char* unit_order = move.self_destruct ? "SelfDestruct"
+                                 : move.activate    ? "Activate"
+                                 : move.cloak       ? "Cloak_On"
+                                                    : nullptr;
+        issued = issue_ground_order(
+            state,
+            move.slot,
+            {move.x * cell, 0, move.z * cell},
+            out,
+            move.build,
+            unit_order,
+            move.unload ? unload_mode : sim::orders::k_move_command
+        );
+    }
+    if (issued)
+        return {};
+    return std::string(
+               move.self_destruct   ? "Could not self-destruct local slot "
+               : move.activate      ? "Could not activate local slot "
+               : move.cloak         ? "Could not cloak local slot "
+               : move.target        ? "Could not attack with local slot "
+               : move.unload        ? "Could not unload local slot "
+               : move.build.empty() ? "Could not move local slot "
+                                    : "Could not build with local slot "
+           ) +
+           std::to_string(move.slot) + " after tick " + std::to_string(move.tick) + ".";
+}
+
 bool issue_network_attack(Setup& state, uint32_t slot, std::ostream& out) {
     const auto& game = state.game;
     const auto& own = game.players[game.local_seat];
@@ -279,11 +340,16 @@ report_network_starts(Setup& setup, std::span<const NetworkSeat> seats, std::ost
     return {};
 }
 
+bool plays_on(const Setup& state) noexcept {
+    return state.game.finish_clock < 0 || state.play_past_end;
+}
+
 std::size_t advance_match(Setup& state, std::size_t count, tick::ReplayOutput output) {
     const tick::TickRecords records{&state.env, &state.walk, &state.queue, &state.sight};
     auto& game = state.game;
     std::size_t done = 0;
-    while (done < count && state.load_failure.empty() && game.finish_clock < 0) {
+    while (done < count && state.load_failure.empty() && state.order_problem.empty() &&
+           plays_on(state)) {
         // A scripted match does not return to the menu, so a live session is
         // serviced here. The call does nothing unless that session was armed.
         pump_live_war_room_during_match();

@@ -106,6 +106,12 @@ InputScript read_input_script(std::string_view text) {
             !computer->string() || computer->string()->empty())
             return refused("Skirmish sides need player and computer names.");
         script.sides = SkirmishSides{*player->string(), *computer->string()};
+        if (const auto* both = sides->find("both_computers")) {
+            const auto enabled = both->boolean();
+            if (!enabled)
+                return refused("The setting for two computers needs a boolean.");
+            script.sides->both_computers = *enabled;
+        }
     }
     if (const auto* value = parsed->find("random_start_locations")) {
         script.random_start_locations = value->boolean();
@@ -153,6 +159,12 @@ InputScript read_input_script(std::string_view text) {
         if (!enabled)
             return refused("The visible selection setting needs a boolean.");
         script.select_visible = *enabled;
+    }
+    if (const auto* value = parsed->find("play_past_end")) {
+        const auto enabled = value->boolean();
+        if (!enabled)
+            return refused("Playing past the end needs a boolean.");
+        script.play_past_end = *enabled;
     }
     if (const auto* moves = parsed->find("moves")) {
         if (moves->type() != JsonType::array ||

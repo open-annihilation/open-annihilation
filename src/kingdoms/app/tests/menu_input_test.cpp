@@ -1675,6 +1675,20 @@ void the_input_file_is_read_step_by_step() {
         OA_CHECK(script.steps[1].events[1].kind == automation::InputKind::button_up);
         OA_CHECK(!script.steps[1].events[1].has_point);
     }
+    OA_CHECK(!script.play_past_end);
+    OA_CHECK(read_input_script(R"({"steps":[],"play_past_end":true})").play_past_end);
+    OA_CHECK(!read_input_script(R"({"steps":[],"play_past_end":1})").problem.empty());
+    const auto computers = read_input_script(
+        R"({"steps":[],"sides":{"player":"Aramon","computer":"Taros","both_computers":true}})"
+    );
+    OA_CHECK(computers.problem.empty() && computers.sides && computers.sides->both_computers);
+    const auto one =
+        read_input_script(R"({"steps":[],"sides":{"player":"Zhon","computer":"Taros"}})");
+    OA_CHECK(one.sides && !one.sides->both_computers);
+    OA_CHECK(!read_input_script(
+                  R"({"steps":[],"sides":{"player":"Zhon","computer":"Taros","both_computers":2}})"
+    )
+                  .problem.empty());
     const auto remove =
         read_input_script(R"({"steps":[],"moves":[{"tick":50,"slot":8,"self_destruct":true}]})");
     OA_CHECK(remove.problem.empty() && remove.moves.size() == 1 && remove.moves[0].self_destruct);

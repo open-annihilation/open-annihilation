@@ -402,6 +402,11 @@ int started(const Launch& launch, const RunningExtensions* active_extensions) {
         write_problem("Battle display settings need --match-ticks and --snapshot.");
         return 2;
     }
+    if (runtime.script.play_past_end && !launch.match_ticks) {
+        write_problem("Playing past the end of a match needs --match-ticks.");
+        return 2;
+    }
+    runtime.ground.play_past_end = runtime.script.play_past_end;
     runtime.ground.view_unit = runtime.script.view_unit;
     runtime.ground.show_damage = runtime.script.show_damage;
     runtime.ground.tile_edges = runtime.script.tile_edges;
@@ -427,7 +432,8 @@ int started(const Launch& launch, const RunningExtensions* active_extensions) {
     }
     if (launch.match_ticks && !scripted_match && !launch.input_events.empty()) {
         runtime.ground.moves = runtime.script.moves;
-        const bool setup = runtime.script.sides || runtime.script.random_start_locations;
+        const bool setup = runtime.script.sides || runtime.script.random_start_locations ||
+                           runtime.script.play_past_end;
         if ((!setup || !runtime.script.steps.empty() || !runtime.script.moves.empty()) &&
             (!runtime.frame || launch.snapshot.empty())) {
             write_problem("Skirmish input needs --resolution and --snapshot.");

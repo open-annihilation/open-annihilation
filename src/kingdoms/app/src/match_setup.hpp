@@ -216,6 +216,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <limits>
 #include <map>
@@ -949,6 +950,13 @@ struct Setup {
     std::ostream* report{};
     std::size_t sampled{};
     std::size_t snapshot_tick{};
+    /// Gives the scripted orders due after the ticks played so far. A bounded
+    /// run sets it; it is called inside the frame, before each tick.
+    std::function<void()> give_due_orders{};
+    /// Why a scripted order could not be given. The run stops there.
+    std::string order_problem{};
+    /// The bounded run keeps ticking once the match has its result.
+    bool play_past_end{};
     bool presenting{};
     std::optional<formats::gui::Widget> panel_root{};
     /// The faction screen stem, such as araingame. Empty before the panels load.
@@ -2235,6 +2243,16 @@ bool issue_ground_order(
 /// its commander a short distance toward the middle of the map instead.
 bool issue_replay_move(Setup& state, uint32_t slot, std::ostream& out);
 
+/// Gives one order of an input file to the match.
+///
+/// An order to or against a unit that is gone is reported and passed over.
+///
+/// @param[in,out] state the match
+/// @param move the order, its cell inside the world coordinate range
+/// @param[out] out the report
+/// @return why the order could not be given, empty when it was
+std::string give_scripted_order(Setup& state, const MatchMove& move, std::ostream& out);
+
 /// Orders the local monarch of a network match to attack the monarch of the
 /// next player in the room's id order, the first player after the last.
 /// Every machine chooses alike, so each player's monarch goes after another's.
@@ -2245,6 +2263,10 @@ bool issue_network_attack(Setup& state, uint32_t slot, std::ostream& out);
 /// The map's starts are in the marker table, one for each start number.
 std::string
 report_network_starts(Setup& setup, std::span<const NetworkSeat> seats, std::ostream& out);
+
+/// Whether a bounded run still has ticks to play: the match has no result
+/// yet, or the run was asked to play past it.
+bool plays_on(const Setup& state) noexcept;
 
 /// The local result is latched by the match, even if more input is scheduled.
 std::size_t advance_match(Setup& state, std::size_t count, tick::ReplayOutput output);

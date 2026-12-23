@@ -180,6 +180,10 @@ struct TickHooks {
     /// Network record dispatch. No arguments. The result is ignored.
     void (*dispatch_records)(void* context){};
 
+    /// Optional call before each step advances the tick count. An order given
+    /// here carries the count of the steps completed so far.
+    void (*before_tick)(void* context){};
+
     /// Optional observation after advancing the tick and before the unit scan.
     void (*sample_tick)(void* context){};
 

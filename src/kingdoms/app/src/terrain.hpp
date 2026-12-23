@@ -120,6 +120,8 @@ struct GroundPicture {
     bool from_above{};
     /// Add visible local units to the selection before drawing the last frame.
     bool select_visible{};
+    /// Keep a bounded run ticking once the match has its result.
+    bool play_past_end{};
     /// Local orders for the match being presented, in tick order.
     std::span<const MatchMove> moves{};
     /// Button, motion and key events before the indicated battle frame.

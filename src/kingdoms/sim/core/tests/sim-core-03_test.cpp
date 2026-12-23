@@ -51,6 +51,7 @@ constexpr int k_log_cap = 192;
 struct World {
     std::string_view load_failure{};
     uint32_t sampled_ticks[k_log_cap]{};
+    int before{};
     int samples{};
     const char* names[k_log_cap]{};
     int args[k_log_cap][4]{};
@@ -2418,6 +2419,16 @@ void check_local_frames() {
     speed.live = speed.target = 10;
     TickHooks hooks{};
     bind(hooks, world);
+    hooks.before_tick = [](void* context) {
+        auto& observed = world_of(context);
+        OA_CHECK(
+            observed.before == observed.samples &&
+            observed.game->sim_tick == static_cast<uint32_t>(observed.before)
+        );
+        // The second step of a frame comes before that frame's sight pass.
+        OA_CHECK(named(observed, "match_plot_visible_units") == observed.before / 2);
+        ++observed.before;
+    };
     const auto records = records_of(held, world);
     held.units.phase = hooks.phase;
     game.wind_next = 0xffffffffu;
@@ -2440,7 +2451,8 @@ void check_local_frames() {
     OA_CHECK(run(2) == 0);
     speed.live = 10;
     OA_CHECK(run(0) == 0 && game.sim_tick == 0);
-    OA_CHECK(run(3) == 3 && game.sim_tick == 3);
+    OA_CHECK(run(3) == 3 && game.sim_tick == 3 && world.before == 3);
+    hooks.before_tick = nullptr;
     OA_CHECK(world.samples == 3 && world.sampled_ticks[0] == 1 && world.sampled_ticks[2] == 3);
     OA_CHECK(named(world, "net_dispatch_records") == 0);
     OA_CHECK(named(world, "console_dispatch_key") == 0);

@@ -587,7 +587,9 @@ std::string check_match(
         take_saved_unit_limit(**live->resume, setup->rules);
     open_pool(*setup, env, own_players, story != nullptr, seed);
     if (own_players)
-        seat_builtin_computers(*setup, brain_match);
+        seat_builtin_computers(
+            *setup, sides && sides->both_computers ? "builtin,builtin" : brain_match
+        );
     const auto& map = *terrain.kingdoms;
     setup->window_width = static_cast<int32_t>(display_width);
     setup->window_height = static_cast<int32_t>(display_height);
@@ -605,6 +607,7 @@ std::string check_match(
     setup->trace_path = trace_digest;
     setup->report = &out;
     setup->snapshot_tick = ticks;
+    setup->play_past_end = picture && picture->play_past_end;
     setup->packs.player = picture;
     // The card holds one match's ground: this is another.
     if (picture)
@@ -1035,7 +1038,7 @@ std::string check_match(
         std::string panel_error;
         const auto advance = [&](std::size_t count) {
             std::size_t done = 0;
-            while (picture && game.finish_clock < 0 && next_input < picture->input.size()) {
+            while (picture && plays_on(*setup) && next_input < picture->input.size()) {
                 const auto& [frame, event] = picture->input[next_input];
                 if (frame > setup->sampled + count - done)
                     break;
@@ -1043,9 +1046,13 @@ std::string check_match(
                 if (wait) {
                     const auto ran = advance_match(*setup, wait, output);
                     done += ran;
-                    if (ran != wait || game.finish_clock >= 0)
+                    if (ran != wait || !plays_on(*setup))
                         return done;
                 }
+                // An order due after the last tick comes before the next frame's input.
+                setup->give_due_orders();
+                if (!setup->order_problem.empty())
+                    return done;
                 // Drawing only the last snapshot must not leave earlier events
                 // hitting terrain through a build or command button. A press that
                 // follows another input in its frame also needs the panels that
@@ -1066,94 +1073,34 @@ std::string check_match(
             }
             return done + advance_match(*setup, count - done, output);
         };
-        // Let the opening script make its units selectable before giving an order.
+        const auto moves = story     ? story->moves
+                           : picture ? picture->moves
+                                     : std::span<const MatchMove>{};
+        constexpr int32_t cell = scale * (1 << 16);
+        for (const auto& move : moves) {
+            if (move.tick >= ticks || move.x > INT32_MAX / cell || move.z > INT32_MAX / cell)
+                return "Move outside the match.";
+        }
+        // A mission's opening script makes its units selectable in the first tick.
+        bool opening_due = give_orders && story;
+        std::size_t next_move = 0;
+        // Called inside the frame, so an order never shortens the frame it falls in.
+        setup->give_due_orders = [&] {
+            const auto played = setup->sampled;
+            if (!setup->order_problem.empty() || !plays_on(*setup))
+                return;
+            if (opening_due && played == 1) {
+                opening_due = false;
+                if (!issue_replay_move(*setup, local_slot, out))
+                    setup->order_problem = "Could not order a local unit to a movement objective.";
+            }
+            while (setup->order_problem.empty() && next_move < moves.size() &&
+                   moves[next_move].tick == played)
+                setup->order_problem = give_scripted_order(*setup, moves[next_move++], out);
+        };
+        if (give_orders && !story && !issue_replay_move(*setup, local_slot, out))
+            return "Could not issue a movement order to the local commander.";
         std::size_t advanced = 0;
-        if (give_orders) {
-            if (story) {
-                advanced = advance(1);
-                if (!advanced)
-                    return "The mission stopped before its first order.";
-            }
-            if (!issue_replay_move(*setup, local_slot, out))
-                return story ? "Could not order a local unit to a movement objective."
-                             : "Could not issue a movement order to the local commander.";
-        }
-        if (story || picture) {
-            const auto moves = story ? story->moves : picture->moves;
-            constexpr int32_t cell = scale * (1 << 16);
-            for (const auto& move : moves) {
-                if (move.tick < advanced || move.tick >= ticks || move.x > INT32_MAX / cell ||
-                    move.z > INT32_MAX / cell)
-                    return "Move outside the match.";
-                advanced += advance(move.tick - advanced);
-                if (!panel_error.empty())
-                    return panel_error;
-                if (game.finish_clock >= 0)
-                    break;
-                if (advanced != move.tick)
-                    return "The match stopped before a move.";
-                out << "Order after tick " << move.tick << ": ";
-                if (move.light) {
-                    if (!light_feature(*setup, move.x, move.z, out))
-                        return "Could not light a feature at cell " + std::to_string(move.x) + "," +
-                               std::to_string(move.z) + " after tick " + std::to_string(move.tick) +
-                               ".";
-                    continue;
-                }
-                // A player cannot order a unit that has died, nor attack one.
-                const auto gone = [&](uint32_t slot) {
-                    return slot >= setup->slots.size() ||
-                           !(setup->slots[slot].flags & OA_KINGDOMS_UNIT_ALIVE) ||
-                           setup->slots[slot].health <= 0;
-                };
-                if (gone(move.slot) || (move.target && gone(move.target))) {
-                    out << "slot " << (gone(move.slot) ? move.slot : move.target) << " is gone\n";
-                    continue;
-                }
-                auto* target = move.target && move.target < setup->slots.size()
-                                   ? &setup->slots[move.target]
-                                   : nullptr;
-                if (target && (target->slot_index != move.target ||
-                               !(target->flags & OA_KINGDOMS_UNIT_ALIVE)))
-                    target = nullptr;
-                const char* unit_order = move.self_destruct ? "SelfDestruct"
-                                         : move.activate    ? "Activate"
-                                         : move.cloak       ? "Cloak_On"
-                                                            : nullptr;
-                const bool issued =
-                    move.target ? target && issue_ground_order(
-                                                *setup,
-                                                move.slot,
-                                                {target->pos_x, target->pos_y, target->pos_z},
-                                                out,
-                                                {},
-                                                nullptr,
-                                                attack_mode,
-                                                target
-                                            )
-                                : issue_ground_order(
-                                      *setup,
-                                      move.slot,
-                                      {move.x * cell, 0, move.z * cell},
-                                      out,
-                                      move.build,
-                                      unit_order,
-                                      move.unload ? unload_mode : sim::orders::k_move_command
-                                  );
-                if (!issued)
-                    return std::string(
-                               move.self_destruct   ? "Could not self-destruct local slot "
-                               : move.activate      ? "Could not activate local slot "
-                               : move.cloak         ? "Could not cloak local slot "
-                               : move.target        ? "Could not attack with local slot "
-                               : move.unload        ? "Could not unload local slot "
-                               : move.build.empty() ? "Could not move local slot "
-                                                    : "Could not build with local slot "
-                           ) +
-                           std::to_string(move.slot) + " after tick " + std::to_string(move.tick) +
-                           ".";
-            }
-        }
         if (give_orders && lan && advanced < network_attack_tick && ticks > network_attack_tick) {
             advanced += advance(network_attack_tick - advanced);
             if (!panel_error.empty())
@@ -1163,8 +1110,19 @@ std::string check_match(
                 return "Could not order the local monarch to attack.";
         }
         advanced += advance(ticks - advanced);
+        // The opening order of a run of one tick is due after its last tick.
+        setup->give_due_orders();
+        setup->give_due_orders = {};
         if (!panel_error.empty())
             return panel_error;
+        if (!setup->order_problem.empty())
+            return setup->order_problem;
+        if (plays_on(*setup) && !setup->trace_failed) {
+            if (opening_due)
+                return "The mission stopped before its first order.";
+            if (next_move != moves.size())
+                return "The match stopped before a move.";
+        }
         // Receive the peer's final update before closing both channels.
         if (lan && advanced && setup->load_failure.empty()) {
             // A match that played every tick waits for it, as each fixed step
@@ -1178,8 +1136,8 @@ std::string check_match(
         if (!setup->load_failure.empty())
             return "Match stopped at " + std::string(setup->load_failure) + ".";
         brain_done = setup->brain_match && brain_match_ended(setup->brain_match.get());
-        if (!setup->trace_failed && (advanced != setup->sampled ||
-                                     (advanced != ticks && game.finish_clock < 0 && !brain_done)))
+        if (!setup->trace_failed &&
+            (advanced != setup->sampled || (advanced != ticks && plays_on(*setup) && !brain_done)))
             return "The skirmish stopped before the requested tick.";
     }
     if (story && setup->sampled) {
@@ -1211,7 +1169,7 @@ std::string check_match(
     if (!trace_digest.empty() && !setup->sampled)
         out << "No tick trace written.\n";
     completed = pending.empty() && missing.empty() &&
-                (setup->sampled == ticks || game.finish_clock >= 0 || brain_done);
+                (setup->sampled == ticks || !plays_on(*setup) || brain_done);
     // Unit removal at shutdown can also notify the mission. Only a result
     // reached during play belongs to the player returning to the book.
     if (story && completed)

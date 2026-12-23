@@ -536,6 +536,11 @@ void bind_session(Setup& setup) {
             state.game, static_cast<uint32_t>(options.text_scroll_time)
         ));
     };
+    hooks.before_tick = [](void* owner) {
+        auto& state = match(owner);
+        if (state.give_due_orders)
+            state.give_due_orders();
+    };
     hooks.sample_tick = [](void* owner) {
         auto& state = match(owner);
         begin_stats_tick(state.frame_stats);

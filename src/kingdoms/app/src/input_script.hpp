@@ -72,6 +72,8 @@ struct MatchMove {
 struct SkirmishSides {
     std::string player{};
     std::string computer{};
+    /// A computer plays the first seat too.
+    bool both_computers{};
 };
 
 /// The steps of a file, or why it cannot be read.
@@ -102,6 +104,8 @@ struct InputScript {
     bool select_visible{};
     /// The steps, their frames rising.
     std::vector<InputStep> steps{};
+    /// Play every requested tick, also those after the match has its result.
+    bool play_past_end{};
     /// Optional match orders in tick order, independent of menu frame numbers.
     std::vector<MatchMove> moves{};
     /// Optional pointer and key events for a match the menus start, each step at

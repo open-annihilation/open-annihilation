@@ -138,6 +138,8 @@ void one_iteration(
 ) noexcept {
     if (sim_read_autostop(clock) != 0)
         reseed(clock);
+    if (hooks.before_tick)
+        hooks.before_tick(hooks.context);
     game.sim_tick += 1u;
     if (network != 0) {
         need(hooks.dispatch_records, "net_dispatch_records")(hooks.context);
