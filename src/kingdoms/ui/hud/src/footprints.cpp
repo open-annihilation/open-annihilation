@@ -8,6 +8,7 @@
 #include "oa/kingdoms/sim/map/terrain.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 #include "oa/kingdoms/ui/hud.hpp"
+#include "oa/present/drawing/cell_grid.hpp"
 #include "oa/present/drawing/contours.hpp"
 #include "oa/sim/selection_shared.hpp"
 
@@ -16,7 +17,9 @@
 namespace oa::kingdoms::ui::hud {
 namespace {
 
-constexpr int32_t cell_size = 16;
+namespace drawing = oa::present::drawing;
+
+constexpr int32_t cell_size = drawing::grid_cell_pixels;
 constexpr int32_t half_cell = cell_size / 2;
 constexpr int32_t world_shift = 16;
 constexpr uint32_t white = 0xffffffffu;
@@ -29,8 +32,6 @@ constexpr uint32_t class_colors[] = {
     blocked, search_blue, 0xffff0000u, 0xff808000u, 0xffffff00u, black, 0, 0xff800080u
 };
 constexpr uint8_t path_mode = 1;
-constexpr uint8_t occupancy_mode = 2;
-constexpr uint8_t sight_mode = 3;
 
 using present::core::require_hook;
 
@@ -69,10 +70,9 @@ void outline(const CellDisplay& display, const CellQuad& q, uint32_t ink) {
     line(display, q[3], q[0], ink);
 }
 
-/// Crosses the cell along both diagonals.
-void cross(const CellDisplay& display, const CellQuad& q, uint32_t ink) {
-    line(display, q[0], q[2], ink);
-    line(display, q[1], q[3], ink);
+/// Returns a stroke in one ink.
+auto pen(const CellDisplay& display, uint32_t ink) {
+    return [&display, ink](ScreenPoint a, ScreenPoint b) { line(display, a, b, ink); };
 }
 
 /// Draws a square centered on the path cell.
@@ -112,22 +112,12 @@ void search_marks(const CellDisplay& display, ScreenPoint center, sim::map::Sear
         square(display, center, half_cell, search_blue);
     }
     if (cell.mark & direction_bits) {
-        constexpr int32_t shaft = 14;
-        constexpr int32_t wing = 4;
-        constexpr uint32_t octant_mask = 7;
-        constexpr ScreenPoint directions[] = {
-            {0, -1}, {-1, -1}, {-1, 0}, {-1, 1}, {0, 1}, {1, 1}, {1, 0}, {1, -1}
-        };
-        const auto ink = (cell.mark & green_bit) ? facing_green : white;
-        auto stroke = [&](uint32_t direction, int32_t length) {
-            const auto delta = directions[direction];
-            line(display, {center.x - length * delta.x, center.y - length * delta.y}, center, ink);
-        };
-        if (cell.direction > octant_mask)
+        constexpr uint32_t last_direction = 7;
+        if (cell.direction > last_direction)
             not_implemented("path direction");
-        stroke(cell.direction, shaft);
-        stroke((cell.direction + 1u) & octant_mask, wing);
-        stroke((cell.direction - 1u) & octant_mask, wing);
+        drawing::step_arrow(
+            center, cell.direction, pen(display, (cell.mark & green_bit) ? facing_green : white)
+        );
     }
 }
 
@@ -153,16 +143,32 @@ const MovementGrid* selected_grid(const CellOverlay& overlay) {
     return slot ? &at(overlay.grids, slot - 1u, "movement grid") : nullptr;
 }
 
+/// What the views read for each cell.
+struct CellWalk {
+    const CellDisplay& display;
+    const CellOverlay& overlay;
+    const MovementGrid* grid{}; ///< the first selected unit's, in the path view
+
+    /// Finds a cell's position in the terrain, row by row.
+    std::size_t index(int32_t column, int32_t row) const {
+        return static_cast<std::size_t>(row) * static_cast<std::size_t>(display.game.map_tiles_x) +
+               static_cast<std::size_t>(column);
+    }
+
+    /// Returns the terrain cell at a column and row.
+    const sim::map::MapPlot& plot(int32_t column, int32_t row) const {
+        return at(overlay.plots, index(column, row), "terrain cell");
+    }
+};
+
 /// Draws the movement class first and the active path search over it.
-void path_cell(
-    const CellDisplay& display,
-    const CellOverlay& overlay,
-    const MovementGrid* grid,
-    const CellQuad& q,
-    uint16_t feature,
-    uint32_t x,
-    uint32_t y
-) {
+void path_cell(CellWalk& walk, CellQuad& q, int32_t column, int32_t row) {
+    const auto& display = walk.display;
+    const auto& overlay = walk.overlay;
+    const auto* grid = walk.grid;
+    const uint16_t feature = walk.plot(column, row).feature;
+    const auto x = static_cast<uint32_t>(column);
+    const auto y = static_cast<uint32_t>(row);
     const ScreenPoint center{q[0].x + half_cell, q[0].y + half_cell};
     if (grid) {
         constexpr uint32_t rows_per_word = 8;
@@ -182,7 +188,7 @@ void path_cell(
             square(display, center, obstacle_radius, blocked);
         auto terrain = entry & class_mask;
         if (terrain != clear_class)
-            cross(display, q, class_colors[terrain]);
+            drawing::cell_cross(q, pen(display, class_colors[terrain]));
         if (!sim::map::map_sight_bit_set(
                 window, display.game, display.game.periodic_seat, x, y, overlay.sight
             ))
@@ -197,73 +203,60 @@ void path_cell(
     search_marks(display, center, at(overlay.cells, y * width + x, "search cells"));
 }
 
-/// Takes the midpoint toward zero and insets it along one axis.
-ScreenPoint midpoint(ScreenPoint a, ScreenPoint b, int32_t dx = 0, int32_t dy = 0) {
-    return {(a.x + b.x) / 2 + dx, (a.y + b.y) / 2 + dy};
+/// Takes the midpoint toward zero.
+ScreenPoint midpoint(ScreenPoint a, ScreenPoint b) {
+    return {(a.x + b.x) / 2, (a.y + b.y) / 2};
 }
 
+static_assert(sim::map::feature_none == drawing::cell_no_feature);
+
 /// Draws land and water edges, occupant fills, air-unit strokes and the cell mark.
-void occupancy(const CellDisplay& display, CellQuad& q, const sim::map::MapPlot& plot) {
+void occupancy(CellWalk& walk, CellQuad& q, int32_t column, int32_t row) {
     constexpr uint16_t all_air = 0xffff;
     constexpr uint32_t special_color = 128;
-    constexpr int32_t feature_bias = 56;
     constexpr uint16_t inset_mark = 0x1000;
-    constexpr int32_t inset = 2;
-    const uint32_t ink = plot.height > display.game.sea_level ? white : water;
-    line(display, q[0], q[1], ink);
-    line(display, q[0], q[3], ink);
-    if (plot.ground_unit || plot.feature != sim::map::feature_none) {
-        const auto index =
-            static_cast<uint8_t>(plot.ground_unit ? plot.ground_unit : plot.feature - feature_bias);
+    const auto& display = walk.display;
+    const auto& plot = walk.plot(column, row);
+    drawing::cell_edges(q, pen(display, plot.height > display.game.sea_level ? white : water));
+    drawing::occupant_fill(q, plot.ground_unit, plot.feature, [&](CellQuad& cell, uint8_t index) {
         require_hook(display.draw.polygon, "draw polygon", not_implemented)(
-            display.draw.context, q, index
+            display.draw.context, cell, index
         );
-    }
+    });
     if (plot.air_unit) {
         const bool special = plot.air_unit == all_air;
         const auto air =
             color(display, special ? special_color : static_cast<uint8_t>(plot.air_unit));
-        cross(display, q, air);
+        drawing::cell_cross(q, pen(display, air));
         if (special) {
             // Both horizontal strokes run from the right edge to the left.
             line(display, midpoint(q[2], q[1]), midpoint(q[0], q[3]), air);
             line(display, midpoint(q[1], q[2]), midpoint(q[3], q[0]), air);
         }
     }
-    if (plot.marks & inset_mark) {
-        outline(
-            display,
-            {midpoint(q[0], q[1], 0, inset),
-             midpoint(q[1], q[2], -inset),
-             midpoint(q[2], q[3], 0, -inset),
-             midpoint(q[3], q[0], inset)},
-            white
-        );
-    }
+    if (plot.marks & inset_mark)
+        drawing::cell_inset(q, pen(display, white));
 }
 
 /// Marks a visible half-resolution sight cell at its upper left pixel.
-void sight_cell(
-    const CellDisplay& display,
-    const CellOverlay& overlay,
-    const CellQuad& q,
-    uint32_t x,
-    uint32_t y
-) {
-    constexpr int32_t radius = 5;
-    line(display, q[0], q[1], black);
-    line(display, q[0], q[3], black);
+void sight_cell(CellWalk& walk, CellQuad& q, int32_t column, int32_t row) {
+    const auto& display = walk.display;
+    const auto x = static_cast<uint32_t>(column);
+    const auto y = static_cast<uint32_t>(row);
+    drawing::cell_edges(q, pen(display, black));
     const auto pitch = display.game.players[display.game.periodic_seat].los_pitch;
-    if (at(overlay.visibility, y / 2 * pitch + x / 2, "visibility") != 0) {
-        const auto [left, top] = q[0];
-        require_hook(display.draw.box, "draw box", not_implemented)(
-            display.draw.context,
-            {left - radius, top - radius},
-            {left + radius, top + radius},
-            white
-        );
-    }
+    if (at(walk.overlay.visibility, y / 2 * pitch + x / 2, "visibility") != 0)
+        drawing::sight_box(q, [&](ScreenPoint low, ScreenPoint high) {
+            require_hook(display.draw.box, "draw box", not_implemented)(
+                display.draw.context, low, high, white
+            );
+        });
 }
+
+// The views by CellOverlay::mode; mode 0 draws contours alone.
+constexpr drawing::CellView<CellQuad, CellWalk> cell_views[] = {
+    nullptr, path_cell, occupancy, sight_cell
+};
 } // namespace
 
 std::span<const std::string_view> not_implemented_footprints() noexcept {
@@ -323,51 +316,37 @@ void ui_hud_draw_footprint_cells(const CellDisplay& display, const CellOverlay& 
     if (!overlay.mode && !display.step)
         return;
     const auto& game = display.game;
-    const auto* grid = overlay.mode == path_mode ? selected_grid(overlay) : nullptr;
-    const auto start = game.view_x / cell_size;
-    const auto limit = std::min(game.map_tiles_x - 1, start + overlay.view_columns + 1);
-    for (int32_t y = game.view_y / cell_size; y < game.map_tiles_y - 1 && start < limit; ++y) {
-        bool below = true;
-        for (int32_t x = start; x < limit; ++x) {
+    CellWalk walk{display, overlay, overlay.mode == path_mode ? selected_grid(overlay) : nullptr};
+    drawing::CellWindow window;
+    window.first_column = game.view_x / cell_size;
+    window.first_row = game.view_y / cell_size;
+    window.end_column =
+        std::min(game.map_tiles_x - 1, window.first_column + overlay.view_columns + 1);
+    window.end_row = game.map_tiles_y - 1;
+    window.camera_x = game.view_x;
+    window.camera_y = game.view_y;
+    window.bottom = overlay.screen_height;
+    drawing::walk_cells(
+        window,
+        cell_views,
+        overlay.mode,
+        walk,
+        [&](int32_t column, int32_t row) {
             const auto width = static_cast<std::size_t>(game.map_tiles_x);
-            const auto i = static_cast<std::size_t>(y) * width + static_cast<std::size_t>(x);
-            const auto& plot = at(overlay.plots, i, "terrain cell");
-            const CellHeights h = {
-                plot.height,
+            const auto i = walk.index(column, row);
+            return CellHeights{
+                walk.plot(column, row).height,
                 at(overlay.plots, i + 1, "east corner").height,
                 at(overlay.plots, i + width + 1, "southeast corner").height,
                 at(overlay.plots, i + width, "south corner").height
             };
-            const int32_t left = x * cell_size - game.view_x;
-            const int32_t top = y * cell_size - game.view_y;
-            CellQuad q = {
-                {{left, top - h[0] / 2},
-                 {left + cell_size, top - h[1] / 2},
-                 {left + cell_size, top + cell_size - h[2] / 2},
-                 {left, top + cell_size - h[3] / 2}}
-            };
-            if (q[0].y < overlay.screen_height)
-                below = false;
-            if (overlay.mode == path_mode)
-                path_cell(
-                    display,
-                    overlay,
-                    grid,
-                    q,
-                    plot.feature,
-                    static_cast<uint32_t>(x),
-                    static_cast<uint32_t>(y)
-                );
-            else if (overlay.mode == occupancy_mode)
-                occupancy(display, q, plot);
-            else if (overlay.mode == sight_mode)
-                sight_cell(display, overlay, q, static_cast<uint32_t>(x), static_cast<uint32_t>(y));
+        },
+        [](int32_t, int32_t, const CellHeights&, const CellQuad&) { return true; },
+        [&](const CellQuad& q, const CellHeights& h) {
             if (display.step)
                 ui_hud_walk_cell_row(display, q, h);
         }
-        if (below)
-            return;
-    }
+    );
 }
 
 uint32_t& ui_hud_acquire_desktop_lock(uint32_t& slot, const ScrollHooks& hooks) {

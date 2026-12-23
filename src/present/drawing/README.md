@@ -21,6 +21,7 @@ Target `oa-present-drawing` (header only), namespace
 | `lines.hpp` | `clip_line_to_extent`, `clip_segment_to_extent`, `clip_line_to_rect`, `clip_rect`, `clip_outcode`, `clip_segment_outcode`, `fill_line`, `remap_line` (through a table policy such as `TableRow`), `xor_line`, `fill_rect`, `xor_rect`, `outline_rect`, `xor_rect_outline`, `remap_rows`, `draw_line_outcode`, `draw_polyline`. Templated on the plane's pixel type. |
 | `indexed.hpp` | Clipped table lines, rectangle edges, gray and signed shade or light remaps, and phased checker clears over byte planes. |
 | `contours.hpp` | `contour_triangle`, `contour_quad`: the height contours both games trace over the ground. The caller supplies the line draw and the ink for a band, and checks the step first. |
+| `cell_grid.hpp` | `walk_cells` and `CellWindow`: the walk of the map cells on screen that both games' debug views share, with the marks they draw alike: `cell_edges`, `cell_cross`, `cell_inset`, `step_arrow`, `sight_box`, `occupant_fill`. The caller supplies its table of views, the corner heights of a cell, where a cell's corners go when the view is turned, the contour draw, and its own line, box and polygon draws and colours. |
 | `rings.hpp` | Solid and dashed circle chords passed to the caller's line draw. |
 | `rle.hpp` | The row-command decoders (plain, blended, shaded, remapped), the encoder (`emit_literal_runs`, `emit_repeat_runs`, `encode_rle_row`, `encode_rle_sprite`) and the keyed table copies (`copy_rect_blended`, `remap_under_mask`, `copy_rect_shaded`). 8-bit pixels. |
 | `sprite.hpp` | `place_sprite`, `draw_sprite`, `draw_sprite_blended`, `draw_sprite_lit`, `draw_sprite_shadow`, `draw_sprite_opaque`, `draw_sprite_gray`, `erase_sprite_dithered`. |
@@ -64,6 +65,12 @@ through the shared code from the same pixels; the results must agree, and
 
 `present-contours` sends the same recorded triangles through both games'
 contour draws and checks every line and ink.
+
+The cell walk and its marks are checked through their two callers:
+`world-overlays` holds every line, box, polygon and label Total
+Annihilation's debug grid draws for each view, window and turned view, and
+`kingdoms-ui-hud-footprints` the recorded draws of Kingdoms' path, occupancy
+and sight views.
 
 ## Polygon edges
 

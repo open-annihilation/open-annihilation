@@ -8,6 +8,7 @@
 #include "match_models.hpp"
 #include "oa/app/match_console.hpp"
 
+#include "oa/base/fnv1a.hpp"
 #include "oa/present/model/model_library.hpp"
 #include "oa/present/model/rgb_bridge.hpp"
 #include "oa/platform/crash.hpp"
@@ -30,6 +31,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <iostream>
 #include <limits>
 #include <stdexcept>
@@ -64,6 +66,11 @@ constexpr const char* kDebugLineInfoOff = "OFF";
 // The debug grid's font, smlfont, which the grid reads on its first draw
 // (start-up keeps its own smlfont, with COMIX, in place of Game.common_fonts).
 constexpr const char* kSmallFontPath = "fonts\\smlfont.FNT";
+// The grid's views that debug key 'm' steps through, and the fewest pixels
+// each of the three that mark every cell changes on the battlefield: far more
+// than the terrain view's pointer cross does alone.
+constexpr uint8_t kDebugViewCount = 4;
+constexpr std::size_t kDebugViewMinPixels = 1000;
 
 // The overlays place the battlefield at (0x80, 0x20); the bridge's 8-bit
 // view starts at that corner.
@@ -604,11 +611,55 @@ void Runtime::check_console_debug_commands(const std::function<void(const char*)
     press_key(SDLK_F11, SDL_SCANCODE_F11);
     if ((game.outcome_flags & console::outcome_flag::debug_keys) == 0 || status_ != "Debug keys on")
         throw std::runtime_error("console check: F11 did not turn the debug keys on");
+    // M steps the grid through its four views and back to off. The search
+    // view draws the next selected unit's movement classes, so the local
+    // commander is selected for all of them. No tick runs while a view is on.
+    const auto selection_before = selected_match_unit_;
+    select_local_commander();
+    if (selected_match_unit_ == 0)
+        throw std::runtime_error("console check: no local unit for the debug views");
+    game.debug_overlay = wr::debug_view::off;
+    const auto views_off = capture();
+    // A view past the last draws the units as every view does, and no grid.
+    game.debug_overlay = kDebugViewCount + 1;
+    const auto no_grid = capture();
+    game.debug_overlay = wr::debug_view::off;
+    const fs::path report_directory = "local/reports";
+    fs::create_directories(report_directory);
+    for (uint8_t view = wr::debug_view::path_search; view <= kDebugViewCount; ++view) {
+        press_key(SDLK_M, SDL_SCANCODE_M);
+        if (game.debug_overlay != view || match_command_ != command_before)
+            throw std::runtime_error(
+                "console check: M did not step the overlay without arming Move"
+            );
+        const auto shown = capture();
+        // What the view drew: the pixels it changed and their colours.
+        std::size_t marked = 0;
+        uint64_t digest = oa::base::fnv1a::basis64;
+        each_battlefield_pixel(shown, [&](std::size_t at) {
+            if (same_rgb(shown, at, &no_grid.rgb[at]))
+                return;
+            ++marked;
+            for (std::size_t part = 0; part < sizeof at; ++part)
+                digest = oa::base::fnv1a::fold64(digest, static_cast<uint8_t>(at >> (part * 8U)));
+            digest = oa::base::fnv1a::bytes64(digest, {&shown.rgb[at], 3});
+        });
+        const std::string name = "debug view " + std::to_string(view);
+        if (marked < (view == wr::debug_view::path_search ? 1U : kDebugViewMinPixels))
+            throw std::runtime_error(
+                "console check: " + name + " drew " + std::to_string(marked) +
+                " pixels on the battlefield"
+            );
+        write_ppm(report_directory / ("native-debug-view-" + std::to_string(view) + ".ppm"), shown);
+        std::cout << "console check: " << name << " drew " << marked << " pixels, digest "
+                  << std::hex << digest << std::dec << '\n';
+    }
     press_key(SDLK_M, SDL_SCANCODE_M);
-    const int overlay_expected = overlay_before == 4 ? 0 : static_cast<int>(overlay_before) + 1;
-    if (static_cast<int>(game.debug_overlay) != overlay_expected ||
-        match_command_ != command_before)
-        throw std::runtime_error("console check: M did not step the overlay without arming Move");
+    if (game.debug_overlay != wr::debug_view::off || !same_battlefield(capture(), views_off))
+        throw std::runtime_error("console check: M did not step the overlay back to off");
+    clear_local_selection();
+    adopt_selection(selection_before);
+    apply_match_hud_for_selection();
     game.profiling = 0;
     std::snprintf(console_->state.last_command, sizeof console_->state.last_command, "profile");
     press_key(SDLK_INSERT, SDL_SCANCODE_INSERT);

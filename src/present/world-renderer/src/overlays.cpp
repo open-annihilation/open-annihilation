@@ -10,11 +10,13 @@
 
 #include "oa/present/colour_vision/colour_vision.hpp"
 #include "oa/present/display.hpp"
+#include "oa/present/drawing/cell_grid.hpp"
 #include "oa/present/drawing/contours.hpp"
 #include "oa/present/polygon.hpp"
 #include "oa/present/raster.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstdio>
 
@@ -22,6 +24,16 @@ namespace oa::present::world_renderer {
 namespace {
 
 constexpr int32_t debug_grid_corners = 4;
+
+/// One corner of a debug grid cell in overlay pixels.
+struct GridPoint {
+    int32_t x = 0;
+    int32_t y = 0;
+};
+
+/// A cell's corners clockwise from the upper left, and their heights.
+using GridQuad = std::array<GridPoint, debug_grid_corners>;
+using GridHeights = std::array<uint8_t, debug_grid_corners>;
 
 void draw_line(
     const OverlayRaster& raster,
@@ -118,14 +130,26 @@ int32_t high_word(oa_fixed value) noexcept {
     return static_cast<int16_t>(static_cast<uint32_t>(value) >> 16);
 }
 
+/// A cell's corners as the polygon and contour draws take them: x,y pairs.
+struct GridPairs {
+    int32_t points[debug_grid_corners * 2]{};
+};
+
+/// Lays a cell's corners out as x,y pairs.
+GridPairs pairs(const GridQuad& quad) noexcept {
+    GridPairs flat{};
+    for (std::size_t corner = 0; corner < quad.size(); ++corner) {
+        flat.points[corner * 2] = quad[corner].x;
+        flat.points[corner * 2 + 1] = quad[corner].y;
+    }
+    return flat;
+}
+
 void draw_polygon(
-    const OverlayRaster& raster,
-    ::oa::Surface* surface,
-    const int32_t (&points)[debug_grid_corners * 2],
-    uint8_t color
+    const OverlayRaster& raster, ::oa::Surface* surface, const GridQuad& quad, uint8_t color
 ) {
     if (raster.polygon != nullptr)
-        raster.polygon(raster.user, surface, points, debug_grid_corners, color);
+        raster.polygon(raster.user, surface, pairs(quad).points, debug_grid_corners, color);
 }
 
 // Sets the small font and a text colour over the colour text skips, then
@@ -348,21 +372,13 @@ constexpr int32_t ui_color_underwater = 0xd;
 constexpr int32_t ui_color_mark = 0xf;
 // UI colour slot of each movement class short of clear.
 constexpr int32_t movement_class_colors[movement_class_clear] = {4, 0xe, 0xa};
-// Search step directions.
-constexpr int8_t step_dx[8] = {0, -1, -1, -1, 0, 1, 1, 1};
-constexpr int8_t step_dy[8] = {-1, -1, 0, 1, 1, 1, 0, -1};
-constexpr int32_t arrow_shaft = 14;
-constexpr int32_t arrow_barb = 4;
+// A search step's direction is one of eight.
+constexpr uint32_t step_direction_mask = 7;
 constexpr int32_t cell_centre = 8;
-constexpr int32_t diamond_inset = 2;
 constexpr int32_t metal_label_inset = 2;
-constexpr int32_t sight_mark_half = 5;
 constexpr int32_t sight_cells_per_plot_cell = 2;
 // MapPlot.flags bit the terrain view marks with a diamond.
 constexpr uint8_t plot_flag_marked = 0x02;
-// MapPlot.feature with no feature; other features fill in feature - 0x38.
-constexpr uint16_t plot_no_feature = 0xffff;
-constexpr int32_t plot_feature_color_base = 0x38;
 constexpr int32_t cross_arm = 2;
 // The profile frame: left edge from the screen's right, fixed right edge,
 // top, and the bottom's margin below nine rows.
@@ -377,9 +393,136 @@ constexpr int32_t profile_rows = 9;
 constexpr int32_t profile_pixels_per_percent = 2;
 constexpr uint8_t profile_frame_color = 0xff;
 
-int32_t midpoint(int32_t a, int32_t b) noexcept {
-    return add32(a, b) / 2;
+static_assert(OA_MAP_CELL_PIXELS == drawing::grid_cell_pixels);
+
+/// What the views read, and the arrow colour the search view carries from cell to cell.
+struct GridWalk {
+    const Game& game;
+    const OverlayRaster& raster;
+    ::oa::Surface* surface{};
+    const DebugGridSources& sources;
+    const Player& viewer;
+    bool classes{};       ///< the next selected unit's movement classes are open
+    uint8_t step_color{}; ///< colour of the last open or closed step drawn, 0 before the first
+
+    /// Returns the plot of a cell.
+    const MapPlot& plot(int32_t column, int32_t row) const {
+        return sources.plots[static_cast<size_t>(game.map_width * row + column)];
+    }
+
+    /// Returns a line draw in one colour.
+    auto line(uint8_t color) const {
+        return [this, color](GridPoint from, GridPoint to) {
+            draw_line(raster, surface, from.x, from.y, to.x, to.y, color);
+        };
+    }
+
+    /// Returns the colour of a plot's edges: one above sea level, another at or under it.
+    uint8_t edge_color(const MapPlot& plot) const {
+        return game_ui_color(
+            game, game.sea_level < plot.height ? ui_color_mark : ui_color_underwater
+        );
+    }
+};
+
+/// Draws a cross in a class short of clear, the goal mark and the step's arrow.
+void path_view(GridWalk& walk, GridQuad& quad, int32_t column, int32_t row) {
+    const auto& sources = walk.sources;
+    if (walk.classes) {
+        const auto type = sources.movement_class(sources.user, column, row);
+        if (type < movement_class_clear)
+            drawing::cell_cross(
+                quad, walk.line(game_ui_color(walk.game, movement_class_colors[type]))
+            );
+    }
+    const DebugSearchCell cell = sources.search_cell != nullptr
+                                     ? sources.search_cell(sources.user, column, row)
+                                     : DebugSearchCell{};
+    if ((cell.flags & search_cell_goal) != 0)
+        print_label(
+            walk.raster,
+            walk.surface,
+            sources.small_font,
+            debug_goal_mark,
+            quad[0].x,
+            quad[0].y,
+            [&] {
+                const auto value =
+                    sources.random.next != nullptr ? sources.random.next(sources.random.user) : 0;
+                return value & 0xff;
+            }
+        );
+    const auto visit = static_cast<uint8_t>(cell.flags & ~search_cell_goal);
+    if (visit == 0 || visit == search_cell_blocked)
+        return;
+    if (cell.flags == search_cell_open)
+        walk.step_color = game_ui_color(walk.game, ui_color_mark);
+    else if (cell.flags == search_cell_closed)
+        walk.step_color = game_ui_color(walk.game, ui_color_closed_step);
+    drawing::step_arrow(
+        GridPoint{quad[0].x + cell_centre, quad[0].y + cell_centre},
+        cell.direction & step_direction_mask,
+        walk.line(walk.step_color)
+    );
 }
+
+/// Draws a plot's edges, what stands on it, its air unit's cross and its mark.
+void terrain_view(GridWalk& walk, GridQuad& quad, int32_t column, int32_t row) {
+    const MapPlot& plot = walk.plot(column, row);
+    drawing::cell_edges(quad, walk.line(walk.edge_color(plot)));
+    drawing::occupant_fill(
+        quad, plot.ground_unit, plot.feature, [&](const GridQuad& cell, uint8_t color) {
+            draw_polygon(walk.raster, walk.surface, cell, color);
+        }
+    );
+    if (plot.air_unit != 0)
+        drawing::cell_cross(quad, walk.line(static_cast<uint8_t>(plot.air_unit)));
+    if ((plot.flags & plot_flag_marked) != 0)
+        drawing::cell_inset(quad, walk.line(game_ui_color(walk.game, ui_color_mark)));
+}
+
+/// Draws a plot's edges and its metal as a number.
+void metal_view(GridWalk& walk, GridQuad& quad, int32_t column, int32_t row) {
+    const MapPlot& plot = walk.plot(column, row);
+    drawing::cell_edges(quad, walk.line(walk.edge_color(plot)));
+    char number[20];
+    std::snprintf(number, sizeof number, "%d", static_cast<int>(plot.metal));
+    print_label(
+        walk.raster,
+        walk.surface,
+        walk.sources.small_font,
+        number,
+        quad[0].x + metal_label_inset,
+        quad[0].y + metal_label_inset,
+        [&] { return static_cast<int32_t>(game_ui_color(walk.game, ui_color_mark)); }
+    );
+}
+
+/// Draws a plot's edges and a box where the viewer sees the cell.
+void sight_view(GridWalk& walk, GridQuad& quad, int32_t column, int32_t row) {
+    drawing::cell_edges(quad, walk.line(game_ui_color(walk.game, ui_color_grid)));
+    const uint16_t* coverage = walk.sources.coverage;
+    if (coverage != nullptr &&
+        sim::visibility_state::count_in_sight(
+            coverage
+                [static_cast<int32_t>(walk.viewer.sight_width) * (row / sight_cells_per_plot_cell) +
+                 column / sight_cells_per_plot_cell],
+            sim::visibility_state::SightReading::player
+        ))
+        drawing::sight_box(quad, [&](GridPoint low, GridPoint high) {
+            fill_rect(
+                walk.raster,
+                walk.surface,
+                {low.x, low.y, high.x, high.y},
+                game_ui_color(walk.game, ui_color_mark)
+            );
+        });
+}
+
+// The views by Game.debug_overlay, debug_view::off first.
+constexpr drawing::CellView<GridQuad, GridWalk> grid_views[] = {
+    nullptr, path_view, terrain_view, metal_view, sight_view
+};
 
 } // namespace
 
@@ -399,249 +542,74 @@ void overlay_debug_grid(
                          sources.open_movement_class != nullptr &&
                          sources.open_movement_class(sources.user);
     const ContourStyle contour{sources.contour_spacing, sources.contour_phase, game.sea_level};
-    const auto camera_x = static_cast<int32_t>(game.camera_x);
-    const auto camera_y = static_cast<int32_t>(game.camera_y);
+    const bool projected = sources.project != nullptr;
+    drawing::CellWindow window;
+    window.camera_x = static_cast<int32_t>(game.camera_x);
+    window.camera_y = static_cast<int32_t>(game.camera_y);
+    window.origin_x = battlefield_origin_x;
+    window.origin_y = battlefield_origin_y;
     // A view left of or above the map starts the grid at the map's first
     // cell: there are no cells before it.
-    const int32_t first_column =
-        sources.project != nullptr ? 0 : std::max(camera_x, 0) / OA_MAP_CELL_PIXELS;
-    int32_t end_column = game.view_cells_width + 1 + camera_x / OA_MAP_CELL_PIXELS;
-    if (sources.project != nullptr || game.map_width - 1 <= end_column)
-        end_column = game.map_width - 1;
-    const int32_t end_row = game.map_height - 1;
-    uint8_t step_color = 0;
-    const int32_t first_row =
-        sources.project != nullptr ? 0 : std::max(camera_y, 0) / OA_MAP_CELL_PIXELS;
-    for (int32_t row = first_row; row < end_row; ++row) {
-        if (first_column >= end_column)
-            return;
-        bool below_screen = true;
-        const int32_t top = (row + 2) * OA_MAP_CELL_PIXELS;
-        for (int32_t column = first_column; column < end_column; ++column) {
-            const int32_t left = (column + 8) * OA_MAP_CELL_PIXELS;
+    window.first_column = projected ? 0 : std::max(window.camera_x, 0) / OA_MAP_CELL_PIXELS;
+    window.first_row = projected ? 0 : std::max(window.camera_y, 0) / OA_MAP_CELL_PIXELS;
+    window.end_column = game.view_cells_width + 1 + window.camera_x / OA_MAP_CELL_PIXELS;
+    if (projected || game.map_width - 1 <= window.end_column)
+        window.end_column = game.map_width - 1;
+    window.end_row = game.map_height - 1;
+    // A rotated row can enter the view again: cull cells, never whole rows.
+    if (!projected)
+        window.bottom = static_cast<int32_t>(game.offscreen_height);
+    GridWalk walk{game, raster, surface, sources, viewer, classes, 0};
+    drawing::walk_cells(
+        window,
+        grid_views,
+        view,
+        walk,
+        [&](int32_t column, int32_t row) {
             const auto at = static_cast<size_t>(game.map_width * row + column);
             const auto under = at + static_cast<size_t>(game.map_width);
-            const MapPlot& plot = sources.plots[at];
-            const uint8_t heights[debug_grid_corners] = {
-                plot.height,
+            return GridHeights{
+                sources.plots[at].height,
                 sources.plots[at + 1].height,
                 sources.plots[under + 1].height,
                 sources.plots[under].height,
             };
-            // Corners clockwise from the top left, x,y pairs.
-            int32_t p[debug_grid_corners * 2] = {
-                left - camera_x,
-                top - (heights[0] >> 1) - camera_y,
-                left + OA_MAP_CELL_PIXELS - camera_x,
-                top - (heights[1] >> 1) - camera_y,
-                left + OA_MAP_CELL_PIXELS - camera_x,
-                top + OA_MAP_CELL_PIXELS - (heights[2] >> 1) - camera_y,
-                left - camera_x,
-                top + OA_MAP_CELL_PIXELS - (heights[3] >> 1) - camera_y,
-            };
-            if (sources.project != nullptr) {
-                for (int corner = 0; corner < debug_grid_corners; ++corner) {
-                    const int32_t x = column * OA_MAP_CELL_PIXELS +
-                                      ((corner == 1 || corner == 2) ? OA_MAP_CELL_PIXELS : 0);
-                    const int32_t z =
-                        row * OA_MAP_CELL_PIXELS + (corner >= 2 ? OA_MAP_CELL_PIXELS : 0);
-                    sources.project(
-                        sources.projection_user,
-                        x,
-                        heights[corner],
-                        z,
-                        p[corner * 2],
-                        p[corner * 2 + 1]
-                    );
-                }
-                // A rotated row can enter the view again: cull cells, never whole rows.
-                const int32_t clip_right = surface != nullptr
-                                               ? surface->width + battlefield_origin_x
-                                               : static_cast<int32_t>(game.offscreen_width);
-                const int32_t clip_bottom = surface != nullptr
-                                                ? surface->height + battlefield_origin_y
-                                                : static_cast<int32_t>(game.offscreen_height);
-                bool all_left = true, all_right = true, all_above = true, all_below = true;
-                for (int corner = 0; corner < debug_grid_corners; ++corner) {
-                    all_left = all_left && p[corner * 2] < battlefield_origin_x;
-                    all_right = all_right && p[corner * 2] >= clip_right;
-                    all_above = all_above && p[corner * 2 + 1] < battlefield_origin_y;
-                    all_below = all_below && p[corner * 2 + 1] >= clip_bottom;
-                }
-                if (all_left || all_right || all_above || all_below)
-                    continue;
-            }
-            if (p[1] < static_cast<int32_t>(game.offscreen_height))
-                below_screen = false;
-            const auto edge_color = game_ui_color(
-                game, game.sea_level < plot.height ? ui_color_mark : ui_color_underwater
-            );
-            if (view == debug_view::path_search) {
-                if (classes) {
-                    const auto type = sources.movement_class(sources.user, column, row);
-                    if (type < movement_class_clear) {
-                        const auto color = game_ui_color(game, movement_class_colors[type]);
-                        draw_line(raster, surface, p[0], p[1], p[4], p[5], color);
-                        draw_line(raster, surface, p[2], p[3], p[6], p[7], color);
-                    }
-                }
-                const DebugSearchCell cell = sources.search_cell != nullptr
-                                                 ? sources.search_cell(sources.user, column, row)
-                                                 : DebugSearchCell{};
-                if ((cell.flags & search_cell_goal) != 0)
-                    print_label(
-                        raster, surface, sources.small_font, debug_goal_mark, p[0], p[1], [&] {
-                            const auto value = sources.random.next != nullptr
-                                                   ? sources.random.next(sources.random.user)
-                                                   : 0;
-                            return value & 0xff;
-                        }
-                    );
-                const auto visit = static_cast<uint8_t>(cell.flags & ~search_cell_goal);
-                if (visit != 0 && visit != search_cell_blocked) {
-                    const int32_t x = p[0] + cell_centre;
-                    const int32_t y = p[1] + cell_centre;
-                    if (cell.flags == search_cell_open)
-                        step_color = game_ui_color(game, ui_color_mark);
-                    else if (cell.flags == search_cell_closed)
-                        step_color = game_ui_color(game, ui_color_closed_step);
-                    const auto from = cell.direction & 7;
-                    const auto left_barb = (cell.direction + 1) & 7;
-                    const auto right_barb = (cell.direction - 1) & 7;
-                    draw_line(
-                        raster,
-                        surface,
-                        x - step_dx[from] * arrow_shaft,
-                        y - step_dy[from] * arrow_shaft,
-                        x,
-                        y,
-                        step_color
-                    );
-                    draw_line(
-                        raster,
-                        surface,
-                        x - step_dx[left_barb] * arrow_barb,
-                        y - step_dy[left_barb] * arrow_barb,
-                        x,
-                        y,
-                        step_color
-                    );
-                    draw_line(
-                        raster,
-                        surface,
-                        x - step_dx[right_barb] * arrow_barb,
-                        y - step_dy[right_barb] * arrow_barb,
-                        x,
-                        y,
-                        step_color
-                    );
-                }
-            } else if (view == debug_view::terrain) {
-                draw_line(raster, surface, p[0], p[1], p[2], p[3], edge_color);
-                draw_line(raster, surface, p[0], p[1], p[6], p[7], edge_color);
-                if (plot.ground_unit != 0)
-                    draw_polygon(raster, surface, p, static_cast<uint8_t>(plot.ground_unit));
-                else if (plot.feature != plot_no_feature)
-                    draw_polygon(
-                        raster,
-                        surface,
-                        p,
-                        static_cast<uint8_t>(plot.feature - plot_feature_color_base)
-                    );
-                if (plot.air_unit != 0) {
-                    const auto color = static_cast<uint8_t>(plot.air_unit);
-                    draw_line(raster, surface, p[0], p[1], p[4], p[5], color);
-                    draw_line(raster, surface, p[2], p[3], p[6], p[7], color);
-                }
-                if ((plot.flags & plot_flag_marked) != 0) {
-                    const auto color = game_ui_color(game, ui_color_mark);
-                    const int32_t top_x = midpoint(p[0], p[2]);
-                    const int32_t top_y = midpoint(p[1], p[3]);
-                    const int32_t right_x = midpoint(p[2], p[4]);
-                    const int32_t right_y = midpoint(p[3], p[5]);
-                    const int32_t bottom_x = midpoint(p[4], p[6]);
-                    const int32_t bottom_y = midpoint(p[5], p[7]);
-                    const int32_t left_x = midpoint(p[0], p[6]);
-                    const int32_t left_y = midpoint(p[1], p[7]);
-                    draw_line(
-                        raster,
-                        surface,
-                        top_x,
-                        top_y + diamond_inset,
-                        right_x - diamond_inset,
-                        right_y,
-                        color
-                    );
-                    draw_line(
-                        raster,
-                        surface,
-                        right_x - diamond_inset,
-                        right_y,
-                        bottom_x,
-                        bottom_y - diamond_inset,
-                        color
-                    );
-                    draw_line(
-                        raster,
-                        surface,
-                        bottom_x,
-                        bottom_y - diamond_inset,
-                        left_x + diamond_inset,
-                        left_y,
-                        color
-                    );
-                    draw_line(
-                        raster,
-                        surface,
-                        left_x + diamond_inset,
-                        left_y,
-                        top_x,
-                        top_y + diamond_inset,
-                        color
-                    );
-                }
-            } else if (view == debug_view::metal) {
-                draw_line(raster, surface, p[0], p[1], p[2], p[3], edge_color);
-                draw_line(raster, surface, p[0], p[1], p[6], p[7], edge_color);
-                char number[20];
-                std::snprintf(number, sizeof number, "%d", static_cast<int>(plot.metal));
-                print_label(
-                    raster,
-                    surface,
-                    sources.small_font,
-                    number,
-                    p[0] + metal_label_inset,
-                    p[1] + metal_label_inset,
-                    [&] { return static_cast<int32_t>(game_ui_color(game, ui_color_mark)); }
+        },
+        [&](int32_t column, int32_t row, const GridHeights& heights, GridQuad& quad) {
+            if (!projected)
+                return true;
+            for (std::size_t corner = 0; corner < quad.size(); ++corner) {
+                const int32_t x = column * OA_MAP_CELL_PIXELS +
+                                  ((corner == 1 || corner == 2) ? OA_MAP_CELL_PIXELS : 0);
+                const int32_t z = row * OA_MAP_CELL_PIXELS + (corner >= 2 ? OA_MAP_CELL_PIXELS : 0);
+                sources.project(
+                    sources.projection_user, x, heights[corner], z, quad[corner].x, quad[corner].y
                 );
-            } else if (view == debug_view::sight) {
-                const auto color = game_ui_color(game, ui_color_grid);
-                draw_line(raster, surface, p[0], p[1], p[2], p[3], color);
-                draw_line(raster, surface, p[0], p[1], p[6], p[7], color);
-                if (sources.coverage != nullptr &&
-                    sim::visibility_state::count_in_sight(
-                        sources.coverage
-                            [static_cast<int32_t>(viewer.sight_width) *
-                                 (row / sight_cells_per_plot_cell) +
-                             column / sight_cells_per_plot_cell],
-                        sim::visibility_state::SightReading::player
-                    ))
-                    fill_rect(
-                        raster,
-                        surface,
-                        {p[0] - sight_mark_half,
-                         p[1] - sight_mark_half,
-                         p[0] + sight_mark_half,
-                         p[1] + sight_mark_half},
-                        game_ui_color(game, ui_color_mark)
-                    );
             }
-            if (contour.spacing != 0)
-                overlay_contour_quad(raster, surface, contour, p, heights);
+            const int32_t clip_right = surface != nullptr
+                                           ? surface->width + battlefield_origin_x
+                                           : static_cast<int32_t>(game.offscreen_width);
+            const int32_t clip_bottom = surface != nullptr
+                                            ? surface->height + battlefield_origin_y
+                                            : static_cast<int32_t>(game.offscreen_height);
+            bool all_left = true, all_right = true, all_above = true, all_below = true;
+            for (const GridPoint& corner : quad) {
+                all_left = all_left && corner.x < battlefield_origin_x;
+                all_right = all_right && corner.x >= clip_right;
+                all_above = all_above && corner.y < battlefield_origin_y;
+                all_below = all_below && corner.y >= clip_bottom;
+            }
+            return !(all_left || all_right || all_above || all_below);
+        },
+        [&](const GridQuad& quad, const GridHeights& heights) {
+            if (contour.spacing == 0)
+                return;
+            const uint8_t corners[debug_grid_corners] = {
+                heights[0], heights[1], heights[2], heights[3]
+            };
+            overlay_contour_quad(raster, surface, contour, pairs(quad).points, corners);
         }
-        if (below_screen && sources.project == nullptr)
-            return;
-    }
+    );
 }
 
 void overlay_debug_cursor_cross(
