@@ -49,8 +49,7 @@ struct Totals {
     int32_t other{};
 };
 
-inline constexpr auto& wrapped_sum = oa::base::game_math::wrap_add;
-
+using oa::base::game_math::wrap_add;
 using oa::base::game_math::wrap_sub;
 
 /// The targets a blast has already met, so that each is damaged once.
@@ -173,7 +172,7 @@ Totals walk_area(Access& access, int32_t radius, Rule rule) {
             return;
         const int32_t amount = access.damage(*unit, damage_scale(reach, radius, access.edge()));
         int32_t& total = access.own(*unit) ? totals.own : totals.other;
-        total = wrapped_sum(total, amount);
+        total = wrap_add(total, amount);
     };
     const auto hit_feature = [&](const Cell& cell, int32_t x, int32_t z) {
         if (access.skips_features())

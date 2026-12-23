@@ -120,7 +120,7 @@ void layout_list_slider(Widget& list) {
             if (bar.maximum <= 0)
                 bar.maximum = gui::toolkit_rules::slider_initial_range;
             access.set_list_range(&bar, hidden);
-            ops::slider_set_index(&bar, ops::scroll_sub(hidden, list.first_row), access);
+            ops::slider_set_index(&bar, ops::wrap_sub(hidden, list.first_row), access);
             slider->maximum = bar.maximum;
             slider->value = bar.value;
             thumb->y = controls.buttons_[thumb_slot].top;

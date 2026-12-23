@@ -142,9 +142,7 @@ void draw_text(
             width = measure(font, trimmed);
         }
     }
-    const Rect32 box{
-        x, y, advance_pen(x, width), advance_pen(y, FntGlyphSource{font}.line_height())
-    };
+    const Rect32 box{x, y, wrap_add(x, width), wrap_add(y, FntGlyphSource{font}.line_height())};
     const auto clip = access.clip(surface);
     const Rect32 bounds{clip.x1, clip.y1, clip.x2, clip.y2};
     if (base::geometry::rect_contains_rect(&box, &bounds)) {

@@ -74,7 +74,7 @@ concept WrappableGlyphSource =
         { source.wrapped_line_spacing() } -> std::convertible_to<int32_t>;
     };
 
-inline constexpr auto& advance_pen = oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_add;
 
 /// Resolves edge-pin flags along one axis, giving the near edge priority over the far edge.
 ///
@@ -103,8 +103,8 @@ inline constexpr auto& advance_pen = oa::base::game_math::wrap_add;
     const auto spare =
         static_cast<int32_t>(static_cast<uint32_t>(extent) - static_cast<uint32_t>(used));
     if (align == SpanAlign::far)
-        return advance_pen(start, clamp_far && spare < 0 ? 0 : spare);
-    return advance_pen(start, spare / 2);
+        return wrap_add(start, clamp_far && spare < 0 ? 0 : spare);
+    return wrap_add(start, spare / 2);
 }
 
 /// Measures a zero-terminated run using `source`, stopping at `'\0'` or `stop`.
@@ -118,7 +118,7 @@ template <GlyphSource Source>
 measure_caption(const Source& source, const char* text, char stop = '\0') {
     int32_t width = 0;
     for (; *text != '\0' && *text != stop; ++text)
-        width = advance_pen(width, source.advance_at(text, false));
+        width = wrap_add(width, source.advance_at(text, false));
     return {width, source.line_height()};
 }
 
@@ -141,7 +141,7 @@ fit_caption_line(const Source& source, const char* line, int32_t width, bool inc
     int32_t run = 0;
     for (; *end != '\0' && *end != '\n'; ++end) {
         if (run < width)
-            run = advance_pen(run, source.advance_at(end, include_end));
+            run = wrap_add(run, source.advance_at(end, include_end));
         if (run < width)
             ++count;
         else
@@ -169,7 +169,7 @@ template <WrappableGlyphSource Source>
     int32_t lines = 0;
     int32_t running = 0;
     for (;;) {
-        running = advance_pen(running, source.wrap_advance_at(cursor));
+        running = wrap_add(running, source.wrap_advance_at(cursor));
         if (running < width) {
             if (*cursor == '\n') {
                 running = 0;
@@ -207,7 +207,7 @@ wrapped_caption_height(int32_t lines, int32_t line_height, int32_t line_spacing)
         static_cast<uint32_t>(line_spacing) *
         static_cast<uint32_t>(static_cast<uint32_t>(lines) - 1U)
     );
-    return advance_pen(extra, line_height);
+    return wrap_add(extra, line_height);
 }
 
 /// Maximum bytes copied into the scratch buffer by layout_caption_box,
@@ -263,8 +263,8 @@ void layout_caption_box(
             const int32_t column = align_span(x, width, fitted.width, style.horizontal);
             emit(column, row, line, fitted.count);
         }
-        row = advance_pen(row, pitch);
-        if (*fitted.end == '\0' || advance_pen(row, pitch) > advance_pen(y, height))
+        row = wrap_add(row, pitch);
+        if (*fitted.end == '\0' || wrap_add(row, pitch) > wrap_add(y, height))
             break;
         line = fitted.end + 1;
     }

@@ -29,7 +29,7 @@ Target `oa-present-drawing` (header only), namespace
 | `display.hpp` | `lock_display_surface`, `unlock_display_surface`, `set_active_surface`, `clear_surface`, `with_target`. |
 | `glyph_raster.hpp` | The 1-bit glyph loop over the caller’s frame and font fields. |
 | `fnt.hpp` | Single-line FNT widths, display colours, width limits and whole-line clipping over the shared glyph raster. |
-| `caption_layout.hpp` | `GlyphSource`, `WrappableGlyphSource`, `advance_pen`, `resolve_span_align`, `align_span`, `measure_caption`, `fit_caption_line`, `wrap_caption_in_place`, `wrapped_caption_height`, `layout_caption_box`, `fit_glyph_prefix`, `fit_glyph_tail`, `wrap_glyph_rows`. |
+| `caption_layout.hpp` | `GlyphSource`, `WrappableGlyphSource`, `resolve_span_align`, `align_span`, `measure_caption`, `fit_caption_line`, `wrap_caption_in_place`, `wrapped_caption_height`, `layout_caption_box`, `fit_glyph_prefix`, `fit_glyph_tail`, `wrap_glyph_rows`. |
 | `radar.hpp` | The radar both games compose over a `scene::MinimapSource`: `fit_radar`, `place_radar_picture`, `map_radar_picture`, `RadarProjection`, `radar_view_box`, `plot_radar_units`, `compose_radar_frame`, `release_radar_surfaces`. |
 | `poster_tiles.hpp` | `poster_tiles`: a poster drawn as view-sized tiles, strip by strip, over the caller's scene (`enter`, `view`, `tile`, `strip`, `leave`). `PosterStep` gives the tile width, the strip's rows and the rows the next strip draws again. The pixels, the camera and the file are the scene's. |
 

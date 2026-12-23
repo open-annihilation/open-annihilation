@@ -17,6 +17,7 @@ constexpr uint16_t feature_continuation_word = 0xfffe;
 constexpr int32_t feature_cell_units = 16;
 
 using oa::base::game_math::high_word;
+using oa::base::game_math::wrap_add;
 
 // Cell of a 16.16 coordinate for feature re-entry: the high word over 16, truncating.
 int16_t feature_cell(int32_t fixed) noexcept {
@@ -68,7 +69,7 @@ struct ContactAccess {
     bool hits_ground_unit(uint16_t slot) const {
         const Unit* unit = enemy(slot);
         const auto* def = unit ? world_unit_def_of(&world, unit) : nullptr;
-        return def && shot.position.y < shots::wrapped_sum(def->model_height, unit->position.y);
+        return def && shot.position.y < wrap_add(def->model_height, unit->position.y);
     }
 
     /// Finds the air occupant's vertical extent.
@@ -78,8 +79,8 @@ struct ContactAccess {
         if (!def)
             return std::nullopt;
         return shots::AirBand{
-            shots::wrapped_sum(def->bounds_min_y, unit->position.y),
-            shots::wrapped_sum(def->model_height, unit->position.y)
+            wrap_add(def->bounds_min_y, unit->position.y),
+            wrap_add(def->model_height, unit->position.y)
         };
     }
 

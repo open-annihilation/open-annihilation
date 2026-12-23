@@ -109,10 +109,10 @@ struct SlotGlyphSource {
         const auto base = static_cast<uint8_t>(slot.first_code);
         const auto code = static_cast<uint8_t>(*at - base);
         const auto& glyph = slot.glyphs[code];
-        int32_t step = oa::present::drawing::advance_pen(glyph.width, glyph.extra);
+        int32_t step = oa::base::game_math::wrap_add(glyph.width, glyph.extra);
         if (include_end || at[1] != '\0') {
             const auto next = static_cast<uint8_t>(at[1] - base);
-            step = oa::present::drawing::advance_pen(step, pair_adjust(store, slot, code, next));
+            step = oa::base::game_math::wrap_add(step, pair_adjust(store, slot, code, next));
         }
         return step;
     }
@@ -122,7 +122,7 @@ struct SlotGlyphSource {
         const auto current = static_cast<unsigned char>(*at);
         const auto next = static_cast<unsigned char>(at[1]);
         const int32_t span = glyph_span(slot, static_cast<int32_t>(current) - slot.first_code);
-        return oa::present::drawing::advance_pen(span, pair_adjust(store, slot, current, next));
+        return oa::base::game_math::wrap_add(span, pair_adjust(store, slot, current, next));
     }
 
     /// Returns the single-line height of the slot, in pixels.
@@ -468,13 +468,13 @@ void draw_text(
                 store.pictures->context,
                 glyph.surface,
                 x,
-                oa::present::drawing::advance_pen(y, slot.line_height),
+                oa::base::game_math::wrap_add(y, slot.line_height),
                 glyph.width,
                 glyph.height,
                 0
             );
         }
-        x = oa::present::drawing::advance_pen(x, source.advance_at(text, true));
+        x = oa::base::game_math::wrap_add(x, source.advance_at(text, true));
     }
 }
 

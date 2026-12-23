@@ -1,11 +1,10 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Shared YardMap compiler, footprint half-extent and 32-bit wrapping helpers
-// used by both games' unit-definition loaders.
+// Shared YardMap compiler and footprint half-extent helpers used by
+// both games' unit-definition loaders.
 #pragma once
 
-#include "oa/base/game_math/wrap.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -68,9 +67,5 @@ void compile_yard_map(
     // The wrapped extent is even, including the most negative value at 2048 cells.
     return static_cast<int32_t>(extent) >> 1;
 }
-
-inline constexpr auto& wrapping_add = oa::base::game_math::wrap_add;
-
-inline constexpr auto& wrapping_sub = oa::base::game_math::wrap_sub;
 
 } // namespace oa::data::defs_shared

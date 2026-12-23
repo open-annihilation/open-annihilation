@@ -3,6 +3,7 @@
 
 #include "oa/data/defs/unit_def_loader.hpp"
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include "oa/data/defs/locale.hpp"
 #include "oa/data/defs_shared/flag_keys.hpp"
@@ -352,10 +353,10 @@ bool load_unit_def(
     unit.bounds_min_z = defs_shared::footprint_min(unit.footprint_z);
     unit.bounds_max_x = defs_shared::footprint_max(unit.footprint_x);
     unit.bounds_max_z = defs_shared::footprint_max(unit.footprint_z);
-    unit.size_x = defs_shared::wrapping_sub(unit.bounds_max_x, unit.bounds_min_x);
-    unit.size_y = defs_shared::wrapping_sub(unit.model_height, unit.bounds_min_y);
-    unit.size_z = defs_shared::wrapping_sub(unit.bounds_max_z, unit.bounds_min_z);
-    unit.size_radius = defs_shared::wrapping_add(unit.size_z, unit.size_x) / 3;
+    unit.size_x = base::game_math::wrap_sub(unit.bounds_max_x, unit.bounds_min_x);
+    unit.size_y = base::game_math::wrap_sub(unit.model_height, unit.bounds_min_y);
+    unit.size_z = base::game_math::wrap_sub(unit.bounds_max_z, unit.bounds_min_z);
+    unit.size_radius = base::game_math::wrap_add(unit.size_z, unit.size_x) / 3;
     if ((unit.abilities & OA_UNIT_DEF_ABILITY_CAN_CLOAK) != 0 && unit.min_cloak_distance == 0)
         unit.min_cloak_distance = min_cloak_distance_default;
     return true;

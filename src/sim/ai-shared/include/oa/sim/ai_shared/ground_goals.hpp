@@ -15,7 +15,7 @@ namespace oa::sim::ai_shared::ground_goals {
 using oa::base::game_math::wrap_add;
 using oa::base::game_math::wrap_sub;
 using oa::base::game_math::wrap_mul;
-inline constexpr auto& absolute = oa::base::game_math::wrap_abs;
+using oa::base::game_math::wrap_abs;
 
 /// The cell a circle or a ring is centred on: the footprint-origin cell of a
 /// unit standing at the centre.
@@ -86,8 +86,8 @@ struct Border {
 [[nodiscard]] constexpr int32_t weighted_gap(Centre centre, int32_t x, int32_t z) noexcept {
     constexpr int32_t long_weight = 18;
     constexpr int32_t short_weight = 7;
-    const int32_t dx = absolute(wrap_sub(x, centre.x));
-    const int32_t dz = absolute(wrap_sub(z, centre.z));
+    const int32_t dx = wrap_abs(wrap_sub(x, centre.x));
+    const int32_t dz = wrap_abs(wrap_sub(z, centre.z));
     const auto [shorter, longer] = std::minmax({dx, dz});
     return wrap_add(wrap_mul(longer, long_weight), wrap_mul(shorter, short_weight));
 }

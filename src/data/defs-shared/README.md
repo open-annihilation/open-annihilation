@@ -14,5 +14,4 @@ Total Annihilation: Kingdoms:
   boundary and empty-entry rules (`TranslationRules`).
 - `oa/data/defs_shared/yard_map.hpp`: YardMap compiler (`compile_yard_map`)
   parameterised by each game's `YardCodes` table, plus the 16.16 footprint
-  half-extents (`footprint_min`, `footprint_max`) and wrapping 32-bit helpers
-  (`wrapping_add`, `wrapping_sub`).
+  half-extents (`footprint_min`, `footprint_max`).

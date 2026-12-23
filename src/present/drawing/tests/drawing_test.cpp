@@ -28,7 +28,6 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <limits>
 #include <string>
 #include <vector>
 
@@ -715,12 +714,7 @@ void check_band_and_display_target() {
 }
 
 void check_caption_layout() {
-    // Wrapping 32-bit pen step and alignment along one axis.
-    OA_CHECK(drawing::advance_pen(10, -3) == 7);
-    OA_CHECK(
-        drawing::advance_pen(std::numeric_limits<int32_t>::max(), 1) ==
-        std::numeric_limits<int32_t>::min()
-    );
+    // Alignment along one axis.
     OA_CHECK(drawing::resolve_span_align(true, true) == drawing::SpanAlign::near);
     OA_CHECK(drawing::resolve_span_align(true, false) == drawing::SpanAlign::near);
     OA_CHECK(drawing::resolve_span_align(false, true) == drawing::SpanAlign::far);

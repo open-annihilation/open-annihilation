@@ -33,8 +33,6 @@ using oa::data::defs_shared::translation_table_init;
 using oa::data::defs_shared::translation_table_set;
 using oa::data::defs_shared::translation_table_translate;
 using oa::data::defs_shared::translation_text_capacity;
-using oa::data::defs_shared::wrapping_add;
-using oa::data::defs_shared::wrapping_sub;
 
 void translation_table_respects_rules() {
     TranslationTable table{};
@@ -144,14 +142,12 @@ void yard_map_compiles_with_game_code_tables() {
     compile_yard_map("G", 2, 1, nullptr, ta_codes);
 }
 
-void footprint_and_wrapping_match_32bit_rules() {
+void footprint_matches_32bit_rules() {
     OA_CHECK(footprint_min(4) == -0x200000);
     OA_CHECK(footprint_max(4) == 0x200000);
     // 2048 cells wraps to 0x80000000 (-2147483648), halved toward zero -> -0x40000000.
     OA_CHECK(footprint_max(2048) == -0x40000000);
     OA_CHECK(footprint_min(2048) == -0x40000000);
-    OA_CHECK(wrapping_add(0x7fffffff, 1) == static_cast<int32_t>(0x80000000u));
-    OA_CHECK(wrapping_sub(static_cast<int32_t>(0x80000000u), 1) == 0x7fffffff);
 }
 
 // A flag key keeps the lowest bit of its integer, so 2 is off, and 3 and -1 are on.
@@ -180,6 +176,6 @@ int main() {
     flag_keys_keep_the_lowest_bit();
     translation_table_respects_rules();
     yard_map_compiles_with_game_code_tables();
-    footprint_and_wrapping_match_32bit_rules();
+    footprint_matches_32bit_rules();
     return oa::test::check_exit_status();
 }
