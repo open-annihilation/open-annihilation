@@ -998,6 +998,13 @@ std::string check_match(
                 if (advanced != move.tick)
                     return "The match stopped before a move.";
                 out << "Order after tick " << move.tick << ": ";
+                if (move.light) {
+                    if (!light_feature(*setup, move.x, move.z, out))
+                        return "Could not light a feature at cell " + std::to_string(move.x) + "," +
+                               std::to_string(move.z) + " after tick " + std::to_string(move.tick) +
+                               ".";
+                    continue;
+                }
                 // A player cannot order a unit that has died, nor attack one.
                 const auto gone = [&](uint32_t slot) {
                     return slot >= setup->slots.size() ||

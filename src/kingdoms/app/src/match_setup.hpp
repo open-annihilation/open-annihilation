@@ -1396,6 +1396,16 @@ void play_map_sound(void* owner, int32_t category, const char* name, int32_t mod
 /// Damage and regular updates share the same animation pool and match services.
 void bind_feature_events(Setup& state);
 
+/// Sets fire to a feature as a fire weapon's hit does, for a check's script,
+/// and reports its name.
+///
+/// @param[in,out] state the match
+/// @param x the feature's anchor column
+/// @param z its anchor row
+/// @param out the report
+/// @return false when no feature there burns afterwards
+bool light_feature(Setup& state, int32_t x, int32_t z, std::ostream& out);
+
 /// Uses the current view and definition storage, which can change during terrain loading.
 void tick_map_features(void* owner);
 

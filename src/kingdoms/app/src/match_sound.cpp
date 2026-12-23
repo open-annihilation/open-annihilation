@@ -209,6 +209,19 @@ void bind_feature_events(Setup& state) {
     state.shot_env.effects.scatter_wide = sim::features::net_send_area_tile_damage;
 }
 
+bool light_feature(Setup& state, int32_t x, int32_t z, std::ostream& out) {
+    auto& events = state.feature_events;
+    const auto* plot = sim::map::map_plot_cell(state.game, events.objects.plots, x, z);
+    if (!plot || sim::features::burning_feature(events.objects, *plot))
+        return false;
+    sim::features::net_send_map_tile_action(events, x, z, 0);
+    if (!sim::features::burning_feature(events.objects, *plot))
+        return false;
+    out << "LIGHT feature " << events.objects.definitions[plot->feature].name << " at " << x << ','
+        << z << " cells\n";
+    return true;
+}
+
 void tick_map_features(void* owner) {
     auto& state = match(owner);
     sim::features::FeatureUpdate update{state.feature_events, state.features.definitions};

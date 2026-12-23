@@ -93,8 +93,8 @@ installation) runs
 It renders representative battle scenes at `640x480` (covering Aramon, Veruna,
 Taros, Zhon and, when Iron Plague is installed, Creon terrain; coastal water;
 unit groups with models and shadows; a building under construction; a spell
-shot in flight; selection lines and health plates; fog edges; and the HUD) and
-one larger battle at `1024x768`.
+shot in flight; a tree on fire between its flames; selection lines and health
+plates; fog edges; and the HUD) and one larger battle at `1024x768`.
 
 The check needs no graphics card. Full 3D's card picture is drawn by SDL's
 software device, and the check fails if a renderer reports any other path, so a

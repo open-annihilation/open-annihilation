@@ -538,7 +538,7 @@ Network play's own checks, the last rows, are in every build.
 | `--check-build-past-edge` | Checks the build cursor refuses a geothermal plant over a vent past the map's bottom edge, which the simulation lets through, and places sites within the map, in a skirmish on a map with such vents (Kill the Middle). |
 | `--check-build-preview` | Checks the building drawn under the build cursor. |
 | `--check-dialog-backdrop` | Checks that the briefing, the save dialog and the help dialog over a paused match leave the battlefield as the match showed it, in every tier. |
-| `--check-render-corpus FILE` | Draws seven scenes of Total Annihilation's default view at `640x480` and `1280x1024`, zoom 1, in Software and in Full 3D (Full tier), and checks them against the digests and the counts of differing pixels pinned in `FILE`, and against the limits on how far Full 3D may differ from Software ([testing.md](development/testing.md)). |
+| `--check-render-corpus FILE` | Draws eight scenes of Total Annihilation's default view at `640x480` and `1280x1024`, zoom 1, in Software and in Full 3D (Full tier), and checks them against the digests and the counts of differing pixels pinned in `FILE`, and against the limits on how far Full 3D may differ from Software ([testing.md](development/testing.md)). |
 | `--check-megamap-clicks` | Checks clicks on the megamap. |
 | `--check-single-player-offers` | Opens Single Player and checks New Campaign and Any Mission when a side has a campaign, and when neither side has one, and that Any Mission's bone meets no other button and draws without its backdrop. |
 | `--check-radar-orders` | Checks presses on the radar for every order. |

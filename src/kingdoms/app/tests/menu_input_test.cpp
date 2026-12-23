@@ -2026,9 +2026,23 @@ void the_input_file_is_read_step_by_step() {
         OA_CHECK(moves.moves[0].build.empty() && moves.moves[1].build == "ARAWALL");
         OA_CHECK(moves.moves[1].tick == 29 && moves.moves[1].x == 0);
     }
+    const auto fires =
+        read_input_script(R"({"steps":[],"moves":[{"tick":10,"x":205,"z":268,"light":true}]})");
+    OA_CHECK(fires.problem.empty() && fires.moves.size() == 1);
+    if (fires.moves.size() == 1) {
+        const auto& fire = fires.moves[0];
+        OA_CHECK(fire.light && fire.tick == 10 && fire.x == 205 && fire.z == 268);
+        OA_CHECK(fire.slot == 0);
+    }
+    OA_CHECK(moves.moves.size() == 2 && !moves.moves[0].light);
     for (const auto* bad :
          {R"({})",
           R"([{"tick":1,"slot":1,"self_destruct":1}])",
+          R"([{"tick":1,"light":true}])",
+          R"([{"tick":1,"x":4,"z":3,"light":false}])",
+          R"([{"tick":1,"slot":1,"x":4,"z":3,"light":true}])",
+          R"([{"tick":1,"x":4,"z":3,"light":true,"build":"ARAAT"}])",
+          R"([{"tick":1,"x":4,"z":3,"light":true,"unload":true}])",
           R"([{"tick":1,"slot":1,"self_destruct":true,"build":"ARAAT"}])",
           R"([{"tick":1,"slot":1,"x":0,"z":1,"build":""}])",
           R"([{"tick":1,"slot":1,"x":0,"z":1,"build":12}])",

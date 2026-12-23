@@ -178,6 +178,40 @@
         }
       }
     },
+    "zhon-burning-tree-640x480": {
+      "description": "Zhon terrain, a tree on fire between its back and front flames, commander with shadow, fog edge and HUD",
+      "width": 640,
+      "height": 480,
+      "play_width": 512,
+      "play_height": 432,
+      "renderers": {
+        "hardware-2d": {
+          "differing_pixels": 0,
+          "hud_differing_pixels": 0,
+          "battlefield_differing_pixels": 0,
+          "within_two_levels_pixels": 0,
+          "above_two_levels_pixels": 0,
+          "above_two_levels_pct": 0.0,
+          "above_two_levels_outside_one_px": 0,
+          "tile_seam_pixels": 0,
+          "max_channel_delta": 0,
+          "luminance_ssim": 1.0
+        },
+        "full-3d": {
+          "differing_pixels": 30384,
+          "hud_differing_pixels": 0,
+          "battlefield_differing_pixels": 30384,
+          "within_two_levels_pixels": 1636,
+          "above_two_levels_pixels": 28748,
+          "above_two_levels_pct": 12.997323,
+          "above_two_levels_outside_one_px": 26820,
+          "tile_seam_pixels": 3379,
+          "max_channel_delta": 157,
+          "luminance_ssim": 0.992645,
+          "mesh_pixels_outside_blend_rule": 75
+        }
+      }
+    },
     "darien-group-640x480": {
       "description": "Book of Darien opening group of twelve units with shadows, selection rings, health plates and fog",
       "width": 640,

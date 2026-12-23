@@ -489,6 +489,21 @@ void draw_match_model(void* context, present::model::ModelView view) {
     }
 }
 
+/// Names a feature drawn on fire, and the frames its flames have reached.
+void report_fire(const Setup& active, const sim::map::MapPlot& plot, int32_t x, int32_t z) {
+    const auto* fire = sim::features::burning_feature(active.feature_objects, plot);
+    if (!fire)
+        return;
+    auto& out = *active.report;
+    out << "Burning feature " << active.battle.features[plot.feature].name << " at " << x << ','
+        << z << " cells";
+    if (fire->front_flame.sequence)
+        out << " front flame " << fire->front_flame.frame;
+    if (fire->back_flame.sequence)
+        out << " back flame " << fire->back_flame.frame;
+    out << '\n';
+}
+
 /// Names the kind of picture a retained palette colours. None for a palette of no picture.
 std::optional<oa::present::PictureUse> picture_use(const Setup& state, oa_ref32 palette) {
     using oa::present::PictureUse;
@@ -774,6 +789,8 @@ void draw_feature(void* context, sim::map::MapPlot& plot, int32_t x, int32_t z) 
         z,
         draw
     );
+    if (active.sampled == active.snapshot_tick)
+        report_fire(active, plot, x, z);
 }
 
 const uint16_t* match_ramp(const Setup& state, oa_ref32 palette) {

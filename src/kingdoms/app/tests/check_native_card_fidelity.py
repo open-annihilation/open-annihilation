@@ -11,7 +11,8 @@ docs/kingdoms/rendering.md against the Software frame and fails if:
 - Hardware 2D differs from Software by even one pixel before scaling;
 - the game's own comparison finds a pixel of Full 3D's outside its blend rule,
   or more model pixels than that rule allows;
-- the card drew the scene with less in it than the scene holds; or
+- the card drew the scene with less in it than the scene holds;
+- Software's frame of a scene that pins one is another picture; or
 - any measured difference count rises above the stored baseline, or luminance
   SSIM falls below the stored baseline.
 
@@ -73,8 +74,8 @@ COUNT_METRICS = (
 # and one larger-resolution battle at 1024x768.
 # `facts` are lines of the battle's own report that show the scene still holds
 # what its description says. `drawn` is the least the card must draw of each kind
-# of thing besides the ground. No scene has a finished structure in
-# it: Software alone smooths those (battle_steps.UNSMOOTHED).
+# of thing besides the ground. `software_sha256` pins Software's frame. No scene
+# has a finished structure in it: Software alone smooths those (battle_steps.UNSMOOTHED).
 SCENES = [
     {
         "name": "aramon-castle-640x480",
@@ -142,6 +143,22 @@ SCENES = [
         "terrain": "Inner Circle",
         "size": (640, 480),
         "circle": "lightning",
+    },
+    {
+        "name": "zhon-burning-tree-640x480",
+        "drawn": {"sprites": 4, "meshes": 1, "shadows": 1, "shroud_tiles": 1},
+        "description": "Zhon terrain, a tree on fire between its back and front flames, commander with shadow, fog edge and HUD",
+        "facts": ["zhon palette", "Order after tick 10: LIGHT feature ZonTree04 at 15,63 cells\n",
+                  "Burning feature ZonTree04 at 15,63 cells front flame 15 back flame 15\n"],
+        "software_sha256": "4415d766a743ec60976ff39eba14f49741d51f4229830c8317bbc78fcc1f3606",
+        "terrain": "Iapur Narrows",
+        "size": (640, 480),
+        "ticks": 40,
+        "script": {
+            "random_start_locations": False,
+            "sides": {"player": "zhon", "computer": "aramon"},
+            "moves": [{"tick": 10, "x": 15, "z": 63, "light": True}],
+        },
     },
     {
         "name": "darien-group-640x480",
@@ -525,6 +542,10 @@ def run_check(args):
             f"view={soft_facts['view_x']},{soft_facts['view_y']} "
             f"units={soft_facts['visible_units']} sha256={hashlib.sha256(soft_body).hexdigest()[:16]}"
         )
+        pinned = scene.get("software_sha256")
+        drawn = hashlib.sha256(soft_body).hexdigest()
+        if pinned and drawn != pinned:
+            failures.append(f"{scene['name']} software: the frame is {drawn}, expected {pinned}")
         scene_record = {
             "description": scene["description"],
             "width": width,

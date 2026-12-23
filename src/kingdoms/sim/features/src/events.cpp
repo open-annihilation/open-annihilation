@@ -342,6 +342,17 @@ void net_send_map_tile_action(FeatureEvents& events, int32_t x, int32_t z, int32
     shared::light(access, x, z, received != 0);
 }
 
+const FeatureAnimation*
+burning_feature(const FeatureObjects& objects, const map::MapPlot& plot) noexcept {
+    if (plot.feature >= objects.definitions.size() || !PlacementAccess::has_record(plot) ||
+        !PlacementAccess::is_picture(objects.definitions[plot.feature]))
+        return nullptr;
+    const std::size_t slot = PlacementAccess::slot_word(plot);
+    if (slot >= objects.animations.size() || !(objects.animations[slot].allow & burning))
+        return nullptr;
+    return &objects.animations[slot];
+}
+
 void sim_replace_feature(FeatureEvents& events, int32_t x, int32_t z, uint8_t reclaim) {
     PlacementAccess access{events.objects};
     oa::sim::features_shared::replace(access, x, z, reclaim != 0);

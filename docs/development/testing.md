@@ -1126,12 +1126,13 @@ shadows (`land-units-shadows`), ships and their wakes (`sea-ships-wakes`),
 the edge of sight (`fog-of-war-edge`), a smoking wreck beside a tank
 blowing up (`explosion-burning-wreck`), a building half built
 (`unit-under-construction`), a selected group with its orders
-(`selected-group-markers`) and a volcanic map under a low light
-(`dark-map-light`). The check sets that light itself, as the console's
-`Light` command does: no map of version 3.1c names a light direction of
-its own. Each scene reads its frame's draw list for what it is there to
-show. The manifest, `src/app/tests/render-corpus/digests.tsv`, pins the
-tick, the world's digest, the Software frame and the Full 3D frame.
+(`selected-group-markers`), a volcanic map under a low light
+(`dark-map-light`) and a burning tree (`burning-feature`). The check
+lights the tree as a weapon's hit does. It sets the low light itself, as
+the console's `Light` command does: no map of version 3.1c names a light
+direction of its own. Each scene reads its frame's draw list for what it
+is there to show. The manifest, `src/app/tests/render-corpus/digests.tsv`,
+pins the tick, the world's digest, the Software frame and the Full 3D frame.
 
 Full 3D's frame is then held to the Software frame, over the battlefield:
 
@@ -1161,6 +1162,7 @@ well. These are the pinned counts, at `640x480` and, where it differs, at
 | `unit-under-construction` | 958 | 145 | 9,812 / 11,074 | 57 / 67 | 1 |
 | `selected-group-markers` | 1,506 | 167 | 10,140 / 11,867 | 48 / 88 | 300 |
 | `dark-map-light` | 1,146 | 103 | 114 | 0 | 0 |
+| `burning-feature` | 669 | 72 | 8,998 / 10,198 | 58 / 59 | 0 |
 
 At `640x480` the mesh pixels of `land-units-shadows` (0.76%),
 `explosion-burning-wreck` (0.69%), `selected-group-markers` (0.71%) and

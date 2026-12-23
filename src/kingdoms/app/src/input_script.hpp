@@ -68,6 +68,8 @@ struct MatchMove {
     uint32_t target{};
     /// A transport unloads what it carries at the cell instead of moving there.
     bool unload{};
+    /// Sets fire to the feature anchored at the cell. No unit takes the order.
+    bool light{};
 };
 
 /// Names from the installed side table, in seat order.

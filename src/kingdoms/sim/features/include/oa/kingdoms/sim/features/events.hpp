@@ -66,6 +66,14 @@ struct FeatureEvents {
 /// @param received zero to broadcast the change, low bit recorded in the animation
 void net_send_map_tile_action(FeatureEvents& events, int32_t x, int32_t z, int32_t received);
 
+/// Finds the pictures of a feature that is on fire.
+///
+/// @param objects the match's features
+/// @param plot the feature's anchor
+/// @return its animation, or null when nothing burns there
+[[nodiscard]] const FeatureAnimation*
+burning_feature(const FeatureObjects& objects, const map::MapPlot& plot) noexcept;
+
 /// Replaces a feature with its dead form unless it was reclaimed.
 ///
 /// @param[in,out] events match state and placement operations

@@ -180,16 +180,21 @@ InputScript read_input_script(std::string_view text) {
             if (unload && (!unload->boolean().value_or(false) || destroy || activate || attack ||
                            move.find("build") || !move.find("x") || !move.find("z")))
                 return refused("An unload order takes a tick, a local slot and a map cell.");
+            const auto* fire = move.type() == JsonType::object ? move.find("light") : nullptr;
+            if (fire && (!fire->boolean().value_or(false) || destroy || activate || attack ||
+                         unload || move.find("build") || move.find("slot")))
+                return refused("A fire takes a tick and a map cell.");
             const bool unit_only = destroy || activate || attack;
             const auto x = unit_only ? 0 : field("x");
             const auto z = unit_only ? 0 : field("z");
             if (tick < 0 || tick > UINT32_MAX ||
-                (!script.moves.empty() && tick < script.moves.back().tick) || slot <= 0 ||
-                slot > UINT16_MAX || x < 0 || x > INT32_MAX || z < 0 || z > INT32_MAX)
+                (!script.moves.empty() && tick < script.moves.back().tick) ||
+                (!fire && (slot <= 0 || slot > UINT16_MAX)) || x < 0 || x > INT32_MAX || z < 0 ||
+                z > INT32_MAX)
                 return refused("Match moves need ticks in order, a unit slot and a map cell.");
             script.moves.push_back(
                 {static_cast<uint32_t>(tick),
-                 static_cast<uint32_t>(slot),
+                 fire ? 0 : static_cast<uint32_t>(slot),
                  static_cast<int32_t>(x),
                  static_cast<int32_t>(z)}
             );
@@ -198,6 +203,7 @@ InputScript read_input_script(std::string_view text) {
             script.moves.back().cloak = cloak != nullptr;
             script.moves.back().target = static_cast<uint32_t>(target);
             script.moves.back().unload = unload != nullptr;
+            script.moves.back().light = fire != nullptr;
             if (const auto* product = move.find("build")) {
                 const auto* name = product->string();
                 if (!name || name->empty() || name->find('\0') != std::string::npos)

@@ -16,6 +16,7 @@
 
 #include "oa/platform/files.hpp"
 #include "oa/sim/effect_particles.hpp"
+#include "oa/sim/feature_runtime.hpp"
 #include "oa/sim/unit_spawn/spawn_runtime.hpp"
 #include "oa/ui/console/game_fields.hpp"
 #include "oa/ui/engine_settings.hpp"
@@ -45,6 +46,7 @@ namespace {
 
 namespace corpus = oa::app::render_corpus;
 namespace effects = oa::sim::effect_particles;
+namespace features = oa::sim::feature_runtime;
 namespace settings = oa::ui::engine_settings;
 namespace visibility = oa::ui::console::visibility_flag;
 namespace wr = oa::present::world_renderer;
@@ -74,6 +76,8 @@ constexpr int kWreckSmokeTicks = 60;
 constexpr int kExplosionLeadTicks = 5;
 /// How far from a tank's site its wreck or explosion may lie, in map pixels.
 constexpr int32_t kSiteReach = 32;
+/// Ticks a tree has burned in the frame.
+constexpr int kFeatureBurnTicks = 20;
 /// Tick the building under construction is shown at, part built.
 constexpr int kConstructionTick = 150;
 /// The part of the way from the tick before to the scene's tick a frame shows.
@@ -146,6 +150,53 @@ template <typename Point>
 [[nodiscard]] bool near_site(const Point& point, int32_t x, int32_t z) noexcept {
     return std::abs((point.x >> 16) - x) <= kSiteReach &&
            std::abs((point.z >> 16) - z) <= kSiteReach;
+}
+
+/// A feature's anchor cell and the map pixel in the middle of its footprint.
+struct FeatureSite {
+    int32_t cell_x{};
+    int32_t cell_z{};
+    int32_t x{};
+    int32_t z{};
+};
+
+/// Finds the feature nearest a place that fire lights and that has pictures
+/// of its burning.
+///
+/// @param world the match's map
+/// @param x the place's map column
+/// @param z its map row
+/// @return the feature, or nothing on a map without one
+[[nodiscard]] std::optional<FeatureSite>
+nearest_burnable(const oa::World& world, int32_t x, int32_t z) {
+    std::optional<FeatureSite> found;
+    int64_t nearest = 0;
+    for (int32_t row = 0; row < world.game.map_height; ++row) {
+        for (int32_t column = 0; column < world.game.map_width; ++column) {
+            const oa::MapPlot& plot = *oa::world_plot(&world, column, row);
+            if (plot.feature >= world.feature_def_count ||
+                (plot.flags & OA_PLOT_FLAG_ANIMATING_FEATURE) != 0)
+                continue;
+            const oa::FeatureDef& def = world.feature_defs[plot.feature];
+            if ((def.flags & OA_FEATURE_FLAG_SPRITE) == 0 ||
+                (def.flags & OA_FEATURE_FLAG_FLAMABLE) == 0 || def.seq_name_burn == 0)
+                continue;
+            const FeatureSite site{
+                column,
+                row,
+                column * OA_MAP_CELL_PIXELS + def.footprint_x * OA_MAP_CELL_PIXELS / 2,
+                row * OA_MAP_CELL_PIXELS + def.footprint_z * OA_MAP_CELL_PIXELS / 2
+            };
+            const int64_t across = site.x - x;
+            const int64_t down = site.z - z;
+            const int64_t distance = across * across + down * down;
+            if (!found || distance < nearest) {
+                found = site;
+                nearest = distance;
+            }
+        }
+    }
+    return found;
 }
 
 /// Tells whether a sprite of a list reaches the battlefield shown.
@@ -829,6 +880,50 @@ int Runtime::check_render_corpus() {
             }
         );
         render_profile().model = default_model_policy();
+    }
+
+    // Scene 8: A tree on fire, lit as a weapon's hit lights it.
+    {
+        start_skirmish_map("Greenhaven", 13108U);
+        const auto [cx, cz] = unit_place(find_local_commander());
+        const auto tree = nearest_burnable(match_->state(), cx, cz);
+        require_corpus(tree.has_value(), "burning-feature found no feature that burns");
+        features::ignite_feature(
+            match_->state(), match_->feature_host(), tree->cell_x, tree->cell_z, false
+        );
+        step_ticks(kFeatureBurnTicks);
+        verify_scene(
+            {"burning-feature", static_cast<uint32_t>(kFeatureBurnTicks), tree->x, tree->z},
+            [&](const WorldDrawList& draws, const corpus::FrameArea& field) {
+                const oa::World& world = match_->state();
+                const auto* plot = oa::world_plot(&world, tree->cell_x, tree->cell_z);
+                const auto* fire = (plot->flags & OA_PLOT_FLAG_ANIMATING_FEATURE) != 0
+                                       ? features::feature_record(world, plot->feature_record)
+                                       : nullptr;
+                require_corpus(
+                    fire != nullptr && plot->feature < world.feature_def_count &&
+                        fire->sprite.animation.sequence ==
+                            world.feature_defs[plot->feature].seq_name_burn,
+                    "burning-feature has no feature on fire"
+                );
+                const auto& picture = fire->sprite.animation;
+                const auto* image = feature_sequence_image(picture.sequence, picture.frame);
+                require_corpus(
+                    image != nullptr &&
+                        std::any_of(
+                            draws.sprites.begin(),
+                            draws.sprites.end(),
+                            [&](const SpriteDraw& sprite) {
+                                return sprite.frame == image && !sprite.shadow &&
+                                       sprite.world_position &&
+                                       near_site(*sprite.world_position, tree->x, tree->z) &&
+                                       sprite_shown(sprite, field);
+                            }
+                        ),
+                    "burning-feature drew no picture of the fire"
+                );
+            }
+        );
     }
 
     leave_match();

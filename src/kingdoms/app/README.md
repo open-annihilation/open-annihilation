@@ -68,6 +68,11 @@ For a completed factory, the same order adds one product to its queue.
 The cell must be on the map. The factory chooses the production point.
 A timed entry such as `{"tick":1200,"slot":52,"self_destruct":true}` queues the
 self-destruct order on a completed local unit. It takes no coordinates.
+An entry such as `{"tick":10,"x":15,"z":63,"light":true}` names no unit. It
+lights the feature anchored at the cell as a fire weapon's hit does, and the
+report names the feature. A cell without a feature that burns fails the run.
+Each burning feature drawn in the snapshot has a line with the frames its
+flames have reached.
 
 To choose both seats, pass an input file with `{"steps":[],"sides":{"player":"Veruna","computer":"Zhon"}}` to `--input-events` with `--terrain` and `--match-ticks`. Names match the installed side table without regard to case. Only sides with a commander can play. Creon needs the Iron Plague files. Omit `sides` for Aramon against Taros.
 
