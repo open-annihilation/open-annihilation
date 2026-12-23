@@ -15,6 +15,7 @@
 #include "oa/data/brain_library/library.hpp"
 #include "oa/data/catalogue/catalogue.hpp"
 #include "oa/data/mutator_library/library.hpp"
+#include "oa/data/mutators/choice.hpp"
 #include "oa/ui/brain_picker/model.hpp"
 #include "oa/ui/library/library.hpp"
 #include "oa/ui/library/text.hpp"
@@ -28,6 +29,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -145,6 +147,27 @@ struct MutatorListBuilt {
 /// @return the mutators, and the folder's listing
 [[nodiscard]] MutatorListBuilt
 build_mutator_inputs(MutatorListHold& hold, const MutatorListSources& sources);
+
+/// Returns resolved mutators as the set the mutator picker opens on: each
+/// one's id, its options as a manifest writes them and its clash mode.
+///
+/// @param resolved the mutators, in play order
+/// @return the set, in the same order
+[[nodiscard]] std::vector<oa::ui::mutator_picker::Chosen>
+chosen_from_resolved(std::span<const oa::data::mutators::ResolvedMutator> resolved);
+
+/// Finds the packages of a set USE THESE handed, with their typed options
+/// and the clash modes chosen.
+///
+/// @param set the set, in play order
+/// @param listing the player's Mutators folder, listed once for the whole set
+/// @param[out] error what is wrong, when a mutator cannot be used
+/// @return the mutators, in the same order; nothing when one cannot be used
+[[nodiscard]] std::optional<std::vector<oa::data::mutators::ResolvedMutator>> resolve_chosen(
+    std::span<const oa::ui::mutator_picker::Chosen> set,
+    const oa::data::mutator_library::Listing& listing,
+    std::string& error
+);
 
 /// One mod the game lists, by which a brain's works-with entry is named.
 struct ListedMod {

@@ -1,0 +1,317 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""Choose mutators and brains in Kingdoms' battle rooms and play the choices.
+
+The mutators and the brain sit in an isolated user folder, and every choice is
+made with the pointer from the main menu on:
+
+- Play the Machine: a mutator, and for the computer player a brain with a level
+  and an option that are not its defaults. The match that Play starts reports
+  all of them and the seat plays its brain;
+- the same pickers closed with CANCEL leave nothing in the match;
+- a computer player's button shows in the room only with a brain installed;
+- two machines, the host's list chosen before the guest joins;
+- two machines, the host's list changed once the guest is in the room, and then
+  twice in one frame, so that the guest cannot answer in between. The room stays
+  open and both machines play the last list.
+"""
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+from battle_steps import ppm_pixel
+import kingdoms_lan as lan
+from kingdoms_lan import click, native_offline
+
+SCRIPT = """function mutate(ctx)
+  return {{
+    units = function(units, ctx)
+      ctx.kingdoms:weapon("ARAKING", 1).range = {range}
+    end
+  }}
+end
+"""
+
+MANIFEST = """oamut: 1
+id: {id}
+name: "{name}"
+version: "1.0"
+author:
+  name: "Keep"
+tags: ["gameplay"]
+works-with: ["*"]
+layers: ["units"]
+"""
+
+# The range each mutator gives the monarch's first weapon, which the match reports.
+MUTATORS = {"keep-range": ("Keep Range", 40), "wide-range": ("Wide Range", 60)}
+
+BRAIN = """oabrain: 1
+id: ridge-walker
+name: "Ridge Walker"
+version: "1.0"
+author:
+  name: "Keep"
+description: "Walks."
+tags: ["teaching"]
+works-with: ["*"]
+levels:
+  - id: patrol
+    name: "Patrol"
+    difficulty: easy
+  - id: second
+    name: "Second"
+    difficulty: hard
+options:
+  hold:
+    type: toggle
+    label: "Hold"
+    default: false
+entry: brain.lua
+"""
+
+PLAY_THE_MACHINE = click(121, 298)
+PLAY, PREVIOUS = click(563, 432), click(80, 432)
+# The buttons over a room, and the controls of the two pickers at 640x480.
+MUTATORS_BUTTON = click(536, 15)
+BRAIN_BUTTON = click(32, 93)
+BRAIN_PLACE = (2, 84, 60, 18)
+FIRST_ON, FIRST_OFF = click(530, 170), click(504, 170)  # the first row's switch
+OTHER_ON = click(530, 220)  # the switch of the first row not played, under one that is
+USE_MUTATORS, CANCEL_MUTATORS = click(509, 377), click(435, 377)
+BRAIN_ROW, BRAIN_DETAILS = click(300, 154), click(402, 384)
+SECOND_LEVEL, HOLD_ON = click(168, 196), click(131, 237)
+BRAIN_BACK = CANCEL_BRAIN = click(459, 384)
+USE_BRAIN = click(518, 384)
+
+MATCH = re.compile(r"^Mutators: ARAKING weapon 1 range (\d+), .*loadout (\{.*\})", re.M)
+TAKEN = re.compile(r"^Kingdoms host loadout: .*, (\d+) mutators, (\w+)$", re.M)
+CHANGE = 900  # the host's change, fifteen seconds in, once the guest is in the room
+MANY_FRAMES = 10_000_000  # the most --frames takes; the check stops the games itself
+
+
+def text_of(path):
+    return path.read_text(encoding="utf-8", errors="replace")
+
+
+def install(user, brain):
+    """Writes the two mutators, and the brain when asked, into a user folder."""
+    for name, (title, reach) in MUTATORS.items():
+        package = user / "Mutators" / name
+        package.mkdir(parents=True)
+        (package / "oamut.yaml").write_text(MANIFEST.format(id=name, name=title), encoding="utf-8")
+        (package / "mutator.lua").write_text(SCRIPT.format(range=reach), encoding="utf-8")
+    if brain:
+        package = user / "Brains" / "ridge-walker"
+        package.mkdir(parents=True)
+        (package / "oabrain.yaml").write_text(BRAIN, encoding="utf-8")
+        (package / "brain.lua").write_text("return {}\n", encoding="utf-8")
+
+
+def alone(command, folder, steps, *arguments, brain=True, after=6):
+    """The report of a run that takes one step every other frame from the main menu."""
+    install(folder / "user", brain)
+    preferences = native_offline.ensure(folder / "preferences.conf")
+    events = folder / "input.json"
+    lan.script(events, {2 + 2 * at: step for at, step in enumerate(steps)})
+    launched = [*command, "--headless-check", "--preferences-file", str(preferences),
+                "--user-folder", str(folder / "user"), "--input-events", str(events),
+                "--frames", str(2 * len(steps) + after), *arguments]
+    env = dict(os.environ, HOME=str(folder), XDG_DATA_HOME=str(folder / "data"),
+               XDG_CONFIG_HOME=str(folder / "config"), **lan.DRIVERS)
+    run = subprocess.run(launched, env=env, cwd=folder, timeout=240, capture_output=True,
+                         encoding="utf-8", errors="replace", check=False)
+    (folder / "run.log").write_text(run.stdout + run.stderr, encoding="utf-8")
+    return f"the game ended with {run.returncode}" if run.returncode else "", run.stdout
+
+
+def lacks(text, *words):
+    return "".join(f"no '{word}'; " for word in words if word not in text)
+
+
+def picks(command, folder):
+    problem, report = alone(
+        command, folder,
+        [PLAY_THE_MACHINE, MUTATORS_BUTTON, FIRST_ON, USE_MUTATORS, BRAIN_BUTTON, BRAIN_ROW,
+         BRAIN_DETAILS, SECOND_LEVEL, HOLD_ON, BRAIN_BACK, USE_BRAIN, PLAY],
+        after=60,
+    )  # fmt: skip
+    problem = problem or lacks(
+        report, "OA screen oa_mutator-picker", "OA screen oa_brain-picker", "Ready for play.",
+        "brain match: seat 2 ridge-walker 1.0 level second", "brain match: seat 2 option hold true",
+        "brain match: seat 2 playing",
+    )  # fmt: skip
+    played = MATCH.findall(report)
+    if not problem and (len(played) != 1 or played[0][0] != "40" or "keep-range" not in played[0][1]):
+        problem = f"the match played {played}"
+    return problem
+
+
+def cancels(command, folder):
+    problem, report = alone(
+        command, folder,
+        [PLAY_THE_MACHINE, MUTATORS_BUTTON, FIRST_ON, CANCEL_MUTATORS, BRAIN_BUTTON, BRAIN_ROW,
+         CANCEL_BRAIN, PLAY],
+        after=60,
+    )  # fmt: skip
+    problem = problem or lacks(
+        report, "OA screen oa_mutator-picker", "OA screen oa_brain-picker", "Ready for play."
+    )
+    for word in ("Mutators:", "brain match:", "Room mutators", "Room brain"):
+        if word in report:
+            problem += f"'{word}' after CANCEL; "
+    return problem
+
+
+def button_shows(command, folder):
+    """The room's picture differs under the brain button, and only a brain puts one there."""
+    pictures = []
+    for name, brain in (("with", True), ("without", False)):
+        (folder / name).mkdir()
+        picture = folder / name / "room.ppm"
+        problem, _report = alone(command, folder / name, [PLAY_THE_MACHINE, []], "--snapshot",
+                                 str(picture), brain=brain)  # fmt: skip
+        if problem:
+            return problem
+        pictures.append(picture.read_bytes())
+    left, top, width, height = BRAIN_PLACE
+    changed = [(x, y) for y in range(480) for x in range(640)
+               if ppm_pixel(pictures[0], x, y) != ppm_pixel(pictures[1], x, y)]  # fmt: skip
+    inside = [(x, y) for x, y in changed if left <= x < left + width and top <= y < top + height]
+    if len(inside) != len(changed) or len(inside) < width * height // 2:
+        return f"{len(inside)} of {len(changed)} changed pixels are under the brain button"
+    return ""
+
+
+def wait_for(found, seconds, processes):
+    """Polls until found() is true; false when the time runs out or a game has stopped."""
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if found() or any(process.poll() is not None for process in processes):
+            return found()
+        time.sleep(0.1)
+    return False
+
+
+def room(command, folder, number, steps, opened):
+    """Plays a host and a guest until both matches are on; the problem and the two logs.
+
+    steps are the host's by frame, and opened are the lines of its log the
+    guest waits for: the host's room shows once a guest is in it.
+    """
+    host_address, guest_address = lan.addresses(number)
+    games = []
+    try:
+        for name, buttons, address in (
+            ("host", steps, host_address),
+            ("guest", lan.live_steps(False, ready=360), guest_address),
+        ):
+            install(folder / f"{name}-user", False)
+            process, log, path = lan.start(
+                [*command, "--user-folder", str(folder / f"{name}-user")], folder / name, name,
+                buttons, [], {**lan.DRIVERS, "OA_KINGDOMS_BIND_ADDRESS": address,
+                              "OA_KINGDOMS_JOIN_ADDRESS": host_address}, frames=MANY_FRAMES,
+            )  # fmt: skip
+            games.append((process, log, path))
+            if name == "host" and not wait_for(
+                lambda path=path: not lacks(text_of(path), *opened), 60, [process]
+            ):
+                return f"the host's log has {lacks(text_of(path), *opened)}", "", ""
+        processes = [process for process, _log, _path in games]
+        for _process, _log, path in games:
+            if not wait_for(lambda path=path: "Ready for play." in text_of(path), 90, processes):
+                return f"{path.stem} did not reach the battle", *(text_of(path) for *_, path in games)
+        return "", *(text_of(path) for *_, path in games)
+    finally:
+        for process, log, _path in games:
+            process.kill()
+            process.wait()
+            log.close()
+
+
+def both_play(texts, name):
+    """What is wrong unless both matches play this mutator alone."""
+    others = [other for other in MUTATORS if other != name]
+    for text in texts:
+        played = MATCH.findall(text)
+        if len(played) != 1 or int(played[0][0]) != MUTATORS[name][1] or name not in played[0][1] or any(
+            other in played[0][1] for other in others
+        ):
+            return f"a match played {played}, not {name}"
+    return ""
+
+
+def set_before(command, folder):
+    # Chosen in the room of Play the Machine, which the host then leaves.
+    chosen = [PLAY_THE_MACHINE, MUTATORS_BUTTON, FIRST_ON, USE_MUTATORS, PREVIOUS]
+    steps = {4 + 4 * at: step for at, step in enumerate(chosen)}
+    steps |= {40 + frame: events for frame, events in lan.live_steps(True).items()}
+    problem, host, guest = room(
+        command, folder, 0, steps, ("Room mutators keep-range", "Kingdoms host listening")
+    )
+    if problem:
+        return problem
+    if TAKEN.findall(guest) != [("1", "taken")] or "answers an earlier list" in host:
+        return f"the guest was sent {TAKEN.findall(guest)}"
+    return both_play((host, guest), "keep-range")
+
+
+def set_after(command, folder):
+    # The second list adds a mutator and the third takes the first one off,
+    # all in one frame: the guest's answer to the second comes after the third.
+    twice = [*MUTATORS_BUTTON, *OTHER_ON, *USE_MUTATORS, *MUTATORS_BUTTON, *FIRST_OFF, *USE_MUTATORS]
+    steps = {CHANGE: MUTATORS_BUTTON, CHANGE + 4: FIRST_ON, CHANGE + 8: USE_MUTATORS, CHANGE + 60: twice}
+    steps |= {frame: events for frame, events in lan.live_steps(True).items()
+              if frame < 60 or frame >= CHANGE + 120}  # fmt: skip
+    problem, host, guest = room(command, folder, 1, steps, ("Kingdoms host listening",))
+    if problem:
+        return problem
+    lists = re.findall(r"^Room mutators (.*)$", host, re.M)
+    if lists != ["keep-range", "keep-range wide-range", "wide-range"]:
+        return f"the host chose {lists}"
+    if TAKEN.findall(guest) != [("0", "taken"), ("1", "taken"), ("2", "taken"), ("1", "taken")]:
+        return f"the guest was sent {TAKEN.findall(guest)}"
+    if host.count("Kingdoms guest loadout answers an earlier list") != 1:
+        return "the host did not leave out the one late answer"
+    return both_play((host, guest), "wide-range")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--scratch", type=Path, required=True)
+    parser.add_argument("game", nargs=argparse.REMAINDER)
+    args = parser.parse_args()
+    command = args.game[1:] if args.game[:1] == ["--"] else args.game
+    if not command:
+        sys.exit("give the game after --")
+    shutil.rmtree(args.scratch, ignore_errors=True)
+    checks = (picks, cancels, button_shows, set_before, set_after)
+    # Only Linux gives each game an address of its own.
+    with ThreadPoolExecutor(len(checks) if sys.platform.startswith("linux") else 1) as pool:
+        runs = []
+        for each in checks:
+            folder = args.scratch / each.__name__
+            folder.mkdir(parents=True)
+            runs.append((each.__name__, folder, pool.submit(each, command, folder)))
+        results = [(name, folder, run.result()) for name, folder, run in runs]
+    for name, folder, problem in results:
+        print(f"{name}: {problem or 'passed'}")
+        if problem:
+            for path in sorted(folder.rglob("*.log")):
+                lines = [line for line in text_of(path).splitlines()
+                         if not line.startswith(("Kingdoms sent frame", "Kingdoms received frame"))]
+                print(f"--- {path}\n" + "\n".join(lines[-60:]))
+    return 1 if any(problem for *_, problem in results) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

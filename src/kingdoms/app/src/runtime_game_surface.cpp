@@ -666,6 +666,17 @@ oa::app::GameSurface OaScreens::Parts::game_surface() {
     game.library_facts = [](void*, oa::app::LibraryFacts& facts) {
         facts.base_game = oa::data::mod_profile::kingdoms_base_game_id;
     };
+    game.setup_shown = [](void* context, oa::app::SetupShown& shown) {
+        return room_setup_shown(of(context).runtime, shown);
+    };
+    game.chosen_mutators = [](void* context) { return room_mutators(of(context).runtime); };
+    game.set_mutators = [](void* context, std::vector<oa::ui::mutator_picker::Chosen> set) {
+        set_room_mutators(of(context).runtime, set);
+    };
+    game.set_brain =
+        [](
+            void* context, int32_t slot, const oa::ui::brain_picker::Choice& choice, bool every_seat
+        ) { set_room_brain(of(context).runtime, slot, choice, every_seat); };
     return game;
 }
 
@@ -743,6 +754,11 @@ oa::app::EngineServices OaScreens::Parts::engine_services() {
     engine.library_update_count = oa_layer::library_update_count;
     engine.game_switch_text = oa_layer::game_switch_text;
     engine.game_switch_label = [](void*) { return std::string_view("TA"); };
+    fill_picker_feeds(runtime, engine);
+    engine.mutator_list_hold = [](void* context) {
+        return &mutator_list_hold(of(context).runtime);
+    };
+    engine.brain_list_hold = [](void* context) { return &brain_list_hold(of(context).runtime); };
     return engine;
 }
 
@@ -1072,7 +1088,8 @@ bool OaScreens::modal() const {
 bool OaScreens::over_frame() const {
     if (!parts_->runtime.window)
         return false;
-    return modal() || (parts_->in_match() && layer_->match_button_shown());
+    return modal() || !setup_buttons(parts_->runtime).empty() ||
+           (parts_->in_match() && layer_->match_button_shown());
 }
 
 std::string OaScreens::screen_id() const {
@@ -1111,7 +1128,12 @@ std::optional<bool> OaScreens::take_first(const MenuEvent& event) {
     if (event.kind == MenuEvent::Kind::key && !event.repeat)
         let_go(event);
     if (!modal()) {
-        if (!key || !parts.layer->take_input(parts.input_of(event)))
+        // The buttons over a battle room are the layer's own.
+        const bool on_buttons =
+            !setup_buttons(parts.runtime).empty() &&
+            (event.kind == MenuEvent::Kind::move || event.kind == MenuEvent::Kind::press ||
+             event.kind == MenuEvent::Kind::release);
+        if ((!key && !on_buttons) || !parts.layer->take_input(parts.input_of(event)))
             return std::nullopt;
         parts.follow_requests();
         return true;

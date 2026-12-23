@@ -59,7 +59,8 @@ Annihilation, is in [src/app](../../app/README.md#the-oa-layer).
   each place `GameSurface::setup_shown` gives.
 - `oa/ui/oa_layer/picker_lists.hpp`: the one list builder for each picker,
   `build_mutator_inputs` and `list_picker_brains`, which a game's feed calls
-  with a sources record.
+  with a sources record; and the two steps between a picker's set and the
+  packages a match plays, `resolve_chosen` and `chosen_from_resolved`.
 
 ## Sources
 
@@ -71,7 +72,7 @@ Annihilation, is in [src/app](../../app/README.md#the-oa-layer).
 | `src/game_switch.cpp` | the button that starts the other game, and the notes of open dialogs a check reads (`OA_NOTE_LIBRARY`) |
 | `src/key_editor_screen.cpp` | the key editor's screen, its questions and notices over a match, its fill from the game's resolver and its save |
 | `src/setup_pickers.cpp` | the mutator picker, the brain picker and the setup's buttons |
-| `src/picker_lists.cpp` | the lists the two pickers show |
+| `src/picker_lists.cpp` | the lists the two pickers show, and a chosen set as installed packages |
 | `src/overlays.cpp`, `src/window_placement.cpp`, `src/family_ring.cpp` | the rules behind the headers of those names, which read no window and no game |
 
 ## Invariants

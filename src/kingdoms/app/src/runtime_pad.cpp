@@ -6,7 +6,11 @@
 
 #include "runtime_calls.hpp"
 
+#include "oa/ui/pad_controls.hpp"
+
 namespace oa::kingdoms::app {
+
+namespace pads = oa::ui::pad_controls;
 
 namespace {
 
@@ -60,6 +64,7 @@ std::vector<pad_menus::Stop> pad_stops(Runtime& runtime) {
                  mark.rect.height,
                  formats::gui::Kind::button}
             );
+    std::ranges::copy(setup_buttons(runtime), std::back_inserter(stops));
     return stops;
 }
 
@@ -157,6 +162,62 @@ std::optional<bool> take_pad_menu(Runtime& runtime, const MenuEvent& event) {
     point.y = stop.y + stop.height / 2;
     (void)take_menu_input(runtime, point);
     return true;
+}
+
+BattleRoom shown_room(const Runtime& runtime) {
+    if (runtime.showing_battle || runtime.match || runtime.paused || runtime.story ||
+        runtime.behind_dialog || runtime.requester || runtime.options_dialog || runtime.chooser ||
+        runtime.opponents)
+        return BattleRoom::none;
+    if (runtime.skirmish)
+        return runtime.in_setup && runtime.skirmish->page() == setup::Page::room
+                   ? BattleRoom::skirmish
+                   : BattleRoom::none;
+    if (runtime.in_setup)
+        return runtime.room ? BattleRoom::score : BattleRoom::none;
+    // A battle the War Room launched has its mutators from the launch.
+    if (runtime.in_room && runtime.lan && !runtime.lan_background &&
+        !runtime.war_room_launch_active && runtime.lan->stage() < LanStage::starting)
+        return BattleRoom::network;
+    return BattleRoom::none;
+}
+
+std::span<const pad_menus::Stop> setup_buttons(const Runtime& runtime) {
+    if (shown_room(runtime) == BattleRoom::none)
+        return {};
+    return runtime.setup_stops;
+}
+
+std::optional<bool> take_setup_button_key(Runtime& runtime, const MenuEvent& event) {
+    // A press on another control takes the focus from a button, and Enter with it.
+    if (event.kind == MenuEvent::Kind::press && runtime.pad_focus &&
+        std::ranges::any_of(setup_buttons(runtime), [&](const auto& stop) {
+            return stop.name == runtime.pad_focus->name;
+        }))
+        runtime.pad_focus.reset();
+    if (event.kind != MenuEvent::Kind::key || setup_buttons(runtime).empty() ||
+        (runtime.menu && runtime.menu->chatting()))
+        return std::nullopt;
+    MenuEvent move{};
+    move.kind = MenuEvent::Kind::pad;
+    if (event.key == menu_keys::tab) {
+        constexpr int32_t shift = 0x198;
+        move.key = runtime.keyboard.held(shift) ? pads::gamepad_left_shoulder
+                                                : pads::gamepad_right_shoulder;
+        // A slider the pointer chose lets go of the arrow keys, as its own Tab does.
+        if (runtime.skirmish)
+            (void)runtime.skirmish->key(event.key);
+    } else if (
+        event.key == menu_keys::enter && runtime.pad_focus &&
+        std::ranges::any_of(setup_buttons(runtime), [&](const auto& stop) {
+            return stop.name == runtime.pad_focus->name;
+        })
+    ) {
+        move.key = pads::gamepad_south;
+    } else {
+        return std::nullopt;
+    }
+    return take_pad_menu(runtime, move);
 }
 
 } // namespace runtime_calls

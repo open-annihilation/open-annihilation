@@ -13,6 +13,7 @@
 #include "oa/app/content/updates.hpp"
 #include "oa/data/languages.hpp"
 #include "oa/data/languages/interface_text.hpp"
+#include "oa/data/mutators/loadout.hpp"
 #include "oa/formats/oabrain/manifest.hpp"
 #include "oa/formats/oamod.hpp"
 #include "oa/formats/oamut/manifest.hpp"
@@ -745,6 +746,46 @@ MutatorListBuilt build_mutator_inputs(MutatorListHold& hold, const MutatorListSo
         }
     }
     return MutatorListBuilt{std::move(inputs), std::move(installed)};
+}
+
+std::vector<picker::Chosen>
+chosen_from_resolved(std::span<const oa::data::mutators::ResolvedMutator> resolved) {
+    std::vector<picker::Chosen> chosen;
+    chosen.reserve(resolved.size());
+    for (const oa::data::mutators::ResolvedMutator& one : resolved) {
+        picker::Chosen item;
+        item.id = one.manifest.id;
+        item.options.reserve(one.options.size());
+        for (const oa::data::mutators::LoadoutOption& option : one.options)
+            item.options.emplace_back(option.id, oa::data::mutators::option_text(option));
+        item.clash = clash_of(one.clashes);
+        chosen.push_back(std::move(item));
+    }
+    return chosen;
+}
+
+std::optional<std::vector<oa::data::mutators::ResolvedMutator>> resolve_chosen(
+    std::span<const picker::Chosen> set, const mutator_library::Listing& listing, std::string& error
+) {
+    std::vector<oa::data::mutators::ResolvedMutator> resolved;
+    resolved.reserve(set.size());
+    for (const picker::Chosen& one : set) {
+        oa::data::mutators::MutatorChoice choice;
+        choice.target = one.id;
+        choice.options = one.options;
+        std::optional<oa::data::mutators::ResolvedMutator> match =
+            oa::data::mutators::resolve_choice(choice, listing, &error);
+        if (!match) {
+            if (error.empty())
+                error = "the mutators could not be read";
+            return std::nullopt;
+        }
+        if (one.clash)
+            match->clashes = *one.clash == picker::Clash::add ? oamut::ClashMode::add
+                                                              : oamut::ClashMode::replace;
+        resolved.push_back(std::move(*match));
+    }
+    return resolved;
 }
 
 std::vector<brains::Brain>

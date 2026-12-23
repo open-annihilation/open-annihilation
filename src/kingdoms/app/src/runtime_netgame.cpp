@@ -499,7 +499,9 @@ bool drive_war_room_launch(Runtime& runtime) {
     for (int i = 0; i < 4; ++i)
         plan.overlay_ip[i] = handed.overlay_ip[i];
     auto room = std::make_unique<LanRoom>(plan.hosting, std::cout);
-    room->set_loadout(runtime.profile.get(), runtime.mutators, runtime.mutators_folder);
+    // The online battle room has no Mutators button, so what a player chose in
+    // another room does not follow into it.
+    room->set_loadout(runtime.profile.get(), runtime.launched_mutators(), runtime.mutators_folder);
     room->read_drop_rule(runtime.options);
     if (!list_room_maps(runtime))
         return launch_failed(runtime, "The installed maps could not be listed.");

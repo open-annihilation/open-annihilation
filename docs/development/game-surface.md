@@ -196,7 +196,9 @@ list builder for each picker, `build_mutator_inputs` and `list_picker_brains`
 Mutators folder, the mod being played and the base game's id, the catalogue
 snapshot and the download queue for mutators; the installed brains, the income
 each level difficulty plays at in the game, the mods it lists and the
-expansions that are on for brains.
+expansions that are on for brains. A game whose rooms keep resolved mutators
+answers `chosen_mutators` with `chosen_from_resolved` and takes a set in
+`set_mutators` with `resolve_chosen`, both beside the builders.
 
 ### The match
 

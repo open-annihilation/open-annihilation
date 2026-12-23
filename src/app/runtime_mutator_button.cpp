@@ -32,7 +32,6 @@
 #include "oa/data/mutator_library/library.hpp"
 #include "oa/data/mutators/choice.hpp"
 #include "oa/data/mutators/loadout.hpp"
-#include "oa/formats/oamut/manifest.hpp"
 #include "oa/present/game_text.hpp"
 #include "oa/ui/frontend_dialogs.hpp"
 #include "oa/ui/frontend_multiplayer/get_map.hpp"
@@ -50,6 +49,7 @@
 #include "oa/ui/kit/text.hpp"
 #include "oa/ui/kit/theme.hpp"
 #include "oa/ui/mutator_picker/model.hpp"
+#include "oa/ui/oa_layer/picker_lists.hpp"
 #include "oa/ui/frontend_renderer/room_parts.hpp"
 #include "oa/ui/kit/canvas.hpp"
 #include "oa/ui/pad_controls.hpp"
@@ -374,30 +374,6 @@ std::string name_of(const char* name, std::size_t bytes) {
     if (name == nullptr || bytes == 0)
         return {};
     return std::string(name, ::strnlen(name, bytes));
-}
-
-/// Reads a resolved room list as the set the picker opens on.
-///
-/// @param resolved the room's list
-/// @return the picker's chosen records
-std::vector<picker::Chosen>
-chosen_from_resolved(std::span<const oa::data::mutators::ResolvedMutator> resolved) {
-    std::vector<picker::Chosen> chosen;
-    chosen.reserve(resolved.size());
-    for (const oa::data::mutators::ResolvedMutator& one : resolved) {
-        picker::Chosen item;
-        item.id = one.manifest.id;
-        item.options.reserve(one.options.size());
-        for (const oa::data::mutators::LoadoutOption& option : one.options)
-            item.options.emplace_back(option.id, oa::data::mutators::option_text(option));
-        if (one.clashes) {
-            item.clash = *one.clashes == oa::formats::oamut::ClashMode::add
-                             ? picker::Clash::add
-                             : picker::Clash::replace;
-        }
-        chosen.push_back(std::move(item));
-    }
-    return chosen;
 }
 
 /// Tells whether the host's Mutators shows over the battle room.
@@ -1754,8 +1730,7 @@ bool Runtime::fill_setup_shown(SetupShown& shown) {
 std::vector<picker::Chosen> Runtime::setup_chosen_mutators() {
     if (mp::multiplayer_battle_room_open()) {
         const auto held = room_mutators();
-        const std::vector<oa::data::mutators::ResolvedMutator> current(held.begin(), held.end());
-        return chosen_from_resolved(current);
+        return oa::ui::oa_layer::chosen_from_resolved(held);
     }
     return setup_mutators();
 }
@@ -1794,28 +1769,11 @@ void Runtime::hand_chosen_mutators(mutators_memory::Setup setup) {
     const oa::data::mutator_library::Listing listing = oa::data::mutator_library::list_installed(
         user_folder_ / std::string(oa::data::mutator_library::mutators_folder_name)
     );
-    std::vector<oa::data::mutators::ResolvedMutator> resolved;
-    resolved.reserve(chosen->size());
-    for (const picker::Chosen& one : *chosen) {
-        oa::data::mutators::MutatorChoice choice;
-        choice.target = one.id;
-        choice.options = one.options;
-        std::string error;
-        std::optional<oa::data::mutators::ResolvedMutator> match =
-            oa::data::mutators::resolve_choice(choice, listing, &error);
-        if (!match) {
-            throw std::runtime_error(
-                error.empty() ? "the mutators could not be read" : std::move(error)
-            );
-        }
-        if (one.clash) {
-            match->clashes = *one.clash == picker::Clash::add
-                                 ? oa::formats::oamut::ClashMode::add
-                                 : oa::formats::oamut::ClashMode::replace;
-        }
-        resolved.push_back(std::move(*match));
-    }
-    start_with_mutators(setup, std::move(resolved));
+    std::string error;
+    auto resolved = oa::ui::oa_layer::resolve_chosen(*chosen, listing, error);
+    if (!resolved)
+        throw std::runtime_error(error);
+    start_with_mutators(setup, std::move(*resolved));
 }
 
 } // namespace oa::app

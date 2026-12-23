@@ -25,7 +25,10 @@
 #include <filesystem>
 #include <iostream>
 #include <optional>
+#include <ostream>
+#include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -48,6 +51,9 @@ struct HeldSeat {
     bool used{false};
     bool builtin{false};
     bool stopped{false};
+    /// The seat's first turn has been logged, which only a match without a
+    /// tick budget does.
+    bool announced{false};
     uint32_t stopped_tick{};
     std::string stop_reason{};
     std::string id{};
@@ -398,7 +404,9 @@ std::string seat_package(
     int player,
     const std::filesystem::path& folder,
     std::string_view asked_level,
-    const oa::data::brain_facts::GameFacts& facts
+    std::span<const std::pair<std::string, std::string>> asked_options,
+    const oa::data::brain_facts::GameFacts& facts,
+    std::ostream& out
 ) {
     HeldSeat& held = match.seats[static_cast<std::size_t>(player)];
     std::string error;
@@ -408,7 +416,9 @@ std::string seat_package(
         return error;
     held.id = installed->manifest.id;
     oa::app::ResolvedSeat resolved;
-    if (!oa::app::resolve_package_seat(*installed, asked_level, {}, true, resolved, error))
+    if (!oa::app::resolve_package_seat(
+            *installed, asked_level, asked_options, true, resolved, error
+        ))
         return error;
     resolved.difficulty = static_cast<int32_t>(resolved.manifest_difficulty);
 
@@ -460,6 +470,13 @@ std::string seat_package(
     if (outcome.start_ran)
         held.instructions += outcome.start_instructions;
     remember_side(match, player);
+    // A match with a tick budget names its seats in the report at its end.
+    if (match.ticks == 0)
+        oa::app::write_brain_match_brain(
+            out, player + 1, held.id, held.version, held.level, held.side
+        );
+    for (const auto& [id, value] : asked_options)
+        out << "brain match: seat " << player + 1 << " option " << id << ' ' << value << '\n';
     return {};
 }
 
@@ -468,8 +485,10 @@ std::string seat_one(
     int player,
     std::string_view spec,
     std::string_view level,
+    std::span<const std::pair<std::string, std::string>> options,
     const oa::data::brain_facts::GameFacts& facts,
-    const std::filesystem::path& user_folder
+    const std::filesystem::path& user_folder,
+    std::ostream& out
 ) {
     if (player < 0 || player >= OA_KINGDOMS_PLAYER_COUNT)
         return "the seat is out of range";
@@ -500,7 +519,7 @@ std::string seat_one(
             return "the brain is not installed";
         folder = found->folder;
     }
-    return seat_package(match, player, folder, level, facts);
+    return seat_package(match, player, folder, level, options, facts, out);
 }
 
 void refuse_seat(
@@ -580,6 +599,15 @@ void pool_amounts(const BrainMatch& match, int seat, double& stored, double& pro
     produced = pool.produced;
 }
 
+/// The brain the room chose for a seat. Only a computer player has one.
+///
+/// @return the library spec; empty leaves the seat to whoever sits in it
+std::string_view room_brain(const ui::screens_skirmish::Battle& battle, int seat) {
+    if (!ui::screens_skirmish::computer_seat(battle, seat))
+        return {};
+    return battle.brains[static_cast<std::size_t>(seat)];
+}
+
 uint32_t tick_limit(uint64_t ticks) {
     return ticks > UINT32_MAX ? UINT32_MAX : static_cast<uint32_t>(ticks);
 }
@@ -595,8 +623,8 @@ open_brain_match(const BrainMatchSources& sources, std::ostream& out, std::strin
     error.clear();
     bool room_named = false;
     if (sources.brain_match.empty() && sources.battle != nullptr) {
-        for (const std::string& spec : sources.battle->brains) {
-            if (!spec.empty())
+        for (int seat = 0; seat < OA_KINGDOMS_PLAYER_COUNT; ++seat) {
+            if (!room_brain(*sources.battle, seat).empty())
                 room_named = true;
         }
     }
@@ -636,8 +664,9 @@ open_brain_match(const BrainMatchSources& sources, std::ostream& out, std::strin
         }
         for (int index = 0; index < 2; ++index) {
             const oa::app::BrainMatchSeat& asked = (*parsed)[static_cast<std::size_t>(index)];
-            const std::string reason =
-                seat_one(*match, index, asked.spec, asked.level, facts, sources.user_folder);
+            const std::string reason = seat_one(
+                *match, index, asked.spec, asked.level, {}, facts, sources.user_folder, out
+            );
             if (!reason.empty()) {
                 const std::string id = match->seats[static_cast<std::size_t>(index)].id.empty()
                                            ? oa::app::seat_name({}, asked.spec)
@@ -650,10 +679,13 @@ open_brain_match(const BrainMatchSources& sources, std::ostream& out, std::strin
     }
 
     for (int index = 0; index < OA_KINGDOMS_PLAYER_COUNT; ++index) {
-        const std::string& spec = sources.battle->brains[static_cast<std::size_t>(index)];
+        const std::string_view spec = room_brain(*sources.battle, index);
         if (spec.empty())
             continue;
-        const std::string reason = seat_one(*match, index, spec, {}, facts, sources.user_folder);
+        const auto& choice = sources.battle->brain_choices[static_cast<std::size_t>(index)];
+        const std::string reason = seat_one(
+            *match, index, spec, choice.level, choice.options, facts, sources.user_folder, out
+        );
         if (!reason.empty()) {
             const std::string id = match->seats[static_cast<std::size_t>(index)].id;
             refuse_seat(out, index + 1, id, reason, error);
@@ -674,6 +706,8 @@ void brain_match_play(BrainMatch* match, uint8_t seat) {
     if (!brain_match_playing(match, seat))
         return;
     HeldSeat& held = match->seats[seat];
+    if (match->ticks == 0 && !std::exchange(held.announced, true))
+        std::cout << "brain match: seat " << seat + 1 << " playing" << std::endl;
     match->issuing = seat;
     oa::data::script_host::ScriptError error;
     const uint32_t tick = match->game != nullptr ? match->game->sim_tick : 0;
@@ -689,7 +723,7 @@ void brain_match_play(BrainMatch* match, uint8_t seat) {
 }
 
 void brain_match_note(BrainMatch* match, uint32_t tick) {
-    if (match == nullptr || match->ended)
+    if (match == nullptr || match->ended || match->ticks == 0)
         return;
     std::array<uint32_t, 2> live{};
     monarch_counts(*match, live);

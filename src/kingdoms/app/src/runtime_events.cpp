@@ -169,6 +169,8 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     }
     if (const auto taken = take_pad_menu(runtime, event))
         return *taken;
+    if (const auto taken = take_setup_button_key(runtime, event))
+        return *taken;
     if (runtime.requester && runtime.behind_dialog) {
         const bool changed = runtime.menu->handle(event);
         if (!runtime.menu->closed())

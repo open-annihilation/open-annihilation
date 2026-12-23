@@ -60,6 +60,7 @@ class MatchEnd;
 class ResultRoom;
 struct Launch;
 struct PausedBattle;
+struct SetupPickers;
 class GameSound;
 
 /// How a run opens web addresses. The run's own opener goes with it.
@@ -168,6 +169,25 @@ struct Runtime {
     std::filesystem::path user_folder{};
     /// True when `--no-mutators` refused the list: a saved account is not applied.
     bool no_mutators{false};
+
+    /// The mutators the launch named, kept once a player chooses others in a
+    /// room. A campaign and a battle the War Room launches play these: a
+    /// room's list is that room's.
+    struct LaunchMutators {
+        std::vector<oa::data::mutators::ResolvedMutator> chosen{}; ///< the list, top first
+        bool none{false};                                          ///< `--no-mutators` refused one
+    };
+
+    std::optional<LaunchMutators> launch_mutators{};
+
+    /// @return the mutators the launch named, whatever a room chose since
+    const std::vector<oa::data::mutators::ResolvedMutator>& launched_mutators() const {
+        return launch_mutators ? launch_mutators->chosen : mutators;
+    }
+
+    /// What the mutator and brain pickers list and keep for the rooms. Made
+    /// when a room first shows them.
+    std::shared_ptr<SetupPickers> setup_pickers{};
     /// The mod folder layered over the game data. Empty plays the installation.
     std::filesystem::path mod_folder{};
     /// The profile file `--mod` named. Empty resolves the folder's own file.
@@ -256,6 +276,10 @@ struct Runtime {
     oa::ui::kit::WheelCarry list_wheel{};
     /// The menu control the gamepad's focus rests on, or none.
     std::optional<pad_menus::Stop> pad_focus{};
+    /// The OA layer's buttons over the battle room, as the layer was last told
+    /// of them; runtime_calls::setup_buttons gives those that show now. The pad
+    /// and Tab reach them after the room's own controls.
+    std::vector<pad_menus::Stop> setup_stops{};
     /// The room or game list behind its map or address dialog.
     std::optional<present::surface::Frame> lan_background{};
 

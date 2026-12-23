@@ -29,7 +29,7 @@ if(OA_BUILD_PLATFORM)
     oa-ui-engine-settings oa-ui-kit oa-ui-pad-controls
     oa-ui-screen-registry oa-platform-text-font SDL3::SDL3
     oa-ui-mutator-picker oa-ui-brain-picker oa-ui-library oa-data-brain-library
-    oa-data-mutator-library oa-data-catalogue oa-formats-oamut
+    oa-data-mutator-library oa-data-mutators oa-data-catalogue oa-formats-oamut
     oa-formats-oabrain
     PRIVATE oa-data-input-actions oa-data-key-library oa-data-languages oa-platform-shims
     oa-present oa-present-renderer

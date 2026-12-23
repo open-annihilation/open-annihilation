@@ -1,0 +1,479 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The OA layer's mutator and brain pickers over Kingdoms' battle rooms: the
+// run's own screens, over the installed room of Play the Machine, with a mutator
+// and a brain in the player's folder. Each picker is opened and used with
+// pointer input. What the room holds afterwards is what Play hands to the
+// match. The pad and Tab reach the buttons, and the rooms where a button must
+// not stand are here too.
+
+#include "game_sound.hpp"
+#include "loopback_address.hpp"
+#include "result_room.hpp"
+#include "runtime_calls.hpp"
+
+#include "oa/app/shell/engine_services.hpp"
+#include "oa/app/shell/game_surface.hpp"
+#include "oa/kingdoms/data/mods/archive_mount.hpp"
+#include "oa/test/check.hpp"
+#include "oa/test/game_data.hpp"
+#include "oa/test/scratch_directory.hpp"
+#include "oa/ui/brain_picker/screen.hpp"
+#include "oa/ui/mutator_picker/screen.hpp"
+#include "oa/ui/oa_layer.hpp"
+#include "oa/ui/pad_controls.hpp"
+
+#include <SDL3/SDL.h>
+
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <tuple>
+#include <vector>
+
+namespace oa::kingdoms::app {
+
+struct OaScreensProbe {
+    /// The layer the run's screens are on.
+    static oa::ui::oa_layer::OaLayer& layer(OaScreens& screens) { return *screens.layer_; }
+};
+
+} // namespace oa::kingdoms::app
+
+namespace {
+
+namespace app = oa::kingdoms::app;
+namespace calls = oa::kingdoms::app::runtime_calls;
+namespace setup = oa::kingdoms::ui::screens_skirmish;
+namespace fs = std::filesystem;
+using oa::app::AutomationControl;
+using oa::ui::oa_layer::OaLayer;
+
+constexpr std::string_view mutator_picker = oa::ui::mutator_picker::screen_name;
+constexpr std::string_view brain_picker = oa::ui::brain_picker::screen_name;
+
+void write(const fs::path& file, std::string_view text) {
+    fs::create_directories(file.parent_path());
+    std::ofstream(file, std::ios::binary) << text;
+}
+
+void install_mutator(const fs::path& user) {
+    const auto folder = user / "Mutators" / "far-shot";
+    write(
+        folder / "oamut.yaml",
+        "oamut: 1\nid: far-shot\nname: \"Far Shot\"\nversion: \"1.0\"\nauthor:\n"
+        "  name: \"Ada\"\ntags: [\"gameplay\"]\nworks-with: [\"*\"]\nlayers: [\"units\"]\n"
+    );
+    write(
+        folder / "mutator.lua",
+        "function mutate(ctx)\n  return {\n    units = function(units, ctx)\n"
+        "      ctx.kingdoms:weapon(\"ARAKING\", 1).range = 40\n    end\n  }\nend\n"
+    );
+}
+
+void install_brain(const fs::path& user) {
+    const auto folder = user / "Brains" / "ridge-walker";
+    write(
+        folder / "oabrain.yaml",
+        "oabrain: 1\nid: ridge-walker\nname: \"Ridge Walker\"\nversion: \"1.0\"\nauthor:\n"
+        "  name: \"Ada\"\ndescription: \"Walks.\"\ntags: [\"teaching\"]\nworks-with: [\"*\"]\n"
+        "levels:\n  - id: patrol\n    name: \"Patrol\"\n    difficulty: easy\n"
+        "  - id: second\n    name: \"Second\"\n    difficulty: hard\n"
+        "options:\n  hold:\n    type: toggle\n    label: \"Hold\"\n    default: false\n"
+        "entry: brain.lua\n"
+    );
+    write(folder / "brain.lua", "return {}\n");
+}
+
+/// The run with a room open, and the layer over it.
+struct World {
+    app::Runtime runtime{};
+    OaLayer* layer{};
+
+    World(const fs::path& installation, const fs::path& user) {
+        runtime.store = std::make_unique<oa::AssetStore>(installation);
+        runtime.store->discover(oa::kingdoms_discovery_plan());
+        runtime.sound = std::make_unique<app::GameSound>();
+        runtime.user_folder = user;
+        runtime.mutators_folder = user / "Mutators";
+        // The main menu's size, which every menu keeps.
+        runtime.screen.width = 640;
+        runtime.screen.height = 480;
+        runtime.oa_screens = std::make_unique<app::OaScreens>(runtime);
+        layer = &app::OaScreensProbe::layer(*runtime.oa_screens);
+    }
+
+    /// Opens the room of Play the Machine with its one computer player.
+    void open_room() {
+        runtime.skirmish = std::make_unique<setup::Setup>(
+            *runtime.store, *runtime.setup_battle, runtime.player_profiles, runtime.options
+        );
+        OA_CHECK(runtime.skirmish->open(setup::Page::room));
+        // The desktop the room's own controls and the battle take input from.
+        runtime.menu = std::make_shared<app::MenuInput>(
+            runtime.skirmish->panel(),
+            nullptr,
+            nullptr,
+            runtime.sound.get(),
+            false,
+            std::string_view{},
+            std::string_view{},
+            true
+        );
+        runtime.menu->bind_skirmish(runtime.setup_battle->rules);
+        runtime.in_setup = true;
+        layer->tick();
+    }
+
+    /// Presses a key or a gamepad button on the menu.
+    void press(app::MenuEvent::Kind kind, int32_t code) {
+        app::MenuEvent event{};
+        event.kind = kind;
+        event.key = code;
+        std::ignore = calls::take_menu_input(runtime, event);
+        if (kind == app::MenuEvent::Kind::key) {
+            event.kind = app::MenuEvent::Kind::key_up;
+            std::ignore = calls::take_menu_input(runtime, event);
+        }
+    }
+
+    /// The control of a name the layer lists.
+    std::optional<AutomationControl> find(std::string_view name) const {
+        std::vector<AutomationControl> controls;
+        layer->automation_controls(controls);
+        for (const auto& control : controls)
+            if (control.name == name)
+                return control;
+        return std::nullopt;
+    }
+
+    /// Clicks a control, a part of its width along.
+    void click(std::string_view name, float along = 0.5F) {
+        const auto control = find(name);
+        if (!control) {
+            std::fprintf(stderr, "no control %.*s\n", static_cast<int>(name.size()), name.data());
+            OA_CHECK(control.has_value());
+            return;
+        }
+        app::MenuEvent event{};
+        event.x = control->x + static_cast<int32_t>(static_cast<float>(control->width) * along);
+        event.y = control->y + control->height / 2;
+        using Kind = app::MenuEvent::Kind;
+        for (const auto kind : {Kind::move, Kind::press, Kind::release}) {
+            event.kind = kind;
+            std::ignore = calls::take_menu_input(runtime, event);
+        }
+        layer->tick();
+    }
+};
+
+bool stands_at(
+    const std::optional<AutomationControl>& control, int x, int y, int width, int height
+) {
+    return control && control->x == x && control->y == y && control->width == width &&
+           control->height == height;
+}
+
+/// The Mutators button opens the picker on the installed mutators. CANCEL
+/// changes nothing. USE THESE is the set the next match plays, and a set
+/// that cannot be read leaves it.
+void mutators_are_chosen(World& world) {
+    auto& runtime = world.runtime;
+    runtime.no_mutators = true;
+    world.open_room();
+    OA_CHECK(stands_at(world.find("oa.mutators"), 456, 4, 160, 22));
+    // No brain is installed, so no seat has a choice to offer.
+    OA_CHECK(!world.find("oa.brain.1"));
+
+    world.click("oa.mutators");
+    OA_CHECK(world.layer->find(mutator_picker) != nullptr);
+    world.click("oa.mutators.row.far-shot.switch");
+    world.click("oa.mutators.cancel");
+    OA_CHECK(world.layer->find(mutator_picker) == nullptr);
+    OA_CHECK(runtime.mutators.empty() && runtime.no_mutators);
+
+    world.click("oa.mutators");
+    world.click("oa.mutators.row.far-shot.switch");
+    world.click("oa.mutators.use");
+    OA_CHECK(world.layer->find(mutator_picker) == nullptr);
+    OA_CHECK(runtime.mutators.size() == 1 && !runtime.no_mutators);
+    OA_CHECK(!runtime.mutators.empty() && runtime.mutators[0].manifest.id == "far-shot");
+    // A campaign still plays what the launch named, which was none.
+    OA_CHECK(runtime.launch_mutators && runtime.launch_mutators->none);
+    OA_CHECK(runtime.launch_mutators && runtime.launch_mutators->chosen.empty());
+
+    const auto& game = world.layer->game();
+    const auto chosen = game.chosen_mutators(game.context);
+    OA_CHECK(chosen.size() == 1 && chosen[0].id == "far-shot");
+    game.set_mutators(game.context, {{.id = "not-installed"}});
+    OA_CHECK(runtime.mutators.size() == 1);
+    OA_CHECK(
+        !runtime.pending.empty() &&
+        runtime.pending.back().starts_with("The mutators were not changed: ")
+    );
+    game.set_mutators(game.context, {});
+    OA_CHECK(runtime.mutators.empty());
+}
+
+/// A computer player's brain button opens the picker on the installed
+/// brains, and USE THIS gives that seat the brain, level and option.
+void a_brain_is_chosen(World& world) {
+    auto& runtime = world.runtime;
+    // The folder is listed again as the room opens.
+    runtime.in_setup = false;
+    world.layer->tick();
+    OA_CHECK(!world.find("oa.mutators"));
+    world.open_room();
+    OA_CHECK(!world.find("oa.brain.0"));
+    OA_CHECK(stands_at(world.find("oa.brain.1"), 2, 84, 60, 18));
+    OA_CHECK(!world.find("oa.brain.2"));
+
+    const auto& battle = *runtime.setup_battle;
+    world.click("oa.brain.1");
+    OA_CHECK(world.layer->find(brain_picker) != nullptr);
+    world.click("oa.brains.row.ridge-walker");
+    world.click("oa.brains.cancel");
+    OA_CHECK(battle.brains[1].empty() && battle.brain_choices[1].brain.empty());
+
+    world.click("oa.brain.1");
+    world.click("oa.brains.row.ridge-walker");
+    // The room's picture is the picker's smallest window, whose details are a page.
+    world.click("oa.brains.details");
+    world.click("oa.brains.level", 0.75F);
+    world.click("oa.brains.option.hold", 0.75F);
+    world.click("oa.brains.back");
+    world.click("oa.brains.use");
+    OA_CHECK(world.layer->find(brain_picker) == nullptr);
+    OA_CHECK(battle.brains[1] == "ridge-walker" && battle.brains[0].empty());
+    const auto& choice = battle.brain_choices[1];
+    OA_CHECK(choice.brain == "ridge-walker" && choice.level == "second");
+    OA_CHECK(choice.options.size() == 1);
+    OA_CHECK(
+        choice.options.size() == 1 && choice.options[0].first == "hold" &&
+        choice.options[0].second == "true"
+    );
+    // The button's picker opens on what the seat has.
+    oa::app::SetupShown shown;
+    const auto& game = world.layer->game();
+    OA_CHECK(game.setup_shown(game.context, shown));
+    OA_CHECK(shown.seats.size() == 1 && shown.seats[0].choice.level == "second");
+    OA_CHECK(shown.seats.size() == 1 && !shown.seats[0].name.empty());
+    OA_CHECK(shown.level_fixed && shown.host);
+}
+
+/// Tab, Shift with Tab and the pad reach the layer's buttons after the room's
+/// own controls, and Enter opens the picker of the one it is on.
+void keys_reach_the_buttons(World& world) {
+    using Kind = app::MenuEvent::Kind;
+    auto& runtime = world.runtime;
+    const auto focus = [&] {
+        return runtime.pad_focus ? runtime.pad_focus->name : std::string("nothing");
+    };
+    runtime.pad_focus.reset();
+    // Before the first control comes the last: the computer player's button.
+    world.press(Kind::pad, oa::ui::pad_controls::gamepad_left_shoulder);
+    OA_CHECK(focus() == "oa.brain.1");
+    world.press(Kind::pad, oa::ui::pad_controls::gamepad_left_shoulder);
+    OA_CHECK(focus() == "oa.mutators");
+    world.press(Kind::key, app::menu_keys::tab);
+    OA_CHECK(focus() == "oa.brain.1");
+    OA_CHECK(runtime.pad_focus && runtime.pad_focus->x == 2 && runtime.pad_focus->y == 84);
+
+    runtime.pending.clear();
+    world.press(Kind::key, app::menu_keys::enter);
+    OA_CHECK(!runtime.showing_battle && !runtime.battle && runtime.skirmish);
+    OA_CHECK(world.layer->find(brain_picker) != nullptr);
+    world.click("oa.brains.cancel");
+    OA_CHECK(world.layer->find(brain_picker) == nullptr);
+    OA_CHECK(focus() == "oa.brain.1");
+
+    // A press on the room's own controls leaves Enter to the room.
+    app::MenuEvent pointer{};
+    pointer.kind = Kind::press;
+    pointer.x = 320;
+    pointer.y = 470;
+    std::ignore = calls::take_menu_input(runtime, pointer);
+    pointer.kind = Kind::release;
+    std::ignore = calls::take_menu_input(runtime, pointer);
+    OA_CHECK(focus() == "nothing");
+    world.press(Kind::pad, oa::ui::pad_controls::gamepad_left_shoulder);
+    OA_CHECK(focus() == "oa.brain.1");
+
+    // The room's file lists Play first.
+    world.press(Kind::key, app::menu_keys::tab);
+    OA_CHECK(focus() == "Play");
+    runtime.keyboard.update(app::menu_keys::left_shift, true);
+    world.press(Kind::key, app::menu_keys::tab);
+    OA_CHECK(focus() == "oa.brain.1");
+    runtime.keyboard.update(app::menu_keys::left_shift, false);
+
+    // A room that is gone takes its buttons with it.
+    runtime.in_setup = false;
+    world.layer->tick();
+    OA_CHECK(runtime.setup_stops.empty());
+    runtime.in_setup = true;
+    world.layer->tick();
+    OA_CHECK(runtime.setup_stops.size() == 2);
+}
+
+/// Play starts a match with what the two pickers left in the room: its
+/// report names the mutator's changed range and the seat's brain, level and
+/// option.
+void the_match_plays_the_choices(World& world) {
+    auto& runtime = world.runtime;
+    world.click("oa.mutators");
+    world.click("oa.mutators.row.far-shot.switch");
+    world.click("oa.mutators.use");
+    runtime.headless = true;
+    runtime.frame.emplace(640, 480);
+    runtime.pending.clear();
+    const auto& controls = runtime.skirmish->panel().children;
+    const auto play =
+        std::ranges::find_if(controls, [](const auto& w) { return w.name.text == "Play"; });
+    OA_CHECK(play != controls.end());
+    if (play == controls.end())
+        return;
+    const auto at = static_cast<std::size_t>(play - controls.begin());
+    OA_CHECK(runtime.skirmish->click(at, play->x + 4, play->y + 4) == setup::Outcome::play);
+    OA_CHECK(calls::start_skirmish(runtime));
+    std::string report;
+    for (const auto& line : runtime.pending)
+        report += line + '\n';
+    bool whole = true;
+    for (const std::string_view words :
+         {"Ready for play.",
+          "Mutators: ARAKING weapon 1 range 40,",
+          "\"far-shot\"",
+          "brain match: seat 2 ",
+          "ridge-walker",
+          "level second",
+          "brain match: seat 2 option hold true"})
+        if (report.find(words) == std::string::npos) {
+            std::fprintf(stderr, "no '%.*s'\n", static_cast<int>(words.size()), words.data());
+            whole = false;
+        }
+    OA_CHECK(whole);
+    if (!whole)
+        std::fprintf(stderr, "%s\n", report.c_str());
+
+    // The layer is not asked about a room during a match, so it still lists
+    // the room's buttons. The battle's menus keep Tab and their clicks.
+    world.layer->tick();
+    OA_CHECK(!runtime.setup_stops.empty());
+    OA_CHECK(calls::setup_buttons(runtime).empty());
+    app::MenuEvent tab{};
+    tab.kind = app::MenuEvent::Kind::key;
+    tab.key = app::menu_keys::tab;
+    OA_CHECK(!calls::take_setup_button_key(runtime, tab));
+}
+
+/// Where the buttons stand: a dialog hides them, the room a skirmish returns
+/// to has no seat to choose for, a guest only looks, and a room the War Room
+/// launched has none.
+void rooms_without_a_choice(World& world) {
+    auto& runtime = world.runtime;
+    const auto& game = world.layer->game();
+    const auto shown = [&](oa::app::SetupShown& setup) {
+        setup = {};
+        return game.setup_shown(game.context, setup);
+    };
+    oa::app::SetupShown setup;
+    OA_CHECK(shown(setup) && setup.seats.size() == 1);
+    runtime.behind_dialog.emplace(1, 1);
+    OA_CHECK(!shown(setup));
+    runtime.behind_dialog.reset();
+    runtime.showing_battle = true;
+    OA_CHECK(!shown(setup));
+    runtime.showing_battle = false;
+
+    runtime.skirmish.reset();
+    OA_CHECK(!shown(setup));
+    std::vector<std::string> reports;
+    runtime.room = std::make_unique<app::ResultRoom>(*runtime.store, "", reports);
+    OA_CHECK(shown(setup) && setup.seats.empty() && setup.host);
+    OA_CHECK(setup.mutators_button.width == 160);
+    runtime.room.reset();
+    runtime.in_setup = false;
+
+    runtime.lan = std::make_unique<app::LanRoom>(false, std::cout);
+    runtime.in_room = true;
+    OA_CHECK(shown(setup) && setup.seats.empty() && !setup.host);
+    OA_CHECK(setup.kind == oa::ui::mutator_picker::Setup::multiplayer);
+    // A guest cannot change what the host chose.
+    game.set_mutators(game.context, {{.id = "far-shot"}});
+    OA_CHECK(runtime.mutators.empty());
+    runtime.war_room_launch_active = true;
+    OA_CHECK(!shown(setup));
+    runtime.war_room_launch_active = false;
+    runtime.in_room = false;
+    OA_CHECK(!shown(setup));
+    runtime.lan.reset();
+}
+
+#if defined(__linux__)
+/// A battle the War Room launches is hosted with the launch's mutators, not
+/// with the set a player chose in another room.
+void a_launched_battle_keeps_the_launch(World& world) {
+    auto& runtime = world.runtime;
+    const auto& game = world.layer->game();
+    world.open_room();
+    game.set_mutators(game.context, {{.id = "far-shot"}});
+    OA_CHECK(runtime.mutators.size() == 1);
+    runtime.skirmish.reset();
+    runtime.in_setup = false;
+    // The room binds an address no other test has.
+    const auto address = app::tests::loopback_address(115);
+    ::setenv("OA_KINGDOMS_BIND_ADDRESS", address.c_str(), 1);
+    runtime.online_table.take_war_room_launch = [](void*, app::WarRoomLaunch* launch) {
+        launch->hosting = true;
+        launch->player_name = "Ada";
+        launch->session = "Night";
+        return true;
+    };
+    runtime.in_war_room = true;
+    std::ignore = calls::drive_war_room_launch(runtime);
+    OA_CHECK(runtime.war_room_launch_active && runtime.lan);
+    OA_CHECK(runtime.lan && runtime.lan->match_mutators().empty());
+    runtime.lan.reset();
+    ::unsetenv("OA_KINGDOMS_BIND_ADDRESS");
+}
+#endif
+
+} // namespace
+
+int main() {
+    const auto installation =
+        oa::test::require_kingdoms_game_directory("the pickers of the skirmish room");
+    const auto user = oa::test::make_scratch_directory("kingdoms-setup-pickers");
+    install_mutator(user);
+    {
+        World world(installation, user);
+        mutators_are_chosen(world);
+        install_brain(user);
+        a_brain_is_chosen(world);
+        rooms_without_a_choice(world);
+#if defined(__linux__)
+        // Only Linux routes a loopback address of the test's own.
+        a_launched_battle_keeps_the_launch(world);
+#endif
+    }
+    {
+        // A second run finds the brain installed and starts the match.
+        World world(installation, user);
+        world.open_room();
+        a_brain_is_chosen(world);
+        keys_reach_the_buttons(world);
+        the_match_plays_the_choices(world);
+    }
+    fs::remove_all(user);
+    SDL_Quit();
+    return oa::test::check_exit_status();
+}

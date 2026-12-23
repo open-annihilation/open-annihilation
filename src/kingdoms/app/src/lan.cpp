@@ -895,6 +895,25 @@ struct LanRoom::Room : MatchState {
         return send_agreement(record, to);
     }
 
+    /// Sends the host's record to every seated player whose machine runs Open Annihilation.
+    bool send_host_agreements() {
+        for (uint8_t slot = remote; slot < seat_limit; ++slot)
+            if (other_player(slot) && engine_seat[slot] &&
+                !send_host_agreement(game.players[slot].directplay_id))
+                return false;
+        return true;
+    }
+
+    /// Tells whether a guest answers the list this host sent last. A changed
+    /// list can cross the answer to the one before it. A guest names the list
+    /// it was sent, also when it cannot build it, and names none for an empty one.
+    bool answers_last_list(const wire::PresenceRecord& guest) const {
+        if (own_mutators.empty())
+            return !guest.mutators;
+        return guest.mutators &&
+               guest.mutators->digest == mut::loadout_digest(mut::loadout_of(own_mutators));
+    }
+
     /// Compares the other machine's mod and profile with this machine's.
     void compare_identity(const wire::PresenceRecord& peer, const char* who) {
         const auto mine = identity_record();
@@ -955,15 +974,20 @@ struct LanRoom::Room : MatchState {
         return send_agreement(reply, game.players[host_seat].directplay_id) && problem.empty();
     }
 
-    /// The host checks that a guest built its list and plays its mod and profile.
+    /// The host checks that a guest built its list and plays its mod and
+    /// profile. An answer to an earlier list changes nothing: the answer to
+    /// the last one is still to come.
     bool take_guest_agreement(const wire::PresenceRecord& guest, uint8_t from) {
+        if (!answers_last_list(guest)) {
+            out << "Kingdoms guest loadout answers an earlier list\n";
+            return true;
+        }
         compare_identity(guest, "The other player");
         if (!own_mutators.empty() && problem.empty()) {
-            const auto digest = mut::loadout_digest(mut::loadout_of(own_mutators));
             const auto& field = guest.mutators;
-            if (!field || !field->built || field->digest != digest) {
+            if (!field->built) {
                 std::string named = "this game's mutators";
-                if (field && field->index < own_mutators.size())
+                if (field->index < own_mutators.size())
                     named = own_mutators[field->index].manifest.id;
                 problem = "The other player does not have " + named + ".";
             }
@@ -1146,10 +1170,8 @@ struct LanRoom::Room : MatchState {
                     lobby::net_forward_player_colour(game.players[slot], -1, hooks);
             if (!flush())
                 return false;
-            for (uint8_t slot = remote; slot < seat_limit; ++slot)
-                if (other_player(slot) && engine_seat[slot] &&
-                    !send_host_agreement(game.players[slot].directplay_id))
-                    return false;
+            if (!send_host_agreements())
+                return false;
         } else {
             // The guest tries the default colour twice and then asks for any free one.
             for (const auto colour : {0, 0, -1})
@@ -2250,6 +2272,20 @@ void LanRoom::set_loadout(
     room->profile = profile;
     room->own_mutators.assign(mutators.begin(), mutators.end());
     room->mutators_folder = folder;
+}
+
+std::string LanRoom::resend_loadout() {
+    auto& r = *room;
+    if (!r.hosting || r.stage < LanStage::opening || r.stage >= LanStage::starting)
+        return {};
+    r.problem.clear();
+    for (uint8_t slot = Room::remote; slot < seat_limit; ++slot)
+        if (r.engine_seat[slot])
+            r.peer_room[slot].reset();
+    if (r.stage == LanStage::ready)
+        r.stage = LanStage::seated;
+    r.began = sock::host_now_ms(&r.socket);
+    return r.send_host_agreements() ? std::string{} : "The mutators could not be sent.";
 }
 
 std::span<const oa::data::mutators::ResolvedMutator> LanRoom::match_mutators() const {

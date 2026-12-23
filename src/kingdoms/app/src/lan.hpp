@@ -208,6 +208,14 @@ class LanRoom {
         std::span<const oa::data::mutators::ResolvedMutator> mutators,
         const std::filesystem::path& folder
     );
+    /// Sends the list `set_loadout` holds now to the guests already seated,
+    /// each of whom must build it before the host can start.
+    ///
+    /// What a guest answered to an earlier list no longer counts, and an answer
+    /// to one that is still on its way is left out. Does nothing on a guest's
+    /// machine, before a guest is seated, and once the game starts.
+    /// @return empty on success or the reason the list could not be sent
+    [[nodiscard]] std::string resend_loadout();
     /// @return the mutators the match plays: the host's own, or on a guest the
     ///         host's list as this machine built it
     [[nodiscard]] std::span<const oa::data::mutators::ResolvedMutator> match_mutators() const;

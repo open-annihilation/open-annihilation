@@ -9,7 +9,6 @@
 
 #include "oa/data/mutator_library/library.hpp"
 #include "oa/data/mutators/choice.hpp"
-#include "oa/formats/oamut/manifest.hpp"
 #include "oa/netgame/presence.hpp"
 #include "oa/netgame/unicode_chat.hpp"
 #include "oa/ui/frontend_multiplayer/get_map.hpp"
@@ -19,6 +18,7 @@
 #include "oa/ui/frontend_multiplayer/screens.hpp"
 #include "oa/ui/frontend_renderer/gadget_draw.hpp"
 #include "oa/ui/mutator_picker/model.hpp"
+#include "oa/ui/oa_layer/picker_lists.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -68,31 +68,16 @@ void Runtime::apply_room_mutators(std::vector<picker::Chosen> set) {
     const oa::data::mutator_library::Listing listing = oa::data::mutator_library::list_installed(
         user_folder_ / std::string(oa::data::mutator_library::mutators_folder_name)
     );
-    std::vector<oa::data::mutators::ResolvedMutator> resolved;
-    resolved.reserve(set.size());
-    for (const picker::Chosen& one : set) {
-        oa::data::mutators::MutatorChoice choice;
-        choice.target = one.id;
-        choice.options = one.options;
-        std::string error;
-        std::optional<oa::data::mutators::ResolvedMutator> match =
-            oa::data::mutators::resolve_choice(choice, listing, &error);
-        if (!match) {
-            // USE THESE answers from the picker's close: nothing may leave
-            // here, and the room keeps the list it had.
-            std::cerr << "open-annihilation: mutators: the room's list was not changed: "
-                      << (error.empty() ? std::string("the mutators could not be read") : error)
-                      << '\n';
-            return;
-        }
-        if (one.clash) {
-            match->clashes = *one.clash == picker::Clash::add
-                                 ? oa::formats::oamut::ClashMode::add
-                                 : oa::formats::oamut::ClashMode::replace;
-        }
-        resolved.push_back(std::move(*match));
+    std::string error;
+    auto resolved = oa::ui::oa_layer::resolve_chosen(set, listing, error);
+    if (!resolved) {
+        // USE THESE answers from the picker's close: nothing may leave
+        // here, and the room keeps the list it had.
+        std::cerr << "open-annihilation: mutators: the room's list was not changed: " << error
+                  << '\n';
+        return;
     }
-    set_room_mutators(std::move(resolved));
+    set_room_mutators(std::move(*resolved));
 }
 
 int32_t Runtime::chat_list_room() {

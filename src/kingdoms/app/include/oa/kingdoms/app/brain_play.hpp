@@ -59,9 +59,12 @@ struct BrainMatchSources {
     const KingdomsPlayerInfo* info{};
     int info_count{};
     uint32_t seed{1};
+    /// The ticks the match runs for. Zero is a match a player plays: its own
+    /// victory rules end it.
     uint64_t ticks{};
     std::string map_name{};
     std::filesystem::path user_folder{};
+    /// The room's match. Its choices play the computer players' seats alone.
     const ui::screens_skirmish::Battle* battle{};
     /// Two library specs separated by a comma, or empty when `battle` names them.
     std::string_view brain_match{};
@@ -84,6 +87,8 @@ struct BrainMatchSources {
 /// An empty request returns null and leaves `error` empty: the match has no
 /// brain report. A request that cannot be seated returns null and sets
 /// `error`. The refusal is also written to `out` and to standard output.
+/// Each option chosen for a seat is written to `out`, and so is each brain
+/// seated in a match without a tick budget, which writes no report.
 ///
 /// @param sources the match and the seats the command named
 /// @param out the match report
@@ -96,12 +101,15 @@ open_brain_match(const BrainMatchSources& sources, std::ostream& out, std::strin
 [[nodiscard]] bool brain_match_playing(const BrainMatch* match, uint8_t seat);
 
 /// Runs one turn of the script on `seat`. A seat with no script does nothing.
+/// In a match without a tick budget the seat's first turn is written to
+/// standard output.
 void brain_match_play(BrainMatch* match, uint8_t seat);
 
 /// Notes whether the match has ended after `tick`.
 ///
 /// A monarch's death is that seat's loss. The shared end rule reads one when
-/// the monarch is alive and zero when the monarch is dead.
+/// the monarch is alive and zero when the monarch is dead. A match without a
+/// tick budget is not ended here.
 void brain_match_note(BrainMatch* match, uint32_t tick);
 
 /// Whether `brain_match_note` has already ended the match.

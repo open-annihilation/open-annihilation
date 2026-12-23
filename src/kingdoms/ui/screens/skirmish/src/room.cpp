@@ -54,6 +54,8 @@ constexpr int32_t initial_limit = 150;
 constexpr int32_t initial_opponent = 1;
 constexpr uint32_t skirmish = 2;
 constexpr int32_t timeout_seconds = 60;
+/// How a seat names the original computer player.
+constexpr std::string_view builtin_brain = "builtin";
 constexpr std::string_view option_names[] = {
     "MonarchDeath",
     "StartLocations",
@@ -504,6 +506,8 @@ struct Room::State {
                 set_ready(false);
                 return Action::none;
             }
+            // The next computer player of the row starts without this one's brain.
+            name_brain(battle, index, {});
             if (click == NameClick::clear) {
                 set_team(player, no_team);
                 std::memcpy(seat.name, "Empty", sizeof("Empty"));
@@ -670,6 +674,31 @@ struct Room::State {
     }
 };
 
+void name_brain(Battle& battle, std::size_t seat, std::string_view spec) {
+    battle.brains[seat] = std::string(spec);
+    auto& choice = battle.brain_choices[seat];
+    const std::string_view brain = spec == builtin_brain ? std::string_view{} : spec;
+    if (choice.brain != brain || spec.empty())
+        choice = {.brain = std::string(brain)};
+}
+
+bool computer_seat(const Battle& battle, int32_t slot) {
+    return slot >= 0 && slot < OA_KINGDOMS_PLAYER_COUNT &&
+           battle.game.players[slot].status == computer;
+}
+
+void choose_brain(
+    Battle& battle, int32_t slot, const oa::ui::brain_picker::Choice& choice, bool every_seat
+) {
+    for (int32_t seat = 0; seat < OA_KINGDOMS_PLAYER_COUNT; ++seat) {
+        if ((!every_seat && seat != slot) || !computer_seat(battle, seat))
+            continue;
+        const auto at = static_cast<std::size_t>(seat);
+        battle.brains[at] = choice.brain.empty() ? std::string(builtin_brain) : choice.brain;
+        battle.brain_choices[at] = choice;
+    }
+}
+
 Room::Room() = default;
 
 Room::~Room() = default;
@@ -687,7 +716,7 @@ bool Room::open(const AssetStore& store, Widget& root, Battle& battle) {
     state_ = std::move(next);
     if (state_->bound) {
         for (int seat = 0; seat < OA_KINGDOMS_PLAYER_COUNT; ++seat) {
-            const std::string& id = battle.brains[static_cast<std::size_t>(seat)];
+            const std::string id = battle.brains[static_cast<std::size_t>(seat)];
             if (!id.empty())
                 (void)assign_brain(seat, id);
         }
@@ -698,7 +727,7 @@ bool Room::open(const AssetStore& store, Widget& root, Battle& battle) {
 int Room::assign_brain(int seat, std::string_view id) {
     if (!state_ || seat < 0 || seat >= OA_KINGDOMS_PLAYER_COUNT)
         return -1;
-    state_->battle.brains[static_cast<std::size_t>(seat)] = std::string(id);
+    name_brain(state_->battle, static_cast<std::size_t>(seat), id);
     const KingdomsPlayer player = state_->game.players[seat];
     const uint8_t status = player.status;
     return static_cast<int>(status);

@@ -83,8 +83,9 @@ constexpr std::string_view kButtonsScreen = "setup-buttons";
 /// The words of the Mutators button: the Library's name for them.
 constexpr std::string_view kMutatorsWords = library::words::tab_mutators;
 
-/// The words of a seat's brain button: the brain picker's title.
-constexpr std::string_view kBrainWords = brains::words::title_player;
+/// The words of a seat's brain button: the Library's name for them, which
+/// fits beside a room's row where the picker's title does not.
+constexpr std::string_view kBrainWords = library::words::tab_brains;
 
 /// The built-in player's levels where a game names none, easy first.
 constexpr std::array<std::string_view, 3> kLevelWords{

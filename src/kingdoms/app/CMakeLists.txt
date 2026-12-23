@@ -113,7 +113,7 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-kingdoms-sim-b
   oa-formats-oamut
   oa-ui-first-run oa-app-content oa-app-update)
 if(OA_BUILD_PLATFORM)
-  target_sources(oa-kingdoms-app PRIVATE src/score.cpp)
+  target_sources(oa-kingdoms-app PRIVATE src/score.cpp src/runtime_setup_pickers.cpp)
   target_compile_definitions(oa-kingdoms-app PRIVATE OA_KINGDOMS_AUDIO)
   target_link_libraries(oa-kingdoms-app PRIVATE oa-audio-sdl oa-kingdoms-data-defs-misc
     oa-present-card-scene oa-app-card-executor oa-base-float-precision
@@ -823,6 +823,24 @@ if(BUILD_TESTING)
       oa-platform-preferences oa-ui-engine-settings oa-ui-game-switch oa-ui-settings
       ${oa_kingdoms_app_test_pattern} oa-test-support oa-options)
     add_test(NAME kingdoms-app-language-change COMMAND oa-kingdoms-app-language-change-test)
+
+    # The OA layer's mutator and brain pickers over the installed room of Play
+    # the Machine: where each room's buttons stand, and what a choice made
+    # with pointer input leaves for the next match.
+    add_executable(oa-kingdoms-app-setup-pickers-test tests/setup_pickers_test.cpp)
+    target_include_directories(oa-kingdoms-app-setup-pickers-test PRIVATE src
+      $<TARGET_PROPERTY:oa-kingdoms-app,INCLUDE_DIRECTORIES>)
+    target_link_libraries(oa-kingdoms-app-setup-pickers-test PRIVATE oa-kingdoms-app oa-ui-first-run
+      oa-kingdoms-data-mods oa-ui-oa-layer oa-ui-brain-picker oa-ui-mutator-picker
+      oa-ui-pad-controls SDL3::SDL3
+      ${oa_kingdoms_app_test_pattern} oa-test-support oa-test-game-data oa-options)
+    oa_copy_text_fonts(oa-kingdoms-app-setup-pickers-test
+      "$<TARGET_FILE_DIR:oa-kingdoms-app-setup-pickers-test>")
+    add_test(NAME kingdoms-app-setup-pickers-data COMMAND oa-kingdoms-app-setup-pickers-test)
+    oa_kingdoms_game_data_tests(kingdoms-app-setup-pickers-data)
+    set_tests_properties(kingdoms-app-setup-pickers-data PROPERTIES TIMEOUT 120)
+    set_property(TEST kingdoms-app-setup-pickers-data APPEND PROPERTY ENVIRONMENT
+      "SDL_VIDEO_DRIVER=dummy" "SDL_AUDIO_DRIVER=dummy" "SDL_RENDER_DRIVER=software")
   endif()
 
   oa_add_kingdoms_game_data_test(kingdoms-app-demo-data oa-kingdoms-app-demo-test --data)
@@ -1478,6 +1496,18 @@ Ticks run: 3000 of 3000.
     # Main menu to a started skirmish, and back out of the setup, with pad buttons alone.
     oa_add_kingdoms_native_check(native-kingdoms-pad-menus ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_pad_menus.py" $<TARGET_FILE:oa-game>)
+    # The mutator and brain pickers over the rooms: a skirmish plays what was
+    # chosen with the pointer, and so do two machines when the host's list
+    # changes with the guest already in the room.
+    if(UNIX)
+      oa_add_kingdoms_native_check(native-kingdoms-pickers ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_pickers.py"
+        --scratch "${oa_kingdoms_checks}/pickers"
+        -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute)
+    endif()
+    if(TEST native-kingdoms-pickers)
+      set_tests_properties(native-kingdoms-pickers PROPERTIES TIMEOUT 300 PROCESSORS 4)
+    endif()
     foreach(route IN ITEMS mind-control conversion)
       set(name native-kingdoms-skirmish-${route})
       oa_add_kingdoms_native_check(${name} ${Python3_EXECUTABLE}

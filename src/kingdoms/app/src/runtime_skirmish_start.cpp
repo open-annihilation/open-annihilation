@@ -911,7 +911,7 @@ std::string check_match(
         setup->hooks.refresh_desktop(setup.get(), 1, 1);
     }
     bool brain_done = false;
-    if (ticks && pending.empty() && missing.empty()) {
+    if ((ticks || live) && pending.empty() && missing.empty()) {
         BrainMatchSources brains;
         brains.game = &setup->game;
         brains.units = setup->env.units;
@@ -943,6 +943,8 @@ std::string check_match(
         setup->brain_match = open_brain_match(brains, out, brain_error);
         if (!brain_error.empty())
             return brain_error;
+    }
+    if (ticks && pending.empty() && missing.empty()) {
         // The frame budget is for a seat at its unit limit. Place a mobile unit from the
         // installation on a grid until that seat is full, then time the ticks.
         if (budget_run && setup->rules.unit_modulus > 0 && setup->env.defs) {
@@ -1230,7 +1232,8 @@ std::string check_match(
         }
         snapshot->emplace(std::move(frame));
     }
-    write_brain_match_report(setup->brain_match.get(), out);
+    if (ticks)
+        write_brain_match_report(setup->brain_match.get(), out);
     if (live && completed) {
         out << "Ready for play.";
     } else {

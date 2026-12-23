@@ -94,7 +94,9 @@ void seat_launch_brains(Runtime& runtime) {
         start = comma == std::string_view::npos ? list.size() + 1 : comma + 1;
         if (piece.empty())
             continue;
-        runtime.setup_battle->brains[static_cast<std::size_t>(seat)] = std::string(piece);
+        ui::screens_skirmish::name_brain(
+            *runtime.setup_battle, static_cast<std::size_t>(seat), piece
+        );
         ++seat;
     }
 }

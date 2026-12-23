@@ -29,6 +29,10 @@ namespace {
 
 namespace app = oa::kingdoms::app;
 
+/// The status of a seat a computer player sits in, and of a person's.
+constexpr uint8_t computer_status = 2;
+constexpr uint8_t person_status = 1;
+
 struct Silence {
     std::ostringstream sink;
     std::streambuf* previous{nullptr};
@@ -578,6 +582,7 @@ void an_empty_queue_refuses_the_move(const TempTree& tree) {
 void an_unused_room_seat_stays_the_computer(const TempTree& tree) {
     const auto folder = package_at(tree, "room", play_script());
     auto battle = std::make_unique<oa::kingdoms::ui::screens_skirmish::Battle>();
+    battle->game.players[0].status = computer_status;
     battle->brains[0] = folder.string();
     app::BrainMatchSources sources;
     sources.battle = battle.get();
@@ -593,6 +598,69 @@ void an_unused_room_seat_stays_the_computer(const TempTree& tree) {
     const std::string text = out.str();
     OA_CHECK(text.find("seat 2 built-in level hard side 1") != std::string::npos);
     OA_CHECK(text.find("status built-in") != std::string::npos);
+}
+
+// A match a player starts from the room has no tick budget and no report. It
+// says who plays each computer seat, at which level and with which options.
+void a_room_choice_plays_without_a_tick_budget(const TempTree& tree) {
+    namespace room = oa::kingdoms::ui::screens_skirmish;
+    const auto folder = tree.path / "chosen";
+    write_file(
+        folder / "oabrain.yaml",
+        std::string(two_level_manifest()) + "options:\n"
+                                            "  hold:\n"
+                                            "    type: toggle\n"
+                                            "    label: \"Hold\"\n"
+                                            "    default: false\n"
+    );
+    write_file(
+        folder / "brain.lua",
+        "local hooks = {}\n"
+        "function hooks.onTick()\n"
+        "  if me.options.hold ~= true then error(\"not held\") end\n"
+        "end\n"
+        "return hooks\n"
+    );
+    auto battle = std::make_unique<room::Battle>();
+    battle->game.players[0].status = person_status;
+    battle->game.players[1].status = computer_status;
+    const oa::ui::brain_picker::Choice choice{
+        .brain = folder.string(), .level = "second", .options = {{"hold", "true"}}
+    };
+    // A person's seat takes no choice, however it is asked.
+    room::choose_brain(*battle, 0, choice, false);
+    app::BrainMatchSources sources;
+    sources.battle = battle.get();
+    std::string error;
+    std::string report;
+    OA_CHECK(open_of(sources, error, report) == nullptr);
+    OA_CHECK(error.empty() && report.empty());
+
+    room::choose_brain(*battle, 0, choice, true);
+    auto match = open_of(sources, error, report);
+    OA_CHECK(match != nullptr);
+    if (match == nullptr)
+        return;
+    OA_CHECK(report.find("seat 1") == std::string::npos);
+    OA_CHECK(
+        report.find("brain match: seat 2 kingdoms-patrol 1.0 level second side 1\n") !=
+        std::string::npos
+    );
+    OA_CHECK(report.find("brain match: seat 2 option hold true\n") != std::string::npos);
+
+    std::string said;
+    {
+        Silence silence;
+        app::brain_match_play(match.get(), 1);
+        app::brain_match_play(match.get(), 1);
+        said = silence.sink.str();
+    }
+    OA_CHECK(said == "brain match: seat 2 playing\n");
+    // The script stops the seat when it does not get the option.
+    OA_CHECK(app::brain_match_playing(match.get(), 1));
+    // Neither monarch is alive here, which would end a match with a budget.
+    app::brain_match_note(match.get(), 1);
+    OA_CHECK(!app::brain_match_ended(match.get()));
 }
 
 void builtin_levels_are_printed() {
@@ -832,6 +900,7 @@ int main() {
     a_stopped_brain_names_tick_zero(tree);
     an_empty_queue_refuses_the_move(tree);
     an_unused_room_seat_stays_the_computer(tree);
+    a_room_choice_plays_without_a_tick_budget(tree);
     builtin_levels_are_printed();
     a_built_in_level_must_be_named();
     a_named_level_is_the_one_asked(tree);

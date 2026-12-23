@@ -465,7 +465,7 @@ bool compose_menu(Runtime& runtime) {
     if (!draw_chooser(runtime, *runtime.composed))
         return false;
     if (!battle_dialog && (setup_visible(runtime) || runtime.in_setup || runtime.in_multiplayer) &&
-        !runtime.oa_screens->modal())
+        !runtime.oa_screens->modal() && setup_buttons(runtime).empty())
         return true;
     if (runtime.playback_menu && runtime.dialog == Destination::pause &&
         !grey_diplomacy(runtime, shown))

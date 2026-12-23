@@ -128,6 +128,20 @@
 #include <utility>
 #include <vector>
 
+namespace oa::app {
+struct EngineServices;
+struct SetupShown;
+} // namespace oa::app
+
+namespace oa::ui::mutator_picker {
+struct Chosen;
+} // namespace oa::ui::mutator_picker
+
+namespace oa::ui::oa_layer {
+struct BrainListHold;
+struct MutatorListHold;
+} // namespace oa::ui::oa_layer
+
 namespace oa::kingdoms::app {
 
 /// Returns the battle's frame, with the card's picture in it where the card
@@ -429,6 +443,88 @@ bool prepare_setup(Runtime& runtime);
 
 /// Gives ordinary desktop events to the room. Only a notification changes page.
 bool take_setup_input(Runtime& runtime, const MenuEvent& event);
+
+// Defined in runtime_setup_pickers.cpp, in a build with the OA layer.
+
+/// The battle rooms whose setup can be changed.
+enum class BattleRoom : uint8_t {
+    none,     ///< another screen, or something covers the room
+    skirmish, ///< the room of Play the Machine
+    score,    ///< the room a finished skirmish returns to
+    network,  ///< the room of a network game
+};
+
+/// Tells which battle room is on screen with nothing over it.
+///
+/// @param runtime the running session
+/// @return the room
+[[nodiscard]] BattleRoom shown_room(const Runtime& runtime);
+
+/// Returns the OA layer's buttons over the battle room on screen.
+///
+/// The layer lists them while no match shows and is not asked during one, so
+/// what it listed last is no answer: a room that a battle, a dialog or another
+/// screen has replaced has none.
+///
+/// @param runtime the running session
+/// @return the buttons in the order Tab visits them, until the layer next lists them
+[[nodiscard]] std::span<const pad_menus::Stop> setup_buttons(const Runtime& runtime);
+
+/// Fills the battle room shown: where its Mutators and brain buttons stand
+/// and what its computer players have (GameSurface::setup_shown).
+///
+/// The Brains folder is listed as a room opens, so a brain the Library
+/// installed since is there. Without an installed brain no seat has a button.
+///
+/// @param[in,out] runtime the running session
+/// @param[out] shown the room's setup
+/// @return false when no battle room shows
+bool room_setup_shown(Runtime& runtime, oa::app::SetupShown& shown);
+
+/// Returns the mutators of the room shown (GameSurface::chosen_mutators).
+///
+/// @param runtime the running session
+/// @return the set; on a guest's machine the host's
+std::vector<oa::ui::mutator_picker::Chosen> room_mutators(const Runtime& runtime);
+
+/// Takes the set USE THESE handed (GameSurface::set_mutators).
+///
+/// The next match of a battle room plays it. The host of a network room
+/// sends it to the guests already there, who agree to it again. A set that
+/// cannot be read leaves the room's as it was.
+///
+/// @param[in,out] runtime the running session
+/// @param set the set, top first
+void set_room_mutators(Runtime& runtime, const std::vector<oa::ui::mutator_picker::Chosen>& set);
+
+/// Takes the choice USE THIS handed (GameSurface::set_brain).
+///
+/// @param[in,out] runtime the running session
+/// @param slot the seat
+/// @param choice the brain, its level and its options
+/// @param every_seat gives the choice to every computer player
+void set_room_brain(
+    Runtime& runtime, int32_t slot, const oa::ui::brain_picker::Choice& choice, bool every_seat
+);
+
+/// Gives the OA layer's two pickers what they list: the installed mutators
+/// and the installed brains, without a catalogue or a download.
+///
+/// @param[in,out] runtime the running session, which keeps the feeds
+/// @param[in,out] engine the services
+void fill_picker_feeds(Runtime& runtime, oa::app::EngineServices& engine);
+
+/// Returns what the mutator picker's list keeps (EngineServices::mutator_list_hold).
+///
+/// @param[in,out] runtime the running session
+/// @return its catalogue and pictures
+oa::ui::oa_layer::MutatorListHold& mutator_list_hold(Runtime& runtime);
+
+/// Returns what the brain picker's list keeps (EngineServices::brain_list_hold).
+///
+/// @param[in,out] runtime the running session
+/// @return its pictures
+oa::ui::oa_layer::BrainListHold& brain_list_hold(Runtime& runtime);
 
 // Defined in runtime_skirmish_start.cpp.
 
@@ -862,6 +958,19 @@ bool route_battle_touch(Runtime& runtime, MenuEvent& event);
 /// @return what the menu did, or none for a button or a screen left to the
 ///     existing handling (the battle, the open Open Annihilation dialogs)
 std::optional<bool> take_pad_menu(Runtime& runtime, const MenuEvent& event);
+
+/// Takes Tab and Enter in a battle room that shows the OA layer's buttons.
+///
+/// Tab moves the pad's focus to the room's next control and Shift with Tab to
+/// the one before, through the layer's buttons after the room's own. Enter
+/// presses a layer's button that has the focus. The network room's open chat
+/// line keeps both keys. A pointer press on the room's own controls takes the
+/// focus from a layer's button.
+///
+/// @param[in,out] runtime the running session
+/// @param event the event
+/// @return what the room did, or none for a key left to the room
+std::optional<bool> take_setup_button_key(Runtime& runtime, const MenuEvent& event);
 
 // Defined in runtime_language.cpp.
 

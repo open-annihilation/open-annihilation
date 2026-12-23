@@ -1371,6 +1371,146 @@ void rooms_say_what_they_play() {
     std::filesystem::remove_all(scratch);
 }
 
+/// How often a line stands in a room's log.
+std::size_t lines_with(const std::ostringstream& log, std::string_view words) {
+    const std::string text = log.str();
+    std::size_t count = 0;
+    for (auto at = text.find(words); at != std::string::npos; at = text.find(words, at + 1))
+        ++count;
+    return count;
+}
+
+/// A host changes its mutators while a guest is in the room: twice before the
+/// guest has answered the first list, then once the room is ready, then to
+/// none, and at last to one the guest does not have.
+void a_changed_list_is_agreed_again() {
+    const auto scratch = oa::test::make_scratch_directory("kingdoms-lan-relist");
+    const auto full = scratch / "full";
+    const auto part = scratch / "part";
+    for (const char* id : {"ridge-pace", "ridge-kit"}) {
+        write_mutator(full, id, "add");
+        write_mutator(part, id, "add");
+    }
+    write_mutator(full, "ridge-rare", "add");
+    const std::vector pace{installed_mutator(full, "ridge-pace", false)};
+    const std::vector boosted{installed_mutator(full, "ridge-pace", true)};
+    const std::vector kit{installed_mutator(full, "ridge-kit", false)};
+    const std::vector rare{installed_mutator(full, "ridge-rare", false)};
+
+    const auto address = oa::kingdoms::app::tests::loopback_address;
+    std::ostringstream host_log;
+    std::ostringstream guest_log;
+    LanRoom host(true, host_log);
+    LanRoom guest(false, guest_log);
+    host.set_loadout(nullptr, pace, full);
+    guest.set_loadout(nullptr, {}, part);
+    OA_CHECK(host.resend_loadout().empty());
+    OA_CHECK(host.name("Ada", "Quartet") && guest.name("Bea", "Quartet"));
+    OA_CHECK(host.addresses(address(113), ""));
+    OA_CHECK(guest.addresses(address(114), address(113)));
+    OA_CHECK(host.connect().empty());
+    std::atomic<bool> stop{};
+    std::thread pump([&] {
+        while (!stop && host.poll(true).empty())
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    });
+    for (int attempt = 0; attempt < 20 && !guest.selection(); ++attempt)
+        if (!guest.search().empty())
+            break;
+    OA_CHECK(guest.selection() != nullptr);
+    OA_CHECK(guest.connect().empty());
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+    while (std::chrono::steady_clock::now() < deadline && host.stage() < LanStage::opening)
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    stop = true;
+    pump.join();
+
+    // From here both rooms are polled in turn, so the guest reads nothing
+    // between the host's first list and its last.
+    std::string host_problem;
+    std::string guest_problem;
+    const auto until = [&](const char* what, const auto& done) {
+        const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+        while (!done() && std::chrono::steady_clock::now() < end) {
+            if (guest_problem.empty())
+                guest_problem = guest.poll(true);
+            if (host_problem.empty())
+                host_problem = host.poll(true);
+        }
+        if (!done())
+            std::fprintf(
+                stderr,
+                "no %s: %s / %s\n%s\n%s\n",
+                what,
+                host_problem.c_str(),
+                guest_problem.c_str(),
+                host_log.str().c_str(),
+                guest_log.str().c_str()
+            );
+        OA_CHECK(done());
+        return done();
+    };
+    const auto change = [&](std::span<const oa::data::mutators::ResolvedMutator> list) {
+        host.set_loadout(nullptr, list, full);
+        OA_CHECK(host.resend_loadout().empty());
+    };
+    const auto played = [&](std::string_view id) {
+        const auto list = guest.match_mutators();
+        return list.size() == 1 && list.front().manifest.id == id;
+    };
+    const auto agreed = [&](std::size_t count) {
+        return lines_with(host_log, "Kingdoms guest loadout agrees") == count;
+    };
+    const auto play_through = [&] {
+        OA_CHECK(host.stage() == LanStage::opening);
+        change(boosted);
+        change(kit);
+        if (!until("answer to the last list", [&] { return agreed(1); }))
+            return;
+        OA_CHECK(lines_with(host_log, "answers an earlier list") == 2);
+        OA_CHECK(lines_with(guest_log, "1 mutators, taken") == 3);
+        OA_CHECK(played("ridge-kit"));
+        OA_CHECK(guest.resend_loadout().empty());
+
+        if (!until("the guest's seat", [&] { return guest.stage() == LanStage::seated; }))
+            return;
+        OA_CHECK(guest.toggle_guest_ready().empty());
+        if (!until("a ready room", [&] { return host.stage() == LanStage::ready; }))
+            return;
+        // The host cannot start on the answer to the list before.
+        change(pace);
+        OA_CHECK(host.stage() == LanStage::seated);
+        OA_CHECK(!host.start_host());
+        // The guest has not read the new list, so the room stays as it is.
+        for (int turn = 0; turn < 20; ++turn) {
+            host_problem = host.poll(true);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        OA_CHECK(host_problem.empty() && host.stage() == LanStage::seated);
+        if (!until("a ready room again", [&] { return host.stage() == LanStage::ready; }))
+            return;
+        OA_CHECK(agreed(2));
+        OA_CHECK(played("ridge-pace"));
+
+        change({});
+        if (!until("a ready room without mutators", [&] {
+                return host.stage() == LanStage::ready;
+            }))
+            return;
+        OA_CHECK(agreed(3));
+        OA_CHECK(guest.match_mutators().empty());
+        OA_CHECK(host_problem.empty() && guest_problem.empty());
+
+        change(rare);
+        if (!until("a refusal", [&] { return !host_problem.empty() && !guest_problem.empty(); }))
+            return;
+        OA_CHECK(host_problem == "The other player does not have ridge-rare.");
+        OA_CHECK(guest_problem == "This machine does not have the host's mutator ridge-rare.");
+    };
+    play_through();
+    std::filesystem::remove_all(scratch);
+}
+
 /// A guest that gives the other players another address, as one inside a
 /// container must, announces its player at that address.
 void guest_announces_the_advertised_address() {
@@ -1435,6 +1575,7 @@ int main() {
     two_players_seat_computers();
     guest_announces_the_advertised_address();
     rooms_say_what_they_play();
+    a_changed_list_is_agreed_again();
 #else
     std::puts("Four rooms need four loopback addresses, which only Linux routes by default.");
 #endif

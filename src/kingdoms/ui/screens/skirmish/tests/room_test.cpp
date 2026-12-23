@@ -3391,6 +3391,51 @@ void watcher_is_not_a_team(const oa::AssetStore& store) {
     OA_CHECK(room.notice().empty());
 }
 
+/// A brain chosen for a computer player stays with that player: another player
+/// of the row and a person start without it, and the room opens on it again.
+void chosen_brains(const oa::AssetStore& store) {
+    Room room;
+    Widget root;
+    auto battle = std::make_unique<Battle>();
+    open_room(room, root, store, *battle);
+    const oa::ui::brain_picker::Choice choice{
+        .brain = "patrol", .level = "second", .options = {{"hold", "true"}}
+    };
+    const auto holds = [&](std::size_t seat, bool chosen) {
+        const auto& kept = battle->brain_choices[seat];
+        return battle->brains[seat] == (chosen ? "patrol" : "") &&
+               kept.brain == battle->brains[seat] && kept.level == (chosen ? "second" : "") &&
+               kept.options.size() == (chosen ? 1U : 0U);
+    };
+    OA_CHECK(!computer_seat(*battle, 0) && computer_seat(*battle, 1));
+    OA_CHECK(!computer_seat(*battle, 2) && !computer_seat(*battle, -1));
+    OA_CHECK(!computer_seat(*battle, OA_KINGDOMS_PLAYER_COUNT));
+
+    choose_brain(*battle, 0, choice, false);
+    choose_brain(*battle, 2, choice, false);
+    OA_CHECK(holds(0, false) && holds(1, false) && holds(2, false));
+    choose_brain(*battle, 1, choice, false);
+    OA_CHECK(press(room, named(root, "2"), "PlayerName") == Action::changed);
+    OA_CHECK(holds(1, true) && holds(2, false));
+    choose_brain(*battle, 1, choice, true);
+    OA_CHECK(holds(0, false) && holds(1, true) && holds(2, true));
+
+    OA_CHECK(press(room, named(root, "2"), "PlayerName") == Action::changed);
+    OA_CHECK(press(room, named(root, "2"), "PlayerName") == Action::changed);
+    OA_CHECK(computer_seat(*battle, 2) && holds(1, true) && holds(2, false));
+
+    Room again;
+    Widget reopened;
+    open_room(again, reopened, store, *battle);
+    OA_CHECK(holds(1, true));
+
+    // The original computer player is a choice of its own, with its level.
+    choose_brain(*battle, 1, {.level = "easy"}, false);
+    OA_CHECK(battle->brains[1] == "builtin");
+    OA_CHECK(battle->brain_choices[1].brain.empty());
+    OA_CHECK(battle->brain_choices[1].level == "easy");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -3411,6 +3456,7 @@ int main(int argc, char** argv) {
         resets(store);
         spare_seat_ready(store);
         watcher_is_not_a_team(store);
+        chosen_brains(store);
     } else {
         const auto path = oa::test::make_scratch_directory("kingdoms-room");
         Room room;

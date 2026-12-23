@@ -7,8 +7,11 @@
 #include "oa/formats/gui.hpp"
 #include "oa/kingdoms/core/game.h"
 #include "oa/kingdoms/data/campaign_runtime/progress.hpp"
+#include "oa/ui/brain_picker/model.hpp"
 
 #include <array>
+#include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -39,7 +42,37 @@ struct Battle {
     /// Library spec for each seat: `builtin`, an installed id, or a folder.
     /// Empty leaves the original computer player.
     std::array<std::string, OA_KINGDOMS_PLAYER_COUNT> brains{};
+    /// The brain, level and options chosen for each seat, whose `brains`
+    /// entry names the same brain. An empty brain is the computer player.
+    std::array<oa::ui::brain_picker::Choice, OA_KINGDOMS_PLAYER_COUNT> brain_choices{};
 };
+
+/// Names the brain that plays a seat, keeping the level and the options of a
+/// choice that already names it.
+///
+/// @param[in,out] battle the match
+/// @param seat seat index, 0 to 9
+/// @param spec `builtin`, an installed brain id, a folder path, or empty for no brain
+void name_brain(Battle& battle, std::size_t seat, std::string_view spec);
+
+/// Tells whether a computer player sits in a seat of the room.
+/// @param battle the match
+/// @param slot seat index
+/// @return false for a person, an empty seat, and a number that is no seat
+[[nodiscard]] bool computer_seat(const Battle& battle, int32_t slot);
+
+/// Takes the brain, level and options a player chose for a computer player.
+///
+/// A seat that no computer player sits in keeps what it has. An empty brain
+/// is the original computer player.
+///
+/// @param[in,out] battle the match
+/// @param slot seat index
+/// @param choice the brain, its level and its options
+/// @param every_seat gives the choice to every computer player
+void choose_brain(
+    Battle& battle, int32_t slot, const oa::ui::brain_picker::Choice& choice, bool every_seat
+);
 
 /// Owns the roster and match settings behind the installed battle room.
 class Room {
