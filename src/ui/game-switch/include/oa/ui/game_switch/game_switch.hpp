@@ -100,7 +100,8 @@ struct OpenRequest {
     /// The folder for the player's Kingdoms files, supplied by the shell.
     const std::filesystem::path* files{};
 
-    /// The other installation, when it can be opened from Games.
+    /// Total Annihilation's folder, for a game whose menus show and open it;
+    /// null for one whose menus do not. Valid until the game closes.
     const std::filesystem::path* ta_folder{};
 
     /// Checks the current restrictions before offering or accepting a switch.

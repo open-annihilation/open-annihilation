@@ -128,25 +128,18 @@ PickerLaunch launch_for(oa::ui::game_picker::Action action) {
     return launch;
 }
 
-oa::ui::game_picker::Installs installs_present(
-    bool totala_full,
-    bool kingdoms_full,
-    bool totala_demo,
-    bool kingdoms_demo,
-    bool phone,
-    const std::filesystem::path& totala_folder,
-    const std::filesystem::path& kingdoms_folder
-) {
+oa::ui::game_picker::Installs
+installs_present(std::span<const PickerInstall, picker_games> games, bool phone) {
+    const PickerInstall& totala = games[static_cast<std::size_t>(PickerGame::totala)];
+    const PickerInstall& kingdoms = games[static_cast<std::size_t>(PickerGame::kingdoms)];
     oa::ui::game_picker::Installs installs;
-    installs.totala_full = totala_full;
-    installs.kingdoms_full = kingdoms_full;
-    installs.totala_demo = totala_demo;
-    installs.kingdoms_demo = kingdoms_demo;
+    installs.totala_full = !totala.full.empty();
+    installs.kingdoms_full = !kingdoms.full.empty();
+    installs.totala_demo = totala.demo;
+    installs.kingdoms_demo = kingdoms.demo;
     installs.phone = phone;
-    if (!totala_folder.empty())
-        installs.totala_folder = oa::platform::path_to_utf8(totala_folder);
-    if (!kingdoms_folder.empty())
-        installs.kingdoms_folder = oa::platform::path_to_utf8(kingdoms_folder);
+    installs.totala_folder = oa::platform::path_to_utf8(totala.full);
+    installs.kingdoms_folder = oa::platform::path_to_utf8(kingdoms.full);
     return installs;
 }
 
@@ -210,24 +203,6 @@ void take_the_choice(
     demo = chosen.demo;
     files = chosen.files;
     installer = chosen.installer;
-}
-
-bool starts_as_demo(
-    bool ask,
-    bool picked_demo,
-    GameId game,
-    const std::filesystem::path& game_dir,
-    const std::filesystem::path& ta_demo,
-    bool last_ta_demo,
-    bool last_tak_demo,
-    bool forced,
-    bool kingdoms_present
-) {
-    const bool ta_demo_selected = game_dir.empty() ? last_ta_demo : game_dir == ta_demo;
-    const bool kingdoms_demo_selected =
-        last_tak_demo || (forced && !game_dir.empty() && !kingdoms_present);
-    return (ask && picked_demo) || (!ask && ((game == GameId::totala && ta_demo_selected) ||
-                                             (game == GameId::kingdoms && kingdoms_demo_selected)));
 }
 
 bool use_playing_folder(bool kingdoms, bool switched, bool ask, bool demo, bool dir_empty) {

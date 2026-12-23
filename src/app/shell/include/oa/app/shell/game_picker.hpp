@@ -10,6 +10,7 @@
 #include "oa/ui/game_picker/picker.hpp"
 #include "oa/ui/kit/layout.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <iosfwd>
@@ -68,25 +69,22 @@ struct PickerLaunch {
 /// @return the start
 [[nodiscard]] PickerLaunch launch_for(oa::ui::game_picker::Action action);
 
+/// How many games the picker shows.
+inline constexpr std::size_t picker_games = 2;
+
+/// What was found of one game.
+struct PickerInstall {
+    std::filesystem::path full{}; ///< the full game's folder; empty when it is missing
+    bool demo{false};             ///< the demo is present
+};
+
 /// What the picker found on this machine.
 ///
-/// @param totala_full a full Total Annihilation install is present
-/// @param kingdoms_full a full Kingdoms install is present
-/// @param totala_demo the Total Annihilation demo is present
-/// @param kingdoms_demo the Kingdoms demo is present
+/// @param games what was found of each game, in PickerGame's order
 /// @param phone the machine leads with touch
-/// @param totala_folder Total Annihilation's folder, when found
-/// @param kingdoms_folder Kingdoms' folder, when found
 /// @return the install record the picker opens from
-[[nodiscard]] oa::ui::game_picker::Installs installs_present(
-    bool totala_full,
-    bool kingdoms_full,
-    bool totala_demo,
-    bool kingdoms_demo,
-    bool phone,
-    const std::filesystem::path& totala_folder = {},
-    const std::filesystem::path& kingdoms_folder = {}
-);
+[[nodiscard]] oa::ui::game_picker::Installs
+installs_present(std::span<const PickerInstall, picker_games> games, bool phone);
 
 /// Returns the picture of Total Annihilation's main menu the game embeds.
 ///
@@ -179,68 +177,6 @@ struct PickerChoice {
 /// @param installer open the demo's installer
 void take_the_choice(
     const ChosenStart& chosen, GameId& game, bool& demo, bool& files, bool& installer
-);
-
-/// Clears a full install when this start opens the game files screen, and
-/// names the installer route when Play the Demo has no demo.
-///
-/// @param game which game
-/// @param files open the game files screen
-/// @param installer open the demo's installer
-/// @param kingdoms that game's folder
-/// @param ta Total Annihilation's folder
-/// @param ta_managed Total Annihilation's folder is a managed copy
-/// @param game_dir the folder this start was given
-/// @param demo_route set when the installer route should open
-template <typename Folder>
-void prepare_mounted_game(
-    GameId game,
-    bool files,
-    bool installer,
-    Folder& kingdoms,
-    Folder& ta,
-    bool& ta_managed,
-    Folder& game_dir,
-    bool& demo_route
-) {
-    demo_route = installer;
-    if (!files && !installer)
-        return;
-    if (game == GameId::kingdoms)
-        kingdoms.clear();
-    else {
-        ta.clear();
-        ta_managed = false;
-        game_dir.clear();
-    }
-}
-
-/// Tells whether this start plays a demo.
-///
-/// The picker choosing Play the Demo, or Play on a demo-only card, plays the
-/// demo. A later start that already remembers the demo plays it too. A demo
-/// is its own install and plays by the full game's rules.
-///
-/// @param ask the picker was shown
-/// @param picked_demo the picker chose a demo
-/// @param game which game
-/// @param game_dir the folder this start was given
-/// @param ta_demo the Total Annihilation demo's folder
-/// @param last_ta_demo the remembered game is the Total Annihilation demo
-/// @param last_tak_demo the remembered game is the Kingdoms demo
-/// @param forced the command line named a game
-/// @param kingdoms_present the given folder is a full Kingdoms install
-/// @return true when the start plays a demo
-[[nodiscard]] bool starts_as_demo(
-    bool ask,
-    bool picked_demo,
-    GameId game,
-    const std::filesystem::path& game_dir,
-    const std::filesystem::path& ta_demo,
-    bool last_ta_demo,
-    bool last_tak_demo,
-    bool forced,
-    bool kingdoms_present
 );
 
 /// Tells whether Total Annihilation should take the folder it is playing.

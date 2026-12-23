@@ -147,9 +147,17 @@ struct GameFolders {
     }
 };
 
-/// One game, as the setup and the Library's Locate see it.
+/// What a start the picker did not settle knows of itself.
+struct UnpickedStart {
+    std::filesystem::path folder{}; ///< the folder the command line named; empty for none
+    bool named{};                   ///< the command line named the game
+    bool demo_last{};               ///< the game's demo was played last, and is still there
+};
+
+/// One game, as the start-up, the setup and the Library's Locate see it.
 struct GameRow {
     GameId game{};                   ///< which game it is
+    StartChoice choice{};            ///< the start choice that plays it
     std::string_view token{};        ///< its full game's last-played id and automation name
     std::string_view demo_id{};      ///< the demo's last-played id
     std::string_view version{};      ///< version the Library shows for the full game
@@ -165,6 +173,10 @@ struct GameRow {
         const std::filesystem::path& player,
         GameFolders& folders
     ){};
+    /// Tells whether a start the picker did not settle plays its demo.
+    bool (*starts_demo)(
+        const GameRow& row, const GameFolders& folders, const UnpickedStart& start
+    ){};
     std::string_view name{};         ///< its name, a catalogue text
     std::string_view step_title{};   ///< the game step's title when it is the only game
     std::string_view folder_title{}; ///< the folder dialog's title for `play`
@@ -179,6 +191,9 @@ struct GameRow {
     const DemoRelease* demo_files{}; ///< what its demo's installer holds
     std::string_view searching{};    ///< what a slow search for it says, a catalogue text
     bool copy_asks{};                ///< its copy asks for the place itself
+    /// A folder chosen for it in Settings is played at once: the shell
+    /// starts it again from there. Otherwise the folder waits for its next start.
+    bool restarts_on_folder{};
     /// The setup's online and buttons steps follow over its main menu.
     bool menu_steps{};
     /// Tells whether a folder holds the game, ready to play.
@@ -210,6 +225,30 @@ struct GameRow {
 /// @param id the id the preferences keep, a full game's or a demo's
 /// @return the game whose token the id begins with; the first game for any other id
 [[nodiscard]] GameId game_last_played(std::string_view id) noexcept;
+
+/// Returns the game a start choice plays.
+///
+/// @param choice what the command line or the remembered game settled
+/// @return its game; the usual game while the picker is still to ask
+[[nodiscard]] GameId game_chosen(StartChoice choice) noexcept;
+
+/// Tells whether a game's demo is what was played last and can be played again.
+///
+/// @param folders the installations found
+/// @param game the game
+/// @param last the last-played id the preferences keep; empty for none
+/// @return true when the id is the demo's and the demo is there
+[[nodiscard]] bool
+demo_last_played(const GameFolders& folders, GameId game, std::string_view last) noexcept;
+
+/// Leaves a game's full installation out of a start that opens the game
+/// files screen, so that the screen is not passed over for it.
+///
+/// @param[in,out] folders the installations found
+/// @param game the game whose files are asked for
+/// @param[in,out] named the folder the command line named, which is dropped
+///     when it is this game's: with no `--game` it is the usual game's
+void leave_out_full_install(GameFolders& folders, GameId game, std::filesystem::path& named);
 
 /// Tells whether a game can be played from what was found.
 ///

@@ -141,9 +141,19 @@ void the_choice_is_copied() {
     OA_CHECK(installer);
 }
 
+/// What a machine holds, in the order the picker takes it.
+std::array<oa::app::PickerInstall, oa::app::picker_games> found(
+    const std::filesystem::path& totala,
+    const std::filesystem::path& kingdoms,
+    bool totala_demo,
+    bool kingdoms_demo
+) {
+    return {{{totala, totala_demo}, {kingdoms, kingdoms_demo}}};
+}
+
 void the_installs_record_each_flag() {
     const picker::Installs installs =
-        oa::app::installs_present(true, false, true, false, true, "/games/Total Annihilation", {});
+        oa::app::installs_present(found("/games/Total Annihilation", {}, true, false), true);
     OA_CHECK(installs.totala_full);
     OA_CHECK(!installs.kingdoms_full);
     OA_CHECK(installs.totala_demo);
@@ -152,7 +162,7 @@ void the_installs_record_each_flag() {
     OA_CHECK(installs.totala_folder == "/games/Total Annihilation");
     OA_CHECK(installs.kingdoms_folder.empty());
     const picker::Installs other =
-        oa::app::installs_present(false, true, false, true, false, {}, "/games/Kingdoms");
+        oa::app::installs_present(found({}, "/games/Kingdoms", false, true), false);
     OA_CHECK(!other.totala_full);
     OA_CHECK(other.kingdoms_full);
     OA_CHECK(!other.totala_demo);
@@ -163,17 +173,17 @@ void the_installs_record_each_flag() {
 }
 
 void the_line_names_every_control() {
-    const picker::Screen found =
-        picker::open(oa::app::installs_present(true, true, true, true, false));
+    const picker::Screen all =
+        picker::open(oa::app::installs_present(found("/ta", "/kingdoms", true, true), false));
     std::ostringstream out;
-    oa::app::note_the_picker(out, found, false);
+    oa::app::note_the_picker(out, all, false);
     OA_CHECK(
         out.str() ==
         "oa_choose_game neutral totala-play 410x44 kingdoms-play 410x44 totala-demo 410x44 "
         "Play the Demo kingdoms-demo 410x44 Play the Demo Found Found\n"
     );
     const picker::Screen missing =
-        picker::open(oa::app::installs_present(false, false, false, false, false));
+        picker::open(oa::app::installs_present(found({}, {}, false, false), false));
     std::ostringstream locate;
     oa::app::note_the_picker(locate, missing, false);
     OA_CHECK(
@@ -182,7 +192,7 @@ void the_line_names_every_control() {
         "totala-demo 410x44 Play the Demo kingdoms-demo 410x44 Play the Demo Not found Not found\n"
     );
     std::ostringstream quiet;
-    oa::app::note_the_picker(quiet, found, true);
+    oa::app::note_the_picker(quiet, all, true);
     OA_CHECK(quiet.str().empty());
 }
 
@@ -211,10 +221,12 @@ void every_state_shows_both_menus_and_the_logo() {
           State{false, false, true, true}}) {
         const picker::Screen screen = oa::app::open_game_picker(
             oa::app::installs_present(
-                state.totala_full,
-                state.kingdoms_full,
-                state.totala_demo,
-                state.kingdoms_demo,
+                found(
+                    state.totala_full ? "/ta" : "",
+                    state.kingdoms_full ? "/kingdoms" : "",
+                    state.totala_demo,
+                    state.kingdoms_demo
+                ),
                 false
             )
         );
@@ -279,104 +291,6 @@ void showing_the_picker_paints_the_ground() {
     OA_CHECK(surface.rgb[2] == top.b);
 }
 
-void a_missing_demo_clears_only_that_game() {
-    std::string kingdoms = "kingdoms";
-    std::string ta = "totala";
-    bool managed = true;
-    std::string dir = "given";
-    bool demo_route = false;
-    oa::app::prepare_mounted_game(
-        oa::app::GameId::totala, true, false, kingdoms, ta, managed, dir, demo_route
-    );
-    OA_CHECK(kingdoms == "kingdoms");
-    OA_CHECK(ta.empty());
-    OA_CHECK(!managed);
-    OA_CHECK(dir.empty());
-    OA_CHECK(!demo_route);
-
-    kingdoms = "kingdoms";
-    ta = "totala";
-    managed = true;
-    dir = "given";
-    demo_route = false;
-    oa::app::prepare_mounted_game(
-        oa::app::GameId::kingdoms, false, true, kingdoms, ta, managed, dir, demo_route
-    );
-    OA_CHECK(kingdoms.empty());
-    OA_CHECK(ta == "totala");
-    OA_CHECK(managed);
-    OA_CHECK(dir == "given");
-    OA_CHECK(demo_route);
-
-    kingdoms = "kingdoms";
-    ta = "totala";
-    managed = true;
-    dir = "given";
-    demo_route = true;
-    oa::app::prepare_mounted_game(
-        oa::app::GameId::totala, false, false, kingdoms, ta, managed, dir, demo_route
-    );
-    OA_CHECK(kingdoms == "kingdoms");
-    OA_CHECK(ta == "totala");
-    OA_CHECK(managed);
-    OA_CHECK(dir == "given");
-    OA_CHECK(!demo_route);
-}
-
-void a_demo_starts_when_it_was_chosen() {
-    const std::filesystem::path empty;
-    const std::filesystem::path demo = "demo";
-    const std::filesystem::path full = "full";
-    OA_CHECK(
-        oa::app::starts_as_demo(
-            true, true, oa::app::GameId::totala, full, demo, false, false, false, true
-        )
-    );
-    OA_CHECK(!oa::app::starts_as_demo(
-        true, false, oa::app::GameId::totala, empty, demo, true, false, false, false
-    ));
-    OA_CHECK(
-        oa::app::starts_as_demo(
-            false, false, oa::app::GameId::totala, empty, demo, true, false, false, false
-        )
-    );
-    OA_CHECK(!oa::app::starts_as_demo(
-        false, false, oa::app::GameId::totala, empty, demo, false, false, false, false
-    ));
-    OA_CHECK(
-        oa::app::starts_as_demo(
-            false, false, oa::app::GameId::totala, demo, demo, false, false, false, true
-        )
-    );
-    OA_CHECK(!oa::app::starts_as_demo(
-        false, false, oa::app::GameId::totala, full, demo, true, false, false, true
-    ));
-    OA_CHECK(
-        oa::app::starts_as_demo(
-            false, false, oa::app::GameId::kingdoms, empty, demo, false, true, false, true
-        )
-    );
-    OA_CHECK(
-        oa::app::starts_as_demo(
-            false, false, oa::app::GameId::kingdoms, full, demo, false, false, true, false
-        )
-    );
-    OA_CHECK(!oa::app::starts_as_demo(
-        false, false, oa::app::GameId::kingdoms, full, demo, false, false, false, false
-    ));
-    OA_CHECK(!oa::app::starts_as_demo(
-        false, false, oa::app::GameId::kingdoms, empty, demo, false, false, true, false
-    ));
-    OA_CHECK(!oa::app::starts_as_demo(
-        false, false, oa::app::GameId::kingdoms, full, demo, false, false, true, true
-    ));
-    OA_CHECK(
-        oa::app::starts_as_demo(
-            true, true, oa::app::GameId::kingdoms, full, demo, false, false, false, true
-        )
-    );
-}
-
 void the_playing_folder_replaces_a_named_demo() {
     OA_CHECK(oa::app::use_playing_folder(false, false, true, false, true));
     OA_CHECK(!oa::app::use_playing_folder(true, false, true, false, true));
@@ -403,8 +317,6 @@ int main() {
     every_state_shows_both_menus_and_the_logo();
     layout_point_scales_from_sdl_span();
     showing_the_picker_paints_the_ground();
-    a_missing_demo_clears_only_that_game();
-    a_demo_starts_when_it_was_chosen();
     the_playing_folder_replaces_a_named_demo();
     return oa::test::check_exit_status();
 }

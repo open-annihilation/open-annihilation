@@ -119,6 +119,18 @@ if(BUILD_TESTING)
         COMMAND ${CMAKE_COMMAND} "-DDLLS=$<TARGET_RUNTIME_DLLS:oa-app-content-demo-screens-test>"
           "-DDEST=$<TARGET_FILE_DIR:oa-app-content-demo-screens-test>" -P "${PROJECT_SOURCE_DIR}/tools/copy_runtime.cmake")
     endif()
+
+    # What each game's row tells the start-up: which demo a start plays, and
+    # what the game files screen leaves out.
+    add_executable(oa-app-game-rows-test tests/game_rows_test.cpp)
+    target_link_libraries(oa-app-game-rows-test PRIVATE oa-app-startup-windows
+      oa-platform-shims oa-test-support SDL3::SDL3)
+    add_test(NAME app-game-rows COMMAND oa-app-game-rows-test)
+    if(WIN32)
+      add_custom_command(TARGET oa-app-game-rows-test POST_BUILD
+        COMMAND ${CMAKE_COMMAND} "-DDLLS=$<TARGET_RUNTIME_DLLS:oa-app-game-rows-test>"
+          "-DDEST=$<TARGET_FILE_DIR:oa-app-game-rows-test>" -P "${PROJECT_SOURCE_DIR}/tools/copy_runtime.cmake")
+    endif()
   endif()
 
   # The badge pictures against a local fixture: a good one, a wrong hash, a

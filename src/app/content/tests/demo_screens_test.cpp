@@ -3,9 +3,9 @@
 
 // Drive both native startup loops through the controls they painted.
 #include "demo_registry.hpp"
-#include "folder_chooser_screen.hpp"
 #include "game_files_screen.hpp"
 #include "library_demo_download.hpp"
+#include "startup_stand_ins.hpp"
 #include "oa/app/setup_before_game.hpp"
 #include "oa/app/shell/game_files_hooks.hpp"
 #include "oa/formats/hpi.hpp"
@@ -14,33 +14,6 @@
 #include "oa/ui/library/text.hpp"
 
 #include <cstdio>
-
-namespace oa::app {
-
-/// The test has no launch pump to release.
-void release_launch_window() {
-}
-
-/// A picker must go through the platform hooks, never a system dialog.
-FolderPick pick_folder_with_dialog(
-    const fs::path&, std::string_view, fs::path*, std::string*, SDL_Window*, bool
-) {
-    OA_CHECK(false);
-    return FolderPick::unavailable;
-}
-
-/// The locator in the game's window stays closed while a picker answers.
-bool run_folder_chooser_until_resolved(
-    const Options&,
-    const FolderChooserDisplayHooks&,
-    GameFilesNeeded&,
-    std::optional<GameDirectory>&
-) {
-    OA_CHECK(false);
-    return false;
-}
-
-} // namespace oa::app
 
 namespace {
 namespace setup = oa::ui::first_run;

@@ -158,6 +158,19 @@ void search_kingdoms(
     }
 }
 
+/// The folder named is the demo's, or none is and the demo was played last.
+bool starts_totala_demo(
+    const GameRow& row, const GameFolders& folders, const UnpickedStart& start
+) {
+    return start.folder.empty() ? start.demo_last : start.folder == folders[row.demo];
+}
+
+/// The demo was played last, or `--game` came with a folder that holds no
+/// full installation.
+bool starts_kingdoms_demo(const GameRow& row, const GameFolders&, const UnpickedStart& start) {
+    return start.demo_last || (start.named && !start.folder.empty() && !row.present(start.folder));
+}
+
 bool totala_present(const fs::path& folder) {
     return usable(inspect_game_install(folder));
 }
@@ -231,12 +244,14 @@ const GameRow& game_row(GameId game) noexcept {
     static const GameRow rows[game_count]{
         {
             .game = GameId::totala,
+            .choice = StartChoice::totala,
             .token = "totala",
             .demo_id = "totala-demo",
             .version = "3.1c",
             .demo_version = "",
             .environment = "OA_GAME_DIR",
             .find_installed = search_totala,
+            .starts_demo = starts_totala_demo,
             .name = "Total Annihilation",
             .step_title = "Locate Total Annihilation Game Files",
             .folder_title = "Choose the Total Annihilation folder",
@@ -249,6 +264,7 @@ const GameRow& game_row(GameId game) noexcept {
             .demo_files = &demo_1997,
             .searching = "Checking your copy of Total Annihilation",
             .copy_asks = false,
+            .restarts_on_folder = false,
             .menu_steps = true,
             .present = totala_present,
             .choose = choose_totala,
@@ -257,12 +273,14 @@ const GameRow& game_row(GameId game) noexcept {
         },
         {
             .game = GameId::kingdoms,
+            .choice = StartChoice::kingdoms,
             .token = "kingdoms",
             .demo_id = "kingdoms-demo",
             .version = "v4.0BB",
             .demo_version = "v2.0",
             .environment = "OA_KINGDOMS_GAME_DIR",
             .find_installed = search_kingdoms,
+            .starts_demo = starts_kingdoms_demo,
             .name = oa::ui::library::words::game_kingdoms,
             .step_title = "Locate Total Annihilation: Kingdoms Game Files",
             .folder_title = "Choose the Kingdoms folder",
@@ -275,6 +293,7 @@ const GameRow& game_row(GameId game) noexcept {
             .demo_files = &kingdoms_demo,
             .searching = "Checking…",
             .copy_asks = true,
+            .restarts_on_folder = true,
             .menu_steps = false,
             .present = kingdoms_present,
             .choose = choose_kingdoms,
@@ -297,6 +316,25 @@ GameId game_last_played(std::string_view id) noexcept {
         if (id.starts_with(game_row(game).token))
             return game;
     return usual_game;
+}
+
+GameId game_chosen(StartChoice choice) noexcept {
+    for (const GameId game : all_games)
+        if (game_row(game).choice == choice)
+            return game;
+    return usual_game;
+}
+
+bool demo_last_played(const GameFolders& folders, GameId game, std::string_view last) noexcept {
+    const GameRow& row = game_row(game);
+    return last == row.demo_id && !folders[row.demo].empty();
+}
+
+void leave_out_full_install(GameFolders& folders, GameId game, fs::path& named) {
+    folders[game_row(game).full].clear();
+    folders.found(game).managed = false;
+    if (game == usual_game)
+        named.clear();
 }
 
 bool playable(const GameFolders& folders, GameId game) noexcept {
