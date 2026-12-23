@@ -1482,6 +1482,11 @@ Ticks run: 3000 of 3000.
       oa_add_kingdoms_native_check(native-kingdoms-match-trace-${match} ${Python3_EXECUTABLE}
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_match_trace.py" ${match} $<TARGET_FILE:oa-game>)
     endforeach()
+    # Openings of campaign missions beside the original game's traces.
+    foreach(opening IN ITEMS sight yard effects height pose)
+      oa_add_kingdoms_native_check(native-kingdoms-opening-${opening} ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_openings.py" ${opening} $<TARGET_FILE:oa-game>)
+    endforeach()
     oa_add_kingdoms_native_check(native-kingdoms-skirmish-keys ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_skirmish.py" --keys
       $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)

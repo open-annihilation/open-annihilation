@@ -3787,12 +3787,46 @@ void test_without_measurement() {
 }
 } // namespace
 
+/// The units a picture draws: listed, alive, scripted and within the drawn rows.
+static void test_drawn_units() {
+    constexpr int32_t cell = 16;
+    KingdomsGame game{};
+    game.view_y = 40 * cell;
+    game.sort_rows = 50;
+    std::array<KingdomsUnit, 9> units{};
+    const auto place = [&](size_t slot, int32_t row) {
+        units[slot].slot_index = uint16_t(slot);
+        units[slot].flags = OA_KINGDOMS_UNIT_ALIVE;
+        units[slot].script = 1;
+        units[slot].pos_z = row * cell << 16;
+    };
+    // The rows start 32 above the view: 8 is the first and 57 the last.
+    place(1, 57);
+    place(2, 58);
+    place(3, 8);
+    place(4, 7);
+    place(5, 40);
+    units[5].script = 0;
+    place(6, 40);
+    units[6].flags = 0;
+    place(7, 40);
+    place(8, 40);
+    const std::array<uint16_t, 9> listed{7, 1, 2, 0, 3, 4, 5, 6, 8};
+    game.hot_index = 8;
+    std::vector<uint16_t> visited;
+    visit_drawn_units(game, units, listed, &visited, [](void* context, const KingdomsUnit& unit) {
+        static_cast<std::vector<uint16_t>*>(context)->push_back(unit.slot_index);
+    });
+    OA_CHECK((visited == std::vector<uint16_t>{7, 1, 3}));
+}
+
 int main() {
     OA_CHECK(not_implemented_selection().empty());
     test_bars();
     test_rings();
     test_depth_order();
     test_reached_features();
+    test_drawn_units();
     test_frame();
     test_without_measurement();
     return oa::test::check_exit_status();

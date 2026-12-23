@@ -167,6 +167,9 @@ struct LoadedUnit {
 struct UnitTable {
     std::vector<LoadedUnit> units;
     std::vector<LoadedWeapon> weapons;
+    /// Yard map text of the building read last. A building without a yard map
+    /// takes its cells from what this text leaves behind.
+    std::string last_yard{};
 };
 
 /// Optional tables a load may resolve against. Null pointers leave the

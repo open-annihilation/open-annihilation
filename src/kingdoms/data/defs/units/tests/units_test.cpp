@@ -671,6 +671,38 @@ void dropped_middle_unit() {
     std::filesystem::remove_all(folder);
 }
 
+/// A building without a yard map takes its cells from the map read before it.
+void left_over_yard() {
+    const auto folder = std::filesystem::temp_directory_path() / "left-over-yard";
+    std::filesystem::remove_all(folder);
+    std::filesystem::create_directories(folder / "units");
+    const auto write = [&](const char* name, const std::string& yard) {
+        std::ofstream(folder / "units" / name, std::ios::binary)
+            << info_file("unitname=Y;\nbmcode=0;\nFootPrintX=3;\nFootPrintZ=2;\n" + yard);
+    };
+    write("a.fbi", "");
+    write("b.fbi", "YardMap=ooocccooo;\n");
+    write("c.fbi", "");
+    write("d.fbi", "");
+    write("e.fbi", "YardMap=o;\n");
+    write("f.fbi", "");
+    oa::AssetStore store(folder);
+    store.discover(oa::kingdoms_discovery_plan());
+    UnitTable table;
+    OA_CHECK(units::load_installed(store, UnitSet::standard, &table, nullptr, nullptr));
+    OA_CHECK(table.units.size() == 7);
+    if (table.units.size() == 7) {
+        using Yard = std::vector<uint8_t>;
+        const auto yard = [&](std::size_t unit) { return table.units[unit].assets.yard; };
+        OA_CHECK((yard(1) == Yard{0x6f, 0x6f, 0x6f, 0x6f, 0x6f, 0x6f}));
+        OA_CHECK((yard(2) == Yard{0x2f, 0x2f, 0x2f, 0x2d, 0x2d, 0x2d}));
+        OA_CHECK((yard(3) == Yard{0x2f, 0x2f, 0x2d, 0x2d, 0x2d, 0x2f}));
+        OA_CHECK((yard(4) == yard(3)));
+        OA_CHECK((yard(6) == yard(1)));
+    }
+    std::filesystem::remove_all(folder);
+}
+
 struct Sample {
     const char* stem{};
     const char* unitname{};
@@ -1268,6 +1300,33 @@ void installed_sets() {
         OA_CHECK(castle->assets.yard.size() == 98);
         OA_CHECK(castle->assets.yard.front() == 0);
     }
+    // The null keep has no yard map. The gate's is read before it.
+    UnitTable pair;
+    for (const char* name : {"ARANGATE", "ARANULL"}) {
+        LoadedUnit unit;
+        std::strcpy(unit.def.unitname, name);
+        OA_CHECK(units::load_unit_body(store, UnitSet::standard, pair, unit, context));
+        pair.units.push_back(unit);
+    }
+    const std::vector<uint8_t> left_over{
+        0x2f,
+        0x2f,
+        0x2f,
+        0x2d,
+        0x2d,
+        0x2d,
+        0x2d,
+        0x2d,
+        0x2d,
+        0x2f,
+        0x2f,
+        0x2f,
+        0x2f,
+        0x2f,
+        0x2f,
+        0x2f,
+    };
+    OA_CHECK(pair.units[1].assets.yard == left_over);
 
     const LoadedUnit* king_cb = units::find_by_stem(&crusades, "araking");
     OA_CHECK(king_cb != nullptr);
@@ -1299,6 +1358,7 @@ int main(int argc, char** argv) {
         weapon_kinds();
         side_and_movement();
         dropped_middle_unit();
+        left_over_yard();
     }
     return oa::test::check_exit_status();
 }

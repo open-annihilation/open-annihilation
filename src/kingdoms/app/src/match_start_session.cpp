@@ -519,6 +519,7 @@ void bind_session(Setup& setup) {
         auto& state = match(owner);
         auto* machine =
             state.chapter && state.chapter->owner ? &state.chapter->owner->machine : nullptr;
+        state.script.holder.script.create_height = 0;
         if (!tick_skirmish_map(state.script, machine)) {
             if (state.chapter && state.chapter->command_error)
                 records::not_implemented(state.chapter->command_error);

@@ -244,6 +244,20 @@ struct BattleView {
     std::optional<present::core::PictureRect> feature_reach{};
 };
 
+/// Visits the listed live units whose models the next picture of the battle draws.
+/// @param game camera, listed count and number of drawn rows
+/// @param units match units by slot
+/// @param hot_ids listed slots, zero for none
+/// @param context passed to `visit`
+/// @param visit called once for each unit, in list order
+void visit_drawn_units(
+    const KingdomsGame& game,
+    std::span<const KingdomsUnit> units,
+    std::span<const uint16_t> hot_ids,
+    void* context,
+    void (*visit)(void* context, const KingdomsUnit& unit)
+);
+
 /// Draws a health bar centred at the given screen position.
 /// @param view display artwork and drawing services
 /// @param unit unit whose health selects the texture row

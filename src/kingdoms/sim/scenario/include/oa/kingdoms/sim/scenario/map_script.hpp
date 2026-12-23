@@ -78,6 +78,10 @@ struct MapScript {
     std::array<TriggerRect, trigger_slot_count> triggers{};
     std::array<uint8_t, trigger_slot_count> trigger_filled{};
     int32_t trigger_count{};
+    /// Height at which the last Create in this run of the script placed a
+    /// building. Create finds no height for a unit that moves, and hands it
+    /// this one. SetMission clears it, and every tick starts from zero.
+    int32_t create_height{};
 };
 
 /// The holder a match keeps for its map script.

@@ -271,6 +271,14 @@ KingdomsUnit* live_unit(const BattleView& v, uint16_t slot) {
     return (u.flags & OA_KINGDOMS_UNIT_ALIVE) ? &u : nullptr;
 }
 
+/// Returns the row a unit is drawn in, or a negative number outside the rows.
+int32_t battle_row(const KingdomsUnit& unit, int32_t camera, int32_t rows, int32_t turned_rows) {
+    const int32_t row = (unit.pos_z >> fixed_bits) / cell_size - camera + top_margin;
+    if (row < -turned_rows || row >= rows)
+        return -1;
+    return std::max(row, 0);
+}
+
 /// Clears row cursors and collects live units in hot-list order.
 void collect(BattleView& v, int32_t camera) {
     auto& r = v.rows;
@@ -284,13 +292,8 @@ void collect(BattleView& v, int32_t camera) {
         const auto* unit = live_unit(v, id);
         if (!unit)
             continue;
-        int32_t row = (unit->pos_z >> fixed_bits) / cell_size - camera + top_margin;
-        if (row < 0) {
-            if (row < -v.turned_rows)
-                continue;
-            row = 0;
-        }
-        if (row >= r.rows)
+        const int32_t row = battle_row(*unit, camera, r.rows, v.turned_rows);
+        if (row < 0)
             continue;
         // A full row carries on into the next row's entries; that row's own
         // units then write over them from its first entry.
@@ -466,6 +469,25 @@ void bars(BattleView& v, uint8_t viewer) {
     }
 }
 } // namespace
+
+void visit_drawn_units(
+    const KingdomsGame& game,
+    std::span<const KingdomsUnit> units,
+    std::span<const uint16_t> hot_ids,
+    void* context,
+    void (*visit)(void* context, const KingdomsUnit& unit)
+) {
+    const int32_t camera = game.view_y / cell_size;
+    for (int32_t i = 0; i < game.hot_index; ++i) {
+        const auto id = at(hot_ids, i, "hot ids");
+        if (!id)
+            continue;
+        const auto& unit = at(units, id, "battle units");
+        if ((unit.flags & OA_KINGDOMS_UNIT_ALIVE) && unit.script &&
+            battle_row(unit, camera, game.sort_rows, 0) >= 0)
+            visit(context, unit);
+    }
+}
 
 void ui_hud_refresh_selection(BattleView& v, int32_t draw) {
     constexpr int32_t shift = 0x198;

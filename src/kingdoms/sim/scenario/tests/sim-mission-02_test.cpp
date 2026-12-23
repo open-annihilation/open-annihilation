@@ -3376,11 +3376,21 @@ void check_create_command() {
     OA_CHECK(rig.places[0].y == k_snap_height);
     OA_CHECK(rig.places[0].z == 0x600000);
 
+    // A unit that moves gets no height of its own. It is handed the building's.
+    rig.def.bmcode = 1;
+    rig.place_count = 0;
+    words(rig, "create", "Knight");
+    OA_CHECK(run_command(rig, map, game, units, "create", argc, argv3) == 42);
+    OA_CHECK(rig.places[0].y == k_snap_height);
+    OA_CHECK(map.create_height == k_snap_height);
+    rig.def.bmcode = 0;
+    rig.place_count = 1;
+
     words(rig, "CREATE", "Knight");
     rig.have_def = false;
     argc = 3;
     OA_CHECK(run_command(rig, map, game, units, "CREATE", argc, argv3) == 0);
-    OA_CHECK(rig.find_calls == 3);
+    OA_CHECK(rig.find_calls == 4);
     rig.have_def = true;
     rig.place_null = true;
     OA_CHECK(run_command(rig, map, game, units, "CREATE Knight", argc, argv3) == 0);

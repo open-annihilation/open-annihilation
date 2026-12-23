@@ -325,10 +325,11 @@ void bind_story(Setup& setup) {
     setup.hooks.spawn_units = [](void* owner) {
         auto& state = match(owner);
         auto& chapter = *state.chapter;
-        // The mission's own units are placed while the match loads, so each
-        // slot is drawn from the loading stream, after the map's rolls. A unit
-        // the mission program adds later draws from the tick stream.
-        uint32_t* const tick_stream = std::exchange(state.env.slot_seed, &state.load_seed);
+        // The mission's own units are placed while the match loads. Their slots
+        // and the effects their scripts start at once roll on the loading
+        // stream, after the map's rolls. A unit the mission program adds later
+        // rolls on the tick stream.
+        std::swap(state.runtime_seed, state.load_seed);
         scenario::mission_units::sim_spawn_mission_units(
             state.selected,
             chapter.placements,
@@ -337,7 +338,7 @@ void bind_story(Setup& setup) {
             state.load.script_hooks.owner,
             state.start.missing_service
         );
-        state.env.slot_seed = tick_stream;
+        std::swap(state.runtime_seed, state.load_seed);
     };
     hooks.file_length = [](void* owner, const char* path) -> int32_t {
         if (!path)

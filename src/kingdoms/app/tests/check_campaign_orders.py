@@ -152,11 +152,13 @@ def crossing(program):
 def formation(program):
     """Check that the two attackers remain in the same control group."""
     report = play(program, 4, formation_steps())
-    tower = re.search(r"^LIVE slot (\d+) VERAT .* seat 1\b", report, re.MULTILINE)
+    # The drakes do not see the tower yet, so the order names the ground it stands on.
+    tower = re.search(r"^LIVE slot \d+ VERAT #\d+ XYZ (\d+),\d+,(\d+) .* seat 1\b", report, re.MULTILINE)
     if not tower:
         sys.exit(f"Missing Verunan tower in The Wedge\n{report}")
-    attacks = re.findall(rf"^ORDER slot (\d+) AirToGroundHover .* target slot {tower[1]}$",
-                         report, re.MULTILINE)
+    attacks = [slot for slot, x, z in re.findall(
+        r"^ORDER slot (\d+) AirToGroundHover target XYZ (\d+),\d+,(\d+)$", report, re.MULTILINE)
+        if max(abs(int(x) - int(tower[1])), abs(int(z) - int(tower[2]))) < 1 << 20]
     selections = report.split("Selected local units: ")
     recalled = re.findall(r"^Selected slot (\d+)$", selections[-1], re.MULTILINE)
     if (len(set(attacks)) != 2 or "Tick 500:" not in report or len(selections) < 3 or
@@ -284,8 +286,8 @@ def fleet_steps():
     steps[2405] = scroll(81, 5)
     steps[2410] = drag(90, 320, 225, 420)
     steps[2412] = key(108, 15)
-    steps[2413] = [dict(kind="pointer_move", x=128, y=38)]
-    steps[2416] = click(128, 38)
+    steps[2413] = [dict(kind="pointer_move", x=155, y=45)]
+    steps[2416] = click(155, 45)
     steps[3600] = drag(10, 10, 500, 280)
     steps[3620] = [dict(kind="pointer_move", x=600, y=10)]
     return [dict(frame=frame, events=events) for frame, events in steps.items()]

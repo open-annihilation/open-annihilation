@@ -147,8 +147,10 @@ read_chapter(Setup& setup, const Campaign& story, std::string_view source, std::
     rules.unit_modulus = tdf::get_int(header, "MaxUnits", favourite_units);
     if (rules.unit_modulus < 1 || rules.unit_modulus > max_seat_units)
         return "Mission unit limit outside the match pool.";
-    rules.los_on = tdf::get_int(header, "LineOfSight", 1) != 0;
-    rules.mapping_on = tdf::get_int(header, "Mapping", 0) != 0;
+    // A campaign mission always plays with line of sight. Some mission files
+    // carry a LineOfSight key, which the campaign does not read.
+    rules.los_on = 1;
+    rules.mapping_on = tdf::get_int(header, "Mapping", 0) == 1;
     rules.disable_map_script = 0;
     for (size_t i = 0; i < std::size(selected.seats); ++i) {
         auto& seat = selected.seats[i];

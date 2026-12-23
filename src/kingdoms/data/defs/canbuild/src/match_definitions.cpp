@@ -93,6 +93,7 @@ bool tdf_load_moveinfo_and_canbuild(
     auto context = tables.context;
     context.movement = &tables.movement;
     catalogue.weapons.clear();
+    catalogue.last_yard.clear();
     constexpr uint32_t complete = 100;
     for (uint32_t i = 1; i < active; ++i) {
         game.unit_load_percent = static_cast<uint8_t>(i * complete / active);

@@ -376,7 +376,7 @@ struct CommandIn {
     );
     if (def == nullptr)
         return 0;
-    CellPoint point{};
+    CellPoint point{.y = in.script.create_height};
     const uint32_t x_sum = static_cast<uint32_t>(
         static_cast<int32_t>(def->footprint_x) + static_cast<int32_t>(coord_x) * 2
     );
@@ -388,6 +388,7 @@ struct CommandIn {
     map::map_snap_immobile_to_cell(
         *def, point.x, point.y, point.z, *require(in.hooks.heights, "cell heights")
     );
+    in.script.create_height = point.y;
     KingdomsUnit* placed = core::units::sim_place_unit(
         *require(in.hooks.units, "unit environment"),
         player,
@@ -441,6 +442,7 @@ struct CommandIn {
         {},
         in.hooks.mission_scale
     );
+    in.script.create_height = 0;
     return 0;
 }
 

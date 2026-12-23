@@ -744,7 +744,7 @@ void apply_movement(const Block* info, LoadedUnit* loaded, const LoadContext* co
     }
 }
 
-void apply_yard(const Block* info, LoadedUnit* loaded, uint8_t raw_bmcode) {
+void apply_yard(const Block* info, LoadedUnit* loaded, uint8_t raw_bmcode, std::string& last_yard) {
     KingdomsUnitDef& def = loaded->def;
     def.capability_flags &= ~OA_KINGDOMS_CAP_YARD_SOLID;
     if (def.footprint_x <= 0 || def.footprint_z <= 0)
@@ -760,7 +760,22 @@ void apply_yard(const Block* info, LoadedUnit* loaded, uint8_t raw_bmcode) {
         return;
     }
     bool solid = false;
-    const std::string map = read_text(info, "YardMap", 0x3ff, "");
+    std::string map = read_text(info, "YardMap", 0x3ff, "");
+    if (map.empty()) {
+        // A missing yard map takes away only the first letter of the map read
+        // before it, and the rest of that map fills these cells. A map of one
+        // letter leaves none, and the cells are then all marked `f`.
+        map = last_yard.empty() ? last_yard : last_yard.substr(1);
+        const auto marks = [](char letter) {
+            return std::ranges::any_of(kingdoms_yard_entries, [&](const auto& code) {
+                return code.symbol == letter;
+            });
+        };
+        if (std::ranges::none_of(map, marks))
+            map = "f";
+    } else {
+        last_yard = map;
+    }
     loaded->assets.yard = parse_yard(map, def.footprint_x, def.footprint_z, solid);
     if (!loaded->assets.yard.empty())
         def.yard = named_asset;
@@ -1018,7 +1033,7 @@ void fill_unit(
         def.capability_flags |= OA_KINGDOMS_CAP_CANT_CAPTURE;
     }
     apply_movement(info, loaded, context);
-    apply_yard(info, loaded, raw_bmcode);
+    apply_yard(info, loaded, raw_bmcode, table->last_yard);
     assets.object_name = read_text(info, "objectname", text_cap, "");
     def.object_name = named_asset;
     def.object_name_length = static_cast<uint32_t>(assets.object_name.size());
@@ -1160,6 +1175,7 @@ void reset(UnitTable* table) noexcept {
         return;
     table->units.clear();
     table->weapons.clear();
+    table->last_yard.clear();
 }
 
 bool load_text(
