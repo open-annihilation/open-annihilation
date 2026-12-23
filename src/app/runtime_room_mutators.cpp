@@ -236,7 +236,7 @@ struct ResolveCache {
 };
 
 struct Runtime::RoomMutatorState {
-    mp::RoomMutatorPhase phase = mp::RoomMutatorPhase::none;
+    mutators::RoomMutatorPhase phase = mutators::RoomMutatorPhase::none;
     bool seeded = false;
     bool mounted = false;
     bool send = false;
@@ -261,6 +261,8 @@ struct Runtime::RoomMutatorState {
     uint32_t outgoing_generation = 0;
     uint32_t seen_generation = 0;
     std::vector<mutators::ResolvedMutator> chosen{};
+    /// The chosen list as the host's field names it.
+    std::vector<netgame::PresenceMutator> listed{};
     std::vector<mutators::ResolvedMutator> resolved{};
     std::vector<uint8_t> codes{};
     netgame::PresenceMutators outgoing{};
@@ -306,7 +308,7 @@ std::span<const mutators::ResolvedMutator> Runtime::room_match_mutators() const 
     if (room_mutator_state_ == nullptr)
         return {};
     const RoomMutatorState& state = *room_mutator_state_;
-    if (state.phase != mp::RoomMutatorPhase::built)
+    if (state.phase != mutators::RoomMutatorPhase::built)
         return {};
     const std::string sim = simulation_hash(*this);
     if (state.built_sim != sim)
@@ -383,7 +385,7 @@ void Runtime::release_room_mutators() noexcept {
     state->resolve.valid = false;
     if (state->mounted && !drop_room_layer())
         return;
-    state->phase = mp::RoomMutatorPhase::none;
+    state->phase = mutators::RoomMutatorPhase::none;
     state->for_digest = {};
     state->folded = {};
     state->have_folded = false;
@@ -426,12 +428,12 @@ bool Runtime::drop_room_layer() noexcept {
 
 void Runtime::release_empty_room() {
     RoomMutatorState& state = ensure_room_mutators();
-    if (state.phase == mp::RoomMutatorPhase::none && !state.mounted && !state.send)
+    if (state.phase == mutators::RoomMutatorPhase::none && !state.mounted && !state.send)
         return;
-    const bool reload = state.phase == mp::RoomMutatorPhase::built || state.mounted;
+    const bool reload = state.phase == mutators::RoomMutatorPhase::built || state.mounted;
     if (state.mounted && !drop_room_layer())
         return;
-    state.phase = mp::RoomMutatorPhase::none;
+    state.phase = mutators::RoomMutatorPhase::none;
     state.for_digest = {};
     state.folded = {};
     state.have_folded = false;
@@ -580,7 +582,7 @@ bool Runtime::build_room_layer(
         } catch (...) {
             state.mounted = true;
         }
-        state.phase = mp::RoomMutatorPhase::failed;
+        state.phase = mutators::RoomMutatorPhase::failed;
         state.for_digest = wanted;
         state.folded = {};
         state.have_folded = false;
@@ -618,7 +620,7 @@ bool Runtime::build_room_layer(
     std::cerr << '\n';
     std::cerr.flush();
     state.mounted = assets_.mutator_layer_mounted();
-    state.phase = mp::RoomMutatorPhase::built;
+    state.phase = mutators::RoomMutatorPhase::built;
     state.for_digest = wanted;
     state.folded = built.folded;
     state.have_folded = true;
@@ -697,7 +699,7 @@ bool Runtime::resolve_guest_loadout(
 
 void Runtime::publish_current(bool include_items) {
     RoomMutatorState& state = ensure_room_mutators();
-    if (state.phase == mp::RoomMutatorPhase::none) {
+    if (state.phase == mutators::RoomMutatorPhase::none) {
         if (!state.send && !state.outgoing_modes)
             return;
         state.send = false;
@@ -706,17 +708,17 @@ void Runtime::publish_current(bool include_items) {
         ++state.outgoing_generation;
         return;
     }
-    netgame::PresenceMutators field;
-    if (!mp::lobby_room_mutator_field(
-            state.phase,
-            state.for_digest,
-            state.folded,
-            state.index,
-            state.total,
-            state.held,
-            state.codes,
-            &field
-        )) {
+    std::optional<netgame::PresenceMutators> field = mutators::presence_state_field(
+        {.phase = state.phase,
+         .digest = state.for_digest,
+         .folded = state.folded,
+         .index = state.index,
+         .total = state.total,
+         .held = state.held,
+         .codes = state.codes},
+        mutators::PartialList::unknown
+    );
+    if (!field) {
         if (!state.send && !state.outgoing_modes)
             return;
         state.send = false;
@@ -726,12 +728,12 @@ void Runtime::publish_current(bool include_items) {
         return;
     }
     if (include_items)
-        mutators::presence_host_items(field, state.chosen);
+        field->mutators = state.listed;
     const std::optional<uint32_t> modes =
         room_hosting() && state.have_modes ? std::optional<uint32_t>{state.modes} : std::nullopt;
-    if (state.send && state.outgoing == field && state.outgoing_modes == modes)
+    if (state.send && state.outgoing == *field && state.outgoing_modes == modes)
         return;
-    state.outgoing = std::move(field);
+    state.outgoing = std::move(*field);
     state.outgoing_modes = modes;
     state.send = true;
     ++state.outgoing_generation;
@@ -772,7 +774,7 @@ void Runtime::greet_room_peers() {
         if (row) {
             mark->saw = true;
             mark->greeted_none = false;
-            if (state.phase == mp::RoomMutatorPhase::built && row->built &&
+            if (state.phase == mutators::RoomMutatorPhase::built && row->built &&
                 row->digest == state.for_digest) {
                 if (!mark->greeted_built || mark->built_for != state.for_digest) {
                     mp::multiplayer_regreet(player.player_id);
@@ -784,7 +786,8 @@ void Runtime::greet_room_peers() {
             }
         } else {
             mark->greeted_built = false;
-            if (state.phase == mp::RoomMutatorPhase::none && mark->saw && !mark->greeted_none) {
+            if (state.phase == mutators::RoomMutatorPhase::none && mark->saw &&
+                !mark->greeted_none) {
                 mp::multiplayer_regreet(player.player_id);
                 mark->greeted_none = true;
             }
@@ -806,13 +809,14 @@ void Runtime::greet_room_peers() {
 void Runtime::remember_wanted() {
     RoomMutatorState& state = ensure_room_mutators();
     const std::string sim = simulation_hash(*this);
-    const mutators::Loadout loadout = mutators::loadout_of(state.chosen, mutator_clash_default());
-    const oa::base::sha256::Digest digest = mutators::loadout_digest(loadout);
-    const uint32_t modes = mutators::presence_clash_mask(loadout);
+    netgame::PresenceMutators field;
+    const uint32_t modes =
+        mutators::presence_host_field(field, state.chosen, mutator_clash_default());
     if (state.wanted_set && state.wanted_stamp == state.chosen_stamp && state.wanted_sim == sim &&
-        state.wanted == digest && state.have_modes && state.modes == modes)
+        state.wanted == field.digest && state.have_modes && state.modes == modes)
         return;
-    state.wanted = digest;
+    state.wanted = field.digest;
+    state.listed = std::move(field.mutators);
     state.modes = modes;
     state.have_modes = true;
     state.wanted_sim = std::move(sim);
@@ -836,7 +840,7 @@ void Runtime::refresh_room_assembly() {
 
 void Runtime::note_unit_sync() {
     RoomMutatorState& state = ensure_room_mutators();
-    if (state.sync_logged || state.phase != mp::RoomMutatorPhase::built || !room_hosting())
+    if (state.sync_logged || state.phase != mutators::RoomMutatorPhase::built || !room_hosting())
         return;
     mp::Lobby& lobby = mp::multiplayer_lobby();
     if (lobby.sync.peer_count <= 0 || !mp::unit_sync_complete(lobby))
@@ -866,7 +870,7 @@ void Runtime::follow_room_mutators() {
         RoomMutatorState* held = room_mutator_state_.get();
         if (held == nullptr)
             return;
-        const bool reload = held->mounted || held->phase == mp::RoomMutatorPhase::built;
+        const bool reload = held->mounted || held->phase == mutators::RoomMutatorPhase::built;
         held->seeded = false;
         held->chosen.clear();
         held->resolved.clear();
@@ -902,13 +906,13 @@ void Runtime::follow_room_mutators() {
             state.assembly.total <= netgame::presence_mutators_max) {
             if (state.mounted && !drop_room_layer())
                 return;
-            const bool already = state.phase == mp::RoomMutatorPhase::failed &&
+            const bool already = state.phase == mutators::RoomMutatorPhase::failed &&
                                  state.for_digest == state.assembly.digest;
             if (!already) {
                 std::cerr << "open-annihilation: mutators: room failed: this battle plays "
                              "with none\n";
                 std::cerr.flush();
-                state.phase = mp::RoomMutatorPhase::failed;
+                state.phase = mutators::RoomMutatorPhase::failed;
                 state.for_digest = state.assembly.digest;
                 state.index = netgame::presence_mutator_index_none;
                 state.total = static_cast<uint8_t>(state.assembly.total);
@@ -927,13 +931,13 @@ void Runtime::follow_room_mutators() {
         }
         if (state.assembly.total > netgame::presence_mutators_max ||
             state.assembly.mutators.size() > state.assembly.total) {
-            if (state.phase != mp::RoomMutatorPhase::failed ||
+            if (state.phase != mutators::RoomMutatorPhase::failed ||
                 state.for_digest != state.assembly.digest ||
                 state.index != netgame::presence_mutator_index_none) {
                 std::cerr << "open-annihilation: mutators: room failed: the list names more than "
                           << netgame::presence_mutators_max << " mutators\n";
                 std::cerr.flush();
-                state.phase = mp::RoomMutatorPhase::failed;
+                state.phase = mutators::RoomMutatorPhase::failed;
                 state.for_digest = state.assembly.digest;
                 state.index = netgame::presence_mutator_index_none;
                 state.total = static_cast<uint8_t>(netgame::presence_mutators_max);
@@ -948,7 +952,7 @@ void Runtime::follow_room_mutators() {
             return;
         }
         if (!netgame::presence_assembly_whole(state.assembly)) {
-            state.phase = mp::RoomMutatorPhase::receiving;
+            state.phase = mutators::RoomMutatorPhase::receiving;
             state.for_digest = state.assembly.digest;
             state.index = netgame::presence_mutator_index_none;
             state.total = state.assembly.total;
@@ -961,11 +965,11 @@ void Runtime::follow_room_mutators() {
         }
         const std::string sim = simulation_hash(*this);
         const bool same = state.for_digest == state.assembly.digest && state.built_sim == sim;
-        if (state.phase == mp::RoomMutatorPhase::built && same) {
+        if (state.phase == mutators::RoomMutatorPhase::built && same) {
             publish_current(false);
             return;
         }
-        if (state.phase == mp::RoomMutatorPhase::failed && same) {
+        if (state.phase == mutators::RoomMutatorPhase::failed && same) {
             drop_room_layer();
             publish_current(false);
             return;
@@ -1003,7 +1007,7 @@ void Runtime::follow_room_mutators() {
                     std::cerr.flush();
                 }
             }
-            state.phase = mp::RoomMutatorPhase::lacking;
+            state.phase = mutators::RoomMutatorPhase::lacking;
             state.for_digest = state.assembly.digest;
             state.index = first_not_has(state.resolve.codes);
             state.total = state.assembly.total;
@@ -1016,7 +1020,7 @@ void Runtime::follow_room_mutators() {
             return;
         }
         state.resolved = state.resolve.list;
-        if (!(state.phase == mp::RoomMutatorPhase::built &&
+        if (!(state.phase == mutators::RoomMutatorPhase::built &&
               state.for_digest == state.resolve.wanted && state.built_sim == sim)) {
             if (!build_room_layer(state.resolved, state.resolve.wanted))
                 return;
@@ -1046,7 +1050,7 @@ void Runtime::follow_room_mutators() {
     }
     remember_wanted();
     if (state.chosen.size() > netgame::presence_mutators_max) {
-        if (!state.over_logged || state.phase != mp::RoomMutatorPhase::failed ||
+        if (!state.over_logged || state.phase != mutators::RoomMutatorPhase::failed ||
             state.for_digest != state.wanted) {
             state.over_logged = true;
             std::cerr << "open-annihilation: mutators: room failed: the list names more than "
@@ -1054,7 +1058,7 @@ void Runtime::follow_room_mutators() {
             std::cerr.flush();
             if (state.mounted)
                 drop_room_layer();
-            state.phase = mp::RoomMutatorPhase::failed;
+            state.phase = mutators::RoomMutatorPhase::failed;
             state.for_digest = state.wanted;
             state.index = netgame::presence_mutator_index_none;
             state.total = static_cast<uint8_t>(netgame::presence_mutators_max);
@@ -1070,13 +1074,13 @@ void Runtime::follow_room_mutators() {
     }
     state.over_logged = false;
     const bool same = state.for_digest == state.wanted && state.built_sim == state.wanted_sim;
-    if (state.phase == mp::RoomMutatorPhase::built && same) {
+    if (state.phase == mutators::RoomMutatorPhase::built && same) {
         publish_current(true);
         greet_room_peers();
         note_unit_sync();
         return;
     }
-    if (state.phase == mp::RoomMutatorPhase::failed && same) {
+    if (state.phase == mutators::RoomMutatorPhase::failed && same) {
         drop_room_layer();
         publish_current(true);
         greet_room_peers();

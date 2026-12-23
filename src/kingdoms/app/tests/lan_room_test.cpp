@@ -8,6 +8,8 @@
 #include "loopback_address.hpp"
 #include "lan.hpp"
 
+#include "oa/data/mod_profile.hpp"
+#include "oa/data/mutators/choice.hpp"
 #include "oa/kingdoms/netgame/launch.hpp"
 #include "oa/kingdoms/session/recording.hpp"
 #include "oa/kingdoms/session/recording/game_file.hpp"
@@ -1184,6 +1186,191 @@ void two_players_seat_computers() {
     pump.join();
 }
 
+/// The host's fields: built, both mutators, "boost" on, and Add for the first.
+constexpr std::string_view host_list_fields =
+    "508600011f3a9ead4b75af378178a3447577f2b6d91a7b6b62f0b1fe9a286e50e3"
+    "137882000000000000000000000000000000000000000000000000000000000000"
+    "0000ff020200000000000000000a72696467652d7061636503312e3293c855433e"
+    "49df840105626f6f737404747275650972696467652d6b697403312e328c8ce1c4"
+    "221f75fa0052040001000000";
+
+/// A guest that built the whole list.
+constexpr std::string_view whole_list_fields =
+    "504c00011f3a9ead4b75af378178a3447577f2b6d91a7b6b62f0b1fe9a286e50e3"
+    "137882000000000000000000000000000000000000000000000000000000000000"
+    "0000ff02020000000000000000";
+
+/// A guest without the second package, which it names and marks not installed.
+constexpr std::string_view missing_package_fields =
+    "504c00021f3a9ead4b75af378178a3447577f2b6d91a7b6b62f0b1fe9a286e50e3"
+    "137882000000000000000000000000000000000000000000000000000000000000"
+    "00000102020400000000000000";
+
+/// A guest that got 17 of 32 mutators: lacking, with no position named or marked.
+constexpr std::string_view partial_list_fields =
+    "504c000260c7e6b73854cedf2d1ad9cc0a30e82e3603e0c4bae429fee28d685c81"
+    "d6ae46000000000000000000000000000000000000000000000000000000000000"
+    "0000ff20110000000000000000";
+
+/// A mod's id, name and version, and its profile's digest.
+constexpr std::string_view mod_fields =
+    "10120005612d6d6f640541204d6f6403312e3000002020005c5c5c5c5c5c5c5c5c"
+    "5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c";
+
+/// The profile's digest alone, for a mod whose version is too long to send.
+constexpr std::string_view refused_version_fields =
+    "2020005c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c"
+    "5c5c";
+
+/// What each side of a room sent of the mod and the mutators it plays: the
+/// fields of its first agreement record after the engine's own, as hex digits.
+struct AgreementFields {
+    std::string host;
+    std::string guest;
+};
+
+/// The fields after the engine's in the first agreement frame a room logged.
+std::string first_agreement(const std::string& log) {
+    // The frame's header, then the record's type, length and version.
+    constexpr std::size_t before_fields = 2 * (4 + 1 + 2 + 1);
+    // A field's tag and its length, low byte first.
+    constexpr std::size_t field_header = 2 * (1 + 2);
+    std::smatch found;
+    if (!std::regex_search(log, found, std::regex("Kingdoms agreement frame ([0-9a-f]+) sealed")))
+        return "no agreement";
+    const std::string digits = found[1].str().substr(before_fields);
+    if (!digits.starts_with("01"))
+        return "no engine field";
+    const auto engine_bytes = std::stoul(digits.substr(2, 2), nullptr, 16);
+    return digits.substr(field_header + 2 * engine_bytes);
+}
+
+/// Seats one guest in a host's room and returns what each said of its loadout.
+///
+/// @param base the first of two loopback addresses of the room's own
+/// @param profile the mod both play, or null
+/// @param chosen the host's mutators
+/// @param guest_folder the guest's Mutators folder
+AgreementFields exchange_loadouts(
+    int base,
+    const oa::data::mod_profile::ModProfile* profile,
+    std::span<const oa::data::mutators::ResolvedMutator> chosen,
+    const std::filesystem::path& guest_folder
+) {
+    const auto address = oa::kingdoms::app::tests::loopback_address;
+    std::ostringstream host_log;
+    std::ostringstream guest_log;
+    LanRoom host(true, host_log);
+    LanRoom guest(false, guest_log);
+    host.set_loadout(profile, chosen, {});
+    guest.set_loadout(profile, {}, guest_folder);
+    OA_CHECK(host.name("Ada", "Quartet") && guest.name("Bea", "Quartet"));
+    OA_CHECK(host.addresses(address(base), ""));
+    OA_CHECK(guest.addresses(address(base + 1), address(base)));
+    OA_CHECK(host.connect().empty());
+    std::atomic<bool> stop{};
+    std::thread pump([&] {
+        while (!stop && host.poll(true).empty())
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    });
+    for (int attempt = 0; attempt < 20 && !guest.selection(); ++attempt)
+        if (!guest.search().empty())
+            break;
+    OA_CHECK(guest.selection() != nullptr);
+    OA_CHECK(guest.connect().empty());
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (std::chrono::steady_clock::now() < deadline &&
+           guest_log.str().find("Kingdoms agreement frame") == std::string::npos &&
+           guest.poll(true).empty())
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    stop = true;
+    pump.join();
+    return {first_agreement(host_log.str()), first_agreement(guest_log.str())};
+}
+
+/// Writes a mutator package that names its clash mode and has one toggle.
+void write_mutator(const std::filesystem::path& folder, const std::string& id, const char* mode) {
+    std::filesystem::create_directories(folder / id);
+    std::ofstream(folder / id / "oamut.yaml", std::ios::binary)
+        << "oamut: 1\nid: " << id << "\nname: \"Ridge\"\nversion: \"1.2\"\nauthor:\n"
+        << "  name: \"Ada\"\ntags: [\"gameplay\"]\nworks-with: [\"*\"]\nlayers: [\"units\"]\n"
+        << "clashes: " << mode << "\noptions:\n  boost:\n    type: toggle\n"
+        << "    label: \"Boost\"\n    default: false\n";
+    std::ofstream(folder / id / "mutator.lua", std::ios::binary)
+        << "function mutate(ctx)\n  return {}\nend\n";
+}
+
+/// The mutator of an id installed in a folder, its toggle on when asked.
+oa::data::mutators::ResolvedMutator
+installed_mutator(const std::filesystem::path& folder, const std::string& id, bool boost) {
+    namespace mutators = oa::data::mutators;
+    mutators::MutatorChoice choice;
+    choice.target = id;
+    if (boost)
+        choice.options.emplace_back("boost", "true");
+    std::string error;
+    auto found = mutators::resolve_choice(choice, folder, &error);
+    if (!found)
+        std::fprintf(stderr, "%s: %s\n", id.c_str(), error.c_str());
+    OA_CHECK(found.has_value());
+    return found.value_or(mutators::ResolvedMutator{});
+}
+
+/// Tells whether a side sent the bytes expected, and prints the ones it sent when not.
+bool same_bytes(const char* what, const std::string& sent, std::string_view expected) {
+    if (sent == expected)
+        return true;
+    std::fprintf(stderr, "%s: %s\n", what, sent.c_str());
+    return false;
+}
+
+/// The bytes a room's host and guest say of the host's mutators: a whole
+/// list the guest builds, a package the guest does not have, and a list too
+/// long for one record. A mod whose version the record refuses is not sent.
+void rooms_say_what_they_play() {
+    const auto scratch = oa::test::make_scratch_directory("kingdoms-lan-loadout");
+    const auto full = scratch / "full";
+    const auto part = scratch / "part";
+    write_mutator(full, "ridge-pace", "add");
+    write_mutator(full, "ridge-kit", "replace");
+    write_mutator(part, "ridge-pace", "add");
+    const std::vector chosen{
+        installed_mutator(full, "ridge-pace", true), installed_mutator(full, "ridge-kit", false)
+    };
+
+    const auto whole = exchange_loadouts(103, nullptr, chosen, full);
+    OA_CHECK(same_bytes("whole list, host", whole.host, host_list_fields));
+    OA_CHECK(same_bytes("whole list, guest", whole.guest, whole_list_fields));
+
+    const auto missing = exchange_loadouts(105, nullptr, chosen, part);
+    OA_CHECK(missing.host == whole.host);
+    OA_CHECK(same_bytes("missing package, guest", missing.guest, missing_package_fields));
+
+    // Thirty-two mutators whose names alone need more than one record.
+    std::vector<oa::data::mutators::ResolvedMutator> many;
+    for (int at = 0; at < 32; ++at) {
+        auto one = chosen[1];
+        one.manifest.id = "a-mutator-with-a-long-name-of-its-own-" + std::to_string(at);
+        many.push_back(std::move(one));
+    }
+    const auto partial = exchange_loadouts(107, nullptr, many, full);
+    OA_CHECK(same_bytes("partial list, guest", partial.guest, partial_list_fields));
+
+    oa::data::mod_profile::ModProfile profile;
+    profile.id = "a-mod";
+    profile.name = "A Mod";
+    profile.version = "1.0";
+    profile.sim_hash.fill(0x5c);
+    const auto named = exchange_loadouts(109, &profile, {}, full);
+    OA_CHECK(same_bytes("a mod, host", named.host, mod_fields));
+    OA_CHECK(named.guest == named.host);
+    profile.version = std::string(33, '1');
+    const auto refused = exchange_loadouts(111, &profile, {}, full);
+    OA_CHECK(same_bytes("a refused version, host", refused.host, refused_version_fields));
+    OA_CHECK(refused.guest == refused.host);
+    std::filesystem::remove_all(scratch);
+}
+
 /// A guest that gives the other players another address, as one inside a
 /// container must, announces its player at that address.
 void guest_announces_the_advertised_address() {
@@ -1247,6 +1434,7 @@ int main() {
     four_players_settle_the_room();
     two_players_seat_computers();
     guest_announces_the_advertised_address();
+    rooms_say_what_they_play();
 #else
     std::puts("Four rooms need four loopback addresses, which only Linux routes by default.");
 #endif

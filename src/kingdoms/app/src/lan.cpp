@@ -870,13 +870,13 @@ struct LanRoom::Room : MatchState {
         wire::PresenceRecord record;
         record.engine = wire::PresenceEngine{OA_ENGINE_VERSION, "", ""};
         if (profile) {
-            wire::PresenceRecord probe;
-            probe.mod = wire::PresenceMod{profile->id, profile->name, profile->version, 0};
-            uint8_t bytes[wire::presence_record_max_bytes];
-            std::size_t written = 0;
-            // A name the record refuses is left out; the profile's digest still compares.
-            if (wire::encode_presence(probe, bytes, sizeof bytes, &written) == wire::WireError::ok)
-                record.mod = probe.mod;
+            // A mod the record refuses is left out; the profile's digest still compares.
+            mut::presence_keep_field(
+                record,
+                &wire::PresenceRecord::mod,
+                {profile->id, profile->name, profile->version, 0},
+                mut::OversizedField::refused
+            );
             record.sim_hash = profile->sim_hash;
         }
         return record;
@@ -886,16 +886,11 @@ struct LanRoom::Room : MatchState {
     bool send_host_agreement(uint32_t to) {
         auto record = identity_record();
         if (!own_mutators.empty()) {
-            const auto loadout = mut::loadout_of(own_mutators);
-            wire::PresenceMutators field;
+            auto& field = record.mutators.emplace();
             field.built = true;
-            field.digest = mut::loadout_digest(loadout);
-            field.total =
-                static_cast<uint8_t>(std::min(own_mutators.size(), wire::presence_mutators_max));
-            field.held = field.total;
-            mut::presence_host_items(field, own_mutators);
-            record.mutators = std::move(field);
-            record.mutator_modes = mut::presence_clash_mask(loadout);
+            record.mutator_modes = mut::presence_host_field(
+                field, own_mutators, oa::formats::oamut::ClashMode::replace
+            );
         }
         return send_agreement(record, to);
     }
@@ -920,23 +915,24 @@ struct LanRoom::Room : MatchState {
         if (host.mutators) {
             wire::PresenceLoadoutAssembly assembly;
             static_cast<void>(wire::presence_assembly_take(assembly, host));
-            wire::PresenceMutators field;
-            field.digest = assembly.digest;
-            field.total = assembly.total;
-            field.held = static_cast<uint8_t>(assembly.mutators.size());
+            mut::HostLoadoutBuild build;
+            mut::RoomListState state{
+                .phase = mut::RoomMutatorPhase::receiving,
+                .digest = assembly.digest,
+                .total = assembly.total,
+                .held = static_cast<uint8_t>(assembly.mutators.size())
+            };
             if (!wire::presence_assembly_whole(assembly)) {
-                field.lacking = true;
                 if (problem.empty())
                     problem = "The host's mutator list did not arrive whole.";
             } else {
                 const auto listing = oa::data::mutator_library::list_installed(mutators_folder);
-                auto build = mut::build_host_loadout(listing, assembly, host.mutator_modes);
+                build = mut::build_host_loadout(listing, assembly, host.mutator_modes);
                 for (std::size_t at = 0; at < build.codes.size(); ++at) {
                     const auto code = build.codes[at];
-                    wire::presence_mutator_set_state(field.states, static_cast<uint8_t>(at), code);
-                    if (code == 0 || field.index != wire::presence_mutator_index_none)
+                    if (code == 0 || state.index != wire::presence_mutator_index_none)
                         continue;
-                    field.index = static_cast<uint8_t>(at);
+                    state.index = static_cast<uint8_t>(at);
                     if (problem.empty())
                         problem =
                             (code == 1
@@ -944,12 +940,13 @@ struct LanRoom::Room : MatchState {
                                  : "This machine has another release of the host's mutator ") +
                             assembly.mutators[at].id + ".";
                 }
-                field.built = build.ok;
-                field.lacking = !build.ok;
+                state.phase =
+                    build.ok ? mut::RoomMutatorPhase::built : mut::RoomMutatorPhase::lacking;
+                state.codes = build.codes;
                 if (build.ok)
                     played = std::move(build.resolved);
             }
-            reply.mutators = std::move(field);
+            reply.mutators = mut::presence_state_field(state, mut::PartialList::lacking);
         }
         peer_room[host_seat] = host;
         out << "Kingdoms host loadout: " << (host.mod ? host.mod->id : std::string{"no mod"})

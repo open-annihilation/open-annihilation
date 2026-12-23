@@ -1054,51 +1054,6 @@ void test_legacy_checksum_is_compared() {
     expect(presence, "a peer without checksums still agrees by presence");
 }
 
-/// The field a guest publishes follows the phase, including a return to an earlier list.
-void test_field_follows_the_phase() {
-    ng::PresenceDigest x{};
-    x.fill(0x11);
-    ng::PresenceDigest y{};
-    y.fill(0x44);
-    ng::PresenceDigest folded{};
-    folded.fill(0x22);
-    ng::PresenceMutators field;
-    expect(
-        mp::lobby_room_mutator_field(
-            mp::RoomMutatorPhase::built,
-            x,
-            folded,
-            ng::presence_mutator_index_none,
-            1,
-            1,
-            {},
-            &field
-        ) && field.built &&
-            field.digest == x && field.layer_digest == folded,
-        "a built list publishes its mutator digest"
-    );
-    expect(
-        mp::lobby_room_mutator_field(
-            mp::RoomMutatorPhase::receiving,
-            y,
-            folded,
-            ng::presence_mutator_index_none,
-            2,
-            1,
-            {},
-            &field
-        ) && !field.built &&
-            field.digest == y && field.layer_digest == ng::PresenceDigest{} &&
-            field.failed == false,
-        "a list that is not whole publishes receiving"
-    );
-    expect(
-        mp::lobby_room_mutator_field(mp::RoomMutatorPhase::built, x, folded, 1, 2, 2, {}, &field) &&
-            field.built && field.digest == x && field.layer_digest == folded && field.index == 1,
-        "returning to the first list publishes that list again"
-    );
-}
-
 /// Hands the guest a record from the host in slot 1.
 ///
 /// @param guest the guest's room
@@ -1903,7 +1858,6 @@ int main() {
     test_greeting_restarts_the_guest();
     test_rebuild_keeps_a_finished_legacy_peer();
     test_legacy_checksum_is_compared();
-    test_field_follows_the_phase();
     test_new_room_forgets_the_host_list();
     test_classic_joiner();
     test_classic_seated();

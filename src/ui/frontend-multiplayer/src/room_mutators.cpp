@@ -225,53 +225,6 @@ bool lobby_hosts(Lobby& lobby) noexcept {
     return lobby.game != nullptr && (local_info(lobby).role & kRoleHost) != 0;
 }
 
-bool lobby_room_mutator_field(
-    RoomMutatorPhase phase,
-    const netgame::PresenceDigest& digest,
-    const netgame::PresenceDigest& folded,
-    uint8_t index,
-    uint8_t total,
-    uint8_t held,
-    std::span<const uint8_t> codes,
-    netgame::PresenceMutators* out
-) {
-    if (out == nullptr || phase == RoomMutatorPhase::none)
-        return false;
-    if (total < 1 || total > netgame::presence_mutators_max || held > total)
-        return false;
-    netgame::PresenceMutators field;
-    field.digest = digest;
-    field.total = total;
-    field.held = held;
-    field.index = netgame::presence_mutator_index_none;
-    switch (phase) {
-    case RoomMutatorPhase::receiving:
-        break;
-    case RoomMutatorPhase::lacking:
-        field.lacking = true;
-        field.index = index;
-        break;
-    case RoomMutatorPhase::built:
-        field.built = true;
-        field.layer_digest = folded;
-        field.index = index;
-        break;
-    case RoomMutatorPhase::failed:
-        field.failed = true;
-        field.index = index;
-        break;
-    case RoomMutatorPhase::none:
-        break;
-    }
-    for (uint8_t at = 0; at < total; ++at) {
-        const uint8_t code =
-            at < codes.size() ? codes[at] : static_cast<uint8_t>(MutatorHave::unknown);
-        netgame::presence_mutator_set_state(field.states, at, code);
-    }
-    *out = std::move(field);
-    return true;
-}
-
 MutatorHave lobby_mutator_have(Lobby& lobby, int32_t slot, uint8_t position) noexcept {
     if (position >= netgame::presence_mutators_max)
         return MutatorHave::unknown;

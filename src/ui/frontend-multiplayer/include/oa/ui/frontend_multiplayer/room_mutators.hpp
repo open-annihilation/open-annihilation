@@ -54,40 +54,6 @@ enum class MutatorsHold : uint8_t {
     other_sim_hash, ///< an OA player plays another sim hash
 };
 
-/// What the battle room last did with one mutator list.
-enum class RoomMutatorPhase : uint8_t {
-    none,      ///< this room plays no mutators
-    receiving, ///< the host's list has not all arrived
-    lacking,   ///< a mutator of the list is not installed here
-    built,     ///< the list was built
-    failed,    ///< the build stopped
-};
-
-/// Fills the mutators field one room phase sends, with no mutators in it.
-///
-/// Built carries `folded` and `index`. Any other phase leaves the layer
-/// digest zero. A code list shorter than `total` marks the rest unknown.
-///
-/// @param phase the phase
-/// @param digest the loadout digest the phase is for
-/// @param folded the mutator digest, read only while built
-/// @param index the mutator the phase names, or presence_mutator_index_none
-/// @param total how many mutators the loadout names
-/// @param held how many leading mutators the sender holds
-/// @param codes one have-code per position; empty marks every position unknown
-/// @param[out] out the field
-/// @return false for none, or when total is outside 1 to 32
-[[nodiscard]] bool lobby_room_mutator_field(
-    RoomMutatorPhase phase,
-    const netgame::PresenceDigest& digest,
-    const netgame::PresenceDigest& folded,
-    uint8_t index,
-    uint8_t total,
-    uint8_t held,
-    std::span<const uint8_t> codes,
-    netgame::PresenceMutators* out
-);
-
 /// Tells whether a slot is an Open Annihilation human or watcher of another machine.
 ///
 /// Remote, playing, and carrying the engine signature. A 3.1c player and this

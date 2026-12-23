@@ -38,6 +38,7 @@
 #include "oa/netgame/match/session_lobby.hpp"
 #include "oa/netgame/presence.hpp"
 #include "oa/netgame/records.hpp"
+#include "oa/netgame/room_loadout/room_loadout.hpp"
 #include "oa/netgame/unicode_chat.hpp"
 #include "oa/netgame/unit_state.hpp"
 #include "oa/app/netgame/extension_api.hpp"
@@ -991,17 +992,6 @@ std::string played_content_key(const PresencePlayed& played) {
     return key;
 }
 
-/// Tells whether every field of a record keeps the record's rules.
-///
-/// @param record the record
-/// @return true when it encodes, or is refused only for its size
-bool presence_keeps_rules(const oa::netgame::PresenceRecord& record) {
-    uint8_t bytes[oa::netgame::presence_record_max_bytes];
-    std::size_t written = 0;
-    return oa::netgame::encode_presence(record, bytes, sizeof bytes, &written) !=
-           oa::netgame::WireError::bad_argument;
-}
-
 /// Writes this machine's presence record from its facts, without a map pack.
 ///
 /// A fact that breaks the record's rules is left out: a platform or
@@ -1032,6 +1022,9 @@ std::vector<uint8_t> write_presence_record(
     std::optional<uint32_t> enhanced_room
 ) {
     namespace ng = oa::netgame;
+    namespace room = oa::data::mutators;
+    // The host's map pack shares the record, so its size is settled at the end.
+    constexpr auto oversized = room::OversizedField::accepted;
     const auto report = [&](uint32_t problem, const char* what) {
         if ((reported & problem) != 0)
             return;
@@ -1043,58 +1036,52 @@ std::vector<uint8_t> write_presence_record(
 
     ng::PresenceEngine engine{presence_engine_text(), facts.platform, facts.architecture};
     probe.engine = ng::PresenceEngine{engine.version, engine.platform, ""};
-    if (!presence_keeps_rules(probe)) {
+    if (!room::presence_accepts(probe, oversized)) {
         report(presence_problem::platform, "the platform's name");
         engine.platform.clear();
     }
     probe.engine = ng::PresenceEngine{engine.version, "", engine.architecture};
-    if (!presence_keeps_rules(probe)) {
+    if (!room::presence_accepts(probe, oversized)) {
         report(presence_problem::architecture, "the architecture's name");
         engine.architecture.clear();
     }
-    probe = {};
-    probe.engine = engine;
-    if (presence_keeps_rules(probe))
-        record.engine = std::move(engine);
-    else
+    if (room::presence_keep_field(
+            record, &ng::PresenceRecord::engine, std::move(engine), oversized
+        ) == room::FieldKept::left_out)
         report(presence_problem::engine, "the engine's version");
     // Whether this machine can fetch content, so that the host's card and
     // a joiner's GET MAP can tell.
     record.content = ng::PresenceContent{facts.fetches_content};
 
     if (played.announce_bundles) {
-        probe = {};
-        probe.bundles =
-            ng::PresenceBundles{played.base_game, played.expansions, played.differs_from_known};
-        if (presence_keeps_rules(probe))
-            record.bundles = std::move(probe.bundles);
-        else
+        if (room::presence_keep_field(
+                record,
+                &ng::PresenceRecord::bundles,
+                {played.base_game, played.expansions, played.differs_from_known},
+                oversized
+            ) == room::FieldKept::left_out)
             report(presence_problem::bundles, "the base game or an expansion");
     }
-    if (!played.language.empty()) {
-        probe = {};
-        probe.language = played.language;
-        if (presence_keeps_rules(probe))
-            record.language = std::move(probe.language);
-    }
+    if (!played.language.empty())
+        room::presence_keep_field(
+            record, &ng::PresenceRecord::language, played.language, oversized
+        );
 
     if (facts.mod) {
         const auto& mod = *facts.mod;
-        probe = {};
+        auto kept = room::FieldKept::left_out;
         if (mod.packaging_revision >= 0 &&
-            mod.packaging_revision <= std::numeric_limits<uint16_t>::max()) {
-            probe.mod = ng::PresenceMod{
-                mod.id, mod.name, mod.version, static_cast<uint16_t>(mod.packaging_revision)
-            };
-            if (!presence_keeps_rules(probe)) {
-                probe.mod->version.clear();
-                if (presence_keeps_rules(probe))
-                    report(presence_problem::mod_version, "the mod's version");
-            }
-        }
-        if (probe.mod && presence_keeps_rules(probe))
-            record.mod = std::move(probe.mod);
-        else
+            mod.packaging_revision <= std::numeric_limits<uint16_t>::max())
+            kept = room::presence_keep_field(
+                record,
+                &ng::PresenceRecord::mod,
+                {mod.id, mod.name, mod.version, static_cast<uint16_t>(mod.packaging_revision)},
+                oversized,
+                [](ng::PresenceMod& refused) { refused.version.clear(); }
+            );
+        if (kept == room::FieldKept::shortened)
+            report(presence_problem::mod_version, "the mod's version");
+        else if (kept == room::FieldKept::left_out)
             report(presence_problem::mod, "the mod: its id, name or packaging revision");
     }
     // The origin is the mod's, so it goes only with the mod. A descriptor
@@ -1102,48 +1089,39 @@ std::vector<uint8_t> write_presence_record(
     constexpr std::size_t url_most_bytes = 255;
     if (record.mod && facts.mod_origin) {
         const auto& origin = *facts.mod_origin;
-        probe = {};
+        auto kept = room::FieldKept::left_out;
         if (origin.catalogue_release >= 1 &&
-            origin.catalogue_release <= std::numeric_limits<uint32_t>::max()) {
-            probe.mod_origin = ng::PresenceOrigin{
-                origin.registry,
-                origin.descriptor_url.size() > url_most_bytes ? std::string{}
-                                                              : origin.descriptor_url,
-                static_cast<uint32_t>(origin.catalogue_release),
-                origin.sha256
-            };
-            if (!presence_keeps_rules(probe))
-                probe.mod_origin->descriptor_url.clear();
-        }
-        if (probe.mod_origin && presence_keeps_rules(probe))
-            record.mod_origin = std::move(probe.mod_origin);
-        else
+            origin.catalogue_release <= std::numeric_limits<uint32_t>::max())
+            kept = room::presence_keep_field(
+                record,
+                &ng::PresenceRecord::mod_origin,
+                {origin.registry,
+                 origin.descriptor_url.size() > url_most_bytes ? std::string{}
+                                                               : origin.descriptor_url,
+                 static_cast<uint32_t>(origin.catalogue_release),
+                 origin.sha256},
+                oversized,
+                [](ng::PresenceOrigin& refused) { refused.descriptor_url.clear(); }
+            );
+        if (kept == room::FieldKept::left_out)
             report(presence_problem::mod_origin, "where the mod was published");
     }
     record.sim_hash = facts.sim_hash;
     record.enhanced_highest_revision = enhanced_highest;
     record.enhanced_room_revision = enhanced_room;
 
-    if (mutators != nullptr) {
-        probe = {};
-        probe.mutators = *mutators;
-        if (presence_keeps_rules(probe))
-            record.mutators = std::move(probe.mutators);
-        else
-            report(presence_problem::mutators, "the mutator list");
-    }
+    if (mutators != nullptr &&
+        room::presence_keep_field(record, &ng::PresenceRecord::mutators, *mutators, oversized) ==
+            room::FieldKept::left_out)
+        report(presence_problem::mutators, "the mutator list");
     // The host sends each mutator's mode whenever it sends the list. A mask
     // the record refuses is left out, and a guest then builds every mode
     // as Replace.
-    if (record.mutators && mutator_modes) {
-        probe = {};
-        probe.mutators = *record.mutators;
-        probe.mutator_modes = *mutator_modes;
-        if (presence_keeps_rules(probe))
-            record.mutator_modes = *mutator_modes;
-        else
-            report(presence_problem::mutator_modes, "the mutator modes");
-    }
+    if (record.mutators && mutator_modes &&
+        room::presence_keep_field(
+            record, &ng::PresenceRecord::mutator_modes, *mutator_modes, oversized
+        ) == room::FieldKept::left_out)
+        report(presence_problem::mutator_modes, "the mutator modes");
 
     const auto hacks =
         [&](const std::vector<std::string>& ids, uint32_t problem, const char* what) {
@@ -1154,7 +1132,7 @@ std::vector<uint8_t> write_presence_record(
             for (const auto& id : ids) {
                 probe = {};
                 probe.game_hacks = ng::PresenceHacks{1, {id}};
-                if (presence_keeps_rules(probe))
+                if (room::presence_accepts(probe, oversized))
                     list.ids.push_back(id);
                 else
                     report(problem, what);
@@ -1172,7 +1150,7 @@ std::vector<uint8_t> write_presence_record(
     for (const auto& override : facts.overrides) {
         probe = {};
         probe.developer = ng::PresenceDeveloper{false, 1, {{override.hack, override.on}}};
-        if (presence_keeps_rules(probe))
+        if (room::presence_accepts(probe, oversized))
             developer.overrides.push_back(ng::PresenceOverride{override.hack, override.on});
         else
             report(presence_problem::override_id, "an override's hack id");

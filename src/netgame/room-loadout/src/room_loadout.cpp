@@ -7,6 +7,7 @@
 #include "oa/formats/oamut/manifest.hpp"
 #include "oa/netgame/transport/presence_codec.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstring>
 #include <string_view>
@@ -60,6 +61,59 @@ manifest_option(const oamut::Manifest& manifest, std::string_view id) noexcept {
     return nullptr;
 }
 
+/// The host's mutators as its field names them: each one's id, version,
+/// package prefix and the options that differ from the manifest's defaults.
+///
+/// @param chosen the mutators, top first
+/// @return the first 32, each with its first eight options that fit the wire
+std::vector<netgame::PresenceMutator> host_items(std::span<const ResolvedMutator> chosen) {
+    std::vector<netgame::PresenceMutator> items;
+    items.reserve(std::min(chosen.size(), netgame::presence_mutators_max));
+    for (const ResolvedMutator& one : chosen) {
+        if (items.size() >= netgame::presence_mutators_max)
+            break;
+        netgame::PresenceMutator item;
+        item.id = one.manifest.id;
+        item.version = oamut::version_text(one.manifest.version);
+        std::memcpy(item.sha256_prefix.data(), one.package.data(), item.sha256_prefix.size());
+        for (const LoadoutOption& option : one.options) {
+            if (item.options.size() >= netgame::presence_mutator_options_max)
+                break;
+            const oamut::Option* defined = manifest_option(one.manifest, option.id);
+            if (defined == nullptr)
+                continue;
+            const std::string value = option_text(option);
+            if (value == option_text(default_option(*defined)))
+                continue;
+            if (!wire_key(option.id) || !wire_value(value))
+                continue;
+            netgame::PresenceMutatorOption wire;
+            wire.key = option.id;
+            wire.value = value;
+            item.options.push_back(std::move(wire));
+        }
+        items.push_back(std::move(item));
+    }
+    return items;
+}
+
+/// One bit per mutator sent: set means Add, clear means Replace.
+///
+/// @param loadout the loadout, modes already in force
+/// @return the mask
+uint32_t clash_mask(const Loadout& loadout) noexcept {
+    uint32_t mask = 0;
+    const std::size_t count = loadout.entries.size() < netgame::presence_mutators_max
+                                  ? loadout.entries.size()
+                                  : netgame::presence_mutators_max;
+    for (std::size_t at = 0; at < count; ++at) {
+        if (loadout.entries[at].clashes != oamut::ClashMode::add)
+            continue;
+        mask |= uint32_t{1} << static_cast<unsigned>(at);
+    }
+    return mask;
+}
+
 } // namespace
 
 std::string presence_options_refused(std::span<const ResolvedMutator> chosen, uint8_t* position) {
@@ -86,48 +140,54 @@ std::string presence_options_refused(std::span<const ResolvedMutator> chosen, ui
     return {};
 }
 
-void presence_host_items(
-    netgame::PresenceMutators& field, std::span<const ResolvedMutator> chosen
-) {
-    field.mutators.reserve(field.mutators.size() + chosen.size());
-    for (const ResolvedMutator& one : chosen) {
-        if (field.mutators.size() >= netgame::presence_mutators_max)
-            break;
-        netgame::PresenceMutator item;
-        item.id = one.manifest.id;
-        item.version = oamut::version_text(one.manifest.version);
-        std::memcpy(item.sha256_prefix.data(), one.package.data(), item.sha256_prefix.size());
-        for (const LoadoutOption& option : one.options) {
-            if (item.options.size() >= netgame::presence_mutator_options_max)
-                break;
-            const oamut::Option* defined = manifest_option(one.manifest, option.id);
-            if (defined == nullptr)
-                continue;
-            const std::string value = option_text(option);
-            if (value == option_text(default_option(*defined)))
-                continue;
-            if (!wire_key(option.id) || !wire_value(value))
-                continue;
-            netgame::PresenceMutatorOption wire;
-            wire.key = option.id;
-            wire.value = value;
-            item.options.push_back(std::move(wire));
-        }
-        field.mutators.push_back(std::move(item));
-    }
+bool presence_accepts(const netgame::PresenceRecord& record, OversizedField oversized) noexcept {
+    uint8_t bytes[netgame::presence_record_max_bytes];
+    std::size_t written = 0;
+    const auto error = netgame::encode_presence(record, bytes, sizeof bytes, &written);
+    return error == netgame::WireError::ok ||
+           (error == netgame::WireError::buffer_too_small && oversized == OversizedField::accepted);
 }
 
-uint32_t presence_clash_mask(const Loadout& loadout) noexcept {
-    uint32_t mask = 0;
-    const std::size_t count = loadout.entries.size() < netgame::presence_mutators_max
-                                  ? loadout.entries.size()
-                                  : netgame::presence_mutators_max;
-    for (std::size_t at = 0; at < count; ++at) {
-        if (loadout.entries[at].clashes != oamut::ClashMode::add)
-            continue;
-        mask |= uint32_t{1} << static_cast<unsigned>(at);
+uint32_t presence_host_field(
+    netgame::PresenceMutators& field,
+    std::span<const ResolvedMutator> chosen,
+    oamut::ClashMode clash_default
+) {
+    const Loadout loadout = loadout_of(chosen, clash_default);
+    field.digest = loadout_digest(loadout);
+    field.total = static_cast<uint8_t>(std::min(chosen.size(), netgame::presence_mutators_max));
+    field.held = field.total;
+    field.mutators = host_items(chosen);
+    return clash_mask(loadout);
+}
+
+std::optional<netgame::PresenceMutators>
+presence_state_field(const RoomListState& state, PartialList partial) {
+    if (state.phase == RoomMutatorPhase::none || state.total < 1 ||
+        state.total > netgame::presence_mutators_max || state.held > state.total)
+        return std::nullopt;
+    netgame::PresenceMutators field;
+    field.digest = state.digest;
+    field.total = state.total;
+    field.held = state.held;
+    if (state.phase == RoomMutatorPhase::receiving) {
+        field.lacking = partial == PartialList::lacking;
+        if (field.lacking)
+            return field;
+    } else {
+        field.index = state.index;
+        field.lacking = state.phase == RoomMutatorPhase::lacking;
+        field.built = state.phase == RoomMutatorPhase::built;
+        field.failed = state.phase == RoomMutatorPhase::failed;
+        if (field.built)
+            field.layer_digest = state.folded;
     }
-    return mask;
+    constexpr uint8_t not_known = 3;
+    for (uint8_t at = 0; at < state.total; ++at) {
+        const uint8_t code = at < state.codes.size() ? state.codes[at] : not_known;
+        netgame::presence_mutator_set_state(field.states, at, code);
+    }
+    return field;
 }
 
 void presence_apply_modes(
