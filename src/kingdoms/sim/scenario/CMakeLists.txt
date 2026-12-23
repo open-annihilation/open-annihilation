@@ -29,6 +29,7 @@ target_link_libraries(oa-kingdoms-sim-scenario
   PRIVATE
     oa::sim::particle_steps
     oa::base::bytes
+    oa::base::text
     oa::kingdoms::sim::health
     oa::base::game_math
     oa::data::mission_bind

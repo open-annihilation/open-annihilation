@@ -7,7 +7,7 @@ add_library(oa::kingdoms::data::defs_sounds ALIAS oa-kingdoms-data-defs-sounds)
 target_include_directories(oa-kingdoms-data-defs-sounds PUBLIC include)
 target_link_libraries(oa-kingdoms-data-defs-sounds
   PUBLIC oa::formats::tdf oa::kingdoms::core::game)
-target_link_libraries(oa-kingdoms-data-defs-sounds PRIVATE oa::formats::hpi oa-options
+target_link_libraries(oa-kingdoms-data-defs-sounds PRIVATE oa::base::text oa::formats::hpi oa-options
   oa::kingdoms::data::tdf)
 target_compile_features(oa-kingdoms-data-defs-sounds PUBLIC cxx_std_20)
 

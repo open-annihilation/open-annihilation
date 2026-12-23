@@ -6,6 +6,8 @@
 
 #include "oa/kingdoms/ui/frontend.hpp"
 
+#include "oa/base/text.hpp"
+
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -26,28 +28,6 @@ Function need(Function function, const char* name) {
     std::fprintf(stderr, "missing %s\n", what);
     std::fflush(stderr);
     std::abort();
-}
-
-/// Folds A-Z to a-z. Other bytes stay as they are.
-unsigned char fold_ascii(unsigned char value) {
-    unsigned char folded = static_cast<unsigned char>(value - 0x41);
-    unsigned char bias = static_cast<unsigned char>(-(folded < 0x1a));
-    bias = static_cast<unsigned char>(bias & 0x20);
-    folded = static_cast<unsigned char>(folded + bias);
-    return static_cast<unsigned char>(folded + 0x41);
-}
-
-bool folded_equal(const char* left, const char* right) {
-    for (;;) {
-        const unsigned char a = fold_ascii(static_cast<unsigned char>(*left));
-        const unsigned char b = fold_ascii(static_cast<unsigned char>(*right));
-        if (a != b)
-            return false;
-        if (a == 0)
-            return true;
-        ++left;
-        ++right;
-    }
 }
 
 /// Copies at most `count - 1` bytes and writes a terminator when `count` is positive.
@@ -342,7 +322,7 @@ char* help_keyword_token(char* scratch, const char* keyword, const char* text) {
     char* token = next_token(cursor);
     while (token != nullptr) {
         char* next = next_token(cursor);
-        if (folded_equal(token, keyword))
+        if (oa::base::text::iequals(token, keyword))
             return next;
         token = next;
     }

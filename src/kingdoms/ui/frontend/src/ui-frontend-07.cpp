@@ -6,6 +6,8 @@
 
 #include "oa/kingdoms/ui/frontend.hpp"
 
+#include "oa/base/text.hpp"
+
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -74,16 +76,6 @@ int32_t upper_word(int32_t word) {
     if (word >= static_cast<int32_t>('a') && word <= static_cast<int32_t>('z'))
         return word - 0x20;
     return word;
-}
-
-bool same_book(const char* left, const char* right) {
-    while (upper_word(*left) == upper_word(*right)) {
-        if (*left == '\0')
-            return true;
-        ++left;
-        ++right;
-    }
-    return false;
 }
 
 bool missing_text(const char* text) {
@@ -969,7 +961,7 @@ int32_t ui_open_main_menu(
             const char* book_name = "";
             if (book->name != nullptr)
                 book_name = book->name;
-            if (!same_book(campaign, book_name)) {
+            if (!oa::base::text::iequals(campaign, book_name)) {
                 const char* label = need(hooks.lookup, "lookup")(hooks.context, campaign);
                 const char* profile = "";
                 if (profile_name != nullptr)

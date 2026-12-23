@@ -5,12 +5,14 @@
 
 #include "oa/kingdoms/data/defs_sounds.hpp"
 
+#include "oa/base/text.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/kingdoms/data/tdf/folder.hpp"
 
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
+#include <string_view>
 
 namespace oa::kingdoms::data::defs_sounds {
 using data::tdf::FileResult;
@@ -54,22 +56,19 @@ void store_name(char* dest, const char* text) {
         dest[index] = text[index];
 }
 
+/// The text a name field can keep of a name; a missing name is empty.
+std::string_view registered_part(const char* name) {
+    if (name == nullptr)
+        return {};
+    std::size_t length = 0;
+    while (length < OA_KINGDOMS_SOUND_NAME_BYTES && name[length] != '\0')
+        ++length;
+    return {name, length};
+}
+
+/// Compares only what the field keeps, so a longer name matches its cut form.
 bool same_registered_name(const char* stored, const char* text) {
-    for (int index = 0; index < OA_KINGDOMS_SOUND_NAME_BYTES; ++index) {
-        const auto left = static_cast<unsigned char>(stored[index]);
-        const auto right = static_cast<unsigned char>(text == nullptr ? '\0' : text[index]);
-        if (left == 0 || right == 0)
-            return left == right;
-        unsigned char folded_left = left;
-        unsigned char folded_right = right;
-        if (folded_left > 0x40 && folded_left < 0x5b)
-            folded_left = static_cast<unsigned char>(folded_left + 0x20);
-        if (folded_right > 0x40 && folded_right < 0x5b)
-            folded_right = static_cast<unsigned char>(folded_right + 0x20);
-        if (folded_left != folded_right)
-            return false;
-    }
-    return true;
+    return oa::base::text::iequals(registered_part(stored), registered_part(text));
 }
 
 void free_pool(SoundPool* pool) {

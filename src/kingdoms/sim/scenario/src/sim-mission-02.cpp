@@ -8,6 +8,7 @@
 #include "oa/base/game_math.hpp"
 #include "oa/base/game_math/wrap.hpp"
 #include "oa/base/rand15.hpp"
+#include "oa/base/text.hpp"
 #include "oa/data/mission_bind.hpp"
 #include "oa/kingdoms/sim/orders/order_choice.hpp"
 #include "oa/kingdoms/sim/orders/order_reach.hpp"
@@ -23,6 +24,7 @@ using oa::base::game_math::signed_high_word;
 
 namespace {
 
+using oa::base::text::iequals;
 using map_script::CommandWords;
 using map_script::MapScript;
 using map_script::MapScriptHooks;
@@ -79,26 +81,6 @@ Function require(Function function, const char* name) {
 [[nodiscard]] bool build_finished(float value) noexcept {
     const uint32_t magnitude = std::bit_cast<uint32_t>(value) & 0x7fffffffu;
     return magnitude == 0u || magnitude > 0x7f800000u;
-}
-
-[[nodiscard]] unsigned char fold_letter(unsigned char value) noexcept {
-    const unsigned char lowered = static_cast<unsigned char>(value - 0x41u);
-    if (lowered < 0x1au)
-        return static_cast<unsigned char>(value + 0x20u);
-    return value;
-}
-
-[[nodiscard]] bool same_text(const char* left, const char* right) {
-    if (left == nullptr || right == nullptr)
-        not_implemented("command text");
-    for (;;) {
-        const unsigned char a = fold_letter(static_cast<unsigned char>(*left++));
-        const unsigned char b = fold_letter(static_cast<unsigned char>(*right++));
-        if (a != b)
-            return false;
-        if (a == 0u)
-            return true;
-    }
 }
 
 [[nodiscard]] const char* word_at(const CommandWords& words, int32_t index) {
@@ -597,7 +579,7 @@ struct CommandIn {
         return 0;
     const int32_t percent = static_cast<int32_t>(in.argv[1]);
     const char* attribute = word_at(in.words, 1);
-    if (same_text(attribute, "HealthPercentage")) {
+    if (iequals(attribute, "HealthPercentage")) {
         const KingdomsUnitDef* def =
             require(in.hooks.unit_def, "unit definition")(in.hooks.context, *unit);
         if (def == nullptr)
@@ -607,18 +589,18 @@ struct CommandIn {
         unit->health = static_cast<int16_t>(static_cast<uint16_t>(product / 100u));
         return 0;
     }
-    if (same_text(attribute, "ManaPercentage")) {
+    if (iequals(attribute, "ManaPercentage")) {
         const float scaled = scale_mana(unit->mana_max, percent);
         unit->mana_current = scaled;
         if (scaled > unit->mana_max)
             unit->mana_current = unit->mana_max;
         return 0;
     }
-    if (same_text(attribute, "AttackPercentage")) {
+    if (iequals(attribute, "AttackPercentage")) {
         unit->attack_scale = scale_percent(percent);
         return 0;
     }
-    if (same_text(attribute, "ArmorPercentage")) {
+    if (iequals(attribute, "ArmorPercentage")) {
         unit->armor_scale = scale_percent(percent);
         return 0;
     }
@@ -941,31 +923,31 @@ uint32_t sim_exec_mission_command(
     require(hooks.tokenize, "command words")(hooks.context, words, command, nullptr);
     const char* name = word_at(words, 0);
     CommandIn in{script, game, units, command, argc, argv, hooks, words};
-    if (same_text(name, "Create"))
+    if (iequals(name, "Create"))
         return command_create(in);
-    if (same_text(name, "Kill")) {
+    if (iequals(name, "Kill")) {
         core::pool::sim_kill_units_on_playing_seats(
             *require(hooks.units, "unit environment"), *require(hooks.deaths, "death calls")
         );
         return 0;
     }
-    if (same_text(name, "SetMission"))
+    if (iequals(name, "SetMission"))
         return command_set_mission(in);
-    if (same_text(name, "Attack"))
+    if (iequals(name, "Attack"))
         return command_attack(in);
-    if (same_text(name, "WriteValue"))
+    if (iequals(name, "WriteValue"))
         return command_write_value(in);
-    if (same_text(name, "ReadValue"))
+    if (iequals(name, "ReadValue"))
         return command_read_value(in);
-    if (same_text(name, "SetTrigger"))
+    if (iequals(name, "SetTrigger"))
         return command_set_trigger(in);
-    if (same_text(name, "RemoveTrigger"))
+    if (iequals(name, "RemoveTrigger"))
         return command_remove_trigger(in);
-    if (same_text(name, "GetUtype"))
+    if (iequals(name, "GetUtype"))
         return command_get_utype(in);
-    if (same_text(name, "Capture"))
+    if (iequals(name, "Capture"))
         return command_capture(in);
-    if (same_text(name, "ScreenShake")) {
+    if (iequals(name, "ScreenShake")) {
         require(hooks.blend_view, "screen shake")(
             hooks.context,
             static_cast<int32_t>(argv[0]),
@@ -973,7 +955,7 @@ uint32_t sim_exec_mission_command(
         );
         return 0;
     }
-    if (same_text(name, "SetAttribute"))
+    if (iequals(name, "SetAttribute"))
         return command_set_attribute(in);
     return 0;
 }
