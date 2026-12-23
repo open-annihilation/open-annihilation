@@ -96,6 +96,8 @@ void Runtime::prepare_brain_report(
     hooks.context = this;
     hooks.printed = &Runtime::brain_printed;
     hooks.stopped = &Runtime::brain_stopped;
+    hooks.cut = &Runtime::brain_cut;
+    hooks.resting = &Runtime::brain_resting;
     oa::sim::brains::set_report_hooks(*match_, hooks);
     try {
         // The data folder --data-dir names, else the player's own.
@@ -177,6 +179,38 @@ void Runtime::brain_stopped(
             );
     } catch (const std::exception&) {
         // The stop must not escape into the tick.
+    }
+}
+
+void Runtime::brain_cut(
+    void* context, uint8_t player, uint32_t tick, const oa::data::script_host::ScriptError& error
+) {
+    auto* runtime = static_cast<Runtime*>(context);
+    if (runtime == nullptr || player >= OA_PLAYER_COUNT)
+        return;
+    try {
+        runtime->brain_logs_[player].cut(tick, error);
+    } catch (const std::exception&) {
+        // The cut must not escape into the tick.
+    }
+    runtime->brain_lab_take_cut(player, tick, error);
+}
+
+void Runtime::brain_resting(void* context, uint8_t player, uint32_t tick, bool resting) {
+    auto* runtime = static_cast<Runtime*>(context);
+    if (runtime == nullptr || runtime->match_ == nullptr || player >= OA_PLAYER_COUNT)
+        return;
+    try {
+        const oa::sim::brains::SeatDebt debt = oa::sim::brains::seat_debt(*runtime->match_, player);
+        std::string line = resting ? "resting: owes " : "resting ended: owes ";
+        line += std::to_string(debt.time.count() / 1000);
+        line += " ms and ";
+        line += std::to_string(debt.instructions);
+        line += " instructions; turns skipped in the match: ";
+        line += std::to_string(debt.rested_turns);
+        runtime->brain_logs_[player].line(tick, line);
+    } catch (const std::exception&) {
+        // The rest must not escape into the tick.
     }
 }
 

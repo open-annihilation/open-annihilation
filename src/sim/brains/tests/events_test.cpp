@@ -799,6 +799,7 @@ return hooks
 
 struct DamageStop {
     int stops{};
+    int cuts{};
     uint8_t player{};
     uint32_t tick{};
     host::ErrorKind kind{host::ErrorKind::none};
@@ -812,7 +813,17 @@ void remember_stop(void* context, uint8_t player, uint32_t tick, const host::Scr
     note->kind = error.kind;
 }
 
-void looping_damage_hook_stops_the_seat() {
+void remember_cut(void* context, uint8_t player, uint32_t tick, const host::ScriptError& error) {
+    auto* note = static_cast<DamageStop*>(context);
+    note->cuts += 1;
+    note->player = player;
+    note->tick = tick;
+    note->kind = error.kind;
+}
+
+// A hook that loops spends the bank and ten ticks past it; the turn is cut
+// short there, the event is not delivered again, and the brain plays on.
+void looping_damage_hook_is_cut_short() {
     const char* script = R"(local hooks = {}
 function hooks.fits()
   return true
@@ -836,31 +847,27 @@ return hooks
     brains::ReportHooks hooks;
     hooks.context = &note;
     hooks.stopped = &remember_stop;
+    hooks.cut = &remember_cut;
     brains::set_report_hooks(*fixture.match, hooks);
     (void)seat_ready(fixture, package);
     auto& own = fixture.spawn(computer, collector, 8, 8);
     fixture.match->apply_damage_event(own, nullptr, static_cast<int16_t>(1), 11, 0);
     advance(fixture);
-    CHECK(note.stops == 1);
+    CHECK(note.stops == 0);
+    CHECK(note.cuts == 1);
     CHECK(note.player == computer);
     CHECK(note.tick == fixture.match->state().game.tick);
     CHECK(note.kind == host::ErrorKind::instruction_budget);
-    CHECK(!brains::brain_seated(*fixture.match, computer));
-    CHECK(brains::seat_sandbox(*fixture.match, computer) == nullptr);
-    CHECK(fixture.match->seat_hooks(computer).play == nullptr);
-    auto* players = sim::ai::match_computer_players(*fixture.match);
-    CHECK(players != nullptr);
-    CHECK(
-        players->players[computer].sort_countdown ==
-        static_cast<int32_t>(sim::ai::sort_interval_ticks)
-    );
+    CHECK(brains::brain_seated(*fixture.match, computer));
+    CHECK(brains::seat_sandbox(*fixture.match, computer) != nullptr);
     advance(fixture);
-    CHECK(
-        players->players[computer].sort_countdown ==
-        static_cast<int32_t>(sim::ai::sort_interval_ticks) - 1
-    );
-    CHECK(note.stops == 1);
-    CHECK(!brains::brain_seated(*fixture.match, computer));
+    advance(fixture);
+    CHECK(note.cuts == 1);
+    CHECK(note.stops == 0);
+    CHECK(brains::brain_seated(*fixture.match, computer));
+    const brains::SeatDebt debt = brains::seat_debt(*fixture.match, computer);
+    CHECK(debt.cut_turns == 1);
+    CHECK(debt.instructions > 0);
 }
 
 struct CounterRead {
@@ -967,7 +974,7 @@ int main() {
         missing_hook_still_ticks();
         missing_on_tick_is_fine();
         bank_allows_a_heavy_tick();
-        looping_damage_hook_stops_the_seat();
+        looping_damage_hook_is_cut_short();
         overflow_drops_events();
         recording_and_empty_hooks_match();
         no_brain_adds_no_listener();

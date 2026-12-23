@@ -695,6 +695,26 @@ std::string brain_notice(std::string_view words, std::string_view brain, std::st
     return replace_token(replace_token(pattern, "{brain}", brain), "{reason}", cut);
 }
 
+std::string brain_debt_notice(
+    std::string_view brain,
+    uint64_t time_micros,
+    uint64_t instructions,
+    uint32_t cut,
+    uint32_t skipped
+) {
+    // Tenths, rounded to the nearest, written as whole.tenth.
+    const auto tenths = [](uint64_t value, uint64_t per_unit) {
+        const uint64_t rounded = (value + per_unit / 20) / (per_unit / 10);
+        return std::to_string(rounded / 10) + "." + std::to_string(rounded % 10);
+    };
+    const std::string_view pattern = oa::data::languages::interface_text(brain_debt_words);
+    std::string text = replace_token(pattern, "{brain}", brain);
+    text = replace_token(text, "{seconds}", tenths(time_micros, 1'000'000));
+    text = replace_token(text, "{millions}", tenths(instructions, 1'000'000));
+    text = replace_token(text, "{cut}", std::to_string(cut));
+    return replace_token(text, "{skipped}", std::to_string(skipped));
+}
+
 void BrainLog::begin(
     const std::filesystem::path& data_directory,
     uint8_t player,
@@ -750,9 +770,21 @@ void BrainLog::line(uint32_t tick, std::string_view text) {
 }
 
 void BrainLog::stop(uint32_t tick, const oa::data::script_host::ScriptError& error) {
+    write_error(tick, "stopped", error);
+}
+
+void BrainLog::cut(uint32_t tick, const oa::data::script_host::ScriptError& error) {
+    write_error(tick, "cut", error);
+}
+
+void BrainLog::write_error(
+    uint32_t tick, std::string_view label, const oa::data::script_host::ScriptError& error
+) {
     std::string row = "tick ";
     row += std::to_string(tick);
-    row += ": stopped: ";
+    row += ": ";
+    row += label;
+    row += ": ";
     row += oa::data::script_host::describe(error);
     write_line(row);
     std::string_view rest = error.traceback;

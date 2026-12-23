@@ -312,6 +312,16 @@ class BrainLabStreams {
     /// @param traceback the traceback, its lines ended by newlines; may be empty
     void take_stop(uint8_t seat, uint32_t tick, std::string_view error, std::string_view traceback);
 
+    /// Takes a brain's turn cut short: the error as one line among the
+    /// stops, then each line of the traceback. The brain plays on, so the
+    /// seat is not marked stopped and the timeline gets no mark.
+    ///
+    /// @param seat the engine player index
+    /// @param tick the match tick
+    /// @param error the error, as one line
+    /// @param traceback the traceback, its lines ended by newlines; may be empty
+    void take_cut(uint8_t seat, uint32_t tick, std::string_view error, std::string_view traceback);
+
     /// Takes a reload of a seat's brain: one console line among the
     /// sections, and a mark. A brain seated anew plays again: the seat bar
     /// no longer marks its stop.
@@ -486,6 +496,15 @@ class BrainLabStreams {
     /// @param traceback a line of a stop's traceback
     void
     keep(uint8_t seat, uint32_t tick, BrainLabLineKind kind, std::string_view text, bool traceback);
+
+    /// Keeps an error as one stop line, then each line of its traceback.
+    ///
+    /// @param seat the engine player index, below the seat count
+    /// @param tick the match tick
+    /// @param error the error, as one line
+    /// @param traceback the traceback, its lines ended by newlines; may be empty
+    void
+    keep_error(uint8_t seat, uint32_t tick, std::string_view error, std::string_view traceback);
 
     /// Ends the turn being read: marks its new sections.
     void end_turn();

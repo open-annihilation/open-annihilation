@@ -136,6 +136,17 @@ struct Sandbox::Control {
     uint64_t profile_instruction_allowance{default_instruction_budget};
     /// Profile real-time limit put back when a banked call ends.
     std::chrono::milliseconds profile_time_limit{default_time_limit};
+    /// Instructions banked calls spent past the balance, less the refills since.
+    uint64_t bank_debt{};
+    /// Real time banked calls ran past `bank_call_time_limit`, less what
+    /// shorter calls and rests left unused.
+    std::chrono::steady_clock::duration bank_time_debt{};
+    /// Real time of the banked calls cut short since the last that finished.
+    std::chrono::steady_clock::duration hang_elapsed{};
+    /// Real time those calls may reach before the sandbox fails as hung.
+    std::chrono::milliseconds bank_hang_limit{hang_time_limit};
+    /// True while the bank rests (`Sandbox::bank_resting`).
+    bool bank_resting{};
 
     ErrorKind pending_kind{ErrorKind::none};
     ErrorKind raised_kind{ErrorKind::none};

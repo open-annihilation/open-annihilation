@@ -1,9 +1,12 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// A per-tick bank. The balance moves by the instruction count alone, and a
-// banked call's real-time limit is a backstop with its own sentence. The
-// clock in this file measures the test; the balance does not read one.
+// A per-tick bank. The balance moves by the instruction count alone. A call
+// past its balance owes the rest, and one past its real-time limit owes the
+// time; past ten budgets of either it is cut short and the sandbox stays
+// open, a hundred budgets owed rest the bank, and calls cut short for the
+// hang limit in a row fail it. The clock in this file measures the test and
+// the time debts; the instruction balance does not read one.
 
 #include "lua.hpp"
 #include "oa/data/script_host/script_host.hpp"
@@ -161,8 +164,14 @@ std::string budget_message(uint64_t allowance) {
 }
 
 std::string banked_message(uint64_t balance) {
-    return "the script ran past its allowance of " + std::to_string(balance) +
-           " instructions (2000000 a tick, banked up to 60000000)";
+    return "the script ran past its allowance of " + std::to_string(balance + 20'000'000) +
+           " instructions (" + std::to_string(balance) +
+           " banked and 20000000 owed) and was "
+           "cut short";
+}
+
+bool finished(host::BankedEnd end) {
+    return end == host::BankedEnd::finished;
 }
 
 host::CallHooks spin_hooks(Counted& counted) {
@@ -190,7 +199,7 @@ bool measure_spin(uint64_t iterations, uint64_t* used, bool* ran) {
     Counted counted;
     counted.iterations = iterations;
     const host::CallHooks hooks = spin_hooks(counted);
-    *ran = sandbox->call_banked("tick", hooks, error);
+    *ran = sandbox->call_banked("tick", hooks, error) == host::BankedEnd::finished;
     *used = sandbox->instructions_used();
     return true;
 }
@@ -264,7 +273,7 @@ void bank_opens_full_and_refill_stops_at_the_limit() {
     counted.iterations = 200000;
     const host::CallHooks hooks = spin_hooks(counted);
     const uint64_t before = sandbox->bank_balance();
-    OA_CHECK(sandbox->call_banked("tick", hooks, error));
+    OA_CHECK(finished(sandbox->call_banked("tick", hooks, error)));
     const uint64_t used = sandbox->instructions_used();
     OA_CHECK(used > 0);
     OA_CHECK(sandbox->bank_balance() == before - used);
@@ -304,7 +313,7 @@ void a_profile_without_a_bank_stays_usable() {
     OA_CHECK(define(*sandbox, package, error));
     host::ScriptError banked;
     const host::CallHooks hooks = named_hooks("empty");
-    OA_CHECK(!sandbox->call_banked("tick", hooks, banked));
+    OA_CHECK(sandbox->call_banked("tick", hooks, banked) == host::BankedEnd::no_bank);
     OA_CHECK(banked.kind == host::ErrorKind::runtime);
     OA_CHECK(banked.message == "this sandbox's profile has no bank");
     OA_CHECK(!sandbox->failed());
@@ -361,14 +370,14 @@ void a_banked_call_spends_what_it_used() {
 
     const host::CallHooks empty = named_hooks("empty");
     const uint64_t full = sandbox->bank_balance();
-    OA_CHECK(sandbox->call_banked("tick", empty, error));
+    OA_CHECK(finished(sandbox->call_banked("tick", empty, error)));
     OA_CHECK(sandbox->bank_balance() == full - sandbox->instructions_used());
 
     Counted counted;
     counted.iterations = 200000;
     const host::CallHooks hooks = spin_hooks(counted);
     const uint64_t before = sandbox->bank_balance();
-    OA_CHECK(sandbox->call_banked("tick", hooks, error));
+    OA_CHECK(finished(sandbox->call_banked("tick", hooks, error)));
     const uint64_t used = sandbox->instructions_used();
     OA_CHECK(used > 0);
     OA_CHECK(sandbox->bank_balance() == before - used);
@@ -392,10 +401,10 @@ void two_sandboxes_spend_the_same() {
         counted.iterations = iterations;
         const host::CallHooks hooks = spin_hooks(counted);
         const uint64_t before = first->bank_balance();
-        OA_CHECK(first->call_banked("tick", hooks, first_error));
+        OA_CHECK(finished(first->call_banked("tick", hooks, first_error)));
         const uint64_t used = first->instructions_used();
         OA_CHECK(first->bank_balance() == before - used);
-        OA_CHECK(second->call_banked("tick", hooks, second_error));
+        OA_CHECK(finished(second->call_banked("tick", hooks, second_error)));
         OA_CHECK(second->instructions_used() == used);
         OA_CHECK(second->bank_balance() == first->bank_balance());
         first->refill_bank();
@@ -451,7 +460,7 @@ void spending_down_and_refilling() {
 
     Counted heavy_count;
     heavy_count.iterations = heavy.iterations;
-    OA_CHECK(sandbox->call_banked("tick", spin_hooks(heavy_count), error));
+    OA_CHECK(finished(sandbox->call_banked("tick", spin_hooks(heavy_count), error)));
     const uint64_t left = sandbox->bank_balance();
     OA_CHECK(sandbox->instructions_used() == heavy.used);
     OA_CHECK(left == 60'000'000 - heavy.used);
@@ -465,45 +474,92 @@ void spending_down_and_refilling() {
     pass_count.iterations = pass.iterations;
     const uint64_t before_pass = sandbox->bank_balance();
     OA_CHECK(before_pass > pass.used);
-    OA_CHECK(sandbox->call_banked("tick", spin_hooks(pass_count), error));
+    OA_CHECK(finished(sandbox->call_banked("tick", spin_hooks(pass_count), error)));
     OA_CHECK(sandbox->instructions_used() == pass.used);
     OA_CHECK(sandbox->bank_balance() == before_pass - pass.used);
 
+    // A call past the balance, but not ten ticks past it, finishes, and the
+    // bank owes what it lacked. Refills pay that first.
+    for (int refill = 0; refill < 10; ++refill)
+        sandbox->refill_bank();
     const uint64_t had = sandbox->bank_balance();
-    OA_CHECK(had < 22'000'000);
-    Counted too_much;
-    too_much.iterations = fail_count;
-    host::ScriptError spent;
-    OA_CHECK(!sandbox->call_banked("heavy", spin_hooks(too_much), spent));
-    OA_CHECK(spent.kind == host::ErrorKind::instruction_budget);
-    OA_CHECK(spent.phase == "heavy");
-    OA_CHECK(spent.message == banked_message(had));
+    OA_CHECK(had < fail_used);
+    OA_CHECK(had + 20'000'000 > fail_used);
+    Counted past;
+    past.iterations = fail_count;
+    host::ScriptError owed;
+    OA_CHECK(finished(sandbox->call_banked("heavy", spin_hooks(past), owed)));
+    OA_CHECK(sandbox->instructions_used() == fail_used);
     OA_CHECK(sandbox->bank_balance() == 0);
+    OA_CHECK(sandbox->bank_debt() == fail_used - had);
+    OA_CHECK(!sandbox->bank_resting());
+    const uint64_t debt = sandbox->bank_debt();
+    sandbox->refill_bank();
+    OA_CHECK(sandbox->bank_debt() == (debt > 2'000'000 ? debt - 2'000'000 : 0));
+    while (sandbox->bank_debt() != 0)
+        sandbox->refill_bank();
+    OA_CHECK(sandbox->bank_balance() < 2'000'000);
+    sandbox->refill_bank();
+    OA_CHECK(sandbox->bank_balance() >= 2'000'000);
 }
 
-void a_banked_loop_stops_and_sticks(const char* function_name) {
+void a_banked_loop_is_cut_short(const char* function_name) {
     Package package;
     host::ScriptError error;
     auto sandbox = open_with(package, error, bank_profile());
     if (!sandbox || !define(*sandbox, package, error))
         return;
     const host::CallHooks hooks = named_hooks(function_name);
-    OA_CHECK(!sandbox->call_banked("tick", hooks, error));
+    OA_CHECK(sandbox->call_banked("tick", hooks, error) == host::BankedEnd::cut);
     OA_CHECK(error.kind == host::ErrorKind::instruction_budget);
     OA_CHECK(error.phase == "tick");
     OA_CHECK(error.message == banked_message(60'000'000));
-    OA_CHECK(sandbox->failed());
-    OA_CHECK(sandbox->instructions_used() >= 60'000'000);
-    OA_CHECK(
-        sandbox->instructions_used() <=
-        60'000'000 + static_cast<uint64_t>(host::budget_check_interval)
-    );
+    OA_CHECK(!sandbox->failed());
+    // The balance and ten ticks' allowance past it.
+    const uint64_t used = sandbox->instructions_used();
+    OA_CHECK(used >= 80'000'000);
+    OA_CHECK(used <= 80'000'000 + static_cast<uint64_t>(host::budget_check_interval));
+    OA_CHECK(sandbox->bank_balance() == 0);
+    OA_CHECK(sandbox->bank_debt() == used - 60'000'000);
 
+    // The sandbox plays on: the next call runs from the start.
     host::ScriptError again;
-    OA_CHECK(!sandbox->call("later", hooks, again));
-    OA_CHECK(again.kind == error.kind);
-    OA_CHECK(again.phase == error.phase);
-    OA_CHECK(again.message == error.message);
+    OA_CHECK(finished(sandbox->call_banked("tick", named_hooks("empty"), again)));
+    OA_CHECK(sandbox->call("later", named_hooks("empty"), again));
+    OA_CHECK(!sandbox->failed());
+}
+
+// A hundred ticks' allowance owed rests the bank; refills while it rests
+// bring the debt down, and at ninety it is made again.
+void a_bank_rests_while_it_owes_too_much() {
+    Package package;
+    host::ScriptError error;
+    auto sandbox = open_with(package, error, bank_profile());
+    if (!sandbox || !define(*sandbox, package, error))
+        return;
+    int cuts = 0;
+    while (!sandbox->bank_resting() && cuts < 20) {
+        sandbox->refill_bank();
+        host::ScriptError cut;
+        OA_CHECK(sandbox->call_banked("tick", named_hooks("forever"), cut) == host::BankedEnd::cut);
+        ++cuts;
+        // A call that finishes between them: the cuts are not a hang.
+        OA_CHECK(finished(sandbox->call_banked("tick", named_hooks("empty"), cut)));
+    }
+    std::printf("bank rested after %d cuts\n", cuts);
+    OA_CHECK(sandbox->bank_resting());
+    OA_CHECK(cuts >= 10 && cuts <= 12);
+    OA_CHECK(sandbox->bank_debt() >= 200'000'000);
+    int rests = 0;
+    while (sandbox->bank_resting() && rests < 100) {
+        sandbox->refill_bank();
+        sandbox->rest_bank();
+        ++rests;
+    }
+    OA_CHECK(!sandbox->bank_resting());
+    OA_CHECK(sandbox->bank_debt() <= 180'000'000);
+    OA_CHECK(sandbox->bank_debt() > 178'000'000);
+    OA_CHECK(!sandbox->failed());
 }
 
 std::string timed_message(const char* phase, std::chrono::milliseconds limit, bool banked) {
@@ -519,14 +575,14 @@ std::string timed_message(const char* phase, std::chrono::milliseconds limit, bo
     std::string text =
         std::string(phase) + " ran for more than " + std::to_string(number) + " " + unit;
     if (banked)
-        text += " on this computer; the stop is for the computer's speed, not the script's "
-                "instructions";
+        text += " on this computer and was cut short; the cut is for the computer's speed, not "
+                "the script's instructions";
     else
         text += "; its work is too large or never ends";
     return text;
 }
 
-void a_banked_call_stops_on_the_clock() {
+void a_banked_call_is_cut_short_on_the_clock() {
     host::Budget budget;
     budget.instructions = std::numeric_limits<uint64_t>::max();
     budget.memory_bytes = std::size_t{8} << 20;
@@ -546,21 +602,33 @@ void a_banked_call_stops_on_the_clock() {
     auto banked = open_with(banked_package, banked_error, profile, open_limit);
     if (!banked || !define(*banked, banked_package, banked_error))
         return;
+    // The call runs ten times its 50 milliseconds, and the time past 50 is owed.
     const auto banked_started = std::chrono::steady_clock::now();
-    const bool banked_ran = banked->call_banked("tick", named_hooks("forever"), banked_error);
+    const host::BankedEnd banked_end =
+        banked->call_banked("tick", named_hooks("forever"), banked_error);
     const auto banked_elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::steady_clock::now() - banked_started
     );
     std::printf(
         "time-limit banked elapsed %lld ms\n", static_cast<long long>(banked_elapsed.count())
     );
-    OA_CHECK(!banked_ran);
+    OA_CHECK(banked_end == host::BankedEnd::cut);
     OA_CHECK(banked_error.kind == host::ErrorKind::time_limit);
     OA_CHECK(banked_error.phase == "tick");
-    OA_CHECK(banked_error.message == timed_message("tick", std::chrono::milliseconds{50}, true));
-    OA_CHECK(banked_elapsed >= std::chrono::milliseconds{50});
-    OA_CHECK(banked_elapsed < std::chrono::milliseconds{50} + std::chrono::seconds{1});
+    OA_CHECK(banked_error.message == timed_message("tick", std::chrono::milliseconds{500}, true));
+    OA_CHECK(banked_elapsed >= std::chrono::milliseconds{500});
+    OA_CHECK(banked_elapsed < std::chrono::milliseconds{500} + std::chrono::seconds{1});
     OA_CHECK(banked->instructions_used() < profile.bank.per_tick);
+    OA_CHECK(!banked->failed());
+    const auto owed = banked->bank_time_debt();
+    OA_CHECK(owed >= std::chrono::milliseconds{450});
+    OA_CHECK(owed <= banked_elapsed);
+    // A short call pays back what it left of its 50 milliseconds.
+    OA_CHECK(finished(banked->call_banked("tick", named_hooks("empty"), banked_error)));
+    OA_CHECK(banked->bank_time_debt() < owed);
+    OA_CHECK(banked->bank_time_debt() > owed - std::chrono::milliseconds{50});
+    banked->rest_bank();
+    OA_CHECK(banked->bank_time_debt() <= owed - std::chrono::milliseconds{50});
 
     Package plain_package;
     host::ScriptError plain_error;
@@ -583,6 +651,84 @@ void a_banked_call_stops_on_the_clock() {
     OA_CHECK(plain_elapsed >= open_limit);
     OA_CHECK(plain_elapsed < open_limit + std::chrono::seconds{1});
     OA_CHECK(plain->bank_balance() == plain->bank_limit());
+}
+
+host::Profile
+timed_profile(std::chrono::milliseconds call_limit, std::chrono::milliseconds hang_limit) {
+    host::Budget budget;
+    budget.instructions = std::numeric_limits<uint64_t>::max();
+    budget.memory_bytes = std::size_t{8} << 20;
+    return host::Profile{
+        "timed",
+        budget,
+        nullptr,
+        nullptr,
+        host::Bank{1'000'000'000'000, 1, call_limit, hang_limit},
+    };
+}
+
+// A hundred times the call's limit owed rests the bank; each rest pays one
+// limit back, and at ninety it is made again.
+void a_bank_rests_while_it_owes_too_much_time() {
+    const host::Profile profile =
+        timed_profile(std::chrono::milliseconds{5}, std::chrono::milliseconds{60'000});
+    Package package;
+    host::ScriptError error;
+    auto sandbox = open_with(package, error, profile);
+    if (!sandbox || !define(*sandbox, package, error))
+        return;
+    int cuts = 0;
+    while (!sandbox->bank_resting() && cuts < 30) {
+        host::ScriptError cut;
+        OA_CHECK(sandbox->call_banked("tick", named_hooks("forever"), cut) == host::BankedEnd::cut);
+        ++cuts;
+    }
+    std::printf("time bank rested after %d cuts\n", cuts);
+    OA_CHECK(sandbox->bank_resting());
+    OA_CHECK(sandbox->bank_time_debt() >= std::chrono::milliseconds{500});
+    int rests = 0;
+    while (sandbox->bank_resting() && rests < 1000) {
+        sandbox->rest_bank();
+        ++rests;
+    }
+    OA_CHECK(!sandbox->bank_resting());
+    OA_CHECK(sandbox->bank_time_debt() <= std::chrono::milliseconds{450});
+    OA_CHECK(sandbox->bank_time_debt() > std::chrono::milliseconds{445});
+    OA_CHECK(!sandbox->failed());
+}
+
+// Calls cut short one after another fail the sandbox at the hang limit; one
+// that finishes in between starts the count again.
+void calls_cut_short_for_the_hang_limit_fail() {
+    const host::Profile profile =
+        timed_profile(std::chrono::milliseconds{50}, std::chrono::milliseconds{1200});
+    Package package;
+    host::ScriptError error;
+    auto sandbox = open_with(package, error, profile);
+    if (!sandbox || !define(*sandbox, package, error))
+        return;
+    OA_CHECK(sandbox->call_banked("tick", named_hooks("forever"), error) == host::BankedEnd::cut);
+    OA_CHECK(sandbox->call_banked("tick", named_hooks("forever"), error) == host::BankedEnd::cut);
+    OA_CHECK(finished(sandbox->call_banked("tick", named_hooks("empty"), error)));
+    OA_CHECK(sandbox->call_banked("tick", named_hooks("forever"), error) == host::BankedEnd::cut);
+    OA_CHECK(sandbox->call_banked("tick", named_hooks("forever"), error) == host::BankedEnd::cut);
+    // 1,000 of the 1,200 milliseconds are gone: this call stops at the rest.
+    const auto started = std::chrono::steady_clock::now();
+    OA_CHECK(
+        sandbox->call_banked("tick", named_hooks("forever"), error) == host::BankedEnd::failed
+    );
+    const auto elapsed = std::chrono::steady_clock::now() - started;
+    OA_CHECK(elapsed < std::chrono::milliseconds{200} + std::chrono::seconds{1});
+    OA_CHECK(sandbox->failed());
+    OA_CHECK(error.kind == host::ErrorKind::time_limit);
+    OA_CHECK(error.phase == "tick");
+    OA_CHECK(
+        error.message == "tick ran for 1200 milliseconds on this computer without finishing; "
+                         "its work is too large or never ends"
+    );
+    host::ScriptError again;
+    OA_CHECK(sandbox->call_banked("tick", named_hooks("empty"), again) == host::BankedEnd::failed);
+    OA_CHECK(again.message == error.message);
 }
 
 void expect_profile_budget(
@@ -635,7 +781,7 @@ void other_phases_keep_the_profile_budget() {
 
     Counted counted;
     counted.iterations = 100000;
-    OA_CHECK(sandbox->call_banked("tick", spin_hooks(counted), error));
+    OA_CHECK(finished(sandbox->call_banked("tick", spin_hooks(counted), error)));
     const uint64_t after_bank = sandbox->bank_balance();
     OA_CHECK(after_bank == opened - sandbox->instructions_used());
     OA_CHECK(after_bank < opened);
@@ -654,7 +800,7 @@ void drain_printed_hands_lines_out_in_order() {
     if (!sandbox || !define(*sandbox, package, error))
         return;
 
-    OA_CHECK(sandbox->call_banked("tick", named_hooks("dump"), error));
+    OA_CHECK(finished(sandbox->call_banked("tick", named_hooks("dump"), error)));
     KeptLines kept;
     sandbox->drain_printed(&kept, keep_line);
     OA_CHECK(sandbox->printed().empty());
@@ -667,7 +813,7 @@ void drain_printed_hands_lines_out_in_order() {
     ordered = ordered && !kept.lines.empty() && kept.lines.back() == "45 lines left out";
     OA_CHECK(ordered);
 
-    OA_CHECK(sandbox->call_banked("tick", named_hooks("few"), error));
+    OA_CHECK(finished(sandbox->call_banked("tick", named_hooks("few"), error)));
     KeptLines again;
     sandbox->drain_printed(&again, keep_line);
     OA_CHECK(again.lines.size() == 2);
@@ -675,13 +821,13 @@ void drain_printed_hands_lines_out_in_order() {
     OA_CHECK(again.lines[1] == "kept");
     OA_CHECK(sandbox->printed().empty());
 
-    OA_CHECK(sandbox->call_banked("tick", named_hooks("once"), error));
+    OA_CHECK(finished(sandbox->call_banked("tick", named_hooks("once"), error)));
     OA_CHECK(sandbox->printed().size() == 1);
     OA_CHECK(sandbox->printed()[0] == "one");
     sandbox->drain_printed(nullptr, nullptr);
     OA_CHECK(sandbox->printed().empty());
 
-    OA_CHECK(sandbox->call_banked("tick", named_hooks("few"), error));
+    OA_CHECK(finished(sandbox->call_banked("tick", named_hooks("few"), error)));
     const auto lines = sandbox->printed();
     OA_CHECK(lines.size() == 2);
     OA_CHECK(lines[0] == "again");
@@ -698,10 +844,13 @@ int main() {
     a_banked_call_spends_what_it_used();
     two_sandboxes_spend_the_same();
     spending_down_and_refilling();
-    a_banked_loop_stops_and_sticks("forever");
-    a_banked_loop_stops_and_sticks("caught");
-    a_banked_loop_stops_and_sticks("handled");
-    a_banked_call_stops_on_the_clock();
+    a_banked_loop_is_cut_short("forever");
+    a_banked_loop_is_cut_short("caught");
+    a_banked_loop_is_cut_short("handled");
+    a_bank_rests_while_it_owes_too_much();
+    a_banked_call_is_cut_short_on_the_clock();
+    a_bank_rests_while_it_owes_too_much_time();
+    calls_cut_short_for_the_hang_limit_fail();
     other_phases_keep_the_profile_budget();
     drain_printed_hands_lines_out_in_order();
     return oa::test::check_exit_status();

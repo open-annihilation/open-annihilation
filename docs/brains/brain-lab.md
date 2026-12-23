@@ -415,7 +415,7 @@ tick and its seat's number in the seat's colour.
 | **Refused** | The orders the engine refused, with the reasons. |
 | **Sections** | The `brain.section` labels a seat entered, and each reload. |
 | **Random draws** | The random draws a seat made. |
-| **Stops** | A brain's stop, with its traceback under it. |
+| **Stops** | A brain's stop, and each turn cut short, with its traceback under it. |
 | **Debug** | The shapes a brain drew and the pauses it asked for ([Drawing](#drawing)). |
 
 The kind buttons show and hide each kind; Calls, Random draws and Debug
@@ -840,9 +840,9 @@ can spend a burst of up to 60,000,000 when the bank is full
 - **Instructions** in the seat bar is the most one tick of the last 30
   used. A brain that sits near `2M/2M` every tick lives off its bank.
 - **Bank** at 100% is a full bank: the brain's turns fit their tick. A
-  bank falling towards 0% warns that a turn will soon run past what is
-  left and stop with "the script ran past its allowance". Split the work:
-  do one placement a turn and let `brain.every` carry the rest.
+  bank at 0% means turns now spend past it and the brain owes the rest.
+  Split the work: do one placement a turn and let `brain.every` carry
+  the rest.
 - **The timeline's instructions graph** shows the same tick by tick, with
   the opening's spike left out of its scale.
 - **Lua memory** is what the brain's Lua holds. At 64 MiB the brain stops
@@ -853,9 +853,22 @@ can spend a burst of up to 60,000,000 when the bank is full
   build, more than 4,096 orders in a turn, or the match's own refusal. A
   refused order returns false to the brain and is counted; it is not an
   error. The Refused lines say which.
-- **A turn's real time** is limited to 250 milliseconds on top of the
-  instructions; a stop for it says it is "for the computer's speed, not
-  the script's instructions".
+- **A turn's real time** has a budget of 250 milliseconds on top of the
+  instructions. A turn past either budget runs on, and the brain owes
+  what it ran past it; shorter turns pay it back. At ten times either
+  budget the turn is cut short: a red line among the **Stops** says "was
+  cut short", with where the turn was under it, and the brain plays on
+  from its next turn. A brain that owes a hundred budgets has its turns
+  skipped until it owes ninety. It stops only when its turns are cut
+  short for 15 seconds in a row
+  ([5.2 Budgets](oabrain-standard.md#52-budgets)).
+- **The game's messages** say, every ten seconds of play, which brains
+  owe anything and how many of their turns were cut short or skipped
+  since the last such message:
+  "{brain} is behind on its turns: it owes {seconds} s and {millions}
+  million instructions, and {cut} were cut short and {skipped} skipped
+  since the last notice". A brain that owes nothing and lost no turn is
+  not named.
 
 ## 5. Keys
 
@@ -1080,9 +1093,8 @@ The built-in computer player then plays the seat, and the game shows one
 of these notices under the seat bar:
 
 - "{brain} stopped ({reason}); the engine plays this seat on": an error
-  in a hook or a timer, a spent instruction allowance, the 250
-  milliseconds of a turn, the Lua memory cap or a string past 65,536
-  bytes. In Brain Lab the seat's name turns red, a red mark ends its row
+  in a hook or a timer, turns cut short for 15 seconds in a row, the Lua
+  memory cap or a string past 65,536 bytes. In Brain Lab the seat's name turns red, a red mark ends its row
   and a red mark stands on the timeline, and the console's Stops line has
   the error and the traceback: click it to open the file at that line.
   Fix the code, save and reload: a stopped brain starts again with `nil`.

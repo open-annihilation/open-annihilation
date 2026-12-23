@@ -514,6 +514,8 @@ inline constexpr std::string_view interface_words[] = {
     "x5",
     "{brain} could not start ({reason}); the engine plays this seat",
     "{brain} does not fit this game ({reason}); the engine plays this seat",
+    "{brain} is behind on its turns: it owes {seconds} s and {millions} million instructions, and "
+    "{cut} were cut short and {skipped} skipped since the last notice",
     "{brain} stopped ({reason}); the engine plays this seat on",
     "{count} files differ",
     "{count} files left out for their size: {files}",

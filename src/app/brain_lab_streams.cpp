@@ -612,11 +612,9 @@ void BrainLabStreams::take_refusals(
     keep(seat, tick, BrainLabLineKind::refused, "refused " + std::string(reasons), false);
 }
 
-void BrainLabStreams::take_stop(
+void BrainLabStreams::keep_error(
     uint8_t seat, uint32_t tick, std::string_view error, std::string_view traceback
 ) {
-    if (seat >= seats_)
-        return;
     keep(seat, tick, BrainLabLineKind::stop, error, false);
     while (!traceback.empty()) {
         const std::size_t end = traceback.find('\n');
@@ -628,6 +626,22 @@ void BrainLabStreams::take_stop(
         if (text_start != std::string_view::npos)
             keep(seat, tick, BrainLabLineKind::stop, piece.substr(text_start), true);
     }
+}
+
+void BrainLabStreams::take_cut(
+    uint8_t seat, uint32_t tick, std::string_view error, std::string_view traceback
+) {
+    if (seat >= seats_)
+        return;
+    keep_error(seat, tick, error, traceback);
+}
+
+void BrainLabStreams::take_stop(
+    uint8_t seat, uint32_t tick, std::string_view error, std::string_view traceback
+) {
+    if (seat >= seats_)
+        return;
+    keep_error(seat, tick, error, traceback);
     BrainLabSeatTotals& totals = seat_[seat].totals;
     totals.stopped = true;
     totals.stop_tick = tick;

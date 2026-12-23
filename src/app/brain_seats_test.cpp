@@ -569,6 +569,21 @@ void notices_cut_a_reason_on_a_character() {
     }
 }
 
+void the_debt_notice_writes_seconds_and_millions_to_a_tenth() {
+    OA_CHECK(
+        seats::brain_debt_notice("Warden", 3'249'999, 45'050'000, 2, 12) ==
+        "Warden is behind on its turns: it owes 3.2 s and 45.1 million instructions, and 2 were "
+        "cut short and 12 skipped since the last notice"
+    );
+    const std::string none = seats::brain_debt_notice("Steady", 0, 0, 0, 1);
+    OA_CHECK(none.find("owes 0.0 s and 0.0 million instructions") != std::string::npos);
+    OA_CHECK(none.find("0 were cut short and 1 skipped") != std::string::npos);
+    OA_CHECK(
+        seats::brain_debt_notice("Steady", 22'500'000, 199'960'000, 0, 0)
+            .find("owes 22.5 s and 200.0 million") != std::string::npos
+    );
+}
+
 void log_writes_the_header_and_stops_at_one_mebibyte() {
     const fs::path root = oa::test::make_scratch_directory("B04-brain-log");
     fs::path path;
@@ -589,6 +604,15 @@ void log_writes_the_header_and_stops_at_one_mebibyte() {
         error.line = 4;
         error.message = "attempt to index a nil value";
         error.traceback = "stack traceback:\n\tbrain.lua:4: in main chunk";
+        host::ScriptError cut;
+        cut.kind = host::ErrorKind::time_limit;
+        cut.package_id = "steady-commander";
+        cut.phase = "tick";
+        cut.chunk = "lua/plan.lua";
+        cut.line = 12;
+        cut.message = "tick ran for more than 2500 milliseconds on this computer and was cut short";
+        cut.traceback = "stack traceback:\n\tlua/plan.lua:12: in function 'think'";
+        log.cut(5, cut);
         log.stop(7, error);
         const std::string wide(400, 'w');
         while (log.open())
@@ -611,6 +635,14 @@ void log_writes_the_header_and_stops_at_one_mebibyte() {
     );
     OA_CHECK(file.find("stack traceback:\n") != std::string::npos);
     OA_CHECK(file.find("\tbrain.lua:4: in main chunk\n") != std::string::npos);
+    OA_CHECK(
+        file.find(
+            "tick 5: cut: steady-commander: tick: lua/plan.lua:12: tick ran for more than 2500 "
+            "milliseconds on this computer and was cut short\n"
+        ) != std::string::npos
+    );
+    OA_CHECK(file.find("\tlua/plan.lua:12: in function 'think'\n") != std::string::npos);
+    OA_CHECK(file.find("tick 5: cut:") < file.find("tick 7: stopped:"));
     const std::string ending = "the log is full\n";
     OA_CHECK(file.size() >= ending.size());
     OA_CHECK(file.compare(file.size() - ending.size(), ending.size(), ending) == 0);
@@ -833,6 +865,7 @@ int main(int argc, char** argv) {
         refuses_an_unknown_level_option_or_value();
         seat_spec_views_match();
         notices_cut_a_reason_on_a_character();
+        the_debt_notice_writes_seconds_and_millions_to_a_tenth();
         log_writes_the_header_and_stops_at_one_mebibyte();
         if (argc < 2) {
             std::fprintf(stderr, "app-brain-seats: the brains/classic folder is required\n");

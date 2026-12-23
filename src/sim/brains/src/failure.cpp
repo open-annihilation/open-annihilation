@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Hands a failed seat back to the built-in player and drains print lines.
-// The simulation writes no file and posts no message: the report hooks do.
+// Hands a failed seat back to the built-in player, reports a turn cut short
+// or a rest, and drains print lines. The simulation writes no file and posts
+// no message: the report hooks do.
 
 #include "internal.hpp"
 
@@ -64,6 +65,32 @@ void note_line(Seat& seat, std::string_view text) noexcept {
     if (seat.match != nullptr)
         note.tick = seat.match->state().game.tick;
     forward_print(&note, text);
+}
+
+void note_cut(Seat& seat, const script_host::ScriptError& error) noexcept {
+    note_prints(seat);
+    const ReportHooks hooks = hooks_of(seat);
+    if (hooks.cut == nullptr || seat.match == nullptr)
+        return;
+    try {
+        hooks.cut(hooks.context, seat.player, seat.match->state().game.tick, error);
+    } catch (const std::exception&) {
+        // A report hook must not escape into the tick.
+    }
+}
+
+void note_resting(Seat& seat, bool resting) noexcept {
+    if (seat.resting == resting)
+        return;
+    seat.resting = resting;
+    const ReportHooks hooks = hooks_of(seat);
+    if (hooks.resting == nullptr || seat.match == nullptr)
+        return;
+    try {
+        hooks.resting(hooks.context, seat.player, seat.match->state().game.tick, resting);
+    } catch (const std::exception&) {
+        // A report hook must not escape into the tick.
+    }
 }
 
 void hand_back(Seat& seat, const script_host::ScriptError& error) {

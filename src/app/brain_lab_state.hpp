@@ -85,6 +85,11 @@ struct Runtime::BrainLabState {
     /// Each seat's refused orders at its last sample, by reason: not its
     /// own, dead, not seen, not buildable, over the limit, by the match.
     std::array<std::array<uint64_t, 6>, brain_lab_stream_seats> refusals_seen{};
+    /// Each seat's turns cut short and skipped at the last debt notice.
+    std::array<uint32_t, brain_lab_stream_seats> cuts_noted{};
+    std::array<uint32_t, brain_lab_stream_seats> rests_noted{};
+    /// The tick of the last debt notice, or of the match's start.
+    uint32_t debt_notice_tick{};
     /// The panels show. Brain Lab's panels key hides and shows them.
     bool panels_shown{true};
     /// How the person left the panels: which are collapsed, the dock's

@@ -24,6 +24,7 @@
 #include "lua.hpp"
 
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -1115,25 +1116,38 @@ void test_failed_turns_remove_the_replay_seat() {
         advance(fixture);
         CHECK(report.stops == 1);
     }
+    const char* looping = "local hooks = {}\n"
+                          "function hooks.onTick()\n"
+                          "  local n = 0\n"
+                          "  while true do n = n + 1 end\n"
+                          "end\n"
+                          "return hooks\n";
+    {
+        // A turn past its bank is cut short; the replay seat watches on.
+        Fixture fixture;
+        record(fixture);
+        Report report;
+        listen(fixture, report);
+        const host::Bank small{1000, 1, host::default_call_time_limit};
+        require_seated(seat_script(fixture, looping, true, &small));
+        advance(fixture);
+        advance(fixture);
+        CHECK(report.stops == 0);
+        CHECK(brains::replay_brain_seated(*fixture.match, computer));
+        CHECK(fixture.match->player_watched(computer));
+    }
+    // Turns cut short for the hang limit in a row remove it.
     Fixture fixture;
     record(fixture);
     Report report;
     listen(fixture, report);
-    const host::Bank small{1000, 1, host::default_call_time_limit};
-    require_seated(seat_script(
-        fixture,
-        "local hooks = {}\n"
-        "function hooks.onTick()\n"
-        "  local n = 0\n"
-        "  while true do n = n + 1 end\n"
-        "end\n"
-        "return hooks\n",
-        true,
-        &small
-    ));
+    const host::Bank hanging{
+        1'000'000'000'000, 1, std::chrono::milliseconds(50), std::chrono::milliseconds(300)
+    };
+    require_seated(seat_script(fixture, looping, true, &hanging));
     advance(fixture);
     CHECK(report.stops == 1);
-    CHECK(report.message.find("allowance") != std::string::npos);
+    CHECK(report.message.find("without finishing") != std::string::npos);
     CHECK(!brains::replay_brain_seated(*fixture.match, computer));
     CHECK(!fixture.match->player_watched(computer));
 }

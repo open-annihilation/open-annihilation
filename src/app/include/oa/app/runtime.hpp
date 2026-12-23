@@ -2771,6 +2771,21 @@ class Runtime final : public menu::Host,
         uint8_t player, uint32_t tick, const oa::data::script_host::ScriptError& error
     ) noexcept;
 
+    /// Hands a Brain Lab match's streams a seat's turn cut short: its error
+    /// and where the turn was. Does nothing unless brain_lab_collecting holds.
+    ///
+    /// @param player player index, 0 to 9
+    /// @param tick the match tick
+    /// @param error why the turn was cut, its traceback included
+    void brain_lab_take_cut(
+        uint8_t player, uint32_t tick, const oa::data::script_host::ScriptError& error
+    ) noexcept;
+
+    /// Posts Brain Lab's debt notice for each brain that owes time or
+    /// instructions, or had a turn cut short or skipped, once every
+    /// brain_debt_notice_ticks. Does nothing unless brain_lab_collecting holds.
+    void note_brain_lab_debts();
+
     /// Samples every seat of a windowed Brain Lab match as a tick ends: its
     /// metal and energy, units and army, the instructions its brain used,
     /// the bank and the Lua memory; forgets the order lines of units whose
@@ -8768,6 +8783,28 @@ class Runtime final : public menu::Host,
         uint32_t tick,
         const oa::data::script_host::ScriptError& error
     );
+
+    /// Writes a turn cut short to the seat's log and to Brain Lab's console.
+    ///
+    /// @param context the runtime
+    /// @param player player index, 0 to 9
+    /// @param tick the match tick
+    /// @param error why the turn was cut
+    static void brain_cut(
+        void* context,
+        uint8_t player,
+        uint32_t tick,
+        const oa::data::script_host::ScriptError& error
+    );
+
+    /// Writes the start of a rest, with what the brain owes, or its end, to
+    /// the seat's log.
+    ///
+    /// @param context the runtime
+    /// @param player player index, 0 to 9
+    /// @param tick the match tick
+    /// @param resting true when the rest begins
+    static void brain_resting(void* context, uint8_t player, uint32_t tick, bool resting);
 
     /// Queues a line a seated brain asked to say.
     ///

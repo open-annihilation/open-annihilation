@@ -268,8 +268,9 @@ is what the stores paid out. The load's pass keeps its figures.
 `steady-commander` on the same fixture. Its hooks record every call. The
 test checks creation, damage, death and a wreck, the order of one turn, a
 gift, a cancelled frame, carry, sight, a blocked path and a completed move,
-alliance and defeat, a missing hook, a hook that spends the bank and hands
-the seat back, a full queue, and that two
+alliance and defeat, a missing hook, a hook that loops past the bank and is
+cut short while the brain plays on and the event is not delivered again, a
+full queue, and that two
 seated brains and two matches with no brain keep the same random stream and
 state hash.
 
@@ -294,12 +295,24 @@ that the charge follows the match's unit slots, and runs the tensor through
 a network.
 
 `sim-brains-failure` (`tests/failure_test.cpp`) seats `steady-commander` on
-the same fixture. A turn that raises, spends the bank, hits the real-time
-limit, fills memory, or builds a string past the limit closes the sandbox
-and clears the hooks on that turn. The built-in player's squad countdown
-stays where it was on that tick and moves on the next. Printed lines keep
-the tick they were printed on. A brain that never fails is not handed back.
-`fits` and `start` do not report a stop.
+the same fixture. A turn that raises, hangs, fills memory, or builds a
+string past the limit closes the sandbox and clears the hooks on that turn.
+The built-in player's squad countdown stays where it was on that tick and
+moves on the next. A turn that loops past the bank is cut short and the
+brain plays on; the twelfth such turn in a row rests, `ReportHooks::resting`
+reports the rest and its end, and every turn is either made or skipped. A
+turn past ten times its real-time limit is cut short and the next turn
+runs. Printed lines keep the tick they were printed on. A brain that never
+fails is not handed back. `fits` and `start` do not report a stop.
+
+Each turn refills the bank first. A bank that rests (it owes a hundred
+budgets of instructions or of time, `script_host::Sandbox::bank_resting`)
+skips the turn: no events, chat or timers are delivered, they wait in the
+seat's buffers, and `rest_bank` pays the turn's time back. A turn that
+`call_banked` cuts short (`BankedEnd::cut`) calls `ReportHooks::cut` and the
+seat plays on. Only `BankedEnd::failed`, which includes a hang, hands the
+seat back. `seat_debt` reads what a seat owes and how many turns were cut
+short and skipped.
 
 `sim-brains-replay-seat` (`tests/replay_seat_test.cpp`) seats
 `steady-commander` as a replay seat beside the fixture's player 1, made a
@@ -676,7 +689,7 @@ returns false and `replay`. A replay seat has no `brain.shared_random` or
 and notes no difficulty. `me.replay` is true for a replay seat and false for
 every other seat, and `game.mode` reads `replay`.
 
-A turn that fails, or spends its bank, hands the seat back as any seat's
+A turn that fails, or hangs, hands the seat back as any seat's
 does: `ReportHooks::stopped` is called once, the hooks are cleared, the
 watch ends and the radar picture is dropped. A replay seat that is not
 seated leaves no watch and no picture behind. A replay seat cannot be

@@ -1150,10 +1150,13 @@ output to quote. The button's words are the screen's.
 
 ## 12. When a brain fails
 
-A brain stops for an error in a hook or a timer, a spent instruction
-allowance, the real-time backstop, the Lua memory cap, a string past its
-limit, or a load the seat refuses. The sentences for the allowance, the
-clock and the memory cap are
+A brain stops for an error in a hook or a timer, a hang (turns cut short
+for 15 seconds in a row), the Lua memory cap, a string past its limit, or
+a load the seat refuses. A turn past its instructions or its 250
+milliseconds is not a stop: the brain owes the excess and pays it back
+from shorter turns, a turn ten times over is cut short, and a brain that
+owes a hundred times its budget has turns skipped until it owes ninety.
+The sentences for the allowance, the clock and the memory cap are
 [5.2 Budgets](oabrain-standard.md#52-budgets).
 
 A failed turn closes the sandbox and clears the hooks before that turn
@@ -1174,7 +1177,8 @@ The owner sees one of these, with the manifest name and the reason:
 
 When the seat has no reason of its own, the reason is
 `the brain could not be seated`. The log writes `tick `, the tick,
-`: stopped: `, the error, and the traceback under it. The rest is
+`: stopped: `, the error, and the traceback under it. A turn cut short
+writes `: cut: ` in its place, with where the turn was. The rest is
 [12. When a brain fails](oabrain-standard.md#12-when-a-brain-fails).
 
 In the headless report a stopped brain uses `status stopped-at` and the
