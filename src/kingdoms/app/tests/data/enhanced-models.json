@@ -1,15 +1,9 @@
 {
   "pack": {
     "id": "kingdoms-enhanced-models",
-    "sha256": "04cb8226604005f4e33ba057ab35833cd2767dd797bd83a943328c1103f1aff4"
+    "sha256": "e48c5fbb336d1d838920186a22d70af7f4dd76ba06d0454dcb96fa1949c8ae04"
   },
-  "owner_colour_hidden": {
-    "taros-lodestone": [
-      "software",
-      "hardware-2d",
-      "full-3d"
-    ]
-  },
+  "owner_colour_hidden": {},
   "outside_the_limit": {},
   "frames": {
     "aramon-lodestone": {
@@ -32,18 +26,18 @@
     "taros-lodestone": {
       "software": {
         "drawn_by": "software",
-        "sha256": "d7f3c36c0436bfeffef1c25473433ddb074e6b1b4d84f8784459dbe0f3397c4a",
+        "sha256": "28856f4cca561553186beea8e45b1960d4fb88911db07d1803402dfeb9304b4c",
         "approved": false
       },
       "full-3d": {
         "drawn_by": "SDL software card executor",
-        "sha256": "51903a9a8d4289a986e65df1a08246beabd8a502a5b1330cbbb77ed3ea089b87",
-        "approved": true
+        "sha256": "24a710ac069d4d00f86fc2e072c798201352130f83d5133621e0abae0fb31af8",
+        "approved": false
       },
       "turned": {
         "drawn_by": "CPU depth fallback",
-        "sha256": "b7769e129bf33d9ca32755b9fac6f2c9d90df893b3293fa5d68b46020a184cc0",
-        "approved": true
+        "sha256": "4fec26dbbee27c400452b30e3e61b00a9588d32a1f078a2e899f485ebb5bee22",
+        "approved": false
       }
     },
     "veruna-lodestone": {
