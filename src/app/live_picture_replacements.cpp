@@ -38,6 +38,8 @@ namespace {
 struct Held {
     bool resolved{false};
     std::filesystem::path graphics{};
+    std::string_view playing_id{};
+    bool legacy{};
     /// The mod's packs the lookup was read with.
     std::vector<std::filesystem::path> carried{};
     std::unique_ptr<oa::present::materials::Lookup> lookup{};
@@ -92,16 +94,25 @@ void bind_live_picture_replacements(
         user / std::filesystem::path(oa::app::package_install::oagfx::graphics_folder_name);
     const bool same_carried =
         std::equal(held.carried.begin(), held.carried.end(), carried.begin(), carried.end());
-    if (!held.resolved || held.graphics != graphics || !same_carried) {
+    const auto playing_id = oa::platform::game_in_play().id;
+    if (!held.resolved || held.graphics != graphics || !same_carried ||
+        held.playing_id != playing_id || held.legacy != legacy_picture) {
+        std::filesystem::path shaders;
+        if (!legacy_picture) {
+            const auto* kind = package_install::find_kind("oashader");
+            if (kind)
+                shaders = user / kind->root_folder;
+        }
         std::vector<std::string> notes;
-        held.lookup = gpu::load_installed_replacements(
-            graphics, oa::platform::game_in_play().id, &notes, carried
-        );
+        held.lookup =
+            gpu::load_installed_replacements(graphics, playing_id, &notes, carried, shaders);
         // Each pack or part passed over is said once a read, so a player can
         // tell why a picture shows the game's own.
         for (const std::string& note : notes)
             std::cerr << "open-annihilation: " << note << '\n';
         held.graphics = graphics;
+        held.playing_id = playing_id;
+        held.legacy = legacy_picture;
         held.carried.assign(carried.begin(), carried.end());
         held.resolved = true;
     }

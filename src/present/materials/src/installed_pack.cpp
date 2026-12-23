@@ -447,20 +447,26 @@ std::unique_ptr<Lookup> lookup_from_installed_folder(
     return load_folder(folder, error, installed_byte_cap);
 }
 
-std::vector<fs::path> installed_pack_folders(const fs::path& graphics) {
+std::vector<fs::path> installed_pack_folders(const fs::path& graphics, const fs::path& shaders) {
     std::vector<fs::path> installed;
-    std::error_code failed;
-    fs::directory_iterator cursor(graphics, failed);
-    const fs::directory_iterator end;
-    for (; !failed && cursor != end; cursor.increment(failed)) {
-        std::error_code kind;
-        const fs::path manifest = cursor->path() / "oagfx.yaml";
-        // A plain file beside a pack has no manifest. A directory named as
-        // the manifest is not a file either, so both are left out here.
-        if (!fs::is_regular_file(manifest, kind) || kind)
-            continue;
-        installed.push_back(cursor->path());
-    }
+    const auto collect = [&](const fs::path& root, std::string_view manifest) {
+        std::error_code failed;
+        fs::directory_iterator cursor(root, failed);
+        const fs::directory_iterator end;
+        for (; !failed && cursor != end; cursor.increment(failed)) {
+            std::error_code kind;
+            const auto& folder = cursor->path();
+            // An interrupted installation may leave a staging or backup folder.
+            if ((manifest == shader_packs::manifest_file &&
+                 folder.filename().native().starts_with('.')) ||
+                !fs::is_regular_file(folder / manifest, kind))
+                continue;
+            installed.push_back(folder);
+        }
+    };
+    collect(graphics, packs::manifest_file);
+    if (!shaders.empty())
+        collect(shaders, shader_packs::manifest_file);
     std::sort(installed.begin(), installed.end());
     return installed;
 }
@@ -491,7 +497,22 @@ std::unique_ptr<Lookup> lookup_from_installed_folders(
         }
         std::vector<std::string> kept_notes;
         std::vector<std::string>& noted = notes != nullptr ? *notes : kept_notes;
+        std::vector<shader_packs::Shader> standalone;
         for (const fs::path& folder : folders) {
+            std::error_code missing;
+            if (!fs::is_regular_file(folder / packs::manifest_file, missing) &&
+                fs::is_regular_file(folder / shader_packs::manifest_file, missing)) {
+                shader_packs::Shader shader;
+                if (shader_packs::load_shader_folder(folder, shader, error, playing_id)) {
+                    standalone.push_back(std::move(shader));
+                } else if (!error.empty()) {
+                    const std::u8string leaf = folder.filename().u8string();
+                    noted.push_back(
+                        "shader package " + std::string(leaf.begin(), leaf.end()) + ": " + error
+                    );
+                }
+                continue;
+            }
             packs::Manifest manifest;
             if (!read_manifest_file(folder, manifest, error)) {
                 // One pack that cannot be read is passed over; the others still draw.
@@ -509,6 +530,17 @@ std::unique_ptr<Lookup> lookup_from_installed_folders(
             if (!refusal.empty())
                 continue;
             static_cast<void>(install_manifest(folder, manifest, *lookup, error, &noted));
+        }
+        if (!standalone.empty()) {
+            // One ordered list, first match first. A graphics pack id cannot
+            // contain '@', even when a pack and a shader share a name.
+            constexpr AssetSource packages{"@shaders", packs::max_priority + 1};
+            std::stable_sort(
+                standalone.begin(), standalone.end(), [](const auto& a, const auto& b) {
+                    return a.manifest.id < b.manifest.id;
+                }
+            );
+            static_cast<void>(lookup->install_shaders(std::move(standalone), packages));
         }
         error.clear();
         return lookup;

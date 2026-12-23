@@ -377,18 +377,12 @@ void bind_drawing_replacements(
     const materials::Lookup* lookup, std::string_view played_map
 ) noexcept {
     const materials::Lookup* bound = lookup;
-    // A pack that only names whole-picture effects still binds: the battlefield
-    // reads that list. The sun is read from the lookup below even when the
-    // faces are not kept. A folder with no texture, model or effect is not
-    // loaded.
-    const bool holds_draw =
-        bound != nullptr && (bound->texture_count() != 0 || bound->model_count() != 0 ||
-                             bound->picture_effects().present);
     // Legacy noted that the faces stay off. The sun below is still read.
     if (!keep_drawn_faces)
         bound = nullptr;
     keep_drawn_faces = true;
-    if (!holds_draw || !replacements_apply(renderer::engine_session().claims(renderer::Path::live)))
+    if (bound && (!bound->has_replacements() ||
+                  !replacements_apply(renderer::engine_session().claims(renderer::Path::live))))
         bound = nullptr;
     bound_replacements = bound;
     materials::bind_draw_light(materials::map_light(lookup, played_map));
@@ -437,13 +431,15 @@ std::unique_ptr<materials::Lookup> load_installed_replacements(
     const std::filesystem::path& graphics,
     std::string_view playing_id,
     std::vector<std::string>* notes,
-    std::span<const std::filesystem::path> carried
+    std::span<const std::filesystem::path> carried,
+    const std::filesystem::path& shaders
 ) {
     const renderer::Capabilities claims = renderer::engine_session().claims(renderer::Path::live);
     if (!sun_shadow_reads_pack(replacements_apply(claims), claims.uses_card))
         return nullptr;
-    const std::vector<std::filesystem::path> installed =
-        materials::installed_pack_folders(graphics);
+    const std::vector<std::filesystem::path> installed = materials::installed_pack_folders(
+        graphics, replacements_apply(claims) ? shaders : std::filesystem::path{}
+    );
     // The mod's packs go first, so at equal priority the player's own win.
     // A carried folder is passed even without a manifest, so its line is
     // written.
@@ -454,10 +450,7 @@ std::unique_ptr<materials::Lookup> load_installed_replacements(
     std::string error;
     std::unique_ptr<materials::Lookup> lookup =
         materials::lookup_from_installed_folders(folders, true, playing_id, error, notes);
-    if (lookup == nullptr)
-        return nullptr;
-    if (lookup->texture_count() == 0 && lookup->model_count() == 0 &&
-        !lookup->picture_effects().present)
+    if (!lookup || !lookup->has_replacements())
         return nullptr;
     return lookup;
 }

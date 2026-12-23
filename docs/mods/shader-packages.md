@@ -76,5 +76,10 @@ local edits and leaves that backup in place.
 A package for another game or one missing a required expansion is refused.
 If the source check fails, the message gives the file, line number and
 reason. Correct the source and rebuild the archive. A refused update leaves
-the installed version in place. Installation checks the files only.
-It does not select a shader or change the simulation.
+the installed version in place.
+
+An installed shader draws in Full 3D the next time the game starts, with no
+graphics pack needed. It comes before every graphics pack's shaders, and
+among installed packages that take the same unit the alphabetically first
+`id` draws it. Delete its folder under `Shaders` and start the game again to
+remove it. A shader never changes the simulation.

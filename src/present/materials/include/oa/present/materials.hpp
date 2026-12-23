@@ -465,6 +465,13 @@ class Lookup {
     /// @return the count
     [[nodiscard]] std::size_t model_count() const noexcept;
 
+    /// Checks whether a live frame can use any replacement in the lookup.
+    ///
+    /// @return true for a picture, model, whole-picture effect or unit shader
+    [[nodiscard]] bool has_replacements() const noexcept {
+        return !textures_.empty() || !models_.empty() || !effects_.empty() || !shaders_.empty();
+    }
+
     /// The picture to draw for an original texture.
     ///
     /// When an enhanced texture matches `name`, `frame` and `team`, the

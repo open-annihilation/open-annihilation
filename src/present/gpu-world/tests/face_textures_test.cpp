@@ -21,6 +21,7 @@
 #include "oa/present/model/model_library.hpp"
 #include "oa/present/model_binding.hpp"
 #include "oa/present/renderer.hpp"
+#include "oa/present/shader_packs/unit_shading.hpp"
 #include "oa/sim/model_runtime/instance.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/scratch_directory.hpp"
@@ -1532,6 +1533,74 @@ assets:
     }
 }
 
+/// Checks which ready shader takes a unit that is both cloaked and recently hit.
+void check_shader_packages() {
+    namespace fs = std::filesystem;
+    namespace shaders = oa::present::shader_packs;
+    const LiveClaimsGuard guard;
+    renderer::Capabilities full;
+    full.programmable_materials = true;
+    set_live_claims(full);
+    const fs::path example = OA_GRAPHICS_PACK_EXAMPLES;
+    const fs::path cloak = example / "shaders/predator-cloak";
+    const fs::path flash = example / "shaders/damage-flash";
+    const auto scratch = oa::test::make_scratch_directory("oa-unit-shaders-");
+    const auto other = scratch / "other";
+    const auto broken = scratch / "broken";
+    // Neither has a source. Only the shader for this game should need one.
+    for (const auto& folder : {other, broken}) {
+        fs::create_directory(folder);
+        fs::copy_file(cloak / "oashader.yaml", folder / "oashader.yaml");
+    }
+    std::ofstream(other / "oashader.yaml", std::ios::app) << "supportedGames: [kingdoms]\n";
+
+    const auto check = [&](const std::vector<fs::path>& folders,
+                           std::size_t count,
+                           std::string_view winner,
+                           bool expect_note = false) {
+        std::vector<std::string> notes;
+        std::string error;
+        const auto lookup =
+            materials::lookup_from_installed_folders(folders, true, "totala", error, &notes);
+        OA_CHECK(lookup && error.empty());
+        OA_CHECK(notes.size() == (expect_note ? 1U : 0U));
+        if (expect_note && !notes.empty()) {
+            OA_CHECK(notes.front().find("broken") != std::string::npos);
+            OA_CHECK(notes.front().find("predator-cloak.glsl") != std::string::npos);
+        }
+        if (!lookup)
+            return;
+        bind_drawing_replacements(lookup.get());
+        OA_CHECK(bound_drawing_replacements() == lookup.get());
+        shaders::UnitShading shading;
+        shading.set_shaders(lookup->installed_shaders());
+        OA_CHECK(shading.shaders().size() == count);
+        for (std::size_t i = 0; i < shading.shaders().size(); ++i)
+            shading.set_state(i, shaders::ShaderState::ready);
+        shaders::UnitState hit;
+        hit.cloaked = true;
+        hit.damage_countdown = 1;
+        const auto chosen = shading.choose(hit, {}, 0);
+        OA_CHECK(chosen && shading.shaders()[chosen->shader].shader.manifest.id == winner);
+        if (count > 1) {
+            hit.damage_countdown = 0;
+            const auto unhurt = shading.choose(hit, {}, 0);
+            OA_CHECK(
+                unhurt && shading.shaders()[unhurt->shader].shader.manifest.id == "predator-cloak"
+            );
+        }
+        bind_drawing_replacements(nullptr);
+    };
+    check({cloak}, 1, "predator-cloak");
+    check({flash}, 1, "damage-flash");
+    // The pack lists Predator Cloak first, ahead of its own Damage Flash.
+    check({flash, example}, 3, "damage-flash");
+    check({cloak, flash}, 2, "damage-flash");
+    check({flash, cloak}, 2, "damage-flash");
+    check({other, flash, broken}, 1, "damage-flash", true);
+    fs::remove_all(scratch);
+}
+
 /// The played map's sun is the one the card bakes with. Another map, an empty
 /// name, or no lookup leaves the sun off.
 void check_the_played_map_sun() {
@@ -1602,6 +1671,7 @@ int main() {
     check_replacement_policy();
     test_an_installed_pack_changes_one_frame();
     check_the_graphics_folder();
+    check_shader_packages();
     check_the_played_map_sun();
     return oa::test::check_exit_status();
 }

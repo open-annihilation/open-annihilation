@@ -82,7 +82,7 @@ struct FacePicture {
 enhanced_lookup(const renderer::Capabilities& capabilities);
 
 /// Returns the lookup bind_drawing_replacements stored: the installed pictures
-/// and models the picture that is drawing reads, or null.
+/// and models, effects and unit shaders the frame reads, or null.
 ///
 /// @return the lookup, or null
 [[nodiscard]] const materials::Lookup* bound_drawing_replacements() noexcept;
@@ -91,10 +91,9 @@ enhanced_lookup(const renderer::Capabilities& capabilities);
 /// being played.
 ///
 /// The live picture's claim is read from the engine session. A null lookup,
-/// one with no picture, no model and no whole-picture effect, or a live picture that
-/// does not claim programmable materials stores null and the sun off, so a
-/// later draw does not ask the lookup. An
-/// empty `played_map`, or a map with no sun in the lookup, leaves the sun
+/// one with no replacements, or a live picture without programmable
+/// materials stores null. The sun is read independently of the replacements.
+/// An empty `played_map`, or a map with no sun in the lookup, leaves the sun
 /// off. The pointer is not copied. It stays valid while the picture draws.
 ///
 /// @param lookup the installed pictures, or null
@@ -121,7 +120,7 @@ void bind_drawing_replacements(
 [[nodiscard]] FacePicture
 card_face_picture(std::string_view name, bool team, uint16_t animated_frame);
 
-/// Reads installed graphics packs into one lookup.
+/// Reads installed graphics packs and shader packages into one lookup.
 ///
 /// `graphics` is the player's Graphics folder, not a pack folder. Each
 /// subdirectory that holds `oagfx.yaml` is a pack. `carried` are the pack
@@ -133,23 +132,25 @@ card_face_picture(std::string_view name, bool team, uint16_t animated_frame);
 /// carried folder is read as a Graphics folder's pack is, shader included;
 /// one with no readable manifest is passed over with a line in `notes`
 /// naming the folder. A picture that neither claims programmable materials
-/// nor draws on a card returns null, and no folder is opened. No carried folder
-/// and no pack in `graphics` returns null and builds no lookup. A pack whose
+/// nor draws on a card returns null, and no folder is opened. Only a picture
+/// with programmable materials reads `shaders`. A pack whose
 /// manifest cannot be read is passed over, and so is a picture or model of
 /// a pack that cannot be read or stored, each with a line in `notes` naming
 /// the pack, the part and why (lookup_from_installed_folders). A lookup that
-/// holds no picture, no model and no whole-picture effect returns null.
+/// holds no picture, model, whole-picture effect or unit shader returns null.
 ///
 /// @param graphics the player's Graphics folder
 /// @param playing_id the base game being played
 /// @param[out] notes where each pack or part passed over is noted; null keeps none
 /// @param carried the pack folders the mod being played carries
+/// @param shaders the player's Shaders folder, or empty to omit standalone shaders
 /// @return the lookup, or null
 [[nodiscard]] std::unique_ptr<materials::Lookup> load_installed_replacements(
     const std::filesystem::path& graphics,
     std::string_view playing_id,
     std::vector<std::string>* notes = nullptr,
-    std::span<const std::filesystem::path> carried = {}
+    std::span<const std::filesystem::path> carried = {},
+    const std::filesystem::path& shaders = {}
 );
 
 /// The picture a face samples.

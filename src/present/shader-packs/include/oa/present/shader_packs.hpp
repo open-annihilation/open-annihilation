@@ -177,9 +177,14 @@ read_manifest(std::span<const uint8_t> bytes, Manifest& manifest, std::string& e
 /// @param folder the folder holding `oashader.yaml`
 /// @param[out] shader the shader; unchanged when refused
 /// @param[out] error why it was refused, naming the file and line
-/// @return true when it was read and checked
-[[nodiscard]] bool
-load_shader_folder(const std::filesystem::path& folder, Shader& shader, std::string& error);
+/// @param playing_id the base game to check before reading the source, or empty for any
+/// @return true when it was read and checked. A different game returns false with no error.
+[[nodiscard]] bool load_shader_folder(
+    const std::filesystem::path& folder,
+    Shader& shader,
+    std::string& error,
+    std::string_view playing_id = {}
+);
 
 /// The number a unit's side or name, or a name in OA_NAME or OA_SIDE, is
 /// given to a shader: 32-bit FNV-1a over its bytes, ASCII letters folded to

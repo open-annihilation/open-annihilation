@@ -611,7 +611,12 @@ bool check_source(
     return true;
 }
 
-bool load_shader_folder(const std::filesystem::path& folder, Shader& shader, std::string& error) {
+bool load_shader_folder(
+    const std::filesystem::path& folder,
+    Shader& shader,
+    std::string& error,
+    std::string_view playing_id
+) {
     std::vector<uint8_t> bytes;
     if (!read_file(
             folder / platform::path_from_utf8(manifest_file),
@@ -624,6 +629,12 @@ bool load_shader_folder(const std::filesystem::path& folder, Shader& shader, std
     Manifest manifest;
     if (!read_manifest(bytes, manifest, error))
         return false;
+    if (!playing_id.empty() &&
+        !formats::content_needs::package_game_refusal(manifest.supported_games, playing_id)
+             .empty()) {
+        error.clear();
+        return false;
+    }
     if (!read_file(
             folder / platform::path_from_utf8(manifest.source),
             manifest.source,

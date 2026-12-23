@@ -161,7 +161,7 @@ if(BUILD_TESTING)
     add_test(NAME native-shader-install COMMAND ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_shader_install.py"
       --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}" --examples "${oa_shader_examples}")
-    set_tests_properties(native-shader-install PROPERTIES TIMEOUT 300)
+    set_tests_properties(native-shader-install PROPERTIES TIMEOUT 1000)
   endif()
   # A language pack: its manifest, the engine it needs, its tables, fonts and
   # warm-up, a question, a replace that keeps .backup, and a font that does

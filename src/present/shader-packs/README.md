@@ -2,7 +2,7 @@
 
 OAShaders: a GLSL fragment stage and its manifest, `oashader.yaml`, in a
 folder of their own. A graphics pack lists such folders under `shaders`; a
-mod, or a standalone package later, names a folder the same way. Full 3D
+mod can carry a pack, and a standalone package lives under `Shaders`. Full 3D
 compiles each shader on the machine that runs it and draws the units it
 chooses with it. Presentation only: nothing here reads or writes the
 simulation, a saved game or a random stream. `docs/mods/graphics-pack-standard.md`
@@ -32,7 +32,9 @@ Target `oa-present-shader-packs`, namespace `oa::present::shader_packs`.
   veterancy rule). `choose` picks the shader that draws a unit, by the rule
   for several: the first ready shader, highest pack priority first and the
   later install first among equals, whose `draws` takes the unit; it returns
-  the unit block the stage reads. `bind_unit_shading` binds the set Full 3D
+  the unit block the stage reads. Standalone packages have priority 1001,
+  above every graphics pack, with the alphabetically first shader id winning
+  among matching packages. `bind_unit_shading` binds the set Full 3D
   draws with; `drawn_by_pack_shader` tells the planners to keep such a unit
   on its full path, as they keep a cloaked one.
 

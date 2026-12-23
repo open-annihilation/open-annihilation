@@ -45,14 +45,20 @@ namespace oa::present::materials {
     std::size_t installed_byte_cap = max_installed_bytes
 );
 
-/// Lists the installed packs of a Graphics folder.
+/// Lists the installed graphics packs and optional standalone shaders.
 ///
 /// @param graphics the player's Graphics folder; one that is not there has none
-/// @return the folders that hold an `oagfx.yaml` file, in path order
-[[nodiscard]] std::vector<std::filesystem::path>
-installed_pack_folders(const std::filesystem::path& graphics);
+/// @param shaders the player's Shaders folder, or empty to omit standalone shaders
+/// @return the folders holding the corresponding manifest, in path order
+[[nodiscard]] std::vector<std::filesystem::path> installed_pack_folders(
+    const std::filesystem::path& graphics, const std::filesystem::path& shaders = {}
+);
 
-/// Reads several installed pack folders into one lookup.
+/// Reads graphics packs and standalone shader packages into one lookup.
+///
+/// A folder with just a shader manifest contributes a shader for this game.
+/// Those shaders precede the graphics packs' shaders in ascending id order.
+/// A broken package adds one note naming its folder and the problem.
 ///
 /// A folder whose supportedGames do not share a title with `playing_id` is
 /// not installed. The others are installed in the order given. A higher
@@ -73,7 +79,7 @@ installed_pack_folders(const std::filesystem::path& graphics);
 /// When `programmable_materials` is false, the result is null, `error` is
 /// cleared, and no folder is opened.
 ///
-/// @param folders the installed pack folders
+/// @param folders the installed graphics pack and shader package folders
 /// @param programmable_materials the picture claims programmable materials
 /// @param playing_id the base game being played
 /// @param[out] error cleared when the folders were read and when

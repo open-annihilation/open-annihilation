@@ -316,7 +316,7 @@ graphics card. It is an OAShader: a folder holding a manifest,
 `oashader.yaml`, and one GLSL source file beside it. A pack lists its
 shader folders under `shaders`, in the order it prefers them. The folder is
 the whole shader: the same folder, unchanged, is what a mod carries in a
-sub-folder of its own, and what a standalone `.oashader` package will hold.
+sub-folder of its own, and what a standalone `.oashader` package holds.
 The engine finds a shader by its folder and its manifest, whoever holds the
 folder.
 
@@ -441,9 +441,11 @@ ready shader draws is drawn exactly as with no pack installed.
 One shader draws a unit. It is the first, in the order below, that has
 compiled and whose `draws` takes the unit:
 
-1. the pack with the higher `priority` first;
-2. equal priorities, the pack installed later first;
-3. within one pack, the shader listed first under `shaders` first.
+1. the player's standalone shader packages, in the alphabetical order of
+   their ids;
+2. the pack with the higher `priority` first;
+3. equal priorities, the pack installed later first;
+4. within one pack, the shader listed first under `shaders` first.
 
 The others are not run on that unit. A shader that does not take a unit
 leaves it to the next: with Predator Cloak (`draws: cloaked`) above Damage

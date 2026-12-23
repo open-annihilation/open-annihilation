@@ -10,13 +10,11 @@
 
 namespace oa::app {
 
-/// Binds the pictures installed under the player's Graphics folder, and the
-/// packs the mod being played carries, for the module that is about to build
-/// the frame. Legacy 3D states that it takes no replacement. Full 3D reads
-/// the folders once for a Graphics folder and list of carried packs, and
-/// only while its picture claims programmable materials; another mod's list
-/// reads them again. The carried packs rank below the Graphics folder's at
-/// equal priority (load_installed_replacements). No pack binds nothing. The
+/// Binds the player's Graphics packs, standalone Shaders and the mod's packs
+/// for Full 3D. Legacy 3D skips standalone shaders and keeps only the sun.
+/// A change of player folder, game, renderer or list of carried packs reads
+/// the folders again. The carried packs rank below the Graphics folder's at
+/// equal priority (load_installed_replacements). The
 /// sun of `played_map` is bound on every call, including when the folders
 /// were already read.
 ///
@@ -31,7 +29,7 @@ void bind_live_picture_replacements(
     std::span<const std::filesystem::path> carried = {}
 );
 
-/// Forgets the pictures read for the player's Graphics folder and the mod's
+/// Forgets the player's installed pictures and shaders and the mod's
 /// packs, so the next bind reads the folders again.
 void forget_live_picture_replacements();
 
