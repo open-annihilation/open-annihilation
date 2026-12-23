@@ -1369,7 +1369,6 @@ set(oa_game_sources src/app/main.cpp src/app/ta_shell.cpp
   src/app/live_unit_shading.cpp
   src/app/runtime_graphics_pack_switch_check.cpp
   src/app/runtime_pack_limits_check.cpp src/app/runtime_turned_frame_check.cpp
-  src/app/runtime_pack_surfaces_check.cpp
   src/app/runtime_live_overlays.cpp
   src/app/runtime_live_unit_overlays.cpp
   src/app/runtime_effects.cpp
@@ -1532,6 +1531,7 @@ endif()
 set(oa_game_self_check_sources src/app/runtime_checks.cpp src/app/runtime_order_check.cpp
   src/app/runtime_enhanced_mode_check.cpp
   src/app/runtime_live_renderer_check.cpp
+  src/app/runtime_pack_surfaces_check.cpp
   src/app/runtime_photo_check.cpp
   src/app/runtime_side_orders_check.cpp
   src/app/runtime_skirmish_sides_check.cpp
@@ -1652,8 +1652,6 @@ set(oa_game_libraries oa-formats-hpi oa-formats-json oa-app-game-options oa-app-
   oa-app-view-rules
   oa-app-shell-window-icon
   oa-app-shell-capture oa-app-shell-web-link oa-app-shell-render-host
-  # After the render host, which calls it: a static link reads archives in order.
-  oa-app-render-pattern
   oa-ui-frontend-renderer oa-ui-gui-input oa-ui-frontend-state oa-audio-sdl
   oa-platform-preferences oa-app-command-line oa-formats-tnt oa-sim-unit-spawn-runtime oa-data-mission-types oa-data-limits oa-data-pe-icon oa-present-world-renderer oa-sim-combat-state oa-sim-match-runtime oa-sim-brains oa-sim-unit-effects oa-sim-map-runtime oa-base-game-loop oa-sim-gameplay-input oa-sim-sprite-animation oa-ui-screen-registry oa-options
   oa-ui-hud oa-present-model oa-present-unit-playout oa-present-photo oa-ui-frontend oa-ui-campaign oa-sim-session oa-ui-console
@@ -1752,7 +1750,10 @@ if(OA_BUILD_PLATFORM)
       oa-app-shell-render-host oa-app-render-pattern oa-app-shell-window-icon oa-app-shell-input
       oa-present-output oa-platform-game-installs oa-platform-locale oa-data-languages
       oa-formats-png oa-options oa-app-shell-user-folder)
-  add_executable(oa-game ${oa_game_sources})
+  # The render host calls the known pattern's picture. Its object goes into the
+  # program itself: a linker that reads each archive once may pass the pattern's
+  # archive before it reads the host's.
+  add_executable(oa-game ${oa_game_sources} $<TARGET_OBJECTS:oa-app-render-pattern>)
   if(TARGET oa-app-installed-face-test)
     add_dependencies(oa-app-installed-face-test oa-game)
   endif()
