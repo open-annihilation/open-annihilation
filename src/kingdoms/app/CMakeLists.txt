@@ -249,6 +249,12 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-app-flying-repair-test PRIVATE oa-kingdoms-app
     oa-kingdoms-present-model oa-test-support oa-options)
   add_test(NAME kingdoms-app-flying-repair COMMAND oa-kingdoms-app-flying-repair-test)
+  add_executable(oa-kingdoms-app-display-clock-test tests/display_clock_test.cpp)
+  target_include_directories(oa-kingdoms-app-display-clock-test PRIVATE src
+    $<TARGET_PROPERTY:oa-kingdoms-app,INCLUDE_DIRECTORIES>)
+  target_link_libraries(oa-kingdoms-app-display-clock-test PRIVATE oa-kingdoms-app
+    oa-kingdoms-present-model oa-test-support oa-options)
+  add_test(NAME kingdoms-app-display-clock COMMAND oa-kingdoms-app-display-clock-test)
   add_executable(oa-kingdoms-app-owner-stream-flyer-test tests/owner_stream_flyer_test.cpp)
   target_include_directories(oa-kingdoms-app-owner-stream-flyer-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-owner-stream-flyer-test PRIVATE oa-kingdoms-app
@@ -545,7 +551,7 @@ if(BUILD_TESTING)
     target_link_libraries(oa-kingdoms-app-resume-match-test PRIVATE ${oa_kingdoms_app_test_pattern})
     # check_match shares a file with the runtime's start, which reaches the
     # window, so a test that reaches the battle or its terrain links it as well.
-    foreach(oa_battle_test map-side match-motion flying-repair owner-stream-flyer mirror-stop capture playback
+    foreach(oa_battle_test map-side match-motion flying-repair display-clock owner-stream-flyer mirror-stop capture playback
         lan-room launch-rules lan-control match-display battle-picture card-models enhanced-models match-turned)
       target_link_libraries(oa-kingdoms-app-${oa_battle_test}-test PRIVATE
         ${oa_kingdoms_app_test_pattern})
@@ -2026,7 +2032,7 @@ Renderer ladder: full-3d, 0 pixels outside the blend rule.
 Ticks run: 594 of 594.
 ]==])
     oa_skirmish_frame_check("Abnar's Terrace" selected 594
-      9a018db3a17a337e06ebd4e4eca756dc277ca86bee388bbb73e9c0255d36bbae
+      6919a9fb044c47799e3f85bdb9f27bd8d7acf6d48077cae67a536d81e0be5a25
       ${oa_castle_trace} selected --input-events "${oa_setup_path}-selected.json")
     set(oa_tower_trace 4e290d11665c0193d72933f5bf64fde892241fbb11487b481c872b707ac3fd6a)
     set(oa_tower_digest bc5cb1c97ae131b664091c134323cd7513f5b0bbea01eb9d596e8f6664c6dde1)
@@ -2085,7 +2091,7 @@ Ticks run: 400 of 400.
     # Isolate the selection ring and builder panel from health plates.
     file(WRITE "${oa_setup_path}-builder.json" [=[{"select_visible":true,"steps":[]}]=])
     oa_skirmish_frame_check("Abnar's Terrace" builder 594
-      c74d15bda966839d366fd185756a610c3221e16b5dce3ae310e830f9d16bd441
+      766aae826405272e34ac83182d5cccb8645763124da7911e3e41e348b90d04aa
       ${oa_castle_trace} selected --input-events "${oa_setup_path}-builder.json")
     file(WRITE "${oa_setup_path}-health.json"
       [=[{"view_unit":131,"show_damage":true,"steps":[],"moves":[{"tick":1,"slot":127,"x":41,"z":186,"build":"ARAAT"}]}]=])

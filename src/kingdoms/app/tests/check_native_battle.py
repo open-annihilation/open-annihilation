@@ -189,9 +189,9 @@ def main(scene, setup, renderer, comparison, *args):
                 display = dict(show_damage=True, select_visible=True)
                 facts.append("Selected local units: 12.")
                 # The selected group fills the command panel. Keep the earlier battlefield crop.
-                frame = "8a82f60494b901209cc0da1d92c3e844e684b72774264f56f9af83f31015c7cd"
+                frame = "e00e3eb2c83eed51bc4a6dd061594f8b53a827a0742e57d425d89d1fc72cb372"
                 if not turned and not card:
-                    region = (0, 0, 512, 432, "1c142bf2149bd6c08693643c22d58794b5b19ccd834416cb8c3424b8d5d91bc1")
+                    region = (0, 0, 512, 432, "c9ab72b9a4c96d0bd52a8435c8f031994f6fc579927ca6faf81bd50d45786e72")
             trace = "c7d9e278e3e9180e243afe61d416695c0e1d38aaccfbf4f95d1465481fe89034"
             facts.append("Map ticks: 100, trigger hits: 22, victory checks: 4, defeat checks: 4.")
             view, mixed = "976,2512 pixels, visible units: 12", 24
@@ -321,7 +321,7 @@ def play(renderer, backend, *args):
 
     king = [None, click(121, 298), click(563, 432), None, click(256, 185), None, None]
     walk = run("walk from Play", king + [click(320, 185)] + [None] * 55,
-               "79f5fac70bbc7874b6d6b56495c9e654cbd445802f85203ca2f97c7d78ef0075",
+               "74f016bf303ef90571c225517635dd7e91070bd790cec3ed6ed2a3f38803cc00",
                path, "Selected slot 127", "MOVE slot 127 final XYZ 42555000,4063232,199304480 arrived at tick 46")
     if walk.count("Renderer: ") != 1 or walk.count("Card scene: 640x480, ") != card:
         sys.exit(f"Unexpected presentation during the walk\n{walk}")
@@ -340,7 +340,7 @@ def play(renderer, backend, *args):
         to_software = switch(355), "full-3d"
         steps, source = to_software if renderer == "software" else (switch(516), "software")
         switched = run("change renderer in play", steps,
-                       "d7897430f2595c63a72ea8e94e5bcd0aa8e547927d2e0b82a3dbca82a7c8da59",
+                       "e1ec2d7a0c7e0198774bfa0b8628a49c6a4d69fd2523743f1613f5b3cb29a6d7",
                        "F2Menu closed at tick 5.", "arrived at tick 47", "Tick 100: state f9aee959",
                        stored=source, plain=to_software)
         paths = [line for line in switched.splitlines() if line.startswith("Renderer: ")]
@@ -349,7 +349,7 @@ def play(renderer, backend, *args):
             sys.exit(f"Unexpected renderer change during play\n{switched}")
     chapter = darien_steps() + [key(13, 40), click(192, 216), click(260, 180), None, None]
     run("move in Darien", chapter,
-        "7f885db6983861a19922969d6f01110047ab1a63346e70f3bddf3d659b8dad0e",
+        "82550b3ce66c32a1cefce902e9f2939e669d1ea6710f006707ff7ac747b1f65f",
         path, "Selected slot 72", "MOVE slot 72 Move_Ground target XYZ 81002496,5242880,179044352")
 
 

@@ -68,8 +68,8 @@ open-annihilation --game kingdoms --game-dir "$OA_KINGDOMS_GAME_DIR" \
 ```
 
 ```text
-brain match: end tick 51942 winner seat 2 reason last-standing
-brain match: digest cad7ce21d57cb719
+brain match: end tick 43792 winner seat 2 reason last-standing
+brain match: digest 345d220b168a334f
 ```
 
 ```sh
@@ -82,7 +82,7 @@ open-annihilation --game kingdoms --game-dir "$OA_KINGDOMS_GAME_DIR" \
 
 ```text
 brain match: end tick 54000 winner none reason time
-brain match: digest 2672f8530d2056a8
+brain match: digest a47b1b8b198b7c4b
 ```
 
 The registered check is `native-kingdoms-example-brain`.

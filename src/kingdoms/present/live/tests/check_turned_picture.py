@@ -47,7 +47,7 @@ TALL = (276, 0, 24, 16, "6c3865e1a911af66555f551faa1ed20c57bbacb1db96a60c2fd9f19
 
 # The whole battlefield left of the panel and above the build buttons, at the
 # tick the bolt strikes the ground two notches of zoom nearer.
-ZOOM = (0, 0, 512, 380, "c6349a6f7f9927bccf4f34066801d3fe798d86c89a3c78192f987029a20139b2")
+ZOOM = (0, 0, 512, 380, "93c75d96df1c8e6657022ccba0fbba13ad94e7fc314e7daafeb9f8c224ad6831")
 ZOOM_TICKS = 245
 
 # Per Mare Per Terras, seed 7: two standing stones, a lodestone and two more

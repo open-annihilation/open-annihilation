@@ -230,9 +230,13 @@ namespace match_calls {
 uint32_t display_clock(Setup& setup) {
     // A fixed replay advances the display by the same 30 Hz steps as the
     // simulation. Time spent loading assets is outside the replay timeline.
-    if (setup.clock.lock_step && setup.clock.lock_ratio)
-        return static_cast<uint32_t>(setup.sampled + 1) *
-               static_cast<uint32_t>(setup.clock.lock_ratio);
+    if (setup.clock.lock_step && setup.clock.lock_ratio) {
+        // The clock moves once a picture, and both ticks of a picture read the
+        // same value. The first picture already reads one picture's steps.
+        constexpr uint32_t picture = 2;
+        const uint32_t tick = std::max(setup.game.sim_tick, 1u);
+        return (tick + picture - 1) / picture * picture;
+    }
     return video::video_scale_display_clock(setup.display, {.seconds = elapsed});
 }
 

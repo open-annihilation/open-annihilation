@@ -1375,7 +1375,8 @@ void downloadable_profile(Setup& state, std::span<const uint32_t> locks);
 
 // Defined in match_unit_hooks.cpp.
 
-/// The display clock in scaled ticks. A fixed replay's clock follows its own steps.
+/// The display clock, 30 a second. A fixed replay's clock follows the match: it
+/// moves by two for each picture of two ticks, as on a machine that keeps up.
 uint32_t display_clock(Setup& setup);
 
 /// The knowledge lists and order choices refer to the same live seat and type.

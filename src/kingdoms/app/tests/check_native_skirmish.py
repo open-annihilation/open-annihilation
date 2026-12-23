@@ -529,7 +529,7 @@ FRAMES = {
                      "74ce2516b9ab31a9d239b2a2b5ee17942ce102d6d2fd634d7b8a71c5f1dc3061"),
     "target-cleared": (1800, 54, "26c9c1bce96a47acbf3ce2d362894a15522811fa527c9e960a649dbfaca221a0",
                        "e518af0523e6cd4a3619a264cecb2faa14356f8c00b2b2e7f71fc29c2ede0e00"),
-    "spells-early": (10, None, "0d2ef73eee365e0bb6a15ebcf4b8db9b16c02b65461677c33c8e3976674e5f23",
+    "spells-early": (10, None, "21a65c13c84769ad45ae892d4c1b5b1a94f0fc211ac590a19b1f35b7a18ab9f4",
                      "e4823710fd37bf2a1810de493198d2e932d7543fda3af983313b1cb9891b62a8"),
     "spells-ready": (2400, None, "9af7103fc61d863b24a017efeaca5859e2d72b5e02e986fda702beb3299b9718",
                      "e568a42d25e071880bf15b144887b430961d6420d0d1082e1ce3ba6a6648f7c6"),

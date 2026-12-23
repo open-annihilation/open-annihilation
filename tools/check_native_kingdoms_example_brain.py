@@ -54,23 +54,23 @@ SEAT_ONE = (
     "brain match: map Alkhest Quadrille seed 1 ticks 54000",
     "brain match: seat 1 home-levy 1.0 level levy side 0",
     "brain match: seat 2 built-in level hard side 1",
-    "brain match: end tick 51942 winner seat 2 reason last-standing",
+    "brain match: end tick 43792 winner seat 2 reason last-standing",
     "brain match: seat 1 units 0 built 0 lost 0 kills 0 metal 1 energy 0 "
-    "metal-produced 0 energy-produced 0 instructions 4857167 status playing",
-    "brain match: seat 2 units 47 built 0 lost 0 kills 0 metal 0 energy 0 "
+    "metal-produced 0 energy-produced 0 instructions 4602469 status playing",
+    "brain match: seat 2 units 42 built 0 lost 0 kills 0 metal 0 energy 0 "
     "metal-produced 0 energy-produced 0 instructions - status built-in",
-    "brain match: digest cad7ce21d57cb719",
+    "brain match: digest 345d220b168a334f",
 )
 SEAT_TWO = (
     "brain match: map Alkhest Quadrille seed 1 ticks 54000",
     "brain match: seat 1 built-in level hard side 1",
     "brain match: seat 2 home-levy 1.0 level levy side 2",
     "brain match: end tick 54000 winner none reason time",
-    "brain match: seat 1 units 37 built 0 lost 0 kills 0 metal 0 energy 0 "
+    "brain match: seat 1 units 44 built 0 lost 0 kills 0 metal 0 energy 0 "
     "metal-produced 0 energy-produced 0 instructions - status built-in",
-    "brain match: seat 2 units 10 built 0 lost 0 kills 0 metal 0 energy 0 "
-    "metal-produced 0 energy-produced 0 instructions 4070665 status playing",
-    "brain match: digest 2672f8530d2056a8",
+    "brain match: seat 2 units 5 built 0 lost 0 kills 0 metal 0 energy 0 "
+    "metal-produced 0 energy-produced 0 instructions 3964412 status playing",
+    "brain match: digest a47b1b8b198b7c4b",
 )
 
 
