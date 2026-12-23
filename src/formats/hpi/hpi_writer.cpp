@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/formats/hpi.hpp"
+#include "oa/base/text.hpp"
 
 #include "oa/formats/sqsh.hpp"
 
@@ -24,15 +25,6 @@ void put32(std::vector<uint8_t>& bytes, std::size_t at, uint32_t value) {
 void append32(std::vector<uint8_t>& bytes, uint32_t value) {
     bytes.resize(bytes.size() + 4);
     put32(bytes, bytes.size() - 4, value);
-}
-
-bool same_name(std::string_view a, std::string_view b) {
-    return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](char x, char y) {
-               const auto fold = [](char c) {
-                   return c >= 'a' && c <= 'z' ? static_cast<char>(c - ('a' - 'A')) : c;
-               };
-               return fold(x) == fold(y);
-           });
 }
 
 struct TreeNode {
@@ -60,7 +52,7 @@ TreeNode build_tree(std::span<const HpiWriteFile> files) {
             }
             auto found = std::find_if(
                 directory->children.begin(), directory->children.end(), [&](const TreeNode& child) {
-                    return child.directory && same_name(child.name, part);
+                    return child.directory && base::text::iequals(child.name, part);
                 }
             );
             if (found == directory->children.end()) {

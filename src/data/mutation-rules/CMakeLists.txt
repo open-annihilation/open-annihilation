@@ -9,7 +9,7 @@ target_include_directories(oa-data-mutation-rules PUBLIC include)
 target_compile_features(oa-data-mutation-rules PUBLIC cxx_std_20)
 target_link_libraries(oa-data-mutation-rules
   PUBLIC oa-formats-soft-mutator oa-formats-tdf oa-data-defs
-  PRIVATE oa-data-field-schema oa-options)
+  PRIVATE oa-base-text oa-data-field-schema oa-options)
 
 if(BUILD_TESTING)
   add_executable(oa-data-mutation-rules-test tests/mutation_rules_test.cpp)

@@ -5,8 +5,8 @@
 // unit's damage category, and one grant file under canbuild/. The match
 // loaders read those files. Nothing here runs during the match.
 #include "kingdoms_data.hpp"
+#include "oa/base/text.hpp"
 
-#include "folded_text.hpp"
 #include "oa/data/mutators/collections.hpp"
 #include "oa/data/mutators/menus.hpp"
 #include "oa/data/script_host/script_host.hpp"
@@ -26,6 +26,9 @@
 #include <vector>
 
 namespace oa::data::mutators {
+
+using base::text::iequals;
+
 namespace rules = oa::data::mutation_rules;
 namespace tdf = oa::formats::tdf;
 namespace defs = oa::data::defs;
@@ -118,11 +121,11 @@ std::size_t find_unit(Collections& collections, std::string_view name) {
         rules::LoadedDocument& loaded = documents.at(index);
         if (loaded.document.root() == nullptr)
             continue;
-        if (by_stem == k_none && same_text(stem_of(loaded.path), name))
+        if (by_stem == k_none && iequals(stem_of(loaded.path), name))
             by_stem = index;
         const tdf::Block* info = tdf::find_child(loaded.document.root(), "UNITINFO");
         const char* unit_name = info == nullptr ? nullptr : tdf::find_value(info, "UnitName");
-        if (unit_name != nullptr && same_text(unit_name, name))
+        if (unit_name != nullptr && iequals(unit_name, name))
             return index;
     }
     return by_stem;
@@ -400,7 +403,7 @@ const char* assign_piece(lua_State* state, const Piece& piece) {
     const std::string_view key = lua_text(state, 2);
     if (!plain_name(key))
         return "a field name is letters, digits and underscores";
-    if (piece.damage == 0 && same_text(key, "damage"))
+    if (piece.damage == 0 && iequals(key, "damage"))
         return "a damage block is not assigned";
     const int value_type = lua_type(state, 3);
     std::optional<std::string> spelled;

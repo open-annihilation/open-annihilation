@@ -11,6 +11,7 @@
 // its section's handle slot and the section's index in its document. A
 // mutator that passes the write or note limit fails.
 #include "oa/data/mutators/collections.hpp"
+#include "oa/base/text.hpp"
 #include "oa/data/mutators/hold_range.hpp"
 #include "oa/data/mutators/maps.hpp"
 
@@ -42,6 +43,8 @@
 #include <vector>
 
 namespace oa::data::mutators {
+
+using base::text::iequals;
 
 /// Indexes, section identities and the storage used while a hook runs.
 struct CollectionsState {
@@ -356,11 +359,6 @@ int compare_folded(std::string_view left, std::string_view right) noexcept {
     if (left.size() > right.size())
         return 1;
     return 0;
-}
-
-/// Reports whether two texts match without regard to ASCII case.
-bool same_text(std::string_view left, std::string_view right) noexcept {
-    return compare_folded(left, right) == 0;
 }
 
 /// Orders records by folded name, then folded path, then ordinal.
@@ -871,7 +869,7 @@ const Rec* find_named(Collections& self, Kind kind, std::string_view key, lua_St
             return compare_folded(rec.name, needle) < 0;
         }
     );
-    if (found == records.end() || !same_text(found->name, sought))
+    if (found == records.end() || !iequals(found->name, sought))
         return nullptr;
     return &(*found);
 }
@@ -1030,7 +1028,7 @@ FieldNow field_now(const tdf::Block* block, std::string_view key) {
     for (uint32_t index = 0; index < count; ++index) {
         const auto place = static_cast<int32_t>(index);
         const char* stored = tdf::property_key_at(block, place);
-        if (stored == nullptr || !same_text(stored, trimmed))
+        if (stored == nullptr || !iequals(stored, trimmed))
             continue;
         now.present = true;
         now.key = stored;
@@ -1185,7 +1183,7 @@ void journal_write(
 /// order a rebuild would give. An entry that cannot be found, or a failure
 /// part way, leaves the index to be built again on the next lookup.
 void rekey_if_renamed(Collections& self, const Live& live, std::string_view key) {
-    if (live.kind != Kind::units || live.damage || !same_text(key, "UnitName"))
+    if (live.kind != Kind::units || live.damage || !iequals(key, "UnitName"))
         return;
     CollectionsState::Index& index = working(self).indexes[static_cast<std::size_t>(Kind::units)];
     if (!index.ready)
@@ -1204,10 +1202,10 @@ void rekey_if_renamed(Collections& self, const Live& live, std::string_view key)
         std::string_view(live.name),
         [](const Rec& rec, std::string_view sought) { return compare_folded(rec.name, sought) < 0; }
     );
-    while (entry != records.end() && same_text(entry->name, live.name) &&
+    while (entry != records.end() && iequals(entry->name, live.name) &&
            (entry->doc_index != live.doc_index || entry->section != live.section))
         ++entry;
-    if (entry == records.end() || !same_text(entry->name, live.name))
+    if (entry == records.end() || !iequals(entry->name, live.name))
         return;
     entry->name.swap(renamed);
     const auto doc_names = index.names.find(live.doc_index);
@@ -1242,7 +1240,7 @@ void rekey_if_renamed(Collections& self, const Live& live, std::string_view key)
 
 /// True when `key` is the id of a weapon the game already numbered.
 bool weapon_id_stays(const Collections& self, const Live& live, std::string_view key) {
-    if (live.kind != Kind::weapons || live.damage || !same_text(key, "id"))
+    if (live.kind != Kind::weapons || live.damage || !iequals(key, "id"))
         return false;
     const std::string folded = fold_copy(live.name);
     const std::vector<std::string>& names = CollectionsAccess::kept_weapon_ids(self);
@@ -1438,8 +1436,8 @@ bool remove_download(Collections& self, std::string_view unit_name, std::string&
                 continue;
             const char* unit = tdf::find_value(section, "UNITNAME");
             const char* menu = tdf::find_value(section, "UNITMENU");
-            const bool names_unit = (unit != nullptr && same_text(unit, unit_name)) ||
-                                    (menu != nullptr && same_text(menu, unit_name));
+            const bool names_unit = (unit != nullptr && iequals(unit, unit_name)) ||
+                                    (menu != nullptr && iequals(menu, unit_name));
             if (!names_unit)
                 continue;
             matched.push_back(index);
@@ -1504,7 +1502,7 @@ tdf::Block* survivor_section(
             return compare_folded(rec.name, sought) < 0;
         }
     );
-    for (auto cursor = start; cursor != records.end() && same_text(cursor->name, name); ++cursor) {
+    for (auto cursor = start; cursor != records.end() && iequals(cursor->name, name); ++cursor) {
         if (cursor->doc_index == doc_index && cursor->section != nullptr &&
             cursor->section != removed)
             return cursor->section;
@@ -2962,7 +2960,7 @@ static int record_index(lua_State* state) {
         lua_pushcfunction(state, record_call_fixed);
         return 1;
     }
-    if (box->kind == Kind::weapons && box->damage == 0 && same_text(key, "damage")) {
+    if (box->kind == Kind::weapons && box->damage == 0 && iequals(key, "damage")) {
         if (box->name_size > static_cast<std::size_t>(std::numeric_limits<uint32_t>::max()))
             return luaL_error(state, "a record name is too long");
         push_record(state, box->owner, box->kind, true, box->slot, name_of(box));
@@ -3346,8 +3344,7 @@ const std::string* Collections::indexed_unit(std::string_view sought, bool* buil
             return compare_folded(rec.name, key) < 0;
         }
     );
-    if (found == index.records.end() || !same_text(found->name, sought) ||
-        found->section == nullptr)
+    if (found == index.records.end() || !iequals(found->name, sought) || found->section == nullptr)
         return nullptr;
     if (builder != nullptr)
         *builder = oa::formats::tdf::get_int(found->section, "builder", 0) != 0;
@@ -3392,7 +3389,7 @@ const std::string* Collections::renamed_to(bool weapon, std::string_view name) c
     for (const ClashRename& rename : renames_) {
         if (rename.weapon != weapon)
             continue;
-        if (!same_text(rename.from, name))
+        if (!iequals(rename.from, name))
             continue;
         found = &rename.to;
     }

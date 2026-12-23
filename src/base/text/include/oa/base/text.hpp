@@ -121,6 +121,16 @@ inline void convert_escaped_newlines(char* text) noexcept {
     return true;
 }
 
+/// Compares two zero-terminated names, ignoring ASCII case.
+///
+/// @param left the first name, or null
+/// @param right the second name, or null
+/// @return true only when both names are present and match
+[[nodiscard]] inline bool iequals(const char* left, const char* right) noexcept {
+    return left != nullptr && right != nullptr &&
+           iequals(std::string_view{left}, std::string_view{right});
+}
+
 /// Gives how much of a text a limit keeps without cutting a UTF-8 character
 /// in two.
 ///

@@ -3,6 +3,7 @@
 
 // The one place a mutator's number meets the range the game reads it in.
 #include "oa/data/mutators/hold_range.hpp"
+#include "oa/base/text.hpp"
 
 #include "oa/data/field_schema.hpp"
 #include "oa/data/mutators/files_layer.hpp"
@@ -21,6 +22,9 @@
 #include <string_view>
 
 namespace oa::data::mutators {
+
+using base::text::iequals;
+
 namespace tdf = oa::formats::tdf;
 namespace fields = oa::data::field_schema;
 namespace defs = oa::data::defs;
@@ -57,16 +61,6 @@ char fold_ascii(char byte) {
     if (byte >= 'A' && byte <= 'Z')
         return static_cast<char>(byte - 'A' + 'a');
     return byte;
-}
-
-bool same_text(std::string_view left, std::string_view right) {
-    if (left.size() != right.size())
-        return false;
-    for (std::size_t index = 0; index < left.size(); ++index) {
-        if (fold_ascii(left[index]) != fold_ascii(right[index]))
-            return false;
-    }
-    return true;
 }
 
 std::string fold_copy(std::string_view text) {
@@ -315,68 +309,66 @@ std::optional<Limit> read_limit(const fields::FieldSpec& spec, const SectionFlag
     constexpr int64_t fixed_high = std::numeric_limits<int32_t>::max();
     const std::string_view key = spec.key;
     if (spec.record == fields::RecordKind::unit) {
-        if (same_text(key, "waterline") || same_text(key, "transportsize") ||
-            same_text(key, "transportcapacity") || same_text(key, "makesmetal"))
+        if (iequals(key, "waterline") || iequals(key, "transportsize") ||
+            iequals(key, "transportcapacity") || iequals(key, "makesmetal"))
             return whole(fields::Storage::uint8, 0, byte_high);
-        if (same_text(key, "turnrate") || same_text(key, "workertime") ||
-            same_text(key, "healtime") || same_text(key, "kamikazedistance") ||
-            same_text(key, "maneuverleashlength"))
+        if (iequals(key, "turnrate") || iequals(key, "workertime") || iequals(key, "healtime") ||
+            iequals(key, "kamikazedistance") || iequals(key, "maneuverleashlength"))
             return whole(fields::Storage::uint16, 0, word_high);
-        if (same_text(key, "builddistance"))
+        if (iequals(key, "builddistance"))
             return whole(
                 fields::Storage::uint16, 0, flags.flies ? k_air_build_distance_high : word_high
             );
-        if (same_text(key, "attackrunlength"))
+        if (iequals(key, "attackrunlength"))
             return whole(fields::Storage::uint16, 0, k_attack_run_high);
-        if (same_text(key, "buildcostenergy") || same_text(key, "buildcostmetal") ||
-            same_text(key, "cloakcost") || same_text(key, "cloakcostmoving"))
+        if (iequals(key, "buildcostenergy") || iequals(key, "buildcostmetal") ||
+            iequals(key, "cloakcost") || iequals(key, "cloakcostmoving"))
             return whole(
                 fields::Storage::int32, std::numeric_limits<int32_t>::min(), k_float_whole_high
             );
-        if (same_text(key, "maxvelocity")) {
+        if (iequals(key, "maxvelocity")) {
             const int64_t high = flags.flies ? k_air_speed_high : k_ground_speed_high;
             return scaled(fields::Storage::fixed32, k_fixed_scale, -high, high);
         }
-        if (same_text(key, "brakerate") && !flags.flies)
+        if (iequals(key, "brakerate") && !flags.flies)
             return scaled(
                 fields::Storage::fixed32, k_fixed_scale, k_ground_brake_low, k_ground_brake_high
             );
         return std::nullopt;
     }
     if (spec.record == fields::RecordKind::weapon) {
-        if (same_text(key, "accuracy"))
+        if (iequals(key, "accuracy"))
             return whole(fields::Storage::uint16, 0, k_accuracy_high);
-        if (same_text(key, "areaofeffect"))
+        if (iequals(key, "areaofeffect"))
             return whole(
                 fields::Storage::uint16, 0, flags.interceptor ? k_interceptor_area_high : word_high
             );
-        if (same_text(key, "burst") || same_text(key, "sprayangle"))
+        if (iequals(key, "burst") || iequals(key, "sprayangle"))
             return whole(fields::Storage::uint16, 0, word_high);
-        if (same_text(key, "rendertype"))
+        if (iequals(key, "rendertype"))
             return whole(fields::Storage::uint8, 0, byte_high);
-        if (same_text(key, "range") || same_text(key, "coverage"))
+        if (iequals(key, "range") || iequals(key, "coverage"))
             return whole(fields::Storage::int32, 0, k_world_distance_high);
-        if (same_text(key, "turnrate"))
+        if (iequals(key, "turnrate"))
             return scaled(fields::Storage::uint16, k_weapon_turn_scale, 0, word_high);
-        if (same_text(key, "weaponvelocity") || same_text(key, "startvelocity"))
+        if (iequals(key, "weaponvelocity") || iequals(key, "startvelocity"))
             return scaled(fields::Storage::fixed32, k_velocity_scale, 0, fixed_high);
-        if (same_text(key, "weaponacceleration"))
+        if (iequals(key, "weaponacceleration"))
             return scaled(fields::Storage::fixed32, k_acceleration_scale, 0, fixed_high);
-        if (same_text(key, "reloadtime"))
+        if (iequals(key, "reloadtime"))
             return scaled(
                 fields::Storage::uint16,
                 k_tick_scale,
                 0,
                 flags.stockpile ? word_high : k_reload_ticks_high
             );
-        if (same_text(key, "weapontimer") || same_text(key, "burstrate") ||
-            same_text(key, "duration") || same_text(key, "randomdecay") ||
-            same_text(key, "smokedelay") || same_text(key, "flighttime") ||
-            same_text(key, "holdtime"))
+        if (iequals(key, "weapontimer") || iequals(key, "burstrate") || iequals(key, "duration") ||
+            iequals(key, "randomdecay") || iequals(key, "smokedelay") ||
+            iequals(key, "flighttime") || iequals(key, "holdtime"))
             return scaled(fields::Storage::uint16, k_tick_scale, 0, word_high);
         return std::nullopt;
     }
-    if (spec.record == fields::RecordKind::weapon_damage && same_text(key, "default"))
+    if (spec.record == fields::RecordKind::weapon_damage && iequals(key, "default"))
         return whole(fields::Storage::int16, 0, std::numeric_limits<int16_t>::max());
     return std::nullopt;
 }
@@ -391,7 +383,7 @@ Limit limit_of(const fields::FieldSpec& spec, const SectionFlags& flags) {
     // them. A unit's health is the low 16 bits of maxdamage, signed
     // (unit-spawn spawn.cpp), and below 1 it is dead; the field schema warns
     // outside 1 to 32767 for that reason.
-    if (spec.record == fields::RecordKind::unit && same_text(spec.key, "maxdamage")) {
+    if (spec.record == fields::RecordKind::unit && iequals(spec.key, "maxdamage")) {
         limit.width = fields::Storage::int16;
         limit.low = 1;
         limit.high = std::numeric_limits<int16_t>::max();
@@ -408,7 +400,7 @@ Limit limit_of(const fields::FieldSpec& spec, const SectionFlags& flags) {
     }
     // The countdown is 3 bits of the abilities word (unit_def_loader.cpp),
     // so 10 seconds would count 2.
-    if (spec.record == fields::RecordKind::unit && same_text(spec.key, "selfdestructcountdown")) {
+    if (spec.record == fields::RecordKind::unit && iequals(spec.key, "selfdestructcountdown")) {
         limit.width = fields::Storage::uint32;
         limit.mask = 7u;
         limit.low = 0;
@@ -482,20 +474,20 @@ std::optional<Limit> feature_limit(std::string_view key, bool metal_spot) {
         limit.mask = mask;
         return limit;
     };
-    if (same_text(key, "metal") && metal_spot)
+    if (iequals(key, "metal") && metal_spot)
         return whole(fields::Storage::uint8, 0, std::numeric_limits<uint8_t>::max(), 0xffu);
-    if (same_text(key, "metal") || same_text(key, "energy"))
+    if (iequals(key, "metal") || iequals(key, "energy"))
         return whole(fields::Storage::uint16, 0, std::numeric_limits<uint16_t>::max(), 0xffffu);
-    if (same_text(key, "damage"))
+    if (iequals(key, "damage"))
         return whole(fields::Storage::uint16, 0, std::numeric_limits<uint16_t>::max(), 0);
-    if (same_text(key, "footprintx") || same_text(key, "footprintz"))
+    if (iequals(key, "footprintx") || iequals(key, "footprintz"))
         return whole(
             fields::Storage::int16, std::numeric_limits<int16_t>::min(), k_footprint_high, 0
         );
-    if (same_text(key, "height") || same_text(key, "spreadchance") || same_text(key, "reproduce") ||
-        same_text(key, "reproducearea"))
+    if (iequals(key, "height") || iequals(key, "spreadchance") || iequals(key, "reproduce") ||
+        iequals(key, "reproducearea"))
         return whole(fields::Storage::uint8, 0, std::numeric_limits<uint8_t>::max(), 0);
-    if (same_text(key, "sparktime")) {
+    if (iequals(key, "sparktime")) {
         Limit limit;
         limit.scaled = true;
         limit.scale = k_tick_scale;
@@ -816,7 +808,7 @@ void hold_unit(
     const uint32_t count = tdf::child_count(root);
     for (uint32_t index = 0; index < count; ++index) {
         tdf::Block* section = tdf::editable_child(root, index);
-        if (section == nullptr || section->name == nullptr || !same_text(section->name, "UNITINFO"))
+        if (section == nullptr || section->name == nullptr || !iequals(section->name, "UNITINFO"))
             continue;
         SectionFlags flags;
         flags.flies = flag_on(section, "canfly");
@@ -865,7 +857,7 @@ void hold_weapon(
         const uint32_t children = tdf::child_count(section);
         for (uint32_t child = 0; child < children; ++child) {
             tdf::Block* damage = tdf::editable_child(section, child);
-            if (damage == nullptr || damage->name == nullptr || !same_text(damage->name, "DAMAGE"))
+            if (damage == nullptr || damage->name == nullptr || !iequals(damage->name, "DAMAGE"))
                 continue;
             hold_block(
                 held,

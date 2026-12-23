@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/data/save_bank/bank.hpp"
+#include "oa/base/text.hpp"
 #include "oa/data/save_bank/squash.hpp"
 
 #include "detail.hpp"
@@ -192,7 +193,7 @@ bool read_account(
         set_error(error, "bank account record runs past the end of the file%s", nullptr);
         return false;
     }
-    if (only_account != nullptr && !detail::equal_nocase(only_account, name)) {
+    if (only_account != nullptr && !base::text::iequals(only_account, name)) {
         if (record_bytes <= layout.account_header_bytes) {
             set_error(error, "bank account record has no size%s", nullptr);
             return false;
@@ -600,7 +601,7 @@ bool bank_read_image(
     }
     const char* stored_description = pool_string(pool, load_le32(image + layout.description_at));
     if (stored_description == nullptr ||
-        (description != nullptr && !detail::equal_nocase(stored_description, description))) {
+        (description != nullptr && !base::text::iequals(stored_description, description))) {
         byte_image_free(&pool);
         set_error(error, "the bank's description does not match%s", nullptr);
         return false;

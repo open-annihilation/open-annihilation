@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/map_runtime/feature_defs.hpp"
+#include "oa/base/text.hpp"
 #include "oa/base/game_math.hpp"
 #include "oa/data/defs_shared/flag_keys.hpp"
 
 #include "oa/formats/tdf.hpp"
 
 #include <algorithm>
-#include <cctype>
 #include <cstring>
 #include <string>
 
@@ -40,16 +40,6 @@ constexpr data::defs_shared::FlagKey feature_flag_keys[] = {
 constexpr std::string_view forced_gray_names[] = {
     "dragons teeth", "dragons teeth core", "fortification", "fortification core"
 };
-
-bool equal_nocase(std::string_view a, std::string_view b) {
-    if (a.size() != b.size())
-        return false;
-    for (std::size_t i = 0; i < a.size(); ++i)
-        if (std::tolower(static_cast<unsigned char>(a[i])) !=
-            std::tolower(static_cast<unsigned char>(b[i])))
-            return false;
-    return true;
-}
 
 /// Copies a key's value into a bounded buffer.
 ///
@@ -169,7 +159,7 @@ const formats::tdf::Block* find_feature_section(
     for (const auto& document : documents)
         for (uint32_t index = 0; index < formats::tdf::child_count(document.root()); ++index) {
             const auto* section = formats::tdf::child_at(document.root(), index);
-            if (equal_nocase(section->name, name))
+            if (base::text::iequals(section->name, name))
                 return section;
         }
     return nullptr;
@@ -177,7 +167,7 @@ const formats::tdf::Block* find_feature_section(
 
 uint16_t find_feature_index(std::span<const FeatureDef> defs, std::string_view name) {
     for (std::size_t index = 0; index < defs.size() && index < no_feature_index; ++index)
-        if (equal_nocase(bounded(defs[index].name, name_capacity), name))
+        if (base::text::iequals(bounded(defs[index].name, name_capacity), name))
             return static_cast<uint16_t>(index);
     return no_feature_index;
 }
@@ -261,7 +251,7 @@ FeatureIndexResult load_feature_def(
     def.flags =
         static_cast<uint16_t>(data::defs_shared::read_flags(section, feature_flag_keys, def.flags));
     for (const auto forced : forced_gray_names)
-        if (equal_nocase(name, forced))
+        if (base::text::iequals(name, forced))
             def.flags |= flag_forced_no_draw_under_gray;
     def.spark_time = spark_time_from(formats::tdf::get_double(section, "sparktime", 0.0));
     char weapon_name[0x100];

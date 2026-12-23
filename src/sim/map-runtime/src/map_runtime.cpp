@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/map_runtime.hpp"
+#include "oa/base/text.hpp"
 #include "oa/sim/map_runtime/feature_defs.hpp"
 #include "oa/sim/occupancy_shared/terrain.hpp"
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <cmath>
 #include <string_view>
 #include <utility>
@@ -14,16 +14,6 @@
 
 namespace oa::sim::map_runtime {
 namespace {
-bool equal(std::string_view a, std::string_view b) {
-    if (a.size() != b.size())
-        return false;
-    for (std::size_t i = 0; i < a.size(); ++i)
-        if (std::tolower(static_cast<unsigned char>(a[i])) !=
-            std::tolower(static_cast<unsigned char>(b[i])))
-            return false;
-    return true;
-}
-
 Result failure(ErrorCode code, std::string message) {
     return {std::nullopt, Error{code, std::move(message)}};
 }
@@ -46,7 +36,7 @@ uint8_t metal_byte(float value) {
 bool forced_no_draw_under_gray(std::string_view name) {
     for (const auto wall :
          {"DragonsTeeth", "DragonsTeeth_Core", "Fortification", "Fortification_Core"})
-        if (equal(name, wall))
+        if (base::text::iequals(name, wall))
             return true;
     return false;
 }
@@ -194,7 +184,7 @@ FeatureCatalogResult load_feature_catalog(std::span<const formats::tdf::OwnedDoc
             const std::string_view name(section->name);
             bool exists = false;
             for (const auto& prior : catalog)
-                if (equal(prior.name, name)) {
+                if (base::text::iequals(prior.name, name)) {
                     exists = true;
                     break;
                 }
@@ -365,7 +355,7 @@ Result prepare(
     out.sight_height = static_cast<int32_t>(map.attribute_height / 2U);
     const formats::gaf::Sequence* sequence = nullptr;
     for (const auto& candidate : vismasks.sequences)
-        if (equal(candidate.name, sight_mask_sequence)) {
+        if (base::text::iequals(candidate.name, sight_mask_sequence)) {
             sequence = &candidate;
             break;
         }

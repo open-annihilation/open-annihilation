@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/formats/hpi.hpp"
+#include "oa/base/text.hpp"
 
 #include "kingdoms_internal.hpp"
 
@@ -25,15 +26,6 @@ char ascii_lower(char value) noexcept {
 
 char ascii_upper(char value) noexcept {
     return value >= 'a' && value <= 'z' ? static_cast<char>(value - ('a' - 'A')) : value;
-}
-
-bool same_name(std::string_view left, std::string_view right) noexcept {
-    if (left.size() != right.size())
-        return false;
-    for (std::size_t index = 0; index < left.size(); ++index)
-        if (ascii_lower(left[index]) != ascii_lower(right[index]))
-            return false;
-    return true;
 }
 
 std::string filename_utf8(const std::filesystem::path& path) {
@@ -330,7 +322,7 @@ find_named(const std::filesystem::path& folder, std::string_view name) {
     for (const auto& entry : entries) {
         if (!entry.is_regular_file(error))
             continue;
-        if (same_name(filename_utf8(entry.path()), name))
+        if (base::text::iequals(filename_utf8(entry.path()), name))
             return entry.path();
     }
     return std::nullopt;
@@ -498,7 +490,7 @@ std::vector<std::filesystem::path> kingdoms_map_packages(const std::filesystem::
     for (const auto& entry : top) {
         if (!entry.is_directory(error))
             continue;
-        if (same_name(filename_utf8(entry.path()), "Maps"))
+        if (base::text::iequals(filename_utf8(entry.path()), "Maps"))
             maps = entry.path();
     }
     if (!maps)
@@ -510,7 +502,8 @@ std::vector<std::filesystem::path> kingdoms_map_packages(const std::filesystem::
         if (!entry.is_regular_file(error))
             continue;
         const auto name = filename_utf8(entry.path());
-        if (name.size() >= 4 && same_name(std::string_view(name).substr(name.size() - 4), ".kmp"))
+        if (name.size() >= 4 &&
+            base::text::iequals(std::string_view(name).substr(name.size() - 4), ".kmp"))
             packages.push_back(entry.path());
     }
     std::sort(packages.begin(), packages.end(), name_less);

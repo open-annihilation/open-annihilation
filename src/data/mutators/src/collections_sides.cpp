@@ -14,6 +14,7 @@
 // collections' working storage and returns before it pushes into Lua, so a
 // raising charge or a Lua allocation cannot skip a destructor.
 #include "collections_sides.hpp"
+#include "oa/base/text.hpp"
 
 #include "oa/data/defs/asset_files.hpp"
 #include "oa/data/mutators/allow_list.hpp"
@@ -38,6 +39,9 @@
 #include <vector>
 
 namespace oa::data::mutators {
+
+using base::text::iequals;
+
 namespace rules = oa::data::mutation_rules;
 namespace tdf = oa::formats::tdf;
 namespace defs = oa::data::defs;
@@ -160,16 +164,6 @@ char fold_ascii(char byte) {
     if (byte >= 'A' && byte <= 'Z')
         return static_cast<char>(byte - 'A' + 'a');
     return byte;
-}
-
-bool same_text(std::string_view earlier, std::string_view later) {
-    if (earlier.size() != later.size())
-        return false;
-    for (std::size_t offset = 0; offset < earlier.size(); ++offset) {
-        if (fold_ascii(earlier[offset]) != fold_ascii(later[offset]))
-            return false;
-    }
-    return true;
 }
 
 bool same_path(std::string_view earlier, std::string_view later) {
@@ -573,7 +567,7 @@ std::optional<uint32_t> side_named(const Box& box, std::string_view sought, std:
             note_text(scratch, std::strlen(name));
             note_text(scratch, sought.size());
         }
-        if (name != nullptr && same_text(name, sought))
+        if (name != nullptr && iequals(name, sought))
             return index;
     }
     return std::nullopt;
@@ -660,7 +654,7 @@ void take_field(SideScratch& scratch, const tdf::Block* block, std::string_view 
         if (stored == nullptr)
             continue;
         note_text(scratch, std::strlen(stored));
-        if (!same_text(stored, key))
+        if (!iequals(stored, key))
             continue;
         const char* value = tdf::property_value_at(block, static_cast<int32_t>(index));
         scratch.present = true;
@@ -684,7 +678,7 @@ bool child_named(SideScratch& scratch, const tdf::Block* block, std::string_view
         if (child == nullptr || child->name == nullptr)
             continue;
         note_text(scratch, std::strlen(child->name));
-        if (same_text(child->name, key))
+        if (iequals(child->name, key))
             return true;
     }
     return false;
@@ -721,7 +715,7 @@ bool put_text(
 bool prefix_pages(
     const Box& box, std::string_view present, std::string_view updated, std::string& reason
 ) {
-    if (present.empty() || same_text(present, updated))
+    if (present.empty() || iequals(present, updated))
         return true;
     const char* pages[] = {"GEN.GUI", "MAIN2.GUI", "DL.GUI"};
     const std::string folder = directory_name(*box.layout, defs::DataDirectory::guis);
@@ -757,7 +751,7 @@ bool name_free(const Box& box, uint32_t self_slot, std::string_view updated, std
             note_text(scratch, std::strlen(name));
             note_visit(scratch, 1);
         }
-        if (name != nullptr && same_text(name, updated)) {
+        if (name != nullptr && iequals(name, updated)) {
             reason = "a side already has that name";
             return false;
         }
@@ -782,14 +776,14 @@ bool checked_text(
         return false;
     const std::string_view trimmed = trim_ends(raw);
     stored.assign(trimmed.begin(), trimmed.end());
-    if (same_text(key, "name")) {
+    if (iequals(key, "name")) {
         if (stored.empty() || stored.size() > k_name_limit) {
             reason = "a side name is 1 to 29 characters";
             return false;
         }
         return name_free(box, self_slot, stored, reason);
     }
-    if (same_text(key, "nameprefix")) {
+    if (iequals(key, "nameprefix")) {
         if (has_slash(raw)) {
             reason = "a prefix cannot hold a slash";
             return false;
@@ -812,7 +806,7 @@ bool checked_text(
                                     : std::string();
         return prefix_pages(box, had, stored, reason);
     }
-    if (same_text(key, "commander")) {
+    if (iequals(key, "commander")) {
         if (stored.empty() || stored.size() > k_commander_limit) {
             reason = "a commander name is 1 to 31 characters";
             return false;
@@ -820,7 +814,7 @@ bool checked_text(
         needs_unit = true;
         return true;
     }
-    if (same_text(key, "intgaf")) {
+    if (iequals(key, "intgaf")) {
         if (has_slash(raw)) {
             reason = "an intgaf name cannot hold a slash";
             return false;
@@ -837,7 +831,7 @@ bool checked_text(
         }
         return true;
     }
-    if (same_text(key, "font")) {
+    if (iequals(key, "font")) {
         if (has_slash(raw)) {
             reason = "a font name cannot hold a slash";
             return false;
@@ -863,7 +857,7 @@ bool checked_text(
 
 bool parse_canbuild_key(std::string_view key, uint32_t& number) {
     constexpr std::string_view prefix = "canbuild";
-    if (key.size() <= prefix.size() || !same_text(key.substr(0, prefix.size()), prefix))
+    if (key.size() <= prefix.size() || !iequals(key.substr(0, prefix.size()), prefix))
         return false;
     uint32_t value = 0;
     for (std::size_t offset = prefix.size(); offset < key.size(); ++offset) {
@@ -926,7 +920,7 @@ bool list_matches(
             continue;
         const std::string canonical = std::string("canbuild") + std::to_string(number);
         if (number < 1 || static_cast<std::size_t>(number) > names.size() ||
-            !same_text(key, canonical))
+            !iequals(key, canonical))
             return false;
     }
     return true;
@@ -964,7 +958,7 @@ bool write_list(
             continue;
         const std::string canonical = std::string("canbuild") + std::to_string(number);
         if (number < 1 || static_cast<std::size_t>(number) > names.size() ||
-            !same_text(key, canonical))
+            !iequals(key, canonical))
             drop.emplace_back(key);
     }
     for (const std::string& key : drop) {
@@ -1218,18 +1212,18 @@ classify_table(const defs::DataLayout& layout, std::string_view requested, std::
     std::string file;
     if (parts == 1)
         file.assign(first.begin(), first.end());
-    else if (!same_text(first, folder))
+    else if (!iequals(first, folder))
         return TableKind::refused;
     else
         file.assign(second.begin(), second.end());
     constexpr std::string_view suffix = ".tdf";
     std::string stem = file;
     if (file.size() >= suffix.size() &&
-        same_text(std::string_view(file).substr(file.size() - suffix.size()), suffix))
+        iequals(std::string_view(file).substr(file.size() - suffix.size()), suffix))
         stem.resize(stem.size() - suffix.size());
     else
         file.append(suffix);
-    if (same_text(stem, "sidedata"))
+    if (iequals(stem, "sidedata"))
         return TableKind::sidedata;
     canonical = folder + "/" + file;
     return TableKind::open;
@@ -1577,7 +1571,7 @@ Emit prepare_add_canbuild(lua_State* state, const Box& box) {
                     read_list(scratch_of(*box.collections), existing, listed);
                     bool already = false;
                     for (const std::string& entry : listed) {
-                        if (same_text(entry, scratch_of(*box.collections).names[0]))
+                        if (iequals(entry, scratch_of(*box.collections).names[0]))
                             already = true;
                     }
                     if (!already) {
@@ -1670,7 +1664,7 @@ Emit prepare_remove_canbuild(lua_State* state, const Box& box) {
                     tdf::Block* listed = tdf::editable_child(section, child_index);
                     if (listed == nullptr || listed->name == nullptr)
                         continue;
-                    if (one_list && !same_text(listed->name, scratch_of(*box.collections).builder))
+                    if (one_list && !iequals(listed->name, scratch_of(*box.collections).builder))
                         continue;
                     std::vector<std::string> kept;
                     read_list(scratch_of(*box.collections), listed, kept);
@@ -1680,7 +1674,7 @@ Emit prepare_remove_canbuild(lua_State* state, const Box& box) {
                         std::remove_if(
                             kept.begin(),
                             kept.end(),
-                            [&](const std::string& entry) { return same_text(entry, removing); }
+                            [&](const std::string& entry) { return iequals(entry, removing); }
                         ),
                         kept.end()
                     );
@@ -1737,15 +1731,15 @@ Emit prepare_sides_index(lua_State* state, const Box& box) {
             note_text(scratch_of(*box.collections), key.size());
         if (!ok) {
             method = EmitKind::nil;
-        } else if (same_text(key, "each")) {
+        } else if (iequals(key, "each")) {
             method = EmitKind::method_each;
-        } else if (same_text(key, "canbuild")) {
+        } else if (iequals(key, "canbuild")) {
             method = EmitKind::method_canbuild;
-        } else if (same_text(key, "set_canbuild")) {
+        } else if (iequals(key, "set_canbuild")) {
             method = EmitKind::method_set;
-        } else if (same_text(key, "add_canbuild")) {
+        } else if (iequals(key, "add_canbuild")) {
             method = EmitKind::method_add;
-        } else if (same_text(key, "remove_canbuild")) {
+        } else if (iequals(key, "remove_canbuild")) {
             method = EmitKind::method_remove;
         } else {
             std::string error;
@@ -1791,9 +1785,9 @@ Emit prepare_sides_newindex(lua_State* state, const Box& box) {
         } else {
             bool ok = false;
             const std::string key = lua_string(state, 2, ok);
-            if (ok && (same_text(key, "each") || same_text(key, "canbuild") ||
-                       same_text(key, "set_canbuild") || same_text(key, "add_canbuild") ||
-                       same_text(key, "remove_canbuild"))) {
+            if (ok &&
+                (iequals(key, "each") || iequals(key, "canbuild") || iequals(key, "set_canbuild") ||
+                 iequals(key, "add_canbuild") || iequals(key, "remove_canbuild"))) {
                 hold(*box.collections, "that name is a method");
                 failed = true;
             } else if (ok) {
@@ -1987,7 +1981,7 @@ tdf::Block* find_child(SideScratch& scratch, tdf::Block* parent, std::string_vie
         if (child == nullptr || child->name == nullptr)
             continue;
         note_text(scratch, std::strlen(child->name));
-        if (same_text(child->name, key))
+        if (iequals(child->name, key))
             return child;
     }
     return nullptr;
@@ -2127,7 +2121,7 @@ Emit prepare_mutation(lua_State* state, const Box& box, bool on_section, bool re
                             if (candidate == nullptr || candidate->name == nullptr)
                                 continue;
                             note_text(scratch, std::strlen(candidate->name));
-                            if (!same_text(candidate->name, name))
+                            if (!iequals(candidate->name, name))
                                 continue;
                             child = candidate;
                             child_index = index;
@@ -2201,16 +2195,16 @@ Emit prepare_section_index(lua_State* state, const Box& box) {
             if (!section_live(box, reason)) {
                 hold(*box.collections, std::move(reason));
                 failed = true;
-            } else if (same_text(key, "keys")) {
+            } else if (iequals(key, "keys")) {
                 note_field(scratch_of(*box.collections));
                 emit.kind = EmitKind::method_keys;
-            } else if (same_text(key, "sections")) {
+            } else if (iequals(key, "sections")) {
                 note_field(scratch_of(*box.collections));
                 emit.kind = EmitKind::method_sections;
-            } else if (same_text(key, "add_section")) {
+            } else if (iequals(key, "add_section")) {
                 note_field(scratch_of(*box.collections));
                 emit.kind = EmitKind::method_add_section;
-            } else if (same_text(key, "remove_section")) {
+            } else if (iequals(key, "remove_section")) {
                 note_field(scratch_of(*box.collections));
                 emit.kind = EmitKind::method_remove_section;
             } else {
@@ -2257,8 +2251,8 @@ Emit prepare_section_newindex(lua_State* state, const Box& box) {
                 hold(*box.collections, std::move(reason));
                 failed = true;
             } else if (
-                same_text(key, "keys") || same_text(key, "sections") ||
-                same_text(key, "add_section") || same_text(key, "remove_section")
+                iequals(key, "keys") || iequals(key, "sections") || iequals(key, "add_section") ||
+                iequals(key, "remove_section")
             ) {
                 hold(*box.collections, "that name is a method");
                 failed = true;
@@ -2320,13 +2314,13 @@ Emit prepare_table_index(lua_State* state, const Box& box) {
             note_field(scratch_of(*box.collections));
         } else {
             note_text(scratch_of(*box.collections), key.size());
-            if (same_text(key, "sections")) {
+            if (iequals(key, "sections")) {
                 note_field(scratch_of(*box.collections));
                 emit.kind = EmitKind::method_table_sections;
-            } else if (same_text(key, "add_section")) {
+            } else if (iequals(key, "add_section")) {
                 note_field(scratch_of(*box.collections));
                 emit.kind = EmitKind::method_add_section;
-            } else if (same_text(key, "remove_section")) {
+            } else if (iequals(key, "remove_section")) {
                 note_field(scratch_of(*box.collections));
                 emit.kind = EmitKind::method_remove_section;
             } else {
@@ -2350,8 +2344,8 @@ Emit prepare_table_newindex(lua_State* state, const Box& box) {
     {
         bool ok = false;
         const std::string key = lua_string(state, 2, ok);
-        if (ok && (same_text(key, "sections") || same_text(key, "add_section") ||
-                   same_text(key, "remove_section")))
+        if (ok && (iequals(key, "sections") || iequals(key, "add_section") ||
+                   iequals(key, "remove_section")))
             hold(*box.collections, "that name is a method");
         else
             hold(*box.collections, "a section is not assigned");

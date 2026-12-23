@@ -12,6 +12,7 @@ target_include_directories(oa-data-save-bank PUBLIC include)
 target_compile_features(oa-data-save-bank PUBLIC cxx_std_20)
 target_link_libraries(oa-data-save-bank PRIVATE
   oa-base-bytes
+  oa-base-text
   oa-platform-shims
   oa-formats-sqsh
   ZLIB::ZLIB

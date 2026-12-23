@@ -6,6 +6,7 @@
 // header SurfaceMetal is copied onto every schema after that mutator's
 // step. A header MohoMetal is skipped.
 #include "oa/data/mutators/map_rules.hpp"
+#include "oa/base/text.hpp"
 
 #include "oa/data/defs/layout.hpp"
 #include "oa/formats/tdf/edit.hpp"
@@ -21,6 +22,9 @@
 #include <vector>
 
 namespace oa::data::mutators {
+
+using base::text::iequals;
+
 namespace rules = oa::data::mutation_rules;
 
 namespace {
@@ -53,16 +57,6 @@ char fold_path_byte(char byte) {
     return fold_ascii(byte);
 }
 
-bool same_text(std::string_view left, std::string_view right) {
-    if (left.size() != right.size())
-        return false;
-    for (std::size_t offset = 0; offset < left.size(); ++offset) {
-        if (fold_ascii(left[offset]) != fold_ascii(right[offset]))
-            return false;
-    }
-    return true;
-}
-
 bool same_path(std::string_view left, std::string_view right) {
     if (left.size() != right.size())
         return false;
@@ -81,19 +75,19 @@ rules::CheckResult check_map_field(
     const rules::FieldRef& field, const std::optional<std::string>& text, MetalHold& metal
 ) {
     rules::CheckResult verdict;
-    if (!field.block.empty() || !same_text(field.record, "GlobalHeader")) {
+    if (!field.block.empty() || !iequals(field.record, "GlobalHeader")) {
         verdict.outcome = rules::CheckOutcome::refuse;
         verdict.reason = k_header_only;
         return verdict;
     }
-    if (same_text(field.key, "SurfaceMetal")) {
+    if (iequals(field.key, "SurfaceMetal")) {
         metal.seen = true;
         metal.text = text;
         verdict.outcome = rules::CheckOutcome::refuse;
         verdict.reason = k_copied;
         return verdict;
     }
-    if (same_text(field.key, "MohoMetal")) {
+    if (iequals(field.key, "MohoMetal")) {
         verdict.outcome = rules::CheckOutcome::refuse;
         verdict.reason = k_moho;
         return verdict;
@@ -249,7 +243,7 @@ SplitRules split_map_rules(std::span<const rules::MutatorRules> incoming) {
                     other_source.rules.blocks.push_back(block);
                     continue;
                 }
-                if (!same_text(block.target.extension, "ota")) {
+                if (!iequals(block.target.extension, "ota")) {
                     std::string refusal = one.mutator;
                     refusal += ": ";
                     refusal += source.name;

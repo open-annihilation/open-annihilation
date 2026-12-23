@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/data/save_bank/bank.hpp"
+#include "oa/base/text.hpp"
 
 #include "detail.hpp"
 
@@ -104,7 +105,7 @@ bool bank_open_account(Bank* bank, const char* name) {
         return false;
     BankAccounts* accounts = bank->accounts;
     for (int32_t i = 0; i < accounts->count; ++i) {
-        if (detail::equal_nocase(accounts->items[i].name, name)) {
+        if (base::text::iequals(accounts->items[i].name, name)) {
             accounts->open = i;
             accounts->items[i].open_blob = -1;
             return true;
@@ -132,7 +133,7 @@ int32_t bank_find_field(Bank* bank, const char* name, bool create) {
     if (account == nullptr || name == nullptr)
         return -1;
     for (int32_t i = 0; i < account->field_count; ++i)
-        if (detail::equal_nocase(account->fields[i].name, name))
+        if (base::text::iequals(account->fields[i].name, name))
             return i;
     if (!create)
         return -1;
@@ -227,7 +228,7 @@ int32_t bank_find_blob_name(Bank* bank, const char* name, bool create) {
     if (account == nullptr || name == nullptr)
         return -1;
     for (int32_t i = 0; i < account->blob_count; ++i)
-        if (account->blobs[i].named != 0 && detail::equal_nocase(account->blobs[i].name, name))
+        if (account->blobs[i].named != 0 && base::text::iequals(account->blobs[i].name, name))
             return i;
     if (!create)
         return -1;

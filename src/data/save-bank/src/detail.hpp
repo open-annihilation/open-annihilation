@@ -13,30 +13,6 @@
 
 namespace oa::data::save_bank::detail {
 
-/// Lowers an ASCII capital letter, leaving every other character as it is.
-///
-/// @param c the character
-/// @return the character in lower case
-inline char lower_ascii(char c) {
-    return c >= 'A' && c <= 'Z' ? static_cast<char>(c + ('a' - 'A')) : c;
-}
-
-/// Compares two names, ignoring ASCII case.
-///
-/// @param a one name, or null
-/// @param b the other name, or null
-/// @return true when both are present and equal apart from ASCII case
-inline bool equal_nocase(const char* a, const char* b) {
-    if (a == nullptr || b == nullptr)
-        return false;
-    for (;; ++a, ++b) {
-        if (lower_ascii(*a) != lower_ascii(*b))
-            return false;
-        if (*a == '\0')
-            return true;
-    }
-}
-
 /// Copies a NUL-terminated text into a block allocated with malloc.
 ///
 /// @param text the text to copy

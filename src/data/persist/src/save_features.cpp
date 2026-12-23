@@ -229,13 +229,13 @@ void save_read_features(SaveContext* save, Bank* bank) {
             );
             const FeatureDef* defs = feature_defs(save);
             const auto count = static_cast<uint32_t>(save->world->game.feature_def_count);
-            if (i < count && detail::equal_nocase(name, defs[i].name)) {
+            if (i < count && base::text::iequals(name, defs[i].name)) {
                 types[i] = static_cast<int16_t>(i);
                 continue;
             }
             bool found = false;
             for (uint32_t j = 0; j < count; ++j) {
-                if (detail::equal_nocase(name, defs[j].name)) {
+                if (base::text::iequals(name, defs[j].name)) {
                     types[i] = static_cast<int16_t>(j);
                     found = true;
                     break;

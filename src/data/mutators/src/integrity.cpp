@@ -6,6 +6,7 @@
 // its section holds its slot, a class only in CLASS0 to CLASS31, a side
 // only while every earlier side is present.
 #include "oa/data/mutators/integrity.hpp"
+#include "oa/base/text.hpp"
 
 #include "oa/core/move_class.h"
 #include "oa/data/defs/layout.hpp"
@@ -23,6 +24,9 @@
 #include <vector>
 
 namespace oa::data::mutators {
+
+using base::text::iequals;
+
 namespace {
 
 namespace defs = oa::data::defs;
@@ -63,16 +67,6 @@ int compare_folded(std::string_view left, std::string_view right) {
     return 0;
 }
 
-bool same_text(std::string_view left, std::string_view right) {
-    if (left.size() != right.size())
-        return false;
-    for (std::size_t offset = 0; offset < left.size(); ++offset) {
-        if (fold_ascii(left[offset]) != fold_ascii(right[offset]))
-            return false;
-    }
-    return true;
-}
-
 char fold_path_byte(char byte) {
     if (byte == '\\')
         return '/';
@@ -105,7 +99,7 @@ std::string stem_of(std::string_view path) {
 }
 
 bool file_named(std::string_view path, std::string_view file) {
-    return same_text(file_name_of(path), file);
+    return iequals(file_name_of(path), file);
 }
 
 const char* value_of(const tdf::Block* block, const char* key) {
@@ -128,7 +122,7 @@ const tdf::Block* first_named(const tdf::Block* root, const char* name) {
     const uint32_t count = tdf::child_count(root);
     for (uint32_t index = 0; index < count; ++index) {
         const tdf::Block* child = tdf::child_at(root, index);
-        if (child != nullptr && child->name != nullptr && same_text(child->name, name))
+        if (child != nullptr && child->name != nullptr && iequals(child->name, name))
             return child;
     }
     return nullptr;
@@ -136,7 +130,7 @@ const tdf::Block* first_named(const tdf::Block* root, const char* name) {
 
 /// CLASS or SIDE index, when the name is that word and then digits.
 std::optional<uint32_t> numbered(std::string_view name, std::string_view prefix) {
-    if (name.size() <= prefix.size() || !same_text(name.substr(0, prefix.size()), prefix))
+    if (name.size() <= prefix.size() || !iequals(name.substr(0, prefix.size()), prefix))
         return std::nullopt;
     uint32_t value = 0;
     for (std::size_t offset = prefix.size(); offset < name.size(); ++offset) {
@@ -213,7 +207,7 @@ std::string names_sentence(
 
 bool unit_named(const std::vector<UnitRow>& units, std::string_view name) {
     for (const UnitRow& unit : units) {
-        if (same_text(unit.name, name))
+        if (iequals(unit.name, name))
             return true;
     }
     return false;
@@ -221,7 +215,7 @@ bool unit_named(const std::vector<UnitRow>& units, std::string_view name) {
 
 bool feature_named(const std::vector<std::string>& features, std::string_view name) {
     for (const std::string& feature : features) {
-        if (same_text(feature, name))
+        if (iequals(feature, name))
             return true;
     }
     return false;
@@ -231,7 +225,7 @@ bool weapon_named(const std::vector<WeaponSlot>& slots, std::string_view name) {
     if (name.empty())
         return false;
     for (const WeaponSlot& slot : slots) {
-        if (slot.held && same_text(slot.name, name))
+        if (slot.held && iequals(slot.name, name))
             return true;
     }
     return false;
@@ -403,7 +397,7 @@ bool class_named(
     std::string_view name
 ) {
     for (std::size_t index = 0; index < OA_MOVE_CLASS_COUNT; ++index) {
-        if (seen[index] != 0 && same_text(names[index], name))
+        if (seen[index] != 0 && iequals(names[index], name))
             return true;
     }
     return false;
@@ -429,7 +423,7 @@ void check_units(
     for (const UnitRow& unit : units) {
         uses.push_back(NameUse{unit.name, unit.path});
         const std::string_view written = text_of(unit.info, "UnitName");
-        if (!written.empty() && !same_text(written, stem_of(unit.path))) {
+        if (!written.empty() && !iequals(written, stem_of(unit.path))) {
             const std::string stem = stem_of(unit.path);
             std::string sentence = unit.path;
             sentence += "'s file name is not its UnitName ";
@@ -541,7 +535,7 @@ void check_units(
     for (std::size_t place = 1; place < order.size(); ++place) {
         const std::size_t earlier = order[place - 1];
         const std::size_t later = order[place];
-        if (same_text(uses[earlier].name, uses[later].name))
+        if (iequals(uses[earlier].name, uses[later].name))
             repeated[later] = 1;
     }
     for (std::size_t index = 0; index < uses.size(); ++index) {
@@ -776,9 +770,9 @@ bool base_has(std::span<const IntegrityIssue> base, const IntegrityIssue& issue)
     for (const IntegrityIssue& earlier : base) {
         if (earlier.problem != issue.problem)
             continue;
-        if (!same_text(earlier.field, issue.field) || !same_text(earlier.target, issue.target))
+        if (!iequals(earlier.field, issue.field) || !iequals(earlier.target, issue.target))
             continue;
-        if (reference_name(issue.problem) || same_text(earlier.record, issue.record))
+        if (reference_name(issue.problem) || iequals(earlier.record, issue.record))
             return true;
     }
     return false;
@@ -786,33 +780,33 @@ bool base_has(std::span<const IntegrityIssue> base, const IntegrityIssue& issue)
 
 bool field_write(const JournalEntry& entry, const IntegrityIssue& issue) {
     return entry.change == Change::set && !issue.field.empty() && !issue.record.empty() &&
-           same_text(entry.field, issue.field) && same_text(entry.record, issue.record);
+           iequals(entry.field, issue.field) && iequals(entry.record, issue.record);
 }
 
 bool menu_add(const JournalEntry& entry, const IntegrityIssue& issue) {
     return issue.problem == Problem::menu_names_missing_unit && entry.change == Change::added &&
            entry.collection == Collection::menus && !issue.record.empty() &&
-           same_text(entry.record, issue.record);
+           iequals(entry.record, issue.record);
 }
 
 bool removed_target(const JournalEntry& entry, const IntegrityIssue& issue) {
     return entry.change == Change::removed && !issue.target.empty() &&
-           same_text(entry.record, issue.target);
+           iequals(entry.record, issue.target);
 }
 
 bool renamed_target(const JournalEntry& entry, const IntegrityIssue& issue) {
     if (issue.target.empty() || !entry.old_text.has_value() ||
-        !same_text(*entry.old_text, issue.target))
+        !iequals(*entry.old_text, issue.target))
         return false;
     if (entry.change == Change::added)
         return true;
     return entry.change == Change::set &&
-           (same_text(entry.field, "unitname") || same_text(entry.field, "name"));
+           (iequals(entry.field, "unitname") || iequals(entry.field, "name"));
 }
 
 bool renumbered_target(const JournalEntry& entry, const IntegrityIssue& issue) {
-    return entry.change == Change::set && same_text(entry.field, "id") && !issue.target.empty() &&
-           same_text(entry.record, issue.target);
+    return entry.change == Change::set && iequals(entry.field, "id") && !issue.target.empty() &&
+           iequals(entry.record, issue.target);
 }
 
 bool hid_path(const JournalEntry& entry, const IntegrityIssue& issue) {
@@ -893,7 +887,7 @@ std::optional<uint16_t> blame(
         return target;
     std::optional<uint16_t> record;
     for (const JournalEntry& entry : entries) {
-        if (!issue.record.empty() && same_text(entry.record, issue.record))
+        if (!issue.record.empty() && iequals(entry.record, issue.record))
             take_higher(record, highest_named(entry));
     }
     return record;

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/formats/hpi.hpp"
+#include "oa/base/text.hpp"
 
 #include "kingdoms_internal.hpp"
 
@@ -3465,17 +3466,8 @@ const char* mask_problem(std::string_view pattern) noexcept {
         if (segment.empty() || segment == "." || segment == "..")
             return "pattern contains an empty or traversal segment";
         if (first) {
-            if (segment.size() == backup_folder_name.size()) {
-                bool backup = true;
-                for (std::size_t index = 0; index < segment.size(); ++index) {
-                    if (ascii_lower(segment[index]) != backup_folder_name[index]) {
-                        backup = false;
-                        break;
-                    }
-                }
-                if (backup)
-                    return "pattern starts with the backup folder";
-            }
+            if (base::text::iequals(segment, backup_folder_name))
+                return "pattern starts with the backup folder";
             first = false;
         }
         if (segment.find("**") != std::string_view::npos && segment != "**")

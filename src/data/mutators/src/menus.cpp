@@ -16,6 +16,7 @@
 // raises. No C++ object with a destructor is alive across a Lua call that
 // can raise.
 #include "oa/data/mutators/menus.hpp"
+#include "oa/base/text.hpp"
 
 #include "oa/data/defs/unit_catalog.hpp"
 #include "oa/data/limits.hpp"
@@ -46,6 +47,9 @@
 #include <vector>
 
 namespace oa::data::mutators {
+
+using base::text::iequals;
+
 namespace rules = oa::data::mutation_rules;
 namespace tdf = oa::formats::tdf;
 namespace defs = oa::data::defs;
@@ -186,16 +190,6 @@ std::string fold_path(std::string_view path) {
     return folded;
 }
 
-bool same_text(std::string_view first, std::string_view second) noexcept {
-    if (first.size() != second.size())
-        return false;
-    for (std::size_t index = 0; index < first.size(); ++index) {
-        if (fold_byte(first[index]) != fold_byte(second[index]))
-            return false;
-    }
-    return true;
-}
-
 bool same_path(std::string_view first, std::string_view second) noexcept {
     if (first.size() != second.size())
         return false;
@@ -222,7 +216,7 @@ bool in_folder(std::string_view path, std::string_view folder, std::string_view 
             return false;
     }
     const std::size_t dot = name.size() - extension.size() - 1;
-    return name[dot] == '.' && same_text(name.substr(dot + 1), extension);
+    return name[dot] == '.' && iequals(name.substr(dot + 1), extension);
 }
 
 std::string_view file_stem(std::string_view path) noexcept {
@@ -661,8 +655,7 @@ std::string fresh_section_name(MenusState& m, uint32_t doc, std::string_view bas
         bill_visits(m, count);
         for (uint32_t index = 0; index < count && !in_use; ++index) {
             const tdf::Block* section = tdf::child_at(root, index);
-            in_use =
-                section != nullptr && section->name != nullptr && same_text(section->name, name);
+            in_use = section != nullptr && section->name != nullptr && iequals(section->name, name);
         }
         if (!in_use)
             return name;
@@ -895,7 +888,7 @@ bool marked_now(MenusState& m, std::string_view unit) {
     bill_visits(m, m.first_rows.size());
     for (const uint32_t at : m.first_rows) {
         const EntryRef& row = m.rows[at];
-        if (!filled(row.unit) || !same_text(row.unit, unit))
+        if (!filled(row.unit) || !iequals(row.unit, unit))
             continue;
         if (live(m, row.menu))
             return true;
@@ -988,7 +981,7 @@ uint32_t file_for(MenusState& m, std::string_view unit) {
     rules::DocumentSet& docs = documents_of(m);
     bill_visits(m, m.created.size());
     for (const CreatedFile& file : m.created) {
-        if (!same_text(file.unit, unit))
+        if (!iequals(file.unit, unit))
             continue;
         const rules::LoadedDocument& loaded = docs.at(file.doc);
         if (loaded.removed)
@@ -1032,7 +1025,7 @@ void promote(MenusState& m, std::string_view unit) {
             const tdf::Block* section = tdf::child_at(root, index);
             bill_visits(m, 1);
             if (placeholder(section) ||
-                !same_text(view_of(tdf::find_value(section, "UNITNAME")), unit) ||
+                !iequals(view_of(tdf::find_value(section, "UNITNAME")), unit) ||
                 !live(m, view_of(tdf::find_value(section, "UNITMENU"))))
                 continue;
             remove_section(m, doc, 0);
@@ -1051,7 +1044,7 @@ void promote(MenusState& m, std::string_view unit) {
             const tdf::Block* section = tdf::child_at(root, index);
             bill_visits(m, 1);
             if (placeholder(section) ||
-                !same_text(view_of(tdf::find_value(section, "UNITNAME")), unit) ||
+                !iequals(view_of(tdf::find_value(section, "UNITNAME")), unit) ||
                 !live(m, view_of(tdf::find_value(section, "UNITMENU"))))
                 continue;
             // Copy the entry's name and keys, in file order, before it goes.
@@ -1396,7 +1389,7 @@ void grey_on(MenusState& m, std::size_t set, std::string_view unit) {
             Button& button = m.page_sets[set].pages[page].buttons[index];
             bill_visits(m, 1);
             bill_text(m, button.name.size());
-            if (same_text(button.name, unit))
+            if (iequals(button.name, unit))
                 grey_button(m, m.page_sets[set].pages[page], button, unit);
         }
     }
@@ -1625,7 +1618,7 @@ bool offered(MenusState& m, std::size_t set, Place& place) {
         for (const Button& button : page.buttons) {
             bill_visits(m, 1);
             bill_text(m, button.name.size());
-            if (!same_text(button.name, m.unit))
+            if (!iequals(button.name, m.unit))
                 continue;
             place.page = page.number;
             place.slot = button.gadget >= 4 ? static_cast<int>(button.gadget) - 3 : 1;
@@ -1634,7 +1627,7 @@ bool offered(MenusState& m, std::size_t set, Place& place) {
     }
     for (const EntryRef& entry : m.entries) {
         bill_visits(m, 1);
-        if (!same_text(view_of(entry.unit), m.unit))
+        if (!iequals(view_of(entry.unit), m.unit))
             continue;
         place.page = entry.page;
         place.slot = entry.slot;
@@ -1689,7 +1682,7 @@ bool work_move(MenusState& m) {
     for (const Page& page : m.page_sets[set].pages) {
         for (const Button& button : page.buttons) {
             bill_visits(m, 1);
-            if (same_text(button.name, m.unit))
+            if (iequals(button.name, m.unit))
                 refuse(
                     m.unit + "'s button is part of " + m.builder + "'s page " +
                     std::to_string(page.number) + "; grey or hide it and add an entry instead"
@@ -1699,7 +1692,7 @@ bool work_move(MenusState& m) {
     collect_entries(m, m.builder);
     std::size_t mine = m.entries.size();
     for (std::size_t index = 0; index < m.entries.size() && mine == m.entries.size(); ++index) {
-        if (same_text(view_of(m.entries[index].unit), m.unit))
+        if (iequals(view_of(m.entries[index].unit), m.unit))
             mine = index;
     }
     if (mine == m.entries.size())
@@ -1765,7 +1758,7 @@ void drop_targets(MenusState& m, uint32_t doc) {
             const tdf::Block* section = tdf::child_at(root, place);
             bill_visits(m, 1);
             if (!placeholder(section) &&
-                same_text(view_of(tdf::find_value(section, "UNITNAME")), m.unit) &&
+                iequals(view_of(tdf::find_value(section, "UNITNAME")), m.unit) &&
                 live(m, view_of(tdf::find_value(section, "UNITMENU"))))
                 other = place;
         }
@@ -1792,9 +1785,9 @@ bool work_remove(MenusState& m) {
     m.found.clear();
     bill_visits(m, m.rows.size());
     for (const EntryRef& row : m.rows) {
-        if (!filled(row.unit) || !same_text(row.unit, m.unit))
+        if (!filled(row.unit) || !iequals(row.unit, m.unit))
             continue;
-        if (m.has_builder && !same_text(row.menu, m.builder))
+        if (m.has_builder && !iequals(row.menu, m.builder))
             continue;
         m.found.emplace_back(row.doc, row.section);
     }
@@ -1824,7 +1817,7 @@ bool work_style(MenusState& m, bool hide) {
         for (std::size_t index = 0; index < m.page_sets[set].pages[page].buttons.size(); ++index) {
             Button& button = m.page_sets[set].pages[page].buttons[index];
             bill_visits(m, 1);
-            if (!same_text(button.name, m.unit))
+            if (!iequals(button.name, m.unit))
                 continue;
             on_page = true;
             if (hide)
@@ -1837,7 +1830,7 @@ bool work_style(MenusState& m, bool hide) {
         return true;
     collect_entries(m, m.builder);
     for (const EntryRef& entry : m.entries) {
-        if (same_text(view_of(entry.unit), m.unit))
+        if (iequals(view_of(entry.unit), m.unit))
             refuse(m.unit + " is a download entry on " + m.builder + "; use menus:remove");
     }
     refuse(m.builder + " does not build " + m.unit);
@@ -1859,7 +1852,7 @@ void add_name(MenusState& m, std::string_view name) {
         return;
     bill_visits(m, m.names.size());
     for (const std::string& kept : m.names) {
-        if (same_text(kept, *canonical))
+        if (iequals(kept, *canonical))
             return;
     }
     m.names.push_back(*canonical);
@@ -1982,7 +1975,7 @@ void read_request(lua_State* state, int index, bool allow_fresh, Request& reques
     if (lua_type(state, -1) == LUA_TSTRING) {
         std::size_t length = 0;
         const char* text = lua_tolstring(state, -1, &length);
-        const bool fresh = text != nullptr && same_text(std::string_view{text, length}, "new");
+        const bool fresh = text != nullptr && iequals(std::string_view{text, length}, "new");
         lua_pop(state, 1);
         if (!allow_fresh || !fresh) {
             request.problem = 1;

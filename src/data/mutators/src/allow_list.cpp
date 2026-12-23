@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/data/mutators/allow_list.hpp"
+#include "oa/base/text.hpp"
 
 #include "oa/formats/hpi.hpp"
 
@@ -11,6 +12,9 @@
 #include <vector>
 
 namespace oa::data::mutators {
+
+using base::text::iequals;
+
 namespace {
 
 namespace defs = oa::data::defs;
@@ -206,33 +210,6 @@ struct SplitPath {
     std::vector<std::string_view> segments;
 };
 
-/// Returns the lower-case ASCII letter, leaving every other byte as it is.
-///
-/// @param byte the byte
-/// @return the folded byte
-char ascii_lower(unsigned char byte) {
-    if (byte >= 'A' && byte <= 'Z')
-        return static_cast<char>(byte - 'A' + 'a');
-    return static_cast<char>(byte);
-}
-
-/// Compares two texts without ASCII case.
-///
-/// @param left one text
-/// @param right the other text
-/// @return true when the texts are the same length and the same letters
-bool ascii_equal(std::string_view left, std::string_view right) {
-    if (left.size() != right.size())
-        return false;
-    for (std::size_t index = 0; index < left.size(); ++index) {
-        const auto left_byte = static_cast<unsigned char>(left[index]);
-        const auto right_byte = static_cast<unsigned char>(right[index]);
-        if (ascii_lower(left_byte) != ascii_lower(right_byte))
-            return false;
-    }
-    return true;
-}
-
 /// Returns whether a piece holds '*' or '?'.
 ///
 /// @param segment one piece of a path
@@ -312,7 +289,7 @@ std::string_view folder_name(const AllowRow& row, const defs::DataLayout& layout
 bool folder_matches(std::string_view segment, std::string_view folder) {
     if (folder.empty() || segment.size() < folder.size())
         return false;
-    if (!ascii_equal(segment.substr(0, folder.size()), folder))
+    if (!iequals(segment.substr(0, folder.size()), folder))
         return false;
     if (segment.size() == folder.size())
         return true;
@@ -363,7 +340,7 @@ const AllowRow* file_row(const AllowRow& folder, std::string_view file) {
         if (row.layout_index == kFixedFolder &&
             std::string_view{row.fixed_name} != folder.fixed_name)
             continue;
-        if (ascii_equal(file, row.file_name))
+        if (iequals(file, row.file_name))
             return &row;
     }
     return nullptr;
@@ -381,7 +358,7 @@ std::string build_picture_unit(const std::vector<std::string_view>& segments) {
     constexpr std::string_view kExtension = ".gaf";
     if (file.size() <= kExtension.size())
         return {};
-    if (!ascii_equal(file.substr(file.size() - kExtension.size()), kExtension))
+    if (!iequals(file.substr(file.size() - kExtension.size()), kExtension))
         return {};
     const std::string_view stem = file.substr(0, file.size() - kExtension.size());
     std::size_t stem_end = stem.size();
@@ -412,7 +389,7 @@ std::string download_button_unit(const std::vector<std::string_view>& segments) 
     constexpr std::string_view kSuffix = "_gadget.gaf";
     if (file.size() <= kSuffix.size())
         return {};
-    if (!ascii_equal(file.substr(file.size() - kSuffix.size()), kSuffix))
+    if (!iequals(file.substr(file.size() - kSuffix.size()), kSuffix))
         return {};
     return std::string{file.substr(0, file.size() - kSuffix.size())};
 }
