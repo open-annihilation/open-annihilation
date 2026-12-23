@@ -1477,9 +1477,6 @@ struct Dialog {
     /// the card says it applies with that mod only; false, it applies to every
     /// game. The host sets it with the summary.
     bool key_layout_mod_only{};
-    /// The game shown has no keys overlay in a match, so the card does not
-    /// name its shortcut. The host sets it as the dialog opens.
-    bool no_keys_overlay{};
     /// The welcome of the game shown does not ask for a language, so Welcome
     /// setup's hint names none. The host sets it as the dialog opens.
     bool welcome_without_language{};

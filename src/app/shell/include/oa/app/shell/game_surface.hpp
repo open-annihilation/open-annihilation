@@ -108,9 +108,6 @@ struct SettingsFacts {
     std::optional<bool> match_enhanced_mode{};
     /// The limits the mod played fixes.
     oa::ui::engine_settings::ModLimitsShown mod_limits{};
-    /// A match has no keys overlay, so the key layout card does not name its
-    /// shortcut.
-    bool no_keys_overlay{};
     /// The game's welcome does not ask for a language, so Welcome setup's
     /// hint names none.
     bool welcome_without_language{};

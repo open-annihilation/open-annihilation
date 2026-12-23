@@ -306,9 +306,7 @@ KeyCard key_card(
             ? geometry::filled(applies_with_mod_text, {{"mod", dialog.played_mod}})
             : std::string(geometry::shown_text(applies_everywhere_text));
     const std::string shown_keys =
-        dialog.no_keys_overlay
-            ? std::string{}
-            : " " + geometry::filled(keys_in_match_text, {{"primary", dialog.primary_modifier}});
+        " " + geometry::filled(keys_in_match_text, {{"primary", dialog.primary_modifier}});
     add_wrapped(
         card.lines,
         applies + shown_keys,

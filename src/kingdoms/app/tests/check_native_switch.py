@@ -465,7 +465,7 @@ def skirmish(game):
     with tempfile.TemporaryDirectory() as home:
         prefs = Path(home, "preferences.conf")
         check(command, "change sound and renderer from the battle menu",
-              [enter, click(563, 432), pause, settings, over_settings, click(400, 315), click(135, 166),
+              [enter, click(563, 432), pause, settings, over_settings, click(400, 327), click(135, 166),
                click(435, 202), click(518, 377), leave, restart],
               None, "OA screen oa_settings", "OA screen f2menuskirmish",
               "F2Menu closed at tick 1.", "Renderer: hardware-2d (", preferences_file=prefs)
@@ -473,7 +473,7 @@ def skirmish(game):
         if r'"SoundOptions\\SoundVolume" "56"' not in saved:
             sys.exit(f"Missing accepted effects volume in {saved}")
         check(command, "cancel settings during a chapter",
-              [*darien_steps(), chapter, pause, settings, over_settings, click(260, 315), cancel, cancel,
+              [*darien_steps(), chapter, pause, settings, over_settings, click(260, 327), cancel, cancel,
                pause, leave, main_menu],
               None, "OA screen oa_settings", "OA screen f2menusingleplayer",
               "F2Menu closed at tick 1.", "F2Menu closed at tick 2.", "OA screen mainmenu1",
@@ -619,7 +619,7 @@ def kingdoms_keys(game):
 
     box = (270, 195, 280, 55)
     digest = region_digest(taken[0], 640, *box)
-    expected = "df6ded6b2153a5d8ce4d4b27a4b8eaea9add2249b43893534483ff2539de9f83"
+    expected = "04b89f99df08bcafd88b17b3d8eb684fdb294097c34471ae13a3c513290586ab"
     if digest != expected:
         sys.exit(f"Settings Controls card at {box} has digest {digest}, expected {expected}")
     check(command, "Edit keys from Settings", [*gear, controls, click(497, 214), []],

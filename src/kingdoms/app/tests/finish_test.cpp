@@ -394,7 +394,7 @@ void room_after_wait(RoomChoice choice) {
     OA_CHECK(run.menu->pointer_x() == 231 && run.menu->pointer_y() == 93);
 #ifdef OA_KINGDOMS_TEST_WINDOW
     // Toggle Show on buttons, cancel, then reopen the same page to check the saved choice.
-    // Its switch is at (524, 261), under the key layout card; the card's own
+    // Its switch is at (524, 273), under the key layout card; the card's own
     // button sits at the point this test used before the card changed.
     const auto settings = [&] {
         click(500, 434);
@@ -407,13 +407,13 @@ void room_after_wait(RoomChoice choice) {
     };
     settings();
     OA_CHECK(!show_keys());
-    click(524, 261);
+    click(524, 273);
     OA_CHECK(show_keys());
     click(454, 377);
     OA_CHECK(!run.oa_screens->modal());
     settings();
     OA_CHECK(!show_keys());
-    click(524, 261);
+    click(524, 273);
     click(518, 377);
     OA_CHECK(!run.oa_screens->modal());
     settings();

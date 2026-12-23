@@ -709,8 +709,7 @@ std::string_view MatchCamera::matched_action(const MenuEvent& event) const {
     // The player's layout gives this very key to an action the camera does not read.
     bool elsewhere = false;
     for (const auto& bound : bindings.actions) {
-        const bool of_camera = std::find(camera_actions.begin(), camera_actions.end(), bound.id) !=
-                               camera_actions.end();
+        const bool of_camera = camera_reads(bound.id);
         const bool live =
             (bound.contexts & open.active) != 0 && (bound.when & ~open.conditions) == 0;
         for (const auto& chord : bound.chords) {
@@ -995,6 +994,10 @@ bool battle_pointer_mapped(const Setup& state) {
 }
 
 } // namespace match_calls
+
+bool camera_reads(std::string_view action) {
+    return std::find(camera_actions.begin(), camera_actions.end(), action) != camera_actions.end();
+}
 
 bool battle_camera_ready(const LiveBattle& battle) {
     return battle.state && battle.state->camera;

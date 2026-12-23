@@ -136,7 +136,7 @@ FolderPick pick_folder_titled(
     const std::string title(title_text);
     std::ignore =
         SDL_SetStringProperty(properties, SDL_PROP_FILE_DIALOG_TITLE_STRING, title.c_str());
-    const auto location = dialog_location(start);
+    const auto location = oa::platform::dialog_location(start);
     if (!location.empty()) {
         std::ignore = SDL_SetStringProperty(
             properties, SDL_PROP_FILE_DIALOG_LOCATION_STRING, location.c_str()

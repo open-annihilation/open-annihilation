@@ -7,13 +7,19 @@
 With none, each key runs its own row of the installed key table. With one, a
 key of the layout runs its action, the action's old keys do nothing, and the
 rest of the table stays. A binding changed in the key editor does the same.
+
+The keys panel lists the keys over a running battle, and leads to the editor.
+On Linux the editor's Import and Share reach a file the system's dialog named.
 """
 
 from concurrent.futures import ThreadPoolExecutor
+import io
+import os
 from pathlib import Path
 import re
 import sys
 import tempfile
+import zipfile
 
 from battle_steps import check, click, key
 from check_native_skirmish import fixed_start
@@ -51,6 +57,9 @@ def digit(number):
 def held(pressed, *modifiers):
     """Hold modifiers round one key press."""
     return [one[0] for one in modifiers] + pressed + [one[1] for one in reversed(modifiers)]
+
+
+PANEL = held(key(47, 56), CTRL)
 
 
 def commands(report):
@@ -250,9 +259,90 @@ def used_from_the_library(command):
             expect(name, report, ["UnitCommand Stop", "UnitCommand Guard"])
 
 
+def keys_panel(command):
+    """Open the keys panel over a running battle, and close it every way.
+
+    The battle goes on under it: Stop answers, a click on the panel gives no
+    order, and one beside it does. Edit keys opens the editor.
+    """
+    # On the panel, on the battlefield beside it, its close mark and Edit keys.
+    panel, field, close, edit = click(120, 300), click(300, 300), click(227, 28), click(178, 28)
+    opened, closed = "Keys overlay open\n", "Keys overlay closed\n"
+    moved = "MOVE slot "
+
+    name = "the keys panel"
+    report = play(command, name, [
+        PANEL, letter("s"), ESCAPE, letter("s"), PANEL, PANEL, PANEL, close, letter("g")],
+        ordered=[opened, "UnitCommand Stop", closed, "UnitCommand Stop",
+                 opened, closed, opened, closed, "UnitCommand Guard"], without=("OA screen f2menu",))
+    expect(name, report, ["UnitCommand Stop", "UnitCommand Stop", "UnitCommand Guard"])
+
+    name = "a click on the keys panel"
+    play(command, name, [PANEL, letter("m"), panel], ordered=[opened, "UnitCommand Move mode "],
+         without=(moved, closed))
+    name = "a click beside the keys panel"
+    play(command, name, [PANEL, letter("m"), field],
+         ordered=[opened, "UnitCommand Move mode ", moved], without=(closed,))
+
+    name = "the keys panel on J"
+    report = installed(command, name, {"ui.keys-overlay": "J"}, [letter("j"), PANEL, letter("j")])
+    if report.count(opened) != 1 or report.count(closed) != 1:
+        sys.exit(f"{name}: J alone did not open and close it\n{report}")
+
+    name = "the editor from the keys panel"
+    play(command, name, [PANEL, edit], ordered=[opened, "OA screen oa_key-editor", closed])
+
+
+def chosen_files(command):
+    """Import keys from a file the system's dialog names, and share them to another.
+
+    SDL asks for a file with the program zenity where it is told to. This one
+    answers at once, so the run needs no display.
+    """
+    with tempfile.TemporaryDirectory() as folder:
+        picked = Path(folder) / "picked"
+        picked.mkdir()
+        settings, shared = picked / "Settings.ini", picked / "mine.oakeys"
+        settings.write_text("[Settings]\nWhiteboardKey=114\n", encoding="utf-8")
+        asked = picked / "zenity"
+        asked.write_text(f"""#!/bin/sh
+case " $* " in
+*" --version "*) echo 4.0.1 ;;
+*" --save "*) echo '{shared}' ;;
+*) echo '{settings}' ;;
+esac
+""", encoding="utf-8")
+        asked.chmod(0o755)
+        told = ["env", "SDL_FILE_DIALOG_DRIVER=zenity", f"PATH={picked}{os.pathsep}{os.environ['PATH']}"]
+        more = click(374, 383)
+        steps = [
+            PANEL, click(178, 28),
+            # Import, Choose another file and Import 1 key.
+            more, click(300, 200), click(164, 270), click(498, 294),
+            # Share, its name, Save File, Close and Save changes.
+            more, click(300, 349), [{"kind": "text", "text": "Mine"}], click(492, 235),
+            click(510, 375), click(504, 383)]
+        name = "keys imported and shared by file"
+        play([*told, *command], name, steps, profile_home=folder,
+             extra=["--user-folder", folder],
+             ordered=["OA screen oa_key-editor", "Key layout saved"])
+        draw = "whiteboard.draw: [F3]"
+        kept = (Path(folder) / "Keys" / "own-oa-default" / "oakeys.yaml").read_text("utf-8")
+        with zipfile.ZipFile(io.BytesIO(shared.read_bytes())) as package:
+            sent = package.read("oakeys.yaml").decode("utf-8")
+        for place, text in (("the player's own layout", kept), ("the shared file", sent)):
+            if draw not in text:
+                sys.exit(f"{name}: {place} does not have {draw}\n{text}")
+        print(f"{name}: {draw}")
+
+
 def main(command):
     """Run the battles, two at a time."""
-    parts = (no_layout, chosen_layout, named_for_one_run, used_from_the_library, edited_keys)
+    parts = [no_layout, chosen_layout, named_for_one_run, used_from_the_library, edited_keys,
+             keys_panel]
+    # Elsewhere the system's own dialog asks, and nobody would answer it.
+    if sys.platform.startswith("linux"):
+        parts.append(chosen_files)
     with ThreadPoolExecutor(max_workers=2) as pool:
         for done in [pool.submit(part, command) for part in parts]:
             done.result()

@@ -260,6 +260,20 @@ its layouts again. Total Annihilation fills the host in
 `src/app/runtime_key_editor.cpp`, and Kingdoms in
 `src/kingdoms/app/src/runtime_game_surface.cpp`.
 
+The system's file dialog for Share and Import, and the keyboard's shape, are
+one implementation both games hand to the host
+(`oa/ui/oa_layer/key_file_dialog.hpp`).
+
+### The keys panel
+
+The panel that lists the keys of a match is a screen of the layer too
+(`oa/ui/oa_layer/keys_overlay_screen.hpp`). A game calls
+`toggle_keys_overlay` where `ui.keys-overlay` fires, with a
+`KeysOverlayHost`: whether its match is played, a text that changes with what
+the panel lists, and its way to the key editor. The panel lists what
+`fill_keys_overlay` gives, in `overlay_area`. Kingdoms leaves out the
+commands its battles do not have.
+
 ### The game's look, sound and screens
 
 | Member | What it answers | Total Annihilation |

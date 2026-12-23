@@ -441,16 +441,6 @@ struct GameDirectory {
     GameFilesNeeded* needed = nullptr
 );
 
-/// Picks the folder the dialog opens in.
-///
-/// A missing folder would send Windows to its legacy dialog, and without the
-/// separator macOS and Windows open the parent.
-///
-/// @param start folder to start from
-/// @return `start` or its nearest existing ancestor, UTF-8 with a trailing
-///     separator; empty when none exists
-[[nodiscard]] std::string dialog_location(const fs::path& start);
-
 /// Picks the preferences file.
 ///
 /// @param explicit_file --preferences-file value, when given

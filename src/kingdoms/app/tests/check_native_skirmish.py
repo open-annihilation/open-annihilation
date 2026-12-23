@@ -115,7 +115,7 @@ def controls(command):
         profile = Path(folder) / "preferences.conf"
         scroll = click(412, 290)[:1] + [dict(kind="wheel", dx=0, dy=-9)]
         change = [key(1073741882, 58), click(76, 278), scroll,
-                  click(518, 292), click(518, 377), key(27, 41)]
+                  click(518, 304), click(518, 377), key(27, 41)]
         check_secondary_move("change order button", change, preferences_file=profile)
         check_secondary_move("reload order button", [], preferences_file=profile)
 

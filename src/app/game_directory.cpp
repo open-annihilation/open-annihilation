@@ -867,25 +867,6 @@ std::optional<GameDirectory> resolve_game_directory(
     }
 }
 
-std::string dialog_location(const fs::path& start) {
-    if (start.empty())
-        return {};
-    std::error_code error;
-    auto folder = fs::absolute(start, error);
-    if (error)
-        return {};
-    while (!fs::is_directory(folder, error)) {
-        const auto parent = folder.parent_path();
-        if (parent.empty() || parent == folder)
-            return {};
-        folder = parent;
-    }
-    auto text = path_to_utf8(folder.make_preferred());
-    if (text.back() != static_cast<char>(fs::path::preferred_separator))
-        text += static_cast<char>(fs::path::preferred_separator);
-    return text;
-}
-
 fs::path preference_file(const std::optional<fs::path>& explicit_file) {
     return explicit_file ? *explicit_file : oa::platform::preferences::default_file();
 }

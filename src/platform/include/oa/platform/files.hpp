@@ -106,6 +106,16 @@ struct Files {
 /// @return the UTF-8
 [[nodiscard]] std::string utf8_from_utf16(std::u16string_view text);
 
+/// Picks the folder a file or folder dialog opens in.
+///
+/// A missing folder would send Windows to its legacy dialog, and without the
+/// separator macOS and Windows open the parent.
+///
+/// @param start folder to start from
+/// @return `start` or its nearest existing ancestor, UTF-8 with a trailing
+///     separator; empty when none exists
+[[nodiscard]] std::string dialog_location(const std::filesystem::path& start);
+
 /// Converts UTF-8 to UTF-16, as path_from_utf8() does on Windows.
 ///
 /// @param text the UTF-8; a byte that does not begin a well-formed sequence

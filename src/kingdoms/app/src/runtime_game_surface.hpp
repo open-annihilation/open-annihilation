@@ -88,6 +88,18 @@ class OaScreens {
     /// @return true while it does; false in a run without a window
     [[nodiscard]] bool over_frame() const;
 
+    /// Tells whether what the window draws over the frame has the pointer, so
+    /// that the game's resting cursor goes over it. Off the keys overlay the
+    /// battle keeps its own cursor.
+    ///
+    /// @return true while it does; false in a run without a window
+    [[nodiscard]] bool cursor_over_layer() const;
+
+    /// Tells whether the keys overlay lies over the battle.
+    ///
+    /// @return true while it is open
+    [[nodiscard]] bool overlay_shown() const;
+
     /// Returns the name of what takes input: the open screen's, or the
     /// menu's.
     ///

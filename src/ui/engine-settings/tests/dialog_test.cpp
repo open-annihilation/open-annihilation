@@ -12987,17 +12987,6 @@ void the_key_layout_card_names_the_layout_where_it_applies_and_its_buttons() {
     CHECK(
         oa::ui::kit::control_named(list, "settings.key-layout.edit") == settings::first_row_control
     );
-
-    // A game without the keys overlay does not name its shortcut, and has
-    // both buttons.
-    dialog.no_keys_overlay = true;
-    dialog.key_layout_mod_only = false;
-    parts = settings::dialog_layout(dialog);
-    CHECK(shows_joined(parts, "Applies to every game."));
-    for (const auto& part : parts)
-        CHECK(part.text.find("in a match shows the keys") == std::string::npos);
-    CHECK(find_part(parts, "Change layout…", settings::no_control) != nullptr);
-    CHECK(find_part(parts, "Edit keys…", settings::no_control) != nullptr);
 }
 
 /// Returns a key the practice pad takes.

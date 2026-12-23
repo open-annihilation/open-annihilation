@@ -10503,7 +10503,6 @@ class Runtime final : public menu::Host,
     struct MapBrowserScreen;
 
     /// The keys overlay, a screen of the OA layer named keys-overlay.
-    struct KeysOverlayScreen;
 
     /// The photo screen, a screen of the OA layer named photo-mode: the panel
     /// beside the battlefield, the chips and the key line. It is not modal.

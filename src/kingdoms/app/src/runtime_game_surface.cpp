@@ -35,8 +35,10 @@
 #include "oa/ui/library/use_question.hpp"
 #include "oa/ui/oa_layer/first_run_screen.hpp"
 #include "oa/ui/oa_layer/key_editor_screen.hpp"
+#include "oa/ui/oa_layer/key_file_dialog.hpp"
 #include "oa/ui/oa_layer/key_services.hpp"
 #include "oa/ui/oa_layer/key_use.hpp"
+#include "oa/ui/oa_layer/keys_overlay_screen.hpp"
 #include "oa/ui/oa_layer/library_screen.hpp"
 #include "oa/ui/replay_shelf/replay_shelf.hpp"
 #include "oa/ui/settings/pages.hpp"
@@ -46,6 +48,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <iostream>
@@ -226,6 +229,12 @@ struct OaScreens::Parts {
     bool finger{}; ///< the pointer is a finger now
     bool wants_text{};
     uint16_t held_modifiers{}; ///< the modifier keys the last event came with
+    float pointer_x{};         ///< where the last pointer event was, as the layer reads it
+    float pointer_y{};
+    bool field_pressed{}; ///< the battle took a press that is not let go yet
+    bool overlay_noted{}; ///< the run has reported that the keys overlay shows
+    /// The layout in use, and the generation of the keys it was read for.
+    std::optional<std::pair<uint64_t, oa_layer::KeyLayoutShown>> named_layout{};
     /// The recording Watch was pressed on, until the press has been taken.
     std::string watch_asked{};
     bool watched_kept{}; ///< the recording being watched is one the player keeps
@@ -284,6 +293,15 @@ struct OaScreens::Parts {
     void change_settings(const graphics::EngineSettings& chosen);
     void set_left_click(bool on);
     [[nodiscard]] oa_layer::KeyEditorHost key_editor_host();
+
+    // -- The keys overlay
+    [[nodiscard]] bool overlay_shown() const;
+    [[nodiscard]] bool battle_played() const;
+    [[nodiscard]] bool battle_answers(const keys::Bound& bound);
+    [[nodiscard]] std::string overlay_stamp();
+    bool take_overlay_key();
+    bool take_overlay_pointer(const MenuEvent& event);
+    [[nodiscard]] bool covers_frame() const;
 
     // -- The Library
     [[nodiscard]] oa::app::LibraryFacts library_facts() const;
@@ -760,7 +778,6 @@ oa::app::GameSurface OaScreens::Parts::game_surface() {
             parts.in_match() &&
             (parts.runtime.in_room || menu == "f2menumultiplayer" || menu == "multiplayerexitmenu");
         facts.replay = parts.runtime.watch != nullptr;
-        facts.no_keys_overlay = true;
         facts.welcome_without_language = true;
         facts.game_controls = game_switch::switch_hooks().game_controls;
         facts.offered_renderers.assign(
@@ -942,6 +959,18 @@ oa::app::EngineServices OaScreens::Parts::engine_services() {
             parts.layer->screen_fonts(),
             inputs
         );
+        // The registry also names what only the other game does.
+        std::erase_if(inputs.resolved.actions, [&parts](const keys::Bound& bound) {
+            return !parts.battle_answers(bound);
+        });
+        // The table gives many commands a second key, with Shift. The plain one is shown.
+        for (auto& bound : inputs.resolved.actions)
+            std::ranges::stable_sort(bound.chords, {}, [](const keys::BoundChord& chord) {
+                return std::popcount(chord.chord.modifiers);
+            });
+        inputs.on.clear();
+        for (auto& latch : oa_layer::key_latches(parts.screen_keys.current().resolver()))
+            inputs.on.push_back({std::move(latch.chip.text), latch.chip.filled});
     };
     engine.keys_overlay_place = [](void* context) {
         Parts& parts = of(context);
@@ -983,7 +1012,13 @@ keys::Contexts OaScreens::Parts::key_contexts() const {
 }
 
 oa_layer::KeyLayoutShown OaScreens::Parts::layout_shown() {
-    return oa_layer::key_layout_shown(screen_keys.current().resolver(), keys_folder(runtime));
+    // Naming the layout lists the Keys folder, and the overlay asks at each frame.
+    auto& now = screen_keys.current();
+    if (!named_layout || named_layout->first != now.generation())
+        named_layout.emplace(
+            now.generation(), oa_layer::key_layout_shown(now.resolver(), keys_folder(runtime))
+        );
+    return named_layout->second;
 }
 
 void OaScreens::Parts::read_layout_choice() {
@@ -1098,10 +1133,131 @@ oa_layer::KeyEditorHost OaScreens::Parts::key_editor_host() {
         if (parts.layer->find(oa_layer::library_screen_name) != nullptr)
             parts.read_library();
     };
-    // A run without a window has nobody to ask for a file.
-    host.unattended = [](void* context) { return !of(context).runtime.window; };
+    host.keyboard_shape = [](void*, const keys::KeyboardMap& map) {
+        return oa_layer::keyboard_shape(map);
+    };
+    static constexpr auto window_of = [](void* context) {
+        return of(context).layer->engine().window(context);
+    };
+    host.unattended = [](void* context) {
+        return oa_layer::key_file_dialog_unanswered(false, window_of(context));
+    };
+    if (oa_layer::has_key_file_dialog())
+        host.pick_file = [](void* context,
+                            bool save,
+                            const std::filesystem::path& start,
+                            const std::string& title) {
+            return oa_layer::pick_key_file(window_of(context), save, start, title);
+        };
     host.game_folder = [](void* context) { return of(context).runtime.folder; };
     return host;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The keys overlay
+
+bool OaScreens::Parts::overlay_shown() const {
+    return layer->find(oa::ui::key_editor::name_keys_overlay) != nullptr;
+}
+
+bool OaScreens::Parts::battle_played() const {
+    // A panel of the game over the battle takes its keys, and the overlay goes.
+    return runtime.showing_battle && runtime.battle && !runtime.chooser && !runtime.options_dialog;
+}
+
+/// Tells whether a key of an action does something in the battle.
+///
+/// @param bound the action and its keys
+/// @return true when the installed table, the camera or the screens answer it
+bool OaScreens::Parts::battle_answers(const keys::Bound& bound) {
+    if (bound.id == "ui.keys-overlay" || camera_reads(bound.id))
+        return true;
+    const auto rows = screen_keys.current().rows();
+    if (std::ranges::any_of(bound.chords, [&](const keys::BoundChord& chord) {
+            return !battle_command(rows, bound.id, chord).empty();
+        }))
+        return true;
+    // The battle reads these keys themselves, so a layout does not move them.
+    static constexpr std::array<std::string_view, 10> fixed{
+        "camera.pan-up",
+        "camera.pan-down",
+        "camera.pan-left",
+        "camera.pan-right",
+        "game.back",
+        "chat.open",
+        "order.queue-modifier",
+        "order.force-modifier",
+        "select.add-modifier",
+        "ui.full-screen",
+    };
+    return std::ranges::find(fixed, bound.id) != fixed.end() &&
+           std::ranges::any_of(bound.chords, [](const keys::BoundChord& chord) {
+               return chord.step == keys::Step::base;
+           });
+}
+
+std::string OaScreens::Parts::overlay_stamp() {
+    const auto open = key_contexts();
+    std::ostringstream stamp;
+    stamp << open.active << '|' << open.conditions << '|' << screen_keys.current().generation()
+          << '|' << interface_text(oa::ui::key_editor::words::oa_default);
+    for (const auto& latch : oa_layer::key_latches(screen_keys.current().resolver()))
+        stamp << '|' << latch.chip.text << (latch.chip.filled ? '+' : '-');
+    return stamp.str();
+}
+
+/// Opens or closes the keys overlay where the last key asks for it.
+///
+/// @return true when the battle does not see the key
+bool OaScreens::Parts::take_overlay_key() {
+    const bool asked = std::ranges::any_of(screen_keys.events(), [](const auto& fired) {
+        return fired.action == "ui.keys-overlay" && fired.phase == keys::Phase::pressed;
+    });
+    if (!asked || !battle_played())
+        return false;
+    oa_layer::KeysOverlayHost host;
+    host.context = this;
+    host.layer = layer.get();
+    host.playing = [](void* context) { return of(context).battle_played(); };
+    host.stamp = [](void* context) { return of(context).overlay_stamp(); };
+    host.edit_keys = [](void* context) {
+        Parts& parts = of(context);
+        if (!oa_layer::open_key_editor(parts.key_editor_host(), false, {}, {}))
+            return false;
+        // The battle menu under the editor has its keys back once it closes.
+        parts.marks.leave();
+        return true;
+    };
+    oa_layer::toggle_keys_overlay(host);
+    return true;
+}
+
+/// Gives the pointer to the keys overlay. A press the battle took stays the
+/// battle's until it is let go, wherever the pointer is then.
+///
+/// @param event the event
+/// @return true when the battle does not see it
+bool OaScreens::Parts::take_overlay_pointer(const MenuEvent& event) {
+    const bool press = event.kind == MenuEvent::Kind::press;
+    const bool release = event.kind == MenuEvent::Kind::release;
+    const bool wheel = event.kind == MenuEvent::Kind::wheel;
+    if (!press && !release && !wheel && event.kind != MenuEvent::Kind::move)
+        return false;
+    const bool of_field = field_pressed;
+    if (release)
+        field_pressed = false;
+    // Under the battle's menu the pointer reaches the layer with the menu's button.
+    const bool given = overlay_shown() && !of_field && (wheel || !game_menu_shown());
+    if (given && layer->take_input(input_of(event)))
+        return true;
+    field_pressed = field_pressed || (press && in_match());
+    return false;
+}
+
+bool OaScreens::Parts::covers_frame() const {
+    const bool in_battle = in_match();
+    return layer->modal_shown(in_battle) || !setup_buttons(runtime).empty() ||
+           (in_battle && layer->match_button_shown());
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1952,8 +2108,16 @@ bool OaScreens::modal() const {
 bool OaScreens::over_frame() const {
     if (!parts_->runtime.window)
         return false;
-    return modal() || !setup_buttons(parts_->runtime).empty() ||
-           (parts_->in_match() && layer_->match_button_shown());
+    return parts_->covers_frame() || overlay_shown();
+}
+
+bool OaScreens::cursor_over_layer() const {
+    return over_frame() &&
+           (parts_->covers_frame() || layer_->covers_pointer(parts_->pointer_x, parts_->pointer_y));
+}
+
+bool OaScreens::overlay_shown() const {
+    return parts_->overlay_shown();
 }
 
 std::string OaScreens::screen_id() const {
@@ -1982,6 +2146,12 @@ std::optional<bool> OaScreens::take_first(const MenuEvent& event) {
     parts.pad = parts.pad || event.kind == MenuEvent::Kind::pad;
     if (event.kind == MenuEvent::Kind::move || event.kind == MenuEvent::Kind::press)
         parts.finger = event.finger;
+    if (event.kind == MenuEvent::Kind::move || event.kind == MenuEvent::Kind::press ||
+        event.kind == MenuEvent::Kind::release) {
+        const auto at = parts.input_of(event);
+        parts.pointer_x = at.x;
+        parts.pointer_y = at.y;
+    }
     const bool key = event.kind == MenuEvent::Kind::key || event.kind == MenuEvent::Kind::key_up;
     // A press that is no repeat follows a release, also one that never came,
     // so a key that closed a screen is not taken twice.
@@ -2005,6 +2175,10 @@ std::optional<bool> OaScreens::take_first(const MenuEvent& event) {
         );
     }
     if (!modal()) {
+        if ((key && parts.take_overlay_key()) || parts.take_overlay_pointer(event)) {
+            parts.follow_requests();
+            return true;
+        }
         // The buttons over a battle room are the layer's own.
         const bool on_buttons =
             !setup_buttons(parts.runtime).empty() &&
@@ -2130,6 +2304,10 @@ bool OaScreens::update() {
     parts.pump_offers();
     parts.layer->tick();
     parts.follow_requests();
+    if (const bool shown = parts.overlay_shown(); shown != parts.overlay_noted) {
+        parts.overlay_noted = shown;
+        parts.runtime.pending.emplace_back(shown ? "Keys overlay open" : "Keys overlay closed");
+    }
     Parts::Look now;
     now.place = parts.place();
     now.modal = modal();

@@ -36,6 +36,14 @@ bool OaScreens::over_frame() const {
     return false;
 }
 
+bool OaScreens::cursor_over_layer() const {
+    return false;
+}
+
+bool OaScreens::overlay_shown() const {
+    return false;
+}
+
 std::string OaScreens::screen_id() const {
     return marks.name();
 }

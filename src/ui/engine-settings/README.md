@@ -911,11 +911,9 @@ Library opens over the dialog (`Dialog::library_link`) and opens it on Keys
 (`change_layout_control`); Edit keys… is the row's own control and returns
 `DialogAction::edit_keys`. The host fills the name, the count and where it
 applies each time the dialog opens and after the key editor or the Library
-closes. While the game shown has no keys overlay (`Dialog::no_keys_overlay`,
-which its settings host sets, as Kingdoms' does) the card names no keys
-shortcut. While its welcome has no language step
-(`Dialog::welcome_without_language`, set the same way) Welcome setup's hint
-leaves out the language.
+closes. While the welcome of the game shown has no language step
+(`Dialog::welcome_without_language`, which its settings host sets, as
+Kingdoms' does) Welcome setup's hint leaves out the language.
 
 ### The practice pad
 

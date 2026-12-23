@@ -906,7 +906,14 @@ void draw_overlay(const kit::Canvas& canvas, const OverlayLayout& laid) {
     const kit::Rect whole{0, 0, laid.panel.width, laid.panel.height};
     if (whole.width <= 0 || whole.height <= 0)
         return;
-    const kit::Colour face = kit::hud_colour::panel;
+    kit::Colour face = kit::hud_colour::panel;
+    // The list is drawn in the dialogs' inks. Kingdoms' are dark, for its light
+    // panels, so there the dialogs' panel takes the HUD's opacity.
+    if (kit::active_tone_set() == kit::ToneSet::kingdoms) {
+        const uint8_t opaque = face.a;
+        face = kit::colour::panel;
+        face.a = opaque;
+    }
     const uint32_t opacity = (static_cast<uint32_t>(face.a) * 256u + 127u) / 255u;
     kit::blend_corner_rect(canvas, whole, laid.radius, face, opacity);
     kit::outline_corner_rect(canvas, whole, laid.radius, kit::colour::strong_edge);

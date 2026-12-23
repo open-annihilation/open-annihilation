@@ -1561,7 +1561,6 @@ settings::Dialog& OaLayer::make_settings_dialog(settings::DialogKind kind) {
     );
     if (facts.match_enhanced_mode)
         dialog.match_enhanced_mode = facts.match_enhanced_mode;
-    dialog.no_keys_overlay = facts.no_keys_overlay;
     dialog.welcome_without_language = facts.welcome_without_language;
     dialog.game_controls = facts.game_controls;
     if (!facts.offered_renderers.empty())

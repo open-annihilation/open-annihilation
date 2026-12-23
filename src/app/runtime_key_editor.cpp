@@ -11,11 +11,9 @@
 #include "engine_settings_state.hpp"
 #include "oa_layer.hpp"
 
-#include "oa/app/game_directory.hpp"
 #include "oa/app/runtime.hpp"
 #include "oa/app/shell/engine_services.hpp"
 #include "oa/app/shell/game_surface.hpp"
-#include "oa/app/shell/unattended.hpp"
 #include "oa/app/shell/user_folder.hpp"
 #include "oa/app/view_rules.hpp"
 #include "oa/data/key_library/library.hpp"
@@ -26,13 +24,12 @@
 #include "oa/ui/key_bindings/input.hpp"
 #include "oa/ui/key_bindings/key_codes.hpp"
 #include "oa/ui/key_bindings/layout.hpp"
-#include "oa/ui/kit/looks.hpp"
 #include "oa/ui/oa_layer/key_editor_screen.hpp"
+#include "oa/ui/oa_layer/key_file_dialog.hpp"
 
 #include <SDL3/SDL.h>
 
 #include <array>
-#include <atomic>
 #include <cstdint>
 #include <filesystem>
 #include <iostream>
@@ -44,110 +41,12 @@
 
 namespace oa::app {
 
-/// The keyboard shape the system reports. On macOS that is Carbon's layout
-/// type. Elsewhere it is a guess from the keys that print.
-///
-/// @param map the player's keyboard
-/// @return ANSI, ISO or JIS
-[[nodiscard]] oa::ui::kit::KeyboardShape
-keyboard_shape(const oa::ui::key_bindings::KeyboardMap& map);
-
 namespace {
 
 namespace fs = std::filesystem;
 namespace keys = oa::ui::key_bindings;
 namespace layer = oa::ui::oa_layer;
 namespace settings = oa::ui::engine_settings;
-
-/// True when this run must not open a file dialog.
-///
-/// @param unattended the command line asked for no questions
-/// @param headless a check is running
-/// @return true for a check, an unattended run, or a driver nobody watches
-bool skip_file_dialog(bool unattended, bool headless) {
-    if (unattended || headless)
-        return true;
-    const char* driver = SDL_GetCurrentVideoDriver();
-    return driver != nullptr && unattended_environment({}, driver);
-}
-
-#if OA_NATIVE_FOLDER_DIALOG
-/// SDL answers inside the call on macOS and from event pumping elsewhere.
-struct DialogWait {
-    std::atomic<bool> done{false};
-    bool failed{false};
-    std::string path{};
-    std::string error{};
-};
-
-void SDLCALL dialog_chosen(void* userdata, const char* const* filelist, int) {
-    auto* wait = static_cast<DialogWait*>(userdata);
-    if (filelist == nullptr) {
-        wait->failed = true;
-        const char* reason = SDL_GetError();
-        if (reason != nullptr)
-            wait->error = reason;
-    } else if (filelist[0] != nullptr && filelist[0][0] != '\0') {
-        wait->path = filelist[0];
-    }
-    wait->done.store(true, std::memory_order_release);
-}
-
-/// Asks for one file, the same way the installer pick waits.
-///
-/// @param window the window the dialog belongs to
-/// @param save true for SAVE FILE…
-/// @param start the folder the dialog opens in
-/// @param title the dialog's title
-/// @return the file, a cancel, or why the dialog failed
-layer::KeyFilePick
-pick_key_file(SDL_Window* window, bool save, const fs::path& start, const std::string& title) {
-    layer::KeyFilePick picked;
-    DialogWait wait;
-    SDL_DialogFileFilter filters[] = {
-        {save ? "Key layout" : "Settings", save ? "oakeys" : "ini"},
-        {"All files", "*"},
-    };
-    const SDL_PropertiesID properties = SDL_CreateProperties();
-    if (properties == 0) {
-        const char* reason = SDL_GetError();
-        if (reason != nullptr)
-            picked.error = reason;
-        picked.failed = true;
-        return picked;
-    }
-    (void)SDL_SetStringProperty(properties, SDL_PROP_FILE_DIALOG_TITLE_STRING, title.c_str());
-    (void)SDL_SetPointerProperty(properties, SDL_PROP_FILE_DIALOG_FILTERS_POINTER, filters);
-    (void)SDL_SetNumberProperty(properties, SDL_PROP_FILE_DIALOG_NFILTERS_NUMBER, 2);
-    if (window != nullptr)
-        (void)SDL_SetPointerProperty(properties, SDL_PROP_FILE_DIALOG_WINDOW_POINTER, window);
-    (void)SDL_SetBooleanProperty(properties, SDL_PROP_FILE_DIALOG_MANY_BOOLEAN, false);
-    const std::string location = dialog_location(start);
-    if (!location.empty())
-        (void)SDL_SetStringProperty(
-            properties, SDL_PROP_FILE_DIALOG_LOCATION_STRING, location.c_str()
-        );
-    SDL_ShowFileDialogWithProperties(
-        save ? SDL_FILEDIALOG_SAVEFILE : SDL_FILEDIALOG_OPENFILE, dialog_chosen, &wait, properties
-    );
-    SDL_DestroyProperties(properties);
-    while (!wait.done.load(std::memory_order_acquire)) {
-        SDL_PumpEvents();
-        SDL_Delay(15);
-    }
-    if (wait.failed) {
-        picked.failed = true;
-        picked.error = std::move(wait.error);
-        return picked;
-    }
-    if (wait.path.empty()) {
-        picked.cancelled = true;
-        return picked;
-    }
-    picked.path = path_from_utf8(wait.path);
-    return picked;
-}
-#endif
 
 /// Returns the runtime a host's context is.
 ///
@@ -183,7 +82,9 @@ layer::KeyEditorHost Runtime::key_editor_host() {
     host.log = [](void*, std::string_view line) {
         std::cerr << "open-annihilation: keys: " << line << '\n';
     };
-    host.keyboard_shape = [](void*, const keys::KeyboardMap& map) { return keyboard_shape(map); };
+    host.keyboard_shape = [](void*, const keys::KeyboardMap& map) {
+        return layer::keyboard_shape(map);
+    };
     host.extra_mouse_buttons = [](void* context) {
         return runtime_of(context).mouse_extra_buttons_;
     };
@@ -254,13 +155,15 @@ layer::KeyEditorHost Runtime::key_editor_host() {
     };
     host.unattended = [](void* context) {
         const Runtime& runtime = runtime_of(context);
-        return skip_file_dialog(runtime.options_.unattended, runtime.options_.check_key_share);
+        return layer::key_file_dialog_unanswered(
+            runtime.options_.unattended || runtime.options_.check_key_share, runtime.sdl_.window
+        );
     };
-#if OA_NATIVE_FOLDER_DIALOG
-    host.pick_file = [](void* context, bool save, const fs::path& start, const std::string& title) {
-        return pick_key_file(runtime_of(context).sdl_.window, save, start, title);
-    };
-#endif
+    if (layer::has_key_file_dialog())
+        host.pick_file =
+            [](void* context, bool save, const fs::path& start, const std::string& title) {
+                return layer::pick_key_file(runtime_of(context).sdl_.window, save, start, title);
+            };
     host.share_path = [](void* context) { return runtime_of(context).key_share_save_path_; };
     // A check records a fixed day, so its files compare.
     host.import_date = [](void* context) {

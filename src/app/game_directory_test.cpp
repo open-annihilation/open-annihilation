@@ -1607,16 +1607,16 @@ void check_installs(const fs::path& temporary) {
         "a system without the switch asks for a shorter path"
     );
 
-    expect(dialog_location({}).empty(), "no start folder leaves the dialog's choice");
+    expect(oa::platform::dialog_location({}).empty(), "no start folder leaves the dialog's choice");
     const auto separator = static_cast<char>(fs::path::preferred_separator);
-    const auto location = dialog_location(install);
+    const auto location = oa::platform::dialog_location(install);
     expect(
         !location.empty() && location.back() == separator &&
             path_from_utf8(location) == fs::path(install).make_preferred() / "",
         "the dialog opens inside an existing folder"
     );
     expect(
-        dialog_location(install / "gone" / "deeper") == location,
+        oa::platform::dialog_location(install / "gone" / "deeper") == location,
         "the dialog opens at the nearest existing folder"
     );
 }

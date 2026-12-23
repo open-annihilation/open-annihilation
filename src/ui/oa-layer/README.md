@@ -50,6 +50,15 @@ Annihilation, is in [src/app](../../app/README.md#the-oa-layer).
   `KeyResolver`: the action a key fires on a screen, the latch chips, the
   layout's name and its count of changes, and the keys overlay's bindings and
   place. Both games bind these to the key members of `EngineServices`.
+- `oa/ui/oa_layer/keys_overlay_screen.hpp`: the keys overlay over a match
+  (`toggle_keys_overlay`) and the `KeysOverlayHost` a game fills for it:
+  whether its match is played, a stamp of what the overlay lists, and the way
+  to the key editor. Both games open it on `ui.keys-overlay`.
+- `oa/ui/oa_layer/key_file_dialog.hpp`: the system's file dialog for the key
+  editor's Share and Import, whether anybody would answer it, and the
+  keyboard's shape. Both games hand these to the editor's `KeyEditorHost`.
+  SDL's `SDL_FILE_DIALOG_DRIVER` (`zenity` or `portal`, on Linux) names the
+  program that asks, also for a run without a window.
 - `oa/ui/oa_layer/window_placement.hpp`: where the windows that move are kept,
   and the class and scale of the in-match Settings.
 - `oa/ui/oa_layer/overlays.hpp`: the places Arrange overlays gives the
@@ -86,6 +95,9 @@ Annihilation, is in [src/app](../../app/README.md#the-oa-layer).
 | `src/first_run_screen.cpp` | the first-run setup's screen, over the steps of `oa/ui/first_run` |
 | `src/key_editor_screen.cpp` | the key editor's screen, its questions and notices over a match, its fill from the game's resolver and its save |
 | `src/key_use.cpp` | USE on a key layout, and its Undo |
+| `src/keys_overlay_screen.cpp` | the keys overlay's screen |
+| `src/key_file_dialog.cpp` | the file dialog of the key editor's Share and Import |
+| `src/keyboard_shape.cpp`, `src/keyboard_shape_mac.mm` | the keyboard's shape: a guess from the keys that print, and Carbon's on macOS |
 | `src/setup_pickers.cpp` | the mutator picker, the brain picker and the setup's buttons |
 | `src/picker_lists.cpp` | the lists the two pickers show, and a chosen set as installed packages |
 | `src/overlays.cpp`, `src/window_placement.cpp`, `src/family_ring.cpp` | the rules behind the headers of those names, which read no window and no game |

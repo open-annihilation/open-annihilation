@@ -704,7 +704,7 @@ latched the closing key and drew a backdrop.
   their places (one that is not opaque laid over by its opacity), each
   under a modal screen with a backdrop darkened as the button is. A screen
   that is not modal shows over the running match with no column, as the
-  keys overlay does (`runtime_keys_overlay.cpp`); with no screen and no
+  keys overlay does (`src/ui/oa-layer/src/keys_overlay_screen.cpp`); with no screen and no
   column the layer shows nothing. Each screen is drawn at its
   placement's scale as large as its place, Settings at its own class and
   scale on the kit canvas's crisp form at a whole scale and its smooth form

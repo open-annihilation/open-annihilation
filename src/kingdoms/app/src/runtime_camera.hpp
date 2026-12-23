@@ -57,6 +57,12 @@ struct CameraChoices {
 /// @param battle the running battle
 [[nodiscard]] bool battle_camera_ready(const LiveBattle& battle);
 
+/// Tells whether a battle's camera reads the keys of an action.
+///
+/// @param action the action's id
+/// @return true for the actions of the camera Kingdoms has
+[[nodiscard]] bool camera_reads(std::string_view action);
+
 /// Gives a battle's camera the player's choices, at once.
 ///
 /// @param[in,out] battle the running battle

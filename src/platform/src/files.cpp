@@ -269,6 +269,25 @@ std::string path_to_utf8(const std::filesystem::path& path) {
 #endif
 }
 
+std::string dialog_location(const std::filesystem::path& start) {
+    if (start.empty())
+        return {};
+    std::error_code error;
+    auto folder = std::filesystem::absolute(start, error);
+    if (error)
+        return {};
+    while (!std::filesystem::is_directory(folder, error)) {
+        const auto parent = folder.parent_path();
+        if (parent.empty() || parent == folder)
+            return {};
+        folder = parent;
+    }
+    auto text = path_to_utf8(folder.make_preferred());
+    if (text.back() != static_cast<char>(std::filesystem::path::preferred_separator))
+        text += static_cast<char>(std::filesystem::path::preferred_separator);
+    return text;
+}
+
 std::string path_to_generic_utf8(const std::filesystem::path& path) {
     std::string text = path_to_utf8(path);
 #if defined(_WIN32)

@@ -5,6 +5,8 @@
 // the JIS row is JIS, a key that prints on the ISO row is ISO, and anything
 // else is ANSI. The player can choose another shape in the key editor.
 
+#include "oa/ui/oa_layer/key_file_dialog.hpp"
+
 #include "oa/ui/key_bindings/input.hpp"
 #include "oa/ui/key_bindings/key_codes.hpp"
 #include "oa/ui/kit/looks.hpp"
@@ -13,7 +15,7 @@
 #include <optional>
 #include <string_view>
 
-namespace oa::app {
+namespace oa::ui::oa_layer {
 namespace kit = oa::ui::kit;
 
 kit::KeyboardShape keyboard_shape(const oa::ui::key_bindings::KeyboardMap& map) {
@@ -31,4 +33,4 @@ kit::KeyboardShape keyboard_shape(const oa::ui::key_bindings::KeyboardMap& map) 
     return kit::KeyboardShape::ansi;
 }
 
-} // namespace oa::app
+} // namespace oa::ui::oa_layer

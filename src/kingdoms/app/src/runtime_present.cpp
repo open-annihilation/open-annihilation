@@ -652,7 +652,7 @@ bool draw_pointer(Runtime& runtime) {
                           runtime.story->journal.screen == Screen::loading))
         return true;
     // The window draws the cursor over its layer.
-    if (runtime.oa_screens->over_frame())
+    if (runtime.oa_screens->cursor_over_layer())
         return cursor_picture(runtime) != nullptr;
     std::string problem = draw_cursor(
         *runtime.store,
@@ -773,10 +773,10 @@ bool step_game(void* context) {
                 runtime.failed = true;
                 return false;
             }
-        } else if (battle_menu_open(*runtime.battle)) {
+        } else if (battle_menu_open(*runtime.battle) || runtime.oa_screens->overlay_shown()) {
             runtime.oa_screens->draw(whole_battle(runtime));
         }
-        const bool over = runtime.oa_screens->over_frame();
+        const bool over = runtime.oa_screens->cursor_over_layer();
         if (runtime.window) {
             // A dialog or a menu over the battle takes the resting cursor.
             const bool dialog = over || runtime.options_dialog;
@@ -851,8 +851,12 @@ void produce_frame(void* context) {
             runtime.snapshot.empty() ? nullptr : &runtime.snapshot;
         runtime.window->configure(window_display(runtime));
         std::optional<CursorOver> over;
-        if (runtime.oa_screens->over_frame())
+        if (runtime.oa_screens->over_frame()) {
             over = cursor_over(runtime);
+            // Off the keys overlay the battle's cursor is in the frame.
+            if (!runtime.oa_screens->cursor_over_layer())
+                over->cursor = nullptr;
+        }
         const auto& shown = runtime.ground.shown;
         const uint64_t present_began = oa::app::frame_pacing::steady_now_ns();
         runtime.window->present(

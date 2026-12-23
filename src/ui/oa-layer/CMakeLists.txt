@@ -14,8 +14,10 @@ if(OA_BUILD_PLATFORM)
     src/front_buttons.cpp
     src/game_switch.cpp
     src/key_editor_screen.cpp
+    src/key_file_dialog.cpp
     src/key_services.cpp
     src/key_use.cpp
+    src/keys_overlay_screen.cpp
     src/library_screen.cpp
     src/oa_layer.cpp
     src/overlays.cpp
@@ -25,6 +27,20 @@ if(OA_BUILD_PLATFORM)
   add_library(oa::ui::oa_layer ALIAS oa-ui-oa-layer)
   target_include_directories(oa-ui-oa-layer PUBLIC include)
   target_compile_features(oa-ui-oa-layer PUBLIC cxx_std_20)
+  # The system's file dialog is the build's to offer.
+  target_compile_definitions(oa-ui-oa-layer PRIVATE
+    "OA_NATIVE_FOLDER_DIALOG=$<BOOL:${OA_NATIVE_FOLDER_DIALOG}>")
+  # The keyboard's shape: Carbon names it on macOS, and elsewhere it is a
+  # guess from the keys that print.
+  if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+    enable_language(OBJCXX)
+    target_sources(oa-ui-oa-layer PRIVATE src/keyboard_shape_mac.mm)
+    set_source_files_properties(src/keyboard_shape_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    set_target_properties(oa-ui-oa-layer PROPERTIES OBJCXX_STANDARD 20 OBJCXX_STANDARD_REQUIRED ON)
+    target_link_libraries(oa-ui-oa-layer PRIVATE "-framework Carbon")
+  else()
+    target_sources(oa-ui-oa-layer PRIVATE src/keyboard_shape.cpp)
+  endif()
   # The pickers' lists (picker_lists.hpp) hand out the catalogue snapshot and
   # the download queue of oa-app-content, which the game surface's records
   # carry, and the two pickers' models.

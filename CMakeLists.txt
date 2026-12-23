@@ -1521,11 +1521,9 @@ set(oa_game_sources src/app/main.cpp src/app/ta_shell.cpp
 # is still the size the player sees; other systems take the size SDL reports.
 if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
   enable_language(OBJCXX)
-  list(APPEND oa_game_sources src/app/window_live_size.mm src/app/keyboard_shape.mm)
-  set_source_files_properties(src/app/window_live_size.mm src/app/keyboard_shape.mm
+  list(APPEND oa_game_sources src/app/window_live_size.mm)
+  set_source_files_properties(src/app/window_live_size.mm
     PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
-else()
-  list(APPEND oa_game_sources src/app/keyboard_shape.cpp)
 endif()
 # The self-checks: the --check-* options with which the game drives itself
 # through its screens and orders and reports a verdict, for the native
@@ -1878,7 +1876,7 @@ if(OA_BUILD_PLATFORM)
   if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
     # window_live_size.mm reads the window the player sees.
     set_target_properties(oa-game PROPERTIES OBJCXX_STANDARD 20 OBJCXX_STANDARD_REQUIRED ON)
-    target_link_libraries(oa-game PRIVATE "-framework AppKit" "-framework Carbon")
+    target_link_libraries(oa-game PRIVATE "-framework AppKit")
   endif()
   if(BUILD_TESTING)
     # --version prints one line and exits before the game looks for anything.
