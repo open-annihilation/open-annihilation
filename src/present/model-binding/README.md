@@ -65,6 +65,6 @@ flat fill draws on a display surface, and the piece raster samples a
 texture onto quads. This check has only positions and a colour per piece,
 and it shears the picture so a hash can see depth. Sharing would pull a
 texture or a display surface into the check, or that shear and the piece
-colours into the game picture. The reader supplies positions and no
-normals, texture coordinates, tangents or materials, so a replacement
-cannot yet be textured or lit.
+colours into the game picture. The model it is given was read
+for its shape alone (`gltf::Detail::shape`), so a replacement cannot yet be
+drawn in its own materials, or lit.

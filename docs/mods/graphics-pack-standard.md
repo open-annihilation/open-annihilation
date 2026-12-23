@@ -116,6 +116,12 @@ bytes are then read with the glTF binary reader and bound by piece name.
 programmable materials, draws every unit of that model from the pack's
 model; see [Model bytes](#model-bytes).
 
+A pack may name a model the player's installation does not have. The name is
+never asked for, so the asset does nothing and refuses nothing. A pack for
+Kingdoms can therefore hold Iron Plague's units beside the base game's
+without `requiredExpansions`, which would shut out players without the
+expansion.
+
 Total Annihilation, the commander: `objects3d/armcom.3do`
 
 Kingdoms, that archer, from the base game's archives: `objects3d/araarch.3do`
@@ -171,7 +177,7 @@ Total Annihilation: `maps/coast to coast.tnt`
 
 Kingdoms, from the base game's archives: `maps/inner circle.tnt`
 
-A pack that needs Iron Plague says so:
+A pack that is of no use without Iron Plague says so:
 
 ```yaml
 supportedGames: [kingdoms]
@@ -261,10 +267,92 @@ twice. `asset.version` is exactly `2.0`. At most one buffer, and it has no
 URI. A view shared by two accessors must set `byteStride`. A matrix's last
 row is `0, 0, 0, 1`.
 
-Normals, texture coordinates, tangents and materials are not copied, so a
-replacement cannot yet be textured or lit by this reader. Animations,
-cameras, materials, textures and images are ignored, and an image URI is
-never followed.
+Materials and texture coordinates are read only for a model that lists
+[surfaces](#surfaces). In any other model they are ignored, whatever they
+hold. Normals, tangents and vertex colours (`COLOR_0`) are never read.
+Animations, cameras, textures and images are ignored, and an image URI is
+never followed: a model's pictures are the pack's own texture assets.
+
+### Surfaces
+
+`surfaces` on a model asset gives each of the model's materials one of the
+pack's own pictures. It is recorded, not drawn yet: no renderer in this
+build reads it into a picture, and the model is drawn in the shipped
+model's faces, as [How a model is drawn](#how-a-model-is-drawn) says.
+
+```yaml
+id: stone-lodes
+assets:
+  - original: objects3d/aralode.3do
+    file: objects3d/aralode.glb
+    role: model
+    surfaces:
+      - material: Stone
+        texture: stone-lodes/stone
+      - material: Banner
+        texture: stone-lodes/banner
+        owner-colour: true
+    kept-pieces: [spinner]
+  - original: stone-lodes/stone
+    file: textures/stone.rgba
+    role: texture
+    width: 64
+    height: 64
+  - original: stone-lodes/banner
+    file: textures/banner.rgba
+    role: texture
+    width: 16
+    height: 16
+```
+
+| Key | Required | What it holds |
+| --- | --- | --- |
+| `material` | yes | the name of a material in the `.glb`, exactly as written there, case included; 1 to 256 bytes with no control character, and no two surfaces the same |
+| `texture` | yes | the `original` of a texture asset of this pack, in stored form |
+| `owner-colour` | no | `true` or `false`; the default is `false`; `true` when the part takes the colour of the unit's owner |
+
+A model lists 1 to 256 surfaces; leave the key out for none. The `texture`
+starts with the pack's `id` and a `/`, so that it is not the name of a
+shipped texture, and names a texture asset of the same pack whose `format`
+is `rgba8` and which has no `frame` and no `team`. The manifest is refused
+otherwise, with the line and column of the name. A texture is looked up as
+every other one is, so another pack that lists the same `original` can win
+it by [priority](#top-level).
+
+A model with `surfaces` must fit them. The installer and `oa-tool pack` and
+`check` refuse the package, naming the `.glb` and the material, when:
+
+- the `.glb` has no material of a name `surfaces` lists;
+- a triangle list has no material, a material with no name, or one
+  `surfaces` does not list, whether or not the scene shows its mesh;
+- a triangle list has no `TEXCOORD_0`;
+- the `.glb` holds more than 256 materials, a material's name is longer than
+  256 bytes, or a primitive names a material that is not there;
+- a material's `alphaMode` is `BLEND`. It may be `OPAQUE`, the default, or
+  `MASK`, which marks the picture's clear texels as cut out;
+- `TEXCOORD_0` is not a `VEC2` of `FLOAT`, or of `UNSIGNED_BYTE` or
+  `UNSIGNED_SHORT` with `normalized` set, does not hold one pair for each
+  position, or holds a number that is not finite or does not fit in 16.16.
+
+A picture whose file the package does not hold is refused as any other
+missing file is.
+
+A coordinate of 0, 0 is the picture's top left and 1, 1 its bottom right. A
+coordinate outside 0 to 1 is held at the picture's edge: a picture does not
+repeat. The `.glb`'s samplers, `alphaCutoff`, `doubleSided` and texture
+transforms are not read.
+
+### Kept pieces
+
+`kept-pieces` on a model asset lists the pieces that stay as the player's own
+model has them, whole. It is recorded, not drawn yet. It holds 1 to 256 piece
+names of 1 to 256 bytes with no control character, none repeated ignoring
+ASCII case; leave the key out for none. The `.glb` still needs a node for a
+kept piece, as for every piece.
+
+An Open Annihilation older than `surfaces` and `kept-pieces` refuses a
+manifest that writes either, as it refuses every key it does not know. A
+pack that uses them sets `requires.engine` to the release it was made with.
 
 ### How a model is drawn
 
@@ -505,8 +593,11 @@ Each asset is a mapping.
 | `height` | texture | a whole number of pixels, from 1 to 16384 |
 | `frame` | no | a whole number from 0 to 255; absent matches any frame |
 | `team` | no | a whole number from 0 to 9; absent matches any team |
+| `surfaces` | no | a model's materials and their pictures ([Surfaces](#surfaces)); recorded, not drawn yet |
+| `kept-pieces` | no | the pieces the player's own model keeps ([Kept pieces](#kept-pieces)); recorded, not drawn yet |
 
-A model carries none of `format`, `width`, `height`, `frame` or `team`.
+A model carries none of `format`, `width`, `height`, `frame` or `team`, and a
+texture neither `surfaces` nor `kept-pieces`.
 
 `original`, `role`, `frame` and `team` together are unique. Two frames of one
 picture are two assets. A texture and a model may share an `original`.

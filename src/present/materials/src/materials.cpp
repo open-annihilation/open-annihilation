@@ -190,8 +190,13 @@ InstallResult Lookup::install_picture(
     return accepted(InstallStatus::installed);
 }
 
-InstallResult
-Lookup::install_model_bytes(std::string name, std::vector<uint8_t>& incoming, AssetSource source) {
+InstallResult Lookup::install_model_bytes(
+    std::string name,
+    std::vector<uint8_t>& incoming,
+    std::span<const ModelSurface> surfaces,
+    std::span<const std::string> kept_pieces,
+    AssetSource source
+) {
     if (source.pack_id.size() > max_pack_id_bytes)
         return refused(Refusal::bad_name);
     const std::size_t adding = incoming.size();
@@ -217,6 +222,8 @@ Lookup::install_model_bytes(std::string name, std::vector<uint8_t>& incoming, As
         replaced->priority = source.priority;
         replaced->order = next_order_++;
         replaced->bytes = std::move(incoming);
+        replaced->surfaces.assign(surfaces.begin(), surfaces.end());
+        replaced->kept_pieces.assign(kept_pieces.begin(), kept_pieces.end());
         return accepted(InstallStatus::replaced);
     }
 
@@ -225,6 +232,8 @@ Lookup::install_model_bytes(std::string name, std::vector<uint8_t>& incoming, As
     stored.priority = source.priority;
     stored.order = next_order_++;
     stored.bytes = std::move(incoming);
+    stored.surfaces.assign(surfaces.begin(), surfaces.end());
+    stored.kept_pieces.assign(kept_pieces.begin(), kept_pieces.end());
     if (!named)
         existing = models_.try_emplace(std::move(name)).first;
     existing->second.push_back(std::move(stored));
@@ -249,7 +258,9 @@ InstallResult Lookup::install(const ModelAsset& asset, AssetSource source) {
     if (asset.bytes.empty() || asset.bytes.size() > max_model_bytes)
         return refused(Refusal::model_size);
     std::vector<uint8_t> copied(asset.bytes.begin(), asset.bytes.end());
-    return install_model_bytes(std::move(prepared.text), copied, source);
+    return install_model_bytes(
+        std::move(prepared.text), copied, asset.surfaces, asset.kept_pieces, source
+    );
 }
 
 InstallResult
@@ -259,7 +270,7 @@ Lookup::install(std::string_view name, std::vector<uint8_t>& bytes, AssetSource 
         return refused(prepared.refusal);
     if (bytes.empty() || bytes.size() > max_model_bytes)
         return refused(Refusal::model_size);
-    return install_model_bytes(std::move(prepared.text), bytes, source);
+    return install_model_bytes(std::move(prepared.text), bytes, {}, {}, source);
 }
 
 bool Lookup::remove_texture(std::string_view name) {
@@ -511,6 +522,8 @@ ResolvedModel Lookup::model(std::string_view name, std::span<const uint8_t> orig
     resolved.enhanced = true;
     resolved.bytes = std::span<const uint8_t>(winner->bytes);
     resolved.pack_id = winner->pack_id;
+    resolved.surfaces = winner->surfaces;
+    resolved.kept_pieces = winner->kept_pieces;
     return resolved;
 }
 

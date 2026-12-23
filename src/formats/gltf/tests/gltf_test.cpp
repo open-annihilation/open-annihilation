@@ -6,27 +6,28 @@
 #include "oa/formats/gltf.hpp"
 
 #include "oa/test/check.hpp"
+#include "oa/test/glb.hpp"
 
-#include <bit>
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
 
 using oa::base::bytes::DecodeCode;
+using oa::formats::gltf::Detail;
 using oa::formats::gltf::load_binary;
 using oa::formats::gltf::max_json_values;
+using oa::formats::gltf::no_material;
 using oa::formats::gltf::no_parent;
 using oa::formats::gltf::unit;
-
-void append_u32(std::vector<uint8_t>& out, uint32_t value) {
-    out.push_back(static_cast<uint8_t>(value));
-    out.push_back(static_cast<uint8_t>(value >> 8U));
-    out.push_back(static_cast<uint8_t>(value >> 16U));
-    out.push_back(static_cast<uint8_t>(value >> 24U));
-}
+using oa::test::append_f32;
+using oa::test::append_u32;
+using oa::test::glb;
+using oa::test::painted_triangle_glb;
+using oa::test::PaintedTriangle;
 
 uint32_t fourcc(char a, char b, char c, char d) {
     return static_cast<uint32_t>(static_cast<uint8_t>(a)) |
@@ -40,33 +41,6 @@ void set_u32(std::vector<uint8_t>& out, std::size_t offset, uint32_t value) {
     out[offset + 1] = static_cast<uint8_t>(value >> 8U);
     out[offset + 2] = static_cast<uint8_t>(value >> 16U);
     out[offset + 3] = static_cast<uint8_t>(value >> 24U);
-}
-
-std::vector<uint8_t> glb(std::string json, std::vector<uint8_t> bin = {}) {
-    while (json.size() % 4U != 0U)
-        json.push_back(' ');
-    while (!bin.empty() && bin.size() % 4U != 0U)
-        bin.push_back(0);
-    uint32_t total = 12U + 8U + static_cast<uint32_t>(json.size());
-    if (!bin.empty())
-        total += 8U + static_cast<uint32_t>(bin.size());
-    std::vector<uint8_t> out;
-    append_u32(out, fourcc('g', 'l', 'T', 'F'));
-    append_u32(out, 2);
-    append_u32(out, total);
-    append_u32(out, static_cast<uint32_t>(json.size()));
-    append_u32(out, fourcc('J', 'S', 'O', 'N'));
-    out.insert(out.end(), json.begin(), json.end());
-    if (!bin.empty()) {
-        append_u32(out, static_cast<uint32_t>(bin.size()));
-        append_u32(out, fourcc('B', 'I', 'N', '\0'));
-        out.insert(out.end(), bin.begin(), bin.end());
-    }
-    return out;
-}
-
-void append_f32(std::vector<uint8_t>& out, float value) {
-    append_u32(out, std::bit_cast<uint32_t>(value));
 }
 
 void expect_code(const std::vector<uint8_t>& bytes, DecodeCode code) {
@@ -414,6 +388,213 @@ void refuses_a_skin_and_morph_targets() {
     );
 }
 
+/// A file is refused when its surfaces are read, and reads as before when
+/// only its shape is.
+void refused_surface(const PaintedTriangle& parts, DecodeCode code, std::string_view message) {
+    const std::vector<uint8_t> file = painted_triangle_glb(parts);
+    const auto surfaces = load_binary(file, Detail::surfaces);
+    OA_CHECK(!surfaces.ok());
+    if (!surfaces.ok()) {
+        OA_CHECK(surfaces.error.code == code);
+        OA_CHECK(std::string_view(surfaces.error.message) == message);
+    }
+    const auto shape = load_binary(file);
+    OA_CHECK(shape.ok());
+    if (shape.ok()) {
+        OA_CHECK(shape.value->materials.empty());
+        OA_CHECK(shape.value->meshes[0].primitives[0].positions.size() == 9);
+        OA_CHECK(shape.value->meshes[0].primitives[0].coordinates.empty());
+        OA_CHECK(shape.value->meshes[0].primitives[0].material == no_material);
+    }
+}
+
+/// The coordinates of a file's one triangle, or none when it is refused.
+std::vector<int32_t> coordinates_of(const PaintedTriangle& parts) {
+    const auto decoded = load_binary(painted_triangle_glb(parts), Detail::surfaces);
+    OA_CHECK(decoded.ok());
+    return decoded.ok() ? decoded.value->meshes[0].primitives[0].coordinates
+                        : std::vector<int32_t>{};
+}
+
+void reads_materials_and_picture_coordinates() {
+    PaintedTriangle parts;
+    parts.materials =
+        R"([{"name":"Plain","alphaMode":"OPAQUE"},{"name":"Leaf","alphaMode":"MASK","alphaCutoff":0.9,"doubleSided":true},{}])";
+    parts.primitive = R"(,"material":1)";
+    const auto decoded = load_binary(painted_triangle_glb(parts), Detail::surfaces);
+    OA_CHECK(decoded.ok());
+    if (decoded.ok()) {
+        const auto& materials = decoded.value->materials;
+        OA_CHECK(materials.size() == 3);
+        OA_CHECK(materials[0].name == "Plain" && !materials[0].cut_out);
+        OA_CHECK(materials[1].name == "Leaf" && materials[1].cut_out);
+        OA_CHECK(materials[2].name.empty() && !materials[2].cut_out);
+        OA_CHECK(decoded.value->meshes[0].primitives[0].material == 1);
+    }
+    OA_CHECK(coordinates_of({}) == (std::vector<int32_t>{0, 0, 65536, 0, 16384, 32768}));
+
+    // Outside the picture, either side, is kept for the draw to hold at the edge.
+    parts = {};
+    for (const float value : {-1.5F, 2.0F, 0.0F, 0.0F, 0.0F, 0.0F})
+        append_f32(parts.coordinates, value);
+    OA_CHECK(coordinates_of(parts) == (std::vector<int32_t>{-98304, 131072, 0, 0, 0, 0}));
+
+    // 1/255 of 65536 is 257.004 and 128/255 is 32896.502.
+    parts = {};
+    parts.accessor = R"("componentType":5121,"normalized":true,"count":3,"type":"VEC2")";
+    parts.coordinates = {0, 255, 1, 128, 254, 51};
+    OA_CHECK(coordinates_of(parts) == (std::vector<int32_t>{0, 65536, 257, 32897, 65279, 13107}));
+
+    // 65535 is the whole edge and 32768/65535 of it is 32768.5000076. The
+    // view's stride steps over two bytes between the pairs.
+    parts.accessor = R"("componentType":5123,"normalized":true,"count":3,"type":"VEC2")";
+    parts.stride = R"(,"byteStride":6)";
+    parts.coordinates = {0xff, 0xff, 0, 0, 9, 9, 0, 0x80, 1, 0, 9, 9, 0, 1, 0xff, 0x7f};
+    OA_CHECK(coordinates_of(parts) == (std::vector<int32_t>{65536, 0, 32769, 1, 256, 32767}));
+
+    // Neither is required of a file: the caller decides what it needs.
+    parts = {};
+    parts.materials = "[]";
+    parts.primitive.clear();
+    parts.attributes = R"("POSITION":0)";
+    const auto bare = load_binary(painted_triangle_glb(parts), Detail::surfaces);
+    OA_CHECK(bare.ok());
+    if (bare.ok()) {
+        OA_CHECK(bare.value->meshes[0].primitives[0].coordinates.empty());
+        OA_CHECK(bare.value->meshes[0].primitives[0].material == no_material);
+    }
+}
+
+void refuses_hostile_materials() {
+    const auto with_materials = [](std::string materials) {
+        PaintedTriangle parts;
+        parts.materials = std::move(materials);
+        return parts;
+    };
+    refused_surface(with_materials("{}"), DecodeCode::malformed, "materials is not an array");
+    refused_surface(with_materials("[7]"), DecodeCode::malformed, "a material is not an object");
+    refused_surface(
+        with_materials(R"([{"name":7}])"), DecodeCode::malformed, "a material name is not text"
+    );
+    refused_surface(
+        with_materials(R"([{"name":")" + std::string(257, 'm') + "\"}]"),
+        DecodeCode::limit_exceeded,
+        "a material name is too long"
+    );
+    constexpr std::string_view bad_mode = "a material's alphaMode is not OPAQUE or MASK";
+    for (const char* mode : {R"("BLEND")", R"("mask")", "1", "null"})
+        refused_surface(
+            with_materials(std::string(R"([{"name":"body","alphaMode":)") + mode + "}]"),
+            DecodeCode::malformed,
+            bad_mode
+        );
+    std::string many = "[{}";
+    for (int index = 1; index < 257; ++index)
+        many += ",{}";
+    refused_surface(
+        with_materials(many + "]"), DecodeCode::limit_exceeded, "a file has too many materials"
+    );
+
+    PaintedTriangle parts;
+    parts.primitive = R"(,"material":1)";
+    refused_surface(parts, DecodeCode::out_of_range, "a primitive names a missing material");
+    parts.primitive = R"(,"material":4294967295)";
+    refused_surface(parts, DecodeCode::out_of_range, "a primitive names a missing material");
+    for (const char* index : {"-1", "0.5", R"("body")"}) {
+        parts.primitive = std::string(R"(,"material":)") + index;
+        refused_surface(parts, DecodeCode::malformed, "a field is not a whole number");
+    }
+}
+
+void refuses_hostile_picture_coordinates() {
+    PaintedTriangle parts;
+    parts.attributes = R"("POSITION":0,"TEXCOORD_0":2)";
+    refused_surface(parts, DecodeCode::out_of_range, "a primitive names a missing accessor");
+    parts.attributes = R"("POSITION":0,"TEXCOORD_0":"uv")";
+    refused_surface(parts, DecodeCode::malformed, "a field is not a whole number");
+
+    constexpr std::string_view wrong_type =
+        "a picture coordinate is not a pair of floats or of normalised whole numbers";
+    parts = {};
+    for (const char* accessor : {
+             R"("componentType":5126,"count":2,"type":"VEC3")",
+             R"("componentType":5126,"count":3,"type":"SCALAR")",
+             R"("componentType":5125,"normalized":true,"count":3,"type":"VEC2")",
+             R"("componentType":5122,"normalized":true,"count":3,"type":"VEC2")",
+             R"("componentType":5121,"count":3,"type":"VEC2")",
+             R"("componentType":5123,"normalized":false,"count":3,"type":"VEC2")",
+             R"("componentType":5123,"normalized":1,"count":3,"type":"VEC2")",
+         }) {
+        parts.accessor = accessor;
+        refused_surface(parts, DecodeCode::malformed, wrong_type);
+    }
+    parts = {};
+    parts.view.clear();
+    refused_surface(parts, DecodeCode::malformed, "a picture coordinate has no buffer view");
+    parts = {};
+    parts.accessor = R"("componentType":5126,"count":2,"type":"VEC2")";
+    refused_surface(
+        parts, DecodeCode::malformed, "the picture coordinates do not match the positions"
+    );
+    parts.accessor = R"("componentType":5126,"count":0,"type":"VEC2")";
+    refused_surface(
+        parts, DecodeCode::malformed, "the picture coordinates do not match the positions"
+    );
+    // Not a number, both infinities, and a number past 16.16.
+    for (const uint32_t bits : {0x7fc00000U, 0x7f800000U, 0xff800000U, 0x47000000U}) {
+        parts = {};
+        for (int index = 0; index < 5; ++index)
+            append_f32(parts.coordinates, 0.0F);
+        append_u32(parts.coordinates, bits);
+        refused_surface(
+            parts, DecodeCode::out_of_range, "a picture coordinate is not a finite number that fits"
+        );
+    }
+
+    // An accessor past its view, or out of step with its type, is refused
+    // whatever is read, as every accessor is.
+    parts = {};
+    parts.accessor = R"("componentType":5126,"count":4,"type":"VEC2")";
+    expect_message(
+        painted_triangle_glb(parts),
+        DecodeCode::out_of_range,
+        "an accessor runs past its buffer view"
+    );
+    parts.accessor = R"("componentType":5126,"byteOffset":2,"count":2,"type":"VEC2")";
+    expect_message(
+        painted_triangle_glb(parts), DecodeCode::malformed, "an accessor is not aligned"
+    );
+}
+
+/// Every cut and every damaged byte of a good file is read or refused, and
+/// never read past its end.
+void survives_a_damaged_file() {
+    const std::vector<uint8_t> good = painted_triangle_glb();
+    OA_CHECK(load_binary(good, Detail::surfaces).ok());
+    for (std::size_t length = 0; length < good.size(); ++length) {
+        const std::vector<uint8_t> cut(
+            good.begin(), good.begin() + static_cast<std::ptrdiff_t>(length)
+        );
+        OA_CHECK(!load_binary(cut, Detail::surfaces).ok());
+    }
+    for (std::size_t at = 0; at < good.size(); ++at) {
+        for (const int value : {0x00, 0x2d, 0x39, 0x5d, 0x7f, 0xff}) {
+            std::vector<uint8_t> damaged = good;
+            damaged[at] = static_cast<uint8_t>(value);
+            const auto decoded = load_binary(damaged, Detail::surfaces);
+            if (!decoded.ok())
+                OA_CHECK(decoded.error.message != nullptr);
+            else
+                for (const auto& mesh : decoded.value->meshes)
+                    for (const auto& primitive : mesh.primitives)
+                        OA_CHECK(
+                            primitive.coordinates.empty() ||
+                            primitive.coordinates.size() / 2 == primitive.positions.size() / 3
+                        );
+        }
+    }
+}
+
 } // namespace
 
 int main() {
@@ -423,5 +604,9 @@ int main() {
     reads_coordinates_as_exporters_write_them();
     rejects_a_json_chunk_past_the_memory_bound();
     refuses_a_skin_and_morph_targets();
+    reads_materials_and_picture_coordinates();
+    refuses_hostile_materials();
+    refuses_hostile_picture_coordinates();
+    survives_a_damaged_file();
     return oa::test::check_exit_status();
 }

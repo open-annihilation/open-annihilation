@@ -5,6 +5,7 @@
 // optional field, a key the standard does not name, and the archive-path rules.
 
 #include "oa/formats/graphics_pack.hpp"
+#include "oa/formats/graphics_pack/model_surfaces.hpp"
 
 #include "oa/data/languages/language_pack.hpp"
 #include "oa/data/map_pack/manifest.hpp"
@@ -834,6 +835,247 @@ void test_picture_effects() {
     OA_CHECK(saw_blank);
 }
 
+/// A pack with one model of two surfaces and one kept piece, and its pictures.
+constexpr std::string_view kSurfaces = R"(oagfx: 1
+id: lodes
+name: Lodes
+version: "1.0"
+author:
+  name: The Open Annihilation Authors
+licence: Original work.
+assets:
+  - original: objects3d/lode.3do
+    file: lode.glb
+    role: model
+    surfaces:
+      - material: Stone Body
+        texture: lodes/stone
+      - material: Banner
+        texture: lodes/banner
+        owner-colour: true
+    kept-pieces: [spinner, "Glyph 2"]
+  - original: lodes/stone
+    file: stone.rgba
+    role: texture
+    width: 1
+    height: 1
+  - original: lodes/banner
+    file: banner.rgba
+    role: texture
+    width: 1
+    height: 1
+)";
+
+/// Reads the surfaces pack with one text replaced, and requires exactly one
+/// problem, described as `expected`.
+void refused_surfaces(std::string_view from, std::string_view to, std::string_view expected) {
+    std::string text{kSurfaces};
+    const std::size_t at = text.find(from);
+    OA_CHECK(at != std::string::npos);
+    if (at == std::string::npos)
+        return;
+    text.replace(at, from.size(), to);
+    pack::Manifest kept;
+    kept.id = "keep";
+    std::vector<pack::Problem> problems;
+    OA_CHECK(!pack::read_manifest(as_bytes(text), kept, problems));
+    OA_CHECK(kept.id == "keep");
+    OA_CHECK(problems.size() == 1);
+    if (problems.empty())
+        return;
+    if (pack::describe(problems.front()) != expected)
+        std::fprintf(stderr, "  read: %s\n", pack::describe(problems.front()).c_str());
+    OA_CHECK(pack::describe(problems.front()) == expected);
+}
+
+void test_model_surfaces() {
+    pack::Manifest manifest;
+    std::vector<pack::Problem> problems;
+    OA_CHECK(pack::read_manifest(as_bytes(kSurfaces), manifest, problems));
+    OA_CHECK(problems.empty());
+    OA_CHECK(manifest.assets.size() == 3);
+    if (manifest.assets.size() == 3) {
+        const pack::Asset& model = manifest.assets[0];
+        OA_CHECK(model.surfaces.size() == 2);
+        if (model.surfaces.size() == 2) {
+            OA_CHECK(model.surfaces[0].material == "Stone Body");
+            OA_CHECK(model.surfaces[0].texture == "lodes/stone");
+            OA_CHECK(!model.surfaces[0].owner_colour);
+            OA_CHECK(model.surfaces[1].material == "Banner");
+            OA_CHECK(model.surfaces[1].texture == "lodes/banner");
+            OA_CHECK(model.surfaces[1].owner_colour);
+        }
+        OA_CHECK((model.kept_pieces == std::vector<std::string>{"spinner", "Glyph 2"}));
+        OA_CHECK(manifest.assets[1].surfaces.empty() && manifest.assets[1].kept_pieces.empty());
+    }
+
+    // The lists themselves.
+    const std::string surfaces_text =
+        "surfaces:\n      - material: Stone Body\n        texture: lodes/stone\n"
+        "      - material: Banner\n        texture: lodes/banner\n        owner-colour: true\n";
+    refused_surfaces(
+        surfaces_text,
+        "surfaces: []\n",
+        "oagfx.yaml:12:15: assets[0].surfaces: surfaces must be a list of 1 to 256; leave the key "
+        "out for none"
+    );
+    std::string many = "surfaces:\n";
+    for (int index = 0; index < 257; ++index)
+        many += "      - {material: m" + std::to_string(index) + ", texture: lodes/stone}\n";
+    refused_surfaces(
+        surfaces_text,
+        many,
+        "oagfx.yaml:13:7: assets[0].surfaces: surfaces must be a list of 1 to 256; leave the key "
+        "out for none"
+    );
+    refused_surfaces(
+        "[spinner, \"Glyph 2\"]",
+        "spinner",
+        "oagfx.yaml:18:18: assets[0].kept-pieces: kept-pieces must be a list of 1 to 256; leave "
+        "the key out for none"
+    );
+    refused_surfaces(
+        "\"Glyph 2\"",
+        "SPINNER",
+        "oagfx.yaml:18:28: assets[0].kept-pieces[1]: assets[0].kept-pieces[1] repeats an earlier "
+        "piece"
+    );
+    refused_surfaces(
+        "\"Glyph 2\"",
+        "\"" + std::string(257, 'p') + "\"",
+        "oagfx.yaml:18:28: assets[0].kept-pieces[1]: assets[0].kept-pieces[1] must be 1 to 256 "
+        "bytes with no control character"
+    );
+    refused_surfaces(
+        "\"Glyph 2\"",
+        "7",
+        "oagfx.yaml:18:28: assets[0].kept-pieces[1]: assets[0].kept-pieces[1] must be 1 to 256 "
+        "bytes with no control character"
+    );
+
+    // One surface.
+    refused_surfaces(
+        "material: Banner",
+        "material: Stone Body",
+        "oagfx.yaml:15:19: assets[0].surfaces[1].material: material repeats an earlier surface"
+    );
+    refused_surfaces(
+        "material: Banner",
+        "material: \"a\\tb\"",
+        "oagfx.yaml:15:19: assets[0].surfaces[1].material: assets[0].surfaces[1].material must be "
+        "1 to 256 bytes with no control character"
+    );
+    refused_surfaces(
+        "owner-colour: true",
+        "owner-colour: 1",
+        "oagfx.yaml:17:23: assets[0].surfaces[1].owner-colour: owner-colour must be true or false"
+    );
+    refused_surfaces(
+        "        texture: lodes/stone\n",
+        "",
+        "oagfx.yaml:13:9: assets[0].surfaces[0].texture: texture is required"
+    );
+    refused_surfaces(
+        "material: Stone Body\n        ",
+        "",
+        "oagfx.yaml:13:9: assets[0].surfaces[0].material: material is required"
+    );
+    refused_surfaces(
+        "owner-colour: true",
+        "team-colour: true",
+        "oagfx.yaml:17:22: assets[0].surfaces[1].team-colour: team-colour is not a key of "
+        "assets[0].surfaces[1]"
+    );
+
+    // Whose picture a surface names.
+    refused_surfaces(
+        "texture: lodes/banner",
+        "texture: armpanel3",
+        "oagfx.yaml:16:18: assets[0].surfaces[1].texture: texture must start with lodes/"
+    );
+    const std::string not_a_picture =
+        "assets[0].surfaces[1].texture: texture must be the original of an rgba8 texture of this "
+        "pack with no frame or team";
+    refused_surfaces(
+        "texture: lodes/banner", "texture: lodes/absent", "oagfx.yaml:16:18: " + not_a_picture
+    );
+    for (const char* key : {"frame: 0", "team: 0", "format: r8"})
+        refused_surfaces(
+            "file: banner.rgba\n",
+            std::string("file: banner.rgba\n    ") + key + "\n",
+            "oagfx.yaml:16:18: " + not_a_picture
+        );
+    // A picture that is itself refused is the one problem named.
+    refused_surfaces(
+        "file: banner.rgba\n    role: texture\n    width: 1\n",
+        "file: banner.rgba\n    role: texture\n",
+        "oagfx.yaml:24:5: assets[2].width: width is required"
+    );
+
+    // A texture has neither key.
+    refused_surfaces(
+        "file: stone.rgba\n",
+        "file: stone.rgba\n    kept-pieces: [a]\n",
+        "oagfx.yaml:21:18: assets[1].kept-pieces: kept-pieces is only a key of a model"
+    );
+}
+
+void test_a_model_has_what_its_surfaces_ask() {
+    namespace gltf = oa::formats::gltf;
+    const std::vector<pack::ModelSurface> surfaces{
+        {"Stone", "lodes/stone", false}, {"Banner", "lodes/banner", true}
+    };
+    gltf::Primitive part;
+    part.positions.assign(9, 0);
+    part.coordinates.assign(6, 0);
+    part.material = 1;
+    gltf::Document good;
+    good.materials = {{"Banner", false}, {"Stone", true}, {"Spare", false}, {"", false}};
+    good.meshes.resize(2);
+    good.meshes[1].primitives.push_back(part);
+    OA_CHECK(pack::model_surface_problem(surfaces, good).empty());
+
+    // Without surfaces nothing is asked, whatever the file holds.
+    gltf::Document bare = good;
+    bare.meshes[1].primitives[0].material = gltf::no_material;
+    OA_CHECK(pack::model_surface_problem({}, bare).empty());
+    OA_CHECK(
+        pack::model_surface_problem(surfaces, bare) ==
+        "has a part with no material, and its surfaces must cover every part"
+    );
+
+    gltf::Document lacks = good;
+    lacks.materials[0].name = "banner";
+    OA_CHECK(
+        pack::model_surface_problem(surfaces, lacks) ==
+        "has no material \"Banner\", which its surfaces list"
+    );
+    gltf::Document unlisted = good;
+    unlisted.meshes[1].primitives[0].material = 2;
+    OA_CHECK(
+        pack::model_surface_problem(surfaces, unlisted) ==
+        "has a part of the material \"Spare\", which its surfaces do not list"
+    );
+    unlisted.materials[2].name = "a\x07z";
+    OA_CHECK(
+        pack::model_surface_problem(surfaces, unlisted) ==
+        "has a part of the material whose name holds a control character, which its surfaces do "
+        "not list"
+    );
+    gltf::Document unnamed = good;
+    unnamed.meshes[1].primitives[0].material = 3;
+    OA_CHECK(
+        pack::model_surface_problem(surfaces, unnamed) ==
+        "has a part whose material has no name, and its surfaces must cover every part"
+    );
+    gltf::Document flat = good;
+    flat.meshes[1].primitives[0].coordinates.clear();
+    OA_CHECK(
+        pack::model_surface_problem(surfaces, flat) ==
+        "has a part of the material \"Stone\" with no picture coordinates (TEXCOORD_0)"
+    );
+}
+
 } // namespace
 
 int main() {
@@ -849,5 +1091,7 @@ int main() {
     test_a_colon_in_a_path_is_refused();
     test_a_sun();
     test_picture_effects();
+    test_model_surfaces();
+    test_a_model_has_what_its_surfaces_ask();
     return oa::test::check_exit_status();
 }

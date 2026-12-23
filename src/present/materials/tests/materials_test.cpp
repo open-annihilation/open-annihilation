@@ -550,6 +550,63 @@ void test_an_empty_resolve_allocates_nothing() {
     OA_CHECK(gated == nullptr);
 }
 
+/// A model's surfaces and kept pieces are copied with it, and come back with
+/// the bytes of the pack that wins the model.
+void test_a_model_carries_its_surfaces_and_kept_pieces() {
+    const std::vector<uint8_t> bytes{1, 2, 3};
+    const std::vector<materials::ModelSurface> low_surfaces{{"body", "low/body", false}};
+    const std::vector<std::string> low_pieces{"spinner"};
+    materials::Lookup lookup;
+    {
+        // The lookup keeps its own copy of both lists.
+        std::vector<materials::ModelSurface> surfaces = low_surfaces;
+        std::vector<std::string> pieces = low_pieces;
+        materials::ModelAsset asset;
+        asset.name = "objects3d/lode.3do";
+        asset.bytes = bytes;
+        asset.surfaces = surfaces;
+        asset.kept_pieces = pieces;
+        OA_CHECK(lookup.install(asset, {"low", 1}).status == materials::InstallStatus::installed);
+        surfaces[0].texture = "changed";
+        pieces[0] = "changed";
+    }
+    const auto holds_low = [&](const materials::ResolvedModel& model) {
+        return model.pack_id == "low" && model.surfaces.size() == 1 &&
+               model.surfaces[0].material == "body" && model.surfaces[0].texture == "low/body" &&
+               !model.surfaces[0].owner_colour && model.kept_pieces.size() == 1 &&
+               model.kept_pieces[0] == "spinner";
+    };
+    const std::size_t before = g_allocations;
+    const materials::ResolvedModel low = lookup.model("objects3d/lode.3do", {});
+    OA_CHECK(g_allocations == before);
+    OA_CHECK(holds_low(low));
+
+    // Another pack that wins the model brings its own lists, here none and one.
+    const std::vector<materials::ModelSurface> high_surfaces{
+        {"body", "high/body", false}, {"flag", "high/flag", true}
+    };
+    materials::ModelAsset high;
+    high.name = "objects3d/lode.3do";
+    high.bytes = bytes;
+    high.surfaces = high_surfaces;
+    OA_CHECK(lookup.install(high, {"high", 2}).status == materials::InstallStatus::installed);
+    const materials::ResolvedModel won = lookup.model("objects3d/lode.3do", {});
+    OA_CHECK(won.pack_id == "high" && won.surfaces.size() == 2 && won.kept_pieces.empty());
+    OA_CHECK(won.surfaces.size() == 2 && won.surfaces[1].owner_colour);
+
+    // The pack's next install of the model replaces its lists too.
+    high.surfaces = {};
+    high.kept_pieces = low_pieces;
+    OA_CHECK(lookup.install(high, {"high", 2}).status == materials::InstallStatus::replaced);
+    const materials::ResolvedModel again = lookup.model("objects3d/lode.3do", {});
+    OA_CHECK(again.surfaces.empty() && again.kept_pieces.size() == 1);
+
+    OA_CHECK(lookup.remove_pack("high"));
+    OA_CHECK(holds_low(lookup.model("objects3d/lode.3do", {})));
+    const materials::ResolvedModel other = lookup.model("objects3d/other.3do", bytes);
+    OA_CHECK(!other.enhanced && other.surfaces.empty() && other.kept_pieces.empty());
+}
+
 /// A playing id that is not a base game installs nothing, and the folders
 /// are not opened.
 void test_an_unknown_game_installs_nothing() {
@@ -639,6 +696,7 @@ int main() {
     test_a_separator_folds_and_the_extension_stays();
     test_the_byte_cap_and_a_moved_model();
     test_an_empty_resolve_allocates_nothing();
+    test_a_model_carries_its_surfaces_and_kept_pieces();
     test_an_unknown_game_installs_nothing();
     test_a_bad_shader_is_passed_over_alone();
     return oa::test::check_exit_status();

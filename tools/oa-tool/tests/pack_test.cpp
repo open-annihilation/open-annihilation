@@ -14,9 +14,11 @@
 #include "oa/app/package_install.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/data/languages/language_pack.hpp"
+#include "oa/formats/zip.hpp"
 #include "oa/formats/zip/stream.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/test/check.hpp"
+#include "oa/test/glb.hpp"
 #include "oa/test/scratch_directory.hpp"
 
 #include <chrono>
@@ -590,6 +592,80 @@ void test_graphics(const fs::path& scratch) {
     );
 }
 
+/// A model's surfaces are held to its file when a pack is packed and when a
+/// packed one is checked, and the report names the file and the material.
+void test_model_surfaces(const fs::path& scratch) {
+    using oa::test::painted_triangle_glb;
+    using oa::test::PaintedTriangle;
+    const fs::path folder = scratch / "surfaces";
+    const std::string manifest = "oagfx: 1\n"
+                                 "id: lodes\n"
+                                 "name: Lodes\n"
+                                 "version: \"1.0\"\n"
+                                 "author:\n"
+                                 "  name: Test\n"
+                                 "licence: Original work.\n"
+                                 "assets:\n"
+                                 "  - original: objects3d/lode.3do\n"
+                                 "    file: lode.glb\n"
+                                 "    role: model\n"
+                                 "    surfaces:\n"
+                                 "      - {material: body, texture: lodes/body}\n"
+                                 "    kept-pieces: [spinner]\n"
+                                 "  - original: lodes/body\n"
+                                 "    file: body.rgba\n"
+                                 "    role: texture\n"
+                                 "    width: 1\n"
+                                 "    height: 1\n";
+    const auto write_model = [&](const PaintedTriangle& parts) {
+        const std::vector<uint8_t> model = painted_triangle_glb(parts);
+        write_text(folder / "lode.glb", std::string(model.begin(), model.end()));
+    };
+    write_text(folder / "oagfx.yaml", manifest);
+    write_text(folder / "body.rgba", "rgba");
+    write_model({});
+    const fs::path out = scratch / "lodes.oagfx";
+    const Captured packed = run({"pack", folder.string(), "--out", out.string()});
+    OA_CHECK(packed.status == oa::tool::exit_done);
+    const Captured checked = run({"check", out.string()});
+    OA_CHECK(checked.status == oa::tool::exit_done);
+    OA_CHECK(contains(checked.out, "result: ok\n"));
+
+    // The same pack with a model that has no coordinates.
+    PaintedTriangle bare;
+    bare.attributes = R"("POSITION":0)";
+    const std::string_view no_coordinates =
+        "The model lode.glb has a part of the material \"body\" with no picture coordinates "
+        "(TEXCOORD_0).";
+    write_model(bare);
+    const fs::path refused = scratch / "bare.oagfx";
+    const Captured not_packed = run({"pack", folder.string(), "--out", refused.string()});
+    OA_CHECK(not_packed.status == oa::tool::exit_failed);
+    OA_CHECK(contains(not_packed.err, no_coordinates));
+    OA_CHECK(!fs::exists(refused));
+
+    const std::vector<uint8_t> model = painted_triangle_glb(bare);
+    const auto bytes_of = [](std::string_view text) {
+        return std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(text.data()), text.size());
+    };
+    const std::vector<oa::formats::zip::NewEntry> entries{
+        {"oagfx.yaml", bytes_of(manifest)}, {"lode.glb", model}, {"body.rgba", bytes_of("rgba")}
+    };
+    std::vector<uint8_t> archive;
+    oa::formats::zip::ZipError error{};
+    OA_CHECK(oa::formats::zip::write_archive(entries, archive, error));
+    write_text(refused, std::string(archive.begin(), archive.end()));
+    const Captured report = run({"check", refused.string()});
+    OA_CHECK(report.status == oa::tool::exit_failed);
+    // The report writes its list of problems as JSON strings.
+    OA_CHECK(contains(
+        report.out,
+        "The model lode.glb has a part of the material \\\"body\\\" with no picture coordinates "
+        "(TEXCOORD_0)."
+    ));
+    OA_CHECK(contains(report.out, "result: refused\n"));
+}
+
 void test_help() {
     const Captured help = run({"help", "pack"});
     OA_CHECK(help.status == oa::tool::exit_done);
@@ -625,6 +701,7 @@ int main(int argc, char** argv) {
     run("test_refusals", [&] { test_refusals(scratch.path); });
     run("test_usage", [&] { test_usage(scratch.path); });
     run("test_graphics", [&] { test_graphics(scratch.path); });
+    run("test_model_surfaces", [&] { test_model_surfaces(scratch.path); });
     run("test_help", [] { test_help(); });
     return oa::test::check_exit_status();
 }

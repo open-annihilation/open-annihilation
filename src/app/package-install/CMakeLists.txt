@@ -24,7 +24,7 @@ target_link_libraries(oa-app-package-install PUBLIC oa-formats-zip oa-formats-hp
   oa-data-brain-library oa-data-map-pack oa-data-map-fit oa-platform-preferences
   oa-ui-engine-settings oa-base-sha256
   PRIVATE oa-formats-oamod oa-formats-oamut oa-formats-oabrain oa-formats-oakeys
-  oa-formats-graphics-pack oa-present-shader-packs
+  oa-formats-graphics-pack oa-formats-gltf oa-present-shader-packs
   oa-data-mutator-library oa-data-key-library oa-ui-key-bindings
   oa-data-content-bundles oa-formats-png oa-data-languages
   oa-data-registry oa-app-mod-profile oa-app-shell-user-folder oa-app-game-directory

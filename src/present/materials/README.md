@@ -36,6 +36,16 @@ library `oa-present-materials`.
   bytes do not match its size, an empty or over-large model, a full
   catalogue, or more than the lookup's byte cap) changes nothing. `clear`
   drops every asset.
+- A model may be installed with `surfaces`, its materials and their pictures,
+  and `kept_pieces`, the pieces the player's own model keeps. `model` returns
+  the lists of the pack whose bytes it returns. Nothing reads them into a
+  picture yet.
+- `installed_packs` (`materials/installed_pack.hpp`) lists the graphics packs
+  a mod carries and the player has installed, in the order they are
+  installed: each one's folder, id, name, version, whether it is for the game
+  being played, the models it replaces, and why its manifest was refused. It
+  opens only manifests. `lookup_from_packs` makes the lookup from that list.
+  `lookup_from_installed_folders` does both for folders the caller names.
 - `install_shaders` keeps one pack's OAShaders, read and checked from the
   folders its `shaders` lists; an empty list drops them. Every pack's list is
   kept, and `installed_shaders` returns them with their pack's priority and
@@ -53,7 +63,7 @@ library `oa-present-materials`.
   including the base map. The base colour stays, and so does the spelling of
   a map that is kept. With nothing installed, the result names no map.
 
-The lookup does not open files. The caller passes each asset's name and
+`Lookup` does not open files. The caller passes each asset's name and
 bytes, and those stay valid until `install` returns.
 
 ## Lighting
@@ -139,6 +149,9 @@ whole-picture effect, as stored bytes.
 `app-live-unit-shading` checks that Full 3D reuses unchanged shaders and
 refreshes them after replacement, removal, clearing or construction of
 another lookup in the same storage.
+`present-gpu-world-face-textures` covers the list and the lookup made from it:
+no pack, one, one for the other game, a broken one, and two that replace one
+model.
 
 ## Known limitations
 

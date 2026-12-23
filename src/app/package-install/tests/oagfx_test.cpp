@@ -12,6 +12,7 @@
 #include "oa/base/sha256.hpp"
 #include "oa/formats/zip.hpp"
 #include "oa/test/check.hpp"
+#include "oa/test/glb.hpp"
 #include "oa/test/scratch_directory.hpp"
 
 #include <cstdint>
@@ -327,11 +328,110 @@ void test_refuses(const Scratch& scratch) {
     expect_refused(scratch, good_pieces(kingdoms), "this package is for", install::Refusal::unfit);
 }
 
+/// A manifest that names one model and the pack's own picture for it.
+constexpr std::string_view kModelManifest = R"(oagfx: 1
+id: example-units
+name: Example units
+version: "1.0"
+author:
+  name: Ada
+licence: Original work.
+assets:
+  - original: objects3d/lode.3do
+    file: objects3d/lode.glb
+    role: model
+    surfaces:
+      - material: body
+        texture: example-units/body
+  - original: example-units/body
+    file: textures/body.rgba
+    role: texture
+    width: 2
+    height: 2
+)";
+
+/// A model whose surfaces do not fit its file is refused before anything is
+/// written, naming the file and the material.
+void test_model_surfaces(const Scratch& scratch) {
+    using oa::test::painted_triangle_glb;
+    using oa::test::PaintedTriangle;
+    const auto pieces = [](const PaintedTriangle& model,
+                           std::string_view manifest = kModelManifest) {
+        return std::vector<Piece>{
+            {"oagfx.yaml", bytes_of(manifest)},
+            {"objects3d/lode.glb", painted_triangle_glb(model)},
+            {"textures/body.rgba", bytes_of(kPicture)},
+        };
+    };
+    const fs::path file = scratch.path() / "surfaces.oagfx";
+    write_zip(file, pieces({}));
+    OA_CHECK(install::open_package(file).package.has_value());
+
+    const auto refused = [&](const PaintedTriangle& model, std::string_view sentence) {
+        expect_refused(scratch, pieces(model), sentence, install::Refusal::unfit);
+    };
+    PaintedTriangle model;
+    model.materials = R"([{"name":"Body"}])";
+    refused(
+        model, "The model objects3d/lode.glb has no material \"body\", which its surfaces list."
+    );
+    model.materials = R"([{"name":"body"},{"name":"glyph"}])";
+    model.primitive = R"(,"material":1)";
+    refused(
+        model,
+        "The model objects3d/lode.glb has a part of the material \"glyph\", which its surfaces "
+        "do not list."
+    );
+    model = {};
+    model.attributes = R"("POSITION":0)";
+    refused(
+        model,
+        "The model objects3d/lode.glb has a part of the material \"body\" with no picture "
+        "coordinates (TEXCOORD_0)."
+    );
+    model = {};
+    model.materials = R"([{"name":"body","alphaMode":"BLEND"}])";
+    refused(
+        model,
+        "The model objects3d/lode.glb cannot be read: a material's alphaMode is not OPAQUE or "
+        "MASK."
+    );
+
+    // The same file is taken as it was before when the manifest lists no surfaces.
+    std::string plain{kModelManifest};
+    const std::string_view listed =
+        "    surfaces:\n      - material: body\n        texture: example-units/body\n";
+    plain.erase(plain.find(listed), listed.size());
+    write_zip(file, pieces(model, plain));
+    OA_CHECK(install::open_package(file).package.has_value());
+
+    // A picture the surfaces name and the package does not hold.
+    std::vector<Piece> missing = pieces({});
+    missing.pop_back();
+    expect_refused(
+        scratch,
+        missing,
+        "The pack names textures/body.rgba, and it does not hold that file.",
+        install::Refusal::missing_entry
+    );
+    // A picture the surfaces name and the manifest does not list.
+    std::string unlisted{kModelManifest};
+    unlisted.replace(unlisted.find("- original: example-units/body"), 30, "- original: other/body");
+    write_zip(file, pieces({}, unlisted));
+    const auto opened = install::open_package(file);
+    OA_CHECK(!opened.package && opened.problem.refusal == install::Refusal::manifest_errors);
+    OA_CHECK(
+        opened.problem.lines.size() == 1 &&
+        opened.problem.lines[0].starts_with("oagfx.yaml:14:18: assets[0].surfaces[0].texture: ")
+    );
+}
+
 } // namespace
 
 int main() {
     const Scratch scratch;
     test_file_asks_and_catalogue_installs(scratch);
     test_refuses(scratch);
+    test_model_surfaces(scratch);
     return oa::test::check_exit_status();
 }

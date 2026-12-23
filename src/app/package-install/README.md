@@ -417,7 +417,9 @@ named:
 - When the package reader can open an entry, a texture is exactly
   width times height times the bytes of its format, a model is not empty
   and at most 256 MiB, and each file of a shader folder is not empty and at
-  most 256 KiB.
+  most 256 KiB. A model that lists `surfaces` is read, and every part of it
+  has a listed material and picture coordinates; the sentence names the
+  model's file and the material. A model without them is not read.
   Archive paths match with ASCII case and `\` against `/` folded.
 - `requires.engine`, when the manifest writes one, is met by this build.
   The sentence names the range and this build's version.

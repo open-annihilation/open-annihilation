@@ -43,10 +43,28 @@ The JSON the reader accepts:
   omitted. With no scenes, the roots are the nodes that no node names as a
   child. Only those roots, and the nodes reached from them through
   `children`, are the model that is drawn.
-- `animations`, `cameras`, `materials`, `textures` and `images` are
-  ignored. An image URI is never followed. Positions are copied. Normals,
-  texture coordinates, tangents and materials are not, so a replacement
-  cannot yet be textured or lit.
+- `animations`, `cameras`, `textures` and `images` are ignored. An image
+  URI is never followed. Positions are copied. Normals, tangents and vertex
+  colours are not.
+
+`load_binary` takes a `Detail`. `Detail::shape`, the default, looks at
+nothing else: `materials`, `material` and `TEXCOORD_0` may hold anything.
+`Detail::surfaces` reads those three as well:
+
+- At most `max_materials` (256) materials, each an object with an optional
+  `name` of at most `max_name_bytes` and an optional `alphaMode`. `OPAQUE` is
+  the default, `MASK` sets `cut_out`, and `BLEND` or any other value is
+  refused. `alphaCutoff`, `doubleSided` and every picture of a material are
+  not read.
+- A primitive's `material` names one of them. Without one it is
+  `no_material`.
+- `TEXCOORD_0` is a `VEC2` of `FLOAT`, or of `UNSIGNED_BYTE` or
+  `UNSIGNED_SHORT` with `normalized` true, one pair for each position. It is
+  copied in 16.16: `unit` is the picture's whole width or height. A
+  primitive without it has no coordinates.
+
+Whether a primitive needs a material or coordinates is the caller's rule:
+`model_surface_problem` in `src/formats/graphics-pack` is a pack's.
 
 Positions, translations, rotations and scales are signed 16.16 fixed
 point: `unit` (65536) is one file unit. A value that is not finite, or
@@ -62,7 +80,7 @@ at that bound peaks near 40 MB, which is the most memory one file can
 make the reader use. The JSON reader only limits how deep a text may
 nest; it does not limit how many values it builds, so the bound is
 applied here. The other limits are `max_nodes`, `max_meshes`,
-`max_primitives`, `max_accessors`, `max_buffer_views`, `max_children`,
+`max_materials`, `max_primitives`, `max_accessors`, `max_buffer_views`, `max_children`,
 `max_name_bytes`, `max_vertices`, `max_vertices_total`, `max_indices_total`
 and `max_accessor_count`.
 

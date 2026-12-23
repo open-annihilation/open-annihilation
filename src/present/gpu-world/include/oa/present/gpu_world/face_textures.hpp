@@ -136,7 +136,8 @@ card_face_picture(std::string_view name, bool team, uint16_t animated_frame);
 /// with programmable materials reads `shaders`. A pack whose
 /// manifest cannot be read is passed over, and so is a picture or model of
 /// a pack that cannot be read or stored, each with a line in `notes` naming
-/// the pack, the part and why (lookup_from_installed_folders). A lookup that
+/// the pack, the part and why (materials::installed_packs lists the packs and
+/// materials::lookup_from_packs reads them). A lookup that
 /// holds no picture, model, whole-picture effect or unit shader returns null.
 ///
 /// @param graphics the player's Graphics folder

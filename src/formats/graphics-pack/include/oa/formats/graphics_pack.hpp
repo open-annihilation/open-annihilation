@@ -65,6 +65,15 @@ inline constexpr std::size_t most_suns = 4096;
 /// The most shader folders one pack lists.
 inline constexpr std::size_t most_shaders = 16;
 
+/// The most surfaces one model lists: the most materials its file may hold.
+inline constexpr std::size_t most_surfaces = 256;
+
+/// The most pieces one model keeps.
+inline constexpr std::size_t most_kept_pieces = 256;
+
+/// The most bytes of a material's name or a kept piece's name.
+inline constexpr std::size_t most_part_name_bytes = 256;
+
 /// The lowest priority a pack may declare.
 inline constexpr int32_t min_priority = -1000;
 
@@ -117,6 +126,12 @@ struct Asset {
     int32_t height{0};                      ///< a texture's height, in pixels
     int32_t frame{-1};                      ///< a texture's frame, or -1 when it matches any
     int32_t team{-1};                       ///< a texture's team, or -1 when it matches any
+    /// A model's materials, each with its picture, in the order written; empty
+    /// when unwritten, and every part then takes the shipped model's faces.
+    std::vector<ModelSurface> surfaces{};
+    /// The pieces a model leaves as the player's own model has them, in the
+    /// order written; empty when unwritten.
+    std::vector<std::string> kept_pieces{};
 };
 
 /// How one original surface is drawn when a pack is in effect.
@@ -201,9 +216,12 @@ using Problem = oamut::Problem;
 /// `supportedGames` left out means `totala`. `requiredExpansions` left out
 /// means none. `iron-plague` is an expansion, not a base game. `licence` is required.
 /// A `file` or `shaders` path that contains a colon is refused. An `original`
-/// must already be the stored form from canonical_archive_name. The manifest
-/// is left unchanged when any rule is broken. This function does not open
-/// files and does not build a lookup.
+/// must already be the stored form from canonical_archive_name. A surface's
+/// `texture` starts with the pack's id and a slash, and names an rgba8 texture
+/// of the pack that has no frame and no team; that is checked once every asset
+/// has been read without a problem. The manifest is left unchanged when any
+/// rule is broken. This function does not open files and does not build a
+/// lookup.
 ///
 /// @param bytes the manifest's bytes
 /// @param[out] manifest the manifest; left unchanged when any rule is broken

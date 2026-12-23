@@ -436,9 +436,11 @@ item below:
   avoids the issue altogether.
 - **Positions fit signed 16.16 fixed point** (`-32768` to `+32767.99998`,
   finite numbers only).
-- **Ignored fields.** Normals, UVs, tangents, animations, cameras,
-  materials, textures and images in the `.glb` are ignored (an image URI is
-  never followed).
+- **Ignored fields.** Normals, tangents, vertex colours, animations,
+  cameras, textures and images in the `.glb` are ignored (an image URI is
+  never followed). UVs and materials are read only for a model that lists
+  [surfaces](graphics-pack-standard.md#surfaces), which are recorded and not
+  drawn yet.
 
 ### Geometry budgets
 

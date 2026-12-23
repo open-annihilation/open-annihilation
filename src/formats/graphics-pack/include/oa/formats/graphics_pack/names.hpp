@@ -18,6 +18,13 @@ namespace oa::formats::graphics_pack {
 /// Longest archive path the pack and the lookup accept, in bytes.
 inline constexpr std::size_t max_archive_name_bytes = 256;
 
+/// How one material of a replacement model is drawn.
+struct ModelSurface {
+    std::string material{};   ///< the name of the material in the model's file, as written there
+    std::string texture{};    ///< the original of the pack's own picture, in stored form
+    bool owner_colour{false}; ///< true when the part takes the colour of the unit's owner
+};
+
 /// Folds one byte of an archive path: ASCII letters to lower case, `\\` to `/`.
 ///
 /// @param byte the byte

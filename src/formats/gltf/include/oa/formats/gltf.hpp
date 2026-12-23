@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// A glTF 2.0 binary model (the single-file form). Positions are signed 16.16
-// fixed point: 65536 is one unit of the file. The reader takes a byte span
-// and does not open files. A field that does not fit in the span, or a count
-// over a named limit, is refused before it is used.
+// A glTF 2.0 binary model (the single-file form). Positions, and picture
+// coordinates when they are asked for, are signed 16.16 fixed point: 65536 is
+// one unit of the file. The reader takes a byte span and does not open files.
+// A field that does not fit in the span, or a count over a named limit, is
+// refused before it is used.
 #pragma once
 
 #include "oa/base/bytes.hpp"
@@ -22,7 +23,10 @@ inline constexpr int32_t unit = 65536;
 /// A node that has no parent, and a missing parent index.
 inline constexpr uint32_t no_parent = 0xffffffffu;
 
-/// Longest node name the reader accepts, in bytes.
+/// A primitive that names no material, or whose material was not read.
+inline constexpr uint32_t no_material = 0xffffffffu;
+
+/// Longest node or material name the reader accepts, in bytes.
 inline constexpr std::size_t max_name_bytes = 256;
 
 /// Most nodes, meshes, primitives, accessors and buffer views a file may hold.
@@ -31,6 +35,9 @@ inline constexpr std::size_t max_meshes = 4096;
 inline constexpr std::size_t max_primitives = 8192;
 inline constexpr std::size_t max_accessors = 8192;
 inline constexpr std::size_t max_buffer_views = 8192;
+
+/// Most materials a file may hold when its materials are read.
+inline constexpr std::size_t max_materials = 256;
 
 /// Most children one node may name.
 inline constexpr std::size_t max_children = 256;
@@ -92,13 +99,26 @@ struct Node {
     int32_t mesh{-1};
 };
 
+/// One material: the name the file gives it, and whether its picture's clear
+/// texels are cut out.
+struct Material {
+    std::string name{}; ///< the name as written; empty when the file gives none
+    bool cut_out{};     ///< true for `alphaMode` `MASK`
+};
+
 /// One triangle list.
 ///
 /// `positions` holds x, y, z triples in 16.16. An empty `indices` list means
 /// the vertices are already in triangle order, three per triangle.
+/// `coordinates` and `material` are read only under Detail::surfaces.
 struct Primitive {
     std::vector<int32_t> positions{};
     std::vector<uint32_t> indices{};
+    /// One u, v pair in 16.16 for each position, 0 to `unit` across the
+    /// picture and down it; empty when the file gives none.
+    std::vector<int32_t> coordinates{};
+    /// The index in Document::materials, or no_material.
+    uint32_t material{no_material};
 };
 
 /// The triangle lists of one mesh.
@@ -114,6 +134,14 @@ struct Document {
     std::vector<Node> nodes{};
     std::vector<Mesh> meshes{};
     std::vector<uint32_t> scene_roots{};
+    /// The file's materials, in its order; empty under Detail::shape.
+    std::vector<Material> materials{};
+};
+
+/// How much of a file is read.
+enum class Detail : uint8_t {
+    shape,    ///< nodes and triangle positions; what a file says of its surfaces is not looked at
+    surfaces, ///< the shape, and each triangle list's material and picture coordinates
 };
 
 /// Reads a glTF 2.0 binary file from a byte span.
@@ -129,10 +157,23 @@ struct Document {
 /// however many digits it was written with.
 ///
 /// A node that names a skin, and a primitive that names morph targets, are
-/// refused. Animations, cameras, materials, textures and images are ignored,
-/// and an image URI is never followed. The JSON chunk is refused when it is
-/// longer than max_json_bytes or holds more than max_json_values values, and
-/// that check runs before the text is parsed.
+/// refused. Animations, cameras, textures and images are ignored, and an image
+/// URI is never followed. Under Detail::shape materials and picture
+/// coordinates are ignored too, whatever they hold.
+///
+/// Detail::surfaces also reads each material's name and `alphaMode`, `OPAQUE`
+/// or `MASK`, each primitive's material, and its `TEXCOORD_0`. Refused are a
+/// file with more than max_materials materials, a `BLEND` or unknown
+/// `alphaMode`, a material index that names nothing, and coordinates that are
+/// not finite, do not fit in 16.16, are not one pair for each position, or are
+/// not pairs of floats or of normalised unsigned 8 or 16 bit numbers. A
+/// primitive may still have no material or no coordinates: whether it needs
+/// them is the caller's rule. A colour for each vertex (`COLOR_0`), an alpha
+/// cut-off, a sampler and `doubleSided` are not read.
+///
+/// The JSON chunk is refused when it is longer than max_json_bytes or holds
+/// more than max_json_values values, and that check runs before the text is
+/// parsed.
 ///
 /// The file's JSON text is parsed as one value. A node may name a mesh, a
 /// translation, a rotation, a scale, or a matrix, and the matrix excludes
@@ -140,10 +181,12 @@ struct Document {
 /// scene, the roots are the nodes that no node names as a child.
 ///
 /// @param bytes the whole file
+/// @param detail whether materials and picture coordinates are read
 /// @return the nodes, meshes and scene roots, or the first error and its
 ///         byte offset: a short file, a wrong marker or version, a count
 ///         over a limit, an index that names nothing, a cycle, or a field
 ///         the reader does not accept
-[[nodiscard]] base::bytes::Decoded<Document> load_binary(std::span<const uint8_t> bytes);
+[[nodiscard]] base::bytes::Decoded<Document>
+load_binary(std::span<const uint8_t> bytes, Detail detail = Detail::shape);
 
 } // namespace oa::formats::gltf

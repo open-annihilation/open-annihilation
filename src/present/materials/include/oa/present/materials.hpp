@@ -57,6 +57,9 @@ using MapRole = oa::formats::graphics_pack::MapRole;
 /// A whole-picture effect a pack may name. The list is fixed.
 using PictureEffect = oa::formats::graphics_pack::PictureEffect;
 
+/// How one material of a replacement model is drawn.
+using ModelSurface = oa::formats::graphics_pack::ModelSurface;
+
 /// Most whole-picture effects one pack may name.
 inline constexpr std::size_t most_picture_effects =
     oa::formats::graphics_pack::most_picture_effects;
@@ -205,12 +208,17 @@ struct TextureAsset {
 
 /// An enhanced model that stands in for an original model.
 ///
-/// `name` and `bytes` must stay valid until `install` returns. The lookup
-/// copies them. The bytes are not interpreted here.
+/// Every member must stay valid until `install` returns. The lookup copies
+/// them. The bytes are not interpreted here, and `surfaces` and `kept_pieces`
+/// are returned with them as they are.
 struct ModelAsset {
     /// The original model's name.
     std::string_view name{};
     std::span<const uint8_t> bytes{};
+    /// The model's materials, each with the pack's picture; empty for none.
+    std::span<const ModelSurface> surfaces{};
+    /// The pieces the player's own model keeps; empty for none.
+    std::span<const std::string> kept_pieces{};
 };
 
 /// The picture a draw should use for one texture name.
@@ -229,6 +237,10 @@ struct ResolvedModel {
     std::span<const uint8_t> bytes{};
     /// The id of the pack the enhanced bytes came from; empty for the original.
     std::string_view pack_id{};
+    /// That pack's surfaces for the model; empty when it lists none.
+    std::span<const ModelSurface> surfaces{};
+    /// The pieces that pack leaves as the player's own model has them.
+    std::span<const std::string> kept_pieces{};
 };
 
 /// Extra pictures stored for one surface.
@@ -400,7 +412,8 @@ class Lookup {
     /// Installs one enhanced model by taking the caller's buffer.
     ///
     /// On success the caller's vector is empty and the stored bytes are that
-    /// buffer. A refusal leaves the vector as the caller passed it.
+    /// buffer. A refusal leaves the vector as the caller passed it. The model
+    /// has no surfaces and keeps no piece.
     ///
     /// @param name the original model's name
     /// @param[in,out] bytes the model; emptied only when the install succeeds
@@ -495,7 +508,7 @@ class Lookup {
     /// The bytes to draw for an original model.
     ///
     /// When an enhanced model is installed under `name`, the result is those
-    /// bytes. Otherwise the result is `original`. With nothing installed,
+    /// bytes, with the surfaces and kept pieces the same pack gave. Otherwise the result is `original`. With nothing installed,
     /// this returns before it reads `name`.
     ///
     /// @param name the original model's name; an empty name selects `original`
@@ -691,6 +704,8 @@ class Lookup {
         int32_t priority{0};
         uint64_t order{0};
         std::vector<uint8_t> bytes{};
+        std::vector<ModelSurface> surfaces{};
+        std::vector<std::string> kept_pieces{};
     };
 
     /// One copied picture of a surface. An empty vector is an absent map.
@@ -765,10 +780,17 @@ class Lookup {
     ///
     /// @param name the stored name
     /// @param[in,out] incoming the bytes
+    /// @param surfaces the model's surfaces, copied
+    /// @param kept_pieces the pieces the player's own model keeps, copied
     /// @param source which pack
     /// @return the outcome
-    [[nodiscard]] InstallResult
-    install_model_bytes(std::string name, std::vector<uint8_t>& incoming, AssetSource source);
+    [[nodiscard]] InstallResult install_model_bytes(
+        std::string name,
+        std::vector<uint8_t>& incoming,
+        std::span<const ModelSurface> surfaces,
+        std::span<const std::string> kept_pieces,
+        AssetSource source
+    );
 
     /// Reports whether another name would pass the catalogue limit.
     ///

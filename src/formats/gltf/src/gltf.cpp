@@ -58,6 +58,7 @@ struct Accessor {
     uint32_t component{};
     ElementKind kind{ElementKind::scalar};
     uint64_t count{};
+    bool normalized{}; ///< whole numbers that stand for 0 to 1
 };
 
 /// How many bytes one component of `component` occupies, or 0 when it is unknown.
@@ -501,8 +502,8 @@ bool json_within_value_limit(std::string_view text, std::size_t limit) noexcept 
 class Loader {
   public:
 
-    /// Reads `bytes` as one file.
-    explicit Loader(std::span<const uint8_t> bytes) : bytes_(bytes) {}
+    /// Reads `bytes` as one file, its surfaces too when `detail` asks for them.
+    Loader(std::span<const uint8_t> bytes, Detail detail) : bytes_(bytes), detail_(detail) {}
 
     /// Decodes the file into `document_`.
     ///
@@ -519,7 +520,8 @@ class Loader {
             return fail(DecodeCode::malformed, json_at_, "the JSON chunk is not one object");
         root_ = &*root;
         if (!read_asset() || !read_extensions() || !read_buffer() || !read_views() ||
-            !read_accessors() || !read_meshes() || !read_nodes() || !read_scene())
+            !read_accessors() || !read_materials() || !read_meshes() || !read_nodes() ||
+            !read_scene())
             return false;
         return !failed_;
     }
@@ -855,6 +857,8 @@ class Loader {
             accessor.component = static_cast<uint32_t>(component_type);
             accessor.kind = *kind;
             accessor.count = element_count;
+            const Json* normalized = accessor_json.find("normalized");
+            accessor.normalized = normalized != nullptr && normalized->boolean() == true;
             if (const Json* view = accessor_json.find("bufferView")) {
                 uint64_t view_index = 0;
                 if (!non_negative(*view, view_index))
@@ -979,6 +983,148 @@ class Loader {
         return true;
     }
 
+    /// Copies a picture coordinate accessor into `primitive`.
+    ///
+    /// A float is read as a position is. A normalised number is its share of
+    /// the largest its type holds, rounded to the nearest step of 16.16.
+    ///
+    /// @param accessor the coordinates
+    /// @param vertices how many positions the primitive holds
+    /// @param[in,out] primitive the triangle list being built
+    /// @return false when the accessor is not one pair for each position, or a value is refused
+    bool copy_coordinates(const Accessor& accessor, uint64_t vertices, Primitive& primitive) {
+        const bool whole = (accessor.component == component_unsigned_byte ||
+                            accessor.component == component_unsigned_short) &&
+                           accessor.normalized;
+        if (accessor.kind != ElementKind::vec2 || (accessor.component != component_float && !whole))
+            return fail(
+                DecodeCode::malformed,
+                json_at_,
+                "a picture coordinate is not a pair of floats or of normalised whole numbers"
+            );
+        if (accessor.view < 0)
+            return fail(DecodeCode::malformed, json_at_, "a picture coordinate has no buffer view");
+        if (accessor.count != vertices)
+            return fail(
+                DecodeCode::malformed,
+                json_at_,
+                "the picture coordinates do not match the positions"
+            );
+        const View& view = views_[static_cast<std::size_t>(accessor.view)];
+        const auto width = static_cast<uint64_t>(component_size(accessor.component));
+        const uint64_t stride = view.stride == 0 ? width * 2U : view.stride;
+        primitive.coordinates.reserve(static_cast<std::size_t>(accessor.count * 2));
+        for (uint64_t index = 0; index < accessor.count; ++index) {
+            for (uint64_t component = 0; component < 2; ++component) {
+                const uint64_t at =
+                    view.offset + accessor.offset + index * stride + component * width;
+                if (!whole) {
+                    uint32_t bits = 0;
+                    if (!read_float_bits(at, bits))
+                        return false;
+                    const std::optional<int32_t> fixed = fixed_from_float_bits(bits);
+                    if (!fixed)
+                        return fail(
+                            DecodeCode::out_of_range,
+                            bin_at_ + at,
+                            "a picture coordinate is not a finite number that fits"
+                        );
+                    primitive.coordinates.push_back(*fixed);
+                    continue;
+                }
+                if (at > bin_.size() || bin_.size() - at < width)
+                    return fail(
+                        DecodeCode::truncated, bin_at_ + at, "a value runs past the buffer"
+                    );
+                uint32_t value = bin_[static_cast<std::size_t>(at)];
+                uint32_t largest = UINT8_MAX;
+                if (width == 2) {
+                    value |= static_cast<uint32_t>(bin_[static_cast<std::size_t>(at) + 1]) << 8U;
+                    largest = UINT16_MAX;
+                }
+                // The largest is odd and the product even, so no value ties.
+                const uint64_t share = static_cast<uint64_t>(value) * static_cast<uint64_t>(unit);
+                primitive.coordinates.push_back(
+                    static_cast<int32_t>((share + largest / 2U) / largest)
+                );
+            }
+        }
+        return true;
+    }
+
+    /// Reads the materials' names and cut-outs, when surfaces are read.
+    ///
+    /// @return false when a material is refused
+    bool read_materials() {
+        if (detail_ != Detail::surfaces)
+            return true;
+        const Json* materials = root_->find("materials");
+        if (materials == nullptr)
+            return true;
+        if (materials->type() != JsonType::array)
+            return fail(DecodeCode::malformed, json_at_, "materials is not an array");
+        if (materials->elements().size() > max_materials)
+            return fail(DecodeCode::limit_exceeded, json_at_, "a file has too many materials");
+        document_.materials.reserve(materials->elements().size());
+        for (const Json& material_json : materials->elements()) {
+            if (material_json.type() != JsonType::object)
+                return fail(DecodeCode::malformed, json_at_, "a material is not an object");
+            Material material;
+            if (const Json* name = material_json.find("name")) {
+                const std::string* text = name->string();
+                if (text == nullptr)
+                    return fail(DecodeCode::malformed, json_at_, "a material name is not text");
+                if (text->size() > max_name_bytes)
+                    return fail(
+                        DecodeCode::limit_exceeded, json_at_, "a material name is too long"
+                    );
+                material.name = *text;
+            }
+            if (const Json* mode = material_json.find("alphaMode")) {
+                const std::string* text = mode->string();
+                if (text == nullptr || (*text != "OPAQUE" && *text != "MASK"))
+                    return fail(
+                        DecodeCode::malformed,
+                        json_at_,
+                        "a material's alphaMode is not OPAQUE or MASK"
+                    );
+                material.cut_out = *text == "MASK";
+            }
+            document_.materials.push_back(std::move(material));
+        }
+        return true;
+    }
+
+    /// Reads one primitive's material and picture coordinates, when surfaces are read.
+    ///
+    /// @param primitive_json the primitive object
+    /// @param attributes its attributes object
+    /// @param vertices how many positions the primitive holds
+    /// @param[in,out] primitive the triangle list being built
+    /// @return false when either is refused; one that is absent is not
+    bool read_surface(
+        const Json& primitive_json, const Json& attributes, uint64_t vertices, Primitive& primitive
+    ) {
+        if (detail_ != Detail::surfaces)
+            return true;
+        if (const Json* material = primitive_json.find("material")) {
+            uint64_t index = 0;
+            if (!non_negative(*material, index))
+                return false;
+            if (index >= document_.materials.size())
+                return fail(
+                    DecodeCode::out_of_range, json_at_, "a primitive names a missing material"
+                );
+            primitive.material = static_cast<uint32_t>(index);
+        }
+        const Json* coordinates = attributes.find("TEXCOORD_0");
+        if (coordinates == nullptr)
+            return true;
+        const Accessor* accessor = nullptr;
+        return accessor_at(*coordinates, accessor) &&
+               copy_coordinates(*accessor, vertices, primitive);
+    }
+
     /// Reads the meshes and copies their triangle positions.
     bool read_meshes() {
         const Json* meshes = root_->find("meshes");
@@ -1072,6 +1218,8 @@ class Loader {
             return false;
         if (index_accessor != nullptr &&
             !copy_indices(*index_accessor, position_accessor->count, primitive))
+            return false;
+        if (!read_surface(primitive_json, *attributes, position_accessor->count, primitive))
             return false;
         vertices_total_ += position_accessor->count;
         indices_total_ += index_count;
@@ -1244,6 +1392,7 @@ class Loader {
     }
 
     std::span<const uint8_t> bytes_{};
+    Detail detail_{Detail::shape};
     std::span<const uint8_t> json_{};
     std::span<const uint8_t> bin_chunk_{};
     std::span<const uint8_t> bin_{};
@@ -1262,8 +1411,8 @@ class Loader {
 
 } // namespace
 
-base::bytes::Decoded<Document> load_binary(std::span<const uint8_t> bytes) {
-    Loader loader(bytes);
+base::bytes::Decoded<Document> load_binary(std::span<const uint8_t> bytes, Detail detail) {
+    Loader loader(bytes, detail);
     if (!loader.read())
         return loader.error();
     return std::move(loader.document());

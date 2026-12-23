@@ -1,12 +1,14 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Turns one installed graphics-pack folder into a lookup. Called only when
-// the picture claims programmable materials. With that claim off, nothing
-// is read and nothing is allocated.
+// The list of installed graphics packs, and the lookup made from it. The
+// list opens each pack's manifest and nothing else, so it can be read for a
+// screen that names the packs. A lookup is made only when the picture claims
+// programmable materials or draws on a card.
 
 #pragma once
 
+#include "oa/formats/graphics_pack.hpp"
 #include "oa/present/materials.hpp"
 
 #include <filesystem>
@@ -52,6 +54,69 @@ namespace oa::present::materials {
 /// @return the folders holding the corresponding manifest, in path order
 [[nodiscard]] std::vector<std::filesystem::path> installed_pack_folders(
     const std::filesystem::path& graphics, const std::filesystem::path& shaders = {}
+);
+
+/// Tells whether a folder holds a standalone shader package: a shader's
+/// manifest and no graphics pack's.
+///
+/// @param folder the package's own folder
+/// @return true when it does
+[[nodiscard]] bool shader_package_folder(const std::filesystem::path& folder);
+
+/// One graphics pack installed for the player, or carried by the mod played.
+struct InstalledPack {
+    std::filesystem::path folder{}; ///< the pack's own folder
+    std::string id{};               ///< the pack's id; the folder's name when it was refused
+    std::string name{};             ///< the pack's name; empty when it was refused
+    std::string version{};          ///< the pack's version; empty when it was refused
+    /// True when the pack supports the game being played. False for a refused
+    /// pack, whose games are not known.
+    bool for_this_game{false};
+    std::vector<std::string> models{}; ///< the original of each model the pack replaces
+    std::string refused{};             ///< why the manifest could not be read; empty when it was
+    oa::formats::graphics_pack::Manifest manifest{}; ///< the manifest; empty when it was refused
+};
+
+/// Lists the graphics packs installed, and what each replaces.
+///
+/// The carried folders come first, in the order given, and the Graphics
+/// folder's packs after them in path order, which is the order they are
+/// installed in: at equal priority the later one wins a name. A pack for
+/// another game and one whose manifest cannot be read are listed too. A
+/// carried folder is listed even when it holds no manifest, as refused; one
+/// that is a shader package is not a graphics pack and is left out. Only
+/// manifests are opened. A playing id that is not a base game gives an empty
+/// list and opens nothing.
+///
+/// @param graphics the player's Graphics folder; one that is not there has none
+/// @param playing_id the base game being played
+/// @param carried the pack folders the mod being played carries
+/// @return the packs, in the order they are installed
+[[nodiscard]] std::vector<InstalledPack> installed_packs(
+    const std::filesystem::path& graphics,
+    std::string_view playing_id,
+    std::span<const std::filesystem::path> carried = {}
+);
+
+/// Reads listed graphics packs, and standalone shader packages, into one lookup.
+///
+/// Installs the packs for the game being played, in the order given, and
+/// passes over the others. The rules for priority, for a part that cannot be
+/// read and for the notes are lookup_from_installed_folders'. A pack the
+/// caller took off the list is not read. Each manifest is freed once its pack
+/// is installed. A playing id that is not a base game gives an empty lookup,
+/// and neither a pack nor a shader folder is read.
+///
+/// @param listed the packs, from installed_packs
+/// @param shader_folders the installed shader package folders
+/// @param playing_id the base game being played
+/// @param[out] notes where each pack or part passed over is noted; null keeps none
+/// @return the lookup, or null when the packs could not be held in memory
+[[nodiscard]] std::unique_ptr<Lookup> lookup_from_packs(
+    std::vector<InstalledPack> listed,
+    std::span<const std::filesystem::path> shader_folders,
+    std::string_view playing_id,
+    std::vector<std::string>* notes = nullptr
 );
 
 /// Reads graphics packs and standalone shader packages into one lookup.

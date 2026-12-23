@@ -7,15 +7,18 @@
 
 #include "oa/formats/graphics_pack.hpp"
 
+#include "oa/base/text.hpp"
 #include "oa/formats/content_needs.hpp"
 #include "oa/formats/oamod.hpp"
 #include "oa/formats/oamod/package_keys.hpp"
 #include "oa/formats/oamut/shared.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <iterator>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_set>
@@ -53,8 +56,9 @@ constexpr std::string_view manifest_keys[]{
 /// The only key a requires block may hold.
 constexpr std::array<std::string_view, 1> requires_keys{"engine"};
 
-/// The keys an asset may hold. A model must not use the texture keys.
-constexpr std::array<std::string_view, 8> asset_keys{
+/// The keys an asset may hold. A model must not use the texture keys, nor a
+/// texture the model keys.
+constexpr std::array<std::string_view, 10> asset_keys{
     "original",
     "file",
     "role",
@@ -63,6 +67,8 @@ constexpr std::array<std::string_view, 8> asset_keys{
     "height",
     "frame",
     "team",
+    "surfaces",
+    "kept-pieces",
 };
 
 /// The keys a material may hold.
@@ -106,6 +112,12 @@ constexpr std::array<std::string_view, 5> texture_only_keys{
     "frame",
     "team",
 };
+
+/// The keys a texture must not carry.
+constexpr std::array<std::string_view, 2> model_only_keys{"surfaces", "kept-pieces"};
+
+/// The keys one surface of a model may hold.
+constexpr std::array<std::string_view, 3> surface_keys{"material", "texture", "owner-colour"};
 
 static_assert(std::size(manifest_keys) == 18);
 
@@ -259,6 +271,13 @@ struct UsedNames {
     std::unordered_set<std::string> identities{};
 };
 
+/// Where a manifest writes the texture of one model surface.
+struct SurfaceTexture {
+    oamod::TextPosition position{};
+    std::string path{};    ///< the value's path
+    std::string texture{}; ///< the name written
+};
+
 /// Tells whether a file path is already used, folding case and separators.
 ///
 /// @param used what the assets read so far use
@@ -277,17 +296,262 @@ std::string asset_identity(const Asset& asset) {
            std::to_string(asset.frame) + '\0' + std::to_string(asset.team);
 }
 
+/// Reads the name of a material or a piece.
+///
+/// @param node the value
+/// @param path the value's path
+/// @param[out] name the name, when it passed
+/// @param[in,out] problems the problems
+/// @return true when `name` was set
+bool read_part_name(
+    const oamod::Node& node,
+    const std::string& path,
+    std::string& name,
+    std::vector<Problem>& problems
+) {
+    if (node.kind != oamod::NodeKind::string || node.text.empty() ||
+        node.text.size() > most_part_name_bytes || shared::has_control(node.text, false)) {
+        shared::add_problem(
+            problems,
+            node.position,
+            path,
+            path + " must be 1 to " + std::to_string(most_part_name_bytes) +
+                " bytes with no control character"
+        );
+        return false;
+    }
+    name = node.text;
+    return true;
+}
+
+/// Reads a model's list of surfaces or kept pieces, which is neither empty nor
+/// longer than its limit.
+///
+/// @param list the value
+/// @param path the value's path
+/// @param key the key, as the message names it
+/// @param most the most entries
+/// @param[in,out] problems the problems
+/// @param read_entry reads one entry, given its value and its path
+/// @return true when the list and every entry passed
+template <typename ReadEntry>
+bool read_model_list(
+    const oamod::Node& list,
+    const std::string& path,
+    std::string_view key,
+    std::size_t most,
+    std::vector<Problem>& problems,
+    ReadEntry read_entry
+) {
+    const std::size_t before = problems.size();
+    if (list.kind != oamod::NodeKind::sequence || list.children.empty() ||
+        list.children.size() > most)
+        shared::add_problem(
+            problems,
+            list.position,
+            path,
+            std::string{key} + " must be a list of 1 to " + std::to_string(most) +
+                "; leave the key out for none"
+        );
+    else
+        for (std::size_t index = 0; index < list.children.size(); ++index)
+            read_entry(list.children[index], index_path(path, index));
+    return problems.size() == before;
+}
+
+/// Reads one surface of a model and appends it.
+///
+/// @param node the surface
+/// @param item the surface's path
+/// @param[in,out] surfaces the surfaces read so far
+/// @param[in,out] textures where each surface's texture is written, for check_surface_textures
+/// @param[in,out] problems the problems
+void read_surface(
+    const oamod::Node& node,
+    const std::string& item,
+    std::vector<ModelSurface>& surfaces,
+    std::vector<SurfaceTexture>& textures,
+    std::vector<Problem>& problems
+) {
+    if (node.kind != oamod::NodeKind::mapping) {
+        shared::add_problem(problems, node.position, item, item + " must be a mapping");
+        return;
+    }
+    shared::refuse_unknown_keys(node, surface_keys, item, problems);
+    ModelSurface surface;
+    const std::string material_path = child_path(item, "material");
+    if (const oamod::Node* material = oamod::find_entry(node, "material")) {
+        if (read_part_name(*material, material_path, surface.material, problems) &&
+            std::any_of(surfaces.begin(), surfaces.end(), [&](const ModelSurface& earlier) {
+                return earlier.material == surface.material;
+            }))
+            shared::add_problem(
+                problems, material->position, material_path, "material repeats an earlier surface"
+            );
+    } else {
+        shared::add_problem(problems, node.position, material_path, "material is required");
+    }
+    const std::string texture_path = child_path(item, "texture");
+    if (const oamod::Node* texture = oamod::find_entry(node, "texture")) {
+        if (read_stored_name(*texture, texture_path, surface.texture, problems))
+            textures.push_back(SurfaceTexture{texture->position, texture_path, surface.texture});
+    } else {
+        shared::add_problem(problems, node.position, texture_path, "texture is required");
+    }
+    if (const oamod::Node* owner = oamod::find_entry(node, "owner-colour")) {
+        if (owner->kind != oamod::NodeKind::boolean)
+            shared::add_problem(
+                problems,
+                owner->position,
+                child_path(item, "owner-colour"),
+                "owner-colour must be true or false"
+            );
+        else
+            surface.owner_colour = owner->boolean;
+    }
+    surfaces.push_back(std::move(surface));
+}
+
+/// Reads a model's surfaces.
+///
+/// @param list the surfaces value
+/// @param path the value's path
+/// @param[out] surfaces the surfaces that passed
+/// @param[in,out] textures where each surface's texture is written, for check_surface_textures
+/// @param[in,out] problems the problems
+/// @return true when every surface passed
+bool read_surfaces(
+    const oamod::Node& list,
+    const std::string& path,
+    std::vector<ModelSurface>& surfaces,
+    std::vector<SurfaceTexture>& textures,
+    std::vector<Problem>& problems
+) {
+    return read_model_list(
+        list,
+        path,
+        "surfaces",
+        most_surfaces,
+        problems,
+        [&](const oamod::Node& node, const std::string& item) {
+            read_surface(node, item, surfaces, textures, problems);
+        }
+    );
+}
+
+/// Reads the pieces a model leaves as the player's own model has them.
+///
+/// @param list the kept-pieces value
+/// @param path the value's path
+/// @param[out] pieces the names that passed
+/// @param[in,out] problems the problems
+/// @return true when every name passed
+bool read_kept_pieces(
+    const oamod::Node& list,
+    const std::string& path,
+    std::vector<std::string>& pieces,
+    std::vector<Problem>& problems
+) {
+    return read_model_list(
+        list,
+        path,
+        "kept-pieces",
+        most_kept_pieces,
+        problems,
+        [&](const oamod::Node& node, const std::string& item) {
+            std::string piece;
+            if (!read_part_name(node, item, piece, problems))
+                return;
+            if (std::any_of(pieces.begin(), pieces.end(), [&](const std::string& earlier) {
+                    return base::text::iequals(earlier, piece);
+                }))
+                shared::add_problem(
+                    problems, node.position, item, item + " repeats an earlier piece"
+                );
+            pieces.push_back(std::move(piece));
+        }
+    );
+}
+
+/// Refuses the keys that only an asset of the other role holds.
+///
+/// @param node the asset
+/// @param path the asset's path
+/// @param keys the other role's keys
+/// @param role the other role, as a message names it
+/// @param[in,out] problems the problems
+/// @return true when the asset has none of them
+bool refuse_keys_of(
+    const oamod::Node& node,
+    const std::string& path,
+    std::span<const std::string_view> keys,
+    std::string_view role,
+    std::vector<Problem>& problems
+) {
+    bool none = true;
+    for (const std::string_view key : keys) {
+        if (const oamod::Node* extra = oamod::find_entry(node, key)) {
+            shared::add_problem(
+                problems,
+                extra->position,
+                child_path(path, key),
+                std::string{key} + " is only a key of a " + std::string{role}
+            );
+            none = false;
+        }
+    }
+    return none;
+}
+
+/// Checks that each model surface's texture is a picture of this pack.
+///
+/// @param textures where the surfaces' textures are written
+/// @param id the pack's id
+/// @param assets the pack's assets, all of them
+/// @param[in,out] problems the problems
+void check_surface_textures(
+    const std::vector<SurfaceTexture>& textures,
+    std::string_view id,
+    const std::vector<Asset>& assets,
+    std::vector<Problem>& problems
+) {
+    if (textures.empty())
+        return;
+    std::unordered_set<std::string_view> pictures;
+    for (const Asset& asset : assets)
+        if (asset.role == AssetRole::texture && asset.format == PixelFormat::rgba8 &&
+            asset.frame < 0 && asset.team < 0)
+            pictures.insert(asset.original);
+    const std::string own = std::string{id} + "/";
+    for (const SurfaceTexture& written : textures) {
+        if (!written.texture.starts_with(own))
+            shared::add_problem(
+                problems, written.position, written.path, "texture must start with " + own
+            );
+        else if (!pictures.contains(written.texture))
+            shared::add_problem(
+                problems,
+                written.position,
+                written.path,
+                "texture must be the original of an rgba8 texture of this pack with no frame or "
+                "team"
+            );
+    }
+}
+
 /// Reads one asset and appends it when every field passed.
 ///
 /// @param node the asset
 /// @param index the asset's index in the list
 /// @param[in,out] used what the assets accepted use, including this one when it passed
+/// @param[in,out] surface_textures where each model surface's texture is written
 /// @param[in,out] assets the assets that passed
 /// @param[in,out] problems the problems
 void read_asset(
     const oamod::Node& node,
     std::size_t index,
     UsedNames& used,
+    std::vector<SurfaceTexture>& surface_textures,
     std::vector<Asset>& assets,
     std::vector<Problem>& problems
 ) {
@@ -345,19 +609,26 @@ void read_asset(
         ok = false;
     }
 
+    if (asset.role == AssetRole::model) {
+        if (const oamod::Node* surfaces = oamod::find_entry(node, "surfaces"))
+            ok = read_surfaces(
+                     *surfaces,
+                     child_path(path, "surfaces"),
+                     asset.surfaces,
+                     surface_textures,
+                     problems
+                 ) &&
+                 ok;
+        if (const oamod::Node* kept = oamod::find_entry(node, "kept-pieces"))
+            ok = read_kept_pieces(
+                     *kept, child_path(path, "kept-pieces"), asset.kept_pieces, problems
+                 ) &&
+                 ok;
+    }
     if (!texture) {
-        for (const std::string_view key : texture_only_keys) {
-            if (const oamod::Node* extra = oamod::find_entry(node, key)) {
-                shared::add_problem(
-                    problems,
-                    extra->position,
-                    child_path(path, key),
-                    std::string{key} + " is only a key of a texture"
-                );
-                ok = false;
-            }
-        }
+        ok = refuse_keys_of(node, path, texture_only_keys, "texture", problems) && ok;
     } else {
+        ok = refuse_keys_of(node, path, model_only_keys, "model", problems) && ok;
         if (const oamod::Node* format = oamod::find_entry(node, "format")) {
             const std::optional<PixelFormat> parsed = format->kind == oamod::NodeKind::string
                                                           ? pixel_format_named(format->text)
@@ -1383,6 +1654,7 @@ void read_document_manifest(
     }
 
     UsedNames used;
+    std::vector<SurfaceTexture> surface_textures;
     if (const oamod::Node* assets = oamod::find_entry(root, "assets")) {
         if (assets->kind != oamod::NodeKind::sequence) {
             shared::add_problem(problems, assets->position, "assets", "assets must be a list");
@@ -1398,7 +1670,18 @@ void read_document_manifest(
             }
             for (std::size_t index = 0; index < assets->children.size() && index < most_assets;
                  ++index)
-                read_asset(assets->children[index], index, used, manifest.assets, problems);
+                read_asset(
+                    assets->children[index],
+                    index,
+                    used,
+                    surface_textures,
+                    manifest.assets,
+                    problems
+                );
+            // A refused asset may be the picture a surface names, so the
+            // names are checked once every asset and the id have passed.
+            if (manifest.assets.size() == assets->children.size() && !manifest.id.empty())
+                check_surface_textures(surface_textures, manifest.id, manifest.assets, problems);
         }
     }
 

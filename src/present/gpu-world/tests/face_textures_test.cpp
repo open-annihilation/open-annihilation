@@ -1533,6 +1533,157 @@ assets:
     }
 }
 
+/// The list of installed packs, and what is drawn from it: with no pack, with
+/// one, with one for the other game, with one that cannot be read, and with
+/// two that replace one model.
+void check_the_installed_packs() {
+    namespace fs = std::filesystem;
+    const LiveClaimsGuard guard;
+    const fs::path scratch = oa::test::make_scratch_directory("oa-installed-packs-");
+
+    struct ScratchGuard {
+        fs::path path;
+
+        ~ScratchGuard() {
+            std::error_code ignored;
+            fs::remove_all(path, ignored);
+        }
+    } scratch_guard{scratch};
+
+    oa::present::renderer::Capabilities full;
+    full.programmable_materials = true;
+    set_live_claims(full);
+    const fs::path graphics = scratch / "Graphics";
+    const auto write_pack = [](const fs::path& folder,
+                               const std::string& id,
+                               const std::string& version,
+                               const std::string& extra,
+                               const std::string& bytes) {
+        write_bytes(
+            folder / "oagfx.yaml",
+            "oagfx: 1\nid: " + id + "\nname: Pack " + id + "\nversion: \"" + version +
+                "\"\nauthor:\n  name: The Open Annihilation Authors\nlicence: Original work.\n" +
+                extra +
+                "assets:\n"
+                "  - original: objects3d/lode.3do\n    file: lode.glb\n    role: model\n"
+                "    surfaces: [{material: body, texture: " +
+                id +
+                "/body, owner-colour: true}]\n    kept-pieces: [spinner]\n"
+                "  - original: " +
+                id + "/body\n    file: body.rgba\n    role: texture\n    width: 1\n    height: 1\n"
+        );
+        write_bytes(folder / "lode.glb", bytes);
+        write_bytes(folder / "body.rgba", "rgba");
+    };
+    const auto drawn_from = [&](std::vector<std::string>& notes,
+                                std::span<const fs::path> carried = {}) {
+        const auto lookup = load_installed_replacements(graphics, "totala", &notes, carried);
+        if (!lookup)
+            return std::string("none");
+        const materials::ResolvedModel model = lookup->model("objects3d/lode.3do", {});
+        const std::string id(model.pack_id);
+        OA_CHECK(model.surfaces.size() == 1 && model.surfaces[0].texture == id + "/body");
+        OA_CHECK(model.surfaces.size() == 1 && model.surfaces[0].owner_colour);
+        OA_CHECK(model.kept_pieces.size() == 1 && model.kept_pieces[0] == "spinner");
+        OA_CHECK(lookup->texture(id + "/body", {}).enhanced);
+        return id + ":" + std::string(model.bytes.begin(), model.bytes.end());
+    };
+    std::vector<std::string> notes;
+
+    // No Graphics folder, then one that holds no pack.
+    OA_CHECK(materials::installed_packs(graphics, "totala").empty());
+    OA_CHECK(drawn_from(notes) == "none");
+    write_bytes(graphics / "loose" / "readme.txt", "not a pack");
+    OA_CHECK(materials::installed_packs(graphics, "totala").empty());
+    OA_CHECK(drawn_from(notes) == "none" && notes.empty());
+
+    write_pack(graphics / "b-one", "one", "1.2", "", "first");
+    std::vector<materials::InstalledPack> packs = materials::installed_packs(graphics, "totala");
+    OA_CHECK(packs.size() == 1);
+    if (packs.size() == 1) {
+        OA_CHECK(packs[0].folder == graphics / "b-one");
+        OA_CHECK(packs[0].id == "one" && packs[0].name == "Pack one");
+        OA_CHECK(packs[0].version == "1.2" && packs[0].for_this_game);
+        OA_CHECK(packs[0].models == std::vector<std::string>{"objects3d/lode.3do"});
+        OA_CHECK(packs[0].refused.empty() && packs[0].manifest.assets.size() == 2);
+    }
+    OA_CHECK(drawn_from(notes) == "one:first" && notes.empty());
+    // It is not for Kingdoms, and a name that is no game lists nothing.
+    packs = materials::installed_packs(graphics, "kingdoms");
+    OA_CHECK(packs.size() == 1 && !packs[0].for_this_game && packs[0].refused.empty());
+    OA_CHECK(load_installed_replacements(graphics, "kingdoms") == nullptr);
+    OA_CHECK(materials::installed_packs(graphics, "nope").empty());
+
+    // A pack for the other game is listed, is not drawn, and is no fault.
+    write_pack(graphics / "c-other", "other", "2.0", "supportedGames: [kingdoms]\n", "second");
+    packs = materials::installed_packs(graphics, "totala");
+    OA_CHECK(packs.size() == 2 && packs[1].id == "other" && packs[1].version == "2.0");
+    OA_CHECK(packs.size() == 2 && !packs[1].for_this_game && packs[1].refused.empty());
+    OA_CHECK(drawn_from(notes) == "one:first" && notes.empty());
+
+    // A pack that cannot be read is listed by its folder, with the reason.
+    write_bytes(graphics / "a-broken" / "oagfx.yaml", "oagfx: 2\n");
+    packs = materials::installed_packs(graphics, "totala");
+    OA_CHECK(packs.size() == 3);
+    if (packs.size() == 3) {
+        OA_CHECK(packs[0].id == "a-broken" && packs[0].name.empty() && packs[0].version.empty());
+        OA_CHECK(!packs[0].for_this_game && packs[0].models.empty());
+        OA_CHECK(packs[0].refused == "oagfx.yaml:1:8: oagfx: oagfx must be 1");
+        OA_CHECK(packs[1].id == "one" && packs[2].id == "other");
+    }
+    OA_CHECK(drawn_from(notes) == "one:first");
+    OA_CHECK(
+        notes == std::vector<std::string>{"graphics pack a-broken: oagfx.yaml: oagfx.yaml:1:8: "
+                                          "oagfx: oagfx must be 1; the pack is not drawn"}
+    );
+
+    // Two packs replace one model: the later folder wins, then the priority.
+    write_pack(graphics / "d-two", "two", "1.0", "", "third");
+    notes.clear();
+    OA_CHECK(drawn_from(notes) == "two:third");
+    write_pack(graphics / "b-one", "one", "1.2", "priority: 1\n", "first");
+    OA_CHECK(drawn_from(notes) == "one:first");
+    // Each taken off the list leaves the other's model.
+    for (const std::string gone : {"one", "two"}) {
+        packs = materials::installed_packs(graphics, "totala");
+        OA_CHECK(packs.size() == 4);
+        std::erase_if(packs, [&](const materials::InstalledPack& pack) { return pack.id == gone; });
+        const auto lookup = materials::lookup_from_packs(std::move(packs), {}, "totala");
+        OA_CHECK(
+            lookup != nullptr &&
+            lookup->model("objects3d/lode.3do", {}).pack_id == (gone == "one" ? "two" : "one")
+        );
+    }
+
+    // A mod's packs are listed first, one with no manifest among them.
+    const std::vector<fs::path> carried{scratch / "mod" / "none", scratch / "mod" / "faces"};
+    write_pack(carried[1], "carried", "1.0", "", "fourth");
+    packs = materials::installed_packs(graphics, "totala", carried);
+    OA_CHECK(packs.size() == 6);
+    if (packs.size() == 6) {
+        OA_CHECK(packs[0].id == "none");
+        OA_CHECK(packs[0].refused == "the pack is missing a file it names");
+        OA_CHECK(packs[1].id == "carried" && packs[2].id == "a-broken");
+    }
+    notes.clear();
+    OA_CHECK(drawn_from(notes, carried) == "one:first");
+    OA_CHECK(notes.size() == 2 && notes[0].starts_with("graphics pack none: oagfx.yaml: "));
+    OA_CHECK(notes.size() == 2 && notes[1].starts_with("graphics pack a-broken: oagfx.yaml: "));
+
+    // A shader package a mod carries is no graphics pack, and is still read.
+    const std::vector<fs::path> shader{
+        fs::path(OA_GRAPHICS_PACK_EXAMPLES) / "shaders" / "damage-flash"
+    };
+    OA_CHECK(materials::installed_packs(scratch / "none", "totala", shader).empty());
+    notes.clear();
+    const auto shaded = load_installed_replacements(scratch / "none", "totala", &notes, shader);
+    OA_CHECK(shaded != nullptr && shaded->installed_shaders().size() == 1 && notes.empty());
+    // For a name that is no game it is not read, as no pack is.
+    for (const char* id : {"nope", "", "iron-plague"})
+        OA_CHECK(load_installed_replacements(scratch / "none", id, &notes, shader) == nullptr);
+    OA_CHECK(notes.empty());
+}
+
 /// Checks which ready shader takes a unit that is both cloaked and recently hit.
 void check_shader_packages() {
     namespace fs = std::filesystem;
@@ -1671,6 +1822,7 @@ int main() {
     check_replacement_policy();
     test_an_installed_pack_changes_one_frame();
     check_the_graphics_folder();
+    check_the_installed_packs();
     check_shader_packages();
     check_the_played_map_sun();
     return oa::test::check_exit_status();

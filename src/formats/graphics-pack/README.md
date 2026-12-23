@@ -27,6 +27,15 @@ library `oa-formats-graphics-pack`.
   `strength` is refused. Full runs the list. Software, Hardware 2D and
   Legacy 3D never do, and the 256 MB graphics floor never reaches Full.
   The example pack names no effect.
+- A model asset may hold `surfaces`, each a material's name, one of the pack's
+  own pictures and whether the part takes the owner's colour, and
+  `kept-pieces`, the pieces the player's own model keeps. A surface's picture
+  starts with the pack's id and a slash. It is checked against the pack's
+  texture assets once they have all been read.
+- `model_surface_problem` (`graphics_pack/model_surfaces.hpp`) compares those
+  surfaces with the model's file, read by `src/formats/gltf` with
+  `Detail::surfaces`. It returns the first fault, or nothing. The installer
+  calls it.
 - `describe` writes `oagfx.yaml:<line>:<column>: <key>: <message>`.
 - `canonical_archive_name`, `archive_names_equal` and `archive_name_hash` are
   the path rules the pack and the enhanced-asset lookup share. The comparison
@@ -51,4 +60,6 @@ Damage Flash, each with its manifest.
 `formats-graphics-pack` reads the example, a manifest that sets every
 optional field, a key the standard does not name, and the path rules
 (`textures\Logo.PCX` is the stored path `textures/logo.pcx`; a path without
-the extension is a different name).
+the extension is a different name). It also covers a model's surfaces and
+kept pieces, each refusal with its line and column, and a model's file that
+does not fit its surfaces.

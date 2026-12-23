@@ -12,7 +12,9 @@
 #include "oa/app/package_install/oagfx.hpp"
 #include "oa/app/shell/user_folder.hpp"
 #include "oa/data/content_bundles/content_needs.hpp"
+#include "oa/formats/gltf.hpp"
 #include "oa/formats/graphics_pack.hpp"
+#include "oa/formats/graphics_pack/model_surfaces.hpp"
 #include "oa/formats/oamod.hpp"
 #include "oa/platform/preferences/identity.hpp"
 
@@ -228,6 +230,7 @@ bool texture_sized(
 /// @param held the packaged file
 /// @param declared the name the manifest wrote
 /// @param most the most bytes it may hold
+/// @param[out] bytes the file, when it was read
 /// @param[out] problem the refusal
 /// @return true when the file is within that bound
 bool bounded_file(
@@ -235,9 +238,9 @@ bool bounded_file(
     const PackagedFile& held,
     std::string_view declared,
     uint64_t most,
+    std::vector<uint8_t>& bytes,
     Problem& problem
 ) {
-    std::vector<uint8_t> bytes;
     const EntryRead read = read_stored(context, held.name, most, bytes);
     if (read != EntryRead::read || bytes.empty()) {
         problem = missing_named(
@@ -247,6 +250,27 @@ bool bounded_file(
         return false;
     }
     return true;
+}
+
+/// Checks a model has what its surfaces ask of it. A model with no surfaces
+/// is not read here.
+///
+/// @param asset the model the manifest names
+/// @param bytes the model's file
+/// @param[out] problem the refusal, naming the file and the material
+/// @return true when the model can be drawn with its surfaces
+bool surfaces_fit(const packs::Asset& asset, std::span<const uint8_t> bytes, Problem& problem) {
+    if (asset.surfaces.empty())
+        return true;
+    const auto document =
+        oa::formats::gltf::load_binary(bytes, oa::formats::gltf::Detail::surfaces);
+    const std::string why = document.ok()
+                                ? packs::model_surface_problem(asset.surfaces, *document.value)
+                                : std::string("cannot be read: ") + document.error.message;
+    if (why.empty())
+        return true;
+    problem = problem_of(Refusal::unfit, {}, "The model " + asset.file + " " + why + ".");
+    return false;
 }
 
 /// Checks the files a pack may hold, and their sizes when a reader is set.
@@ -279,7 +303,9 @@ bool check_files(
         if (context.read_entry == nullptr)
             continue;
         if (asset.role == packs::AssetRole::model) {
-            if (!bounded_file(context, *held, asset.file, most_model_bytes, problem))
+            std::vector<uint8_t> bytes;
+            if (!bounded_file(context, *held, asset.file, most_model_bytes, bytes, problem) ||
+                !surfaces_fit(asset, bytes, problem))
                 return false;
         } else if (!texture_sized(context, *held, asset, problem)) {
             return false;
@@ -292,7 +318,8 @@ bool check_files(
     for (const PackagedFile& file : package.files) {
         if (shader_file(manifest, file.name) == nullptr)
             continue;
-        if (!bounded_file(context, file, file.name, most_shader_bytes, problem))
+        std::vector<uint8_t> bytes;
+        if (!bounded_file(context, file, file.name, most_shader_bytes, bytes, problem))
             return false;
     }
     return true;

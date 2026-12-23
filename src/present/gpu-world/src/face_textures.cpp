@@ -16,9 +16,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <iterator>
 #include <limits>
 #include <string>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 namespace oa::present::gpu_world {
@@ -437,19 +439,24 @@ std::unique_ptr<materials::Lookup> load_installed_replacements(
     const renderer::Capabilities claims = renderer::engine_session().claims(renderer::Path::live);
     if (!sun_shadow_reads_pack(replacements_apply(claims), claims.uses_card))
         return nullptr;
-    const std::vector<std::filesystem::path> installed = materials::installed_pack_folders(
-        graphics, replacements_apply(claims) ? shaders : std::filesystem::path{}
-    );
     // The mod's packs go first, so at equal priority the player's own win.
-    // A carried folder is passed even without a manifest, so its line is
-    // written.
-    std::vector<std::filesystem::path> folders(carried.begin(), carried.end());
-    folders.insert(folders.end(), installed.begin(), installed.end());
-    if (folders.empty())
+    std::vector<materials::InstalledPack> packs =
+        materials::installed_packs(graphics, playing_id, carried);
+    std::vector<std::filesystem::path> shader_folders;
+    std::copy_if(
+        carried.begin(),
+        carried.end(),
+        std::back_inserter(shader_folders),
+        materials::shader_package_folder
+    );
+    if (replacements_apply(claims)) {
+        const auto installed = materials::installed_pack_folders({}, shaders);
+        shader_folders.insert(shader_folders.end(), installed.begin(), installed.end());
+    }
+    if (packs.empty() && shader_folders.empty())
         return nullptr;
-    std::string error;
     std::unique_ptr<materials::Lookup> lookup =
-        materials::lookup_from_installed_folders(folders, true, playing_id, error, notes);
+        materials::lookup_from_packs(std::move(packs), shader_folders, playing_id, notes);
     if (!lookup || !lookup->has_replacements())
         return nullptr;
     return lookup;

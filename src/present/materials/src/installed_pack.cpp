@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Reads one installed graphics pack into a lookup, its shaders included:
-// each is read from its folder and checked, and one that cannot be is
-// passed over alone. Full 3D compiles them when it draws.
+// Lists the installed graphics packs and reads them into a lookup, their
+// shaders included: each is read from its folder and checked, and one that
+// cannot be is passed over alone. Full 3D compiles them when it draws.
 
 #include "oa/present/materials/installed_pack.hpp"
 
@@ -140,6 +140,8 @@ bool install_asset(
         ModelAsset model;
         model.name = asset.original;
         model.bytes = bytes;
+        model.surfaces = asset.surfaces;
+        model.kept_pieces = asset.kept_pieces;
         const InstallResult result = lookup.install(model, source);
         if (result.status == InstallStatus::refused) {
             error = "the pack's model was not installed";
@@ -328,6 +330,44 @@ bool read_manifest_file(const fs::path& folder, packs::Manifest& manifest, std::
     return true;
 }
 
+/// A folder's own name, as UTF-8.
+///
+/// @param folder the folder
+/// @return the name
+std::string leaf_name(const fs::path& folder) {
+    const std::u8string leaf = folder.filename().u8string();
+    return {leaf.begin(), leaf.end()};
+}
+
+/// Reads one pack folder's entry in the list.
+///
+/// @param folder the pack folder
+/// @param playing_id the base game being played
+/// @return the entry; `refused` says why when the manifest cannot be read
+InstalledPack read_pack(const fs::path& folder, std::string_view playing_id) {
+    InstalledPack pack;
+    pack.folder = folder;
+    try {
+        if (read_manifest_file(folder, pack.manifest, pack.refused)) {
+            pack.id = pack.manifest.id;
+            pack.name = pack.manifest.name;
+            pack.version = oa::formats::oamut::version_text(pack.manifest.version);
+            pack.for_this_game = oa::formats::content_needs::package_game_refusal(
+                                     pack.manifest.supported_games, playing_id
+            )
+                                     .empty();
+            for (const packs::Asset& asset : pack.manifest.assets)
+                if (asset.role == packs::AssetRole::model)
+                    pack.models.push_back(asset.original);
+            return pack;
+        }
+    } catch (const std::exception&) {
+        pack.refused = "the pack folder could not be read";
+    }
+    pack.id = leaf_name(folder);
+    return pack;
+}
+
 /// Reads a pack's shaders from their folders into a lookup. A shader that
 /// cannot be read or checked is passed over alone, noted when `notes` is
 /// given; the pack's other shaders, pictures and models still install.
@@ -471,6 +511,83 @@ std::vector<fs::path> installed_pack_folders(const fs::path& graphics, const fs:
     return installed;
 }
 
+bool shader_package_folder(const fs::path& folder) {
+    std::error_code missing;
+    return !fs::is_regular_file(folder / packs::manifest_file, missing) &&
+           fs::is_regular_file(folder / shader_packs::manifest_file, missing);
+}
+
+std::vector<InstalledPack> installed_packs(
+    const fs::path& graphics, std::string_view playing_id, std::span<const fs::path> carried
+) {
+    std::vector<InstalledPack> listed;
+    if (!oa::formats::content_needs::known_base_game(playing_id))
+        return listed;
+    // A carried folder is read even without a manifest, so its line is written.
+    for (const fs::path& folder : carried)
+        if (!shader_package_folder(folder))
+            listed.push_back(read_pack(folder, playing_id));
+    for (const fs::path& folder : installed_pack_folders(graphics))
+        listed.push_back(read_pack(folder, playing_id));
+    return listed;
+}
+
+std::unique_ptr<Lookup> lookup_from_packs(
+    std::vector<InstalledPack> listed,
+    std::span<const fs::path> shader_folders,
+    std::string_view playing_id,
+    std::vector<std::string>* notes
+) {
+    // An expansion, a profile id and an unknown id are not base games. No
+    // shader folder is read for one: a shader package's games are not asked
+    // of a game that is not known.
+    if (!oa::formats::content_needs::known_base_game(playing_id))
+        return make_lookup(true);
+    try {
+        std::unique_ptr<Lookup> lookup = make_lookup(true);
+        std::vector<std::string> kept_notes;
+        std::vector<std::string>& noted = notes != nullptr ? *notes : kept_notes;
+        std::string error;
+        for (InstalledPack& pack : listed) {
+            // One pack that cannot be read is passed over; the others still draw.
+            if (!pack.refused.empty())
+                noted.push_back(pack_note(
+                    pack.id, packs::manifest_file, pack.refused + "; the pack is not drawn"
+                ));
+            else if (pack.for_this_game)
+                static_cast<void>(
+                    install_manifest(pack.folder, pack.manifest, *lookup, error, &noted)
+                );
+            // A manifest may name 32768 assets; it is not kept while the next pack's
+            // pictures are read.
+            pack = {};
+        }
+        std::vector<shader_packs::Shader> standalone;
+        for (const fs::path& folder : shader_folders) {
+            shader_packs::Shader shader;
+            error.clear();
+            if (shader_packs::load_shader_folder(folder, shader, error, playing_id))
+                standalone.push_back(std::move(shader));
+            else if (!error.empty())
+                noted.push_back("shader package " + leaf_name(folder) + ": " + error);
+        }
+        if (!standalone.empty()) {
+            // One ordered list, first match first. A graphics pack id cannot
+            // contain '@', even when a pack and a shader share a name.
+            constexpr AssetSource packages{"@shaders", packs::max_priority + 1};
+            std::stable_sort(
+                standalone.begin(), standalone.end(), [](const auto& a, const auto& b) {
+                    return a.manifest.id < b.manifest.id;
+                }
+            );
+            static_cast<void>(lookup->install_shaders(std::move(standalone), packages));
+        }
+        return lookup;
+    } catch (const std::exception&) {
+        return nullptr;
+    }
+}
+
 std::unique_ptr<Lookup> lookup_from_installed_folders(
     std::span<const fs::path> folders,
     bool programmable_materials,
@@ -488,66 +605,21 @@ std::unique_ptr<Lookup> lookup_from_installed_folders(
         error = "the game is not known";
         return make_lookup(true);
     }
-    error.clear();
-    try {
-        std::unique_ptr<Lookup> lookup = make_lookup(true);
-        if (!lookup) {
-            error = "the picture does not claim programmable materials";
-            return nullptr;
-        }
-        std::vector<std::string> kept_notes;
-        std::vector<std::string>& noted = notes != nullptr ? *notes : kept_notes;
-        std::vector<shader_packs::Shader> standalone;
-        for (const fs::path& folder : folders) {
-            std::error_code missing;
-            if (!fs::is_regular_file(folder / packs::manifest_file, missing) &&
-                fs::is_regular_file(folder / shader_packs::manifest_file, missing)) {
-                shader_packs::Shader shader;
-                if (shader_packs::load_shader_folder(folder, shader, error, playing_id)) {
-                    standalone.push_back(std::move(shader));
-                } else if (!error.empty()) {
-                    const std::u8string leaf = folder.filename().u8string();
-                    noted.push_back(
-                        "shader package " + std::string(leaf.begin(), leaf.end()) + ": " + error
-                    );
-                }
-                continue;
-            }
-            packs::Manifest manifest;
-            if (!read_manifest_file(folder, manifest, error)) {
-                // One pack that cannot be read is passed over; the others still draw.
-                const std::u8string leaf = folder.filename().u8string();
-                noted.push_back(pack_note(
-                    std::string(leaf.begin(), leaf.end()),
-                    packs::manifest_file,
-                    error + "; the pack is not drawn"
-                ));
-                continue;
-            }
-            const std::string refusal = oa::formats::content_needs::package_game_refusal(
-                manifest.supported_games, playing_id
-            );
-            if (!refusal.empty())
-                continue;
-            static_cast<void>(install_manifest(folder, manifest, *lookup, error, &noted));
-        }
-        if (!standalone.empty()) {
-            // One ordered list, first match first. A graphics pack id cannot
-            // contain '@', even when a pack and a shader share a name.
-            constexpr AssetSource packages{"@shaders", packs::max_priority + 1};
-            std::stable_sort(
-                standalone.begin(), standalone.end(), [](const auto& a, const auto& b) {
-                    return a.manifest.id < b.manifest.id;
-                }
-            );
-            static_cast<void>(lookup->install_shaders(std::move(standalone), packages));
-        }
-        error.clear();
-        return lookup;
-    } catch (const std::exception&) {
-        error = "the pack folder could not be read";
-        return nullptr;
+    std::vector<InstalledPack> listed;
+    std::vector<fs::path> shader_folders;
+    for (const fs::path& folder : folders) {
+        if (shader_package_folder(folder))
+            shader_folders.push_back(folder);
+        else
+            listed.push_back(read_pack(folder, playing_id));
     }
+    std::unique_ptr<Lookup> lookup =
+        lookup_from_packs(std::move(listed), shader_folders, playing_id, notes);
+    if (lookup)
+        error.clear();
+    else
+        error = "the pack folder could not be read";
+    return lookup;
 }
 
 } // namespace oa::present::materials

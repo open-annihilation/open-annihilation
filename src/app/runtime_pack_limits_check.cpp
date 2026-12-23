@@ -3,7 +3,7 @@
 
 // One windowless match with graphics packs past the old limits: a manifest
 // longer than 256 KiB beside a pack that cannot be read, a glTF model for
-// the commander, and a glTF model too large for the card. And one match of a
+// the commander, one with its own picture, and one too large for the card. And one match of a
 // mod that carries a graphics pack, or of a game whose mod carries none.
 #include "oa/app/runtime.hpp"
 
@@ -69,7 +69,14 @@ void put_tag(std::vector<uint8_t>& bytes, std::string_view tag) {
 /// @param path the file
 /// @param names the node names, one node each, all scene roots
 /// @param triangles the triangles of each node's mesh
-void write_glb(const fs::path& path, const std::vector<std::string>& names, uint32_t triangles) {
+/// @param material the material every mesh is made of, with its coordinates
+///        the points' own x and y; empty writes neither
+void write_glb(
+    const fs::path& path,
+    const std::vector<std::string>& names,
+    uint32_t triangles,
+    std::string_view material = {}
+) {
     std::vector<uint8_t> binary;
     std::string nodes;
     std::string meshes;
@@ -90,18 +97,34 @@ void write_glb(const fs::path& path, const std::vector<std::string>& names, uint
         const std::string at = std::to_string(index);
         const char* comma = index == 0 ? "" : ",";
         nodes += std::string(comma) + "{\"name\":\"" + names[index] + "\",\"mesh\":" + at + "}";
-        meshes += std::string(comma) + "{\"primitives\":[{\"attributes\":{\"POSITION\":" + at +
-                  "},\"mode\":4}]}";
+        meshes += std::string(comma) + "{\"primitives\":[{\"attributes\":{\"POSITION\":" + at;
+        // The coordinates' accessors follow the positions', one for each node,
+        // over the same views: a view's stride steps over z.
+        if (!material.empty())
+            meshes +=
+                ",\"TEXCOORD_0\":" + std::to_string(names.size() + index) + "},\"material\":0";
+        else
+            meshes += "}";
+        meshes += ",\"mode\":4}]}";
         accessors += std::string(comma) + "{\"bufferView\":" + at +
                      ",\"componentType\":5126,\"count\":" + std::to_string(triangles * 3) +
                      ",\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[1,2,0]}";
         views += std::string(comma) + "{\"buffer\":0,\"byteOffset\":" + std::to_string(offset) +
-                 ",\"byteLength\":" + std::to_string(length) + "}";
+                 ",\"byteLength\":" + std::to_string(length) +
+                 (material.empty() ? "}" : ",\"byteStride\":12}");
         roots += std::string(comma) + at;
     }
+    std::string materials;
+    if (!material.empty()) {
+        for (std::size_t index = 0; index < names.size(); ++index)
+            accessors += ",{\"bufferView\":" + std::to_string(index) +
+                         ",\"componentType\":5126,\"count\":" + std::to_string(triangles * 3) +
+                         ",\"type\":\"VEC2\"}";
+        materials = "\"materials\":[{\"name\":\"" + std::string(material) + "\"}],";
+    }
     std::string json = "{\"asset\":{\"version\":\"2.0\"},\"scene\":0,\"scenes\":[{\"nodes\":[" +
-                       roots + "]}],\"nodes\":[" + nodes + "],\"meshes\":[" + meshes +
-                       "],\"accessors\":[" + accessors + "],\"bufferViews\":[" + views +
+                       roots + "]}]," + materials + "\"nodes\":[" + nodes + "],\"meshes\":[" +
+                       meshes + "],\"accessors\":[" + accessors + "],\"bufferViews\":[" + views +
                        "],\"buffers\":[{\"byteLength\":" + std::to_string(binary.size()) + "}]}";
     while (json.size() % 4 != 0)
         json.push_back(' ');
@@ -366,6 +389,58 @@ int Runtime::check_pack_limits() {
         }
         require(&match_instance().model() == &shipped, "the match took the pack's model");
         std::cout << "pack limits: " << model_name << " drawn from the pack's glTF model\n";
+        clear_packs();
+    }
+
+    // A model whose materials name the pack's own picture and whose pack keeps
+    // one piece: the lookup the picture draws from gives both lists back with
+    // the model, and holds the picture under the name the surface gives.
+    {
+        const fs::path pack = graphics / "own-picture";
+        fs::create_directories(pack);
+        write_glb(pack / "commander.glb", pieces, 1, "Body");
+        write_rgba(pack / "body.rgba", 2, 7, 80, 9);
+        write_manifest(
+            pack,
+            manifest_head("own-picture") + "  - original: \"" + model_name +
+                "\"\n    file: commander.glb\n    role: model\n    surfaces:\n"
+                "      - material: Body\n        texture: own-picture/body\n"
+                "        owner-colour: true\n    kept-pieces: [\"" +
+                pieces.front() + "\"]\n" + texture_asset("own-picture/body", "body.rgba", 2)
+        );
+        forget_live_picture_replacements();
+        render_turned();
+        const ModelDraw* drawn = commander_draw();
+        require(drawn != nullptr, "the commander was not drawn with its own picture's pack");
+        const auto& model = drawn->model.instance->model();
+        require(&model != &shipped, "the commander with surfaces was not drawn from the pack");
+        require(
+            model.objects.back().vertices.size() == 3 &&
+                model.objects.back().vertices[1].x == 65536 &&
+                model.objects.back().vertices[2].y == 1024,
+            "the commander with surfaces does not have the pack's points"
+        );
+        const auto* bound = oa::present::gpu_world::bound_drawing_replacements();
+        require(bound != nullptr, "the pack with surfaces was not bound");
+        const auto resolved = bound->model(model_name, {});
+        require(
+            resolved.surfaces.size() == 1 && resolved.surfaces[0].material == "Body" &&
+                resolved.surfaces[0].texture == "own-picture/body" &&
+                resolved.surfaces[0].owner_colour,
+            "the bound model lost its surfaces"
+        );
+        require(
+            resolved.kept_pieces.size() == 1 && resolved.kept_pieces[0] == pieces.front(),
+            "the bound model lost its kept piece"
+        );
+        const auto picture = bound->texture(resolved.surfaces[0].texture, {});
+        require(
+            picture.enhanced && picture.picture.width == 2 && picture.picture.pixels.size() == 16 &&
+                picture.picture.pixels[1] == 80,
+            "the bound lookup does not hold the surface's picture"
+        );
+        std::cout << "pack limits: " << model_name << " names its own picture "
+                  << resolved.surfaces[0].texture << '\n';
         clear_packs();
     }
 
