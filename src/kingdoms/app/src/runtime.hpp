@@ -168,7 +168,8 @@ struct Runtime {
     std::vector<oa::data::mutators::ResolvedMutator> mutators{};
     /// The Mutators folder those were resolved from.
     std::filesystem::path mutators_folder{};
-    /// The player's folder. Installed brains live in its Brains folder.
+    /// Where Kingdoms keeps its saves, recordings and fetched maps. Installed
+    /// packages are in `packages_folder` instead.
     std::filesystem::path user_folder{};
     /// True when `--no-mutators` refused the list: a saved account is not applied.
     bool no_mutators{false};

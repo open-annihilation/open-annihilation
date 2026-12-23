@@ -149,7 +149,7 @@ bool room_setup_shown(Runtime& runtime, oa::app::SetupShown& shown) {
         return false;
     if (opened)
         pickers.installed = oa::data::brain_library::list_installed(
-            runtime.user_folder / std::string(oa::data::brain_library::brains_folder_name)
+            packages_folder(runtime) / std::string(oa::data::brain_library::brains_folder_name)
         );
     shown.kind = room == BattleRoom::network ? picker::Setup::multiplayer : picker::Setup::skirmish;
     shown.host = room != BattleRoom::network || hosts(*runtime.lan);

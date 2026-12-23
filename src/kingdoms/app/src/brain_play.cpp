@@ -487,7 +487,7 @@ std::string seat_one(
     std::string_view level,
     std::span<const std::pair<std::string, std::string>> options,
     const oa::data::brain_facts::GameFacts& facts,
-    const std::filesystem::path& user_folder,
+    const std::filesystem::path& packages_folder,
     std::ostream& out
 ) {
     if (player < 0 || player >= OA_KINGDOMS_PLAYER_COUNT)
@@ -511,7 +511,7 @@ std::string seat_one(
         folder = oa::platform::path_from_utf8(spec);
     } else {
         const oa::data::brain_library::Listing listing = oa::data::brain_library::list_installed(
-            user_folder / std::string(oa::data::brain_library::brains_folder_name)
+            packages_folder / std::string(oa::data::brain_library::brains_folder_name)
         );
         const oa::data::brain_library::InstalledBrain* found =
             oa::data::brain_library::find(listing, spec);
@@ -665,7 +665,7 @@ open_brain_match(const BrainMatchSources& sources, std::ostream& out, std::strin
         for (int index = 0; index < 2; ++index) {
             const oa::app::BrainMatchSeat& asked = (*parsed)[static_cast<std::size_t>(index)];
             const std::string reason = seat_one(
-                *match, index, asked.spec, asked.level, {}, facts, sources.user_folder, out
+                *match, index, asked.spec, asked.level, {}, facts, sources.packages_folder, out
             );
             if (!reason.empty()) {
                 const std::string id = match->seats[static_cast<std::size_t>(index)].id.empty()
@@ -684,7 +684,7 @@ open_brain_match(const BrainMatchSources& sources, std::ostream& out, std::strin
             continue;
         const auto& choice = sources.battle->brain_choices[static_cast<std::size_t>(index)];
         const std::string reason = seat_one(
-            *match, index, spec, choice.level, choice.options, facts, sources.user_folder, out
+            *match, index, spec, choice.level, choice.options, facts, sources.packages_folder, out
         );
         if (!reason.empty()) {
             const std::string id = match->seats[static_cast<std::size_t>(index)].id;

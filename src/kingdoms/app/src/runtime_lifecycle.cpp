@@ -156,7 +156,9 @@ bool create_game(void* context) {
             runtime.launch != nullptr ? std::string_view{runtime.launch->brain_levels}
                                       : std::string_view{},
             runtime.watch.get(),
-            options::battle_visuals(runtime.options)
+            options::battle_visuals(runtime.options),
+            nullptr,
+            packages_folder(runtime)
         );
         if (!runtime.problem.empty())
             return false;

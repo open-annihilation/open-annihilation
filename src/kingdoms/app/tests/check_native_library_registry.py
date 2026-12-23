@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Find, install, update and remove a registry's graphics pack in Kingdoms' Library.
+"""Find, install, update and remove a registry's packages in Kingdoms' Library.
 
 A registry on this machine lists one graphics pack for Kingdoms and one for
 Total Annihilation (tools/native_pack_registry.py). Every run has a window on
@@ -14,6 +14,10 @@ run ever names the other. GET downloads and installs it. Settings turns it
 off, the registry lists a second release, and UPDATE installs that: Settings
 shows the new version, still off. UNINSTALL asks and removes the folder, and
 the pack is offered again.
+
+The registry also lists a mutator and a brain. GET installs both, a battle
+room offers them, and the match plays them. No run names a user folder, so
+Kingdoms' saves are in another folder than its packages.
 """
 
 import argparse
@@ -23,6 +27,8 @@ import tempfile
 
 from check_native_display import BOOKS, GRAPHICS, Player
 from check_native_overlay import GEAR, OK
+from check_native_pickers import (
+    BRAIN_BUTTON, MATCH, MUTATORS, MUTATORS_BUTTON, PLAY, PLAY_THE_MACHINE, install)
 from check_native_settings import KEY, ROW, TO_THE_END
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tools"))
@@ -36,6 +42,8 @@ LISTED = f"library.row.{packs.REGISTRY}.{PACK}"
 GET = "library.action.get"
 UPDATE = "library.action.update"
 UNINSTALL = "library.action.uninstall"
+MUTATOR, BRAIN = "keep-range", "ridge-walker"
+MUTATOR_TITLE, MUTATOR_RANGE = MUTATORS[MUTATOR]
 
 
 class Shelf:
@@ -90,12 +98,41 @@ def offers(shown, control):
     return f"Dialog control {control} " in f"Dialog oa_{shown.last}"
 
 
+def room_packages(folder):
+    """Writes the mutator and the brain of the battle rooms' check for the registry to pack."""
+    install(folder, brain=True)
+    levels = [{"id": "patrol", "name": "Patrol", "difficulty": "easy"},
+              {"id": "second", "name": "Second", "difficulty": "hard"}]
+    listed = {"supportedGames": ["kingdoms"], "works_with": ["*"]}
+    return (
+        (folder / "Mutators" / MUTATOR, "oamut", MUTATOR_TITLE, {**listed, "layers": ["units"]}),
+        (folder / "Brains" / BRAIN, "oabrain", "Ridge Walker", {**listed, "levels": levels}),
+    )
+
+
+def check_room(shelf):
+    """Gets the mutator and the brain, then chooses and plays both in a battle room."""
+    for kind, package in (("mutators", MUTATOR), ("brains", BRAIN)):
+        got = shelf.walk(f"got {package}", BOOKS, REFRESH, f"library.tab.{kind}",
+                         f"library.row.{packs.REGISTRY}.{package}", GET)
+        require(got, (shelf.user / kind.capitalize() / package).is_dir(),
+                f"GET did not install {package}")
+    played = shelf.walk(
+        "played", PLAY_THE_MACHINE, MUTATORS_BUTTON, f"mutators.row.{MUTATOR}.switch.on",
+        "mutators.use", BRAIN_BUTTON, f"brains.row.{BRAIN}", "brains.use", PLAY)
+    require(played, f"brain match: seat 2 {BRAIN} 1.0 level patrol" in played.report,
+            "the match does not play the brain")
+    found = MATCH.findall(played.report)
+    require(played, len(found) == 1 and int(found[0][0]) == MUTATOR_RANGE and MUTATOR in found[0][1],
+            f"the match played {found}, not {MUTATOR}")
+
+
 def check(game, tool, folder, keep):
-    """Takes one player through the pack's life."""
+    """Takes one player through the packages' life."""
     work = Path(folder) / "registry"
     work.mkdir()
     shelf = Shelf(game, Path(folder) / "player", keep)
-    registry = packs.PackRegistry(tool, work)
+    registry = packs.PackRegistry(tool, work, room_packages(Path(folder) / "source"))
     try:
         registry.add_to(shelf.user)
         found = shelf.library("found")
@@ -127,6 +164,7 @@ def check(game, tool, folder, keep):
         removed = shelf.library("removed", LISTED, UNINSTALL, "prompt.uninstall")
         require(removed, not (shelf.user / "Graphics" / PACK).exists(), "the pack is still installed")
         require(removed, offers(removed, GET), "the removed pack is not offered again")
+        check_room(shelf)
     finally:
         registry.close()
 
@@ -143,7 +181,8 @@ def main():
     with tempfile.TemporaryDirectory() as folder:
         (Path(folder) / "player").mkdir()
         check(options.game, options.tool, folder, options.keep)
-    print("Kingdoms' Library installed, updated and removed the registry's pack")
+    print("Kingdoms' Library installed, updated and removed the registry's pack, and a battle played its "
+          "mutator and brain")
 
 
 if __name__ == "__main__":

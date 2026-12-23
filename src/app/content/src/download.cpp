@@ -386,6 +386,50 @@ struct SavedItem {
     bool beside = false;
 };
 
+/// Finds a saved row's release in a registry's list, whichever game it is for.
+///
+/// The snapshot's entries hold only what is listed for the game that runs.
+///
+/// @param snapshot the catalogues in effect
+/// @param row the saved row
+/// @return true when a registry that is on lists that release
+bool listed_for_any_game(const Snapshot& snapshot, const SavedItem& row) {
+    for (const RegistryView& view : snapshot.registries) {
+        if (view.registry.descriptor.id != row.registry || !view.registry.enabled ||
+            view.registry.conflicting || view.status == RegistryStatus::needs_developer_mode ||
+            !view.catalogue)
+            continue;
+        for (const data::catalogue::Package& package : view.catalogue->packages)
+            if (package.id == row.key && package.release == row.release &&
+                package.sha256 == row.sha256 && package.kind == row.kind)
+                return true;
+    }
+    return false;
+}
+
+/// Writes one row of the saved queue.
+///
+/// @param[in,out] text the file's text
+/// @param row the row
+void append_saved_row(std::string& text, const SavedItem& row) {
+    const auto hex = sha::to_hex(row.sha256);
+    text += "  - registry: ";
+    text += yaml_quote(row.registry);
+    text += "\n    key: ";
+    text += yaml_quote(row.key);
+    text += "\n    kind: ";
+    text += yaml_quote(data::catalogue::kind_name(row.kind));
+    text += "\n    release: ";
+    text += std::to_string(row.release);
+    text += "\n    sha256: ";
+    text += yaml_quote(std::string(hex.begin(), hex.end()));
+    text += "\n    reason: ";
+    text += yaml_quote(reason_text(row.reason));
+    if (row.beside)
+        text += "\n    beside: true";
+    text += '\n';
+}
+
 /// Reads the saved queue. A missing file is an empty queue.
 ///
 /// @param path the queue file
@@ -629,6 +673,8 @@ struct Downloads::State {
     threads::ConditionVariable wake;
     DownloadsOptions options;
     std::deque<Item> items;
+    /// Saved rows for the other game's packages, written back as they were.
+    std::vector<SavedItem> other_games;
     uint64_t next_id = 1;
     uint64_t generation = 0;
     uint64_t dirty_stamp = 0;
@@ -722,6 +768,7 @@ struct Downloads::State {
     void save_queue();
 
     /// Reads the saved queue and queues the rows the catalogue still offers.
+    /// The rows of the other game's packages wait in the file for that game.
     void restore_queue();
 
     /// Downloads one item to the end, or until it pauses, fails or is cancelled.
@@ -1182,23 +1229,18 @@ void Downloads::State::save_queue() {
         for (const Item& item : items) {
             if (!still_open(item.state))
                 continue;
-            const auto hex = sha::to_hex(item.target.sha256);
-            text += "  - registry: ";
-            text += yaml_quote(item.target.registry);
-            text += "\n    key: ";
-            text += yaml_quote(item.target.key);
-            text += "\n    kind: ";
-            text += yaml_quote(data::catalogue::kind_name(item.target.kind));
-            text += "\n    release: ";
-            text += std::to_string(item.target.release);
-            text += "\n    sha256: ";
-            text += yaml_quote(std::string(hex.begin(), hex.end()));
-            text += "\n    reason: ";
-            text += yaml_quote(reason_text(item.reason));
-            if (item.target.beside)
-                text += "\n    beside: true";
-            text += '\n';
+            SavedItem row;
+            row.registry = item.target.registry;
+            row.key = item.target.key;
+            row.kind = item.target.kind;
+            row.release = item.target.release;
+            row.sha256 = item.target.sha256;
+            row.reason = item.reason;
+            row.beside = item.target.beside;
+            append_saved_row(text, row);
         }
+        for (const SavedItem& row : other_games)
+            append_saved_row(text, row);
     }
     const std::span<const uint8_t> bytes(
         reinterpret_cast<const uint8_t*>(text.data()), text.size()
@@ -1267,7 +1309,11 @@ void Downloads::State::restore_queue() {
                 }
             }
             if (package == nullptr && older == nullptr) {
-                dropped = true;
+                // Both games save their downloads in this file.
+                if (snap && listed_for_any_game(*snap, row))
+                    other_games.push_back(row);
+                else
+                    dropped = true;
                 continue;
             }
             bool duplicate = false;

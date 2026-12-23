@@ -2383,12 +2383,13 @@ std::string check_saved_mod(
 /// Written only when this start played a mutator. The weapon range, the grant
 /// the menu sorts first, and the build-menu priority are what the loaders read.
 /// A `--terrain` start that named its mutators on the command line also writes
-/// the battle save the Mutators account is stored in. A resumed loadout writes
-/// none, so resuming a save does not add a file beside it.
+/// the battle save the Mutators account is stored in, under `user_folder`. A
+/// resumed loadout writes none, so resuming a save does not add a file beside
+/// it.
 void note_played_mutators(
     Setup& setup,
     std::ostream& out,
-    const std::filesystem::path& mutators_folder,
+    const std::filesystem::path& user_folder,
     const LiveBattle* live,
     bool named
 );

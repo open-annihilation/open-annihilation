@@ -63,7 +63,8 @@ struct BrainMatchSources {
     /// victory rules end it.
     uint64_t ticks{};
     std::string map_name{};
-    std::filesystem::path user_folder{};
+    /// The folder the Library installs in. Installed brains are in its Brains.
+    std::filesystem::path packages_folder{};
     /// The room's match. Its choices play the computer players' seats alone.
     const ui::screens_skirmish::Battle* battle{};
     /// Two library specs separated by a comma, or empty when `battle` names them.

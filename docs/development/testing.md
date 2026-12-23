@@ -143,8 +143,9 @@ The check never calls a live registry.
 graphics pack for each game on 127.0.0.1 and work the Library of each by
 input events. The game finds its own pack and never the other's, installs it
 with Get, turns it off in Settings, updates it to a second release, finds it
-still off, and uninstalls it. They and the replay checks share the registry
-in `tools/native_registry.py`.
+still off, and uninstalls it. Kingdoms' check then gets a mutator and a brain,
+and chooses and plays both in a battle room. They and the replay checks share
+the registry in `tools/native_registry.py`.
 
 `native-replays-core-prime` (`--check-replays-core-prime`,
 `tools/check_native_replays_core_prime.py`) records one loopback game, then

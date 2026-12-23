@@ -1505,6 +1505,11 @@ A few things differ:
 A download that finishes during a game is installed when you are back at
 the menus.
 
+Kingdoms' battle rooms offer the brains and mutators installed in the
+**Brains** and **Mutators** folders of your Open Annihilation folder, where
+the Library puts them. The **Kingdoms** folder there holds saved games and
+recordings, not packages.
+
 ## Which downloads ask first
 
 **Downloads from Core Prime's registry install when you press the button,

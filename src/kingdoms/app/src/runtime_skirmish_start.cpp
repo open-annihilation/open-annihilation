@@ -196,7 +196,9 @@ bool start_skirmish(Runtime& runtime) {
         edited ? edited->map : runtime.maps.at(runtime.map_list.selection),
         {},
         nullptr,
-        options::battle_visuals(runtime.options)
+        options::battle_visuals(runtime.options),
+        nullptr,
+        packages_folder(runtime)
     );
     finish_start(runtime, problem, std::move(report), std::move(battle));
     return true;
@@ -328,7 +330,8 @@ std::string check_match(
     const oa::data::mod_profile::ModProfile* played_profile,
     const session::demo::Watch* watch,
     const ui::screens_options::BattleVisuals& visuals,
-    WarRoomScoreRead* scores
+    WarRoomScoreRead* scores,
+    const std::filesystem::path& packages_folder
 ) {
     completed = false;
     const auto castle_flag = oa::platform::environment_value("OA_CASTLE_CHECK");
@@ -896,7 +899,7 @@ std::string check_match(
         setup->camera = std::make_unique<match_calls::MatchCamera>(*setup);
         auto choices = read_camera_choices(
             std::nullopt,
-            user_folder / std::string(oa::data::key_library::keys_folder_name),
+            packages_folder / std::string(oa::data::key_library::keys_folder_name),
             {},
             picture && picture->run_keys ? *picture->run_keys : RunKeys{}
         );
@@ -934,7 +937,7 @@ std::string check_match(
         brains.seed = seed.value_or(1);
         brains.ticks = ticks;
         brains.map_name = std::string(map_name);
-        brains.user_folder = user_folder;
+        brains.packages_folder = packages_folder;
         brains.battle = battle;
         brains.brain_match = brain_match;
         brains.brain_levels = brain_levels;
@@ -1251,7 +1254,7 @@ std::string check_match(
         out << "\nPending:" << pending << missing;
     out << '\n';
     if (!setup->mutator_loadout.empty())
-        note_played_mutators(*setup, out, mutators_folder, live, !play_none && !mutators.empty());
+        note_played_mutators(*setup, out, user_folder, live, !play_none && !mutators.empty());
     if (budget_run && setup) {
         namespace cache = present::terrain_cache;
         const auto& xp = cache::budget_for(cache::Platform::windows_xp);

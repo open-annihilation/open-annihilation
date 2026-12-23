@@ -805,7 +805,8 @@ bool poll_room(Runtime& runtime) {
             {},
             nullptr,
             options::battle_visuals(runtime.options),
-            runtime.war_room_launch_active ? &score_read : nullptr
+            runtime.war_room_launch_active ? &score_read : nullptr,
+            packages_folder(runtime)
         );
         if (!problem.empty())
             return connection_error(runtime, problem);

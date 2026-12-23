@@ -95,6 +95,7 @@ void install_brain(const fs::path& user) {
 
 /// The run with a room open, and the layer over it.
 struct World {
+    app::Launch launch{};
     app::Runtime runtime{};
     OaLayer* layer{};
 
@@ -102,7 +103,11 @@ struct World {
         runtime.store = std::make_unique<oa::AssetStore>(installation);
         runtime.store->discover(oa::kingdoms_discovery_plan());
         runtime.sound = std::make_unique<app::GameSound>();
-        runtime.user_folder = user;
+        // The Library's packages are in the player's folder, and Kingdoms'
+        // own files in another one.
+        launch.user_folder = user;
+        runtime.launch = &launch;
+        runtime.user_folder = user / "Kingdoms";
         runtime.mutators_folder = user / "Mutators";
         // The main menu's size, which every menu keeps.
         runtime.screen.width = 640;

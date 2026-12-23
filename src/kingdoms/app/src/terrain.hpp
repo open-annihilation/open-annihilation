@@ -214,7 +214,8 @@ struct WarRoomScoreRead;
 /// @param mutators_folder the Mutators folder a saved loadout is resolved from
 /// @param no_mutators play none, including a loadout a resume would apply
 /// @param brain_match two library specs, empty for the computer player
-/// @param user_folder the player's folder, where installed brains are kept
+/// @param user_folder where Kingdoms keeps saves and fetched maps
+/// @param packages_folder the folder that holds the installed brains and key layouts
 /// @param map_name the map name a brain-match report prints; empty uses `name`
 /// @param brain_levels one level for each brain-match seat, empty for the default
 /// @param[out] live owner of the match after setup, absent for bounded replays
@@ -251,7 +252,8 @@ struct WarRoomScoreRead;
     std::string_view brain_levels = {},
     const session::demo::Watch* watch = nullptr,
     const ui::screens_options::BattleVisuals& visuals = {},
-    WarRoomScoreRead* scores = nullptr
+    WarRoomScoreRead* scores = nullptr,
+    const std::filesystem::path& packages_folder = {}
 );
 
 } // namespace oa::kingdoms::app

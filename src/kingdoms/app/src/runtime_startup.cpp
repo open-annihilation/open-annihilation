@@ -10,7 +10,7 @@
 namespace oa::kingdoms::app {
 
 CommandMutators
-resolve_command_mutators(const Launch& launch, const std::filesystem::path& user_folder) {
+resolve_command_mutators(const Launch& launch, const std::filesystem::path& packages_folder) {
     CommandMutators out;
     if (launch.no_mutators) {
         std::string named;
@@ -28,7 +28,7 @@ resolve_command_mutators(const Launch& launch, const std::filesystem::path& user
     if (launch.mutators.empty())
         return out;
     const oa::data::mutator_library::Listing listing = oa::data::mutator_library::list_installed(
-        user_folder / std::string(oa::data::mutator_library::mutators_folder_name)
+        packages_folder / std::string(oa::data::mutator_library::mutators_folder_name)
     );
     auto run =
         oa::data::mutators::resolve_run_list(launch.mutators, launch.mutator_versions, listing);

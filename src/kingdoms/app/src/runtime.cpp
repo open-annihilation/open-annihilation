@@ -282,11 +282,13 @@ int started(const Launch& launch, const RunningExtensions* active_extensions) {
     const auto folder = !launch.user_folder || launch.user_folder->empty()
                             ? oa::platform::preferences::default_user_folder() / "Kingdoms"
                             : *launch.user_folder;
+    // The Library installs every game's packages there.
+    const auto packages = packages_folder(runtime);
     // This directory holds Keys.tdf alone, so a loose root here cannot shadow a save.
     runtime.custom_keys = folder / "keys" / "Keys.tdf";
     if (runtime.session.context == &runtime)
         runtime.session.open_recordings = open_recordings_library;
-    CommandMutators command_mutators = resolve_command_mutators(launch, folder);
+    CommandMutators command_mutators = resolve_command_mutators(launch, packages);
     if (!command_mutators.error.empty()) {
         write_problem(command_mutators.error);
         return 2;
@@ -300,10 +302,9 @@ int started(const Launch& launch, const RunningExtensions* active_extensions) {
     }
     runtime.ground.run_keys = &runtime.run_keys;
     runtime.user_folder = folder;
-    // The Library installs the packs of every game there.
-    runtime.ground.graphics =
-        packages_folder(runtime) / oa::app::package_install::oagfx::graphics_folder_name;
-    runtime.mutators_folder = folder / std::string(oa::data::mutator_library::mutators_folder_name);
+    runtime.ground.graphics = packages / oa::app::package_install::oagfx::graphics_folder_name;
+    runtime.mutators_folder =
+        packages / std::string(oa::data::mutator_library::mutators_folder_name);
     if (launch.no_mutators)
         runtime.no_mutators = true;
     runtime.saves = launch.saves;

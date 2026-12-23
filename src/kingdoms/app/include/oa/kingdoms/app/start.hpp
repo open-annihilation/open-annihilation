@@ -221,7 +221,7 @@ struct Launch : oa::app::GameStartFacts {
 /// @return what start_from_command_line returns
 [[nodiscard]] int start_program(const oa::app::GameStartFacts& facts);
 
-/// Mutators named on the command line, resolved once against a user folder.
+/// Mutators named on the command line, resolved once against the installed ones.
 struct CommandMutators {
     /// The packages to play, in the order given. Empty plays none.
     std::vector<oa::data::mutators::ResolvedMutator> chosen{};
@@ -232,7 +232,7 @@ struct CommandMutators {
     std::string refused{};
 };
 
-/// Resolves `launch.mutators` in `user_folder`'s Mutators directory.
+/// Resolves `launch.mutators` in `packages_folder`'s Mutators directory.
 ///
 /// Uses the shared listing, `resolve_run_choice` and `list_refusal`, as the
 /// Total Annihilation start does. `--no-mutators` plays none and, when names
@@ -241,9 +241,9 @@ struct CommandMutators {
 /// with status 2.
 ///
 /// @param launch the start, including the names and `--no-mutators`
-/// @param user_folder the folder this run keeps the player's files in
+/// @param packages_folder the folder the Library installs packages in
 /// @return the packages, or the refusal
 [[nodiscard]] CommandMutators
-resolve_command_mutators(const Launch& launch, const std::filesystem::path& user_folder);
+resolve_command_mutators(const Launch& launch, const std::filesystem::path& packages_folder);
 
 } // namespace oa::kingdoms::app

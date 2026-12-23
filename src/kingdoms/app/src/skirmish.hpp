@@ -505,7 +505,8 @@ void set_battle_screenshots(LiveBattle& battle, const std::filesystem::path& fol
 ///        and a resume refuses a save played with another mod
 /// @param map_side the played profile's side, or null for the side the original game ships
 /// @param brain_match two library specs, empty for the computer player
-/// @param user_folder the player's folder, where installed brains are kept
+/// @param user_folder where Kingdoms keeps saves and fetched maps
+/// @param packages_folder the folder that holds the installed brains and key layouts
 /// @param map_name the map name the brain-match report prints
 /// @param brain_levels one level for each brain-match seat, empty for the default
 /// @return a data error, empty when setup was checked
@@ -549,7 +550,8 @@ void set_battle_screenshots(LiveBattle& battle, const std::filesystem::path& fol
     const oa::data::mod_profile::ModProfile* played_profile = nullptr,
     const session::demo::Watch* watch = nullptr,
     const ui::screens_options::BattleVisuals& visuals = {},
-    WarRoomScoreRead* scores = nullptr
+    WarRoomScoreRead* scores = nullptr,
+    const std::filesystem::path& packages_folder = {}
 );
 
 } // namespace oa::kingdoms::app

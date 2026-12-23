@@ -282,7 +282,8 @@ std::string check_terrain(
     std::string_view brain_levels,
     const session::demo::Watch* watch,
     const ui::screens_options::BattleVisuals& visuals,
-    WarRoomScoreRead* scores
+    WarRoomScoreRead* scores,
+    const std::filesystem::path& packages_folder
 ) {
     match_completed = false;
     const oa::data::limits::MapSide* map_side = played_side_of(profile);
@@ -387,7 +388,8 @@ std::string check_terrain(
             profile,
             watch,
             visuals,
-            scores
+            scores,
+            packages_folder
         );
         if (!problem.empty()) {
             // The caller prints this report when the match is refused. Leaving

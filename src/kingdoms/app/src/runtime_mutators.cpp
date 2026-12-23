@@ -57,7 +57,7 @@ std::string mount_match_mutators(
     std::vector<mut::ResolvedMutator> playing = chosen;
     std::filesystem::path folder = mutators_folder;
     if (folder.empty()) {
-        folder = oa::platform::preferences::default_user_folder() / "Kingdoms" /
+        folder = oa::platform::preferences::default_user_folder() /
                  std::string(oa::data::mutator_library::mutators_folder_name);
     }
     if (no_mutators)
@@ -124,7 +124,7 @@ std::string check_saved_mod(
 void note_played_mutators(
     Setup& setup,
     std::ostream& out,
-    const std::filesystem::path& mutators_folder,
+    const std::filesystem::path& user_folder,
     const LiveBattle* live,
     bool named
 ) {
@@ -161,9 +161,8 @@ void note_played_mutators(
         << ", ARAKING/ARAWALL priority " << *priority << ", loadout " << setup.mutator_loadout;
     const bool write_save = live == nullptr && named;
     if (write_save) {
-        if (!mutators_folder.empty()) {
-            const std::filesystem::path save =
-                mutators_folder.parent_path() / "SavedGames" / "mutators.tak";
+        if (!user_folder.empty()) {
+            const std::filesystem::path save = user_folder / "SavedGames" / "mutators.tak";
             std::error_code error;
             std::filesystem::create_directories(save.parent_path(), error);
             if (!error) {

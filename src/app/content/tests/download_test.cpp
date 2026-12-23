@@ -1609,6 +1609,58 @@ void test_saved_oamut_kind() {
     OA_CHECK(text.find("could not be read") == std::string::npos);
 }
 
+/// Both games save their downloads in one file. A game that does not list a
+/// package leaves its row there, and the package's own game takes it up.
+void test_other_game_keeps_its_row() {
+    Session session("f10-games", 60, 0x4e);
+    if (!session.open())
+        return;
+    const fs::path queue = session.downloads() / std::string(content::queue_file_name);
+    std::error_code error;
+    fs::create_directories(queue.parent_path(), error);
+    OA_CHECK(!error);
+    const auto row = [&session](std::string_view key) {
+        return "  - registry: \"" + session.registry_id + "\"\n    key: \"" + std::string(key) +
+               "\"\n    kind: \"oamod\"\n    release: " + std::to_string(session.release) +
+               "\n    sha256: \"" + session.package.hex + "\"\n    reason: \"install\"\n";
+    };
+    {
+        // The second row's package is in no list, so the file is written again.
+        std::ofstream out(queue);
+        out << "queue: 1\nitems:\n" << row(session.package_id) << row("gone");
+        OA_CHECK(static_cast<bool>(out));
+    }
+    const auto totala = session.service->snapshot();
+    // The package names no game, so it is Total Annihilation's.
+    const content::Snapshot kingdoms = content::make_snapshot(totala->registries, {}, "kingdoms");
+    OA_CHECK(kingdoms.entries.empty());
+    {
+        content::Downloads downloads(session.queue_options());
+        downloads.start(kingdoms);
+        OA_CHECK(wait_until(
+            [&] {
+                const std::vector<uint8_t> bytes = file_bytes(queue);
+                return std::string(bytes.begin(), bytes.end()).find("gone") == std::string::npos;
+            },
+            kBusyWaitMs
+        ));
+        OA_CHECK(downloads.view().empty());
+    }
+    const std::vector<uint8_t> bytes = file_bytes(queue);
+    OA_CHECK(
+        std::string(bytes.begin(), bytes.end()) == "queue: 1\nitems:\n" + row(session.package_id)
+    );
+    content::Downloads own(session.queue_options());
+    own.start(*totala);
+    OA_CHECK(wait_until([&] { return !own.view().empty(); }, kBusyWaitMs));
+    if (own.view().empty())
+        return;
+    const uint64_t id = own.view().front().item;
+    OA_CHECK(own.view().front().target.key == session.package_id);
+    finish(own, id, content::InstallOutcome::installed);
+    OA_CHECK(wait_state(own, id, content::DownloadState::done, kBusyWaitMs));
+}
+
 void test_drop_changed_release() {
     Session session("f10-drop", 60, 0x4d);
     if (!session.open())
@@ -2226,6 +2278,7 @@ int main() {
     test_one_at_a_time();
     test_resume_after_restart();
     test_saved_oamut_kind();
+    test_other_game_keeps_its_row();
     test_drop_changed_release();
     test_saved_before_start();
     test_install_id_off();

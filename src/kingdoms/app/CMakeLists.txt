@@ -1053,13 +1053,14 @@ if(BUILD_TESTING)
       set_tests_properties(native-kingdoms-graphics-packs PROPERTIES TIMEOUT 300 PROCESSORS 3)
     endif()
     # A graphics pack from a registry on this machine: found, installed by GET,
-    # turned off, updated and still off, and removed, by input events.
+    # turned off, updated and still off, and removed, by input events. Then a
+    # mutator and a brain from it are chosen in a battle room and played.
     if(TARGET oa-tool)
       oa_add_kingdoms_native_check(native-kingdoms-library-registry ${Python3_EXECUTABLE}
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_library_registry.py"
         --tool $<TARGET_FILE:oa-tool> $<TARGET_FILE:oa-game>)
       if(TEST native-kingdoms-library-registry)
-        set_tests_properties(native-kingdoms-library-registry PROPERTIES TIMEOUT 300)
+        set_tests_properties(native-kingdoms-library-registry PROPERTIES TIMEOUT 600)
       endif()
     endif()
     # Settings over the main menu, a battle's menu and exit panel and the menu

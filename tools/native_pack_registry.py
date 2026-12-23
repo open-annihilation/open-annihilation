@@ -6,7 +6,7 @@
 The native checks of both games' Libraries read it: each finds the pack for
 its own game and not the other's, and publish lists a new release of both.
 The packs are drawn here, one colour each; nothing in them is read from a
-game.
+game. A check may add packages of other kinds from folders it wrote.
 """
 
 import json
@@ -40,7 +40,9 @@ assets:
 class PackRegistry:
     """The registry, served from a folder of its own until close."""
 
-    def __init__(self, tool, work):
+    def __init__(self, tool, work, others=()):
+        """Serves the packs, and each other package: its folder and its catalogue facts."""
+        self.others = others
         self.tool = tool
         self.work = work
         self.served = work / "serve"
@@ -71,19 +73,24 @@ class PackRegistry:
         (folder / "oagfx.yaml").write_text(
             MANIFEST.format(id=pack, name=name, version=version, game=game), encoding="utf-8")
         (folder / "panel.rgba").write_bytes(bytes((40, 80, 20 * release, 255)))
-        packed = self.work / f"{pack}-{release}.oagfx"
+        return self.serve_package(
+            folder, "oagfx", pack, name, release, version, {"supportedGames": [game]})
+
+    def serve_package(self, folder, kind, package, name, release, version, facts):
+        """Packs a folder, serves the file and returns its catalogue entry."""
+        packed = self.work / f"{package}-{release}.{kind}"
         native_registry.require_command(
             native_registry.run(
                 [self.tool, "pack", str(folder), "--out", str(packed), "--force"], self.work),
             "pack")
-        entry = native_registry.package("oagfx", pack, name, release, packed, version)
-        entry["supportedGames"] = [game]
-        shutil.copy2(packed, self.served / "v1" / "p" / f"{entry['sha256']}.oagfx")
-        self.state.files[entry["sha256"]] = "oagfx"
+        entry = native_registry.package(kind, package, name, release, packed, version)
+        entry.update(facts)
+        shutil.copy2(packed, self.served / "v1" / "p" / f"{entry['sha256']}.{kind}")
+        self.state.files[entry["sha256"]] = kind
         return entry
 
     def publish(self, release):
-        """Lists a release of both packs."""
+        """Lists a release of both packs, and the first of every other package."""
         catalogue = self.served / "v1" / "catalogue.json"
         catalogue.write_text(json.dumps({
             "catalogue": 1,
@@ -92,7 +99,9 @@ class PackRegistry:
             "generated": "2026-11-01T00:00:00Z",
             "expires": "2027-11-01T00:00:00Z",
             "keys": [{"id": REGISTRY, "public": self.public}],
-            "packages": [self.pack(game, release) for game in PACKS],
+            "packages": [self.pack(game, release) for game in PACKS]
+            + [self.serve_package(folder, kind, folder.name, name, 1, "1.0", facts)
+               for folder, kind, name, facts in self.others],
         }), encoding="utf-8")
         native_registry.sign(self.tool, self.work, catalogue)
 
