@@ -5,6 +5,7 @@
 #include "oa/kingdoms/present/core.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/kingdoms/present/core/require_hook.hpp"
 #include "oa/kingdoms/present/palette.hpp"
 #include "oa/present/drawing/lines.hpp"
 
@@ -28,14 +29,6 @@ constexpr int32_t points = 1, pairs = 2, strip = 3;
 constexpr uint16_t opaque = 0x8000;
 constexpr int32_t sample_step = 1 << 16;
 constexpr int32_t packed_rows = 8, index_runs = 7;
-
-/// Requires a binding for every operation reached by a draw.
-template <class F>
-F require(F fn, std::string_view name) {
-    if (!fn)
-        not_implemented(name);
-    return fn;
-}
 
 /// Subtracts screen coordinates with 32-bit wrap before conversion to double.
 int32_t difference(int32_t a, int32_t b) {
@@ -212,16 +205,17 @@ oa_ref32 register_texture(
 ) {
     const auto handle = backend.buffers.allocate(sizeof(SoftwareTexture));
     auto* record = new (backend.buffers.bytes(handle).data()) SoftwareTexture{};
-    const auto& texture = require(backend.hooks.build, "render_build_texture")(
-        *record,
-        backend.hooks.pixels,
-        pixels,
-        uint32_t(format),
-        uint32_t(width),
-        uint32_t(height),
-        palette,
-        uint8_t(copy)
-    );
+    const auto& texture =
+        require_hook(backend.hooks.build, "render_build_texture", not_implemented)(
+            *record,
+            backend.hooks.pixels,
+            pixels,
+            uint32_t(format),
+            uint32_t(width),
+            uint32_t(height),
+            palette,
+            uint8_t(copy)
+        );
     auto& counts = backend.counts;
     counts.textures = int32_t(uint32_t(counts.textures) + 1);
     if (counts.textures > counts.most_textures)
@@ -261,7 +255,9 @@ void SoftwareBackend::release_surface(oa_ref32& handle) {
     auto& texture = *reinterpret_cast<SoftwareTexture*>(buffers.bytes(handle).data());
     counts.textures = difference(counts.textures, 1);
     counts.bytes = int32_t(uint32_t(counts.bytes) - storage_bytes(texture));
-    require(hooks.release_pixels, "render_release_flagged_pair")(texture, hooks.pixels);
+    require_hook(hooks.release_pixels, "render_release_flagged_pair", not_implemented)(
+        texture, hooks.pixels
+    );
     buffers.release(handle);
     handle = 0;
 }
@@ -296,10 +292,12 @@ uint32_t SoftwareBackend::setup_frame(
     int32_t flags,
     int32_t fullscreen
 ) {
-    require(hooks.configure, "configure draw prefix")(
+    require_hook(hooks.configure, "configure draw prefix", not_implemented)(
         hooks.context, record.draw, device, window, width, height, depth, flags, fullscreen, true
     );
-    return require(hooks.open_frame, "open software frame")(hooks.context, record);
+    return require_hook(hooks.open_frame, "open software frame", not_implemented)(
+        hooks.context, record
+    );
 }
 
 namespace {
@@ -307,7 +305,7 @@ namespace {
 /// Resolves the frame owner's sample blocks just for the duration of a draw.
 template <auto draw>
 void write_span(void*, const PictureAccess& access, const SoftwareSpan& span) {
-    const auto resolve = require(access.resolve, "resolve_texture_pixels");
+    const auto resolve = require_hook(access.resolve, "resolve_texture_pixels", not_implemented);
     const auto& texture = span.texture;
     blit::Picture picture{};
     picture.width = int32_t(texture.width);
@@ -446,7 +444,9 @@ void SoftwareBackend::blit_sprite(const SoftwareTexture& texture, const HandlerQ
         d.key = texture.indices ? record.index_key : record.sample_key;
     if (record.weighted_blend)
         d.shade = weights(quad);
-    require(spans.writers[slot], "software span")(spans.context, hooks.pixels, span);
+    require_hook(spans.writers[slot], "software span", not_implemented)(
+        spans.context, hooks.pixels, span
+    );
 }
 
 namespace {

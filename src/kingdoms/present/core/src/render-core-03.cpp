@@ -6,6 +6,7 @@
 
 #include "oa/formats/hpi.hpp"
 #include "oa/kingdoms/data/defs_misc.hpp"
+#include "oa/kingdoms/present/core/require_hook.hpp"
 #include "oa/kingdoms/present/palette.hpp"
 
 #include <algorithm>
@@ -26,25 +27,19 @@ std::span<const std::string_view> pending_render_core_03() noexcept {
 
 namespace {
 
-/// Names a missing operation at the point the draw needs it.
-template <class T>
-T required(T operation, const char* name) {
-    if (!operation)
-        not_implemented(name);
-    return operation;
-}
-
 /// Holds the renderer until all changes to the resource are complete.
 struct RendererLock {
     const PictureHooks& hooks;
 
     /// Acquires the active renderer.
     explicit RendererLock(const PictureHooks& operations) : hooks(operations) {
-        required(hooks.lock, "lock_renderer")(hooks.context);
+        require_hook(hooks.lock, "lock_renderer", not_implemented)(hooks.context);
     }
 
     /// Ends a renderer update.
-    ~RendererLock() { required(hooks.unlock, "unlock_renderer")(hooks.context); }
+    ~RendererLock() {
+        require_hook(hooks.unlock, "unlock_renderer", not_implemented)(hooks.context);
+    }
 };
 
 /// Adds two pixel coordinates with 32-bit wrap.
@@ -103,7 +98,7 @@ oa_ref32 render_upload_cached_image(
     );
     const RendererLock lock(hooks);
     constexpr int32_t opaque_picture = 2;
-    const oa_ref32 handle = required(hooks.upload, "upload_picture")(
+    const oa_ref32 handle = require_hook(hooks.upload, "upload_picture", not_implemented)(
         hooks.context, opaque_picture, width, height, frame->pixels(), 0, 0
     );
     frame.reset();
@@ -117,7 +112,9 @@ oa_ref32 render_upload_cached_image(
 void render_release_cached_pictures(PictureCache& cache, const PictureHooks& hooks) {
     const RendererLock lock(hooks);
     for (auto& entry : cache)
-        required(hooks.release, "release_picture")(hooks.context, entry.second);
+        require_hook(hooks.release, "release_picture", not_implemented)(
+            hooks.context, entry.second
+        );
     cache.clear();
 }
 
@@ -133,7 +130,7 @@ void render_release_surface(
     if (piece.resource) {
         const RendererLock lock(hooks);
         oa_ref32 resource = piece.resource;
-        required(hooks.release, "release_picture")(hooks.context, resource);
+        require_hook(hooks.release, "release_picture", not_implemented)(hooks.context, resource);
         piece.resource = 0;
     }
     piece.uploaded_pixels = 0;
@@ -142,8 +139,9 @@ void render_release_surface(
 void render_read_renderinfo(
     const AssetStore& assets, int32_t& transparent_colour, const PictureFileHooks& files
 ) {
-    const auto path =
-        required(files.path, "vfs_build_variant_path")(files.context, "gamedata", "Render", "TDF");
+    const auto path = require_hook(files.path, "vfs_build_variant_path", not_implemented)(
+        files.context, "gamedata", "Render", "TDF"
+    );
     const auto file = assets.read_if_present(path);
     if (!file)
         return;
@@ -157,10 +155,12 @@ void render_read_renderinfo(
 
 PictureSurface*
 render_bitmap_path(const char* name, ImageColour* palette, const PictureFileHooks& files) {
-    const auto path =
-        required(files.path, "vfs_build_variant_path")(files.context, "bitmaps", name, "PCX");
-    auto* picture =
-        required(files.load_pcx, "load_pcx_surface")(files.context, path.c_str(), palette);
+    const auto path = require_hook(files.path, "vfs_build_variant_path", not_implemented)(
+        files.context, "bitmaps", name, "PCX"
+    );
+    auto* picture = require_hook(files.load_pcx, "load_pcx_surface", not_implemented)(
+        files.context, path.c_str(), palette
+    );
     if (!picture) {
         std::fprintf(stderr, "%s\n", path.c_str());
         std::exit(1);
@@ -174,8 +174,12 @@ namespace {
 void install_palette(KingdomsEffect& effect, const PictureHooks& hooks, bool replace) {
     const RendererLock lock(hooks);
     if (replace && effect.palette_handle)
-        required(hooks.release_palette, "release_palette")(hooks.context, effect);
-    effect.palette_handle = required(hooks.create_palette, "create_palette")(hooks.context, effect);
+        require_hook(hooks.release_palette, "release_palette", not_implemented)(
+            hooks.context, effect
+        );
+    effect.palette_handle = require_hook(hooks.create_palette, "create_palette", not_implemented)(
+        hooks.context, effect
+    );
 }
 
 /// Takes one unsigned colour component.
@@ -231,14 +235,16 @@ void render_write_palette_ramp(
 }
 
 void render_log_texture_counts(TextureCounts& counts, bool enabled, const CountFontHooks& font) {
-    void* draw = required(font.lock, "lock_font")(font.context);
+    void* draw = require_hook(font.lock, "lock_font", not_implemented)(font.context);
     if (enabled) {
         constexpr int32_t left = 5, top = 310, spacing = 10, colour = -1, style = 0x200;
         int32_t y = top;
         auto line = [&](const char* format, auto... values) {
             char text[256]{};
             std::snprintf(text, sizeof text, format, values...);
-            required(font.line, "draw_text")(font.context, draw, left, y, text, colour, style);
+            require_hook(font.line, "draw_text", not_implemented)(
+                font.context, draw, left, y, text, colour, style
+            );
             y += spacing;
         };
         const bool any = counts.polys != 0;
@@ -269,7 +275,7 @@ void render_log_texture_counts(TextureCounts& counts, bool enabled, const CountF
         counts.polys = counts.shadows = counts.total_x = counts.total_y = 0;
         counts.changed = counts.changed_bytes = 0;
     }
-    required(font.unlock, "unlock_font")(font.context);
+    require_hook(font.unlock, "unlock_font", not_implemented)(font.context);
 }
 
 namespace {
@@ -301,11 +307,11 @@ FramePixels prepare(
 ) {
     const auto& access = work.access;
     FramePixels frame{};
-    const auto resolve = required(access.resolve, "resolve_picture");
+    const auto resolve = require_hook(access.resolve, "resolve_picture", not_implemented);
     std::memcpy(&frame.sprite, resolve(access.context, source.frame), sizeof(Picture));
     frame.colours = reinterpret_cast<const ImageColour*>(resolve(access.context, source.palette));
     const auto& sprite = frame.sprite;
-    required(work.extent, "render_round_surface_extent")(
+    require_hook(work.extent, "render_round_surface_extent", not_implemented)(
         work.context, sprite.width, sprite.height, frame.pitch, frame.rows
     );
     if (frame.pitch <= 0 || frame.rows <= 0 ||
@@ -314,7 +320,7 @@ FramePixels prepare(
         not_implemented("TmpSurf storage");
     frame.pixels = work.scratch.data();
     PictureSurface target{};
-    required(access.refer, "refer_picture");
+    require_hook(access.refer, "refer_picture", not_implemented);
     init_surface(target, frame.pitch, frame.rows, frame.pitch, frame.pixels, access);
     (void)render_fill_surface(access, target, sprite.key);
     render_blit_frame_tree(
@@ -443,7 +449,9 @@ uint8_t draw_edges(
             false
         );
         const RendererLock lock(hooks);
-        required(hooks.refresh, "refresh_texture")(hooks.context, edges.surfaces[i]);
+        require_hook(hooks.refresh, "refresh_texture", not_implemented)(
+            hooks.context, edges.surfaces[i]
+        );
     }
     return 1;
 }
@@ -506,8 +514,9 @@ void render_draw_alpha_marker(
     constexpr unsigned alpha_shift = 24;
     constexpr int32_t fan_capability = 4, alpha_mode = 6;
     const RendererLock lock(hooks);
-    const bool fan =
-        required(hooks.query, "renderer_capability")(hooks.context, fan_capability) != 0;
+    const bool fan = require_hook(hooks.query, "renderer_capability", not_implemented)(
+                         hooks.context, fan_capability
+                     ) != 0;
     const auto vertex = [](float u, float v, uint32_t colour = marker_white) {
         return MarkerVertex{u, v, 0.0f, 1.0f, colour, 0, 0.0f, 0.0f};
     };
@@ -518,9 +527,11 @@ void render_draw_alpha_marker(
                 bottom = static_cast<float>(add(y, height));
     const auto centre = vertex(cx, cy, (alpha << alpha_shift) | marker_white);
     if (!fan) {
-        required(hooks.mode, "marker_mode")(hooks.context, alpha_mode);
+        require_hook(hooks.mode, "marker_mode", not_implemented)(hooks.context, alpha_mode);
         const auto quad = [&](std::array<MarkerVertex, 4> corners) {
-            required(hooks.quad, "draw_marker_quad")(hooks.context, texture, corners);
+            require_hook(hooks.quad, "draw_marker_quad", not_implemented)(
+                hooks.context, texture, corners
+            );
         };
         quad({vertex(left, top), vertex(cx, top), centre, vertex(left, cy)});
         quad({vertex(cx, top), vertex(right, top), vertex(right, cy), centre});
@@ -563,12 +574,14 @@ void render_draw_alpha_marker(
     constexpr int32_t texture_state = 1, blend_enable = 27, source_blend = 19,
                       destination_blend = 20;
     constexpr int32_t source_alpha = 5, inverse_alpha = 6, triangle_fan = 6;
-    const auto state = required(hooks.state, "marker_state");
+    const auto state = require_hook(hooks.state, "marker_state", not_implemented);
     state(hooks.context, texture_state, 0);
     state(hooks.context, blend_enable, 1);
     state(hooks.context, source_blend, source_alpha);
     state(hooks.context, destination_blend, inverse_alpha);
-    required(hooks.fan, "draw_marker_fan")(hooks.context, triangle_fan, vertices);
+    require_hook(hooks.fan, "draw_marker_fan", not_implemented)(
+        hooks.context, triangle_fan, vertices
+    );
 }
 
 } // namespace oa::kingdoms::present::core

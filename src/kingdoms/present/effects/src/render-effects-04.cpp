@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include "oa/kingdoms/present/core/require_hook.hpp"
 #include "oa/kingdoms/present/effects.hpp"
 
 #include "oa/present/model_pipeline.hpp"
@@ -25,13 +26,7 @@ constexpr int32_t random_range = oa::base::rand15::kRand15Max + 1;
 constexpr int32_t absent = -1;
 constexpr int fraction_bits = 16;
 
-/// Names an operation missing from the owner.
-template <class F>
-F require(F operation, std::string_view name) {
-    if (!operation)
-        not_implemented(name);
-    return operation;
-}
+using core::require_hook;
 
 /// Adds two fixed-point values with wrapping.
 int32_t add(int32_t a, int32_t b) {
@@ -47,7 +42,9 @@ int32_t difference(int32_t a, int32_t b) {
 const formats::gaf::Sequence* picture(oa_ref32 token, const PictureHooks& pictures) {
     if (!token)
         return nullptr;
-    return &require(pictures.sequence, "effect sequence")(pictures.context, token);
+    return &require_hook(pictures.sequence, "effect sequence", not_implemented)(
+        pictures.context, token
+    );
 }
 
 /// Binds a picture without disturbing the bytes between repeat and sequence.
@@ -100,14 +97,16 @@ Record& flying_record(EffectCacheBuffer& cache, oa_ref32 slot) {
 
 /// Locks the current drawing backend.
 oa_ref32 lock(const core::HandlerDrawHooks& draw) {
-    auto& holder = require(draw.holder, "draw holder")(draw.context);
-    return require(draw.acquire, "acquire draw backend")(draw.context, holder);
+    auto& holder = require_hook(draw.holder, "draw holder", not_implemented)(draw.context);
+    return require_hook(draw.acquire, "acquire draw backend", not_implemented)(
+        draw.context, holder
+    );
 }
 
 /// Releases the current drawing backend.
 void unlock(const core::HandlerDrawHooks& draw) {
-    auto& holder = require(draw.holder, "draw holder")(draw.context);
-    require(draw.leave, "release draw backend")(draw.context, holder);
+    auto& holder = require_hook(draw.holder, "draw holder", not_implemented)(draw.context);
+    require_hook(draw.leave, "release draw backend", not_implemented)(draw.context, holder);
 }
 } // namespace
 
@@ -211,7 +210,9 @@ void render_draw_flying_pieces(
         root.transform_stamp = 0;
         if (root.flags & 2)
             block.machine.draw_count = 0;
-        require(draw.paint, "render_draw_unit_models")(draw.context, unit, block);
+        require_hook(draw.paint, "render_draw_unit_models", not_implemented)(
+            draw.context, unit, block
+        );
     }
 }
 
@@ -325,7 +326,7 @@ void render_spawn_world_effect(
     }
     if ((position.y >> fraction_bits) > world.game.sea_level) {
         constexpr int32_t size = 7, duration = 15, layer = 9;
-        require(world.hooks.column, "smoke column")(
+        require_hook(world.hooks.column, "smoke column", not_implemented)(
             world.hooks.context, position, size, duration, layer
         );
     }
@@ -334,7 +335,9 @@ void render_spawn_world_effect(
 void render_expire_effect_nodes(EffectStorage& storage, WorldEffects& world) {
     constexpr uint32_t light_ticks[] = {15, 22, 22};
     auto& pool = storage.pool;
-    require(world.hooks.settle, "settle flying pieces")(world.hooks.context, pool);
+    require_hook(world.hooks.settle, "settle flying pieces", not_implemented)(
+        world.hooks.context, pool
+    );
     oa_ref32 previous = 0;
     auto slot = pool.effects.active;
     while (slot) {
@@ -365,7 +368,7 @@ void render_create_effect_manager(WorldEffects& world, std::unique_ptr<EffectSto
 
 void render_destroy_effect_manager(WorldEffects& world) {
     if (world.manager)
-        require(world.hooks.flush, "release flying pieces")(
+        require_hook(world.hooks.flush, "release flying pieces", not_implemented)(
             world.hooks.context, world.manager->pool
         );
     world.manager.reset();
@@ -384,7 +387,9 @@ void render_draw_effect_list(
     auto slot = nodes.at(list.head).next;
     while (slot != list.head) {
         const auto& node = nodes.at(slot);
-        require(hooks.smoke, "render_draw_smoke_sprite")(hooks.context, node.sprite);
+        require_hook(hooks.smoke, "render_draw_smoke_sprite", not_implemented)(
+            hooks.context, node.sprite
+        );
         slot = node.next;
     }
     unlock(hooks.device);
@@ -699,26 +704,31 @@ void render_spawn_unit_effect(PieceScene& scene, KingdomsOrder& order, CellPoint
     };
     // Both visibility probes use the bottom of the model.
     const CellPoint b{add(order.pos_x, row.extent_max_x), a.y, add(order.pos_z, row.extent_max_z)};
-    const auto visible = require(scene.outline.visible, "console_test_point_in_view");
+    const auto visible =
+        require_hook(scene.outline.visible, "console_test_point_in_view", not_implemented);
     if (!visible(scene.outline.context, a) && !visible(scene.outline.context, b))
         return;
     if (!order.target) {
         const auto& hooks = scene.hooks;
         if (!order.link_pad) {
             if (!row.model) {
-                require(hooks.prepare, "prepare model load")(hooks.context);
+                require_hook(hooks.prepare, "prepare model load", not_implemented)(hooks.context);
                 const char* name = row.unitname;
                 if (!hooks.object_name)
                     name = model_name(row, scene.names);
                 else if (row.object_name && *hooks.object_name(hooks.context, row))
                     name = hooks.object_name(hooks.context, row);
-                row.model = require(hooks.load, "load model")(hooks.context, name);
+                row.model =
+                    require_hook(hooks.load, "load model", not_implemented)(hooks.context, name);
                 row.extent_or_model =
-                    require(hooks.extent, "render_max_piece_extent")(hooks.context, row.model);
+                    require_hook(hooks.extent, "render_max_piece_extent", not_implemented)(
+                        hooks.context, row.model
+                    );
             }
-            order.link_pad = require(hooks.allocate, "render_alloc_model_object_state")(
-                hooks.context, row.model, row.side + uint32_t(offsetof(KingdomsSide, palette))
-            );
+            order.link_pad =
+                require_hook(hooks.allocate, "render_alloc_model_object_state", not_implemented)(
+                    hooks.context, row.model, row.side + uint32_t(offsetof(KingdomsSide, palette))
+                );
             auto& model = scene.models.at(order.link_pad);
             model.preview = 1;
             model.no_shadow = 1;
@@ -736,7 +746,7 @@ void render_spawn_unit_effect(PieceScene& scene, KingdomsOrder& order, CellPoint
         unit.pos_x = order.pos_x;
         unit.pos_y = order.pos_y;
         unit.pos_z = order.pos_z;
-        require(hooks.paint, "draw preview unit")(hooks.context, unit);
+        require_hook(hooks.paint, "draw preview unit", not_implemented)(hooks.context, unit);
     }
     point = {order.pos_x, order.pos_y, order.pos_z};
 }
@@ -785,11 +795,15 @@ void render_draw_sprite_ring(
             continue;
         const auto backend = lock(draw.device);
         constexpr int32_t source_factor = 8, destination_factor = 9;
-        require(draw.source, "source blend")(draw.context, backend, source_factor);
-        require(draw.destination, "destination blend")(draw.context, backend, destination_factor);
+        require_hook(draw.source, "source blend", not_implemented)(
+            draw.context, backend, source_factor
+        );
+        require_hook(draw.destination, "destination blend", not_implemented)(
+            draw.context, backend, destination_factor
+        );
         const auto cursor = scene.models.at(unit.script_machine).ring;
         const auto active = packed::load(cursor, picture(cursor.sequence, scene.pictures));
-        require(scene.pictures.draw, "ui_hud_draw_scene_node")(
+        require_hook(scene.pictures.draw, "ui_hud_draw_scene_node", not_implemented)(
             scene.pictures.context, animation::current_frame(active), x, y, 0, 1, uint32_t(alpha)
         );
         unlock(draw.device);
@@ -812,8 +826,10 @@ void render_draw_effect_pieces(
     for (auto slot = unit.node_list; slot;) {
         auto& order = scene.orders.at(slot);
         const auto enabled = [&](uint32_t bit) {
-            return (require(hooks.flags, "sim_named_record_at")(hooks.context, order.kind) & mask &
-                    bit) != 0;
+            return (require_hook(hooks.flags, "sim_named_record_at", not_implemented)(
+                        hooks.context, order.kind
+                    ) &
+                    mask & bit) != 0;
         };
         if (enabled(preview)) {
             point = saved;
@@ -827,24 +843,26 @@ void render_draw_effect_pieces(
         }
         if (enabled(path)) {
             point = saved;
-            require(hooks.path, "render_draw_cursor_path")(
+            require_hook(hooks.path, "render_draw_cursor_path", not_implemented)(
                 hooks.context, frame, order, point, style
             );
         }
         if (enabled(target)) {
             point = saved;
-            require(hooks.target, "render_draw_target_ring")(
+            require_hook(hooks.target, "render_draw_target_ring", not_implemented)(
                 hooks.context, frame, order, point, style
             );
         }
         if (enabled(weapon)) {
             point = saved;
-            require(hooks.weapon, "render_draw_weapon_overlay")(
+            require_hook(hooks.weapon, "render_draw_weapon_overlay", not_implemented)(
                 hooks.context, frame, order, point, style
             );
         }
         if (enabled(ranges) && !drawn) {
-            require(hooks.circles, "render_draw_range_rings")(hooks.context, frame, order);
+            require_hook(hooks.circles, "render_draw_range_rings", not_implemented)(
+                hooks.context, frame, order
+            );
             drawn = true;
         }
         slot = order.next;
@@ -855,7 +873,9 @@ void render_draw_effect_pieces(
         if (row.show_range && adjustment(scene, unit, row).radius)
             render_draw_sprite_ring(scene, unit, frame, {unit.pos_x, unit.pos_y, unit.pos_z});
         if (scene.show_ranges && scene.display_details && scene.display_ranges)
-            require(hooks.labels, "sim_load_unit_ranges")(hooks.context, frame, unit);
+            require_hook(hooks.labels, "sim_load_unit_ranges", not_implemented)(
+                hooks.context, frame, unit
+            );
     }
 }
 

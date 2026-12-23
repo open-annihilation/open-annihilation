@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Battle frame and selection drawing.
+#include "oa/kingdoms/present/core/require_hook.hpp"
 #include "oa/kingdoms/ui/hud.hpp"
 #include "oa/base/geometry/camera.hpp"
 #include "oa/base/game_math.hpp"
@@ -32,13 +33,7 @@ constexpr int32_t text_limit = 512;
 constexpr int32_t panel_width = 128;
 constexpr int32_t bar_height = 48;
 
-/// Ends the frame at the first missing service.
-template <class T>
-T need(T service, const char* name) {
-    if (!service)
-        not_implemented(name);
-    return service;
-}
+using present::core::require_hook;
 
 /// Checks an index against the storage supplied by the match.
 template <class T, size_t Extent>
@@ -60,26 +55,26 @@ int32_t sub(int32_t a, int32_t b) {
 
 /// Opens one drawing level on the shared device.
 oa_ref32 acquire(const BattleFrameHooks& h) {
-    const auto holder = need(h.holder, "drawing holder")(h.context);
-    return need(h.acquire, "acquire device")(h.context, holder);
+    const auto holder = require_hook(h.holder, "drawing holder", not_implemented)(h.context);
+    return require_hook(h.acquire, "acquire device", not_implemented)(h.context, holder);
 }
 
 /// Finishes one drawing level.
 void release(const BattleFrameHooks& h) {
-    const auto holder = need(h.holder, "drawing holder")(h.context);
-    need(h.release, "release device")(h.context, holder);
+    const auto holder = require_hook(h.holder, "drawing holder", not_implemented)(h.context);
+    require_hook(h.release, "release device", not_implemented)(h.context, holder);
 }
 
 /// Enters the current text context.
 const KingdomsUi& enter(const BattleFrameHooks& h) {
-    const auto lock = need(h.text_lock, "text lock")(h.context);
-    return need(h.enter, "enter text")(h.context, lock);
+    const auto lock = require_hook(h.text_lock, "text lock", not_implemented)(h.context);
+    return require_hook(h.enter, "enter text", not_implemented)(h.context, lock);
 }
 
 /// Leaves the current text context.
 void leave(const BattleFrameHooks& h) {
-    const auto lock = need(h.text_lock, "text lock")(h.context);
-    need(h.leave, "leave text")(h.context, lock);
+    const auto lock = require_hook(h.text_lock, "text lock", not_implemented)(h.context);
+    require_hook(h.leave, "leave text", not_implemented)(h.context, lock);
 }
 
 /// Marks a timed stage of the battle frame.
@@ -107,7 +102,9 @@ void quad(
         {float(right), float(bottom), 0, 1, white, 0, 1, last},
         {float(left), float(bottom), 0, 1, white, 0, 0, last},
     };
-    need(h.quad, "draw quad")(h.context, device, texture, std::span{corners}, unit);
+    require_hook(h.quad, "draw quad", not_implemented)(
+        h.context, device, texture, std::span{corners}, unit
+    );
 }
 
 /// Chooses a red-to-green ring colour about the rounded-down half-health mark.
@@ -130,13 +127,16 @@ uint32_t ring_colour(int16_t health, uint32_t maximum) {
 void prepare_model(KingdomsUnitDef& def, const BattleFrameHooks& h) {
     if (def.model != 0)
         return;
-    need(h.open_models, "model cache")(h.context);
-    const char* name = def.object_name ? need(h.object_name, "model name")(h.context, def) : "";
+    require_hook(h.open_models, "model cache", not_implemented)(h.context);
+    const char* name =
+        def.object_name ? require_hook(h.object_name, "model name", not_implemented)(h.context, def)
+                        : "";
     const std::string_view fallback(def.unitname, sizeof def.unitname);
-    def.model = need(h.load_model, "load model")(
+    def.model = require_hook(h.load_model, "load model", not_implemented)(
         h.context, *name ? std::string_view(name) : fallback.substr(0, fallback.find('\0'))
     );
-    def.extent_or_model = need(h.extent, "model extent")(h.context, def.model);
+    def.extent_or_model =
+        require_hook(h.extent, "model extent", not_implemented)(h.context, def.model);
 }
 
 } // namespace
@@ -154,11 +154,12 @@ void ui_hud_draw_selection_plate(
     constexpr int32_t below = 3;
     const auto& h = v.hooks;
     const auto device = acquire(h);
-    need(h.state, "bar texture state")(h.context, device, textured);
+    require_hook(h.state, "bar texture state", not_implemented)(h.context, device, textured);
     h.state(h.context, device, bar_state);
     if (unit.health > 0) {
         const uint32_t maximum =
-            need(h.definition, "unit definition")(h.context, unit.def).max_damage;
+            require_hook(h.definition, "unit definition", not_implemented)(h.context, unit.def)
+                .max_damage;
         if (!maximum)
             not_implemented("bar health range");
         const uint32_t row = uint32_t(unit.health) * steps / maximum;
@@ -183,11 +184,11 @@ void ui_hud_pose_unit_model(const BattleView& v, const KingdomsUnit& unit) {
     if (v.display.hide_ring)
         return;
     const auto& h = v.hooks;
-    auto& def = need(h.definition, "unit definition")(h.context, unit.def);
+    auto& def = require_hook(h.definition, "unit definition", not_implemented)(h.context, unit.def);
     const auto colour = ring_colour(unit.health, def.max_damage);
     prepare_model(def, h);
     AxisVector low{}, high{};
-    need(h.bounds, "model bounds")(h.context, def.model, low, high, 0);
+    require_hook(h.bounds, "model bounds", not_implemented)(h.context, def.model, low, high, 0);
     constexpr double expansion = 1.2;
     const int32_t radius_x = truncate_low32((sub(high.x, low.x) / 2) * expansion);
     const int32_t radius_z = truncate_low32((sub(high.z, low.z) / 2) * expansion);
@@ -237,8 +238,8 @@ void ui_hud_pose_unit_model(const BattleView& v, const KingdomsUnit& unit) {
         vertices[i] = {float(x), float(y), 0, 1, colour, 0, 0, 0};
     }
     const auto device = acquire(h);
-    need(h.bind, "bind lines")(h.context, device, line_stage, 0);
-    need(h.lines, "draw lines")(h.context, device, line_list, vertices);
+    require_hook(h.bind, "bind lines", not_implemented)(h.context, device, line_stage, 0);
+    require_hook(h.lines, "draw lines", not_implemented)(h.context, device, line_list, vertices);
     release(h);
 }
 
@@ -258,7 +259,7 @@ KingdomsUnit* live_unit(const BattleView& v, uint16_t slot) {
         return nullptr;
     if (slot >= v.tables.unit_count)
         not_implemented("battle units");
-    auto& u = need(v.tables.units, "battle units")[slot];
+    auto& u = require_hook(v.tables.units, "battle units", not_implemented)[slot];
     return (u.flags & OA_KINGDOMS_UNIT_ALIVE) ? &u : nullptr;
 }
 
@@ -312,17 +313,19 @@ void draw_row(BattleView& v, int32_t row, Layer layer) {
         if (!(u.flags & OA_KINGDOMS_UNIT_ALIVE))
             continue;
         if (layer == Layer::nodes) {
-            const auto node =
-                need(h.model_object, "unit model")(h.context, u.script_machine).wake_emitter;
+            const auto node = require_hook(h.model_object, "unit model", not_implemented)(
+                                  h.context, u.script_machine
+            )
+                                  .wake_emitter;
             if (node)
-                need(h.node, "draw node")(h.context, node);
+                require_hook(h.node, "draw node", not_implemented)(h.context, node);
         } else if (
             ((u.flags & sim::orders::k_order_occupancy) == ground) == (layer == Layer::ground)
         ) {
             if (u.flags & sim::orders::k_order_selected)
                 ui_hud_pose_unit_model(v, u);
             if (u.script)
-                need(h.model, "draw model")(h.context, u);
+                require_hook(h.model, "draw model", not_implemented)(h.context, u);
         }
     }
 }
@@ -348,7 +351,7 @@ void features(BattleView& v, int32_t left, int32_t width, int32_t z, uint8_t vie
             continue;
         }
         if (!(def.flags & needs_sight) || plot.metal == viewer ||
-            need(h.visible, "feature sight")(
+            require_hook(h.visible, "feature sight", not_implemented)(
                 h.context,
                 v.game.players[viewer],
                 int16_t(x),
@@ -357,7 +360,7 @@ void features(BattleView& v, int32_t left, int32_t width, int32_t z, uint8_t vie
                 int16_t(def.footprint_z),
                 plot.height
             ))
-            need(h.feature, "draw feature")(h.context, plot, x, z);
+            require_hook(h.feature, "draw feature", not_implemented)(h.context, plot, x, z);
     }
 }
 
@@ -374,7 +377,7 @@ void squad(const BattleView& v, const KingdomsPlayer& owner, int32_t number, int
     label[length++] = char('0' + number % radix);
     const auto& h = v.hooks;
     const auto& ui = enter(h);
-    const auto& table = need(h.squads, "squad table")(h.context, owner);
+    const auto& table = require_hook(h.squads, "squad table", not_implemented)(h.context, owner);
     if (sim::ai::squads::sim_squad_field(&owner, number, table))
         label[length++] = 'F';
     text::startup::text_draw_glyphs(
@@ -400,7 +403,8 @@ void bars(BattleView& v, uint8_t viewer) {
             continue;
         const int32_t x = sub(u->pos_x >> fixed_bits, v.game.view_x);
         const int32_t y = oa::base::geometry::whole_view_row(u->pos_y, u->pos_z, v.game.view_y);
-        const auto& owner = need(h.player, "unit owner")(h.context, u->seat);
+        const auto& owner =
+            require_hook(h.player, "unit owner", not_implemented)(h.context, u->seat);
         if (owner.index == viewer || (d.debug && d.cheats))
             ui_hud_draw_selection_plate(v, *u, x, add(y, bar_y));
         if (int32_t(u->squad_index) > 0 && (owner.index == viewer || (d.debug && d.cheats)))
@@ -416,10 +420,10 @@ void ui_hud_refresh_selection(BattleView& v, int32_t draw) {
     auto& g = v.game;
     phase(v, 5);
     const auto device = acquire(h);
-    need(h.pass, "selection pass")(h.context, device, scene_pass);
-    need(h.state, "selection state")(h.context, device, scene_state);
+    require_hook(h.pass, "selection pass", not_implemented)(h.context, device, scene_pass);
+    require_hook(h.state, "selection state", not_implemented)(h.context, device, scene_state);
     if (d.blood && d.blood_spots && d.spots_node)
-        need(h.node, "ground spots")(h.context, d.spots_node);
+        require_hook(h.node, "ground spots", not_implemented)(h.context, d.spots_node);
     phase(v, 6);
     const uint8_t viewer = g.periodic_seat;
     const int32_t camera = g.view_y / cell_size;
@@ -444,7 +448,7 @@ void ui_hud_refresh_selection(BattleView& v, int32_t draw) {
         width = sub(sub(g.map_tiles_x, left), 1);
     phase(v, 7);
     if (draw) {
-        need(h.bind, "bind scene")(h.context, device, line_stage, 0);
+        require_hook(h.bind, "bind scene", not_implemented)(h.context, device, line_stage, 0);
         for (int32_t row = 0; row < v.rows.rows; ++row)
             draw_row(v, row, Layer::nodes);
     }
@@ -460,15 +464,15 @@ void ui_hud_refresh_selection(BattleView& v, int32_t draw) {
         phase(v, 12);
     }
     if (draw) {
-        need(h.effects, "visible effects")(h.context);
+        require_hook(h.effects, "visible effects", not_implemented)(h.context);
         phase(v, 14);
         sim::combat::sim_step_idle_shots(v.shots, v.flight);
         phase(v, 15);
         const auto& sight = v.sight;
         sim::visibility::draw_los_culled_effects(
-            *need(sight.effects, "effect owner"),
+            *require_hook(sight.effects, "effect owner", not_implemented),
             g,
-            *need(sight.settings, "match settings"),
+            *require_hook(sight.settings, "match settings", not_implemented),
             at(std::span(g.players), g.periodic_seat, "periodic seat"),
             sight.words.data(),
             sight.bytes.data(),
@@ -479,7 +483,7 @@ void ui_hud_refresh_selection(BattleView& v, int32_t draw) {
             draw_row(v, row, Layer::remaining);
     }
     phase(v, 10);
-    if (need(h.key, "shift key")(h.context, shift)) {
+    if (require_hook(h.key, "shift key", not_implemented)(h.context, shift)) {
         KingdomsUnit* cursor = nullptr;
         if (g.focus_unit) {
             const auto index = (g.focus_unit - g.unit_array_begin) / sizeof(KingdomsUnit);
@@ -495,9 +499,9 @@ void ui_hud_refresh_selection(BattleView& v, int32_t draw) {
         h.pass(h.context, device, scene_pass);
         h.state(h.context, device, scene_state);
         if (d.overlay)
-            need(h.node, "overlay node")(h.context, d.overlay);
+            require_hook(h.node, "overlay node", not_implemented)(h.context, d.overlay);
     }
-    need(h.input, "input marker")(h.context, g.input_block);
+    require_hook(h.input, "input marker", not_implemented)(h.context, g.input_block);
     release(h);
 }
 
@@ -523,7 +527,8 @@ void debug_lines(BattleView& v) {
         constexpr double fixed_scale = 1.0 / 65536;
         constexpr double velocity_scale = 30.0 / 65536;
         constexpr double tick_seconds = 1.0 / 30;
-        const auto& def = need(h.definition, "unit definition")(h.context, unit->def);
+        const auto& def =
+            require_hook(h.definition, "unit definition", not_implemented)(h.context, unit->def);
         char line[line_bytes]{};
         int32_t y = sub(d.height, bar_height);
         auto print = [&](double gap) {
@@ -564,7 +569,9 @@ void debug_lines(BattleView& v) {
             for (size_t i = 0; i < std::size(weapons); ++i) {
                 if (!unit->weapons[i].weapon || !weapons[i])
                     continue;
-                const auto& w = need(h.weapon, "weapon definition")(h.context, weapons[i]);
+                const auto& w = require_hook(h.weapon, "weapon definition", not_implemented)(
+                    h.context, weapons[i]
+                );
                 const uint32_t velocity = uint32_t(w.velocity_divisor) * w.velocity_step;
                 y = sub(y, height);
                 std::snprintf(
@@ -576,7 +583,9 @@ void debug_lines(BattleView& v) {
                     int(uint16_t(w.area_of_effect) >> 1)
                 );
                 print(next_gap);
-                const double mana = need(h.mana_per_shot, "mana per shot")(h.context, w, *unit);
+                const double mana = require_hook(h.mana_per_shot, "mana per shot", not_implemented)(
+                    h.context, w, *unit
+                );
                 std::snprintf(
                     line,
                     sizeof line,
@@ -619,8 +628,8 @@ void panel_fills(const BattleView& v, oa_ref32 device) {
     const auto& h = v.hooks;
     const auto& d = v.display;
     enter(h);
-    if (need(h.panel, "find panel")(h.context, "InGameDesktop", "Panel")) {
-        need(h.state, "panel state")(h.context, device, textured);
+    if (require_hook(h.panel, "find panel", not_implemented)(h.context, "InGameDesktop", "Panel")) {
+        require_hook(h.state, "panel state", not_implemented)(h.context, device, textured);
         if (const auto* bar = h.panel(h.context, "BottomBar", "Panel"))
             quad(
                 h,
@@ -668,7 +677,7 @@ void ui_hud_refresh_ingame_desktop(BattleView& v, int32_t draw) {
     const auto& h = v.hooks;
     auto& d = v.display;
     const auto device = acquire(h);
-    need(h.clip, "battle viewport")(
+    require_hook(h.clip, "battle viewport", not_implemented)(
         h.context, device, {0, 0, sub(d.width, panel_width), sub(d.height, bar_height)}
     );
     phase(v, 21);
@@ -694,15 +703,16 @@ void ui_hud_refresh_ingame_desktop(BattleView& v, int32_t draw) {
                 return unit && (unit->flags & sim::orders::k_order_selected) ? unit : nullptr;
             }
         );
-        need(h.motion, "movement display")(h.context, selected);
+        require_hook(h.motion, "movement display", not_implemented)(h.context, selected);
     }
     if (draw && !d.hide_sight) {
-        auto& picture = need(h.shroud_picture, "shroud picture")(h.context);
+        auto& picture =
+            require_hook(h.shroud_picture, "shroud picture", not_implemented)(h.context);
         const auto& sight = v.sight;
         sim::visibility::draw_shroud(
             picture,
             v.game,
-            *need(sight.settings, "match settings"),
+            *require_hook(sight.settings, "match settings", not_implemented),
             at(std::span(v.game.players), v.game.periodic_seat, "periodic seat"),
             sight.words.data(),
             sight.bytes.data(),
@@ -712,20 +722,20 @@ void ui_hud_refresh_ingame_desktop(BattleView& v, int32_t draw) {
         );
     }
     phase(v, 4);
-    const bool after = need(h.cursor, "cursor")(h.context).expanded != 0;
+    const bool after = require_hook(h.cursor, "cursor", not_implemented)(h.context).expanded != 0;
     if (!after && draw)
-        need(h.ghost, "build preview")(h.context);
-    need(h.reset, "restore surface")(h.context, device);
+        require_hook(h.ghost, "build preview", not_implemented)(h.context);
+    require_hook(h.reset, "restore surface", not_implemented)(h.context, device);
     const auto& cursor = h.cursor(h.context);
-    need(h.frame, "radar frame")(h.context, cursor);
+    require_hook(h.frame, "radar frame", not_implemented)(h.context, cursor);
     if (after && draw)
-        need(h.ghost, "build preview")(h.context);
+        require_hook(h.ghost, "build preview", not_implemented)(h.context);
     if (d.stats)
-        need(h.stats, "unit statistics")(h.context);
+        require_hook(h.stats, "unit statistics", not_implemented)(h.context);
     if (d.builder)
-        need(h.builder, "builder probe")(h.context);
+        require_hook(h.builder, "builder probe", not_implemented)(h.context);
     if (d.traffic)
-        need(h.traffic, "traffic readout")(h.context);
+        require_hook(h.traffic, "traffic readout", not_implemented)(h.context);
     if (d.debug && d.cheats && draw)
         debug_lines(v);
     ui_hud_follow_rate(d);
@@ -741,22 +751,26 @@ void ui_hud_refresh_ingame_desktop(BattleView& v, int32_t draw) {
         const int32_t minutes = rest / int32_t(ticks_per_minute);
         const int32_t seconds =
             (rest - minutes * int32_t(ticks_per_minute)) / int32_t(ticks_per_second);
-        const char* label = need(h.label, "clock label")(h.context, "Game Time");
+        const char* label =
+            require_hook(h.label, "clock label", not_implemented)(h.context, "Game Time");
         std::snprintf(
             line, sizeof line, "%s : %02d:%02d:%02d", label, int(hours), minutes, seconds
         );
         status_line(v, line, true);
     }
     if (v.game.pause_bit & slowing) {
-        const auto& player = need(h.player, "lagging player")(h.context, v.game.behind_seat);
-        const char* label = need(h.label, "lag label")(h.context, "SLOWING DOWN");
+        const auto& player = require_hook(h.player, "lagging player", not_implemented)(
+            h.context, v.game.behind_seat
+        );
+        const char* label =
+            require_hook(h.label, "lag label", not_implemented)(h.context, "SLOWING DOWN");
         std::snprintf(line, sizeof line, "%s %.*s", label, int(sizeof player.name), player.name);
         status_line(v, line, false);
     }
     if (d.width > base_width || d.height > base_height)
         panel_fills(v, device);
     if (v.game.phase_timer.gap && draw)
-        need(h.path, "path display")(h.context);
+        require_hook(h.path, "path display", not_implemented)(h.context);
     phase(v, 5);
     release(h);
 }

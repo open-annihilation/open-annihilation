@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include "oa/kingdoms/present/core/require_hook.hpp"
 #include "oa/kingdoms/present/view/projection.hpp"
 
 #include "oa/base/geometry/camera.hpp"
@@ -24,13 +25,7 @@ constexpr unsigned cell_shift = 20;
 constexpr uint8_t blended = 1;
 constexpr uint8_t plain = 0;
 
-/// Requires the operation at its point of use.
-template <class Function>
-Function required(Function fn, const char* name) {
-    if (!fn)
-        not_implemented(name);
-    return fn;
-}
+using core::require_hook;
 
 /// Subtracts pixel coordinates with a wrapping 32-bit result.
 int32_t difference(int32_t x, int32_t y) noexcept {
@@ -63,7 +58,9 @@ void draw_cursor(
     oa::sim::sprite_animation::Cursor animation{};
     animation.frame_index = cursor.frame;
     if (cursor.sequence)
-        animation.sequence = &required(hooks.sequence, "sequence")(hooks.context, cursor.sequence);
+        animation.sequence = &require_hook(hooks.sequence, "sequence", not_implemented)(
+            hooks.context, cursor.sequence
+        );
     const auto* frame = oa::sim::sprite_animation::current_frame(animation);
     // Only the visible world list has already tested the sprite in map space.
     if (!clip && hooks.standing)
@@ -71,7 +68,9 @@ void draw_cursor(
     else if (blend && hooks.blended)
         hooks.blended(hooks.context, frame, p.x, p.y, world_short(position.y));
     else
-        required(hooks.draw, "draw_scene_node")(hooks.context, frame, p.x, p.y, blend, 0, 0);
+        require_hook(hooks.draw, "draw_scene_node", not_implemented)(
+            hooks.context, frame, p.x, p.y, blend, 0, 0
+        );
 }
 } // namespace
 
@@ -181,7 +180,8 @@ void render_blit_timed_sprite(
     if (!base::geometry::rect_contains_point(&clip, p.x, p.y))
         return;
     const auto& frames =
-        required(hooks.sequence, "sequence")(hooks.context, sprite.sequence).frames;
+        require_hook(hooks.sequence, "sequence", not_implemented)(hooks.context, sprite.sequence)
+            .frames;
     const uint32_t elapsed =
         static_cast<uint32_t>(sprite.total) - static_cast<uint32_t>(sprite.remaining);
     const auto scaled = static_cast<int32_t>(elapsed * static_cast<uint16_t>(frames.size()));
@@ -190,7 +190,7 @@ void render_blit_timed_sprite(
     const auto index = static_cast<int64_t>(scaled) / sprite.total;
     if (static_cast<uint64_t>(index) >= frames.size())
         not_implemented("circle frame");
-    required(hooks.draw, "draw_scene_node")(
+    require_hook(hooks.draw, "draw_scene_node", not_implemented)(
         hooks.context, &frames[static_cast<size_t>(index)], p.x, p.y, blended, 0, 0
     );
 }
@@ -218,18 +218,23 @@ bool render_project_unit_quad(
     PicturePoint mouse,
     const ModelHooks& hooks
 ) {
-    auto& loaded = required(hooks.definition, "definition")(hooks.context, unit.def);
+    auto& loaded =
+        require_hook(hooks.definition, "definition", not_implemented)(hooks.context, unit.def);
     auto& def = loaded.def;
     if (!def.model) {
-        required(hooks.prepare, "prepare_models")(hooks.context);
+        require_hook(hooks.prepare, "prepare_models", not_implemented)(hooks.context);
         const auto& name = loaded.assets.object_name;
         const char* key = def.object_name && !name.empty() ? name.c_str() : def.unitname;
-        def.model = required(hooks.load, "load_model")(hooks.context, key);
+        def.model = require_hook(hooks.load, "load_model", not_implemented)(hooks.context, key);
         def.extent_or_model =
-            required(hooks.extent, "render_max_piece_extent")(hooks.context, def.model);
+            require_hook(hooks.extent, "render_max_piece_extent", not_implemented)(
+                hooks.context, def.model
+            );
     }
     battle::AxisVector low{}, high{};
-    required(hooks.bounds, "render_node_bounds")(hooks.context, def.model, low, high, 0);
+    require_hook(hooks.bounds, "render_node_bounds", not_implemented)(
+        hooks.context, def.model, low, high, 0
+    );
     const battle::AxisVector corners[] = {
         low, {high.x, low.y, low.z}, {high.x, low.y, high.z}, {low.x, low.y, high.z}
     };
@@ -281,7 +286,7 @@ void render_pick_hovered_feature(
     constexpr uint32_t active = 4;
     constexpr uint32_t bypass_radar = 8;
     uint8_t expanded{};
-    const auto& area = required(hooks.radar, "radar")(hooks.context, expanded);
+    const auto& area = require_hook(hooks.radar, "radar", not_implemented)(hooks.context, expanded);
     PicturePoint pixel{};
     if (!expanded &&
         (!static_cast<uint8_t>(sim::orders::command_rect_contains(area, mouse.x, mouse.y)) ||
@@ -302,8 +307,9 @@ void render_pick_hovered_feature(
         if (base::geometry::rect_contains_point(&clip, mouse.x, mouse.y))
             game.command_flags |= on_field;
     } else {
-        pixel =
-            required(hooks.project, "render_project_widget_to_world")(hooks.context, area, mouse);
+        pixel = require_hook(hooks.project, "render_project_widget_to_world", not_implemented)(
+            hooks.context, area, mouse
+        );
         pixel.x = pixel.x < 0 ? 0 : std::min(pixel.x, static_cast<int32_t>(game.screen_div_x));
         pixel.y = pixel.y < 0 ? 0 : std::min(pixel.y, static_cast<int32_t>(game.screen_div_y));
         game.command_flags = (game.command_flags | on_radar) & ~on_field;
@@ -346,8 +352,10 @@ void refresh(const CaptureState& state) {
 
 /// Rebuilds the visible unit list and draws the frame.
 void draw_view(const CaptureHooks& hooks, int32_t interface_visible) {
-    required(hooks.list_units, "render_list_playfield_units")(hooks.context);
-    required(hooks.draw, "ui_hud_refresh_ingame_desktop")(hooks.context, 1, interface_visible);
+    require_hook(hooks.list_units, "render_list_playfield_units", not_implemented)(hooks.context);
+    require_hook(hooks.draw, "ui_hud_refresh_ingame_desktop", not_implemented)(
+        hooks.context, 1, interface_visible
+    );
 }
 
 /// Expands the three five-bit channels in blue, green, red order.
@@ -369,7 +377,9 @@ namespace detail {
 std::ofstream open_bitmap(
     std::string_view folder, std::string_view stem, CaptureRegion region, const CaptureHooks& hooks
 ) {
-    const auto path = required(hooks.numbered, "numbered_file")(hooks.context, folder, stem, "bmp");
+    const auto path = require_hook(hooks.numbered, "numbered_file", not_implemented)(
+        hooks.context, folder, stem, "bmp"
+    );
     std::ofstream file(path, std::ios::binary);
     if (!file)
         return file;
@@ -410,11 +420,11 @@ void capture_tiles(
         not_implemented("empty playfield");
     std::vector<uint16_t> pixels(static_cast<size_t>(width) * static_cast<size_t>(height));
     std::vector<uint8_t> row(static_cast<size_t>(width) * pixel_bytes);
-    required(hooks.acquire, "acquire_display")(hooks.context);
-    required(hooks.begin, "begin_frame")(hooks.context);
-    required(hooks.lock, "lock_frame")(hooks.context);
+    require_hook(hooks.acquire, "acquire_display", not_implemented)(hooks.context);
+    require_hook(hooks.begin, "begin_frame", not_implemented)(hooks.context);
+    require_hook(hooks.lock, "lock_frame", not_implemented)(hooks.context);
     constexpr int32_t capture_pass = 9;
-    required(hooks.select_pass, "select_pass")(hooks.context, capture_pass);
+    require_hook(hooks.select_pass, "select_pass", not_implemented)(hooks.context, capture_pass);
     state.capturing = 1;
     const auto stride = pitch(region.width);
     const auto end_x = static_cast<int32_t>(
@@ -425,11 +435,11 @@ void capture_tiles(
     );
     for (int64_t y = region.top; y < end_y; y += height) {
         for (int64_t x = region.left; x < end_x; x += width) {
-            required(hooks.move, "render_set_view_or_target")(
+            require_hook(hooks.move, "render_set_view_or_target", not_implemented)(
                 hooks.context, state.game, static_cast<int32_t>(x), static_cast<int32_t>(y), 0
             );
             draw_view(hooks, 0);
-            required(hooks.read, "read_pixels")(
+            require_hook(hooks.read, "read_pixels", not_implemented)(
                 hooks.context, state.clip.x1, state.clip.y1, width, height, pixels
             );
             const auto rows =
@@ -460,16 +470,16 @@ void capture_tiles(
 void restore_view(
     const CaptureState& state, PicturePoint origin, uint16_t pause, const CaptureHooks& hooks
 ) {
-    required(hooks.move, "render_set_view_or_target")(
+    require_hook(hooks.move, "render_set_view_or_target", not_implemented)(
         hooks.context, state.game, origin.x, origin.y, 0
     );
     state.game.pause_bit =
         static_cast<uint16_t>((state.game.pause_bit & ~OA_KINGDOMS_PAUSE_BIT) | pause);
     refresh(state);
     draw_view(hooks, 1);
-    required(hooks.unlock, "unlock_frame")(hooks.context);
-    required(hooks.end, "end_frame")(hooks.context);
-    required(hooks.release, "release_display")(hooks.context);
+    require_hook(hooks.unlock, "unlock_frame", not_implemented)(hooks.context);
+    require_hook(hooks.end, "end_frame", not_implemented)(hooks.context);
+    require_hook(hooks.release, "release_display", not_implemented)(hooks.context);
 }
 } // namespace detail
 

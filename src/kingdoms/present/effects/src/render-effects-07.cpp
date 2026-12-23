@@ -3,6 +3,7 @@
 
 // Model emitters, particle drawing and lightning.
 
+#include "oa/kingdoms/present/core/require_hook.hpp"
 #include "oa/kingdoms/present/effects/render_effects_07.hpp"
 
 #include "oa/base/geometry/camera.hpp"
@@ -24,13 +25,7 @@ constexpr uint32_t state_off = 0;
 constexpr int world_fraction_bits = 16;
 constexpr int owner_tag_shift = 24;
 
-/// Requires the operation when this path uses it.
-template <class Function>
-Function require(Function function, std::string_view name) {
-    if (!function)
-        not_implemented(name);
-    return function;
-}
+using core::require_hook;
 
 /// Starts an empty list with both links pointing back to the sentinel.
 void start_list(
@@ -66,21 +61,21 @@ void emit_puff(
         attach_list(owner->smoke_emitter, storage.slot, smoke_limit);
         emitter = owner->smoke_emitter;
     }
-    require(hooks.smoke, "render_spawn_smoke")(
+    require_hook(hooks.smoke, "render_spawn_smoke", not_implemented)(
         hooks.context, emitter, single_particle, point, default_hold, dark, steam
     );
 }
 
 /// Acquires the current draw holder and returns its device.
 oa_ref32 enter_draw(const ParticleDrawHooks& hooks) {
-    const auto holder = require(hooks.holder, "draw holder")(hooks.context);
-    return require(hooks.enter, "enter draw")(hooks.context, holder);
+    const auto holder = require_hook(hooks.holder, "draw holder", not_implemented)(hooks.context);
+    return require_hook(hooks.enter, "enter draw", not_implemented)(hooks.context, holder);
 }
 
 /// Looks up the holder again at the end of a draw.
 void leave_draw(const ParticleDrawHooks& hooks) {
-    const auto holder = require(hooks.holder, "draw holder")(hooks.context);
-    require(hooks.leave, "leave draw")(hooks.context, holder);
+    const auto holder = require_hook(hooks.holder, "draw holder", not_implemented)(hooks.context);
+    require_hook(hooks.leave, "leave draw", not_implemented)(hooks.context, holder);
 }
 
 /// Walks the live nodes in link order. Projection and clipping belong to the sprite draw.
@@ -145,13 +140,15 @@ struct PieceEffects {
     bool visible(const PieceSlot&) const {
         if (game.periodic_seat >= OA_KINGDOMS_PLAYER_RECORD_COUNT)
             not_implemented("piece viewer");
-        return require(hooks.visible, "piece sight")(
+        return require_hook(hooks.visible, "piece sight", not_implemented)(
                    hooks.context, game.players[game.periodic_seat], actor
                ) != 0;
     }
 
     void refresh_transform(PieceSlot& slot) {
-        piece = &require(hooks.transform, "piece transform")(hooks.context, actor, index);
+        piece = &require_hook(hooks.transform, "piece transform", not_implemented)(
+            hooks.context, actor, index
+        );
         slot.unit->position = {actor.pos_x, actor.pos_y, actor.pos_z};
     }
 
@@ -160,7 +157,9 @@ struct PieceEffects {
     }
 
     Coordinates piece_start(const PieceSlot&, uint32_t) {
-        ends = require(hooks.vertices, "piece vertices")(hooks.context, piece->vertices);
+        ends = require_hook(hooks.vertices, "piece vertices", not_implemented)(
+            hooks.context, piece->vertices
+        );
         if (!ends)
             not_implemented("piece endpoints");
         return coordinates(ends[0]);
@@ -175,19 +174,25 @@ struct PieceEffects {
         const auto b = point(event.second);
         switch (event.kind) {
         case PieceEvent::Kind::thrust_flame:
-            require(hooks.flame, "piece flame")(hooks.context, a, b, 1, event.flags, 7);
+            require_hook(hooks.flame, "piece flame", not_implemented)(
+                hooks.context, a, b, 1, event.flags, 7
+            );
             break;
         case PieceEvent::Kind::wake:
-            require(hooks.wake, "piece wake")(hooks.context, a, b, event.flags, model);
+            require_hook(hooks.wake, "piece wake", not_implemented)(
+                hooks.context, a, b, event.flags, model
+            );
             break;
         case PieceEvent::Kind::white_smoke:
-            require(hooks.smoke, "piece smoke")(hooks.context, a, model);
+            require_hook(hooks.smoke, "piece smoke", not_implemented)(hooks.context, a, model);
             break;
         case PieceEvent::Kind::black_smoke:
-            require(hooks.dark, "piece dark smoke")(hooks.context, a, model);
+            require_hook(hooks.dark, "piece dark smoke", not_implemented)(hooks.context, a, model);
             break;
         case PieceEvent::Kind::sub_bubbles:
-            require(hooks.bubbles, "piece bubbles")(hooks.context, a, b, 8, 7);
+            require_hook(hooks.bubbles, "piece bubbles", not_implemented)(
+                hooks.context, a, b, 8, 7
+            );
             break;
         }
     }
@@ -198,18 +203,18 @@ struct PieceEffects {
         case 0x104:
         case 0x105:
         case 0x106:
-            require(hooks.damage, "piece damage flame")(
+            require_hook(hooks.damage, "piece damage flame", not_implemented)(
                 hooks.context, a, static_cast<int32_t>(event.code - 0x104u), model
             );
             break;
         case 0x107:
         case 0x108:
-            require(hooks.picture, "piece picture")(
+            require_hook(hooks.picture, "piece picture", not_implemented)(
                 hooks.context, a, event.code == 0x107 ? game.fx_purpledeath_b : game.fx_pillar
             );
             break;
         case 0x109:
-            require(hooks.steam, "piece steam")(hooks.context, a, model);
+            require_hook(hooks.steam, "piece steam", not_implemented)(hooks.context, a, model);
             break;
         default:
             break;
@@ -259,7 +264,7 @@ void render_make_fx_list(
         }
         owner.wake_emitter = slot.reference;
     }
-    require(hooks.wake, "render_spawn_nodes_along_segment")(
+    require_hook(hooks.wake, "render_spawn_nodes_along_segment", not_implemented)(
         hooks.context, owner.wake_emitter, single_particle, from, to, life
     );
 }
@@ -288,7 +293,7 @@ void render_emit_damage_flame(
 ) {
     constexpr uint32_t flame_limit = 40;
     attach_list(owner.damage_flame_emitter, slot, flame_limit);
-    require(hooks.damage, "render_spawn_spray_variants")(
+    require_hook(hooks.damage, "render_spawn_spray_variants", not_implemented)(
         hooks.context, owner.damage_flame_emitter, single_particle, point, variant
     );
 }
@@ -350,8 +355,10 @@ void render_submit_point_batch(
         v.v = 0.0f;
     }
     if (count) {
-        require(hooks.mode, "point state")(hooks.context, device, point_state, state_off);
-        require(hooks.submit, "point list")(
+        require_hook(hooks.mode, "point state", not_implemented)(
+            hooks.context, device, point_state, state_off
+        );
+        require_hook(hooks.submit, "point list", not_implemented)(
             hooks.context, device, point_list, {storage.vertices.data(), count}
         );
     }
@@ -431,8 +438,9 @@ void render_blit_particle_frame(
         oa::base::geometry::whole_view_row(puff.position.y, puff.position.z, view_y)
     );
     const auto x = static_cast<int16_t>((puff.position.x >> world_fraction_bits) - view_x);
-    const auto* frame =
-        require(hooks.frame, "steam frame")(hooks.context, puff.sequence, puff.frame);
+    const auto* frame = require_hook(hooks.frame, "steam frame", not_implemented)(
+        hooks.context, puff.sequence, puff.frame
+    );
     if (!frame)
         not_implemented("missing steam frame");
     core::render_blit_frame(target, *frame, x, y, access, display);

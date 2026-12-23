@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Build options, radar previews and the battle desktop's end text.
+#include "oa/kingdoms/present/core/require_hook.hpp"
 #include "oa/kingdoms/ui/hud/battle_widgets.hpp"
 
 #include "oa/base/bytes.hpp"
@@ -39,13 +40,7 @@ constexpr uint8_t frozen = 255;
 constexpr uint32_t short_capacity = 31;
 constexpr uint32_t delete_storage = 1;
 
-/// Rejects a missing operation at the point of use.
-template <class T>
-T need(T fn, const char* name) {
-    if (!fn)
-        not_implemented(name);
-    return fn;
-}
+using present::core::require_hook;
 
 /// Uses the desktop's own store for every window reference.
 gui::ToolkitAccess access(const BattleDisplay& display) {
@@ -56,13 +51,13 @@ gui::ToolkitAccess access(const BattleDisplay& display) {
 /// Reserves a block in the screen's store.
 oa_ref32 allocate(const BattleDisplay& display, uint32_t size) {
     const auto& store = display.records.store;
-    return need(store.allocate, "allocate")(store.context, size);
+    return require_hook(store.allocate, "allocate", not_implemented)(store.context, size);
 }
 
 /// Releases storage through its owner.
 void release(const BattleDisplay& display, oa_ref32 block) {
     const auto& store = display.records.store;
-    need(store.release, "release")(store.context, block);
+    require_hook(store.release, "release", not_implemented)(store.context, block);
 }
 
 /// Clears the storage fields of a new or released string without changing its leading byte.
@@ -138,9 +133,11 @@ class ScreenLock {
 
     explicit ScreenLock(const BattleDisplay& display)
         : hooks_(display.screens.cursor.interface),
-          ui(need(hooks_.acquire, "acquire interface")(hooks_.context)) {}
+          ui(require_hook(hooks_.acquire, "acquire interface", not_implemented)(hooks_.context)) {}
 
-    ~ScreenLock() { need(hooks_.release, "release interface")(hooks_.context); }
+    ~ScreenLock() {
+        require_hook(hooks_.release, "release interface", not_implemented)(hooks_.context);
+    }
 };
 
 /// Checks the selected slot against both the match interval and the live pool.
@@ -176,13 +173,16 @@ void show_result(BattleDisplay& display, const char* filename) {
     const ScreenLock lock(display);
     auto& screens = display.screens;
     const auto& windows = screens.windows;
-    auto* desktop = need(windows.panel, "find desktop")(windows.context, "InGameDesktop", nullptr);
+    auto* desktop = require_hook(windows.panel, "find desktop", not_implemented)(
+        windows.context, "InGameDesktop", nullptr
+    );
     if (!desktop)
         return;
     if (!display.saved_cursor) {
         const auto hold = allocate(display, sizeof(int32_t));
         if (hold) {
-            const auto cursors = need(screens.cursors, "cursors")(screens.context);
+            const auto cursors =
+                require_hook(screens.cursors, "cursors", not_implemented)(screens.context);
             if (cursors.size() <= end_cursor)
                 not_implemented("end cursor");
             int32_t saved{};
@@ -193,10 +193,13 @@ void show_result(BattleDisplay& display, const char* filename) {
     }
     oa_ref32 panel{};
     frontend::screens::open_widget_file(panel, filename, screens);
-    auto& text = *need(access(display).resolve<KingdomsWindow>(panel), "end panel");
+    auto& text =
+        *require_hook(access(display).resolve<KingdomsWindow>(panel), "end panel", not_implemented);
     gui::util_set_active_child(display.records, text, desktop);
     profiles::ui_center_in_play_area(
-        text, need(screens.view_size, "view size")(screens.context), windows
+        text,
+        require_hook(screens.view_size, "view size", not_implemented)(screens.context),
+        windows
     );
 }
 
@@ -221,16 +224,16 @@ void ui_hud_draw_world_line(
     end.z = static_cast<int32_t>(uint32_t(start.z) + (uint32_t(dz) << fraction_bits));
     const auto first = ui_hud_project_ground(game, plots, start);
     const auto last = ui_hud_project_ground(game, plots, end);
-    need(hooks.line, "line")(hooks.context, first, last, colour);
+    require_hook(hooks.line, "line", not_implemented)(hooks.context, first, last, colour);
 }
 
 void ui_hud_store_shade_pair(sim::core::cache::ObjectCache& cache, const BattleHooks& hooks) {
     constexpr int32_t first_token = 1;
     constexpr int32_t second_token = 2;
-    auto token = need(hooks.token, "token");
+    auto token = require_hook(hooks.token, "token", not_implemented);
     const auto second = token(hooks.context, second_token, 0);
     const auto first = token(hooks.context, first_token, 0);
-    need(hooks.shades, "shades")(hooks.context, first, second);
+    require_hook(hooks.shades, "shades", not_implemented)(hooks.context, first, second);
     sim::core::cache::sim_rebuild_object_cache(cache);
 }
 
@@ -238,7 +241,8 @@ void ui_hud_copy_hover_unit_name(
     std::span<char, 32> name, const Desktop& desktop, const BattleHooks& hooks
 ) {
     if (const auto* unit = hovered_unit(desktop)) {
-        const auto& def = need(hooks.definition, "definition")(hooks.context, unit->def);
+        const auto& def =
+            require_hook(hooks.definition, "definition", not_implemented)(hooks.context, unit->def);
         const auto& text = def.unitname;
         const auto* end = std::find(std::begin(text), std::end(text), '\0');
         base::text::copy_terminated(name, {text, static_cast<size_t>(end - text)});
@@ -251,7 +255,8 @@ BuildButton& BuildButton::construct(const KingdomsUnitDef& unit, BattleDisplay& 
     definition = access(display).reference(&unit);
     const auto cost = base::game_math::truncate_low32(unit.build_cost);
     const auto& h = display.hooks;
-    const char* label = need(h.label, "label")(h.context, "UNIT_COST_HELPTEXT");
+    const char* label =
+        require_hook(h.label, "label", not_implemented)(h.context, "UNIT_COST_HELPTEXT");
     std::string caption(unit.name, std::find(std::begin(unit.name), std::end(unit.name), '\0'));
     caption += '\n';
     caption += label;
@@ -317,8 +322,10 @@ void ui_hud_build_action(const BuildButton& button, uint8_t add, BuildControls& 
     const int32_t step = add ? 1 : -1;
     const auto a = access(controls.display);
     const auto& orders = controls.orders;
-    const uint16_t id = need(orders.type_id, "type_id")(orders.context, a.name(button.window));
-    const auto slot = need(h.selected, "selected")(h.context);
+    const uint16_t id = require_hook(orders.type_id, "type_id", not_implemented)(
+        orders.context, a.name(button.window)
+    );
+    const auto slot = require_hook(h.selected, "selected", not_implemented)(h.context);
     if (!live_builder(desktop, slot))
         return;
     auto& unit = desktop.units[slot];
@@ -347,7 +354,7 @@ void ui_hud_build_action(const BuildButton& button, uint8_t add, BuildControls& 
         return;
     }
     if (desktop.order_object && id != game.order_def) {
-        need(desktop.hooks.release_order, "release_order")(
+        require_hook(desktop.hooks.release_order, "release_order", not_implemented)(
             desktop.hooks.context, desktop.order_object
         );
         desktop.order_object = 0;
@@ -360,7 +367,7 @@ void ui_hud_build_action(const BuildButton& button, uint8_t add, BuildControls& 
     game.order_def = id;
     constexpr int32_t build_group = 7;
     constexpr int32_t volume = 127;
-    need(h.play, "play")(h.context, "addbuild", build_group, 0, volume);
+    require_hook(h.play, "play", not_implemented)(h.context, "addbuild", build_group, 0, volume);
 }
 
 RadarImage& RadarImage::construct(KingdomsWindow& source, BattleDisplay& display) {
@@ -385,7 +392,9 @@ bool RadarImage::class_name_is(const char* name) noexcept {
 oa_ref32 RadarImage::destroy(uint8_t flags, BattleDisplay& display) {
     const auto self = access(display).reference(this);
     drop_name(mission, display);
-    need(display.hooks.release_window, "release_window")(display.hooks.context, window);
+    require_hook(display.hooks.release_window, "release_window", not_implemented)(
+        display.hooks.context, window
+    );
     if (flags & delete_storage)
         release(display, self);
     return self;
@@ -395,9 +404,10 @@ void ui_hud_load_mission_radar(
     RadarImage& radar, const KingdomsGame& game, BattleDisplay& display
 ) {
     const auto& h = display.hooks;
-    if (radar.custom || !need(h.has_mission, "has_mission")(h.context, game.mission))
+    if (radar.custom ||
+        !require_hook(h.has_mission, "has_mission", not_implemented)(h.context, game.mission))
         return;
-    const auto name = need(h.mission_name, "mission_name");
+    const auto name = require_hook(h.mission_name, "mission_name", not_implemented);
     const std::string_view current(name(h.context, game.mission));
     const auto a = access(display);
     const auto& cached = radar.mission;
@@ -408,16 +418,18 @@ void ui_hud_load_mission_radar(
 
     constexpr int32_t map_path = 1;
     constexpr int32_t load_preview = 1;
-    const char* path = need(h.path, "path")(h.context, game.mission, map_path);
+    const char* path =
+        require_hook(h.path, "path", not_implemented)(h.context, game.mission, map_path);
     int32_t width{}, height{};
-    const auto source = need(h.load, "load")(h.context, path, width, height, load_preview);
+    const auto source =
+        require_hook(h.load, "load", not_implemented)(h.context, path, width, height, load_preview);
     auto& window = radar.window;
     if (!source) {
         ops::window_set_state_image(&window, preview, -1, a);
     } else {
         constexpr int tile_shift = 4;
-        const auto renderer = need(h.renderer, "renderer")(h.context);
-        const auto frame = need(h.scale, "scale")(
+        const auto renderer = require_hook(h.renderer, "renderer", not_implemented)(h.context);
+        const auto frame = require_hook(h.scale, "scale", not_implemented)(
             h.context,
             renderer,
             source,
@@ -426,10 +438,13 @@ void ui_hud_load_mission_radar(
             static_cast<int32_t>(uint32_t(width) << tile_shift),
             static_cast<int32_t>(uint32_t(height) << tile_shift)
         );
-        const auto* kingdom = need(h.kingdom, "kingdom")(h.context, game.mission);
-        const auto palette = need(h.palette, "palette")(h.context, kingdom);
+        const auto* kingdom =
+            require_hook(h.kingdom, "kingdom", not_implemented)(h.context, game.mission);
+        const auto palette =
+            require_hook(h.palette, "palette", not_implemented)(h.context, kingdom);
         constexpr uint8_t transparent = 9;
-        need(a.resolve<present::core::Picture>(frame), "radar picture")->key = transparent;
+        require_hook(a.resolve<present::core::Picture>(frame), "radar picture", not_implemented)
+            ->key = transparent;
         const ScreenLock lock(display);
         const auto image = present::core::render_claim_image_slot(
             lock.ui, frame, radar_format, palette, display.images
@@ -487,14 +502,16 @@ void ui_hud_load_saved_radar_image(
 void ui_hud_close_overlay(BattleBanner& banner, BattleDisplay& display) {
     const auto saved = display.saved_cursor;
     if (saved) {
-        need(display.screens.apply_cursor, "apply_cursor")(display.screens.context, saved);
+        require_hook(display.screens.apply_cursor, "apply_cursor", not_implemented)(
+            display.screens.context, saved
+        );
         release(display, saved);
         display.saved_cursor = 0;
     }
     const auto a = access(display);
     a.destroy_window(a.resolve<KingdomsWindow>(banner.window));
     if (auto* text = a.resolve<KingdomsWindow>(banner.window))
-        need(display.hooks.delete_window, "delete_window")(
+        require_hook(display.hooks.delete_window, "delete_window", not_implemented)(
             display.hooks.context, *text, delete_storage
         );
 }
@@ -515,7 +532,9 @@ void ui_hud_destroy_desktop(
     const auto& h = display.hooks;
     {
         const ScreenLock lock(display);
-        need(h.release_cursor, "release_cursor")(h.context, display.desktop_cursor);
+        require_hook(h.release_cursor, "release_cursor", not_implemented)(
+            h.context, display.desktop_cursor
+        );
         access(display).release_font(state.chat_font);
         state.chat_font = -1;
     }
@@ -529,11 +548,13 @@ void ui_hud_destroy_desktop(
     drop_name(desktop.first_line, display);
     BattleControls controls{};
     std::memcpy(&controls, desktop.controls, sizeof controls);
-    need(h.release_picture, "release_picture")(h.context, controls.picture);
+    require_hook(h.release_picture, "release_picture", not_implemented)(
+        h.context, controls.picture
+    );
     std::memcpy(desktop.controls, &controls, sizeof controls);
     drop_name(panel.escape, display);
     drop_name(panel.enter, display);
-    need(h.release_window, "release_window")(h.context, panel.window);
+    require_hook(h.release_window, "release_window", not_implemented)(h.context, panel.window);
 }
 
 bool ui_hud_clear_low_byte(const gui::WindowMessage*) noexcept {

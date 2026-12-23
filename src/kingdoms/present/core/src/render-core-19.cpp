@@ -5,6 +5,7 @@
 #include "oa/kingdoms/present/core.hpp"
 
 #include "oa/formats/hpi.hpp"
+#include "oa/kingdoms/present/core/require_hook.hpp"
 #include "oa/kingdoms/present/palette.hpp"
 #include "oa/platform/files.hpp"
 
@@ -380,15 +381,6 @@ int32_t render_jpeg_open_file(
 
 namespace {
 
-/// Requires an operation only on paths that use it.
-template <class Operation>
-Operation image_operation(Operation operation, const char* name) {
-    if (!operation) {
-        not_implemented(name);
-    }
-    return operation;
-}
-
 /// Marks a surface already held by the interface when it joins the image cache.
 int32_t claim_surface_slot(
     const KingdomsUi& ui, int32_t surface, uint32_t flags, const ImageSlotHooks& hooks
@@ -397,7 +389,7 @@ int32_t claim_surface_slot(
     if (surface == -1) {
         return -1;
     }
-    return image_operation(hooks.claim, "text_claim_image_slot")(
+    return require_hook(hooks.claim, "text_claim_image_slot", not_implemented)(
         hooks.context, ui.image_handler, surface, flags | surface_flag
     );
 }
@@ -414,9 +406,10 @@ int32_t render_claim_image_slot(
     if (!frame) {
         return -1;
     }
-    const int32_t surface = image_operation(hooks.store_frame, "SurfaceHandler::store_frame")(
-        hooks.context, ui.firesurf, frame, palette
-    );
+    const int32_t surface =
+        require_hook(hooks.store_frame, "SurfaceHandler::store_frame", not_implemented)(
+            hooks.context, ui.firesurf, frame, palette
+        );
     return claim_surface_slot(ui, surface, flags, hooks);
 }
 
@@ -428,15 +421,16 @@ int32_t render_claim_image_slot_from_lookup(
     uint32_t flags,
     const ImageSlotHooks& hooks
 ) {
-    const int32_t surface = image_operation(hooks.store_pixels, "SurfaceHandler::store_pixels")(
-        hooks.context, ui.firesurf, width, height, pixels
-    );
+    const int32_t surface =
+        require_hook(hooks.store_pixels, "SurfaceHandler::store_pixels", not_implemented)(
+            hooks.context, ui.firesurf, width, height, pixels
+        );
     return claim_surface_slot(ui, surface, flags, hooks);
 }
 
 uint32_t
 render_read_image_slot_field(const KingdomsUi& ui, int32_t index, const ImageSlotHooks& hooks) {
-    return image_operation(hooks.read, "render_image_slot_dword")(
+    return require_hook(hooks.read, "render_image_slot_dword", not_implemented)(
         hooks.context, ui.image_handler, index
     );
 }

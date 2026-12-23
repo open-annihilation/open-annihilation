@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Airborne particles, point draws and animated effect textures.
+#include "oa/kingdoms/present/core/require_hook.hpp"
 #include "oa/kingdoms/present/effects.hpp"
 
 #include "oa/base/rand15.hpp"
@@ -27,13 +28,7 @@ constexpr unsigned cell_shift = 8;
 constexpr int32_t random_scale = oa::base::rand15::kRand15Max + 1;
 constexpr uint32_t release_storage = 1;
 
-/// Requires the operation only on paths that call it.
-template <class T>
-T require(T operation, const char* name) {
-    if (!operation)
-        not_implemented(name);
-    return operation;
-}
+using core::require_hook;
 
 /// Stops at the bound of a store supplied by the owner.
 [[noreturn]] void exhausted(const char* name) {
@@ -109,7 +104,7 @@ void draw_points(
             exhausted("particle links");
         return store.nodes[ref - 1];
     };
-    require(picture.lock, "lock_renderer")(picture.context);
+    require_hook(picture.lock, "lock_renderer", not_implemented)(picture.context);
     size_t count = 0;
     for (oa_ref32 ref = link(emitter.sentinel).next; ref != emitter.sentinel;
          ref = link(ref).next) {
@@ -136,10 +131,14 @@ void draw_points(
     }
     if (count) {
         constexpr int32_t point_state = 1, points = 1;
-        require(picture.state, "point_state")(picture.context, point_state, 0);
-        require(picture.fan, "draw_points")(picture.context, points, vertices.first(count));
+        require_hook(picture.state, "point_state", not_implemented)(
+            picture.context, point_state, 0
+        );
+        require_hook(picture.fan, "draw_points", not_implemented)(
+            picture.context, points, vertices.first(count)
+        );
     }
-    require(picture.unlock, "unlock_renderer")(picture.context);
+    require_hook(picture.unlock, "unlock_renderer", not_implemented)(picture.context);
 }
 
 } // namespace
@@ -150,16 +149,22 @@ void render_free_spray_variant_tables(SprayState& state) {
 
 void render_destroy_smoke_and_spray_emitters(SprayState& state, const ParticleHooks& hooks) {
     if (state.splash)
-        require(hooks.destroy, "destroy_splash")(hooks.context, state.splash, release_storage);
+        require_hook(hooks.destroy, "destroy_splash", not_implemented)(
+            hooks.context, state.splash, release_storage
+        );
     state.splash = 0;
     if (state.smoke)
-        require(hooks.destroy, "destroy_smoke")(hooks.context, state.smoke, release_storage);
+        require_hook(hooks.destroy, "destroy_smoke", not_implemented)(
+            hooks.context, state.smoke, release_storage
+        );
     state.smoke = 0;
     render_free_spray_variant_tables(state);
 }
 
 bool render_step_smoke_emitter(const SprayState& state, const ParticleHooks& hooks) {
-    return require(hooks.step, "render_cull_dead_effects")(hooks.context, state.smoke) != 0;
+    return require_hook(hooks.step, "render_cull_dead_effects", not_implemented)(
+               hooks.context, state.smoke
+           ) != 0;
 }
 
 bool render_add_particle_velocity(CircleParticle& particle) {
@@ -209,7 +214,7 @@ bool render_step_particle_gravity(
     }
     packed::step(particle.animation, &frames);
     if (particle.next_smoke <= game.sim_tick) {
-        require(hooks.smoke, "render_spawn_smoke")(
+        require_hook(hooks.smoke, "render_spawn_smoke", not_implemented)(
             hooks.context, state.smoke, 1, particle.position, 0, 0, 0
         );
         particle.next_smoke += uint32_t(particle.interval);
@@ -487,9 +492,11 @@ constexpr unsigned reference_shift = 24;
 void render_release_effect_texture(KingdomsEffect& effect, const core::PictureHooks& picture) {
     if (!effect.palette_handle)
         return;
-    require(picture.lock, "lock_renderer")(picture.context);
-    require(picture.release_palette, "release_palette")(picture.context, effect);
-    require(picture.unlock, "unlock_renderer")(picture.context);
+    require_hook(picture.lock, "lock_renderer", not_implemented)(picture.context);
+    require_hook(picture.release_palette, "release_palette", not_implemented)(
+        picture.context, effect
+    );
+    require_hook(picture.unlock, "unlock_renderer", not_implemented)(picture.context);
 }
 
 bool render_read_effect_color_keys(
@@ -519,12 +526,15 @@ bool render_read_effect_color_keys(
             return false;
         core::render_write_palette_ramp(effect, edit, 0, picture);
     }
-    require(picture.lock, "lock_renderer")(picture.context);
+    require_hook(picture.lock, "lock_renderer", not_implemented)(picture.context);
     if (effect.palette_handle)
-        require(picture.release_palette, "release_palette")(picture.context, effect);
-    effect.palette_handle =
-        require(picture.create_palette, "create_palette")(picture.context, effect);
-    require(picture.unlock, "unlock_renderer")(picture.context);
+        require_hook(picture.release_palette, "release_palette", not_implemented)(
+            picture.context, effect
+        );
+    effect.palette_handle = require_hook(picture.create_palette, "create_palette", not_implemented)(
+        picture.context, effect
+    );
+    require_hook(picture.unlock, "unlock_renderer", not_implemented)(picture.context);
     return true;
 }
 
@@ -610,9 +620,9 @@ KingdomsEffect& render_copy_effect(
     effect.tail_b = store.grid_ref;
     store.pixels = std::make_unique<uint16_t[]>(bytes / sizeof(uint16_t));
     effect.tail_c = store.pixels_ref;
-    require(picture.lock, "lock_renderer")(picture.context);
+    require_hook(picture.lock, "lock_renderer", not_implemented)(picture.context);
     constexpr int32_t effect_surface = 3;
-    effect.tail_a = require(picture.upload, "upload_effect")(
+    effect.tail_a = require_hook(picture.upload, "upload_effect", not_implemented)(
         picture.context,
         effect_surface,
         int32_t(effect.surface),
@@ -622,7 +632,7 @@ KingdomsEffect& render_copy_effect(
         0
     );
     effect.tail_e = 0;
-    require(picture.unlock, "unlock_renderer")(picture.context);
+    require_hook(picture.unlock, "unlock_renderer", not_implemented)(picture.context);
     return effect;
 }
 
@@ -630,7 +640,7 @@ void render_destroy_effect(KingdomsEffect& effect, EffectStore& store, const Par
     for (uint32_t i = 0; i < emitter_count(effect); ++i) {
         const oa_ref32 emitter = store.emitters[i];
         if (emitter)
-            require(hooks.destroy, "destroy_texture_emitter")(
+            require_hook(hooks.destroy, "destroy_texture_emitter", not_implemented)(
                 hooks.context, emitter, release_storage
             );
     }
@@ -640,11 +650,11 @@ void render_destroy_effect(KingdomsEffect& effect, EffectStore& store, const Par
         std::string{}.swap(store.name);
     const auto& picture = hooks.picture;
     if (effect.tail_a) {
-        require(picture.lock, "lock_renderer")(picture.context);
+        require_hook(picture.lock, "lock_renderer", not_implemented)(picture.context);
         oa_ref32 handle = effect.tail_a;
-        require(picture.release, "release_surface")(picture.context, handle);
+        require_hook(picture.release, "release_surface", not_implemented)(picture.context, handle);
         effect.tail_a = handle;
-        require(picture.unlock, "unlock_renderer")(picture.context);
+        require_hook(picture.unlock, "unlock_renderer", not_implemented)(picture.context);
     }
     auto& particles = store.particles;
     auto& head = node(particles, effect.list_head);
@@ -696,7 +706,7 @@ bool render_diffuse_particle_grid(
             const oa_ref32 ref = store.emitters[effect.tail_e];
             visit_emitter(store, ref, [&](auto& emitter) {
                 int32_t countdown = emitter.update_rate_copy;
-                const auto due = require(hooks.due, "texture_emitter_due")(
+                const auto due = require_hook(hooks.due, "texture_emitter_due", not_implemented)(
                     hooks.context, ref, emitter.update_rate, countdown
                 );
                 emitter.update_rate_copy = countdown;
@@ -712,7 +722,9 @@ bool render_diffuse_particle_grid(
                 } else if constexpr (std::is_same_v<Emitter, KingdomsEmitterSpray>) {
                     render_sample_two_ranges(emitter, p);
                 } else {
-                    require(hooks.emit_burst, "emit_texture_burst")(hooks.context, emitter, p);
+                    require_hook(hooks.emit_burst, "emit_texture_burst", not_implemented)(
+                        hooks.context, emitter, p
+                    );
                 }
                 append(particles, effect.list_head, p, "texture particles");
                 ++effect.tail_d;
@@ -726,10 +738,12 @@ bool render_diffuse_particle_grid(
             uint8_t(p.intensity >> cell_shift);
     }
     const auto& picture = hooks.picture;
-    require(picture.lock, "lock_renderer")(picture.context);
-    require(picture.refresh, "refresh_effect")(picture.context, effect.tail_a);
+    require_hook(picture.lock, "lock_renderer", not_implemented)(picture.context);
+    require_hook(picture.refresh, "refresh_effect", not_implemented)(
+        picture.context, effect.tail_a
+    );
     const uint32_t count = effect.tail_d;
-    require(picture.unlock, "unlock_renderer")(picture.context);
+    require_hook(picture.unlock, "unlock_renderer", not_implemented)(picture.context);
     return count != 0;
 }
 

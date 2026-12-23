@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Battle screen menus and selection commands.
+#include "oa/kingdoms/present/core/require_hook.hpp"
 #include "oa/kingdoms/ui/hud/commands.hpp"
 
 #include "oa/kingdoms/ui/hud.hpp"
@@ -18,27 +19,21 @@
 
 namespace oa::kingdoms::ui::hud {
 namespace {
-/// Requires the named service on paths that use it.
-template <class F>
-F required(F function, const char* name) {
-    if (!function)
-        not_implemented(name);
-    return function;
-}
+using present::core::require_hook;
 
 /// Acquires the desktop's service and enters the interface lock.
 oa_ref32 lock_gui(CommandUi& ui) {
-    return required(ui.lock, "lock")(ui.context);
+    return require_hook(ui.lock, "lock", not_implemented)(ui.context);
 }
 
 /// Leaves the interface lock.
 void unlock_gui(CommandUi& ui) {
-    required(ui.unlock, "unlock")(ui.context);
+    require_hook(ui.unlock, "unlock", not_implemented)(ui.context);
 }
 
 /// Locates the battle screen among the desktop panels.
 KingdomsWindow* find_desktop(CommandUi& ui) {
-    return required(ui.desktop, "InGameDesktop")(ui.context);
+    return require_hook(ui.desktop, "InGameDesktop", not_implemented)(ui.context);
 }
 
 /// Searches descendants by exact name and optional class.
@@ -85,7 +80,9 @@ BuildMenu& ui_hud_load_build_buttons(BuildMenu& menu, const BuildMenuHooks& hook
     menu.span_y = 0;
     menu.bottom_up = 1;
     menu.art = {};
-    required(hooks.load_gaf, "gui_load_gaf")(hooks.context, menu.art, "anims\\buildbuttons.gaf");
+    require_hook(hooks.load_gaf, "gui_load_gaf", not_implemented)(
+        hooks.context, menu.art, "anims\\buildbuttons.gaf"
+    );
     return menu;
 }
 
@@ -192,7 +189,9 @@ void ui_hud_close_build_menu(
         menu.width = default_width;
         menu.height = default_height;
     }
-    required(hooks.place, "ui_hud_place_unit_menu")(hooks.context, menu, *desktop);
+    require_hook(hooks.place, "ui_hud_place_unit_menu", not_implemented)(
+        hooks.context, menu, *desktop
+    );
 }
 
 void ui_hud_refresh_build_menu(
@@ -206,8 +205,12 @@ void ui_hud_refresh_build_menu(
         constexpr int32_t free_storage = 1;
         do {
             auto* child = access.child_at(build, 0);
-            required(hooks.detach_window, "detach_window")(hooks.context, *child);
-            required(hooks.destroy_window, "destroy_window")(hooks.context, *child, free_storage);
+            require_hook(hooks.detach_window, "detach_window", not_implemented)(
+                hooks.context, *child
+            );
+            require_hook(hooks.destroy_window, "destroy_window", not_implemented)(
+                hooks.context, *child, free_storage
+            );
         } while (build->children_begin != build->children_end);
         build->enabled = 0;
     }
@@ -218,7 +221,7 @@ namespace {
 
 /// Returns the mission mode of the battle the menu covers.
 int32_t battle_mode(const ingame_menus::Menus& menus) {
-    return required(menus.dialogs.mission_kind, "mission_kind")(
+    return require_hook(menus.dialogs.mission_kind, "mission_kind", not_implemented)(
         menus.dialogs.context, menus.game.mission
     );
 }
@@ -273,14 +276,17 @@ BattleHold& ui_hud_query_desktop_panel(
         ingame_menus::ui_hide_f2_menu(menus);
     saved.dismiss_menu = dismiss_menu;
     saved.refresh_selection =
-        required(hooks.has_selection, "has_selection")(hooks.context) || force_refresh;
+        require_hook(hooks.has_selection, "has_selection", not_implemented)(hooks.context) ||
+        force_refresh;
     if (saved.refresh_selection)
-        required(hooks.clear_selection_display, "clear_selection_display")(hooks.context);
+        require_hook(hooks.clear_selection_display, "clear_selection_display", not_implemented)(
+            hooks.context
+        );
 
     lock_gui(ui);
-    const auto menu_cursor = required(hooks.menu_cursor, "menu_cursor");
+    const auto menu_cursor = require_hook(hooks.menu_cursor, "menu_cursor", not_implemented);
     if (auto* desktop = find_desktop(ui))
-        required(hooks.window_cursor, "window_cursor")(
+        require_hook(hooks.window_cursor, "window_cursor", not_implemented)(
             hooks.context, *desktop, menu_cursor(hooks.context, game)
         );
     gui::ToolkitAccess(ui.store, ui.hooks).apply_cursor(menu_cursor(hooks.context, game));
@@ -305,15 +311,22 @@ void ui_hud_query_desktop(
     if (desktop && !(game.link_flags & OA_KINGDOMS_LINK_LOCAL_LOST) && !game.restart &&
         saved.refresh_selection) {
         if (!desktop->close) {
-            required(hooks.refresh_selection, "refresh_selection")(hooks.context);
+            require_hook(hooks.refresh_selection, "refresh_selection", not_implemented)(
+                hooks.context
+            );
             if (!desktop->close) {
                 constexpr int32_t no_cursor = -1;
-                required(hooks.window_cursor, "window_cursor")(hooks.context, *desktop, no_cursor);
+                require_hook(hooks.window_cursor, "window_cursor", not_implemented)(
+                    hooks.context, *desktop, no_cursor
+                );
             }
         }
-        required(hooks.dispatch_view_input, "dispatch_view_input")(hooks.context);
-        const auto cursor =
-            required(hooks.resting_cursor, "resting_cursor")(hooks.context, locked_ui);
+        require_hook(hooks.dispatch_view_input, "dispatch_view_input", not_implemented)(
+            hooks.context
+        );
+        const auto cursor = require_hook(hooks.resting_cursor, "resting_cursor", not_implemented)(
+            hooks.context, locked_ui
+        );
         gui::ToolkitAccess(ui.store, ui.hooks).apply_cursor(cursor);
     }
     unlock_gui(ui);
@@ -323,7 +336,9 @@ void ui_hud_find_progress_bar(
     CommandUi& ui, KingdomsWindow& owner, int32_t value, const DesktopHooks& hooks
 ) {
     if (auto* bar = battle_progress(ui, owner))
-        required(hooks.progress_value, "progress_value")(hooks.context, *bar, value);
+        require_hook(hooks.progress_value, "progress_value", not_implemented)(
+            hooks.context, *bar, value
+        );
 }
 
 void ui_hud_find_progress(CommandUi& ui, KingdomsWindow& owner, int32_t setting) {
@@ -367,17 +382,20 @@ button_label(gui::ToolkitStore& store, KingdomsStringObject label, const Kingdom
     const auto end = std::find(std::begin(weapon.name), std::end(weapon.name), '\0');
     const auto size = static_cast<uint32_t>(end - weapon.name);
     const oa_ref32 old = label.characters;
-    auto bytes = required(store.bytes, "button label storage");
+    auto bytes = require_hook(store.bytes, "button label storage", not_implemented);
     uint8_t* block = old ? bytes(store.context, old - 1) : nullptr;
     const bool shared = block && *block != 0 && *block != private_share;
     if (shared || !size || label.capacity > group_mask || size > label.capacity) {
         if (block && !shared)
-            required(store.release, "release button label")(store.context, old - 1);
+            require_hook(store.release, "release button label", not_implemented)(
+                store.context, old - 1
+            );
         if (size) {
             label.capacity = size | group_mask;
-            const oa_ref32 data = required(store.allocate, "allocate button label")(
-                store.context, label.capacity + 2
-            );
+            const oa_ref32 data =
+                require_hook(store.allocate, "allocate button label", not_implemented)(
+                    store.context, label.capacity + 2
+                );
             if (!data)
                 not_implemented("button label storage");
             label.characters = data + 1;
@@ -416,9 +434,10 @@ void load_summary_images(
             weapon.button_up, weapon.button_down, weapon.button_disabled, weapon.button_selected
         };
         for (size_t state = 0; state < std::size(pictures); ++state) {
-            summary.images[slot][state] = required(hooks.image, "create button image")(
-                hooks.context, display, edge, edge, pictures[state], image_flags
-            );
+            summary.images[slot][state] =
+                require_hook(hooks.image, "create button image", not_implemented)(
+                    hooks.context, display, edge, edge, pictures[state], image_flags
+                );
         }
         summary.labels[slot] = button_label(ui.store, summary.labels[slot], weapon);
     }
@@ -717,7 +736,7 @@ void ui_hud_build_command_menu(
         return;
     if (auto* menu = find_child(ui, *desktop, "UnitMenu"))
         update_commands(ui, *menu, summary);
-    required(hooks.set_weapon_buttons, "ui_hud_set_weapon_buttons")(
+    require_hook(hooks.set_weapon_buttons, "ui_hud_set_weapon_buttons", not_implemented)(
         hooks.context, summary, *desktop
     );
 }
@@ -757,7 +776,7 @@ const CommandSummary& ui_hud_query_desktop_page(CommandUi& ui, const SelectionDe
     const auto* panel = find_desktop(ui);
     const auto* summary = panel == &desktop.panel ? &desktop.commands : nullptr;
     unlock_gui(ui);
-    return *required(summary, "InGameDesktop");
+    return *require_hook(summary, "InGameDesktop", not_implemented);
 }
 
 void ui_hud_sync_patrol_buttons(KingdomsGame& game, const char* command, CommandUi& ui) {
@@ -797,7 +816,9 @@ void switch_selected_weapons(
         const uint32_t flags = unit.flags;
         if ((flags & OA_KINGDOMS_UNIT_ALIVE) != 0 && (flags & sim::orders::k_order_held) == 0 &&
             (flags & sim::orders::k_order_selected) != 0)
-            required(hooks.switch_weapon, "sim_switch_weapon")(hooks.context, unit, index);
+            require_hook(hooks.switch_weapon, "sim_switch_weapon", not_implemented)(
+                hooks.context, unit, index
+            );
     }
 }
 
@@ -834,7 +855,7 @@ void ui_hud_sync_command_buttons(
     const auto play = [&](const char* name) {
         constexpr int32_t command_priority = 7;
         constexpr int32_t full_volume = 127;
-        required(hooks.play_named_sound, "audio_play_named_sound")(
+        require_hook(hooks.play_named_sound, "audio_play_named_sound", not_implemented)(
             hooks.context, name, command_priority, 0, full_volume
         );
     };
@@ -842,7 +863,9 @@ void ui_hud_sync_command_buttons(
         sim::orders::OrderGesture gesture{};
         gesture.flags = game.mouse_keys;
         uint8_t script{};
-        required(issue.hooks.script_id, "sim_find_named_index")(issue.hooks.context, &script, name);
+        require_hook(issue.hooks.script_id, "sim_find_named_index", not_implemented)(
+            issue.hooks.context, &script, name
+        );
         sim::orders::sim_issue_build_or_move(
             game,
             issue.tables,
@@ -951,7 +974,7 @@ void ui_hud_sync_command_buttons(
         send("CLOAK_OFF");
         summary.cloak = 0;
     } else if (named("SELECTWEAPON")) {
-        const auto selected = required(hooks.selected_slot, "selected_slot");
+        const auto selected = require_hook(hooks.selected_slot, "selected_slot", not_implemented);
         if (selected(hooks.context) != 0) {
             const uint16_t slot = selected(hooks.context);
             if (slot == 0)
@@ -967,7 +990,9 @@ void ui_hud_sync_command_buttons(
             uint32_t next = (unit.flags >> weapon_shift) + 1;
             if (restart_weapon_cycle(unit, next))
                 next = primary;
-            required(hooks.switch_weapon, "sim_switch_weapon")(hooks.context, unit, next);
+            require_hook(hooks.switch_weapon, "sim_switch_weapon", not_implemented)(
+                hooks.context, unit, next
+            );
             set_state(ui, *source(), static_cast<int32_t>(next) + first);
         }
     } else if (named("PrimaryWeapon"))

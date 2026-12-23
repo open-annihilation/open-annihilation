@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include "oa/kingdoms/present/core/require_hook.hpp"
 #include "oa/kingdoms/present/model.hpp"
 
 #include "oa/base/game_math/extended.hpp"
@@ -26,13 +27,7 @@ constexpr uint8_t reduced_density = 1;
 constexpr int32_t density_divisor = 4;
 constexpr uint8_t delete_emitter = 1;
 
-/// Requires each operation at its first use.
-template <class T>
-T required(T operation, const char* name) {
-    if (!operation)
-        not_implemented(name);
-    return operation;
-}
+using core::require_hook;
 
 /// Converts an array position to a live piece slot, independent of its geometry link.
 oa_ref32 piece_slot(const ModelState& state, size_t index) {
@@ -146,7 +141,8 @@ uint32_t render_count_model_pieces(oa_ref32 root, const PieceHooks& hooks) {
     namespace objects = formats::objects3d;
     return objects::count_piece_tree(
         root, 0, [&](oa_ref32 link) -> std::optional<objects::PieceLinks> {
-            const auto& node = required(hooks.node, "model node")(hooks.context, link);
+            const auto& node =
+                require_hook(hooks.node, "model node", not_implemented)(hooks.context, link);
             return objects::PieceLinks{node.child, node.sibling};
         }
     );
@@ -163,15 +159,16 @@ render_point_list(ModelState& state, oa_ref32 root, oa_ref32 parent, const Piece
     piece.flags |= cached_piece;
     piece.model = root;
     piece.transform_stamp = 0;
-    const auto& node = required(hooks.node, "model node")(hooks.context, root);
+    const auto& node = require_hook(hooks.node, "model node", not_implemented)(hooks.context, root);
     const auto count = static_cast<size_t>(node.vertex_count);
     const auto points = static_cast<oa_ref32>(index + 1);
     auto& storage = state.points[points];
     storage = std::make_unique<KingdomsPoint[]>(count);
     piece.vertices = points;
     if (count) {
-        const auto* source =
-            required(hooks.vertices, "model vertices")(hooks.context, node.vertices);
+        const auto* source = require_hook(hooks.vertices, "model vertices", not_implemented)(
+            hooks.context, node.vertices
+        );
         std::copy_n(source, count, storage.get());
     }
     if (node.vertex_count >= minimum_corners)
@@ -248,7 +245,9 @@ std::unique_ptr<ModelState> render_build_unit_object_state(
     const bool structure = (owner.unit.flags & OA_KINGDOMS_UNIT_STRUCTURE) != 0;
     if (!structure && !(definition.trait_flags & OA_KINGDOMS_TRAIT_CAN_FLY) && definition.shadow) {
         start_picture_cursor(
-            object.alternate_shadow, required(owner.shadow, "alternate shadow"), definition.shadow
+            object.alternate_shadow,
+            require_hook(owner.shadow, "alternate shadow", not_implemented),
+            definition.shadow
         );
     }
     const auto radius = build_radius(definition, structure);
@@ -263,9 +262,12 @@ std::unique_ptr<ModelState> render_build_unit_object_state(
                 std::span{state->pieces},
                 owner.names,
                 [&](const KingdomsModelPiece& piece) -> std::string_view {
-                    const auto& node =
-                        required(hooks.node, "model node")(hooks.context, piece.model);
-                    return required(hooks.name, "model name")(hooks.context, node.name);
+                    const auto& node = require_hook(hooks.node, "model node", not_implemented)(
+                        hooks.context, piece.model
+                    );
+                    return require_hook(hooks.name, "model name", not_implemented)(
+                        hooks.context, node.name
+                    );
                 }
             );
         }
@@ -283,7 +285,9 @@ void render_free_model_object_state(
     auto& object = state->object;
     const auto drop = [&](oa_ref32 emitter) {
         if (emitter)
-            required(hooks.drop_emitter, "drop_emitter")(hooks.context, emitter, delete_emitter);
+            require_hook(hooks.drop_emitter, "drop_emitter", not_implemented)(
+                hooks.context, emitter, delete_emitter
+            );
     };
     drop(object.build_emitter);
     drop(object.wake_emitter);
@@ -388,7 +392,8 @@ render_link_piece_tree(ModelState& state, oa_ref32 node, oa_ref32 parent, const 
         auto& piece = state.pieces.at(index);
         if (piece.model != node)
             continue;
-        const auto& model = required(hooks.node, "model node")(hooks.context, node);
+        const auto& model =
+            require_hook(hooks.node, "model node", not_implemented)(hooks.context, node);
         const auto slot = piece_slot(state, index);
         piece.sibling =
             model.sibling ? render_link_piece_tree(state, model.sibling, parent, hooks) : 0;
@@ -411,10 +416,13 @@ render_restore_piece_points(ModelView state, oa_ref32 root, bool force, const Pi
         auto& piece = state.piece(root);
         const bool restore = !piece.transform_stamp || force;
         if (restore) {
-            const auto& node = required(hooks.node, "model node")(hooks.context, piece.model);
+            const auto& node =
+                require_hook(hooks.node, "model node", not_implemented)(hooks.context, piece.model);
             if (node.vertex_count > 0) {
                 const auto* source =
-                    required(hooks.vertices, "model vertices")(hooks.context, node.vertices);
+                    require_hook(hooks.vertices, "model vertices", not_implemented)(
+                        hooks.context, node.vertices
+                    );
                 const oa_ref32 slot = piece.vertices;
                 std::memcpy(
                     state.vertices(slot, static_cast<size_t>(node.vertex_count)),
@@ -459,7 +467,8 @@ static void render_transform_piece(
     ModelView state, oa_ref32 root, const ModelBasis& parent, const PieceHooks& hooks
 ) {
     auto& piece = state.piece(root);
-    const auto& node = required(hooks.node, "model node")(hooks.context, piece.model);
+    const auto& node =
+        require_hook(hooks.node, "model node", not_implemented)(hooks.context, piece.model);
     ModelBasis composed{};
     compose(
         hooks,

@@ -11,6 +11,7 @@
 #include "oa/present/drawing/sprite.hpp"
 #include "oa/present/model_pipeline.hpp"
 #include "oa/sim/sprite_animation.hpp"
+#include "oa/kingdoms/present/core/require_hook.hpp"
 #include "oa/kingdoms/sim/features/picture_cursor.hpp"
 
 #include <algorithm>
@@ -101,24 +102,16 @@ using oa::base::game_math::truncate_low32;
 constexpr unsigned fraction_bits = 16;
 constexpr uint32_t bytes_per_sample = 2;
 
-/// Requires the platform or display operation reached by this draw.
-template <class F>
-F require(F fn, std::string_view name) {
-    if (!fn)
-        not_implemented(name);
-    return fn;
-}
-
 /// Acquires the renderer before touching either palette.
 oa_ref32 acquire(const HeldPaletteHooks& hooks) {
-    auto& holder = require(hooks.holder, "renderer holder")(hooks.context);
-    return require(hooks.acquire, "acquire renderer")(hooks.context, holder);
+    auto& holder = require_hook(hooks.holder, "renderer holder", not_implemented)(hooks.context);
+    return require_hook(hooks.acquire, "acquire renderer", not_implemented)(hooks.context, holder);
 }
 
 /// Gets the current holder again when leaving the renderer lock.
 void leave(const HeldPaletteHooks& hooks) {
     auto& holder = hooks.holder(hooks.context);
-    require(hooks.leave, "leave renderer")(hooks.context, holder);
+    require_hook(hooks.leave, "leave renderer", not_implemented)(hooks.context, holder);
 }
 
 /// Returns the signed 16.16 step as a wrapping increment.
@@ -145,8 +138,12 @@ int32_t render_replace_held_palette(
 ) {
     const auto device = acquire(hooks);
     if (held)
-        require(hooks.release, "release held palette")(hooks.context, device, held);
-    held = require(hooks.create, "create held palette")(hooks.context, device, colours);
+        require_hook(hooks.release, "release held palette", not_implemented)(
+            hooks.context, device, held
+        );
+    held = require_hook(hooks.create, "create held palette", not_implemented)(
+        hooks.context, device, colours
+    );
     const auto result = render_copy_palette_run(display, colours, first, count, lock);
     leave(hooks);
     return result;
@@ -156,7 +153,9 @@ void render_release_held_palette(oa_ref32& held, const HeldPaletteHooks& hooks) 
     if (!held)
         return;
     const auto device = acquire(hooks);
-    require(hooks.release, "release held palette")(hooks.context, device, held);
+    require_hook(hooks.release, "release held palette", not_implemented)(
+        hooks.context, device, held
+    );
     leave(hooks);
 }
 
@@ -272,7 +271,8 @@ void render_blit_picture_or_children(
         for (int32_t i = 0; i < picture.child_count; ++i) {
             const auto& child = *access.child(picture, i);
             if (child.child_draw_mode) {
-                const auto* current = require(display, "display for blended picture");
+                const auto* current =
+                    require_hook(display, "display for blended picture", not_implemented);
                 render_blit_picture_blended(&target, child, x, y, sx, sy, access, *current);
             } else {
                 render_blit_picture_or_children(target, child, x, y, sx, sy, access, display);

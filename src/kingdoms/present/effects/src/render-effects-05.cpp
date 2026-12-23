@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Moving flames, smoke pictures, wake colours, spray and damage flames.
+#include "oa/kingdoms/present/core/require_hook.hpp"
 #include "oa/kingdoms/present/effects.hpp"
 
 #include "oa/base/game_math.hpp"
@@ -46,13 +47,7 @@ void advance_particle(Particle& particle) {
     particle.position.z = add(particle.position.z, particle.velocity.z);
 }
 
-/// Requires a binding only on paths that reach it.
-template <class Function>
-Function require(Function function, const char* name) {
-    if (!function)
-        not_implemented(name);
-    return function;
-}
+using core::require_hook;
 
 /// Limits an incoming batch to the remaining room in a live list.
 uint32_t accepted(const ParticleChain& list, uint32_t count) {
@@ -282,10 +277,12 @@ void render_draw_smoke_sprite(
     if (!view::render_point_batch_visible(game, clip, point))
         return;
     const auto sequence = smoke_picture(game, particle.kind, particle.steam);
-    const auto& frames = require(hooks.sequence, "sequence")(hooks.context, sequence);
-    const auto* frame =
-        require(oa::formats::gaf::frame_at(&frames, particle.frame), "particle frame");
-    const auto submit = require(hooks.draw, "draw_scene_node");
+    const auto& frames =
+        require_hook(hooks.sequence, "sequence", not_implemented)(hooks.context, sequence);
+    const auto* frame = require_hook(
+        oa::formats::gaf::frame_at(&frames, particle.frame), "particle frame", not_implemented
+    );
+    const auto submit = require_hook(hooks.draw, "draw_scene_node", not_implemented);
     submit(hooks.context, frame, point.screen.x, point.screen.y, 1, 0, 0);
 }
 

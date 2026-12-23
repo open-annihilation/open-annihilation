@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include "oa/kingdoms/present/core/require_hook.hpp"
 #include "oa/kingdoms/present/model.hpp"
 
 #include "oa/base/game_math.hpp"
@@ -14,13 +15,7 @@
 namespace oa::kingdoms::present::model {
 namespace {
 
-/// Requires a binding only on paths that use it.
-template <typename Operation>
-Operation required(Operation operation, const char* name) {
-    if (!operation)
-        not_implemented(name);
-    return operation;
-}
+using core::require_hook;
 
 /// Adds two signed 16.16 values with wrap at 32 bits.
 int32_t add_fixed(int32_t left, int32_t right) noexcept {
@@ -71,8 +66,10 @@ int32_t render_pick_model_piece(
         return 0;
 
     const auto* cached = hooks.cached_definition;
-    auto* loaded =
-        cached ? nullptr : &required(hooks.definition, "unit definition")(hooks.context, unit.def);
+    auto* loaded = cached ? nullptr
+                          : &require_hook(hooks.definition, "unit definition", not_implemented)(
+                                hooks.context, unit.def
+                            );
     const auto& active = cached ? *cached : loaded->def;
     if (point.y > add_fixed(unit.pos_y, active.extent_or_model))
         return 0;
@@ -81,24 +78,31 @@ int32_t render_pick_model_piece(
         if (!loaded)
             not_implemented("cached unit model");
         auto& definition = loaded->def;
-        required(hooks.unlock, "unlock unit definitions")(hooks.context);
+        require_hook(hooks.unlock, "unlock unit definitions", not_implemented)(hooks.context);
         const char* object = loaded->assets.object_name.c_str();
         const char* name = definition.object_name && *object ? object : definition.unitname;
-        definition.model = required(hooks.open_model, "open model")(hooks.context, name);
+        definition.model =
+            require_hook(hooks.open_model, "open model", not_implemented)(hooks.context, name);
         const oa_ref32 root =
-            required(hooks.defs_load_unit_model, "defs_load_unit_model")(hooks.context, definition);
+            require_hook(hooks.defs_load_unit_model, "defs_load_unit_model", not_implemented)(
+                hooks.context, definition
+            );
         definition.extent_or_model =
-            required(hooks.render_max_piece_extent, "render_max_piece_extent")(hooks.context, root);
+            require_hook(hooks.render_max_piece_extent, "render_max_piece_extent", not_implemented)(
+                hooks.context, root
+            );
     }
 
-    const auto& node = required(hooks.node, "model node")(hooks.context, active.model);
+    const auto& node =
+        require_hook(hooks.node, "model node", not_implemented)(hooks.context, active.model);
     if (node.selection_face < 0)
         return 0;
 
-    const auto* faces = required(hooks.faces, "model faces")(hooks.context, node.faces);
+    const auto* faces =
+        require_hook(hooks.faces, "model faces", not_implemented)(hooks.context, node.faces);
     const oa_ref32 indices = faces[node.selection_face].vertex_indices;
-    const auto index = required(hooks.index, "face index");
-    const auto vertex_at = required(hooks.vertex, "model vertex");
+    const auto index = require_hook(hooks.index, "face index", not_implemented);
+    const auto vertex_at = require_hook(hooks.vertex, "model vertex", not_implemented);
 
     constexpr int32_t corners = 4;
     constexpr int32_t fractional_bits = 16;

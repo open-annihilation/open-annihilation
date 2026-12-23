@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Radar pictures and camera outline, player logos and phase timing display.
+#include "oa/kingdoms/present/core/require_hook.hpp"
 #include "oa/kingdoms/ui/hud.hpp"
 
 #include "oa/base/geometry/camera.hpp"
@@ -40,24 +41,16 @@ constexpr int32_t triangle_fan = 6;
 constexpr int32_t line_strip = 3;
 constexpr int32_t fractional_bits = 16;
 
-/// Requires a service only on paths that use it.
-template <class F>
-F require(F call, const char* name) {
-    if (!call)
-        not_implemented(name);
-    return call;
-}
-
 /// Locks the current drawing backend, including nested picture draws.
 oa_ref32 acquire(const HandlerDrawHooks& draw) {
-    auto& holder = require(draw.holder, "holder")(draw.context);
-    return require(draw.acquire, "acquire")(draw.context, holder);
+    auto& holder = require_hook(draw.holder, "holder", not_implemented)(draw.context);
+    return require_hook(draw.acquire, "acquire", not_implemented)(draw.context, holder);
 }
 
 /// Balances one drawing acquisition.
 void leave(const HandlerDrawHooks& draw) {
-    auto& holder = require(draw.holder, "holder")(draw.context);
-    require(draw.leave, "leave")(draw.context, holder);
+    auto& holder = require_hook(draw.holder, "holder", not_implemented)(draw.context);
+    require_hook(draw.leave, "leave", not_implemented)(draw.context, holder);
 }
 
 /// Rounds a wrapped pixel coordinate to single precision.
@@ -107,7 +100,9 @@ void ui_hud_draw_rect_edge(
             static_cast<float>(double(width) / tw),
             static_cast<float>(double(height) / th)
         );
-        require(draw.blit_sprite, "blit_sprite")(draw.context, backend, surface, vertices);
+        require_hook(draw.blit_sprite, "blit_sprite", not_implemented)(
+            draw.context, backend, surface, vertices
+        );
     } else {
         const auto& h = render.hooks;
         render_picture_tiles(
@@ -130,11 +125,13 @@ void ui_hud_draw_rect_frame(const Radar& radar, const RadarDraw& render) {
     const auto& draw = render.draw;
     const auto& hooks = render.hooks;
     const auto backend = acquire(draw);
-    const auto state = require(draw.set_state, "set_state");
+    const auto state = require_hook(draw.set_state, "set_state", not_implemented);
     state(draw.context, backend, copy_state);
     state(draw.context, backend, opaque_state);
     const auto uses_surface = [&] {
-        return require(draw.query_value, "query_value")(draw.context, backend, texture_query) == 0;
+        return require_hook(draw.query_value, "query_value", not_implemented)(
+                   draw.context, backend, texture_query
+               ) == 0;
     };
     oa_ref32 surface{};
     const std::array<uint16_t, 4> texels = {frame_texel, frame_texel, frame_texel, frame_texel};
@@ -142,20 +139,24 @@ void ui_hud_draw_rect_frame(const Radar& radar, const RadarDraw& render) {
         constexpr int32_t single_side = 1;
         constexpr int32_t double_side = 2;
         const int32_t side = render.single_texel ? single_side : double_side;
-        surface = require(draw.bind_surface, "bind_surface")(
+        surface = require_hook(draw.bind_surface, "bind_surface", not_implemented)(
             draw.context, backend, direct_colour, side, side, texels, 0
         );
     }
     const auto stage = [&](int32_t key, uint32_t value) {
-        require(hooks.stage, "stage")(hooks.context, backend, key, value);
+        require_hook(hooks.stage, "stage", not_implemented)(hooks.context, backend, key, value);
     };
     const auto fill = [&](const HandlerQuad& vertices) {
         if (uses_surface()) {
-            require(draw.blit_sprite, "blit_sprite")(draw.context, backend, surface, vertices);
+            require_hook(draw.blit_sprite, "blit_sprite", not_implemented)(
+                draw.context, backend, surface, vertices
+            );
         } else {
             stage(texture_filter, linear_filter);
             stage(texture_handle, render.frame_texture);
-            require(hooks.primitive, "primitive")(hooks.context, backend, triangle_fan, vertices);
+            require_hook(hooks.primitive, "primitive", not_implemented)(
+                hooks.context, backend, triangle_fan, vertices
+            );
         }
     };
     const uint32_t fx = panel.frame_x;
@@ -171,7 +172,7 @@ void ui_hud_draw_rect_frame(const Radar& radar, const RadarDraw& render) {
         1
     );
     if (radar.expanded)
-        require(draw.blit_sprite, "blit_sprite")(
+        require_hook(draw.blit_sprite, "blit_sprite", not_implemented)(
             draw.context, backend, render.expanded_surface, frame
         );
     else
@@ -206,9 +207,13 @@ void ui_hud_draw_rect_frame(const Radar& radar, const RadarDraw& render) {
         0
     );
     const std::array<HandlerVertex, 5> strip = {box[0], box[1], box[2], box[3], box[0]};
-    require(hooks.primitive, "primitive")(hooks.context, backend, line_strip, strip);
+    require_hook(hooks.primitive, "primitive", not_implemented)(
+        hooks.context, backend, line_strip, strip
+    );
     if (uses_surface())
-        require(draw.release_surface, "release_surface")(draw.context, backend, surface);
+        require_hook(draw.release_surface, "release_surface", not_implemented)(
+            draw.context, backend, surface
+        );
     leave(draw);
 }
 
@@ -219,18 +224,20 @@ void ui_hud_draw_message_logo(
     int32_t y,
     const LogoHooks& hooks
 ) {
-    const auto& info = require(hooks.info, "info")(hooks.context, seat.player_info);
+    const auto& info =
+        require_hook(hooks.info, "info", not_implemented)(hooks.context, seat.player_info);
     if (info.side >= OA_KINGDOMS_SIDE_SLOT_COUNT)
         not_implemented("message logo side");
-    const auto* picture =
-        require(hooks.frame, "frame")(hooks.context, game.sides[info.side].logo, info.colour);
+    const auto* picture = require_hook(hooks.frame, "frame", not_implemented)(
+        hooks.context, game.sides[info.side].logo, info.colour
+    );
     if (!picture)
         not_implemented("message logo frame");
     const auto& draw = hooks.draw;
     const auto backend = acquire(draw);
-    const auto state = require(draw.set_state, "set_state");
+    const auto state = require_hook(draw.set_state, "set_state", not_implemented);
     state(draw.context, backend, overlay_state);
-    require(hooks.mode, "mode")(hooks.context, backend, logo_mode);
+    require_hook(hooks.mode, "mode", not_implemented)(hooks.context, backend, logo_mode);
     state(draw.context, backend, copy_state);
     const uint32_t left = uint32_t(x) - picture->origin_x;
     const uint32_t top = uint32_t(y) - picture->origin_y;
@@ -243,9 +250,12 @@ void ui_hud_draw_message_logo(
         1,
         1
     );
-    const auto texture =
-        require(hooks.texture, "texture")(hooks.context, picture->after_child_draw_mode);
-    require(draw.blit_sprite, "blit_sprite")(draw.context, backend, texture, vertices);
+    const auto texture = require_hook(hooks.texture, "texture", not_implemented)(
+        hooks.context, picture->after_child_draw_mode
+    );
+    require_hook(draw.blit_sprite, "blit_sprite", not_implemented)(
+        draw.context, backend, texture, vertices
+    );
     leave(draw);
 }
 
@@ -343,15 +353,21 @@ struct ProfileText {
 
     /// Acquires the text service and measures one capital A.
     explicit ProfileText(const ProfileHooks& calls)
-        : hooks(calls), ui(require(hooks.enter, "enter")(
-                            hooks.context, require(hooks.holder, "text holder")(hooks.context)
-                        )) {
-        require(hooks.measure_string, "measure_string")(selected_font, "A", &width, &height);
+        : hooks(calls),
+          ui(require_hook(hooks.enter, "enter", not_implemented)(
+              hooks.context,
+              require_hook(hooks.holder, "text holder", not_implemented)(hooks.context)
+          )) {
+        require_hook(hooks.measure_string, "measure_string", not_implemented)(
+            selected_font, "A", &width, &height
+        );
     }
 
     /// Releases one level of the text lock.
     ~ProfileText() {
-        require(hooks.leave, "text leave")(hooks.context, hooks.holder(hooks.context));
+        require_hook(hooks.leave, "text leave", not_implemented)(
+            hooks.context, hooks.holder(hooks.context)
+        );
     }
 
     /// Draws one line using the current font.
@@ -435,7 +451,7 @@ void ui_hud_format_tenths(
             outline_right,
             static_cast<int32_t>(height * OA_KINGDOMS_PHASE_ROW_SAMPLES + outline_bottom)
         };
-        require(hooks.outline, "outline")(hooks.context, outline, white);
+        require_hook(hooks.outline, "outline", not_implemented)(hooks.context, outline, white);
     }
     if (slot >= 0 && slot < OA_KINGDOMS_PHASE_SLOT_COUNT && timer.held[slot] != 0)
         label = held;
@@ -455,7 +471,7 @@ void ui_hud_format_tenths(
     }
     const auto left = std::max(0, bar_right - phases::sim_phase_cycles_div_250(timer, slot));
     const uint32_t colour = colours[row % std::size(colours)];
-    const auto draw = require(hooks.bar, "bar");
+    const auto draw = require_hook(hooks.bar, "bar", not_implemented);
     draw(
         hooks.context,
         {left, static_cast<int32_t>(y), bar_right, static_cast<int32_t>(y + height)},

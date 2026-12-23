@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include "oa/kingdoms/present/core/require_hook.hpp"
 #include "oa/kingdoms/present/effects.hpp"
 
 #include "oa/base/game_math.hpp"
@@ -45,13 +46,7 @@ constexpr int32_t fixed_unit = 65536;
 constexpr int32_t full_turn = 65536;
 constexpr int32_t sample_range = base::rand15::kRand15Max + 1;
 
-/// Requires each binding only on the path that uses it.
-template <class T>
-T require(T value, const char* name) {
-    if (!value)
-        not_implemented(name);
-    return value;
-}
+using core::require_hook;
 
 /// Subtracts signed coordinates with 32-bit wrap.
 int32_t difference(int32_t x, int32_t y) {
@@ -66,15 +61,15 @@ int32_t sum(int32_t x, int32_t y) {
 /// Opens the current drawing holder and returns its locked backend.
 oa_ref32 begin(const view::OutlineHooks& lines) {
     const auto& draw = lines.draw;
-    auto& holder = require(draw.holder, "holder")(draw.context);
-    return require(draw.acquire, "acquire")(draw.context, holder);
+    auto& holder = require_hook(draw.holder, "holder", not_implemented)(draw.context);
+    return require_hook(draw.acquire, "acquire", not_implemented)(draw.context, holder);
 }
 
 /// Releases the current drawing holder after the last state change.
 void finish(const view::OutlineHooks& lines) {
     const auto& draw = lines.draw;
-    auto& holder = require(draw.holder, "holder")(draw.context);
-    require(draw.leave, "leave")(draw.context, holder);
+    auto& holder = require_hook(draw.holder, "holder", not_implemented)(draw.context);
+    require_hook(draw.leave, "leave", not_implemented)(draw.context, holder);
 }
 
 /// Measures a truncated screen delta, keeping the signed minimum on overflow.
@@ -110,7 +105,9 @@ void draw_segment(
     pair(-1, style.middle_color);
     pair(2, style.outer_color);
     pair(-2, style.outer_color);
-    require(lines.submit, "submit")(lines.context, device, line_list, vertices);
+    require_hook(lines.submit, "submit", not_implemented)(
+        lines.context, device, line_list, vertices
+    );
 }
 
 /// Orders and clips one axis. The quotient is integral before the double product.
@@ -182,7 +179,7 @@ void draw_fan(
     const view::OutlineHooks& lines, const KingdomsEffect& effect, const core::HandlerQuad& quad
 ) {
     const auto device = begin(lines);
-    const auto state = require(lines.state, "state");
+    const auto state = require_hook(lines.state, "state", not_implemented);
     state(lines.context, device, magnify, linear);
     state(lines.context, device, minify, linear);
     state(lines.context, device, texture, effect.tail_a);
@@ -190,7 +187,9 @@ void draw_fan(
     state(lines.context, device, texture_blend, decal);
     state(lines.context, device, source_blend, source_alpha);
     state(lines.context, device, destination_blend, inverse_source_alpha);
-    require(lines.submit, "submit")(lines.context, device, triangle_fan, quad);
+    require_hook(lines.submit, "submit", not_implemented)(
+        lines.context, device, triangle_fan, quad
+    );
     state(lines.context, device, texture_blend, modulate);
     state(lines.context, device, magnify, nearest);
     state(lines.context, device, minify, nearest);
@@ -201,7 +200,7 @@ void draw_fan(
 const KingdomsWeapon& definition(const KingdomsShot& shot, const sim::combat::ShotEnv& match) {
     if (!shot.weapon || shot.weapon >= static_cast<uint32_t>(match.weapons.count))
         not_implemented("lightning weapon");
-    return require(match.weapons.items, "weapons")[shot.weapon];
+    return require_hook(match.weapons.items, "weapons", not_implemented)[shot.weapon];
 }
 
 /// Queries the selected muzzle in world space.
@@ -222,10 +221,13 @@ void picture(const KingdomsShot& shot, PicturePoint at, const view::SpriteHooks&
     oa::sim::sprite_animation::Cursor animation{};
     animation.frame_index = cursor.frame;
     if (cursor.sequence)
-        animation.sequence =
-            &require(sprites.sequence, "sequence")(sprites.context, cursor.sequence);
+        animation.sequence = &require_hook(sprites.sequence, "sequence", not_implemented)(
+            sprites.context, cursor.sequence
+        );
     const auto* frame = oa::sim::sprite_animation::current_frame(animation);
-    require(sprites.draw, "draw_scene_node")(sprites.context, frame, at.x, at.y, 0, 0, 0);
+    require_hook(sprites.draw, "draw_scene_node", not_implemented)(
+        sprites.context, frame, at.x, at.y, 0, 0, 0
+    );
 }
 
 /// Reads the common style of a line-of-sight or remote bolt.
@@ -246,7 +248,8 @@ CellPoint centre(const KingdomsUnit& unit) {
 
 /// Scales the next match draw to a half-open interval.
 int32_t sample(uint32_t* stream, int32_t limit) {
-    const auto roll = base::rand15::rand15_step(require(stream, "random_state"));
+    const auto roll =
+        base::rand15::rand15_step(require_hook(stream, "random_state", not_implemented));
     return static_cast<int32_t>(int64_t{roll} * limit / sample_range);
 }
 
@@ -255,8 +258,10 @@ void area_bolt(const KingdomsRemoteBolt& weapon, KingdomsShot& shot, LightningDr
     if (!weapon.show_effect)
         return;
     const auto& match = draw.match;
-    const auto& game = *require(match.game, "game");
-    const auto& owner = *require(sim::combat::unit_from(match.units, shot.owner), "shot owner");
+    const auto& game = *require_hook(match.game, "game", not_implemented);
+    const auto& owner = *require_hook(
+        sim::combat::unit_from(match.units, shot.owner), "shot owner", not_implemented
+    );
     const auto& def = definition(shot, match);
 
     struct Visit {
@@ -268,7 +273,7 @@ void area_bolt(const KingdomsRemoteBolt& weapon, KingdomsShot& shot, LightningDr
         auto& walk = *static_cast<Visit*>(context);
         battle::sim_push_unit_if_foreign(walk.targets, walk.game, unit);
     };
-    require(draw.area.visit, "sim_visit_area")(
+    require_hook(draw.area.visit, "sim_visit_area", not_implemented)(
         draw.area.context, centre(owner), (def.area_of_effect / 2) * fixed_unit, collect, &visit
     );
     const auto from = muzzle(owner, shot, draw);
@@ -299,7 +304,7 @@ void area_bolt(const KingdomsRemoteBolt& weapon, KingdomsShot& shot, LightningDr
 void render_draw_lightning(
     CellPoint from, CellPoint to, const LightningStyle& style, LightningDraw& draw
 ) {
-    const auto& game = *require(draw.match.game, "game");
+    const auto& game = *require_hook(draw.match.game, "game", not_implemented);
     const auto first = view::project_world_point(game, from);
     const auto last = view::project_world_point(game, to);
     const auto count =
@@ -312,16 +317,18 @@ void render_draw_lightning(
     points.back() = last;
     const auto& lines = draw.lines;
     const auto device = begin(lines);
-    require(lines.state, "state")(lines.context, device, texture, 0);
-    require(lines.draw.set_state, "set_state")(lines.draw.context, device, plain_lines);
+    require_hook(lines.state, "state", not_implemented)(lines.context, device, texture, 0);
+    require_hook(lines.draw.set_state, "set_state", not_implemented)(
+        lines.draw.context, device, plain_lines
+    );
     for (int32_t pass = 0; pass < style.bolt_count; ++pass) {
-        require(draw.hooks.subdivide, "render_subdivide_lightning")(
+        require_hook(draw.hooks.subdivide, "render_subdivide_lightning", not_implemented)(
             draw.hooks.context,
             points,
             0,
             count,
             style.jagginess,
-            *require(draw.match.random_state, "random_state")
+            *require_hook(draw.match.random_state, "random_state", not_implemented)
         );
         for (size_t i = 1; i < size; ++i) {
             const auto a = points[i - 1];
@@ -338,18 +345,21 @@ void render_draw_textured_beam(
     const KingdomsLightningWeapon& weapon, KingdomsShot& shot, LightningDraw& draw
 ) {
     const auto& match = draw.match;
-    const auto& game = *require(match.game, "game");
+    const auto& game = *require_hook(match.game, "game", not_implemented);
     if (game.sim_tick < shot.ready_tick)
         return;
-    const auto& owner = *require(sim::combat::unit_from(match.units, shot.owner), "shot owner");
+    const auto& owner = *require_hook(
+        sim::combat::unit_from(match.units, shot.owner), "shot owner", not_implemented
+    );
     const auto from = muzzle(owner, shot, draw);
     std::memcpy(shot.block_after_live, &from, sizeof from);
     const CellPoint to{shot.live_x, shot.live_y, shot.live_z};
-    const auto visible = require(draw.lines.visible, "console_test_point_in_view");
+    const auto visible =
+        require_hook(draw.lines.visible, "console_test_point_in_view", not_implemented);
     if (!visible(draw.lines.context, from) && !visible(draw.lines.context, to))
         return;
     const auto seen = [&](const CellPoint& point) {
-        const auto& settings = *require(draw.settings, "settings");
+        const auto& settings = *require_hook(draw.settings, "settings", not_implemented);
         const auto seat = game.periodic_seat;
         return sim::visibility::local_seat_sees_point(
             game.players[seat], point, settings, draw.sight_grid, draw.seat_sight, seat
@@ -368,7 +378,8 @@ void render_draw_textured_beam(
     int32_t x1 = a.x, x2 = b.x, y1 = a.y, y2 = b.y;
     if (!clip_axis(x1, x2, y1, y2, draw.width) || !clip_axis(y1, y2, x1, x2, draw.height))
         return;
-    const auto& effect = require(draw.hooks.effect, "effect")(draw.hooks.context, shot.effect);
+    const auto& effect =
+        require_hook(draw.hooks.effect, "effect", not_implemented)(draw.hooks.context, shot.effect);
     const auto quad = beam_quad({x1, y1}, {x2, y2}, effect);
     render_expand_effect_picture(effect, draw.picture_memory);
     draw_fan(draw.lines, effect, quad);

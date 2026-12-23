@@ -5,6 +5,7 @@
 // The picture decode and the palette tables are the shared calls this module can make.
 
 #include "oa/kingdoms/present/core.hpp"
+#include "oa/kingdoms/present/core/require_hook.hpp"
 
 #include "oa/formats/jpeg.hpp"
 #include "oa/formats/palette_sets.hpp"
@@ -58,6 +59,27 @@ void check_shared_picture_calls() {
     OA_CHECK(picture.error == jpeg::Error::empty);
     const auto built = tables::build_tables({});
     OA_CHECK(!built.ok());
+}
+
+/// A bound service comes back untouched; an unset one reaches the stop with its name.
+void check_require_hook() {
+    using oa::kingdoms::present::core::require_hook;
+    using Service = int (*)(int);
+    std::string_view stopped;
+    int stops = 0;
+    const auto stop = [&](std::string_view name) {
+        stopped = name;
+        ++stops;
+    };
+    const Service twice = [](int value) { return value * 2; };
+    const Service bound = require_hook(twice, "bound service", stop);
+    OA_CHECK(bound == twice);
+    OA_CHECK(bound(21) == 42);
+    OA_CHECK(stops == 0);
+    const Service unset = require_hook(Service{}, "unset service", stop);
+    OA_CHECK(unset == nullptr);
+    OA_CHECK(stops == 1);
+    OA_CHECK(stopped == "unset service");
 }
 
 #ifndef _WIN32
@@ -137,6 +159,7 @@ int main() {
     check_render_core_20();
     check_render_core_21();
     check_shared_picture_calls();
+    check_require_hook();
 #ifndef _WIN32
     check_not_implemented_ends_the_program();
 #endif

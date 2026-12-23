@@ -4,6 +4,7 @@
 // Solid interface shapes and the lifetime of cursor animations and brush colours.
 #include "oa/kingdoms/present/core.hpp"
 #include "oa/kingdoms/present/core/picture_tiles.hpp"
+#include "oa/kingdoms/present/core/require_hook.hpp"
 
 #include <algorithm>
 #include <cstring>
@@ -38,14 +39,6 @@ constexpr uint8_t half_opacity = 128;
 constexpr uint16_t grey = 0xdddd;
 constexpr uint32_t white = 0xffffffff;
 constexpr uint32_t border = 2;
-
-/// Requires the interface to supply every operation the current path needs.
-template <class F>
-F require(F fn, std::string_view name) {
-    if (!fn)
-        not_implemented(name);
-    return fn;
-}
 
 /// Reads the entire packed payload following a handler's call table.
 template <class T, class H>
@@ -128,7 +121,7 @@ HandlerQuad corners(
 /// Both battle shapes select copy drawing before setting the flat drawing state.
 void begin_shape(const HandlerDrawHooks& draw, oa_ref32 device) {
     constexpr int32_t flat = 7;
-    const auto state = require(draw.set_state, "set_state");
+    const auto state = require_hook(draw.set_state, "set_state", not_implemented);
     state(draw.context, device, copy_state);
     state(draw.context, device, flat);
 }
@@ -141,31 +134,36 @@ void paint(
     std::span<const HandlerQuad> quads
 ) {
     auto* context = draw.context;
-    const auto holder = require(draw.holder, "draw holder");
+    const auto holder = require_hook(draw.holder, "draw holder", not_implemented);
     auto& current = holder(context);
-    const auto device = require(draw.acquire, "acquire renderer")(context, current);
+    const auto device =
+        require_hook(draw.acquire, "acquire renderer", not_implemented)(context, current);
     if (!state)
         begin_shape(draw, device);
-    const auto query = require(draw.query_value, "query_value");
+    const auto query = require_hook(draw.query_value, "query_value", not_implemented);
     const int32_t width = query(context, device, texture_width);
     const int32_t height = query(context, device, texture_height);
     const int32_t area =
         static_cast<int32_t>(static_cast<uint32_t>(width) * static_cast<uint32_t>(height));
     {
         const std::vector<uint16_t> pixels(static_cast<uint32_t>(std::max(area, 0)), sample);
-        auto handle = require(draw.bind_surface, "bind_surface")(
+        auto handle = require_hook(draw.bind_surface, "bind_surface", not_implemented)(
             context, device, direct_colour, width, height, pixels, 0
         );
-        const auto blend = require(draw.set_state, "set_state");
+        const auto blend = require_hook(draw.set_state, "set_state", not_implemented);
         if (state)
             blend(context, device, *state);
         for (const auto& quad : quads)
-            require(draw.blit_sprite, "blit_sprite")(context, device, handle, quad);
-        require(draw.release_surface, "release_surface")(context, device, handle);
+            require_hook(draw.blit_sprite, "blit_sprite", not_implemented)(
+                context, device, handle, quad
+            );
+        require_hook(draw.release_surface, "release_surface", not_implemented)(
+            context, device, handle
+        );
         if (state && *state != copy_state)
             blend(context, device, copy_state);
     }
-    require(draw.leave, "release renderer")(context, holder(context));
+    require_hook(draw.leave, "release renderer", not_implemented)(context, holder(context));
 }
 
 /// Returns a cursor's zero-terminated file or sequence name.
@@ -208,7 +206,7 @@ void drop_frames(CursorHandler& handler, CursorData& data, int32_t index) {
         publish(handler.record, data);
         for (uint32_t i = 0; i < entries<int32_t>(data.slots[index].frames); ++i) {
             const auto id = entry<int32_t>(handler.buffers, data.slots[index].frames, i);
-            require(handler.images.release, "ImageHandler::release")(
+            require_hook(handler.images.release, "ImageHandler::release", not_implemented)(
                 handler.images.context, data.images, id
             );
             data = payload<CursorData>(handler.record);
@@ -265,8 +263,10 @@ void submit_picture_quad(
     constexpr int32_t linear = 2;
     constexpr int32_t nearest = 1;
     if (filter)
-        require(draw.set_state, "set_state")(draw.context, backend, linear);
-    require(draw.blit_sprite, "blit_sprite")(draw.context, backend, handle, vertices);
+        require_hook(draw.set_state, "set_state", not_implemented)(draw.context, backend, linear);
+    require_hook(draw.blit_sprite, "blit_sprite", not_implemented)(
+        draw.context, backend, handle, vertices
+    );
     if (filter)
         draw.set_state(draw.context, backend, nearest);
 }
@@ -295,8 +295,11 @@ void render_picture_tiles(
     const int32_t rows = static_cast<int32_t>(uint32_t(th) - 1 + height) / th;
     if (rows > 0 && columns > 0) {
         const auto source =
-            model ? model->data : require(hooks.picture, "picture")(hooks.context, picture).pixels;
-        const auto pixels = require(hooks.pixels, "pixels")(hooks.context, source);
+            model ? model->data
+                  : require_hook(hooks.picture, "picture", not_implemented)(hooks.context, picture)
+                        .pixels;
+        const auto pixels =
+            require_hook(hooks.pixels, "pixels", not_implemented)(hooks.context, source);
         if (uint64_t(width) * height > pixels.size() || uint64_t(tw) * th > hooks.tile.size())
             not_implemented("picture tile storage");
         for (int32_t row = 0; row < rows; ++row) {
@@ -312,7 +315,9 @@ void render_picture_tiles(
                         w
                     );
                 }
-                require(hooks.refresh, "refresh")(hooks.context, backend, surface);
+                require_hook(hooks.refresh, "refresh", not_implemented)(
+                    hooks.context, backend, surface
+                );
                 const float x0 = static_cast<float>(static_cast<int32_t>(x + left));
                 const int32_t y0 = static_cast<int32_t>(y + top);
                 // Models round both origins before adding the tile extent.
@@ -361,10 +366,11 @@ void draw_leaf(
     constexpr int32_t linear = 2;
     if (!frame.after_child_draw_mode)
         not_implemented("scene picture binding");
-    const auto* binding =
-        reinterpret_cast<const PictureTexture*>(require(scene.access.resolve, "scene texture")(
+    const auto* binding = reinterpret_cast<const PictureTexture*>(
+        require_hook(scene.access.resolve, "scene texture", not_implemented)(
             scene.access.context, frame.after_child_draw_mode
-        ));
+        )
+    );
     if (!binding || binding->width <= 0 || binding->height <= 0)
         not_implemented("scene texture dimensions");
     const auto& draw = scene.draw;
@@ -386,14 +392,16 @@ void draw_leaf(
     };
     if (frame.encoding == fan_frame) {
         const auto stage = [&](int32_t property, uint32_t value) {
-            require(draw.bind, "scene picture property")(draw.context, device, property, value);
+            require_hook(draw.bind, "scene picture property", not_implemented)(
+                draw.context, device, property, value
+            );
         };
         stage(texture_stage, binding->handle);
         stage(alpha_blend, 1);
         stage(filter, nearest);
         stage(source_blend, source_alpha);
         stage(destination_blend, frame.child_draw_mode == special ? inverse_alpha : one);
-        require(draw.lines, "scene picture fan")(
+        require_hook(draw.lines, "scene picture fan", not_implemented)(
             draw.context, device, triangle_fan, corners(white)
         );
         stage(filter, linear);
@@ -403,11 +411,11 @@ void draw_leaf(
     }
     const bool keyed = frame.encoding == keyed_frame;
     if (keyed) {
-        require(scene.key, "scene picture key")(draw.context, device, 0);
+        require_hook(scene.key, "scene picture key", not_implemented)(draw.context, device, 0);
         shadow = shadow && frame.child_draw_mode != special;
         fade = false;
     }
-    const auto state = require(draw.set_state, "scene picture state");
+    const auto state = require_hook(draw.set_state, "scene picture state", not_implemented);
     state(draw.context, device, overlay_state);
     state(draw.context, device, shadow ? half_state : (fade ? alpha_state : copy_state));
     const uint32_t colour = fade ? (alpha << 24) | 0xffffffu : white;
@@ -416,7 +424,7 @@ void draw_leaf(
             draw, device, *binding, scene.tiles, origin, frame.width, frame.height, colour
         );
     } else {
-        require(draw.blit_sprite, "scene picture quad")(
+        require_hook(draw.blit_sprite, "scene picture quad", not_implemented)(
             draw.context, device, binding->handle, corners(colour)
         );
     }
@@ -433,8 +441,9 @@ void ui_hud_draw_scene_node(
 ) {
     const auto& draw = scene.draw;
     auto* context = draw.context;
-    const auto holder = require(draw.holder, "draw holder");
-    const auto device = require(draw.acquire, "acquire renderer")(context, holder(context));
+    const auto holder = require_hook(draw.holder, "draw holder", not_implemented);
+    const auto device =
+        require_hook(draw.acquire, "acquire renderer", not_implemented)(context, holder(context));
     const bool fading = static_cast<uint8_t>(fade) != 0;
     if (frame.child_count) {
         if (!scene.access.resolve || !frame.data)
@@ -450,7 +459,7 @@ void ui_hud_draw_scene_node(
     } else {
         draw_leaf(scene, device, frame, at, shadow != 0, fading, alpha);
     }
-    require(draw.leave, "release renderer")(context, holder(context));
+    require_hook(draw.leave, "release renderer", not_implemented)(context, holder(context));
 }
 
 void ui_hud_draw_cell_quad(const HandlerDrawHooks& draw, const PictureRect& rect, uint32_t colour) {
@@ -470,16 +479,21 @@ void render_draw_marker_line(
     constexpr int32_t texture_stage = 1;
     constexpr int32_t line_list = 2;
     auto* context = draw.context;
-    const auto holder = require(draw.holder, "draw holder");
-    const auto device = require(draw.acquire, "acquire renderer")(context, holder(context));
+    const auto holder = require_hook(draw.holder, "draw holder", not_implemented);
+    const auto device =
+        require_hook(draw.acquire, "acquire renderer", not_implemented)(context, holder(context));
     const HandlerVertex vertices[2]{
         {float(from.x), float(from.y), 0, 1, colour, 0, 0, 0},
         {float(to.x), float(to.y), 0, 1, colour, 0, 0, 0}
     };
     begin_shape(draw, device);
-    require(draw.bind, "bind line texture")(context, device, texture_stage, 0);
-    require(draw.lines, "draw marker line")(context, device, line_list, std::span{vertices});
-    require(draw.leave, "release renderer")(context, holder(context));
+    require_hook(draw.bind, "bind line texture", not_implemented)(
+        context, device, texture_stage, 0
+    );
+    require_hook(draw.lines, "draw marker line", not_implemented)(
+        context, device, line_list, std::span{vertices}
+    );
+    require_hook(draw.leave, "release renderer", not_implemented)(context, holder(context));
 }
 
 void GraphicsHandler::draw_frame(int32_t x, int32_t y, int32_t width, int32_t height) const {
@@ -587,12 +601,13 @@ int32_t CursorHandler::load(const char* path, const char* sequence) {
         slot.frames = append(buffers, slot.frames, no_slot, "cursor frames");
         publish(record, data);
     } else {
-        const int32_t count = require(images.load_joined, "ImageHandler::load_joined")(
-            images.context, data.images, path, sequence, 0
-        );
+        const int32_t count =
+            require_hook(images.load_joined, "ImageHandler::load_joined", not_implemented)(
+                images.context, data.images, path, sequence, 0
+            );
         for (int32_t frame = 0; frame < count; ++frame) {
             data = payload<CursorData>(record);
-            const int32_t id = require(images.load, "ImageHandler::load")(
+            const int32_t id = require_hook(images.load, "ImageHandler::load", not_implemented)(
                 images.context, data.images, path, sequence, frame, cursor_image_flags
             );
             data = payload<CursorData>(record);

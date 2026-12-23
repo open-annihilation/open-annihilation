@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include "oa/kingdoms/present/core/require_hook.hpp"
 #include "oa/kingdoms/present/view/camera.hpp"
 
 #include "oa/base/geometry.hpp"
@@ -41,13 +42,7 @@ constexpr size_t camera_bytes = 88;
 
 static_assert(sizeof(CameraPresets) == sizeof(KingdomsGame::block_after_focus_object));
 
-/// Requires a service when the operation reaches it.
-template <class F>
-F require(F operation, const char* name) {
-    if (!operation)
-        not_implemented(name);
-    return operation;
-}
+using core::require_hook;
 
 /// Reads a whole viewport dimension from its shared storage.
 int32_t viewport_pixels(float value) noexcept {
@@ -71,11 +66,14 @@ template <class Apply>
 void bookmark_command(
     void* command, const sim::ai::knowledge::SquadCommandHooks& hooks, Apply apply
 ) {
-    const auto number =
-        require(hooks.token_int, "console_get_token_int")(hooks.context, command, 1, 0);
+    const auto number = require_hook(hooks.token_int, "console_get_token_int", not_implemented)(
+        hooks.context, command, 1, 0
+    );
     if (number < 1 || number > 4)
         return;
-    require(hooks.play_named_sound, "play_named_sound")(hooks.context, "SelectSquad", 7, 0, 127);
+    require_hook(hooks.play_named_sound, "play_named_sound", not_implemented)(
+        hooks.context, "SelectSquad", 7, 0, 127
+    );
     apply(number - 1);
 }
 
@@ -147,7 +145,9 @@ void render_clamp_view_origin(KingdomsGame& game, const ViewRadarHooks& hooks) {
     using oa::base::geometry::clamp_view_axis;
     game.view_x = clamp_view_axis(game.view_x, game.screen_div_x, viewport_pixels(game.map_x));
     game.view_y = clamp_view_axis(game.view_y, game.screen_div_y, viewport_pixels(game.map_y));
-    require(hooks.refresh, "render_project_view_to_widget")(hooks.context, game);
+    require_hook(hooks.refresh, "render_project_view_to_widget", not_implemented)(
+        hooks.context, game
+    );
 }
 
 void render_clamp_view_target(KingdomsGame& game) noexcept {
@@ -198,16 +198,19 @@ void render_edge_scroll_view(
         return;
     present::core::CursorSample sample{};
     present::core::save_cursor_sample(
-        require(hooks.display, "cursor display")(hooks.context), sample
+        require_hook(hooks.display, "cursor display", not_implemented)(hooks.context), sample
     );
     base::geometry::ScrollPointer pointer{sample.x, sample.y};
-    require(hooks.position, "desktop pointer")(hooks.context, pointer.desktop_x, pointer.desktop_y);
+    require_hook(hooks.position, "desktop pointer", not_implemented)(
+        hooks.context, pointer.desktop_x, pointer.desktop_y
+    );
     const auto at = base::geometry::camera_scroll_pointer(pointer, width, height, [&] {
-        return require(hooks.focus, "focused window")(hooks.context) == game.window;
+        return require_hook(hooks.focus, "focused window", not_implemented)(hooks.context) ==
+               game.window;
     });
     const int32_t x = game.view_x;
     const int32_t y = game.view_y;
-    if (!require(hooks.allowed, "ui_hud_pick_end_banner")(hooks.context))
+    if (!require_hook(hooks.allowed, "ui_hud_pick_end_banner", not_implemented)(hooks.context))
         return;
     base::geometry::scroll_camera(
         x,
@@ -217,7 +220,9 @@ void render_edge_scroll_view(
         step,
         at,
         arrows,
-        [&](int32_t key) { return require(hooks.key, "held key")(hooks.context, key); },
+        [&](int32_t key) {
+            return require_hook(hooks.key, "held key", not_implemented)(hooks.context, key);
+        },
         [&](int32_t column, int32_t row) {
             render_set_view_or_target(game, column, row, immediate, radar);
             render_clear_view_focus(game);
@@ -373,13 +378,16 @@ void render_write_screenshot(
     int32_t width = default_width;
     int32_t height = default_height;
     if (command.count > width_word)
-        width =
-            require(hooks.integer, "console_get_token_int")(hooks.context, command, width_word, 0);
+        width = require_hook(hooks.integer, "console_get_token_int", not_implemented)(
+            hooks.context, command, width_word, 0
+        );
     if (command.count > height_word)
-        height =
-            require(hooks.integer, "console_get_token_int")(hooks.context, command, height_word, 0);
-    const std::string_view word =
-        require(hooks.word, "console_get_token")(hooks.context, command, width_word, "");
+        height = require_hook(hooks.integer, "console_get_token_int", not_implemented)(
+            hooks.context, command, height_word, 0
+        );
+    const std::string_view word = require_hook(hooks.word, "console_get_token", not_implemented)(
+        hooks.context, command, width_word, ""
+    );
     if (std::ranges::equal(word, std::string_view("all"), [](char c, char lower) {
             return c == lower || c == lower - ('a' - 'A');
         })) {
@@ -392,8 +400,10 @@ void render_write_screenshot(
     const int32_t z = crop(game.view_y, rows, height, game.screen_div_y);
     const auto end = std::ranges::find(game.base_dir, '\0');
     const std::string directory = std::string(game.base_dir, end) + "\\screenshots";
-    require(hooks.create_directories, "vfs_create_directories")(hooks.context, directory.c_str());
-    require(hooks.write_tiled_bmp, "render_write_tiled_bmp")(
+    require_hook(hooks.create_directories, "vfs_create_directories", not_implemented)(
+        hooks.context, directory.c_str()
+    );
+    require_hook(hooks.write_tiled_bmp, "render_write_tiled_bmp", not_implemented)(
         hooks.context, directory.c_str(), "BIGSHOT", x, z, width, height
     );
     game.last_clock = media::video::video_scale_display_clock(display, clock);
@@ -469,7 +479,9 @@ void render_load_camera_presets(
     bank::bank_open_account(&saved, "Camera");
     const auto z = bank::bank_get_int(&saved, "Z Position", game.view_y);
     const auto x = bank::bank_get_int(&saved, "X Position", game.view_x);
-    require(hooks.place_view, "render_set_view_or_target")(hooks.context, game, x, z, immediate);
+    require_hook(hooks.place_view, "render_set_view_or_target", not_implemented)(
+        hooks.context, game, x, z, immediate
+    );
     auto slots = bookmarks(game);
     for (size_t i = 0; i < std::size(slots.camera_slot_valid); ++i) {
         const auto suffix = std::to_string(i);
@@ -573,26 +585,30 @@ void render_draw_clipped_beam(
     const CellPoint a{order.span_a, order.span_b, order.span_c};
     const CellPoint b{order.span_d, order.span_e, order.span_f};
     middle = {average(a.x, b.x), average(a.y, b.y), average(a.z, b.z)};
-    const auto visible = require(hooks.visible, "console_test_point_in_view");
+    const auto visible = require_hook(hooks.visible, "console_test_point_in_view", not_implemented);
     if (!visible(hooks.context, a) && !visible(hooks.context, b))
         return;
     const auto start = project_order_point(a, frame);
     const auto finish = project_order_point(b, frame);
-    const auto flags = require(hooks.unit, "bound unit")(hooks.context, order.bound).flags;
+    const auto flags =
+        require_hook(hooks.unit, "bound unit", not_implemented)(hooks.context, order.bound).flags;
     const auto ink = (flags & selected) ? yellow : white;
 
     const auto& draw = hooks.draw;
-    const auto holder = require(draw.holder, "holder");
+    const auto holder = require_hook(draw.holder, "holder", not_implemented);
     auto& target = holder(draw.context);
-    const auto backend = require(draw.acquire, "acquire")(draw.context, target);
-    require(hooks.state, "state")(hooks.context, backend, outline_mode, 0);
+    const auto backend =
+        require_hook(draw.acquire, "acquire", not_implemented)(draw.context, target);
+    require_hook(hooks.state, "state", not_implemented)(hooks.context, backend, outline_mode, 0);
     OutlineVertices vertices{};
     const auto lines =
         clipped_outline({start.x, start.y, finish.x, finish.y}, width, height, ink, ink, vertices);
     if (!lines.empty())
-        require(hooks.submit, "submit")(hooks.context, backend, line_list, lines);
+        require_hook(hooks.submit, "submit", not_implemented)(
+            hooks.context, backend, line_list, lines
+        );
     auto& locked = holder(draw.context);
-    require(draw.leave, "leave")(draw.context, locked);
+    require_hook(draw.leave, "leave", not_implemented)(draw.context, locked);
 }
 
 std::span<const std::string_view> camera_not_implemented() noexcept {

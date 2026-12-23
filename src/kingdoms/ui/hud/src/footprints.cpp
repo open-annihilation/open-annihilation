@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Ground projection, terrain overlays and camera scrolling.
+#include "oa/kingdoms/present/core/require_hook.hpp"
 #include "oa/kingdoms/ui/hud/footprints.hpp"
 
 #include "oa/kingdoms/sim/map/terrain.hpp"
@@ -31,13 +32,7 @@ constexpr uint8_t path_mode = 1;
 constexpr uint8_t occupancy_mode = 2;
 constexpr uint8_t sight_mode = 3;
 
-/// Requires an operation only when the display uses it.
-template <class T>
-T require(T operation, std::string_view name) {
-    if (!operation)
-        not_implemented(name);
-    return operation;
-}
+using present::core::require_hook;
 
 /// Resolves a grid position within its owner's span.
 template <class T>
@@ -63,7 +58,7 @@ uint32_t color(const CellDisplay& display, uint32_t index) {
 
 /// Strokes a directed segment.
 void line(const CellDisplay& display, ScreenPoint a, ScreenPoint b, uint32_t ink) {
-    require(display.draw.line, "draw line")(display.draw.context, a, b, ink);
+    require_hook(display.draw.line, "draw line", not_implemented)(display.draw.context, a, b, ink);
 }
 
 /// Strokes a closed shape in the supplied corner order.
@@ -197,7 +192,8 @@ void path_cell(
         else if (terrain < outlined_classes || terrain == unseen)
             outline(display, q, class_colors[terrain]);
     }
-    const auto width = static_cast<uint32_t>(require(overlay.search, "path search")->width);
+    const auto width =
+        static_cast<uint32_t>(require_hook(overlay.search, "path search", not_implemented)->width);
     search_marks(display, center, at(overlay.cells, y * width + x, "search cells"));
 }
 
@@ -219,7 +215,9 @@ void occupancy(const CellDisplay& display, CellQuad& q, const sim::map::MapPlot&
     if (plot.ground_unit || plot.feature != sim::map::feature_none) {
         const auto index =
             static_cast<uint8_t>(plot.ground_unit ? plot.ground_unit : plot.feature - feature_bias);
-        require(display.draw.polygon, "draw polygon")(display.draw.context, q, index);
+        require_hook(display.draw.polygon, "draw polygon", not_implemented)(
+            display.draw.context, q, index
+        );
     }
     if (plot.air_unit) {
         const bool special = plot.air_unit == all_air;
@@ -258,7 +256,7 @@ void sight_cell(
     const auto pitch = display.game.players[display.game.periodic_seat].los_pitch;
     if (at(overlay.visibility, y / 2 * pitch + x / 2, "visibility") != 0) {
         const auto [left, top] = q[0];
-        require(display.draw.box, "draw box")(
+        require_hook(display.draw.box, "draw box", not_implemented)(
             display.draw.context,
             {left - radius, top - radius},
             {left + radius, top + radius},
@@ -373,15 +371,16 @@ void ui_hud_draw_footprint_cells(const CellDisplay& display, const CellOverlay& 
 }
 
 uint32_t& ui_hud_acquire_desktop_lock(uint32_t& slot, const ScrollHooks& hooks) {
-    const auto mutex = require(hooks.mutex, "interface lock")(hooks.context);
-    slot = require(hooks.acquire, "enter interface lock")(hooks.context, mutex);
+    const auto mutex = require_hook(hooks.mutex, "interface lock", not_implemented)(hooks.context);
+    slot =
+        require_hook(hooks.acquire, "enter interface lock", not_implemented)(hooks.context, mutex);
     return slot;
 }
 
 bool ui_hud_pick_end_banner(const ScrollHooks& hooks) {
     uint32_t slot{};
     ui_hud_acquire_desktop_lock(slot, hooks);
-    const auto root = require(hooks.root, "desktop root")(hooks.context);
+    const auto root = require_hook(hooks.root, "desktop root", not_implemented)(hooks.context);
     const gui::ToolkitAccess access(root.store, root.hooks, root.desktop);
     const auto* desk = access.resolve<KingdomsUiBlock>(root.desktop);
     bool allowed = true;
@@ -397,8 +396,8 @@ bool ui_hud_pick_end_banner(const ScrollHooks& hooks) {
             break;
         }
     }
-    const auto mutex = require(hooks.mutex, "interface lock")(hooks.context);
-    require(hooks.release, "leave interface lock")(hooks.context, mutex);
+    const auto mutex = require_hook(hooks.mutex, "interface lock", not_implemented)(hooks.context);
+    require_hook(hooks.release, "leave interface lock", not_implemented)(hooks.context, mutex);
     return allowed;
 }
 

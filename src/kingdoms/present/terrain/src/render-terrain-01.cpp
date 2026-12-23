@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include "oa/kingdoms/present/core/require_hook.hpp"
 #include "oa/kingdoms/present/terrain/sections.hpp"
 
 #include "oa/formats/hpi.hpp"
@@ -30,13 +31,7 @@ constexpr int32_t cells_per_square = 2;
 constexpr uint32_t full_percent = 100;
 constexpr size_t section_limit = size_t{1} << 16; // a texel names its section in 16 bits
 
-/// Stops when the caller has not supplied the operation this picture needs.
-template <class F>
-F require(F operation, const char* name) {
-    if (!operation)
-        core::not_implemented(name);
-    return operation;
-}
+using core::require_hook;
 
 /// Reports a broken storage or asset contract before touching the missing data.
 [[noreturn]] void fail(const char* message) {
@@ -55,7 +50,7 @@ core::PictureSurface header(const core::ImageBuffers& images, oa_ref32 block) {
 oa_ref32 make_surface(
     int32_t width, int32_t height, core::ImageBuffers& images, const core::PictureAccess& access
 ) {
-    require(access.refer, "picture pixel reference");
+    require_hook(access.refer, "picture pixel reference", core::not_implemented);
     const auto area = static_cast<uint64_t>(width) * static_cast<uint64_t>(height);
     const auto size = sizeof(core::PictureSurface) + area;
     if (size > UINT32_MAX)
@@ -182,22 +177,25 @@ void split(
     oa_ref32 device,
     const TerrainHooks& hooks
 ) {
-    const auto* pixels = require(access.resolve, "picture pixels")(access.context, picture.pixels);
+    const auto* pixels = require_hook(access.resolve, "picture pixels", core::not_implemented)(
+        access.context, picture.pixels
+    );
     std::array<uint8_t, section_pixels * section_pixels> block;
     for (int32_t row = 0; row < picture.height / section_pixels; ++row) {
         for (int32_t column = 0; column < picture.width / section_pixels; ++column) {
             if (!copy_section(picture, pixels, row, column, block))
                 fail("terrain section outside the picture");
-            const auto texture = require(hooks.upload, "upload indexed terrain")(
-                hooks.context,
-                device,
-                indexed_format,
-                section_pixels,
-                section_pixels,
-                block,
-                0,
-                storage.set.palette
-            );
+            const auto texture =
+                require_hook(hooks.upload, "upload indexed terrain", core::not_implemented)(
+                    hooks.context,
+                    device,
+                    indexed_format,
+                    section_pixels,
+                    section_pixels,
+                    block,
+                    0,
+                    storage.set.palette
+                );
             append(
                 storage,
                 {name,
@@ -218,14 +216,17 @@ struct RendererLock {
 
     /// Acquires the current holder's backend for one picture.
     explicit RendererLock(const core::HandlerDrawHooks& operations) : draw(operations) {
-        auto& holder = require(draw.holder, "draw holder")(draw.context);
-        device = require(draw.acquire, "acquire renderer")(draw.context, holder);
+        auto& holder =
+            require_hook(draw.holder, "draw holder", core::not_implemented)(draw.context);
+        device = require_hook(draw.acquire, "acquire renderer", core::not_implemented)(
+            draw.context, holder
+        );
     }
 
     /// Releases the current holder even when the picture could not be loaded.
     ~RendererLock() {
         auto& holder = draw.holder(draw.context);
-        require(draw.leave, "leave renderer")(draw.context, holder);
+        require_hook(draw.leave, "leave renderer", core::not_implemented)(draw.context, holder);
     }
 };
 
@@ -278,7 +279,7 @@ oa_ref32 render_note_terrain_gap(
     const auto height = padded(source.height);
     if (width == source.width && height == source.height)
         return surface;
-    require(access.resolve, "picture pixels");
+    require_hook(access.resolve, "picture pixels", core::not_implemented);
     const auto block = make_surface(width, height, images, access);
     auto target = header(images, block);
     core::render_blit_origin_shifted_rect(access, target, source, 0, 0);
@@ -321,16 +322,19 @@ void render_load_terrain_section(
             const RendererLock lock(draw);
             const auto device = lock.device;
             const auto dds =
-                require(draw.query_value, "query renderer")(draw.context, device, dds_capability);
+                require_hook(draw.query_value, "query renderer", core::not_implemented)(
+                    draw.context, device, dds_capability
+                );
             const auto stem = picture_stem(cell.texture_name);
             const auto file = dds ? assets.read_if_present(
                                         std::string(stem.data()) + ".dds", LoosePolicy::prefer_loose
                                     )
                                   : std::nullopt;
             if (file && !file->bytes.empty()) {
-                const auto texture = require(hooks.dds, "upload terrain DDS")(
-                    hooks.context, device, file->bytes, u_period, v_period
-                );
+                const auto texture =
+                    require_hook(hooks.dds, "upload terrain DDS", core::not_implemented)(
+                        hooks.context, device, file->bytes, u_period, v_period
+                    );
                 append(storage, {cell.texture_name, 0, 0, u_period, v_period, texture});
             } else {
                 GroundSheet sheet;
@@ -339,7 +343,9 @@ void render_load_terrain_section(
                 const auto surface =
                     indexed_picture(sheet.width, sheet.height, sheet.indices, images, access);
                 sheet = {};
-                require(hooks.state, "set terrain state")(hooks.context, device, terrain_state, 0);
+                require_hook(hooks.state, "set terrain state", core::not_implemented)(
+                    hooks.context, device, terrain_state, 0
+                );
                 const auto block = render_note_terrain_gap(surface, images, access);
                 split(storage, cell.texture_name, header(images, block), access, device, hooks);
                 images.release(block);
@@ -444,8 +450,10 @@ oa_ref32 upload_ground_section(
         return 0;
     const RendererLock lock(draw);
     const auto device = lock.device;
-    require(hooks.state, "set terrain state")(hooks.context, device, terrain_state, 0);
-    return require(hooks.upload, "upload indexed terrain")(
+    require_hook(hooks.state, "set terrain state", core::not_implemented)(
+        hooks.context, device, terrain_state, 0
+    );
+    return require_hook(hooks.upload, "upload indexed terrain", core::not_implemented)(
         hooks.context,
         device,
         indexed_format,

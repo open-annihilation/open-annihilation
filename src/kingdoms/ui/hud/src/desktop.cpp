@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Battle view, pointer commands and the selection display.
+#include "oa/kingdoms/present/core/require_hook.hpp"
 #include "oa/kingdoms/ui/hud.hpp"
 
 #include "oa/kingdoms/sim/construction/site_click.hpp"
@@ -29,17 +30,11 @@ constexpr uint32_t selection_available = 2;
 constexpr uint32_t normal_cursor = 19;
 constexpr int32_t select_cue = 15;
 
-/// Requires each service only when its action is reached.
-template <class F>
-F require_hook(F hook, const char* name) {
-    if (!hook)
-        not_implemented(name);
-    return hook;
-}
+using present::core::require_hook;
 
 /// Updates the local player's selection summary.
 void refresh_selection(Desktop& desktop) {
-    require_hook(desktop.hooks.refresh_selection, "ui_hud_load_ingame_desktop")(
+    require_hook(desktop.hooks.refresh_selection, "ui_hud_load_ingame_desktop", not_implemented)(
         desktop.hooks.context
     );
 }
@@ -50,7 +45,7 @@ int32_t clear_selection(Desktop& desktop) {
     if (desktop.walk)
         return sim::core::walk::clear_selected_units(desktop.game, *desktop.walk);
     sim::core::walk::WalkHooks hooks{};
-    auto resolve = require_hook(desktop.hooks.record_at, "record_at");
+    auto resolve = require_hook(desktop.hooks.record_at, "record_at", not_implemented);
     hooks.context = &resolve;
     hooks.record_at = [](void* context, sim::core::walk::RecordKind kind, oa_ref32 ref) {
         if (kind != sim::core::walk::RecordKind::unit_position)
@@ -68,7 +63,7 @@ void reset_order(Desktop& desktop) {
     desktop.game.order_mode = normal_mode;
     desktop.game.command_flags &= ~temporary_order;
     if (desktop.order_object) {
-        require_hook(desktop.hooks.release_order, "render_free_model_object_state")(
+        require_hook(desktop.hooks.release_order, "render_free_model_object_state", not_implemented)(
             desktop.hooks.context, desktop.order_object
         );
         desktop.order_object = 0;
@@ -76,15 +71,20 @@ void reset_order(Desktop& desktop) {
 }
 
 void ui_hud_query_desktop_root(const DesktopHooks& hooks) {
-    const auto lock = require_hook(hooks.gui_lock, "text_get_lock_singleton");
+    const auto lock = require_hook(hooks.gui_lock, "text_get_lock_singleton", not_implemented);
     const auto owner = lock(hooks.context);
-    require_hook(hooks.enter, "text_acquire_thread_lock")(hooks.context, owner);
-    const DesktopPanel panel = require_hook(hooks.find_panel, "gui_find_desktop_window")(
-        hooks.context, "InGameDesktop", "Panel"
-    );
+    require_hook(hooks.enter, "text_acquire_thread_lock", not_implemented)(hooks.context, owner);
+    const DesktopPanel panel =
+        require_hook(hooks.find_panel, "gui_find_desktop_window", not_implemented)(
+            hooks.context, "InGameDesktop", "Panel"
+        );
     if (panel.window && panel.in_game)
-        require_hook(hooks.reset_panel, "reset_panel")(hooks.context, panel.window);
-    require_hook(hooks.leave, "text_release_thread_lock")(hooks.context, lock(hooks.context));
+        require_hook(hooks.reset_panel, "reset_panel", not_implemented)(
+            hooks.context, panel.window
+        );
+    require_hook(hooks.leave, "text_release_thread_lock", not_implemented)(
+        hooks.context, lock(hooks.context)
+    );
 }
 
 namespace {
@@ -323,7 +323,9 @@ void ui_hud_file_control_group(
                    OA_KINGDOMS_UNIT_ALIVE;
         },
         [&](KingdomsUnit& unit, int32_t number) {
-            require_hook(calls.assign_squad, "assign_squad")(calls.context, unit, number);
+            require_hook(calls.assign_squad, "assign_squad", not_implemented)(
+                calls.context, unit, number
+            );
         }
     );
 }
@@ -426,7 +428,7 @@ void update_playfield_drag(Desktop& desktop, uint32_t clock, bool consumed) {
             if (game.command_flags & scroll_available) {
                 const auto action =
                     game.mouse_msg == left_down ? FieldAction::click : FieldAction::stored;
-                require_hook(desktop.hooks.field_action, "field_action")(
+                require_hook(desktop.hooks.field_action, "field_action", not_implemented)(
                     desktop.hooks.context, action
                 );
             }
@@ -464,7 +466,9 @@ void render_dispatch_view_input(Desktop& desktop, uint32_t clock, bool consumed,
         game.mouse_msg == (right ? right_up : left_up)) {
         const auto action = right ? (dragging ? FieldAction::move : FieldAction::stored)
                                   : (dragging ? FieldAction::box : FieldAction::click);
-        require_hook(desktop.hooks.field_action, "field_action")(desktop.hooks.context, action);
+        require_hook(desktop.hooks.field_action, "field_action", not_implemented)(
+            desktop.hooks.context, action
+        );
         game.command_flags &= ~hud_drag_held;
         return;
     }
@@ -496,16 +500,20 @@ void cancel_hud_drag(KingdomsGame* game, uint32_t latch, const DesktopHooks& hoo
     game->command_flags &= ~hud_drag_held;
     game->command_flags &= ~hud_drag_alternate;
     if (latch)
-        require_hook(hooks.release_drag, "release_drag")(hooks.context);
+        require_hook(hooks.release_drag, "release_drag", not_implemented)(hooks.context);
 }
 
 void select_hud_cursor(
     const DesktopHooks& hooks, std::span<const oa_ref32> cursors, uint32_t index
 ) {
-    const auto lock = require_hook(hooks.gui_lock, "text_get_lock_singleton");
-    require_hook(hooks.enter, "text_acquire_thread_lock")(hooks.context, lock(hooks.context));
-    require_hook(hooks.show_cursor, "show_cursor")(hooks.context, cursors[index]);
-    require_hook(hooks.leave, "text_release_thread_lock")(hooks.context, lock(hooks.context));
+    const auto lock = require_hook(hooks.gui_lock, "text_get_lock_singleton", not_implemented);
+    require_hook(hooks.enter, "text_acquire_thread_lock", not_implemented)(
+        hooks.context, lock(hooks.context)
+    );
+    require_hook(hooks.show_cursor, "show_cursor", not_implemented)(hooks.context, cursors[index]);
+    require_hook(hooks.leave, "text_release_thread_lock", not_implemented)(
+        hooks.context, lock(hooks.context)
+    );
 }
 
 KingdomsUnit* hovered_unit(const Desktop& desktop) {
@@ -547,7 +555,7 @@ bool sim_confirm_build(
     auto& game = desktop.game;
     if (game.order_mode == site::build_order_mode) {
         const auto play = [&](std::string_view sound) {
-            require_hook(orders.play_build_sound, "play_build_sound")(
+            require_hook(orders.play_build_sound, "play_build_sound", not_implemented)(
                 orders.context,
                 sound.data(),
                 site::site_sound_priority,
@@ -604,7 +612,7 @@ bool handle_right_press(
     }
     if ((game.command_flags & selection_available) && alternate) {
         if (mouse.flags & control_key) {
-            require_hook(desktop.hooks.begin_mouse_look, "render_begin_mouse_look")(
+            require_hook(desktop.hooks.begin_mouse_look, "render_begin_mouse_look", not_implemented)(
                 desktop.hooks.context
             );
         } else {
@@ -628,7 +636,9 @@ void release_shot_pool(
     const auto release_object = [&](oa_ref32 object) {
         constexpr uint32_t free_storage = 1;
         if (object)
-            require_hook(hooks.delete_object, "delete_object")(hooks.context, object, free_storage);
+            require_hook(hooks.delete_object, "delete_object", not_implemented)(
+                hooks.context, object, free_storage
+            );
     };
     for (int32_t i = 0; i < count; ++i) {
         const KingdomsShot& shot = pool->shots[i];
@@ -636,7 +646,9 @@ void release_shot_pool(
         release_object(shot.object_b);
         if (shot.effect) {
             auto& effect = effects[shot.effect];
-            require_hook(hooks.destroy_effect, "render_destroy_effect")(hooks.context, *effect);
+            require_hook(hooks.destroy_effect, "render_destroy_effect", not_implemented)(
+                hooks.context, *effect
+            );
             effect.reset();
         }
         release_object(shot.object_c);

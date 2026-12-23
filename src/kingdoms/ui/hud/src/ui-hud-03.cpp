@@ -4,6 +4,7 @@
 #include "oa/kingdoms/ui/hud/unit_card.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/kingdoms/present/core/require_hook.hpp"
 #include "oa/kingdoms/sim/economy/pool.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 #include "oa/kingdoms/ui/hud.hpp"
@@ -23,9 +24,9 @@ namespace {
 /// Calls a required screen service or stops with the missing operation's name.
 template <class Function, class... Args>
 decltype(auto) hud_call(Function function, const char* name, Args&&... args) {
-    if (!function)
-        not_implemented(name);
-    return function(std::forward<Args>(args)...);
+    return present::core::require_hook(function, name, not_implemented)(
+        std::forward<Args>(args)...
+    );
 }
 
 /// Finds the battle desktop while the caller owns the text lock.

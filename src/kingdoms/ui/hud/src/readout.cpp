@@ -3,6 +3,7 @@
 
 // Battle diagnostics, selection outlines and the building preview.
 
+#include "oa/kingdoms/present/core/require_hook.hpp"
 #include "oa/kingdoms/ui/hud/readout.hpp"
 
 #include "oa/base/geometry/camera.hpp"
@@ -27,17 +28,11 @@ constexpr uint32_t readout_white = 0xffffffff;
 constexpr uint32_t readout_style = 0x200;
 constexpr int32_t full_percent = 100;
 
-/// Requires a service only when its operation is reached.
-template <typename T>
-T required(T fn, const char* name) {
-    if (!fn)
-        not_implemented(name);
-    return fn;
-}
+using present::core::require_hook;
 
 /// Locks the text manager and measures the height of a capital letter in pixels.
 int32_t begin_text(const ReadoutHooks& hooks) {
-    const auto service = required(hooks.lock, "lock")(hooks.context);
+    const auto service = require_hook(hooks.lock, "lock", not_implemented)(hooks.context);
     constexpr int32_t default_font = -1;
     int32_t width{}, height{};
     if (service.handler)
@@ -47,7 +42,7 @@ int32_t begin_text(const ReadoutHooks& hooks) {
 
 /// Releases the panel's text lock.
 void end_text(const ReadoutHooks& hooks) {
-    required(hooks.unlock, "unlock")(hooks.context);
+    require_hook(hooks.unlock, "unlock", not_implemented)(hooks.context);
 }
 
 /// Formats one line of the panel and draws it before reusing the buffer.
@@ -55,11 +50,15 @@ template <class... Args>
 void line(const ReadoutHooks& hooks, int32_t x, int32_t y, const char* format, Args... args) {
     constexpr size_t line_bytes = 128;
     if constexpr (sizeof...(args) == 0) {
-        required(hooks.text, "text")(hooks.context, x, y, format, readout_white, readout_style);
+        require_hook(hooks.text, "text", not_implemented)(
+            hooks.context, x, y, format, readout_white, readout_style
+        );
     } else {
         char buffer[line_bytes]{};
         std::snprintf(buffer, sizeof buffer, format, args...);
-        required(hooks.text, "text")(hooks.context, x, y, buffer, readout_white, readout_style);
+        require_hook(hooks.text, "text", not_implemented)(
+            hooks.context, x, y, buffer, readout_white, readout_style
+        );
     }
 }
 
@@ -110,11 +109,15 @@ void ui_hud_format_bandwidth(
     canvas.font_height = [](void* context) { return static_cast<Panel*>(context)->height; };
     canvas.text = [](void* context, int x, int y, const char* text, uint32_t colour) {
         const auto& draw = static_cast<Panel*>(context)->draw;
-        required(draw.text, "text")(draw.context, x, y, text, colour, readout_style);
+        require_hook(draw.text, "text", not_implemented)(
+            draw.context, x, y, text, colour, readout_style
+        );
     };
     canvas.fill = [](void* context, int x, int y, int width, int height, uint32_t colour) {
         const auto& draw = static_cast<Panel*>(context)->draw;
-        required(draw.fill, "fill")(draw.context, {x, y, x + width - 1, y + height - 1}, colour);
+        require_hook(draw.fill, "fill", not_implemented)(
+            draw.context, {x, y, x + width - 1, y + height - 1}, colour
+        );
     };
     traffic::draw_rates(
         reinterpret_cast<uint8_t*>(&stats),
@@ -134,7 +137,7 @@ void ui_hud_format_bandwidth(
 }
 
 void ui_hud_draw_percent_bar(const ReadoutRect& rect, int32_t percent, const ReadoutHooks& hooks) {
-    required(hooks.outline, "outline")(hooks.context, rect, readout_white);
+    require_hook(hooks.outline, "outline", not_implemented)(hooks.context, rect, readout_white);
     if (percent <= 0)
         return;
     const auto width = static_cast<uint32_t>(rect.x2) - static_cast<uint32_t>(rect.x1);
@@ -142,7 +145,7 @@ void ui_hud_draw_percent_bar(const ReadoutRect& rect, int32_t percent, const Rea
     const auto filled = static_cast<int32_t>(product) / full_percent;
     ReadoutRect bar = rect;
     bar.x2 = static_cast<int32_t>(static_cast<uint32_t>(rect.x1) + static_cast<uint32_t>(filled));
-    required(hooks.fill, "fill")(hooks.context, bar, readout_white);
+    require_hook(hooks.fill, "fill", not_implemented)(hooks.context, bar, readout_white);
 }
 
 void ui_hud_format_path_debug(
@@ -170,10 +173,11 @@ void ui_hud_format_path_debug(
     }
     print("%d total units wanting search", static_cast<int32_t>(total));
     print("%d nodes in current/last search", search.expand_count);
-    if (search.unit_slot && (required(unit, "search unit")->flags & OA_KINGDOMS_UNIT_ALIVE)) {
+    if (search.unit_slot &&
+        (require_hook(unit, "search unit", not_implemented)->flags & OA_KINGDOMS_UNIT_ALIVE)) {
         print(
             "%s #%d in current search",
-            required(definition, "search definition")->unitname,
+            require_hook(definition, "search definition", not_implemented)->unitname,
             unit->slot_index
         );
     } else {
@@ -214,7 +218,8 @@ void ui_hud_format_path_debug(
             if (steps == 0) {
                 print("%s %d%%, 0 steps", phases[i], rounded_rate(time, seconds, full_percent));
             } else {
-                const auto cost = required(hooks.step_cost, "step_cost")(hooks.context, i);
+                const auto cost =
+                    require_hook(hooks.step_cost, "step_cost", not_implemented)(hooks.context, i);
                 const auto per_step = rounded_rate(time, steps, nanoseconds);
                 print(
                     "%s %d%%, %d steps, %d nanosec./step (%d)",
@@ -253,7 +258,7 @@ const KingdomsUnit* probe_unit(const KingdomsGame& game, uint16_t slot, const Pr
     const auto ref = probe_token(game, slot);
     if (!slot || !ref || ref < game.unit_array_begin || ref > game.unit_array_end)
         return nullptr;
-    const auto& unit = required(probe.unit, "unit")(probe.context, ref);
+    const auto& unit = require_hook(probe.unit, "unit", not_implemented)(probe.context, ref);
     return (unit.flags & (OA_KINGDOMS_UNIT_ALIVE | sim::orders::k_order_held)) ==
                    OA_KINGDOMS_UNIT_ALIVE
                ? &unit
@@ -262,8 +267,12 @@ const KingdomsUnit* probe_unit(const KingdomsGame& game, uint16_t slot, const Pr
 
 /// Resolves the type displayed after the unit number.
 const KingdomsUnitDef& probe_def(const ProbeHooks& p, const KingdomsUnit& unit) {
-    return *required(
-        required(p.nearby.unit_definition, "unit_definition")(p.nearby.context, unit), "definition"
+    return *require_hook(
+        require_hook(p.nearby.unit_definition, "unit_definition", not_implemented)(
+            p.nearby.context, unit
+        ),
+        "definition",
+        not_implemented
     );
 }
 
@@ -307,7 +316,7 @@ ProbeRows open_probe(
         builder ? builder_right : unit_right,
         static_cast<int32_t>(base + 1)
     };
-    required(draw.outline, "outline")(draw.context, frame, frame_colour);
+    require_hook(draw.outline, "outline", not_implemented)(draw.context, frame, frame_colour);
     ProbeRows rows{draw, static_cast<int32_t>(top + probe_padding), static_cast<int32_t>(step)};
     if (builder) {
         rows.print("Unit Builder Probe");
@@ -341,18 +350,20 @@ void probe_queue(ProbeRows& rows, const ProbeHooks& p, oa_ref32 ref, const char*
         return;
     rows.print("%s", heading);
     while (ref) {
-        const auto& order = required(p.order, "order")(p.context, ref);
-        const char* name = required(p.script_name, "script_name")(p.context, order.kind);
+        const auto& order = require_hook(p.order, "order", not_implemented)(p.context, ref);
+        const char* name =
+            require_hook(p.script_name, "script_name", not_implemented)(p.context, order.kind);
         rows.print(
             " '%s' state: %d (%d,%d,%d)",
-            required(name, "script name"),
+            require_hook(name, "script name", not_implemented),
             order.state,
             order.count,
             order.extra,
             order.limit
         );
         if (order.target) {
-            const auto& target = required(p.unit, "unit")(p.context, order.target);
+            const auto& target =
+                require_hook(p.unit, "unit", not_implemented)(p.context, order.target);
             rows.print(
                 "   tgt: %s (uid %03d/%04x)",
                 probe_def(p, target).unitname,
@@ -369,9 +380,9 @@ void probe_queue(ProbeRows& rows, const ProbeHooks& p, oa_ref32 ref, const char*
 void probe_motion(ProbeRows& rows, const ProbeHooks& p, const KingdomsUnit& unit, uint32_t tick) {
     constexpr int fraction = 16, turn_shift = 5, speed_shift = 8;
     constexpr int mode_mask = 7;
-    const auto& move = required(p.motion, "motion")(p.context, unit.motion);
+    const auto& move = require_hook(p.motion, "motion", not_implemented)(p.context, unit.motion);
     rows.print("position: %d,%d", unit.pos_x >> fraction, unit.pos_z >> fraction);
-    if (required(p.steering, "steering")(p.context, move.navigator)) {
+    if (require_hook(p.steering, "steering", not_implemented)(p.context, move.navigator)) {
         const int32_t wait = move.due ? static_cast<int32_t>(move.due - tick) : -1;
         rows.print(
             "steering: next %d, turn %d, speed %d",
@@ -381,9 +392,10 @@ void probe_motion(ProbeRows& rows, const ProbeHooks& p, const KingdomsUnit& unit
         );
     } else
         rows.print("steering: stopping");
-    const auto goal = required(p.goal, "goal")(p.context, move.navigator);
+    const auto goal = require_hook(p.goal, "goal", not_implemented)(p.context, move.navigator);
     if (goal) {
-        const auto point = required(p.position, "goal position")(p.context, goal);
+        const auto point =
+            require_hook(p.position, "goal position", not_implemented)(p.context, goal);
         rows.print("goal position: %d,%d", point.x >> fraction, point.z >> fraction);
     }
 }
@@ -407,8 +419,12 @@ void ui_hud_format_unit_debug(
         return;
     }
     const auto& def = probe_def(probe, *unit);
-    const auto& seat = *required(
-        required(probe.nearby.unit_owner, "unit_owner")(probe.nearby.context, *unit), "owner"
+    const auto& seat = *require_hook(
+        require_hook(probe.nearby.unit_owner, "unit_owner", not_implemented)(
+            probe.nearby.context, *unit
+        ),
+        "owner",
+        not_implemented
     );
     auto rows = open_probe(draw, bottom, *unit, def, seat, false);
     rows.print("buildtimeleft: %1.3f", probe_decimal(unit->build_remaining, thousandths));
@@ -429,7 +445,8 @@ void ui_hud_format_unit_debug(
         const auto selected = probe_token(game, slot);
         rows.print("contains:");
         for (auto ref = unit->chain; ref;) {
-            const auto& child = required(probe.unit, "unit")(probe.context, ref);
+            const auto& child =
+                require_hook(probe.unit, "unit", not_implemented)(probe.context, ref);
             if (child.carrier == selected)
                 rows.print("   %s #%d", probe_def(probe, child).unitname, child.slot_index);
             ref = child.chain_next;
@@ -475,12 +492,17 @@ void ui_hud_format_side_debug(
         return;
     }
     const auto& def = *definition;
-    const auto& seat = *required(
-        required(probe.nearby.unit_owner, "unit_owner")(probe.nearby.context, *unit), "owner"
+    const auto& seat = *require_hook(
+        require_hook(probe.nearby.unit_owner, "unit_owner", not_implemented)(
+            probe.nearby.context, *unit
+        ),
+        "owner",
+        not_implemented
     );
     auto rows = open_probe(draw, bottom, *unit, def, seat, true);
     if (probe_local(seat)) {
-        const auto& pool = required(probe.pool, "pool")(probe.context, seat.float_object);
+        const auto& pool =
+            require_hook(probe.pool, "pool", not_implemented)(probe.context, seat.float_object);
         rows.print(
             "My side's current mogrium: %f/%f",
             probe_decimal(pool.level, millionths),
@@ -492,8 +514,10 @@ void ui_hud_format_side_debug(
         constexpr uint32_t bar_inset = 6;
         for (int32_t i = 0; i < static_cast<int32_t>(def.build_list_a); ++i) {
             const auto* entries =
-                required(probe.nearby.build_entries, "build_entries")(probe.nearby.context, def);
-            const uint16_t type = required(entries, "build list")[i];
+                require_hook(probe.nearby.build_entries, "build_entries", not_implemented)(
+                    probe.nearby.context, def
+                );
+            const uint16_t type = require_hook(entries, "build list", not_implemented)[i];
             const int32_t weight =
                 sim::orders::build_type_weight(unit->seat_byte, type, probe.pictures, probe.nearby);
             const uint32_t y = static_cast<uint32_t>(rows.y) + 1;
@@ -504,10 +528,13 @@ void ui_hud_format_side_debug(
                 static_cast<int32_t>(y + static_cast<uint32_t>(rows.step) - bar_inset)
             };
             ui_hud_draw_percent_bar(bar, weight, draw);
-            const auto& data = required(probe.knowledge, "knowledge")(probe.context, seat.index);
+            const auto& data = require_hook(probe.knowledge, "knowledge", not_implemented)(
+                probe.context, seat.index
+            );
             const auto limit = sim::ai::knowledge::sim_def_side_limit(game, data, type);
-            const auto count =
-                required(probe.live_count, "live_count")(probe.context, seat.index, type);
+            const auto count = require_hook(probe.live_count, "live_count", not_implemented)(
+                probe.context, seat.index, type
+            );
             line(
                 draw,
                 caption_x,
@@ -553,12 +580,16 @@ void draw_band(
 ) {
     constexpr uint32_t texture_stage = 1;
     constexpr uint32_t line_list = 2;
-    required(hooks.texture, "texture")(hooks.context, device, texture_stage, 0);
+    require_hook(hooks.texture, "texture", not_implemented)(
+        hooks.context, device, texture_stage, 0
+    );
     present::view::OutlineVertices vertices{};
     const auto lines =
         present::view::clipped_outline(box, view.max_x, view.max_y, outer, inner, vertices);
     if (!lines.empty())
-        required(hooks.lines, "lines")(hooks.context, device, line_list, lines);
+        require_hook(hooks.lines, "lines", not_implemented)(
+            hooks.context, device, line_list, lines
+        );
 }
 
 /// Populates the preview unit even when its centre falls outside the playfield.
@@ -571,21 +602,24 @@ void draw_build_preview(const KingdomsGame& game, DragView& view, const DragHook
     auto* ctx = hooks.context;
     const oa_ref32 slot =
         game.unit_defs + static_cast<uint32_t>(sizeof(KingdomsUnitDef)) * game.order_def;
-    auto& def = required(hooks.definition, "definition")(ctx, slot);
+    auto& def = require_hook(hooks.definition, "definition", not_implemented)(ctx, slot);
     const bool create = view.machine == 0;
     if (create) {
         if (!def.model) {
-            required(hooks.clear, "clear")(ctx);
+            require_hook(hooks.clear, "clear", not_implemented)(ctx);
             const char* name =
-                def.object_name ? required(hooks.object_name, "object_name")(ctx, def) : "";
-            def.model = required(hooks.load, "load")(ctx, *name ? name : def.unitname);
-            const auto model = required(hooks.model, "model")(ctx, def);
-            def.extent_or_model = required(hooks.height, "height")(ctx, model);
+                def.object_name
+                    ? require_hook(hooks.object_name, "object_name", not_implemented)(ctx, def)
+                    : "";
+            def.model =
+                require_hook(hooks.load, "load", not_implemented)(ctx, *name ? name : def.unitname);
+            const auto model = require_hook(hooks.model, "model", not_implemented)(ctx, def);
+            def.extent_or_model = require_hook(hooks.height, "height", not_implemented)(ctx, model);
         }
         const auto palette = def.side + static_cast<uint32_t>(offsetof(KingdomsSide, palette));
-        view.machine = required(hooks.make, "make")(ctx, def.model, palette);
+        view.machine = require_hook(hooks.make, "make", not_implemented)(ctx, def.model, palette);
     }
-    auto& machine = required(hooks.machine, "machine")(ctx, view.machine);
+    auto& machine = require_hook(hooks.machine, "machine", not_implemented)(ctx, view.machine);
     if (create) {
         machine.preview = 1;
         machine.no_shadow = 1;
@@ -603,21 +637,24 @@ void draw_build_preview(const KingdomsGame& game, DragView& view, const DragHook
     ghost.pos_z = game.point_y;
     const auto x = pixel_difference(game.point_x >> pixel_shift, game.view_x);
     const auto y = oa::base::geometry::whole_view_row(game.point_z, game.point_y, game.view_y);
-    if (!required(hooks.inside, "inside")(ctx, view.playfield, x, y))
+    if (!require_hook(hooks.inside, "inside", not_implemented)(ctx, view.playfield, x, y))
         return;
-    const auto device = required(hooks.acquire, "acquire")(ctx);
-    required(hooks.state, "state")(ctx, device, model_state);
-    required(hooks.draw_model, "draw_model")(ctx, ghost);
+    const auto device = require_hook(hooks.acquire, "acquire", not_implemented)(ctx);
+    require_hook(hooks.state, "state", not_implemented)(ctx, device, model_state);
+    require_hook(hooks.draw_model, "draw_model", not_implemented)(ctx, ghost);
     if (!(game.command_flags & placement_valid)) {
         const auto half_height = (def.extent_width_y >> pixel_shift) / 2;
         const auto centre = static_cast<int16_t>((game.point_z >> pixel_shift) + half_height);
         const auto marker_x = pixel_difference(game.point_x >> pixel_shift, game.view_x);
         const auto marker_y =
             pixel_difference((game.point_y >> pixel_shift) - (centre >> 1), game.view_y);
-        const auto frame = required(hooks.frame, "frame")(ctx, game.fx_nobuild, first_frame);
-        required(hooks.picture, "picture")(ctx, frame, marker_x, marker_y, 0, 0, 0);
+        const auto frame =
+            require_hook(hooks.frame, "frame", not_implemented)(ctx, game.fx_nobuild, first_frame);
+        require_hook(hooks.picture, "picture", not_implemented)(
+            ctx, frame, marker_x, marker_y, 0, 0, 0
+        );
     }
-    required(hooks.release, "release")(ctx);
+    require_hook(hooks.release, "release", not_implemented)(ctx);
 }
 
 } // namespace
@@ -631,16 +668,17 @@ void ui_hud_draw_selected_model(
     const DragHooks& hooks
 ) {
     auto* ctx = hooks.context;
-    const auto device = required(hooks.acquire, "acquire")(ctx);
-    const bool active =
-        game.order_mode == build_mode
-            ? required(hooks.inside, "inside")(ctx, view.playfield, game.mouse_x, game.mouse_y) != 0
-            : hud_drag_active(game, display, clock);
+    const auto device = require_hook(hooks.acquire, "acquire", not_implemented)(ctx);
+    const bool active = game.order_mode == build_mode
+                            ? require_hook(hooks.inside, "inside", not_implemented)(
+                                  ctx, view.playfield, game.mouse_x, game.mouse_y
+                              ) != 0
+                            : hud_drag_active(game, display, clock);
     if (active) {
         present::core::PictureRect box{};
-        const auto radar = required(hooks.radar, "radar");
+        const auto radar = require_hook(hooks.radar, "radar", not_implemented);
         if (radar(ctx).scaled) {
-            const auto project = required(hooks.project, "project");
+            const auto project = require_hook(hooks.project, "project", not_implemented);
             int32_t x1{}, y1{}, x2{}, y2{};
             project(ctx, radar(ctx).map, {game.drag_x0, game.drag_z0, game.drag_y0}, x1, y1);
             project(ctx, radar(ctx).map, {game.drag_x1, game.drag_z1, game.drag_y1}, x2, y2);
@@ -667,7 +705,7 @@ void ui_hud_draw_selected_model(
             draw_band(device, box, drag_white, inner, view, hooks);
         }
     }
-    required(hooks.release, "release")(ctx);
+    require_hook(hooks.release, "release", not_implemented)(ctx);
 }
 
 } // namespace oa::kingdoms::ui::hud

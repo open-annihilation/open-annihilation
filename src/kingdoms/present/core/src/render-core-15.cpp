@@ -3,6 +3,7 @@
 
 // Software display creation, cursor composition, frame transfer and capture.
 #include "oa/kingdoms/present/core.hpp"
+#include "oa/kingdoms/present/core/require_hook.hpp"
 #include "oa/base/bytes.hpp"
 
 #include <array>
@@ -52,17 +53,9 @@ void set_software_fields(KingdomsSoftwareBackend& backend, const SoftwareFields&
 }
 
 namespace {
-/// Requires a display operation only when the current path reaches it.
-template <class Function>
-Function backend_call(Function function, std::string_view name) {
-    if (!function)
-        not_implemented(name);
-    return function;
-}
-
 /// Resolves an address in the renderer's storage.
 uint8_t* display_bytes(const PictureAccess& access, oa_ref32 ref) {
-    return backend_call(access.resolve, "display storage")(access.context, ref);
+    return require_hook(access.resolve, "display storage", not_implemented)(access.context, ref);
 }
 
 /// Reads a word from the current slot of a display table.
@@ -83,17 +76,21 @@ KingdomsDrawPrefix& new_display(FactoryHooks& hooks, DisplayKind kind, oa_ref32 
     }
     case DisplayKind::wide: {
         auto* backend = new KingdomsSoftwareMmxBackend{};
-        backend_call(hooks.wide, "SoftwareMmxBackend::construct")(hooks.context, *backend);
+        require_hook(hooks.wide, "SoftwareMmxBackend::construct", not_implemented)(
+            hooks.context, *backend
+        );
         return backend->draw;
     }
     case DisplayKind::card: {
         auto* backend = new KingdomsCardBackend{};
-        backend_call(hooks.card, "card renderer")(hooks.context, *backend);
+        require_hook(hooks.card, "card renderer", not_implemented)(hooks.context, *backend);
         return backend->draw;
     }
     case DisplayKind::screen: {
         auto* backend = new KingdomsFullScreenBackend{};
-        backend_call(hooks.screen, "full-screen renderer")(hooks.context, *backend);
+        require_hook(hooks.screen, "full-screen renderer", not_implemented)(
+            hooks.context, *backend
+        );
         return backend->draw;
     }
     }
@@ -113,7 +110,9 @@ KingdomsDrawPrefix* open_display(
     const auto text = selected_word(hooks.access, factory.mode_texts, factory.mode_index);
     if (open(display, text, (flags & full_screen_flag) != 0))
         return &display;
-    backend_call(hooks.destroy, "discard display")(hooks.context, display, release_memory);
+    require_hook(hooks.destroy, "discard display", not_implemented)(
+        hooks.context, display, release_memory
+    );
     return nullptr;
 }
 } // namespace
@@ -140,7 +139,7 @@ KingdomsDrawPrefix* RendererFactory::create_backend(
 ) {
     return open_display(
         factory, hooks, extra, [&](KingdomsDrawPrefix& display, oa_ref32 text, uint32_t full) {
-            return backend_call(hooks.init, "open display")(
+            return require_hook(hooks.init, "open display", not_implemented)(
                 hooks.context, display, instance, window, text, width, height, depth, extra, full
             );
         }
@@ -161,7 +160,7 @@ KingdomsDrawPrefix* RendererFactory::create_sized(
         hooks,
         static_cast<oa_ref32>(depth),
         [&](KingdomsDrawPrefix& display, oa_ref32 text, uint32_t full) {
-            return backend_call(hooks.init_sized, "open sized display")(
+            return require_hook(hooks.init_sized, "open sized display", not_implemented)(
                 hooks.context, display, instance, window, text, width, height, depth, full
             );
         }
@@ -194,7 +193,9 @@ SoftwareBackend::construct(KingdomsSoftwareBackend& backend, SoftwareHooks& hook
     backend.draw.calls = hooks.software_calls;
     reset_fields(backend);
     constexpr uint32_t default_stack = 0;
-    backend_call(hooks.start_worker, "start cursor worker")(hooks.context, backend, default_stack);
+    require_hook(hooks.start_worker, "start cursor worker", not_implemented)(
+        hooks.context, backend, default_stack
+    );
     auto fields = software_fields(backend);
     constexpr auto rows = std::extent_v<decltype(fields.display.spans)>;
     fields.display.spans[0][0] = hooks.copy_indexed;
@@ -226,7 +227,9 @@ void SoftwareBackend::destroy(KingdomsSoftwareBackend& backend, SoftwareHooks& h
     fields.frame.stop = 1;
     set_software_fields(backend, fields);
     for (int32_t i = 0; software_fields(backend).frame.stop && i < wait_limit; ++i)
-        backend_call(hooks.sleep, "wait for cursor worker")(hooks.context, backend, wait_ms);
+        require_hook(hooks.sleep, "wait for cursor worker", not_implemented)(
+            hooks.context, backend, wait_ms
+        );
     render_log_blend_mode(backend, hooks);
     backend.draw.calls = hooks.draw_calls;
 }
@@ -251,13 +254,13 @@ void render_log_blend_mode(KingdomsSoftwareBackend& backend, SoftwareHooks& hook
         set_software_fields(backend, fields);
     }
     if (fields.display.driver) {
-        const auto release = backend_call(hooks.release, "release display object");
+        const auto release = require_hook(hooks.release, "release display object", not_implemented);
         if (fields.display.back)
             release(hooks.context, fields.display.back);
         if (fields.display.primary)
             release(hooks.context, fields.display.primary);
         if (fields.display.device) {
-            backend_call(hooks.normal, "restore window")(
+            require_hook(hooks.normal, "restore window", not_implemented)(
                 hooks.context, fields.display.device, window, normal_window
             );
             release(hooks.context, fields.display.device);
@@ -268,13 +271,15 @@ void render_log_blend_mode(KingdomsSoftwareBackend& backend, SoftwareHooks& hook
         set_software_fields(backend, fields);
     }
     if (fields.display.bitmap)
-        backend_call(hooks.delete_bitmap, "delete bitmap")(hooks.context, fields.display.bitmap);
+        require_hook(hooks.delete_bitmap, "delete bitmap", not_implemented)(
+            hooks.context, fields.display.bitmap
+        );
     if (fields.display.memory_dc)
-        backend_call(hooks.delete_dc, "delete drawing context")(
+        require_hook(hooks.delete_dc, "delete drawing context", not_implemented)(
             hooks.context, fields.display.memory_dc
         );
     if (fields.display.window_dc)
-        backend_call(hooks.release_dc, "release window context")(
+        require_hook(hooks.release_dc, "release window context", not_implemented)(
             hooks.context, window, fields.display.window_dc
         );
     for (size_t i = 0; i < saved_planes; ++i)
@@ -294,11 +299,11 @@ class DisplayGuard {
     explicit DisplayGuard(PaletteLock& lock) : lock_(lock) {
         constexpr uint32_t renderer = 0x1234;
         const auto& h = lock_.hooks;
-        const auto exchange = backend_call(h.exchange, "exchange display lock");
+        const auto exchange = require_hook(h.exchange, "exchange display lock", not_implemented);
         while (exchange(h.context, renderer)) {
             if (lock_.owner == renderer)
                 return;
-            backend_call(h.wait, "wait for display")(h.context);
+            require_hook(h.wait, "wait for display", not_implemented)(h.context);
         }
         lock_.owner = renderer;
         acquired_ = true;
@@ -310,7 +315,7 @@ class DisplayGuard {
         const auto& h = lock_.hooks;
         lock_.owner = 0;
         h.exchange(h.context, 0);
-        backend_call(h.signal, "signal display")(h.context);
+        require_hook(h.signal, "signal display", not_implemented)(h.context);
     }
 
   private:
@@ -328,7 +333,7 @@ reopen_display(KingdomsSoftwareBackend& backend, SoftwareHooks& hooks, const Dra
     const auto settings = draw_settings(backend);
     const auto& dimensions = size ? *size : settings;
     const uint32_t full = size ? fullscreen(backend) : !fullscreen(backend);
-    return backend_call(hooks.rebuild, "reopen software display")(
+    return require_hook(hooks.rebuild, "reopen software display", not_implemented)(
         hooks.context,
         backend,
         settings.instance,
@@ -389,7 +394,8 @@ namespace {
 /// Allocates tightly packed 16-bit pixels and publishes the plane in the picture store.
 oa_ref32 new_plane(const PictureAccess& access, uint32_t bytes) {
     auto plane = std::make_unique<uint8_t[]>(bytes);
-    auto ref = backend_call(access.refer, "cursor plane")(access.context, plane.get());
+    auto ref =
+        require_hook(access.refer, "cursor plane", not_implemented)(access.context, plane.get());
     plane.release();
     return ref;
 }
@@ -427,19 +433,25 @@ void compose_cursor(KingdomsSoftwareBackend& backend, SoftwareHooks& hooks) {
             fields.frame.cursor = new_plane(hooks.access, bytes);
             set_software_fields(backend, fields);
         }
-        backend_call(hooks.store_cursor, "store cursor shape")(hooks.context, backend.draw, next);
-        backend_call(hooks.prepare, "prepare cursor pixels")(hooks.context, backend);
+        require_hook(hooks.store_cursor, "store cursor shape", not_implemented)(
+            hooks.context, backend.draw, next
+        );
+        require_hook(hooks.prepare, "prepare cursor pixels", not_implemented)(
+            hooks.context, backend
+        );
         shape = current_shape(backend.draw);
         fields = software_fields(backend);
     }
     const auto settings = draw_settings(backend);
     int32_t left{}, top{}, x{}, y{};
-    backend_call(hooks.origin, "get window origin")(hooks.context, settings.window, left, top);
-    backend_call(hooks.position, "get cursor position")(hooks.context, x, y);
+    require_hook(hooks.origin, "get window origin", not_implemented)(
+        hooks.context, settings.window, left, top
+    );
+    require_hook(hooks.position, "get cursor position", not_implemented)(hooks.context, x, y);
     fields.frame.cursor_x = displacement(x, left);
     fields.frame.cursor_y = displacement(y, top);
     set_software_fields(backend, fields);
-    backend_call(hooks.save, "render_copy_clipped_pixels")(
+    require_hook(hooks.save, "render_copy_clipped_pixels", not_implemented)(
         hooks.context, backend, fields.frame.saved[0], fields.display.frame, settings.width
     );
     if (fields.display.convert) {
@@ -454,7 +466,7 @@ void compose_cursor(KingdomsSoftwareBackend& backend, SoftwareHooks& hooks) {
             pixels += sizeof(uint16_t);
         }
     }
-    backend_call(hooks.paint, "render_copy_masked_pixels")(
+    require_hook(hooks.paint, "render_copy_masked_pixels", not_implemented)(
         hooks.context,
         backend,
         0,
@@ -472,17 +484,20 @@ void show_window(const DrawSettings& settings, oa_ref32 memory, SoftwareHooks& h
     constexpr uint32_t source_copy = 0xcc0020;
     constexpr uint32_t system_message = 0x1000;
     constexpr size_t message_bytes = 256;
-    const auto dc =
-        backend_call(hooks.get_dc, "get window context")(hooks.context, settings.window);
-    if (!backend_call(hooks.blit, "copy window bitmap")(
+    const auto dc = require_hook(hooks.get_dc, "get window context", not_implemented)(
+        hooks.context, settings.window
+    );
+    if (!require_hook(hooks.blit, "copy window bitmap", not_implemented)(
             hooks.context, dc, settings.width, settings.height, memory, source_copy
         )) {
         std::array<char, message_bytes> message{};
-        backend_call(hooks.format_error, "format display error")(
+        require_hook(hooks.format_error, "format display error", not_implemented)(
             hooks.context, system_message, message
         );
     }
-    backend_call(hooks.release_dc, "release window context")(hooks.context, settings.window, dc);
+    require_hook(hooks.release_dc, "release window context", not_implemented)(
+        hooks.context, settings.window, dc
+    );
 }
 } // namespace
 
@@ -500,15 +515,17 @@ void SoftwareBackend::present(KingdomsSoftwareBackend& backend, SoftwareHooks& h
     constexpr uint32_t wrong_mode = 0x8876024b;
     constexpr uint32_t wait_write_only = 0x21;
     constexpr uint32_t wait_for_flip = 1;
-    if (backend_call(hooks.lost, "surface status")(hooks.context, fields.display.primary) ==
-            surface_lost &&
-        backend_call(hooks.restore, "restore surface")(hooks.context, fields.display.primary) ==
-            wrong_mode)
+    if (require_hook(hooks.lost, "surface status", not_implemented)(
+            hooks.context, fields.display.primary
+        ) == surface_lost &&
+        require_hook(hooks.restore, "restore surface", not_implemented)(
+            hooks.context, fields.display.primary
+        ) == wrong_mode)
         return;
     const auto page = fields.display.back ? fields.display.back : fields.display.primary;
     SurfaceDescription surface{};
     surface.size = sizeof surface;
-    if (backend_call(hooks.lock_surface, "lock surface")(
+    if (require_hook(hooks.lock_surface, "lock surface", not_implemented)(
             hooks.context, page, surface, wait_write_only
         ) < 0)
         return;
@@ -524,9 +541,9 @@ void SoftwareBackend::present(KingdomsSoftwareBackend& backend, SoftwareHooks& h
         convert_rows(backend, frame, surface, destination);
     else
         copy_rows(backend, frame, surface, destination);
-    backend_call(hooks.unlock, "unlock surface")(hooks.context, page);
+    require_hook(hooks.unlock, "unlock surface", not_implemented)(hooks.context, page);
     if (fields.display.back)
-        backend_call(hooks.flip, "flip surface")(
+        require_hook(hooks.flip, "flip surface", not_implemented)(
             hooks.context, fields.display.primary, wait_for_flip
         );
 }
@@ -585,8 +602,8 @@ SoftwareTexture& render_build_texture(
     const uint32_t count = width * height;
     const uint32_t bytes = palette ? count : count * sample_bytes;
     auto pixels = std::make_unique<uint8_t[]>(bytes);
-    const auto refer = backend_call(access.refer, "refer_texture_pixels");
-    const auto resolve = backend_call(access.resolve, "resolve_texture_source");
+    const auto refer = require_hook(access.refer, "refer_texture_pixels", not_implemented);
+    const auto resolve = require_hook(access.resolve, "resolve_texture_source", not_implemented);
     if (palette) {
         texture.samples = 0;
         texture.indices = refer(access.context, pixels.get());
@@ -625,11 +642,11 @@ SoftwareTexture& render_build_texture(
 void render_release_flagged_pair(const SoftwareTexture& texture, const PictureAccess& access) {
     if (texture.owns_pixels) {
         if (texture.indices)
-            delete[] backend_call(access.resolve, "resolve_texture_indices")(
+            delete[] require_hook(access.resolve, "resolve_texture_indices", not_implemented)(
                 access.context, texture.indices
             );
         if (texture.samples)
-            delete[] backend_call(access.resolve, "resolve_texture_samples")(
+            delete[] require_hook(access.resolve, "resolve_texture_samples", not_implemented)(
                 access.context, texture.samples
             );
     }

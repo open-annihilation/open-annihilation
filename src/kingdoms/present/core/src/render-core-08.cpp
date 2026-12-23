@@ -3,6 +3,7 @@
 
 // Image slots and the fire surface.
 #include "oa/kingdoms/present/core.hpp"
+#include "oa/kingdoms/present/core/require_hook.hpp"
 
 #include <algorithm>
 #include <array>
@@ -27,14 +28,6 @@ constexpr int32_t entry_version = 1;
 constexpr int32_t name_capacity =
     sizeof(KingdomsImageSlot::mark) + sizeof(KingdomsImageSlot::block_before_name);
 using ImageName = std::array<char, name_capacity>;
-
-/// Requires the receiver's operation only on paths that dispatch it.
-template <class Operation>
-Operation required(Operation operation, std::string_view name) {
-    if (!operation)
-        not_implemented(name);
-    return operation;
-}
 
 /// Selects a slot only while it has references.
 bool live(const KingdomsImageHandler& images, int32_t index) noexcept {
@@ -119,7 +112,7 @@ void ImageHandler::destroy(oa_ref32 calls, oa_ref32 base_calls) {
     for (const auto& slot : record.slots) {
         buffers.release(slot.name);
         if (record.tail)
-            required(loader.release, "image surface release")(
+            require_hook(loader.release, "image surface release", not_implemented)(
                 loader.context, static_cast<oa_ref32>(record.tail), slot.second_tag
             );
     }
@@ -135,7 +128,7 @@ void render_clear_image_slot(ImageHandler& images, int32_t index) {
     slot.cleared_after_name = 0;
     slot.kind_code = empty_flags;
     if (images.record.tail)
-        required(images.loader.release, "image surface release")(
+        require_hook(images.loader.release, "image surface release", not_implemented)(
             images.loader.context, static_cast<oa_ref32>(images.record.tail), slot.second_tag
         );
     slot.second_tag = no_image;
@@ -164,10 +157,10 @@ int32_t ImageHandler::load(const char* path, const char* part, int32_t tag, int3
     auto& slot = record.slots[index];
     int32_t handle = no_image;
     if (record.tail) {
-        handle = required(loader.open, "image surface open")(
+        handle = require_hook(loader.open, "image surface open", not_implemented)(
             loader.context, static_cast<oa_ref32>(record.tail), joined.c_str(), part, tag
         );
-        slot.tail = static_cast<int32_t>(required(loader.frame, "image frame")(
+        slot.tail = static_cast<int32_t>(require_hook(loader.frame, "image frame", not_implemented)(
             loader.context, static_cast<oa_ref32>(record.tail), joined.c_str(), part, 0, tag
         ));
     }
@@ -234,7 +227,7 @@ uint32_t ImageHandler::load_joined(const char* path, const char* part, int32_t t
     const std::string joined = std::string(name_text(buffers, record.prefix)) + path;
     if (!record.tail)
         return 0;
-    return required(loader.joined, "image sequence lookup")(
+    return require_hook(loader.joined, "image sequence lookup", not_implemented)(
         loader.context, static_cast<oa_ref32>(record.tail), joined.c_str(), part, tag
     );
 }
@@ -245,7 +238,7 @@ uint32_t render_image_slot_dword(const KingdomsImageHandler& images, int32_t ind
 
 void ImageHandler::image_extent(int32_t index, int32_t* width, int32_t* height) const {
     if (live(record, index) && record.tail)
-        required(loader.extent, "image extent")(
+        require_hook(loader.extent, "image extent", not_implemented)(
             loader.context,
             static_cast<oa_ref32>(record.tail),
             record.slots[index].second_tag,
@@ -259,7 +252,7 @@ void ImageHandler::draw_image(
 ) const {
     if (live(record, index) && record.tail) {
         const auto& slot = record.slots[index];
-        required(loader.draw, "image draw")(
+        require_hook(loader.draw, "image draw", not_implemented)(
             loader.context,
             static_cast<oa_ref32>(record.tail),
             slot.second_tag,
@@ -341,10 +334,13 @@ void FireSurfHandler::destroy(
     oa_ref32 base_calls
 ) {
     fire.calls = calls;
-    const auto holder = required(device.holder, "renderer holder");
+    const auto holder = require_hook(device.holder, "renderer holder", not_implemented);
     const auto owner = holder(device.context);
-    const auto renderer = required(device.lock, "renderer lock")(device.context, owner);
-    required(device.unlock_frame, "renderer frame unlock")(device.context, renderer);
+    const auto renderer =
+        require_hook(device.lock, "renderer lock", not_implemented)(device.context, owner);
+    require_hook(device.unlock_frame, "renderer frame unlock", not_implemented)(
+        device.context, renderer
+    );
     for (auto& node : fire.nodes) {
         if (node.list_count) {
             for (auto current = link(buffers, node.list).next; current != node.list;
@@ -352,7 +348,7 @@ void FireSurfHandler::destroy(
                 const auto piece = link(buffers, current).piece;
                 auto& item = *reinterpret_cast<FirePiece*>(buffers.bytes(piece).data());
                 if (item.surface && item.owned) {
-                    required(device.release_surface, "renderer surface release")(
+                    require_hook(device.release_surface, "renderer surface release", not_implemented)(
                         device.context, renderer, item
                     );
                 }
@@ -362,7 +358,7 @@ void FireSurfHandler::destroy(
         erase_links(node, buffers);
     }
     const auto locked = holder(device.context);
-    required(device.leave, "renderer leave")(device.context, locked);
+    require_hook(device.leave, "renderer leave", not_implemented)(device.context, locked);
     for (auto it = std::rbegin(fire.nodes); it != std::rend(fire.nodes); ++it) {
         erase_links(*it, buffers);
         buffers.release(it->list);

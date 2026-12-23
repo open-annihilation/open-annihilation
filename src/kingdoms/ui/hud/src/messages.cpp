@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include "oa/kingdoms/present/core/require_hook.hpp"
 #include "oa/kingdoms/ui/hud.hpp"
 
 #include "oa/base/rand15.hpp"
@@ -28,13 +29,7 @@ constexpr int32_t random_range = oa::base::rand15::kRand15Max + 1;
 constexpr size_t key_bytes = 16;
 constexpr size_t notice_bytes = 256;
 
-/// Requires each service only on the path that uses it.
-template <class Function>
-Function require(Function function, const char* name) {
-    if (!function)
-        not_implemented(name);
-    return function;
-}
+using present::core::require_hook;
 
 /// Allows a language entry to format one name, with optional padding and precision.
 bool valid_notice(const char* pattern) {
@@ -79,9 +74,10 @@ void ui_hud_draw_messages(
             index = OA_KINGDOMS_MESSAGE_COUNT - 1;
     }
 
-    const auto lock = require(hooks.text_lock, "text_get_lock_singleton");
-    const auto display =
-        require(hooks.acquire, "text_acquire_thread_lock")(hooks.context, lock(hooks.context));
+    const auto lock = require_hook(hooks.text_lock, "text_get_lock_singleton", not_implemented);
+    const auto display = require_hook(hooks.acquire, "text_acquire_thread_lock", not_implemented)(
+        hooks.context, lock(hooks.context)
+    );
     if (display.texts) {
         int32_t width{}, height{};
         gui::measure_text(*display.texts, -1, &width, &height, "Ig", display.text_hooks);
@@ -94,7 +90,7 @@ void ui_hud_draw_messages(
             int32_t x = left_margin;
             const auto seat = static_cast<uint8_t>(message.seat);
             if (seat != OA_KINGDOMS_PLAYER_COUNT) {
-                require(hooks.logo, "draw sender logo")(
+                require_hook(hooks.logo, "draw sender logo", not_implemented)(
                     hooks.context, game.players[seat], x, y + first_logo_y
                 );
                 x = text_beside_logo;
@@ -102,7 +98,7 @@ void ui_hud_draw_messages(
 
             char text_copy[OA_KINGDOMS_MESSAGE_TEXT_BYTES];
             oa::base::text::copy_terminated(text_copy, {message.text, sizeof message.text});
-            const auto font = require(hooks.font_slot, "message font slot");
+            const auto font = require_hook(hooks.font_slot, "message font slot", not_implemented);
             const auto available =
                 static_cast<int32_t>(static_cast<uint32_t>(view_width) - x - right_margin);
             (void)text::fonts::text_wrap_font_line(
@@ -136,13 +132,15 @@ void ui_hud_draw_messages(
         if (++index == OA_KINGDOMS_MESSAGE_COUNT)
             index = 0;
     }
-    require(hooks.release, "text_release_thread_lock")(hooks.context, lock(hooks.context));
+    require_hook(hooks.release, "text_release_thread_lock", not_implemented)(
+        hooks.context, lock(hooks.context)
+    );
 }
 
 void ui_hud_post_death_text(
     const KingdomsPlayer& player, uint32_t& random_state, const DeathTextHooks& hooks
 ) {
-    const auto lookup = require(hooks.lookup, "lookup death notice");
+    const auto lookup = require_hook(hooks.lookup, "lookup death notice", not_implemented);
     char key[key_bytes];
     uint32_t count = 0;
     for (;;) {
@@ -161,7 +159,7 @@ void ui_hud_post_death_text(
         std::snprintf(line, sizeof line, pattern, player.name);
     else
         oa::base::text::copy_terminated(line, pattern);
-    require(hooks.post, "net_handle_chat")(
+    require_hook(hooks.post, "net_handle_chat", not_implemented)(
         hooks.context, line, death_kind, death_code, player.index
     );
 }

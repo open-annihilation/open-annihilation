@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include "oa/kingdoms/present/core/require_hook.hpp"
 #include "oa/kingdoms/ui/hud/order_marks.hpp"
 
 #include "oa/base/geometry.hpp"
@@ -22,13 +23,7 @@ using sim::map::CellPoint;
 constexpr int fractional_bits = 16;
 constexpr uint32_t line_list = 2;
 
-/// Requires a service when the drawing reaches it.
-template <class F>
-F require(F operation, const char* name) {
-    if (!operation)
-        not_implemented(name);
-    return operation;
-}
+using present::core::require_hook;
 
 /// The two values' sum, wrapped, halved towards zero.
 int32_t average(int32_t a, int32_t b) {
@@ -83,13 +78,16 @@ constexpr oa_ref32 KingdomsGame::* cursors[] = {
 /// Asks the view whether a fixed point is in sight of the camera.
 bool in_view(const MarkView& view, const CellPoint& point) {
     const auto& hooks = view.hooks;
-    return require(hooks.visible, "console_test_point_in_view")(hooks.context, point) != 0;
+    return require_hook(hooks.visible, "console_test_point_in_view", not_implemented)(
+               hooks.context, point
+           ) != 0;
 }
 
 /// Resolves a cursor picture with at least one frame.
 const formats::gaf::Sequence& picture_of(const MarkView& view, oa_ref32 ref) {
     const auto& sprites = view.hooks.sprites;
-    const auto& sequence = require(sprites.sequence, "cursor picture")(sprites.context, ref);
+    const auto& sequence =
+        require_hook(sprites.sequence, "cursor picture", not_implemented)(sprites.context, ref);
     if (sequence.frames.empty())
         not_implemented("cursor picture frames");
     return sequence;
@@ -105,7 +103,7 @@ void blit(
     const MarkView& view, const formats::gaf::Sequence& sequence, int32_t index, PicturePoint at
 ) {
     const auto& sprites = view.hooks.sprites;
-    require(sprites.draw, "ui_hud_draw_scene_node")(
+    require_hook(sprites.draw, "ui_hud_draw_scene_node", not_implemented)(
         sprites.context, formats::gaf::frame_at(&sequence, index), at.x, at.y, picture_blend, 0, 0
     );
 }
@@ -114,12 +112,13 @@ void blit(
 template <class Paint>
 void locked(const MarkView& view, Paint paint) {
     const auto& draw = view.hooks.draw;
-    const auto holder = require(draw.holder, "holder");
+    const auto holder = require_hook(draw.holder, "holder", not_implemented);
     auto& target = holder(draw.context);
-    const auto backend = require(draw.acquire, "acquire")(draw.context, target);
+    const auto backend =
+        require_hook(draw.acquire, "acquire", not_implemented)(draw.context, target);
     paint(backend);
     auto& active = holder(draw.context);
-    require(draw.leave, "leave")(draw.context, active);
+    require_hook(draw.leave, "leave", not_implemented)(draw.context, active);
 }
 
 /// An untextured vertex at a pixel.
@@ -137,8 +136,9 @@ marks::Point mark(const CellPoint& point) {
 
 /// Keeps a mid-span target for a kind with bit 0x20, otherwise the order's point.
 CellPoint order_point(const MarkView& view, const sim::orders::KingdomsOrder& order) {
-    const auto flags =
-        require(view.hooks.kind_flags, "sim_named_record_at")(view.hooks.context, order.kind);
+    const auto flags = require_hook(view.hooks.kind_flags, "sim_named_record_at", not_implemented)(
+        view.hooks.context, order.kind
+    );
     if ((flags & middle_target) == 0)
         return {order.pos_x, order.pos_y, order.pos_z};
     return {
@@ -195,8 +195,12 @@ void render_draw_range_ring(
     }
     if (!vertices.empty()) {
         locked(view, [&](oa_ref32 backend) {
-            require(view.hooks.state, "state")(view.hooks.context, backend, ring_mode, 0);
-            require(view.hooks.submit, "submit")(view.hooks.context, backend, line_list, vertices);
+            require_hook(view.hooks.state, "state", not_implemented)(
+                view.hooks.context, backend, ring_mode, 0
+            );
+            require_hook(view.hooks.submit, "submit", not_implemented)(
+                view.hooks.context, backend, line_list, vertices
+            );
         });
     }
     if (!label || vertices.empty())
@@ -206,7 +210,7 @@ void render_draw_range_ring(
     const PicturePoint pen{static_cast<int32_t>(at.x), static_cast<int32_t>(at.y)};
     if (!inside(pen))
         return;
-    require(view.hooks.label, "text_draw_glyphs")(
+    require_hook(view.hooks.label, "text_draw_glyphs", not_implemented)(
         view.hooks.context, pen.x, pen.y, label, label_font, label_bytes
     );
 }
@@ -218,15 +222,16 @@ void render_draw_weapon_overlay(
     CellPoint& point
 ) {
     const auto& hooks = view.hooks;
-    const auto unit_of = require(hooks.unit, "unit");
+    const auto unit_of = require_hook(hooks.unit, "unit", not_implemented);
     const auto& unit = unit_of(hooks.context, order.bound);
     CellPoint target{};
     if (!order.target) {
         target = order_point(view, order);
     } else {
         const auto& victim = unit_of(hooks.context, order.target);
-        const bool sees =
-            require(hooks.in_sight, "unit in sight")(hooks.context, unit.seat, victim) != 0;
+        const bool sees = require_hook(hooks.in_sight, "unit in sight", not_implemented)(
+                              hooks.context, unit.seat, victim
+                          ) != 0;
         const auto pair = order.carried_pair;
         marks::SeenTarget seen{
             (order.marks & target_seen) != 0,
@@ -240,8 +245,9 @@ void render_draw_weapon_overlay(
         order.carried_pair = static_cast<uint32_t>(static_cast<uint16_t>(seen.x)) |
                              (static_cast<uint32_t>(static_cast<uint16_t>(seen.z)) << 16);
     }
-    const auto cursor =
-        require(hooks.kind_cursor, "sim_named_record_at")(hooks.context, order.kind);
+    const auto cursor = require_hook(hooks.kind_cursor, "sim_named_record_at", not_implemented)(
+        hooks.context, order.kind
+    );
     if (cursor == 0 || !in_view(view, target)) {
         point = target;
         return;
@@ -254,13 +260,15 @@ void render_draw_weapon_overlay(
             const auto ref = unit.weapons[i].weapon;
             if (!ref)
                 continue;
-            const auto& weapon = require(hooks.weapon, "weapon")(hooks.context, ref);
+            const auto& weapon =
+                require_hook(hooks.weapon, "weapon", not_implemented)(hooks.context, ref);
             const uint16_t area = weapon.area_of_effect;
             slots[i] = {
                 true, area, static_cast<uint32_t>(area >> 1), static_cast<uint32_t>(weapon.coverage)
             };
         }
-        const auto& type = require(hooks.definition, "definition")(hooks.context, unit.def);
+        const auto& type =
+            require_hook(hooks.definition, "definition", not_implemented)(hooks.context, unit.def);
         // The attack length is read as an unsigned word.
         const uint32_t length = type.attack_run_length;
         marks::target_circles(slots, length, [&](uint32_t radius, const char* text, int32_t at) {
@@ -275,7 +283,9 @@ void render_draw_weapon_overlay(
     const auto index = marks::target_frame(game.sim_tick, timing_of(picture));
     const auto at = project_order_point(target, frame);
     locked(view, [&](oa_ref32 backend) {
-        require(hooks.draw.set_state, "set_state")(hooks.draw.context, backend, picture_state);
+        require_hook(hooks.draw.set_state, "set_state", not_implemented)(
+            hooks.draw.context, backend, picture_state
+        );
         blit(view, picture, index, at);
         point = target;
     });
@@ -328,9 +338,12 @@ void render_draw_target_ring(
     CellPoint centre{order.pos_x, order.pos_y, order.pos_z};
     int32_t radius = default_ring_radius;
     if (order.target) {
-        const auto& target = require(hooks.unit, "unit")(hooks.context, order.target);
+        const auto& target =
+            require_hook(hooks.unit, "unit", not_implemented)(hooks.context, order.target);
         centre = {target.pos_x, target.pos_y, target.pos_z};
-        const auto& type = require(hooks.definition, "definition")(hooks.context, target.def);
+        const auto& type = require_hook(hooks.definition, "definition", not_implemented)(
+            hooks.context, target.def
+        );
         radius = static_cast<int16_t>(static_cast<uint32_t>(type.extent_width_x) >> 16);
     }
     if (!in_view(view, centre)) {
@@ -343,8 +356,10 @@ void render_draw_target_ring(
     for (size_t i = 0; i < points.size(); ++i)
         vertices[i] = vertex(points[i].x, points[i].y, red);
     locked(view, [&](oa_ref32 backend) {
-        require(hooks.state, "state")(hooks.context, backend, ring_mode, 0);
-        require(hooks.submit, "submit")(hooks.context, backend, line_strip, vertices);
+        require_hook(hooks.state, "state", not_implemented)(hooks.context, backend, ring_mode, 0);
+        require_hook(hooks.submit, "submit", not_implemented)(
+            hooks.context, backend, line_strip, vertices
+        );
         point = centre;
     });
 }
@@ -414,9 +429,10 @@ struct RingPass {
 template <class Draw>
 void with_records(const MarkView& view, const KingdomsUnit& unit, Draw draw) {
     const auto& hooks = view.hooks;
-    const auto& type = require(hooks.definition, "definition")(hooks.context, unit.def);
+    const auto& type =
+        require_hook(hooks.definition, "definition", not_implemented)(hooks.context, unit.def);
     const auto weapon = [&](uint32_t ref) {
-        return &require(hooks.weapon, "weapon")(hooks.context, ref);
+        return &require_hook(hooks.weapon, "weapon", not_implemented)(hooks.context, ref);
     };
     draw(type, weapon);
 }
@@ -426,7 +442,8 @@ void render_draw_range_rings(
     const MarkView& view, const OrderFrame& frame, const sim::orders::KingdomsOrder& order
 ) {
     const auto& hooks = view.hooks;
-    const auto& unit = require(hooks.unit, "unit")(hooks.context, order.bound);
+    const auto& unit =
+        require_hook(hooks.unit, "unit", not_implemented)(hooks.context, order.bound);
     with_records(view, unit, [&](const KingdomsUnitDef& type, auto weapon) {
         rings::draw_in_play(
             &unit,
