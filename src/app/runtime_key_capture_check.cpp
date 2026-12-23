@@ -250,18 +250,19 @@ void Runtime::check_key_capture() {
         PadAccess::send_key(*this, SDLK_ESCAPE);
         frames(1);
     };
-    const auto key_event = [&](SDL_EventType type, SDL_Keycode key, SDL_Keymod mods) {
-        SDL_Event event{};
-        event.type = type;
-        event.key.windowID = sdl_.window != nullptr ? SDL_GetWindowID(sdl_.window) : 0;
-        event.key.scancode = SDL_GetScancodeFromKey(key, nullptr);
-        event.key.key = key;
-        event.key.mod = mods;
-        event.key.down = type == SDL_EVENT_KEY_DOWN;
-        event.key.repeat = false;
-        dispatch_event(event, running);
-        require(running, "a key ended the run");
-    };
+    const auto key_event =
+        [&](SDL_EventType type, SDL_Keycode key, SDL_Keymod mods, bool repeat = false) {
+            SDL_Event event{};
+            event.type = type;
+            event.key.windowID = sdl_.window != nullptr ? SDL_GetWindowID(sdl_.window) : 0;
+            event.key.scancode = SDL_GetScancodeFromKey(key, nullptr);
+            event.key.key = key;
+            event.key.mod = mods;
+            event.key.down = type == SDL_EVENT_KEY_DOWN;
+            event.key.repeat = repeat;
+            dispatch_event(event, running);
+            require(running, "a key ended the run");
+        };
     const auto chord = [&](SDL_Keycode key, SDL_Keymod mods, SDL_Keycode modifier_key) {
         key_event(SDL_EVENT_KEY_DOWN, modifier_key, mods);
         key_event(SDL_EVENT_KEY_DOWN, key, mods);
@@ -537,7 +538,9 @@ void Runtime::check_key_capture() {
     }
     cancel_prompt();
 
-    note("Escape held 1100 ms for Attack offers the clash with Back");
+    note(
+        "Escape held 1100 ms for Attack offers the clash with Back, and its repeats close nothing"
+    );
     clear_search();
     type_search("attack");
     show_row("oa.key-editor.row.order.attack");
@@ -546,6 +549,18 @@ void Runtime::check_key_capture() {
     key_event(SDL_EVENT_KEY_DOWN, SDLK_ESCAPE, SDL_KMOD_NONE);
     SDL_Delay(1100);
     frames(2);
+    // The system keeps repeating the key that is still held.
+    for (int repeat = 0; repeat < 3; ++repeat) {
+        key_event(SDL_EVENT_KEY_DOWN, SDLK_ESCAPE, SDL_KMOD_NONE, true);
+        frames(1);
+    }
+    require(
+        named("oa.key-editor.capture").has_value(), "a repeat of the held Escape closed the capture"
+    );
+    require(
+        oa_layer().find(editor::screen_name) != nullptr,
+        "a repeat of the held Escape closed the editor"
+    );
     key_event(SDL_EVENT_KEY_UP, SDLK_ESCAPE, SDL_KMOD_NONE);
     frames(1);
     require(

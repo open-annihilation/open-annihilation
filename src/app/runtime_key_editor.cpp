@@ -1730,6 +1730,22 @@ void Runtime::key_editor_capture_event(const SDL_Event& event) {
     static_cast<KeyEditorScreen*>(found)->capture_event(input);
 }
 
+bool Runtime::take_held_editor_escape(const SDL_Event& event) {
+    if (event.type != SDL_EVENT_KEY_DOWN && event.type != SDL_EVENT_KEY_UP)
+        return false;
+    if (event.key.key != SDLK_ESCAPE)
+        return false;
+    if (event.type == SDL_EVENT_KEY_UP) {
+        escape_held_in_editor_prompt_ = false;
+        return false;
+    }
+    if (!event.key.repeat) {
+        escape_held_in_editor_prompt_ = key_editor_capturing();
+        return false;
+    }
+    return escape_held_in_editor_prompt_;
+}
+
 bool Runtime::open_key_editor(KeyEditorRequest request) {
     if (oa_layer().screen_fonts() == nullptr)
         return false;

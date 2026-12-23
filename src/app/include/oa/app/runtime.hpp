@@ -4653,6 +4653,15 @@ class Runtime final : public menu::Host,
     /// @param event the event dispatch_event is given
     void key_editor_capture_event(const SDL_Event& event);
 
+    /// Takes the repeats of an Escape pressed while a key editor prompt was
+    /// open, until that Escape goes up. A held Escape that binds Escape, looks
+    /// it up or closes the prompt then leaves the prompt's answer standing,
+    /// and closes nothing under it. [runtime_key_editor.cpp]
+    ///
+    /// @param event the event dispatch_event is given
+    /// @return true when the event is such a repeat and reaches nothing
+    bool take_held_editor_escape(const SDL_Event& event);
+
     /// Replays a mouse button the order wheel held back, at the press's point.
     ///
     /// A click is the press and its release. A drag is the press and the motion
@@ -26261,6 +26270,8 @@ class Runtime final : public menu::Host,
     uint16_t key_latch_chip_buttons_{0};
     /// The key of the press being handled, so a hold can tell which key lets it go.
     uint16_t hold_key_scancode_{0};
+    /// Escape went down while a key editor prompt was open and has not come up.
+    bool escape_held_in_editor_prompt_{false};
     /// The button release just seen started a hold, so that release activates nothing.
     bool hold_confirm_ate_release_{false};
     /// The hold ring snaps to quarters. No setting turns this on. The check sets it.
