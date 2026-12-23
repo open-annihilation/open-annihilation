@@ -5,12 +5,11 @@
 #include "oa/kingdoms/present/view/projection.hpp"
 
 #include "oa/base/geometry/camera.hpp"
-#include "oa/base/bytes.hpp"
+#include "oa/present/drawing/bitmap.hpp"
 #include "oa/kingdoms/present/view.hpp"
 #include "oa/sim/selection_shared.hpp"
 
 #include <algorithm>
-#include <array>
 #include <vector>
 
 namespace oa::kingdoms::present::view {
@@ -328,14 +327,9 @@ void render_pick_hovered_feature(
 }
 
 namespace {
-constexpr uint32_t pixel_bytes = 3;
+using PosterWriter =
+    oa::present::drawing::BitmapWriter<oa::present::drawing::BitmapLayout::tiled_bgr>;
 constexpr int32_t tile_pixels = 16;
-constexpr uint32_t alignment_mask = 3;
-
-/// Rounds each bitmap row up to a multiple of four bytes.
-uint32_t pitch(int32_t width) {
-    return (static_cast<uint32_t>(width) * pixel_bytes + alignment_mask) & ~alignment_mask;
-}
 
 /// Refills sight with the current match settings.
 void refresh(const CaptureState& state) {
@@ -358,19 +352,6 @@ void draw_view(const CaptureHooks& hooks, int32_t interface_visible) {
     );
 }
 
-/// Expands the three five-bit channels in blue, green, red order.
-void convert_row(std::span<const uint16_t> source, std::span<uint8_t> row) {
-    constexpr uint8_t channel_mask = 0xf8;
-    constexpr unsigned blue_shift = 3;
-    constexpr unsigned green_shift = 2;
-    constexpr unsigned red_shift = 7;
-    auto out = row.begin();
-    for (const uint16_t color : source) {
-        *out++ = static_cast<uint8_t>(color << blue_shift);
-        *out++ = static_cast<uint8_t>((color >> green_shift) & channel_mask);
-        *out++ = static_cast<uint8_t>((color >> red_shift) & channel_mask);
-    }
-}
 } // namespace
 
 namespace detail {
@@ -381,90 +362,68 @@ std::ofstream open_bitmap(
         hooks.context, folder, stem, "bmp"
     );
     std::ofstream file(path, std::ios::binary);
-    if (!file)
-        return file;
-    constexpr uint16_t planes = 1;
-    constexpr uint16_t bits_per_pixel = 24;
-    constexpr uint32_t file_header_size = 14;
-    constexpr uint32_t info_header_size = 40;
-    constexpr size_t pixel_start = 10;
-    constexpr size_t width_field = 4;
-    constexpr size_t height_field = 8;
-    constexpr size_t planes_field = 12;
-    constexpr size_t depth_field = 14;
-    constexpr size_t image_size_field = 20;
-    std::array<uint8_t, file_header_size> header{'B', 'M'};
-    std::array<uint8_t, info_header_size> info{};
-    base::bytes::store_le32(header.data() + pixel_start, file_header_size + info_header_size);
-    base::bytes::store_le32(info.data(), info_header_size);
-    base::bytes::store_le32(info.data() + width_field, static_cast<uint32_t>(region.width));
-    base::bytes::store_le32(info.data() + height_field, static_cast<uint32_t>(region.height));
-    base::bytes::store_le16(info.data() + planes_field, planes);
-    base::bytes::store_le16(info.data() + depth_field, bits_per_pixel);
-    base::bytes::store_le32(
-        info.data() + image_size_field, pitch(region.width) * static_cast<uint32_t>(region.height)
-    );
-    file.write(reinterpret_cast<const char*>(header.data()), header.size());
-    file.write(reinterpret_cast<const char*>(info.data()), info.size());
+    if (file)
+        PosterWriter{region.width, region.height}.begin(file);
     return file;
 }
 
-void capture_tiles(
+TileScene::TileScene(
     std::ofstream& file, CaptureRegion region, const CaptureState& state, const CaptureHooks& hooks
-) {
-    const auto start = file.tellp();
-    refresh(state);
-    const int32_t width = static_cast<int32_t>(static_cast<uint32_t>(state.columns) * tile_pixels);
-    const int32_t height = static_cast<int32_t>(static_cast<uint32_t>(state.rows) * tile_pixels);
-    if (width <= 0 || height <= 0)
+) noexcept
+    : state_(state), hooks_(hooks), file_(file), region_(region),
+      width_(static_cast<int32_t>(static_cast<uint32_t>(state.columns) * tile_pixels)),
+      height_(static_cast<int32_t>(static_cast<uint32_t>(state.rows) * tile_pixels)) {
+}
+
+void TileScene::enter() {
+    start_ = file_.tellp();
+    refresh(state_);
+    if (width_ <= 0 || height_ <= 0)
         not_implemented("empty playfield");
-    std::vector<uint16_t> pixels(static_cast<size_t>(width) * static_cast<size_t>(height));
-    std::vector<uint8_t> row(static_cast<size_t>(width) * pixel_bytes);
-    require_hook(hooks.acquire, "acquire_display", not_implemented)(hooks.context);
-    require_hook(hooks.begin, "begin_frame", not_implemented)(hooks.context);
-    require_hook(hooks.lock, "lock_frame", not_implemented)(hooks.context);
+    pixels_.resize(static_cast<size_t>(width_) * static_cast<size_t>(height_));
+    require_hook(hooks_.acquire, "acquire_display", not_implemented)(hooks_.context);
+    require_hook(hooks_.begin, "begin_frame", not_implemented)(hooks_.context);
+    require_hook(hooks_.lock, "lock_frame", not_implemented)(hooks_.context);
     constexpr int32_t capture_pass = 9;
-    require_hook(hooks.select_pass, "select_pass", not_implemented)(hooks.context, capture_pass);
-    state.capturing = 1;
-    const auto stride = pitch(region.width);
-    const auto end_x = static_cast<int32_t>(
-        static_cast<uint32_t>(region.left) + static_cast<uint32_t>(region.width)
+    require_hook(hooks_.select_pass, "select_pass", not_implemented)(hooks_.context, capture_pass);
+    state_.capturing = 1;
+}
+
+oa::present::drawing::PosterPoint TileScene::view(int32_t x, int32_t y) {
+    require_hook(hooks_.move, "render_set_view_or_target", not_implemented)(
+        hooks_.context, state_.game, x, y, 0
     );
-    const auto end_y = static_cast<int32_t>(
-        static_cast<uint32_t>(region.top) + static_cast<uint32_t>(region.height)
+    draw_view(hooks_, 0);
+    require_hook(hooks_.read, "read_pixels", not_implemented)(
+        hooks_.context, state_.clip.x1, state_.clip.y1, width_, height_, pixels_
     );
-    for (int64_t y = region.top; y < end_y; y += height) {
-        for (int64_t x = region.left; x < end_x; x += width) {
-            require_hook(hooks.move, "render_set_view_or_target", not_implemented)(
-                hooks.context, state.game, static_cast<int32_t>(x), static_cast<int32_t>(y), 0
-            );
-            draw_view(hooks, 0);
-            require_hook(hooks.read, "read_pixels", not_implemented)(
-                hooks.context, state.clip.x1, state.clip.y1, width, height, pixels
-            );
-            const auto rows =
-                std::min({end_y - y, state.game.view_y - y + height, int64_t{height}});
-            const auto dx = x - state.game.view_x;
-            if (dx < 0 || dx > width)
-                continue;
-            const auto count = std::min(end_x - x, width - dx);
-            for (int64_t r = 0; r < rows; ++r) {
-                const auto first = static_cast<size_t>(r * width + dx);
-                convert_row(
-                    std::span<const uint16_t>(pixels).subspan(first, static_cast<size_t>(count)),
-                    row
-                );
-                const auto offset = (end_y - y - r - 1) * stride + (x - region.left) * pixel_bytes;
-                file.seekp(start + static_cast<std::streamoff>(offset));
-                file.write(
-                    reinterpret_cast<const char*>(row.data()),
-                    static_cast<std::streamsize>(count * pixel_bytes)
-                );
-            }
-        }
-    }
-    state.capturing = 0;
-    file.close();
+    return {state_.game.view_x, state_.game.view_y};
+}
+
+void TileScene::tile(const oa::present::drawing::PosterTile& drawn) {
+    // A camera held back by the map's edge leaves the tile further along the
+    // view; one that stands past the tile's first column has none of it.
+    const int64_t dx = int64_t{drawn.area.left} - drawn.view_left;
+    if (dx < 0 || dx > width_)
+        return;
+    const auto count = std::min<int64_t>(drawn.area.width, width_ - dx);
+    // The rows are the view's first ones wherever the camera stands; one held
+    // back only leaves fewer of them.
+    const auto rows =
+        std::min<int64_t>(drawn.area.height, height_ - (int64_t{drawn.area.top} - drawn.view_top));
+    if (rows <= 0 || count <= 0)
+        return;
+    const CaptureRegion area{
+        drawn.area.left, drawn.area.top, static_cast<int32_t>(count), static_cast<int32_t>(rows)
+    };
+    PosterWriter{region_.width, region_.height}.rows(
+        file_, start_, area, pixels_.data() + dx, width_
+    );
+}
+
+void TileScene::leave() {
+    state_.capturing = 0;
+    file_.close();
 }
 
 void restore_view(

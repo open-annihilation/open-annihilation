@@ -4,6 +4,7 @@
 // Display factory, texture formats, cursor lifetime, mode changes, frame copies and bitmap capture.
 #include "oa/kingdoms/present/core.hpp"
 #include "oa/base/bytes.hpp"
+#include "oa/present/drawing/bitmap.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/scratch_directory.hpp"
 
@@ -5512,20 +5513,31 @@ void check_surface_rows(const auto& c, const auto& changes, auto operation) {
     input.check(c, changes);
 }
 
-/// Checks the full byte stream after the final header rewrite, including the unpadded rows.
+/// Checks the complete bitmap, including its file size and unpadded rows.
 void check_bitmaps() {
     const auto folder = oa::test::make_scratch_directory("software-frame");
     size_t written = 0;
     for (const auto& c : bitmap_output_cases) {
-        const RowInput input(c);
         const auto calls = std::span(bitmap_output_calls).subspan(c.first_call, c.call_count);
         const auto path =
             calls.front().result.offset ? folder / "screen.bmp" : folder / "missing" / "screen.bmp";
-        OA_CHECK(SoftwareBackend::write_bmp(input.backend, input.source, path) == c.result);
+        std::ofstream output(path, std::ios::binary);
+        OA_CHECK(output.is_open() == (c.result != 0));
         if (!c.result) {
             OA_CHECK(!std::filesystem::exists(path));
             continue;
         }
+        using namespace oa::present::drawing;
+        const BitmapWriter<BitmapLayout::packed_bgr> writer{c.draw_width, c.draw_height};
+        OA_CHECK(writer.begin(output));
+        OA_CHECK(writer.rows(
+            output,
+            output.tellp(),
+            {0, 0, c.draw_width, c.draw_height},
+            c.source_samples,
+            c.draw_width
+        ));
+        output.close();
         std::ifstream file(path, std::ios::binary);
         const std::vector<uint8_t> data(std::istreambuf_iterator<char>(file), {});
         OA_CHECK(data == bitmap_files[written]);

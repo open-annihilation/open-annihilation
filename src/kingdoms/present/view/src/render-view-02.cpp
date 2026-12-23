@@ -7,6 +7,7 @@
 #include "oa/base/geometry.hpp"
 #include "oa/base/geometry/camera.hpp"
 #include "oa/base/rand15.hpp"
+#include "oa/present/drawing/poster.hpp"
 #include "oa/kingdoms/present/view.hpp"
 #include "oa/present/drawing/lines.hpp"
 
@@ -24,12 +25,6 @@ namespace {
 namespace bank = oa::data::save_bank;
 using sim::map::CellPoint;
 
-constexpr int32_t width_word = 1;
-constexpr int32_t height_word = 2;
-constexpr int32_t default_width = 3200;
-constexpr int32_t default_height = 2400;
-constexpr uint32_t cell_pixels = 16;
-constexpr uint32_t half_cell = 8;
 constexpr int32_t immediate = 0;
 constexpr int fractional_bits = 16;
 constexpr uint32_t selected = 0x10;
@@ -75,21 +70,6 @@ void bookmark_command(
         hooks.context, "SelectSquad", 7, 0, 127
     );
     apply(number - 1);
-}
-
-/// Bounds a requested extent by the visible span first and the whole map last.
-int32_t extent(int32_t request, int32_t cells, int32_t limit) {
-    const auto visible = static_cast<int32_t>(static_cast<uint32_t>(cells) * cell_pixels);
-    return std::min(std::max(request, visible), limit);
-}
-
-/// Centres the requested span on the view, wrapping pixel arithmetic at 32 bits.
-int32_t crop(int32_t origin, int32_t cells, int32_t size, int32_t limit) {
-    const auto center = static_cast<uint32_t>(origin) + static_cast<uint32_t>(cells) * half_cell;
-    const auto first = static_cast<int32_t>(center - static_cast<uint32_t>(size / 2));
-    const auto last =
-        static_cast<int32_t>(static_cast<uint32_t>(limit) - static_cast<uint32_t>(size));
-    return std::min(std::max(first, 0), last);
 }
 
 /// Halves the wrapped sum of two signed values toward zero.
@@ -375,36 +355,35 @@ void render_write_screenshot(
     const media::video::ClockHooks& clock,
     const ScreenshotHooks& hooks
 ) {
-    int32_t width = default_width;
-    int32_t height = default_height;
-    if (command.count > width_word)
-        width = require_hook(hooks.integer, "console_get_token_int", not_implemented)(
-            hooks.context, command, width_word, 0
-        );
-    if (command.count > height_word)
-        height = require_hook(hooks.integer, "console_get_token_int", not_implemented)(
-            hooks.context, command, height_word, 0
-        );
-    const std::string_view word = require_hook(hooks.word, "console_get_token", not_implemented)(
-        hooks.context, command, width_word, ""
+    const auto poster = oa::present::drawing::poster_request(
+        {game.view_x, game.view_y, columns, rows},
+        game.screen_div_x,
+        game.screen_div_y,
+        command.count,
+        [&](int32_t index) {
+            return require_hook(hooks.integer, "console_get_token_int", not_implemented)(
+                hooks.context, command, index, 0
+            );
+        },
+        [&](int32_t index) {
+            return require_hook(hooks.word, "console_get_token", not_implemented)(
+                hooks.context, command, index, ""
+            );
+        }
     );
-    if (std::ranges::equal(word, std::string_view("all"), [](char c, char lower) {
-            return c == lower || c == lower - ('a' - 'A');
-        })) {
-        width = game.screen_div_x;
-        height = game.screen_div_y;
-    }
-    width = extent(width, columns, game.screen_div_x);
-    height = extent(height, rows, game.screen_div_y);
-    const int32_t x = crop(game.view_x, columns, width, game.screen_div_x);
-    const int32_t z = crop(game.view_y, rows, height, game.screen_div_y);
     const auto end = std::ranges::find(game.base_dir, '\0');
     const std::string directory = std::string(game.base_dir, end) + "\\screenshots";
     require_hook(hooks.create_directories, "vfs_create_directories", not_implemented)(
         hooks.context, directory.c_str()
     );
     require_hook(hooks.write_tiled_bmp, "render_write_tiled_bmp", not_implemented)(
-        hooks.context, directory.c_str(), "BIGSHOT", x, z, width, height
+        hooks.context,
+        directory.c_str(),
+        oa::present::drawing::poster_prefix,
+        poster.left,
+        poster.top,
+        poster.width,
+        poster.height
     );
     game.last_clock = media::video::video_scale_display_clock(display, clock);
 }

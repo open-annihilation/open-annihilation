@@ -64,7 +64,9 @@ and feature under the pointer. The caller supplies the playfield rectangle,
 the picked cell and the radar operations. Tiled pictures temporarily hide
 the clock, messages and fog, then restore the settings and camera and redraw.
 The picture writer needs the display, unit list and immediate camera move
-operations from the running match.
+operations from the running match. The tiles are walked by the shared
+`drawing::poster_tiles`; `detail::PosterScene` is this game's side of it:
+every view is written to its place in the 24-bit file as it is drawn.
 
 The screenshot command centres a crop on the view or takes the whole
 map with `all`. The caller supplies the visible cell counts, the command

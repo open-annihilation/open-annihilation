@@ -84,7 +84,7 @@ constexpr NamedCommand cheats[]{
     {"DoubleShot", cheat, console_set_double_shot},
     {"HalfShot", cheat, console_set_half_shot},
     {"NowISee", cheat, console_set_now_i_see},
-    {"MakePoster", cheat, console_make_poster},
+    {services::poster_command, cheat, console_make_poster},
     {"ManaMe", cheat, console_fill_selected_mana},
 };
 

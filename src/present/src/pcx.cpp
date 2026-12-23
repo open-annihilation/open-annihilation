@@ -38,16 +38,10 @@ constexpr uint8_t pcx_single_plane = 1;
 constexpr int32_t pcx_max_run = 0x3F;
 constexpr int32_t rgb_triple = 3;
 
-// BMP header fields.
-constexpr uint16_t bmp_signature = 0x4D42; // "BM"
-constexpr uint16_t bmp_planes = 1;
-constexpr uint16_t bmp_bits_per_pixel = 8;
-constexpr uint32_t bmp_palette_colors = OA_PALETTE_COLORS;
-constexpr int32_t bmp_row_alignment = 4;
+using IndexedBitmap = drawing::BitmapWriter<drawing::BitmapLayout::indexed>;
 
 using base::bytes::load_le16;
 using base::bytes::store_le16;
-using base::bytes::store_le32;
 
 int32_t stream_read(ByteStream& stream, void* data, int32_t size) noexcept {
     return stream.read ? stream.read(stream.user, data, size) : 0;
@@ -60,6 +54,22 @@ int32_t stream_write(ByteStream& stream, const void* data, int32_t size) noexcep
 bool stream_seek(ByteStream& stream, int32_t position) noexcept {
     return stream.seek && stream.seek(stream.user, position) == 0;
 }
+
+/// Adapts the byte stream's counts and absolute positions to the bitmap writer.
+struct BitmapStream {
+    ByteStream& stream;
+
+    /// Writes a complete block or reports a short write.
+    bool write(const char* data, int32_t size) const noexcept {
+        return stream_write(stream, data, size) == size;
+    }
+
+    /// Seeks to a byte position representable by the stream.
+    bool seekp(int64_t position) const noexcept {
+        return position >= 0 && position <= std::numeric_limits<int32_t>::max() &&
+               stream_seek(stream, static_cast<int32_t>(position));
+    }
+};
 
 bool has_signature(const uint8_t* header) noexcept {
     return header[header_manufacturer] == pcx_manufacturer && header[header_version] == pcx_version;
@@ -434,30 +444,8 @@ bool bmp_strip_writer_begin(
     writer.stream = stream;
     if (!stream)
         return false;
-    uint8_t file_header[bmp_file_header_size]{};
-    store_le16(file_header, bmp_signature);
-    store_le32(file_header + 10, static_cast<uint32_t>(bmp_pixel_offset));
-    if (stream_write(*stream, file_header, bmp_file_header_size) != bmp_file_header_size)
-        return false;
-    uint8_t info[bmp_info_header_size + bmp_color_table_size]{};
-    store_le32(info, bmp_info_header_size);
-    store_le32(info + 4, static_cast<uint32_t>(width));
-    store_le32(info + 8, static_cast<uint32_t>(height));
-    store_le16(info + 12, bmp_planes);
-    store_le16(info + 14, bmp_bits_per_pixel);
-    store_le32(info + 24, bmp_pixels_per_meter);
-    store_le32(info + 28, bmp_pixels_per_meter);
-    store_le32(info + 32, bmp_palette_colors);
-    store_le32(info + 36, bmp_palette_colors);
-    uint8_t* quad = info + bmp_info_header_size;
-    for (const PaletteEntry& entry : display.palette.entries) {
-        quad[0] = entry.b;
-        quad[1] = entry.g;
-        quad[2] = entry.r;
-        quad += 4;
-    }
-    constexpr int32_t info_size = bmp_info_header_size + bmp_color_table_size;
-    if (stream_write(*stream, info, info_size) != info_size)
+    BitmapStream output{*stream};
+    if (!IndexedBitmap{width, height}.begin(output, display.palette.entries))
         return false;
     writer.data_offset = stream->tell ? stream->tell(stream->user) : -1;
     return true;
@@ -468,21 +456,11 @@ bool bmp_strip_writer_write_rows(
 ) noexcept {
     if (!writer.stream)
         return false;
-    ByteStream& stream = *writer.stream;
-    const int32_t stride = (surface.width + bmp_row_alignment - 1) & ~(bmp_row_alignment - 1);
-    if (!stream_seek(stream, (writer.height - rows - y) * stride + writer.data_offset))
-        return false;
-    std::vector<uint8_t> padded(static_cast<std::size_t>(std::max(stride, 0)), 0);
-    const auto copied = static_cast<std::size_t>(std::clamp(surface.pitch, 0, std::max(stride, 0)));
-    for (int32_t i = rows - 1; i >= 0; --i) {
-        const uint8_t* row =
-            surface.pixels + static_cast<std::ptrdiff_t>(surface.pitch) * (i + source_row);
-        // Bytes past the pitch would come from the next row; padded with zero.
-        std::memcpy(padded.data(), row, copied);
-        if (stream_write(stream, padded.data(), stride) != stride)
-            return false;
-    }
-    return true;
+    BitmapStream output{*writer.stream};
+    const auto* source = surface.pixels + static_cast<std::ptrdiff_t>(surface.pitch) * source_row;
+    return IndexedBitmap{surface.width, writer.height}.rows(
+        output, writer.data_offset, {0, y, surface.width, rows}, source, surface.pitch
+    );
 }
 
 bool write_surface_rows(ByteStream& stream, const Surface& surface) noexcept {

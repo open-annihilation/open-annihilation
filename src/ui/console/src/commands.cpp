@@ -4,6 +4,7 @@
 // Console command handlers and the static command lists.
 #include "oa/ui/console/console.hpp"
 #include "oa/core/map_plot.h"
+#include "oa/present/drawing/poster.hpp"
 #include "oa/ui/console/game_fields.hpp"
 #include "oa/data/match_rules/difficulty_names.hpp"
 
@@ -38,8 +39,6 @@ constexpr uint8_t kSessionLiveGame = 0x01u;
 constexpr double kContourScale = 256.0;
 constexpr double kSearchWeightScale = 65536.0;
 constexpr float kContourSpacingDefault = 0.75f;
-constexpr int32_t kPosterDefaultWidth = 0xc80;
-constexpr int32_t kPosterDefaultHeight = 0x960;
 constexpr int32_t kEdgeDefaultX = 0x20;
 constexpr int32_t kEdgeDefaultZ = 0x80;
 constexpr uint16_t kNoCursorFeature = 0xfffb;
@@ -819,39 +818,18 @@ void meteor_command(TokenLine* line) {
 /// @param line Command tokens: the width or "all" (token 1) and the height
 ///             (token 2), in pixels.
 void make_poster(TokenLine* line) {
-    int32_t width = kPosterDefaultWidth;
-    int32_t height = kPosterDefaultHeight;
-    if (line->count > 1)
-        width = token_int(line, 1, 0);
-    if (line->count > 2)
-        height = token_int(line, 2, 0);
     Game& g = game();
-    if (equal_nocase(token(line, 1), "all")) {
-        width = g.map_pixel_width;
-        height = g.map_pixel_height;
-    }
-    const int32_t view_width = g.view_cells_width * OA_MAP_CELL_PIXELS;
-    if (width <= view_width)
-        width = view_width;
-    if (width >= g.map_pixel_width)
-        width = g.map_pixel_width;
-    const int32_t view_height = g.view_cells_height * OA_MAP_CELL_PIXELS;
-    if (height <= view_height)
-        height = view_height;
-    if (height >= g.map_pixel_height)
-        height = g.map_pixel_height;
-    int32_t x = static_cast<int32_t>(g.camera_x) + g.view_cells_width * (OA_MAP_CELL_PIXELS / 2) -
-                width / 2;
-    int32_t y = static_cast<int32_t>(g.camera_y) + g.view_cells_height * (OA_MAP_CELL_PIXELS / 2) -
-                height / 2;
-    if (x <= 0)
-        x = 0;
-    if (x >= g.map_pixel_width - width)
-        x = g.map_pixel_width - width;
-    if (y <= 0)
-        y = 0;
-    if (y >= g.map_pixel_height - height)
-        y = g.map_pixel_height - height;
+    const auto poster = oa::present::drawing::poster_request(
+        {static_cast<int32_t>(g.camera_x),
+         static_cast<int32_t>(g.camera_y),
+         g.view_cells_width,
+         g.view_cells_height},
+        g.map_pixel_width,
+        g.map_pixel_height,
+        line->count,
+        [&](int32_t index) { return token_int(line, index, 0); },
+        [&](int32_t index) { return token(line, index); }
+    );
     // The folder is kept whole, however long it is; with no memory to spell
     // it, no poster is made.
     std::string directory;
@@ -863,7 +841,15 @@ void make_poster(TokenLine* line) {
     if (host().create_directories != nullptr)
         host().create_directories(host().context, directory.c_str());
     if (host().render_poster != nullptr)
-        host().render_poster(host().context, directory.c_str(), "BIGSHOT", x, y, width, height);
+        host().render_poster(
+            host().context,
+            directory.c_str(),
+            oa::present::drawing::poster_prefix,
+            poster.left,
+            poster.top,
+            poster.width,
+            poster.height
+        );
     if (host().now_ms != nullptr)
         g.last_frame_time = host().now_ms(host().context);
 }
@@ -1393,7 +1379,7 @@ const services::CommandRegistration kOptionCommands[] = {
     {"SetShareMetal", set_metal_share_threshold, kOptionList},
     {"SetShareEnergy", set_energy_share_threshold, kOptionList},
     {"SFX", toggle_sfx_flag, kOptionList},
-    {"MakePoster", make_poster, kOptionList},
+    {services::poster_command, make_poster, kOptionList},
     {nullptr, nullptr, 0},
 };
 

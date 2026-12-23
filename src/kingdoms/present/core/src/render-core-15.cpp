@@ -8,11 +8,9 @@
 
 #include <array>
 #include <cstring>
-#include <fstream>
 #include <limits>
 #include <memory>
 #include <type_traits>
-#include <vector>
 
 namespace oa::kingdoms::present::core {
 
@@ -816,70 +814,6 @@ uint32_t expand_display_pair(uint32_t samples) noexcept {
 }
 
 } // namespace
-
-uint32_t SoftwareBackend::write_bmp(
-    const KingdomsSoftwareBackend& backend,
-    std::span<const uint8_t> frame,
-    const std::filesystem::path& path
-) {
-    std::ofstream file(path, std::ios::binary);
-    if (!file)
-        return 0;
-    constexpr uint32_t file_header_size = 14;
-    constexpr uint32_t info_header_size = 40;
-    constexpr uint32_t file_size_field = 2;
-    constexpr uint32_t pixels_field = 10;
-    constexpr uint32_t width_field = 4;
-    constexpr uint32_t height_field = 8;
-    constexpr uint32_t planes_field = 12;
-    constexpr uint32_t depth_field = 14;
-    constexpr uint32_t image_size_field = 20;
-    constexpr uint16_t planes = 1;
-    constexpr uint16_t depth = 24;
-    constexpr int32_t bits_per_byte = 8;
-    constexpr uint32_t pixel_bytes = 3;
-    constexpr unsigned red_shift = 7;
-    constexpr unsigned green_shift = 2;
-    constexpr unsigned blue_shift = 3;
-    constexpr uint8_t channel_mask = 0xf8;
-    std::array<uint8_t, file_header_size> header{'B', 'M'};
-    file.write(reinterpret_cast<const char*>(header.data()), header.size());
-    const auto settings = draw_settings(backend);
-    const auto width = static_cast<uint32_t>(settings.width);
-    const auto height = static_cast<uint32_t>(settings.height);
-    const auto image_bits = static_cast<int32_t>(height * width * depth);
-    std::array<uint8_t, info_header_size> info{};
-    base::bytes::store_le32(info.data(), info_header_size);
-    base::bytes::store_le32(info.data() + width_field, width);
-    base::bytes::store_le32(info.data() + height_field, height);
-    base::bytes::store_le16(info.data() + planes_field, planes);
-    base::bytes::store_le16(info.data() + depth_field, depth);
-    base::bytes::store_le32(
-        info.data() + image_size_field, static_cast<uint32_t>(image_bits / bits_per_byte)
-    );
-    file.write(reinterpret_cast<const char*>(info.data()), info.size());
-    base::bytes::store_le32(header.data() + pixels_field, static_cast<uint32_t>(file.tellp()));
-    std::vector<uint8_t> line(width * pixel_bytes);
-    for (int32_t y = settings.height; y > 0;) {
-        --y;
-        const auto* in = frame.data() + static_cast<uint32_t>(y) * width * frame_sample_bytes;
-        auto out = line.begin();
-        for (int32_t x = 0; x < settings.width; ++x) {
-            const auto sample = base::bytes::load_le16(in);
-            *out++ = static_cast<uint8_t>(sample << blue_shift);
-            *out++ = static_cast<uint8_t>((sample >> green_shift) & channel_mask);
-            *out++ = static_cast<uint8_t>((sample >> red_shift) & channel_mask);
-            in += frame_sample_bytes;
-        }
-        file.write(
-            reinterpret_cast<const char*>(line.data()), static_cast<std::streamsize>(line.size())
-        );
-    }
-    base::bytes::store_le32(header.data() + file_size_field, static_cast<uint32_t>(file.tellp()));
-    file.seekp(0);
-    file.write(reinterpret_cast<const char*>(header.data()), header.size());
-    return 1;
-}
 
 void SoftwareBackend::read_rect(
     const KingdomsSoftwareBackend& backend,

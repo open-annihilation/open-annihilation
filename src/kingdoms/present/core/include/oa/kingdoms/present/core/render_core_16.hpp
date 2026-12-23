@@ -11,7 +11,6 @@
 
 #include <array>
 #include <cstddef>
-#include <filesystem>
 #include <span>
 #include <string_view>
 
@@ -369,19 +368,6 @@ struct SoftwareBackend {
     [[nodiscard]] static uint32_t enum_modes(
         const KingdomsSoftwareBackend& backend, std::span<DisplayMode> modes, const ModeHooks& hooks
     );
-    /// Saves the frame as a bottom-up bitmap.
-    ///
-    /// @param backend the draw settings for this frame
-    /// @param frame the resolved frame of packed 16-bit samples
-    /// @param path the file to create or replace
-    /// @return one if the file opened, zero otherwise
-    /// @quirk Scan lines contain exactly three bytes per pixel with no padding.
-    [[nodiscard]] static uint32_t write_bmp(
-        const KingdomsSoftwareBackend& backend,
-        std::span<const uint8_t> frame,
-        const std::filesystem::path& path
-    );
-
     /// Reads a rectangle into consecutive packed rows without clipping.
     ///
     /// @param backend the draw settings supplying the source pitch

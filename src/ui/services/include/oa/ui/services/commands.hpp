@@ -147,6 +147,9 @@ struct CommandTable {
     uint32_t fallback_mask{};
 };
 
+/// Both match command lists bind this name under their own command class.
+inline constexpr char poster_command[] = "MakePoster";
+
 /// Classes shared by typed commands in both games.
 namespace command_class {
 inline constexpr uint32_t option = 1;

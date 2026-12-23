@@ -231,9 +231,9 @@ counts and peaks, palette bytes and frame setup.
 
 Unit 15 opens a display through `RendererFactory`. The selected mode supplies
 the text and full-screen flag. `SoftwareBackend` changes modes, composes the
-cursor, copies packed frames or expands them to 5-6-5 and saves unpadded
-bottom-up bitmaps. A window size can use the exact available budget. A
-device mode needs space left over. Textures can borrow a plane or own a
+cursor and copies packed frames or expands them to 5-6-5. The shared
+bitmap writer saves unpadded bottom-up frames. A window size can use the
+exact available budget. A device mode needs space left over. Textures can borrow a plane or own a
 copy. The display owner supplies `FactoryHooks`, `ModeHooks` and a common
 `SoftwareHooks` for device operations, cursor updates and synchronization.
 The core test checks those calls, mode lists, texture colours and frame bytes.

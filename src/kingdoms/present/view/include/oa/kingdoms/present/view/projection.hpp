@@ -11,12 +11,15 @@
 #include "oa/kingdoms/sim/map/terrain.hpp"
 #include "oa/kingdoms/sim/orders/placement.hpp"
 #include "oa/kingdoms/sim/visibility/sight.hpp"
+#include "oa/present/drawing/poster.hpp"
+#include "oa/present/drawing/poster_tiles.hpp"
 #include "oa/sim/sprite_animation.hpp"
 
 #include <filesystem>
 #include <fstream>
 #include <span>
 #include <string_view>
+#include <vector>
 
 namespace oa::kingdoms::present::view {
 
@@ -264,12 +267,7 @@ void render_pick_hovered_feature(
 );
 
 /// Requested world rectangle in pixels.
-struct CaptureRegion {
-    int32_t left{};
-    int32_t top{};
-    int32_t width{};
-    int32_t height{};
-};
+using CaptureRegion = oa::present::drawing::PosterRegion;
 
 /// Tile capture uses one display from acquisition through the final redraw.
 /// A missing operation ends the program when needed.
@@ -327,15 +325,6 @@ std::ofstream open_bitmap(
     std::string_view folder, std::string_view stem, CaptureRegion region, const CaptureHooks& hooks
 );
 
-/// Captures successive views and writes their rows from the bottom of the picture.
-/// @param[in,out] file bitmap stream, closed after the final tile
-/// @param region area in world pixels
-/// @param state match and camera to move through the tiles
-/// @param hooks camera and display operations
-void capture_tiles(
-    std::ofstream& file, CaptureRegion region, const CaptureState& state, const CaptureHooks& hooks
-);
-
 /// Restores the camera, sight and normal frame, then releases the display.
 /// @param state match and display state
 /// @param origin saved camera origin
@@ -344,6 +333,116 @@ void capture_tiles(
 void restore_view(
     const CaptureState& state, core::PicturePoint origin, uint16_t pause, const CaptureHooks& hooks
 );
+
+/// Kingdoms' tiles for the poster walk: each view is read back as 16-bit pixels and written
+/// to its place in the 24-bit picture as soon as it is drawn.
+class TileScene {
+  public:
+
+    /// @param[in,out] file bitmap stream after its headers, closed when the walk leaves
+    /// @param region area in world pixels
+    /// @param state match and camera to move through the tiles
+    /// @param hooks camera and display operations
+    TileScene(
+        std::ofstream& file,
+        CaptureRegion region,
+        const CaptureState& state,
+        const CaptureHooks& hooks
+    ) noexcept;
+
+    /// Sizes the walk: one playfield for each tile, and no row drawn twice.
+    /// @return tile width and strip height in pixels
+    [[nodiscard]] oa::present::drawing::PosterStep step() const noexcept {
+        return {width_, height_, 0};
+    }
+
+    /// Refills sight, takes the display and starts the capture pass.
+    void enter();
+
+    /// Moves the camera at once, draws the world without its interface and reads the playfield.
+    /// @param x world column asked for
+    /// @param y world row asked for
+    /// @return where the camera stands
+    oa::present::drawing::PosterPoint view(int32_t x, int32_t y);
+
+    /// Writes the view's top rows, from the tile's first column, at the tile's place.
+    /// @param drawn tile and view in poster pixels
+    void tile(const oa::present::drawing::PosterTile& drawn);
+
+    /// Ends a strip, whose tiles are in the file already.
+    /// @return true: the walk goes on
+    [[nodiscard]] bool strip(int32_t) const noexcept { return true; }
+
+    /// Ends the capture pass and closes the file.
+    void leave();
+
+  protected:
+
+    const CaptureState& state_;
+    const CaptureHooks& hooks_;
+
+  private:
+
+    std::ofstream& file_;
+    CaptureRegion region_{};
+    int64_t start_{};  ///< file position of the first pixel
+    int32_t width_{};  ///< playfield width in pixels
+    int32_t height_{}; ///< playfield height in pixels
+    std::vector<uint16_t> pixels_{};
+};
+
+/// Kingdoms' whole poster scene: the tiles are drawn with the clock, messages, fog and pause
+/// off, and the interface, match settings, camera and frame are put back afterwards.
+template <class InterfaceSettings>
+class PosterScene : public TileScene {
+  public:
+
+    /// @param[in,out] file bitmap stream after its headers
+    /// @param region area in world pixels
+    /// @param state match, camera, sight and tile dimensions
+    /// @param[in,out] ui frontend interface settings
+    /// @param hooks camera and display operations
+    PosterScene(
+        std::ofstream& file,
+        CaptureRegion region,
+        const CaptureState& state,
+        InterfaceSettings& ui,
+        const CaptureHooks& hooks
+    )
+        : TileScene(file, region, state, hooks), ui_(ui), saved_ui_(ui), saved_match_(state.match),
+          origin_{state.game.view_x, state.game.view_y},
+          pause_(state.game.pause_bit & OA_KINGDOMS_PAUSE_BIT) {}
+
+    /// Hides the clock, messages and fog, clears the pause and starts the tiles.
+    void enter() {
+        ui_.display_clock = 0;
+        ui_.max_text_lines = 0;
+        state_.match.mapping_on = 0;
+        state_.match.los_on = 0;
+        state_.game.pause_bit &= static_cast<uint16_t>(~OA_KINGDOMS_PAUSE_BIT);
+        TileScene::enter();
+    }
+
+    /// Ends the tiles and restores the settings, keeping their operations, then the view.
+    void leave() {
+        TileScene::leave();
+        const auto ui_operations = ui_.operations;
+        const auto match_operations = state_.match.operations;
+        ui_ = saved_ui_;
+        ui_.operations = ui_operations;
+        state_.match = saved_match_;
+        state_.match.operations = match_operations;
+        restore_view(state_, origin_, pause_, hooks_);
+    }
+
+  private:
+
+    InterfaceSettings& ui_;
+    InterfaceSettings saved_ui_;
+    KingdomsMatchSettings saved_match_;
+    core::PicturePoint origin_{};
+    uint16_t pause_{};
+};
 } // namespace detail
 
 /// Saves a tiled world picture without the clock, messages or fog.
@@ -365,24 +464,8 @@ void render_write_tiled_bmp(
     auto file = detail::open_bitmap(folder, stem, region, hooks);
     if (!file.is_open())
         return;
-    auto& game = state.game;
-    const core::PicturePoint origin{game.view_x, game.view_y};
-    const uint16_t pause = game.pause_bit & OA_KINGDOMS_PAUSE_BIT;
-    const auto saved_ui = ui;
-    const auto saved_match = state.match;
-    ui.display_clock = 0;
-    ui.max_text_lines = 0;
-    state.match.mapping_on = 0;
-    state.match.los_on = 0;
-    game.pause_bit &= static_cast<uint16_t>(~OA_KINGDOMS_PAUSE_BIT);
-    detail::capture_tiles(file, region, state, hooks);
-    const auto ui_operations = ui.operations;
-    const auto match_operations = state.match.operations;
-    ui = saved_ui;
-    ui.operations = ui_operations;
-    state.match = saved_match;
-    state.match.operations = match_operations;
-    detail::restore_view(state, origin, pause, hooks);
+    detail::PosterScene<InterfaceSettings> scene(file, region, state, ui, hooks);
+    oa::present::drawing::poster_tiles(region, scene.step(), scene);
 }
 
 /// Lists the projection, picking and tiled pictures routines without bodies.

@@ -7,6 +7,7 @@
 #include "oa/app/runtime.hpp"
 #include "oa/core/map_plot.h"
 
+#include "oa/present/drawing/poster_tiles.hpp"
 #include "oa/present/pcx.hpp"
 #include "oa/present/surface.hpp"
 #include "oa/sim/messages.hpp"
@@ -42,6 +43,8 @@ namespace console = oa::ui::console;
 namespace present = oa::present;
 
 constexpr const char* kPosterExtension = "bmp";
+// The rows of a poster strip that the strip after it draws again.
+constexpr int32_t kStripOverlap = 1;
 constexpr uint8_t kSightFlags =
     console::visibility_flag::mapping | console::visibility_flag::line_of_sight;
 
@@ -318,71 +321,75 @@ void Runtime::render_poster(
         } standard_tier_draws{accelerated_.suspended, accelerated_.suspended};
 
         accelerated_.suspended = true;
-        const PosterScene scene = enter_poster_scene();
         oa::Surface surface{};
         present::init_surface(surface, width, strip_rows, width, strip.data());
-        int32_t row = 0;
-        if (height > 0) {
-            int32_t written_mark = 0;
-            int32_t strip_end = strip_rows;
-            int32_t skip_mark = -1;
-            do {
-                std::fill(strip.begin(), strip.end(), uint8_t{0});
-                for (int32_t column = 0; column < width; column += tile_width) {
-                    match_camera_x_ = column + x;
-                    match_camera_z_ = row + y;
-                    render_match_surface();
-                    const int32_t clip_right = std::min(column + tile_width - 1, width - 1);
-                    const int32_t shift_x = static_cast<int32_t>(game.camera_x) - x;
-                    const int32_t shift_y = static_cast<int32_t>(game.camera_y) - row - y;
-                    const auto& view = match_world_cpu_;
-                    for (int32_t j = 0; j < static_cast<int32_t>(view.height); ++j) {
-                        const int32_t target_row = j + shift_y;
-                        if (target_row < 0 || target_row >= strip_rows)
+
+        // Total Annihilation's side of the walk: the views of a strip are
+        // gathered as palette indices, and the strip is written when its
+        // last view is in.
+        struct StripScene {
+            Runtime& runtime;
+            present::BmpStripWriter& writer;
+            const oa::Surface& surface;
+            std::vector<uint8_t>& pixels;
+            int32_t height{};
+            PosterScene kept{};
+
+            void enter() { kept = runtime.enter_poster_scene(); }
+
+            present::drawing::PosterPoint view(int32_t x, int32_t y) {
+                runtime.match_camera_x_ = x;
+                runtime.match_camera_z_ = y;
+                runtime.render_match_surface();
+                const oa::Game& game = runtime.match_->state().game;
+                return {static_cast<int32_t>(game.camera_x), static_cast<int32_t>(game.camera_y)};
+            }
+
+            void tile(const present::drawing::PosterTile& drawn) {
+                const int32_t clip_right = drawn.area.left + drawn.area.width - 1;
+                const int32_t shift_y = drawn.view_top - drawn.area.top;
+                const auto& view = runtime.match_world_cpu_;
+                for (int32_t j = 0; j < static_cast<int32_t>(view.height); ++j) {
+                    const int32_t target_row = j + shift_y;
+                    if (target_row < 0 || target_row >= surface.height)
+                        continue;
+                    for (int32_t i = 0; i < static_cast<int32_t>(view.width); ++i) {
+                        const int32_t target_column = i + drawn.view_left;
+                        if (target_column < drawn.area.left || target_column > clip_right)
                             continue;
-                        for (int32_t i = 0; i < static_cast<int32_t>(view.width); ++i) {
-                            const int32_t target_column = i + shift_x;
-                            if (target_column < column || target_column > clip_right)
-                                continue;
-                            const auto* rgb =
-                                view.rgb.data() + (static_cast<std::size_t>(j) * view.width +
-                                                   static_cast<std::size_t>(i)) *
-                                                      3U;
-                            strip
-                                [static_cast<std::size_t>(target_row) *
-                                     static_cast<std::size_t>(width) +
-                                 static_cast<std::size_t>(target_column)] =
-                                    match_palette_index(rgb[0], rgb[1], rgb[2]);
-                        }
+                        const auto* rgb =
+                            view.rgb.data() + (static_cast<std::size_t>(j) * view.width +
+                                               static_cast<std::size_t>(i)) *
+                                                  3U;
+                        pixels
+                            [static_cast<std::size_t>(target_row) *
+                                 static_cast<std::size_t>(surface.width) +
+                             static_cast<std::size_t>(target_column)] =
+                                runtime.match_palette_index(rgb[0], rgb[1], rgb[2]);
                     }
                 }
-                int32_t source_row = 0;
-                int32_t rows = strip_rows;
-                int32_t remaining_mark = written_mark;
-                int32_t first = row;
-                if (skip_mark < -1) {
-                    first = row + 1;
-                    remaining_mark = skip_mark;
-                    rows = strip_rows - 1;
-                    source_row = 1;
-                }
-                if (height < first + rows)
-                    rows = height + remaining_mark;
+            }
+
+            // The first strip is written whole. A later one leaves out its
+            // first row, which the strip before it drew, and its other rows
+            // land one row above their map rows: a poster of several strips
+            // has no last row written.
+            bool strip(int32_t row) {
+                const int32_t source_row = row > 0 ? 1 : 0;
+                const int32_t rows =
+                    std::min(surface.height - source_row, height - row - source_row);
                 if (!present::bmp_strip_writer_write_rows(writer, surface, rows, row, source_row))
-                    break;
-                if (strip_end < height) {
-                    --row;
-                    ++written_mark;
-                    ++skip_mark;
-                    --strip_end;
-                }
-                written_mark -= strip_rows;
-                skip_mark -= strip_rows;
-                strip_end += strip_rows;
-                row += strip_rows;
-            } while (row < height);
-        }
-        leave_poster_scene(scene);
+                    return false;
+                std::fill(pixels.begin(), pixels.end(), uint8_t{0});
+                return true;
+            }
+
+            void leave() { runtime.leave_poster_scene(kept); }
+        } scene{*this, writer, surface, strip, height, {}};
+
+        present::drawing::poster_tiles(
+            {x, y, width, height}, {tile_width, strip_rows, kStripOverlap}, scene
+        );
     }
     match_zoom_ = zoom;
     render_match_surface();

@@ -8,6 +8,7 @@
 // boundary below.
 
 #include "oa/present/display.hpp"
+#include "oa/present/drawing/bitmap.hpp"
 #include "oa/present/surface.hpp"
 
 #include <cstddef>
@@ -228,12 +229,12 @@ struct BmpStripWriter {
     ByteStream* stream = nullptr;
 };
 
-inline constexpr int32_t bmp_file_header_size = 14;
-inline constexpr int32_t bmp_info_header_size = 40;
-inline constexpr int32_t bmp_color_table_size = 0x400;
+inline constexpr int32_t bmp_file_header_size = drawing::file_header_size;
+inline constexpr int32_t bmp_info_header_size = drawing::info_header_size;
+inline constexpr int32_t bmp_color_table_size = drawing::color_table_size;
 inline constexpr int32_t bmp_pixel_offset =
     bmp_file_header_size + bmp_info_header_size + bmp_color_table_size;
-inline constexpr int32_t bmp_pixels_per_meter = 3000;
+inline constexpr int32_t bmp_pixels_per_meter = drawing::pixels_per_meter;
 
 /// Clears the writer's stream slot.
 ///
