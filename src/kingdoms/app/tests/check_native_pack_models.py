@@ -24,9 +24,13 @@ With `card` the battles are drawn by Full 3D. With `processor` they are drawn
 by Software and by Hardware 2D, which show the same picture; the pack's
 colours are then the game's own nearest ones, and nothing outside the
 replaced units and their shadows differs from the picture without the pack.
-With `turned` the camera is turned: the lodestone is the pack's model with the
-pack's own pictures, every block of the plain one in its colour, which a pack
-that names no pictures for it does not show.
+With `turned` the finished lodestone of each owner is seen with the view
+turned, as a check that moves no camera turns it. The turned frame shows the
+pack's colours, the owner's colours and the squares' shadow at named points of
+its own, and a pack that names no pictures for the lodestone shows none of the
+plain one's colours. Without the pack it is the frame the game drew before.
+These frames are drawn on the processor, as a machine without a graphics
+device draws the turned view.
 With `bright` the plain picture's blocks are bright colours, and the finished
 lodestone's square in Full 3D is held to Software's.
 With `ice` a mod gives Aramon's archers a weapon that freezes, and a zombie
@@ -248,22 +252,32 @@ RENDERERS = {"full-3d": "SDL software card executor", "software": "software",
              "hardware-2d": "SDL software texture"}
 
 
-def battle(command, name, ticks, display, renderer, models, steps=(None,), facts=(), body=BODY_BLOCKS):
+def battle(command, name, ticks, display, renderer, models, steps=(None,), facts=(), body=BODY_BLOCKS,
+           surfaces=True, turned=False):
     """Run one battle to a tick, with a pack of `models` or without one.
 
-    `body` are the blocks of the pack's plain picture.
+    `body` are the blocks of the pack's plain picture. Without `surfaces` the
+    pack names no picture for any model. A turned battle's last frame is drawn
+    with the view turned, and everything the frame holds has a place in it.
 
     Returns its report, the lines it wrote of the pack and its picture.
     """
+    drawn = RENDERERS[renderer]
+    without = ()
+    if turned:
+        command = [*command, "--check-live-renderer"]
+        drawn = "CPU depth fallback"
+        facts = (*facts, "Turned view: 512x432 at zoom 1, ")
+        without = ("Without a place in the turned view",)
     with tempfile.TemporaryDirectory() as folder:
         user = Path(folder) / "player"
         (user / "Graphics").mkdir(parents=True)
-        size = write_pack(user, models, body) if models else 0
+        size = write_pack(user, models, body, surfaces) if models else 0
         pictures, notes = [], []
         report = check([*command, f"--renderer={renderer}", "--match-ticks", str(ticks)], name, list(steps), None,
-                       f"Renderer: {renderer} ({RENDERERS[renderer]})", f"Ticks run: {ticks} of {ticks}.",
+                       f"Renderer: {renderer} ({drawn})", f"Ticks run: {ticks} of {ticks}.",
                        *facts, display=display, snapshot=True, pictures=pictures, notes=notes,
-                       extra=("--user-folder", str(user)), timeout=240)
+                       without=without, extra=("--user-folder", str(user)), timeout=240)
         if models:
             # The models and the two pictures are all this pack has, and all
             # any renderer holds of it.
@@ -352,6 +366,16 @@ HIDDEN_MARK = (0, -58)
 # textures and shade table.
 OWNER_SHADES = {0: ((165, 195, 255), (57, 81, 132)), 1: ((255, 73, 0), (148, 0, 0))}
 
+# The views seen again with the view turned: the lines the game writes of
+# the pack, and the turned frame without the pack, recorded from the game
+# before these were added. A turned view reaches past the window, and in the
+# second battle the computer's own hall stands there.
+TURNED_VIEWS = {
+    "finished": ([HALL_NOTE, LODESTONE_NOTE],
+                 "24db8b6d5760e0dbf82a3aaac1bdb7c52ac4cf271ed150b288075c74d33bb21b"),
+    "other owner": ([HALL_NOTE, LODESTONE_NOTE],
+                    "87df387b169bc299de35bb10d4dc60361e2f2d52458cdab4320fea630d396e15"),
+}
 
 # Each view's frame in Software without the pack, recorded as the ones above.
 PROCESSOR_FRAMES = {
@@ -365,13 +389,25 @@ PROCESSOR_FRAMES = {
 }
 
 
-def view(command, name, pack, renderer="full-3d", body=BODY_BLOCKS):
+# Points of a turned frame, counted from where the report places the
+# lodestone in the frame that is not turned. The view turns 12 degrees and
+# tilts 2 about the middle of the battlefield, where the lodestone stands,
+# so the squares held above it swing a little round it: the plain square's
+# blocks, the owner's light and dark blocks, and ground only the squares'
+# shadow reaches. Found in these frames.
+TURNED_BODY_POINTS = ((-22, -33, 3), (-10, -35, 2), (-19, -21, 1), (-6, -23, 0))
+TURNED_OWNER_POINTS = ((7, -33), (19, -35))
+TURNED_SHADOW_POINTS = ((31, -22), (36, -20), (33, -12))
+
+
+def view(command, name, pack, renderer="full-3d", body=BODY_BLOCKS, surfaces=True, turned=False):
     """Play one view's battle, with the pack or without. Returns its report, notes and frame."""
     terrain, display, moves, ticks, slot, fact, _, _ = {**VIEWS, **PROCESSOR_VIEWS}[name]
     return battle([*command, "--terrain", terrain, "--resolution", "640x480"],
-                  f"{name}, {renderer}, {'with' if pack else 'without'} the pack", ticks,
+                  f"{name}, {renderer}{', turned' if turned else ''}, {'with' if pack else 'without'} the pack"
+                  f"{'' if surfaces else ', no surfaces'}", ticks,
                   dict(display, moves=moves, view_unit=slot), renderer, LODESTONE_AND_HALL if pack else None,
-                  facts=(fact,), body=body)
+                  facts=(fact,), body=body, surfaces=surfaces, turned=turned)
 
 
 def peak(command, name, pack, renderer):
@@ -714,38 +750,63 @@ TURNED_BLOCK_PIXELS = 20
 
 
 def turned(command):
-    """With the camera turned a model with pictures of its own is drawn with them."""
-    terrain, display, moves, ticks, slot, fact, said, _ = VIEWS["finished"]
-
-    def play(pack, surfaces):
-        name = f"turned, {'with' if pack else 'without'} the pack{'' if surfaces else ', no surfaces'}"
-        with tempfile.TemporaryDirectory() as folder:
-            user = Path(folder) / "player"
-            (user / "Graphics").mkdir(parents=True)
-            if pack:
-                write_pack(user, LODESTONE_AND_HALL, surfaces=surfaces)
-            pictures, notes = [], []
-            check([*command, "--renderer=full-3d", "--check-live-renderer", "--terrain", terrain,
-                   "--resolution", "640x480", "--match-ticks", str(ticks)], name, [None], None, fact,
-                  "Turned view: 512x432 at zoom 1, ", display=dict(display, moves=moves, view_unit=slot),
-                  turned=True, pictures=pictures, notes=notes, extra=("--user-folder", str(user)), timeout=240)
-            about = [note for note in notes if note.startswith(SAID)]
-            if len(notes) != len(about) + pack or sorted(about) != (sorted(said) if pack else []):
-                sys.exit(f"{name}: the game said {notes}")
-            return pictures[0]
-
-    with ThreadPoolExecutor(max_workers=3) as pool:
-        with_pictures, without, shipped = pool.map(lambda run: play(*run),
-                                                   ((True, True), (True, False), (False, True)))
+    """With the camera turned each owner's finished lodestone is drawn with the pack's own pictures."""
+    runs = [(name, pack, True) for name in TURNED_VIEWS for pack in (True, False)]
+    runs.append(("finished", True, False))
+    with ThreadPoolExecutor(max_workers=len(runs)) as pool:
+        results = dict(zip(runs, pool.map(
+            lambda run: view(command, run[0], run[1], surfaces=run[2], turned=True), runs)))
+    failures = []
+    shown = {}
+    for name, (said, base) in TURNED_VIEWS.items():
+        slot = VIEWS[name][4]
+        report, notes, frame = results[name, True, True]
+        _, silent, plain = results[name, False, True]
+        # Without the pack the turned frame is the one the game drew before.
+        digest = hashlib.sha256(plain).hexdigest()
+        if silent or digest != base:
+            failures.append(f"{name}, turned: without the pack the frame is {digest} with notes {silent}")
+        if sorted(notes) != sorted(said):
+            failures.append(f"{name}, turned: the game said {notes}, not {said}")
+        x, y = placed(report, slot)[:2]
+        at = lambda point, picture=frame: ppm_pixel(picture, x + point[0], y + point[1])
+        body = [at(point) for point in TURNED_BODY_POINTS]
+        owner = [at(point) for point in TURNED_OWNER_POINTS]
+        shadow = [at(point) for point in TURNED_SHADOW_POINTS]
+        ground = [at(point, plain) for point in TURNED_SHADOW_POINTS]
+        shown[name] = (body, owner, shadow)
+        # The turned view lights no face of the pack's model, so each block
+        # is the picture's own colour.
+        for (_, _, block), colour in zip(TURNED_BODY_POINTS, body):
+            if colour != BODY_BLOCKS[block]:
+                failures.append(f"{name}, turned: {colour} is not block {block} of the pack's picture, "
+                                f"{BODY_BLOCKS[block]}")
+        seat = int(re.search(r"Viewing seat (\d+),", report)[1])
+        if tuple(owner) != OWNER_SHADES[seat]:
+            failures.append(f"{name}, turned: the owner's square shows {owner}, not {OWNER_SHADES[seat]}")
+        if not all(darker(*pair) for pair in zip(shadow, ground)):
+            failures.append(f"{name}, turned: no shadow of the squares at {TURNED_SHADOW_POINTS}: "
+                            f"{shadow} over {ground}")
+    # A pack that names no pictures for the lodestone shows none of the plain one's blocks.
+    _, notes, without = results["finished", True, False]
+    if sorted(notes) != sorted(TURNED_VIEWS["finished"][0]):
+        failures.append(f"finished, turned, no surfaces: the game said {notes}")
+    with_pictures, shipped = (results["finished", pack, True][2] for pack in (True, False))
     if shipped in (with_pictures, without):
-        sys.exit("turned: the pack's lodestone is not drawn")
+        failures.append("turned: the pack's lodestone is not drawn")
     texels = (frame.split(b"\n", 3)[3] for frame in (with_pictures, without))
-    shown, bare = (Counter(zip(body[0::3], body[1::3], body[2::3])) for body in texels)
-    counts = [(shown[block], bare[block]) for block in BODY_BLOCKS]
+    pictured, bare = (Counter(zip(body[0::3], body[1::3], body[2::3])) for body in texels)
+    counts = [(pictured[block], bare[block]) for block in BODY_BLOCKS]
     if any(own < TURNED_BLOCK_PIXELS or other for own, other in counts):
-        sys.exit(f"turned: the plain picture's blocks show in {counts} pixels with the pack's pictures and without; "
-                 f"most new colours: {(shown - bare).most_common(12)}")
-    print("pack models: with the camera turned, a model with pictures of its own is drawn with them")
+        failures.append(f"turned: the plain picture's blocks show in {counts} pixels with the pack's pictures and "
+                        f"without; most new colours: {(pictured - bare).most_common(12)}")
+    if failures:
+        sys.exit("\n".join(failures))
+    done, other = shown["finished"], shown["other owner"]
+    # Turned too, the owner's square follows the owner and the plain one does not.
+    if other[0] != done[0] or set(other[1]) & set(done[1]):
+        sys.exit(f"Turned, the two owners' lodestones show {done[:2]} and {other[:2]}")
+    print(f"pack models, turned: owners {done[1]} and {other[1]}; shadow {done[2]} and {other[2]}")
 
 
 def hold_statue(report, frame, plain):
@@ -858,6 +919,8 @@ def record(command):
     for name in (*VIEWS, *PROCESSOR_VIEWS):
         for renderer in ("full-3d", "software"):
             print(name, renderer, hashlib.sha256(view(command, name, False, renderer)[2]).hexdigest())
+    for name in TURNED_VIEWS:
+        print(name, "turned", hashlib.sha256(view(command, name, False, turned=True)[2]).hexdigest())
 
 
 if __name__ == "__main__":

@@ -430,15 +430,16 @@ if(BUILD_TESTING)
       oa-kingdoms-sim-visibility oa-kingdoms-present-core oa-present-card-scene-test-card oa-test-support oa-options)
     add_test(NAME kingdoms-app-renderer-ladder COMMAND oa-kingdoms-app-renderer-ladder-test)
 
-    # The installed models, by the game's own layers and by the shared card scene.
+    # The installed models, by the game's own layers and by the shared card
+    # scene, and a pack's model as the turned view's builder draws it.
     add_executable(oa-kingdoms-app-card-models-test tests/card_models_test.cpp)
     # The battle's own header includes every module the game library links.
     target_include_directories(oa-kingdoms-app-card-models-test PRIVATE src
       $<TARGET_PROPERTY:oa-kingdoms-app,INCLUDE_DIRECTORIES>)
     target_link_libraries(oa-kingdoms-app-card-models-test PRIVATE oa-kingdoms-app
       oa-kingdoms-present-model oa-kingdoms-present-scene oa-kingdoms-present-core
-      oa-present-model-binding oa-present-card-scene-test-card oa-test-game-data oa-test-support
-      oa-options)
+      oa-app-renderer-live oa-present-scene oa-present-model-binding
+      oa-present-card-scene-test-card oa-test-game-data oa-test-support oa-options)
     add_test(NAME kingdoms-app-card-models COMMAND oa-kingdoms-app-card-models-test --data)
     oa_kingdoms_game_data_tests(kingdoms-app-card-models)
   endif()
@@ -2969,7 +2970,8 @@ Ticks run: 1470 of 1470.
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_pack_models.py"
       processor ${oa_pack_models_memory} $<TARGET_FILE:oa-game>
       --game kingdoms --headless-check --skip-intro --mute --seed 7)
-    # And as the turned view does, with the pack's own pictures.
+    # And each owner's finished one as the turned view draws it, with the
+    # pack's own pictures.
     oa_add_kingdoms_native_check(native-kingdoms-pack-models-turned ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_pack_models.py"
       turned $<TARGET_FILE:oa-game>

@@ -2,12 +2,19 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The game's own models drawn both ways: by the layers the 16-bit device
-// shows, and from the same pose by the shared card scene.
+// shows, and from the same pose by the shared card scene. Then a model as a
+// graphics pack gives it, in the turned view: turned to stone, dying, across
+// the water line and under water.
 
 #include "match_setup.hpp"
+#include "match_turned.hpp"
+#include "renderer_live_frame.hpp"
+#include "renderer_live_scene.hpp"
 
 #include "oa/kingdoms/present/model/shot.hpp"
 #include "oa/present/model_binding/replacements.hpp"
+#include "oa/present/scene/frame.hpp"
+#include "oa/present/scene/terrain_source.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
 #include "oa/test/scene_card.hpp"
@@ -20,6 +27,7 @@
 #include <iostream>
 #include <memory>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <tuple>
@@ -31,6 +39,8 @@ using namespace oa::kingdoms;
 namespace core = present::core;
 namespace model = present::model;
 namespace scene = present::scene;
+namespace shared = oa::present::scene;
+namespace live = oa::app::renderer_live_scene;
 using oa::test::CardColour;
 
 /// The frame's size, and the pixel a model stands on.
@@ -142,6 +152,13 @@ struct Shot {
     bool dies{};
     bool shadow{};
     std::optional<uint8_t> opacity{};
+};
+
+/// What a turned frame draws a posed model as, where it is not the game's
+/// own model as it stands.
+struct Worn {
+    const shared::MeshModel* model{};   ///< a pack's model in its place
+    const shared::FacePicture* cover{}; ///< the stone or ice over it
 };
 
 /// A model posed for both.
@@ -259,7 +276,11 @@ struct Posed {
     }
 
     /// Records the model as the match does.
-    void record(scene::KingdomsFrame& frame) {
+    ///
+    /// @param frame the frame
+    /// @param worn what it is drawn as, for a turned frame
+    /// @param id the slot it is found by among a turned frame's corners
+    void record(scene::KingdomsFrame& frame, const Worn& worn = {}, uint32_t id = 0) {
         frame.view.sea_level = shot.sea;
         frame.view.clip = {0, 0, side, side};
         std::optional<uint32_t> reserved;
@@ -284,8 +305,10 @@ struct Posed {
             model::ModelView(*live), geometry, frame.mesh_pieces, frame.points.emplace_back()
         );
         scene::MeshRequest request{};
-        request.model = &geometry.mesh.model;
+        request.model = worn.model != nullptr ? worn.model : &geometry.mesh.model;
         request.pose = &live->object;
+        request.id = id;
+        request.cover = worn.cover;
         request.position = {unit.pos_x, unit.pos_y, unit.pos_z};
         request.turn.xz = static_cast<int16_t>(unit.heading);
         request.traits = shot.traits;
@@ -579,6 +602,300 @@ std::ptrdiff_t compare_shot(
            static_cast<std::ptrdiff_t>(wanted.covered);
 }
 
+/// The colour a graphics pack's picture gives the faces it covers, and the
+/// one beside it on the picture, which no face reaches.
+constexpr std::array<uint8_t, 4> pack_colour{208, 48, 160, 255};
+constexpr std::array<uint8_t, 4> pack_margin{16, 16, 16, 255};
+
+/// A model as a graphics pack gives it: the game's own shape, each face that
+/// shows a picture given corners of its own on one picture in the pack's
+/// colours. The corners keep the whole face inside one texel of it.
+struct Pack {
+    static constexpr int32_t edge = 4;
+    std::array<uint8_t, std::size_t{edge} * edge * 4> texels{};
+    shared::ColourPicture picture{"pack-test-body", texels.data(), edge, edge};
+    std::array<shared::PicturePoint, 4> corners{
+        {{0x5000, 0x5000}, {0x7000, 0x5000}, {0x7000, 0x7000}, {0x5000, 0x7000}}
+    };
+    std::vector<std::vector<shared::MeshFace>> faces{};
+    std::vector<shared::MeshObject> objects{};
+    shared::MeshModel model{};
+    std::size_t dressed{};
+
+    explicit Pack(const shared::MeshModel& own) {
+        for (std::size_t texel = 0; texel < std::size_t{edge} * edge; ++texel)
+            std::ranges::copy(
+                texel == std::size_t{edge} + 1 ? pack_colour : pack_margin,
+                texels.begin() + static_cast<std::ptrdiff_t>(texel * 4)
+            );
+        faces.reserve(own.objects.size());
+        for (std::size_t object = 0; object < own.objects.size(); ++object) {
+            auto& covered = faces.emplace_back(
+                own.objects[object].faces.begin(), own.objects[object].faces.end()
+            );
+            for (auto& face : covered) {
+                const auto named = own.model->objects.at(object)
+                                       .primitives.at(face.primitive)
+                                       .vertex_indices.size();
+                if ((face.flags & shared::face_colored) != 0 || named < 3 || named > corners.size())
+                    continue;
+                face.corners = std::span(corners).first(named);
+                face.colours = &picture;
+                face.picture = nullptr;
+                face.sequence = {};
+                face.cursor = nullptr;
+                face.flags &= ~(shared::face_animated | shared::face_team);
+                ++dressed;
+            }
+            objects.push_back({covered, own.objects[object].skips_first});
+        }
+        model = {own.model, own.owner, objects, true};
+    }
+};
+
+/// A level map of one picture, for a turned frame to stand a model on.
+struct Level {
+    std::vector<uint8_t> picture =
+        std::vector<uint8_t>(std::size_t{shared::terrain_cell_edge} * shared::terrain_cell_edge);
+    shared::TerrainSource source{};
+
+    Level() {
+        source.context = this;
+        source.revision = shared::new_terrain_revision();
+        source.cells_x = source.cells_y = side / shared::terrain_cell_edge;
+        source.pictures = 1;
+        source.picture_side = shared::terrain_cell_edge;
+        source.cell = [](void*, int32_t, int32_t) { return shared::TerrainCell{}; };
+        source.indices = [](void* owner, uint32_t) -> const uint8_t* {
+            return static_cast<Level*>(owner)->picture.data();
+        };
+        source.height = [](void*, int32_t, int32_t) -> int32_t { return 0; };
+    }
+};
+
+/// One corner of a model in a turned frame: where it stands, where it lies
+/// on the frame's pictures, and the colour it shows there.
+struct TurnedCorner {
+    std::array<float, 3> place{}; ///< across, up and down the map
+    std::array<float, 2> lies{};
+    CardColour colour{};
+
+    [[nodiscard]] bool operator==(const TurnedCorner&) const = default;
+};
+
+/// The slot a turned frame's model is found by.
+constexpr uint32_t turned_slot = 7;
+
+/// Returns the corners the turned view's builder makes of one model, turned
+/// as a check turns the view.
+///
+/// @param game the installed game
+/// @param shot how the model is drawn
+/// @param worn what it is drawn as
+/// @return its corners, three a triangle, in the order they draw
+std::vector<TurnedCorner> turned(Game& game, const Shot& shot, const Worn& worn = {}) {
+    static Level level;
+    Posed posed(game, shot);
+    scene::KingdomsFrame frame;
+    posed.record(frame, worn, turned_slot);
+    const auto& rules = game.profile.rules;
+    const auto camera = oa::app::renderer_live_frame::prepare(
+        level.source,
+        {app::check_yaw, app::check_pitch, true},
+        {0, 0},
+        1,
+        side,
+        side,
+        true,
+        false,
+        0
+    );
+    OA_CHECK(camera.projected);
+    const auto ground_colours = rules.colours(rules.context, oa::present::PictureUse::terrain, 0);
+    oa::PaletteBytes palette{};
+    if (ground_colours.palette.size() >= palette.size())
+        std::copy_n(ground_colours.palette.begin(), palette.size(), palette.begin());
+    live::Inputs inputs;
+    inputs.terrain = &level.source;
+    inputs.palette = &palette;
+    inputs.gray_table = ground_colours.gray;
+    inputs.profile = &rules;
+    inputs.frame = &frame;
+    inputs.policy = rules.model;
+    inputs.blend_steps = rules.blend_steps;
+    inputs.fog = rules.fog;
+    inputs.sight.mapping = false;
+    inputs.nanolathe_lighting = false;
+    inputs.new_unit_shadows = false;
+    inputs.models_placed_on_card = false;
+    inputs.view_direction = {camera.projection[8], camera.projection[9], camera.projection[10]};
+    inputs.clip_projection = camera.projection;
+    inputs.clip_width = side;
+    inputs.clip_height = side;
+    inputs.left = camera.crop[0];
+    inputs.top = camera.crop[1];
+    inputs.right = camera.crop[2];
+    inputs.bottom = camera.crop[3];
+    live::Scene built;
+    std::string error;
+    std::vector<TurnedCorner> corners;
+    if (!live::build(inputs, built, error)) {
+        std::cout << shot.name << ": no turned frame: " << error << "\n";
+        OA_CHECK(false);
+        return corners;
+    }
+    const auto across = built.texture_width;
+    const auto down = built.texture_height;
+    OA_CHECK(built.texture_rgba.size() == std::size_t{across} * down * 4);
+    for (const auto& range : built.unit_ranges) {
+        if (range.unit_id != turned_slot)
+            continue;
+        OA_CHECK(range.first_vertex + range.vertex_count <= built.vertices.size());
+        for (std::size_t at = range.first_vertex; at < range.first_vertex + range.vertex_count;
+             ++at) {
+            const auto& vertex = built.vertices.at(at);
+            const auto x = std::min(across - 1, static_cast<uint32_t>(vertex.u * float(across)));
+            const auto y = std::min(down - 1, static_cast<uint32_t>(vertex.v * float(down)));
+            const auto* texel = &built.texture_rgba.at((std::size_t{y} * across + x) * 4);
+            const std::array tint{vertex.red, vertex.green, vertex.blue};
+            TurnedCorner corner{{vertex.x, vertex.height, vertex.z}, {vertex.u, vertex.v}, {}};
+            for (std::size_t channel = 0; channel < 3; ++channel)
+                corner.colour[channel] = static_cast<uint8_t>(
+                    float(texel[channel]) * tint[channel] * vertex.brightness + 0.5F
+                );
+            corners.push_back(corner);
+        }
+    }
+    return corners;
+}
+
+/// Returns how many corners show a colour.
+std::size_t showing(std::span<const TurnedCorner> corners, std::span<const uint8_t> colour) {
+    return static_cast<std::size_t>(std::ranges::count_if(corners, [&](const auto& corner) {
+        return std::ranges::equal(corner.colour, colour.first(3));
+    }));
+}
+
+/// Returns one of the game's own pictures large enough to tell its corners
+/// apart, to cover a model as the side's stone does.
+const shared::FacePicture* cover_picture(const shared::MeshModel& model) {
+    constexpr int32_t least = 8;
+    for (const auto& object : model.objects)
+        for (const auto& face : object.faces)
+            if (face.picture != nullptr && face.picture->indices != nullptr &&
+                face.picture->width >= least && face.picture->height >= least)
+                return face.picture;
+    return nullptr;
+}
+
+/// A pack's model in the turned view, by the three rules the default view
+/// draws it by: stone or ice is stretched over the corners as over the game's
+/// own face, a face keeps its own place on its picture on both sides of the
+/// water line, and the water's light is no matter of the face's picture. A
+/// dying one shows the one index over every face.
+void check_turned(Game& game) {
+    const auto tables = game.profile.colours(oa::present::PictureUse::unit, 0);
+    const auto palette_colour = [&](uint8_t index) {
+        return CardColour{
+            tables.palette[std::size_t{index} * 4],
+            tables.palette[std::size_t{index} * 4 + 1],
+            tables.palette[std::size_t{index} * 4 + 2]
+        };
+    };
+    constexpr std::size_t many = 60;
+
+    Shot rider{"araknigh"};
+    rider.heading = 0x2800;
+    Pack pack(game.load(rider.name).mesh.model);
+    OA_CHECK(pack.dressed > 20);
+    const auto own = turned(game, rider);
+    const auto worn = turned(game, rider, {&pack.model, nullptr});
+    std::cout << "turned " << rider.name << ": " << own.size() << " corners of its own, "
+              << worn.size() << " of a pack's, " << showing(worn, pack_colour)
+              << " in the pack's colour\n";
+    OA_CHECK(showing(own, pack_colour) == 0 && showing(worn, pack_margin) == 0);
+    OA_CHECK(showing(worn, pack_colour) > many);
+
+    // Turned to stone, the pack's model is the game's own to the corner: the
+    // stone lies on each face from corner to corner of its picture, and none
+    // of the pack's picture shows.
+    const auto* stone = cover_picture(game.load("arakeep").mesh.model);
+    OA_CHECK(stone != nullptr);
+    if (stone != nullptr) {
+        const auto own_stone = turned(game, rider, {nullptr, stone});
+        const auto worn_stone = turned(game, rider, {&pack.model, stone});
+        OA_CHECK(worn_stone.size() > many && worn_stone == own_stone);
+        OA_CHECK(showing(worn_stone, pack_colour) == 0);
+        std::set<std::array<float, 2>> places;
+        std::set<CardColour> shown;
+        for (const auto& corner : worn_stone) {
+            places.insert(corner.lies);
+            shown.insert(corner.colour);
+        }
+        const auto at = [&](int32_t x, int32_t y) {
+            return palette_colour(stone->indices[y * stone->width + x]);
+        };
+        const int32_t right = stone->width - 1;
+        const int32_t foot = stone->height - 1;
+        const std::set<CardColour> wanted{at(0, 0), at(right, 0), at(right, foot), at(0, foot)};
+        std::cout << "turned " << rider.name << " in stone: " << worn_stone.size() << " corners at "
+                  << places.size() << " places of a picture " << stone->width << " by "
+                  << stone->height << "\n";
+        OA_CHECK(places.size() == 4 && shown == wanted);
+    }
+
+    // Dying, every face shows the one index, a face of the pack's picture
+    // from edge to edge.
+    Shot dying = rider;
+    dying.dies = true;
+    const auto worn_dying = turned(game, dying, {&pack.model, nullptr});
+    OA_CHECK(worn_dying.size() == worn.size());
+    OA_CHECK(showing(worn_dying, palette_colour(255)) == worn_dying.size());
+    for (std::size_t at = 0; at < std::min(worn.size(), worn_dying.size()); ++at)
+        OA_CHECK(worn_dying[at].place == worn[at].place);
+
+    // A ship whose keel is under water, then one on the sea bed: the faces
+    // of the pack's picture show its colour above the line and below it, and
+    // every corner lies where it lies with no sea, as the game's own do. The
+    // water's light is the card's, by each point's height, whatever picture
+    // the face shows.
+    Shot ship{"aratrans"};
+    ship.heading = 0x1800;
+    ship.height = 60;
+    Pack hull(game.load(ship.name).mesh.model);
+    OA_CHECK(hull.dressed > 20);
+    const auto own_dry = turned(game, ship);
+    const auto worn_dry = turned(game, ship, {&hull.model, nullptr});
+    constexpr std::array<std::pair<uint8_t, int32_t>, 2> seas{{{75, 60}, {200, 0}}};
+    for (const auto& [sea, height] : seas) {
+        Shot wet = ship;
+        wet.sea = sea;
+        wet.height = height;
+        Shot level = ship;
+        level.height = height;
+        const auto own_wet = turned(game, wet);
+        const auto worn_wet = turned(game, wet, {&hull.model, nullptr});
+        std::size_t above = 0;
+        std::size_t below = 0;
+        for (const auto& corner : worn_wet) {
+            if (!std::ranges::equal(corner.colour, std::span(pack_colour).first(3)))
+                continue;
+            (corner.place[1] < float(sea) ? below : above) += 1;
+        }
+        std::cout << "turned " << ship.name << " at " << height << " in a sea of " << int(sea)
+                  << ": the pack's colour at " << above << " corners above the line and " << below
+                  << " below\n";
+        OA_CHECK(below > many && (height == 0 ? above == 0 : above > many));
+        OA_CHECK(showing(worn_wet, pack_margin) == 0);
+        if (height == ship.height) {
+            OA_CHECK(worn_wet == worn_dry && own_wet == own_dry);
+        } else {
+            OA_CHECK(worn_wet == turned(game, level, {&hull.model, nullptr}));
+            OA_CHECK(own_wet == turned(game, level));
+        }
+    }
+}
+
 /// Holds the ramps a pack's owner-coloured parts are drawn in against the
 /// installed game's own files. The four colours are those
 /// check_native_pack_models.py requires of the first two owners' squares: one
@@ -695,5 +1012,7 @@ int main(int argc, char** argv) {
     // index of their own, which a unit's do not.
     std::ignore = compare_shot(game, card, "araham", {0x0a00, 0x2300, 0x1100});
     OA_CHECK(compare_shot(game, card, "verbal1", {-0x6000, -0x5800, 0x6000}) > 10);
+
+    check_turned(game);
     return oa::test::check_exit_status();
 }

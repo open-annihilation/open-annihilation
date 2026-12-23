@@ -8943,9 +8943,17 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                 const auto named = drawn_corners(primitive, source);
                 if (named.size() < 3)
                     continue;
-                const bool textured = own || textured_corners(in, named.size());
+                // Stone or ice has four corners to give a face's, so it covers
+                // no face of a pack's model with more.
+                const bool textured = own ? mesh.cover == nullptr || named.size() <= 4
+                                          : textured_corners(in, named.size());
+                // A dying model shows one index wherever it shows anything. A
+                // pack's own picture has no indices to take it by, so the
+                // index fills the face, as it fills a face of one colour.
+                const bool filled = mesh.silhouette && own && primitive.colours != nullptr;
                 const bool colored =
-                    mesh.cover == nullptr && (primitive.flags & present::scene::face_colored) != 0;
+                    mesh.cover == nullptr &&
+                    (filled || (primitive.flags & present::scene::face_colored) != 0);
                 std::vector<int32_t> shade_rows(named.size(), model::unlit_shade);
                 if (lit && by_face) {
                     const auto row = present::gpu_world::face_shade_row(
@@ -8967,7 +8975,7 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                 // unit's picture: a wall that hides the pieces sunk below the
                 // ground, which the terrain hides here, so it draws nothing.
                 // Drawn flat, it is a colour like any other.
-                if (colored && image &&
+                if (colored && !filled && image &&
                     std::all_of(shade_rows.begin(), shade_rows.end(), [&](int32_t row) {
                         return (shaded_color ? colours.shade[row * 256 + primitive.color]
                                              : primitive.color) == in.policy.image_key;
@@ -9070,9 +9078,15 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                         throw std::out_of_range("a model's face names a point it has not got");
                     const auto& point = points[named[index]];
                     // A corner of a pack's face lies where its own coordinate
-                    // puts it on whatever picture the face shows.
+                    // puts it on the picture the face shows. Stone or ice is
+                    // no picture of the face's: it is stretched over the
+                    // corners as over the game's own face, each corner at a
+                    // corner of the picture and a triangle's at the first
+                    // three, so the pack's coordinates, which may keep a whole
+                    // face inside one texel of so small a picture, are not
+                    // read.
                     const std::array<float, 2> place =
-                        own && !colored
+                        own && !colored && mesh.cover == nullptr
                             ? own_corner_place(pass.scene, rect, primitive.corners[index])
                             : std::array{
                                   (rect.x + along + (colored ? 0 : u[index] * (rect.width - 1))) /
