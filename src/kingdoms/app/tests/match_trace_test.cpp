@@ -232,6 +232,41 @@ void check_carry_links() {
         OA_CHECK(oa::base::bytes::load_le32(raw + unit_fold) == fold);
     }
 }
+
+/// A computer's new building keeps the height of the point it was ordered at in
+/// its sight record. The comparison with the original once differed in that word
+/// alone. Every word of the sight record still counts, that one included.
+void check_sight_words() {
+    auto game = std::make_unique<KingdomsGame>();
+    game->sim_tick = 41962;
+    const auto unit_fold = [&](const KingdomsSight& sight) {
+        std::array<KingdomsUnit, 2> units{};
+        units[1].type_index = 9;
+        units[1].sight = sight;
+        sim::combat::ShotPool shots{};
+        const app::TickSample sample{*game, units, {}, shots};
+        std::ostringstream bytes, report;
+        OA_CHECK(app::write_match_tick(sample, 1, true, &bytes, report));
+        const auto data = bytes.str();
+        constexpr size_t fold_at = 7 * sizeof(uint32_t);
+        OA_CHECK(data.size() == 160);
+        return data.size() == 160 ? oa::base::bytes::load_le32(
+                                        reinterpret_cast<const uint8_t*>(data.data()) + fold_at
+                                    )
+                                  : 0u;
+    };
+    KingdomsSight sight{};
+    sight.selected_seat = 1;
+    const auto kept = unit_fold(sight);
+    for (size_t at = 0; at < sizeof(sight); at += sizeof(uint32_t)) {
+        std::array<uint8_t, sizeof(sight)> raw{};
+        std::memcpy(raw.data(), &sight, sizeof(sight));
+        raw[at] ^= 2;
+        KingdomsSight changed{};
+        std::memcpy(&changed, raw.data(), sizeof(changed));
+        OA_CHECK(unit_fold(changed) != kept);
+    }
+}
 } // namespace
 
 int main() {
@@ -239,5 +274,6 @@ int main() {
     check_stream();
     check_unit_links();
     check_carry_links();
+    check_sight_words();
     return oa::test::check_exit_status();
 }
