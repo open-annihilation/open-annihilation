@@ -308,8 +308,6 @@ void shutdown_game(void* context) {
     else if (runtime.in_war_room)
         leave_war_room(runtime.online_table);
     shutdown_extensions(runtime.online_table);
-    if (runtime.story && runtime.story->journal.screen == Screen::movie)
-        runtime.cinema.end_chapter();
     // Exit clicked before the first frame still reports the menu it reached.
     if (!runtime.reported && runtime.menu && finished(runtime)) {
         write_report(runtime);

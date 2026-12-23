@@ -30,7 +30,7 @@ def peak(command, name, steps, ticks, *facts):
 def main(arguments):
     chapter_ceiling, skirmish_ceiling = int(arguments[0]), int(arguments[1])
     command = arguments[2:]
-    # Play Story, player Walk, OK, Play with the chapter movie skipped, Enter.
+    # Play Story, player Walk, OK, Play with the chapter's films skipped, Enter.
     chapter = peak(command, "Darien chapter 1", darien_steps() + [ENTER], 300,
                    "Book of Darien, chapter 1: All Hell Broken Loose",
                    "Mission started. Live units: 62.", "Ticks run: 300 of 300.")

@@ -735,7 +735,7 @@ if(BUILD_TESTING)
     oa-kingdoms-ui-screens-movies oa-kingdoms-ui-screens-multiplayer
     oa-kingdoms-ui-screens-options oa-kingdoms-ui-screens-skirmish oa-platform-preferences
     oa-platform-shims oa-test-support oa-test-game-data ${oa_kingdoms_app_test_pattern} oa-options)
-  foreach(part victory skipped missing book alternate)
+  foreach(part victory skipped missing book saved alternate)
     add_test(NAME kingdoms-app-campaign-films-${part}-data
       COMMAND oa-kingdoms-app-campaign-films-test ${part})
     oa_kingdoms_game_data_tests(kingdoms-app-campaign-films-${part}-data)
@@ -3443,7 +3443,7 @@ Ticks run: 1470 of 1470.
         "Chapter takmission01_mt\n"
         "Chapter takmission02_mt\n"
         "Chapter takmission01_mt\n"
-        "Mission movie\n"
+        "Campaign movie Movies\\ARAMON.bik: skipped\n"
         "LoadScreen\n"
         "Briefing\n"
         "GameInformation\nBriefing\nLoadScreen\n"
@@ -3461,8 +3461,8 @@ Ticks run: 1470 of 1470.
         "{\"kind\": \"key_down\", \"scancode\": 12, \"keycode\": 105}, {\"kind\": \"key_up\", \"scancode\": 12, \"keycode\": 105}]}, "
         "{\"frame\": 5, \"events\": [{\"kind\": \"pointer_move\", \"x\": 575, \"y\": 353}, {\"kind\": \"button_down\"}, {\"kind\": \"button_up\"}]}, "
         "{\"frame\": 6, \"events\": [{\"kind\": \"pointer_move\", \"x\": 54, \"y\": 350}, {\"kind\": \"button_down\"}, {\"kind\": \"button_up\"}]}, "
-        "{\"frame\": 7, \"events\": [{\"kind\": \"pointer_move\", \"x\": 555, \"y\": 429}, {\"kind\": \"button_down\"}, {\"kind\": \"button_up\"}]}, "
-        "{\"frame\": 8, \"events\": [{\"kind\": \"key_down\", \"scancode\": 41, \"keycode\": 27}, {\"kind\": \"key_up\", \"scancode\": 41, \"keycode\": 27}]}, "
+        "{\"frame\": 7, \"events\": [{\"kind\": \"pointer_move\", \"x\": 555, \"y\": 429}, {\"kind\": \"button_down\"}, {\"kind\": \"button_up\"}, "
+        "{\"kind\": \"key_down\", \"scancode\": 41, \"keycode\": 27}, {\"kind\": \"key_up\", \"scancode\": 41, \"keycode\": 27}]}, "
         "{\"frame\": 9, \"events\": [{\"kind\": \"key_down\", \"scancode\": 59, \"keycode\": 1073741883}, {\"kind\": \"key_up\", \"scancode\": 59, \"keycode\": 1073741883}]}, "
         "{\"frame\": 10, \"events\": [{\"kind\": \"key_down\", \"scancode\": 59, \"keycode\": 1073741883}, {\"kind\": \"key_up\", \"scancode\": 59, \"keycode\": 1073741883}]}, "
         "{\"frame\": 11, \"events\": [{\"kind\": \"key_down\", \"scancode\": 41, \"keycode\": 27}, "

@@ -95,7 +95,7 @@ def darien_steps():
     player += key(97, 4) + key(108, 15) + key(107, 14)
     door = click(320, 300)
     ok = click(501, 374)
-    start = click(562, 431) + key(27, 41)  # Skip the chapter movie.
+    start = click(562, 431) + key(27, 41)  # Skip the chapter's films.
     return [door, player, ok, start]
 
 

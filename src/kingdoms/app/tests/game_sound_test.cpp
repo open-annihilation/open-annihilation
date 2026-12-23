@@ -676,11 +676,12 @@ void play(
     run.cinema.input.push_back({Kind::key_up, 0, 0, 'a'});
     click(501, 374);
     heard.requests.clear();
-    click(562, 431);
-    OA_CHECK(run.cinema.film == "Movies\\ARAMON.bik" && !run.battle);
-    run.cinema.input.push_back({Kind::key, 0, 0, '.'});
-    run.cinema.input.push_back({Kind::key_up, 0, 0, '.'});
+    // The side's film takes the key that waits behind Play.
+    for (auto kind : {Kind::move, Kind::press, Kind::release})
+        run.cinema.input.push_back({kind, 562, 431});
+    press_key('.');
     step();
+    OA_CHECK(run.cinema.film == "Movies\\ARAMON.bik");
     OA_CHECK(run.battle && run.match_completed);
     run.cinema.input.push_back({Kind::key, 0, 0, app::menu_keys::enter});
     step();

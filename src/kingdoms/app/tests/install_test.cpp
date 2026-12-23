@@ -468,7 +468,6 @@ void views(const std::filesystem::path& folder, const char* script) {
         {3, "972f560ccc1f2ecae99471d84d171c3551c7651451d86ae4eebab25d31cf248b"},
         // Chapter one starts with Previous Chapter disabled.
         {6, "b52fcf7288bf25d23c1c0004d6228efef547439165d05c58ac1109a5194204f5"},
-        {7, "a6087ec5178c7619d8136de2aa159dde7161d56f9e4c3b899b7165935d0353d8"},
         {8, "cfa52b0d30b69cc7cdf80dd2427d6a20a13a654b505e7888b202dbaea0110912"},
         {9, "2be792f0bb672c7967fbf56425957743d5e1fcf449ad125290f8c5a83139f17d"},
         // Game Information shows its scroll bar's track between the two arrows.
@@ -489,7 +488,7 @@ void views(const std::filesystem::path& folder, const char* script) {
     }
 }
 
-/// Uses actual presses on the chooser and title page, with an idle frame for movie completion.
+/// Uses actual presses on the chooser and title page, with a key that skips the films.
 void timing(const std::filesystem::path& folder) {
     const auto home = oa::test::make_scratch_directory("kingdoms-timing");
     const auto inputs = home / "input.json";
@@ -508,12 +507,13 @@ void timing(const std::filesystem::path& folder) {
                  .report.ends_with("Opened campaign choice.\nOA screen playerdialogue\n"));
     std::ofstream(inputs) << begin << R"(
         {"frame":3,"events":[{"kind":"key_down","scancode":40,"keycode":13}]},
-        {"frame":4,"events":[{"kind":"key_down","scancode":40,"keycode":13}]}]})";
-    // One frame ends the side's film and the next the chapter's.
-    const auto end = snapshot(folder, inputs, 6, 55000);
+        {"frame":4,"events":[{"kind":"key_down","scancode":40,"keycode":13},
+          {"kind":"key_down","scancode":41,"keycode":27}]}]})";
+    constexpr auto launched = "Chapter takmission01_mt\nOA screen bod\n"
+                              "Campaign movie Movies\\ARAMON.bik: skipped\nLoadScreen\n";
+    const auto end = snapshot(folder, inputs, 4, 16);
     OA_CHECK(
-        end.report.find("Chapter takmission01_mt\nOA screen bod\nMission movie\nLoadScreen\n") !=
-            std::string::npos &&
+        end.report.find(launched) != std::string::npos &&
         end.report.find("Mission started. Live units: 62.") != std::string::npos
     );
     namespace sha = oa::base::sha256;
@@ -535,9 +535,9 @@ void timing(const std::filesystem::path& folder) {
     std::ofstream(inputs) << begin << R"(
         {"frame":3,"events":[{"kind":"key_down","scancode":40,"keycode":13}]},
         {"frame":4,"events":[{"kind":"pointer_move","x":575,"y":353},{"kind":"button_down"},{"kind":"button_up"}]},
-        {"frame":5,"events":[{"kind":"key_down","scancode":40,"keycode":13}]}]})";
-    OA_CHECK(snapshot(folder, inputs, 5, 16)
-                 .report.ends_with("Chapter takmission01_mt\nOA screen bod\nMission movie\n"));
+        {"frame":5,"events":[{"kind":"key_down","scancode":40,"keycode":13},
+          {"kind":"key_down","scancode":41,"keycode":27}]}]})";
+    OA_CHECK(snapshot(folder, inputs, 5, 16).report.find(launched) != std::string::npos);
     // Leave the chooser before releasing the original PlayStory press.
     std::ofstream(inputs) << R"({"steps":[
         {"frame":1,"events":[{"kind":"pointer_move","x":320,"y":300},{"kind":"button_down"}]},
@@ -552,8 +552,8 @@ void timing(const std::filesystem::path& folder) {
     // Reopen the briefing page by radio, then close its parent with Ok.
     std::ofstream(inputs) << begin << R"(
         {"frame":3,"events":[{"kind":"key_down","scancode":40,"keycode":13}]},
-        {"frame":4,"events":[{"kind":"key_down","scancode":40,"keycode":13}]},
-        {"frame":5,"events":[{"kind":"key_down","scancode":41,"keycode":27}]},
+        {"frame":4,"events":[{"kind":"key_down","scancode":40,"keycode":13},
+          {"kind":"key_down","scancode":41,"keycode":27}]},
         {"frame":6,"events":[{"kind":"key_down","scancode":59,"keycode":1073741883}]},
         {"frame":7,"events":[{"kind":"key_down","scancode":59,"keycode":1073741883}]},
         {"frame":8,"events":[{"kind":"pointer_move","x":220,"y":111},{"kind":"button_down"},{"kind":"button_up"}]},
@@ -1510,12 +1510,11 @@ void chapter_movie(const std::filesystem::path& folder) {
             {Kind::press, 320, 300},
             {Kind::release, 320, 300},
             {Kind::key, 0, 0, 'a'},
-            {Kind::key, 0, 0, menu_keys::enter},
             {Kind::key, 0, 0, menu_keys::enter}
         };
         OA_CHECK(hooks.receive_input(hooks.context));
         using Screen = oa::kingdoms::ui::screens_campaign::Screen;
-        OA_CHECK(run.story && run.story->journal.screen == Screen::movie);
+        OA_CHECK(run.story && run.story->journal.screen == Screen::book);
         if (!run.story)
             return;
         const char* labels[] = {"LOAD_MAPDATA", "LOAD_UNITS", "LOAD_FEATURES", "LOAD_MOVEINFO"};
@@ -1556,7 +1555,14 @@ void chapter_movie(const std::filesystem::path& folder) {
             run.cinema.input = {{Kind::key, 0, 0, key}, {Kind::key_up, 0, 0, key}};
             OA_CHECK(hooks.receive_input(hooks.context));
         };
-        press(menu_keys::escape);
+        // Play, with the key that skips the films waiting behind it.
+        const auto play = [&] {
+            run.cinema.input = {
+                {Kind::key, 0, 0, menu_keys::enter}, {Kind::key, 0, 0, menu_keys::escape}
+            };
+            OA_CHECK(hooks.receive_input(hooks.context));
+        };
+        play();
         OA_CHECK(step == 4 && run.match_completed && run.battle);
         OA_CHECK(std::any_of(run.pending.begin(), run.pending.end(), [](const auto& report) {
             return report.find("Loading: a, 200 units per seat") != std::string::npos;
@@ -1630,9 +1636,7 @@ void chapter_movie(const std::filesystem::path& folder) {
         run.story->present_loading = {};
         run.match_ticks = 1;
         run.snapshot = home / "battle.ppm";
-        press(menu_keys::enter);
-        OA_CHECK(run.story->journal.screen == Screen::movie);
-        press(menu_keys::escape);
+        play();
         OA_CHECK(run.showing_battle && run.match_completed && !run.battle);
         OA_CHECK(!run.story->loading_picture);
         press(menu_keys::escape);
@@ -1974,24 +1978,6 @@ void movies_return_to_menu(const std::filesystem::path& folder) {
     OA_CHECK(device.resumes == 1 && device.packets == 1 && device.releases == 1);
     OA_CHECK(device.blocks == 1 && device.active_music == 0);
     OA_CHECK(device.music == "play pause resume pause close ");
-    // A chapter playing on its own device must close its track before resuming music.
-    oa::kingdoms::app::Window window;
-    MenuMusic music;
-    oa::kingdoms::app::Cinema chapter;
-    chapter.window = &window;
-    chapter.music = &music;
-    oa::formats::bink::Frame picture;
-    picture.sound.push_back({22050, 1, {3, 2, 1}});
-    chapter.begin_chapter(picture, "movies/takmission01_mt.bik");
-    OA_CHECK(music.events == "pause ");
-    OA_CHECK(device.starts == 5 && device.packets == 2 && device.releases == 1);
-    chapter.end_chapter();
-    OA_CHECK(device.releases == 2 && device.stops == 3);
-    OA_CHECK(music.events == "pause resume");
-    chapter.begin_chapter(picture, "movies/takx01_dh.bik");
-    OA_CHECK(device.starts == 6 && device.packets == 3);
-    chapter.end_chapter();
-    OA_CHECK(device.releases == 3 && device.stops == 4);
     oa::audio::set_sound_output(nullptr);
 #endif
     std::filesystem::remove_all(scratch);
@@ -2390,12 +2376,13 @@ int main(int argc, char** argv) {
         std::string screens;
         for (std::string line; std::getline(lines, line);)
             if (line == "Opened campaign choice." || line.starts_with("Chapter ") ||
-                line == "Mission movie" || line == "LoadScreen" || line == "Briefing" ||
+                line.starts_with("Campaign movie ") || line == "LoadScreen" || line == "Briefing" ||
                 line == "GameInformation" || line == "MainMenu")
                 screens += line + "\n";
         OA_CHECK(
             screens == "Opened campaign choice.\nChapter takmission01_mt\n"
-                       "Chapter takmission02_mt\nChapter takmission01_mt\nMission movie\n"
+                       "Chapter takmission02_mt\nChapter takmission01_mt\n"
+                       "Campaign movie Movies\\ARAMON.bik: skipped\n"
                        "LoadScreen\nBriefing\nGameInformation\nBriefing\nLoadScreen\n"
                        "Chapter takmission01_mt\nMainMenu\n"
         );

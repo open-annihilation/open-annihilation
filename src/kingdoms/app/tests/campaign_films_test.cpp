@@ -166,9 +166,7 @@ void missing(const fs::path& folder) {
     fs::remove_all(bare);
 }
 
-uint32_t clock_now;
-
-/// Drives the book as a player does, on a clock the test moves.
+/// Drives the book as a player does.
 struct Desk {
     fs::path home{oa::test::make_scratch_directory("kingdoms-films-book")};
     app::Runtime run{};
@@ -176,8 +174,6 @@ struct Desk {
 
     explicit Desk(const fs::path& folder) {
         prepare(run, folder, home);
-        clock_now = 0;
-        run.clock_ms = [] { return clock_now; };
         hooks = run.game_hooks();
         OA_CHECK(hooks.create(hooks.context));
     }
@@ -198,23 +194,11 @@ struct Desk {
         send({{Kind::move, x, y}, {Kind::press, x, y}, {Kind::release, x, y}});
     }
 
-    /// Lets the clock run and takes one frame.
-    void wait(uint32_t milliseconds) {
-        clock_now += milliseconds;
-        send({});
-    }
-
     /// Runs one frame of the battle.
     void step() { OA_CHECK(hooks.step(hooks.context)); }
-
-    [[nodiscard]] bool shows(const char* film) const {
-        const auto& journal = run.story->journal;
-        return journal.screen == Screen::movie && journal.film() == film &&
-               run.cinema.film == film && !journal.picture().pixels.empty();
-    }
 };
 
-/// Play in the book shows the side's film, then the chapter's own.
+/// Play in the book shows the side's film, then the chapter's own, before the load.
 void book(const fs::path& folder) {
     Desk desk(folder);
     desk.click(320, 300);
@@ -224,20 +208,12 @@ void book(const fs::path& folder) {
     OA_CHECK(desk.run.story != nullptr);
     if (!desk.run.story)
         return;
-    OA_CHECK(desk.shows("Movies\\ARAMON.bik"));
-    // Its 105 pictures at 15 a second last seven seconds.
-    desk.wait(6900);
-    OA_CHECK(desk.shows("Movies\\ARAMON.bik"));
-    desk.wait(200);
-    OA_CHECK(desk.shows("Movies/takmission01_mt.bik"));
-    OA_CHECK(desk.run.story->journal.picture().index == 0 && !desk.run.battle);
-    desk.wait(1000);
-    OA_CHECK(desk.run.story->journal.picture().index == 15);
-    desk.key(app::menu_keys::escape);
     OA_CHECK(desk.run.story->journal.screen == Screen::loading && desk.run.battle);
-    // The load does not show them a second time.
-    expect_films(desk.run, {});
-    // Restart does, as the game loads the chapter anew.
+    expect_films(
+        desk.run, {"Movies\\ARAMON.bik: finished", "movies/takmission01_mt.bik: finished"}
+    );
+    OA_CHECK(line_of(desk.run, "movies/takmission01_mt.bik") < line_of(desk.run, "LoadScreen"));
+    // Restart shows them again, as the game loads the chapter anew.
     desk.key(app::menu_keys::enter);
     OA_CHECK(desk.run.showing_battle);
     desk.step();
@@ -245,11 +221,42 @@ void book(const fs::path& folder) {
     desk.step();
     desk.click(256, 204);
     desk.step();
+    desk.run.pending.clear();
     // The first of the two films takes the key that waits behind the button.
     desk.send({{Kind::move, 325, 200}, {Kind::press, 325, 200}, {Kind::release, 325, 200}, escape});
     desk.step();
     expect_films(desk.run, {"Movies\\ARAMON.bik: skipped"});
     OA_CHECK(desk.run.battle != nullptr);
+}
+
+/// Loading a saved chapter shows its films before the battle returns.
+void saved(const fs::path& folder) {
+    Desk desk(folder);
+    desk.click(320, 300);
+    desk.key('a');
+    desk.key(app::menu_keys::enter);
+    desk.send({{Kind::key, 0, 0, app::menu_keys::enter}, escape});
+    expect_films(desk.run, {"Movies\\ARAMON.bik: skipped"});
+    desk.key(app::menu_keys::enter);
+    OA_CHECK(desk.run.showing_battle);
+    desk.step();
+    desk.key(app::menu_keys::f1);
+    desk.step();
+    desk.click(424, 204);
+    desk.key('f');
+    desk.key(app::menu_keys::enter);
+    desk.step();
+    OA_CHECK(line_of(desk.run, "Saved chapter to ") < desk.run.pending.size());
+    desk.click(340, 204);
+    desk.run.pending.clear();
+    desk.key(app::menu_keys::enter);
+    expect_films(
+        desk.run, {"Movies\\ARAMON.bik: finished", "movies/takmission01_mt.bik: finished"}
+    );
+    const auto restored = line_of(desk.run, "Restored chapter at tick ");
+    OA_CHECK(line_of(desk.run, "movies/takmission01_mt.bik") < restored);
+    OA_CHECK(restored < desk.run.pending.size());
+    OA_CHECK(desk.run.showing_battle && desk.run.battle);
 }
 
 /// The alternate ending's mission has no film: its side's plays and the load follows.
@@ -267,11 +274,9 @@ void alternate(const fs::path& folder) {
         {{Kind::key, 0, 0, app::menu_keys::left_shift}, {Kind::key, 0, 0, app::menu_keys::enter}}
     );
     OA_CHECK(desk.run.story->journal.launch_mission() == "takx26_dh");
-    OA_CHECK(desk.shows("Movies\\CREON.bik"));
-    // Its 122 pictures at 15 a second last a little over eight seconds.
-    desk.wait(8000);
-    OA_CHECK(desk.shows("Movies\\CREON.bik"));
-    desk.wait(200);
+    expect_films(
+        desk.run, {"Movies\\CREON.bik: finished", "movies/takx26_dh.bik: not in this installation"}
+    );
     OA_CHECK(desk.run.story->journal.screen == Screen::loading && desk.run.battle);
 }
 
@@ -288,6 +293,8 @@ int main(int argc, char** argv) {
         missing(folder);
     else if (part == "book")
         book(folder);
+    else if (part == "saved")
+        saved(folder);
     else if (part == "alternate")
         alternate(folder);
     else

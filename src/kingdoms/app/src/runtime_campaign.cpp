@@ -7,8 +7,12 @@
 
 #include "match_setup.hpp"
 
+#include "oa/kingdoms/media/video/player.hpp"
+#include "oa/kingdoms/sim/scenario/mission_units.hpp"
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "runtime_calls.hpp"
+
+#include <optional>
 
 namespace oa::kingdoms::app {
 
@@ -71,25 +75,6 @@ bool compose_adventure(Runtime& runtime) {
     const auto& battle = runtime.story->battle_picture;
     runtime.composed = runtime.battle_briefing && battle ? *battle : *runtime.background_frame;
     auto& frame = *runtime.composed;
-    if (adventure.screen == Screen::movie) {
-        const auto& picture = adventure.picture();
-        std::fill_n(frame.pixels(), frame.stride() * frame.height(), 0);
-        const int left = (frame.width() - static_cast<int>(picture.width)) / 2;
-        const int top = (frame.height() - static_cast<int>(picture.height)) / 2;
-        for (uint32_t y = 0; y < picture.height; ++y) {
-            const auto* pixel = picture.pixels.data() + picture.stride * y;
-            for (uint32_t x = 0; x < picture.width; ++x, pixel += 4)
-                draw_pixel(
-                    &frame,
-                    left + static_cast<int>(x),
-                    top + static_cast<int>(y),
-                    pixel[2],
-                    pixel[1],
-                    pixel[0]
-                );
-        }
-        return true;
-    }
     auto draw = [&](const auto& root, bool background, MenuInput* menu = nullptr) {
         if (background)
             runtime.problem = draw_panel(*runtime.store, root, frame, runtime.pictures);
@@ -208,11 +193,6 @@ void bind_adventure(Runtime& runtime) {
     if (state.screen == Screen::menu) {
         close_panel(runtime);
         return;
-    } else if (state.screen == Screen::movie) {
-        runtime.started = runtime.now;
-        runtime.story->films_shown = true;
-        runtime.cinema.begin_chapter(state.picture(), state.film());
-        return;
     } else {
         if (state.screen == Screen::choice || state.screen == Screen::book)
             runtime.oa_screens->open_menu(
@@ -259,7 +239,14 @@ bool show_chapter(Runtime& runtime) {
     return true;
 }
 
-std::string side_film(const AssetStore& store, const std::string& mission_path) {
+namespace {
+
+/// Reads the sides and finds the one a mission is played as, from its first player.
+/// @param[out] sides the installed sides
+/// @return row in the table, empty when the mission or the sides cannot be read
+std::optional<uint8_t> mission_side(
+    const AssetStore& store, const std::string& mission_path, data::defs_sides::SideTable& sides
+) {
     namespace tdf = oa::formats::tdf;
     const auto source = store.read_if_present(mission_path);
     tdf::OwnedDocument document;
@@ -269,18 +256,17 @@ std::string side_film(const AssetStore& store, const std::string& mission_path) 
         return {};
     const auto* header = tdf::find_child(document.root(), "GlobalHeader");
     const char* row = header ? tdf::find_value(header, "Player1") : nullptr;
-    auto sides = std::make_unique<data::defs_sides::SideTable>();
-    if (!row || !read_table(store, "gamedata/sidedata.tdf", *sides, data::defs_sides::load_text))
+    if (!row || !read_table(store, "gamedata/sidedata.tdf", sides, data::defs_sides::load_text))
         return {};
     // A player line that names no side is played as the first one.
     int8_t side = 0;
-    (void)assign_declared_side(side, row, sides->sides, sides->count);
-    if (side >= sides->count)
+    (void)assign_declared_side(side, row, sides.sides, sides.count);
+    if (side >= sides.count)
         return {};
-    std::string path(media::video::side_movie_pattern);
-    path.replace(path.find("%s"), 2, sides->sides[side].name);
-    return path;
+    return static_cast<uint8_t>(side);
 }
+
+} // namespace
 
 int32_t play_campaign_film(Runtime& runtime, const char* path) {
     auto& cinema = runtime.cinema;
@@ -356,13 +342,40 @@ bool choose_row(
 
 namespace {
 
-/// Plays the films before the chapter: its side's, then its own. Skipping the
-/// first leaves out the second.
+/// Begins the chapter's loading phase, which plays its side's film and its own
+/// in the order, and with the skip, of a replay from the result panel.
 void play_chapter_films(Runtime& runtime) {
-    const auto& story = *runtime.story;
-    const auto side = side_film(*runtime.store, story.mission_path);
-    if (play_campaign_film(runtime, side.c_str()) != OA_KINGDOMS_MOVIE_INTERRUPTED)
-        (void)play_campaign_film(runtime, story.mission.strings[7]);
+    namespace video = media::video;
+
+    struct Launch {
+        Runtime& runtime;
+        uint8_t side{};
+    } launch{runtime};
+
+    auto sides = std::make_unique<data::defs_sides::SideTable>();
+    // The load that follows reports a mission or a side table it cannot read.
+    const auto side = mission_side(*runtime.store, runtime.story->mission_path, *sides);
+    if (!side)
+        return;
+    launch.side = *side;
+    auto game = std::make_unique<KingdomsGame>();
+    data::defs_sides::store(game.get(), sides.get());
+    video::CampaignMovieHooks movies{};
+    movies.context = &launch;
+    movies.mode = [](void* owner, oa_ref32) -> int32_t {
+        return static_cast<Launch*>(owner)->runtime.story->mission.header.kind;
+    };
+    movies.side = [](void* owner, oa_ref32) { return static_cast<Launch*>(owner)->side; };
+    movies.slot = [](void* owner, oa_ref32, int32_t slot) {
+        return sim::scenario::mission_units::sim_mission_string(
+            static_cast<Launch*>(owner)->runtime.story->mission, slot
+        );
+    };
+    movies.play = [](void* owner, const char* path) {
+        return play_campaign_film(static_cast<Launch*>(owner)->runtime, path);
+    };
+    constexpr int32_t loading_phase = 1;
+    video::video_play_named_movie(*game, loading_phase, movies);
 }
 
 /// Ends a loaded chapter at tick 0 by opening its result panel. Proceed,
@@ -558,12 +571,7 @@ bool adventure_input(Runtime& runtime, const MenuEvent& event) {
         runtime.showing_battle = true;
         return true;
     }
-    if (state.screen == Screen::movie) {
-        if (!key && event.kind != Event::press)
-            return false;
-        runtime.cinema.end_chapter();
-        state.back();
-    } else if (key && before == Screen::book) {
+    if (key && before == Screen::book) {
         state.key(event.key);
     } else if (escape) {
         state.back();
@@ -650,8 +658,6 @@ bool adventure_input(Runtime& runtime, const MenuEvent& event) {
             before != Screen::information
         )
             return start_chapter(runtime);
-        else if (state.screen == Screen::movie)
-            runtime.pending.emplace_back("Mission movie");
         else if (state.screen == Screen::menu)
             runtime.pending.emplace_back("MainMenu");
         else

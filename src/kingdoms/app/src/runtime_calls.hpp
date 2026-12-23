@@ -348,11 +348,6 @@ void bind_adventure(Runtime& runtime);
 /// Loads the displayed chapter and its orders together.
 bool show_chapter(Runtime& runtime);
 
-/// Names the movie of the side a mission is played as, from its first player.
-/// @param mission_path the mission's definition file
-/// @return installed movie name, empty when the mission or the sides cannot be read
-std::string side_film(const AssetStore& store, const std::string& mission_path);
-
 /// Plays one of the campaign's films over the whole screen, with the menu's
 /// music held. A film the installation lacks is passed over.
 /// @param path installed movie name, null or empty for none
@@ -366,7 +361,8 @@ bool choose_row(
 );
 
 /// Hands the selected mission to the same terrain and battle owner as skirmish.
-/// The side's film and the mission's play first unless they were just shown.
+/// The side's film and the mission's play first, unless Proceed after a defeat
+/// has just shown them.
 bool start_chapter(Runtime& runtime, const char* saved = nullptr);
 
 /// Gives the adventure its keys and the toolkit's completed button clicks.

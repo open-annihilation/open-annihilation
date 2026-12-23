@@ -41,24 +41,6 @@ void Cinema::present(const present::surface::Frame& frame) {
         window->present(frame, true, nullptr);
 }
 
-void Cinema::begin_chapter(const formats::bink::Frame& picture, std::string_view path) {
-    film = path;
-    if (music)
-        music->pause();
-    sound(picture);
-}
-
-void Cinema::end_chapter() {
-    if (audio_started_) {
-        stream_.reset();
-        if (!sound_device)
-            oa::audio::sound_output().stop();
-        audio_started_ = false;
-    }
-    if (music)
-        music->resume();
-}
-
 void Cinema::sound(const formats::bink::Frame& picture) {
     if (muted || !window || picture.sound.empty())
         return;

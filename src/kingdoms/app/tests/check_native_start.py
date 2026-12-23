@@ -170,9 +170,9 @@ def main(argv=None):
         menu, catalogue, campaign = out.partition("Book of Darien: 48 chapters\n")
         if not catalogue or "Mission started. Live units: 62." not in campaign or "Ready for play." not in campaign:
             failures.append("The opening chapter did not load")
-        events = {"Opened campaign choice.", "Mission movie", "LoadScreen", "Briefing", "GameInformation", "MainMenu"}
+        events = {"Opened campaign choice.", "LoadScreen", "Briefing", "GameInformation", "MainMenu"}
         checked = menu + "".join(line + "\n" for line in campaign.splitlines()
-                                 if line in events or line.startswith("Chapter "))
+                                 if line in events or line.startswith(("Chapter ", "Campaign movie ")))
     if checked not in [read_expected(path) for path in (args.stdout or [None])]:
         failures.append(f"standard output differs from {args.stdout or 'nothing'}")
     if err != read_expected(args.stderr):

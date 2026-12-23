@@ -35,7 +35,6 @@ namespace reader = profiles::reader;
 namespace progress = data::campaign_runtime::progress;
 namespace language = data::languages;
 namespace bank = oa::data::save_bank;
-namespace bink = oa::formats::bink;
 namespace campaign = data::campaign;
 namespace files = oa::data::campaign_file;
 using Kind = oa::formats::gui::Kind;
@@ -247,11 +246,6 @@ struct Adventure::State {
     bool multiple{};
     bool balance{};
     sim::core::units::MissionHeader mission{};
-    std::vector<std::string> films{}; ///< movies still to show, the next one last
-    std::string film{};
-    std::optional<AssetData> movie{};
-    bink::Reader reader{};
-    bink::Frame frame{};
     Widget covered{};
     Widget loading{};
     frontend::GameInformation information{};
@@ -638,10 +632,6 @@ void Adventure::dispatch(std::string_view name) {
         auto& state = Journal::get(context).state;
         state.mission = {};
         state.body.clear();
-        state.frame = {};
-        // The reader borrows the chapter movie's bytes.
-        state.reader = {};
-        state.movie.reset();
     };
     load_hooks.arm_session = [](void* context, reader::SessionMarker*, int32_t mode) {
         Journal::get(context).state.mission.kind = mode;
@@ -800,7 +790,7 @@ void Adventure::dispatch(std::string_view name) {
         auto& j = Journal::get(context);
         if (j.campaign_name.empty() || j.mission_name.empty() || !j.owner.playable())
             return 0;
-        j.owner.play();
+        j.owner.load();
         return j.owner.problem.empty();
     };
     hooks.phase = [](void* context, int32_t phase) {
@@ -824,39 +814,8 @@ void Adventure::dispatch(std::string_view name) {
     );
 }
 
-void Adventure::play() {
-    auto& s = *state_;
-    s.films = {"Movies/" + s.selected + ".bik"};
-    if (auto side = side_film ? side_film(s.selected) : std::string{}; !side.empty())
-        s.films.push_back(std::move(side));
-    next_film();
-}
-
-void Adventure::next_film() {
-    auto& s = *state_;
-    while (!s.films.empty()) {
-        s.film = std::move(s.films.back());
-        s.films.pop_back();
-        // The reader borrows the movie's bytes, so it goes first.
-        s.reader = {};
-        s.movie = s.store.read_if_present(s.film, LoosePolicy::prefer_loose);
-        if (s.movie && bink::Reader::open(s.movie->bytes, s.reader) == bink::Error::none &&
-            s.reader.decode(0, s.frame) == bink::Error::none) {
-            screen = Screen::movie;
-            return;
-        }
-    }
-    load();
-}
-
 void Adventure::load() {
     auto& s = *state_;
-    // The chapter's movies have ended or been skipped, and a skip leaves out the
-    // ones not shown yet. The reader borrows the movie's bytes, so it goes
-    // first. Its last picture stays.
-    s.films.clear();
-    s.reader = {};
-    s.movie.reset();
     root = panel(s.store, "guis/loadscreen.gui", problem);
     if (!problem.empty())
         return;
@@ -894,9 +853,6 @@ void Adventure::back() {
     case Screen::choice:
     case Screen::saves:
         click("Cancel");
-        break;
-    case Screen::movie:
-        load();
         break;
     case Screen::information:
         root = std::move(s.covered);
@@ -971,26 +927,6 @@ void Adventure::key(int32_t key) {
         if (key == up || key == down)
             click(key == up ? "incbutton" : "decbutton");
     }
-}
-
-void Adventure::advance(uint64_t elapsed) {
-    auto& s = *state_;
-    if (screen != Screen::movie)
-        return;
-    const auto& movie = s.reader.movie();
-    constexpr uint64_t milliseconds = 1000;
-    const auto index = elapsed * movie.fps_numerator / (milliseconds * movie.fps_denominator);
-    if (index >= movie.frame_count ||
-        s.reader.decode(static_cast<uint32_t>(index), s.frame) != bink::Error::none)
-        next_film();
-}
-
-const bink::Frame& Adventure::picture() const {
-    return state_->frame;
-}
-
-const std::string& Adventure::film() const {
-    return state_->film;
 }
 
 void Adventure::information_click(std::string_view name) {

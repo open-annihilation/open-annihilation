@@ -1239,9 +1239,11 @@ void live_pause(bool story, bool native) {
         j.click(199, 138);
         j.step(R"({"kind":"key_down","scancode":4,"keycode":97})");
         j.click(501, 374, previous);
-        j.click(562, 431);
-        // The first Enter ends the chapter movie; the loaded mission waits for the second.
-        j.step(R"({"kind":"key_down","scancode":40,"keycode":13})");
+        // Escape skips the chapter's films; the loaded mission waits for Enter.
+        j.step(
+            R"({"kind":"pointer_move","x":562,"y":431},{"kind":"button_down"},{"kind":"button_up"},)"
+            R"({"kind":"key_down","scancode":41,"keycode":27},{"kind":"key_up","scancode":41,"keycode":27})"
+        );
         j.step(R"({"kind":"key_down","scancode":40,"keycode":13})");
     } else {
         j.click(121, 298, previous);

@@ -21,7 +21,6 @@
 #include "oa/kingdoms/sim/core/session.hpp"
 #include "oa/kingdoms/sim/core/tick.hpp"
 #include "oa/kingdoms/sim/scenario/map_script.hpp"
-#include "oa/kingdoms/sim/scenario/mission_units.hpp"
 #include "oa/kingdoms/sim/scenario/scenario_script.hpp"
 #include "oa/kingdoms/ui/hud/desktop.hpp"
 
@@ -116,19 +115,11 @@ std::string ui_start_match_loading(Setup& setup, std::ostream& out) {
     movies.mode = [](void* owner, oa_ref32) -> int32_t {
         return mission::campaign_kind(&match(owner).selected.header);
     };
-    movies.side = [](void* owner, oa_ref32) {
-        const auto& state = match(owner);
-        const auto side = state.selected.seats[0].side;
-        if (side < 0 || side >= state.game.side_count)
-            records::not_implemented("campaign movie side");
-        return static_cast<uint8_t>(side);
-    };
-    movies.slot = [](void* owner, oa_ref32, int32_t slot) {
-        return scenario::mission_units::sim_mission_string(match(owner).selected, slot);
-    };
-    // The chapter's launch has shown its films, before the loading screen opened.
-    movies.play = [](void*, const char*) -> int32_t { return OA_KINGDOMS_MOVIE_NOT_PLAYED; };
     constexpr int32_t loading_phase = 1;
+    // A chapter's launch began this phase and played its films before the
+    // loading screen opened. A phase already begun plays none.
+    if (setup.chapter)
+        game.match_phase = loading_phase;
     video::video_play_named_movie(game, loading_phase, movies);
     music::music_stop_stream(setup.player, {});
     music::music_shuffle_numbers(setup.player, nullptr, setup.runtime_seed);

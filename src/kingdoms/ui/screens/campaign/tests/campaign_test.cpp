@@ -1414,13 +1414,11 @@ void fresh_book(const std::filesystem::path& folder, const oa::AssetStore& store
     game.click("NextPage");
     OA_CHECK(game.mission() == "takmission01_mt");
     game.key(13);
-    OA_CHECK(game.screen == Screen::movie && match->mission == 1);
-    OA_CHECK(!game.picture().pixels.empty());
-    game.back();
+    OA_CHECK(game.screen == Screen::loading && match->mission == 1);
     game.back();
     check_buttons(game, 0, 0);
     game.open(folder);
-    OA_CHECK(game.screen == Screen::book && game.picture().pixels.empty());
+    OA_CHECK(game.screen == Screen::book);
     check_buttons(game, 0, 0);
     for (char key : std::string_view("wasabxwasab"))
         game.key(key);
@@ -1899,8 +1897,6 @@ void saved_chapters(const std::filesystem::path& home, const oa::AssetStore& sto
         game.click("Play");
         OA_CHECK(match->mission == 2);
         OA_CHECK(game.launch_file() == "book of darien.tdf");
-        if (game.screen == Screen::movie)
-            game.back();
         OA_CHECK(game.screen == Screen::loading);
         game.brief(false, [](void*, const Widget&, std::string&) {}, nullptr);
         OA_CHECK(game.screen == Screen::briefing);
@@ -2045,10 +2041,6 @@ void walk(const std::filesystem::path& home, const oa::AssetStore& store) {
     OA_CHECK(game.screen == Screen::saves && game.problem.empty());
     game.click("Cancel");
     game.click("Play");
-    OA_CHECK(game.screen == Screen::movie);
-    OA_CHECK(!game.picture().pixels.empty());
-    // 825 frames at fifteen frames per second.
-    game.advance(55000);
     OA_CHECK(game.screen == Screen::loading);
     load_screen(game.root);
     int wraps = 0;
@@ -2115,7 +2107,6 @@ void walk(const std::filesystem::path& home, const oa::AssetStore& store) {
     game.back();
     OA_CHECK(game.screen == Screen::book && game.mission() == "takmission01_mt");
     game.click("Play");
-    game.back();
     OA_CHECK(game.screen == Screen::loading);
     load_screen(game.root);
     game.back();

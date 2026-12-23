@@ -13,7 +13,7 @@ The book limits arrow clicks to earned chapters. Left and Right preview
 locked chapters with Play disabled. A new player
 starts on chapter one with both arrows disabled. Typing wasabi in the
 book unlocks the installed chapters. Change player, open the saved games
-dialog or play a chapter movie.
+dialog or start a chapter.
 
 The book uses `fill_loading` to show the first map stage. As the match loads,
 the shared loading dialog updates the captions, progress bars and movie.
@@ -29,9 +29,8 @@ its parent and the briefing page to `fill_game_info` for placement in the guide.
 The scrolling list keeps the latest 65,535 orders. Its slider is a
 separate control and does not count toward the row limit.
 
-Play opens the side's movie, which the application names (`side_film`), then
-the chapter's own. A missing one is passed over and a skip leaves out both.
-The application loads the selected mission when they end
+Play opens the loading panel. The application then plays the chapter's films,
+as for every launch of a chapter, and loads the selected mission when they end
 or the player skips them. Press Enter to begin playing or Escape to return.
 A victory advances the active book for this player during the session.
 Load Game opens the player's saved battles from the book or pause menu.

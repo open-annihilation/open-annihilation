@@ -376,7 +376,6 @@ struct Runtime {
     std::string last_row{};
     uint32_t last_press{};
     uint32_t now{};
-    uint32_t started{};
     std::unique_ptr<Campaign> story{};
     /// The performance statistics over this run's battles.
     BattleFrameStats frame_stats{};

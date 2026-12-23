@@ -6,7 +6,7 @@ add_library(oa-kingdoms-ui-screens-campaign src/campaign.cpp src/briefing.cpp sr
 add_library(oa::kingdoms::ui::screens_campaign ALIAS oa-kingdoms-ui-screens-campaign)
 target_include_directories(oa-kingdoms-ui-screens-campaign PUBLIC include)
 target_link_libraries(oa-kingdoms-ui-screens-campaign
-  PUBLIC oa-formats-bink oa-formats-gui oa-formats-hpi oa-kingdoms-ui-frontend
+  PUBLIC oa-formats-gui oa-formats-hpi oa-kingdoms-ui-frontend
     oa-kingdoms-core-game oa-kingdoms-core-ui
     oa-kingdoms-ui-gui
   PRIVATE oa-kingdoms-sim-core oa-kingdoms-ui-hud oa-kingdoms-ui-ingame-menus oa-kingdoms-data-campaign-runtime

@@ -648,8 +648,7 @@ bool draw_pointer(Runtime& runtime) {
         runtime.changed = true;
         return true;
     }
-    if (runtime.story && (runtime.story->journal.screen == Screen::movie ||
-                          runtime.story->journal.screen == Screen::loading))
+    if (runtime.story && runtime.story->journal.screen == Screen::loading)
         return true;
     // The window draws the cursor over its layer.
     if (runtime.oa_screens->cursor_over_layer())
