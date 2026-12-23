@@ -7,6 +7,7 @@
 #include "campaign.hpp"
 #include "input_script.hpp"
 #include "match_keys.hpp"
+#include "match_setup.hpp"
 #include "runtime.hpp"
 #include "skirmish.hpp"
 #include "terrain.hpp"
@@ -650,6 +651,13 @@ void resume_recorded_creon(oa::AssetStore& store, const std::filesystem::path& r
     const auto trace = root / "creon-resumed.trace";
     const auto loaded = play(store, *opened, later_ticks, next.get(), &rules, trace);
     expect_run(loaded, "recorded Creon");
+    // The original game saved this battle with its camera here. The battle goes
+    // on from the same view, so its shots aim as they do there.
+    OA_CHECK(next->state != nullptr);
+    if (next->state) {
+        OA_CHECK(next->state->fixed_view.x == 3184);
+        OA_CHECK(next->state->fixed_view.y == 392);
+    }
     // The menu seats are reported before the save is bound; the unit table
     // names the commander of the side the save recorded.
     const auto types = match_types_line(loaded.report);

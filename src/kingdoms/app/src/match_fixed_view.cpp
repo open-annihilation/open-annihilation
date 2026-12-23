@@ -164,20 +164,27 @@ void step_pace(FixedPace& pace) {
 
 } // namespace
 
-void move_fixed_view(Setup& state, int32_t x, int32_t y, int32_t glide) {
+void move_fixed_view(
+    Setup& state, int32_t x, int32_t y, int32_t glide, sim::scenario::map_script::ViewOrigin origin
+) {
+    using sim::scenario::map_script::ViewOrigin;
     const auto& game = state.game;
-    const int32_t half_width = std::bit_cast<int32_t>(static_cast<float>(game.map_x)) / 2;
-    const int32_t half_height = std::bit_cast<int32_t>(static_cast<float>(game.map_y)) / 2;
-    // The script asks for the corner of the player's window around a point. Two
-    // corners stand for no point: the map's own, and half a window from it for
-    // a player without a start.
-    if (x == half_width && y == half_height) {
+    switch (origin) {
+    case ViewOrigin::start:
+        x += std::bit_cast<int32_t>(static_cast<float>(game.map_x)) / 2 - FixedView::columns / 2;
+        y += std::bit_cast<int32_t>(static_cast<float>(game.map_y)) / 2 - FixedView::rows / 2;
+        break;
+    case ViewOrigin::half_window:
         x = FixedView::columns / 2;
         y = FixedView::rows / 2;
-    } else if (x != 0 || y != 0) {
-        x += half_width - FixedView::columns / 2;
-        y += half_height - FixedView::rows / 2;
+        break;
+    case ViewOrigin::map_corner:
+        break;
     }
+    place_fixed_view(state, x, y, glide);
+}
+
+void place_fixed_view(Setup& state, int32_t x, int32_t y, int32_t glide) {
     const Looking looking(state);
     present::view::render_set_view_or_target(state.game, x, y, glide, no_radar);
 }

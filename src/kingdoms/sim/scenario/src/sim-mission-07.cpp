@@ -529,12 +529,13 @@ void sim_start_scenario(
     const int32_t half_y = std::bit_cast<int32_t>(map_y) / 2;
     const int32_t x = open ? half_x : (remembered.x >> scenario_fraction_bits) - half_x;
     const int32_t y = open ? half_y : (remembered.z >> scenario_fraction_bits) - half_y;
+    const auto origin = open ? map_script::ViewOrigin::half_window : map_script::ViewOrigin::start;
     for (uint8_t i = 0; i < OA_KINGDOMS_PLAYER_COUNT; ++i) {
         if (!scenario_playing(script, game, i))
             continue;
         const auto& player = game.players[i];
         if (player.status == local_status)
-            required(script.set_view, "scenario view")(script.context, x, y, 0);
+            required(script.set_view, "scenario view")(script.context, x, y, 0, origin);
         const uint8_t side = scenario_player_info(script, game, player.index).side;
         map::load_areas(
             cart.path,

@@ -194,6 +194,14 @@ def changed_box(left, right):
     return (min(across), min(down), max(across), max(down)), len(spots)
 
 
+def seen_start():
+    """A battle whose player has seen the map: sight is first taken up at its second tick.
+
+    A window follows the wall clock, so its first pictures may come before that and are black.
+    """
+    return fixed_start() + [None] * 12
+
+
 def require_dimmed(open_line, idle_line):
     """The open line dims the battle behind it to half, on the map and on the side panel."""
     for name, area in (("map", (150, 60, 200, 150)), ("panel", (520, 140, 110, 240))):
@@ -204,8 +212,8 @@ def require_dimmed(open_line, idle_line):
 
 def check_card(command):
     """The open line dims a battle the card draws, in a window and without one."""
-    opened = fixed_start() + [ENTER, typed("hello"), None]
-    idle = fixed_start() + [None] * 3
+    opened = seen_start() + [ENTER, typed("hello"), None]
+    idle = seen_start() + [None] * 3
     card = [*command, "--renderer=full-3d", "--force-capable"]
     shown = windowed(card)
     drawn = "Card scene: 640x480, "
@@ -231,10 +239,11 @@ def check_line(command):
     """The line, chat, the frame-rate meter, +atm and Escape, with and without a window."""
     start = fixed_start()
     # Text is one frame after Enter, so the window is already accepting it.
-    opened = start + [ENTER, typed("hello"), None]
-    closed = start + [ENTER, typed("hello"), ESCAPE]
-    chat = start + say("hello")
-    rate = start + say("+showframerate")
+    seen = seen_start()
+    opened = seen + [ENTER, typed("hello"), None]
+    closed = seen + [ENTER, typed("hello"), ESCAPE]
+    chat = seen + say("hello")
+    rate = seen + say("+showframerate")
     shown = windowed(command)
     (
         (opened_report, open_line), (_, idle_line), (closed_report, closed_line), (_, sent),
@@ -242,11 +251,11 @@ def check_line(command):
     ) = together(
         lambda: run(shown, "console line", opened,
                     without=("Console line closed", "Chat Player:", "F2Menu")),
-        lambda: run(shown, "console idle", start + [None] * 3),
+        lambda: run(shown, "console idle", seen + [None] * 3),
         lambda: run(shown, "console escape", closed, "Console line closed at tick ",
                     without=("F2Menu",)),
         lambda: run(shown, "console chat", chat, "Chat Player: hello"),
-        lambda: run(shown, "console chat idle", start + [None] * 4),
+        lambda: run(shown, "console chat idle", seen + [None] * 4),
         lambda: run(shown, "console frame rate", rate, "Frame rate meter on"),
         # The same lines without a window: text is delivered directly. The desktop is 480 rows.
         lambda: run(command, "console line without a window", opened,

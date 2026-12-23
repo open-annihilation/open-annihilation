@@ -2197,7 +2197,18 @@ void bind_order_marks(Setup& active);
 /// @param x left edge the script asks for, given the player's window
 /// @param y top edge
 /// @param glide nonzero to approach it over the next ticks
-void move_fixed_view(Setup& state, int32_t x, int32_t y, int32_t glide);
+/// @param origin what that corner follows from
+void move_fixed_view(
+    Setup& state, int32_t x, int32_t y, int32_t glide, sim::scenario::map_script::ViewOrigin origin
+);
+
+/// Puts the battle's view at a corner that does not follow from the player's
+/// window, such as the one a saved battle holds.
+/// @param[in,out] state the match
+/// @param x left edge on the map, pixels
+/// @param y top edge
+/// @param glide nonzero to approach it over the next ticks
+void place_fixed_view(Setup& state, int32_t x, int32_t y, int32_t glide);
 
 /// Takes up the battle's view before every second tick: the units in it are
 /// posed, so that shots aim at them so, and what a picture changes in the

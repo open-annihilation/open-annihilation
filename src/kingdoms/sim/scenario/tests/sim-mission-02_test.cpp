@@ -1819,6 +1819,7 @@ struct Rig {
     int32_t view_x = 0;
     int32_t view_y = 0;
     int32_t view_z = 0;
+    script::ViewOrigin view_origin{};
     int place_count = 0;
     PlaceCall places[12]{};
     int invoke_count = 0;
@@ -1979,12 +1980,13 @@ int32_t note_marker(void* context, const KingdomsGame& /*game*/, CellPoint& poin
     return rig->marker_hit;
 }
 
-void set_view(void* context, int32_t x, int32_t y, int32_t z) {
+void set_view(void* context, int32_t x, int32_t y, int32_t z, script::ViewOrigin origin) {
     Rig* rig = rig_of(context);
     ++rig->view_calls;
     rig->view_x = x;
     rig->view_y = y;
     rig->view_z = z;
+    rig->view_origin = origin;
     if (rig->trace_view)
         std::fprintf(stderr, "VIEW\n");
 }
@@ -2824,6 +2826,7 @@ void check_destroyed_and_start() {
     OA_CHECK(rig.invokes[0].arg0 == 4);
     OA_CHECK(rig.view_calls == 1);
     OA_CHECK(rig.view_x == 0 && rig.view_y == 0 && rig.view_z == 0);
+    OA_CHECK(rig.view_origin == script::ViewOrigin::map_corner);
 
     rig.marker_hit = 0x100;
     rig.marker_point.x = 10 << 16;
@@ -2845,6 +2848,7 @@ void check_destroyed_and_start() {
     script::sim_script_map_start(holder, game, rig.hooks);
     OA_CHECK(rig.view_x == -1);
     OA_CHECK(rig.view_y == 0);
+    OA_CHECK(rig.view_origin == script::ViewOrigin::start);
 }
 
 void check_one_start() {
@@ -3071,6 +3075,7 @@ void check_open_local() {
     OA_CHECK(rig.refresh_calls == 3);
     OA_CHECK(rig.view_x == 2);
     OA_CHECK(rig.view_y == -1);
+    OA_CHECK(rig.view_origin == script::ViewOrigin::half_window);
     OA_CHECK(rig.view_z == 0);
     OA_CHECK(rig.finish_calls == 3);
 
@@ -3084,6 +3089,7 @@ void check_open_local() {
     OA_CHECK(rig.refresh_calls == 0);
     OA_CHECK(rig.view_x == -2);
     OA_CHECK(rig.view_y == 1);
+    OA_CHECK(rig.view_origin == script::ViewOrigin::start);
 }
 
 void check_skirmish_order() {

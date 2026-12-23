@@ -10,7 +10,7 @@ units, the shots, the players and both random streams at every tick.
 - skirmish: the same clicks start a battle from the menus and send the monarch into the
   enemy's base, where it fights until it is about to fall.
   It is played with the starting view, with the view scrolled, zoomed and turned
-  throughout, in a larger window, and by a run that draws no picture at all.
+  throughout, in Software, and by a run that draws no picture at all.
 - network: a host and a guest play a match with their starting views, and again while
   each looks elsewhere. Each player's battle is the same both times, and both players
   end with the same units. The recording of the match is then watched with the starting

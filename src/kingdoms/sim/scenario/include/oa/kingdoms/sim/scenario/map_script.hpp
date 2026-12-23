@@ -36,6 +36,13 @@ inline constexpr int32_t trigger_slot_count = 16;
 /// does not read it.
 inline constexpr uint32_t mission_skip = 0x1000;
 
+/// What the corner a script puts the view at follows from.
+enum class ViewOrigin : uint8_t {
+    start,       ///< a start point, which the window is centred on
+    half_window, ///< no start point: half the window's size on each axis
+    map_corner,  ///< no start point: the map's own corner
+};
+
 /// One map trigger.
 ///
 /// A radius of 0 is an inclusive rectangle from the origin to the far corner.
@@ -163,7 +170,7 @@ struct MapScriptHooks {
     ){};
 
     /// Moves the view to whole map coordinates. A zero glide moves immediately.
-    void (*set_view)(void* context, int32_t x, int32_t y, int32_t glide){};
+    void (*set_view)(void* context, int32_t x, int32_t y, int32_t glide, ViewOrigin origin){};
 
     /// The seat a unit's seat slot refers to, or null when it has none.
     KingdomsPlayer* (*unit_seat)(void* context, const KingdomsUnit& unit){};

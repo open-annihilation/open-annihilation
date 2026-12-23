@@ -316,19 +316,20 @@ void bind_session(Setup& setup) {
             state.reports, event, static_cast<uint8_t>(routes), {}
         );
     };
-    script.set_view = [](void* owner, int32_t x, int32_t y, int32_t glide) {
-        auto& state = match(owner);
-        move_fixed_view(state, x, y, glide);
-        if (glide) {
+    script.set_view =
+        [](void* owner, int32_t x, int32_t y, int32_t glide, map_script::ViewOrigin origin) {
+            auto& state = match(owner);
+            move_fixed_view(state, x, y, glide, origin);
+            if (glide) {
+                present::view::render_set_view_or_target(state.game, x, y, glide, state.view_radar);
+                return;
+            }
+            if (state.camera) {
+                state.camera->set_position(x, y);
+                return;
+            }
             present::view::render_set_view_or_target(state.game, x, y, glide, state.view_radar);
-            return;
-        }
-        if (state.camera) {
-            state.camera->set_position(x, y);
-            return;
-        }
-        present::view::render_set_view_or_target(state.game, x, y, glide, state.view_radar);
-    };
+        };
     setup.view_radar = {
         &setup, [](void* context, const KingdomsGame& current) {
             auto* widget = ui::hud::render_effect_singleton(match(context).battle_map);

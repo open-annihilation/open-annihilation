@@ -4037,12 +4037,19 @@ ScenarioStartHooks start_hooks(StartTrace& trace) {
         std::snprintf(t.given_name, sizeof t.given_name, "%s", name);
         OA_CHECK(std::strcmp(t.given_name, t.row.instance) == 0);
     };
-    script.set_view = [](void* context, int32_t x, int32_t y, int32_t z) {
-        const auto& call = static_cast<StartTrace*>(context)->take(start_scenario_calls_view);
-        OA_CHECK(static_cast<uint32_t>(x) == call.arguments[0].offset);
-        OA_CHECK(static_cast<uint32_t>(y) == call.arguments[1].offset);
-        OA_CHECK(z == call.arguments[2].offset);
-    };
+    script.set_view =
+        [](void* context, int32_t x, int32_t y, int32_t z, map_script::ViewOrigin origin) {
+            auto& t = *static_cast<StartTrace*>(context);
+            const auto& call = t.take(start_scenario_calls_view);
+            const bool open = (t.info[t.game.local_seat].flags_hi & OA_KINGDOMS_INFO_HI_OPEN) != 0;
+            OA_CHECK(
+                origin ==
+                (open ? map_script::ViewOrigin::half_window : map_script::ViewOrigin::start)
+            );
+            OA_CHECK(static_cast<uint32_t>(x) == call.arguments[0].offset);
+            OA_CHECK(static_cast<uint32_t>(y) == call.arguments[1].offset);
+            OA_CHECK(z == call.arguments[2].offset);
+        };
     hooks.run_rules = [](void* context, ScenarioScript& cart) {
         auto& t = *static_cast<StartTrace*>(context);
         t.take(start_scenario_calls_run);

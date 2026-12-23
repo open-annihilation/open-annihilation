@@ -423,7 +423,12 @@ int main() {
 
         scenario::map_script::MapScriptHooks hooks{};
         hooks.context = &seen;
-        hooks.set_view = [](void* context, int32_t x, int32_t y, int32_t glide) {
+        hooks.set_view = [](void* context,
+                            int32_t x,
+                            int32_t y,
+                            int32_t glide,
+                            scenario::map_script::ViewOrigin origin) {
+            OA_CHECK(origin == scenario::map_script::ViewOrigin::start);
             auto& result = *static_cast<Placement*>(context);
             result = {x, y, glide, result.calls + 1};
         };

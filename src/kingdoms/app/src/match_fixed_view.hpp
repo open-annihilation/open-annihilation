@@ -20,9 +20,10 @@ namespace oa::kingdoms::app {
 ///
 /// So that no player's camera, window or renderer changes the battle, it is
 /// played by a view of its own. This one has the size of the original's
-/// smallest screen, starts where the battle's own script puts the player's, and
-/// moves only when that script moves it or a blast shakes it. It is taken up
-/// every second tick, the original's pace, whether or not a picture is drawn.
+/// smallest screen, starts where the battle's own script or a loaded save puts
+/// the player's, and moves only when that script moves it or a blast shakes it.
+/// It is taken up every second tick, the original's pace, whether or not a
+/// picture is drawn.
 struct FixedView {
     static constexpr int32_t columns = 512; ///< width of the map in view, pixels
     static constexpr int32_t rows = 432;    ///< its height

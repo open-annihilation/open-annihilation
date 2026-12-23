@@ -114,7 +114,13 @@ void restore_chapter(void* owner, oa_ref32 ref) {
         }
     };
     const auto scores = chapter_scores(state);
-    const auto view = battle_view(state);
+    // The battle goes on from the view it was saved with, as the player does.
+    auto view = battle_view(state);
+    view.place_view = [](void* owner, KingdomsGame& game, int32_t x, int32_t y, int32_t glide) {
+        auto& active = match(owner);
+        place_fixed_view(active, x, y, glide);
+        battle_view(active).place_view(owner, game, x, y, glide);
+    };
     std::vector<uint8_t> packed(state.feature_objects.plots.size() / 2);
     SessionRestore load{
         state.feature_events,

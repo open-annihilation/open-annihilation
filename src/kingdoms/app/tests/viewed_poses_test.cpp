@@ -3,16 +3,19 @@
 
 // A shot aims at its target's points as they were last posed. The battle poses
 // the units in its own view, so neither where the player looks nor what is
-// drawn for them sends a shot somewhere else.
+// drawn for them sends a shot somewhere else. Nor does the size of the window
+// the battle starts in.
 
 #include "match_setup.hpp"
 #include "match_state.hpp"
 
 #include "oa/kingdoms/present/model/pieces.hpp"
 #include "oa/kingdoms/present/model/scene.hpp"
+#include "oa/kingdoms/sim/scenario/map_script.hpp"
 #include "oa/test/check.hpp"
 
 #include <array>
+#include <bit>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -162,11 +165,66 @@ void test_a_shake_rolls_alike_for_every_player() {
     OA_CHECK(rolls_after(0, 1) == rolls);
 }
 
+/// A map script puts the battle's view around the player's start in every
+/// window, also when the start is a whole or a half window from the map's
+/// corner. Without a start both views are at that corner.
+void test_a_battle_starts_at_one_view_in_every_window() {
+    namespace map_script = sim::scenario::map_script;
+
+    struct Place {
+        int32_t x, y;
+    };
+
+    constexpr int32_t map_size = 8000, roster = 1, start_marker = 1;
+    constexpr Place small{FixedView::columns, FixedView::rows}, large{896, 720};
+    const auto view_from = [](Place window, const Place* start) {
+        Battle battle;
+        auto& match = *battle.setup;
+        match_calls::bind_session(match);
+        match.view_radar = {nullptr, [](void*, const KingdomsGame&) {}};
+        match.game.screen_div_x = match.game.screen_div_y = map_size;
+        match.game.map_x = std::bit_cast<float>(window.x);
+        match.game.map_y = std::bit_cast<float>(window.y);
+        match.game.players[match.game.local_seat].roster_flag = roster;
+        if (start) {
+            auto& marker = match.markers.emplace_back();
+            marker.kind = start_marker;
+            marker.id = roster;
+            marker.x = static_cast<int16_t>(start->x);
+            marker.z = static_cast<int16_t>(start->y);
+        }
+        auto script = match.load.script_hooks.owner;
+        script.invoke = [](void*,
+                           map_script::MapScript&,
+                           const char*,
+                           int32_t,
+                           int32_t,
+                           int32_t,
+                           int32_t,
+                           int32_t,
+                           int32_t,
+                           int32_t) {};
+        map_script::MapScriptHolder holder{};
+        map_script::sim_script_map_start(holder, match.game, script);
+        return Place{match.fixed_view.x, match.fixed_view.y};
+    };
+    for (const auto window : {small, large}) {
+        for (const auto start : {large, Place{large.x / 2, large.y / 2}}) {
+            const auto view = view_from(window, &start);
+            OA_CHECK(view.x == start.x - FixedView::columns / 2);
+            OA_CHECK(view.y == start.y - FixedView::rows / 2);
+        }
+        const auto corner = view_from(window, nullptr);
+        OA_CHECK(corner.x == 0 && corner.y == 0);
+    }
+}
+
 } // namespace
 
 int main() {
     test_shots_aim_by_the_battles_own_view();
     test_a_picture_leaves_the_aim_alone();
     test_a_shake_rolls_alike_for_every_player();
+    test_a_battle_starts_at_one_view_in_every_window();
     return oa::test::check_exit_status();
 }

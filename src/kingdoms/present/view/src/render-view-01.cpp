@@ -16,6 +16,7 @@ void render_set_camera_to_start_entry(
     const sim::scenario::map_script::MapScriptHooks& hooks
 ) {
     using sim::scenario::ScenarioMarker;
+    using sim::scenario::map_script::ViewOrigin;
     const float width = game.map_x;
     const float height = game.map_y;
     oa::base::geometry::camera_to_start_entry(
@@ -28,7 +29,7 @@ void render_set_camera_to_start_entry(
         [&](int32_t x, int32_t y, int32_t glide) {
             if (!hooks.set_view)
                 not_implemented("render_set_view_or_target");
-            hooks.set_view(hooks.context, x, y, glide);
+            hooks.set_view(hooks.context, x, y, glide, ViewOrigin::start);
         }
     );
 }

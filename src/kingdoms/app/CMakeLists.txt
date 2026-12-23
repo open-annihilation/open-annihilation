@@ -513,7 +513,8 @@ if(BUILD_TESTING)
   oa_kingdoms_game_data_tests(kingdoms-app-battle-picture-data)
 
   add_executable(oa-kingdoms-app-resume-match-test tests/resume_match_test.cpp)
-  target_include_directories(oa-kingdoms-app-resume-match-test PRIVATE src)
+  target_include_directories(oa-kingdoms-app-resume-match-test PRIVATE src
+    $<TARGET_PROPERTY:oa-kingdoms-app,INCLUDE_DIRECTORIES>)
   target_link_libraries(oa-kingdoms-app-resume-match-test PRIVATE oa-kingdoms-app
     oa-kingdoms-ui-frontend oa-kingdoms-ui-gui oa-kingdoms-ui-screens-campaign
     oa-kingdoms-ui-screens-loadsave oa-kingdoms-ui-screens-multiplayer

@@ -31,6 +31,7 @@ using map_script::MapScriptHooks;
 using oa::data::save_bank::Bank;
 using map_script::ScriptValue;
 using map_script::TriggerRect;
+using map_script::ViewOrigin;
 using map::CellPoint;
 using map_script::mission_skip;
 using map_script::trigger_slot_count;
@@ -94,7 +95,7 @@ void view_from_point(
 ) {
     const int32_t x = signed_high_word(point.x) - half_bits(game.map_x);
     const int32_t y = signed_high_word(point.z) - half_bits(game.map_y);
-    require(hooks.set_view, "view")(hooks.context, x, y, 0);
+    require(hooks.set_view, "view")(hooks.context, x, y, 0, ViewOrigin::start);
 }
 
 [[nodiscard]] KingdomsPlayer& seat_at(KingdomsGame& game, int32_t index) {
@@ -224,17 +225,19 @@ void place_multiplayer(
     const KingdomsPlayerInfo& local_info = info_of(hooks, local);
     int32_t view_x = 0;
     int32_t view_y = 0;
+    auto origin = ViewOrigin::start;
     if ((local_info.flags_hi & OA_KINGDOMS_INFO_HI_OPEN) != 0) {
         settings.mapping_on = 0;
         settings.los_on = 0;
         refresh_map_sight(game, settings, hooks);
         view_x = half_bits(game.map_x);
         view_y = half_bits(game.map_y);
+        origin = ViewOrigin::half_window;
     } else {
         view_x = signed_high_word(remembered.x) - half_bits(game.map_x);
         view_y = signed_high_word(remembered.z) - half_bits(game.map_y);
     }
-    require(hooks.set_view, "view")(hooks.context, view_x, view_y, 0);
+    require(hooks.set_view, "view")(hooks.context, view_x, view_y, 0, origin);
     require(hooks.finish_starts, "match finish")(hooks.context, finish_first, finish_second);
 }
 
@@ -720,7 +723,7 @@ void sim_script_map_start(
     if (marker_or_missing(hooks, game, point, roster))
         view_from_point(game, point, hooks);
     else
-        require(hooks.set_view, "view")(hooks.context, 0, 0, 0);
+        require(hooks.set_view, "view")(hooks.context, 0, 0, 0, ViewOrigin::map_corner);
 }
 
 void sim_place_player_start(
