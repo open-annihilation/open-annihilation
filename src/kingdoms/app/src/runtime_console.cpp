@@ -44,6 +44,7 @@
 #include "oa/kingdoms/ui/hud/desktop.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/sim/ai_shared.hpp"
+#include "oa/ui/services/commands.hpp"
 #include "oa/ui/services/numbered_file.hpp"
 
 #include <algorithm>
@@ -855,6 +856,31 @@ void close_console_line(Setup& state) {
     (void)ui::console::console_handle_dialog_keys(
         state.console, event, state.game, console_dialog_hooks(state)
     );
+}
+
+void bind_stats_command(Setup& state) {
+    namespace console = ui::console;
+    constexpr std::string_view name = "stats";
+    auto& commands = state.commands;
+    auto& table = commands.state.table;
+    const auto rows = std::span{commands.rows}.first(table.count);
+    const auto row = std::ranges::find_if(rows, [&](const console::CommandBinding& each) {
+        return std::string_view(commands.names[each.name - 1]) == name;
+    });
+    if (row == rows.end())
+        records::not_implemented("the stats command");
+    // The original keeps the word for its developers, whose class no player's
+    // line has. As an option any player may type it.
+    row->mask |= oa::ui::services::command_class::option;
+    commands.handlers[row->handler - 1] = [](console::CommandContext& command,
+                                             const console::CommandLine& line) {
+        if (command.developer)
+            console::console_set_stats(command, line);
+        else
+            toggle_frame_stats(
+                match(command.hooks.context), console::console_get_token_int(line, 1, -1)
+            );
+    };
 }
 
 void bind_profile(Setup& setup) {

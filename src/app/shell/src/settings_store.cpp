@@ -32,13 +32,29 @@ WindowChoice window_choice() {
     };
 }
 
-void choose_screen_size(engine_settings::ScreenSize size) {
+namespace {
+
+/// Stores one setting's new value, as OK in Settings does.
+///
+/// @param change writes the value into the settings in effect
+template <typename Change>
+void store_choice(const Change& change) {
     const SwitchHooks& hooks = switch_hooks();
     if (hooks.accept_settings == nullptr)
         return;
     auto chosen = active_settings(hooks, hooks.request.profile);
-    chosen.screen_size = size;
+    change(chosen);
     hooks.accept_settings(hooks.context, chosen, false);
+}
+
+} // namespace
+
+void choose_screen_size(engine_settings::ScreenSize size) {
+    store_choice([size](engine_settings::EngineSettings& chosen) { chosen.screen_size = size; });
+}
+
+void choose_frame_stats(bool shown) {
+    store_choice([shown](engine_settings::EngineSettings& chosen) { chosen.frame_stats = shown; });
 }
 
 engine_settings::EngineSettings current_settings(const engine_settings::Inputs& inputs) {

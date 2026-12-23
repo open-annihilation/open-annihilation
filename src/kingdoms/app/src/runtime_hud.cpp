@@ -34,6 +34,7 @@
 #include "oa/kingdoms/ui/ingame_menus/battle_menus.hpp"
 #include "oa/kingdoms/ui/text/fonts.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -122,6 +123,29 @@ void stroke_meter(void* context, const present::core::PictureRect& rect, uint32_
     paint_meter(context, rect.x2, rect.y1, 1, height, colour);
 }
 
+/// Holds the match the meter measures its texts for.
+struct MeterOwner {
+    /// Takes the measure call for a match.
+    explicit MeterOwner(Setup& state) { meter_setup = &state; }
+
+    /// Gives it back.
+    ~MeterOwner() { meter_setup = nullptr; }
+
+    MeterOwner(const MeterOwner&) = delete;
+    MeterOwner& operator=(const MeterOwner&) = delete;
+};
+
+/// Returns the rows at the battlefield's top right that the game's own
+/// readouts take: the frame-rate meter's two lines, the clock above the
+/// leader board, and the leader board while it is shown.
+int32_t top_readout_rows(Setup& setup) {
+    constexpr int32_t meter_lines = 2, clock_rows = 25;
+    const MeterOwner owner{setup};
+    int32_t line = 0;
+    measure_meter_text(-1, "0", nullptr, &line);
+    return std::max({meter_lines * line, clock_rows, setup.leader_board.bottom});
+}
+
 /// Draws the frame-rate line and the profile bars while either display key is on.
 void draw_frame_rate_meter(Setup& setup) {
     sample_frame_rate(setup.console_line.meters);
@@ -155,11 +179,7 @@ void draw_frame_rate_meter(Setup& setup) {
     hooks.clock = setup.env.phase;
     hooks.text = setup.battle.text;
 
-    struct Owner {
-        explicit Owner(Setup& state) { meter_setup = &state; }
-
-        ~Owner() { meter_setup = nullptr; }
-    } owner{setup};
+    const MeterOwner owner{setup};
 
     ui::hud::ui_hud_draw_profile_meters(setup.game, setup.console_line.meters, hooks);
 }
@@ -507,6 +527,8 @@ std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPict
         );
         !problem.empty())
         return problem;
+    // Every dialog of the battle lies over the performance statistics.
+    draw_frame_stats(setup, top_readout_rows(setup));
     if (setup.diplomacy) {
         if (auto problem = setup.diplomacy->draw(store, frame, cache); !problem.empty())
             return problem;

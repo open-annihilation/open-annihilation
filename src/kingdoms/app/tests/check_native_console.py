@@ -6,7 +6,9 @@
 
 Without a word: the line, chat, the frame rate and +atm. With one: --commands types every name,
 --names names a selected unit, --radar and --poster read the two pictures those cheats change,
-and --profile plays on under the profile bars.
+and --profile plays on under the profile bars. --stats shows and hides the
+performance statistics from Settings and with +stats, over a small battle and a large one;
+`--stats --keep DIR` keeps its pictures.
 """
 
 from concurrent.futures import ThreadPoolExecutor
@@ -17,6 +19,8 @@ import sys
 import tempfile
 
 from battle_steps import check, click, key, without_seed
+from check_native_display import Player
+from check_native_overlay import ESCAPE as CLOSE_MENU, F1, GEAR, OK, SHORTCUT, SKIRMISH
 from check_native_skirmish import fixed_start
 
 # guis/console.gui: the dialog is 512 by 32. It is placed at x = 0 and
@@ -474,8 +478,133 @@ def check_profile(command):
     require_different("frame rate with the profile bars", meter(both), meter(idle))
 
 
+STATS_KEY = '"open-annihilation.kingdoms.frame-stats"'
+DEVELOPER = "settings.nav.developer"
+# A section in view at the top of the list, and turns of the wheel that reach the list's end.
+SECTION = "settings.nav.graphics"
+TO_THE_END = [{"kind": "wheel", "dx": 0, "dy": -1}] * 40
+STATS_ROW = "settings.frame-stats"
+# The panel's outline, and the light edge inside its top row, as 5 bits a channel show them. Its
+# ground is far darker than half light, whatever lies under it, and its texts are lighter.
+OUTLINE = (0, 0, 0)
+LIGHT_EDGE = (156 >> 3, 148 >> 3, 128 >> 3)
+HALF_LIGHT = 16
+# The rows the game's own frame-rate meter and clock take at the top of the battlefield.
+METER_ROWS = 25
+# Frames that leave the panel on screen past its first whole second, at 60 a second.
+SETTLE = [None] * 90
+
+
+def stats_places(shown):
+    """Every place the panel was reported at, and None where it was reported hidden, in order."""
+    lines = re.findall(r"^Performance statistics (?:at (\d+),(\d+) size (\d+)x(\d+) scale (\d+), "
+                       r"below (\d+) rows, detail left out (\d+)|hidden)$", shown.report, re.M)
+    return [tuple(int(word) for word in line) if line[0] else None for line in lines]
+
+
+def five_bits(shown, x, y):
+    """One pixel of the snapshot at the battle's own depth."""
+    at = 3 * (y * shown.size[0] + x)
+    return tuple(part >> 3 for part in shown.pixels[at:at + 3])
+
+
+def has_panel(shown, place):
+    """Whether the picture has the panel's outline, light edge and texts at a place."""
+    x, y, width, height, scale = place[:5]
+    top = {five_bits(shown, at, y) for at in range(x, x + width)}
+    edge = {five_bits(shown, at, y + scale) for at in range(x + scale, x + width - 2 * scale)}
+    # Inside the edge the texts take some of the panel and the dark ground most of it.
+    inside = [five_bits(shown, across, down)
+              for down in range(y + 2 * scale, y + height - 2 * scale)
+              for across in range(x + 2 * scale, x + width - 2 * scale)]
+    lit = sum(min(pixel) >= HALF_LIGHT for pixel in inside)
+    return top == {OUTLINE} and edge == {LIGHT_EDGE} and 200 < lit < len(inside) // 4
+
+
+def require_panel(shown):
+    """The panel is in the battlefield's top right quarter, clear of the HUD, and in the picture."""
+    places = stats_places(shown)
+    if not places or places[-1] is None:
+        shown.fail(f"the performance statistics are not shown: {places}")
+    x, y, width, height, scale, kept, _ = places[-1]
+    area = (shown.size[0] - 128, shown.size[1] - 48)
+    if not (x >= area[0] // 2 and x + width == area[0] - 4 * scale):
+        shown.fail(f"columns {x} to {x + width} are not at the right of the {area} battlefield")
+    if not (kept >= METER_ROWS and y == kept + 4 * scale and y + height <= area[1] // 2):
+        shown.fail(f"rows {y} to {y + height} are not in the top half of the {area} battlefield")
+    if not has_panel(shown, places[-1]):
+        shown.fail("the picture does not have the panel at the reported place")
+    print(f"{shown.name}: panel {width}x{height} at {x},{y}, scale {scale}, in {area[0]}x{area[1]}")
+    return places[-1]
+
+
+def require_no_panel(shown, place):
+    """The panel is not at the place it had, and the report's last word is that it is hidden."""
+    places = stats_places(shown)
+    if places and places[-1] is not None or has_panel(shown, place):
+        shown.fail(f"the performance statistics are still shown: {places}")
+
+
+def check_stats(command):
+    """Settings shows and hides the statistics, a restart keeps them, and +stats toggles them."""
+    keep = None
+    if command[0] == "--keep":
+        keep, command = Path(command[1]), command[2:]
+        keep.mkdir(parents=True, exist_ok=True)
+    battle = [*SKIRMISH, None]
+    with tempfile.TemporaryDirectory() as folder:
+        (Path(folder) / "settings").mkdir()
+        player = Player(command[0], Path(folder) / "settings", keep, "statistics")
+        # Where the dialog has its controls: the Developer page, below the sections in view at
+        # this size, and its row's two halves.
+        scroll = player.play("Settings", [GEAR]).press(SECTION)[:1] + TO_THE_END
+        sections = player.play("the last sections", [GEAR, scroll])
+        developer = [scroll, sections.press(DEVELOPER)]
+        page = [*battle, F1, SHORTCUT, *developer]
+        listed = player.play("Developer", page)
+        if listed.values.get(STATS_ROW) != "Off":
+            listed.fail(f"Show performance statistics is {listed.values.get(STATS_ROW)}, not Off")
+        if stats_places(listed):
+            listed.fail("the performance statistics are shown before they were turned on")
+        accept = [listed.press(OK), CLOSE_MENU, *SETTLE]
+        turned_on = player.play("turned on", [*page, listed.press(f"{STATS_ROW}.on"), *accept])
+        place = require_panel(turned_on)
+        if player.stored(STATS_KEY) != "1":
+            turned_on.fail(f"OK stored {player.stored(STATS_KEY)}")
+        # A new start shows them with nothing pressed, and the meter keeps its own line.
+        require_panel(player.play("restarted", [*battle, *SETTLE]))
+        metered = player.play("with the frame rate", [*battle, *say("+showframerate"), *SETTLE])
+        if "Frame rate meter on" not in metered.report or require_panel(metered) != place:
+            metered.fail("the frame-rate meter moved the performance statistics")
+        turned_off = player.play("turned off", [
+            *battle, *SETTLE, F1, SHORTCUT, *developer,
+            listed.press(f"{STATS_ROW}.off"), *accept])
+        require_no_panel(turned_off, place)
+        if player.stored(STATS_KEY) != "0" or None not in stats_places(turned_off):
+            turned_off.fail(f"Off stored {player.stored(STATS_KEY)}")
+        # +stats turns them on and stores it, as Settings does; once more takes them away.
+        typed_on = player.play("+stats", [*battle, *say("+stats"), *SETTLE])
+        if "Console command stats mask " not in typed_on.report or require_panel(typed_on) != place:
+            typed_on.fail("+stats put the performance statistics somewhere else")
+        if player.stored(STATS_KEY) != "1":
+            typed_on.fail(f"+stats stored {player.stored(STATS_KEY)}")
+        typed_off = player.play("+stats again", [*battle, None, *say("+stats"), *SETTLE])
+        require_no_panel(typed_off, place)
+        if player.stored(STATS_KEY) != "0" or stats_places(typed_off)[-1:] != [None]:
+            typed_off.fail(f"+stats again stored {player.stored(STATS_KEY)}")
+        # A number shows them for this run alone.
+        require_panel(player.play("+stats 1", [*battle, *say("+stats 1"), *SETTLE]))
+        if player.stored(STATS_KEY) != "0":
+            sys.exit(f"+stats 1 stored {player.stored(STATS_KEY)}")
+        # A larger battle has room for the whole panel.
+        large = player.play("a large battle", [*battle, *say("+stats 1"), *SETTLE],
+                            "--resolution", "1600x1200")
+        if large.size != (1600, 1200) or require_panel(large)[6] != 0:
+            large.fail(f"the whole panel is not shown at {large.size}")
+
+
 CHECKS = {
-    "--card": check_card,
+    "--card": check_card, "--stats": check_stats,
     "--commands": check_commands, "--names": check_names, "--radar": check_radar,
     "--poster": check_poster, "--profile": check_profile,
 }

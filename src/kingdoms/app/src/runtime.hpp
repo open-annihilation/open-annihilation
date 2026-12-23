@@ -12,6 +12,7 @@
 #include "menu_panels.hpp"
 #include "pad_menus.hpp"
 #include "picture_pace.hpp"
+#include "runtime_frame_stats.hpp"
 #include "oa/kingdoms/ui/screens_mainmenu/menu_movie.hpp"
 #include "terrain.hpp"
 
@@ -350,6 +351,8 @@ struct Runtime {
     uint32_t now{};
     uint32_t started{};
     std::unique_ptr<Campaign> story{};
+    /// The performance statistics over this run's battles.
+    BattleFrameStats frame_stats{};
     /// Keep the loaded battle alive across shell frames, including the mission briefing.
     std::shared_ptr<LiveBattle> battle{};
     /// Counts every picture of a run with a window, from the menus on.

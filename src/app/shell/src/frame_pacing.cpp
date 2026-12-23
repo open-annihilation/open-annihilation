@@ -146,7 +146,7 @@ struct RowPlaces {
     std::size_t display{};       ///< the window and the display
     std::size_t target{};        ///< the draw target
     std::size_t drawn{};         ///< the units drawn
-    std::size_t models{};        ///< the units' picture
+    std::size_t models{};        ///< the units' picture, or the models' textures
 };
 
 /// The place of a row a table's shape leaves out.
@@ -203,17 +203,22 @@ FrameStatsTable table_rows(const FrameStatsShape& shape, RowPlaces& at) noexcept
     at.display = add(FrameStatsRowKind::display, "", FrameStatsDetail::display);
     at.target = add(FrameStatsRowKind::target, "", FrameStatsDetail::target);
     at.drawn = add(FrameStatsRowKind::count, "drawn", FrameStatsDetail::drawn);
-    at.models = add(FrameStatsRowKind::count, "models", FrameStatsDetail::models);
+    at.models = add(
+        FrameStatsRowKind::count, shape.textures ? "textures" : "models", FrameStatsDetail::models
+    );
     table.row_count = next;
     return table;
 }
 
-/// Returns the shape of the table a renderer's rows give.
+/// Returns the shape of the table a renderer's rows and a game's notes give.
 ///
 /// @param renderer the renderer, the turned view's device and their memory
+/// @param notes the rates and counts
 /// @return the rows that come and go
-FrameStatsShape shape_of(const FrameStatsRenderer& renderer) noexcept {
+FrameStatsShape
+shape_of(const FrameStatsRenderer& renderer, const FrameStatsNotes& notes) noexcept {
     FrameStatsShape shape{};
+    shape.textures = notes.textures_shown;
     shape.memory = renderer.memory.shown;
     shape.turned_device = renderer.turned_device;
     shape.turned_memory = renderer.turned_device && renderer.turned_memory.shown;
@@ -817,12 +822,14 @@ FrameStatsTable frame_stats_table(
     const bool shown = window.shown_span_ns != 0;
     const uint32_t rate = notes.paced_frames_per_second;
     RowPlaces at{};
-    FrameStatsTable table = table_rows(shape_of(renderer), at);
+    FrameStatsTable table = table_rows(shape_of(renderer, notes), at);
 
     // The game mode, the build's version in square brackets, and the mod
     // with its version.
     auto& mode = table.rows[at.mode];
-    if (game.enhanced_revision == 0)
+    if (!game.rules.empty())
+        set_text(mode.label, game.rules);
+    else if (game.enhanced_revision == 0)
         set_text(mode.label, "Standard 3.1");
     else
         std::snprintf(
@@ -933,6 +940,14 @@ FrameStatsTable frame_stats_table(
         "%u between ticks",
         notes.units_between_ticks
     );
+    auto& models = table.rows[at.models];
+    if (notes.textures_shown) {
+        set_number(models.values[kFrameStatsMeanColumn], notes.textures);
+        std::snprintf(
+            models.note.text.data(), models.note.text.size(), "%u animated", notes.textures_animated
+        );
+        return table;
+    }
     // The units' picture: its megabytes, rounded up so that a picture held
     // never reads 0, then its budget in the note, and "dots" when the last
     // frame drew the units as dots.
@@ -940,7 +955,6 @@ FrameStatsTable frame_stats_table(
     const auto megabytes = [](uint64_t bytes) {
         return static_cast<unsigned long long>((bytes + kMegabyte - 1) / kMegabyte);
     };
-    auto& models = table.rows[at.models];
     std::snprintf(
         models.values[kFrameStatsMeanColumn].text.data(),
         models.values[kFrameStatsMeanColumn].text.size(),
@@ -993,8 +1007,10 @@ FrameStatsTable frame_stats_widest_table(const FrameStatsShape& shape) noexcept 
     }
     set_text(table.rows[at.drawn].values[kFrameStatsMeanColumn], "0000");
     set_text(table.rows[at.drawn].note, "0000 between ticks");
-    set_text(table.rows[at.models].values[kFrameStatsMeanColumn], "0000");
-    set_text(table.rows[at.models].note, "MB of 0000, dots");
+    set_text(
+        table.rows[at.models].values[kFrameStatsMeanColumn], shape.textures ? "00000" : "0000"
+    );
+    set_text(table.rows[at.models].note, shape.textures ? "0000 animated" : "MB of 0000, dots");
     // The rows that run on stay empty: the panel cuts their texts to its
     // width.
     return table;

@@ -55,4 +55,10 @@ struct WindowChoice {
 /// @param size the size; desktop_screen_size for Desktop
 void choose_screen_size(oa::ui::engine_settings::ScreenSize size);
 
+/// Stores Show performance statistics for the running game, as OK in Settings
+/// does (SwitchHooks::accept_settings). Without a shell nothing is stored.
+///
+/// @param shown true to show them
+void choose_frame_stats(bool shown);
+
 } // namespace oa::app::shell

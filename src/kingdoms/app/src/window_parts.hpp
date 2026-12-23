@@ -63,6 +63,7 @@ struct Window::Parts {
     std::optional<oa::ui::kit::Point> reader_press{};
     oa::ui::settings::MenuDisplay display{};
     uint64_t last_present{};
+    uint64_t present_wait{}; ///< nanoseconds the last present waited to be due
     /// The machine's physical memory in bytes; 0 when the system does not say.
     uint64_t memory{};
     /// The renderer the battle asks for; null for the game's default.

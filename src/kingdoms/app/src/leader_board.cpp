@@ -58,6 +58,7 @@ std::string draw_leader_board(
     constexpr uint16_t scorecard_shown = 0x8;
     if ((game.link_flags & scorecard_shown) == 0) {
         screen.described.clear();
+        screen.bottom = 0;
         return {};
     }
     if (!screen.file) {
@@ -128,8 +129,10 @@ std::string draw_leader_board(
     board.apply();
     if (!root.enabled) {
         screen.described.clear();
+        screen.bottom = 0;
         return {};
     }
+    screen.bottom = root.y + root.height;
     auto line = describe(root);
     if (line != screen.described) {
         screen.news = line;

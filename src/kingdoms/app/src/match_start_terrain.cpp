@@ -202,6 +202,7 @@ void bind_terrain(Setup& setup) {
         state.console_settings = &active.console_settings;
         state.pools = active.pools;
         ui::console::core_register_startup_hooks(active.commands);
+        bind_stats_command(active);
     };
 }
 

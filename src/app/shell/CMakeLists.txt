@@ -138,13 +138,18 @@ target_compile_features(oa-app-shell-acceleration PUBLIC cxx_std_20)
 target_link_libraries(oa-app-shell-acceleration PUBLIC oa-ui-engine-settings
   oa-app-shell-render-policy PRIVATE oa-options)
 
-# Frame pacing over the application loop's clock, and the camera scroll a
-# frame's real time asks for.
-add_library(oa-app-shell-frame src/frame_pacing.cpp)
+# Frame pacing over the application loop's clock, the camera scroll a
+# frame's real time asks for, and the performance statistics' panel.
+add_library(oa-app-shell-frame src/frame_pacing.cpp src/frame_stats_panel.cpp)
 add_library(oa::app::shell_frame ALIAS oa-app-shell-frame)
 target_include_directories(oa-app-shell-frame PUBLIC include)
 target_compile_features(oa-app-shell-frame PUBLIC cxx_std_20)
-target_link_libraries(oa-app-shell-frame PUBLIC oa-base-game-loop PRIVATE oa-options)
+target_link_libraries(oa-app-shell-frame PUBLIC oa-base-game-loop oa-ui-display-layout
+  PRIVATE oa-options)
+# The panel names this build's version.
+set_property(SOURCE src/frame_stats_panel.cpp APPEND
+  PROPERTY COMPILE_DEFINITIONS "OA_ENGINE_VERSION=\"${PROJECT_VERSION}\""
+  "OA_ENGINE_VERSION_LABEL=\"${OA_VERSION_LABEL}\"")
 
 # The battle camera every game shares (docs/development/battle-camera.md),
 # and its parts: the pointer's roles, a middle-click pan's states and its
@@ -305,16 +310,18 @@ if(OA_BUILD_PLATFORM)
   # logged, its first frame's tier decided after the start-up function test;
   # window-size textures and the accelerated tier's drawing on the card,
   # with the frames' conversion for the textures
-  # (oa-app-shell-frame-conversion). The known pattern's processor picture
+  # (oa-app-shell-frame-conversion); and what the window tells the
+  # performance statistics. The known pattern's processor picture
   # is oa-app-render-pattern, which a caller links itself.
   add_library(oa-app-shell-render-host src/render_host.cpp src/graphics_report.cpp
-    src/scaled_world.cpp)
+    src/scaled_world.cpp src/window_stats.cpp)
   add_library(oa::app::shell_render_host ALIAS oa-app-shell-render-host)
   target_include_directories(oa-app-shell-render-host PUBLIC include)
   target_compile_features(oa-app-shell-render-host PUBLIC cxx_std_20)
   target_link_libraries(oa-app-shell-render-host PUBLIC oa-app-shell-render-policy
     oa-app-shell-renderer-state oa-platform-render-probe oa-ui-engine-settings
     oa-app-shell-acceleration oa-platform-job-pool oa-app-shell-frame-conversion
+    oa-app-shell-frame
     PRIVATE oa-platform-shims oa-base-float-precision SDL3::SDL3 oa-options)
 
   # The battlefield the card draws, shown as the engine's classic picture.
@@ -496,6 +503,15 @@ if(BUILD_TESTING)
   target_link_libraries(oa-app-frame-pacing-test PRIVATE oa-app-shell-frame oa-app-headers
     oa-base-game-loop oa-ui-hud oa-options)
   add_test(NAME app-frame-pacing COMMAND oa-app-frame-pacing-test)
+
+  # The statistics panel as every game shares it: its place in the
+  # battlefield's top right corner under the rows a game keeps there, what
+  # its drawing asks of a game's painter, a game's figures counted once a
+  # second, and the row of a game that counts its models' textures.
+  add_executable(oa-app-shell-frame-stats-panel-test tests/frame_stats_panel_test.cpp)
+  target_link_libraries(oa-app-shell-frame-stats-panel-test PRIVATE oa-app-shell-frame
+    oa-test-support oa-options)
+  add_test(NAME app-shell-frame-stats-panel COMMAND oa-app-shell-frame-stats-panel-test)
 
   # A middle click's pan: its states, the dead zone and the top speed, and
   # the setting off leaving a press alone.

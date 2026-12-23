@@ -23,6 +23,8 @@ struct LeaderBoardScreen {
     std::string described{};
     /// A description of a change not yet reported; the caller takes it.
     std::string news{};
+    /// Rows from the picture's top that the board reaches; 0 while hidden.
+    int32_t bottom{};
 };
 
 /// Fills the installed leader board from the match and draws it while it is shown.

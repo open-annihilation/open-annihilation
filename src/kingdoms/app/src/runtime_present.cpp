@@ -721,8 +721,11 @@ bool step_game(void* context) {
     auto& runtime = *static_cast<Runtime*>(context);
     if (auto* pace = live_pace(runtime))
         pace->sample();
-    if (!runtime.showing_battle || !runtime.battle)
+    if (!runtime.showing_battle || !runtime.battle) {
+        rest_stats(runtime.frame_stats);
         return true;
+    }
+    begin_stats_frame(runtime.frame_stats, runtime.window.get());
     runtime.window_dialog.shown = false;
     // QUEUE, ADD and FORCE change the pointer for the events just handled.
     // The battle picture reads Shift while it draws, and that path still has
@@ -735,9 +738,12 @@ bool step_game(void* context) {
     std::optional<bool> skirmish_result;
     auto& result = runtime.story ? runtime.story->victory : skirmish_result;
     ready_battle_input(runtime);
+    set_battle_frame_stats(*runtime.battle, runtime.frame_stats);
+    const uint64_t step_began = oa::app::frame_pacing::steady_now_ns();
     auto problem = step_battle(
         *runtime.battle, result, *runtime.store, *runtime.frame, runtime.headless, runtime.pending
     );
+    note_stats_draw(runtime.frame_stats, step_began);
     if (!problem.empty() && runtime.in_room &&
         (runtime.war_room_launch_active || !runtime.headless)) {
         // A launched battle whose other player went away ends where every
@@ -858,6 +864,7 @@ void produce_frame(void* context) {
         if (runtime.window_dialog.shown && runtime.overlay.dialog_open())
             dialog = window_layer(runtime);
         const auto& shown = runtime.ground.shown;
+        const uint64_t present_began = oa::app::frame_pacing::steady_now_ns();
         runtime.window->present(
             *runtime.frame,
             runtime.changed,
@@ -865,6 +872,7 @@ void produce_frame(void* context) {
             dialog ? &*dialog : nullptr,
             runtime.showing_battle && shown ? &*shown : nullptr
         );
+        note_stats_present(runtime.frame_stats, present_began, runtime.window->present_wait_ns());
         if (!main_buttons_visible(runtime) || runtime.options_dialog)
             runtime.window->read_menu({}, -1);
         else

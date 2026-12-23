@@ -357,6 +357,8 @@ std::string step_battle(
                                                         : Renderer::software;
     const bool changed = battle.drawn != drawn;
     battle.drawn = drawn;
+    if (state.frame_stats)
+        state.frame_stats->drawn = drawn;
     if (!battle.report.view().empty()) {
         messages.push_back(battle.report.str());
         battle.report.str({});
@@ -365,6 +367,8 @@ std::string step_battle(
         return problem;
     if (!state.leader_board.news.empty())
         messages.push_back(std::exchange(state.leader_board.news, {}));
+    if (state.frame_stats && !state.frame_stats->news.empty())
+        messages.push_back(std::exchange(state.frame_stats->news, {}));
     // A zoom or a turn is named with its picture once it has come to rest.
     const bool moved = state.picture && state.camera && state.camera->came_to_rest();
     const bool report_picture = asked && (changed || finished || moved);

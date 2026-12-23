@@ -12,6 +12,7 @@
 #include "expansion_entry.hpp"
 #include "extension.hpp"
 #include "oa/app/shell/frame_pacing.hpp"
+#include "oa/app/shell/frame_stats_panel.hpp"
 #include "oa/app/shell/battle_camera_state.hpp"
 #include "oa/app/shell/middle_pan.hpp"
 #include "oa/app/shell/full_screen.hpp"
@@ -25946,43 +25947,8 @@ class Runtime final : public menu::Host,
     /// @param shown true shows it
     void show_frame_stats(bool shown);
 
-    /// Where draw_frame_stats drew the "+stats" overlay, in canvas pixels.
-    struct FrameStatsPlace {
-        oa::ui::display_layout::Rect panel{}; ///< the panel, its edge included
-        oa::ui::display_layout::Rect graph{}; ///< the graph's bars' area
-        int scale{};                          ///< canvas pixels to a source pixel
-        /// Each value column's right edge, where its values end.
-        std::array<int, frame_pacing::kFrameStatsValueColumns> value_right{};
-        /// Each row's top: the tops of its glyphs, of the rows that show.
-        std::array<int, frame_pacing::kFrameStatsRowsMost> row_top{};
-        /// Kinds of detail the panel left out to fit
-        /// (frame_stats_panel::fit_panel); 0 for none. Without the graph,
-        /// graph is 0 by 0.
-        std::size_t left_out{};
-    };
-
-    /// What the "+stats" overlay counts once a second rather than each
-    /// frame: the units, the scripts and the adapters' memory.
-    struct FrameStatsCensus {
-        bool taken{}; ///< it was taken
-        /// The start of the statistics' second it was taken in
-        /// (FrameStatsWindow::measuring_since_ns).
-        uint64_t second_ns{};
-        const void* match{};       ///< the match it counted; null for none
-        uint32_t units{};          ///< FrameStatsNotes::units
-        bool units_others{};       ///< FrameStatsNotes::units_others
-        uint32_t scripted_units{}; ///< FrameStatsNotes::scripted_units
-        uint32_t script_threads{}; ///< FrameStatsNotes::script_threads
-        /// The window renderer's adapter's memory, as read; not shown for
-        /// the Software renderer or where it was not read.
-        frame_pacing::FrameStatsMemory memory{};
-        /// The turned view's device's adapter's memory, as read.
-        frame_pacing::FrameStatsMemory turned_memory{};
-    };
-
-    /// Takes the "+stats" overlay's census (frame_stats_census_) when the
-    /// statistics have started another second since the last, or the match
-    /// is another: the live
+    /// Counts what the "+stats" overlay counts once a second rather than each
+    /// frame (frame_stats_panel::take_census): the live
     /// units in the game, or, in a game played with other machines and
     /// neither replayed nor in Developer Mode, the player's own and the
     /// others' units the player is shown (Match::unit_shown), noting that
@@ -25992,7 +25958,9 @@ class Runtime final : public menu::Host,
     /// adapter give (render_probe::renderer_video_memory,
     /// render_probe::gpu_device_video_memory), the window renderer's left
     /// out for the Software renderer.
-    void take_frame_stats_census();
+    ///
+    /// @param census an empty census to count into
+    void count_frame_stats_census(frame_stats_panel::FrameStatsCensus& census);
 
     /// Returns the name of the renderer frames are drawn with, as the
     /// "+stats" overlay's renderer row names it: the active renderer's name
@@ -26144,9 +26112,9 @@ class Runtime final : public menu::Host,
     std::string turned_driver_{};  ///< SDL's name for that device's driver; empty for none
     std::string turned_adapter_{}; ///< its adapter's name (stats_device_adapter_name)
     /// Where the last frame drew the "+stats" overlay; empty when it drew none.
-    std::optional<FrameStatsPlace> frame_stats_place_{};
-    /// What the "+stats" overlay counted last (take_frame_stats_census).
-    FrameStatsCensus frame_stats_census_{};
+    std::optional<frame_stats_panel::DrawnPanel> frame_stats_place_{};
+    /// What the "+stats" overlay counted last (count_frame_stats_census).
+    frame_stats_panel::FrameStatsCensus frame_stats_census_{};
     uint64_t frame_time_ns_{};       ///< the time the frame being run stands for
     bool loop_frame_time_ = false;   ///< begin_loop_frame gave frame_time_ns_ for this frame
     uint64_t loop_frame_start_ns_{}; ///< when the loop's frame started, on the steady clock

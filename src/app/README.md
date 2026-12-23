@@ -3405,8 +3405,9 @@ prompts, Settings › Updates and the headers name one state with one size.
   built into the render policy's library, under the
   `oa::app::render_policy` namespace it uses; its header, source and test
   stay files of their own.
-- `frame_pacing.hpp`, `frame_pacing.cpp`, `frame_stats_panel.hpp`,
-  `frame_stats_panel.cpp`, `runtime_frame_stats.cpp`: the
+- `shell/`'s `frame_pacing.hpp`, `frame_pacing.cpp`, `frame_stats_panel.hpp`
+  and `frame_stats_panel.cpp`, and `frame_stats_panel.hpp`,
+  `frame_stats_panel.cpp` and `runtime_frame_stats.cpp` here: the
   application loop's frames, apart from the simulation's 30 ticks a second.
   The loop draws up to `--max-fps` frames a second (120 unless it says
   otherwise; 0 for no limit, and never fewer than 30, so that a frame on
@@ -3543,6 +3544,12 @@ prompts, Settings › Updates and the headers name one state with one size.
   work time, so that 640x480 keeps the game mode, the frames a second, the
   frame, tick, draw and present times, the units, the scripts and the
   renderer. It reads the statistics and writes nothing of the match. The
+  panel is the shell's, one for every game: a game gives it its figures
+  (`FrameStatsSource`), the battlefield and the corner of it the panel sits
+  in (`PanelGround`: the bottom right here, the top right in Kingdoms), and
+  a painter that draws its rectangles and texts in the game's own font and
+  colours (`PanelPainter`); here each part's colour is a slot of the GUI
+  palette (`severity_slot` for the grades). The
   console check types "+stats" and checks, at 1280x720, the panel's
   outline, edge, fill and graph, that every column of the graph has its
   frame's height and colour over two seconds of late and slow frames, the
@@ -3569,7 +3576,9 @@ prompts, Settings › Updates and the headers name one state with one size.
   `app-frame-stats-panel` the panel's sections, rows, columns, notes and
   graph, the span after the timings' column names leaving the panel as it
   was, its fit with detail left out at each window size, its
-  place and scale, the bars and lines and each grade's colour. `--frame-rate FPS` with `--match-ticks` plays
+  place and scale, the bars and lines and each grade's colour;
+  `app-shell-frame-stats-panel` tests the top right corner, the rows it
+  leaves free and what the drawing asks of a painter. `--frame-rate FPS` with `--match-ticks` plays
   the headless skirmish frame by frame on a clock of its own, moving the
   camera and stepping the clock as the loop does and drawing each frame as
   the loop does; `--frame-log FILE` writes each frame's time, tick,

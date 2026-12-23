@@ -39,6 +39,7 @@
 #include "menu_controls.hpp"
 #include "picture_pace.hpp"
 #include "runtime_camera.hpp"
+#include "runtime_frame_stats.hpp"
 #include "saved_units.hpp"
 #include "seat_picture.hpp"
 #include "skirmish.hpp"
@@ -896,6 +897,8 @@ struct Setup {
     FixedPace fixed_pace{};
     /// The program's own pace, or the fixed one above.
     PicturePace* pace{&fixed_pace.pace};
+    /// The run's performance statistics; null until the shell shows the battle.
+    BattleFrameStats* frame_stats{};
     int32_t texture_key{};
     std::vector<const char*> sound_names{};
     std::optional<ChapterLoad> chapter{};

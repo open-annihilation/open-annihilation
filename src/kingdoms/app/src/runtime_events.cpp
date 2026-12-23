@@ -75,6 +75,14 @@ void ready_battle_input(Runtime& runtime) {
     const auto choices = read_camera_choices(runtime.preferences_file, runtime.user_folder);
     // The graphics packs the player turned off stay out of this battle.
     oa::app::set_graphics_packs_off(choices.settings.graphics_packs_off);
+    // Read once: what the console shows or hides without storing holds for the run.
+    if (!runtime.frame_stats.settings_read) {
+        apply_stats_settings(runtime.frame_stats, choices.settings);
+        if (runtime.profile) {
+            runtime.frame_stats.mod_name = runtime.profile->name;
+            runtime.frame_stats.mod_version = runtime.profile->version;
+        }
+    }
     set_battle_camera(*runtime.battle, choices);
     set_battle_screenshots(
         *runtime.battle, oa::app::screenshots_folder(runtime.user_folder, played_mod(runtime))

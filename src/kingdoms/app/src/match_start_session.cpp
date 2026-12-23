@@ -526,6 +526,8 @@ void bind_session(Setup& setup) {
         }
         if (state.chapter)
             ++state.chapter->map_ticks;
+        // The scripted map is the tick's last work of its own.
+        end_stats_tick(state.frame_stats);
     };
     hooks.advance_messages = [](void* owner) {
         auto& state = match(owner);
@@ -536,6 +538,7 @@ void bind_session(Setup& setup) {
     };
     hooks.sample_tick = [](void* owner) {
         auto& state = match(owner);
+        begin_stats_tick(state.frame_stats);
         if (state.trace_failed)
             return;
         const bool first = state.sampled == 0;

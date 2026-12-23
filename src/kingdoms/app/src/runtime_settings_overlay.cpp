@@ -350,6 +350,7 @@ bool take_settings_input(Runtime& runtime, const MenuEvent& event) {
         apply_render_tier(&runtime, chosen->renderer, chosen->hardware_acceleration);
         set_game_options(runtime.options, *chosen);
         runtime.hardware_cursor = chosen->hardware_cursor;
+        apply_stats_settings(runtime.frame_stats, *chosen);
         runtime.sound->apply(runtime.options);
         if (runtime.battle) {
             set_battle_order_button(*runtime.battle, chosen->left_click_orders);

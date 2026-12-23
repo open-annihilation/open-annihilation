@@ -105,6 +105,21 @@ void Window::present(
 ) {
 }
 
+uint64_t Window::present_wait_ns() const noexcept {
+    return 0;
+}
+
+uint32_t Window::frame_rate() const noexcept {
+    return 0;
+}
+
+RenderAdapter Window::render_adapter() const {
+    return {};
+}
+
+void Window::read_display(oa::app::frame_pacing::FrameStatsDisplay&) const {
+}
+
 oa::app::WebAddressOpener Window::install_web_links(bool, std::vector<std::string>&) {
     return {};
 }

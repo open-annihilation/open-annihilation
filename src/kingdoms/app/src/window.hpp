@@ -18,6 +18,7 @@
 #include "oa/app/shell/records_place.hpp"
 #include "oa/app/shell/web_address_opener.hpp"
 
+#include "oa/app/shell/frame_pacing.hpp"
 #include "oa/kingdoms/present/surface.hpp"
 #include "oa/platform/display_modes.hpp"
 #include "oa/ui/game_switch/game_switch.hpp"
@@ -97,6 +98,13 @@ struct WindowSettings {
     };
     /// The game's frame policy, which plans how the window opens.
     oa::app::FramePolicy policy{};
+};
+
+/// The adapter behind the window's renderer, for the performance statistics.
+struct RenderAdapter {
+    std::string driver{};                             ///< SDL's name for the render driver
+    std::string adapter{};                            ///< its name; empty where none was read
+    oa::app::frame_pacing::FrameStatsMemory memory{}; ///< its memory, where it was read
 };
 
 /// The game's window, its renderer and the texture its frame is drawn from.
@@ -285,6 +293,25 @@ class Window {
         const DialogLayer* dialog = nullptr,
         const BattleShown* battle = nullptr
     );
+
+    /// Returns how long the last present waited for the frame to be due.
+    ///
+    /// @return nanoseconds; 0 for a frame that was late
+    [[nodiscard]] uint64_t present_wait_ns() const noexcept;
+    /// Returns the most frames a second the window shows.
+    ///
+    /// @return the rate (MenuDisplay::frame_rate)
+    [[nodiscard]] uint32_t frame_rate() const noexcept;
+    /// Names the renderer's driver and adapter and reads the adapter's memory.
+    /// A caller asks now and then, as once a second.
+    ///
+    /// @return the adapter; empty in a build that opens no window
+    [[nodiscard]] RenderAdapter render_adapter() const;
+    /// Fills how the window shows the screen and the display it is on
+    /// (oa::app::read_window_display).
+    ///
+    /// @param[in,out] display the statistics' display row
+    void read_display(oa::app::frame_pacing::FrameStatsDisplay& display) const;
 
     /// Destroys the texture, the renderer and the window, and stops SDL's
     /// video. Finishes SDL once no other subsystem of this session remains

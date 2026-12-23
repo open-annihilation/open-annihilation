@@ -13,12 +13,14 @@
 #include "oa/app/shell/frame_policy.hpp"
 #include "oa/app/shell/full_screen.hpp"
 #include "oa/app/shell/game_window.hpp"
+#include "oa/app/shell/graphics_report.hpp"
 #include "oa/app/shell/render_host.hpp"
 #include "oa/app/shell/render_policy.hpp"
 #include "oa/app/shell/user_folder.hpp"
 #include "oa/app/shell/scaled_world.hpp"
 #include "oa/app/shell/screen_size.hpp"
 #include "oa/app/shell/web_link.hpp"
+#include "oa/app/shell/window_stats.hpp"
 #include "oa/app/shell/window_surface.hpp"
 #include "oa/app/shell/xrgb_conversion.hpp"
 #include "oa/audio/sound_output.hpp"
@@ -743,15 +745,41 @@ void Window::present(
     // already spent waiting toward the interval between frames.
     const auto now = SDL_GetTicksNS();
     const auto due = parts.last_present + SDL_SECONDS_TO_NS(1) / parts.display.frame_rate;
-    if (parts.last_present && now < due)
+    const bool early = parts.last_present && now < due;
+    if (early)
         SDL_DelayNS(due - now);
     parts.last_present = SDL_GetTicksNS();
+    parts.present_wait = early ? parts.last_present - now : 0;
     if (!SDL_RenderPresent(renderer))
         oa::app::throw_present_error("SDL_RenderPresent");
     if (battle != nullptr)
         parts.last_drawn = battle->drawn;
     using oa::app::renderer_state::AcceleratedPath;
     parts.host.note_presented_frame(on_card ? oa::app::path_bit(AcceleratedPath::full) : 0);
+}
+
+uint64_t Window::present_wait_ns() const noexcept {
+    return parts_->present_wait;
+}
+
+uint32_t Window::frame_rate() const noexcept {
+    return parts_->display.frame_rate;
+}
+
+RenderAdapter Window::render_adapter() const {
+    const auto& host = parts_->host;
+    RenderAdapter made{};
+    if (host.renderer() == nullptr)
+        return made;
+    made.driver = host.facts().renderer;
+    made.adapter = oa::app::stats_adapter_name(host.facts());
+    made.memory =
+        oa::app::stats_memory(oa::platform::render_probe::renderer_video_memory(host.renderer()));
+    return made;
+}
+
+void Window::read_display(oa::app::frame_pacing::FrameStatsDisplay& display) const {
+    oa::app::read_window_display(parts_->window, display);
 }
 
 oa::app::WebAddressOpener

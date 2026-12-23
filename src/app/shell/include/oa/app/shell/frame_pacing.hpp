@@ -463,6 +463,11 @@ struct FrameStatsNotes {
     bool units_others{};
     uint32_t scripted_units{}; ///< live units that run a script
     uint32_t script_threads{}; ///< the script threads running in them
+    /// The game draws its models from textures of their own rather than
+    /// through one units' picture, so the last row counts those.
+    bool textures_shown{};
+    uint32_t textures{};          ///< textures the models loaded so far use
+    uint32_t textures_animated{}; ///< of those, textures of more than one frame
 };
 
 /// The game mode the "+stats" table names.
@@ -475,6 +480,9 @@ struct FrameStatsGame {
     /// This build's version as the main menu names it, "v0.9.4" or
     /// "v0.9.4-dev"; empty for none.
     std::string_view engine_version{};
+    /// The name of the rules played, for a game without an Enhanced Mode
+    /// ("Kingdoms"); empty to name the mode by enhanced_revision.
+    std::string_view rules{};
 };
 
 /// One graphics adapter's memory, as a memory row of the "+stats" table
@@ -584,7 +592,7 @@ inline constexpr std::size_t kFrameStatsMostColumn = 2;
 /// measure, the units in the game and the scripts; under "Drawing" the
 /// renderer and its adapter's memory, the turned view's graphics device
 /// and its adapter's memory, the display, the draw target, the units drawn
-/// and the units' picture. The memory rows and the device's row come and go
+/// and the units' picture or the models' textures. The memory rows and the device's row come and go
 /// (FrameStatsShape).
 inline constexpr std::size_t kFrameStatsRowsMost = 1 + 2 + 1 + kFrameMeasureCount + 2 + 8;
 
@@ -688,7 +696,7 @@ enum class FrameStatsRowKind : uint8_t {
 enum class FrameStatsDetail : uint8_t {
     kept,          ///< always shown
     graph,         ///< the graph of the latest frames
-    models,        ///< the units' picture's row
+    models,        ///< the units' picture's row, or the models' textures'
     target,        ///< the draw target's row
     display,       ///< the display's row
     memory,        ///< the adapters' memory rows
@@ -725,6 +733,8 @@ struct FrameStatsShape {
     bool memory{};        ///< the window renderer's adapter's memory
     bool turned_device{}; ///< the turned view's graphics device
     bool turned_memory{}; ///< that device's adapter's memory, another adapter's
+    /// The last row counts the models' textures (FrameStatsNotes::textures_shown).
+    bool textures{};
 
     /// Compares two shapes.
     friend bool operator==(const FrameStatsShape&, const FrameStatsShape&) = default;
@@ -739,8 +749,8 @@ struct FrameStatsTable {
 
 /// Describes the "+stats" overlay's table: a top line, then two sections.
 ///
-/// The top line: the mode, "Standard 3.1" or "Enhanced R" and Enhanced
-/// Mode's revision, then this build's version in square brackets, with the
+/// The top line: the mode, the game's rules by name where it gives one, else
+/// "Standard 3.1" or "Enhanced R" and Enhanced Mode's revision, then this build's version in square brackets, with the
 /// loaded mod's name and version as the note.
 ///
 /// "Timings", with the value columns' names, "min", "avg" and "max", and
@@ -766,7 +776,9 @@ struct FrameStatsTable {
 /// display (set_display_row); the draw target, as "target 2560x1440" with
 /// the anti-aliasing as "2x2 AA"; the units the last frame drew, with how
 /// many were drawn between two ticks as the note; and the units' picture's
-/// megabytes, with its budget as the note. The names are each cut to the
+/// megabytes, with its budget as the note, or, for a game that draws its
+/// models from textures of their own, how many of those there are, with how
+/// many are animated as the note. The names are each cut to the
 /// kFrameStatsTextBytes - 1 bytes of a text, never inside a character.
 ///
 /// @param window the statistics
@@ -774,7 +786,7 @@ struct FrameStatsTable {
 /// @param renderer the renderer, the turned view's device and their memory
 /// @param display the window, the display and the draw target to name
 /// @param game the game mode, the build's version and the mod to name
-/// @return the table, of the shape the renderer gives
+/// @return the table, of the shape the renderer and the notes give
 [[nodiscard]] FrameStatsTable frame_stats_table(
     const FrameStatsWindow& window,
     const FrameStatsNotes& notes,
@@ -818,7 +830,7 @@ void set_memory_row(FrameStatsRow& row, const FrameStatsMemory& memory) noexcept
 /// second "000/s", "00000" units with "+ others", "00000" scripts with
 /// "00000 threads", "100%" of memory with "9999 MB of 999 GB", "0000"
 /// units drawn with "0000 between ticks", and "0000" megabytes with "MB of
-/// 0000, dots". A time of a second or more, or a count past these, runs
+/// 0000, dots", or "00000" textures with "0000 animated". A time of a second or more, or a count past these, runs
 /// past its column. The rows that run on hold no text: no room is kept for
 /// them, and the panel cuts their texts where they would pass its width, so
 /// the panel is as wide whatever they name.
