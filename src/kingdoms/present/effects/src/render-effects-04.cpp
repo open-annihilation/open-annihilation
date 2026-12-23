@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include "oa/kingdoms/present/core/drawing_lock.hpp"
 #include "oa/kingdoms/present/core/require_hook.hpp"
 #include "oa/kingdoms/present/effects.hpp"
 
@@ -95,19 +96,6 @@ Record& flying_record(EffectCacheBuffer& cache, oa_ref32 slot) {
     return *reinterpret_cast<Record*>(cache.remaining.data() + (slot - sizeof(cache.first)));
 }
 
-/// Locks the current drawing backend.
-oa_ref32 lock(const core::HandlerDrawHooks& draw) {
-    auto& holder = require_hook(draw.holder, "draw holder", not_implemented)(draw.context);
-    return require_hook(draw.acquire, "acquire draw backend", not_implemented)(
-        draw.context, holder
-    );
-}
-
-/// Releases the current drawing backend.
-void unlock(const core::HandlerDrawHooks& draw) {
-    auto& holder = require_hook(draw.holder, "draw holder", not_implemented)(draw.context);
-    require_hook(draw.leave, "release draw backend", not_implemented)(draw.context, holder);
-}
 } // namespace
 
 std::span<const std::string_view> not_implemented_render_effects_04() noexcept {
@@ -383,7 +371,9 @@ void render_forward_spawn_effect(
 void render_draw_effect_list(
     const SmokeList& list, EffectRecords<const SmokeNode> nodes, const EffectDrawHooks& hooks
 ) {
-    lock(hooks.device);
+    const core::DrawingLock lock(
+        hooks.device, not_implemented, "draw holder", "acquire draw backend", "release draw backend"
+    );
     auto slot = nodes.at(list.head).next;
     while (slot != list.head) {
         const auto& node = nodes.at(slot);
@@ -392,7 +382,6 @@ void render_draw_effect_list(
         );
         slot = node.next;
     }
-    unlock(hooks.device);
 }
 
 namespace {
@@ -519,7 +508,9 @@ void draw_energy(
     const core::HandlerDrawHooks& draw,
     bool behind
 ) {
-    lock(draw);
+    const core::DrawingLock lock(
+        draw, not_implemented, "draw holder", "acquire draw backend", "release draw backend"
+    );
     auto slot = store.nodes.at(emitter.head).next;
     while (slot != emitter.head) {
         const auto& node = store.nodes.at(slot);
@@ -534,7 +525,6 @@ void draw_energy(
         }
         slot = node.next;
     }
-    unlock(draw);
 }
 } // namespace
 
@@ -793,7 +783,14 @@ void render_draw_sprite_ring(
         const auto y = difference((position.z >> fraction_bits) - (height >> 1), frame.z);
         if (!oa::base::geometry::rect_contains_point(&scene.clip, x, y))
             continue;
-        const auto backend = lock(draw.device);
+        const core::DrawingLock lock(
+            draw.device,
+            not_implemented,
+            "draw holder",
+            "acquire draw backend",
+            "release draw backend"
+        );
+        const auto backend = lock.device;
         constexpr int32_t source_factor = 8, destination_factor = 9;
         require_hook(draw.source, "source blend", not_implemented)(
             draw.context, backend, source_factor
@@ -806,7 +803,6 @@ void render_draw_sprite_ring(
         require_hook(scene.pictures.draw, "ui_hud_draw_scene_node", not_implemented)(
             scene.pictures.context, animation::current_frame(active), x, y, 0, 1, uint32_t(alpha)
         );
-        unlock(draw.device);
     }
 }
 

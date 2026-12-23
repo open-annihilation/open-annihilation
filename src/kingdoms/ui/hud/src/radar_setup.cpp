@@ -3,6 +3,7 @@
 
 #include "oa/kingdoms/ui/hud/radar_setup.hpp"
 
+#include "oa/kingdoms/present/core/drawing_lock.hpp"
 #include "oa/kingdoms/present/core/render_core_04.hpp"
 #include "oa/kingdoms/present/core/render_core_14.hpp"
 #include "oa/kingdoms/ui/hud.hpp"
@@ -90,16 +91,11 @@ namespace {
 namespace core = oa::kingdoms::present::core;
 namespace drawing = oa::present::drawing;
 
-/// Takes a reference on the active renderer.
-oa_ref32 begin_radar(const core::HandlerDrawHooks& draw) {
+/// Checks all renderer services before taking a reference.
+auto lock_radar(const core::HandlerDrawHooks& draw) {
     if (!draw.holder || !draw.acquire || !draw.leave)
         not_implemented("radar renderer");
-    return draw.acquire(draw.context, draw.holder(draw.context));
-}
-
-/// Releases the renderer through the current holder.
-void end_radar(const core::HandlerDrawHooks& draw) {
-    draw.leave(draw.context, draw.holder(draw.context));
+    return core::DrawingLock(draw, not_implemented);
 }
 
 /// Allocates the header and pixels, then records the surface in the display's store.
@@ -165,7 +161,8 @@ void fit_radar_picture(RadarPanel& panel, drawing::RadarFit fit) noexcept {
 
 void release_radar_pictures(Radar& radar, const RadarSetup& setup) {
     const auto& draw = setup.draw;
-    const auto device = begin_radar(draw);
+    const auto lock = lock_radar(draw);
+    const auto device = lock.device;
     const auto release = [&](oa_ref32 texture) {
         if (texture) {
             if (!draw.release_surface)
@@ -185,7 +182,6 @@ void release_radar_pictures(Radar& radar, const RadarSetup& setup) {
     radar.picture_surface = 0;
     radar.mapped_surface = 0;
     radar.final_surface = 0;
-    end_radar(draw);
 }
 
 void render_size_radar_pictures(const KingdomsGame& game, Radar& radar, const RadarSetup& setup) {
@@ -212,7 +208,8 @@ void render_size_radar_pictures(const KingdomsGame& game, Radar& radar, const Ra
     (void)core::render_fill_surface(display.pixels, final_image, minimap_source.empty);
 
     const auto& draw = setup.draw;
-    const auto device = begin_radar(draw);
+    const auto lock = lock_radar(draw);
+    const auto device = lock.device;
     if (!setup.set_key || !draw.set_state || !setup.texture || !setup.tiles)
         not_implemented("radar texture setup");
     setup.set_key(display.context, device, minimap_source.empty);
@@ -232,7 +229,6 @@ void render_size_radar_pictures(const KingdomsGame& game, Radar& radar, const Ra
     radar.mapped_texture = texture(mapped.pixels, tiles.palette);
     radar.final_texture = texture(final_image.pixels, game.fx_pcx);
     radar.blink.mark = 1;
-    end_radar(draw);
 }
 
 } // namespace oa::kingdoms::ui::hud

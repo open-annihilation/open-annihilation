@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include "oa/kingdoms/present/core/drawing_lock.hpp"
 #include "oa/kingdoms/present/core/require_hook.hpp"
 #include "oa/kingdoms/ui/hud/order_marks.hpp"
 
@@ -112,13 +113,9 @@ void blit(
 template <class Paint>
 void locked(const MarkView& view, Paint paint) {
     const auto& draw = view.hooks.draw;
-    const auto holder = require_hook(draw.holder, "holder", not_implemented);
-    auto& target = holder(draw.context);
-    const auto backend =
-        require_hook(draw.acquire, "acquire", not_implemented)(draw.context, target);
+    const present::core::DrawingLock lock(draw, not_implemented);
+    const auto backend = lock.device;
     paint(backend);
-    auto& active = holder(draw.context);
-    require_hook(draw.leave, "leave", not_implemented)(draw.context, active);
 }
 
 /// An untextured vertex at a pixel.

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include "oa/kingdoms/present/core/drawing_lock.hpp"
 #include "oa/kingdoms/present/core/require_hook.hpp"
 #include "oa/kingdoms/present/effects.hpp"
 
@@ -56,20 +57,6 @@ int32_t difference(int32_t x, int32_t y) {
 /// Adds a signed offset with 32-bit wrap.
 int32_t sum(int32_t x, int32_t y) {
     return static_cast<int32_t>(static_cast<uint32_t>(x) + static_cast<uint32_t>(y));
-}
-
-/// Opens the current drawing holder and returns its locked backend.
-oa_ref32 begin(const view::OutlineHooks& lines) {
-    const auto& draw = lines.draw;
-    auto& holder = require_hook(draw.holder, "holder", not_implemented)(draw.context);
-    return require_hook(draw.acquire, "acquire", not_implemented)(draw.context, holder);
-}
-
-/// Releases the current drawing holder after the last state change.
-void finish(const view::OutlineHooks& lines) {
-    const auto& draw = lines.draw;
-    auto& holder = require_hook(draw.holder, "holder", not_implemented)(draw.context);
-    require_hook(draw.leave, "leave", not_implemented)(draw.context, holder);
 }
 
 /// Measures a truncated screen delta, keeping the signed minimum on overflow.
@@ -178,7 +165,8 @@ core::HandlerQuad beam_quad(PicturePoint a, PicturePoint b, const KingdomsEffect
 void draw_fan(
     const view::OutlineHooks& lines, const KingdomsEffect& effect, const core::HandlerQuad& quad
 ) {
-    const auto device = begin(lines);
+    const core::DrawingLock lock(lines.draw, not_implemented);
+    const auto device = lock.device;
     const auto state = require_hook(lines.state, "state", not_implemented);
     state(lines.context, device, magnify, linear);
     state(lines.context, device, minify, linear);
@@ -193,7 +181,6 @@ void draw_fan(
     state(lines.context, device, texture_blend, modulate);
     state(lines.context, device, magnify, nearest);
     state(lines.context, device, minify, nearest);
-    finish(lines);
 }
 
 /// Gets the definition from the shot's nonzero slot.
@@ -316,7 +303,8 @@ void render_draw_lightning(
     points.front() = first;
     points.back() = last;
     const auto& lines = draw.lines;
-    const auto device = begin(lines);
+    const core::DrawingLock lock(lines.draw, not_implemented);
+    const auto device = lock.device;
     require_hook(lines.state, "state", not_implemented)(lines.context, device, texture, 0);
     require_hook(lines.draw.set_state, "set_state", not_implemented)(
         lines.draw.context, device, plain_lines
@@ -338,7 +326,6 @@ void render_draw_lightning(
                 draw_segment(lines, device, a, b, style);
         }
     }
-    finish(lines);
 }
 
 void render_draw_textured_beam(

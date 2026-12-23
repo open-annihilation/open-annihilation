@@ -3,6 +3,7 @@
 
 // Solid interface shapes and the lifetime of cursor animations and brush colours.
 #include "oa/kingdoms/present/core.hpp"
+#include "oa/kingdoms/present/core/drawing_lock.hpp"
 #include "oa/kingdoms/present/core/picture_tiles.hpp"
 #include "oa/kingdoms/present/core/require_hook.hpp"
 
@@ -137,10 +138,10 @@ void paint(
     std::span<const HandlerQuad> quads
 ) {
     auto* context = draw.context;
-    const auto holder = require_hook(draw.holder, "draw holder", not_implemented);
-    auto& current = holder(context);
-    const auto device =
-        require_hook(draw.acquire, "acquire renderer", not_implemented)(context, current);
+    const DrawingLock lock(
+        draw, not_implemented, "draw holder", "acquire renderer", "release renderer"
+    );
+    const auto device = lock.device;
     if (!state)
         begin_shape(draw, device);
     const auto query = require_hook(draw.query_value, "query_value", not_implemented);
@@ -166,7 +167,6 @@ void paint(
         if (state && *state != copy_state)
             blend(context, device, copy_state);
     }
-    require_hook(draw.leave, "release renderer", not_implemented)(context, holder(context));
 }
 
 /// Returns a cursor's zero-terminated file or sequence name.
@@ -427,10 +427,10 @@ void ui_hud_draw_scene_node(
     uint32_t alpha
 ) {
     const auto& draw = scene.draw;
-    auto* context = draw.context;
-    const auto holder = require_hook(draw.holder, "draw holder", not_implemented);
-    const auto device =
-        require_hook(draw.acquire, "acquire renderer", not_implemented)(context, holder(context));
+    const DrawingLock lock(
+        draw, not_implemented, "draw holder", "acquire renderer", "release renderer"
+    );
+    const auto device = lock.device;
     const bool fading = static_cast<uint8_t>(fade) != 0;
     if (frame.child_count) {
         if (!scene.access.resolve || !frame.data)
@@ -446,7 +446,6 @@ void ui_hud_draw_scene_node(
     } else {
         draw_leaf(scene, device, frame, at, shadow != 0, fading, alpha);
     }
-    require_hook(draw.leave, "release renderer", not_implemented)(context, holder(context));
 }
 
 void ui_hud_draw_cell_quad(const HandlerDrawHooks& draw, const PictureRect& rect, uint32_t colour) {
@@ -466,9 +465,10 @@ void render_draw_marker_line(
     constexpr int32_t texture_stage = 1;
     constexpr int32_t line_list = 2;
     auto* context = draw.context;
-    const auto holder = require_hook(draw.holder, "draw holder", not_implemented);
-    const auto device =
-        require_hook(draw.acquire, "acquire renderer", not_implemented)(context, holder(context));
+    const DrawingLock lock(
+        draw, not_implemented, "draw holder", "acquire renderer", "release renderer"
+    );
+    const auto device = lock.device;
     const HandlerVertex vertices[2]{
         {float(from.x), float(from.y), 0, 1, colour, 0, 0, 0},
         {float(to.x), float(to.y), 0, 1, colour, 0, 0, 0}
@@ -480,7 +480,6 @@ void render_draw_marker_line(
     require_hook(draw.lines, "draw marker line", not_implemented)(
         context, device, line_list, std::span{vertices}
     );
-    require_hook(draw.leave, "release renderer", not_implemented)(context, holder(context));
 }
 
 void GraphicsHandler::draw_frame(int32_t x, int32_t y, int32_t width, int32_t height) const {

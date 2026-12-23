@@ -3,6 +3,7 @@
 
 // Model emitters, particle drawing and lightning.
 
+#include "oa/kingdoms/present/core/drawing_lock.hpp"
 #include "oa/kingdoms/present/core/require_hook.hpp"
 #include "oa/kingdoms/present/effects/render_effects_07.hpp"
 
@@ -26,6 +27,13 @@ constexpr int world_fraction_bits = 16;
 constexpr int owner_tag_shift = 24;
 
 using core::require_hook;
+
+/// Holds the drawing device for one particle batch.
+auto lock_particles(const ParticleDrawHooks& hooks) {
+    return core::DrawingLock(
+        hooks, hooks.enter, hooks.leave, not_implemented, "draw holder", "enter draw", "leave draw"
+    );
+}
 
 /// Starts an empty list with both links pointing back to the sentinel.
 void start_list(
@@ -66,18 +74,6 @@ void emit_puff(
     );
 }
 
-/// Acquires the current draw holder and returns its device.
-oa_ref32 enter_draw(const ParticleDrawHooks& hooks) {
-    const auto holder = require_hook(hooks.holder, "draw holder", not_implemented)(hooks.context);
-    return require_hook(hooks.enter, "enter draw", not_implemented)(hooks.context, holder);
-}
-
-/// Looks up the holder again at the end of a draw.
-void leave_draw(const ParticleDrawHooks& hooks) {
-    const auto holder = require_hook(hooks.holder, "draw holder", not_implemented)(hooks.context);
-    require_hook(hooks.leave, "leave draw", not_implemented)(hooks.context, holder);
-}
-
 /// Walks the live nodes in link order. Projection and clipping belong to the sprite draw.
 template <class Particle, class Draw>
 void draw_sprites(
@@ -86,7 +82,7 @@ void draw_sprites(
     const ParticleDrawHooks& hooks,
     Draw draw
 ) {
-    enter_draw(hooks);
+    const auto lock = lock_particles(hooks);
     const auto node = [&](oa_ref32 slot) -> const ParticleNode<Particle>& {
         if (!slot || slot > nodes.size())
             not_implemented("particle list");
@@ -94,7 +90,6 @@ void draw_sprites(
     };
     for (auto i = node(emitter.sentinel).next; i != emitter.sentinel; i = node(i).next)
         draw(node(i).particle);
-    leave_draw(hooks);
 }
 
 using Coordinates = std::array<int32_t, 3>;
@@ -331,7 +326,8 @@ void render_submit_point_batch(
     const ParticleView& camera,
     const ParticleDrawHooks& hooks
 ) {
-    const auto device = enter_draw(hooks);
+    const auto lock = lock_particles(hooks);
+    const auto device = lock.device;
     const auto& list = storage.slot.emitter.list;
     size_t count = 0;
     for (auto i = storage.slot.sentinel.next; i != list.sentinel; i = nodes[i].next) {
@@ -362,7 +358,6 @@ void render_submit_point_batch(
             hooks.context, device, point_list, {storage.vertices.data(), count}
         );
     }
-    leave_draw(hooks);
 }
 
 void render_draw_sprite_list(
@@ -402,14 +397,13 @@ void render_draw_list_frames(
             not_implemented("hail particle list");
         return store.nodes[offset / stride];
     };
-    enter_draw(hooks);
+    const auto lock = lock_particles(hooks);
     for (auto i = node(emitter.sentinel).next; i != emitter.sentinel; i = node(i).next) {
         const auto& p = node(i).particle;
         view::render_blit_keyed_sprite(
             camera.game, camera.clip, {p.position, {}, p.animation}, camera.sprites
         );
     }
-    leave_draw(hooks);
 }
 
 void render_draw_sequence_frames(

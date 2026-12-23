@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include "oa/kingdoms/present/core/drawing_lock.hpp"
 #include "oa/kingdoms/present/core/require_hook.hpp"
 #include "oa/kingdoms/present/view/camera.hpp"
 
@@ -574,10 +575,8 @@ void render_draw_clipped_beam(
     const auto ink = (flags & selected) ? yellow : white;
 
     const auto& draw = hooks.draw;
-    const auto holder = require_hook(draw.holder, "holder", not_implemented);
-    auto& target = holder(draw.context);
-    const auto backend =
-        require_hook(draw.acquire, "acquire", not_implemented)(draw.context, target);
+    const core::DrawingLock lock(draw, not_implemented);
+    const auto backend = lock.device;
     require_hook(hooks.state, "state", not_implemented)(hooks.context, backend, outline_mode, 0);
     OutlineVertices vertices{};
     const auto lines =
@@ -586,8 +585,6 @@ void render_draw_clipped_beam(
         require_hook(hooks.submit, "submit", not_implemented)(
             hooks.context, backend, line_list, lines
         );
-    auto& locked = holder(draw.context);
-    require_hook(draw.leave, "leave", not_implemented)(draw.context, locked);
 }
 
 std::span<const std::string_view> camera_not_implemented() noexcept {

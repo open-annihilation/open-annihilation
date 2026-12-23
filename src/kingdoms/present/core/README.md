@@ -27,6 +27,8 @@ Target `oa-kingdoms-present-core`, header `oa/kingdoms/present/core.hpp`, namesp
 
 `require_hook` (`oa/kingdoms/present/core/require_hook.hpp`) is the one guard for a service an owner binds: it hands the binding back, or calls the stop function it is given with the service's name when the binding is unset. The presentation modules and the battle display each pass their own `not_implemented`.
 
+`DrawingLock` (`oa/kingdoms/present/core/drawing_lock.hpp`) holds the drawing device for one scope. It asks for the current holder again on release, even when another draw ran inside that scope.
+
 Two shared calls are already usable from a test of this library. `oa::formats::jpeg::decode` takes the picture bytes and an optional palette. `oa::formats::palette_sets::build_tables` takes a palette of 1024 bytes. An empty picture is refused, and a palette of any other size is refused.
 
 `kingdoms-present-core` prints every registered name, checks each unit's list, checks those two calls, checks that `require_hook` returns a bound service and stops on an unset one with its name, and checks that calling `not_implemented` ends the program and writes the name it was given.

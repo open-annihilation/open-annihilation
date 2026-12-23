@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include "oa/kingdoms/present/core/drawing_lock.hpp"
 #include "oa/kingdoms/present/core/require_hook.hpp"
 #include "oa/kingdoms/present/terrain/sections.hpp"
 
@@ -209,27 +210,6 @@ void split(
     }
 }
 
-/// Keeps the renderer acquired until the last picture block has been released.
-struct RendererLock {
-    const core::HandlerDrawHooks& draw;
-    oa_ref32 device{};
-
-    /// Acquires the current holder's backend for one picture.
-    explicit RendererLock(const core::HandlerDrawHooks& operations) : draw(operations) {
-        auto& holder =
-            require_hook(draw.holder, "draw holder", core::not_implemented)(draw.context);
-        device = require_hook(draw.acquire, "acquire renderer", core::not_implemented)(
-            draw.context, holder
-        );
-    }
-
-    /// Releases the current holder even when the picture could not be loaded.
-    ~RendererLock() {
-        auto& holder = draw.holder(draw.context);
-        require_hook(draw.leave, "leave renderer", core::not_implemented)(draw.context, holder);
-    }
-};
-
 /// Finds the newest matching section. Double periods adjust the opposite
 /// coordinate before the name check and keep doing so through earlier entries.
 KingdomsTerrainTexel lookup(std::span<const KingdomsTerrainTile> tiles, KingdomsGraphicCell cell) {
@@ -319,7 +299,9 @@ void render_load_terrain_section(
         if (std::find_if(present.rbegin(), present.rend(), [&](const auto& tile) {
                 return tile.texture_name == cell.texture_name;
             }) == present.rend()) {
-            const RendererLock lock(draw);
+            const core::DrawingLock lock(
+                draw, core::not_implemented, "draw holder", "acquire renderer", "leave renderer"
+            );
             const auto device = lock.device;
             const auto dds =
                 require_hook(draw.query_value, "query renderer", core::not_implemented)(
@@ -448,7 +430,9 @@ oa_ref32 upload_ground_section(
     std::array<uint8_t, section_bytes> block;
     if (!read_section(assets, section, palette, held, block))
         return 0;
-    const RendererLock lock(draw);
+    const core::DrawingLock lock(
+        draw, core::not_implemented, "draw holder", "acquire renderer", "leave renderer"
+    );
     const auto device = lock.device;
     require_hook(hooks.state, "set terrain state", core::not_implemented)(
         hooks.context, device, terrain_state, 0

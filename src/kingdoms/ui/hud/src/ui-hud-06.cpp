@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Radar pictures and camera outline, player logos and phase timing display.
+#include "oa/kingdoms/present/core/drawing_lock.hpp"
 #include "oa/kingdoms/present/core/require_hook.hpp"
 #include "oa/kingdoms/ui/hud.hpp"
 
@@ -41,18 +42,6 @@ constexpr int32_t triangle_fan = 6;
 constexpr int32_t line_strip = 3;
 constexpr int32_t fractional_bits = 16;
 
-/// Locks the current drawing backend, including nested picture draws.
-oa_ref32 acquire(const HandlerDrawHooks& draw) {
-    auto& holder = require_hook(draw.holder, "holder", not_implemented)(draw.context);
-    return require_hook(draw.acquire, "acquire", not_implemented)(draw.context, holder);
-}
-
-/// Balances one drawing acquisition.
-void leave(const HandlerDrawHooks& draw) {
-    auto& holder = require_hook(draw.holder, "holder", not_implemented)(draw.context);
-    require_hook(draw.leave, "leave", not_implemented)(draw.context, holder);
-}
-
 /// Rounds a wrapped pixel coordinate to single precision.
 float pixel(uint32_t coordinate) {
     return static_cast<float>(static_cast<int32_t>(coordinate));
@@ -81,7 +70,8 @@ void ui_hud_draw_rect_edge(
     const RadarPanel& panel, oa_ref32 picture, oa_ref32 surface, const RadarDraw& render
 ) {
     const auto& draw = render.draw;
-    const auto backend = acquire(draw);
+    const present::core::DrawingLock lock(draw, not_implemented);
+    const auto backend = lock.device;
     const int32_t tw = panel.tile_width;
     const int32_t th = panel.tile_height;
     const int32_t width = panel.width;
@@ -116,7 +106,6 @@ void ui_hud_draw_rect_edge(
             white
         );
     }
-    leave(draw);
 }
 
 void ui_hud_draw_rect_frame(const Radar& radar, const RadarDraw& render) {
@@ -124,7 +113,8 @@ void ui_hud_draw_rect_frame(const Radar& radar, const RadarDraw& render) {
     panel = radar.blink.panel;
     const auto& draw = render.draw;
     const auto& hooks = render.hooks;
-    const auto backend = acquire(draw);
+    const present::core::DrawingLock lock(draw, not_implemented);
+    const auto backend = lock.device;
     const auto state = require_hook(draw.set_state, "set_state", not_implemented);
     state(draw.context, backend, copy_state);
     state(draw.context, backend, opaque_state);
@@ -214,7 +204,6 @@ void ui_hud_draw_rect_frame(const Radar& radar, const RadarDraw& render) {
         require_hook(draw.release_surface, "release_surface", not_implemented)(
             draw.context, backend, surface
         );
-    leave(draw);
 }
 
 void ui_hud_draw_message_logo(
@@ -234,7 +223,8 @@ void ui_hud_draw_message_logo(
     if (!picture)
         not_implemented("message logo frame");
     const auto& draw = hooks.draw;
-    const auto backend = acquire(draw);
+    const present::core::DrawingLock lock(draw, not_implemented);
+    const auto backend = lock.device;
     const auto state = require_hook(draw.set_state, "set_state", not_implemented);
     state(draw.context, backend, overlay_state);
     require_hook(hooks.mode, "mode", not_implemented)(hooks.context, backend, logo_mode);
@@ -256,7 +246,6 @@ void ui_hud_draw_message_logo(
     require_hook(draw.blit_sprite, "blit_sprite", not_implemented)(
         draw.context, backend, texture, vertices
     );
-    leave(draw);
 }
 
 namespace {

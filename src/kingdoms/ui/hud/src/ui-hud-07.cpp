@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Battle frame and selection drawing.
+#include "oa/kingdoms/present/core/drawing_lock.hpp"
 #include "oa/kingdoms/present/core/require_hook.hpp"
 #include "oa/kingdoms/ui/hud.hpp"
 #include "oa/base/geometry/camera.hpp"
@@ -35,6 +36,19 @@ constexpr int32_t bar_height = 48;
 
 using present::core::require_hook;
 
+/// Holds the drawing device for one battle display pass.
+auto lock_frame(const BattleFrameHooks& h) {
+    return present::core::DrawingLock(
+        h,
+        h.acquire,
+        h.release,
+        not_implemented,
+        "drawing holder",
+        "acquire device",
+        "release device"
+    );
+}
+
 /// Checks an index against the storage supplied by the match.
 template <class T, size_t Extent>
 T& at(std::span<T, Extent> store, size_t index, const char* name) {
@@ -51,18 +65,6 @@ int32_t add(int32_t a, int32_t b) {
 /// Subtracts two signed coordinates with 32-bit wraparound.
 int32_t sub(int32_t a, int32_t b) {
     return int32_t(uint32_t(a) - uint32_t(b));
-}
-
-/// Opens one drawing level on the shared device.
-oa_ref32 acquire(const BattleFrameHooks& h) {
-    const auto holder = require_hook(h.holder, "drawing holder", not_implemented)(h.context);
-    return require_hook(h.acquire, "acquire device", not_implemented)(h.context, holder);
-}
-
-/// Finishes one drawing level.
-void release(const BattleFrameHooks& h) {
-    const auto holder = require_hook(h.holder, "drawing holder", not_implemented)(h.context);
-    require_hook(h.release, "release device", not_implemented)(h.context, holder);
 }
 
 /// Enters the current text context.
@@ -153,7 +155,8 @@ void ui_hud_draw_selection_plate(
     constexpr int32_t above = 2;
     constexpr int32_t below = 3;
     const auto& h = v.hooks;
-    const auto device = acquire(h);
+    const auto lock = lock_frame(h);
+    const auto device = lock.device;
     require_hook(h.state, "bar texture state", not_implemented)(h.context, device, textured);
     h.state(h.context, device, bar_state);
     if (unit.health > 0) {
@@ -177,7 +180,6 @@ void ui_hud_draw_selection_plate(
             &unit
         );
     }
-    release(h);
 }
 
 void ui_hud_pose_unit_model(const BattleView& v, const KingdomsUnit& unit) {
@@ -237,10 +239,10 @@ void ui_hud_pose_unit_model(const BattleView& v, const KingdomsUnit& unit) {
         );
         vertices[i] = {float(x), float(y), 0, 1, colour, 0, 0, 0};
     }
-    const auto device = acquire(h);
+    const auto lock = lock_frame(h);
+    const auto device = lock.device;
     require_hook(h.bind, "bind lines", not_implemented)(h.context, device, line_stage, 0);
     require_hook(h.lines, "draw lines", not_implemented)(h.context, device, line_list, vertices);
-    release(h);
 }
 
 namespace {
@@ -419,7 +421,8 @@ void ui_hud_refresh_selection(BattleView& v, int32_t draw) {
     const auto& d = v.display;
     auto& g = v.game;
     phase(v, 5);
-    const auto device = acquire(h);
+    const auto lock = lock_frame(h);
+    const auto device = lock.device;
     require_hook(h.pass, "selection pass", not_implemented)(h.context, device, scene_pass);
     require_hook(h.state, "selection state", not_implemented)(h.context, device, scene_state);
     if (d.blood && d.blood_spots && d.spots_node)
@@ -502,7 +505,6 @@ void ui_hud_refresh_selection(BattleView& v, int32_t draw) {
             require_hook(h.node, "overlay node", not_implemented)(h.context, d.overlay);
     }
     require_hook(h.input, "input marker", not_implemented)(h.context, g.input_block);
-    release(h);
 }
 
 namespace {
@@ -676,7 +678,8 @@ void ui_hud_refresh_ingame_desktop(BattleView& v, int32_t draw) {
     constexpr uint16_t slowing = 4;
     const auto& h = v.hooks;
     auto& d = v.display;
-    const auto device = acquire(h);
+    const auto lock = lock_frame(h);
+    const auto device = lock.device;
     require_hook(h.clip, "battle viewport", not_implemented)(
         h.context, device, {0, 0, sub(d.width, panel_width), sub(d.height, bar_height)}
     );
@@ -772,6 +775,5 @@ void ui_hud_refresh_ingame_desktop(BattleView& v, int32_t draw) {
     if (v.game.phase_timer.gap && draw)
         require_hook(h.path, "path display", not_implemented)(h.context);
     phase(v, 5);
-    release(h);
 }
 } // namespace oa::kingdoms::ui::hud
