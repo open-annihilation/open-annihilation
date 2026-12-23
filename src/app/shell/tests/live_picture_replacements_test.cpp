@@ -8,6 +8,7 @@
 
 #include "oa/app/shell/renderer_picture.hpp"
 #include "oa/present/gpu_world/face_textures.hpp"
+#include "oa/present/materials/lighting.hpp"
 #include "oa/present/renderer.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/scratch_directory.hpp"
@@ -301,6 +302,14 @@ void check_the_models_of_a_processor_drawn_picture() {
     OA_CHECK(gpu::bound_model_replacements() != nullptr);
     if (gpu::bound_model_replacements() != nullptr)
         OA_CHECK(gpu::bound_model_replacements()->texture_count() == 1);
+
+    // Legacy 3D binds the map's sun and no faces; a processor-drawn frame
+    // after it takes the sun away too.
+    oa::app::bind_live_picture_replacements(Renderer::legacy_3d, player, "maps/some map.tnt");
+    OA_CHECK(gpu::bound_drawing_replacements() == nullptr);
+    OA_CHECK(oa::present::materials::draw_light().enabled);
+    oa::app::bind_live_picture_replacements(Renderer::software, player, "maps/some map.tnt");
+    OA_CHECK(!oa::present::materials::draw_light().enabled);
 }
 
 /// With no pack, a bind for a processor-drawn picture reads the folders once:

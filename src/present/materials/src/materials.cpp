@@ -18,14 +18,14 @@ namespace {
 
 static_assert(max_name_bytes == oa::formats::graphics_pack::max_archive_name_bytes);
 
-/// Gives each shader set a fresh number, even across lookup lifetimes.
-/// Zero means the renderer has yet to read a set.
 /// Returns the next lookup's number (Lookup::serial), from 1.
 uint64_t next_lookup_serial() noexcept {
     static std::atomic<uint64_t> last{0};
     return ++last;
 }
 
+/// Gives each shader set a fresh number, even across lookup lifetimes.
+/// Zero means the renderer has yet to read a set.
 uint64_t next_shader_generation() noexcept {
     static std::atomic<uint64_t> next{1};
     return next.fetch_add(1, std::memory_order_relaxed);

@@ -2628,14 +2628,20 @@ bool Runtime::draw_match_surface() {
         remember_placed_view(place[0], place[1]);
     }
     // A renderer that leaves the battlefield to the processor reads the
-    // installed packs' models here, before the units are planned from them.
-    // One that draws it on the card binds its packs with its own frame, and
-    // a frame the processor draws for it, far out or with no window, keeps
-    // what that bound.
-    if (!live_renderer_active() && !full_presentation() &&
-        !oa::ui::engine_settings::renderer_info(asked_renderer()).can.draws_on_card)
+    // installed packs' models here, before the units are planned from them,
+    // whether the player chose it or it draws in place of a renderer the
+    // machine cannot run. One that draws the battlefield on the card binds
+    // its packs with its own frame. A headless check has no window to run
+    // such a renderer in: where it asks for one, a frame the processor draws
+    // keeps what that renderer bound.
+    const auto on_card = [](oa::ui::engine_settings::Renderer renderer) {
+        return oa::ui::engine_settings::renderer_info(renderer).can.draws_on_card;
+    };
+    if (const auto drawing = active_renderer();
+        !live_renderer_active() && !on_card(drawing) &&
+        !(options_.headless_check && on_card(asked_renderer())))
         bind_live_picture_replacements(
-            active_renderer(), user_folder(), played_map_name(), played_mod_graphics_packs()
+            drawing, user_folder(), played_map_name(), played_mod_graphics_packs()
         );
     // The frame's place between the ticks. Each draw notes the tick the
     // match is on first, so that the poses of the tick before are at hand.

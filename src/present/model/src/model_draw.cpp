@@ -310,14 +310,16 @@ void finish_image_pass(ModelRenderer& renderer, Sprite& image, const Sprite* tar
 // Draws the pieces a pass names of a model a graphics pack gave into an
 // image, with the pack's own pictures and the owner's colour, through the
 // raster every game shares: what build_model_image and
-// build_shaded_model_image draw of such a model.
+// build_shaded_model_image draw of such a model. `first_frame` shows the
+// first frame of its running pictures.
 void draw_pack_image(
     ModelRenderer& renderer,
     Sprite& image,
     const ModelRef& model,
     uint8_t owner,
     int32_t pass,
-    bool lit
+    bool lit,
+    bool first_frame
 ) {
     thread_local std::vector<scene::MeshPiece> pieces;
     Sprite* target = begin_image_pass(renderer, image, model, pass);
@@ -341,7 +343,7 @@ void draw_pack_image(
     look.policy = &renderer.policy;
     look.team = renderer.team_colors[owner % std::size(renderer.team_colors)];
     look.lit = lit;
-    look.still = pass != pass_moving_pieces;
+    look.still = first_frame;
     if (const present::DisplayContext* display = present::display_context();
         lit && display != nullptr && display->shade_table != nullptr)
         look.shade = {display->shade_table, static_cast<std::size_t>(present::shade_table_size)};
@@ -920,13 +922,12 @@ void allocate_depth_image(present::SpriteBuffer& image, int32_t width, int32_t h
 
 namespace {
 
-// Measures a model and builds its image into `image`, as prepare_model_image
-// builds the draw state's; false when the image cannot be allocated.
-bool build_image_into(
-    ModelRenderer& renderer,
+// Measures a model and allocates its image; false when it cannot be
+// allocated.
+bool allocate_image_for(
+    const ModelRenderer& renderer,
     const ModelRef& model,
     bool attached,
-    int32_t pass,
     present::SpriteBuffer& image,
     const ImageFrame* retained_frame = nullptr,
     std::optional<bool> retained_depth = std::nullopt
@@ -948,10 +949,32 @@ bool build_image_into(
         return false;
     image.sprite.origin_x = static_cast<int16_t>(frame.origin_x);
     image.sprite.origin_y = static_cast<int16_t>(frame.origin_y);
-    if (!is_building(unit) || (renderer.graphics_flags & graphics_shading) == 0)
-        build_model_image(renderer, image.sprite, model, unit.owner_index, pass);
-    else
+    return true;
+}
+
+// Tells whether a unit's image takes the light: a building's, with shading on.
+bool takes_light(const ModelRenderer& renderer, const Unit& unit) noexcept {
+    return is_building(unit) && (renderer.graphics_flags & graphics_shading) != 0;
+}
+
+// Measures a model and builds its image into `image`, as prepare_model_image
+// builds the draw state's; false when the image cannot be allocated.
+bool build_image_into(
+    ModelRenderer& renderer,
+    const ModelRef& model,
+    bool attached,
+    int32_t pass,
+    present::SpriteBuffer& image,
+    const ImageFrame* retained_frame = nullptr,
+    std::optional<bool> retained_depth = std::nullopt
+) {
+    if (!allocate_image_for(renderer, model, attached, image, retained_frame, retained_depth))
+        return false;
+    const Unit& unit = *model.unit;
+    if (takes_light(renderer, unit))
         build_shaded_model_image(renderer, image.sprite, model, unit.owner_index, pass);
+    else
+        build_model_image(renderer, image.sprite, model, unit.owner_index, pass);
     return true;
 }
 
@@ -980,18 +1003,29 @@ bool builds_in_composite(const ModelRenderer& renderer, const ModelRef& model, i
 // Draws every visible piece of a model a graphics pack gave that has no kept
 // image, in the place of the order where draw_piece_flat draws a shipped
 // model's pieces: from an image the shared raster fills, with a depth
-// plane, laid at the unit's place.
+// plane, laid at the unit's place. Its running pictures run unless
+// `first_frame` holds them, as that model's do.
 void draw_pack_pieces(
     ModelRenderer& renderer,
     Surface* target,
     const ModelRef& model,
     int32_t camera_x,
-    int32_t camera_z
+    int32_t camera_z,
+    bool first_frame
 ) {
     thread_local present::SpriteBuffer image;
-    if (!build_image_into(renderer, model, true, pass_all_pieces, image))
+    if (!allocate_image_for(renderer, model, true, image))
         return;
     const Unit& unit = *model.unit;
+    draw_pack_image(
+        renderer,
+        image.sprite,
+        model,
+        unit.owner_index,
+        pass_all_pieces,
+        takes_light(renderer, unit),
+        first_frame
+    );
     const uint32_t samples = renderer.samples;
     present::draw_sprite(
         target,
@@ -1368,7 +1402,7 @@ void unit_model_pass(
             if (!draws)
                 return;
             if (from_pack(carried)) {
-                draw_pack_pieces(renderer, target, carried, camera_x, camera_z);
+                draw_pack_pieces(renderer, target, carried, camera_x, camera_z, first_frame);
                 return;
             }
             const formats::objects3d::Model& child_source = carried.instance->model();
@@ -1517,7 +1551,7 @@ void draw_model_pieces(
     bool first_frame
 ) {
     if (from_pack(model)) {
-        draw_pack_pieces(renderer, target, model, camera_x, camera_z);
+        draw_pack_pieces(renderer, target, model, camera_x, camera_z, first_frame);
         return;
     }
     const formats::objects3d::Model& source = model.instance->model();
@@ -1609,7 +1643,7 @@ void build_model_image(
     ModelRenderer& renderer, Sprite& image, const ModelRef& model, uint8_t owner, int32_t pass
 ) {
     if (from_pack(model)) {
-        draw_pack_image(renderer, image, model, owner, pass, false);
+        draw_pack_image(renderer, image, model, owner, pass, false, pass != pass_moving_pieces);
         return;
     }
     thread_local std::vector<present::DepthVertex> projected;
@@ -1654,7 +1688,7 @@ void build_shaded_model_image(
     };
 
     if (from_pack(model)) {
-        draw_pack_image(renderer, image, model, owner, pass, true);
+        draw_pack_image(renderer, image, model, owner, pass, true, pass != pass_moving_pieces);
         return;
     }
     thread_local std::vector<present::DepthVertex> projected;

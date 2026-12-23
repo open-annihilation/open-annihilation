@@ -105,7 +105,12 @@ int main(int argc, char** argv) {
              "pack surfaces: Software, damaged: commander 1 of team ",
              "pack surfaces: Hardware 2D, finished: commander 0 of team ",
              "pack surfaces: Hardware 2D, finished: commander 1 of team ",
+             "pack surfaces: Hardware 2D, being built: commander 0 of team ",
+             "pack surfaces: Hardware 2D, being built: commander 1 of team ",
+             "pack surfaces: Hardware 2D, damaged: commander 0 of team ",
+             "pack surfaces: Hardware 2D, damaged: commander 1 of team ",
              "pixels, all by a replaced unit",
+             "pack surfaces: Hardware 2D in place of Full 3D draws the pack's model",
              "pack surfaces: Software draws the whole pack as its model alone",
              "pack surfaces: Hardware 2D's battlefield is Software's, pixel for pixel",
              // The model's file and its two pictures of 64 by 64, and no

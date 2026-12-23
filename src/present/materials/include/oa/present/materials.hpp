@@ -494,8 +494,11 @@ class Lookup {
         std::size_t shaders{};        ///< how many packs or packages give shaders
     };
 
-    /// Counts what the lookup holds, part by part: what the installed packs
-    /// cost a renderer that reads them.
+    /// Counts what the lookup holds, part by part. A match that draws a
+    /// pack's models holds more beside it: a copy of each of their pictures,
+    /// a quarter as many bytes again for its palette indices, and ten times
+    /// that quarter for a picture in its owner's colour, one for each team
+    /// (model_binding::Replacements).
     ///
     /// @return the bytes and counts
     [[nodiscard]] HeldParts held_parts() const noexcept;

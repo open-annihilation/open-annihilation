@@ -28,6 +28,10 @@ if(BUILD_TESTING)
   endforeach()
   # The feature records the feature plans read.
   target_link_libraries(oa-model-render-sprite-placement-test PRIVATE oa-sim-feature-runtime)
+  # The installed game's models and their textures.
+  target_link_libraries(oa-model-render-model-draw-test PRIVATE oa-test-game-data)
+  oa_add_game_data_test(model-render-model-draw-data oa-model-render-model-draw-test --data)
+  set_tests_properties(model-render-model-draw-data PROPERTIES TIMEOUT 300)
   # The installed game's texture archives.
   target_link_libraries(oa-model-render-model-library-test PRIVATE oa-test-game-data)
   oa_add_game_data_test(model-render-model-library-data oa-model-render-model-library-test --data)

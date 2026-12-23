@@ -17,6 +17,7 @@
 #include "match_models.hpp"
 #include "oa/app/package_install/oagfx.hpp"
 #include "oa/base/fnv1a.hpp"
+#include "oa/present/gpu_world/face_textures.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -1010,28 +1011,38 @@ int Runtime::check_pack_surfaces(const fs::path& example) {
               << differences[differences.size() * 99 / 100] << ", most " << differences.back()
               << "\n";
 
-    // Being built, with a twentieth left, and then damaged to half.
+    // Being built, with a twentieth left, and then damaged to half: the
+    // two frames, each read at the named points of both commanders.
     auto& records = match_->world().record;
-    for (const uint16_t unit : units)
-        records.units[unit].build_remaining = 0.05F;
-    release_model_images();
-    const Shown building = processor_frame(Renderer::software);
-    read_named_points(building, "Software, being built: ", palette_colour);
-    require(building.rgb != finished.rgb, "a commander being built is drawn as a finished one");
-    std::array<int16_t, 2> healths{};
-    for (std::size_t index = 0; index < units.size(); ++index) {
-        records.units[units[index]].build_remaining = 0.0F;
-        healths[index] = records.units[units[index]].health;
-        records.units[units[index]].health = static_cast<int16_t>(healths[index] / 2);
-        records.units[units[index]].health_percent = 50;
-    }
-    release_model_images();
-    const Shown damaged = processor_frame(Renderer::software);
-    read_named_points(damaged, "Software, damaged: ", palette_colour);
-    for (std::size_t index = 0; index < units.size(); ++index) {
-        records.units[units[index]].health = healths[index];
-        records.units[units[index]].health_percent = 100;
-    }
+    const auto unfinished_frames = [&](Renderer drawing, const std::string& name) {
+        for (const uint16_t unit : units)
+            records.units[unit].build_remaining = 0.05F;
+        release_model_images();
+        std::array<Shown, 2> frames{};
+        frames[0] = processor_frame(drawing);
+        read_named_points(frames[0], name + ", being built: ", palette_colour);
+        require(
+            frames[0].rgb != finished.rgb, name + " draws a commander being built as a finished one"
+        );
+        std::array<int16_t, 2> healths{};
+        for (std::size_t index = 0; index < units.size(); ++index) {
+            records.units[units[index]].build_remaining = 0.0F;
+            healths[index] = records.units[units[index]].health;
+            records.units[units[index]].health = static_cast<int16_t>(healths[index] / 2);
+            records.units[units[index]].health_percent = 50;
+        }
+        release_model_images();
+        frames[1] = processor_frame(drawing);
+        read_named_points(frames[1], name + ", damaged: ", palette_colour);
+        for (std::size_t index = 0; index < units.size(); ++index) {
+            records.units[units[index]].health = healths[index];
+            records.units[units[index]].health_percent = 100;
+        }
+        release_model_images();
+        return frames;
+    };
+    const std::array<Shown, 2> software_unfinished =
+        unfinished_frames(Renderer::software, "Software");
 
     // The model and its two pictures alone give the same frame as the whole
     // pack: nothing else of a pack is drawn here.
@@ -1064,7 +1075,31 @@ int Runtime::check_pack_surfaces(const fs::path& example) {
             hardware.rgb == finished.rgb,
         "Hardware 2D's battlefield is not Software's"
     );
+    const std::array<Shown, 2> hardware_unfinished =
+        unfinished_frames(Renderer::hardware_2d, "Hardware 2D");
+    for (std::size_t state = 0; state < hardware_unfinished.size(); ++state)
+        require(
+            hardware_unfinished[state].rgb == software_unfinished[state].rgb,
+            "Hardware 2D's battlefield is not Software's with a commander being built or damaged"
+        );
     std::cout << "pack surfaces: Hardware 2D's battlefield is Software's, pixel for pixel\n";
+
+    // Hardware 2D drawing in place of Full 3D, which the player chose and the
+    // machine does not run, reads the pack's models as well.
+    choose(Renderer::full_3d);
+    oa::present::gpu_world::bind_model_replacements(nullptr);
+    release_model_images();
+    const Shown stepped_down = processor_frame(Renderer::hardware_2d);
+    for (const uint16_t unit : units)
+        require(
+            draw_of(unit).model.prepared->mesh.from_pack,
+            "Hardware 2D in place of Full 3D did not draw a commander from the pack's model"
+        );
+    require(
+        stepped_down.rgb == finished.rgb,
+        "Hardware 2D in place of Full 3D does not draw what it draws when chosen"
+    );
+    std::cout << "pack surfaces: Hardware 2D in place of Full 3D draws the pack's model\n";
 
     // Thirty replaced commanders in Software, with the pack and without it:
     // what the first frame and a later frame cost, and what the game holds.

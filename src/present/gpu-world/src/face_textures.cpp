@@ -405,13 +405,12 @@ const materials::Lookup* bound_model_replacements() noexcept {
 
 void bind_model_replacements(const materials::Lookup* lookup) noexcept {
     // A picture drawn by the processor takes no face picture, sun or shader
-    // of a pack, whatever a card's picture bound before it.
-    if (bound_replacements != nullptr) {
-        keep_drawn_faces = true;
-        bound_replacements = nullptr;
-        materials::bind_draw_light(materials::map_light(nullptr, {}));
-        materials::bind_card_lookup(nullptr);
-    }
+    // of a pack, whatever a card's picture bound before it. A pack that gives
+    // only a sun binds no lookup, so the sun is cleared on its own account.
+    keep_drawn_faces = true;
+    bound_replacements = nullptr;
+    materials::bind_draw_light(materials::map_light(nullptr, {}));
+    materials::bind_card_lookup(nullptr);
     bound_models = lookup != nullptr && lookup->model_count() != 0 ? lookup : nullptr;
 }
 

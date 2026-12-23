@@ -162,7 +162,10 @@ textured quads, twisted ones among them, whole and band by band.
 `model_draw_test.cpp` holds `ground_shadow` to the pixels the draw darkens:
 a vehicle's, an aircraft's and a building's shadows, a vehicle half under
 the water and a digger whose square lies under the water or the ground and
-whose barrel casts alone, and the cases that cast none. The native
+whose barrel casts alone, and the cases that cast none. Its data test holds
+the raster both games share (`model_pipeline::draw_mesh`) to the image
+builders, both planes byte for byte, for every model the installed game
+ships: stretched, team and running pictures, unlit and lit. The native
 checks and the director render pin the frames the match draws through the
 bridge; `native-draw-threads` draws a fight on 1 to 7 bands.
 
