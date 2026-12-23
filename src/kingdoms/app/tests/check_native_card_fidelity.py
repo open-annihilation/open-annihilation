@@ -150,7 +150,7 @@ SCENES = [
         "description": "Zhon terrain, a tree on fire between its back and front flames, commander with shadow, fog edge and HUD",
         "facts": ["zhon palette", "Order after tick 10: LIGHT feature ZonTree04 at 15,63 cells\n",
                   "Burning feature ZonTree04 at 15,63 cells front flame 15 back flame 15\n"],
-        "software_sha256": "4415d766a743ec60976ff39eba14f49741d51f4229830c8317bbc78fcc1f3606",
+        "software_sha256": "9294a9796cd141248749d436451d60cddedd0c14d347b8c1217e8fa5f7988f04",
         "terrain": "Iapur Narrows",
         "size": (640, 480),
         "ticks": 40,

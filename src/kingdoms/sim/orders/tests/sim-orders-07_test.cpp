@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstring>
 #include <iterator>
+#include <optional>
 #include <string_view>
 
 #ifndef _WIN32
@@ -1125,9 +1126,16 @@ struct Strike {
         peer.units = {&peer_member, paired.units_begin != 0 ? 1 : 0, 1};
         squad.index = state.number;
         hooks.sites.squad_position =
-            [](void*, const BuildSquad&, oa::kingdoms::sim::map::CellPoint&) -> uint8_t {
-            return 0;
-        };
+            [](void* c, const BuildSquad& asked, oa::kingdoms::sim::map::CellPoint& place) {
+                auto& w = world(c);
+                if (&asked == &w.partner)
+                    return uint8_t{0};
+                int32_t point[3]{};
+                const auto& helper = *w.hooks.builder_at(c, asked.state);
+                const bool found = sim_average_squad_position(helper, point, 0, w.builders);
+                place = {point[0], point[1], point[2]};
+                return static_cast<uint8_t>(found);
+            };
         viewer.squad = &squad;
         vacant.squad = &empty;
 
@@ -3278,6 +3286,8 @@ struct Fixture {
     OrderStore store{orders, used, 2, 0};
     int32_t measure = 1;
     bool visible = true;
+    /// Where a builder squad has claimed ground, away from its members.
+    std::optional<oa::kingdoms::sim::map::CellPoint> site{};
     int own_reads = 0;
     int other_reads = 0;
     int positions = 0;
@@ -3377,8 +3387,17 @@ struct Fixture {
             auto& x = from(c);
             ++x.positions;
             OA_CHECK(&squad == &x.slots[squad.state]);
-            p = {x.builder.pos_x, x.builder.pos_y, x.builder.pos_z};
-            return x.visible;
+            // The squad being stepped is a flying one, which has no site.
+            const bool flying = squad.state == 22;
+            if (!flying && x.site) {
+                p = *x.site;
+                return x.visible;
+            }
+            int32_t point[3]{};
+            const bool found =
+                sim_average_squad_position(x.helpers[squad.state], point, 0, x.builders);
+            p = {point[0], point[1], point[2]};
+            return static_cast<uint8_t>(found && (flying || x.visible));
         };
         hooks.sites.site_measure = [](void* c, const BuildSquad&, int32_t which) {
             auto& x = from(c);
@@ -3566,7 +3585,7 @@ void opening_assignment(KingdomsGame& game) {
             else
                 OA_CHECK(false);
         }
-        int assigns = 0, ranges = 0, claims = 0, assigned = 0, searches = 0;
+        int assigns = 0, ranges = 0, claims = 0, assigned = 0, searches = 0, places = 0;
         for (uint32_t i = 0; i < row.call_count; ++i) {
             const auto& call = opening_calls[row.first_call + i];
             switch (call.called) {
@@ -3586,6 +3605,9 @@ void opening_assignment(KingdomsGame& game) {
             case opening_calls_radius:
                 ++ranges;
                 break;
+            case opening_calls_center:
+                ++places;
+                break;
             default:
                 break;
             }
@@ -3598,7 +3620,7 @@ void opening_assignment(KingdomsGame& game) {
         OA_CHECK(std::memcmp(&x.states[1], &expected_active, sizeof expected_active) == 0);
         OA_CHECK(x.claims == claims && x.ranges == ranges);
         OA_CHECK(x.assignments == assigns && x.assigned == assigned);
-        OA_CHECK(x.positions == ranges + (row.sample_slot < 0 ? 20 : searches));
+        OA_CHECK(x.positions == ranges + places + (row.sample_slot < 0 ? 20 : searches));
     }
 }
 
@@ -3621,9 +3643,10 @@ void air_orders(KingdomsGame& game) {
         if (row.state_last.offset != 0)
             x.occupy(22, &x.member);
         x.occupy(5, &x.candidate);
-        x.builder.pos_x = 65536;
-        x.builder.pos_y = 131072;
-        x.builder.pos_z = 196608;
+        // A dropped unit goes to the squad's site, not to where its builder stands.
+        x.site = {65536, 131072, 196608};
+        x.builder.pos_x = 52428800;
+        x.builder.pos_z = 26214400;
         x.weapon.damage_default = 100;
         x.slots[22].wake_tick = 0x77777777;
         auto expected = x.slots[22];
@@ -3638,13 +3661,17 @@ void air_orders(KingdomsGame& game) {
         OA_CHECK(x.unit.flagged_node_list == row.unit_flagged);
         OA_CHECK(row.seed_written && state == row.seed_after);
         int assignments = 0, changes = 0, issues = 0, searches = 0, ranges = 0, queued = 0,
-            choices = 0;
+            choices = 0, places = 0;
         for (uint32_t i = 0; i < row.call_count; ++i) {
             const auto& call = air_tick_calls[row.first_call + i];
             const auto* args = call.arguments;
             switch (call.called) {
             case air_tick_calls_search:
                 ++searches;
+                break;
+            case air_tick_calls_builder:
+            case air_tick_calls_center:
+                ++places;
                 break;
             case air_tick_calls_assign:
                 ++assignments;
@@ -3686,7 +3713,7 @@ void air_orders(KingdomsGame& game) {
         }
         OA_CHECK(x.assignments == assignments && x.changes == changes && x.issues == issues);
         OA_CHECK(
-            x.positions == searches + ranges && x.ranges == ranges && x.queued == queued &&
+            x.positions == searches + ranges + places && x.ranges == ranges && x.queued == queued &&
             x.choices == choices
         );
     }

@@ -401,6 +401,7 @@ struct ModelSmoke {
     ModelSmoke(oa_ref32 link) {
         storage.slot.reference = link;
         storage.slot.operations = static_cast<oa_ref32>(effects::ParticleOperations::smoke);
+        storage.slot.emitter.cap = capacity;
         storage.slot.head = 1;
         nodes[0].next = nodes[0].previous = 1;
     }
@@ -999,7 +1000,7 @@ struct Setup {
     std::vector<oa_ref32> wave_pictures{};
     std::vector<effects::ParticleNode<effects::FlameParticle>> flame_nodes{};
     effects::ParticleStore<effects::FlameParticle> flame_store{};
-    sim::features::FeatureEvents feature_events{feature_objects, runtime_seed};
+    sim::features::FeatureEvents feature_events{feature_objects, clock.generator};
     sim::combat::ShotEnv shot_env{};
     sim::combat::DamageScale damage_scale{};
     sim::combat::ShotWalkHooks shot_hooks{};
@@ -1958,6 +1959,11 @@ sim::combat::BeamHooks beam_area(Setup& state);
 /// Line and area spells share the camera, drawing device and caster's muzzle.
 void draw_bolt(Setup& state, const defs::WeaponAssets& assets, KingdomsShot& shot);
 
+/// Moves the near end of every line-of-sight bolt to its caster's weapon, as a
+/// picture of the battle does. A battle that shows no picture calls this at the
+/// end of each frame, so its shots hold what a shown battle's hold.
+void start_viewed_bolts(Setup& state);
+
 /// Starts a hail spell's falling pieces for a shot that has just left the unit.
 void launch_hail(
     Setup& state,
@@ -2156,6 +2162,12 @@ std::string load_battle_panels(Setup& setup);
 
 /// Poses the unit and its attachments once before submitting the scene.
 void display_unit(Setup& active, const KingdomsUnit& unit);
+
+/// Turns the models of the units in the view to their present pose, as drawing
+/// them does. A shot aims at its target's pieces as they last were in a
+/// picture, so a battle that shows none poses them here at the end of each
+/// frame and plays out as a shown one.
+void pose_viewed_units(Setup& active);
 
 /// Updates the panel with the number of selected units and the last selected slot.
 void refresh_unit_panel(void* owner);

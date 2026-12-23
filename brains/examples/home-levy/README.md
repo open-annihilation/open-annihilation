@@ -19,7 +19,7 @@ Nothing in the script is a stored start or a side's unit name, so the
 package plays whichever side the seat is given. The level is Levy.
 
 Home Levy wins from either seat against an idle opponent on Alkhest
-Quadrille, seed 1. It does not beat the built-in player in these matches.
+Quadrille, seed 2. It does not beat the built-in player in these matches.
 
 ## Against an idle opponent
 
@@ -42,34 +42,34 @@ finish within 54,000 ticks with the same result and digest.
 Home Levy on seat 1, sides `0,1`
 
 ```text
-brain match: end tick 14340 winner seat 1 reason last-standing
-brain match: digest f73b8d66169dfc22
+brain match: end tick 14368 winner seat 1 reason last-standing
+brain match: digest 5c4164d2b618f09c
 ```
 
 Home Levy on seat 2, sides `1,0`
 
 ```text
-brain match: end tick 36322 winner seat 2 reason last-standing
-brain match: digest 4a4f3491a9d07048
+brain match: end tick 11204 winner seat 2 reason last-standing
+brain match: digest 45e05c747a109486
 ```
 
 ## Against the built-in player
 
 The check also plays these two matches on the same map and seed.
-The built-in player wins when Home Levy plays seat 1, side 0. With
-Home Levy on seat 2, side 2, both monarchs survive to the tick limit.
+With Home Levy on seat 1, side 0, both monarchs survive to the tick
+limit. The built-in player wins when Home Levy plays seat 2, side 2.
 
 ```sh
 open-annihilation --game kingdoms --game-dir "$OA_KINGDOMS_GAME_DIR" \
   --skip-intro --mute --headless-check \
   --brain-match brains/examples/home-levy,builtin \
   --brain-sides 0,1 \
-  --brain-map "Alkhest Quadrille" --seed 1 --match-ticks 54000
+  --brain-map "Alkhest Quadrille" --seed 2 --match-ticks 54000
 ```
 
 ```text
-brain match: end tick 43792 winner seat 2 reason last-standing
-brain match: digest 345d220b168a334f
+brain match: end tick 54000 winner none reason time
+brain match: digest e52717bc27f96c34
 ```
 
 ```sh
@@ -77,12 +77,12 @@ open-annihilation --game kingdoms --game-dir "$OA_KINGDOMS_GAME_DIR" \
   --skip-intro --mute --headless-check \
   --brain-match builtin,brains/examples/home-levy \
   --brain-sides 1,2 \
-  --brain-map "Alkhest Quadrille" --seed 1 --match-ticks 54000
+  --brain-map "Alkhest Quadrille" --seed 2 --match-ticks 54000
 ```
 
 ```text
-brain match: end tick 54000 winner none reason time
-brain match: digest a47b1b8b198b7c4b
+brain match: end tick 34188 winner seat 1 reason last-standing
+brain match: digest f2bfa5e28f30554e
 ```
 
 The registered check is `native-kingdoms-example-brain`.

@@ -378,7 +378,7 @@ def mind_control(command):
           "Ticks run: 19720 of 19720.",
           display=dict(sides=dict(player="Taros", computer="Aramon"), random_start_locations=False,
                        steps=steps, moves=moves),
-          region=(420, 200, 60, 132, "9c37b84166362d02961deac2d70f5b9dae56e5258e95fa0d02bf662ccc6afee7"))
+          region=(420, 200, 60, 132, "35b050696392fb962a44bccf056a2bd6e521f63e56d27438a1dca3048cc68a79"))
 
 
 def both_computers(command):
@@ -409,17 +409,17 @@ def conversion(command):
     # The lodestone on the sacred site south of the start pays for the hall
     # and the mage. The hall is slot 30 and the mage it trains is slot 134;
     # he waits beside the start, inside the opening view. The computer's
-    # first raid reaches the lodestone near tick 11400: two Executioners and
-    # two TARBLACK trained at its castle, slots 181, 268, 281 and 213.
+    # first raid reaches the lodestone near tick 11400: an Executioner and
+    # three TARBLACK trained at its castle, slots 268, 188, 213 and 281.
     moves = [dict(tick=1, slot=54, x=200, z=106, build="tarlode"),
              dict(tick=1200, slot=54, x=206, z=89, build="TARHELL"),
              dict(tick=7000, slot=30, x=213, z=89, build="TARMIND"),
              dict(tick=9000, slot=134, x=196, z=96),
-             # The three the spell will capture (slots 77, 101 and 136) are
+             # The three the spell will capture (slots 36, 59 and 75) are
              # walked north as soon as they change sides.
-             dict(tick=12150, slot=77, x=193, z=107), dict(tick=12150, slot=101, x=191, z=106),
-             dict(tick=12150, slot=136, x=189, z=106)]
-    raid = ("181", "213", "268", "281")
+             dict(tick=12150, slot=75, x=193, z=107), dict(tick=12150, slot=59, x=191, z=106),
+             dict(tick=12150, slot=36, x=189, z=106)]
+    raid = ("188", "213", "268", "281")
     down = key(1073741905, 81)
     steps = [
         # Select the mage and Area Mind Control before the raid arrives.
@@ -433,11 +433,11 @@ def conversion(command):
         dict(frame=13202, events=[click(160, 137)[2]]), dict(frame=13205, events=click(48, 169)),
         dict(frame=13220, events=click(16, 25)[:2]), dict(frame=13221, events=[click(112, 121)[0]]),
         dict(frame=13222, events=[click(112, 121)[2]]), dict(frame=13225, events=click(352, 137)),
-        # Three of the raid change sides: a TARBLACK, an Executioner and a
-        # zombie. They are first walked north, clear of the trailing
-        # zombies, and stand there by tick 13200. The TARBLACK goes west,
-        # the zombie east. Each order is a box over one unit, so each
-        # selection is the line before its move.
+        # Three of the raid change sides: two TARBLACK and an Executioner.
+        # They are first walked north, and two of them stand there by tick
+        # 13200. The TARBLACK goes west, the Executioner east. Each order
+        # is a box over one unit, so each selection is the line before its
+        # move.
     ]
     cast = (212205568, 124321792)
     west, east = (195035136, 115343360), (214958080, 113246208)
@@ -448,25 +448,28 @@ def conversion(command):
                    "Ticks run: 15000 of 15000.",
                    display=dict(sides=dict(player="Taros", computer="Taros"), random_start_locations=False,
                                 steps=steps, moves=moves), snapshot=True)
-    built = dict(re.findall(r"^Construction slot (\d+) (\S+) XYZ \S+ by slot \d+ ", report, re.MULTILINE))
+    raised = r"^Construction slot (\d+) (\S+) XYZ \S+ by slot \d+ "
+    built = dict(re.findall(raised, report, re.MULTILINE))
+    # The castle trains a ship into slot 213 once its first owner is gone.
+    raiders = dict(re.findall(raised, report[:report.index(" Suppress target ")], re.MULTILINE))
     if built.get("30") != "TARHELL" or built.get("134") != "TARMIND":
         sys.exit(f"The hall did not train the Mind Mage\n{report}")
     # Beside his own monarch, slot 54, the three the player holds were never
-    # built by him: the raid's TARBLACK, Executioner and zombie. None of
+    # built by him: two TARBLACK of the raid and its Executioner. None of
     # the raid is left in the computer's slots.
     final = {slot: (name, int(x), int(z)) for slot, name, x, z in re.findall(
         r"^FINAL slot (\d+) (\S+) #\d+ XYZ (\d+),\d+,(\d+) ", report, re.MULTILINE)}
     held = sorted(slot for slot in final if int(slot) <= 150 and slot != "54" and slot not in built)
-    if (sorted(final[slot][0] for slot in held) != ["TARBLACK", "TARTROOP", "TARZOM"] or
-            sorted(built.get(slot) for slot in raid) != ["TARBLACK", "TARBLACK", "TARTROOP", "TARTROOP"]):
-        sys.exit(f"Expected the raid's TARBLACK, Executioner and zombie in the player's slots\n{report}")
-    if any(slot in final for slot in raid):
+    if (sorted(final[slot][0] for slot in held) != ["TARBLACK", "TARBLACK", "TARTROOP"] or
+            sorted(raiders.get(slot) for slot in raid) != ["TARBLACK", "TARBLACK", "TARBLACK", "TARTROOP"]):
+        sys.exit(f"Expected two TARBLACK of the raid and its Executioner in the player's slots\n{report}")
+    if any(slot in final and final[slot][0] == raiders[slot] for slot in raid):
         sys.exit(f"The enemy still has a captured unit\n{report}")
     orders = re.findall(r"^Selected slot (\d+)\nMOVE slot (\d+) Move_Ground target XYZ (\d+),4063232,(\d+)$",
                         report[report.index(" Suppress target "):], re.MULTILINE)
     if (len(orders) != 2 or any(slot not in held for slot, _, _, _ in orders) or
             any(slot != moved for slot, moved, _, _ in orders) or
-            [final[slot][0] for slot, _, _, _ in orders] != ["TARBLACK", "TARZOM"] or
+            [final[slot][0] for slot, _, _, _ in orders] != ["TARBLACK", "TARTROOP"] or
             [(int(x), int(z)) for _, _, x, z in orders] != [west, east]):
         sys.exit(f"The captured units did not take one order each\n{report}")
     # Each stands within a cell of its own goal, on opposite sides of the spell.

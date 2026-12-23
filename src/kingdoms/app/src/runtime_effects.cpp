@@ -437,6 +437,24 @@ void draw_bolt(Setup& state, const defs::WeaponAssets& assets, KingdomsShot& sho
     effects::render_draw_freeze_lightning(assets.bolt, shot, bolt);
 }
 
+void start_viewed_bolts(Setup& state) {
+    sim::combat::FlightHooks bolts{};
+    bolts.context = &state;
+    bolts.step = [](void* owner, oa_ref32 behavior, KingdomsShot& shot) {
+        auto& active = match(owner);
+        if (active.walk_state.spell_kind(behavior) != defs::BehaviorKind::lightning)
+            return;
+        const auto* caster = sim::combat::unit_from(active.shot_env.units, shot.owner);
+        if (!caster)
+            records::not_implemented("lightning caster");
+        effects::LightningDraw bolt{active.shot_env};
+        bolt.pieces = active.announcements.calls.pieces(owner, *caster);
+        bolt.scripts = active.announcements.scripts;
+        (void)effects::start_beam_at_muzzle(shot, bolt);
+    };
+    sim::combat::sim_step_idle_shots(state.shot_env, bolts);
+}
+
 void launch_hail(
     Setup& state,
     const KingdomsHailBehavior& hail,

@@ -6,8 +6,8 @@
 
 One folder brain moves every unit on every tick against the built-in
 computer player, on Alkhest Quadrille, seed 7. The same command runs
-twice. Both end with seat 2 last standing at tick 21682 and digest
-c98daec75b53535f. With the seats swapped, the built-in player on seat 1
+twice. Both end with seat 2 last standing at tick 23012 and digest
+aabc7400ac7e70b7. With the seats swapped, the built-in player on seat 1
 wins at tick 23482, digest 992502ae87355d80. A built-in pair at easy and
 medium builds on both seats. A second brain has its monarch build a
 Barracks and queues Swordsmen at it by name: the seat ends with more
@@ -35,8 +35,8 @@ PAIR_TICKS = "54000"
 BOTH_TICKS = "600"
 RUN_TIMEOUT_SECONDS = 180
 # Measured twice on this map and seed. The two runs agreed.
-END_LINE = "brain match: end tick 21682 winner seat 2 reason last-standing"
-DIGEST_TEXT = "c98daec75b53535f"
+END_LINE = "brain match: end tick 23012 winner seat 2 reason last-standing"
+DIGEST_TEXT = "aabc7400ac7e70b7"
 
 SWAPPED_LINE = "brain match: end tick 23482 winner seat 1 reason last-standing"
 SWAPPED_DIGEST = "992502ae87355d80"

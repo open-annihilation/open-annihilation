@@ -86,6 +86,15 @@ void render_draw_lightning(
     LightningDraw& draw
 );
 
+/// Moves the near end of a line-of-sight bolt to its caster's weapon piece.
+///
+/// Every picture does this before it draws the bolt, whether or not either end
+/// is in view. A bolt that still waits for its ready tick is left alone.
+/// @param[in,out] shot bolt whose near end follows the caster
+/// @param draw match, and the caster's pieces and script calls
+/// @return whether the bolt is ready to be drawn
+bool start_beam_at_muzzle(KingdomsShot& shot, const LightningDraw& draw);
+
 /// Draws a visible shot's optional picture and its beam or lightning bolts.
 /// @param weapon line-of-sight lightning behaviour
 /// @param[in,out] shot live position and refreshed weapon position

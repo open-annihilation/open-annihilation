@@ -374,6 +374,10 @@ std::size_t advance_match(Setup& state, std::size_t count, tick::ReplayOutput ou
         );
         if (ran == 0)
             break;
+        if (output == tick::ReplayOutput::simulation) {
+            pose_viewed_units(state);
+            start_viewed_bolts(state);
+        }
         if (time_frame) {
             // This pump simulated its ticks and drew the software battle view.
             // The sample is this process's own processor time, so another job on

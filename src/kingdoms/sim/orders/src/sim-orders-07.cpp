@@ -230,10 +230,15 @@ auto with_builder(BuildSquad& squad, const BuildQueueHooks& hooks, Work work) {
     return work(*need(view, "builder_squad"), builders);
 }
 
-bool builder_position(BuildSquad& squad, int32_t point[3], const BuildQueueHooks& hooks) {
-    return with_builder(squad, hooks, [&](const auto& current, const BuilderSquadHooks& builders) {
-        return sim_average_squad_position(current, point, 0, builders);
-    });
+/// Where a squad stands, by its kind: a builder squad with a live site stands on the site.
+bool builder_position(const BuildSquad& squad, int32_t point[3], const BuildQueueHooks& hooks) {
+    map::CellPoint at{point[0], point[1], point[2]};
+    if (!need(hooks.sites.squad_position, "squad_position")(hooks.sites.context, squad, at))
+        return false;
+    point[0] = at.x;
+    point[1] = at.y;
+    point[2] = at.z;
+    return true;
 }
 
 [[nodiscard]] KingdomsUnit*

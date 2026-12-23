@@ -357,18 +357,27 @@ void render_draw_lightning(
     }
 }
 
-void render_draw_textured_beam(
-    const KingdomsLightningWeapon& weapon, KingdomsShot& shot, LightningDraw& draw
-) {
+bool start_beam_at_muzzle(KingdomsShot& shot, const LightningDraw& draw) {
     const auto& match = draw.match;
-    const auto& game = *require_hook(match.game, "game", not_implemented);
-    if (game.sim_tick < shot.ready_tick)
-        return;
+    if (require_hook(match.game, "game", not_implemented)->sim_tick < shot.ready_tick)
+        return false;
     const auto& owner = *require_hook(
         sim::combat::unit_from(match.units, shot.owner), "shot owner", not_implemented
     );
     const auto from = muzzle(owner, shot, draw);
     std::memcpy(shot.block_after_live, &from, sizeof from);
+    return true;
+}
+
+void render_draw_textured_beam(
+    const KingdomsLightningWeapon& weapon, KingdomsShot& shot, LightningDraw& draw
+) {
+    if (!start_beam_at_muzzle(shot, draw))
+        return;
+    const auto& match = draw.match;
+    const auto& game = *match.game;
+    CellPoint from{};
+    std::memcpy(&from, shot.block_after_live, sizeof from);
     const CellPoint to{shot.live_x, shot.live_y, shot.live_z};
     const auto visible =
         require_hook(draw.lines.visible, "console_test_point_in_view", not_implemented);

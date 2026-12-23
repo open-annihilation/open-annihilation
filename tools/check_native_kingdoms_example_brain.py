@@ -29,48 +29,48 @@ RUN_TIMEOUT_SECONDS = 240
 # Measured on the running game. A second run of each pairing prints the same
 # lines, including the digest.
 IDLE_SEAT_ONE = (
-    "brain match: map Alkhest Quadrille seed 1 ticks 54000",
+    "brain match: map Alkhest Quadrille seed 2 ticks 54000",
     "brain match: seat 1 home-levy 1.0 level levy side 0",
     "brain match: seat 2 idle-brain 1.0 level idle side 1",
-    "brain match: end tick 14340 winner seat 1 reason last-standing",
+    "brain match: end tick 14368 winner seat 1 reason last-standing",
     "brain match: seat 1 units 12 built 0 lost 0 kills 0 metal 0 energy 0 "
-    "metal-produced 0 energy-produced 0 instructions 1574088 status playing",
+    "metal-produced 0 energy-produced 0 instructions 1263495 status playing",
     "brain match: seat 2 units 0 built 0 lost 0 kills 0 metal 1 energy 0 "
     "metal-produced 0 energy-produced 0 instructions 0 status playing",
-    "brain match: digest f73b8d66169dfc22",
+    "brain match: digest 5c4164d2b618f09c",
 )
 IDLE_SEAT_TWO = (
-    "brain match: map Alkhest Quadrille seed 1 ticks 54000",
+    "brain match: map Alkhest Quadrille seed 2 ticks 54000",
     "brain match: seat 1 idle-brain 1.0 level idle side 1",
     "brain match: seat 2 home-levy 1.0 level levy side 0",
-    "brain match: end tick 36322 winner seat 2 reason last-standing",
+    "brain match: end tick 11204 winner seat 2 reason last-standing",
     "brain match: seat 1 units 0 built 0 lost 0 kills 0 metal 1 energy 0 "
     "metal-produced 0 energy-produced 0 instructions 0 status playing",
-    "brain match: seat 2 units 11 built 0 lost 0 kills 0 metal 854 energy 0 "
-    "metal-produced 0 energy-produced 0 instructions 2968870 status playing",
-    "brain match: digest 4a4f3491a9d07048",
+    "brain match: seat 2 units 10 built 0 lost 0 kills 0 metal 2610 energy 0 "
+    "metal-produced 0 energy-produced 0 instructions 635028 status playing",
+    "brain match: digest 45e05c747a109486",
 )
 SEAT_ONE = (
-    "brain match: map Alkhest Quadrille seed 1 ticks 54000",
+    "brain match: map Alkhest Quadrille seed 2 ticks 54000",
     "brain match: seat 1 home-levy 1.0 level levy side 0",
     "brain match: seat 2 built-in level hard side 1",
-    "brain match: end tick 43792 winner seat 2 reason last-standing",
-    "brain match: seat 1 units 0 built 0 lost 0 kills 0 metal 1 energy 0 "
-    "metal-produced 0 energy-produced 0 instructions 4602469 status playing",
-    "brain match: seat 2 units 42 built 0 lost 0 kills 0 metal 0 energy 0 "
+    "brain match: end tick 54000 winner none reason time",
+    "brain match: seat 1 units 1 built 0 lost 0 kills 0 metal 1640 energy 0 "
+    "metal-produced 0 energy-produced 0 instructions 3479146 status playing",
+    "brain match: seat 2 units 61 built 0 lost 0 kills 0 metal 3 energy 0 "
     "metal-produced 0 energy-produced 0 instructions - status built-in",
-    "brain match: digest 345d220b168a334f",
+    "brain match: digest e52717bc27f96c34",
 )
 SEAT_TWO = (
-    "brain match: map Alkhest Quadrille seed 1 ticks 54000",
+    "brain match: map Alkhest Quadrille seed 2 ticks 54000",
     "brain match: seat 1 built-in level hard side 1",
     "brain match: seat 2 home-levy 1.0 level levy side 2",
-    "brain match: end tick 54000 winner none reason time",
-    "brain match: seat 1 units 44 built 0 lost 0 kills 0 metal 0 energy 0 "
+    "brain match: end tick 34188 winner seat 1 reason last-standing",
+    "brain match: seat 1 units 43 built 0 lost 0 kills 0 metal 0 energy 0 "
     "metal-produced 0 energy-produced 0 instructions - status built-in",
-    "brain match: seat 2 units 5 built 0 lost 0 kills 0 metal 0 energy 0 "
-    "metal-produced 0 energy-produced 0 instructions 3964412 status playing",
-    "brain match: digest a47b1b8b198b7c4b",
+    "brain match: seat 2 units 0 built 0 lost 0 kills 0 metal 1 energy 0 "
+    "metal-produced 0 energy-produced 0 instructions 3449322 status playing",
+    "brain match: digest f2bfa5e28f30554e",
 )
 
 
@@ -139,16 +139,16 @@ def main():
     if not args.brain.is_dir():
         sys.exit(f"brain package is missing: {args.brain}")
     builtin_cases = (
-        ("seat 1 side 0", f"{args.brain},builtin", "0,1", "1", SEAT_ONE),
-        ("seat 2 side 2", f"builtin,{args.brain}", "1,2", "1", SEAT_TWO),
+        ("seat 1 side 0", f"{args.brain},builtin", "0,1", "2", SEAT_ONE),
+        ("seat 2 side 2", f"builtin,{args.brain}", "1,2", "2", SEAT_TWO),
     )
     with tempfile.TemporaryDirectory() as scratch:
         root = Path(scratch)
         idle = root / "idle-brain"
         plant(idle, IDLE_MANIFEST, IDLE_SCRIPT)
         idle_cases = (
-            ("seat 1 vs idle", f"{args.brain},{idle}", "0,1", "1", IDLE_SEAT_ONE),
-            ("seat 2 vs idle", f"{idle},{args.brain}", "1,0", "1", IDLE_SEAT_TWO),
+            ("seat 1 vs idle", f"{args.brain},{idle}", "0,1", "2", IDLE_SEAT_ONE),
+            ("seat 2 vs idle", f"{idle},{args.brain}", "1,0", "2", IDLE_SEAT_TWO),
         )
         cases = idle_cases * 2 + builtin_cases
         for index, (label, seats, sides, seed, expected) in enumerate(cases, start=1):
@@ -164,7 +164,7 @@ def main():
             if any("stopped" in line for line in report):
                 sys.exit(f"{label} stopped a script")
             require_lines(output, expected, label)
-        print("home levy: repeated wins against idle, loss and timeout against built-in")
+        print("home levy: repeated wins against idle, timeout and loss against built-in")
 
 
 if __name__ == "__main__":

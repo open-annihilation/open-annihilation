@@ -256,6 +256,15 @@ void display_unit(Setup& active, const KingdomsUnit& unit) {
     present::model::render_draw_unit_models(active.scene, unit);
 }
 
+void pose_viewed_units(Setup& active) {
+    const auto& game = active.game;
+    for (int32_t i = 0; i < game.hot_index; ++i) {
+        const auto& unit = active.slots.at(active.hot.at(static_cast<std::size_t>(i)));
+        if ((unit.flags & OA_KINGDOMS_UNIT_ALIVE) && unit.script)
+            (void)present::model::prepare_unit_models(active.scene, unit);
+    }
+}
+
 void refresh_unit_panel(void* owner) {
     auto& setup = match(owner);
     auto& selection = setup.panel_selection;
