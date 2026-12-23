@@ -56,6 +56,10 @@ std::optional<bool> OaScreens::take_first(const MenuEvent&) {
     return std::nullopt;
 }
 
+bool OaScreens::take_pad_action(oa::ui::pad_controls::Action) {
+    return false;
+}
+
 bool OaScreens::hover(const MenuEvent& event) {
     return marks.point(event.x, event.y);
 }

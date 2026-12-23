@@ -460,7 +460,7 @@ lower-cased, every character other than a letter or a digit a `-`.
 
 `input` carries `events`: `key_down` and `key_up` with the key's SDL
 scancode and key code, `pad_down` and `pad_up` with `button` set to
-`a`, `b`, `start`, `lb`, `rb`, `left`, `right`, `up` or `down`,
+`a`, `b`, `y`, `back`, `start`, `lb`, `rb`, `left`, `right`, `up` or `down`,
 `text`, `pointer_move`, `button_down` and
 `button_up` with the button and the clicks, `wheel`, and `finger_down`,
 `finger_move` and `finger_up`. Points are on the canvas (`space`

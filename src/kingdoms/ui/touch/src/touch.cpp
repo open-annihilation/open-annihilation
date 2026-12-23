@@ -224,7 +224,17 @@ pad::Layer layer_now(const Overlay& overlay) noexcept {
     held.order_ring = overlay.hud.radial.has_value();
     held.build_ring = overlay.hud.build_ring.has_value();
     held.groups = overlay.groups_held;
+    held.game = overlay.game_held;
     return pad::layer_for(held);
+}
+
+/// Ends the layer a button holds. A grip's groups layer stays while View held the game layer.
+void end_layer(Overlay& overlay) noexcept {
+    if (overlay.game_held)
+        overlay.game_held = false;
+    else
+        overlay.groups_held = false;
+    overlay.layer_button = -1;
 }
 
 void aim_order(Overlay& overlay, int x, int y) noexcept {
@@ -348,6 +358,10 @@ Decision from_action(Overlay& overlay, pad::Action action, bool down, int x, int
         return decision;
     case pad::Action::groups_layer:
         overlay.groups_held = down;
+        decision.effect = Effect::consume;
+        return decision;
+    case pad::Action::game_layer:
+        overlay.game_held = down;
         decision.effect = Effect::consume;
         return decision;
     case pad::Action::commander:
@@ -575,6 +589,33 @@ Decision on_pointer(Overlay& overlay, int phase, int x, int y) noexcept {
     return decision;
 }
 
+pad::Action pad_action(
+    Overlay& overlay, int sdl_button, bool down, uint64_t now_ms, uint32_t hold_ms
+) noexcept {
+    const std::optional<pad::PadButton> button =
+        pad::button_of(static_cast<uint8_t>(sdl_button), pad::PadType::standard);
+    if (!button.has_value())
+        return pad::Action::none;
+    const pad::MapContext context = map_context(overlay);
+    const pad::Binding tap = pad::tap_binding_for(context, pad::Layer::base, *button);
+    if (!down) {
+        if (sdl_button != overlay.layer_button ||
+            overlay.layer_press.release(now_ms, hold_ms) != pad::HoldEvent::tap)
+            return pad::Action::none;
+        return tap.action;
+    }
+    // A press of the button that holds the layer follows a release that never came.
+    if (sdl_button == overlay.layer_button)
+        end_layer(overlay);
+    else
+        overlay.layer_press.use();
+    const pad::Action action = pad::binding_for(context, layer_now(overlay), *button).action;
+    if (action != pad::Action::groups_layer && action != pad::Action::game_layer)
+        return action;
+    overlay.layer_press.press(now_ms);
+    return pad::Action::none;
+}
+
 Decision on_pad(Overlay& overlay, int sdl_button, bool down, int x, int y) noexcept {
     Decision decision{};
     modifiers(overlay, decision);
@@ -582,6 +623,13 @@ Decision on_pad(Overlay& overlay, int sdl_button, bool down, int x, int y) noexc
         return give_order(overlay);
     if (!down && sdl_button == overlay.build_button)
         return close_build(overlay);
+    // The held layer has no meaning for the button that holds it, so its release is known by
+    // the button.
+    if (!down && sdl_button == overlay.layer_button) {
+        end_layer(overlay);
+        decision.effect = Effect::consume;
+        return decision;
+    }
     const std::optional<pad::PadButton> button =
         pad::button_of(static_cast<uint8_t>(sdl_button), pad::PadType::standard);
     if (!button.has_value())
@@ -595,6 +643,10 @@ Decision on_pad(Overlay& overlay, int sdl_button, bool down, int x, int y) noexc
         overlay.order_button = sdl_button;
     if (binding.action == pad::Action::build_ring && down)
         overlay.build_button = sdl_button;
+    const bool holds_layer =
+        binding.action == pad::Action::groups_layer || binding.action == pad::Action::game_layer;
+    if (holds_layer && down)
+        overlay.layer_button = sdl_button;
     if (binding.action == pad::Action::select_menu || binding.action == pad::Action::unit_info)
         return decision;
     return from_action(overlay, binding.action, down, x, y);

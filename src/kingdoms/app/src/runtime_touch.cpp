@@ -12,7 +12,7 @@ namespace oa::kingdoms::app {
 
 namespace {
 
-/// Reads the two left-handed preferences once.
+/// Reads the two left-handed preferences and the hold delay once.
 void read_touch_hands(Runtime& runtime) {
     if (runtime.touch_hand_read)
         return;
@@ -23,6 +23,7 @@ void read_touch_hands(Runtime& runtime) {
     const auto chosen = oa::ui::settings::read_kingdoms_settings(values, {}).current;
     runtime.touch_left = chosen.touch_left_handed;
     runtime.pad_left = chosen.pad_left_handed;
+    runtime.touch_hold_ms = chosen.touch_hold_ms;
 }
 
 } // namespace
@@ -76,9 +77,18 @@ bool route_battle_touch(Runtime& runtime, MenuEvent& event) {
     touch::Decision decision{};
     const int x = event.kind == MenuEvent::Kind::pad ? runtime.battle_x : event.x;
     const int y = event.kind == MenuEvent::Kind::pad ? runtime.battle_y : event.y;
-    if (pad)
-        decision = touch::on_pad(runtime.touch, event.key, !event.released, x, y);
-    else if (event.kind == MenuEvent::Kind::key || event.kind == MenuEvent::Kind::key_up)
+    if (pad) {
+        // A screen over the battle has the button first. Its release is still the overlay's.
+        const bool taken = runtime.oa_screens->take_pad_action(
+            touch::pad_action(
+                runtime.touch, event.key, !event.released, runtime.now, runtime.touch_hold_ms
+            )
+        );
+        if (!taken || event.released)
+            decision = touch::on_pad(runtime.touch, event.key, !event.released, x, y);
+        if (taken)
+            decision.effect = touch::Effect::consume;
+    } else if (event.kind == MenuEvent::Kind::key || event.kind == MenuEvent::Kind::key_up)
         decision = touch::on_key(runtime.touch, event.key, event.kind == MenuEvent::Kind::key);
     else if (
         event.kind == MenuEvent::Kind::move || event.kind == MenuEvent::Kind::press ||

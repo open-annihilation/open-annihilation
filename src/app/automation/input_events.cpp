@@ -92,6 +92,8 @@ class EventReader {
             constexpr std::pair<std::string_view, PadButton> buttons[] = {
                 {"a", PadButton::a},
                 {"b", PadButton::b},
+                {"y", PadButton::y},
+                {"back", PadButton::back},
                 {"start", PadButton::start},
                 {"lb", PadButton::lb},
                 {"rb", PadButton::rb},

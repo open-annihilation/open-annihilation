@@ -73,6 +73,8 @@ enum class PointSpace : uint8_t {
 enum class PadButton : uint8_t {
     a = 0,
     b = 1,
+    y = 3,
+    back = 4,
     start = 6,
     lb = 9,
     rb = 10,

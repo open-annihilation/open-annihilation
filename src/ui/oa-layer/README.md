@@ -57,6 +57,7 @@ Annihilation, is in [src/app](../../app/README.md#the-oa-layer).
 - `oa/ui/oa_layer/key_file_dialog.hpp`: the system's file dialog for the key
   editor's Share and Import, whether anybody would answer it, and the
   keyboard's shape. Both games hand these to the editor's `KeyEditorHost`.
+  `pick_file` asks for any other file, by its own title and filters.
   SDL's `SDL_FILE_DIALOG_DRIVER` (`zenity` or `portal`, on Linux) names the
   program that asks, also for a run without a window.
 - `oa/ui/oa_layer/window_placement.hpp`: where the windows that move are kept,
@@ -96,7 +97,7 @@ Annihilation, is in [src/app](../../app/README.md#the-oa-layer).
 | `src/key_editor_screen.cpp` | the key editor's screen, its questions and notices over a match, its fill from the game's resolver and its save |
 | `src/key_use.cpp` | USE on a key layout, and its Undo |
 | `src/keys_overlay_screen.cpp` | the keys overlay's screen |
-| `src/key_file_dialog.cpp` | the file dialog of the key editor's Share and Import |
+| `src/key_file_dialog.cpp` | the file dialog, and the key editor's Share and Import through it |
 | `src/keyboard_shape.cpp`, `src/keyboard_shape_mac.mm` | the keyboard's shape: a guess from the keys that print, and Carbon's on macOS |
 | `src/setup_pickers.cpp` | the mutator picker, the brain picker and the setup's buttons |
 | `src/picker_lists.cpp` | the lists the two pickers show, and a chosen set as installed packages |

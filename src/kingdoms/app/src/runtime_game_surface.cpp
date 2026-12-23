@@ -303,6 +303,7 @@ struct OaScreens::Parts {
     [[nodiscard]] bool battle_played() const;
     [[nodiscard]] bool battle_answers(const keys::Bound& bound);
     [[nodiscard]] std::string overlay_stamp();
+    void toggle_overlay();
     bool take_overlay_key();
     bool take_overlay_pointer(const MenuEvent& event);
     [[nodiscard]] bool covers_frame() const;
@@ -1193,15 +1194,8 @@ std::string OaScreens::Parts::overlay_stamp() {
     return stamp.str();
 }
 
-/// Opens or closes the keys overlay where the last key asks for it.
-///
-/// @return true when the battle does not see the key
-bool OaScreens::Parts::take_overlay_key() {
-    const bool asked = std::ranges::any_of(screen_keys.events(), [](const auto& fired) {
-        return fired.action == "ui.keys-overlay" && fired.phase == keys::Phase::pressed;
-    });
-    if (!asked || !battle_played())
-        return false;
+/// Opens the keys overlay over the battle, or closes the open one.
+void OaScreens::Parts::toggle_overlay() {
     oa_layer::KeysOverlayHost host;
     host.context = this;
     host.layer = layer.get();
@@ -1216,6 +1210,18 @@ bool OaScreens::Parts::take_overlay_key() {
         return true;
     };
     oa_layer::toggle_keys_overlay(host);
+}
+
+/// Opens or closes the keys overlay where the last key asks for it.
+///
+/// @return true when the battle does not see the key
+bool OaScreens::Parts::take_overlay_key() {
+    const bool asked = std::ranges::any_of(screen_keys.events(), [](const auto& fired) {
+        return fired.action == "ui.keys-overlay" && fired.phase == keys::Phase::pressed;
+    });
+    if (!asked || !battle_played())
+        return false;
+    toggle_overlay();
     return true;
 }
 
@@ -2211,6 +2217,19 @@ std::optional<bool> OaScreens::take_first(const MenuEvent& event) {
     } else {
         (void)parts.layer->take_input(parts.input_of(event));
     }
+    parts.follow_requests();
+    return true;
+}
+
+bool OaScreens::take_pad_action(oa::ui::pad_controls::Action action) {
+    using oa::ui::pad_controls::Action;
+    Parts& parts = *parts_;
+    if (action == Action::none || !parts.battle_played())
+        return false;
+    if (action == Action::keys_overlay)
+        parts.toggle_overlay();
+    else if (!parts.layer->take_pad_action(action))
+        return false;
     parts.follow_requests();
     return true;
 }

@@ -9,6 +9,7 @@ key of the layout runs its action, the action's old keys do nothing, and the
 rest of the table stays. A binding changed in the key editor does the same.
 
 The keys panel lists the keys over a running battle, and leads to the editor.
+A gamepad opens, pages and closes it too.
 On Linux the editor's Import and Share reach a file the system's dialog named.
 """
 
@@ -23,6 +24,7 @@ import zipfile
 
 from battle_steps import check, click, key
 from check_native_skirmish import fixed_start
+from check_native_touch_overlays import FORCE, order_ring, pad
 
 LAYOUT = "open-annihilation.keys.layout"
 LAYOUT_TEXT = """oakeys: 1
@@ -293,6 +295,49 @@ def keys_panel(command):
     play(command, name, [PANEL, edit], ordered=[opened, "OA screen oa_key-editor", closed])
 
 
+def keys_panel_by_pad(command):
+    """Open, page and close the keys panel with a gamepad's buttons.
+
+    They are Total Annihilation's: View held with R1 opens and closes it on a
+    pad with grips, L1 and R1 page it, View's tap closes it and Y edits keys.
+    """
+    opened, closed = "Keys overlay open\n", "Keys overlay closed\n"
+    down, up = pad("back")
+    grips, chord = [pad("up"), key(*FORCE)], [[down], pad("rb"), [up]]
+    stop = order_ring(320, 286)
+
+    # R1 is the panel's while it shows, and opens the order ring again after.
+    name = "the keys panel by gamepad"
+    report = play(command, name, [*grips, *chord, stop, pad("back"), stop],
+                  ordered=[opened, closed, "UnitCommand Stop"])
+    # The D-pad's up selects the monarch.
+    expect(name, report, ["SelectUnits Monarch, TrackUnit", "UnitCommand Stop"])
+    if report.count(opened) != 1 or report.count(closed) != 1:
+        sys.exit(f"{name}: View's release closed or opened the panel\n{report}")
+
+    name = "the keys panel by gamepad, twice"
+    play(command, name, [*grips, *chord, *chord], ordered=[opened, closed])
+
+    # A pad without grips has no button that opens it.
+    name = "the keys panel closed by a pad without grips"
+    play(command, name, [pad("up"), PANEL, pad("back"), stop],
+         ordered=[opened, closed, "UnitCommand Stop"])
+
+    name = "the editor from the keys panel by gamepad"
+    play(command, name, [*grips, *chord, pad("y")],
+         ordered=[opened, "OA screen oa_key-editor", closed])
+
+    name = "the keys panel's pages by gamepad"
+    pictures = []
+    for pages in ([None, None], [pad("rb"), None], [pad("rb"), pad("lb")]):
+        play(command, name, [*grips, *chord, *pages], pictures=pictures, snapshot=True,
+             ordered=[opened], without=(closed,))
+    first, paged, back = pictures
+    if first == paged or first != back:
+        sys.exit(f"{name}: R1 moved the list {first != paged}, L1 moved it back {first == back}")
+    print(f"{name}: R1 and L1")
+
+
 def chosen_files(command):
     """Import keys from a file the system's dialog names, and share them to another.
 
@@ -339,7 +384,7 @@ esac
 def main(command):
     """Run the battles, two at a time."""
     parts = [no_layout, chosen_layout, named_for_one_run, used_from_the_library, edited_keys,
-             keys_panel]
+             keys_panel, keys_panel_by_pad]
     # Elsewhere the system's own dialog asks, and nobody would answer it.
     if sys.platform.startswith("linux"):
         parts.append(chosen_files)

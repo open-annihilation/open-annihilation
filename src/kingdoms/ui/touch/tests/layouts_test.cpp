@@ -422,6 +422,60 @@ void commands_and_events_follow_the_installed_table() {
     OA_CHECK(closed.command == nullptr);
 }
 
+/// The buttons the keys panel takes, by their SDL numbers.
+constexpr int north = 3;
+constexpr int back = 4;
+constexpr int left_shoulder = 9;
+constexpr int right_shoulder = 10;
+/// The grip that is FORCE, as the key Steam Input reports.
+constexpr int32_t force_grip = 1073741929;
+/// The hold delay these presses are timed by, in milliseconds.
+constexpr uint32_t delay = 350;
+
+/// Offers a button to a screen over the battle, then gives it to the overlay.
+pad::Action offer(Overlay& overlay, int button, bool down, uint64_t now) {
+    const auto action = oa::kingdoms::ui::touch::pad_action(overlay, button, down, now, delay);
+    (void)oa::kingdoms::ui::touch::on_pad(overlay, button, down, 320, 200);
+    return action;
+}
+
+/// View's tap and its layer, as Total Annihilation's battles read them.
+void view_has_a_tap_and_holds_a_layer() {
+    Overlay overlay = laid(640, 480, false, true);
+    // Without grips View holds the groups layer, and its release ends it.
+    OA_CHECK(offer(overlay, back, true, 1000) == pad::Action::none);
+    OA_CHECK(overlay.groups_held);
+    OA_CHECK(offer(overlay, back, false, 1100) == pad::Action::unit_info);
+    OA_CHECK(!overlay.groups_held);
+    OA_CHECK(offer(overlay, north, true, 1200) == pad::Action::select_type);
+    OA_CHECK(offer(overlay, north, false, 1250) == pad::Action::none);
+    // A long hold is no tap.
+    OA_CHECK(offer(overlay, back, true, 2000) == pad::Action::none);
+    OA_CHECK(offer(overlay, back, false, 2000 + delay) == pad::Action::none);
+    OA_CHECK(!overlay.groups_held);
+
+    // With grips it holds the game layer, where R1 is the keys panel's.
+    (void)oa::kingdoms::ui::touch::on_key(overlay, force_grip, true);
+    (void)oa::kingdoms::ui::touch::on_key(overlay, force_grip, false);
+    OA_CHECK(offer(overlay, right_shoulder, true, 3000) == pad::Action::order_ring);
+    (void)offer(overlay, right_shoulder, false, 3010);
+    OA_CHECK(offer(overlay, left_shoulder, true, 3020) == pad::Action::build_ring);
+    (void)offer(overlay, left_shoulder, false, 3030);
+    OA_CHECK(offer(overlay, back, true, 4000) == pad::Action::none);
+    OA_CHECK(offer(overlay, right_shoulder, true, 4010) == pad::Action::keys_overlay);
+    OA_CHECK(!overlay.hud.radial.has_value());
+    OA_CHECK(offer(overlay, right_shoulder, false, 4020) == pad::Action::none);
+    // The other button used View's press, so its release is no tap.
+    OA_CHECK(offer(overlay, back, false, 4030) == pad::Action::none);
+    OA_CHECK(offer(overlay, right_shoulder, true, 4040) == pad::Action::order_ring);
+    (void)offer(overlay, right_shoulder, false, 4050);
+
+    // The left-handed layout mirrors the shoulders.
+    overlay.viewport.left_handed = true;
+    (void)offer(overlay, back, true, 5000);
+    OA_CHECK(offer(overlay, left_shoulder, true, 5010) == pad::Action::keys_overlay);
+}
+
 void a_pinch_does_not_zoom_and_the_phone_picture_is_gilt() {
     Overlay overlay = laid(852, 393, true, false);
     const int scale = overlay.scale_milli;
@@ -469,6 +523,7 @@ int main() {
     phone_and_pad_use_their_screens();
     the_ring_and_the_pad_map_are_the_shared_ones();
     commands_and_events_follow_the_installed_table();
+    view_has_a_tap_and_holds_a_layer();
     a_pinch_does_not_zoom_and_the_phone_picture_is_gilt();
     return oa::test::check_exit_status();
 }

@@ -142,10 +142,12 @@ struct Runtime {
     oa::kingdoms::ui::touch::Overlay touch{};
     /// The overlay is holding Shift or Ctrl in the battle (a latch or FORCE).
     bool touch_modifiers_held{};
-    /// The left-handed preferences have been read for this run.
+    /// The left-handed preferences and the hold delay have been read for this run.
     bool touch_hand_read{};
     bool touch_left{};
     bool pad_left{};
+    /// How long a gamepad button with a tap is held before it has none, in milliseconds.
+    uint32_t touch_hold_ms{oa::ui::pad_controls::default_hold_ms};
     /// The language changed in this run, so the help line is reported.
     bool note_help{};
     /// Recording this run is watching. Empty while the player is in the battle.

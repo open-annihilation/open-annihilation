@@ -14,6 +14,7 @@
 #include "oa/kingdoms/app/menu_event.hpp"
 #include "oa/kingdoms/present/surface.hpp"
 #include "oa/ui/first_run/first_run.hpp"
+#include "oa/ui/pad_controls.hpp"
 #include "oa/ui/settings/settings.hpp"
 
 #include <cstdint>
@@ -122,6 +123,14 @@ class OaScreens {
     /// @return whether the picture changed when the layer took it; nothing
     ///     when the game takes it
     [[nodiscard]] std::optional<bool> take_first(const MenuEvent& event);
+
+    /// Gives a gamepad's action in a battle to the screens over it: the keys
+    /// overlay opens and closes by it, and an open one pages, closes or leads
+    /// to the key editor.
+    ///
+    /// @param action what the button means in the battle
+    /// @return true when the battle does not see it
+    [[nodiscard]] bool take_pad_action(oa::ui::pad_controls::Action action);
 
     /// Moves the highlight of the menu's buttons with the pointer.
     ///

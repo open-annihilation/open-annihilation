@@ -276,7 +276,8 @@ its layouts again. Total Annihilation fills the host in
 
 The system's file dialog for Share and Import, and the keyboard's shape, are
 one implementation both games hand to the host
-(`oa/ui/oa_layer/key_file_dialog.hpp`).
+(`oa/ui/oa_layer/key_file_dialog.hpp`). Its `pick_file` takes a title and
+filters, and the Library asks for the demo's installer with it.
 
 ### The keys panel
 
@@ -287,6 +288,10 @@ The panel that lists the keys of a match is a screen of the layer too
 the panel lists, and its way to the key editor. The panel lists what
 `fill_keys_overlay` gives, in `overlay_area`. Kingdoms leaves out the
 commands its battles do not have.
+
+A game also calls it for the gamepad action `keys_overlay`, and gives the layer
+every other action first (`OaLayer::take_pad_action`), so the open panel pages
+by L1 and R1, closes by View and leads to the editor by Y.
 
 ### The game's look, sound and screens
 

@@ -54,6 +54,7 @@
 #include "oa/formats/oakeys/manifest.hpp"
 #include "oa/ui/key_bindings/layout.hpp"
 #include "oa/ui/library/use_question.hpp"
+#include "oa/ui/oa_layer/key_file_dialog.hpp"
 #include "oa/ui/oa_layer/key_use.hpp"
 #include "oa/data/script_host/script_host.hpp"
 #include "oa/sim/brains/check.hpp"
@@ -2555,87 +2556,27 @@ enum class DemoAsk : uint8_t {
 struct DemoInstallerPick {
     DemoAsk ask{DemoAsk::none};
     fs::path path{};
-    std::string error{};
 };
-
-#ifndef OA_NATIVE_FOLDER_DIALOG
-#error "OA_NATIVE_FOLDER_DIALOG (0 or 1) says whether the build offers the system's folder dialog"
-#endif
-
-#if OA_NATIVE_FOLDER_DIALOG
-/// How long a file dialog is polled, in milliseconds.
-constexpr uint32_t kFileDialogPollMs = 15;
-
-/// SDL answers inside the call on macOS and from event pumping elsewhere.
-/// The fields are written before `done` is released and read after it is acquired.
-struct FileWait {
-    std::atomic<bool> done{false};
-    bool failed = false;
-    std::string path{};
-    std::string error{};
-};
-
-void SDLCALL installer_chosen(void* userdata, const char* const* filelist, int) {
-    auto* wait = static_cast<FileWait*>(userdata);
-    if (filelist == nullptr) {
-        wait->failed = true;
-        const char* reason = SDL_GetError();
-        if (reason != nullptr)
-            wait->error = reason;
-    } else if (filelist[0] != nullptr && filelist[0][0] != '\0') {
-        wait->path = filelist[0];
-    }
-    wait->done.store(true, std::memory_order_release);
-}
 
 /// Asks for one installer file with the system's file dialog.
 ///
 /// @param window the window the dialog belongs to
-/// @return the file, a cancel, or why the dialog failed
+/// @return the file, a cancel, or nothing when no dialog could be shown
 DemoInstallerPick pick_installer_file(SDL_Window* window) {
-    DemoInstallerPick pick;
-    FileWait wait;
-    SDL_DialogFileFilter filters[] = {
+    static constexpr std::array<SDL_DialogFileFilter, 2> filters{{
         {"Installer", "exe;bin"},
         {"All files", "*"},
-    };
-    // The title says which file qualifies. The filters and the title stay
-    // alive through Show; SDL copies them then.
-    const std::string title = std::string(
-        oa::data::languages::interface_text("Choose the Total Annihilation demo installer (1997).")
-    );
-    const SDL_PropertiesID properties = SDL_CreateProperties();
-    if (properties == 0) {
-        const char* reason = SDL_GetError();
-        if (reason != nullptr)
-            pick.error = reason;
-        return pick;
-    }
-    (void)SDL_SetStringProperty(properties, SDL_PROP_FILE_DIALOG_TITLE_STRING, title.c_str());
-    (void)SDL_SetPointerProperty(properties, SDL_PROP_FILE_DIALOG_FILTERS_POINTER, filters);
-    (void)SDL_SetNumberProperty(properties, SDL_PROP_FILE_DIALOG_NFILTERS_NUMBER, 2);
-    if (window != nullptr)
-        (void)SDL_SetPointerProperty(properties, SDL_PROP_FILE_DIALOG_WINDOW_POINTER, window);
-    (void)SDL_SetBooleanProperty(properties, SDL_PROP_FILE_DIALOG_MANY_BOOLEAN, false);
-    SDL_ShowFileDialogWithProperties(SDL_FILEDIALOG_OPENFILE, installer_chosen, &wait, properties);
-    SDL_DestroyProperties(properties);
-    while (!wait.done.load(std::memory_order_acquire)) {
-        SDL_PumpEvents();
-        SDL_Delay(kFileDialogPollMs);
-    }
-    if (wait.failed) {
-        pick.error = wait.error;
-        return pick;
-    }
-    if (wait.path.empty()) {
-        pick.ask = DemoAsk::cancelled;
-        return pick;
-    }
-    pick.ask = DemoAsk::ready;
-    pick.path = path_from_utf8(wait.path);
-    return pick;
+    }};
+    oa::ui::oa_layer::FileQuestion question;
+    // The title says which file qualifies.
+    question.title =
+        oa::data::languages::interface_text("Choose the Total Annihilation demo installer (1997).");
+    question.filters = filters;
+    const auto picked = oa::ui::oa_layer::pick_file(window, question);
+    if (picked.failed)
+        return {};
+    return {picked.cancelled ? DemoAsk::cancelled : DemoAsk::ready, picked.path};
 }
-#endif
 
 /// Reports whether this run must not open a file dialog.
 ///
@@ -2658,13 +2599,9 @@ bool installer_from_environment(bool unattended, bool headless) {
 /// @return the installer, a cancel, or nothing
 DemoInstallerPick ask_demo_installer(SDL_Window* window, bool unattended, bool headless) {
     if (!installer_from_environment(unattended, headless)) {
-#if OA_NATIVE_FOLDER_DIALOG
         const DemoInstallerPick picked = pick_installer_file(window);
-        if (picked.ask == DemoAsk::cancelled || picked.ask == DemoAsk::ready)
+        if (picked.ask != DemoAsk::none)
             return picked;
-#else
-        (void)window;
-#endif
     }
     DemoInstallerPick pick;
     if (const auto named = oa::platform::environment_value("OA_DEMO_INSTALLER");
@@ -2783,10 +2720,7 @@ struct Runtime::LibraryPerformer {
             if (pick.ask == DemoAsk::cancelled)
                 return;
             if (pick.ask != DemoAsk::ready) {
-                const std::string_view problem = pick.error.empty()
-                                                     ? library::words::base_copy_failed
-                                                     : std::string_view{pick.error};
-                library::note_base_copy_problem(host.model, problem);
+                library::note_base_copy_problem(host.model, library::words::base_copy_failed);
                 return;
             }
             DemoInstallerSource source(pick.path);

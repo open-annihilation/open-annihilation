@@ -5,6 +5,7 @@
 // touch and pad controls, and the bridge to the commands the match installed.
 #pragma once
 
+#include "oa/ui/pad_controls.hpp"
 #include "oa/ui/touch_gestures.hpp"
 #include "oa/ui/touch_hud.hpp"
 
@@ -60,12 +61,15 @@ struct Overlay {
     bool active{};
     bool grips_seen{};
     bool groups_held{};
+    bool game_held{}; ///< View is held on a pad with grips: the shared map's game layer
     bool force_held{};
     bool saw_pinch{};
     bool pad_open{}; ///< a gamepad button has been used; grip keys count only then
     oa::ui::touch_hud::RadialAvailability orders{}; ///< which order wedges the selection can use
     int order_button{-1};
     int build_button{-1};
+    int layer_button{-1};                          ///< the button that holds a layer, or -1
+    oa::ui::pad_controls::HoldTimer layer_press{}; ///< tells that button's tap from its hold
     uint64_t clock_ms{};
 };
 
@@ -114,6 +118,21 @@ void set_orders(Overlay& overlay, const oa::ui::touch_hud::RadialAvailability& o
 /// @param y the row
 /// @return what the battle should do
 [[nodiscard]] Decision on_pointer(Overlay& overlay, int phase, int x, int y) noexcept;
+
+/// Says what a gamepad button means to a screen over the battle, which is offered it before
+/// on_pad. Call it once for each press and release, in order.
+///
+/// A press means what the shared map gives the button in the layer that is held. View's release
+/// means its tap, unless another button was pressed meanwhile or it was held for the delay.
+///
+/// @param[in,out] overlay the battle's overlay
+/// @param sdl_button the SDL gamepad button
+/// @param down true when the button went down
+/// @param now_ms the time, in milliseconds
+/// @param hold_ms the hold delay, in milliseconds
+/// @return the shared action, or none
+[[nodiscard]] oa::ui::pad_controls::Action
+pad_action(Overlay& overlay, int sdl_button, bool down, uint64_t now_ms, uint32_t hold_ms) noexcept;
 
 /// A gamepad button, by its SDL number. B and Start are left to the battle.
 ///

@@ -32,6 +32,11 @@ R1 opens the order ring at the pointer and R1's release gives the aimed order.
 L1 opens the build ring. QUEUE and ADD are the shared latches (Shift). FORCE
 is Ctrl. The groups grip holds the groups layer. B and Start are not taken.
 
+View holds the groups layer, or the game layer on a pad whose grips were used,
+and its tap is unit info. `pad_action` says what a button means before `on_pad`
+acts on it, so a screen over the battle can take it first: the game offers it
+to the keys panel, as Total Annihilation does.
+
 The test `kingdoms-ui-touch-layouts` checks every place of the three
 screens, in order and in both hands, with its label, the regions, the ring's
-twelve items and its area, the pad map and the commands.
+twelve items and its area, the pad map, View's tap and layers, and the commands.

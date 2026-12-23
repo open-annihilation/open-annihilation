@@ -3,7 +3,8 @@
 
 // What the key editor asks of the system, for every game: the dialog that
 // names a file, and the shape of the keyboard. A game hands these to the
-// editor through its KeyEditorHost.
+// editor through its KeyEditorHost. The dialog takes its own filters, so
+// other questions for a file use it too.
 #pragma once
 
 #include "oa/ui/key_bindings/input.hpp"
@@ -13,6 +14,7 @@
 #include <SDL3/SDL.h>
 
 #include <filesystem>
+#include <span>
 #include <string>
 
 namespace oa::ui::oa_layer {
@@ -28,16 +30,32 @@ namespace oa::ui::oa_layer {
 ///     driver nobody watches, where no such program is named
 [[nodiscard]] bool key_file_dialog_unanswered(bool unattended, const SDL_Window* window);
 
+/// A question for one file.
+struct FileQuestion {
+    std::string title{};                             ///< the dialog's title
+    std::span<const SDL_DialogFileFilter> filters{}; ///< the kinds of file it lists
+    std::filesystem::path start{};                   ///< the folder it opens in, or empty
+    bool save{false};                                ///< it names a file to write
+};
+
 /// Asks the player for one file with the system's dialog, and waits for the
-/// answer (KeyEditorHost::pick_file).
+/// answer.
+///
+/// @param window the window the dialog belongs to, or null
+/// @param question what it asks
+/// @return the file, a cancel, or why the dialog failed; a build without the
+///     system's dialog (OA_NATIVE_FOLDER_DIALOG off) always fails
+[[nodiscard]] KeyFilePick pick_file(SDL_Window* window, const FileQuestion& question);
+
+/// Asks the player for the key editor's file with pick_file
+/// (KeyEditorHost::pick_file).
 ///
 /// @param window the window the dialog belongs to, or null
 /// @param save true for SAVE FILE…, which names a key layout; false for
 ///     Import, which names a settings file
 /// @param start the folder the dialog opens in
 /// @param title the dialog's title
-/// @return the file, a cancel, or why the dialog failed; a build without the
-///     system's dialog (OA_NATIVE_FOLDER_DIALOG off) always fails
+/// @return pick_file's answer
 [[nodiscard]] KeyFilePick pick_key_file(
     SDL_Window* window, bool save, const std::filesystem::path& start, const std::string& title
 );

@@ -111,11 +111,12 @@ void check_read() {
         R"({"kind":"pad_down","button":"left"},{"kind":"pad_up","button":"right"},)"
         R"({"kind":"pad_down","button":"up"},{"kind":"pad_up","button":"down"},)"
         R"({"kind":"pad_down","button":"lb"},{"kind":"pad_up","button":"rb"},)"
-        R"({"kind":"pad_down","button":"start"}]})",
+        R"({"kind":"pad_down","button":"start"},)"
+        R"({"kind":"pad_down","button":"y"},{"kind":"pad_up","button":"back"}]})",
         error
     );
-    OA_CHECK(pad && pad->size() == 9);
-    if (pad && pad->size() == 9) {
+    OA_CHECK(pad && pad->size() == 11);
+    if (pad && pad->size() == 11) {
         OA_CHECK((*pad)[0].kind == InputKind::pad_down && (*pad)[0].pad == PadButton::a);
         OA_CHECK((*pad)[1].kind == InputKind::pad_up && (*pad)[1].pad == PadButton::b);
         OA_CHECK((*pad)[2].pad == PadButton::left);
@@ -125,6 +126,8 @@ void check_read() {
         OA_CHECK((*pad)[6].pad == PadButton::lb);
         OA_CHECK((*pad)[7].pad == PadButton::rb);
         OA_CHECK((*pad)[8].pad == PadButton::start);
+        OA_CHECK((*pad)[9].pad == PadButton::y && (*pad)[9].pad == PadButton{3});
+        OA_CHECK((*pad)[10].pad == PadButton::back && (*pad)[10].pad == PadButton{4});
     }
     OA_CHECK(refused(R"({"events":[{"kind":"pad_down"}]})", "no gamepad button"));
     OA_CHECK(refused(R"({"events":[{"kind":"pad_up","button":"f"}]})", "unknown gamepad button"));
