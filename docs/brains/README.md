@@ -48,7 +48,15 @@ the Kingdoms order of that name. `unit:build`, `unit:queue` and
 must hold it. `unit:queue` and `unit:requeue` change the unit's build count
 as the build menu's buttons do. Kingdoms has no stockpile order:
 `unit:stockpile` returns false and gives nothing. A match ends when a monarch dies, or when
-the tick count is spent with both monarchs alive. The report is the shared
+the tick count is spent with both monarchs alive.
+
+A turn past what its bank holds, or past 250 milliseconds, stops a Kingdoms
+brain, and the original computer player plays its seat on. Kingdoms does not
+let a brain owe a slow turn as
+[5.2 Budgets](oabrain-standard.md#52-budgets) describes. It also refuses a
+brain folder that holds the `.backup` of an update.
+
+The report is the shared
 brain-match report. Its metal columns carry mana. Energy stays 0, and
 built, lost and kills stay 0. A seat with no brain is still the original
 computer player.

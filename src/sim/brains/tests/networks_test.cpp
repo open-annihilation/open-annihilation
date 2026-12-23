@@ -389,7 +389,7 @@ void probe(host::Sandbox& sandbox, const char* source) {
         throw std::runtime_error(error.message.empty() ? "probe failed" : error.message);
 }
 
-bool banked(host::Sandbox& sandbox, const char* source, host::ScriptError& error) {
+host::BankedEnd banked(host::Sandbox& sandbox, const char* source, host::ScriptError& error) {
     Chunk chunk{source};
     host::CallHooks hooks;
     hooks.context = &chunk;
@@ -741,6 +741,8 @@ void test_run_errors() {
 
 void test_charges() {
     const host::Bank tight{5500, 1, host::default_call_time_limit};
+    // 500 banked and ten ticks' 500 past it: a call may spend 5,500.
+    const host::Bank tight_overrun{500, 1, host::default_call_time_limit};
     const host::Bank roomy{20000, 1, host::default_call_time_limit};
     {
         Fixture fixture;
@@ -750,12 +752,13 @@ void test_charges() {
         host::Sandbox* sandbox = brains::seat_sandbox(*fixture.match, computer);
         CHECK(sandbox != nullptr);
         host::ScriptError error;
-        const bool ran = banked(
-            *sandbox,
-            "local out = brain.network('small'):run({signal = brain.tensor({3})})\n"
-            "done = out.kept:get(1):raw()\n",
-            error
-        );
+        const bool ran =
+            banked(
+                *sandbox,
+                "local out = brain.network('small'):run({signal = brain.tensor({3})})\n"
+                "done = out.kept:get(1):raw()\n",
+                error
+            ) == host::BankedEnd::finished;
         if (!ran)
             throw std::runtime_error(error.message.empty() ? "small run failed" : error.message);
         expect_int(*sandbox, "done", 3 * 65536);
@@ -764,20 +767,21 @@ void test_charges() {
         Fixture fixture;
         Packed packed;
         add_model(packed, "heavy", "nets/heavy.oann", heavy_model());
-        require_seat(fixture, packed, false, &tight);
+        require_seat(fixture, packed, false, &tight_overrun);
         host::Sandbox* sandbox = brains::seat_sandbox(*fixture.match, computer);
         CHECK(sandbox != nullptr);
         host::ScriptError error;
-        const bool ran = banked(
+        const host::BankedEnd end = banked(
             *sandbox,
             "local out = brain.network('heavy'):run({signal = brain.tensor({1})})\n"
             "done = 1\n",
             error
         );
-        CHECK(!ran);
+        // The run is cut short and the seat plays on.
+        CHECK(end == host::BankedEnd::cut);
         CHECK(error.kind == host::ErrorKind::instruction_budget);
         CHECK(error.message.find("allowance") != std::string::npos);
-        CHECK(sandbox->failed());
+        CHECK(!sandbox->failed());
     }
     {
         Fixture fixture;
@@ -790,9 +794,9 @@ void test_charges() {
         // source is charged once, when the string cache first keeps it, and
         // the second call would then spend less.
         const char* script = "return brain.tensor{1,2,3}:argmax()";
-        CHECK(banked(*sandbox, script, error));
+        CHECK(banked(*sandbox, script, error) == host::BankedEnd::finished);
         const uint64_t first = sandbox->instructions_used();
-        CHECK(banked(*sandbox, script, error));
+        CHECK(banked(*sandbox, script, error) == host::BankedEnd::finished);
         const uint64_t second = sandbox->instructions_used();
         CHECK(first > 0);
         CHECK(first == second);

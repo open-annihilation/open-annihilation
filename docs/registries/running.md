@@ -55,5 +55,8 @@ A package URL handed out by the download API is valid until the key's
 ## What a registry must not do
 
 A registry MUST NOT serve the original game's data. OA does not check for
-it. A registry that uses the download API MUST NOT record the network
+it. The one exception is the two demos' original setup programs, which their
+publishers gave away free: Core Prime serves Total Annihilation's and
+Kingdoms' demo installers, catalogue kind `installer`, byte for byte, so the
+game's Install buttons can fetch them. A registry that uses the download API MUST NOT record the network
 address a request came from.

@@ -2,12 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Reads one installed brain and turns a level and options into the spec a
-// seat is opened with. The origin record is the installer's, and is skipped.
+// seat is opened with. The installer's own entries are passed over by the
+// game's rules.
 
 #include "oa/app/brain_package.hpp"
 
 #include "oa/base/sha256.hpp"
+#include "oa/base/text.hpp"
 #include "oa/data/script_host/script_host.hpp"
+#include "oa/formats/hpi.hpp"
 #include "oa/formats/oamod.hpp"
 #include "oa/formats/oamut/manifest.hpp"
 #include "oa/platform/files.hpp"
@@ -31,6 +34,14 @@ namespace oamod = oa::formats::oamod;
 namespace oamut = oa::formats::oamut;
 
 constexpr std::string_view origin_file_name = ".oa-origin.yaml";
+
+/// Tells whether a name at the top of an installed brain's folder is the
+/// installer's own: its origin record or its `.backup`, matched without ASCII
+/// case as the installer matches them.
+bool installer_entry(std::string_view name) noexcept {
+    return oa::base::text::iequals(name, origin_file_name) ||
+           oa::base::text::iequals(name, oa::backup_folder_name);
+}
 
 /// Lists a package folder's files, in byte order of the path.
 ///
@@ -58,6 +69,11 @@ bool listed_paths(
         fs::recursive_directory_iterator cursor{folder};
         for (; cursor != end; ++cursor) {
             const fs::directory_entry& entry = *cursor;
+            if (policy.installer_entries && cursor.depth() == 0 &&
+                installer_entry(oa::platform::path_to_utf8(entry.path().filename()))) {
+                cursor.disable_recursion_pending();
+                continue;
+            }
             std::error_code status_error;
             const fs::file_status status = entry.symlink_status(status_error);
             if (status_error) {
@@ -367,8 +383,6 @@ read_brain_package(const fs::path& folder, const PackagePolicy& policy, std::str
 
     installed.files.reserve(paths.size());
     for (const std::string& path : paths) {
-        if (path == origin_file_name)
-            continue;
         if (!package_may_hold(path, installed.manifest, error))
             return std::nullopt;
         std::vector<uint8_t> bytes;

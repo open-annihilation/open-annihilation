@@ -209,6 +209,9 @@ void Runtime::start_brain_lab_streams(std::size_t seats) {
     state.streams.set_names(names);
     state.instructions_seen = {};
     state.refusals_seen = {};
+    state.cuts_noted = {};
+    state.rests_noted = {};
+    state.debt_notice_tick = 0;
     state.console_seats = brain_lab_every_seat;
     state.console_kinds = brain_lab_shown_kinds;
     state.console_anchor = 0;

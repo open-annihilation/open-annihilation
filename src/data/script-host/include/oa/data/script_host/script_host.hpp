@@ -96,10 +96,36 @@ inline constexpr uint64_t default_tick_allowance = 2'000'000;
 /// The balance opens at this many ticks and a refill never passes it.
 inline constexpr uint32_t default_bank_ticks = 30;
 
-/// Real time one banked call may run before that call stops.
+/// Real time one banked call may run before the time past it is owed.
 ///
-/// This is a backstop for a hang. It does not change the instruction balance.
+/// A call that runs longer goes on, and the bank owes the time past this
+/// limit (`Sandbox::bank_time_debt`). Shorter calls pay it back.
 inline constexpr std::chrono::milliseconds default_call_time_limit{250};
+
+/// How far one banked call may run past its budget before it is cut short.
+///
+/// A call may spend this many ticks' allowance past what the bank holds, and
+/// run for this many times its real-time limit. Past either it is cut short
+/// and the sandbox stays open (`BankedEnd::cut`).
+inline constexpr uint32_t call_overrun_budgets = 10;
+
+/// Debt, in budgets, at which a bank rests.
+///
+/// The instruction budget is one tick's allowance and the time budget is
+/// the call's real-time limit. Once either debt reaches this many budgets,
+/// `Sandbox::bank_resting` is true until both are back to
+/// `resume_debt_budgets`. The caller makes no call while the bank rests.
+inline constexpr uint32_t rest_debt_budgets = 100;
+
+/// Debt, in budgets, at which a resting bank's calls are made again.
+inline constexpr uint32_t resume_debt_budgets = 90;
+
+/// Real time banked calls may run one after another, each cut short, before
+/// the sandbox fails as hung.
+///
+/// A call that finishes starts the count again. A single call stops at this
+/// limit whatever its real-time limit. `Bank::hang_limit` may name another.
+inline constexpr std::chrono::milliseconds hang_time_limit{15000};
 
 /// Most bytes in one string. A script that would make a longer one stops.
 inline constexpr std::size_t string_length_limit = std::size_t{64} << 10;
@@ -189,8 +215,31 @@ struct Bank {
     uint64_t per_tick{};
     /// How many ticks of `per_tick` the bank may hold, the current tick included.
     uint32_t ticks{default_bank_ticks};
-    /// Real time one banked call may run. The default is `default_call_time_limit`.
+    /// Real time one banked call may run before the time past it is owed.
+    /// The default is `default_call_time_limit`.
     std::chrono::milliseconds call_time_limit{default_call_time_limit};
+    /// Real time calls cut short one after another may run before the
+    /// sandbox fails as hung. The default is `hang_time_limit`.
+    std::chrono::milliseconds hang_limit{hang_time_limit};
+    /// Stops a banked call at the balance and at `call_time_limit`, and fails
+    /// the sandbox there. Nothing is owed, so the bank never rests and
+    /// `hang_limit` is not used. Otherwise a call may overrun and owe.
+    bool stop_at_budget{};
+};
+
+/// How a banked call ended.
+enum class BankedEnd : uint8_t {
+    /// The call returned.
+    finished,
+    /// The call ran past `call_overrun_budgets` of its instructions or its
+    /// time and was ended where it was. `error` says which. The sandbox
+    /// stays open, and the next call runs as usual.
+    cut,
+    /// The call failed, an earlier phase had, or the calls hung for
+    /// `hang_time_limit`. The sandbox is failed.
+    failed,
+    /// The profile has no bank. Nothing ran, and the sandbox stays usable.
+    no_bank,
 };
 
 /// Reads one package file by its exact path. `read` is null when every file is missing.
@@ -310,7 +359,8 @@ class Sandbox {
     /// @return false when this phase or an earlier one failed
     [[nodiscard]] bool call(std::string_view phase, const CallHooks& hooks, ScriptError& error);
 
-    /// Adds one tick's allowance to the bank, up to its limit.
+    /// Adds one tick's allowance to the bank: first to what it owes, then to
+    /// the balance, up to its limit.
     ///
     /// Does nothing when the profile has no bank or this sandbox was moved from.
     /// The balance is a count. This call does not read a clock.
@@ -318,26 +368,58 @@ class Sandbox {
 
     /// Calls the function `hooks.push` pushes, under the bank's balance.
     ///
-    /// The instruction allowance for this call is the balance, and the
-    /// real-time limit is the bank's. When the call returns, the instructions
-    /// it used are taken off the balance, and the profile's own allowance and
-    /// real-time limit are put back. A profile with no bank returns false,
-    /// runs nothing and leaves the sandbox usable. A balance of zero fails
-    /// the sandbox without running the call.
+    /// The call may spend the balance and `call_overrun_budgets` ticks'
+    /// allowance past it, and run for `call_overrun_budgets` times the bank's
+    /// real-time limit, but never past what `hang_time_limit` leaves. Past
+    /// either it is cut short. The instructions it used come off the
+    /// balance, and what the balance did not hold is owed. Real time past the
+    /// bank's limit is owed too, and a shorter call pays back the time it
+    /// left unused. The profile's own allowance and real-time limit are put
+    /// back afterwards. Calls cut short one after another until together
+    /// they have run for `hang_time_limit` fail the sandbox. A profile with
+    /// no bank runs nothing and leaves the sandbox usable. Under
+    /// `Bank::stop_at_budget` a call past the balance or the real-time limit
+    /// fails the sandbox instead, and so does a call made with no balance.
     ///
     /// @param phase name recorded on an error
     /// @param hooks push and read for this call
-    /// @param[out] error set when the call returns false
-    /// @return false when this call or an earlier phase failed, or when the
-    ///     profile has no bank
-    [[nodiscard]] bool
+    /// @param[out] error set when the call is cut short or fails
+    /// @return how the call ended
+    [[nodiscard]] BankedEnd
     call_banked(std::string_view phase, const CallHooks& hooks, ScriptError& error);
+
+    /// Counts one call not made because the bank rests.
+    ///
+    /// The unused real-time limit of that call comes off the time owed. The
+    /// tick's instructions come from `refill_bank`, as for a call that is
+    /// made. Does nothing when the profile has no bank.
+    void rest_bank() noexcept;
+
+    /// Reports whether the bank rests: what it owes reached
+    /// `rest_debt_budgets` and is not yet back to `resume_debt_budgets`.
+    ///
+    /// @return true while the caller should make no banked call
+    [[nodiscard]] bool bank_resting() const noexcept;
 
     /// Returns the instructions the bank still holds.
     ///
     /// @return the balance, or 0 when the profile has no bank or this sandbox
     ///     was moved from
     [[nodiscard]] uint64_t bank_balance() const noexcept;
+
+    /// Returns the instructions the bank owes: what calls spent past the
+    /// balance, less the refills since.
+    ///
+    /// @return the instructions owed, or 0 when the profile has no bank or
+    ///     this sandbox was moved from
+    [[nodiscard]] uint64_t bank_debt() const noexcept;
+
+    /// Returns the real time the bank owes: what calls ran past the bank's
+    /// real-time limit, less what shorter calls and rests left unused.
+    ///
+    /// @return the time owed, or 0 when the profile has no bank or this
+    ///     sandbox was moved from
+    [[nodiscard]] std::chrono::microseconds bank_time_debt() const noexcept;
 
     /// Returns the most instructions the bank may hold.
     ///
@@ -425,8 +507,10 @@ class Sandbox {
     ///
     /// @param phase name recorded on an error
     /// @param[out] error set when the call returns false
-    /// @return false when this phase or an earlier one failed
-    [[nodiscard]] bool enter(std::string_view phase, ScriptError& error);
+    /// @param[out] cut when not null, a spent allowance or a passed real-time
+    ///     limit sets it to true and leaves the sandbox open
+    /// @return false when this phase or an earlier one failed, or was cut
+    [[nodiscard]] bool enter(std::string_view phase, ScriptError& error, bool* cut = nullptr);
     /// Records `error` and marks the sandbox failed.
     ///
     /// @param error the failure later phases return

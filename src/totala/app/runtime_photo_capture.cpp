@@ -665,7 +665,9 @@ void Runtime::take_photo() {
         note_photo_refused(kNotWritten);
         return;
     }
-    const photo::LocalMoment moment = local_moment();
+    const photo::LocalMoment moment = photo_ != nullptr && photo_->name_moment.has_value()
+                                          ? *photo_->name_moment
+                                          : local_moment();
     const std::size_t folder_characters = folder.native().size();
     const std::size_t path_budget = oa::platform::longest_path();
     std::string file_name;

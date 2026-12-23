@@ -121,6 +121,17 @@ const char* boom_script() {
            "return hooks\n";
 }
 
+const char* endless_script() {
+    return "local hooks = {}\n"
+           "function hooks.start()\n"
+           "  brain.interface(2)\n"
+           "end\n"
+           "function hooks.onTick()\n"
+           "  while true do end\n"
+           "end\n"
+           "return hooks\n";
+}
+
 const char* ignore_script() {
     return "local hooks = {}\n"
            "function hooks.start()\n"
@@ -496,6 +507,48 @@ void a_stopped_brain_names_tick_zero(const TempTree& tree) {
     const std::string text = out.str();
     OA_CHECK(text.find("stopped-at 0") != std::string::npos);
     OA_CHECK(text.find("boom") != std::string::npos);
+}
+
+// A turn past its budget stops the brain: it is not cut short and owed. The
+// count or the clock stops it, whichever this machine reaches first.
+void a_turn_past_its_budget_stops_the_brain(const TempTree& tree) {
+    const auto folder = package_at(tree, "endless", endless_script());
+    oa::kingdoms::KingdomsPlayerPool pool{};
+    const std::string spec = folder.string() + ",builtin";
+    app::BrainMatchSources sources;
+    sources.pools = &pool;
+    sources.pool_count = 0;
+    sources.ticks = 100;
+    sources.brain_match = spec;
+    std::string error;
+    std::string report;
+    auto match = open_of(sources, error, report);
+    OA_CHECK(match != nullptr);
+    if (match == nullptr)
+        return;
+    app::brain_match_play(match.get(), 0);
+    OA_CHECK(!app::brain_match_playing(match.get(), 0));
+    std::ostringstream out;
+    app::write_brain_match_report(match.get(), out);
+    const std::string text = out.str();
+    OA_CHECK(text.find("stopped-at 0") != std::string::npos);
+    OA_CHECK(
+        text.find(
+            "the script ran past its allowance of 60000000 instructions (2000000 a tick, "
+            "banked up to 60000000)"
+        ) != std::string::npos ||
+        text.find("tick ran for more than 250 milliseconds on this computer; the stop is for") !=
+            std::string::npos
+    );
+}
+
+// This game reads a `.backup` as any folder of the package.
+void a_backup_folder_is_refused(const TempTree& tree) {
+    const auto folder = package_at(tree, "updated", boom_script());
+    write_file(folder / ".backup" / "brain.lua", boom_script());
+    bool seated = true;
+    OA_CHECK(refusal_of(folder, seated) == ".backup/brain.lua is not a file a brain may hold");
+    OA_CHECK(!seated);
 }
 
 void null_units_are_a_draw() {
@@ -898,6 +951,8 @@ int main() {
     a_missing_side_record_keeps_the_seat_index();
     null_units_are_a_draw();
     a_stopped_brain_names_tick_zero(tree);
+    a_turn_past_its_budget_stops_the_brain(tree);
+    a_backup_folder_is_refused(tree);
     an_empty_queue_refuses_the_move(tree);
     an_unused_room_seat_stays_the_computer(tree);
     a_room_choice_plays_without_a_tick_budget(tree);

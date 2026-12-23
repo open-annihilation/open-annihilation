@@ -2086,8 +2086,10 @@ bool Runtime::run_one_match_step() {
         // A windowed Brain Lab match samples each seat as the tick ends. Its
         // seats' chat is posted after each tick, not each frame, so a brain
         // hears a line at the same tick at any pace and in a replay. A
-        // brain.debug.pause the tick made pauses the match here.
+        // brain.debug.pause the tick made pauses the match here. Every ten
+        // seconds of play it notes each brain behind on its turns.
         sample_brain_lab_tick();
+        note_brain_lab_debts();
         if (brain_lab_running()) {
             flush_seat_chat();
             note_brain_lab_pauses();

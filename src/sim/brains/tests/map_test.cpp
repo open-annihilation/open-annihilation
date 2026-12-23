@@ -1286,7 +1286,7 @@ void read_routes(const std::string& script) {
     CHECK(hidden.match->movement_map(1)->cell(10, 10) == 3);
 }
 
-bool banked_probe(host::Sandbox& sandbox, const char* source, host::ScriptError& error) {
+host::BankedEnd banked_probe(host::Sandbox& sandbox, const char* source, host::ScriptError& error) {
     Probe probe{source};
     host::CallHooks hooks;
     hooks.context = &probe;
@@ -1296,10 +1296,13 @@ bool banked_probe(host::Sandbox& sandbox, const char* source, host::ScriptError&
 
 void route_past_the_allowance(const std::string& script) {
     // A straight route expands 17 cells, so one search costs 33 and the
-    // points request searches again. 65 is spent on that second charge,
+    // points request searches again. A bank of 5 a tick holding one tick
+    // gives a call 5 and 50 past it: 55 is spent on that second charge,
     // while the path is already Lua memory.
     const uint64_t one_search = brains::route_charge(17);
-    const host::Bank tight{one_search * 2 - 1, 1, host::default_call_time_limit};
+    const host::Bank tight{5, 1, host::default_call_time_limit};
+    CHECK(5 + 5 * host::call_overrun_budgets > one_search);
+    CHECK(5 + 5 * host::call_overrun_budgets < one_search * 2);
     Fixture spent_fixture(0, true, {}, 1, 1, {}, 3);
     name_class(spent_fixture);
     shape_land(spent_fixture);
@@ -1307,17 +1310,16 @@ void route_past_the_allowance(const std::string& script) {
     host::ScriptError error;
     const char* source =
         "game.map:route({x = 168, z = 168}, {x = 424, z = 168}, \"KBOT\", {points = true})\n";
-    CHECK(!banked_probe(sandbox, source, error));
+    CHECK(banked_probe(sandbox, source, error) == host::BankedEnd::cut);
     CHECK(error.kind == host::ErrorKind::instruction_budget);
     CHECK(error.message.find("allowance") != std::string::npos);
-    CHECK(sandbox.failed());
+    CHECK(!sandbox.failed());
 
-    // The host keeps a sandbox stopped after the allowance is spent. The
-    // next call returns that error instead of crashing.
-    host::ScriptError stopped;
-    CHECK(!banked_probe(sandbox, "again = 1\n", stopped));
-    CHECK(stopped.kind == error.kind);
-    CHECK(stopped.message == error.message);
+    // The call was cut short with the path half made; the sandbox plays on,
+    // and the next call runs.
+    host::ScriptError later_error;
+    CHECK(banked_probe(sandbox, "again = 1\n", later_error) == host::BankedEnd::finished);
+    CHECK(!sandbox.failed());
 
     Fixture later(0, true, {}, 1, 1, {}, 3);
     name_class(later);

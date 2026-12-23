@@ -16981,6 +16981,14 @@
 	it={brain} non è adatto a questa partita ({reason}). Il gioco gioca questo posto.;
 	}
 
+[{brain} is behind on its turns: it owes {seconds} s and {millions} million instructions, and {cut} were cut short and {skipped} skipped since the last notice]
+	{
+	de={brain} ist mit seinen Zügen im Rückstand: Es schuldet {seconds} s und {millions} Millionen Anweisungen, {cut} Züge wurden abgebrochen und {skipped} übersprungen seit dem letzten Hinweis.;
+	fr={brain} est en retard sur ses tours : il doit {seconds} s et {millions} millions d'instructions, {cut} tours ont été interrompus et {skipped} sautés depuis le dernier avis.;
+	es={brain} va con retraso en sus turnos: debe {seconds} s y {millions} millones de instrucciones, {cut} turnos se cortaron y {skipped} se saltaron desde el último aviso.;
+	it={brain} è in ritardo sui suoi turni: deve {seconds} s e {millions} milioni di istruzioni, {cut} turni sono stati interrotti e {skipped} saltati dall'ultimo avviso.;
+	}
+
 [{brain} stopped ({reason}); the engine plays this seat on]
 	{
 	de={brain} hat aufgehört ({reason}). Die Engine spielt diesen Platz weiter.;

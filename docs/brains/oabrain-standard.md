@@ -42,7 +42,7 @@ It can only do what a player could do.
 | One seat | A brain controls the seat it was given. It does not steer another player's units. |
 | Orders a player could give | Every action reaches the match through the same order paths a player's orders take. An order takes effect in the next tick. |
 | One machine | Only the machine that seats the computer player runs the script. Other machines mirror the seat's units. A recording played back does not run the script. |
-| The same draws on that machine | The brain's own random stream is seeded from the match. A real-time limit can stop a script on a slow machine and let it finish on a fast one. The orders that do come back do not depend on the machine. |
+| The same draws on that machine | The brain's own random stream is seeded from the match. A real-time limit can cut a turn short or skip turns on a slow machine and not on a fast one. The orders that do come back do not depend on the machine. |
 | Lua and data only | A brain is Lua source and data. It has no native code, no file, no network and no clock. |
 | Classic is an example | Classic is written in Lua and plays as the built-in computer player does. It is documentation of that player, not a replacement. |
 
@@ -105,6 +105,15 @@ steady-commander/
   README.md
   LICENSE
 ```
+
+An installed brain's folder, `Brains/<id>`, also holds two entries that are
+the installer's: its record `.oa-origin.yaml`, and, after an update, a
+`.backup` folder that keeps the version it replaced, for Roll back. Both
+sit at the folder's top and are matched without regard to ASCII case. A
+seat, Brain Lab, a playback's brain and the Library's check pass over them:
+nothing in them is read, checked against the list above, or counted toward
+the 128 MiB a seat reads. The same names anywhere else in the folder are
+outside.
 
 ### 2.2 Sizes that are the brain's own
 
@@ -426,7 +435,7 @@ The brain profile does not remove those libraries. It adds `f32` and
 | `load` | The entry script runs and must return a table of hooks. | The phase allowance: 50,000,000 instructions and 10 seconds. |
 | `fits` | Before the first tick, when the table has `fits`. The argument is `game`. | The same phase allowance. |
 | `start` | Before the first tick, when the table has `start`. The arguments are `game`, `me` and `saved`. | The same phase allowance. |
-| Play | Each turn, one banked call. | 2,000,000 instructions a tick, banked up to 30 ticks, and 250 milliseconds. |
+| Play | Each turn, one banked call. | 2,000,000 instructions a tick, banked up to 30 ticks, and 250 milliseconds. A turn past either is owed, and cut short past ten times it ([5.2](#52-budgets)). |
 | `save` and `report` | When a save or the console asks. | The phase allowance. |
 
 `fits` returns true, or a string reason. Anything else stops seating with
@@ -448,15 +457,47 @@ Name the hooks table something other than `brain`. A file that starts
 | Lua memory | 64 MiB (67,108,864 bytes). It is not reset between phases. |
 | Network memory | 64 MiB, separate from the Lua cap. See [9. Neural networks](#9-neural-networks). |
 | Real time, a phase that is not a turn | 10,000 milliseconds |
-| Real time, one turn | 250 milliseconds |
+| Real time, one turn, before the time past it is owed | 250 milliseconds |
+| One turn past its budget before it is cut short | 10 budgets: 20,000,000 instructions past the bank, or 2.5 seconds |
+| Owed before turns are skipped | 100 budgets: 200,000,000 instructions, or 25 seconds |
+| Owed when turns are made again | 90 budgets: 180,000,000 instructions, or 22.5 seconds |
+| Turns cut short in a row before the brain stops | 15 seconds of their real time |
 | One string | 65,536 bytes |
 
 A phase that spends its instruction allowance stops with the words
 `the script ran past its budget of `, the allowance, and ` instructions`.
-A turn that spends the bank stops with
-`the script ran past its allowance of `, the balance,
-` instructions (`, the per-tick allowance,
-` a tick, banked up to `, the bank limit, and `)`.
+
+A turn is not stopped for its instructions or its time. A turn that
+spends more than the bank holds runs on, and the bank owes what it did
+not hold. A turn that runs longer than 250 milliseconds runs on, and the
+brain owes the time past 250. Later turns pay both back: each tick's
+2,000,000 instructions go to what is owed before the bank, and a turn
+shorter than 250 milliseconds pays back the time it left. One turn may
+run 20,000,000 instructions past what the bank holds, and for 2.5
+seconds. Past either it is cut short where it is, with
+`the script ran past its allowance of `, the bank and the overrun,
+` instructions (`, the bank, ` banked and 20000000 owed) and was cut short`,
+or with the time sentence below. The brain plays on from its next turn:
+its tables are as the cut left them, and the events and chat lines that
+turn had not yet delivered are not delivered again. What it owes is
+still owed.
+
+A brain that owes 200,000,000 instructions or 25 seconds rests: its
+turns are skipped, and what happens in them waits for its next turn,
+which comes once it owes no more than 180,000,000 instructions and
+22.5 seconds. Each skipped turn pays one tick's instructions and 250
+milliseconds back, so ten skipped turns come between the two.
+
+The brain stops only when it hangs: turns cut short one after another,
+with none finishing, that together ran for 15 seconds. That stop is
+`tick ran for 15 seconds on this computer without finishing; its work is too large or never ends`.
+A brain seated in a network game owes and rests only on the machine that
+runs it, so the other machines see its orders arrive later and never a
+different match.
+
+In Kingdoms a turn does stop the brain when it spends more than the bank
+holds or runs longer than 250 milliseconds, and nothing is owed.
+
 Passing the Lua memory cap stops with
 `the script used more than its `, the cap in mebibytes, and
 ` MiB of memory`. For this cap that number is 64.
@@ -464,19 +505,22 @@ Passing the Lua memory cap stops with
 A phase that runs past its real-time limit stops with the phase name, then
 ` ran for more than `, the limit, and
 `; its work is too large or never ends`.
-A turn appends
-` on this computer; the stop is for the computer's speed, not the script's `
+A turn cut short for its time has the phase name, ` ran for more than `,
+ten times its limit, then
+` on this computer and was cut short; the cut is for the computer's speed, not the script's `
 and `instructions`
-instead of that last clause. The turn's limit is 250 milliseconds, so the
-unit is `milliseconds`. A phase of 10,000 milliseconds is a whole number
-of seconds, so the unit is `seconds`.
+instead of that last clause. Ten times the turn's 250 milliseconds is
+2,500 milliseconds, so the unit is `milliseconds`. A phase of 10,000
+milliseconds is a whole number of seconds, so the unit is `seconds`.
 
 Writing a turn's `brain.record` lines does not count against those 250
 milliseconds. The lines are kept until the turn returns and written then,
 in the order the calls were made. The real-time limit stays 250 milliseconds
 for a match seat, unless a headless `--brain-match` run names another with
 `--brain-match-millis`, from 1 millisecond through 10 seconds, so a match
-compared across computers does not depend on how busy each one is. A
+compared across computers does not depend on how busy each one is. The
+debts, the cut and the rest scale with it; a turn still stops after 15
+seconds without finishing. A
 replay seat stays at 250 milliseconds unless the playback names another
 limit with `--replay-brain-millis`, from 1 millisecond through
 10 seconds, the same limit a load phase already has. That option does not
@@ -576,7 +620,9 @@ and `<data>` is the folder `--data-dir` names, or the account's data folder
 without it. It is begun anew for each brain seated there. The first line is the
 manifest name, a space, the version, the id in parentheses, `, level `,
 the level, `, seat `, that same n, `, match seed `, and the seed. Each
-printed line is the word tick, the tick, `: `, and the text. The file
+printed line is the word tick, the tick, `: `, and the text. A stop, a
+turn cut short and a rest have lines of their own
+([12. When a brain fails](#12-when-a-brain-fails)). The file
 stops at 1 MiB. The closing line is `the log is full`. A log that cannot
 be opened is printed as
 `open-annihilation: brains: seat `, the player index, and
@@ -2006,10 +2052,12 @@ are that data. A brain does not see the files from before those changes.
 
 ## 12. When a brain fails
 
-A brain stops for an error in a hook or a timer, a spent instruction
-allowance, the real-time backstop, the Lua memory cap, a string past
-65,536 bytes, or a load the seat refuses. The sentences for the allowance,
-the clock and the memory cap are [5.2 Budgets](#52-budgets).
+A brain stops for an error in a hook or a timer, a hang (turns cut short
+for 15 seconds in a row), the Lua memory cap, a string past 65,536 bytes,
+or a load the seat refuses. A turn past its instructions or its time is
+owed, cut short or skipped, and the brain plays on. The sentences for
+the allowance, the clock and the memory cap are
+[5.2 Budgets](#52-budgets).
 
 A failed turn closes the sandbox and clears the seat's hooks before that
 turn returns. The failing turn still counts as played. The next order tick
@@ -2038,6 +2086,13 @@ notice also prints
 
 The log is [5.6 print and the log](#56-print-and-the-log). A stop writes
 `tick `, the tick, `: stopped: `, the error, and the traceback under it.
+A turn cut short writes `tick `, the tick, `: cut: `, the error, and the
+traceback under it: where the turn was when it was cut. A rest writes
+`tick `, the tick, `: resting: owes `, the milliseconds, ` ms and `,
+the instructions owed, ` instructions; turns skipped in the match: ` and
+their count; its end writes `resting ended: ` and the same. In Brain Lab the game's messages
+also say, every ten seconds of play, which brains owe anything
+([Brain Lab](brain-lab.md#reading-the-budget)).
 
 ## 13. Classic
 
@@ -2051,8 +2106,10 @@ A seat is Classic only when its files are the files of this build's
 name, the manifest and the install path prove nothing. The test compares
 fingerprints. One line per file, in byte order of the path, is the SHA-256
 of that file in lower-case hex, a space, the path and a newline. The
-installer's record `.oa-origin.yaml` is left out. The fingerprint is the
-SHA-256 of that text. A missing folder, or one with no other file, has an
+installer's record `.oa-origin.yaml` is left out, and an installed
+folder's `.backup` is not among a seat's files
+([2.1 Folder layout](#21-folder-layout)). The fingerprint is the SHA-256 of
+that text. A missing folder, or one with no other file, has an
 empty fingerprint, and then no package is Classic.
 
 An installed brain whose id is `classic`, and whose files are not that

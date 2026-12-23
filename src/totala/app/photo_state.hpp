@@ -10,9 +10,11 @@
 
 #include "oa/app/runtime.hpp"
 #include "oa/platform/memory_status.hpp"
+#include "oa/present/photo/photo_file_name.hpp"
 #include "oa/sim/messages.hpp"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -80,9 +82,12 @@ struct Runtime::PhotoState {
     int32_t shutter_eighth{};    ///< 0 the tick before, 8 the frozen tick
     bool drawn_since_enter{};    ///< a photo-mode frame has been drawn this visit
     bool capture_waiting{};      ///< a photo was asked for before that frame
-    bool dragging{};             ///< a photo pan drag is down
-    bool drag_moved{};           ///< that drag has passed the click slop
-    float drag_x{};              ///< where that drag last was
+    /// The second photos are named with, in place of the clock's. Only the
+    /// checks set it, so two photos share a name however long each takes.
+    std::optional<oa::present::photo::LocalMoment> name_moment{};
+    bool dragging{};   ///< a photo pan drag is down
+    bool drag_moved{}; ///< that drag has passed the click slop
+    float drag_x{};    ///< where that drag last was
     float drag_y{};
     bool picture_held{};             ///< a shared match shows the copied battlefield
     uint32_t held_width{};           ///< the copy's width

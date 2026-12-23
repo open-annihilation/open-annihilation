@@ -29,10 +29,16 @@ The interpreter underneath is Lua 5.4.9, built as the C library
   many results came back. Each of those phases has a fresh instruction
   allowance and a fresh real-time limit.
 - `call_banked` runs one call the way `call` does, but the allowance is the
-  bank's balance and the real-time limit is the bank's. The instructions
-  that call used come off the balance. `refill_bank` adds one tick's
-  allowance, and the balance never passes the limit. A profile with no bank
-  makes `call_banked` return an error and leaves the sandbox usable.
+  bank's balance and ten ticks' allowance past it, and the real-time limit
+  is ten times the bank's. The instructions that call used come off the
+  balance, and what the balance lacked is owed; real time past the bank's
+  limit is owed too. A call past its allowance or its time is cut short
+  (`BankedEnd::cut`) and the sandbox stays open. `refill_bank` adds one
+  tick's allowance, to what is owed first, and the balance never passes
+  the limit. `bank_resting` says the bank owes a hundred budgets and the
+  caller should make no call until it owes ninety; `rest_bank` counts a
+  call not made. A profile with no bank makes `call_banked` return
+  `BankedEnd::no_bank` and leaves the sandbox usable.
 - `drain_printed` hands the lines `print` kept to the caller, oldest first,
   then forgets them, so the next call can print again. Call it between
   phases. A null receiver forgets the lines without handing them over.
@@ -126,15 +132,35 @@ moves that state; the moved-from object has no state.
   A phase that is not banked (`open`, `run_file`, `call`, `run_host`,
   `compile_check`) still uses the profile's allowance and leaves the
   balance unchanged.
-- A banked call's real-time limit is the bank's, 250 milliseconds unless
-  the profile names another. Past it the call stops with `time_limit` and
-  the message `<phase> ran for more than 250 milliseconds on this computer;
-  the stop is for the computer's speed, not the script's instructions`.
-  The length is spelled the same way as the phase limit above (`250
-  milliseconds`, `1 second`). A phase that is not banked keeps
+- A banked call may run past its balance and its real-time limit, the
+  bank's 250 milliseconds unless the profile names another. What it spent
+  past the balance is owed (`bank_debt`), and so is its real time past the
+  limit (`bank_time_debt`); a refill pays the instructions owed before the
+  balance, and a call shorter than the limit, or a `rest_bank`, pays back
+  the time it left. At `call_overrun_budgets` (10) times either budget, 10
+  ticks' allowance past the balance or 2,500 milliseconds, the call is cut
+  short: `call_banked` returns `BankedEnd::cut` with `instruction_budget`
+  and `the script ran past its allowance of <balance + overrun>
+  instructions (<balance> banked and <overrun> owed) and was cut short`, or
+  `time_limit` and `<phase> ran for more than 2500 milliseconds on this
+  computer and was cut short; the cut is for the computer's speed, not the
+  script's instructions`. The sandbox stays open and the state is as the
+  raise left it. The length is spelled the same way as the phase limit
+  above (`250 milliseconds`, `1 second`). A phase that is not banked keeps
   `OpenOptions::time_limit` and today's sentence. A `pcall` or `xpcall`
-  cannot keep a banked call going past a spent balance or a passed time
-  limit.
+  cannot keep a banked call going past either.
+- `Bank::stop_at_budget` allows no overrun: a call past the balance or the
+  bank's real-time limit fails the sandbox, and nothing is owed. Kingdoms
+  seats its brains with it.
+- At `rest_debt_budgets` (100) of either debt, `bank_resting` is true until
+  both are back to `resume_debt_budgets` (90). The time budget is the call's
+  real-time limit; the instruction budget is one tick's allowance.
+- Calls cut short one after another, with none finishing, fail the sandbox
+  once their real time together reaches `Bank::hang_limit`
+  (`hang_time_limit`, 15 seconds): `<phase> ran for 15 seconds on this
+  computer without finishing; its work is too large or never ends`. Each
+  call's real-time limit is no more than what is left of that limit, so a
+  single call stops there too.
 - `drain_printed` hands out every kept line, oldest first, including the
   omission note when lines were dropped, then clears the print limits. The
   next call can keep `max_printed_lines` lines again. It is only for the

@@ -681,7 +681,7 @@ one, for the engine's developers.
 | `--brain-levels L1,L2` | The level of each `--brain-match` seat. A built-in level is `easy`, `medium` or `hard`, the difficulties 0, 1 and 2 whatever names the mod gives them, and `hard` when the word is left out. A brain's level is a level id from its manifest, and its first level when the word is left out. It plays the difficulty its manifest names, read by the mod's names: under a mod whose menus call difficulty 0 Hard, a level that declares `hard` plays difficulty 0 and earns its income ([3.2 Levels](brains/oabrain-standard.md#32-levels)). |
 | `--brain-sides S1,S2` | The side each `--brain-match` seat plays, as the side's number in the game's side list: 0 for its first side (Arm), 1 for its second (Core), and so on through a mod's sides. Left out, seat 1 plays side 0 and seat 2 side 1. Both seats may name one side. A side the game does not have is refused. It needs `--brain-match`. [Below](#--brain-match). |
 | `--brain-map NAME` | The map a `--brain-match` plays. |
-| `--brain-match-millis MS` | Real time one `--brain-match` seat's turn may run, in milliseconds, from 1 through 10000. Left out, the turn keeps the 250 milliseconds every other seat uses. It needs `--brain-match`. It does not change any other seat. [Below](#--brain-match). |
+| `--brain-match-millis MS` | Real time one `--brain-match` seat's turn may run before the time past it is owed, in milliseconds, from 1 through 10000. Left out, the turn keeps the 250 milliseconds every other seat uses. It needs `--brain-match`. It does not change any other seat. [Below](#--brain-match). |
 | `--world-shots DIR` | Writes pictures of the whole map into the folder `DIR` as a `--brain-match` plays: one at the match's last tick, and one at each multiple of `--world-shot-ticks`. Each is a PNG named by its tick, such as `world-000018000.png`, and `world-shots.jsonl` there lists them. The match plays and ends exactly as it does without the option. It needs `--brain-match`. [Below](#--world-shots). |
 | `--world-shot-ticks N` | The ticks between two `--world-shots` pictures, from 1 through 4294967295. Left out, only the last tick is pictured. It needs `--world-shots`. |
 | `--world-shot-scale 1\|2\|4\|8` | The map pixels one pixel of a `--world-shots` picture covers on each side; 2, the map at half size, when left out. A map too large for the scale is pictured at the next that fits. It needs `--world-shots`. |
@@ -1062,16 +1062,20 @@ another side, such a seat starts with its commander and builds nothing; the
 match plays on and nothing is reported as wrong. Another brain does what
 its script does with the lists `game.build_list` gives it.
 
-A brain seat's turn stops at 250 milliseconds of real time, as any computer
+A brain seat's turn has 250 milliseconds of real time, as any computer
 seat's does, unless `--brain-match-millis` names another limit, from 1
-through 10000. A whole number of seconds is said as seconds. The
-instruction allowance bounds a turn the same way on every computer; the
-real-time limit does not, so on a busy or slow computer a seat can stop
-where it plays on elsewhere, and the digest changes. A match whose digests
-are compared across computers names a limit well above its turns, such as
-`--brain-match-millis 10000`. A match whose turns all finish within both
-limits prints the same lines either way. A seat outside a brain match stays
-at 250 milliseconds.
+through 10000. A turn past it owes the time past it, is cut short at ten
+times it, and a seat that owes a hundred times it has turns skipped until
+it owes ninety; a seat stops only when its turns are cut short for 15
+seconds in a row ([5.2 Budgets](brains/oabrain-standard.md#52-budgets)).
+A whole number of seconds is said as seconds. The instruction allowance
+bounds a turn the same way on every computer; the real-time limit does
+not, so on a busy or slow computer a seat can have a turn cut short or
+skipped where it plays it elsewhere, and the digest changes. A match whose
+digests are compared across computers names a limit well above its turns,
+such as `--brain-match-millis 10000`. A match whose turns all finish within
+both limits prints the same lines either way. A seat outside a brain match
+stays at 250 milliseconds.
 
 The match stops at the first tick where one seat has units and the other
 has none (that seat wins), or where neither seat has units (a draw). When
@@ -1538,7 +1542,7 @@ left at that tick. That differs from a match's result, where such a seat is
 `lost` and its team's result is read from `team`: a replay result line has
 no `team`, so each player's outcome says its alliance's result. `winner` is
 true only for `won`. `reason` is `replay`, or `removed` for a seat whose
-turn failed or ran past its allowance, with `removed` giving the tick it
+turn failed or hung, with `removed` giving the tick it
 was removed at: its samples stop there. When the game was decided,
 `alliance` follows the other keys and lists that alliance's seats, from
 1, in slot order, as they stood at `decided`. Seat 1 is recorded slot 0.

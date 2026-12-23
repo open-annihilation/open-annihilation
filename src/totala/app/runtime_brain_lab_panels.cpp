@@ -24,6 +24,7 @@
 #include "oa/app/brain_lab_panels.hpp"
 #include "oa/app/brain_lab_streams.hpp"
 #include "oa/app/brain_match.hpp"
+#include "oa/app/brain_seats.hpp"
 #include "oa/app/far_view.hpp"
 #include "oa/base/float_precision.hpp"
 #include "oa/core/game_state.h"
@@ -34,6 +35,7 @@
 #include "oa/formats/ota.hpp"
 #include "oa/sim/brains/seat.hpp"
 #include "oa/sim/match_runtime.hpp"
+#include "oa/sim/messages.hpp"
 #include "oa/sim/scenario/outcome.hpp"
 #include "oa/sim/speed.hpp"
 #include "oa/sim/unit_spawn/spawn.hpp"
@@ -1426,6 +1428,53 @@ void Runtime::brain_lab_take_stop(
         brain_lab_->streams.take_stop(player, tick, described, error.traceback);
     } catch (const std::exception&) {
         // The stop must not escape into the tick.
+    }
+}
+
+void Runtime::brain_lab_take_cut(
+    uint8_t player, uint32_t tick, const oa::data::script_host::ScriptError& error
+) noexcept {
+    if (!brain_lab_collecting())
+        return;
+    try {
+        std::string described = oa::data::script_host::describe(error);
+        if (described.empty())
+            described = error.message;
+        brain_lab_->streams.take_cut(player, tick, described, error.traceback);
+    } catch (const std::exception&) {
+        // The cut must not escape into the tick.
+    }
+}
+
+void Runtime::note_brain_lab_debts() {
+    if (!brain_lab_collecting() || match_ == nullptr)
+        return;
+    BrainLabState& state = *brain_lab_;
+    const uint32_t tick = match_->state().game.tick;
+    if (tick < state.debt_notice_tick + brain_debt_notice_ticks)
+        return;
+    state.debt_notice_tick = tick;
+    const std::size_t seats = std::min(state.setup.seats.size(), std::size_t{OA_PLAYER_COUNT});
+    for (std::size_t seat = 0; seat < seats; ++seat) {
+        const auto player = static_cast<uint8_t>(seat);
+        const oa::sim::brains::SeatDebt debt = oa::sim::brains::seat_debt(*match_, player);
+        const uint32_t cut = debt.cut_turns - state.cuts_noted[seat];
+        const uint32_t skipped = debt.rested_turns - state.rests_noted[seat];
+        state.cuts_noted[seat] = debt.cut_turns;
+        state.rests_noted[seat] = debt.rested_turns;
+        if (debt.time.count() == 0 && debt.instructions == 0 && cut == 0 && skipped == 0)
+            continue;
+        const std::string text = brain_debt_notice(
+            brain_logs_[player].name(),
+            static_cast<uint64_t>(debt.time.count()),
+            debt.instructions,
+            cut,
+            skipped
+        );
+        // A notice takes the lines it needs: one line holds 63 characters.
+        oa::sim::messages::post_wrapped(
+            match_->state(), text.c_str(), oa::sim::messages::kind_status, message_hooks()
+        );
     }
 }
 

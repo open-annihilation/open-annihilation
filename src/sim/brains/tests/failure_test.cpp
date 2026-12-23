@@ -3,7 +3,9 @@
 
 // A seated brain that fails is handed back on the next tick. The made-up
 // brain is steady-commander. The built-in player resumes the controller it
-// already had.
+// already had. A turn past its overrun is cut short and the brain plays on;
+// one that owes too much rests; only calls cut short for the hang limit in a
+// row hand the seat back.
 
 #include "match_fixture.hpp"
 
@@ -48,6 +50,9 @@ struct Report {
 
     std::vector<Line> lines;
     int stops{};
+    int cuts{};
+    host::ScriptError cut{};
+    std::vector<std::pair<uint32_t, bool>> rests;
     uint8_t player{};
     uint32_t tick{};
     host::ScriptError error{};
@@ -93,11 +98,23 @@ void stopped(void* context, uint8_t player, uint32_t tick, const host::ScriptErr
     report->error = error;
 }
 
+void cut(void* context, uint8_t, uint32_t, const host::ScriptError& error) {
+    auto* report = static_cast<Report*>(context);
+    report->cuts += 1;
+    report->cut = error;
+}
+
+void resting(void* context, uint8_t, uint32_t tick, bool now) {
+    static_cast<Report*>(context)->rests.emplace_back(tick, now);
+}
+
 void watch(Fixture& fixture, Report& report) {
     brains::ReportHooks hooks;
     hooks.context = &report;
     hooks.printed = &printed;
     hooks.stopped = &stopped;
+    hooks.cut = &cut;
+    hooks.resting = &resting;
     brains::set_report_hooks(*fixture.match, hooks);
 }
 
@@ -186,23 +203,115 @@ void stop_on_first_tick(Package& package, host::ErrorKind kind, std::string_view
     CHECK(report.error.message.find(message) != std::string::npos);
 }
 
-void bank_spent_hands_the_seat_back() {
+// Every turn loops: the first spends the bank and ten ticks' allowance past
+// it, each later one ten ticks' allowance, until a hundred are owed; the
+// turns then rest until ninety are, and one more is cut short.
+void a_loop_past_the_bank_is_cut_short_and_rests() {
+    Fixture fixture;
+    arm(fixture);
+    Report report;
+    watch(fixture, report);
     Package package;
-    // The default bank is 60 million instructions. A loaded or slow build can
-    // take longer than the 250 ms real-time limit to spend it, so the clock
-    // would stop the call first; this case is about the instructions.
+    // A small bank keeps each cut quick; the clock stays out of it.
+    package.bank.per_tick = 200'000;
     package.bank.call_time_limit = std::chrono::milliseconds(60'000);
     add_file(package, "brain.lua", "return { onTick = function() while true do end end }\n");
-    stop_on_first_tick(package, host::ErrorKind::instruction_budget, "allowance of");
+    CHECK(seat_it(fixture, package).result == brains::SeatResult::seated);
+    advance(fixture);
+    CHECK(report.cuts == 1);
+    CHECK(report.cut.kind == host::ErrorKind::instruction_budget);
+    CHECK(report.cut.message.find("was cut short") != std::string::npos);
+    CHECK(report.stops == 0);
+    CHECK(brains::brain_seated(*fixture.match, computer));
+    brains::SeatDebt debt = brains::seat_debt(*fixture.match, computer);
+    CHECK(debt.instructions >= 2'000'000 && debt.instructions < 2'001'000);
+    CHECK(debt.cut_turns == 1);
+    CHECK(!debt.resting);
+
+    // 2,000,000 owed, then 1,800,000 more a turn: the eleventh cut reaches
+    // 20,000,000 and the twelfth turn rests.
+    advance_n(fixture, 10);
+    CHECK(report.cuts == 11);
+    CHECK(report.rests.empty());
+    advance(fixture);
+    CHECK(report.cuts == 11);
+    CHECK(report.rests.size() == 1);
+    CHECK(report.rests[0] == std::make_pair(uint32_t{12}, true));
+    debt = brains::seat_debt(*fixture.match, computer);
+    CHECK(debt.resting);
+    CHECK(debt.rested_turns == 1);
+
+    // The tenth refill brings it to 18,000,000, and the library's charges for
+    // the first turn's events may add a few more: the turn of that refill, or
+    // the next, is made.
+    advance_n(fixture, 8);
+    CHECK(report.cuts == 11);
+    advance_n(fixture, 2);
+    CHECK(report.cuts == 12);
+    CHECK(report.rests.size() >= 2);
+    CHECK(report.rests.size() >= 2 && !report.rests[1].second);
+    CHECK(report.rests.size() >= 2 && (report.rests[1].first == 21 || report.rests[1].first == 22));
+    advance_n(fixture, 40);
+    CHECK(report.stops == 0);
+    CHECK(brains::brain_seated(*fixture.match, computer));
+    debt = brains::seat_debt(*fixture.match, computer);
+    CHECK(debt.cut_turns == static_cast<uint32_t>(report.cuts));
+    CHECK(debt.cut_turns + debt.rested_turns == 62);
 }
 
-void time_limit_hands_the_seat_back() {
+// The first turn runs for ten times its 5 milliseconds and is cut short;
+// the brain plays every later turn, which pay the time back.
+void a_slow_turn_is_cut_short_and_plays_on() {
+    Fixture fixture;
+    arm(fixture);
+    Report report;
+    watch(fixture, report);
+    Package package;
+    package.bank.per_tick = 50'000'000'000ULL;
+    package.bank.ticks = 1;
+    package.bank.call_time_limit = std::chrono::milliseconds(5);
+    add_file(
+        package,
+        "brain.lua",
+        "return {\n"
+        "  onTick = function(tick)\n"
+        "    if tick == 1 then\n"
+        "      while true do end\n"
+        "    end\n"
+        "    print(\"tick \" .. tick)\n"
+        "  end\n"
+        "}\n"
+    );
+    CHECK(seat_it(fixture, package).result == brains::SeatResult::seated);
+    advance(fixture);
+    CHECK(report.cuts == 1);
+    CHECK(report.cut.kind == host::ErrorKind::time_limit);
+    CHECK(
+        report.cut.message.find("50 milliseconds on this computer and was cut short") !=
+        std::string::npos
+    );
+    CHECK(report.cut.chunk == "brain.lua");
+    const brains::SeatDebt owed = brains::seat_debt(*fixture.match, computer);
+    CHECK(owed.time >= std::chrono::milliseconds(45));
+    advance_n(fixture, 3);
+    CHECK(report.stops == 0);
+    CHECK(report.cuts == 1);
+    CHECK(report.lines.size() == 3);
+    CHECK(!report.lines.empty() && report.lines[0].text == "tick 2");
+    CHECK(brains::seat_debt(*fixture.match, computer).time < owed.time);
+}
+
+// Turns cut short for the hang limit in a row hand the seat back.
+void a_hung_brain_is_handed_back() {
     Package package;
     package.bank.per_tick = 50'000'000'000ULL;
     package.bank.ticks = 1;
     package.bank.call_time_limit = std::chrono::milliseconds(50);
+    package.bank.hang_limit = std::chrono::milliseconds(300);
     add_file(package, "brain.lua", "return { onTick = function() while true do end end }\n");
-    stop_on_first_tick(package, host::ErrorKind::time_limit, "on this computer");
+    stop_on_first_tick(
+        package, host::ErrorKind::time_limit, "300 milliseconds on this computer without finishing"
+    );
 }
 
 void memory_full_hands_the_seat_back() {
@@ -338,8 +447,9 @@ void fits_and_start_do_not_report_a_stop() {
 int main() {
     try {
         error_at_tick_200_hands_the_seat_back();
-        bank_spent_hands_the_seat_back();
-        time_limit_hands_the_seat_back();
+        a_loop_past_the_bank_is_cut_short_and_rests();
+        a_slow_turn_is_cut_short_and_plays_on();
+        a_hung_brain_is_handed_back();
         memory_full_hands_the_seat_back();
         long_string_hands_the_seat_back();
         printed_lines_keep_their_ticks();

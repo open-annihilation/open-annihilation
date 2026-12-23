@@ -229,6 +229,11 @@ struct Seat {
     uint32_t dropped_chat{};
     /// True after a failed turn was handed back. `stopped` has been called.
     bool stopped{};
+    /// True once `resting` has reported a rest that has not ended yet.
+    bool resting{};
+    /// Turns cut short, and turns skipped while the bank rested.
+    uint32_t cut_turns{};
+    uint32_t rested_turns{};
     /// True once a turn has stored alliance and participation.
     bool diplomacy_known{};
     /// Last delivered `Match::allied(seat, player)`, one entry per player.
@@ -486,6 +491,18 @@ bool deliver_turn(void* context, match_runtime::Match& match, uint8_t player);
 ///
 /// @param seat the seat
 void note_prints(Seat& seat);
+
+/// Reports a turn cut short: drains printed lines, then calls `cut`.
+///
+/// @param seat the seat
+/// @param error why the turn was cut; it must stay alive for this call
+void note_cut(Seat& seat, const script_host::ScriptError& error) noexcept;
+
+/// Reports the start of a rest, or its end, once each.
+///
+/// @param seat the seat
+/// @param resting true on a skipped turn, false on a turn that is made
+void note_resting(Seat& seat, bool resting) noexcept;
 
 /// Closes a failed seat and lets the built-in player take the next tick.
 ///
@@ -762,7 +779,8 @@ void shadow_release(Seat& seat) noexcept;
 /// @param value the value the copy returned
 void shadow_note_setup_draw(Seat& seat, uint32_t bound, uint32_t value) noexcept;
 
-/// Delivers one shadow turn. A failure leaves the seat seated.
+/// Delivers one shadow turn. A failure leaves the seat seated. A turn cut
+/// short, or skipped while the bank rests, is not a failure.
 ///
 /// @param seat the shadow seat
 /// @param error receives the script error when the call fails

@@ -429,6 +429,8 @@ std::string seat_package(
     spec.spec = oa::app::seat_spec(
         static_cast<uint8_t>(player), *installed, resolved, files, options, networks
     );
+    // A turn past its budget stops the brain in this game; it owes nothing.
+    spec.spec.bank.stop_at_budget = true;
     // ComputerHost is still the Total Annihilation host. Kingdoms leaves its
     // world null and answers through the calls below.
     spec.calls.host.context = &match;

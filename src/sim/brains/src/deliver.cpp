@@ -558,6 +558,16 @@ bool deliver_turn(void* context, match_runtime::Match&, uint8_t) {
         hand_back(*seat, error);
         return true;
     }
+    sandbox.refill_bank();
+    // A brain that owes too much time or too many instructions rests: this
+    // turn is not made. Its events and chat lines wait for the next turn.
+    if (sandbox.bank_resting()) {
+        sandbox.rest_bank();
+        ++seat->rested_turns;
+        note_resting(*seat, true);
+        return true;
+    }
+    note_resting(*seat, false);
     const uint32_t tick = seat->match != nullptr ? seat->match->state().game.tick : 0;
     log_begin_turn(*seat, tick, true);
 
@@ -576,17 +586,23 @@ bool deliver_turn(void* context, match_runtime::Match&, uint8_t) {
     seat->incoming.count = 0;
     std::swap(seat->chat_incoming, seat->chat_delivering);
     seat->chat_incoming.count = 0;
-    sandbox.refill_bank();
     script_host::ScriptError error;
     script_host::CallHooks call;
     call.context = seat;
     call.push = push_tick;
-    if (!sandbox.call_banked("tick", call, error)) {
-        note_call_instructions(*seat);
+    const script_host::BankedEnd end = sandbox.call_banked("tick", call, error);
+    note_call_instructions(*seat);
+    if (end == script_host::BankedEnd::cut) {
+        // The brain plays on from the next turn. What this turn had not
+        // delivered yet is not delivered again.
+        ++seat->cut_turns;
+        note_cut(*seat, error);
+        return true;
+    }
+    if (end != script_host::BankedEnd::finished) {
         hand_back(*seat, error);
         return true;
     }
-    note_call_instructions(*seat);
     note_prints(*seat);
     return true;
 }
@@ -601,24 +617,29 @@ bool deliver_shadow_turn(Seat& seat, script_host::ScriptError& error) {
         return false;
     }
     begin_order_turn(seat);
+    sandbox.refill_bank();
+    if (sandbox.bank_resting()) {
+        sandbox.rest_bank();
+        ++seat.rested_turns;
+        return true;
+    }
     const EventBuffer held = seat.incoming;
     seat.incoming = seat.delivering;
     seat.delivering = held;
     seat.incoming.count = 0;
     std::swap(seat.chat_incoming, seat.chat_delivering);
     seat.chat_incoming.count = 0;
-    sandbox.refill_bank();
     script_host::CallHooks call;
     call.context = &seat;
     call.push = push_tick;
-    if (!sandbox.call_banked("tick", call, error)) {
-        note_call_instructions(seat);
-        note_prints(seat);
-        return false;
-    }
+    const script_host::BankedEnd end = sandbox.call_banked("tick", call, error);
     note_call_instructions(seat);
     note_prints(seat);
-    return true;
+    if (end == script_host::BankedEnd::cut) {
+        ++seat.cut_turns;
+        return true;
+    }
+    return end == script_host::BankedEnd::finished;
 }
 
 } // namespace oa::sim::brains

@@ -119,6 +119,9 @@ PLATFORMS = (
     "windows-x64",
     "windows-x86",
 )
+# The release the feed offers: later than any build this check runs on, so
+# the pill shows whatever version the build under test has.
+FEED_VERSION = "99.0.0"
 
 
 class Failure(Exception):
@@ -862,7 +865,7 @@ def walk_more_maps(session):
 
 
 def publish_feed(tool, root):
-    """Signs a 0.9.9 feed of one-byte packages and returns its address, key and server."""
+    """Signs a FEED_VERSION feed of one-byte packages and returns its address, key and server."""
     serve_root = root / "serve"
     files = serve_root / "files"
     files.mkdir(parents=True)
@@ -876,7 +879,7 @@ def publish_feed(tool, root):
     )
     packages = []
     for platform in PLATFORMS:
-        package = files / f"open-annihilation-0.9.9-{platform}.zip"
+        package = files / f"open-annihilation-{FEED_VERSION}-{platform}.zip"
         package.write_bytes(b"x")
         packages.append(str(package))
 
@@ -891,8 +894,9 @@ def publish_feed(tool, root):
     feed = serve_root / "feed.json"
     run_tool(
         tool,
-        ["engine-feed", "write", "--version=0.9.9", "--date", "2026-11-06", "--from", "0.0.1",
-         "--page", base + "/page", "--mirror", base + "/files/", "--out", str(feed), *packages],
+        ["engine-feed", "write", f"--version={FEED_VERSION}", "--date", "2026-11-06",
+         "--from", "0.0.1", "--page", base + "/page", "--mirror", base + "/files/",
+         "--out", str(feed), *packages],
     )
     run_tool(
         tool,

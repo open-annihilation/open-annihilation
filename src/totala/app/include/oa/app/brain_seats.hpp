@@ -152,7 +152,11 @@ void log_classic_substitution(uint8_t player, bool swapped, std::string_view arc
 /// Regular files only. A link, a path outside the folder, a file the
 /// package may not hold, a manifest whose id is not `id`, or a folder
 /// whose files total more than `installed_package_bytes` refuses the
-/// package. `.oa-origin.yaml` counts toward that total and is not stored.
+/// package. Two entries at the folder's top are the installer's and are
+/// passed over, whatever they hold: its origin record `.oa-origin.yaml`, and
+/// the `.backup` folder that keeps the version an update replaced, both
+/// matched without ASCII case. Nothing in them is read, stored, checked or
+/// counted toward that total.
 ///
 /// @param brains_folder the folder that holds one folder per brain
 /// @param id the brain's id, a single folder name
@@ -223,6 +227,35 @@ inline constexpr std::string_view brain_could_not_start_words =
 inline constexpr std::string_view brain_does_not_fit_words =
     "{brain} does not fit this game ({reason}); the engine plays this seat";
 
+/// Brain Lab's notice of what a brain owes for turns past its budget, posted
+/// every `brain_debt_notice_ticks` while it owes anything or had a turn cut
+/// short or skipped.
+inline constexpr std::string_view brain_debt_words =
+    "{brain} is behind on its turns: it owes {seconds} s and {millions} million "
+    "instructions, and {cut} were cut short and {skipped} skipped since the last notice";
+/// Ticks between two of Brain Lab's debt notices: ten seconds of play.
+inline constexpr uint32_t brain_debt_notice_ticks = 300;
+
+/// Fills brain_debt_words.
+///
+/// The time is written in seconds and the instructions in millions, each to
+/// one decimal place. The sentence is the player's language when a
+/// catalogue is loaded, and the English words otherwise.
+///
+/// @param brain the manifest's name
+/// @param time_micros real time owed, in microseconds
+/// @param instructions instructions owed
+/// @param cut turns cut short since the last notice
+/// @param skipped turns skipped since the last notice
+/// @return the sentence
+[[nodiscard]] std::string brain_debt_notice(
+    std::string_view brain,
+    uint64_t time_micros,
+    uint64_t instructions,
+    uint32_t cut,
+    uint32_t skipped
+);
+
 /// Fills `{brain}` and `{reason}` in one interface sentence.
 ///
 /// `reason` is cut to 160 bytes on a character boundary. The sentence is
@@ -278,6 +311,13 @@ class BrainLog {
     /// @param error the script error
     void stop(uint32_t tick, const oa::data::script_host::ScriptError& error);
 
+    /// Writes a turn cut short, `tick <t>: cut: ` and the error, then each
+    /// line of the traceback: where the turn was when it was cut.
+    ///
+    /// @param tick the match tick
+    /// @param error why the turn was cut
+    void cut(uint32_t tick, const oa::data::script_host::ScriptError& error);
+
     /// Writes a stop whose reason is already text.
     ///
     /// @param tick the match tick
@@ -305,6 +345,15 @@ class BrainLog {
     [[nodiscard]] bool open() const noexcept;
 
   private:
+
+    /// Writes `tick <t>: <label>: ` and the error, then each line of the traceback.
+    ///
+    /// @param tick the match tick
+    /// @param label `stopped` or `cut`
+    /// @param error the script error
+    void write_error(
+        uint32_t tick, std::string_view label, const oa::data::script_host::ScriptError& error
+    );
 
     /// Writes one line, or the closing note when the file would pass 1 MiB.
     ///

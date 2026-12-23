@@ -1307,6 +1307,13 @@ writer, at the path the store listed it under. A document a hook removed
 is hidden. A scenario is served only when its bytes differ from the map
 the caller passed.
 
+A mutator's sandbox reads only the regular files of its package folder, by
+their paths there. A link, or another kind of file, in the folder fails the
+mutator in the plan phase. The installer's two entries at the folder's top,
+matched without ASCII case, are passed over and never read: the origin
+record `.oa-origin.yaml`, and the `.backup` that keeps the version an
+update replaced, which `folder_digest` leaves out as well.
+
 Each phase of a mutator's script may run for `PipelineInput::time_limit` of
 real time, the script host's `default_time_limit` unless the caller names
 another. The plan is read inside the plan phase, with the mutator's

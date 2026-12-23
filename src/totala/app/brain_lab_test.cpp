@@ -613,12 +613,33 @@ void the_console_keeps_each_seat_and_kind() {
         ) == refusal_line
     );
 
+    // A turn cut short keeps its lines among the stops, and neither stops
+    // the seat nor marks the timeline: the brain plays on.
+    const std::size_t marks_before_cut = streams.marks().size();
+    streams.take_cut(
+        2,
+        8,
+        "steady: tick: lua/plan.lua:12: tick ran for more than 2500 milliseconds on this "
+        "computer and was cut short",
+        "stack traceback:\n\tlua/plan.lua:12: in function 'think'\n"
+    );
+    const std::vector<const lab::BrainLabLine*> cut =
+        streams.lines(0b100, lab::brain_lab_kind_bit(lab::BrainLabLineKind::stop), 0, 5);
+    OA_CHECK(cut.size() == 3);
+    OA_CHECK(cut.size() == 3 && cut[0]->text.ends_with("was cut short") && !cut[0]->traceback);
+    OA_CHECK(
+        cut.size() == 3 && cut[2]->traceback &&
+        cut[2]->text == "lua/plan.lua:12: in function 'think'"
+    );
+    OA_CHECK(!streams.totals(2).stopped);
+    OA_CHECK(streams.marks().size() == marks_before_cut);
+
     // A stop keeps the error, then each line of its traceback, and marks.
     streams.take_stop(
         2, 9, "steady: onTick: brain.lua:3: boom", "stack traceback:\n\tbrain.lua:3: in f\n"
     );
     const std::vector<const lab::BrainLabLine*> stop =
-        streams.lines(0b100, lab::brain_lab_kind_bit(lab::BrainLabLineKind::stop), 0, 5);
+        streams.lines(0b100, lab::brain_lab_kind_bit(lab::BrainLabLineKind::stop), 0, 3);
     OA_CHECK(stop.size() == 3);
     OA_CHECK(stop[0]->text == "steady: onTick: brain.lua:3: boom" && !stop[0]->traceback);
     OA_CHECK(stop[1]->traceback && stop[2]->text == "brain.lua:3: in f");

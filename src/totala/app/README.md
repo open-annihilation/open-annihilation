@@ -4758,10 +4758,17 @@ computer seat's brain and seats that brain before the first tick. The
 package is read by `oa-app-brain-package` (`brain_package.hpp`), which
 Kingdoms reads its brains with too, and `oa-app-brain-seats`
 (`brain_seats.hpp`) gives it this game's words and rules; the seat itself
-lives in the simulation. A level's `difficulty` is read by
-`oa-app-brain-seats` by the names the mod gives its difficulties (`level_difficulty`), as the menus show
-them, for every seat, setup and battle room: under a mod whose menus call
-difficulty 0 Hard, a `hard` level plays difficulty 0 and earns its income.
+lives in the simulation. It reads every file in `Brains/<id>` but
+the installer's two entries at the top, matched without case: the origin
+record `.oa-origin.yaml`, and the `.backup` that keeps the version an
+update replaced, for Roll back. Nothing in them is read or counted toward
+the 128 MiB a seat reads, so a brain the Library updated still seats, Brain
+Lab, a playback and Check with this mod read it, and Classic's fingerprint
+is the same. Any other file a brain may not hold refuses the brain. A
+level's `difficulty` is read by `oa-app-brain-seats` by the names the mod
+gives its difficulties (`level_difficulty`), as the menus show them, for
+every seat, setup and battle room: under a mod whose menus call difficulty 0
+Hard, a `hard` level plays difficulty 0 and earns its income.
 
 A save made while brains play stores a Brains account beside the mutators'
 loadout. The account holds the seats, each brain's version, package, level,
@@ -4828,7 +4835,8 @@ no seats key. Restore defaults does not erase a key that is there.
 skirmish from a scratch folder that holds Steady Commander and Ridge
 Raider. It checks a start with no brain, Steady Commander remembered at
 Firm, the default brain, Ridge Raider with no mod played, and a brain that
-is not installed.
+is not installed. Steady Commander is installed as an update leaves it,
+with an origin record and a `.backup` of its previous version.
 
 ## Chat a computer seat reads and sends
 

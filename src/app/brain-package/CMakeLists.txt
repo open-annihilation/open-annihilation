@@ -9,5 +9,6 @@ add_library(oa-app-brain-package src/brain_package.cpp)
 add_library(oa::app::brain_package ALIAS oa-app-brain-package)
 target_include_directories(oa-app-brain-package PUBLIC include)
 target_link_libraries(oa-app-brain-package PUBLIC oa-sim-brains oa-formats-oabrain
-  PRIVATE oa-formats-oamut oa-formats-oamod oa-base-sha256 oa-platform-shims oa-options)
+  PRIVATE oa-formats-hpi oa-formats-oamut oa-formats-oamod oa-base-sha256 oa-base-text
+    oa-platform-shims oa-options)
 target_compile_features(oa-app-brain-package PUBLIC cxx_std_20)

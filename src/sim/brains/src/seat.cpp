@@ -692,6 +692,25 @@ uint64_t seat_instructions(const match_runtime::Match& match, uint8_t player) no
     return brains->instructions[player];
 }
 
+SeatDebt seat_debt(const match_runtime::Match& match, uint8_t player) noexcept {
+    SeatDebt debt;
+    if (player >= OA_PLAYER_COUNT)
+        return debt;
+    const auto& state = match.seat_state();
+    if (!state)
+        return debt;
+    const auto* brains = static_cast<const Brains*>(state.get());
+    const Seat* seat = brains->seats[player].get();
+    if (seat == nullptr || !seat->sandbox.has_value())
+        return debt;
+    debt.instructions = seat->sandbox->bank_debt();
+    debt.time = seat->sandbox->bank_time_debt();
+    debt.resting = seat->sandbox->bank_resting();
+    debt.cut_turns = seat->cut_turns;
+    debt.rested_turns = seat->rested_turns;
+    return debt;
+}
+
 SeatOrders seat_orders(const match_runtime::Match& match, uint8_t player) noexcept {
     SeatOrders orders;
     if (player >= OA_PLAYER_COUNT)
@@ -1348,7 +1367,7 @@ bool ToolSeat::tick(uint32_t turn, script_host::ScriptError& error) {
     script_host::CallHooks call;
     call.context = &box;
     call.push = push_tool_tick;
-    return held.sandbox->call_banked("tick", call, error);
+    return held.sandbox->call_banked("tick", call, error) == script_host::BankedEnd::finished;
 }
 
 bool ToolSeat::classic() const noexcept {

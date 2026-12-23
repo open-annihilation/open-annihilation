@@ -24,7 +24,7 @@ namespace oa::app {
 inline constexpr uintmax_t installed_package_bytes = uintmax_t{128} << 20;
 
 /// One brain read from disk. `files` holds every package file except the
-/// installer's origin record, in byte order of the path.
+/// installer's own entries, in byte order of the path.
 struct InstalledBrain {
     /// The package folder.
     std::filesystem::path folder;
@@ -101,9 +101,14 @@ struct PackagePolicy {
     /// Refuses a package folder that is itself a link, as a missing folder.
     bool refuse_folder_link{};
     /// Leaves an origin record out in any folder of the package, and does not
-    /// count its bytes. Otherwise only the one at the top is left out, and its
-    /// bytes count.
+    /// count its bytes.
     bool origin_anywhere{};
+    /// Passes over the installer's two entries at the folder's top, whatever
+    /// they hold: its origin record, and the `.backup` that keeps the version
+    /// an update replaced, both matched without ASCII case. Nothing in them is
+    /// read, stored, checked or counted. Otherwise a `.backup` is read as any
+    /// folder is, and its files refuse the package.
+    bool installer_entries{};
 };
 
 /// Reads one whole file.
@@ -146,7 +151,7 @@ struct PackagePolicy {
 /// held to what a brain may hold, and only then are the other files read. A
 /// link, a path outside the folder, a file a brain may not hold, or files
 /// that total more than `installed_package_bytes` refuse the package.
-/// `.oa-origin.yaml` is not stored.
+/// Which of the installer's entries are passed over is the policy's.
 ///
 /// @param folder the package folder
 /// @param policy the game's sentences and rules

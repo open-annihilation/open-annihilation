@@ -14,6 +14,7 @@
 #include "oa/sim/detection.hpp"
 
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -387,6 +388,32 @@ struct ReloadOutcome {
 [[nodiscard]] uint64_t
 seat_instructions(const match_runtime::Match& match, uint8_t player) noexcept;
 
+/// What a seated brain owes and what that did to its turns.
+///
+/// A turn past its real-time limit or past its bank is owed, up to
+/// `call_overrun_budgets` times the budget, and is cut short past that.
+/// At `rest_debt_budgets` of either debt the brain's turns are skipped
+/// until it owes no more than `resume_debt_budgets`.
+struct SeatDebt {
+    /// Instructions owed.
+    uint64_t instructions{};
+    /// Real time owed.
+    std::chrono::microseconds time{};
+    /// True while the brain's turns are skipped.
+    bool resting{};
+    /// Turns cut short since the seat was made.
+    uint32_t cut_turns{};
+    /// Turns skipped since the seat was made.
+    uint32_t rested_turns{};
+};
+
+/// Returns what a seated brain owes.
+///
+/// @param match the match
+/// @param player player index, 0 to 9
+/// @return the debts and counts; all zero without a seated brain
+[[nodiscard]] SeatDebt seat_debt(const match_runtime::Match& match, uint8_t player) noexcept;
+
 /// A seated brain's orders over the match: those given, and those refused
 /// by reason, as `brain.order_counts("match")` reads them.
 struct SeatOrders {
@@ -515,12 +542,12 @@ void publish_replay_start_list(
     const std::array<int16_t, OA_PLAYER_COUNT>& dealt
 );
 
-/// Where a seat reports printed lines and a stop.
+/// Where a seat reports printed lines, a turn cut short, a rest and a stop.
 ///
 /// The simulation calls these during a turn. It writes no file and posts no
-/// message. `printed` and `stopped` must not throw. A null function is skipped.
+/// message. None of them may throw. A null function is skipped.
 struct ReportHooks {
-    /// Pointer passed to both functions. May be null.
+    /// Pointer passed to every function. May be null.
     void* context{};
     /// One printed line, oldest first. The view lasts for the call.
     void (*printed)(void* context, uint8_t player, uint32_t tick, std::string_view line){};
@@ -531,6 +558,17 @@ struct ReportHooks {
         uint32_t tick,
         const oa::data::script_host::ScriptError& error
     ){};
+    /// Called when a turn ran past its overrun and was cut short. The brain
+    /// plays on. The error says which limit; it lasts for the call.
+    void (*cut)(
+        void* context,
+        uint8_t player,
+        uint32_t tick,
+        const oa::data::script_host::ScriptError& error
+    ){};
+    /// Called with true on the first turn a brain's bank rests, so the turn
+    /// is skipped, and with false on the first turn made again.
+    void (*resting)(void* context, uint8_t player, uint32_t tick, bool resting){};
 };
 
 /// Stores the hooks later seats report through.
@@ -604,7 +642,8 @@ class ToolSeat {
     ///
     /// @param tick the turn, the same value `onTick` receives
     /// @param[out] error set when the call returns false
-    /// @return false when this turn or an earlier phase failed
+    /// @return false when this turn was cut short, or this turn or an earlier
+    ///     phase failed; after a cut the seat can tick again
     [[nodiscard]] bool tick(uint32_t tick, oa::data::script_host::ScriptError& error);
 
     /// Whether this package matched the Classic fingerprint.
