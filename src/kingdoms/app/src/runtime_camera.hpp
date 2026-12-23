@@ -12,37 +12,41 @@
 #include "oa/kingdoms/present/surface.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
 #include "oa/ui/engine_settings.hpp"
-#include "oa/ui/key_bindings/layout.hpp"
+#include "oa/ui/key_bindings/dispatcher.hpp"
+#include "oa/ui/key_bindings/loader.hpp"
 
 #include <array>
 #include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 namespace oa::kingdoms::app {
 
+struct BattleKeyboard;
 struct LiveBattle;
 struct MenuEvent;
 
-/// What the player chose for the battle's camera.
+/// What the player chose for the battle's camera and its keys.
 struct CameraChoices {
     oa::ui::engine_settings::EngineSettings settings{}; ///< the Controls settings
-    oa::ui::key_bindings::Resolved layout{};            ///< the active key layout's bindings
+    oa::ui::key_bindings::LoadedKeys keys{};            ///< the key layouts in use
     oa::ui::key_bindings::Platform platform{};          ///< which key Primary means
-    std::string problem{}; ///< why the chosen layout is not the one in use, or empty
 };
 
-/// Reads the player's camera settings and key layout.
+/// Reads the player's camera settings and key layouts.
 ///
 /// @param preferences the preferences file, or nothing for the defaults
-/// @param user_folder the folder that holds the installed key layouts
-/// @return the settings and the resolved layout
+/// @param keys_folder the folder the key layouts are installed in
+/// @param mod the mod played, whose own choice of layout comes first, or empty
+/// @return the settings and the layouts
 [[nodiscard]] CameraChoices read_camera_choices(
     const std::optional<std::filesystem::path>& preferences,
-    const std::filesystem::path& user_folder
+    const std::filesystem::path& keys_folder,
+    std::string_view mod = {}
 );
 
 /// Tells whether a battle's camera has been given the player's choices.
@@ -56,9 +60,23 @@ struct CameraChoices {
 /// @param choices the settings and the layout
 void set_battle_camera(LiveBattle& battle, const CameraChoices& choices);
 
+/// Tells what is open in a battle, which a binding's contexts are tested by.
+///
+/// @param battle the running battle
+/// @return the contexts and the conditions
+[[nodiscard]] oa::ui::key_bindings::Contexts battle_key_contexts(const LiveBattle& battle);
+
 namespace match_calls {
 
 struct Setup;
+
+/// Returns a device event as a chord is matched against it, with the
+/// modifiers held. The caller sets what kind of event it is.
+///
+/// @param keyboard the control keys held
+/// @param event the device event
+[[nodiscard]] oa::ui::key_bindings::InputEvent
+chord_event(BattleKeyboard& keyboard, const MenuEvent& event);
 
 /// One battle's shared camera, and the scale its zoom gives the playfield.
 ///
@@ -260,7 +278,6 @@ class MatchCamera {
     Setup& state_;
     present::core::PictureRect screen_{};
     oa::app::BattleCamera camera_;
-    oa::ui::key_bindings::Resolved layout_{};
     oa::ui::key_bindings::Platform platform_{};
     oa::ui::engine_settings::EngineSettings settings_{};
     std::optional<present::surface::Frame> world_{};

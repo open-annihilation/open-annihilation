@@ -112,7 +112,8 @@ still open Settings. Each game remembers its own folder. Both read
 the same settings, the [unit limit](#engine-limits) among them. Each keeps
 its own mod, its own pathfinding and enhanced mode under Engine Limits, its own
 [Developer](#developer) settings, and its own sound levels. Kingdoms keeps its files in the **Kingdoms**
-subfolder of **Open Annihilation**.
+subfolder of **Open Annihilation**, except key layouts: both games read the
+same **Keys** folder.
 
 ### Settings in Kingdoms
 
@@ -140,7 +141,8 @@ sections under **Kingdoms** end its list:
   actions.
 - **Mods** chooses the rules Kingdoms plays by and opens its Mods folder.
 - **Common Tweaks** opens your Saves, Screenshots, Recordings and Mods
-  folders.
+  folders. **Kingdoms key bindings…** opens the page that changes
+  Kingdoms' own key table.
 
 What plays today is [Kingdoms](kingdoms/README.md).
 
@@ -157,8 +159,8 @@ this one starts. A choice Total Annihilation already has is left as it is.
 Under **Controls**, scroll past **Unit speech** to **Left-click orders**.
 Turn it off to give orders with the right mouse button. Left-click still
 selects a unit. **OK** applies the choice to the current battle and saves
-it for the next one. **Edit keys…** opens Kingdoms' own key bindings from the
-main menu or a paused battle.
+it for the next one. **Edit keys…** opens the [key editor](keys.md), whose
+layouts apply in both games.
 
 The descriptions below say what each setting does in Total Annihilation.
 Kingdoms keeps every choice, and does not use all of them yet. Under

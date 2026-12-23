@@ -47,13 +47,6 @@ inline constexpr std::string_view one_own_change_text = "1 change of your own";
 inline constexpr std::string_view own_changes_text = "{count} changes of your own";
 /// Where a layout applies when it is the game's own.
 inline constexpr std::string_view applies_everywhere_text = "Applies to every game.";
-/// Where a layout applies while Kingdoms is shown: that game alone, and
-/// Kingdoms keeps its own keys.
-inline constexpr std::string_view applies_to_total_annihilation_text =
-    "Applies to Total Annihilation only. Kingdoms uses its own keys.";
-/// Kingdoms key bindings…' caption while Kingdoms is shown: that game's
-/// own key bindings page.
-inline constexpr std::string_view kingdoms_key_bindings_text = "Kingdoms key bindings…";
 /// Where it applies when it is the one chosen for the mod played; {mod} is
 /// the mod's name.
 inline constexpr std::string_view applies_with_mod_text = "Applies with {mod} only.";

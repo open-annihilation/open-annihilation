@@ -1,0 +1,202 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""Press keys in a battle with no key layout chosen, then with one installed.
+
+With none, each key runs its own row of the installed key table. With one, a
+key of the layout runs its action, the action's old keys do nothing, and the
+rest of the table stays. A binding changed in the key editor does the same.
+"""
+
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+import re
+import sys
+import tempfile
+
+from battle_steps import check, click, key
+from check_native_skirmish import fixed_start
+
+LAYOUT = "open-annihilation.keys.layout"
+LAYOUT_TEXT = """oakeys: 1
+id: {id}
+name: "Keys moved"
+version: "1.0"
+author: {{name: "Open Annihilation"}}
+description: "Some orders on other keys."
+tags: [mouse]
+base: oa-default
+bindings:
+{bindings}
+"""
+
+SHIFT, CTRL, ALT = key(1073742049, 225), key(1073742048, 224), key(1073742050, 226)
+EQUALS, MINUS = key(61, 46), key(45, 45)
+PAUSE = key(1073741896, 72)
+F1, ESCAPE = key(1073741882, 58), key(27, 41)
+KING = click(256, 185)
+
+
+def letter(name):
+    """A letter's press and release."""
+    return key(ord(name), 4 + ord(name) - ord("a"))
+
+
+def digit(number):
+    """The press and release of 1 to 9."""
+    return key(ord("0") + number, 29 + number)
+
+
+def held(pressed, *modifiers):
+    """Hold modifiers round one key press."""
+    return [one[0] for one in modifiers] + pressed + [one[1] for one in reversed(modifiers)]
+
+
+def commands(report):
+    """The commands the battle's keys ran, in order."""
+    return re.findall(r"^Key command at tick \d+: (.*)\.$", report, re.MULTILINE)
+
+
+def expect(name, report, expected):
+    """Leave the check when the keys ran other commands than these."""
+    ran = commands(report)
+    if ran != expected:
+        sys.exit(f"{name}: the keys ran {ran}, not {expected}\n{report}")
+    print(f"{name}: {', '.join(ran)}")
+
+
+def play(command, name, presses, **options):
+    """Select the commander, then give each press frames of its own."""
+    steps = fixed_start() + [KING, None, None]
+    for press in presses:
+        steps += [press, None]
+    return check(command, name, steps, None, **options)
+
+
+def installed(command, name, bindings, presses, shared=False):
+    """Play with a layout in the player's Keys folder.
+
+    With `shared` no folder is named, and the layout is where Total
+    Annihilation installs it.
+    """
+    with tempfile.TemporaryDirectory() as folder:
+        user = Path(folder) / "Open Annihilation" if shared else Path(folder)
+        layout = user / "Keys" / "keys-moved"
+        layout.mkdir(parents=True)
+        lines = "\n".join(f'  {action}: ["{chord}"]' for action, chord in bindings.items())
+        (layout / "oakeys.yaml").write_text(
+            LAYOUT_TEXT.format(id="keys-moved", bindings=lines), encoding="utf-8")
+        return play(command, name, presses, preferences={LAYOUT: "keys-moved"},
+                    profile_home=folder, extra=[] if shared else ["--user-folder", folder])
+
+
+def no_layout(command):
+    """Each key runs its own row, and rows that share an action keep their own commands."""
+    name = "no layout"
+    report = play(command, name, [
+        held(letter("f"), CTRL), held(letter("f"), CTRL, SHIFT)])
+    expect(name, report, ["SelectUnits FACTORY", "SelectUnitsAdd FACTORY"])
+
+    name = "no layout, squads"
+    report = play(command, name, [
+        held(digit(1), CTRL), held(digit(1), ALT), digit(1)])
+    expect(name, report, ["CreateSquad 1", "CreateSquad 1 formation", "RetrieveSquad 1"])
+
+    name = "no layout, monarch"
+    report = play(command, name, [held(letter("m"), CTRL)])
+    expect(name, report, ["SelectUnits Monarch, TrackUnit"])
+    if "Tracking slot " not in report or "Selected local units: 1." not in report:
+        sys.exit(f"{name}: the key did not select and track the commander\n{report}")
+
+    # The headless clock runs only at normal speed, so both speed keys go in one frame.
+    name = "no layout, Shift with ="
+    report = play(command, name, [held(EQUALS, SHIFT) + MINUS])
+    expect(name, report, ["IncreaseSpeed", "DecreaseSpeed"])
+    speeds = [int(value) for value in re.findall(r"^Game speed (\d+) at tick", report, re.M)]
+    if len(speeds) != 2 or speeds[0] != speeds[1] + 1:
+        sys.exit(f"{name}: the speed did not rise {speeds}\n{report}")
+
+    name = "no layout, paused"
+    report = play(command, name, [PAUSE, letter("m")], ordered=[
+        "Paused at tick ", "UnitCommand Move mode "], without=("Resumed at tick ",))
+    expect(name, report, ["TogglePause", "UnitCommand Move"])
+
+
+def chosen_layout(command):
+    """The layout wins its keys, and the table keeps the others."""
+    name = "stop on N"
+    report = installed(command, name, {"order.stop": "N"}, [
+        letter("n"), letter("s"), held(letter("s"), SHIFT), held(letter("n"), SHIFT), letter("g")])
+    expect(name, report, ["UnitCommand Stop", "MoveToNextUnit", "UnitCommand Guard"])
+
+    name = "speed on J"
+    report = installed(command, name, {"game.speed-up": "J"}, [
+        EQUALS, held(EQUALS, SHIFT), letter("j") + MINUS], shared=True)
+    expect(name, report, ["IncreaseSpeed", "DecreaseSpeed"])
+
+    # The camera's J does not take Shift+J, which the layout gives to Stop.
+    name = "stop on Shift+J, zoom on J"
+    report = installed(command, name, {"camera.zoom-in-key": "J", "order.stop": "Shift+J"}, [
+        held(letter("j"), SHIFT), letter("j")])
+    expect(name, report, ["UnitCommand Stop"])
+    if report.count("Camera yaw ") != 1:
+        sys.exit(f"{name}: J did not reach the camera once\n{report}")
+
+    # A held chord fires while the battle runs, with no key event of its own.
+    name = "pause on a held J"
+    down, up = letter("j")
+    report = installed(command, name, {"game.pause": "J:hold"},
+                       [[down], *[None] * 60, [up], PAUSE])
+    expect(name, report, ["TogglePause"])
+
+
+def edited_keys(command):
+    """Move Stop from S to J in the key editor, then press the keys in battle.
+
+    The installed table gives Stop two keys. Only S is changed, so Shift+S and
+    every other row stay the table's.
+    """
+    # Edit keys on Settings' Controls, the row of Stop and its page, the second
+    # of its keys, the new key, Use J for Stop, Save changes, Settings' Cancel.
+    edit = [click(497, 214), click(313, 250), key(13, 40), click(486, 254), letter("j"),
+            click(492, 339), click(504, 383), click(455, 377)]
+    presses = [letter("j"), letter("s"), held(letter("s"), SHIFT), letter("g")]
+    expected = ["UnitCommand Stop", "UnitCommand Stop", "UnitCommand Guard"]
+    opened = ["OA screen oa_settings", "OA screen oa_key-editor", "Key layout saved"]
+
+    with tempfile.TemporaryDirectory() as folder:
+        options = dict(profile_home=folder, extra=["--user-folder", folder])
+        name = "stop on J from the editor"
+        steps = [None, click(604, 36), click(153, 121), *edit, None]
+        steps += [*fixed_start(), KING, None, None]
+        for press in presses:
+            steps += [press, None]
+        report = check(command, name, steps, None, ordered=[*opened, "Key command at tick "],
+                       **options)
+        expect(name, report, expected)
+        written = (Path(folder) / "Keys" / "own-oa-default" / "oakeys.yaml").read_text("utf-8")
+        if "order.stop: [Shift+S, J]" not in written:
+            sys.exit(f"{name}: the player's own layout does not have it\n{written}")
+        name = "stop on J in the next run"
+        expect(name, play(command, name, presses, **options), expected)
+
+    with tempfile.TemporaryDirectory() as folder:
+        name = "stop on J from a battle's editor"
+        report = play(command, name, [letter("s"), F1, click(76, 278), *edit, ESCAPE, *presses],
+                      profile_home=folder, extra=["--user-folder", folder],
+                      ordered=["Key command at tick ", *opened, "F2Menu closed at tick ",
+                               "Key command at tick "])
+        expect(name, report, ["UnitCommand Stop", "F2Menu", *expected])
+
+
+def main(command):
+    """Run the battles, two at a time."""
+    parts = (no_layout, chosen_layout, edited_keys)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        for done in [pool.submit(part, command) for part in parts]:
+            done.result()
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

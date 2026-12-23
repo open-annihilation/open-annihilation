@@ -29,7 +29,8 @@ With --surface the check is of Settings itself, in windows of 800x600 and
 1600x1200 and on a display of twice the density. It opens over the main menu,
 a battle's own menu, a battle's exit panel and the menu a player looks at
 before a game. In each, Cancel puts a changed setting back, OK keeps it, and
-Kingdoms' page of keys, opened from Controls, closes Settings as Cancel does.
+Kingdoms' page of keys, opened from Common Tweaks, closes Settings as Cancel
+does. The key editor, opened from Controls, stands over Settings.
 Interface size and HUD scaling set the dialog's size, and Text size, which is
 the game's own fonts', leaves it alone.
 """
@@ -272,8 +273,10 @@ def check_switch(game, keep, save, word):
 CANCEL = "settings.cancel"
 INTERFACE = "settings.nav.user-interface"
 CONTROLS = "settings.nav.controls"
-# One tab from the section entry reaches the card's one button.
-KEYS = [*key(9, 43), *key(32, 44)]
+# Two tabs from the section entry reach Edit keys, past Change layout.
+EDITOR = [*key(9, 43), *key(9, 43), *key(32, 44)]
+TWEAKS = "settings.nav.common"
+KEYS = "settings.common.keys"
 F2 = key(1073741883, 59)
 HUD = "settings.hud-scaling"
 HUD_KEY = '"open-annihilation.hud-scaling"'
@@ -304,7 +307,7 @@ def require_settings(shown, over, changed):
 
 
 def check_place(game, keep, window, where, *arguments):
-    """One way to Settings: Cancel, the page of keys and OK, each after a changed setting."""
+    """One way to Settings: Cancel, both pages of keys and OK, each after a changed setting."""
     size = PLAIN if arguments else window.pixels
     before, opening, over = places(size)[where]
     with tempfile.TemporaryDirectory() as folder:
@@ -333,17 +336,23 @@ def check_place(game, keep, window, where, *arguments):
         if put_back.screens[-3:] != ["oa_settings", over, "oa_settings"]:
             put_back.fail(f"Cancel did not go back to {over}: {put_back.screens}")
         require_settings(put_back, over, False)
-        keys = run("page of keys", *change, changed.press(CONTROLS), KEYS)
+        editor = run("key editor", *change, changed.press(CONTROLS), EDITOR)
+        if editor.screens[-2:] != ["oa_settings", "oa_key-editor"]:
+            editor.fail(f"Edit keys did not open the key editor over Settings: {editor.screens}")
+        # Common Tweaks is the last of the sections, which may be out of view.
+        down = [*change, changed.press(CONTROLS)[:1] + [{"kind": "wheel", "dx": 0, "dy": -1}] * 40]
+        tweaks = run("Common Tweaks", *down, run("sections", *down).press(TWEAKS))
+        keys = run("page of keys", *down, tweaks.press(TWEAKS), tweaks.press(KEYS))
         if "Options page keybindings" not in keys.report or keys.screens[-1] != over:
-            keys.fail(f"Controls did not open Kingdoms' page of keys in place of Settings: {keys.screens}")
+            keys.fail(f"Common Tweaks did not open Kingdoms' page of keys in place of Settings: {keys.screens}")
         if player.stored(HUD_KEY) is not None:
-            keys.fail("Cancel or the page of keys kept HUD scaling")
+            keys.fail("Cancel, the key editor or the page of keys kept HUD scaling")
         kept = run("OK", *change, changed.press(OK), opening, changed.press(INTERFACE))
         require_settings(kept, over, True)
         if player.stored(HUD_KEY) != "0":
             kept.fail(f"OK stored {player.stored(HUD_KEY)}, not 0")
         require_settings(run("next start", changed.press(INTERFACE)), over, True)
-        print(f"{name}: Cancel and the page of keys kept nothing, OK kept HUD scaling off")
+        print(f"{name}: Cancel and both pages of keys kept nothing, OK kept HUD scaling off")
 
 
 def check_scales(game, keep, window):

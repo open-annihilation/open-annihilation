@@ -98,6 +98,21 @@ struct BoundChord {
     Step step{};   ///< the step that bound it
 };
 
+/// Says how well a bound chord matches one event.
+///
+/// A chord of the game's own table is that key and no other: held with one
+/// more modifier it is another row of the table, or none, so it matches
+/// exactly or not at all. Any other chord matches as `match` says.
+///
+/// @param bound the chord and the step that bound it
+/// @param event the event
+/// @param keyboard the map a shifted glyph is read from
+/// @param platform which key Primary means
+/// @return how well the event matches
+[[nodiscard]] Match match_bound(
+    const BoundChord& bound, const InputEvent& event, const KeyboardMap& keyboard, Platform platform
+);
+
 /// One action that exists for this resolution, with the chords it kept.
 ///
 /// `entry` is null for a made `gui.` or category action. Its contexts and

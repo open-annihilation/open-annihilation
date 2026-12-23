@@ -60,8 +60,11 @@ struct MenuEvent {
     bool released{};          ///< a gamepad button came up (kind stays pad)
     bool repeat{};            ///< a held key's repeat, not a press of its own
     std::string text{};       ///< the characters typed, UTF-8, on a text event
-    int32_t window_x{};       ///< the pointer's column in the window's own pixels, or zero
-    int32_t window_y{};       ///< the pointer's row there
+    /// `key` is a key as the installed key table numbers it, which a touch or
+    /// a pad button asks for whatever key the player's layout gives the action.
+    bool table_key{};
+    int32_t window_x{}; ///< the pointer's column in the window's own pixels, or zero
+    int32_t window_y{}; ///< the pointer's row there
 };
 
 } // namespace oa::kingdoms::app

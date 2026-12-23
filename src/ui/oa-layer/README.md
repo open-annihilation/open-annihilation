@@ -41,6 +41,10 @@ Annihilation, is in [src/app](../../app/README.md#the-oa-layer).
   the installed layouts, resolves its draft over the game's own key table
   (`GameSurface::own_keys`), writes a save into the Keys folder and has the
   game load its layouts again.
+- `oa/ui/oa_layer/key_services.hpp`: what a game answers the layer from its
+  `KeyResolver`: the action a key fires on a screen, the latch chips, the
+  layout's name and its count of changes, and the keys overlay's bindings and
+  place. Both games bind these to the key members of `EngineServices`.
 - `oa/ui/oa_layer/window_placement.hpp`: where the windows that move are kept,
   and the class and scale of the in-match Settings.
 - `oa/ui/oa_layer/overlays.hpp`: the places Arrange overlays gives the

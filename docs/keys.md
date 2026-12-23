@@ -298,6 +298,14 @@ you chose for every game. The choice is
 `open-annihilation.keys.layout.<mod id>`, and `same` means the shared
 one. A layout made for that mod is marked made for it.
 
+In a Kingdoms battle the layout lies over the game's own key table,
+`keys.tdf`. A command the layout or your own changes move leaves every key
+the table gave it, and a key they take no longer runs its row there. Every
+other row of the table keeps its key. With no layout chosen and no changes
+of your own, the table alone decides. **Edit keys…** under Settings ›
+Controls opens the same key editor in both games, and what you save there
+applies in both. The keys panel does not open in a Kingdoms battle yet.
+
 Your own changes are a layout of their own, `Keys/own-<id>/`, whose base
 is the layout you changed. The card counts them ("4 changes of your
 own"). They sit on top of the chosen layout: a command you have named

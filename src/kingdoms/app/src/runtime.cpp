@@ -18,6 +18,7 @@
 #include "runtime_calls.hpp"
 
 #include "oa/app/package_install/oagfx.hpp"
+#include "oa/data/key_library/library.hpp"
 
 namespace oa::kingdoms::app {
 
@@ -31,6 +32,23 @@ std::string played_mod(const Runtime& runtime) {
     if (runtime.launch && !runtime.launch->mod_id.empty())
         return runtime.launch->mod_id;
     return runtime.profile ? runtime.profile->id : std::string{};
+}
+
+std::filesystem::path keys_folder(const Runtime& runtime) {
+    namespace prefs = oa::platform::preferences;
+    const std::optional<std::filesystem::path> none;
+    const auto& named = runtime.launch ? runtime.launch->preferences_file : none;
+    const auto& read = named ? named : runtime.preferences_file;
+    const auto file = read ? *read : prefs::default_file();
+    std::string note;
+    return oa::app::own_user_folder(
+               runtime.launch ? runtime.launch->user_folder : none,
+               named,
+               file,
+               prefs::load(file),
+               note
+           ) /
+           std::string(oa::data::key_library::keys_folder_name);
 }
 
 } // namespace runtime_calls

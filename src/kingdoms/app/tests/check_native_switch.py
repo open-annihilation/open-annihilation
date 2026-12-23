@@ -261,9 +261,9 @@ def saved_settings(game):
     left = tap("key", "left")
     # Tab from the section entry to the first Graphics row.
     renderer = graphics + tab
-    # Pass the key layout's one button, show shortcuts, adjust both volumes,
+    # Pass the key layout's two buttons, show shortcuts, adjust both volumes,
     # and silence the music and spoken acknowledgements.
-    sound = controls + tab * 2 + right + tab + right + tab + left + tab + left + tab + left
+    sound = controls + tab * 3 + right + tab + right + tab + left + tab + left + tab + left
     # The renderer and the unit limit are choices both games share, so neither may
     # change here.
     other = '"open-annihilation.unit-limit" "1000"'
@@ -282,7 +282,7 @@ def saved_settings(game):
         page_down = key(1073741902, 78)
         page_up = key(1073741899, 75)
         check(command, "keyboard navigation in Controls",
-              [back_tab, space, controls, space, page_down, page_up, controls + tab * 7 + left,
+              [back_tab, space, controls, space, page_down, page_up, controls + tab * 8 + left,
                click(518, 377)],
               None, "OA screen oa_settings", "OA screen mainmenu1", preferences_file=prefs)
         check(command, "accept controls and graphics",
@@ -465,7 +465,7 @@ def skirmish(game):
     with tempfile.TemporaryDirectory() as home:
         prefs = Path(home, "preferences.conf")
         check(command, "change sound and renderer from the battle menu",
-              [enter, click(563, 432), pause, settings, over_settings, click(400, 327), click(135, 166),
+              [enter, click(563, 432), pause, settings, over_settings, click(400, 315), click(135, 166),
                click(435, 202), click(518, 377), leave, restart],
               None, "OA screen oa_settings", "OA screen f2menuskirmish",
               "F2Menu closed at tick 1.", "Renderer: hardware-2d (", preferences_file=prefs)
@@ -473,7 +473,7 @@ def skirmish(game):
         if r'"SoundOptions\\SoundVolume" "56"' not in saved:
             sys.exit(f"Missing accepted effects volume in {saved}")
         check(command, "cancel settings during a chapter",
-              [*darien_steps(), chapter, pause, settings, over_settings, click(260, 327), cancel, cancel,
+              [*darien_steps(), chapter, pause, settings, over_settings, click(260, 315), cancel, cancel,
                pause, leave, main_menu],
               None, "OA screen oa_settings", "OA screen f2menusingleplayer",
               "F2Menu closed at tick 1.", "F2Menu closed at tick 2.", "OA screen mainmenu1",
@@ -570,7 +570,12 @@ def one_dialog(game):
             if not taken or not taken[0].startswith(header):
                 sys.exit(f"No 640x480 picture of {page} from {entry}")
             pixels = taken[0][len(header):]
-            rows = [pixels[3 * (640 * y + 80):3 * (640 * y + 560)] for y in range(78, 402)]
+            # What lies behind shows at the dialog's rounded corners.
+            corner = 8
+            rows = []
+            for y in range(78, 402):
+                inset = corner if y < 78 + corner or y >= 402 - corner else 0
+                rows.append(pixels[3 * (640 * y + 80 + inset):3 * (640 * y + 560 - inset)])
             shown[page, entry] = b"".join(rows), pixels
         menu, battle = (shown[page, entry] for entry in ("mainmenu1", "f2menuskirmish"))
         if menu[0] != battle[0]:
@@ -595,8 +600,8 @@ def one_dialog(game):
 
 
 def kingdoms_keys(game):
-    """Settings' Controls card offers Kingdoms' own key bindings page."""
-    from battle_steps import check, click
+    """Settings' Controls card offers the key editor, and Common Tweaks Kingdoms' own page."""
+    from battle_steps import check, click, scrolled
 
     command = [game, "--game", "kingdoms", "--headless-check", "--skip-intro", "--mute"]
     gear = dialog_steps()[0]
@@ -614,16 +619,16 @@ def kingdoms_keys(game):
 
     box = (270, 195, 280, 55)
     digest = region_digest(taken[0], 640, *box)
-    expected = "8c6ac60e294aee12aec712cb1d8a8c3537e3b4670313da71a78afb4b14b824fd"
+    expected = "df6ded6b2153a5d8ce4d4b27a4b8eaea9add2249b43893534483ff2539de9f83"
     if digest != expected:
         sys.exit(f"Settings Controls card at {box} has digest {digest}, expected {expected}")
-    tab = tap("key", "tab")
-    space = tap("key", "space")
-    # One tab from the section entry reaches the card's one button.
+    check(command, "Edit keys from Settings", [*gear, controls, click(497, 214), []],
+          None, ordered=["OA screen oa_settings", "OA screen oa_key-editor"])
+    # The controller adds a section, and Common Tweaks stays the last one.
     check(command, "Kingdoms key bindings from Settings",
-          [*gear, controls + tab + space, []],
+          [*gear, scrolled(153, 229, -9), click(153, 336), click(243, 289), []],
           None, "OA screen oa_settings", "Options page keybindings")
-    print("Settings Controls offers Kingdoms' own key bindings page")
+    print("Settings offers the key editor and Kingdoms' own key bindings page")
 
 
 @contextlib.contextmanager

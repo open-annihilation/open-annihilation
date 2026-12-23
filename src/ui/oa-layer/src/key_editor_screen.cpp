@@ -32,6 +32,7 @@
 #include "oa/ui/kit/components_more.hpp"
 #include "oa/ui/kit/controls.hpp"
 #include "oa/ui/kit/looks.hpp"
+#include "oa/ui/oa_layer/key_services.hpp"
 #include "oa/ui/oa_layer/library_screen.hpp"
 
 #include <SDL3/SDL.h>
@@ -713,23 +714,6 @@ bool editor_gone(const OaLayer& layer) {
     return layer.find(editor::screen_name) == nullptr;
 }
 
-/// The physical modifier bits an event carries. Never `primary`.
-///
-/// @param mods the SDL modifier bits
-/// @return the binding bits
-uint8_t capture_modifiers(uint16_t mods) {
-    uint8_t bits = 0;
-    if ((mods & SDL_KMOD_CTRL) != 0)
-        bits = static_cast<uint8_t>(bits | keys::ctrl);
-    if ((mods & SDL_KMOD_SHIFT) != 0)
-        bits = static_cast<uint8_t>(bits | keys::shift);
-    if ((mods & SDL_KMOD_ALT) != 0)
-        bits = static_cast<uint8_t>(bits | keys::alt);
-    if ((mods & SDL_KMOD_GUI) != 0)
-        bits = static_cast<uint8_t>(bits | keys::meta);
-    return bits;
-}
-
 /// One key as the capture reads it. The time is this process's clock, and
 /// never 0, so a held Escape can tell that its timer has started.
 ///
@@ -747,7 +731,7 @@ capture_key_event(uint32_t sdl_key, uint16_t modifiers, bool down, bool repeat, 
     input.repeat = repeat;
     input.key_code = sdl_key;
     input.scancode = scancode;
-    input.modifiers = capture_modifiers(modifiers);
+    input.modifiers = key_modifiers(modifiers);
     const uint64_t now = SDL_GetTicks();
     input.time_ms = now == 0 ? uint64_t{1} : now;
     return input;
@@ -1258,7 +1242,7 @@ class KeyEditorScreen final : public LayerScreen {
         const uint16_t mods = host_.modifiers_held != nullptr
                                   ? host_.modifiers_held(host_.context)
                                   : static_cast<uint16_t>(SDL_GetModState());
-        const uint8_t held = capture_modifiers(mods);
+        const uint8_t held = key_modifiers(mods);
         return take(editor::editor_wheel(editor_, state_, list_, at, notches, held));
     }
 

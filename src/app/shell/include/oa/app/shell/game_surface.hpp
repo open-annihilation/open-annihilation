@@ -108,9 +108,12 @@ struct SettingsFacts {
     std::optional<bool> match_enhanced_mode{};
     /// The limits the mod played fixes.
     oa::ui::engine_settings::ModLimitsShown mod_limits{};
-    /// Key bindings opens the game's own page (GameSurface::open_key_bindings)
-    /// in place of the engine's key editor.
-    bool kingdoms_key_bindings{};
+    /// A match has no keys overlay, so the key layout card does not name its
+    /// shortcut.
+    bool no_keys_overlay{};
+    /// The game's welcome does not ask for a language, so Welcome setup's
+    /// hint names none.
+    bool welcome_without_language{};
     /// Controls and Sound show the rows of a game that keeps its volumes,
     /// spoken replies and pointer among its own options.
     bool game_controls{};
@@ -328,12 +331,6 @@ struct GameSurface {
     /// screens registered. Called when the dialog is made. The game keeps the
     /// rows until the dialog has gone. Null is a game without pages.
     std::span<const oa::ui::engine_settings::RegisteredPage> (*registered_pages)(void* context){};
-
-    /// Opens the game's own page of key bindings when Edit keys is pressed in
-    /// Settings. True is a page that opens: Settings closes as Cancel does.
-    /// False opens nothing, and Settings stays. Null gives the press to the
-    /// engine's key editor (EngineServices::take_settings_request).
-    bool (*open_key_bindings)(void* context){};
 
     // -- The game's look and sound ----------------------------------------------
 

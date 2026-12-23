@@ -15,12 +15,14 @@
 #include "oa/data/languages.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/kingdoms/app/menu_input.hpp"
+#include "oa/kingdoms/app/start.hpp"
 #include "oa/kingdoms/ui/language.hpp"
 #include "oa/platform/preferences.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/scratch_directory.hpp"
 #include "oa/ui/engine_settings.hpp"
 #include "oa/ui/game_switch/game_switch.hpp"
+#include "oa/ui/settings/pages.hpp"
 #include "oa/ui/settings/profile.hpp"
 #include "oa/ui/settings/settings.hpp"
 
@@ -645,8 +647,11 @@ void links_open_their_library_tab() {
         Run run;
         OA_CHECK(run.screens.open_settings());
         OA_CHECK(run.probe.press("settings.nav.controls"));
-        OA_CHECK(!run.probe.control("settings.key-layout.change"));
-        OA_CHECK(run.control("settings.key-layout.edit").text == "Kingdoms key bindings…");
+        OA_CHECK(run.control("settings.key-layout.edit").text == "Edit keys…");
+        // A battle has no keys overlay for the card to name.
+        OA_CHECK(!run.probe.shows("in a match shows the keys"));
+        OA_CHECK(run.probe.press("settings.key-layout.change"));
+        OA_CHECK(run.shows("oa_library") && run.checked("library.tab.keys"));
     }
     for (const auto& [section, link, tab] :
          {std::array{"settings.nav.language", "settings.more-in-library", "library.tab.languages"},
@@ -657,6 +662,63 @@ void links_open_their_library_tab() {
         OA_CHECK(run.probe.press(link));
         OA_CHECK(run.shows("oa_library") && run.checked(tab));
     }
+}
+
+/// Edit keys opens the key editor over Settings. What it saves is the
+/// player's own layout, and the screens' keys follow it at once.
+void edit_keys_changes_the_players_layout() {
+    Shell shell("oa-screens-keys", {});
+    app::Launch launch;
+    launch.preferences_file = shell.profile;
+    launch.user_folder = shell.files;
+    Run run;
+    run.runtime.launch = &launch;
+    run.runtime.preferences_file = shell.profile;
+    const auto& probe = run.probe;
+    constexpr int32_t key_j = 'j';
+    OA_CHECK(run.screens.open_settings());
+    OA_CHECK(probe.press("settings.nav.controls"));
+    OA_CHECK(probe.shows("OA default"));
+    OA_CHECK(probe.press("settings.key-layout.edit"));
+    OA_CHECK(run.shows("oa_key-editor"));
+    OA_CHECK(probe.press("key-editor.row.order.stop"));
+    // A small screen shows the action on a page of its own.
+    OA_CHECK(probe.key(keys::enter));
+    OA_CHECK(run.control("key-editor.detail.chord.1").text == "S");
+    OA_CHECK(probe.press("key-editor.detail.chord.1"));
+    OA_CHECK(probe.control("key-editor.capture").has_value());
+    OA_CHECK(probe.key(key_j));
+    OA_CHECK(probe.press("key-editor.capture.ok"));
+    OA_CHECK(run.control("key-editor.detail.chord.1").text == "J");
+    OA_CHECK(probe.press("key-editor.save"));
+
+    // A save closes the editor. Settings stayed open under it, and counts the change.
+    OA_CHECK(run.shows("oa_settings"));
+    OA_CHECK(probe.shows("1 change of your own"));
+    OA_CHECK(fs::exists(shell.files / "Keys" / "own-oa-default" / "oakeys.yaml"));
+    OA_CHECK(probe.press("settings.cancel"));
+    OA_CHECK(fs::exists(shell.files / "Keys" / "own-oa-default" / "oakeys.yaml"));
+    OA_CHECK(!run.screens.modal());
+}
+
+/// Kingdoms' page of its own key table opens from Common Tweaks.
+void common_tweaks_asks_for_the_games_own_keys() {
+    Shell shell("oa-screens-own-keys", {});
+    settings::KingdomsPages pages;
+    const auto shown = pages.build({}, shell.hooks.request, false);
+    OA_CHECK(shown.size() == 3);
+    const auto& common = shown[2];
+    bool found = false;
+    for (std::size_t at = 0; at < common.row_count; ++at) {
+        const auto& row = common.rows[at];
+        if (row.id != "keys")
+            continue;
+        found = true;
+        OA_CHECK(row.buttons[0] == "Kingdoms key bindings…");
+        common.act(common.state, row.actions[0]);
+    }
+    OA_CHECK(found);
+    OA_CHECK(pages.take_request() == settings::PageRequest::keys);
 }
 
 /// What the Library reads and does, for a menu with one installed mod.
@@ -905,6 +967,8 @@ int main() {
     a_moved_screen_size_is_stored();
     interface_size_scales_the_dialog();
     links_open_their_library_tab();
+    edit_keys_changes_the_players_layout();
+    common_tweaks_asks_for_the_games_own_keys();
     the_library_button_counts_the_packages();
     the_library_plays_a_package();
     a_battles_library_locks_the_games();

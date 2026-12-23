@@ -125,18 +125,6 @@ constexpr int32_t kChipsLeastPoints = 96;
 /// battlefield's text points, as the game draws the line.
 constexpr int32_t kChatInsetPoints = 2;
 
-/// Returns a length in canvas pixels as points at a scale, rounded down.
-///
-/// @param pixels the length, in pixels; 0 or more
-/// @param scale_percent the scale, in percent, above 0
-/// @return the points
-[[nodiscard]] int32_t points_down(int32_t pixels, int32_t scale_percent) noexcept {
-    const int64_t scaled = int64_t{pixels} * 100;
-    return static_cast<int32_t>(
-        scaled >= 0 ? scaled / scale_percent : -((-scaled + scale_percent - 1) / scale_percent)
-    );
-}
-
 /// Returns a length in canvas pixels as points at a scale, rounded up.
 ///
 /// @param pixels the length, in pixels; 0 or more
@@ -157,8 +145,8 @@ constexpr int32_t kChatInsetPoints = 2;
 [[nodiscard]] kit::Rect
 points_in(const OaLayer::OverlayRoom& room, const layout::Rect& pixels) noexcept {
     return {
-        points_down(pixels.x - room.area.x, room.scale_percent),
-        points_down(pixels.y - room.area.y, room.scale_percent),
+        window_placement::points_down(pixels.x - room.area.x, room.scale_percent),
+        window_placement::points_down(pixels.y - room.area.y, room.scale_percent),
         points_up(pixels.width, room.scale_percent),
         points_up(pixels.height, room.scale_percent)
     };
@@ -308,7 +296,12 @@ void draw_dashed_outline(
 
 kit::Rect OaLayer::OverlayRoom::points() const noexcept {
     const int32_t percent = scale_percent > 0 ? scale_percent : 100;
-    return {0, 0, points_down(area.width, percent), points_down(area.height, percent)};
+    return {
+        0,
+        0,
+        window_placement::points_down(area.width, percent),
+        window_placement::points_down(area.height, percent)
+    };
 }
 
 std::optional<OaLayer::OverlayRoom> OaLayer::overlay_room() const {
@@ -487,13 +480,13 @@ oa::ui::key_editor::OverlayLayout OaLayer::keys_overlay_sample(const OverlayRoom
     // lays the panel out.
     const int32_t percent = room.scale_percent > 0 ? room.scale_percent : 100;
     editor::OverlayRoom placed;
-    const int32_t left_edge = points_down(room.area.x, percent);
-    const int32_t top_edge = points_down(room.area.y, percent);
+    const int32_t left_edge = window_placement::points_down(room.area.x, percent);
+    const int32_t top_edge = window_placement::points_down(room.area.y, percent);
     placed.battlefield = {
         left_edge,
         top_edge,
-        points_down(room.area.x + room.area.width, percent) - left_edge,
-        points_down(room.area.y + room.area.height, percent) - top_edge
+        window_placement::points_down(room.area.x + room.area.width, percent) - left_edge,
+        window_placement::points_down(room.area.y + room.area.height, percent) - top_edge
     };
     placed.column_right = left_edge;
     placed.size_class = room.size_class;
@@ -649,8 +642,8 @@ class ArrangeScreen final : public LayerScreen {
         };
         const kit::Rect area = room_.points();
         field_ = {
-            points_down(room_.area.x, percent),
-            points_down(room_.area.y, percent),
+            window_placement::points_down(room_.area.x, percent),
+            window_placement::points_down(room_.area.y, percent),
             area.width,
             area.height
         };

@@ -23,6 +23,11 @@ def click(x, y):
     return [{"kind": "pointer_move", "x": x, "y": y}, {"kind": "button_down"}, {"kind": "button_up"}]
 
 
+def scrolled(x, y, notches):
+    """Turn the wheel with the pointer at a point."""
+    return [{"kind": "pointer_move", "x": x, "y": y}, {"kind": "wheel", "dx": 0, "dy": notches}]
+
+
 def secondary(x, y):
     """Click with the secondary pointer button."""
     move, press, release = click(x, y)

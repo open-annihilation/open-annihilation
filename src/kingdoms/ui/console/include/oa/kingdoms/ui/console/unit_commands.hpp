@@ -96,6 +96,11 @@ void console_toggle_damage_bars(CommandContext& state, const CommandLine& line);
 /// @param line command line, with no arguments required
 void console_select_all_units(CommandContext& state, const CommandLine& line);
 
+/// Executes comma-separated commands without storing them in history.
+/// @param[in,out] state live command table and match
+/// @param commands the text of a key, shorter than a key's command field
+void console_exec_key_commands(CommandContext& state, std::string_view commands);
+
 /// Executes the comma-separated commands bound to a key without storing them in history.
 /// @param[in,out] state live command table and match
 /// @param keys active key bindings

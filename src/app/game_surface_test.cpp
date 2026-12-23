@@ -907,56 +907,44 @@ void check_settings_steps() {
     OA_CHECK(plain.settings_dialog() == nullptr);
 }
 
-/// A game's own pages follow the registered ones, its facts reach the dialog,
-/// and Edit keys opens its own page of keys where it has one.
+/// A game's own pages follow the registered ones and its facts reach the
+/// dialog. Edit keys asks the engine for its key editor.
 void check_game_settings_pages() {
     static std::vector<settings::RegisteredPage> own;
-    static bool page_opens;
     own.assign(1, {});
     own.front().id = "games";
     own.front().title = "Games";
-    page_opens = false;
 
     World world;
     world.place = GamePlace::main_menu;
-    world.facts.kingdoms_key_bindings = true;
+    world.facts.no_keys_overlay = true;
+    world.facts.welcome_without_language = true;
     world.facts.game_controls = true;
     world.facts.offered_renderers = {settings::Renderer::software, settings::Renderer::full_3d};
     GameSurface game = whole_game(world);
     game.registered_pages = [](void*) { return std::span<const settings::RegisteredPage>(own); };
-    game.open_key_bindings = [](void* context) {
-        world_of(context).note("open_key_bindings");
-        return page_opens;
-    };
     OaLayer layer(game, whole_engine(world));
     const settings::Dialog& dialog = layer.make_settings_dialog(settings::DialogKind::engine);
     OA_CHECK(dialog.registered_pages.size() == 1 && dialog.registered_pages.front().id == "games");
-    OA_CHECK(dialog.kingdoms_key_bindings && dialog.game_controls);
+    OA_CHECK(dialog.no_keys_overlay && dialog.game_controls);
+    OA_CHECK(dialog.welcome_without_language);
     OA_CHECK(dialog.offered_renderers == world.facts.offered_renderers);
     layer.push_settings(false);
 
-    // A page that does not open leaves Settings as it was.
+    // Edit keys is the engine's, and Settings stays open under what it opens.
     world.calls.clear();
     OA_CHECK(!layer.take_settings_action(settings::DialogAction::edit_keys));
-    OA_CHECK(world.calls == std::vector<std::string>{"open_key_bindings"});
+    OA_CHECK(world.calls == std::vector<std::string>{"take_settings_request"});
     OA_CHECK(layer.settings_dialog() != nullptr);
-    // One that opens takes its place, and nothing moved is kept.
-    page_opens = true;
-    OA_CHECK(layer.take_settings_action(settings::DialogAction::edit_keys));
-    OA_CHECK(layer.settings_dialog() == nullptr);
-    OA_CHECK(world.count("put_back_settings") == 1 && world.count("keep_settings") == 0);
 
-    // A game without them has no page of its own, every renderer, and the
-    // engine's key editor.
+    // A game without them has no page of its own and every renderer.
     World small;
     small.place = GamePlace::main_menu;
     OaLayer plain(whole_game(small), whole_engine(small));
     const settings::Dialog& usual = plain.make_settings_dialog(settings::DialogKind::engine);
-    OA_CHECK(usual.registered_pages.empty() && !usual.kingdoms_key_bindings);
+    OA_CHECK(usual.registered_pages.empty() && !usual.no_keys_overlay);
+    OA_CHECK(!usual.welcome_without_language);
     OA_CHECK(usual.offered_renderers != world.facts.offered_renderers);
-    small.calls.clear();
-    OA_CHECK(!plain.take_settings_action(settings::DialogAction::edit_keys));
-    OA_CHECK(small.calls == std::vector<std::string>{"take_settings_request"});
 }
 
 /// What holds a row of Settings is the engine's part with the game's over it.

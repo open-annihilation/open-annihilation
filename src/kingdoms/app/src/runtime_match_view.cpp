@@ -326,6 +326,12 @@ std::string step_battle(
             leader_board_hooks(state).announce(&state, note.c_str());
     }
     pick_resting_cursor(state);
+    constexpr uint64_t milliseconds = 1000;
+    tick_battle_keys(
+        state,
+        fixed ? battle.display_frames * milliseconds / normal_clock_scale
+              : static_cast<uint64_t>(elapsed(nullptr) * milliseconds)
+    );
     const bool paused = (game.pause_bit & OA_KINGDOMS_PAUSE_BIT) != 0;
     if (fixed && paused && !state.room) {
         state.hooks.list_units(&state);

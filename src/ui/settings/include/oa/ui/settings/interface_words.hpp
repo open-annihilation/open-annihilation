@@ -20,6 +20,7 @@ inline constexpr std::string_view interface_words[] = {
     "Iron Plague",
     "Kingdoms closes. Total Annihilation starts at its main menu. Each game keeps its own "
     "settings, saved games and recordings.",
+    "Kingdoms key bindings…",
     "Locate…",
     "Locked during a game. Switch games from the main menu.",
     "Not set up",

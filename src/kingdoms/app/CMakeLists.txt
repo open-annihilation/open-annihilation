@@ -11,7 +11,7 @@
 if(OA_BUILD_PLATFORM)
   add_library(oa-kingdoms-app src/runtime.cpp src/extensions.cpp src/menu_controls.cpp
     src/demo.cpp src/menu_input.cpp src/input_script.cpp src/window.cpp src/window_events.cpp
-    src/match_card.cpp src/runtime_game_surface.cpp src/tour_screen.cpp)
+    src/match_card.cpp src/runtime_game_surface.cpp src/screen_keys.cpp src/tour_screen.cpp)
 else()
   add_library(oa-kingdoms-app src/runtime.cpp src/extensions.cpp src/menu_controls.cpp
     src/demo.cpp src/menu_input.cpp src/input_script.cpp src/window_none.cpp
@@ -78,7 +78,8 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-kingdoms-sim-b
   oa-kingdoms-ui-language
   oa-data-languages
   oa-kingdoms-data-campaign-runtime oa-data-campaign-file oa-kingdoms-data-persist oa-data-saves
-  oa-data-mutator-library oa-data-key-library
+  oa-data-mutator-library oa-data-key-library oa-data-input-actions
+  oa-ui-brain-picker oa-ui-screen-registry oa-data-mod-profile
   oa-app-shell-battle-camera oa-app-shell-frame oa-app-shell-script-save
   oa-app-shell-frame-conversion oa-present-output
   oa-kingdoms-ui-screens-endgame
@@ -409,6 +410,16 @@ if(BUILD_TESTING)
     oa-ui-key-bindings oa-test-support oa-options)
   add_test(NAME kingdoms-app-match-keys COMMAND oa-kingdoms-app-match-keys-test)
 
+  add_executable(oa-kingdoms-app-battle-keys-test tests/battle_keys_test.cpp)
+  target_include_directories(oa-kingdoms-app-battle-keys-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-battle-keys-test PRIVATE oa-kingdoms-app
+    oa-ui-key-bindings oa-data-input-actions oa-kingdoms-ui-console
+    oa-kingdoms-ui-screens-options oa-formats-hpi oa-test-game-data oa-test-support oa-options)
+  add_test(NAME kingdoms-app-battle-keys COMMAND oa-kingdoms-app-battle-keys-test)
+  add_test(NAME kingdoms-app-battle-keys-data
+    COMMAND oa-kingdoms-app-battle-keys-test --installed)
+  oa_kingdoms_game_data_tests(kingdoms-app-battle-keys-data)
+
   add_executable(oa-kingdoms-app-match-walk-test tests/match_walk_test.cpp)
   target_include_directories(oa-kingdoms-app-match-walk-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-match-walk-test PRIVATE oa-kingdoms-app
@@ -694,7 +705,7 @@ if(BUILD_TESTING)
 
   add_executable(oa-kingdoms-app-data-test tests/install_test.cpp)
   target_include_directories(oa-kingdoms-app-data-test PRIVATE src)
-  target_link_libraries(oa-kingdoms-app-data-test PRIVATE oa-kingdoms-app oa-kingdoms-ui-gui oa-formats-hpi
+  target_link_libraries(oa-kingdoms-app-data-test PRIVATE oa-kingdoms-app oa-ui-first-run oa-kingdoms-ui-gui oa-formats-hpi
     oa-kingdoms-ui-screens-skirmish oa-formats-ota oa-formats-tnt
     oa-kingdoms-ui-screens-options
     oa-kingdoms-ui-screens-campaign oa-kingdoms-data-campaign oa-kingdoms-sim-scenario oa-base-sha256 oa-kingdoms-platform
@@ -818,7 +829,7 @@ if(BUILD_TESTING)
     add_executable(oa-kingdoms-app-language-change-test tests/language_change_test.cpp)
     target_include_directories(oa-kingdoms-app-language-change-test PRIVATE src
       $<TARGET_PROPERTY:oa-kingdoms-app,INCLUDE_DIRECTORIES>)
-    target_link_libraries(oa-kingdoms-app-language-change-test PRIVATE oa-kingdoms-app
+    target_link_libraries(oa-kingdoms-app-language-change-test PRIVATE oa-kingdoms-app oa-ui-first-run
       oa-app-shell-settings-sink oa-kingdoms-ui-language oa-kingdoms-platform
       oa-platform-preferences oa-ui-engine-settings oa-ui-game-switch oa-ui-settings
       ${oa_kingdoms_app_test_pattern} oa-test-support oa-options)
@@ -1428,6 +1439,10 @@ Ticks run: 3000 of 3000.
       $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)
     oa_add_kingdoms_native_check(native-kingdoms-skirmish-key-families ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_key_families.py"
+      $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)
+    # The player's key layout over the installed key table.
+    oa_add_kingdoms_native_check(native-kingdoms-key-layouts ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_key_layouts.py"
       $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)
     # The middle button pans the battle's view and the wheel zooms it, in each renderer.
     foreach(renderer IN ITEMS software hardware-2d full-3d)

@@ -24,6 +24,7 @@
 #include "terrain.hpp"
 
 #include "oa/base/sha256.hpp"
+#include "oa/data/key_library/library.hpp"
 #include "oa/data/limits.hpp"
 #include "oa/data/mission_bind.hpp"
 #include "oa/data/mod_profile.hpp"
@@ -893,7 +894,9 @@ std::string check_match(
     }
     if (!live && pending.empty() && setup->battle_map && setup->software && !setup->camera) {
         setup->camera = std::make_unique<match_calls::MatchCamera>(*setup);
-        auto choices = read_camera_choices(std::nullopt, user_folder);
+        auto choices = read_camera_choices(
+            std::nullopt, user_folder / std::string(oa::data::key_library::keys_folder_name)
+        );
         choices.settings.sun_shadows = picture && picture->sun_shadows;
         setup->camera->choose(choices);
         setup->camera->start_battle();

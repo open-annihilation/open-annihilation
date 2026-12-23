@@ -120,7 +120,8 @@ KingdomsPages::build(const GameDetails& details, const OpenRequest& request, boo
         kit::link<Model>("saves", "Saves", asks(PageRequest::saves)),
         kit::link<Model>("screenshots", "Screenshots", asks(PageRequest::screenshots)),
         kit::link<Model>("recordings", "Recordings", asks(PageRequest::recordings)),
-        kit::link<Model>("mods", "Mods", asks(PageRequest::mods))
+        kit::link<Model>("mods", "Mods", asks(PageRequest::mods)),
+        kit::link<Model>("keys", "Kingdoms key bindings…", asks(PageRequest::keys))
     };
     games_ = {
         kit::text<Model>(

@@ -911,13 +911,11 @@ Library opens over the dialog (`Dialog::library_link`) and opens it on Keys
 (`change_layout_control`); Edit keys… is the row's own control and returns
 `DialogAction::edit_keys`. The host fills the name, the count and where it
 applies each time the dialog opens and after the key editor or the Library
-closes. While Kingdoms is shown (`Dialog::kingdoms_key_bindings`, which its
-settings host sets) the layout does not apply to that game: the card reads
-"Applies to Total Annihilation only. Kingdoms uses its own keys.", names no
-keys shortcut, shows no Change layout…, and its one button reads "Kingdoms
-key bindings…" and still returns `DialogAction::edit_keys`, which that host
-opens on Kingdoms' own key bindings page. Welcome setup's hint then leaves
-out the language, which Kingdoms' tour has no step for.
+closes. While the game shown has no keys overlay (`Dialog::no_keys_overlay`,
+which its settings host sets, as Kingdoms' does) the card names no keys
+shortcut. While its welcome has no language step
+(`Dialog::welcome_without_language`, set the same way) Welcome setup's hint
+leaves out the language.
 
 ### The practice pad
 

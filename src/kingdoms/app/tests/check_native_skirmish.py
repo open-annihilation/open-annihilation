@@ -12,7 +12,7 @@ import re
 import sys
 import tempfile
 
-from battle_steps import LADDER, UNSMOOTHED, check, click, key, leave_battle, secondary
+from battle_steps import LADDER, UNSMOOTHED, check, click, key, leave_battle, scrolled, secondary
 
 
 def fixed_start():
@@ -115,7 +115,7 @@ def controls(command):
         profile = Path(folder) / "preferences.conf"
         scroll = click(412, 290)[:1] + [dict(kind="wheel", dx=0, dy=-9)]
         change = [key(1073741882, 58), click(76, 278), scroll,
-                  click(518, 304), click(518, 377), key(27, 41)]
+                  click(518, 292), click(518, 377), key(27, 41)]
         check_secondary_move("change order button", change, preferences_file=profile)
         check_secondary_move("reload order button", [], preferences_file=profile)
 
@@ -940,14 +940,12 @@ def binding_picture(folder, report):
 def custom_key(command):
     """Change keys from Settings, then use them in battle."""
     source = installed_key_bytes()
-    tab = key(9, 43)
-    space = key(32, 44)
     enter = key(13, 40)
     escape = key(27, 41)
     move = key(109, 16)
     bind = key(98, 5)
-    # Gear, then Controls, then one tab to Kingdoms key bindings, then Space.
-    open_entry = click(135, 121) + tab + space
+    # Common Tweaks, the last of the sections, then its last row.
+    open_entry = scrolled(153, 229, -9) + click(153, 336) + click(243, 289)
     change = [None, click(604, 36), open_entry, move, bind, enter, None]
     with tempfile.TemporaryDirectory() as folder:
         player = Path(folder) / "player"

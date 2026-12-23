@@ -37,6 +37,7 @@ bool issue_command(Runtime& runtime, MenuEvent& event, const char* command) {
         return true;
     event.kind = MenuEvent::Kind::key;
     event.key = code;
+    event.table_key = true;
     event.finger = false;
     event.right = false;
     event.primary = false;

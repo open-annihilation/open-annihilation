@@ -30,6 +30,7 @@
 #include "map_features.hpp"
 #include "match_card.hpp"
 #include "match_display.hpp"
+#include "match_keys.hpp"
 #include "match_motion.hpp"
 #include "match_radar.hpp"
 #include "match_state.hpp"
@@ -1057,6 +1058,8 @@ struct Setup {
         .anti_alias = 1, .draw_shadows = 1, .shading = 1, .unit_redraw_pct = 101
     };
     ui::console::UnitKeys keys{};
+    /// The keys above under the player's layout.
+    BattleKeys battle_keys{};
     int32_t pending_key{};
     /// A screen a key asked the application to open. Taken after each key.
     BattleAction requested{};
@@ -2287,6 +2290,18 @@ void record_input(const Setup& state, const MenuEvent& event);
 ///
 /// Save and Load are returned to the caller, which opens the matching screen.
 void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chosen);
+
+/// Says what is open in the battle, which a key binding's contexts are tested by.
+[[nodiscard]] oa::ui::key_bindings::Contexts key_contexts(const Setup& state);
+
+/// Moves the keys' clock by one display frame and runs what a held key started.
+///
+/// A menu, a dialog or the typed line has the keyboard while it is open, so
+/// the keys held as it opened are let go.
+///
+/// @param[in,out] state the battle
+/// @param now_ms the display's clock, in milliseconds
+void tick_battle_keys(Setup& state, uint64_t now_ms);
 
 // Defined in runtime_match_view.cpp.
 

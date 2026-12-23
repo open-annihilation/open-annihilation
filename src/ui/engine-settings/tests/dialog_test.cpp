@@ -5778,7 +5778,7 @@ void welcome_setup_names_the_games_steps() {
     constexpr std::string_view kKingdoms = "Walk through online features and the OA buttons again.";
     CHECK(shows_wrapped(settings::dialog_layout(dialog), kTotala, dialog));
     CHECK(!shows_wrapped(settings::dialog_layout(dialog), kKingdoms, dialog));
-    dialog.kingdoms_key_bindings = true;
+    dialog.welcome_without_language = true;
     CHECK(shows_wrapped(settings::dialog_layout(dialog), kKingdoms, dialog));
     CHECK(!shows_wrapped(settings::dialog_layout(dialog), kTotala, dialog));
 }
@@ -12988,24 +12988,16 @@ void the_key_layout_card_names_the_layout_where_it_applies_and_its_buttons() {
         oa::ui::kit::control_named(list, "settings.key-layout.edit") == settings::first_row_control
     );
 
-    // While Kingdoms is shown the layout applies to Total Annihilation
-    // only, the keys shortcut is not named, and the one button opens
-    // Kingdoms' own key bindings page through the same action.
-    dialog.kingdoms_key_bindings = true;
+    // A game without the keys overlay does not name its shortcut, and has
+    // both buttons.
+    dialog.no_keys_overlay = true;
     dialog.key_layout_mod_only = false;
     parts = settings::dialog_layout(dialog);
-    CHECK(shows_joined(parts, "Applies to Total Annihilation only. Kingdoms uses its own keys."));
-    for (const auto& part : parts) {
-        CHECK(part.text.find("Applies to every game") == std::string::npos);
+    CHECK(shows_joined(parts, "Applies to every game."));
+    for (const auto& part : parts)
         CHECK(part.text.find("in a match shows the keys") == std::string::npos);
-        CHECK(part.text.find("Ctrl+/") == std::string::npos);
-    }
-    CHECK(find_part(parts, "Change layout…", settings::no_control) == nullptr);
-    CHECK(find_part(parts, "Edit keys…", settings::no_control) == nullptr);
-    const auto kingdoms = find_part(parts, "Kingdoms key bindings…", settings::no_control);
-    CHECK(kingdoms != nullptr && kingdoms->control == settings::first_row_control);
-    if (kingdoms != nullptr)
-        CHECK(click(dialog, centre(kingdoms->rect)) == DialogAction::edit_keys);
+    CHECK(find_part(parts, "Change layout…", settings::no_control) != nullptr);
+    CHECK(find_part(parts, "Edit keys…", settings::no_control) != nullptr);
 }
 
 /// Returns a key the practice pad takes.

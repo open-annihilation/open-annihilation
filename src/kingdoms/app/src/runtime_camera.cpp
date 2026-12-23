@@ -32,14 +32,13 @@
 #include "oa/kingdoms/ui/hud/desktop.hpp"
 #include "oa/kingdoms/ui/hud/footprints.hpp"
 #include "oa/kingdoms/ui/hud/radar.hpp"
-#include "oa/kingdoms/ui/screens_options.hpp"
 #include "oa/platform/preferences.hpp"
 #include "oa/present/live_camera.hpp"
 #include "oa/ui/engine_settings.hpp"
 #include "oa/ui/key_bindings/chord.hpp"
 #include "oa/ui/key_bindings/input.hpp"
 #include "oa/ui/key_bindings/layout.hpp"
-#include "oa/ui/key_bindings/layout_file.hpp"
+#include "oa/ui/key_bindings/loader.hpp"
 #include "oa/ui/settings/profile.hpp"
 
 #include <algorithm>
@@ -65,10 +64,6 @@ namespace {
 namespace keys = oa::ui::key_bindings;
 namespace library = oa::data::key_library;
 namespace choices = oa::ui::engine_settings;
-
-/// The player's key layout, by its package id.
-constexpr std::string_view layout_preference = "open-annihilation.keys.layout";
-constexpr std::string_view built_in_layout = "oa-default";
 
 /// The panels beside and below the playfield, as the desktop's bounds leave them.
 constexpr int32_t panel_columns = 128;
@@ -97,33 +92,22 @@ constexpr std::array<std::string_view, 17> camera_actions{
     "camera.bookmark-go-4",
 };
 
-/// Turns an installed manifest into a layout; false when it holds an error.
-[[nodiscard]] bool read_layout(const library::Installed& installed, keys::Layout& layout) {
-    std::vector<keys::LayoutProblem> problems;
-    return keys::layout_from_manifest(installed.manifest, nullptr, layout, problems) &&
-           std::all_of(problems.begin(), problems.end(), [](const keys::LayoutProblem& problem) {
-               return problem.warning;
-           });
-}
-
 [[nodiscard]] match_calls::Setup& setup_of(void* context) {
     return *static_cast<match_calls::Setup*>(context);
 }
 
-/// The code keys.tdf is consulted for, or zero when this chord is not a key claim.
-[[nodiscard]] int32_t claim_code(const keys::InputEvent& event) noexcept {
+/// The row of the installed key table that keeps a key from the camera, or null.
+///
+/// Alt with a letter is the camera's. The table numbers a letter without
+/// looking at Alt, and would otherwise take the turned view's own keys.
+[[nodiscard]] const TableRow*
+claiming_row(const match_calls::Setup& state, const keys::InputEvent& event) {
     if (event.kind != keys::InputKind::key)
-        return 0;
-    const bool alt = (event.modifiers & keys::Modifier::alt) != 0;
-    const bool shift = (event.modifiers & keys::Modifier::shift) != 0;
-    const bool control = (event.modifiers & keys::Modifier::ctrl) != 0 ||
-                         (event.modifiers & keys::Modifier::meta) != 0;
-    const int32_t key = static_cast<int32_t>(event.key_code);
-    if (alt && key >= 'a' && key <= 'z')
-        return 0;
-    if (alt && key >= 'A' && key <= 'Z')
-        return 0;
-    return ui::screens_options::battle_binding_code(key, shift, control, alt);
+        return nullptr;
+    const bool letter = event.key_code >= 'a' && event.key_code <= 'z';
+    if (letter && (event.modifiers & keys::Modifier::alt) != 0)
+        return nullptr;
+    return state.battle_keys.row_for(event);
 }
 
 /// Draws the world at one size into a rectangle of the screen's picture at another.
@@ -153,7 +137,8 @@ void scale_world(
 
 CameraChoices read_camera_choices(
     const std::optional<std::filesystem::path>& preferences,
-    const std::filesystem::path& user_folder
+    const std::filesystem::path& keys_folder,
+    std::string_view mod
 ) {
     CameraChoices made;
 #ifdef __APPLE__
@@ -164,36 +149,18 @@ CameraChoices read_camera_choices(
         values = oa::platform::preferences::load(*preferences);
     made.settings = oa::ui::settings::read_kingdoms_settings(values, {}).current;
 
-    const auto listing =
-        library::list_installed(user_folder / std::string(library::keys_folder_name));
-    std::string id(built_in_layout);
-    if (const auto asked = values.find(std::string(layout_preference));
-        asked != values.end() && !asked->second.empty() && asked->second != "same")
-        id = asked->second;
-    keys::ResolveInput input;
-    keys::Layout chosen;
-    keys::Layout own;
-    if (id != built_in_layout) {
-        const auto* installed = library::find(listing, id);
-        if (installed != nullptr && read_layout(*installed, chosen)) {
-            input.base = chosen.base;
-            input.chosen = &chosen;
-        } else {
-            made.problem = "Key layout " + id +
-                           (installed == nullptr ? " is not installed" : " cannot be read") +
-                           "; the built-in layout is used.";
-            id = built_in_layout;
-        }
-    }
-    // The player's own changes sit in a folder named for the layout they change.
-    const auto own_folder = library::own_folder_name(id);
-    for (const auto& installed : listing.layouts)
-        if (installed.folder.filename() == own_folder && read_layout(installed, own))
-            input.own = &own;
-    const auto keyboard = keys::KeyboardMap::us();
-    input.keyboard = &keyboard;
-    input.platform = made.platform;
-    made.layout = keys::resolve(input);
+    const auto stored = [&](const std::string& name) {
+        const auto found = values.find(name);
+        return found == values.end() ? std::string{} : found->second;
+    };
+    const auto listing = library::list_installed(keys_folder);
+    keys::LoadInput input;
+    const std::string preference(keys::layout_preference);
+    input.preferred = stored(preference);
+    if (!mod.empty())
+        input.preferred_for_mod = stored(preference + "." + std::string(mod));
+    input.listing = &listing;
+    made.keys = keys::load_key_bindings(input);
     return made;
 }
 
@@ -253,11 +220,7 @@ namespace {
             setup.camera->clear_chase();
     };
     adapter.game_key_claims = [](void* context, const keys::InputEvent& event) {
-        auto& setup = setup_of(context);
-        const int32_t code = claim_code(event);
-        if (code == 0)
-            return false;
-        return !setup.keys.find(code).empty();
+        return claiming_row(setup_of(context), event) != nullptr;
     };
     adapter.next_report = [](void* context) {
         auto& setup = setup_of(context);
@@ -361,12 +324,12 @@ void MatchCamera::choose(const CameraChoices& chosen) {
     // The match has no ground to draw past the map's edge.
     settings_.view_past_map_edge = choices::ViewPastMapEdge::off;
     camera_.configure(settings_);
-    camera_.use_layout(chosen.layout, chosen.platform);
+    state_.battle_keys.use(chosen.keys, chosen.platform, state_.keys);
+    camera_.use_layout(state_.battle_keys.bindings(), chosen.platform);
     camera_.use_renderer(
         {.turned_drawable = false, .furthest_zoom = furthest_zoom(state_, screen_)}
     );
     platform_ = chosen.platform;
-    layout_ = chosen.layout;
 }
 
 void MatchCamera::start_battle() {
@@ -676,9 +639,7 @@ void MatchCamera::report_pose() {
                    << " focus " << focus_x << ',' << focus_z << ".\n";
 }
 
-/// The chord event of a device event, with the modifiers held.
-[[nodiscard]] keys::InputEvent chord_event(const MatchWalk& walk, const MenuEvent& event) {
-    auto& keyboard = *walk.keyboard;
+keys::InputEvent chord_event(BattleKeyboard& keyboard, const MenuEvent& event) {
     const bool control = keyboard.held(control_key);
     keys::InputEvent input{};
     input.scancode = event.scancode;
@@ -710,7 +671,7 @@ std::string_view MatchCamera::matched_action(const MenuEvent& event) const {
     using Kind = MenuEvent::Kind;
     if (event.kind != Kind::press && event.kind != Kind::key && event.kind != Kind::wheel)
         return {};
-    keys::InputEvent input = chord_event(state_.walk_state, event);
+    keys::InputEvent input = chord_event(*state_.walk_state.keyboard, event);
     if (event.kind == Kind::wheel)
         input.kind = keys::InputKind::wheel;
     else if (event.kind == Kind::press)
@@ -718,25 +679,41 @@ std::string_view MatchCamera::matched_action(const MenuEvent& event) const {
     else
         input.kind = keys::InputKind::key;
     input.down = event.kind == Kind::key || event.kind == Kind::press;
-    const auto map = keys::KeyboardMap::us();
+    const auto& bindings = state_.battle_keys.bindings();
+    const auto& map = state_.battle_keys.keyboard();
+    const auto open = key_contexts(state_);
     std::string_view best{};
     int best_rank = -1;
-    for (const auto& bound : layout_.actions) {
-        if (std::find(camera_actions.begin(), camera_actions.end(), bound.id) ==
-            camera_actions.end())
-            continue;
+    bool best_exact = false;
+    // The player's layout gives this very key to an action the camera does not read.
+    bool elsewhere = false;
+    for (const auto& bound : bindings.actions) {
+        const bool of_camera = std::find(camera_actions.begin(), camera_actions.end(), bound.id) !=
+                               camera_actions.end();
+        const bool live =
+            (bound.contexts & open.active) != 0 && (bound.when & ~open.conditions) == 0;
         for (const auto& chord : bound.chords) {
-            if (keys::match(chord.chord, input, map, platform_) == keys::Match::none)
+            const auto quality = keys::match_bound(chord, input, map, platform_);
+            if (quality == keys::Match::none)
                 continue;
+            const bool exact = quality == keys::Match::exact;
+            if (!of_camera) {
+                elsewhere =
+                    elsewhere || (exact && live && event.kind == Kind::key &&
+                                  chord.step != keys::Step::base && chord.step != keys::Step::game);
+                continue;
+            }
             const int rank = keys::rank(chord.chord);
             if (rank > best_rank) {
                 best_rank = rank;
-                // The layout owns its ids, and this camera lives as long as its match.
+                best_exact = exact;
+                // The battle's keys own the ids until the player chooses again.
                 best = bound.id;
             }
         }
     }
-    return best;
+    // An exact key comes before one held with a modifier more, as the dispatcher has it.
+    return elsewhere && !best_exact ? std::string_view{} : best;
 }
 
 void MatchCamera::step() {
@@ -797,7 +774,7 @@ bool MatchCamera::take(const MenuEvent& event) {
     using Kind = MenuEvent::Kind;
     const PanReport pan_report{*this, panning()};
     // Build the chord event the shared camera takes.
-    keys::InputEvent input = chord_event(state_.walk_state, event);
+    keys::InputEvent input = chord_event(*state_.walk_state.keyboard, event);
     oa::app::CameraPointer pointer{
         .x = static_cast<float>(event.x),
         .y = static_cast<float>(event.y),
@@ -808,6 +785,7 @@ bool MatchCamera::take(const MenuEvent& event) {
         lost.focus_lost = true;
         std::ignore = camera_.take_drag(nullptr, lost);
         std::ignore = camera_.take_middle_pan(nullptr, lost, false);
+        state_.battle_keys.release();
     }
     focused_ = event.focused;
     const bool field = !state_.diplomacy && !state_.battle_map->expanded && event.x >= screen_.x1 &&
@@ -881,13 +859,9 @@ bool MatchCamera::take(const MenuEvent& event) {
             return false;
         // A keys.tdf claim for the classic and unlocked chords is Kingdoms' to name.
         if ((action == "camera.classic-view" || action == "camera.unlocked")) {
-            const int32_t code = claim_code(input);
-            if (code != 0) {
-                const auto binding = state_.keys.find(code);
-                if (!binding.empty()) {
-                    *state_.report << "Keys binding keeps " << code << ": " << binding << ".\n";
-                    return false;
-                }
+            if (const auto* row = claiming_row(state_, input)) {
+                *state_.report << "Keys binding keeps " << row->code << ": " << row->text << ".\n";
+                return false;
             }
         }
         const bool taken = camera_.take_action(action, &input);
@@ -1018,8 +992,8 @@ void set_battle_camera(LiveBattle& battle, const CameraChoices& choices) {
     state.camera->choose(choices);
     if (fresh)
         state.camera->start_battle();
-    if (!choices.problem.empty())
-        *state.report << choices.problem << '\n';
+    for (const auto& line : choices.keys.log)
+        *state.report << "Keys: " << line << ".\n";
 }
 
 } // namespace oa::kingdoms::app

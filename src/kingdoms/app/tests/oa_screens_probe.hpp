@@ -166,8 +166,10 @@ struct OaScreensProbe {
         for (int turn = 0; found && turn < 200; ++turn) {
             const auto& rect = found->rect;
             const auto& clip = found->clip;
-            const bool above = clip.height > 0 && rect.y < clip.y;
-            const bool below = clip.height > 0 && rect.y + rect.height > clip.y + clip.height;
+            // A row's button has the whole row's place, and shows as the button.
+            const bool scrolls = clip.height > 0 && rect.height <= clip.height;
+            const bool above = scrolls && rect.y < clip.y;
+            const bool below = scrolls && rect.y + rect.height > clip.y + clip.height;
             if (!above && !below)
                 break;
             const auto at = shown_at({clip.x + clip.width / 2, clip.y + clip.height / 2});
@@ -203,14 +205,18 @@ struct OaScreensProbe {
         const auto& clip = found->clip;
         int left = rect.x;
         int right = rect.x + rect.width;
+        int top = rect.y;
+        int bottom = rect.y + rect.height;
         if (clip.width > 0) {
             left = std::max(left, clip.x);
             right = std::min(right, clip.x + clip.width);
+            top = std::max(top, clip.y);
+            bottom = std::min(bottom, clip.y + clip.height);
         }
         const bool toggle = found->kind == oa::ui::kit::ControlKind::toggle;
         const int x = left + (toggle ? (right - left) * (found->checked ? 1 : 3) / 4
                                      : (right - left) * (2 * part + 1) / (2 * parts));
-        const auto at = shown_at({x, rect.y + rect.height / 2});
+        const auto at = shown_at({x, (top + bottom) / 2});
         click(at.x, at.y);
         return true;
     }

@@ -13,6 +13,7 @@ if(OA_BUILD_PLATFORM)
     src/front_buttons.cpp
     src/game_switch.cpp
     src/key_editor_screen.cpp
+    src/key_services.cpp
     src/library_screen.cpp
     src/oa_layer.cpp
     src/overlays.cpp

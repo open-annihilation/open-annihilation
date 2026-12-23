@@ -2432,8 +2432,8 @@ std::size_t kit_gallery_hint_count(const SettingsModel& model) {
 /// Welcome setup's hint, in English.
 constexpr std::string_view welcome_setup_hint_text =
     "Walk through the language, online features and the OA buttons again.";
-/// The same while Kingdoms is shown, whose tour has no language step.
-constexpr std::string_view kingdoms_welcome_setup_hint_text =
+/// The same over a game whose welcome has no language step, as Kingdoms' has none.
+constexpr std::string_view welcome_without_language_hint_text =
     "Walk through online features and the OA buttons again.";
 /// The most lines Welcome setup's hint takes.
 constexpr std::size_t welcome_setup_hint_most_lines = 2;
@@ -2441,9 +2441,9 @@ constexpr std::size_t welcome_setup_hint_most_lines = 2;
 /// Returns Welcome setup's hint as shown, broken into lines between words
 /// as wide as the dialog's class lets a line be.
 std::vector<std::string> welcome_setup_hint_lines(const SettingsModel& model) {
-    const bool kingdoms = model.dialog != nullptr && model.dialog->kingdoms_key_bindings;
+    const bool no_language = model.dialog != nullptr && model.dialog->welcome_without_language;
     std::vector<std::string> broken = break_lines(
-        shown_text(kingdoms ? kingdoms_welcome_setup_hint_text : welcome_setup_hint_text),
+        shown_text(no_language ? welcome_without_language_hint_text : welcome_setup_hint_text),
         line_characters(model),
         welcome_setup_hint_most_lines
     );

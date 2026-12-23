@@ -227,6 +227,12 @@ void fail(Runtime& runtime, std::string problem);
 /// @return the id of the mod this run plays, empty for none
 std::string played_mod(const Runtime& runtime);
 
+/// Returns the Keys folder the player's key layouts are installed in.
+///
+/// Every game reads the same one, unlike the rest of the player's files,
+/// which Kingdoms keeps in a folder of its own.
+std::filesystem::path keys_folder(const Runtime& runtime);
+
 /// Runs Kingdoms from its launch, with the extensions the program was
 /// started with, and returns the exit status.
 int started(const Launch& launch, const RunningExtensions* active_extensions = nullptr);

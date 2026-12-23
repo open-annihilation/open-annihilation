@@ -167,12 +167,17 @@ void console_select_all_units(CommandContext& state, const CommandLine&) {
 }
 
 void console_exec_key_binding(CommandContext& state, const UnitKeys& keys, int32_t code) {
-    const auto binding = keys.find(code);
-    if (binding.empty())
+    console_exec_key_commands(state, keys.find(code));
+}
+
+void console_exec_key_commands(CommandContext& state, std::string_view commands) {
+    if (commands.empty())
         return;
     // A command may replace the bindings before the rest of the line runs.
     char bound_commands[sizeof(UnitKey::command)]{};
-    std::memcpy(bound_commands, binding.data(), binding.size());
+    if (commands.size() >= sizeof(bound_commands))
+        not_implemented("key commands length");
+    std::memcpy(bound_commands, commands.data(), commands.size());
     auto* command = bound_commands;
     for (;;) {
         auto* comma = std::strchr(command, ',');

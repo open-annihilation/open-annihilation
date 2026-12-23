@@ -290,6 +290,13 @@ int32_t points_of(int32_t pixels, int32_t scale_percent) noexcept {
     return nearest(pixels, 100, percent_of(scale_percent));
 }
 
+int32_t points_down(int32_t pixels, int32_t scale_percent) noexcept {
+    const int64_t scaled = int64_t{pixels} * 100;
+    return static_cast<int32_t>(
+        scaled >= 0 ? scaled / scale_percent : -((-scaled + scale_percent - 1) / scale_percent)
+    );
+}
+
 kit::Rect shown_at(const WindowRoom& room, kit::Point offset) noexcept {
     const kit::Rect& unmoved = room.centred;
     if (offset.x == 0 && offset.y == 0)

@@ -10,6 +10,7 @@
 #include "menu_controls.hpp"
 #include "runtime_camera.hpp"
 
+#include "oa/data/input_actions/actions.hpp"
 #include "oa/kingdoms/app/menu_event.hpp"
 #include "oa/kingdoms/app/menu_input.hpp"
 #include "oa/kingdoms/core/unit.h"
@@ -18,10 +19,11 @@
 #include "oa/kingdoms/session/recorder.hpp"
 #include "oa/kingdoms/sim/orders/placement.hpp"
 #include "oa/kingdoms/ui/console/commands.hpp"
+#include "oa/kingdoms/ui/console/unit_commands.hpp"
 #include "oa/kingdoms/ui/hud/battle_widgets.hpp"
 #include "oa/kingdoms/ui/hud/desktop.hpp"
-#include "oa/kingdoms/ui/screens_options.hpp"
 #include "oa/ui/engine_settings/escape.hpp"
+#include "oa/ui/key_bindings/chord.hpp"
 #include "oa/ui/touch_hud.hpp"
 
 #include <cstddef>
@@ -93,15 +95,15 @@ bool selection_can(void* context, oa::ui::touch_hud::Order order) {
     return false;
 }
 
-/// Runs a key's command, or the one named, on the battle desktop.
+/// Runs a key of the battle's own, or the commands given, on the battle desktop.
 /// @param[in,out] state the battle
 /// @param code the key as the installed key table numbers it
-/// @param command the command to run whatever its key, or null for the key's own
-void run_battle_key(Setup& state, int32_t code, const char* command = nullptr) {
+/// @param commands the commands to run whatever their key, or empty for the key's own
+void run_battle_key(Setup& state, int32_t code, std::string_view commands = {}) {
     BattleGesture input(state);
     const ui::console::CommandDesktop lent(state.commands.state, input.desktop);
-    if (command) {
-        (void)ui::console::console_exec_typed_line(state.commands.state, command, 0);
+    if (!commands.empty()) {
+        ui::console::console_exec_key_commands(state.commands.state, commands);
     } else {
         state.pending_key = code;
         state.hooks.dispatch_keys(&state);
@@ -148,9 +150,139 @@ void apply_battle_escape(Setup& state) {
     }
 }
 
+/// Runs the commands of a key.
+///
+/// @param[in,out] state the battle
+/// @param binding the commands, as the installed key table writes them
+/// @param[out] chosen the screen the commands ask the application for
+/// @return false for commands the battle leaves alone, or does not take now
+bool run_key_commands(Setup& state, std::string_view binding, BattleAction& chosen) {
+    // A comma binding runs every command. The monarch key is
+    // "SelectUnits Monarch, TrackUnit": the selection, then the camera.
+    const auto comma = binding.find(',');
+    const auto head = binding.substr(0, comma);
+    const auto action = head.substr(0, head.find_first_of(" \t"));
+    const bool unit_key = same_name(action, "UnitCommand");
+    const bool filter_key =
+        same_name(action, "SelectUnits") || same_name(action, "SelectUnitsAdd") ||
+        same_name(action, "SelectUnitsOnScreen") || same_name(action, "SelectUnitsOnScreenAdd") ||
+        same_name(action, "SelectAllUnitsSelectedType") ||
+        same_name(action, "SelectUnitsOnScreenSelectedType");
+    const bool numbered_key =
+        same_name(action, "CreateSquad") || same_name(action, "RetrieveSquad") ||
+        same_name(action, "RetrieveSquadAdd") || same_name(action, "MapBookmarkStore") ||
+        same_name(action, "MapBookmarkRetrieve");
+    const bool track_key = same_name(action, "TrackUnit") || same_name(action, "TrackUnitReverse");
+    // The developer keys run only in developer mode; the console refuses them otherwise.
+    const bool family_key =
+        same_name(action, "SelfDestruct") || same_name(action, "IncreaseSpeed") ||
+        same_name(action, "DecreaseSpeed") || same_name(action, "NetScorecard") ||
+        same_name(action, "MoveToNextUnit") || same_name(action, "MoveToLastReport") ||
+        same_name(action, "Briefing") || same_name(action, "DiplomacyMenu") ||
+        (action.size() > 5 && same_name(action.substr(0, 5), "Debug")) ||
+        same_name(action, "CopyUnitToClipboard") || same_name(action, "CutUnitToClipboard") ||
+        same_name(action, "PasteUnitFromClipboard");
+    if (same_name(action, "SaveGame")) {
+        chosen = BattleAction::save;
+        return true;
+    }
+    if (same_name(action, "LoadGame")) {
+        chosen = BattleAction::load;
+        return true;
+    }
+    if (!((state.battle_controls && same_name(binding, "F2Menu")) || filter_key || numbered_key ||
+          track_key || family_key || same_name(binding, "TogglePause") ||
+          same_name(binding, "SelectAllUnits") || same_name(binding, "ClearChat") ||
+          same_name(binding, "ToggleDamageBars") ||
+          (state.panel_root && state.panel_selection.count && unit_key)))
+        return false;
+    *state.report << "Key command at tick " << state.game.sim_tick << ": " << binding << ".\n";
+    run_battle_key(state, 0, binding);
+    if (state.requested != BattleAction::none)
+        chosen = std::exchange(state.requested, BattleAction::none);
+    if (unit_key)
+        *state.report << binding << " mode " << +state.game.order_mode << '\n';
+    return true;
+}
+
+/// Finds what a key of the battle does: a key the player pressed through the
+/// layout, and one a touch or a pad button asked for by the installed table.
+KeyAnswer battle_key_answer(Setup& state, const MenuEvent& event) {
+    const bool down = event.kind == MenuEvent::Kind::key;
+    if (event.table_key)
+        return {.taken = down, .text = std::string(down ? state.keys.find(event.key) : "")};
+    // A battle no camera was made for still plays by the installed table.
+    if (!state.battle_keys.ready())
+        state.battle_keys.use({}, {}, state.keys);
+    auto input = chord_event(*state.walk_state.keyboard, event);
+    input.kind = oa::ui::key_bindings::InputKind::key;
+    input.down = down;
+    input.repeat = event.repeat;
+    return state.battle_keys.take(input, key_contexts(state));
+}
+
+/// Takes one key's press, repeat or release in the battle.
+/// @param[in,out] state the battle
+/// @param event the key
+/// @param[out] chosen the screen the key's commands ask the application for
+void take_battle_key(Setup& state, const MenuEvent& event, BattleAction& chosen) {
+    const auto answer = battle_key_answer(state, event);
+    if (!answer.text.empty() && run_key_commands(state, answer.text, chosen))
+        return;
+    if (answer.taken || event.kind != MenuEvent::Kind::key)
+        return;
+    auto& game = state.game;
+    const int32_t dx = (event.key == menu_keys::right) - (event.key == menu_keys::left);
+    const int32_t dy = (event.key == menu_keys::down) - (event.key == menu_keys::up);
+    if (dx || dy) {
+        if (state.camera)
+            state.camera->move_by(dx * scale, dy * scale);
+        else
+            present::view::render_set_view_or_target(
+                game, game.view_x + dx * scale, game.view_y + dy * scale, 0, state.view_radar
+            );
+    }
+}
+
+/// Tells whether a menu, a dialog or the typed line has the keyboard.
+bool keyboard_elsewhere(const Setup& state) {
+    return state.pause_menu != nullptr || state.diplomacy != nullptr || console_line_open(state);
+}
+
 } // namespace
 
 namespace match_calls {
+
+oa::ui::key_bindings::Contexts key_contexts(const Setup& state) {
+    namespace actions = oa::data::input_actions;
+    using actions::condition_bit;
+    using actions::context_bit;
+    oa::ui::key_bindings::Contexts open;
+    // The orders and the selection answer while the battle is paused too.
+    open.active = context_bit("global") | context_bit("match") |
+                  context_bit(state.recorded ? "watch" : "play");
+    open.text_entry = console_line_open(state);
+    if (open.text_entry)
+        open.active |= context_bit("chat");
+    open.conditions = condition_bit(state.room ? "multiplayer" : "single-player");
+    if (state.panel_selection.count)
+        open.conditions |= condition_bit("selection");
+    if (state.commands.state.developer)
+        open.conditions |= condition_bit("developer");
+    return open;
+}
+
+void tick_battle_keys(Setup& state, uint64_t now_ms) {
+    if (!state.battle_keys.ready())
+        return;
+    if (keyboard_elsewhere(state))
+        state.battle_keys.release();
+    const auto answer = state.battle_keys.advance(now_ms, key_contexts(state));
+    // No action a layout holds a key for asks the application for a screen.
+    BattleAction unasked = BattleAction::none;
+    if (!answer.text.empty())
+        (void)run_key_commands(state, answer.text, unasked);
+}
 
 void record_input(const Setup& state, const MenuEvent& event) {
     namespace recorder = oa::kingdoms::session::recorder;
@@ -254,72 +386,8 @@ void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chos
         open_console_line(state);
         return;
     }
-    if (event.kind == MenuEvent::Kind::key) {
-        constexpr int32_t control_key = 0x199, shift_key = 0x198;
-        const bool shift = state.walk_state.keyboard->held(shift_key);
-        const bool control = state.walk_state.keyboard->held(control_key);
-        const bool alt = event.system || state.walk_state.keyboard->alt_down();
-        static_assert(menu_keys::f1 == ui::screens_options::function_key_1);
-        const int32_t code =
-            ui::screens_options::battle_binding_code(event.key, shift, control, alt);
-        const auto binding = state.keys.find(code);
-        // A comma binding runs every command. The monarch key is
-        // "SelectUnits Monarch, TrackUnit": the selection, then the camera.
-        const auto comma = binding.find(',');
-        const auto head = binding.substr(0, comma);
-        const auto action = head.substr(0, head.find_first_of(" \t"));
-        const bool unit_key = same_name(action, "UnitCommand");
-        const bool filter_key = same_name(action, "SelectUnits") ||
-                                same_name(action, "SelectUnitsAdd") ||
-                                same_name(action, "SelectUnitsOnScreen") ||
-                                same_name(action, "SelectUnitsOnScreenAdd") ||
-                                same_name(action, "SelectAllUnitsSelectedType") ||
-                                same_name(action, "SelectUnitsOnScreenSelectedType");
-        const bool numbered_key =
-            same_name(action, "CreateSquad") || same_name(action, "RetrieveSquad") ||
-            same_name(action, "RetrieveSquadAdd") || same_name(action, "MapBookmarkStore") ||
-            same_name(action, "MapBookmarkRetrieve");
-        const bool track_key =
-            same_name(action, "TrackUnit") || same_name(action, "TrackUnitReverse");
-        // The developer keys run only in developer mode; the console refuses them otherwise.
-        const bool family_key =
-            same_name(action, "SelfDestruct") || same_name(action, "IncreaseSpeed") ||
-            same_name(action, "DecreaseSpeed") || same_name(action, "NetScorecard") ||
-            same_name(action, "MoveToNextUnit") || same_name(action, "MoveToLastReport") ||
-            same_name(action, "Briefing") || same_name(action, "DiplomacyMenu") ||
-            (action.size() > 5 && same_name(action.substr(0, 5), "Debug")) ||
-            same_name(action, "CopyUnitToClipboard") || same_name(action, "CutUnitToClipboard") ||
-            same_name(action, "PasteUnitFromClipboard");
-        if (same_name(action, "SaveGame")) {
-            chosen = BattleAction::save;
-            return;
-        }
-        if (same_name(action, "LoadGame")) {
-            chosen = BattleAction::load;
-            return;
-        }
-        if ((state.battle_controls && same_name(binding, "F2Menu")) || filter_key || numbered_key ||
-            track_key || family_key || same_name(binding, "TogglePause") ||
-            same_name(binding, "SelectAllUnits") || same_name(binding, "ClearChat") ||
-            same_name(binding, "ToggleDamageBars") ||
-            (state.panel_root && state.panel_selection.count && unit_key)) {
-            run_battle_key(state, code);
-            if (state.requested != BattleAction::none)
-                chosen = std::exchange(state.requested, BattleAction::none);
-            if (unit_key)
-                *state.report << binding << " mode " << +game.order_mode << '\n';
-            return;
-        }
-        const int32_t dx = (event.key == menu_keys::right) - (event.key == menu_keys::left);
-        const int32_t dy = (event.key == menu_keys::down) - (event.key == menu_keys::up);
-        if (dx || dy) {
-            if (state.camera)
-                state.camera->move_by(dx * scale, dy * scale);
-            else
-                present::view::render_set_view_or_target(
-                    game, game.view_x + dx * scale, game.view_y + dy * scale, 0, state.view_radar
-                );
-        }
+    if (event.kind == MenuEvent::Kind::key || event.kind == MenuEvent::Kind::key_up) {
+        take_battle_key(state, event, chosen);
         return;
     }
     using Kind = MenuEvent::Kind;
@@ -515,6 +583,10 @@ const char* battle_faction_screen(const LiveBattle& battle) {
     if (battle.state == nullptr || battle.state->faction_screen.empty())
         return "";
     return battle.state->faction_screen.c_str();
+}
+
+oa::ui::key_bindings::Contexts battle_key_contexts(const LiveBattle& battle) {
+    return match_calls::key_contexts(*battle.state);
 }
 
 oa::ui::engine_settings::EscapeStep battle_escape_step(const LiveBattle& battle, bool opens_menu) {

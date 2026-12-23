@@ -617,13 +617,9 @@ void collect(
             const Chord& chord = bound.chords[chord_index].chord;
             if (chord.gesture != gesture)
                 continue;
-            const Match quality = match(chord, event, state.keyboard, state.platform);
-            if (quality == Match::none)
-                continue;
-            // A chord of the game's own table is that key and no other: held
-            // with one more modifier it is another row of the table, or none.
-            const bool exact = exact_only || bound.chords[chord_index].step == Step::game;
-            if (exact && quality != Match::exact)
+            const Match quality =
+                match_bound(bound.chords[chord_index], event, state.keyboard, state.platform);
+            if (quality == Match::none || (exact_only && quality != Match::exact))
                 continue;
             Candidate item;
             item.action_index = action_index;
@@ -1521,6 +1517,13 @@ void emit_custom_repeats(DispatcherState& state, Fed& fed, uint64_t now_ms) {
 }
 
 } // namespace
+
+Match match_bound(
+    const BoundChord& bound, const InputEvent& event, const KeyboardMap& keyboard, Platform platform
+) {
+    const Match quality = match(bound.chord, event, keyboard, platform);
+    return bound.step == Step::game && quality != Match::exact ? Match::none : quality;
+}
 
 Dispatcher::Dispatcher() : state_(std::make_unique<DispatcherState>()) {
 }

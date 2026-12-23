@@ -1561,7 +1561,8 @@ settings::Dialog& OaLayer::make_settings_dialog(settings::DialogKind kind) {
     );
     if (facts.match_enhanced_mode)
         dialog.match_enhanced_mode = facts.match_enhanced_mode;
-    dialog.kingdoms_key_bindings = facts.kingdoms_key_bindings;
+    dialog.no_keys_overlay = facts.no_keys_overlay;
+    dialog.welcome_without_language = facts.welcome_without_language;
     dialog.game_controls = facts.game_controls;
     if (!facts.offered_renderers.empty())
         dialog.offered_renderers = std::move(facts.offered_renderers);
@@ -1740,19 +1741,6 @@ bool OaLayer::take_settings_action(settings::DialogAction action) {
         // already, the dialog closes back to it.
         open_library(library_tab_of(dialog->library_tab));
         return false;
-    case settings::DialogAction::edit_keys:
-        if (game_.open_key_bindings == nullptr) {
-            if (engine_.take_settings_request != nullptr)
-                engine_.take_settings_request(engine_.context, *dialog, action);
-            return false;
-        }
-        if (!game_.open_key_bindings(game_.context))
-            return false;
-        // The page takes the dialog's place, and nothing moved is kept.
-        if (engine_.end_settings_work != nullptr)
-            engine_.end_settings_work(engine_.context);
-        cancel_settings(*dialog);
-        return true;
     default:
         // Every other button's work is the engine's. The dialog stays open.
         if (engine_.take_settings_request != nullptr)

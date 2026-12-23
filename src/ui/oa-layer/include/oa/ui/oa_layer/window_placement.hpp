@@ -216,6 +216,14 @@ struct WindowRoom {
 /// @return the length, in points
 [[nodiscard]] int32_t points_of(int32_t pixels, int32_t scale_percent) noexcept;
 
+/// Returns a length or a place in canvas pixels as points at a scale,
+/// rounded down.
+///
+/// @param pixels the length, in pixels
+/// @param scale_percent the scale, in percent, above 0
+/// @return the points
+[[nodiscard]] int32_t points_down(int32_t pixels, int32_t scale_percent) noexcept;
+
 /// Returns where a window shows at an offset from its centre.
 ///
 /// 0, 0 is where it shows unmoved, exactly. Any other offset moves it by

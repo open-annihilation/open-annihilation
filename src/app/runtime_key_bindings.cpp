@@ -46,6 +46,7 @@
 #include "oa/ui/kit/text.hpp"
 #include "oa/ui/library/library.hpp"
 #include "oa/ui/oa_layer/key_editor_screen.hpp"
+#include "oa/ui/oa_layer/key_services.hpp"
 #include "oa/ui/touch_hud.hpp"
 
 #include <SDL3/SDL.h>
@@ -77,21 +78,10 @@ namespace actions = oa::data::input_actions;
 namespace console = oa::ui::console;
 namespace install = oa::app::package_install;
 namespace zip = oa::formats::zip;
+using actions::condition_bit;
+using actions::context_bit;
 
 namespace {
-
-/// The bit of a context, or 0 when the table has no such name.
-///
-/// @param name the context id
-/// @return the bit
-uint32_t context_bit(std::string_view name) {
-    const std::span<const actions::Context> table = actions::contexts();
-    for (std::size_t index = 0; index < table.size() && index < 32; ++index) {
-        if (table[index].name == name)
-            return uint32_t{1} << static_cast<uint32_t>(index);
-    }
-    return 0;
-}
 
 /// The file stem of a GUI path, folded as a gui id's piece.
 ///
@@ -103,19 +93,6 @@ std::string menu_stem_of(std::string_view path) {
     const auto dot = file.find('.');
     const std::string_view stem = dot == std::string_view::npos ? file : file.substr(0, dot);
     return gui_key_piece(stem);
-}
-
-/// The bit of a condition, or 0 when the table has no such name.
-///
-/// @param name the condition id
-/// @return the bit
-uint32_t condition_bit(std::string_view name) {
-    const std::span<const std::string_view> table = actions::conditions();
-    for (std::size_t index = 0; index < table.size() && index < 32; ++index) {
-        if (table[index] == name)
-            return uint32_t{1} << static_cast<uint32_t>(index);
-    }
-    return 0;
 }
 
 /// The glyph Shift produces, when it is a symbol rather than a letter.
@@ -717,36 +694,6 @@ const SharedRole* shared_role_of(std::string_view id) {
     return nullptr;
 }
 
-/// ASCII letters in capitals. Anything else is copied.
-///
-/// @param text the action's name
-/// @return the chip's name
-std::string capitals(std::string_view text) {
-    std::string out;
-    out.reserve(text.size());
-    for (const unsigned char byte : text) {
-        const unsigned char upper =
-            byte >= 'a' && byte <= 'z' ? static_cast<unsigned char>(byte - 'a' + 'A') : byte;
-        out.push_back(static_cast<char>(upper));
-    }
-    return out;
-}
-
-/// An interface sentence with one token replaced. The lookup is copied first.
-///
-/// @param english the catalogue sentence
-/// @param token the placeholder, including braces
-/// @param value the replacement
-/// @return the sentence
-std::string
-chip_sentence(std::string_view english, std::string_view token, std::string_view value) {
-    std::string text{oa::data::languages::interface_text(english)};
-    const auto at = text.find(token);
-    if (at != std::string::npos)
-        text.replace(at, token.size(), value);
-    return text;
-}
-
 /// Whether the binding's conditions hold and one of its contexts is open.
 ///
 /// @param bound the binding
@@ -946,22 +893,6 @@ void offer_match_panel_moves(
         "ui.menu-cancel",
     };
     offer_menu_actions(events, resolved, keyboard, platform, input, yield, false, true, true);
-}
-
-/// The English name of a modifier bit, or empty.
-///
-/// @param bit one modifier bit
-/// @return SHIFT, CTRL, ALT or META
-const char* modifier_label(uint8_t bit) {
-    if (bit == keys::shift)
-        return "SHIFT";
-    if (bit == keys::ctrl)
-        return "CTRL";
-    if (bit == keys::alt)
-        return "ALT";
-    if (bit == keys::meta)
-        return "META";
-    return nullptr;
 }
 
 } // namespace
@@ -2696,41 +2627,11 @@ const keys::ActionEvent* Runtime::fired_action(std::string_view id) const {
 }
 
 std::string Runtime::screen_action_for_key(uint32_t key, uint16_t sdl_mods) const {
-    if (key_bindings_state_ != nullptr) {
-        for (const keys::ActionEvent& fed : key_bindings_state_->events) {
-            if (!fed.action.starts_with("ui.screen-"))
-                continue;
-            if (fed.phase != keys::Phase::pressed && fed.phase != keys::Phase::repeated)
-                continue;
-            return std::string(fed.action);
-        }
-    }
-    if (key_bindings_state_ == nullptr || !key_bindings_state_->resolver.ready())
+    if (key_bindings_state_ == nullptr)
         return {};
-    keys::InputEvent input;
-    input.kind = keys::InputKind::key;
-    input.down = true;
-    input.key_code = key;
-    input.modifiers = oa::app::physical_modifiers(static_cast<SDL_Keymod>(sdl_mods));
-    const keys::Resolved& resolved = key_bindings_state_->resolver.dispatcher().bindings();
-    const keys::KeyboardMap& keyboard = key_bindings_state_->resolver.dispatcher().keyboard();
-    const keys::Platform where = key_bindings_state_->platform;
-    std::string best;
-    int best_rank = -1;
-    for (const keys::Bound& bound : resolved.actions) {
-        if (!bound.id.starts_with("ui.screen-"))
-            continue;
-        for (const keys::BoundChord& binding : bound.chords) {
-            if (keys::match(binding.chord, input, keyboard, where) == keys::Match::none)
-                continue;
-            const int ranked = keys::rank(binding.chord);
-            if (ranked > best_rank) {
-                best_rank = ranked;
-                best = bound.id;
-            }
-        }
-    }
-    return best;
+    return oa::ui::oa_layer::screen_action_for_key(
+        key_bindings_state_->resolver, key_bindings_state_->events, key, sdl_mods
+    );
 }
 
 bool Runtime::key_means_action(std::string_view id, uint32_t key, uint16_t sdl_mods) const {
@@ -3193,34 +3094,7 @@ void Runtime::gather_key_latch_chips(std::vector<KeyLatchChip>& chips) {
         return;
     const KeyBindingsState& state = *key_bindings_state_;
 
-    struct Item {
-        std::string key;
-        std::string text;
-        bool filled;
-    };
-
-    std::vector<Item> items;
-
-    const auto latched_line = [&](std::string_view id) {
-        const actions::Action* action = actions::find(id);
-        const std::string_view name = action != nullptr ? action->words.name : id;
-        return chip_sentence("{name} · latched", "{name}", capitals(name));
-    };
-
-    for (const std::string& id : state.resolver.dispatcher().latches().shown())
-        items.push_back(Item{"d:" + id, latched_line(id), true});
-
-    const uint8_t locked = state.resolver.dispatcher().sticky().locked();
-    for (const uint8_t bit : state.resolver.dispatcher().sticky().shown()) {
-        const char* label = modifier_label(bit);
-        if (label == nullptr)
-            continue;
-        const bool stays = (locked & bit) != 0;
-        const char* sentence = stays ? "{modifier} · locked" : "{modifier} · next key or click";
-        items.push_back(
-            Item{"s:" + std::to_string(bit), chip_sentence(sentence, "{modifier}", label), stays}
-        );
-    }
+    std::vector<oa::ui::oa_layer::KeyLatch> items = oa::ui::oa_layer::key_latches(state.resolver);
 
     bool touch_on = touch_controls_active();
     bool pad_on = false;
@@ -3245,7 +3119,7 @@ void Runtime::gather_key_latch_chips(std::vector<KeyLatchChip>& chips) {
             }
             if (!wanted)
                 return;
-            items.push_back(Item{std::string("h:") + id, latched_line(id), true});
+            items.push_back({std::string("h:") + id, {oa::ui::oa_layer::latched_words(id), true}});
         };
         consider("order.queue-modifier", oa::ui::touch_hud::Latch::queue, hide_queue_add);
         consider("select.add-modifier", oa::ui::touch_hud::Latch::add, hide_queue_add);
@@ -3254,14 +3128,14 @@ void Runtime::gather_key_latch_chips(std::vector<KeyLatchChip>& chips) {
 
     std::vector<KeyLatchSeen> kept;
     for (const KeyLatchSeen& seen : key_latch_seen_) {
-        for (const Item& item : items) {
+        for (const oa::ui::oa_layer::KeyLatch& item : items) {
             if (item.key == seen.key) {
                 kept.push_back(seen);
                 break;
             }
         }
     }
-    for (const Item& item : items) {
+    for (const oa::ui::oa_layer::KeyLatch& item : items) {
         bool found = false;
         for (const KeyLatchSeen& seen : kept) {
             if (seen.key == item.key)
@@ -3273,13 +3147,10 @@ void Runtime::gather_key_latch_chips(std::vector<KeyLatchChip>& chips) {
     key_latch_seen_ = std::move(kept);
 
     for (const KeyLatchSeen& seen : key_latch_seen_) {
-        for (const Item& item : items) {
+        for (const oa::ui::oa_layer::KeyLatch& item : items) {
             if (item.key != seen.key)
                 continue;
-            KeyLatchChip chip;
-            chip.text = item.text;
-            chip.filled = item.filled;
-            chips.push_back(std::move(chip));
+            chips.push_back(item.chip);
             break;
         }
     }
@@ -3605,16 +3476,6 @@ bool action_live(const keys::Bound& bound, const keys::Contexts& contexts) {
     return (bound.contexts & contexts.active) != 0 && (bound.when & ~contexts.conditions) == 0;
 }
 
-/// Looks an overlay word up in the player's language, among Open
-/// Annihilation's own words, as the key editor does.
-///
-/// @param user unused
-/// @param english the English word
-/// @return the words to show
-std::string overlay_text(void* /*user*/, std::string_view english) {
-    return std::string(oa::data::languages::interface_text(english));
-}
-
 /// Returns the bound action with an id.
 ///
 /// @param resolved the bindings in use
@@ -3638,25 +3499,11 @@ void Runtime::note_keys_overlay_layout() {
         return;
     keys_overlay_signature_ = state.signature;
     keys_overlay_layout_known_ = true;
-    keys_overlay_layout_name_.clear();
-    keys_overlay_changes_ = 0;
-    if (const keys::Layout* own = state.resolver.own()) {
-        const std::size_t count = own->bindings.size();
-        const auto limit = static_cast<std::size_t>(std::numeric_limits<int32_t>::max());
-        keys_overlay_changes_ =
-            count > limit ? std::numeric_limits<int32_t>::max() : static_cast<int32_t>(count);
-    }
-    const keys::Layout* chosen = state.resolver.chosen();
-    if (chosen == nullptr || chosen->id.empty())
-        return;
-    const fs::path keys_folder = user_folder_ / std::string(library::keys_folder_name);
-    const library::Listing listing = library::list_installed(keys_folder);
-    if (const library::Installed* installed = library::find(listing, chosen->id);
-        installed != nullptr && !installed->manifest.name.empty()) {
-        keys_overlay_layout_name_ = installed->manifest.name;
-        return;
-    }
-    keys_overlay_layout_name_ = chosen->id;
+    oa::ui::oa_layer::KeyLayoutShown shown = oa::ui::oa_layer::key_layout_shown(
+        state.resolver, user_folder_ / std::string(library::keys_folder_name)
+    );
+    keys_overlay_layout_name_ = std::move(shown.name);
+    keys_overlay_changes_ = shown.changes;
 }
 
 void Runtime::reread_key_bindings() {
@@ -3690,14 +3537,19 @@ std::string Runtime::keys_overlay_stamp() {
 
 void Runtime::fill_keys_overlay(oa::ui::key_editor::OverlayInputs& inputs) {
     ensure_key_bindings(false);
-    inputs.text.shown = overlay_text;
-    inputs.text.user = this;
-    if (key_bindings_state_ == nullptr || !key_bindings_state_->resolver.ready())
+    if (key_bindings_state_ == nullptr)
         return;
     note_keys_overlay_layout();
-    const KeyBindingsState& state = *key_bindings_state_;
-    inputs.resolved = state.resolver.dispatcher().bindings();
-    inputs.contexts = input_contexts();
+    const keys::KeyResolver& resolver = key_bindings_state_->resolver;
+    oa::ui::oa_layer::fill_keys_overlay(
+        resolver,
+        {keys_overlay_layout_name_, keys_overlay_changes_},
+        input_contexts(),
+        oa_layer().screen_fonts(),
+        inputs
+    );
+    if (!resolver.ready())
+        return;
     // Photo mode lists the keys that answer there: the photo and global
     // keys, the camera's pan, Escape, and the match commands photo mode
     // runs. The rest of the match's keys are taken and do nothing, and Open
@@ -3716,10 +3568,6 @@ void Runtime::fill_keys_overlay(oa::ui::key_editor::OverlayInputs& inputs) {
             return !photo_match_command(id) && id != "game.back" && !id.starts_with("camera.pan-");
         });
     }
-    inputs.keyboard = state.resolver.dispatcher().keyboard();
-    inputs.platform = screen_platform(state.platform, oa_layer().screen_fonts());
-    inputs.layout_name = keys_overlay_layout_name_;
-    inputs.changes = keys_overlay_changes_;
     std::vector<KeyLatchChip> chips;
     gather_key_latch_chips(chips);
     inputs.on.clear();

@@ -38,7 +38,8 @@ enum class PageRequest : uint8_t {
     recordings,  ///< show the Recordings folder
     change,      ///< choose another folder for this game
     change_ta,   ///< choose Total Annihilation's folder
-    atlas        ///< open the Atlas of Darien
+    atlas,       ///< open the Atlas of Darien
+    keys         ///< open the game's own page of its key table
 };
 
 /// The pages, with the rows an open Settings dialog reads. They outlive it.

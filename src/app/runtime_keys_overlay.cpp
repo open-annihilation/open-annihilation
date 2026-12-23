@@ -18,6 +18,8 @@
 #include "oa/ui/kit/components.hpp"
 #include "oa/ui/kit/input.hpp"
 #include "oa/ui/kit/layout.hpp"
+#include "oa/ui/oa_layer/key_services.hpp"
+#include "oa/ui/oa_layer/window_placement.hpp"
 #include "oa/ui/pad_controls.hpp"
 
 #include <SDL3/SDL.h>
@@ -38,21 +40,10 @@ namespace editor = oa::ui::key_editor;
 namespace kit = oa::ui::kit;
 namespace layout = oa::ui::display_layout;
 namespace pad = oa::ui::pad_controls;
+namespace window_placement = oa::ui::oa_layer::window_placement;
 
 /// Points the list moves for one notch of the wheel.
 constexpr int32_t kWheelStep = 24;
-
-/// Returns a canvas pixel as a point at a scale, rounded down.
-///
-/// @param pixel the pixel
-/// @param scale_percent the scale, in percent, 100 or more
-/// @return the point
-int32_t pixel_to_point(int32_t pixel, int32_t scale_percent) {
-    const int64_t scaled = static_cast<int64_t>(pixel) * 100;
-    return static_cast<int32_t>(
-        scaled >= 0 ? scaled / scale_percent : -((-scaled + scale_percent - 1) / scale_percent)
-    );
-}
 
 } // namespace
 
@@ -117,25 +108,10 @@ struct Runtime::KeysOverlayScreen final : LayerScreen {
             laid_ = false;
             return;
         }
-        const MatchDialogPlace place = OaLayer::match_dialog(
-            *placed_on.match_layout,
-            placed_on.interface_percent,
-            placed_on.fit_safe_area,
-            placed_on.window_size
-        );
-        scale_percent_ = place.scale_percent;
-        const int32_t scale = std::max(place.scale_percent, int32_t{100});
-        const layout::Rect field = runtime_.overlay_area();
-        const int32_t left = pixel_to_point(field.x, scale);
-        const int32_t top = pixel_to_point(field.y, scale);
-        const int32_t right = pixel_to_point(field.x + field.width, scale);
-        const int32_t bottom = pixel_to_point(field.y + field.height, scale);
-        room_.battlefield = {
-            left, top, std::max(right - left, int32_t{0}), std::max(bottom - top, int32_t{0})
-        };
-        // The battlefield starts where the side column ends.
-        room_.column_right = left;
-        room_.size_class = place.size_class;
+        const oa::ui::oa_layer::KeysOverlayRoom placed =
+            oa::ui::oa_layer::keys_overlay_room(placed_on, runtime_.overlay_area());
+        scale_percent_ = placed.scale_percent;
+        room_ = placed.room;
         refresh(true);
     }
 
@@ -360,12 +336,6 @@ struct Runtime::KeysOverlayScreen final : LayerScreen {
     /// The overlay keeps nothing of its own once it closes.
     void close(bool /*by_key*/) override {}
 
-    /// Returns where the panel lays itself out, before the player's place
-    /// for it (OaLayer::overlay_shown).
-    ///
-    /// @return the panel, in canvas pixels; empty before it is laid out
-    [[nodiscard]] const layout::Rect& unplaced() const noexcept { return unplaced_; }
-
   private:
 
     /// Presses one of the panel's buttons: EDIT KEYS… opens the editor over
@@ -444,14 +414,15 @@ struct Runtime::KeysOverlayScreen final : LayerScreen {
         // Where the panel lays itself out, then where the player put it
         // (Arrange overlays), at the in-match dialogs' scale.
         const int32_t scale = std::max(scale_percent_, int32_t{100});
-        const kit::Rect unplaced =
-            scale_percent_ > 0 ? kit::to_canvas(laid.panel, scale) : laid.panel;
-        unplaced_ = {unplaced.x, unplaced.y, unplaced.width, unplaced.height};
+        const layout::Rect unplaced =
+            oa::ui::oa_layer::keys_overlay_pixels(laid.panel, scale_percent_);
         const layout::Rect shown =
-            runtime_.oa_layer().overlay_shown(editor::name_keys_overlay, unplaced_);
-        if (shown.x != unplaced_.x || shown.y != unplaced_.y) {
-            laid.panel.x = scale_percent_ > 0 ? pixel_to_point(shown.x, scale) : shown.x;
-            laid.panel.y = scale_percent_ > 0 ? pixel_to_point(shown.y, scale) : shown.y;
+            runtime_.oa_layer().overlay_shown(editor::name_keys_overlay, unplaced);
+        if (shown.x != unplaced.x || shown.y != unplaced.y) {
+            laid.panel.x =
+                scale_percent_ > 0 ? window_placement::points_down(shown.x, scale) : shown.x;
+            laid.panel.y =
+                scale_percent_ > 0 ? window_placement::points_down(shown.y, scale) : shown.y;
         }
         const bool changed = !laid_ || placed != stamp_ || laid.panel.x != laid_out_.panel.x ||
                              laid.panel.y != laid_out_.panel.y ||
@@ -480,16 +451,14 @@ struct Runtime::KeysOverlayScreen final : LayerScreen {
     int32_t scroll_{0};                ///< how far the groups are scrolled, in points
     int32_t scale_percent_{100};       ///< the in-match dialogs' scale; 0 fitted
     std::string stamp_{};              ///< what the panel was last laid out for
-    layout::Rect unplaced_{};          ///< where the panel lays itself out, in canvas pixels
     uint64_t revision_{1};             ///< changes with what the panel draws
     bool laid_{false};                 ///< laid out over a match
 };
 
 layout::Rect Runtime::keys_overlay_unplaced() {
-    // The panel as it would be laid out now, whether or not it is open.
-    KeysOverlayScreen panel(*this);
-    panel.lay_out(oa_layer().view());
-    return panel.unplaced();
+    editor::OverlayInputs inputs;
+    fill_keys_overlay(inputs);
+    return oa::ui::oa_layer::keys_overlay_place(oa_layer(), overlay_area(), inputs);
 }
 
 void Runtime::toggle_keys_overlay_screen() {

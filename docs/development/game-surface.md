@@ -215,12 +215,11 @@ answers `chosen_mutators` with `chosen_from_resolved` and takes a set in
 
 | Member | What it answers | Total Annihilation |
 |---|---|---|
-| `settings_facts` | the skirmish setup's players, the unit limit's end, the mod's hacks and limits, whether the match is shared or replayed, whether the game keeps its own sound rows and page of keys, the renderers it draws with | `skirmish_settings_`, the mod's profile, `current_extension_state()`, `enhanced_mode_lock()`, `limits_` |
+| `settings_facts` | the skirmish setup's players, the unit limit's end, the mod's hacks and limits, whether the match is shared or replayed, whether the game keeps its own sound rows, whether a match has the keys overlay, the renderers it draws with | `skirmish_settings_`, the mod's profile, `current_extension_state()`, `enhanced_mode_lock()`, `limits_` |
 | `player_folder` | the folders Your files opens | the saves, the screenshots and the mods folders |
 | `apply_game_rows` | the rows only this game has | the battlefield's zoom and the next game's unit limit, which Cancel puts back; at a change the megamap's minimap picture, SwitchAlt and the next game's unit limit; at OK the skirmish setup's count of players |
 | `apply_mod_options` | what an option of the mod being played changes | the view settings and their keys |
 | `registered_pages` | the game's own pages, after those the screens registered | none |
-| `open_key_bindings` | opens the game's own page of keys at Edit keys, which closes Settings as Cancel does | none: the engine's key editor opens |
 
 ### The game's keys
 
@@ -258,7 +257,8 @@ whether the number keys select groups, the keys a mod keeps outside the
 layouts). The editor's draft is resolved over `own_keys`' table, and a save
 writes the player's own changes into the Keys folder and has the game load
 its layouts again. Total Annihilation fills the host in
-`src/app/runtime_key_editor.cpp`.
+`src/app/runtime_key_editor.cpp`, and Kingdoms in
+`src/kingdoms/app/src/runtime_game_surface.cpp`.
 
 ### The game's look, sound and screens
 

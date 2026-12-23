@@ -20933,14 +20933,6 @@
 	it=Vale per ogni partita.;
 	}
 
-[Applies to Total Annihilation only. Kingdoms uses its own keys.]
-	{
-	de=Gilt nur für Total Annihilation. Kingdoms hat eigene Tasten.;
-	fr=S'applique à Total Annihilation seulement. Kingdoms a ses propres touches.;
-	es=Se aplica solo a Total Annihilation. Kingdoms usa sus propias teclas.;
-	it=Vale solo per Total Annihilation. Kingdoms usa i propri tasti.;
-	}
-
 [Applies with {mod} only.]
 	{
 	de=Gilt nur mit {mod}.;
