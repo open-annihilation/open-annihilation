@@ -122,6 +122,11 @@ PlacedPackage install_package_file(
         const InstallPlan plan = kind.plan(incoming, folder_hooks(kind, root));
         if (plan.kind == PlanKind::refuse)
             return not_placed("the package was refused", {});
+        if (options.refuse_to_ask && plan.kind != PlanKind::install) {
+            PlacedPackage kept = not_placed("a copy from somewhere else is kept", {});
+            kept.would_ask = true;
+            return kept;
+        }
         const PlannedChange chosen = change_from_plan(plan);
         if (chosen.folder.empty())
             return not_placed("the package names no folder", {});

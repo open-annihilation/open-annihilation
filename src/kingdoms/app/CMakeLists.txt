@@ -11,7 +11,7 @@
 if(OA_BUILD_PLATFORM)
   add_library(oa-kingdoms-app src/runtime.cpp src/extensions.cpp src/menu_controls.cpp
     src/demo.cpp src/menu_input.cpp src/input_script.cpp src/window.cpp src/window_events.cpp
-    src/match_card.cpp src/runtime_game_surface.cpp src/screen_keys.cpp)
+    src/match_card.cpp src/library_offers.cpp src/runtime_game_surface.cpp src/screen_keys.cpp)
 else()
   add_library(oa-kingdoms-app src/runtime.cpp src/extensions.cpp src/menu_controls.cpp
     src/demo.cpp src/menu_input.cpp src/input_script.cpp src/window_none.cpp
@@ -1051,6 +1051,16 @@ if(BUILD_TESTING)
       $<TARGET_FILE:oa-game>)
     if(TEST native-kingdoms-graphics-packs)
       set_tests_properties(native-kingdoms-graphics-packs PROPERTIES TIMEOUT 300 PROCESSORS 3)
+    endif()
+    # A graphics pack from a registry on this machine: found, installed by GET,
+    # turned off, updated and still off, and removed, by input events.
+    if(TARGET oa-tool)
+      oa_add_kingdoms_native_check(native-kingdoms-library-registry ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_library_registry.py"
+        --tool $<TARGET_FILE:oa-tool> $<TARGET_FILE:oa-game>)
+      if(TEST native-kingdoms-library-registry)
+        set_tests_properties(native-kingdoms-library-registry PROPERTIES TIMEOUT 300)
+      endif()
     endif()
     # Settings over the main menu, a battle's menu and exit panel and the menu
     # looked at before a game, in three windows: Cancel, OK, the page of keys,

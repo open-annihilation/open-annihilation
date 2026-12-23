@@ -651,7 +651,7 @@ std::string step_blocked(const Library& library, const Listing& listing) {
         if (!formats::oamod::engine_range_met(*range, library.inputs.engine))
             return filled(text, words::blocked_engine, {{"range", engine_text(*range, text)}});
     }
-    if (!listing.base.empty() && listing.base != supported_base)
+    if (!listing.base.empty() && listing.base != library.inputs.base_game)
         return filled(text, words::blocked_base, {{"base", listing.base}});
     std::vector<std::string_view> missing;
     for (const std::string& hack : listing.hack_ids) {

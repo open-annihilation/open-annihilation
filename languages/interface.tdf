@@ -33250,3 +33250,27 @@
 	es=El sombreador ha cambiado durante la instalación. Vuelve a abrir el archivo.;
 	it=Lo shader è cambiato durante l'installazione. Riapri il file.;
 	}
+
+[Total Annihilation's Library adds registries and mirrors. Both games use the same ones.]
+	{
+	de=Quellen und Spiegel fügst du in der Bibliothek von Total Annihilation hinzu. Beide Spiele nutzen dieselben.;
+	fr=Les sources et les miroirs s'ajoutent dans la bibliothèque de Total Annihilation. Les deux jeux utilisent les mêmes.;
+	es=Las fuentes y los espejos se añaden en la biblioteca de Total Annihilation. Los dos juegos usan los mismos.;
+	it=Fonti e mirror si aggiungono nella libreria di Total Annihilation. I due giochi usano gli stessi.;
+	}
+
+[You are playing {name}. Switch it off first with Switch off, then update it.]
+	{
+	de=Du spielst {name}. Schalt es zuerst mit Ausschalten aus, dann aktualisiere es.;
+	fr=Tu joues {name}. Désactive-le d'abord avec Désactiver, puis mets-le à jour.;
+	es=Estás jugando {name}. Apágalo primero con Desactivar y luego actualízalo.;
+	it=Stai giocando {name}. Disattivalo prima con Disattiva, poi aggiornalo.;
+	}
+
+[You have a copy from somewhere else. Uninstall it, then try again.]
+	{
+	de=Du hast eine Kopie von woanders. Deinstalliere sie und versuch es dann noch einmal.;
+	fr=Tu as une copie venue d'ailleurs. Désinstalle-la, puis réessaie.;
+	es=Tienes una copia de otro sitio. Desinstálala y vuelve a intentarlo.;
+	it=Hai una copia che viene da altrove. Disinstallala, poi riprova.;
+	}

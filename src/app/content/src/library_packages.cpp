@@ -17,6 +17,7 @@
 
 #include "oa/app/package_install/inbox.hpp"
 #include "oa/data/input_actions/actions.hpp"
+#include "oa/data/languages/interface_text.hpp"
 #include "oa/data/map_pack/manifest.hpp"
 #include "oa/ui/engine_settings.hpp"
 #include "oa/ui/key_bindings/layout.hpp"
@@ -26,6 +27,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
@@ -270,7 +272,8 @@ void discard(const std::vector<fs::path>& folders) {
     }
 }
 
-/// Installs one package file into the player's folder.
+/// Installs one package file into the player's folder. A download that would
+/// replace a copy from somewhere else is refused: nothing here can ask.
 ///
 /// @param file the package
 /// @param origin where it came from
@@ -287,6 +290,7 @@ std::string install_one_package(
 ) {
     install::PackageOptions options{};
     options.game = game;
+    options.refuse_to_ask = origin.kind == install::OriginKind::catalogue;
     if (const auto* kind = install::kind_for_file(file); kind && kind->name == "oashader")
         options.game_folder = game_folder;
     install::ChangeOptions timing{};
@@ -296,6 +300,8 @@ std::string install_one_package(
         install::install_package_file(file, std::move(origin), user_folder, options, timing);
     if (placed.placed)
         return {};
+    if (placed.would_ask)
+        return std::string(oa::data::languages::interface_text(held_copy_words));
     return problem_text(file, placed.detail, placed.lines);
 }
 
@@ -938,6 +944,9 @@ std::string fill_library_packages(
     std::string problems;
     while (std::optional<install::OpenedPackage> opened = install::take_package_file()) {
         std::string problem;
+        // An empty date is written as a fixed one, and a file says its own.
+        if (opened->origin.kind == install::OriginKind::catalogue)
+            opened->origin.installed = install::utc_date_text(std::chrono::system_clock::now());
         try {
             problem =
                 install_one_package(opened->file, opened->origin, user_folder, game, game_folder);
@@ -945,6 +954,13 @@ std::string fill_library_packages(
             problem = utf8_of(opened->file.filename()) + ": " + error.what();
         }
         install::finish_package_file();
+        // The download queue learns what became of a file it handed over, and
+        // the inbox forgets where this file came from.
+        install::report_package_outcome(
+            {opened->file,
+             problem.empty() ? install::OutcomeResult::installed : install::OutcomeResult::refused,
+             problem}
+        );
         if (problem.empty())
             continue;
         if (!problems.empty())

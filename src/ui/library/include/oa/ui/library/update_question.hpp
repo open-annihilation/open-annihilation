@@ -76,6 +76,23 @@ struct UpdateQuestion {
 [[nodiscard]] std::optional<UpdateQuestion>
 update_all_question(std::span<const Entry> entries, const TextHooks& text = {});
 
+/// What UPDATE ALL does: the updates it starts and the ones it asks about.
+struct UpdateAll {
+    /// The updates that start whatever the question's answer, in list order.
+    std::vector<EntryId> at_once{};
+    std::vector<EntryId> asking{};            ///< the updates the question is about
+    std::optional<UpdateQuestion> question{}; ///< update_all_question; nothing when none asks
+};
+
+/// Sorts out UPDATE ALL. It takes every UPDATE that can act and is not
+/// queued, in the order the list shows them: the Updates tab's, or the
+/// model's off it. The updates that ask first are asked about once, together;
+/// every other starts at once.
+///
+/// @param library the Library
+/// @return the updates, and the question
+[[nodiscard]] UpdateAll update_all(const Library& library);
+
 /// Makes the kit question that asks an update question: its title, the
 /// heading, the body and each fact ("Rules: 9c1f 4e0b → 51d2 07aa") as
 /// paragraphs, and NOT NOW then UPDATE. NOT NOW is marked at first, and

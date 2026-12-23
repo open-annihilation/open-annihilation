@@ -612,6 +612,56 @@ void test_graphics_releases() {
     }
 }
 
+/// The queue learns what became of a download, and a download does not take
+/// the place of a copy the player installed from a file.
+void test_download_outcomes() {
+    Scratch scratch;
+    const Hold hold{scratch.path(), {}};
+    const fs::path file = hold.user / "example-units.oagfx";
+    const auto installs = [&](std::string_view version, const install::Origin& origin) {
+        write_zip(
+            file, {{"oagfx.yaml", bytes_of(gfx_text(version) + "supportedGames: [kingdoms]\n")}}
+        );
+        install::post_package_file(file, origin);
+        lib::Inputs inputs;
+        play(inputs, true);
+        (void)content::fill_library_packages(inputs, hold.user, hold.played, {}, game_facts(true));
+        OA_CHECK(inputs.installed.size() == 1);
+        return inputs.installed.empty() ? std::string() : inputs.installed.front().version;
+    };
+    install::Origin download;
+    download.kind = install::OriginKind::catalogue;
+    download.registry = "ridge";
+    download.catalogue_id = "example-units";
+    download.release = 1;
+
+    // Those of the tests before.
+    (void)install::take_package_outcomes();
+    OA_CHECK(installs("1.0", {}) == "1.0");
+    OA_CHECK(install::take_package_outcomes().empty());
+    OA_CHECK(installs("2.0", download) == "1.0");
+    auto told = install::take_package_outcomes();
+    OA_CHECK(told.size() == 1);
+    if (told.size() == 1) {
+        OA_CHECK(
+            told[0].file.filename() == file.filename() &&
+            told[0].result == install::OutcomeResult::refused
+        );
+        OA_CHECK(
+            told[0].reason == "You have a copy from somewhere else. Uninstall it, then try again."
+        );
+    }
+
+    fs::remove_all(hold.user / "Graphics");
+    OA_CHECK(installs("1.0", download) == "1.0");
+    ++download.release;
+    OA_CHECK(installs("2.0", download) == "2.0");
+    told = install::take_package_outcomes();
+    OA_CHECK(told.size() == 2);
+    for (const auto& outcome : told)
+        OA_CHECK(outcome.result == install::OutcomeResult::installed && outcome.reason.empty());
+}
+
 /// A Kingdoms shader shows its manifest details and leaves the list on uninstall.
 void test_installed_shader() {
     Scratch scratch;
@@ -1339,6 +1389,7 @@ int main() {
         test_packages();
         test_installed_shader();
         test_graphics_releases();
+        test_download_outcomes();
         test_base_game_in_play();
         test_played_mod_fits();
         test_uninstalled_layout_is_forgotten();

@@ -36,7 +36,7 @@ std::string played_mod(const Runtime& runtime) {
     return runtime.profile ? runtime.profile->id : std::string{};
 }
 
-std::filesystem::path keys_folder(const Runtime& runtime) {
+std::filesystem::path packages_folder(const Runtime& runtime) {
     namespace prefs = oa::platform::preferences;
     const std::optional<std::filesystem::path> none;
     const auto& named = runtime.launch ? runtime.launch->preferences_file : none;
@@ -44,13 +44,12 @@ std::filesystem::path keys_folder(const Runtime& runtime) {
     const auto file = read ? *read : prefs::default_file();
     std::string note;
     return oa::app::own_user_folder(
-               runtime.launch ? runtime.launch->user_folder : none,
-               named,
-               file,
-               prefs::load(file),
-               note
-           ) /
-           std::string(oa::data::key_library::keys_folder_name);
+        runtime.launch ? runtime.launch->user_folder : none, named, file, prefs::load(file), note
+    );
+}
+
+std::filesystem::path keys_folder(const Runtime& runtime) {
+    return packages_folder(runtime) / std::string(oa::data::key_library::keys_folder_name);
 }
 
 std::string open_run_keys(Runtime& runtime) {
@@ -301,7 +300,9 @@ int started(const Launch& launch, const RunningExtensions* active_extensions) {
     }
     runtime.ground.run_keys = &runtime.run_keys;
     runtime.user_folder = folder;
-    runtime.ground.graphics = folder / oa::app::package_install::oagfx::graphics_folder_name;
+    // The Library installs the packs of every game there.
+    runtime.ground.graphics =
+        packages_folder(runtime) / oa::app::package_install::oagfx::graphics_folder_name;
     runtime.mutators_folder = folder / std::string(oa::data::mutator_library::mutators_folder_name);
     if (launch.no_mutators)
         runtime.no_mutators = true;

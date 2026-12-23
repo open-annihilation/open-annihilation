@@ -137,6 +137,15 @@ Prime's catalogue. A refused release names its registry. With the registry stopp
 offline." `replays-content-clean` clears the working folder before each run.
 The check never calls a live registry.
 
+`native-library-registry` (`tools/check_native_library_registry.py`) and
+`native-kingdoms-library-registry`
+(`src/kingdoms/app/tests/check_native_library_registry.py`) serve one
+graphics pack for each game on 127.0.0.1 and work the Library of each by
+input events. The game finds its own pack and never the other's, installs it
+with Get, turns it off in Settings, updates it to a second release, finds it
+still off, and uninstalls it. They and the replay checks share the registry
+in `tools/native_registry.py`.
+
 `native-replays-core-prime` (`--check-replays-core-prime`,
 `tools/check_native_replays_core_prime.py`) records one loopback game, then
 serves a made-up replay feed and its download keys on 127.0.0.1. The list

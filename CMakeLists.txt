@@ -3851,6 +3851,14 @@ if(OA_BUILD_PLATFORM)
           WORKING_DIRECTORY "${oa_replays_content_dir}"
           ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software"
           FIXTURES_REQUIRED replays-content-clean)
+        # A graphics pack from a registry on this machine, in the Library: found,
+        # installed by GET, turned off, updated and still off, and removed.
+        add_test(NAME native-library-registry COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_library_registry.py"
+          --native $<TARGET_FILE:oa-game> --tool $<TARGET_FILE:oa-tool>
+          --game-dir "${OA_GAME_DIR}")
+        set_tests_properties(native-library-registry PROPERTIES
+          TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
         # Core Prime's replay list, from a loopback feed and key server. The
         # list fills and the next page follows, a planet narrows it, a download
         # asks for an oademo key and writes the file, Watch plays it, a release

@@ -5,24 +5,33 @@
 // two records the OA layer reaches this game through, the hosts of the
 // settings' servers and of the Library, and what the screens ask back.
 
+#include "library_offers.hpp"
 #include "runtime_calls.hpp"
 #include "runtime_camera.hpp"
 #include "screen_keys.hpp"
 
 #include "oa/app/content/library.hpp"
+#include "oa/app/content/offers.hpp"
+#include "oa/app/content/settings.hpp"
+#include "oa/app/package_install/inbox.hpp"
 #include "oa/app/shell/user_folder.hpp"
 #include "oa/app/shell/game_surface.hpp"
 #include "oa/app/shell/game_window.hpp"
 #include "oa/app/shell/graphics_packs.hpp"
 #include "oa/app/shell/settings_services.hpp"
+#include "oa/app/shell/web_address.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/data/input_actions/actions.hpp"
 #include "oa/data/key_library/library.hpp"
 #include "oa/kingdoms/present/palette.hpp"
 #include "oa/platform/log_files.hpp"
 #include "oa/platform/trash.hpp"
+#include "oa/ui/engine_settings/challenge.hpp"
 #include "oa/ui/oa_layer.hpp"
+#include "oa/ui/library/prerequisites.hpp"
 #include "oa/ui/library/replays.hpp"
+#include "oa/ui/library/text.hpp"
+#include "oa/ui/library/update_question.hpp"
 #include "oa/ui/library/use_question.hpp"
 #include "oa/ui/oa_layer/first_run_screen.hpp"
 #include "oa/ui/oa_layer/key_editor_screen.hpp"
@@ -46,6 +55,7 @@ namespace oa::kingdoms::app {
 
 namespace {
 
+namespace content = oa::app::content;
 namespace first_run = oa::ui::first_run;
 namespace graphics = oa::ui::engine_settings;
 namespace keys = oa::ui::key_bindings;
@@ -115,6 +125,35 @@ void take_picture(
     }
 }
 
+/// How long a run nobody watches waits for the lists and the downloads.
+constexpr std::chrono::seconds offers_wait{20};
+
+/// Returns one of the interface's sentences with a hole filled.
+///
+/// @param english the sentence, in English
+/// @param hole the hole, as {name}
+/// @param value what fills it
+/// @return the sentence in the language shown
+std::string told_with(std::string_view english, std::string_view hole, std::string_view value) {
+    std::string line(interface_text(english));
+    if (const auto at = line.find(hole); at != std::string::npos)
+        line.replace(at, hole.size(), value);
+    return line;
+}
+
+/// Makes a notice with one button, OK.
+///
+/// @param title its title
+/// @param body what it says
+/// @return the notice
+kit::Question notice_of(std::string title, std::string body) {
+    kit::Question told;
+    told.title = std::move(title);
+    told.lead = std::move(body);
+    told.buttons.push_back({std::string(interface_text("OK")), true, "ok"});
+    return told;
+}
+
 /// Names a package's folder in the Uninstall question.
 ///
 /// @param installed the installed package
@@ -164,6 +203,8 @@ struct OaScreens::Parts {
     prefs::Values stored_preferences{};
     settings::KingdomsPages pages{};
     oa_layer::LibraryHost library_host{};
+    LibraryOffers offers{};
+    std::string challenge_told{}; ///< the code of the check the player was last shown
     /// The mod folder the Library's last Play now chose, empty after Switch
     /// off. None until either is pressed: the run's own mod is the one in use.
     std::optional<std::filesystem::path> chosen_mod{};
@@ -252,6 +293,17 @@ struct OaScreens::Parts {
     [[nodiscard]] library::KeyMoves layout_moves(std::string_view from, std::string_view to);
     void ask_uninstall(const library::EntryId& entry);
     void uninstall(const library::EntryId& entry);
+
+    // -- What the registries offer the Library
+    void start_offers();
+    void refresh_offers();
+    void pump_offers();
+    bool act_on_offers(const library::ScreenResult& result);
+    bool download(const library::EntryId& entry, content::DownloadReason reason);
+    void ask_get_with(const library::Entry& entry);
+    void update(const library::EntryId& entry, bool answered);
+    void ask_updates(const library::UpdateQuestion& asked, std::vector<library::EntryId> entries);
+    void show_challenge();
 
     // -- The Library's recordings
     [[nodiscard]] std::filesystem::path recordings_root() const;
@@ -596,7 +648,7 @@ oa::app::SettingsHost OaScreens::Parts::settings_host() {
         // The packs the battle's picture binds: those that list Kingdoms, in
         // the demo too (bind_model_replacements).
         dialog.graphics_packs =
-            oa::app::graphics_pack_rows(runtime.user_folder, oa::platform::kingdoms().id);
+            oa::app::graphics_pack_rows(packages_folder(runtime), oa::platform::kingdoms().id);
         if (const auto* files = game_switch::current_request().files; files != nullptr)
             dialog.user_folder = oa::platform::path_to_utf8(*files / "Kingdoms");
     };
@@ -1066,6 +1118,8 @@ void OaScreens::Parts::host_library() {
     };
     library_host.refreshed = false;
     library_host.prepare = [](void* context, oa_layer::LibraryHost&, bool) {
+        of(context).start_offers();
+        of(context).refresh_offers();
         of(context).read_library();
         of(context).scan_recordings();
     };
@@ -1090,12 +1144,19 @@ void OaScreens::Parts::read_library() {
     inputs.games = game_switch::current_games();
     // Packages are installed in the folder every game reads, not in the one
     // Kingdoms keeps its own files in.
-    if (const auto* files = game_switch::current_request().files; files != nullptr) {
-        const std::string problems = oa::app::content::fill_library_packages(
-            inputs, *files, chosen_mod.value_or(runtime.mod_folder), runtime.folder, library_facts()
+    const auto request = game_switch::current_request();
+    if (request.files != nullptr) {
+        const std::string problems = content::fill_library_packages(
+            inputs,
+            *request.files,
+            chosen_mod.value_or(runtime.mod_folder),
+            runtime.folder,
+            library_facts()
         );
         if (!problems.empty())
             std::cerr << "open-annihilation: library: " << problems << '\n';
+        if (offers.running() && request.profile != nullptr)
+            offers.add_to(inputs, *request.files, prefs::load(*request.profile));
     }
     read_layout_choice();
     oa::app::content::fill_key_preferences(
@@ -1109,6 +1170,7 @@ void OaScreens::Parts::read_library() {
     inputs.games.only_section = false;
     inputs.replays = library_host.model.inputs.replays;
     library::refresh(library_host.model, std::move(inputs));
+    library_host.update_count = library::update_count(library_host.model);
     library_host.refreshed = true;
     ++library_host.model_revision;
 }
@@ -1123,7 +1185,7 @@ LayerAnswer OaScreens::Parts::perform(const library::ScreenResult& result) {
         ask_uninstall(result.entry);
         return LayerAnswer::redraw;
     }
-    if (act_on_recordings(result))
+    if (act_on_recordings(result) || act_on_offers(result))
         return LayerAnswer::redraw;
     if (result.action == library::Action::use_layout) {
         use_layout();
@@ -1231,6 +1293,262 @@ void OaScreens::Parts::uninstall(const library::EntryId& entry) {
         if (auto* open = layer->settings_dialog(); open != nullptr)
             show_layout(*open);
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// What the registries offer the Library
+
+void OaScreens::Parts::start_offers() {
+    // A session without a start or a profile, as a test makes, has no
+    // registries of the player's.
+    const auto request = game_switch::current_request();
+    if (offers.running() || runtime.launch == nullptr || request.profile == nullptr ||
+        request.files == nullptr || request.files->empty())
+        return;
+    offers.start(*request.files, prefs::load(*request.profile), current.developer_mode);
+}
+
+void OaScreens::Parts::refresh_offers() {
+    if (!offers.running())
+        return;
+    // Nobody asked for a run nobody watches to use the network.
+    if (const auto facts = tour_facts(*runtime.launch); !facts.unattended && !facts.headless_check)
+        offers.session().service().refresh(content::RefreshReason::library_opened);
+}
+
+void OaScreens::Parts::pump_offers() {
+    if (!offers.running())
+        return;
+    const bool playing = in_match();
+    const bool shown = layer->find(oa_layer::library_screen_name) != nullptr;
+    bool moved = offers.tick(current.developer_mode, playing);
+    // A run nobody watches ends after so many frames, however fast it draws
+    // them, so its lists and downloads arrive before the next one.
+    if (shown && !playing && tour_facts(*runtime.launch).unattended) {
+        const auto until = std::chrono::steady_clock::now() + offers_wait;
+        while (offers.busy() && !oa::app::package_install::package_files_waiting() &&
+               !offers.challenged() && std::chrono::steady_clock::now() < until) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            moved = offers.tick(current.developer_mode, playing) || moved;
+        }
+    }
+    // A package that arrived is installed as the rows are read, and not
+    // while a battle uses the player's files.
+    const bool arrived = !playing && oa::app::package_install::package_files_waiting();
+    if (arrived || (moved && (shown || main_marks_shown())))
+        read_library();
+    show_challenge();
+}
+
+bool OaScreens::Parts::download(const library::EntryId& entry, content::DownloadReason reason) {
+    std::string why;
+    const auto install_id = [](std::string_view registry) -> std::optional<std::string> {
+        const auto request = game_switch::current_request();
+        if (request.profile == nullptr)
+            return std::nullopt;
+        auto values = prefs::load(*request.profile);
+        bool changed = false;
+        auto id = content::ensure_install_id(values, registry, changed);
+        if (changed)
+            prefs::save(*request.profile, values);
+        return id;
+    };
+    if (offers.session().queue(entry.registry, entry.key, reason, install_id, &why))
+        return true;
+    show_failure(notice_of(
+        std::string(interface_text("Couldn't download")),
+        told_with("The download could not start: {reason}", "{reason}", interface_text(why))
+    ));
+    return false;
+}
+
+void OaScreens::Parts::ask_get_with(const library::Entry& entry) {
+    const auto plan = library::get_plan(library_host.model, entry);
+    if (!plan.blocked.empty() || plan.steps.size() < 2)
+        return;
+    std::vector<library::EntryId> steps;
+    for (const auto& step : plan.steps)
+        steps.push_back(step.id);
+    auto asked = library::get_with_question(library_host.model, entry);
+    const auto confirm = asked.primary_button;
+    show(std::move(asked), library_id, [this, steps, confirm](int32_t button) {
+        if (button != confirm)
+            return;
+        // What a mutator needs is queued before it.
+        for (const auto& step : steps)
+            if (!download(step, content::DownloadReason::install))
+                return;
+    });
+}
+
+void OaScreens::Parts::update(const library::EntryId& entry, bool answered) {
+    const auto& model = library_host.model;
+    const auto* found = library::find_entry(model, entry);
+    if (found == nullptr || entry.registry.empty())
+        return;
+    if (found->id.kind == library::Kind::mod && found->installed != nullptr &&
+        found->installed->playing) {
+        const std::string name(library::entry_name(*found));
+        show_failure(notice_of(
+            told_with(library::words::question_title, "{name}", name),
+            told_with(
+                "You are playing {name}. Switch it off first with Switch off, then update it.",
+                "{name}",
+                name
+            )
+        ));
+        return;
+    }
+    if (!answered && found->update != nullptr)
+        if (const auto asked =
+                library::update_question(*found, *found->update, false, model.text)) {
+            ask_updates(*asked, {entry});
+            return;
+        }
+    (void)download(entry, content::DownloadReason::update);
+}
+
+void OaScreens::Parts::ask_updates(
+    const library::UpdateQuestion& asked, std::vector<library::EntryId> entries
+) {
+    auto prompt = library::update_prompt(asked, library_host.model.text);
+    const auto confirm = prompt.primary_button;
+    show(
+        std::move(prompt),
+        library_id,
+        [this, entries = std::move(entries), confirm](int32_t button) {
+            if (button == confirm)
+                for (const auto& entry : entries)
+                    update(entry, true);
+        }
+    );
+}
+
+bool OaScreens::Parts::act_on_offers(const library::ScreenResult& result) {
+    if (!result.action || !offers.running())
+        return false;
+    auto& session = offers.session();
+    const auto& id = result.entry;
+    const auto* entry = library::find_entry(library_host.model, id);
+    // The Registries tab says why a change was refused.
+    const auto keep_registries = [this](oa::data::registry::Refusal refusal, std::string_view why) {
+        offers.registries_notice = content::registries_refusal(refusal, why);
+        read_library();
+    };
+    std::string why;
+    switch (*result.action) {
+    case library::Action::get:
+        if (entry != nullptr && !id.registry.empty())
+            (void)download(id, content::DownloadReason::install);
+        return true;
+    case library::Action::get_with:
+        if (entry != nullptr)
+            ask_get_with(*entry);
+        return true;
+    case library::Action::update:
+        update(id, false);
+        return true;
+    case library::Action::update_all: {
+        const auto all = library::update_all(library_host.model);
+        for (const auto& each : all.at_once)
+            update(each, false);
+        if (all.question)
+            ask_updates(*all.question, all.asking);
+        return true;
+    }
+    case library::Action::cancel:
+        session.cancel(id.registry, id.key);
+        return true;
+    case library::Action::retry:
+        session.retry(id.registry, id.key);
+        return true;
+    case library::Action::check_now:
+        session.service().refresh(content::RefreshReason::check_now);
+        return true;
+    case library::Action::refresh_registry:
+        session.service().refresh(content::RefreshReason::check_now, result.registry);
+        return true;
+    case library::Action::set_registry: {
+        const auto refused =
+            session.service().set_registry_enabled(result.registry, result.registry_on, &why);
+        keep_registries(refused, why);
+        return true;
+    }
+    case library::Action::remove_registry: {
+        const auto refused = session.service().remove_registry(result.registry, &why);
+        keep_registries(refused, why);
+        return true;
+    }
+    case library::Action::add_registry:
+    case library::Action::add_mirror:
+        show_failure(notice_of(
+            std::string(interface_text("Registries")),
+            std::string(interface_text(
+                "Total Annihilation's Library adds registries and mirrors. Both games use the "
+                "same ones."
+            ))
+        ));
+        return true;
+    case library::Action::homepage:
+        if (entry != nullptr && entry->listing != nullptr)
+            (void)oa::app::open_web_address(entry->listing->homepage.c_str());
+        return true;
+    default:
+        return false;
+    }
+}
+
+void OaScreens::Parts::show_challenge() {
+    const auto waiting = offers.challenged();
+    if (!waiting) {
+        challenge_told.clear();
+        return;
+    }
+    // It waits for the menus, and shows once for each code.
+    if (in_match() || waiting->challenge->code == challenge_told)
+        return;
+    challenge_told = waiting->challenge->code;
+    graphics::ChallengeWindow window;
+    window.registry_name = waiting->target.registry_name;
+    window.code = waiting->challenge->code;
+    window.address = waiting->challenge->address;
+    window.can_open_browser = oa::app::web_address_available();
+    auto words = graphics::challenge_text(window);
+    kit::Question asked;
+    asked.title = std::move(words.title);
+    asked.lead = std::move(words.heading);
+    asked.paragraphs = {
+        {std::move(words.body), false},
+        {std::move(words.code), true},
+        {std::move(words.status), false}
+    };
+    for (std::size_t at = 0; at < words.buttons.size(); ++at)
+        asked.buttons.push_back(
+            {std::move(words.buttons[at].caption), at != 0, at == 0 ? "cancel" : "open"}
+        );
+    asked.primary_button = asked.marked = static_cast<int32_t>(asked.buttons.size()) - 1;
+    oa_layer::QuestionScreen::Host host;
+    host.answer =
+        [this, item = waiting->item, page = waiting->challenge->verify_url](int32_t button) {
+            if (button != 0) {
+                // It stays up with its code until the registry has the answer.
+                (void)oa::app::open_web_address(page.c_str());
+                return false;
+            }
+            offers.session().downloads().cancel(item);
+            return true;
+        };
+    host.tick = [this, item = waiting->item, code = challenge_told] {
+        const auto now = offers.challenged();
+        return !now || now->item != item || now->challenge->code != code;
+    };
+    auto screen = std::make_unique<oa_layer::QuestionScreen>(
+        *layer, layer->view().game_screen, std::move(asked), std::move(host)
+    );
+    screen->show_on_any_menu();
+    screen->show_focus();
+    boxes.push_back({screen.get(), library_id});
+    layer->push(std::move(screen));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1494,11 +1812,11 @@ void OaScreens::Parts::choose_folder(game_switch::GameShown game) {
         marks.open(marks.name().c_str());
     } else if (!problem.empty()) {
         close_settings();
-        kit::Question told;
-        told.title = interface_text("Cannot use this folder");
-        told.lead = std::move(problem);
-        told.buttons.push_back({std::string(interface_text("OK")), true, "ok"});
-        show(std::move(told), "oa_box_folder_error", {});
+        show(
+            notice_of(std::string(interface_text("Cannot use this folder")), std::move(problem)),
+            "oa_box_folder_error",
+            {}
+        );
     }
 }
 
@@ -1599,8 +1917,12 @@ void OaScreens::open_menu(const char* menu, kit::Point shift) {
     if (layer_->settings_dialog() == nullptr)
         parts_->read_settings();
     // The Library's button counts what the player added.
-    if (marks.menu().kingdoms_main_menu && game_switch::current_request().files != nullptr)
+    if (marks.menu().kingdoms_main_menu && game_switch::current_request().files != nullptr) {
+        // The button's dot tells of the updates the lists of an earlier run show.
+        if (parts_->runtime.launch != nullptr && !tour_facts(*parts_->runtime.launch).unattended)
+            parts_->start_offers();
         parts_->read_library();
+    }
     parts_->mark_focus();
 }
 
@@ -1805,6 +2127,7 @@ bool OaScreens::update() {
             parts.read_library();
         (void)parts.pump_recordings();
     }
+    parts.pump_offers();
     parts.layer->tick();
     parts.follow_requests();
     Parts::Look now;
@@ -1858,11 +2181,7 @@ void OaScreens::notice(
 }
 
 void OaScreens::notice_now(const char* id, std::string title, std::string body) {
-    kit::Question told;
-    told.title = std::move(title);
-    told.lead = std::move(body);
-    told.buttons.push_back({std::string(interface_text("OK")), true, "ok"});
-    parts_->show(std::move(told), id, {});
+    parts_->show(notice_of(std::move(title), std::move(body)), id, {});
 }
 
 void OaScreens::show_iron_plague_notice() {

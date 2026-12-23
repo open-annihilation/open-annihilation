@@ -386,6 +386,15 @@ void update_all_asks_once_about_the_added_registries_updates() {
         OA_CHECK(paragraphs_of(question) == std::vector<std::string>({asked->body}));
         OA_CHECK(question.buttons.size() == 2 && question.marked == 0);
     }
+    // UPDATE ALL asks about Ridge alone and starts every other update.
+    const lib::UpdateAll all = lib::update_all(library);
+    OA_CHECK(all.asking.size() == 1 && all.asking.front().key == "ridge");
+    OA_CHECK(all.question.has_value() && asked && all.question->body == asked->body);
+    OA_CHECK(!all.at_once.empty());
+    OA_CHECK(all.at_once.size() + all.asking.size() == lib::update_count(library));
+    for (const lib::EntryId& each : all.at_once)
+        OA_CHECK(each.key != "ridge");
+
     // Nothing to ask: built-in registries' updates, one that keeps the
     // rules, a language pack, and an entry with no update.
     std::vector<lib::Entry> quiet;

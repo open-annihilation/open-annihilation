@@ -214,6 +214,10 @@ struct PackageOptions {
     /// as Total Annihilation, which is what an install does when this is left unset.
     /// The view must outlive open_package.
     std::string_view game{};
+    /// When set, install_package_file puts nothing in place where the plan
+    /// asks the player first. A caller that asks no questions sets it for a
+    /// download, so a copy from somewhere else is not replaced unasked.
+    bool refuse_to_ask{};
 };
 
 /// A package read, or why not.
@@ -792,6 +796,7 @@ struct StagedCommit {
 /// What putting one package file into the player's folder did.
 struct PlacedPackage {
     bool placed{};                    ///< the files are in the folder
+    bool would_ask{};                 ///< PackageOptions::refuse_to_ask kept the held copy
     std::string detail{};             ///< English, for the log, when they are not
     std::vector<std::string> lines{}; ///< the manifest's lines
     std::filesystem::path folder{};   ///< the folder the files were put in

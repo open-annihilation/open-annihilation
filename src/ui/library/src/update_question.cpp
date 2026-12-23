@@ -207,6 +207,32 @@ update_all_question(std::span<const Entry> entries, const TextHooks& text) {
     return asked;
 }
 
+UpdateAll update_all(const Library& library) {
+    UpdateAll all;
+    std::vector<Entry> asking;
+    const auto take_due = [&all, &asking](const Entry& each) {
+        const bool queued = each.queued != nullptr &&
+                            each.queued->phase != QueueItem::Phase::failed &&
+                            each.queued->phase != QueueItem::Phase::installed;
+        if (each.state != State::update || !each.can_act || queued)
+            return;
+        if (each.update != nullptr && asks_before_update(each, *each.update)) {
+            asking.push_back(each);
+            all.asking.push_back(each.id);
+        } else {
+            all.at_once.push_back(each.id);
+        }
+    };
+    if (library.tab == Tab::updates)
+        for (const std::size_t index : library.visible)
+            take_due(library.entries[index]);
+    else
+        for (const Entry& each : library.entries)
+            take_due(each);
+    all.question = update_all_question(asking, library.text);
+    return all;
+}
+
 oa::ui::kit::Question update_prompt(const UpdateQuestion& asked, const TextHooks& text) {
     oa::ui::kit::Question question;
     question.title = asked.title;

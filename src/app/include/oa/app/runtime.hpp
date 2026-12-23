@@ -506,6 +506,7 @@ enum class RecordedFile : uint8_t {
 
 namespace content {
 class Service;
+class Session;
 } // namespace content
 
 /// What a caller hands the key editor.
@@ -9826,6 +9827,11 @@ class Runtime final : public menu::Host,
     ///
     /// @param feed the feed
     void set_mutator_picker_feed(MutatorPickerFeed feed);
+
+    /// Returns the registries and the download queue, started on first use.
+    ///
+    /// @return the session
+    [[nodiscard]] oa::app::content::Session& content_session();
 
     /// Returns the download queue, starting the content service on first use.
     ///

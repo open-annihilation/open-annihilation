@@ -724,6 +724,14 @@ void test_blocked() {
     OA_CHECK(engine_update->blocked_detail == "9999.0.0 or later");
     OA_CHECK(base_update->blocked == content::Blocked::base);
     OA_CHECK(base_update->blocked_detail == "other");
+
+    // A game whose packages name that base takes the update.
+    content::UpdateRules rules = content::this_engine_rules();
+    rules.base_game = "other";
+    const std::vector<content::Update> elsewhere =
+        content::find_updates(listed, library.snapshot, rules);
+    const content::Update* own_base = find_update(elsewhere, "by-base");
+    OA_CHECK(own_base != nullptr && own_base->blocked == content::Blocked::none);
     OA_CHECK(hack_update->blocked == content::Blocked::hacks);
     OA_CHECK(hack_update->blocked_detail == "no-such-hack, also-missing, third-missing and 1 more");
 

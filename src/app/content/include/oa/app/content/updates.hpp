@@ -87,7 +87,7 @@ enum class Blocked : uint8_t {
     none,   ///< this build can install it
     engine, ///< requires.engine parses and this build does not meet it
     hacks,  ///< a hack id is missing from the registry or not implemented
-    base,   ///< requires.base is set and is not ta-3.1c
+    base,   ///< requires.base is set and is not the base game in play
 };
 
 /// One catalogue release newer than the release an installed package records.
@@ -115,6 +115,8 @@ struct UpdateRules {
     formats::oamod::EngineVersion engine{}; ///< this build's release
     /// True when this build carries out the hack. Empty counts every hack as missing.
     std::function<bool(std::string_view)> hack_implemented{};
+    /// The id packages name the base game in play by. A release for another is blocked.
+    std::string base_game{"ta-3.1c"};
 };
 
 /// The rules of the build this file was compiled into.

@@ -118,6 +118,11 @@ enum class DownloadFailure : uint8_t {
 inline constexpr std::string_view server_check_words =
     "{registry} asked for a check the game cannot do. Try again later.";
 
+/// What the player is told when a download would replace a copy that did not
+/// come from its registry, in a game that asks no question about it.
+inline constexpr std::string_view held_copy_words =
+    "You have a copy from somewhere else. Uninstall it, then try again.";
+
 /// The word the download API uses for a reason.
 ///
 /// @param reason why the player asked

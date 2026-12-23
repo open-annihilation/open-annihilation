@@ -39,7 +39,7 @@ At the main menu, check the name and version, choose **Install**, then
 **OK**. A newly installed pack is **On**.
 
 If Kingdoms refuses `--open`, quit the game and unpack the `.oagfx` as a
-ZIP file into `Kingdoms/Graphics/kingdoms-enhanced-models` in your
+ZIP file into `Graphics/kingdoms-enhanced-models` in your
 [Open Annihilation folder](../installation/macos.md#where-it-keeps-its-files).
 Check that `oagfx.yaml` sits directly inside that folder, then start
 Kingdoms again.
@@ -59,7 +59,7 @@ The list shows packs for the game you're playing. A pack that comes
 with a mod follows the mod and has no switch of its own.
 
 To remove the pack, quit the game and move the
-`Kingdoms/Graphics/kingdoms-enhanced-models` folder to the trash. You
+`Graphics/kingdoms-enhanced-models` folder to the trash. You
 can keep the `.oagfx` file to install it again.
 
 ## Making a pack

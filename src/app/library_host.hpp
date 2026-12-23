@@ -15,6 +15,7 @@
 
 #include "oa/app/content/downloads.hpp"
 #include "oa/app/content/library.hpp"
+#include "oa/app/content/offers.hpp"
 #include "oa/app/content/pictures.hpp"
 #include "oa/app/content/service.hpp"
 #include "oa/app/content/updates.hpp"
@@ -1356,80 +1357,9 @@ struct Runtime::LibraryHost {
     void start_export_job();
 };
 
-// The installed readers are the content module's. Callers in this namespace
-// reach them beside the catalogue readers below.
+// The readers of an installed package's facts and of a catalogue entry's are
+// the content module's.
 using content::brain_facts_of;
 using content::facts_of;
-
-/// Copies a catalogue mutator's facts. Names stay empty for the caller to fill.
-///
-/// @param package the catalogue entry
-/// @return the facts
-inline oa::ui::library::MutatorFacts facts_of(const oa::data::catalogue::Package& package) {
-    oa::ui::library::MutatorFacts facts;
-    facts.tags = package.tags;
-    for (const std::string& written : package.works_with) {
-        const std::optional<oa::formats::oamut::Condition> condition =
-            oa::formats::oamut::parse_condition(written);
-        if (!condition)
-            continue;
-        oa::ui::library::WorksWith item;
-        item.id = condition->id;
-        item.range = condition->range_text;
-        facts.works_with.push_back(std::move(item));
-    }
-    for (const oa::data::catalogue::MutatorRequirement& requirement : package.requires_mutators) {
-        oa::ui::library::Prerequisite need;
-        need.id = requirement.id;
-        need.range = requirement.range_text;
-        facts.needs.push_back(std::move(need));
-    }
-    for (const oa::data::catalogue::MutatorRequirement& requirement : package.conflicts_with)
-        facts.conflicts.push_back(requirement.id);
-    for (const oa::formats::oamut::Layer layer : package.layers)
-        facts.layers.emplace_back(oa::formats::oamut::layer_name(layer));
-    for (const oa::data::catalogue::OptionSummary& option : package.options) {
-        oa::ui::library::OptionLine line;
-        line.label = option.label;
-        if (!option.value_labels.empty())
-            line.values = option.value_labels;
-        else
-            for (const oa::data::catalogue::ChoiceValueText& value : option.values)
-                line.values.push_back(value.text);
-        facts.options.push_back(std::move(line));
-    }
-    return facts;
-}
-
-/// Copies a catalogue brain's facts. Names stay empty for the caller to fill.
-///
-/// @param package the catalogue entry
-/// @return the facts
-inline oa::ui::library::BrainFacts brain_facts_of(const oa::data::catalogue::Package& package) {
-    oa::ui::library::BrainFacts facts;
-    facts.tags = package.tags;
-    for (const oa::data::catalogue::BrainLevel& level : package.levels) {
-        oa::ui::library::BrainLevel line;
-        line.id = level.id;
-        line.name = level.name;
-        line.difficulty = content::brain_difficulty_of(level.difficulty);
-        facts.levels.push_back(std::move(line));
-    }
-    for (const std::string& written : package.works_with) {
-        const std::optional<oa::formats::oamut::Condition> condition =
-            oa::formats::oamut::parse_condition(written);
-        if (!condition)
-            continue;
-        oa::ui::library::WorksWith item;
-        item.id = condition->id;
-        item.range = condition->range_text;
-        facts.works_with.push_back(std::move(item));
-    }
-    facts.requires_engine = package.requires_engine_text;
-    facts.requires_expansions = package.required_expansions;
-    facts.full_awareness = package.full_awareness;
-    facts.network_bytes = package.network_bytes;
-    return facts;
-}
 
 } // namespace oa::app

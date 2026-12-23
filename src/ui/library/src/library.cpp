@@ -250,7 +250,7 @@ std::string blocked_reason(const Library& library, const Entry& entry) {
         if (!formats::oamod::engine_range_met(*range, inputs.engine))
             return filled(text, words::blocked_engine, {{"range", engine_text(*range, text)}});
     }
-    if (!listing.base.empty() && listing.base != supported_base)
+    if (!listing.base.empty() && listing.base != inputs.base_game)
         return filled(text, words::blocked_base, {{"base", listing.base}});
     const std::vector<std::string_view> missing = missing_hacks(listing);
     if (!missing.empty())
@@ -2473,13 +2473,12 @@ std::vector<Fact> facts(const Library& library, const Entry& entry) {
         }
 
         if ((listing->base.empty() && listing->kind == Kind::mod) ||
-            listing->base == supported_base) {
-            list.push_back(fact_of(
-                shown(text, words::fact_base),
-                std::string(shown(text, words::base_supported)),
-                std::string(shown(text, words::base_supported_short)),
-                Mark::none
-            ));
+            listing->base == library.inputs.base_game) {
+            const std::string base = base_game_words(library.inputs, text);
+            const std::string brief = library.inputs.base_game == supported_base
+                                          ? std::string(shown(text, words::base_supported_short))
+                                          : base;
+            list.push_back(fact_of(shown(text, words::fact_base), base, brief, Mark::none));
         } else if (!listing->base.empty()) {
             list.push_back(
                 fact_of(shown(text, words::fact_base), listing->base, listing->base, Mark::warn)

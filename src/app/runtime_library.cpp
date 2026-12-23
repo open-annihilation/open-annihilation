@@ -23,6 +23,7 @@
 #include "oa/app/content/downloads.hpp"
 #include "oa/app/content/pictures.hpp"
 #include "oa/app/content/service.hpp"
+#include "oa/app/content/session.hpp"
 #include "oa/app/content/settings.hpp"
 #include "oa/app/content/updates.hpp"
 #include "oa/app/content_copy.hpp"
@@ -158,49 +159,6 @@ std::optional<library::Kind> kind_of(const package_install::PackageKind* kind) {
     if (kind == nullptr)
         return std::nullopt;
     return content::library_kind(kind->name);
-}
-
-/// Tells whether a queued download has ended: installed, failed or cancelled.
-///
-/// @param state the queue's state
-/// @return true once it has
-bool ended(content::DownloadState state) noexcept {
-    return state == content::DownloadState::done || state == content::DownloadState::failed ||
-           state == content::DownloadState::cancelled;
-}
-
-/// Returns whether an update changes the rules, as the Library says it.
-///
-/// @param change what the updates logic found
-/// @return the Library's
-library::UpdateNote::Rules rules_of(content::RulesChange change) noexcept {
-    switch (change) {
-    case content::RulesChange::same:
-        return library::UpdateNote::Rules::same;
-    case content::RulesChange::changes:
-        return library::UpdateNote::Rules::changes;
-    case content::RulesChange::unknown:
-        return library::UpdateNote::Rules::unknown;
-    }
-    return library::UpdateNote::Rules::unknown;
-}
-
-/// Returns why an update cannot be installed, as the Library says it.
-///
-/// @param blocked what the updates logic found
-/// @return the Library's
-library::UpdateNote::Blocked blocked_of(content::Blocked blocked) noexcept {
-    switch (blocked) {
-    case content::Blocked::none:
-        return library::UpdateNote::Blocked::none;
-    case content::Blocked::engine:
-        return library::UpdateNote::Blocked::engine;
-    case content::Blocked::hacks:
-        return library::UpdateNote::Blocked::hacks;
-    case content::Blocked::base:
-        return library::UpdateNote::Blocked::base;
-    }
-    return library::UpdateNote::Blocked::none;
 }
 
 /// Returns a badge the Library draws from a decoded picture.
@@ -360,16 +318,6 @@ std::optional<library::Badge> base_game_icon(const fs::path& folder) {
     return held.badge;
 }
 
-/// Returns the seconds since 1970 by the system's clock.
-///
-/// @return the seconds
-int64_t seconds_now() {
-    return std::chrono::duration_cast<std::chrono::seconds>(
-               std::chrono::system_clock::now().time_since_epoch()
-    )
-        .count();
-}
-
 /// Returns the registry of a snapshot that has an id: the built-in one,
 /// never an added registry that conflicts with it.
 ///
@@ -419,33 +367,6 @@ ModBadge read_limited_badge(const std::filesystem::path& path) {
     if (failed || bytes.empty())
         return {};
     return read_mod_badge(bytes);
-}
-
-/// Copies a catalogue layout's facts. Names stay empty for the caller to fill.
-///
-/// @param package the catalogue entry
-/// @return the facts
-library::KeyLayoutFacts key_facts_of(const data::catalogue::Package& package) {
-    library::KeyLayoutFacts facts;
-    facts.tags = package.tags;
-    for (const std::string& written : package.works_with) {
-        const std::optional<oa::formats::oamut::Condition> condition =
-            oa::formats::oamut::parse_condition(written);
-        if (!condition)
-            continue;
-        library::WorksWith item;
-        item.id = condition->id;
-        item.range = condition->range_text;
-        facts.works_with.push_back(std::move(item));
-    }
-    facts.requires_engine = package.requires_engine_text;
-    facts.base = package.key_base;
-    facts.keyboard = package.keyboard.empty() ? "any" : package.keyboard;
-    facts.pointer = package.pointer;
-    facts.helpers = package.helpers;
-    facts.changes = package.changes;
-    facts.triggers = package.triggers;
-    return facts;
 }
 
 /// Searches for the installed packages and their updates on the worker:
@@ -1728,27 +1649,13 @@ std::optional<uint64_t> Runtime::LibraryHost::own_enqueue(
 void Runtime::LibraryHost::own_cancel(
     void* context, std::string_view registry, std::string_view key
 ) {
-    content::Downloads& downloads = static_cast<Runtime*>(context)->content_downloads();
-    std::optional<uint64_t> item;
-    for (const content::DownloadView& queued : downloads.view())
-        if (queued.target.registry == registry && queued.target.key == key && !ended(queued.state))
-            item = queued.item;
-    if (item)
-        downloads.cancel(*item);
+    static_cast<Runtime*>(context)->content_session().cancel(registry, key);
 }
 
 void Runtime::LibraryHost::own_retry(
     void* context, std::string_view registry, std::string_view key
 ) {
-    content::Downloads& downloads = static_cast<Runtime*>(context)->content_downloads();
-    std::optional<uint64_t> item;
-    for (const content::DownloadView& queued : downloads.view())
-        if (queued.target.registry == registry && queued.target.key == key &&
-            (queued.state == content::DownloadState::failed ||
-             queued.state == content::DownloadState::cancelled))
-            item = queued.item;
-    if (item)
-        downloads.retry(*item);
+    static_cast<Runtime*>(context)->content_session().retry(registry, key);
 }
 
 bool Runtime::LibraryHost::own_built_in(void* context, std::string_view registry) {
@@ -2271,139 +2178,35 @@ library::Inputs Runtime::library_inputs() {
     LibraryHost& host = library_host();
     library::Inputs inputs;
     const std::shared_ptr<const content::Snapshot> snapshot = content_service().snapshot();
-    const int64_t now = seconds_now();
-    std::optional<int64_t> newest;
     if (snapshot) {
-        for (const content::RegistryView& view : snapshot->registries) {
-            if (view.registry.conflicting)
-                continue;
+        // A built-in registry that names the shipped logo shows that logo,
+        // from the game's own files. A catalogue icon does not replace it,
+        // and nothing is fetched.
+        const auto picture = [&host](library::Registry& row, const content::RegistryView& view) {
             const data::registry::Descriptor& descriptor = view.registry.descriptor;
-            library::Registry registry;
-            registry.id = descriptor.id;
-            registry.name = descriptor.name;
-            registry.title = descriptor.title;
-            registry.description = descriptor.description;
-            registry.author = descriptor.author;
-            registry.built_in = view.registry.origin == data::registry::Origin::built_in;
-            registry.downloads_on =
-                descriptor.install_id != data::registry::InstallIdUse::required ||
-                content::read_install_id(preference_values_, descriptor.id).state !=
-                    content::InstallIdState::off;
-            registry.on = view.registry.enabled;
-            if (!view.registry.url.empty())
-                registry.address = view.registry.url;
-            else
-                registry.address = formats::url::url_text(descriptor.catalogue);
-            registry.packages = view.catalogue ? content::listed_package_count(*view.catalogue) : 0;
-            if (view.checked)
-                registry.checked_ago = std::max(now - *view.checked, int64_t{0});
-            registry.mirrors = view.registry.player_mirrors.size();
-            registry.unreachable = !view.last_error.empty();
-            registry.refreshing = view.refreshing;
-            for (const data::registry::RegistryKey& signing_key : descriptor.keys) {
-                const base::signing::FingerprintText fingerprint =
-                    base::signing::fingerprint(signing_key.key);
-                const base::signing::KeyText key_text =
-                    base::signing::public_key_text(signing_key.key);
-                library::SigningKey shown_key;
-                shown_key.fingerprint = std::string(fingerprint.view());
-                shown_key.public_key = std::string(key_text.view());
-                registry.keys.push_back(std::move(shown_key));
-            }
-            // A built-in registry that names the shipped logo shows that
-            // logo, from the game's own files. A catalogue icon does not
-            // replace it, and nothing is fetched.
-            if (registry.built_in && descriptor.shipped_logo) {
-                registry.shipped_logo = true;
+            if (row.built_in && descriptor.shipped_logo) {
+                row.shipped_logo = true;
                 if (const library::Badge* logo = host.shipped_logo_badge())
-                    registry.icon = *logo;
+                    row.icon = *logo;
             } else if (view.catalogue && !view.catalogue->icon.empty() && view.served_from) {
                 if (const std::optional<formats::url::Url> resolved =
                         formats::url::resolve_reference(*view.served_from, view.catalogue->icon)) {
-                    registry.icon_url = formats::url::url_text(*resolved);
-                    if (std::optional<library::Badge> picture =
-                            host.cached_picture(descriptor.id, registry.icon_url))
-                        registry.icon = std::move(*picture);
+                    row.icon_url = formats::url::url_text(*resolved);
+                    if (std::optional<library::Badge> icon =
+                            host.cached_picture(descriptor.id, row.icon_url))
+                        row.icon = std::move(*icon);
                 }
             }
-            inputs.registries.push_back(std::move(registry));
-            if (!view.registry.enabled)
-                continue;
-            if (view.checked && (!newest || *view.checked > *newest))
-                newest = view.checked;
-            if (!view.last_error.empty() && !view.refreshing)
-                inputs.offline = true;
-            // The header's refresh icon asks the registries that are on and
-            // can be fetched, and waits while one of them is being asked.
-            if (view.status != content::RegistryStatus::needs_developer_mode) {
-                inputs.can_check = true;
-                inputs.checking = inputs.checking || view.refreshing;
-            }
-        }
+        };
+        content::append_library_registries(inputs, *snapshot, preference_values_, {}, picture);
         host.picture_urls.clear();
         const auto describe = [&](library::Listing& listing, const content::Entry& entry) {
             const data::catalogue::Package& package = *entry.package;
-            listing.publisher = package.publisher;
-            listing.author = package.author;
-            listing.summary = package.summary;
-            listing.homepage = package.homepage;
-            listing.tags = package.tags;
-            listing.requires_engine = package.requires_engine_text;
-            listing.base = package.requires_base;
-            listing.sim_hash = package.sim_hash;
-            listing.game_hacks =
-                static_cast<uint32_t>(std::max(package.hacks_sim.value_or(0), int32_t{0}));
-            listing.view_hacks =
-                static_cast<uint32_t>(std::max(package.hacks_view.value_or(0), int32_t{0}));
-            listing.hack_ids = package.hack_ids;
-            listing.size = package.size;
-            listing.coverage = package.coverage;
-            listing.published = package.published;
-            listing.supported_games = package.supported_games;
-            listing.required_expansions = package.required_expansions;
-            if (package.kind == data::catalogue::Kind::oamut) {
-                // A mutator's base and hacks are not a mod's. Another base,
-                // or a hack list, would block GET for the wrong reason.
-                if (listing.base != library::supported_base)
-                    listing.base.clear();
-                listing.hack_ids.clear();
-                listing.game_hacks = 0;
-                listing.view_hacks = 0;
-                listing.mutator = facts_of(package);
-            }
-            if (package.kind == data::catalogue::Kind::oabrain) {
-                // A brain's base, hacks and expansion list are not a mod's.
-                // Another base, a hack list or a required expansion would
-                // block GET, or replace the row's own fit words.
-                if (listing.base != library::supported_base)
-                    listing.base.clear();
-                listing.hack_ids.clear();
-                listing.game_hacks = 0;
-                listing.view_hacks = 0;
-                listing.required_expansions.clear();
-                listing.supported_games.clear();
-                listing.brain = brain_facts_of(package);
-            }
-            if (package.kind == data::catalogue::Kind::oakeys) {
-                // A layout's base, hacks and expansion list are not a mod's.
-                // Another base or a hack list would block GET, and GET stays
-                // on when the engine range is unmet.
-                if (listing.base != library::supported_base)
-                    listing.base.clear();
-                listing.hack_ids.clear();
-                listing.game_hacks = 0;
-                listing.view_hacks = 0;
-                listing.required_expansions.clear();
-                listing.supported_games.clear();
-                listing.keys = key_facts_of(package);
-            }
+            content::describe_library_listing(listing, package, library::supported_base);
             const content::RegistryView* view = registry_view(*snapshot, entry.registry);
-            for (const data::catalogue::MapEntry& map : package.maps) {
-                library::MapLine line;
-                line.name = map.name;
-                line.players = map.players;
-                line.size = std::to_string(map.width) + "x" + std::to_string(map.height);
-                line.stem = map.stem;
+            for (std::size_t at = 0; at < package.maps.size(); ++at) {
+                const data::catalogue::MapEntry& map = package.maps[at];
+                library::MapLine& line = listing.maps[at];
                 if (!map.preview.empty() && view != nullptr && view->served_from) {
                     if (const std::optional<formats::url::Url> resolved =
                             formats::url::resolve_reference(*view->served_from, map.preview))
@@ -2424,7 +2227,6 @@ library::Inputs Runtime::library_inputs() {
                             );
                     }
                 }
-                listing.maps.push_back(std::move(line));
             }
             // The badge, resolved against the host that served the
             // catalogue: shown once the worker has read and checked it.
@@ -2441,7 +2243,6 @@ library::Inputs Runtime::library_inputs() {
         };
         content::append_library_listings(inputs, *snapshot, describe);
     }
-    inputs.list_age_seconds = newest ? std::max(now - *newest, int64_t{0}) : int64_t{-1};
 
     // What the worker last found installed, and the updates for it.
     std::vector<content::InstalledPackage> installed;
@@ -2610,27 +2411,7 @@ library::Inputs Runtime::library_inputs() {
     content::name_mutator_facts(inputs);
     content::name_brain_facts(inputs);
     content::name_key_facts(inputs);
-    for (const content::Update& update : updates) {
-        if (update.installed >= installed.size())
-            continue;
-        const std::optional<library::Kind> kind = kind_of(installed[update.installed].kind);
-        if (!kind)
-            continue;
-        library::UpdateNote note;
-        note.registry = update.registry;
-        note.kind = *kind;
-        note.key = update.key;
-        note.to_release = update.to_release;
-        note.to_version = update.to_version;
-        note.to_revision = update.to_revision;
-        note.size = update.size;
-        note.from_rules = update.from_rules;
-        note.to_rules = update.to_rules;
-        note.rules = rules_of(update.rules);
-        note.blocked = blocked_of(update.blocked);
-        note.blocked_detail = update.blocked_detail;
-        inputs.updates.push_back(std::move(note));
-    }
+    content::append_library_updates(inputs, installed, updates);
 
     // The download queue, in the order the items were queued.
     for (const content::DownloadView& queued : content_downloads().view()) {

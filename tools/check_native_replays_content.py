@@ -20,18 +20,15 @@ import json
 import os
 import re
 import shutil
-import socket
 import subprocess
 import sys
-import threading
-import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import native_offline
+from native_registry import (RegistryState, descriptor_text, disabled_registries, make_key, package,
+                             serve, sha256_file, sign)
 
 REGISTRY_ID = "ridge-replays"
 KEY_ID = "ridge-replays"
-PASSPHRASE = "r12-local-pass"
 PACK_RELEASE = 2
 NEW_PACK_RELEASE = 9
 MUTATOR_RELEASE = 4
@@ -45,35 +42,6 @@ def fail(message):
     return 1
 
 
-def run(command, cwd):
-    """Runs one command and keeps its output. No shell is used."""
-    completed = subprocess.run(
-        command,
-        cwd=cwd,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-    )
-    return completed
-
-
-def require_command(completed, what):
-    """Returns the command's output, or raises after printing why it stopped."""
-    if completed.returncode == 0:
-        return completed.stdout
-    sys.stderr.write(completed.stdout)
-    sys.stderr.write(completed.stderr)
-    raise RuntimeError(what + " failed")
-
-
-def public_line(text):
-    """The `public:` line a keygen prints, as `ed25519:...`."""
-    for line in text.splitlines():
-        if line.startswith("public:"):
-            return line.split(":", 1)[1].strip()
-    raise RuntimeError("keygen did not print a public key")
-
-
 def preferences(path):
     """A finished welcome, in English, that checks for no catalogue or update."""
     path.write_text(
@@ -84,159 +52,6 @@ def preferences(path):
         '"open-annihilation.update-check" "never"\n',
         encoding="utf-8",
     )
-
-
-def disabled_registries(path):
-    """Turns the built-in registry off, so the check never calls it."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        'registries: []\ndisabled:\n  - "coreprime"\n',
-        encoding="utf-8",
-    )
-
-
-def sha256_file(path):
-    """The lower-case SHA-256 of a file."""
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def package(kind, package_id, name, release, path, version=None, revision=None, maps=None):
-    """One catalogue or releases entry for a file."""
-    digest = sha256_file(path)
-    entry = {
-        "kind": kind,
-        "id": package_id,
-        "name": name,
-        "release": release,
-        "size": path.stat().st_size,
-        "sha256": digest,
-        "file": f"/v1/p/{digest}.{kind}",
-    }
-    if version is not None:
-        entry["version"] = version
-    if revision is not None:
-        entry["revision"] = revision
-    if maps is not None:
-        entry["maps"] = maps
-    if kind == "oamut":
-        entry["works_with"] = ["*"]
-        entry["layers"] = ["files"]
-    return entry
-
-
-class RegistryState:
-    """What the loopback registry serves, and the key requests it saw."""
-
-    def __init__(self):
-        self.directory = None
-        self.base = ""
-        self.files = {}
-        self.posts = []
-        self.lock = threading.Lock()
-        self.next_id = 1
-        self.stopped = False
-
-
-def make_handler(state):
-    """A handler for one registry. It writes nothing of its own."""
-
-    class Handler(BaseHTTPRequestHandler):
-        def log_message(self, format, *args):
-            return
-
-        def _send(self, status, body, content_type):
-            data = body if isinstance(body, bytes) else body.encode("utf-8")
-            self.send_response(status)
-            self.send_header("Content-Type", content_type)
-            self.send_header("Content-Length", str(len(data)))
-            self.end_headers()
-            self.wfile.write(data)
-
-        def _refuse_if_stopped(self):
-            """Closes the connection once the check has asked the registry to stop."""
-            with state.lock:
-                stopped = state.stopped
-            if not stopped:
-                return False
-            try:
-                self.connection.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass
-            self.close_connection = True
-            return True
-
-        def do_GET(self):
-            path = self.path.split("?", 1)[0]
-            if path == "/stop":
-                with state.lock:
-                    state.stopped = True
-                self._send(204, b"", "text/plain")
-                return
-            if self._refuse_if_stopped():
-                return
-            relative = path.lstrip("/")
-            target = (state.directory / relative).resolve()
-            root = state.directory.resolve()
-            if not str(target).startswith(str(root)) or not target.is_file():
-                self._send(404, b"", "text/plain")
-                return
-            kind = "application/json" if target.suffix == ".json" else "application/octet-stream"
-            if target.suffix == ".sig":
-                kind = "text/plain"
-            # A package takes a moment, so the card can show the fetch.
-            if relative.startswith("v1/p/"):
-                time.sleep(0.4)
-            self._send(200, target.read_bytes(), kind)
-
-        def do_POST(self):
-            if self._refuse_if_stopped():
-                return
-            length = int(self.headers.get("Content-Length", "0"))
-            body = self.rfile.read(length)
-            path = self.path.split("?", 1)[0]
-            if path.startswith("/api/v1/downloads/") and path.endswith("/result"):
-                self._send(204, b"", "text/plain")
-                return
-            if path != "/api/v1/downloads":
-                self._send(404, b"", "text/plain")
-                return
-            with state.lock:
-                state.posts.append(body.decode("utf-8", errors="replace"))
-                download_id = f"d{state.next_id}"
-                state.next_id += 1
-            try:
-                payload = json.loads(body.decode("utf-8"))
-            except json.JSONDecodeError:
-                self._send(400, '{"error":"bad_request"}', "application/json")
-                return
-            digest = payload.get("sha256", "")
-            kind = state.files.get(digest)
-            if kind is None:
-                self._send(
-                    409,
-                    '{"error":"release_mismatch","message":"no longer listed"}',
-                    "application/json",
-                )
-                return
-            answer = {
-                "download": download_id,
-                "expires": "2027-06-01T00:00:00Z",
-                "url": f"{state.base}/v1/p/{digest}.{kind}",
-            }
-            self._send(201, json.dumps(answer), "application/json")
-
-    return Handler
-
-
-def serve(directory, state):
-    """Serves directory on 127.0.0.1 and returns the server."""
-    state.directory = directory
-    server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(state))
-    port = server.server_address[1]
-    state.base = f"http://127.0.0.1:{port}"
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    return server
 
 
 def write_facts(path, values):
@@ -345,29 +160,7 @@ def publish(tool, work):
     releases_path = serve_dir / "v1" / "releases" / f"{releases_sha}.json"
     releases_path.parent.mkdir(parents=True)
     releases_path.write_bytes(releases_bytes)
-    key = work / "ridge.key"
-    passphrase = work / "pass.txt"
-    if key.exists():
-        key.unlink()
-    passphrase.write_text(PASSPHRASE + "\n", encoding="utf-8")
-    made = require_command(
-        run(
-            [
-                tool,
-                "catalogue",
-                "keygen",
-                "--id",
-                KEY_ID,
-                "--out",
-                str(key),
-                "--passphrase-file",
-                str(passphrase),
-            ],
-            work,
-        ),
-        "catalogue keygen",
-    )
-    public = public_line(made)
+    public = make_key(tool, work, KEY_ID)
     catalogue = {
         "catalogue": 1,
         "registry": REGISTRY_ID,
@@ -394,22 +187,7 @@ def publish(tool, work):
         (ridge_new_entry, ridge_new),
     ):
         shutil.copy2(path, filed / f"{entry['sha256']}.{entry['kind']}")
-    require_command(
-        run(
-            [
-                tool,
-                "catalogue",
-                "sign",
-                "--key",
-                str(key),
-                "--passphrase-file",
-                str(passphrase),
-                str(catalogue_path),
-            ],
-            work,
-        ),
-        "catalogue sign",
-    )
+    sign(tool, work, catalogue_path)
     state = RegistryState()
     state.files = {
         old_entry["sha256"]: "oamap",
@@ -431,20 +209,8 @@ def publish(tool, work):
 
 
 def registry_text(base, public):
-    """A tokens registry served on this machine."""
-    return (
-        "registry: 1\n"
-        f'id: "{REGISTRY_ID}"\n'
-        'name: "Ridge Replays"\n'
-        f'catalogue: "{base}/v1/catalogue.json"\n'
-        "keys:\n"
-        f'  - id: "{KEY_ID}"\n'
-        f'    public: "{public}"\n'
-        "downloads:\n"
-        "  mode: tokens\n"
-        f'  api: "{base}/api/v1"\n'
-        "  install-id: none\n"
-    )
+    """The replays' registry, served on this machine."""
+    return descriptor_text(REGISTRY_ID, "Ridge Replays", KEY_ID, base, public)
 
 
 def main():

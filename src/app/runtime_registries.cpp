@@ -13,6 +13,7 @@
 #include "oa_layer.hpp"
 #include "user_folder_state.hpp"
 
+#include "oa/app/content/offers.hpp"
 #include "oa/app/content/service.hpp"
 #include "oa/app/game_directory.hpp"
 #include "oa/app/package_install/inbox.hpp"
@@ -822,16 +823,11 @@ namespace {
 std::string refused_notice(std::string_view id, registry::Refusal refusal, const std::string& why) {
     if (refusal == registry::Refusal::none)
         return {};
-    const std::string reason = why.empty() ? std::string(registry::refusal_text(refusal)) : why;
     log_line(
         std::string(id) + ": not changed: " + std::string(registry::refusal_text(refusal)) +
         (why.empty() ? std::string() : " (" + why + ")")
     );
-    std::string notice = "OA could not change the registries: " + reason;
-    while (!notice.empty() && notice.back() == '.')
-        notice.pop_back();
-    notice += '.';
-    return notice;
+    return content::registries_refusal(refusal, why);
 }
 
 } // namespace

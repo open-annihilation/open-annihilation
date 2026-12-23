@@ -33,6 +33,17 @@ and key layout its facts. Total Annihilation's own feed calls the same
 readers from its worker; Kingdoms' Library calls the function itself, with
 the facts of its game surface.
 
+`Session` (`oa/app/content/session.hpp`) holds one game's registries and
+download queue. It hands a finished download to the installer's inbox and
+gives the queue what the installer reports. Total Annihilation's runtime and
+Kingdoms' Library (`src/kingdoms/app/src/library_offers.hpp`) each make one
+with their own game id. `oa/app/content/offers.hpp` puts what a session
+offers onto the Library's lists: registries, listings, updates and the
+queue. `offer_library_packages` does all of it for a game whose Library has
+no worker. `fill_library_packages` then installs what was downloaded. It asks
+no question, so a download that would replace a copy from somewhere else is
+refused (`PackageOptions::refuse_to_ask`).
+
 `app-content-demo-screens` drives both startup windows on the dummy video
 driver against the signed loopback catalogue shared with `app-content-demo`.
 The two programs accept optional installer paths in game order. With no

@@ -133,44 +133,13 @@ void Runtime::library_entry_action(library::Action action, const library::EntryI
         return;
     }
     if (action == library::Action::update_all) {
-        // Every UPDATE that can act and is not queued, in the order the list
-        // shows them: the Updates tab's, or the model's off it.
-        std::vector<library::EntryId> due;
-        const auto take_due = [&due](const library::Entry& each) {
-            const bool queued = each.queued != nullptr &&
-                                each.queued->phase != library::QueueItem::Phase::failed &&
-                                each.queued->phase != library::QueueItem::Phase::installed;
-            if (each.state == library::State::update && each.can_act && !queued)
-                due.push_back(each.id);
-        };
-        if (host.model.tab == library::Tab::updates)
-            for (const std::size_t index : host.model.visible)
-                take_due(host.model.entries[index]);
-        else
-            for (const library::Entry& each : host.model.entries)
-                take_due(each);
-        // The updates that ask first are asked about once, together; every
-        // other starts at once, in list order, every built-in registry's
-        // among them, whatever the question's answer.
-        std::vector<library::Entry> asking;
-        std::vector<library::EntryId> asked_for;
-        std::vector<library::EntryId> at_once;
-        for (const library::EntryId& each : due) {
-            const library::Entry* found = library::find_entry(host.model, each);
-            if (found != nullptr && found->update != nullptr &&
-                library::asks_before_update(*found, *found->update)) {
-                asking.push_back(*found);
-                asked_for.push_back(each);
-            } else {
-                at_once.push_back(each);
-            }
-        }
-        const std::optional<library::UpdateQuestion> question =
-            library::update_all_question(asking, host.model.text);
-        for (const library::EntryId& each : at_once)
+        // Every built-in registry's update starts at once, whatever the
+        // question about the others is answered.
+        const library::UpdateAll all = library::update_all(host.model);
+        for (const library::EntryId& each : all.at_once)
             std::ignore = request_update(each);
-        if (question)
-            ask_before_updates(library::update_prompt(*question, host.model.text), asked_for);
+        if (all.question)
+            ask_before_updates(library::update_prompt(*all.question, host.model.text), all.asking);
         return;
     }
     if (action == library::Action::uninstall) {

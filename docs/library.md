@@ -38,6 +38,7 @@ Choosing a brain is [Playing with brains](playing-with-brains.md).
 - [The download queue](#the-download-queue)
 - [Updates](#updates)
 - [The Registries tab](#the-registries-tab)
+- [Downloads in Kingdoms](#downloads-in-kingdoms)
 - [Which downloads ask first](#which-downloads-ask-first)
 - [The update question](#the-update-question)
 - [Rolling back](#rolling-back)
@@ -50,8 +51,9 @@ Choosing a brain is [Playing with brains](playing-with-brains.md).
 ## Opening the Library
 
 In Kingdoms, choose the **OA button**, the plates over drive bays at the
-top right of the menu. The Library opens on **Games**, its only section in
-Kingdoms. The gears beside it open [Settings](settings.md). With both full games
+top right of the menu. The Library opens on **Games**, and its other
+sections hold what is made for Kingdoms
+([in Kingdoms](#downloads-in-kingdoms)). The gears beside it open [Settings](settings.md). With both full games
 installed and switching unlocked, the **TA** button at the lower left offers
 a shortcut to Total Annihilation. **Cancel** is selected first. Choose
 **Play** to switch.
@@ -1480,6 +1482,28 @@ Library…**, which opens the Library on this tab.
 ![The Registries tab at Regular: the same cards, one under another.](images/library/library-registries-regular.png)
 
 ![The Registries tab at Large: the same cards, with the note under the last.](images/library/library-registries-large.png)
+
+## Downloads in Kingdoms
+
+Kingdoms' Library reads the same registries as Total Annihilation's, and
+lists what they hold for Kingdoms. **Get**, **Update**, **Update all**,
+**Cancel**, **Retry**, the refresh icon, a registry's switch, its
+**Refresh** and **Remove** work as this page describes. An update keeps
+your choice in Settings: a graphics pack you turned off stays off.
+
+A few things differ:
+
+- the registries are asked for their lists when you open the Library, not
+  when the game starts;
+- a download never takes the place of a copy that came from a file or from
+  another registry. Its row says so; uninstall that copy, then try again;
+- the mod you are playing is not updated. Switch it off first;
+- **Add registry** and **Add mirror** are in Total Annihilation's Library.
+  What you add there shows in both games;
+- rows show the packages' initials, not their pictures.
+
+A download that finishes during a game is installed when you are back at
+the menus.
 
 ## Which downloads ask first
 

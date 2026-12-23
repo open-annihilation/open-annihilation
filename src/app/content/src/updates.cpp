@@ -254,7 +254,7 @@ Block block_for(const catalogue::Package& package, const UpdateRules& rules) {
     if (range != nullptr && !formats::oamod::engine_range_met(*range, rules.engine)) {
         return {Blocked::engine, formats::oamod::describe_engine_range(*range)};
     }
-    if (!package.requires_base.empty() && package.requires_base != "ta-3.1c")
+    if (!package.requires_base.empty() && package.requires_base != rules.base_game)
         return {Blocked::base, package.requires_base};
 
     std::vector<std::string> missing;
