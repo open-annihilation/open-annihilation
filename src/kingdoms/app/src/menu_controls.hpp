@@ -333,6 +333,29 @@ picture_delay(AssetStore& store, PictureCache& cache, const formats::gui::Frame&
     PictureCache& cache
 );
 
+/// Counts the cursor sequences of cursor_file. A cursor's number is its
+/// sequence's place in that file, from 0.
+/// @param store the installation's files
+/// @param[in,out] cache the files read so far
+/// @return the count, zero when the file cannot be read
+[[nodiscard]] int32_t cursor_count(oa::AssetStore& store, PictureCache& cache);
+
+/// Finds the number of a cursor sequence of cursor_file.
+/// @param store the installation's files
+/// @param[in,out] cache the files read so far
+/// @param sequence the sequence's name, in any letter case
+/// @return its place in the file from 0, or -1 when the file has none of that name
+[[nodiscard]] int32_t
+cursor_number(oa::AssetStore& store, PictureCache& cache, std::string_view sequence);
+
+/// Names the cursor sequence at a place in cursor_file.
+/// @param store the installation's files
+/// @param[in,out] cache the files read so far
+/// @param number the place, from 0
+/// @return the name as the file spells it, empty when there is no such place
+[[nodiscard]] std::string_view
+cursor_name(oa::AssetStore& store, PictureCache& cache, int32_t number);
+
 /// Draws the first frame of the requested cursor in
 /// `anims/` cursor_file in that file's colours, with its origin at the
 /// pointer, leaving out its transparent samples.

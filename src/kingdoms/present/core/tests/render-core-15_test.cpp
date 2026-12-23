@@ -2741,7 +2741,25 @@ struct FrameHost {
         return 100u + static_cast<uint32_t>(ref.buffer);
     }
 
+    /// Passes over the recorded save under the cursor and the recorded
+    /// cursor paint, which the display no longer asks a hook for: it calls
+    /// the shared save and paint itself.
+    void pass_cursor_drawing() {
+        while (!calls.empty() && (calls.front().called == show_frame_calls_save ||
+                                  calls.front().called == show_frame_calls_paint))
+            calls = calls.subspan(1);
+    }
+
+    /// Writes what the recorded run's stand-in for the save left in the
+    /// kept pixels. In every recorded case the cursor's rows lie off the
+    /// frame, so the shared save writes none of them.
+    static void stand_in_save(uint8_t* kept) {
+        oa::base::bytes::store_le32(kept, 0xffff0021);
+        oa::base::bytes::store_le32(kept + 4, 0x1234abcd);
+    }
+
     const ShowFrameCall& take(ShowFrameCalled kind) {
+        pass_cursor_drawing();
         OA_CHECK(!calls.empty());
         if (calls.empty())
             std::abort();
@@ -2782,6 +2800,7 @@ struct FrameHost {
             h.planes.emplace_back(plane);
             if (call.result.buffer == show_frame_saved) {
                 h.background = plane;
+                stand_in_save(plane);
                 return h.saved_handle;
             }
             return value(call.result);
@@ -2811,40 +2830,8 @@ struct FrameHost {
             x = 15;
             y = 58;
         };
-        hooks.save = [](void* ctx,
-                        KingdomsSoftwareBackend& object,
-                        oa_ref32 destination,
-                        oa_ref32 source,
-                        int32_t pitch) {
-            auto& h = host(ctx);
-            const auto& call = h.take(show_frame_calls_save);
-            OA_CHECK(&object == &h.backend);
-            OA_CHECK(destination == h.saved_handle);
-            OA_CHECK(source == value(call.arguments[2]));
-            OA_CHECK(pitch == call.arguments[3].offset);
-            oa::base::bytes::store_le32(h.background, 0xffff0021);
-            oa::base::bytes::store_le32(h.background + 4, 0x1234abcd);
-        };
-        hooks.paint = [](void* ctx,
-                         KingdomsSoftwareBackend& object,
-                         uint8_t layer,
-                         oa_ref32 frame_ref,
-                         int32_t x,
-                         int32_t y,
-                         int32_t width,
-                         int32_t height,
-                         int32_t pitch) {
-            auto& h = host(ctx);
-            const auto& call = h.take(show_frame_calls_paint);
-            OA_CHECK(&object == &h.backend);
-            OA_CHECK(layer == value(call.arguments[1]));
-            OA_CHECK(frame_ref == value(call.arguments[2]));
-            OA_CHECK(static_cast<uint32_t>(x) == value(call.arguments[3]));
-            OA_CHECK(static_cast<uint32_t>(y) == value(call.arguments[4]));
-            OA_CHECK(width == call.arguments[5].offset);
-            OA_CHECK(height == call.arguments[6].offset);
-            OA_CHECK(pitch == call.arguments[7].offset);
-        };
+        // No recorded case draws a cursor of any extent, so none asks for
+        // the cursor's picture, and `picture` stays unset.
         hooks.get_dc = [](void* ctx, oa_ref32 window) {
             const auto& call = host(ctx).take(show_frame_calls_get_dc);
             OA_CHECK(window == value(call.arguments[0]));
@@ -2933,10 +2920,27 @@ void check_presentation() {
             fields.frame.saved[i] = FrameHost::value(c.backend_cursor[i + 1]);
         std::memcpy(static_cast<void*>(&fields.frame.next), c.backend_next, sizeof c.backend_next);
         set_software_fields(backend, fields);
-        const auto expected = expected_backend(backend, c, show_frame_changes);
-        FrameHost host{
-            std::span(show_frame_calls).subspan(c.first_call, c.call_count), backend, {}, {}, {}, {}
-        };
+        auto expected = expected_backend(backend, c, show_frame_changes);
+        const auto calls = std::span(show_frame_calls).subspan(c.first_call, c.call_count);
+        // The recorded paint names the cursor's left edge. The save the
+        // recorded run stood a stub in for marks the background saved when
+        // any column of the cursor lies on the frame, whichever rows do.
+        bool saves{};
+        for (const auto& call : calls) {
+            if (call.called != show_frame_calls_paint)
+                continue;
+            saves = true;
+            CursorShape shape{};
+            std::memcpy(&shape, expected.draw.stored_words, sizeof shape);
+            const auto left = static_cast<int32_t>(FrameHost::value(call.arguments[3]));
+            const int64_t right = int64_t{left} + shape.width;
+            if (left < settings.width && right > 0) {
+                auto marked = software_fields(expected);
+                marked.frame.phase = 1;
+                set_software_fields(expected, marked);
+            }
+        }
+        FrameHost host{calls, backend, {}, {}, {}, {}};
         host.saved_handle = software_fields(expected).frame.saved[0];
         host.target.fill(0xa5);
         host.saved[8] = 0xff;
@@ -2951,9 +2955,12 @@ void check_presentation() {
             if (change.buffer == show_frame_saved)
                 saved[change.offset] = change.value;
         }
+        if (saves)
+            FrameHost::stand_in_save(host.saved.data());
         SoftwareHooks hooks{};
         host.bind(hooks);
         SoftwareBackend::present(backend, hooks);
+        host.pass_cursor_drawing();
         OA_CHECK(host.calls.empty());
         OA_CHECK(std::memcmp(&backend, &expected, sizeof backend) == 0);
         OA_CHECK(host.target == target);

@@ -543,6 +543,7 @@ Network play's own checks, the last rows, are in every build.
 | `--check-single-player-offers` | Opens Single Player and checks New Campaign and Any Mission when a side has a campaign, and when neither side has one, and that Any Mission's bone meets no other button and draws without its backdrop. |
 | `--check-radar-orders` | Checks presses on the radar for every order. |
 | `--check-pointer-interfaces` | Drives the pointer's buttons in both interface types. |
+| `--check-hardware-cursor` | Checks the Hardware cursor setting in a window: the system's pointer shows the game's cursor on the main menu and in a skirmish, and the game draws it when the setting is off. |
 | `--check-key-latches` | Checks a latched Shift and Space, then sticky Ctrl and Alt, on a skirmish, and that a click on a latch's chip gives no order and selects nothing. |
 | `--check-hold-confirm` | Checks Hold to confirm: self-destruct, the order button and the surrender question, on a skirmish. |
 | `--check-away-pause` | Checks When the window loses focus: Pause single player pauses while the window is away and goes on a moment after it is back, the player's own pause stays, Keep playing plays on, and a multiplayer game never pauses. With `--campaign` and `--mission` it starts that mission; otherwise it starts a skirmish. |

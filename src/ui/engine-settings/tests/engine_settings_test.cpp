@@ -4039,6 +4039,41 @@ void menu_scaling_and_native_density_default_read_and_round_trip() {
     CHECK(settings::settings_locks(state).native_density == Lock::always_on);
 }
 
+/// Hardware cursor: off everywhere by default, with the player's own file
+/// and with a named one; a number above zero reads on and anything else
+/// off; switched on it is written alone as 1 and reads back; and Restore
+/// defaults then OK erases its key. Cursor size's key is another.
+void the_hardware_cursor_default_read_and_round_trip() {
+    CHECK(settings::key::hardware_cursor == "open-annihilation.hardware-cursor");
+    settings::Inputs own_mac = players_own_on_linux;
+    own_mac.macos = true;
+    settings::Inputs deck = players_own_on_linux;
+    deck.steam_deck_panel_hz = 90;
+    for (const auto& inputs : {settings::Inputs{}, players_own_on_linux, own_mac, deck})
+        CHECK(!settings::default_settings(inputs).hardware_cursor);
+    CHECK(!settings::EngineSettings{}.hardware_cursor);
+    CHECK(read_one(settings::key::hardware_cursor, "1").hardware_cursor);
+    CHECK(read_one(settings::key::hardware_cursor, "2").hardware_cursor);
+    CHECK(!read_one(settings::key::hardware_cursor, "0").hardware_cursor);
+    CHECK(!read_one(settings::key::hardware_cursor, "on").hardware_cursor);
+    CHECK(!read_one(settings::key::cursor_size, "200").hardware_cursor);
+
+    const auto defaults = settings::default_settings(players_own_on_linux);
+    auto chosen = defaults;
+    chosen.hardware_cursor = true;
+    Values values;
+    settings::write_settings(values, defaults, chosen, defaults, false);
+    CHECK(values.size() == 1);
+    CHECK(values.at(std::string{settings::key::hardware_cursor}) == "1");
+    CHECK(settings::read_settings(values, players_own_on_linux, false) == chosen);
+    settings::write_settings(values, chosen, defaults, defaults, false);
+    CHECK(values.at(std::string{settings::key::hardware_cursor}) == "0");
+    CHECK(settings::read_settings(values, players_own_on_linux, false) == defaults);
+    settings::write_settings(values, defaults, chosen, defaults, false);
+    settings::write_settings(values, chosen, defaults, defaults, true);
+    CHECK(values.empty());
+}
+
 void the_access_rows_read_and_round_trip() {
     const auto defaults = settings::default_settings({});
     CHECK(defaults.colour_vision == settings::ColourVision::off);
@@ -4335,6 +4370,7 @@ int main() {
     water_effects_round_trip();
     the_interface_size_default_read_and_round_trip();
     the_cursor_size_default_read_and_round_trip();
+    the_hardware_cursor_default_read_and_round_trip();
     the_access_rows_read_and_round_trip();
     the_zoom_limits_default_read_and_round_trip();
     the_view_past_the_map_edge_defaults_reads_and_round_trips();

@@ -791,6 +791,9 @@ struct Setup {
     bool castle_whole{};
     /// OA_KINGDOMS_POINTER_CURSOR was 1 at setup: each pointer event names the cursor.
     bool pointer_cursor_report{};
+    /// The cursor picture that report named last: its sequence and frame.
+    std::string reported_cursor;
+    int32_t reported_cursor_frame{-1};
     /// Drawn-frame digests at two ticks, empty until that frame has been drawn.
     std::array<uint32_t, 2> castle_picture_tick{};
     std::array<std::array<char, sha::hex_size>, 2> castle_picture_hex{};

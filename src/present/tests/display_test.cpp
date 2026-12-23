@@ -154,7 +154,9 @@ void test_cursor_overlay() {
     cursor.sprite.key = 0;
     auto backing = oa::present::create_surface(8, 8);
     display.back_pixels[4 * 16 + 4] = 3;
-    display.cursor = oa::present::CursorOverlay{4, 4, &cursor.sprite, 0, 0, &backing.surface, 1, 1};
+    display.cursor = oa::present::drawing::CursorOverlay<uint8_t>{
+        4, 4, &cursor.sprite, 0, 0, {backing.pixels.data(), 8, 8, 8}, 1, 1
+    };
     oa::present::draw_frame();
     check(
         log.last_frame[4 * 16 + 4] == 5 && log.last_frame[4 * 16 + 5] == 0,

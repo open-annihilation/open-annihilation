@@ -71,7 +71,9 @@ Three operations await support in the shared drawing library (`src/present/drawi
 
 `CursorDisplay` holds the current sample and three surface references for the saved background, the new background and the composed picture. The display supplies a writable `CursorUpdate::target` before drawing. The update records areas with exclusive far edges. The pointer service supplies the position in screen pixels and the picture store supplies the encoded bytes through `CursorHooks`.
 
-`render_blit_span_row` draws alternating runs. Left clipping can consume encoded bytes during the first transparent run, so a literal can reach the following row. Reads and writes stop at the supplied buffers. `kingdoms-present-core` checks these runs, the cursor gates, overlapping moves, saved pixels and the surface ownership flag.
+The pixels under a cursor are kept, put back and moved by the shared `save_under`, `restore_under` and `move_cursor` (`oa/present/drawing/cursor.hpp`), and a cursor is stamped by the shared `paint_cursor`. This module keeps what is the display's own: `draw_software_cursor`, the update bracket, and for the 16-bit frame `frame_plane`, `drawn_extent`, `cursor_reaches_columns`, the row copy `copy_sample_pairs` and the two clear tests `put_cached_sample` and `put_opaque_sample`. The video worker (`video_draw_cursor_thread`) is the caller of `move_cursor`; `SoftwareBackend::lock_frame`, `unlock_frame` and `present` are the callers of the 16-bit save, restore and paint.
+
+`render_blit_span_row` draws alternating runs. Left clipping can consume encoded bytes during the first transparent run, so a literal can reach the following row. Reads and writes stop at the supplied buffers. `kingdoms-present-core` checks these runs, the cursor gates and the surface ownership flag, and holds the recorded overlapping moves and saved pixels against the shared functions.
 
 ## Saved surfaces, model pieces and the display palette
 

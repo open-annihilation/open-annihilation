@@ -12,7 +12,6 @@
 #include <algorithm>
 #include <bit>
 #include <cstring>
-#include <optional>
 
 namespace oa::kingdoms::present::core {
 
@@ -24,7 +23,6 @@ namespace {
 
 constexpr int32_t pixel_bytes = sizeof(uint16_t);
 constexpr int32_t group_pixels = 4;
-constexpr uint16_t opaque = 0x8000;
 constexpr uint32_t lock_wait = 1;
 constexpr uint32_t frame_owner = 0x1234;
 
@@ -64,69 +62,6 @@ void copy_groups(uint8_t* dst, const uint8_t* src, uint32_t bytes) {
     }
 }
 
-struct Overlap {
-    int32_t columns{};
-    int32_t rows{};
-    uint32_t frame{};
-    uint32_t cursor{};
-    uint32_t frame_step{};
-    uint32_t cursor_step{};
-
-    /// Advances both byte offsets, including a negative display stride.
-    void advance() {
-        frame += frame_step;
-        cursor += cursor_step;
-    }
-};
-
-/// Intersects the cursor with the frame and finds the first visible sample of each.
-std::optional<Overlap> clip(
-    int32_t x,
-    int32_t y,
-    int32_t width,
-    int32_t height,
-    int32_t right,
-    int32_t bottom,
-    int32_t pitch,
-    int32_t stride
-) {
-    const int32_t left = std::max(x, 0);
-    const int32_t top = std::max(y, 0);
-    const int32_t far_x = static_cast<int32_t>(uint32_t(x) + width);
-    const int32_t far_y = static_cast<int32_t>(uint32_t(y) + height);
-    const int32_t end = std::min(far_x, right);
-    if (end <= left)
-        return {};
-    const int32_t rows = difference(std::min(far_y, bottom), top);
-    const uint32_t frame = uint32_t(top) * pitch + left;
-    const uint32_t cursor = (uint32_t(top) - y) * stride + uint32_t(left) - x;
-    return Overlap{
-        end - left,
-        rows,
-        frame * pixel_bytes,
-        cursor * pixel_bytes,
-        uint32_t(pitch) * pixel_bytes,
-        uint32_t(stride) * pixel_bytes
-    };
-}
-
-/// Finds the unscaled background rectangle at the current hotspot.
-std::optional<Overlap>
-background(const KingdomsSoftwareBackend& backend, const CursorShape& cursor, int32_t pitch) {
-    const auto mode = draw_settings(backend);
-    const auto state = software_fields(backend).frame;
-    return clip(
-        difference(state.cursor_x, cursor.hot_x),
-        difference(state.cursor_y, cursor.hot_y),
-        cursor.width,
-        cursor.height,
-        mode.width,
-        mode.height,
-        pitch,
-        cursor.width
-    );
-}
-
 } // namespace
 
 oa_ref32 SoftwareBackend::lock_bits(const KingdomsSoftwareBackend& backend, int32_t& pitch) {
@@ -136,81 +71,50 @@ oa_ref32 SoftwareBackend::lock_bits(const KingdomsSoftwareBackend& backend, int3
     return software_fields(backend).display.frame;
 }
 
-void render_copy_clipped_pixels(
-    KingdomsSoftwareBackend& backend, uint8_t* under, const uint8_t* frame, int32_t pitch
-) {
-    const auto cursor = read_block<CursorShape>(backend.draw.stored_words);
-    auto area = background(backend, cursor, pitch);
-    if (!area)
-        return;
-    for (int32_t row = 0; row < area->rows; ++row, area->advance())
-        copy_groups<uint32_t>(
-            under + static_cast<int32_t>(area->cursor),
-            frame + static_cast<int32_t>(area->frame),
-            uint32_t(area->columns) * pixel_bytes
-        );
-    auto fields = software_fields(backend);
-    fields.frame.phase = 1;
-    set_software_fields(backend, fields);
+oa::present::drawing::Plane<FrameSample>
+frame_plane(uint8_t* pixels, int32_t pitch, int32_t width, int32_t height) noexcept {
+    return {
+        reinterpret_cast<FrameSample*>(pixels),
+        static_cast<int32_t>(uint32_t(pitch) * pixel_bytes),
+        width,
+        height
+    };
 }
 
-void render_restore_clipped_pixels(
-    const KingdomsSoftwareBackend& backend, const uint8_t* under, uint8_t* frame, int32_t pitch
-) {
-    if (!software_fields(backend).frame.phase)
-        return;
-    const auto cursor = read_block<CursorShape>(backend.draw.stored_words);
-    auto area = background(backend, cursor, pitch);
-    if (!area)
-        return;
-    for (int32_t row = 0; row < area->rows; ++row, area->advance())
-        copy_groups<uint32_t>(
-            frame + static_cast<int32_t>(area->frame),
-            under + static_cast<int32_t>(area->cursor),
-            uint32_t(area->columns) * pixel_bytes
-        );
+bool cursor_reaches_columns(int32_t x, int32_t width, int32_t right) noexcept {
+    const int32_t far_x = static_cast<int32_t>(uint32_t(x) + uint32_t(width));
+    return std::min(far_x, right) > std::max(x, 0);
 }
 
-void render_copy_masked_pixels(
-    const KingdomsSoftwareBackend& backend,
-    uint8_t converted,
-    uint8_t* frame,
-    int32_t x,
-    int32_t y,
-    int32_t right,
-    int32_t bottom,
-    int32_t pitch,
-    const FrameHooks& hooks
-) {
-    const auto cursor = read_block<CursorShape>(backend.draw.stored_words);
-    if (!cursor.texture)
-        return;
+CursorExtent drawn_extent(const CursorShape& cursor) noexcept {
     using oa::base::game_math::truncate_low32;
-    const int32_t width = truncate_low32(
-        double(cursor.width) * std::bit_cast<float>(static_cast<uint32_t>(cursor.scale_x))
+    return {
+        truncate_low32(
+            double(cursor.width) * std::bit_cast<float>(static_cast<uint32_t>(cursor.scale_x))
+        ),
+        truncate_low32(
+            double(cursor.height) * std::bit_cast<float>(static_cast<uint32_t>(cursor.scale_y))
+        )
+    };
+}
+
+void copy_sample_pairs(FrameSample* out, const FrameSample* in, int32_t width) noexcept {
+    copy_groups<uint32_t>(
+        reinterpret_cast<uint8_t*>(out),
+        reinterpret_cast<const uint8_t*>(in),
+        static_cast<uint32_t>(width) * pixel_bytes
     );
-    const int32_t height = truncate_low32(
-        double(cursor.height) * std::bit_cast<float>(static_cast<uint32_t>(cursor.scale_y))
-    );
-    auto area = clip(x, y, width, height, right, bottom, pitch, cursor.width);
-    if (!area)
-        return;
-    if (!converted && !hooks.picture)
-        not_implemented("cursor picture");
-    const auto ref = converted ? software_fields(backend).frame.cursor
-                               : hooks.picture(hooks.context, cursor.texture).pixels;
-    const uint8_t* pixels = resolve(hooks, ref);
-    for (int32_t row = 0; row < area->rows; ++row, area->advance()) {
-        auto* dst = frame + static_cast<int32_t>(area->frame);
-        const auto* src = pixels + static_cast<int32_t>(area->cursor);
-        for (int32_t column = 0; column < area->columns; ++column) {
-            const uint16_t value = oa::base::bytes::load_le16(src);
-            if (converted ? value != 0 : (value & opaque) != 0)
-                oa::base::bytes::store_le16(dst, value);
-            dst += pixel_bytes;
-            src += pixel_bytes;
-        }
-    }
+}
+
+void put_cached_sample(FrameSample* out, FrameSample in) noexcept {
+    if (oa::base::bytes::load_le16(in.bytes) != 0)
+        *out = in;
+}
+
+void put_opaque_sample(FrameSample* out, FrameSample in) noexcept {
+    constexpr uint16_t opaque = 0x8000;
+    if ((oa::base::bytes::load_le16(in.bytes) & opaque) != 0)
+        *out = in;
 }
 
 uint8_t render_lock_or_cached_bits(
@@ -298,26 +202,31 @@ void update_frame(
     int32_t pitch{};
     if (fullscreen(backend) && read_block<CursorShape>(backend.draw.stored_words).texture &&
         render_lock_or_cached_bits(backend, 1, pixels, pitch, hooks)) {
-        const auto state = software_fields(backend).frame;
-        auto* frame = resolve(hooks, pixels);
-        auto* under = resolve(hooks, state.saved[0]);
+        namespace drawing = oa::present::drawing;
+        auto fields = software_fields(backend);
+        const auto& state = fields.frame;
+        const auto cursor = read_block<CursorShape>(backend.draw.stored_words);
+        const auto mode = draw_settings(backend);
+        const int32_t x = difference(state.cursor_x, cursor.hot_x);
+        const int32_t y = difference(state.cursor_y, cursor.hot_y);
+        auto frame = frame_plane(resolve(hooks, pixels), pitch, mode.width, mode.height);
+        auto under =
+            frame_plane(resolve(hooks, state.saved[0]), cursor.width, cursor.width, cursor.height);
         if (entering) {
-            render_copy_clipped_pixels(backend, under, frame, pitch);
-            const auto cursor = read_block<CursorShape>(backend.draw.stored_words);
-            const auto mode = draw_settings(backend);
-            render_copy_masked_pixels(
-                backend,
-                1,
-                frame,
-                difference(state.cursor_x, cursor.hot_x),
-                difference(state.cursor_y, cursor.hot_y),
-                mode.width,
-                mode.height,
-                pitch,
-                hooks
-            );
-        } else {
-            render_restore_clipped_pixels(backend, under, frame, pitch);
+            drawing::save_under(under, frame, x, y, copy_sample_pairs);
+            if (cursor_reaches_columns(x, cursor.width, mode.width)) {
+                fields.frame.phase = 1;
+                set_software_fields(backend, fields);
+            }
+            const auto extent = drawn_extent(cursor);
+            if (cursor_reaches_columns(x, extent.width, mode.width)) {
+                const auto shape = frame_plane(
+                    resolve(hooks, state.cursor), cursor.width, extent.width, extent.height
+                );
+                drawing::paint_cursor(frame, shape, x, y, put_cached_sample);
+            }
+        } else if (state.phase) {
+            drawing::restore_under(frame, under, x, y, copy_sample_pairs);
         }
         render_unlock_surface_if_flag(backend, 1, hooks);
     }

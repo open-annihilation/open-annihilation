@@ -28,6 +28,7 @@
 #include "oa/platform/files.hpp"
 #include "oa/platform/preferences.hpp"
 #ifdef OA_KINGDOMS_TEST_WINDOW
+#include "oa/app/shell/hardware_cursor.hpp"
 #include "oa/app/shell/settings_folder.hpp"
 #include "oa/app/shell/user_folder.hpp"
 #endif
@@ -1279,23 +1280,38 @@ void visual_choices_reach_the_window() {
     }));
 
     OA_CHECK(!SDL_CursorVisible());
-    Frame cursor(17, 13);
-    paint(cursor, 0x1084);
-    OA_CHECK(window.show_cursor(&cursor));
+    const std::vector<uint32_t> ink(17 * 13, 0xff212121u);
+    const oa::app::HardwareCursorPicture cursor{17, 13, 8, 6, ink};
+    constexpr uint64_t first = 7;
+    constexpr uint64_t second = 8;
+    OA_CHECK(!window.holds_cursor(first));
+    OA_CHECK(window.show_cursor(first, &cursor));
     auto* shown = SDL_GetCursor();
     OA_CHECK(shown && shown != SDL_GetDefaultCursor());
     OA_CHECK(SDL_CursorVisible());
-    OA_CHECK(!window.show_cursor(nullptr));
+    OA_CHECK(window.holds_cursor(first) && !window.holds_cursor(second));
+    OA_CHECK(!window.show_cursor(first, nullptr));
     OA_CHECK(!SDL_CursorVisible());
-    OA_CHECK(window.show_cursor(&cursor));
+    OA_CHECK(window.show_cursor(first, &cursor));
+    OA_CHECK(SDL_GetCursor() == shown);
+    // A kept cursor is shown again without its pixels; another identity is
+    // another cursor, and the first comes back as the one it was.
+    const oa::app::HardwareCursorPicture unread{};
+    OA_CHECK(window.show_cursor(first, &unread));
+    OA_CHECK(SDL_GetCursor() == shown);
+    OA_CHECK(!window.show_cursor(second, &unread));
+    OA_CHECK(window.show_cursor(second, &cursor));
+    OA_CHECK(SDL_GetCursor() != shown && SDL_GetCursor() != SDL_GetDefaultCursor());
+    OA_CHECK(window.show_cursor(first, &unread));
     OA_CHECK(SDL_GetCursor() == shown);
     OA_CHECK(SDL_InitSubSystem(SDL_INIT_VIDEO));
     window.close();
     OA_CHECK(SDL_GetCursor() == SDL_GetDefaultCursor());
+    OA_CHECK(!window.holds_cursor(first));
     OA_CHECK(SDL_WasInit(SDL_INIT_GAMEPAD) == 0);
     OA_CHECK(SDL_WasInit(SDL_INIT_VIDEO) == SDL_INIT_VIDEO);
     window.open("New window", 640, 480);
-    OA_CHECK(window.show_cursor(&cursor));
+    OA_CHECK(window.show_cursor(first, &cursor));
     OA_CHECK(SDL_CursorVisible());
     window.close();
     OA_CHECK(SDL_GetCursor() == SDL_GetDefaultCursor());

@@ -284,20 +284,8 @@ struct SoftwareHooks {
     void (*origin)(void*, oa_ref32, int32_t&, int32_t&){};
     /// Supplies the pointer position in screen pixels.
     void (*position)(void*, int32_t&, int32_t&){};
-    /// Saves the clipped frame below the cursor into the first buffer at the supplied frame pitch in pixels.
-    void (*save)(void*, KingdomsSoftwareBackend&, oa_ref32, oa_ref32, int32_t){};
-    /// Draws the masked cursor into a frame with pixel coordinates, dimensions and pitch.
-    void (*paint)(
-        void*,
-        KingdomsSoftwareBackend&,
-        uint8_t,
-        oa_ref32,
-        int32_t,
-        int32_t,
-        int32_t,
-        int32_t,
-        int32_t
-    ){};
+    /// Resolves the picture of the cursor's texture, whose samples are drawn on the frame.
+    const PictureSurface& (*picture)(void*, oa_ref32){};
     /// Gets a drawing context for the window.
     oa_ref32 (*get_dc)(void*, oa_ref32){};
     /// Copies a rectangle between context origins with the given raster operation. Returns zero on failure.

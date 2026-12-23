@@ -51,7 +51,8 @@ sprite_plane(const Access& access, const typename Access::Sprite& sprite) noexce
     };
 }
 
-/// Copies all of a plane to a position of another, clipped to the destination extent.
+/// Clips a copy of all of a plane to a position of another, and hands each
+/// row that remains to `row`.
 ///
 /// A position past the destination's far edge, or a source wholly before
 /// its near edge, copies nothing.
@@ -60,10 +61,11 @@ sprite_plane(const Access& access, const typename Access::Sprite& sprite) noexce
 /// @param src source plane
 /// @param x destination column of the source's first pixel; may be negative
 /// @param y destination row of the source's first row; may be negative
-/// @param put writes one destination pixel from a source pixel
-template <typename Pixel, typename Put>
-void copy_plane_clipped(
-    const Plane<Pixel>& dst, const Plane<Pixel>& src, int32_t x, int32_t y, Put put
+/// @param row called as `row(out, in, width)` for each row, top first: it
+///     writes `width` destination pixels at `out` from the source pixels at `in`
+template <typename Dst, typename Src, typename Row>
+void copy_plane_rows(
+    const Plane<Dst>& dst, const Plane<Src>& src, int32_t x, int32_t y, Row row
 ) noexcept {
     int32_t dst_width = dst.width;
     int32_t dst_height = dst.height;
@@ -75,8 +77,8 @@ void copy_plane_clipped(
     if (-x >= width || -y >= height) {
         return;
     }
-    const Pixel* in = src.pixels;
-    Pixel* out = dst.pixels;
+    const Src* in = src.pixels;
+    Dst* out = dst.pixels;
     if (x < 0) {
         width += x;
         in -= x;
@@ -100,12 +102,32 @@ void copy_plane_clipped(
     if (width <= 0 || height <= 0) {
         return;
     }
-    for (int32_t row = 0; row < height;
-         ++row, in = step_bytes(in, src.pitch), out = step_bytes(out, dst.pitch)) {
+    for (int32_t i = 0; i < height;
+         ++i, in = step_bytes(in, src.pitch), out = step_bytes(out, dst.pitch)) {
+        row(out, in, width);
+    }
+}
+
+/// Copies all of a plane to a position of another, clipped to the destination extent.
+///
+/// A position past the destination's far edge, or a source wholly before
+/// its near edge, copies nothing.
+///
+/// @param dst destination plane
+/// @param src source plane
+/// @param x destination column of the source's first pixel; may be negative
+/// @param y destination row of the source's first row; may be negative
+/// @param put writes one destination pixel from a source pixel; the two
+///     planes may hold pixels of different types
+template <typename Dst, typename Src, typename Put>
+void copy_plane_clipped(
+    const Plane<Dst>& dst, const Plane<Src>& src, int32_t x, int32_t y, Put put
+) noexcept {
+    copy_plane_rows(dst, src, x, y, [&put](Dst* out, const Src* in, int32_t width) {
         for (int32_t i = 0; i < width; ++i) {
             put(out + i, in[i]);
         }
-    }
+    });
 }
 
 /// Passes each pixel of an inclusive source rectangle to `put` with the

@@ -62,8 +62,16 @@ oa::ui::kit::Viewport Window::canvas() const {
 void Window::resize(oa::ui::engine_settings::ScreenSize) {
 }
 
-bool Window::show_cursor(const oa::kingdoms::present::surface::Frame*) {
+bool Window::show_cursor(uint64_t, const oa::app::HardwareCursorPicture*) {
     return false;
+}
+
+bool Window::holds_cursor(uint64_t) const {
+    return false;
+}
+
+SystemPointer Window::system_pointer() const {
+    return {};
 }
 
 void Window::accept_text(bool) {

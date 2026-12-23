@@ -370,6 +370,33 @@ layer_window_rect(const LayerPlacement& placement, const oa::ui::kit::Rect& poin
     };
 }
 
+std::size_t cursor_square_differences(
+    const artless::Surface& with_screen, const artless::Surface& closed, const LayerPointer& pointer
+) noexcept {
+    if (with_screen.width != closed.width || with_screen.height != closed.height ||
+        with_screen.rgb.size() != closed.rgb.size())
+        return static_cast<std::size_t>(pointer.reach) * 2U *
+               static_cast<std::size_t>(pointer.reach) * 2U;
+    std::size_t differing = 0;
+    const int32_t left = std::max(pointer.at.x - pointer.reach, 0);
+    const int32_t top = std::max(pointer.at.y - pointer.reach, 0);
+    const int32_t right =
+        std::min(pointer.at.x + pointer.reach, static_cast<int32_t>(with_screen.width));
+    const int32_t bottom =
+        std::min(pointer.at.y + pointer.reach, static_cast<int32_t>(with_screen.height));
+    for (int32_t row = top; row < bottom; ++row)
+        for (int32_t column = left; column < right; ++column) {
+            const std::size_t at = (static_cast<std::size_t>(row) * with_screen.width +
+                                    static_cast<std::size_t>(column)) *
+                                   3U;
+            if (with_screen.rgb[at] != closed.rgb[at] ||
+                with_screen.rgb[at + 1] != closed.rgb[at + 1] ||
+                with_screen.rgb[at + 2] != closed.rgb[at + 2])
+                ++differing;
+        }
+    return differing;
+}
+
 // ---------------------------------------------------------------------------------------------
 // The layer's own check of screens that are not opaque, and of the information key
 
@@ -634,40 +661,6 @@ std::size_t differing_pixels(
     for (std::size_t at = 0; at + pixel_bytes <= first.size(); at += pixel_bytes)
         if (std::memcmp(first.data() + at, second.data() + at, pixel_bytes) != 0)
             ++differing;
-    return differing;
-}
-
-/// Counts the pixels of the cursor's square in which two window frames differ.
-///
-/// @param with_screen the window while an OA screen shows
-/// @param closed the window with no OA screen open
-/// @param pointer where the pointer rests, and how far the cursor may draw
-/// @return the pixels of the square that differ; every pixel of it when the
-///     frames' sizes differ
-std::size_t cursor_square_differences(
-    const artless::Surface& with_screen, const artless::Surface& closed, const LayerPointer& pointer
-) noexcept {
-    if (with_screen.width != closed.width || with_screen.height != closed.height ||
-        with_screen.rgb.size() != closed.rgb.size())
-        return static_cast<std::size_t>(pointer.reach) * 2U *
-               static_cast<std::size_t>(pointer.reach) * 2U;
-    std::size_t differing = 0;
-    const int32_t left = std::max(pointer.at.x - pointer.reach, 0);
-    const int32_t top = std::max(pointer.at.y - pointer.reach, 0);
-    const int32_t right =
-        std::min(pointer.at.x + pointer.reach, static_cast<int32_t>(with_screen.width));
-    const int32_t bottom =
-        std::min(pointer.at.y + pointer.reach, static_cast<int32_t>(with_screen.height));
-    for (int32_t row = top; row < bottom; ++row)
-        for (int32_t column = left; column < right; ++column) {
-            const std::size_t at = (static_cast<std::size_t>(row) * with_screen.width +
-                                    static_cast<std::size_t>(column)) *
-                                   3U;
-            if (with_screen.rgb[at] != closed.rgb[at] ||
-                with_screen.rgb[at + 1] != closed.rgb[at + 1] ||
-                with_screen.rgb[at + 2] != closed.rgb[at + 2])
-                ++differing;
-        }
     return differing;
 }
 

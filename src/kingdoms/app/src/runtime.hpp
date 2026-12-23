@@ -386,6 +386,14 @@ struct Runtime {
     bool information{};
     bool hardware_cursor{};
     bool system_pointer{};
+    /// The cursor frame cursor_set() gave last: its 1-5-5-5 samples, and the
+    /// 32-bit colours the system pointer is made from.
+    std::vector<uint16_t> cursor_samples{};
+    std::vector<uint32_t> cursor_colours{};
+    /// Whether OA_KINGDOMS_POINTER_CURSOR is 1, once read, and the line the
+    /// run last wrote about the system pointer under it.
+    std::optional<bool> pointer_report{};
+    std::string pointer_reported{};
     /// The size the window showed at after its last events.
     ui::screens_options::Size window_size{};
     /// What clicks did, waiting for standard output.

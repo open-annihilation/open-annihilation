@@ -3,6 +3,8 @@
 
 #include "oa/kingdoms/media/video.hpp"
 
+#include "oa/present/drawing/cursor.hpp"
+
 #include <algorithm>
 #include <cstring>
 #include <iterator>
@@ -48,6 +50,94 @@ Fn* need(Fn* fn, const char* name) {
 uint32_t milliseconds(const ClockHooks& clock) {
     const double seconds = need(clock.seconds, "seconds")(clock.context);
     return static_cast<uint32_t>(static_cast<int64_t>(seconds * second_ms));
+}
+
+/// Subtracts screen coordinates with 32-bit wraparound.
+int32_t apart(int32_t position, int32_t origin) {
+    return static_cast<int32_t>(static_cast<uint32_t>(position) - static_cast<uint32_t>(origin));
+}
+
+/// Gets the area up to but excluding the next column and row.
+render::CursorArea area_at(int32_t x, int32_t y, int32_t width, int32_t height) {
+    return {
+        x,
+        y,
+        static_cast<int32_t>(static_cast<uint32_t>(x) + static_cast<uint32_t>(width)),
+        static_cast<int32_t>(static_cast<uint32_t>(y) + static_cast<uint32_t>(height))
+    };
+}
+
+/// Resolves a picture or surface the cursor draw needs.
+template <class T>
+T& cursor_record(const render::PictureAccess& access, oa_ref32 reference) {
+    auto* found = need(access.resolve, "resolve picture reference")(access.context, reference);
+    if (!found)
+        not_implemented("resolve cursor record");
+    return *reinterpret_cast<T*>(found);
+}
+
+/// Moves the drawn cursor to the pointer, keeping the screen under it where
+/// the old and new places overlap, and tells the display both areas.
+void move_drawn_cursor(DisplayTables& display, const CursorHooks& hooks) {
+    namespace drawing = oa::present::drawing;
+    const auto& access = hooks.pictures;
+    render::CursorUpdate& update = *hooks.update;
+    int32_t pointer_x{}, pointer_y{};
+    need(hooks.input.position, "cursor position")(hooks.input.context, pointer_x, pointer_y);
+    display.mouse.x = pointer_x;
+    display.mouse.y = pointer_y;
+    const auto& picture = cursor_record<render::Picture>(access, display.cursor);
+    const int32_t x = apart(pointer_x, picture.origin_x);
+    const int32_t y = apart(pointer_y, picture.origin_y);
+    auto& saved = cursor_record<render::PictureSurface>(access, display.saved_cursor[0]);
+    auto& capture = cursor_record<render::PictureSurface>(access, display.saved_cursor[1]);
+    auto& composed = cursor_record<render::PictureSurface>(access, display.saved_cursor[2]);
+    // The scratch surfaces take the picture's shape and keep their clips.
+    const auto shaped = [&picture](render::PictureSurface& surface) {
+        surface.width = picture.width;
+        surface.height = picture.height;
+        surface.pitch = picture.width;
+    };
+    shaped(capture);
+    shaped(composed);
+    update.first = area_at(display.cursor_x, display.cursor_y, saved.width, saved.height);
+    update.second = area_at(x, y, picture.width, picture.height);
+    auto target_plane = drawing::plane_of(access, update.target);
+    auto saved_plane = drawing::plane_of(access, saved);
+    auto capture_plane = drawing::plane_of(access, capture);
+    auto composed_plane = drawing::plane_of(access, composed);
+    int32_t saved_x = display.cursor_x;
+    int32_t saved_y = display.cursor_y;
+    drawing::move_cursor(
+        target_plane,
+        saved_plane,
+        capture_plane,
+        composed_plane,
+        saved_x,
+        saved_y,
+        x,
+        y,
+        [&](drawing::Plane<uint8_t>&) {
+            // The tree's draw reads the tables the display lists.
+            render::CursorDisplay tables{};
+            tables.alpha = display.alpha;
+            render::reset_clip(composed, access);
+            render::render_blit_frame_tree(
+                composed,
+                picture,
+                picture.origin_x,
+                picture.origin_y,
+                0,
+                access,
+                tables,
+                hooks.input
+            );
+        }
+    );
+    shaped(saved);
+    display.cursor_x = saved_x;
+    display.cursor_y = saved_y;
+    render::end_cursor_update(update.target, update.first, &update.second);
 }
 
 /// Returns a null reference when an image cannot be allocated.
@@ -240,20 +330,8 @@ void video_draw_cursor_thread(DisplayTables& display, CursorLock& lock, const Cu
                 not_implemented("cursor update");
             // The worker owns only the position and saved origin. Leave the
             // input queue and worker control words with their writers.
-            render::CursorDisplay cursor{};
-            cursor.alpha = display.alpha;
-            cursor.sample = display.mouse;
-            cursor.picture = display.cursor;
-            cursor.saved_x = display.cursor_x;
-            cursor.saved_y = display.cursor_y;
-            cursor.backing = display.saved_cursor[0];
-            cursor.capture = display.saved_cursor[1];
-            cursor.composed = display.saved_cursor[2];
-            cursor.enabled = static_cast<int32_t>(display.cursor_enabled);
-            render::render_blit_image_block(cursor, hooks.pictures, hooks.input, *hooks.update);
-            display.mouse = cursor.sample;
-            display.cursor_x = cursor.saved_x;
-            display.cursor_y = cursor.saved_y;
+            if (display.cursor_enabled && render::begin_cursor_update(hooks.update->target))
+                move_drawn_cursor(display, hooks);
         }
         if (!previous) {
             lock.owner = 0;

@@ -384,6 +384,57 @@ void Runtime::overlay_gaf_sequence(
     blit_gaf_frame(destination, *rendered.frame, x, y, palette);
 }
 
+oa::present::CursorPicture Runtime::cursor_set_frame(void* context, int32_t cursor, int32_t tick) {
+    auto& runtime = *static_cast<Runtime*>(context);
+    const oa::formats::gaf::Frame* image = nullptr;
+    if (cursor == oa::present::shown_cursor) {
+        image = runtime.cursor_image_;
+    } else if (cursor >= 0 && tick >= 0) {
+        const auto& sequences = runtime.cursor_gaf_.sequences;
+        const auto number = static_cast<std::size_t>(cursor);
+        const auto index = static_cast<std::size_t>(tick);
+        if (number < sequences.size() && index < sequences[number].frames.size())
+            image = &sequences[number].frames[index];
+    }
+    if (image == nullptr)
+        return {};
+    auto rendered = oa::formats::gaf::render_normal(*image);
+    if (!rendered.ok())
+        return {};
+    runtime.cursor_set_picture_ = std::move(*rendered.frame);
+    const auto& frame = runtime.cursor_set_picture_;
+    oa::present::CursorPicture picture;
+    picture.width = frame.width;
+    picture.height = frame.height;
+    picture.hot_x = frame.origin_x;
+    picture.hot_y = frame.origin_y;
+    picture.indices = frame.pixels;
+    picture.coverage = frame.coverage;
+    return picture;
+}
+
+oa::present::drawing::Plane<Runtime::CursorTexel>
+Runtime::shown_cursor_plane(oa::present::CursorPicture& picture) {
+    picture = cursor_set_.frame != nullptr
+                  ? cursor_set_.frame(cursor_set_.context, oa::present::shown_cursor, 0)
+                  : oa::present::CursorPicture{};
+    if (picture.width <= 0 || picture.height <= 0)
+        return {};
+    const auto count =
+        static_cast<std::size_t>(picture.width) * static_cast<std::size_t>(picture.height);
+    cursor_texels_.assign(count, CursorTexel{});
+    // A pixel the frame has no coverage for is clear.
+    const std::size_t given = std::min({count, picture.indices.size(), picture.coverage.size()});
+    for (std::size_t offset = 0; offset < given; ++offset)
+        cursor_texels_[offset] = {picture.indices[offset], picture.coverage[offset]};
+    return {
+        cursor_texels_.data(),
+        picture.width * static_cast<int32_t>(sizeof(CursorTexel)),
+        picture.width,
+        picture.height
+    };
+}
+
 void Runtime::load_game_cursors() {
     try {
         append_gaf_file(cursor_gaf_, "anims/CURSORS.GAF");
@@ -394,6 +445,15 @@ void Runtime::load_game_cursors() {
         std::cerr << "CURSORS.GAF unavailable: " << error.what() << '\n';
         cursors_loaded_ = false;
     }
+    // The cursor drawing and the system's pointer read the frames through
+    // the set. System cursors made from an earlier load go.
+    cursor_set_ = {};
+    if (cursors_loaded_)
+        cursor_set_ = {
+            this, static_cast<int32_t>(cursor_gaf_.sequences.size()), &Runtime::cursor_set_frame
+        };
+    hardware_cursors_.clear();
+    hardware_cursor_refused_ = false;
     // The game's cursors take the system pointer's place wherever the game
     // draws them.
     apply_system_pointer(false);
@@ -626,32 +686,67 @@ void Runtime::tick_and_draw_cursor() {
         cursor_y = touch.y;
     } else if (!pointer_shows_cursor())
         return;
-    const auto rendered = oa::formats::gaf::render_normal(*cursor_image_);
-    if (!rendered.ok())
+    // The system's pointer carries the cursor.
+    if (hardware_cursor_in_use())
         return;
-    const auto& frame = *rendered.frame;
+    oa::present::CursorPicture frame;
+    const auto shape = shown_cursor_plane(frame);
+    if (shape.width == 0)
+        return;
     const auto& pal = match_palette_.size() >= 1024 ? match_palette_ : resources_.gui_palette;
+    if (size_percent == 100) {
+        // The cursor at its own size: each pixel the frame drew takes its
+        // palette colour, its hot spot on the pointer's point.
+        struct Rgb {
+            uint8_t red;
+            uint8_t green;
+            uint8_t blue;
+        };
+
+        if (surface_.rgb.size() <
+            static_cast<std::size_t>(surface_.width) * surface_.height * sizeof(Rgb))
+            return;
+        oa::present::drawing::Plane<Rgb> picture{
+            reinterpret_cast<Rgb*>(surface_.rgb.data()),
+            static_cast<int32_t>(surface_.width * sizeof(Rgb)),
+            static_cast<int32_t>(surface_.width),
+            static_cast<int32_t>(surface_.height)
+        };
+        oa::present::drawing::paint_cursor(
+            picture,
+            shape,
+            static_cast<int>(cursor_x) - frame.hot_x,
+            static_cast<int>(cursor_y) - frame.hot_y,
+            [&pal](Rgb* out, CursorTexel in) {
+                const auto pal_i = static_cast<std::size_t>(in.index) * 4U;
+                if (in.covered == 0 || pal_i + 2 >= pal.size())
+                    return;
+                *out = {pal[pal_i], pal[pal_i + 1], pal[pal_i + 2]};
+            }
+        );
+        return;
+    }
     // The picture of a match drawn without layers is the window's own
     // pixels: an enlarged cursor is each sprite pixel repeated over the
     // pixels it covers, its hot spot on the pointer's point.
     const auto enlarged = [size_percent](int pixels) { return pixels * size_percent / 100; };
-    const int destination_x = static_cast<int>(cursor_x) - enlarged(frame.origin_x);
-    const int destination_y = static_cast<int>(cursor_y) - enlarged(frame.origin_y);
+    const int destination_x = static_cast<int>(cursor_x) - enlarged(frame.hot_x);
+    const int destination_y = static_cast<int>(cursor_y) - enlarged(frame.hot_y);
     for (int row = 0; row < enlarged(frame.height); ++row) {
         // The sprite row and column whose middle the picture's pixel falls on.
         const auto source_row = static_cast<std::size_t>((2 * row + 1) * 100 / (2 * size_percent));
         for (int column = 0; column < enlarged(frame.width); ++column) {
             const auto source_column =
                 static_cast<std::size_t>((2 * column + 1) * 100 / (2 * size_percent));
-            const auto offset = source_row * frame.width + source_column;
-            if (offset >= frame.coverage.size() || frame.coverage[offset] == 0)
+            const auto offset = source_row * static_cast<std::size_t>(frame.width) + source_column;
+            if (offset >= cursor_texels_.size() || cursor_texels_[offset].covered == 0)
                 continue;
             const int x = destination_x + column;
             const int y = destination_y + row;
             if (x < 0 || y < 0 || x >= static_cast<int>(surface_.width) ||
                 y >= static_cast<int>(surface_.height))
                 continue;
-            const auto pal_i = static_cast<std::size_t>(frame.pixels[offset]) * 4U;
+            const auto pal_i = static_cast<std::size_t>(cursor_texels_[offset].index) * 4U;
             if (pal_i + 2 >= pal.size())
                 continue;
             const auto di =

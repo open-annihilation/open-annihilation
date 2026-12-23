@@ -67,6 +67,7 @@
 #include "oa/formats/tsf.hpp"
 #include "oa/kingdoms/ui/text/fonts.hpp"
 #include "oa/present/drawing/copy.hpp"
+#include "oa/present/drawing/cursor.hpp"
 #include "oa/kingdoms/app/extension.hpp"
 #include "oa/kingdoms/present/blit.hpp"
 #include "oa/kingdoms/data/defs_sides.hpp"
@@ -245,6 +246,30 @@ bool draw_pointer(Runtime& runtime);
 /// Returns the game's cursor in a picture of its own, its hotspot at the
 /// centre, or null once drawing it has failed the run.
 const Frame* cursor_picture(Runtime& runtime);
+
+/// Gives the Kingdoms cursors as the shared cursor drawing reads them
+/// (oa/present/drawing/cursor.hpp). A cursor's number is the place of its
+/// sequence in `anims/cursors.gaf`, from 0: a caller that holds a sequence
+/// name, as the battle's chooser does, asks cursor_number() for it. `tick`
+/// is the frame of that sequence. The picture is the frame's 1-5-5-5
+/// samples, trimmed to what the frame draws, with the colour key of a clear
+/// sample and the hot spot the pointer's point takes.
+///
+/// @param runtime the run, whose files and picture cache the frames are read
+///     through; it holds the samples until the next frame is asked for
+/// @return the set; its context is `runtime`
+[[nodiscard]] oa::present::CursorSet cursor_set(Runtime& runtime);
+
+/// Shows the pointer's cursor as the system pointer when the player's
+/// hardware-cursor setting asks for it, and hides the system pointer when it
+/// does not. An open options dialog's own box is the setting while it is open.
+///
+/// @param runtime the run and its window
+/// @param sequence the cursor sequence the pointer shows now
+/// @param frame that sequence's animation index
+/// @return true when the game still draws the cursor itself: the setting is
+///     off, there is no window, or the system refused the cursor
+bool present_pointer_cursor(Runtime& runtime, std::string_view sequence, int32_t frame);
 
 /// The game hooks' step: steps the battle on screen.
 bool step_game(void* context);

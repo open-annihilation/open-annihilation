@@ -11,6 +11,7 @@
 #include "device_events.hpp"
 
 #include "oa/app/shell/full_screen.hpp"
+#include "oa/app/shell/hardware_cursor.hpp"
 #include "oa/app/shell/memory_guard.hpp"
 #include "oa/app/shell/render_host.hpp"
 #include "oa/app/shell/scaled_world.hpp"
@@ -32,7 +33,9 @@ struct Window::Parts {
     SDL_Window* window{};
     /// The mode Alt+Enter last asked for and the Screen size full screen uses.
     oa::app::FullScreenSwitch full_screen{};
-    std::unique_ptr<SDL_Cursor, decltype(&SDL_DestroyCursor)> cursor{nullptr, SDL_DestroyCursor};
+    /// The system cursors made from the game's cursor frames, kept until the
+    /// window closes.
+    oa::app::HardwareCursorCache cursors{};
     oa::app::RendererHost host{};
     oa::app::TiledTexture texture{};
     /// The dialog's picture, and the revision of it the texture holds.

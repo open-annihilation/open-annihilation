@@ -1578,6 +1578,7 @@ set(oa_game_self_check_sources src/app/runtime_checks.cpp src/app/runtime_order_
   src/app/runtime_check_support.cpp
   src/app/runtime_pointer_check.cpp src/app/runtime_key_table_check.cpp
   src/app/runtime_key_latches_check.cpp
+  src/app/runtime_hardware_cursor_check.cpp
   src/app/runtime_hold_confirm_check.cpp
   src/app/runtime_order_wheel_check.cpp
   src/app/runtime_away_pause_check.cpp
@@ -5448,6 +5449,20 @@ endforeach()
         --preferences-file "${oa_key_latches_dir}/key-latches.conf")
       set_tests_properties(native-key-latches PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
         WORKING_DIRECTORY "${oa_key_latches_dir}"
+        ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
+      # Hardware cursor in a window, on the main menu and in a skirmish: off,
+      # the game draws its cursor; on, the system's pointer is the game's
+      # cursor, standard output names each change of it and the window holds
+      # no cursor. A gamepad's photo, a middle-click pan and the end screen
+      # before its panel hide it, touch controls keep the game's cursor, and
+      # a screen the system's pointer drives gets the system's arrow.
+      set(oa_hardware_cursor_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/hardware-cursor")
+      file(MAKE_DIRECTORY "${oa_hardware_cursor_dir}")
+      add_test(NAME native-hardware-cursor COMMAND oa-game --game-dir "${OA_GAME_DIR}"
+        --skip-intro --mute --check-hardware-cursor
+        --preferences-file "${oa_hardware_cursor_dir}/hardware-cursor.conf")
+      set_tests_properties(native-hardware-cursor PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+        WORKING_DIRECTORY "${oa_hardware_cursor_dir}"
         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
       # Hold to confirm: self-destruct, the order button and the surrender
       # question, on a skirmish. The setting starts off.

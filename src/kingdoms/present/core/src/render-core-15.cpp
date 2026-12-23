@@ -411,13 +411,12 @@ int32_t displacement(int32_t position, int32_t origin) {
     return static_cast<int32_t>(static_cast<uint32_t>(position) - static_cast<uint32_t>(origin));
 }
 
-/// Resizes cursor planes on an extent change and saves the underlying pixels before drawing.
-void compose_cursor(KingdomsSoftwareBackend& backend, SoftwareHooks& hooks) {
+/// Takes the pending cursor shape, resizing the cursor planes when its
+/// extent changed, and reads where the pointer is on the window.
+void follow_pointer(KingdomsSoftwareBackend& backend, SoftwareHooks& hooks) {
     auto fields = software_fields(backend);
-    auto shape = current_shape(backend.draw);
+    const auto shape = current_shape(backend.draw);
     const auto next = fields.frame.next;
-    if (!shape.texture && !next.texture)
-        return;
     if (next.texture && next.texture != shape.texture) {
         if (next.width != shape.width || next.height != shape.height) {
             for (size_t i = 0; i < saved_planes; ++i)
@@ -437,7 +436,6 @@ void compose_cursor(KingdomsSoftwareBackend& backend, SoftwareHooks& hooks) {
         require_hook(hooks.prepare, "prepare cursor pixels", not_implemented)(
             hooks.context, backend
         );
-        shape = current_shape(backend.draw);
         fields = software_fields(backend);
     }
     const auto settings = draw_settings(backend);
@@ -449,32 +447,6 @@ void compose_cursor(KingdomsSoftwareBackend& backend, SoftwareHooks& hooks) {
     fields.frame.cursor_x = displacement(x, left);
     fields.frame.cursor_y = displacement(y, top);
     set_software_fields(backend, fields);
-    require_hook(hooks.save, "render_copy_clipped_pixels", not_implemented)(
-        hooks.context, backend, fields.frame.saved[0], fields.display.frame, settings.width
-    );
-    if (fields.display.convert) {
-        constexpr uint32_t blue = 31;
-        const auto count = static_cast<int32_t>(
-            static_cast<uint32_t>(shape.width) * static_cast<uint32_t>(shape.height)
-        );
-        auto* pixels = display_bytes(hooks.access, fields.frame.saved[0]);
-        for (int32_t i = 0; i < count; ++i) {
-            const auto sample = base::bytes::load_le16(pixels);
-            base::bytes::store_le16(pixels, static_cast<uint16_t>(sample * 2u - (sample & blue)));
-            pixels += sizeof(uint16_t);
-        }
-    }
-    require_hook(hooks.paint, "render_copy_masked_pixels", not_implemented)(
-        hooks.context,
-        backend,
-        0,
-        fields.display.frame,
-        displacement(fields.frame.cursor_x, shape.hot_x),
-        displacement(fields.frame.cursor_y, shape.hot_y),
-        settings.width,
-        settings.height,
-        settings.width
-    );
 }
 
 /// Copies the frame through the window's drawing context.
@@ -501,8 +473,55 @@ void show_window(const DrawSettings& settings, oa_ref32 memory, SoftwareHooks& h
 
 void SoftwareBackend::present(KingdomsSoftwareBackend& backend, SoftwareHooks& hooks) {
     DisplayGuard guard(hooks.lock);
-    if (backend.draw.draw_mark)
-        compose_cursor(backend, hooks);
+    if (backend.draw.draw_mark &&
+        (current_shape(backend.draw).texture || software_fields(backend).frame.next.texture)) {
+        namespace drawing = oa::present::drawing;
+        follow_pointer(backend, hooks);
+        auto state = software_fields(backend);
+        const auto shape = current_shape(backend.draw);
+        const auto mode = draw_settings(backend);
+        const int32_t x = displacement(state.frame.cursor_x, shape.hot_x);
+        const int32_t y = displacement(state.frame.cursor_y, shape.hot_y);
+        // The pixels under the cursor are kept before it is drawn on the frame.
+        auto frame = frame_plane(
+            display_bytes(hooks.access, state.display.frame), mode.width, mode.width, mode.height
+        );
+        auto* kept = display_bytes(hooks.access, state.frame.saved[0]);
+        auto under = frame_plane(kept, shape.width, shape.width, shape.height);
+        drawing::save_under(under, frame, x, y, copy_sample_pairs);
+        if (cursor_reaches_columns(x, shape.width, mode.width)) {
+            state.frame.phase = 1;
+            set_software_fields(backend, state);
+        }
+        if (state.display.convert) {
+            constexpr uint32_t blue = 31;
+            const auto count = static_cast<int32_t>(
+                static_cast<uint32_t>(shape.width) * static_cast<uint32_t>(shape.height)
+            );
+            auto* pixels = kept;
+            for (int32_t i = 0; i < count; ++i) {
+                const auto sample = base::bytes::load_le16(pixels);
+                base::bytes::store_le16(
+                    pixels, static_cast<uint16_t>(sample * 2u - (sample & blue))
+                );
+                pixels += sizeof(uint16_t);
+            }
+        }
+        // The cursor's own picture is drawn, not the cached copy.
+        const auto extent = drawn_extent(shape);
+        if (shape.texture && cursor_reaches_columns(x, extent.width, mode.width)) {
+            const auto& picture = require_hook(hooks.picture, "cursor picture", not_implemented)(
+                hooks.context, shape.texture
+            );
+            const auto drawn = frame_plane(
+                display_bytes(hooks.access, picture.pixels),
+                shape.width,
+                extent.width,
+                extent.height
+            );
+            drawing::paint_cursor(frame, drawn, x, y, put_opaque_sample);
+        }
+    }
     const auto fields = software_fields(backend);
     const auto settings = draw_settings(backend);
     if (!fullscreen(backend)) {

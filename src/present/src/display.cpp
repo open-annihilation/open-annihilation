@@ -9,6 +9,7 @@
 #include "oa/present/surface.hpp"
 
 #include "drawing_access.hpp"
+#include "oa/present/drawing/cursor.hpp"
 #include "oa/present/drawing/display.hpp"
 #include "oa/present/drawing/fnt.hpp"
 
@@ -166,18 +167,26 @@ void set_cursor_overlay_visible(int32_t visible) noexcept {
 }
 
 void draw_cursor_overlay(DisplayContext& display, Surface& target) noexcept {
-    CursorOverlay& cursor = display.cursor;
-    if (cursor.enabled == 0 || cursor.visible == 0 || cursor.sprite == nullptr ||
-        cursor.backing == nullptr) {
+    drawing::CursorOverlay<uint8_t>& cursor = display.cursor;
+    const auto* sprite = static_cast<const Sprite*>(cursor.picture);
+    if (cursor.enabled == 0 || cursor.visible == 0 || sprite == nullptr ||
+        cursor.backing.pixels == nullptr) {
         return;
     }
-    cursor.backing->width = cursor.sprite->width;
-    cursor.backing->height = cursor.sprite->height;
-    cursor.backing->pitch = cursor.sprite->width;
-    cursor.save_x = cursor.x - cursor.sprite->origin_x;
-    cursor.save_y = cursor.y - cursor.sprite->origin_y;
-    blit_surface(cursor.backing, &target, -cursor.save_x, -cursor.save_y);
-    draw_sprite(&target, cursor.sprite, cursor.x, cursor.y);
+    cursor.backing.width = sprite->width;
+    cursor.backing.height = sprite->height;
+    cursor.backing.pitch = sprite->width;
+    cursor.save_x = cursor.x - sprite->origin_x;
+    cursor.save_y = cursor.y - sprite->origin_y;
+    // The frame's own hot spot shifts what lies under the cursor, as it
+    // shifts a copy from the frame.
+    drawing::save_under(
+        cursor.backing,
+        drawing::plane_of(game_drawing, target),
+        cursor.save_x + target.origin_x,
+        cursor.save_y + target.origin_y
+    );
+    draw_sprite(&target, sprite, cursor.x, cursor.y);
 }
 
 int32_t clear_surface(Surface* surface, uint8_t color) noexcept {

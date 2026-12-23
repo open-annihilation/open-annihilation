@@ -911,6 +911,8 @@ EngineSettings read_settings(
             interface_size_from_text(found->second).value_or(settings.interface_size);
     if (const auto found = values.find(std::string{key::cursor_size}); found != values.end())
         settings.cursor_size = cursor_size_from_text(found->second).value_or(settings.cursor_size);
+    if (const auto number = stored_number(values, key::hardware_cursor))
+        settings.hardware_cursor = *number > 0;
     for (const TextSwitch& entry : text_switches)
         if (const auto number = stored_number(values, entry.key))
             settings.*entry.member = *number > 0;
@@ -1581,6 +1583,14 @@ void write_settings(
         std::string{cursor_size_text(chosen.cursor_size)},
         chosen.cursor_size != opened.cursor_size,
         chosen.cursor_size == defaults.cursor_size,
+        restored
+    );
+    store(
+        values,
+        key::hardware_cursor,
+        switch_text(chosen.hardware_cursor),
+        chosen.hardware_cursor != opened.hardware_cursor,
+        chosen.hardware_cursor == defaults.hardware_cursor,
         restored
     );
     store_word(

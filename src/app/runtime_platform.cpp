@@ -106,6 +106,10 @@ bool Runtime::system_pointer_wanted() const {
 void Runtime::apply_system_pointer(bool redraw) {
     if (sdl_.window == nullptr)
         return;
+    // The pointer carries the game's cursor: apply_hardware_cursor shows and
+    // hides it, and a null cursor here would not be that cursor set again.
+    if (hardware_cursor_in_use())
+        return;
     const bool wanted = system_pointer_wanted();
     if (SDL_CursorVisible() != wanted) {
         if (wanted)

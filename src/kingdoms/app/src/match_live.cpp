@@ -150,6 +150,20 @@ int32_t battle_cursor_frame(LiveBattle& battle) {
     return controls ? controls->cursor_frame(battle_cursor(battle)) : 0;
 }
 
+void report_battle_cursor(
+    LiveBattle& battle, std::string_view sequence, int32_t frame, std::vector<std::string>& messages
+) {
+    auto& state = *battle.state;
+    if (!state.pointer_cursor_report ||
+        (state.reported_cursor == sequence && state.reported_cursor_frame == frame))
+        return;
+    state.reported_cursor = sequence;
+    state.reported_cursor_frame = frame;
+    messages.push_back(
+        "Cursor picture " + std::string(sequence) + " frame " + std::to_string(frame)
+    );
+}
+
 std::shared_ptr<LiveBattle>
 begin_battle(const platform::Options& options, bool external_saves, PicturePace* pace) {
     auto battle = std::make_shared<LiveBattle>();

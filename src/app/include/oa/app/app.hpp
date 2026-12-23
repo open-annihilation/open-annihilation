@@ -696,6 +696,8 @@ struct Options {
     bool check_kill_board = false;
     // Latches Shift and Space from a scratch layout, then sticky Ctrl and Alt.
     bool check_key_latches = false;
+    // Shows the game's cursor as the system's pointer on the menu and in a skirmish.
+    bool check_hardware_cursor = false;
     // Holds self-destruct and the surrender question's Yes for the long-press time.
     bool check_hold_confirm = false;
     // Opens the order wheel from a held mouse button on a skirmish.

@@ -803,6 +803,26 @@ latched the closing key and drew a backdrop.
   match's window the same way, over the match's layers, at 100%, 200% and
   300%, in the cursor's square: the bars of a match draw a clock that
   frames do not hold still.
+- **The hardware cursor.** Settings › User Interface's **Hardware cursor**
+  (`EngineSettings::hardware_cursor`, off by default) has the system draw
+  the game's cursor as its own pointer. `Runtime::apply_hardware_cursor`
+  runs once a frame after the frame's cursor is chosen: it reads the shown
+  frame from the render profile's cursors (`GameRenderProfile::cursors`,
+  filled by `load_game_cursors`), colours it by the palette and the display
+  gamma, and hands it to `oa::app::set_hardware_cursor`
+  (`oa/app/shell/hardware_cursor.hpp`), which makes one system cursor for
+  a frame, shows it again when the frame returns, and writes
+  `SDL cursor set` to standard output when the system's cursor changes. A
+  change of palette or gamma frees the cursors made. While
+  `hardware_cursor_in_use()` is true, `tick_and_draw_cursor` and
+  `present_software_cursor` draw no cursor, at any Cursor size, and
+  `apply_system_pointer` leaves the pointer alone; the system's cursor is
+  the sprite's own size. The pointer is hidden where the game shows no
+  cursor: a photo framed by a finger or a gamepad, a middle-click pan and
+  the end screen before its panel. With touch controls the predicate is
+  false and the game draws the cursor at the touch's point; a screen the
+  system's pointer drives gets the system's arrow. `native-hardware-cursor`
+  holds all of this in a window.
 - **The in-game OA Settings button.** The in-game menu has one OA button,
   under Resume, as wide as it from its left edge (`match_button_rect`, 96
   by 24 source pixels at (14, 455), placed in the column at its own scale,

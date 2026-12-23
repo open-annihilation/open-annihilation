@@ -1093,6 +1093,13 @@ kept when you press OK.
   puts back the size the dialog opened with. The setting is
   `open-annihilation.cursor-size`, `100`, `150`, `200`, `300` or `400`;
   any other text reads as `100`.
+- **Hardware cursor**, Off or On, Off by default: your system draws the
+  game's cursor as its own pointer, so it moves with the mouse even when
+  the game's frames come slowly. It is the cursor's original size whatever
+  Cursor size says. Off, the game draws the cursor into each frame, as
+  the original game does. With touch controls the game always draws it.
+  It takes effect as you switch it. The setting is
+  `open-annihilation.hardware-cursor`, `1` or `0`.
 
 ## Accessibility
 

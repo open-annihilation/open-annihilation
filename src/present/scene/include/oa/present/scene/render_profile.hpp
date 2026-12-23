@@ -20,6 +20,8 @@
 
 namespace oa::present {
 
+struct CursorSet;
+
 /// The colours of one kind of picture. The spans stay valid until the match
 /// ends; their bytes change only between frames. An empty table is one the
 /// game has not got.
@@ -187,6 +189,11 @@ struct GameRenderProfile {
     /// The game's terrain pictures, heights and map light, read by the
     /// terrain atlas. Null: the game has no ground.
     const scene::TerrainSource* terrain{};
+
+    /// The game's cursor frames and hot spots (oa/present/drawing/cursor.hpp),
+    /// read by whatever shows the game's cursor. Null: the game has no
+    /// cursors, and the system's own pointer shows.
+    const CursorSet* cursors{};
 };
 
 } // namespace oa::present

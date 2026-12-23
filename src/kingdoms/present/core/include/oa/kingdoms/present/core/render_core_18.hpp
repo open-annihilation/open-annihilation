@@ -6,6 +6,7 @@
 
 #include "oa/kingdoms/present/core/render_core_04.hpp"
 #include "oa/kingdoms/present/core/render_core_15.hpp"
+#include "oa/present/drawing/cursor.hpp"
 
 #include <array>
 #include <cstdint>
@@ -96,8 +97,6 @@ struct FrameHooks {
     void* context{};
     /// Resolves a live pixel reference, including the first row of a bottom-up image.
     uint8_t* (*pixels)(void*, oa_ref32){};
-    /// Resolves the picture selected for the unconverted cursor.
-    const PictureSurface& (*picture)(void*, oa_ref32){};
     /// Locks the whole surface with no event. Fills the descriptor and returns signed status.
     int32_t (*lock)(void*, oa_ref32 surface, SurfaceDescription&, uint32_t flags){};
     /// Releases the whole surface. The result is ignored.
@@ -111,49 +110,66 @@ struct TextureHooks {
     int32_t (*measure)(void*, oa_ref32 operation, uint32_t mask, TextureLevels levels){};
 };
 
-/// Saves the part of the frame beneath the cursor.
-///
-/// @param[in,out] backend current display and cursor, marked as saved on horizontal overlap
-/// @param[out] under cursor-sized background storage
-/// @param frame first row of the displayed pixels
-/// @param pitch frame row stride in pixels
-/// @quirk Horizontal overlap marks the background saved even with no visible rows.
-void render_copy_clipped_pixels(
-    KingdomsSoftwareBackend& backend, uint8_t* under, const uint8_t* frame, int32_t pitch
-);
+/// One 16-bit sample of a frame or a cursor plane as its two bytes, low byte
+/// first. A frame's rows may start at any address.
+struct FrameSample {
+    uint8_t bytes[2]{};
+};
 
-/// Restores the visible part of a saved cursor background.
+/// Describes a frame or cursor buffer for the shared cursor drawing.
 ///
-/// @param backend current display and cursor, retaining the saved mark
-/// @param under cursor-sized background storage
-/// @param[in,out] frame first row of the displayed pixels
-/// @param pitch frame row stride in pixels
-void render_restore_clipped_pixels(
-    const KingdomsSoftwareBackend& backend, const uint8_t* under, uint8_t* frame, int32_t pitch
-);
+/// @param pixels first row
+/// @param pitch samples from one row to the next
+/// @param width samples drawn or kept in a row
+/// @param height rows
+/// @return the plane
+[[nodiscard]] oa::present::drawing::Plane<FrameSample>
+frame_plane(uint8_t* pixels, int32_t pitch, int32_t width, int32_t height) noexcept;
 
-/// Draws opaque cursor samples within the scaled extent.
+/// Tells whether any column of a cursor lies on the frame.
 ///
-/// @param backend cursor shape and cached pixels
-/// @param converted nonzero for nonblack cached samples, zero for the picture's opacity bit
-/// @param[in,out] frame first row of the displayed pixels
-/// @param x left edge in pixels
-/// @param y top edge in pixels
-/// @param right exclusive right limit in pixels
-/// @param bottom exclusive bottom limit in pixels
-/// @param pitch frame row stride in pixels
-/// @param hooks picture and pixel access
-void render_copy_masked_pixels(
-    const KingdomsSoftwareBackend& backend,
-    uint8_t converted,
-    uint8_t* frame,
-    int32_t x,
-    int32_t y,
-    int32_t right,
-    int32_t bottom,
-    int32_t pitch,
-    const FrameHooks& hooks
-);
+/// @param x left edge of the cursor in pixels
+/// @param width cursor width in pixels
+/// @param right exclusive right limit of the frame in pixels
+/// @return true when a column does, whichever rows the cursor covers
+/// @quirk A cursor above or below the frame still counts: its background is
+/// marked saved, and its pixels are looked up, with no visible rows.
+[[nodiscard]] bool cursor_reaches_columns(int32_t x, int32_t width, int32_t right) noexcept;
+
+/// The extent a cursor is drawn at: its size by its scale, truncated.
+struct CursorExtent {
+    int32_t width{};
+    int32_t height{};
+};
+
+/// Scales a cursor shape's size.
+///
+/// @param cursor the shape, with its two scales as bit patterns
+/// @return the drawn width and height in pixels
+[[nodiscard]] CursorExtent drawn_extent(const CursorShape& cursor) noexcept;
+
+/// Copies one row of samples for the pixels kept under the cursor: two
+/// samples at a time from the front, then a last odd one.
+///
+/// @param[out] out the row written
+/// @param in the row read
+/// @param width samples in the row
+/// @quirk Rows that overlap keep that order: a pair is read whole before it
+/// is written.
+void copy_sample_pairs(FrameSample* out, const FrameSample* in, int32_t width) noexcept;
+
+/// Writes one sample of the cached cursor, whose black samples are clear.
+///
+/// @param[out] out the frame's sample
+/// @param in the cursor's sample; zero leaves the frame as it is
+void put_cached_sample(FrameSample* out, FrameSample in) noexcept;
+
+/// Writes one sample of the cursor's own picture, whose samples carry an
+/// opaque bit.
+///
+/// @param[out] out the frame's sample
+/// @param in the picture's sample; without bit 15 it leaves the frame as it is
+void put_opaque_sample(FrameSample* out, FrameSample in) noexcept;
 
 /// Gets the display pixels or the cached frame.
 ///

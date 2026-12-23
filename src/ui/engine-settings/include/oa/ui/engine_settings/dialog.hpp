@@ -468,9 +468,10 @@ enum class Setting : uint8_t {
     effects_heading,       ///< Effects: the heading over the light and fog effects
     water_heading,         ///< Water: the heading over the water's effects
     play_any_game,         ///< Show Play Any Game: a switch
-    /// Cursor size: a drop-down of 100%, 150%, 200%, 300% and 400%, User
-    /// Interface's last row
+    /// Cursor size: a drop-down of 100%, 150%, 200%, 300% and 400%
     cursor_size,
+    /// Hardware cursor: a switch, User Interface's last row
+    hardware_cursor,
     effects_volume, ///< effects slider
     music_volume,   ///< music slider
     music_enabled,  ///< play the score

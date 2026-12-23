@@ -4,6 +4,7 @@
 // Clipped runs, pointer samples, cursor buffers and owned surfaces.
 #include "picture_cases.hpp"
 #include "oa/kingdoms/present/core/render_core_01.hpp"
+#include "oa/present/drawing/cursor.hpp"
 #include "oa/test/check.hpp"
 
 #include <cstddef>
@@ -2983,6 +2984,156 @@ struct PointerInput {
     core::CursorHooks hooks() { return {this, position, runs}; }
 };
 
+namespace drawing = oa::present::drawing;
+
+/// Subtracts screen coordinates with 32-bit wraparound.
+int32_t apart(int32_t position, int32_t origin) {
+    return static_cast<int32_t>(static_cast<uint32_t>(position) - static_cast<uint32_t>(origin));
+}
+
+/// Gets the area up to but excluding the next column and row.
+core::CursorArea area_at(int32_t x, int32_t y, int32_t width, int32_t height) {
+    return {
+        x,
+        y,
+        static_cast<int32_t>(static_cast<uint32_t>(x) + static_cast<uint32_t>(width)),
+        static_cast<int32_t>(static_cast<uint32_t>(y) + static_cast<uint32_t>(height))
+    };
+}
+
+/// Resolves a picture or surface of the cursor display.
+template <class T>
+T& cursor_record(const core::PictureAccess& access, core::PictureReference reference) {
+    return *reinterpret_cast<T*>(access.resolve(access.context, reference));
+}
+
+/// Gives a cursor surface the picture's shape and leaves its clip.
+void shape_to(core::PictureSurface& surface, const core::Picture& picture) {
+    surface.width = picture.width;
+    surface.height = picture.height;
+    surface.pitch = picture.width;
+}
+
+/// Asks where the pointer is and keeps it in the display's sample.
+void read_pointer(core::CursorDisplay& display, const core::CursorHooks& hooks) {
+    int32_t x{}, y{};
+    hooks.position(hooks.context, x, y);
+    display.sample.x = x;
+    display.sample.y = y;
+}
+
+// The recorded hides, put-backs, shows and moves of the drawn cursor run on
+// the shared restore_under, save_under and move_cursor. What the display
+// keeps around them (its hide count, the kept place, the areas it reports)
+// is written out here, since the engine's one caller is the video worker.
+
+/// Counts one more hide; the first puts the kept pixels back on the screen.
+void hide_cursor(core::CursorDisplay& display, const core::PictureAccess& access) {
+    constexpr int32_t worker_draws = 1;
+    if (display.threaded == worker_draws)
+        return;
+    const int32_t previous = display.hide_count;
+    display.hide_count = static_cast<int32_t>(static_cast<uint32_t>(previous) + 1u);
+    if (previous != 0)
+        return;
+    const auto& saved = cursor_record<core::PictureSurface>(access, display.backing);
+    auto screen =
+        drawing::plane_of(access, cursor_record<core::PictureSurface>(access, display.active));
+    drawing::restore_under(
+        screen,
+        drawing::plane_of(access, saved),
+        apart(display.saved_x, saved.origin_x),
+        apart(display.saved_y, saved.origin_y)
+    );
+}
+
+/// Puts the kept pixels back on the update's screen and reports their area.
+int32_t put_back_cursor(
+    const core::CursorDisplay& display,
+    const core::PictureAccess& access,
+    core::CursorUpdate& update
+) {
+    if (!display.enabled || !core::begin_cursor_update(update.target))
+        return 0;
+    const auto& saved = cursor_record<core::PictureSurface>(access, display.backing);
+    auto screen = drawing::plane_of(access, update.target);
+    drawing::restore_under(
+        screen, drawing::plane_of(access, saved), display.saved_x, display.saved_y
+    );
+    update.first = area_at(display.saved_x, display.saved_y, saved.width, saved.height);
+    return core::end_cursor_update(update.target, update.first, nullptr);
+}
+
+/// Keeps the screen under the pointer, then draws the cursor there.
+int32_t show_cursor(
+    core::CursorDisplay& display,
+    const core::PictureAccess& access,
+    const core::CursorHooks& hooks,
+    core::CursorUpdate& update
+) {
+    if (!display.enabled || !core::begin_cursor_update(update.target))
+        return 0;
+    read_pointer(display, hooks);
+    const auto& picture = cursor_record<core::Picture>(access, display.picture);
+    display.saved_x = apart(display.sample.x, picture.origin_x);
+    display.saved_y = apart(display.sample.y, picture.origin_y);
+    auto& saved = cursor_record<core::PictureSurface>(access, display.backing);
+    shape_to(saved, picture);
+    auto kept = drawing::plane_of(access, saved);
+    drawing::save_under(
+        kept, drawing::plane_of(access, update.target), display.saved_x, display.saved_y
+    );
+    core::render_blit_frame_tree(
+        update.target, picture, display.sample.x, display.sample.y, 0, access, display, hooks
+    );
+    update.first = area_at(display.saved_x, display.saved_y, picture.width, picture.height);
+    return core::end_cursor_update(update.target, update.first, nullptr);
+}
+
+/// Moves the drawn cursor to the pointer and reports the old and new areas.
+int32_t move_drawn_cursor(
+    core::CursorDisplay& display,
+    const core::PictureAccess& access,
+    const core::CursorHooks& hooks,
+    core::CursorUpdate& update
+) {
+    if (!display.enabled || !core::begin_cursor_update(update.target))
+        return 0;
+    read_pointer(display, hooks);
+    const auto& picture = cursor_record<core::Picture>(access, display.picture);
+    const int32_t x = apart(display.sample.x, picture.origin_x);
+    const int32_t y = apart(display.sample.y, picture.origin_y);
+    auto& capture = cursor_record<core::PictureSurface>(access, display.capture);
+    auto& composed = cursor_record<core::PictureSurface>(access, display.composed);
+    auto& saved = cursor_record<core::PictureSurface>(access, display.backing);
+    shape_to(capture, picture);
+    shape_to(composed, picture);
+    update.first = area_at(display.saved_x, display.saved_y, saved.width, saved.height);
+    update.second = area_at(x, y, picture.width, picture.height);
+    auto screen = drawing::plane_of(access, update.target);
+    auto kept = drawing::plane_of(access, saved);
+    auto fresh = drawing::plane_of(access, capture);
+    auto mixed = drawing::plane_of(access, composed);
+    drawing::move_cursor(
+        screen,
+        kept,
+        fresh,
+        mixed,
+        display.saved_x,
+        display.saved_y,
+        x,
+        y,
+        [&](drawing::Plane<uint8_t>&) {
+            core::reset_clip(composed, access);
+            core::render_blit_frame_tree(
+                composed, picture, picture.origin_x, picture.origin_y, 0, access, display, hooks
+            );
+        }
+    );
+    shape_to(saved, picture);
+    return core::end_cursor_update(update.target, update.first, &update.second);
+}
+
 /// Checks cursor draws and restores on the active display.
 void check_active() {
     check_cases(
@@ -3004,9 +3155,7 @@ void check_active() {
         hide_pointer_changes,
         [](const auto& c) { return cursor_buffers(c); },
         [](Buffers& b, const auto&) {
-            core::hide_software_cursor(
-                b.record<core::CursorDisplay>(hide_pointer_display), access_for(b)
-            );
+            hide_cursor(b.record<core::CursorDisplay>(hide_pointer_display), access_for(b));
         }
     );
 }
@@ -3039,13 +3188,13 @@ void check_updates(
         int32_t result{};
         switch (operation) {
         case CursorAction::restore:
-            result = core::restore_cursor_background(display, access_for(b), update);
+            result = put_back_cursor(display, access_for(b), update);
             break;
         case CursorAction::show:
-            result = core::show_software_cursor(display, access_for(b), input.hooks(), update);
+            result = show_cursor(display, access_for(b), input.hooks(), update);
             break;
         case CursorAction::move:
-            result = core::render_blit_image_block(display, access_for(b), input.hooks(), update);
+            result = move_drawn_cursor(display, access_for(b), input.hooks(), update);
             break;
         }
         OA_CHECK(matches(before, b, changes, c.first_change, c.change_count));

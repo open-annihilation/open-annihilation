@@ -301,6 +301,17 @@ prepare_skirmish_resume(LiveBattle& battle, const char* path);
 /// @return zero before the first pulse
 [[nodiscard]] int32_t battle_cursor_frame(LiveBattle& battle);
 
+/// Names the cursor picture a window is about to show, when the cursor
+/// report is on and the picture is not the one named last.
+/// @param battle live match
+/// @param sequence cursor sequence in the match archive
+/// @param frame that sequence's animation index
+/// @param[in,out] messages this frame's report lines; the battle's own
+///     report was already collected for the frame
+void report_battle_cursor(
+    LiveBattle& battle, std::string_view sequence, int32_t frame, std::vector<std::string>& messages
+);
+
 /// Routes view keys, selection and movement to a running match.
 /// @param[in,out] battle running match
 /// @param event key or pointer input in the battle view

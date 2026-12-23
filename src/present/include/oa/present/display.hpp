@@ -6,6 +6,7 @@
 // Process-wide display context: the back buffer, palette, lookup tables and
 // cursor overlay. Frames reach the platform through the RenderSink boundary.
 
+#include "oa/present/drawing/cursor.hpp"
 #include "oa/present/surface.h"
 
 #include <cstdint>
@@ -49,18 +50,6 @@ struct LockEntry {
     uint8_t presented = 0; // non-zero: unwind presents instead of unlocking
 };
 
-// Screen-space software cursor drawn over each presented frame.
-struct CursorOverlay {
-    int32_t x = 0;
-    int32_t y = 0;
-    const Sprite* sprite = nullptr;
-    int32_t save_x = 0;
-    int32_t save_y = 0;
-    Surface* backing = nullptr; // pixels under the cursor
-    int32_t enabled = 0;
-    int32_t visible = 0;
-};
-
 // One 12-byte display mode record (appended by the mode enumeration; pitch 0 when unknown).
 struct DisplayMode {
     int32_t width = 0;
@@ -98,7 +87,8 @@ struct DisplayContext {
     // returns it.
     uint32_t reserved_word = 0;
     uint16_t flags = 0; // DisplayFlag
-    CursorOverlay cursor{};
+    // The software cursor over each presented frame; its picture is a Sprite.
+    drawing::CursorOverlay<uint8_t> cursor{};
     Rect32 view_clip{}; // inclusive
     int32_t view_width = default_view_width;
     int32_t view_height = default_view_height;
@@ -202,10 +192,10 @@ void end_active_surface() noexcept;
 /// through the sink. Nothing happens when no display is bound.
 void draw_frame() noexcept;
 
-/// Saves the pixels under the cursor into its backing surface, then draws the cursor sprite.
+/// Saves the pixels under the cursor into its backing plane, then draws the cursor sprite.
 ///
 /// Nothing happens unless the overlay is enabled and visible and has a
-/// sprite and a backing surface; the backing surface takes the sprite's size.
+/// sprite and backing pixels; the backing plane takes the sprite's size.
 ///
 /// @param[in,out] display display whose cursor overlay is drawn; its save
 ///     position is updated

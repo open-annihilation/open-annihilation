@@ -1214,6 +1214,11 @@ std::optional<int> Runtime::begin_run() {
             flush_preferences();
             return 0;
         }
+        if (options_.check_hardware_cursor) {
+            check_hardware_cursor();
+            flush_preferences();
+            return 0;
+        }
         if (options_.check_hold_confirm) {
             check_hold_confirm();
             flush_preferences();

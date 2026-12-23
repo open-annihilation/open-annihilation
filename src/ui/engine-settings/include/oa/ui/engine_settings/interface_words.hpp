@@ -210,6 +210,7 @@ inline constexpr std::string_view interface_words[] = {
     "Hardware 2D; no smoothing when zoomed out here.",
     "Hardware 2D lets the card scale it evenly.",
     "Hardware 2D takes effect from the next game.",
+    "Hardware cursor",
     "Here the view is drawn as with Software.",
     "High performance",
     "Legacy 3D",
@@ -694,6 +695,8 @@ inline constexpr std::string_view interface_words[] = {
     "The size of the touch controls; the game's own screens keep theirs.",
     "The skirmish setup shows that many player rows.",
     "The stick pointer settles on a lone unit near it.",
+    "The system draws the game's cursor as its own pointer, at its original size. Off, the "
+    "game draws it.",
     "The system takes these file types from the app.",
     "The view stays on the map, as the game kept it. With more than the map in view, it is "
     "centred.",

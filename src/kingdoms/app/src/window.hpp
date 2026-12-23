@@ -38,7 +38,8 @@ struct Canvas;
 
 namespace oa::app {
 struct FolderOpenerHooks;
-}
+struct HardwareCursorPicture;
+} // namespace oa::app
 
 namespace oa::kingdoms::app {
 
@@ -52,6 +53,12 @@ struct DialogLayer {
     const oa::kingdoms::present::surface::Frame* cursor{};
     /// The pointer in the frame, for a window that has had no pointer event.
     oa::ui::kit::Point pointer{};
+};
+
+/// What the system says of its pointer over the window.
+struct SystemPointer {
+    bool shown{};       ///< the system draws its pointer
+    bool game_cursor{}; ///< its cursor is one made from a game cursor, not the system's own
 };
 
 /// What the window opens with, beside its title and the game's own size.
@@ -158,8 +165,27 @@ class Window {
     ///
     /// @param size the size
     void resize(oa::ui::engine_settings::ScreenSize size);
-    /// Shows the cursor picture at its centre hotspot, or hides it for software drawing.
-    bool show_cursor(const oa::kingdoms::present::surface::Frame* picture);
+    /// Shows one cursor frame as the system pointer, or hides the pointer
+    /// for software drawing (oa::app::set_hardware_cursor). The window keeps
+    /// the system cursor it makes for an identity until it closes, so the
+    /// same identity is the same system cursor again after a hide.
+    ///
+    /// @param identity the caller's name for the cursor frame
+    /// @param picture the frame in 32-bit ARGB with its hot spot; its pixels
+    ///     are not read when holds_cursor(identity) is true; null hides
+    /// @return true when the system pointer shows the cursor
+    bool show_cursor(uint64_t identity, const oa::app::HardwareCursorPicture* picture);
+    /// Tells whether the window already keeps a system cursor for an
+    /// identity, so the caller need not draw that frame again.
+    ///
+    /// @param identity the caller's name for the cursor frame
+    /// @return true when show_cursor() would reuse a kept cursor
+    [[nodiscard]] bool holds_cursor(uint64_t identity) const;
+    /// Asks the system whether it draws its pointer and with which cursor,
+    /// for the run's cursor report.
+    ///
+    /// @return both answers; neither is true in a build that opens no window
+    [[nodiscard]] SystemPointer system_pointer() const;
 
     /// Takes typed text as text events while a field of the menu wants it, and stops after.
     /// @param on true while a field takes text

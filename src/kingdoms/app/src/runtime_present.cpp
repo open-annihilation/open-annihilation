@@ -7,6 +7,8 @@
 
 #include "runtime_calls.hpp"
 
+#include "oa/app/shell/hardware_cursor.hpp"
+
 namespace oa::kingdoms::app {
 
 namespace {
@@ -512,6 +514,123 @@ const Frame* cursor_picture(Runtime& runtime) {
     return &cursor.emplace(std::move(drawn));
 }
 
+oa::present::CursorSet cursor_set(Runtime& runtime) {
+    oa::present::CursorSet set;
+    set.context = &runtime;
+    set.count = cursor_count(*runtime.store, runtime.pictures);
+    set.frame = [](void* context, int32_t cursor, int32_t tick) -> oa::present::CursorPicture {
+        auto& run = *static_cast<Runtime*>(context);
+        const std::string_view sequence = cursor_name(*run.store, run.pictures, cursor);
+        if (sequence.empty())
+            return {};
+        // The frame is a picture tree: it is drawn once, about the middle of
+        // a picture larger than any cursor, and what it drew is kept.
+        constexpr int32_t side = 128;
+        constexpr int32_t centre = side / 2;
+        const uint16_t clear = present::palette::transparent_sample;
+        Frame drawn(side, side);
+        std::fill_n(drawn.pixels(), drawn.stride() * side, clear);
+        if (!draw_cursor(*run.store, drawn, centre, centre, run.pictures, sequence, tick).empty())
+            return {};
+        int32_t left = side, top = side, right = -1, bottom = -1;
+        for (int32_t y = 0; y < side; ++y) {
+            const uint16_t* row = drawn.pixels() + y * drawn.stride();
+            for (int32_t x = 0; x < side; ++x) {
+                if (row[x] == clear)
+                    continue;
+                left = std::min(left, x);
+                right = std::max(right, x);
+                top = std::min(top, y);
+                bottom = std::max(bottom, y);
+            }
+        }
+        if (right < left)
+            return {};
+        oa::present::CursorPicture picture;
+        picture.width = right - left + 1;
+        picture.height = bottom - top + 1;
+        picture.hot_x = centre - left;
+        picture.hot_y = centre - top;
+        picture.key = clear;
+        run.cursor_samples.clear();
+        for (int32_t y = top; y <= bottom; ++y) {
+            const uint16_t* row = drawn.pixels() + y * drawn.stride() + left;
+            run.cursor_samples.insert(run.cursor_samples.end(), row, row + picture.width);
+        }
+        picture.samples = run.cursor_samples;
+        return picture;
+    };
+    return set;
+}
+
+} // namespace runtime_calls
+
+namespace {
+
+/// With OA_KINGDOMS_POINTER_CURSOR set to 1, writes what the system says of
+/// its pointer whenever that is not what the run wrote last.
+void report_system_pointer(Runtime& runtime) {
+    if (!runtime.pointer_report) {
+        const auto flag = oa::platform::environment_value("OA_KINGDOMS_POINTER_CURSOR");
+        runtime.pointer_report = flag && *flag == "1";
+    }
+    if (!*runtime.pointer_report)
+        return;
+    const SystemPointer pointer = runtime.window->system_pointer();
+    std::string line = std::string("System pointer ") + (pointer.shown ? "shown" : "hidden") +
+                       (pointer.game_cursor ? ", a game cursor" : ", the default cursor");
+    if (line == runtime.pointer_reported)
+        return;
+    runtime.pointer_reported = line;
+    runtime.pending.push_back(std::move(line));
+}
+
+} // namespace
+
+namespace runtime_calls {
+
+bool present_pointer_cursor(Runtime& runtime, std::string_view sequence, int32_t frame) {
+    if (!runtime.window)
+        return true;
+    const bool system = runtime.options_dialog ? runtime.options_dialog->hardware_cursor()
+                                               : runtime.hardware_cursor;
+    if (!system) {
+        if (runtime.system_pointer)
+            runtime.window->show_cursor(0, nullptr);
+        runtime.system_pointer = false;
+        report_system_pointer(runtime);
+        return true;
+    }
+    // One system cursor for each frame of each cursor: the window keeps it
+    // under the cursor's number and frame, and is asked before the frame is
+    // drawn again.
+    constexpr uint64_t frames_to_a_cursor = 100000;
+    const int32_t number = cursor_number(*runtime.store, runtime.pictures, sequence);
+    const uint64_t identity = static_cast<uint64_t>(std::max(number, 0)) * frames_to_a_cursor +
+                              static_cast<uint64_t>(std::max(frame, 0));
+    oa::app::HardwareCursorPicture picture;
+    if (number >= 0 && !runtime.window->holds_cursor(identity)) {
+        const auto set = cursor_set(runtime);
+        const auto drawn = set.frame(set.context, number, frame);
+        // 1-5-5-5 samples become opaque 32-bit colours, each five-bit part
+        // repeated into its low bits; the key's samples stay clear.
+        const auto wide = [](uint32_t part) { return (part << 3) | (part >> 2); };
+        runtime.cursor_colours.clear();
+        for (const uint16_t sample : drawn.samples)
+            runtime.cursor_colours.push_back(
+                sample == drawn.key ? 0u
+                                    : 0xff000000u | wide((sample >> 10) & 31u) << 16 |
+                                          wide((sample >> 5) & 31u) << 8 | wide(sample & 31u)
+            );
+        picture = {drawn.width, drawn.height, drawn.hot_x, drawn.hot_y, runtime.cursor_colours};
+    }
+    runtime.system_pointer = number >= 0 && runtime.window->show_cursor(identity, &picture);
+    if (!runtime.system_pointer)
+        runtime.window->show_cursor(identity, nullptr);
+    report_system_pointer(runtime);
+    return !runtime.system_pointer;
+}
+
 bool draw_pointer(Runtime& runtime) {
     runtime.frame = *runtime.composed;
     runtime.changed = true;
@@ -530,20 +649,7 @@ bool draw_pointer(Runtime& runtime) {
         runtime.hover.reset();
     else
         runtime.hover.draw(*runtime.frame, runtime.menu->hover_name(), movie_time(runtime));
-    const bool system = runtime.options_dialog ? runtime.options_dialog->hardware_cursor()
-                                               : runtime.hardware_cursor;
-    if (runtime.window && system != runtime.system_pointer) {
-        if (system) {
-            const Frame* cursor = cursor_picture(runtime);
-            if (cursor == nullptr)
-                return false;
-            runtime.system_pointer = runtime.window->show_cursor(cursor);
-        } else {
-            runtime.window->show_cursor(nullptr);
-            runtime.system_pointer = false;
-        }
-    }
-    if (runtime.system_pointer) {
+    if (!present_pointer_cursor(runtime, cursor_sequence, 0)) {
         runtime.changed = true;
         return true;
     }
@@ -679,23 +785,31 @@ bool step_game(void* context) {
         } else if (battle_menu_open(*runtime.battle)) {
             draw_overlay(runtime, whole_battle(runtime));
         }
-        if (runtime.window_dialog.shown) {
-            // The window draws the cursor over its dialog.
-            if (cursor_picture(runtime) == nullptr) {
-                runtime.failed = true;
-                return false;
-            }
-        } else if (runtime.window) {
-            const bool dialog = runtime.overlay.modal() || runtime.options_dialog;
-            problem = draw_cursor(
-                *runtime.store,
-                *runtime.frame,
-                runtime.battle_x,
-                runtime.battle_y,
-                runtime.pictures,
-                dialog ? cursor_sequence : battle_cursor(*runtime.battle),
-                dialog ? 0 : battle_cursor_frame(*runtime.battle)
-            );
+        if (runtime.window) {
+            // A dialog over the battle takes the resting cursor.
+            const bool dialog =
+                runtime.window_dialog.shown || runtime.overlay.modal() || runtime.options_dialog;
+            const auto sequence = dialog ? cursor_sequence : battle_cursor(*runtime.battle);
+            const int32_t index = dialog ? 0 : battle_cursor_frame(*runtime.battle);
+            report_battle_cursor(*runtime.battle, sequence, index, runtime.pending);
+            // The system pointer takes the cursor on every one of these
+            // frames, the window's dialog included.
+            const bool drawn = present_pointer_cursor(runtime, sequence, index);
+            if (drawn && !runtime.window_dialog.shown)
+                problem = draw_cursor(
+                    *runtime.store,
+                    *runtime.frame,
+                    runtime.battle_x,
+                    runtime.battle_y,
+                    runtime.pictures,
+                    sequence,
+                    index
+                );
+        }
+        // The window draws the cursor over its dialog.
+        if (runtime.window_dialog.shown && cursor_picture(runtime) == nullptr) {
+            runtime.failed = true;
+            return false;
         }
     }
     if (!problem.empty()) {

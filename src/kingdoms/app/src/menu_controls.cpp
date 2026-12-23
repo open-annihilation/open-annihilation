@@ -1130,6 +1130,32 @@ draw_panel(oa::AssetStore& store, const gui::Widget& root, Frame& frame, Picture
     return {};
 }
 
+int32_t cursor_count(oa::AssetStore& store, PictureCache& cache) {
+    const auto* file =
+        picture_file(store, *cache.parts, std::string(kPictureFolder) + std::string(cursor_file));
+    return file ? static_cast<int32_t>(file->archive.sequences.size()) : 0;
+}
+
+int32_t cursor_number(oa::AssetStore& store, PictureCache& cache, std::string_view sequence) {
+    const auto* file =
+        picture_file(store, *cache.parts, std::string(kPictureFolder) + std::string(cursor_file));
+    if (!file)
+        return -1;
+    const auto& sequences = file->archive.sequences;
+    for (std::size_t i = 0; i < sequences.size(); ++i)
+        if (same_name(sequences[i].name, sequence))
+            return static_cast<int32_t>(i);
+    return -1;
+}
+
+std::string_view cursor_name(oa::AssetStore& store, PictureCache& cache, int32_t number) {
+    const auto* file =
+        picture_file(store, *cache.parts, std::string(kPictureFolder) + std::string(cursor_file));
+    if (!file || number < 0 || static_cast<std::size_t>(number) >= file->archive.sequences.size())
+        return {};
+    return file->archive.sequences[static_cast<std::size_t>(number)].name;
+}
+
 std::string draw_cursor(
     oa::AssetStore& store,
     Frame& frame,

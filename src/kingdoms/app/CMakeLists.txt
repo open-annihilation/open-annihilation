@@ -113,7 +113,7 @@ if(OA_BUILD_PLATFORM)
     oa-app-shell-render-host oa-app-shell-card-picture oa-ui-engine-settings oa-app-shell-folder-open oa-app-shell-web-link oa-app-shell-user-folder
     oa-platform-display-modes-sdl oa-platform-render-probe oa-app-automation-device-events oa-platform-screen-reader
     oa-app-shell-window-surface oa-app-shell-screen oa-app-shell-acceleration oa-ui-paint oa-ui-kit
-    SDL3::SDL3)
+    oa-app-shell-hardware-cursor SDL3::SDL3)
 endif()
 target_compile_features(oa-kingdoms-app PUBLIC cxx_std_20)
 target_compile_definitions(oa-kingdoms-app PRIVATE "OA_ENGINE_VERSION=\"${PROJECT_VERSION}\"")
@@ -2080,6 +2080,14 @@ SEARCH worked 5 seeds 5 expansions 121
       $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)
     if(TEST native-kingdoms-skirmish-click-orders)
       set_tests_properties(native-kingdoms-skirmish-click-orders PROPERTIES TIMEOUT 600)
+    endif()
+    # The battle's cursor in a window: the animated attack cursor the game
+    # draws, frame by frame against its pinned pictures.
+    oa_add_kingdoms_native_check(native-kingdoms-hardware-cursor ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_hardware_cursor.py"
+      $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)
+    if(TEST native-kingdoms-hardware-cursor)
+      set_tests_properties(native-kingdoms-hardware-cursor PROPERTIES TIMEOUT 600)
     endif()
     foreach(outcome IN ITEMS attack defeat victory)
       oa_add_kingdoms_native_check(native-kingdoms-skirmish-${outcome} ${Python3_EXECUTABLE}

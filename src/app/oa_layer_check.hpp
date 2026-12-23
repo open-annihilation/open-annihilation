@@ -78,6 +78,19 @@ struct LayerPointer {
     const LayerView& view, oa::ui::display_layout::Point picture_point, int32_t cursor_percent = 100
 ) noexcept;
 
+/// Counts the pixels of the cursor's square in which two window frames differ.
+///
+/// @param with_screen the window while an OA screen shows
+/// @param closed the window with no OA screen open
+/// @param pointer where the pointer rests, and how far the cursor may draw
+/// @return the pixels of the square that differ; every pixel of it when the
+///     frames' sizes differ
+[[nodiscard]] std::size_t cursor_square_differences(
+    const oa::ui::frontend_renderer::Surface& with_screen,
+    const oa::ui::frontend_renderer::Surface& closed,
+    const LayerPointer& pointer
+) noexcept;
+
 /// Returns the window frame expected while a screen of the OA layer shows
 /// over the front end: the frame presented with no OA screen open, every
 /// pixel darkened as a modal screen's backdrop darkens it (the backdrop's

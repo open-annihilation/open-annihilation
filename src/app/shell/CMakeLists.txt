@@ -329,6 +329,14 @@ if(OA_BUILD_PLATFORM)
     oa-platform-text-font SDL3::SDL3
     oa-app-content oa-ui-mutator-picker oa-ui-brain-picker oa-data-brain-library)
 
+  # A game's cursor as the system pointer: one SDL cursor for each cursor
+  # frame a game hands over, kept in the game's own cache.
+  add_library(oa-app-shell-hardware-cursor src/hardware_cursor.cpp)
+  add_library(oa::app::shell_hardware_cursor ALIAS oa-app-shell-hardware-cursor)
+  target_include_directories(oa-app-shell-hardware-cursor PUBLIC include)
+  target_compile_features(oa-app-shell-hardware-cursor PUBLIC cxx_std_20)
+  target_link_libraries(oa-app-shell-hardware-cursor PRIVATE SDL3::SDL3 oa-options)
+
   # The one step that puts a change of the settings in effect for whichever
   # game is running (settings_sink.hpp): the shared rows through the engine's
   # setters, then the game's own rows.
@@ -353,7 +361,8 @@ if(OA_BUILD_PLATFORM)
 
   list(APPEND oa_app_shell_parts oa-app-shell-input oa-app-shell-folder-open oa-app-shell-web-link
     oa-app-shell-capture oa-app-shell-render-host oa-app-shell-card-picture oa-app-shell-window-surface oa-app-shell-screen
-    oa-app-shell-game-surface oa-app-shell-settings-sink oa-app-shell-settings-services)
+    oa-app-shell-game-surface oa-app-shell-hardware-cursor oa-app-shell-settings-sink
+    oa-app-shell-settings-services)
 endif()
 
 add_library(oa-app-shell INTERFACE)

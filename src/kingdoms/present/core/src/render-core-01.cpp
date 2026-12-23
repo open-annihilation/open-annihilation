@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Indexed picture spans and the software cursor's three background buffers.
+// Indexed picture spans, picture surfaces and the software cursor's draw.
 #include "oa/kingdoms/present/core.hpp"
 
 #include "oa/present/drawing/sprite.hpp"
@@ -62,21 +62,6 @@ void draw_runs(
     }
 }
 
-/// Subtracts screen coordinates with 32-bit wraparound.
-int32_t difference(int32_t x, int32_t origin) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(x) - static_cast<uint32_t>(origin));
-}
-
-/// Gets the area up to but excluding the next column and row.
-CursorArea area(int32_t x, int32_t y, int32_t width, int32_t height) noexcept {
-    return {
-        x,
-        y,
-        static_cast<int32_t>(static_cast<uint32_t>(x) + static_cast<uint32_t>(width)),
-        static_cast<int32_t>(static_cast<uint32_t>(y) + static_cast<uint32_t>(height))
-    };
-}
-
 /// Resolves a required display record.
 template <class T>
 T& record(const PictureAccess& access, oa_ref32 reference) noexcept {
@@ -86,23 +71,6 @@ T& record(const PictureAccess& access, oa_ref32 reference) noexcept {
     if (!result)
         not_implemented("resolve cursor record");
     return *reinterpret_cast<T*>(result);
-}
-
-/// Queries both coordinates together, leaving the event data intact.
-void read_position(CursorDisplay& display, const CursorHooks& hooks) noexcept {
-    if (!hooks.position)
-        not_implemented("cursor position");
-    int32_t x{}, y{};
-    hooks.position(hooks.context, x, y);
-    display.sample.x = x;
-    display.sample.y = y;
-}
-
-/// Reshapes one of the existing cursor buffers without changing its clip.
-void resize_backing(PictureSurface& surface, const Picture& picture) noexcept {
-    surface.width = picture.width;
-    surface.height = picture.height;
-    surface.pitch = picture.width;
 }
 
 /// Resolves a display table when the display has one.
@@ -333,108 +301,12 @@ void draw_software_cursor(
     render_blit_frame_tree(active, picture, sample.x, sample.y, 0, access, display, hooks);
 }
 
-void hide_software_cursor(CursorDisplay& display, const PictureAccess& access) noexcept {
-    if (display.threaded == cursor_thread_running)
-        return;
-    const int32_t previous = display.hide_count;
-    display.hide_count = static_cast<int32_t>(static_cast<uint32_t>(previous) + 1u);
-    if (previous == 0) {
-        const auto& saved = record<PictureSurface>(access, display.backing);
-        drawing::copy_surface_clipped(
-            access,
-            record<PictureSurface>(access, display.active),
-            saved,
-            difference(display.saved_x, saved.origin_x),
-            difference(display.saved_y, saved.origin_y)
-        );
-    }
-}
-
 int32_t begin_cursor_update(PictureSurface&) noexcept {
     return 1;
 }
 
 int32_t end_cursor_update(const PictureSurface&, const CursorArea&, const CursorArea*) noexcept {
     return 1;
-}
-
-int32_t restore_cursor_background(
-    const CursorDisplay& display, const PictureAccess& access, CursorUpdate& update
-) noexcept {
-    if (!display.enabled || !begin_cursor_update(update.target))
-        return 0;
-    const auto& saved = record<PictureSurface>(access, display.backing);
-    drawing::copy_surface_clipped(access, update.target, saved, display.saved_x, display.saved_y);
-    update.first = area(display.saved_x, display.saved_y, saved.width, saved.height);
-    return end_cursor_update(update.target, update.first, nullptr);
-}
-
-int32_t show_software_cursor(
-    CursorDisplay& display,
-    const PictureAccess& access,
-    const CursorHooks& hooks,
-    CursorUpdate& update
-) noexcept {
-    if (!display.enabled || !begin_cursor_update(update.target))
-        return 0;
-    read_position(display, hooks);
-    const auto& picture = record<Picture>(access, display.picture);
-    display.saved_x = difference(display.sample.x, picture.origin_x);
-    display.saved_y = difference(display.sample.y, picture.origin_y);
-    auto& saved = record<PictureSurface>(access, display.backing);
-    resize_backing(saved, picture);
-    drawing::copy_surface_clipped(
-        access, saved, update.target, difference(0, display.saved_x), difference(0, display.saved_y)
-    );
-    render_blit_frame_tree(
-        update.target, picture, display.sample.x, display.sample.y, 0, access, display, hooks
-    );
-    update.first = area(display.saved_x, display.saved_y, picture.width, picture.height);
-    return end_cursor_update(update.target, update.first, nullptr);
-}
-
-int32_t render_blit_image_block(
-    CursorDisplay& display,
-    const PictureAccess& access,
-    const CursorHooks& hooks,
-    CursorUpdate& update
-) noexcept {
-    if (!display.enabled || !begin_cursor_update(update.target))
-        return 0;
-    read_position(display, hooks);
-    const auto& picture = record<Picture>(access, display.picture);
-    const int32_t x = difference(display.sample.x, picture.origin_x);
-    const int32_t y = difference(display.sample.y, picture.origin_y);
-    auto& capture = record<PictureSurface>(access, display.capture);
-    auto& composed = record<PictureSurface>(access, display.composed);
-    auto& saved = record<PictureSurface>(access, display.backing);
-    resize_backing(capture, picture);
-    resize_backing(composed, picture);
-
-    // Recover the background in the overlap before drawing the new cursor.
-    drawing::copy_surface_clipped(
-        access, capture, update.target, difference(0, x), difference(0, y)
-    );
-    drawing::copy_surface_clipped(
-        access, capture, saved, difference(display.saved_x, x), difference(display.saved_y, y)
-    );
-    drawing::copy_surface_clipped(access, composed, capture, 0, 0);
-    reset_clip(composed, access);
-    render_blit_frame_tree(
-        composed, picture, picture.origin_x, picture.origin_y, 0, access, display, hooks
-    );
-    drawing::copy_surface_clipped(
-        access, saved, composed, difference(x, display.saved_x), difference(y, display.saved_y)
-    );
-    update.first = area(display.saved_x, display.saved_y, saved.width, saved.height);
-    update.second = area(x, y, picture.width, picture.height);
-    drawing::copy_surface_clipped(access, update.target, saved, display.saved_x, display.saved_y);
-    drawing::copy_surface_clipped(access, update.target, composed, x, y);
-    resize_backing(saved, picture);
-    drawing::copy_surface_clipped(access, saved, capture, 0, 0);
-    display.saved_x = x;
-    display.saved_y = y;
-    return end_cursor_update(update.target, update.first, &update.second);
 }
 
 PictureSurface* create_surface(

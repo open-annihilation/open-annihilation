@@ -15,6 +15,7 @@
 #include "oa/app/shell/battle_camera_state.hpp"
 #include "oa/app/shell/middle_pan.hpp"
 #include "oa/app/shell/full_screen.hpp"
+#include "oa/app/shell/hardware_cursor.hpp"
 #include "sticky_edge.hpp"
 #include "match_model_draws.hpp"
 #include "megamap_state.hpp"
@@ -55,6 +56,7 @@
 #include "oa/formats/ota.hpp"
 #include "oa/formats/tdf.hpp"
 #include "oa/present/display.hpp"
+#include "oa/present/drawing/cursor.hpp"
 #include "oa/present/photo/photo_poster.hpp"
 #include "oa/present/photo/photo_sizes.hpp"
 #include "oa/present/gaf_sprites.hpp"
@@ -1814,10 +1816,40 @@ class Runtime final : public menu::Host,
     /// it, so that a pointer shown or hidden anywhere else follows the rule
     /// again by the next frame. Without a window it does nothing.
     ///
+    /// While the system's pointer carries the game's cursor
+    /// (hardware_cursor_in_use) it leaves the pointer as
+    /// apply_hardware_cursor set it.
+    ///
     /// @param redraw true to have the window system hide a hidden pointer
     ///     again even where SDL already holds it hidden, as on a change of
     ///     screen
     void apply_system_pointer(bool redraw);
+
+    /// Tests whether the system's pointer is the game's cursor: the Hardware
+    /// cursor setting is on, the game has a cursor to show, and it shows at
+    /// the system's pointer (pointer_shows_cursor). Touch controls put the
+    /// cursor at a point of their own, so with them it is false and the game
+    /// draws the cursor. While it is true tick_and_draw_cursor and
+    /// present_software_cursor draw none.
+    ///
+    /// @return true while apply_hardware_cursor shows or hides the pointer
+    [[nodiscard]] bool hardware_cursor_in_use() const;
+
+    /// Gives the system's pointer the cursor the frame shows, once a frame,
+    /// after the frame's cursor is chosen (tick_and_draw_cursor).
+    ///
+    /// While hardware_cursor_in_use() is true the shown frame of
+    /// render_profile()'s cursors, coloured by the palette and the display
+    /// gamma, is the system's cursor (oa::app::set_hardware_cursor), at the
+    /// sprite's own size. A frame is made into a system cursor once and
+    /// shown again; a change of palette or gamma frees the ones made. The
+    /// pointer is hidden, and those cursors freed, where the game shows no
+    /// cursor: a photo framed by a finger or a gamepad (photo_hides_pointer),
+    /// a middle-click pan outside photo mode, and the end screen before its
+    /// panel (end_screen_hides_cursor). When the predicate turns false the
+    /// cursors are freed, the system's own arrow returns and
+    /// apply_system_pointer shows or hides it.
+    void apply_hardware_cursor();
 
     /// Tests whether the loop keeps ticking while the window is inactive.
     ///
@@ -2355,6 +2387,18 @@ class Runtime final : public menu::Host,
     ///
     /// Throws std::runtime_error on a failure. [runtime_key_latches_check.cpp]
     void check_key_latches();
+
+    /// Checks the Hardware cursor setting in a window, on the main menu and
+    /// in a skirmish: off, the game draws its cursor and the system's
+    /// pointer is hidden; on, the system's pointer is the game's cursor,
+    /// standard output names each change of it, and the window holds no
+    /// cursor at any Cursor size. The pointer hides for a gamepad's photo, a
+    /// middle-click pan and the end screen before its panel, touch controls
+    /// keep the game's cursor at the finger, and a screen the system's
+    /// pointer drives gets the system's arrow.
+    ///
+    /// Throws std::runtime_error on a failure. [runtime_hardware_cursor_check.cpp]
+    void check_hardware_cursor();
 
     /// Checks Hold to confirm on a skirmish: self-destruct, the order button
     /// and the surrender question. Throws std::runtime_error on a failure.
@@ -6118,7 +6162,35 @@ class Runtime final : public menu::Host,
     ///
     /// Without cursors the platform cursor stays in use; with them the system's
     /// pointer is hidden wherever the game draws its own (apply_system_pointer).
+    /// The cursors loaded are the frames cursor_set_ gives.
     void load_game_cursors();
+
+    /// cursor_set_'s frame function: one frame of one of the game's cursors.
+    ///
+    /// @param context the Runtime
+    /// @param cursor the place of the cursor's sequence in CURSORS.GAF, or
+    ///     oa::present::shown_cursor for the picture the GUI shows now
+    ///     (cursor_image_), which a cursor's own animation has already stepped
+    /// @param tick the frame of that sequence; not read for shown_cursor
+    /// @return the frame's palette indices and coverage, its size and its hot
+    ///     spot, held until the next call; a width of 0 without such a frame
+    static oa::present::CursorPicture cursor_set_frame(void* context, int32_t cursor, int32_t tick);
+
+    /// One pixel of a cursor frame as the stamps read it: an index alone
+    /// cannot say a pixel is clear.
+    struct CursorTexel {
+        uint8_t index{};   ///< palette index
+        uint8_t covered{}; ///< 0 for a clear pixel
+    };
+
+    /// Gives the frame of the cursor shown now as one plane of indices with
+    /// their coverage, for oa::present::drawing::paint_cursor.
+    ///
+    /// @param[out] picture the frame as cursor_set_ gave it
+    /// @return the plane, held until the next call; a width of 0 when the
+    ///     game shows no cursor
+    [[nodiscard]] oa::present::drawing::Plane<CursorTexel>
+    shown_cursor_plane(oa::present::CursorPicture& picture);
 
     /// Returns the GAF sequence of a cursor table entry.
     ///
@@ -15851,6 +15923,11 @@ class Runtime final : public menu::Host,
     /// @return the scale in percent: 100, 150, 200, 300 or 400; 100 before
     ///     the settings are read
     [[nodiscard]] int32_t cursor_size_percent() const noexcept;
+
+    /// Tells whether Hardware cursor is switched on.
+    ///
+    /// @return the setting; false before the settings are read
+    [[nodiscard]] bool hardware_cursor_chosen() const noexcept;
 
     /// Returns the scale mode the standard tier draws a frame over the
     /// logical presentation with (render_policy::frame_filter): PIXELART
@@ -26152,6 +26229,28 @@ class Runtime final : public menu::Host,
     const oa::formats::gaf::Frame* cursor_image_ = nullptr;
     uint8_t cursor_index_ = 0xff;
     bool cursors_loaded_ = false;
+    /// The game's cursors as the shared cursor drawing reads them; filled by
+    /// load_game_cursors and published by render_profile().
+    oa::present::CursorSet cursor_set_{};
+    /// The frame cursor_set_ gave last, and the same frame packed for the
+    /// stamps (shown_cursor_plane).
+    oa::formats::gaf::RenderedFrame cursor_set_picture_{};
+    std::vector<CursorTexel> cursor_texels_{};
+    /// The system cursors made from the game's (apply_hardware_cursor), the
+    /// palette and gamma bytes that coloured them, and the pixels of the one
+    /// being made.
+    oa::app::HardwareCursorCache hardware_cursors_{};
+    std::vector<uint8_t> hardware_cursor_colours_{};
+    std::vector<uint32_t> hardware_cursor_pixels_{};
+    /// What apply_hardware_cursor last did with the system's pointer.
+    enum class HardwarePointer : uint8_t {
+        unused, ///< the pointer follows apply_system_pointer
+        shown,  ///< it carries the game's cursor
+        hidden, ///< it is hidden where the game shows no cursor
+    } hardware_pointer_ = HardwarePointer::unused;
+    /// The system refused a cursor: the game draws its own until the
+    /// setting is switched off or the cursors are loaded again.
+    bool hardware_cursor_refused_ = false;
     bool menu_music_playing_ = false;
     /// The main menu asked for its hum while it waited for the setup and the
     /// movies after it (play_menu_voice, start_waiting_menu_hum).

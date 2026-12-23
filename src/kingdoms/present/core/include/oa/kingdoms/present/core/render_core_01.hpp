@@ -324,11 +324,6 @@ void draw_software_cursor(
     const CursorDisplay& display, const PictureAccess& access, const CursorHooks& hooks
 ) noexcept;
 
-/// Hides the cursor and restores its background on the first hide.
-/// @param[in,out] display current display and hide count
-/// @param access resolves the active and saved surfaces and their pixels
-void hide_software_cursor(CursorDisplay& display, const PictureAccess& access) noexcept;
-
 /// Begins a cursor update without changing the supplied target.
 /// @return one
 [[nodiscard]] int32_t begin_cursor_update(PictureSurface&) noexcept;
@@ -336,41 +331,6 @@ void hide_software_cursor(CursorDisplay& display, const PictureAccess& access) n
 /// Ends a cursor update covering one or two screen areas.
 /// @return one
 int32_t end_cursor_update(const PictureSurface&, const CursorArea&, const CursorArea*) noexcept;
-
-/// Puts the saved pixels back on the screen when cursor updates are enabled.
-/// @param display current display and saved position
-/// @param access resolves the backing surface and pixels
-/// @param[in,out] update screen target and affected area
-/// @return zero when disabled or unavailable, otherwise the display update result
-int32_t restore_cursor_background(
-    const CursorDisplay& display, const PictureAccess& access, CursorUpdate& update
-) noexcept;
-
-/// Captures the screen under the pointer and draws the cursor.
-/// @param[in,out] display current display and saved position
-/// @param access resolves pictures, surfaces and pixels
-/// @param hooks supplies the screen position and encoded picture bytes
-/// @param[in,out] update screen target and affected area
-/// @return zero when disabled or unavailable, otherwise the display update result
-int32_t show_software_cursor(
-    CursorDisplay& display,
-    const PictureAccess& access,
-    const CursorHooks& hooks,
-    CursorUpdate& update
-) noexcept;
-
-/// Moves the cursor, preserving the background where the two positions overlap.
-/// @param[in,out] display current display and saved position
-/// @param access resolves pictures, surfaces and pixels
-/// @param hooks supplies the screen position and encoded picture bytes
-/// @param[in,out] update screen target and the old and new areas
-/// @return zero when disabled or unavailable, otherwise the display update result
-int32_t render_blit_image_block(
-    CursorDisplay& display,
-    const PictureAccess& access,
-    const CursorHooks& hooks,
-    CursorUpdate& update
-) noexcept;
 
 /// Supplies a named block with initialized flag bytes, releasable with free.
 using SurfaceAllocator = void* (*)(void*, const char* name, std::size_t bytes);

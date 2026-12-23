@@ -195,6 +195,27 @@ over them. While one is open the pointer is read in the window's pixels
 (`overlay_point`). The OA icons on the menus stay in the
 menu's picture. A run without a window draws the dialog into its snapshot.
 
+The pointer's cursor is drawn by the game or by the system. `cursor_set`
+(`runtime_present.cpp`) gives the cursors of `anims/cursors.gaf` as the shared
+cursor drawing reads them (`oa/present/drawing/cursor.hpp`): a cursor's number
+is its sequence's place in that file, and a frame is its 1-5-5-5 samples with
+the colour key of a clear sample and its hot spot. `present_pointer_cursor`
+is called by the menu's `draw_pointer` and by every cursor branch of the
+battle's `step_game`, with the sequence and frame the pointer shows: the
+resting cursor's first frame on a menu or under a dialog, and in a battle
+the cursor and frame `battle_cursor` and `battle_cursor_frame` chose. With
+the installed game's hardware-cursor option on (an open Options page's own
+box counts while it is open) it hands that frame to the window
+(`Window::show_cursor`, over the shell's `oa::app::set_hardware_cursor`),
+which keeps one system cursor for each frame of each cursor until the window
+closes, and the game draws none; when the system refuses, or the option is
+off, the system's pointer is hidden and the game draws the cursor into its
+frame. With `OA_KINGDOMS_POINTER_CURSOR` set to `1` a run in a window writes
+`Cursor picture <sequence> frame <n>` whenever the battle's cursor picture
+changes and `System pointer shown|hidden, a game cursor|the default cursor`
+whenever the system's answer changes; `native-kingdoms-hardware-cursor`
+reads both.
+
 F2 or Start at the main menu previews a pause menu. Hover Play the Machine for skirmish or Play an Opponent for multiplayer. Otherwise the single-player menu opens. The OA icon at the bottom left of the panel, across from Resume, opens Settings with match restrictions. Exit opens the [battle exit dialog](../ui/screens/ingame-menus/README.md). Escape and B dismiss one level.
 
 The native battle desktop handles Resume, Exit, Options and Settings. Ctrl+comma or Command+comma opens Settings over either the pause or exit panel. The remaining buttons require the caller's dialog services. `Launch::live_menus` supplies them for the current game, rules and mission. An external match can supply its desktop through `Launch::battle_menus`.

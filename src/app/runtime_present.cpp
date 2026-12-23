@@ -1274,6 +1274,116 @@ void Runtime::capture_render_target() {
     SDL_DestroySurface(rgb);
 }
 
+bool Runtime::hardware_cursor_in_use() const {
+    if (!hardware_cursor_chosen())
+        return false;
+    if (sdl_.window == nullptr || !cursors_loaded_ || cursor_image_ == nullptr ||
+        hardware_cursor_refused_)
+        return false;
+    // Touch controls show the cursor at a point of their own, or not at all.
+    if (touch_cursor().replaces_pointer)
+        return false;
+    return pointer_shows_cursor();
+}
+
+void Runtime::apply_hardware_cursor() {
+    if (sdl_.window == nullptr)
+        return;
+    if (!hardware_cursor_in_use()) {
+        if (!hardware_cursor_chosen())
+            hardware_cursor_refused_ = false;
+        if (hardware_pointer_ == HardwarePointer::unused)
+            return;
+        // The system's own arrow returns as the cursors are freed, and
+        // shows or hides by the rule it had.
+        hardware_pointer_ = HardwarePointer::unused;
+        hardware_cursors_.clear();
+        apply_system_pointer(false);
+        return;
+    }
+    // Where the game shows no cursor the system shows none.
+    if (photo_hides_pointer() || (middle_pan_shows_direction() && !photo_mode()) ||
+        end_screen_hides_cursor()) {
+        if (hardware_pointer_ != HardwarePointer::hidden) {
+            hardware_pointer_ = HardwarePointer::hidden;
+            hardware_cursors_.clear();
+        }
+        if (SDL_CursorVisible())
+            std::ignore = oa::app::set_hardware_cursor(hardware_cursors_, 0, nullptr);
+        return;
+    }
+    // A cursor is its colours as well as its frame: the ones made with
+    // another palette or gamma go.
+    const auto& pal = match_palette_.size() >= 1024 ? match_palette_ : resources_.gui_palette;
+    const bool gamma = !gamma_identity_;
+    const std::size_t palette_bytes = std::min<std::size_t>(pal.size(), 1024);
+    const std::size_t colour_bytes = palette_bytes + (gamma ? gamma_table_.size() : 0);
+    if (hardware_cursor_colours_.size() != colour_bytes ||
+        !std::equal(pal.begin(), pal.begin() + palette_bytes, hardware_cursor_colours_.begin()) ||
+        (gamma && !std::equal(
+                      gamma_table_.begin(),
+                      gamma_table_.end(),
+                      hardware_cursor_colours_.begin() + palette_bytes
+                  ))) {
+        hardware_cursors_.clear();
+        hardware_cursor_colours_.assign(pal.begin(), pal.begin() + palette_bytes);
+        if (gamma)
+            hardware_cursor_colours_.insert(
+                hardware_cursor_colours_.end(), gamma_table_.begin(), gamma_table_.end()
+            );
+    }
+    // The frame shown is the GUI's picture (cursor_image_), which names it:
+    // a frame of the game's cursors by its sequence's place and its own,
+    // and any other picture by where it is kept.
+    constexpr uint64_t frames_to_a_cursor = 100000;
+    constexpr uint64_t another_picture = uint64_t{1} << 63;
+    uint64_t identity =
+        another_picture | static_cast<uint64_t>(reinterpret_cast<uintptr_t>(cursor_image_));
+    const auto& sequences = cursor_gaf_.sequences;
+    for (std::size_t number = 0; number < sequences.size(); ++number) {
+        const auto& frames = sequences[number].frames;
+        if (!frames.empty() && cursor_image_ >= frames.data() &&
+            cursor_image_ < frames.data() + frames.size()) {
+            identity =
+                number * frames_to_a_cursor + static_cast<uint64_t>(cursor_image_ - frames.data());
+            break;
+        }
+    }
+    oa::app::HardwareCursorPicture picture;
+    if (!hardware_cursors_.holds(identity)) {
+        const oa::present::CursorSet* cursors = render_profile().cursors;
+        if (cursors == nullptr || cursors->frame == nullptr)
+            return;
+        const auto frame = cursors->frame(cursors->context, oa::present::shown_cursor, 0);
+        const auto count = static_cast<std::size_t>(std::max(frame.width, 0)) *
+                           static_cast<std::size_t>(std::max(frame.height, 0));
+        hardware_cursor_pixels_.assign(count, 0u);
+        const std::size_t given = std::min({count, frame.indices.size(), frame.coverage.size()});
+        for (std::size_t offset = 0; offset < given; ++offset) {
+            const auto pal_i = static_cast<std::size_t>(frame.indices[offset]) * 4U;
+            if (frame.coverage[offset] == 0 || pal_i + 2 >= pal.size())
+                continue;
+            const auto channel = [this, gamma](uint8_t value) {
+                return static_cast<uint32_t>(gamma ? gamma_table_[value] : value);
+            };
+            hardware_cursor_pixels_[offset] = 0xff000000u | (channel(pal[pal_i]) << 16) |
+                                              (channel(pal[pal_i + 1]) << 8) |
+                                              channel(pal[pal_i + 2]);
+        }
+        picture = {frame.width, frame.height, frame.hot_x, frame.hot_y, hardware_cursor_pixels_};
+    }
+    if (oa::app::set_hardware_cursor(hardware_cursors_, identity, &picture)) {
+        hardware_pointer_ = HardwarePointer::shown;
+        return;
+    }
+    // The system refused the cursor: the game draws its own from the next
+    // frame, and the pointer follows its own rule again.
+    hardware_cursor_refused_ = true;
+    hardware_pointer_ = HardwarePointer::unused;
+    hardware_cursors_.clear();
+    apply_system_pointer(false);
+}
+
 void Runtime::present_software_cursor(bool match_layers) {
     if (!cursors_loaded_ || cursor_image_ == nullptr || frame_without_cursor_)
         return;
@@ -1295,10 +1405,27 @@ void Runtime::present_software_cursor(bool match_layers) {
         cursor_y = touch.y;
     } else if (!pointer_shows_cursor())
         return;
-    const auto rendered = oa::formats::gaf::render_normal(*cursor_image_);
-    if (!rendered.ok())
+    // The system's pointer carries the cursor.
+    if (hardware_cursor_in_use())
         return;
-    const auto& frame = *rendered.frame;
+    oa::present::CursorPicture shown;
+    const auto shape = shown_cursor_plane(shown);
+    if (shape.width == 0)
+        return;
+
+    // The sprite's size and hot spot.
+    const struct {
+        uint16_t width;
+        uint16_t height;
+        int16_t origin_x;
+        int16_t origin_y;
+    } frame{
+        static_cast<uint16_t>(shown.width),
+        static_cast<uint16_t>(shown.height),
+        static_cast<int16_t>(shown.hot_x),
+        static_cast<int16_t>(shown.hot_y)
+    };
+
     // Cursor size draws the sprite that many times larger, its hot spot
     // still on the pointer's point.
     const int32_t size_percent = cursor_size_percent();
@@ -1351,51 +1478,37 @@ void Runtime::present_software_cursor(bool match_layers) {
     if (!SDL_LockTexture(match_cursor_tex_, nullptr, &pixels, &pitch))
         return;
     const auto& pal = match_palette_.size() >= 1024 ? match_palette_ : resources_.gui_palette;
-    const auto cursor_texel = [&frame, &pal](std::size_t offset) {
-        if (offset >= frame.coverage.size() || frame.coverage[offset] == 0)
-            return 0u;
-        const auto pal_i = static_cast<std::size_t>(frame.pixels[offset]) * 4U;
-        if (pal_i + 2 >= pal.size())
-            return 0u;
-        return 0xff000000u | (static_cast<uint32_t>(pal[pal_i]) << 16) |
-               (static_cast<uint32_t>(pal[pal_i + 1]) << 8) | static_cast<uint32_t>(pal[pal_i + 2]);
+    // Every pixel of the sprite is written: its palette colour where the
+    // frame drew it, and a clear pixel elsewhere.
+    const auto cursor_texel = [&pal](uint32_t* out, CursorTexel in) {
+        const auto pal_i = static_cast<std::size_t>(in.index) * 4U;
+        *out = in.covered == 0 || pal_i + 2 >= pal.size()
+                   ? 0u
+                   : 0xff000000u | (static_cast<uint32_t>(pal[pal_i]) << 16) |
+                         (static_cast<uint32_t>(pal[pal_i + 1]) << 8) |
+                         static_cast<uint32_t>(pal[pal_i + 2]);
+    };
+    oa::present::drawing::Plane<uint32_t> canvas{
+        static_cast<uint32_t*>(pixels), pitch, canvas_w, canvas_h
+    };
+    const auto canvas_row = [pixels, pitch](int row) {
+        return reinterpret_cast<uint32_t*>(
+            static_cast<uint8_t*>(pixels) + static_cast<std::size_t>(row) * pitch
+        );
     };
     if (stamp_in_picture) {
-        for (int row = 0; row < canvas_h; ++row) {
-            auto* dst = reinterpret_cast<uint32_t*>(
-                static_cast<uint8_t*>(pixels) + static_cast<std::size_t>(row) * pitch
-            );
-            std::fill(dst, dst + canvas_w, 0u);
-        }
+        for (int row = 0; row < canvas_h; ++row)
+            std::fill(canvas_row(row), canvas_row(row) + canvas_w, 0u);
         // The same whole pixels tick_and_draw_cursor writes into the picture.
-        const int destination_x = sprite_x;
-        const int destination_y = sprite_y;
-        for (uint32_t row = 0; row < frame.height; ++row) {
-            const int y = destination_y + static_cast<int>(row);
-            if (y < 0 || y >= canvas_h)
-                continue;
-            auto* dst = reinterpret_cast<uint32_t*>(
-                static_cast<uint8_t*>(pixels) + static_cast<std::size_t>(y) * pitch
-            );
-            for (uint32_t column = 0; column < frame.width; ++column) {
-                const int x = destination_x + static_cast<int>(column);
-                if (x < 0 || x >= canvas_w)
-                    continue;
-                dst[x] = cursor_texel(static_cast<std::size_t>(row) * frame.width + column);
-            }
-            if (!gamma_identity_)
-                gamma_xrgb_row(dst, canvas_w, gamma_table_);
-        }
+        oa::present::drawing::paint_cursor(canvas, shape, sprite_x, sprite_y, cursor_texel);
+        if (!gamma_identity_)
+            for (int row = sprite_y; row < sprite_y + static_cast<int>(frame.height); ++row)
+                gamma_xrgb_row(canvas_row(row), canvas_w, gamma_table_);
     } else {
-        for (uint32_t row = 0; row < frame.height; ++row) {
-            auto* dst = reinterpret_cast<uint32_t*>(
-                static_cast<uint8_t*>(pixels) + static_cast<std::size_t>(row) * pitch
-            );
-            for (uint32_t column = 0; column < frame.width; ++column)
-                dst[column] = cursor_texel(static_cast<std::size_t>(row) * frame.width + column);
-            if (!gamma_identity_)
-                gamma_xrgb_row(dst, static_cast<int>(frame.width), gamma_table_);
-        }
+        oa::present::drawing::paint_cursor(canvas, shape, 0, 0, cursor_texel);
+        if (!gamma_identity_)
+            for (int row = 0; row < canvas_h; ++row)
+                gamma_xrgb_row(canvas_row(row), canvas_w, gamma_table_);
     }
     SDL_UnlockTexture(match_cursor_tex_);
     if (above_picture && !stamp_in_picture) {
@@ -1642,6 +1755,7 @@ void Runtime::render() {
         } presenting{presenting_frame_};
 
         rebuild_surface();
+        apply_hardware_cursor();
     }
     const auto composed = elapsed_since(compose_start);
     phase_times_.compose += composed;

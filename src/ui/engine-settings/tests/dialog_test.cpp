@@ -863,7 +863,7 @@ void each_section_shows_its_rows() {
     CHECK(settings::page_settings(Page::graphics)[27] == Setting::coastal_waves);
     CHECK(settings::page_settings(Page::graphics)[28] == Setting::underwater_shimmer);
     CHECK(settings::page_settings(Page::graphics)[29] == Setting::naval_reflections);
-    CHECK(settings::page_settings(Page::user_interface).size() == 10);
+    CHECK(settings::page_settings(Page::user_interface).size() == 11);
     CHECK(settings::page_settings(Page::user_interface)[0] == Setting::menu_scaling);
     CHECK(settings::page_settings(Page::user_interface)[1] == Setting::window_frame);
     CHECK(settings::page_settings(Page::user_interface)[2] == Setting::hud_scaling);
@@ -874,6 +874,7 @@ void each_section_shows_its_rows() {
     CHECK(settings::page_settings(Page::user_interface)[7] == Setting::look);
     CHECK(settings::page_settings(Page::user_interface)[8] == Setting::play_any_game);
     CHECK(settings::page_settings(Page::user_interface)[9] == Setting::cursor_size);
+    CHECK(settings::page_settings(Page::user_interface)[10] == Setting::hardware_cursor);
     CHECK(settings::page_settings(Page::developer).size() == 5);
     CHECK(settings::page_settings(Page::developer)[0] == Setting::developer_mode);
     CHECK(settings::page_settings(Page::developer)[1] == Setting::frame_stats);
@@ -2995,14 +2996,15 @@ void sections_that_fit_do_not_scroll() {
     // drop-down, five switches and slider 424, and User Interface's five
     // strips and switches with the Interface and Window size rows, Reset
     // window positions, Look, Show Play Any Game, whose hint wraps to two
-    // lines, and Cursor size's drop-down are 647. All of them scroll.
+    // lines, Cursor size's drop-down and Hardware cursor, whose hint wraps
+    // to two lines, are 718. All of them scroll.
     // Developer's list scrolls
     // in a view of its own (developer_*).
     const std::array<Page, 5> pages{
         Page::controls, Page::common_tweaks, Page::graphics, Page::language, Page::user_interface
     };
-    const std::array<int32_t, 5> content{957, 440, 1609, 424, 647};
-    const std::array<int32_t, 5> limits{737, 220, 1389, 204, 427};
+    const std::array<int32_t, 5> content{957, 440, 1609, 424, 718};
+    const std::array<int32_t, 5> limits{737, 220, 1389, 204, 498};
     for (std::size_t index = 0; index < content.size(); ++index) {
         const Page page = pages[index];
         if (limits[index] != 0) {
@@ -4049,15 +4051,18 @@ void the_graphics_page_scrolls_its_rows() {
     // User Interface holds the rows that left Graphics, the Interface and
     // Window size drop-downs, Reset window positions, Escape, Look, Show
     // Play Any Game, whose hint takes two lines, then Cursor size's
-    // drop-down, as tall as Interface size's.
+    // drop-down, as tall as Interface size's, then Hardware cursor, whose
+    // hint takes two lines.
     settings::Dialog ui_page = opened(Page::user_interface);
     const auto ui = geometry::open_rows(ui_page);
-    CHECK(ui.rows.rows.size() == 10);
-    const std::array<int32_t, 10> interface_tops{54, 113, 172, 231, 310, 389, 436, 495, 542, 613};
-    const std::array<int32_t, 10> interface_heights{
-        59, 59, 59, kInterfaceSizeRow, kInterfaceSizeRow, 47, 59, 47, 71, kInterfaceSizeRow
+    CHECK(ui.rows.rows.size() == 11);
+    const std::array<int32_t, 11> interface_tops{
+        54, 113, 172, 231, 310, 389, 436, 495, 542, 613, 692
     };
-    const std::array<Setting, 10> interface_settings{
+    const std::array<int32_t, 11> interface_heights{
+        59, 59, 59, kInterfaceSizeRow, kInterfaceSizeRow, 47, 59, 47, 71, kInterfaceSizeRow, 71
+    };
+    const std::array<Setting, 11> interface_settings{
         Setting::menu_scaling,
         Setting::window_frame,
         Setting::hud_scaling,
@@ -4068,14 +4073,15 @@ void the_graphics_page_scrolls_its_rows() {
         Setting::look,
         Setting::play_any_game,
         Setting::cursor_size,
+        Setting::hardware_cursor,
     };
     for (std::size_t index = 0; index < ui.rows.rows.size(); ++index) {
         CHECK(ui.rows.rows[index].top == interface_tops[index]);
         CHECK(ui.rows.rows[index].height == interface_heights[index]);
         CHECK(ui.rows.rows[index].setting == interface_settings[index]);
     }
-    CHECK(ui.rows.bottom == 692);
-    CHECK(ui.limit == 427);
+    CHECK(ui.rows.bottom == 763);
+    CHECK(ui.limit == 498);
 }
 
 /// Returns Interface size's field on User Interface, scrolled so that its
@@ -11514,14 +11520,23 @@ void the_arrows_move_by_geometry() {
                                              )
     );
     // User Interface: every row takes a change, Interface size, Window size,
-    // Reset window positions, Look, Show Play Any Game and Cursor size among
-    // them.
+    // Reset window positions, Look, Show Play Any Game, Cursor size and
+    // Hardware cursor among them.
     CHECK(
-        tab_round(opened(Page::user_interface)) ==
-        then_rest(
-            Page::user_interface,
-            {row, row + 1, row + 2, row + 3, row + 4, row + 5, row + 6, row + 7, row + 8, row + 9}
-        )
+        tab_round(opened(Page::user_interface)) == then_rest(
+                                                       Page::user_interface,
+                                                       {row,
+                                                        row + 1,
+                                                        row + 2,
+                                                        row + 3,
+                                                        row + 4,
+                                                        row + 5,
+                                                        row + 6,
+                                                        row + 7,
+                                                        row + 8,
+                                                        row + 9,
+                                                        row + 10}
+                                                   )
     );
     // Developer, Developer Mode off: its five rows, every area of its list,
     // then Show Active Only.
@@ -13308,8 +13323,8 @@ void window_size_and_reset_window_positions_sit_on_user_interface() {
     settings::Dialog dialog = opened(Page::user_interface);
     dialog.scroll[static_cast<std::size_t>(Page::user_interface)] = 200;
     const auto rows = geometry::open_rows(dialog).rows.rows;
-    CHECK(rows.size() == 10 && rows[4].setting == Setting::window_size);
-    CHECK(rows.size() == 10 && rows[5].setting == Setting::reset_window_positions);
+    CHECK(rows.size() == 11 && rows[4].setting == Setting::window_size);
+    CHECK(rows.size() == 11 && rows[5].setting == Setting::reset_window_positions);
     auto parts = settings::dialog_layout(dialog);
     CHECK(find_part(parts, "Window size", settings::no_control) != nullptr);
     CHECK(find_part(parts, "Reset window positions", settings::no_control) != nullptr);
@@ -13348,14 +13363,15 @@ void window_size_and_reset_window_positions_sit_on_user_interface() {
     CHECK(dialog.chosen.window_size == settings::WindowSize::automatic);
 }
 
-void look_play_any_game_then_cursor_size_end_user_interface() {
+void look_play_any_game_then_the_cursor_rows_end_user_interface() {
     // Scrolled to the end, so the last rows show whole at Compact.
     settings::Dialog dialog = opened(Page::user_interface);
     dialog.scroll[static_cast<std::size_t>(Page::user_interface)] = 900;
     const auto rows = geometry::open_rows(dialog).rows.rows;
-    CHECK(rows.size() >= 3 && rows[rows.size() - 3].setting == Setting::look);
-    CHECK(rows.size() >= 3 && rows[rows.size() - 2].setting == Setting::play_any_game);
-    CHECK(!rows.empty() && rows.back().setting == Setting::cursor_size);
+    CHECK(rows.size() >= 4 && rows[rows.size() - 4].setting == Setting::look);
+    CHECK(rows.size() >= 4 && rows[rows.size() - 3].setting == Setting::play_any_game);
+    CHECK(rows.size() >= 4 && rows[rows.size() - 2].setting == Setting::cursor_size);
+    CHECK(!rows.empty() && rows.back().setting == Setting::hardware_cursor);
     CHECK(geometry::kind_of(Setting::look) == geometry::RowKind::levels);
     CHECK(geometry::strip_caption(Setting::look, 0) == "Modern");
     CHECK(geometry::strip_caption(Setting::look, 1) == "Classic");
@@ -13367,6 +13383,8 @@ void look_play_any_game_then_cursor_size_end_user_interface() {
             return part.text.find(word) != std::string::npos;
         });
     };
+    // One row's height back from the end, so the Look row shows whole.
+    dialog.scroll[static_cast<std::size_t>(Page::user_interface)] = 427;
     auto parts = settings::dialog_layout(dialog);
     CHECK(find_part(parts, "Look", settings::no_control) != nullptr);
     CHECK(shows(parts, "game's own"));
@@ -13398,7 +13416,7 @@ void look_play_any_game_then_cursor_size_end_user_interface() {
     CHECK(dialog.chosen.look == dialog.defaults.look);
 }
 
-/// Cursor size, User Interface's last row, is a drop-down of 100%, 150%,
+/// Cursor size, User Interface's row before its last, is a drop-down of 100%, 150%,
 /// 200%, 300% and 400%, its items named by the words the preferences keep
 /// them as, 100% chosen by default: a click opens its list and an item
 /// chooses it, and the field shows it. The change counts as one, Restore
@@ -13443,6 +13461,30 @@ void cursor_size_is_a_drop_down_of_five_sizes() {
     CHECK(click(dialog, centre(geometry::restore_button)) == DialogAction::changed);
     CHECK(dialog.chosen.cursor_size == dialog.defaults.cursor_size);
     CHECK(dialog.defaults.cursor_size == CursorSize::size_100);
+    CHECK(settings::changed_settings_count(dialog) == 0);
+}
+
+/// Hardware cursor, User Interface's last row, is a switch, off by default:
+/// the key that turns a switch on turns it on, the change counts as one, and
+/// Restore defaults turns it off again. Cancel's copy is what the dialog
+/// opened with.
+void hardware_cursor_is_a_switch_that_is_off() {
+    constexpr int32_t control = settings::first_row_control + 10;
+    CHECK(geometry::kind_of(Setting::hardware_cursor) == geometry::RowKind::toggle);
+    settings::Dialog dialog = opened(Page::user_interface);
+    CHECK(!dialog.chosen.hardware_cursor && !dialog.defaults.hardware_cursor);
+    dialog.scroll[static_cast<std::size_t>(Page::user_interface)] = 900;
+    const auto parts = settings::dialog_layout(dialog);
+    CHECK(find_part(parts, "Hardware cursor", settings::no_control) != nullptr);
+    dialog.focused = control;
+    dialog.focus_shown = true;
+    CHECK(settings::dialog_key(dialog, DialogKey::right) == DialogAction::changed);
+    CHECK(dialog.chosen.hardware_cursor);
+    CHECK(!dialog.opened.hardware_cursor);
+    CHECK(dialog.chosen.cursor_size == dialog.opened.cursor_size);
+    CHECK(settings::changed_settings_count(dialog) == 1);
+    CHECK(click(dialog, centre(geometry::restore_button)) == DialogAction::changed);
+    CHECK(!dialog.chosen.hardware_cursor);
     CHECK(settings::changed_settings_count(dialog) == 0);
 }
 
@@ -13822,8 +13864,9 @@ int main(int argc, char** argv) {
         the_pad_stands_beside_the_rows_where_the_section_is_wide();
         the_footer_counts_the_settings_changed();
         window_size_and_reset_window_positions_sit_on_user_interface();
-        look_play_any_game_then_cursor_size_end_user_interface();
+        look_play_any_game_then_the_cursor_rows_end_user_interface();
         cursor_size_is_a_drop_down_of_five_sizes();
+        hardware_cursor_is_a_switch_that_is_off();
         the_section_list_draws_an_icon_before_each_entry();
         a_long_section_name_takes_the_icons_room();
         the_section_list_shows_that_it_scrolls();

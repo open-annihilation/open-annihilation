@@ -558,6 +558,8 @@ std::string_view label_of(settings::Setting setting) {
         return "Show Play Any Game";
     case settings::Setting::cursor_size:
         return "Cursor size";
+    case settings::Setting::hardware_cursor:
+        return "Hardware cursor";
     case settings::Setting::record_games:
         return "Record my games";
     case settings::Setting::keep_replays:

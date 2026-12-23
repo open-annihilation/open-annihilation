@@ -144,9 +144,10 @@ constexpr std::array<Setting, 30> kGraphicsRows{
 /// the size class their windows take, putting moved windows back, whether
 /// Escape opens the game menu, the letters those screens are drawn in, then
 /// whether Single Player shows Play Any Game, then how large the cursor is
-/// drawn. Look, Show Play Any Game and Cursor size come last, so every row
-/// before them keeps its place and its control's number.
-constexpr std::array<Setting, 10> kUserInterfaceRows{
+/// drawn and whether the system draws it. Look, Show Play Any Game, Cursor
+/// size and Hardware cursor come last, so every row before them keeps its
+/// place and its control's number.
+constexpr std::array<Setting, 11> kUserInterfaceRows{
     Setting::menu_scaling,
     Setting::window_frame,
     Setting::hud_scaling,
@@ -157,6 +158,7 @@ constexpr std::array<Setting, 10> kUserInterfaceRows{
     Setting::look,
     Setting::play_any_game,
     Setting::cursor_size,
+    Setting::hardware_cursor,
 };
 /// Accessibility's rows: colour, speech and the focus ring, then the helpers.
 constexpr std::array<Setting, 23> kAccessibilityRows{
@@ -3641,6 +3643,13 @@ constexpr std::array<SettingRow, kSettingCount> kDeclared{{
                               DropDown<CursorSize, 5, cursor_size_choices, &E::cursor_size, kCursorSizeCaptions, &text_word<&cursor_size_text, CursorSize>>::stepper(),
                               {"How large the mouse cursor is drawn. 100% is the original game's size."}),
                   choice_width)},
+    {.setting = S::hardware_cursor,
+     .spec = engine_switch<&E::hardware_cursor>(
+         "hardware-cursor",
+         "Hardware cursor",
+         {"The system draws the game's cursor as its own pointer, at its original size. Off, "
+          "the game draws it.",
+          {}})},
     {.setting = S::effects_volume,
      .spec = linear<Linear<uint32_t, &E::effects_volume, 0, 64, 1>, &sound_level<&E::effects_volume>>(
          "effects-volume", "Sound effects", {"0 to 64.", {}})},
@@ -3812,6 +3821,7 @@ constexpr std::array<std::string_view, kSettingCount> kSettingNames{
     "water",
     "play-any-game",
     "cursor-size",
+    "hardware-cursor",
     "effects-volume",
     "music-volume",
     "music-enabled",

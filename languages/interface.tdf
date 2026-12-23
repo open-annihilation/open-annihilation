@@ -5805,6 +5805,14 @@
 	it=Accelerazione hardware;
 	}
 
+[Hardware cursor]
+	{
+	de=Hardware-Mauszeiger;
+	fr=Curseur matériel;
+	es=Cursor por hardware;
+	it=Cursore hardware;
+	}
+
 [Heat distortion]
 	{
 	de=Hitzeflimmern;
@@ -13251,6 +13259,14 @@
 	fr=Le pointeur du stick se pose sur une unité seule proche.;
 	es=El puntero del stick se posa en una unidad sola cercana.;
 	it=Il puntatore dello stick si ferma su un'unità sola vicina.;
+	}
+
+[The system draws the game's cursor as its own pointer, at its original size. Off, the game draws it.]
+	{
+	de=Das System zeichnet den Mauszeiger des Spiels als seinen eigenen Zeiger, in seiner ursprünglichen Größe. Aus: Das Spiel zeichnet ihn.;
+	fr=Le système dessine le curseur du jeu comme son propre pointeur, à sa taille d'origine. Désactivé, le jeu le dessine.;
+	es=El sistema dibuja el cursor del juego como su propio puntero, a su tamaño original. Desactivado, lo dibuja el juego.;
+	it=Il sistema disegna il cursore del gioco come proprio puntatore, alla sua dimensione originale. Disattivato, lo disegna il gioco.;
 	}
 
 [The system takes these file types from the app.]

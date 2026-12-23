@@ -210,6 +210,8 @@ inline constexpr std::string_view interface_size = "open-annihilation.interface-
 /// The percent "100", "150", "200", "300" or "400" (EngineSettings::cursor_size).
 /// Absent, or any other text, is 100.
 inline constexpr std::string_view cursor_size = "open-annihilation.cursor-size";
+/// 1 or 0 (EngineSettings::hardware_cursor). Absent means off.
+inline constexpr std::string_view hardware_cursor = "open-annihilation.hardware-cursor";
 /// "auto", "compact", "regular" or "large" (EngineSettings::window_size);
 /// absent, or any other word, is Auto.
 inline constexpr std::string_view window_size = "open-annihilation.ui.window-size";
@@ -1909,6 +1911,12 @@ struct EngineSettings {
     /// screen of it. It applies as it is chosen, the open dialog among
     /// them.
     CursorSize cursor_size{CursorSize::size_100};
+    /// The system draws the game's cursor as its own pointer, at the
+    /// sprite's own size whatever cursor_size says, rather than the game
+    /// drawing it into each frame. Off by default: the game draws it, as the
+    /// original game does. It applies as it is switched, the open dialog
+    /// among them.
+    bool hardware_cursor{false};
     /// Game text is drawn in the modern fonts, which hold the letters of
     /// many languages, rather than the game's own 8-bit fonts. On by default
     /// with the player's own preferences file (default_settings).
@@ -2154,8 +2162,8 @@ void choose_enhanced_mode(EngineSettings& settings, bool on, uint16_t classic_ce
 /// Off, but On where the platform opens every window at native density.
 /// Explosion flash is Full everywhere, as 3.1c draws it. Zoomed out units
 /// are Rendered and After zoom 1/6 everywhere. Window frame is Hidden in
-/// play, HUD scaling On, Interface size Auto and Cursor size 100%
-/// everywhere. Modern
+/// play, HUD scaling On, Interface size Auto, Cursor size 100% and Hardware
+/// cursor Off everywhere. Modern
 /// fonts for game text are On with the player's own file and Off with a
 /// named one; their outline and shadow are On, their background Off and
 /// their size default_text_size everywhere. The language is the operating
@@ -2322,7 +2330,8 @@ void follow_acceleration_with_unset_effects(
 /// any other value, "0" and an empty one among them, gives Auto; "150" read
 /// while Use modern fonts for game text reads Off gives 100%
 /// (interface_size_with_fonts). Cursor size reads the words cursor_size_text
-/// writes, and any other value gives 100%. A stored value always wins over a
+/// writes, and any other value gives 100%. Hardware cursor is on for a
+/// number above zero. A stored value always wins over a
 /// Steam Deck's defaults.
 ///
 /// @param values the preferences

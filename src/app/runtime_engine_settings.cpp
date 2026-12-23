@@ -1427,6 +1427,10 @@ int32_t Runtime::cursor_size_percent() const noexcept {
                             : 100;
 }
 
+bool Runtime::hardware_cursor_chosen() const noexcept {
+    return engine_settings_ && engine_settings_->current.hardware_cursor;
+}
+
 const settings::EngineSettings& Runtime::engine_settings() {
     return settings_services().taken_live();
 }

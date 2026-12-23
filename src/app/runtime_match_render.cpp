@@ -2183,6 +2183,8 @@ oa::present::GameRenderProfile& Runtime::render_profile() {
     bind_minimap(ta_render_->minimap_source);
     const oa::present::materials::MapLight light = oa::present::materials::draw_light();
     bind_match_terrain(*ta_render_, selected_tnt_ ? &*selected_tnt_ : nullptr, &light);
+    // Without the game's cursors the system's own pointer shows.
+    ta_render_->profile.cursors = cursors_loaded_ ? &cursor_set_ : nullptr;
     return ta_render_->profile;
 }
 

@@ -391,21 +391,16 @@ void Window::resize(oa::ui::engine_settings::ScreenSize size) {
     oa::app::apply_window_screen_size(parts_->window, parts_->full_screen, size);
 }
 
-bool Window::show_cursor(const present::surface::Frame* picture) {
-    if (!picture) {
-        SDL_HideCursor();
-        return false;
-    }
-    if (!parts_->cursor) {
-        // SDL copies the 1-5-5-5 picture and its colour key into the cursor.
-        const auto surface = cursor_surface(*picture);
-        if (!surface)
-            return false;
-        parts_->cursor.reset(
-            SDL_CreateColorCursor(surface.get(), picture->width() / 2, picture->height() / 2)
-        );
-    }
-    return parts_->cursor && SDL_SetCursor(parts_->cursor.get()) && SDL_ShowCursor();
+bool Window::show_cursor(uint64_t identity, const oa::app::HardwareCursorPicture* picture) {
+    return oa::app::set_hardware_cursor(parts_->cursors, identity, picture);
+}
+
+bool Window::holds_cursor(uint64_t identity) const {
+    return parts_->cursors.holds(identity);
+}
+
+SystemPointer Window::system_pointer() const {
+    return {SDL_CursorVisible(), SDL_GetCursor() != SDL_GetDefaultCursor()};
 }
 
 void Window::read_menu(const oa::ui::kit::DisplayList& buttons, int focus) {
@@ -743,7 +738,7 @@ void Window::close() noexcept {
         if (reader::attached_to(parts.window))
             reader::detach();
         // SDL restores its default cursor when the active cursor is freed.
-        parts.cursor.reset();
+        parts.cursors.clear();
         SDL_DestroyWindow(parts.window);
         parts.window = nullptr;
     }

@@ -17,7 +17,8 @@ Target `oa-present-drawing` (header only), namespace
 | --- | --- |
 | `access.hpp` | The access a caller provides; `Rows`, `every_row`, `table_row_bytes`, `pixel_at`. |
 | `surface.hpp` | `init_surface`, `reset_clip`, `surface_clip`, `set_surface_clip`, `surface_from_sprite`, `trim_to_clip`, `trim_to_surface`. |
-| `copy.hpp` | `Plane`, `copy_surface_clipped`, `copy_surface_keyed`, `copy_rect`, `copy_rect_keyed`, `blit_rect`, `copy_tile`. These move whole pixels of any width. |
+| `copy.hpp` | `Plane`, `copy_plane_rows` and `copy_plane_clipped` (the two planes may hold different pixel types), `copy_surface_clipped`, `copy_surface_keyed`, `copy_rect`, `copy_rect_keyed`, `blit_rect`, `copy_tile`. These move whole pixels of any width. |
+| `cursor.hpp` | The software cursor both games draw. `oa::present::CursorSet` and `CursorPicture`: a game's cursor frames, hot spots and clear key. `paint_cursor` stamps one frame on a picture of any pixel type. `save_under`, `restore_under` and `move_cursor` keep and put back the pixels under a cursor on a frame that is not drawn again, and `CursorOverlay` is the record of one such cursor. |
 | `lines.hpp` | `clip_line_to_extent`, `clip_segment_to_extent`, `clip_line_to_rect`, `clip_rect`, `clip_outcode`, `clip_segment_outcode`, `fill_line`, `remap_line` (through a table policy such as `TableRow`), `xor_line`, `fill_rect`, `xor_rect`, `outline_rect`, `xor_rect_outline`, `remap_rows`, `draw_line_outcode`, `draw_polyline`. Templated on the plane's pixel type. |
 | `indexed.hpp` | Clipped table lines, rectangle edges, gray and signed shade or light remaps, and phased checker clears over byte planes. |
 | `contours.hpp` | `contour_triangle`, `contour_quad`: the height contours both games trace over the ground. The caller supplies the line draw and the ink for a band, and checks the step first. |

@@ -71,7 +71,7 @@ struct Expected {
 // choices are those of a dialog of the engine's settings opened over the
 // defaults: Language offers System default and the built-in languages.
 // clang-format off
-constexpr std::array<Expected, 157> kExpected{{
+constexpr std::array<Expected, 158> kExpected{{
     {Setting::path_search, RowKind::slider, "Pathfinding cycles", 1, 1, 8, 0, 0, false, Lock::in_game, &Locks::path_search},
     {Setting::wheel_zoom, RowKind::toggle, "Mouse wheel zoom", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::max_zoom_out, RowKind::choice, "Maximum zoom out", 1, 1, 7, 200, 0, false, Lock::none, nullptr},
@@ -228,6 +228,7 @@ constexpr std::array<Expected, 157> kExpected{{
     {Setting::water_heading, RowKind::heading, "WATER", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::play_any_game, RowKind::toggle, "Show Play Any Game", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::cursor_size, RowKind::choice, "Cursor size", 1, 1, 5, 200, 0, false, Lock::none, nullptr},
+    {Setting::hardware_cursor, RowKind::toggle, "Hardware cursor", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::effects_volume, RowKind::slider, "Sound effects", 1, 1, 65, 0, 0, false, Lock::none, nullptr},
     {Setting::music_volume, RowKind::slider, "Music volume", 1, 1, 128, 0, 0, false, Lock::none, nullptr},
     {Setting::music_enabled, RowKind::toggle, "Play music", 0, 0, 0, 0, 0, false, Lock::none, nullptr},

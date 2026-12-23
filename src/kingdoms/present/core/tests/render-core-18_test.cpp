@@ -3478,7 +3478,6 @@ oa_ref32 token(auto ref) {
 struct Pictures {
     alignas(8) std::array<Bytes, 6> buffers{};
     PictureSurface picture{};
-    oa_ref32 picture_ref{};
 
     uint8_t* pixels(oa_ref32 ref) {
         OA_CHECK(ref != 0);
@@ -3492,11 +3491,6 @@ struct Pictures {
         result.context = this;
         result.pixels = [](void* p, oa_ref32 ref) {
             return static_cast<Pictures*>(p)->pixels(ref);
-        };
-        result.picture = [](void* p, oa_ref32 ref) -> const PictureSurface& {
-            auto& self = *static_cast<Pictures*>(p);
-            OA_CHECK(self.picture_ref == ref);
-            return self.picture;
         };
         return result;
     }
@@ -3531,7 +3525,15 @@ void check_stride_and_state() {
     }
 }
 
+/// The frame column or row of a cursor's first pixel: its place less its hot spot.
+int32_t cursor_edge(int32_t place, int32_t hot) {
+    return static_cast<int32_t>(static_cast<uint32_t>(place) - static_cast<uint32_t>(hot));
+}
+
+/// The recorded saves and puts of the pixels under the cursor, on the shared
+/// save and restore with the display's own rule for its saved mark.
 void check_background(const auto& cases, const auto& changes, bool save) {
+    namespace drawing = oa::present::drawing;
     for (const auto& c : cases) {
         DrawSettings mode{};
         mode.width = c.backend_width;
@@ -3551,18 +3553,36 @@ void check_background(const auto& cases, const auto& changes, bool save) {
         pictures.buffers[save_under_dst].fill(0xa5);
         std::memcpy(pictures.buffers[c.source.buffer].data(), c.src_data, sizeof c.src_data);
         const auto before = pictures;
-        auto* dst = pictures.pixels(token(c.target));
-        auto* src = pictures.pixels(token(c.source));
-        if (save)
-            render_copy_clipped_pixels(backend, dst, src, c.pitch);
-        else
-            render_restore_clipped_pixels(backend, src, dst, c.pitch);
+        const int32_t x = cursor_edge(c.backend_x, c.backend_hot_x);
+        const int32_t y = cursor_edge(c.backend_y, c.backend_hot_y);
+        auto frame = frame_plane(
+            pictures.pixels(token(save ? c.source : c.target)), c.pitch, mode.width, mode.height
+        );
+        auto under = frame_plane(
+            pictures.pixels(token(save ? c.target : c.source)),
+            c.backend_columns,
+            c.backend_columns,
+            c.backend_rows
+        );
+        if (save) {
+            drawing::save_under(under, frame, x, y, copy_sample_pairs);
+            if (cursor_reaches_columns(x, c.backend_columns, mode.width)) {
+                auto fields = software_fields(backend);
+                fields.frame.phase = 1;
+                set_software_fields(backend, fields);
+            }
+        } else if (c.backend_saved) {
+            drawing::restore_under(frame, under, x, y, copy_sample_pairs);
+        }
         check_buffer(initial, backend, c.self.buffer, c, changes);
         pictures.check(before, c, changes);
     }
 }
 
+/// The recorded cursor stamps, on the shared paint with the display's two
+/// rules for a clear sample.
 void check_masks() {
+    namespace drawing = oa::present::drawing;
     for (const auto& c : masked_cases) {
         SoftwareFrame state{};
         state.cursor = token(c.backend_mask);
@@ -3572,25 +3592,26 @@ void check_masks() {
         cursor.height = c.backend_rows;
         cursor.scale_x = c.backend_sx;
         cursor.scale_y = c.backend_sy;
-        const auto backend = display({}, {}, state, cursor);
         Pictures pictures{};
-        pictures.picture_ref = cursor.texture;
         pictures.picture.pixels = token(c.picture_pixels);
         pictures.buffers[masked_dst].fill(0xa5);
         std::memcpy(pictures.buffers[masked_src].data(), c.src_data, sizeof c.src_data);
         std::memcpy(pictures.buffers[masked_alt].data(), c.alt_data, sizeof c.alt_data);
         const auto before = pictures;
-        render_copy_masked_pixels(
-            backend,
-            c.mode,
-            pictures.pixels(token(c.target)),
-            c.x,
-            c.y,
-            c.right,
-            c.bottom,
-            c.pitch,
-            pictures.hooks()
-        );
+        const auto extent = drawn_extent(cursor);
+        if (cursor.texture && cursor_reaches_columns(c.x, extent.width, c.right)) {
+            auto frame = frame_plane(pictures.pixels(token(c.target)), c.pitch, c.right, c.bottom);
+            const auto shape = frame_plane(
+                pictures.pixels(c.mode ? state.cursor : pictures.picture.pixels),
+                cursor.width,
+                extent.width,
+                extent.height
+            );
+            if (c.mode)
+                drawing::paint_cursor(frame, shape, c.x, c.y, put_cached_sample);
+            else
+                drawing::paint_cursor(frame, shape, c.x, c.y, put_opaque_sample);
+        }
         pictures.check(before, c, masked_changes);
     }
 }
