@@ -227,14 +227,16 @@ target_link_libraries(oa-app-shell-graphics-packs PUBLIC oa-ui-engine-settings
 # folder, the standalone shaders and the packs a mod carries, read once and
 # bound before a frame's models are found. Both games link it. It is no part
 # of oa-app-shell, which a caller without the card's world links too.
-add_library(oa-app-shell-picture-replacements src/live_picture_replacements.cpp)
+add_library(oa-app-shell-picture-replacements src/live_picture_replacements.cpp
+  src/enhancement_budgets.cpp)
 add_library(oa::app::shell_picture_replacements ALIAS oa-app-shell-picture-replacements)
 target_include_directories(oa-app-shell-picture-replacements PUBLIC include)
 target_compile_features(oa-app-shell-picture-replacements PUBLIC cxx_std_20)
 target_link_libraries(oa-app-shell-picture-replacements
   PUBLIC oa-ui-engine-settings
   PRIVATE oa-app-shell-render-policy oa-app-shell-graphics-packs oa-app-package-install
-          oa-platform-preferences oa-present-gpu-world oa-present-renderer oa-options)
+          oa-platform-preferences oa-platform-shims oa-present-gpu-world oa-present-materials
+          oa-present-renderer oa-options)
 
 # The settings store as the running game reaches it: the settings in effect,
 # the game's own options and the Screen size both games share, through what
@@ -555,6 +557,8 @@ if(BUILD_TESTING)
   target_link_libraries(oa-app-live-picture-replacements-test PRIVATE
     oa-app-shell-picture-replacements oa-app-shell-graphics-packs oa-app-shell-render-policy
     oa-present-gpu-world oa-present-renderer oa-test-support oa-options)
+  target_compile_definitions(oa-app-live-picture-replacements-test PRIVATE
+    "OA_GRAPHICS_PACK_EXAMPLES=\"${PROJECT_SOURCE_DIR}/src/formats/graphics-pack/examples/example-units\"")
   add_test(NAME app-live-picture-replacements COMMAND oa-app-live-picture-replacements-test)
   set_tests_properties(app-live-picture-replacements PROPERTIES TIMEOUT 30)
 

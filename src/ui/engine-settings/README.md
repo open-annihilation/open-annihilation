@@ -1324,6 +1324,11 @@ Annihilation's host does so in the shared settings step
 (`rebind_live_picture_replacements`), since its default view binds only
 after a frame is built. Kingdoms' host does so as Settings closes with OK.
 
+`EngineSettings::shader_packages` (`open-annihilation.shader-packages`, 1 by
+default) has no row, like the sun shadows' key. The hosts put it in effect at
+the same moments (`oa::app::set_shader_packages`). At 0 the standalone shader
+packages are not read; a graphics pack's own shaders are.
+
 ## Mod options
 
 A mod whose profile turns ui.options-dialog on has its own options, which

@@ -165,8 +165,8 @@ asks for no team. A frame past 255 cannot be named, so it takes the unframed
 picture or the palette frame. The canvas that would be drawn is at most
 4096 pixels on an edge and at most 4194304 pixels; past either limit it is
 left unwritten. The picture itself is a lookup picture: one picture is at
-most 256 MiB, and the lookup at most 512 MiB, and a picture past that is
-not installed.
+most 256 MiB, and the lookup at most [what the computer
+allows](#what-a-lookup-keeps), and a picture past that is not installed.
 
 A feature, an explosion and any other sprite animation use this name.
 
@@ -806,8 +806,10 @@ the pack by its id, or by its folder when the manifest cannot be read.
 
 ## What a lookup keeps
 
-A lookup stores at most 256 MiB of one picture or model, and at most 512 MiB
-installed in total. A surface's extra pictures, including its base map, are
+A lookup stores at most 256 MiB of one picture or model. Installed in total
+it stores at most an eighth of the computer's memory, and never more than
+512 MiB: 32 MiB of 256 MiB, 512 MiB from 4 GiB. A file with no room left is
+not read, the log names it, and the game draws its own art. A surface's extra pictures, including its base map, are
 stored with that texture and count toward the byte cap. A sun is stored by
 the map's name and adds no picture bytes. A pack's effect list is stored
 whole and adds none either. An exact frame or team beats an unframed picture, even

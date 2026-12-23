@@ -1122,6 +1122,58 @@ void check_bounds() {
     }
 }
 
+/// The suns read alone: the higher priority pack's, and no file of either pack.
+void check_the_suns_alone() {
+    const std::filesystem::path scratch = oa::test::make_scratch_directory("oa-declared-suns-");
+
+    struct Scratch {
+        std::filesystem::path path;
+
+        ~Scratch() {
+            std::error_code ignored;
+            std::filesystem::remove_all(path, ignored);
+        }
+    } guard{scratch};
+
+    const auto write = [&](const std::string& id, const std::string& rest) {
+        std::filesystem::create_directories(scratch / id);
+        std::ofstream manifest(scratch / id / "oagfx.yaml", std::ios::binary);
+        manifest << "oagfx: 1\nid: " << id << "\nname: " << id
+                 << "\nversion: \"1.0\"\nauthor:\n  name: The Open Annihilation Authors\n"
+                    "licence: Original work.\nsupportedGames: [kingdoms]\n"
+                 << rest;
+    };
+    // The picture's file is not there, so a read that opened it would say so.
+    const std::string picture = "assets:\n  - original: face\n    file: face.rgba\n"
+                                "    role: texture\n    format: rgba8\n    width: 1\n"
+                                "    height: 1\n";
+    write(
+        "high", "priority: 2\n" + picture + "suns:\n  - map: castle\n    direction: [10, 20, 30]\n"
+    );
+    write("low", picture + "suns:\n  - map: castle\n    direction: [40, 50, 60]\n");
+
+    std::vector<std::string> notes;
+    const auto every = materials::lookup_from_packs(
+        materials::installed_packs(scratch, "kingdoms"), {}, "kingdoms", &notes
+    );
+    OA_CHECK(every != nullptr);
+    OA_CHECK(notes.size() == 2);
+    notes.clear();
+    const auto suns = materials::lookup_from_packs(
+        materials::installed_packs(scratch, "kingdoms"),
+        {},
+        "kingdoms",
+        &notes,
+        materials::PackParts::suns
+    );
+    OA_CHECK(suns != nullptr);
+    OA_CHECK(notes.empty());
+    const materials::MapLight light = materials::map_light(suns.get(), "castle");
+    OA_CHECK(light.enabled);
+    OA_CHECK(light.sun_x == 10 && light.sun_y == 20 && light.sun_z == 30);
+    OA_CHECK(!materials::map_light(suns.get(), "another").enabled);
+}
+
 } // namespace
 
 int main() {
@@ -1130,5 +1182,6 @@ int main() {
     check_priority_and_bytes();
     check_a_pack_folder();
     check_bounds();
+    check_the_suns_alone();
     return oa::test::check_exit_status();
 }

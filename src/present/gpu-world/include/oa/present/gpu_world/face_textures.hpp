@@ -207,6 +207,7 @@ card_face_picture(std::string_view name, bool team, uint16_t animated_frame);
 /// @param carried the pack folders the mod being played carries
 /// @param shaders the player's Shaders folder, or empty to omit standalone shaders
 /// @param off the ids of the Graphics folder's packs the player turned off
+/// @param installed_byte_cap the most bytes of pictures and models the lookup stores
 /// @return the lookup, or null
 [[nodiscard]] std::unique_ptr<materials::Lookup> load_installed_replacements(
     const renderer::Capabilities& claims,
@@ -215,7 +216,8 @@ card_face_picture(std::string_view name, bool team, uint16_t animated_frame);
     std::vector<std::string>* notes,
     std::span<const std::filesystem::path> carried,
     const std::filesystem::path& shaders,
-    std::span<const std::string> off
+    std::span<const std::string> off,
+    std::size_t installed_byte_cap = materials::max_installed_bytes
 );
 
 /// The picture a face samples.

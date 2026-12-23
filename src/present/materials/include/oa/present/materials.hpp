@@ -384,6 +384,11 @@ class Lookup {
     /// @param installed_byte_cap the most bytes of pictures and models
     explicit Lookup(std::size_t installed_byte_cap = max_installed_bytes) noexcept;
 
+    /// Returns the bytes of pictures and models the lookup still has room for.
+    ///
+    /// @return the byte cap less what is stored
+    [[nodiscard]] std::size_t room() const noexcept { return byte_cap_ - installed_bytes_; }
+
     /// Keeps the shader generation unique to this lookup.
     Lookup(const Lookup&) = delete;
     Lookup& operator=(const Lookup&) = delete;

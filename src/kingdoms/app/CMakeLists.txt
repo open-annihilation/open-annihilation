@@ -1091,6 +1091,12 @@ if(BUILD_TESTING)
       oa_add_kingdoms_native_check(native-kingdoms-campaign-memory ${Python3_EXECUTABLE}
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_campaign_memory.py" 138192 132000
         $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute)
+      # A battle in Software with a graphics pack installed and turned off,
+      # inside the 256 MiB of the smallest machine (KiB).
+      oa_add_kingdoms_native_check(native-kingdoms-low-memory ${Python3_EXECUTABLE}
+        "${CMAKE_SOURCE_DIR}/tools/check_native_low_memory.py" 262144 araking
+        $<TARGET_FILE:oa-game> --game kingdoms --terrain "Abnar's Terrace" --resolution 640x480
+        --match-ticks 300 --seed 1 --headless-check --skip-intro --mute)
     endif()
     # A live order around an obstacle. The picture and digest pins stay as they are.
     oa_add_kingdoms_native_check(native-kingdoms-path-darien ${Python3_EXECUTABLE}

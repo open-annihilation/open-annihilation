@@ -2374,6 +2374,16 @@ if(OA_BUILD_PLATFORM)
       set_tests_properties(native-game-restart PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
         WORKING_DIRECTORY "${oa_game_restart_dir}"
         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
+      # A battle in Software with a graphics pack installed and turned off:
+      # the picture and, within 8 MiB, the peak memory (KiB) of the same battle
+      # with nothing installed. Other builds lay memory out differently.
+      if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND NOT OA_SANITIZERS)
+        add_test(NAME native-low-memory COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_low_memory.py" 135168 armcom
+          $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}" --match-ticks 300 --seed 1
+          --headless-check --skip-intro --mute)
+        set_tests_properties(native-low-memory PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
+      endif()
       # A Total Annihilation skirmish, Kingdoms, then the same skirmish, in one
       # process, each digest equal to a fresh process. Kingdoms' folder is the
       # one OA_KINGDOMS_GAME_DIR names.

@@ -459,7 +459,8 @@ std::unique_ptr<materials::Lookup> load_installed_replacements(
     std::vector<std::string>* notes,
     std::span<const std::filesystem::path> carried,
     const std::filesystem::path& shaders,
-    std::span<const std::string> off
+    std::span<const std::string> off,
+    std::size_t installed_byte_cap
 ) {
     // A picture with programmable materials reads every part of a pack, and
     // so does one that draws the battlefield on the card, for the map's sun.
@@ -479,7 +480,12 @@ std::unique_ptr<materials::Lookup> load_installed_replacements(
             packs.push_back(std::move(pack));
     if (models_only) {
         std::unique_ptr<materials::Lookup> models = materials::lookup_from_packs(
-            std::move(packs), {}, playing_id, notes, materials::PackParts::models
+            std::move(packs),
+            {},
+            playing_id,
+            notes,
+            materials::PackParts::models,
+            installed_byte_cap
         );
         if (!models || models->model_count() == 0)
             return nullptr;
@@ -498,8 +504,14 @@ std::unique_ptr<materials::Lookup> load_installed_replacements(
     }
     if (packs.empty() && shader_folders.empty())
         return nullptr;
-    std::unique_ptr<materials::Lookup> lookup =
-        materials::lookup_from_packs(std::move(packs), shader_folders, playing_id, notes);
+    std::unique_ptr<materials::Lookup> lookup = materials::lookup_from_packs(
+        std::move(packs),
+        shader_folders,
+        playing_id,
+        notes,
+        materials::PackParts::all,
+        installed_byte_cap
+    );
     if (!lookup || !lookup->has_replacements())
         return nullptr;
     return lookup;

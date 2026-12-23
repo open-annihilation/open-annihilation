@@ -6,14 +6,18 @@
 #include "oa/app/shell/live_picture_replacements.hpp"
 
 #include "oa/app/package_install/oagfx.hpp"
+#include "oa/app/shell/enhancement_budgets.hpp"
 #include "oa/app/shell/graphics_packs.hpp"
 #include "oa/app/shell/renderer_picture.hpp"
+#include "oa/platform/machine.hpp"
 #include "oa/platform/preferences/identity.hpp"
 #include "oa/present/gpu_world/face_textures.hpp"
 #include "oa/present/gpu_world/sun_shadows.hpp"
 #include "oa/ui/engine_settings.hpp"
 
 #include <algorithm>
+#include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <iostream>
 #include <memory>
@@ -45,6 +49,8 @@ struct Held {
     std::vector<std::filesystem::path> carried{};
     /// The packs that were off when the lookup was read.
     std::vector<std::string> off{};
+    /// The player's shader packages were on when the lookup was read.
+    bool shader_packages{true};
     /// The map the lookup was last bound for.
     std::string map{};
     std::unique_ptr<oa::present::materials::Lookup> lookup{};
@@ -73,13 +79,15 @@ void say_held_parts(
               << " shader sources\n";
 }
 
-/// Tells whether the lookup was read with the packs that are off now.
+/// Tells whether the lookup was read with the choices in effect now.
 ///
 /// @param held what the lookup was read with
-/// @return true when no pack was turned off or on since
+/// @return true when neither a pack nor the shader packages were turned off
+///     or on since
 bool switches_as_read(const Held& held) {
     const std::span<const std::string> off = graphics_packs_off();
-    return std::equal(held.off.begin(), held.off.end(), off.begin(), off.end());
+    return held.shader_packages == shader_packages_on() &&
+           std::equal(held.off.begin(), held.off.end(), off.begin(), off.end());
 }
 
 /// Reads the folders `held` names into its lookup, without the packs that
@@ -98,15 +106,24 @@ void read_installed(Held& held) {
     const std::span<const std::string> off = graphics_packs_off();
     held.resolved = false;
     held.off.assign(off.begin(), off.end());
+    held.shader_packages = shader_packages_on();
+    const uint64_t budget = graphics_pack_budget(oa::platform::read_machine_traits().memory);
     std::vector<std::string> notes;
     std::filesystem::path shaders;
-    if (can.draws_on_card) {
+    if (can.draws_on_card && held.shader_packages) {
         const auto* kind = package_install::find_kind("oashader");
         if (kind)
             shaders = held.user / kind->root_folder;
     }
     held.lookup = gpu::load_installed_replacements(
-        can, graphics, held.playing_id, &notes, held.carried, shaders, held.off
+        can,
+        graphics,
+        held.playing_id,
+        &notes,
+        held.carried,
+        shaders,
+        held.off,
+        static_cast<std::size_t>(budget)
     );
     // Each pack or part passed over is said once a read, so a player can
     // tell why a picture shows the game's own.

@@ -348,7 +348,7 @@ bool take_settings_input(Runtime& runtime, const MenuEvent& event) {
     if (const auto* chosen = runtime.overlay.take_game_settings()) {
         // The graphics packs that are off: the picture's binding leaves
         // them out of the next frame and brings back one turned on.
-        oa::app::set_graphics_packs_off(chosen->graphics_packs_off);
+        apply_pack_choices(*chosen);
         // The two rows of the shared apply step that change at once over
         // this game, through the servers its engine services bind. Another
         // renderer may draw from now on.

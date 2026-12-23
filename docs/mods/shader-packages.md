@@ -83,3 +83,9 @@ graphics pack needed. It comes before every graphics pack's shaders, and
 among installed packages that take the same unit the alphabetically first
 `id` draws it. Delete its folder under `Shaders` and start the game again to
 remove it. A shader never changes the simulation.
+
+To keep the installed packages and draw without them, set
+`open-annihilation.shader-packages` to 0 in the
+[preferences file](../settings.md#where-the-settings-are-kept). 1 draws them
+again, and is the default. The shaders of a graphics pack are not part of
+this setting: they go with the pack's own switch.

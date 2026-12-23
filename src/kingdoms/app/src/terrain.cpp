@@ -22,6 +22,7 @@
 #include "oa/kingdoms/present/terrain.hpp"
 #include "oa/kingdoms/present/terrain_cache.hpp"
 #include "oa/app/brain_match.hpp"
+#include "oa/app/shell/graphics_packs.hpp"
 #include "oa/platform/preferences/identity.hpp"
 #include "oa/present/materials/installed_pack.hpp"
 
@@ -234,12 +235,18 @@ installed_sun(const std::filesystem::path& graphics, std::string_view map) {
     std::string name;
     if (!formats::graphics_pack::canonical_archive_name(map_stem(map), name))
         return {};
-    const auto folders = materials::installed_pack_folders(graphics);
-    if (folders.empty())
+    const std::string_view playing = oa::platform::game_in_play().id;
+    auto packs = materials::installed_packs(graphics, playing);
+    const auto off = oa::app::graphics_packs_off();
+    std::erase_if(packs, [&](const materials::InstalledPack& pack) {
+        return std::find(off.begin(), off.end(), pack.id) != off.end();
+    });
+    if (packs.empty())
         return {};
-    std::string error;
-    const auto lookup = materials::lookup_from_installed_folders(
-        folders, true, oa::platform::game_in_play().id, error
+    // The battle's picture reads the packs' files itself. Here they would be
+    // held a second time.
+    const auto lookup = materials::lookup_from_packs(
+        std::move(packs), {}, playing, nullptr, materials::PackParts::suns
     );
     return materials::map_light(lookup.get(), name);
 }

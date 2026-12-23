@@ -785,12 +785,14 @@ EngineServices Runtime::engine_services() {
     engine.set_language_choice = [](void* context, std::string_view choice) {
         runtime_of(context).set_language_choice(choice);
     };
-    engine.apply_graphics_packs = [](void* /*context*/, std::span<const std::string> off) {
-        // The default view of the card binds only after its frame is built,
-        // so the packs are bound again here, before the next one.
-        set_graphics_packs_off(off);
-        rebind_live_picture_replacements();
-    };
+    engine.apply_graphics_packs =
+        [](void* /*context*/, std::span<const std::string> off, bool shader_packages) {
+            // The default view of the card binds only after its frame is built,
+            // so the packs are bound again here, before the next one.
+            set_graphics_packs_off(off);
+            set_shader_packages(shader_packages);
+            rebind_live_picture_replacements();
+        };
     engine.apply_key_timings = [](void* context) { runtime_of(context).apply_key_timings(); };
     engine.mod_options_offered = [](void* context) {
         return runtime_of(context).ui_rules().options_dialog.enabled;

@@ -42,4 +42,15 @@ void set_graphics_packs_off(std::span<const std::string> ids);
 /// @return their ids, in ascending order, each once; empty until a choice is set
 [[nodiscard]] std::span<const std::string> graphics_packs_off() noexcept;
 
+/// Puts the player's choice of shader packages in effect, as
+/// set_graphics_packs_off does the packs'.
+///
+/// @param on the Shaders folder's packages are read (EngineSettings::shader_packages)
+void set_shader_packages(bool on) noexcept;
+
+/// Tells whether the Shaders folder's packages are read: the choice in effect.
+///
+/// @return true until a choice turns them off
+[[nodiscard]] bool shader_packages_on() noexcept;
+
 } // namespace oa::app

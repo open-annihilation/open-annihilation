@@ -69,12 +69,16 @@ bool headless_event(
     return true;
 }
 
+void apply_pack_choices(const oa::ui::engine_settings::EngineSettings& settings) {
+    oa::app::set_graphics_packs_off(settings.graphics_packs_off);
+    oa::app::set_shader_packages(settings.shader_packages);
+}
+
 void ready_battle_input(Runtime& runtime) {
     if (battle_camera_ready(*runtime.battle))
         return;
     const auto choices = read_camera_choices(runtime.preferences_file, runtime.user_folder);
-    // The graphics packs the player turned off stay out of this battle.
-    oa::app::set_graphics_packs_off(choices.settings.graphics_packs_off);
+    apply_pack_choices(choices.settings);
     // Read once: what the console shows or hides without storing holds for the run.
     if (!runtime.frame_stats.settings_read) {
         apply_stats_settings(runtime.frame_stats, choices.settings);

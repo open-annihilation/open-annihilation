@@ -137,7 +137,9 @@ is for one thread. It has no lock.
 - At most `max_assets` enhanced names are stored. Extra frames of a name
   already stored do not take another name. A picture is at most
   `max_picture_bytes`, a model at most `max_model_bytes`, and the lookup
-  stores at most `max_installed_bytes` of them together. A name is at most
+  stores at most `max_installed_bytes` of them together. `lookup_from_packs`
+  takes a lower cap from its caller; a file with no room left (`Lookup::room`)
+  is refused before it is read. A name is at most
   `max_name_bytes`.
 
 ## Tests

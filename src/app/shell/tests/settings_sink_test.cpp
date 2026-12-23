@@ -123,12 +123,13 @@ struct Recorder {
         made.apply_game_files_backups = [](void* context, bool backed_up) {
             note(context, "backups " + word(backed_up));
         };
-        made.apply_graphics_packs = [](void* context, std::span<const std::string> off) {
-            std::string call = "packs-off";
-            for (const std::string& id : off)
-                call += " " + id;
-            note(context, std::move(call));
-        };
+        made.apply_graphics_packs =
+            [](void* context, std::span<const std::string> off, bool shader_packages) {
+                std::string call = shader_packages ? "packs-off" : "no-shader-packages packs-off";
+                for (const std::string& id : off)
+                    call += " " + id;
+                note(context, std::move(call));
+            };
         made.apply_key_timings = [](void* context) { note(context, "key-timings"); };
         return made;
     }
@@ -242,6 +243,7 @@ void check_every_row() {
     chosen.language = "fr";
     chosen.game_files_backed_up = true;
     chosen.graphics_packs_off = {"ice-keep", "stone-keep"};
+    chosen.shader_packages = false;
     chosen.unit_limit = 1500;
     // Every shared row in the order the engine lists them, each with the
     // value chosen, and the game after them.
@@ -263,7 +265,7 @@ void check_every_row() {
         "rules",
         "language fr",
         "backups on",
-        "packs-off ice-keep stone-keep",
+        "no-shader-packages packs-off ice-keep stone-keep",
         "key-timings",
         "game 250 1500 1"
     };

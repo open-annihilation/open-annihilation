@@ -875,6 +875,8 @@ EngineSettings read_settings(
         settings.new_unit_shadows = *number > 0;
     if (const auto number = stored_number(values, key::sun_shadows))
         settings.sun_shadows = *number > 0;
+    if (const auto number = stored_number(values, key::shader_packages))
+        settings.shader_packages = *number > 0;
     // An effect with no stored percent follows the stored acceleration.
     const auto unset_effect = [&](uint32_t EngineSettings::* percent) {
         return default_effect_intensity(percent, settings.hardware_acceleration);
@@ -1472,6 +1474,14 @@ void write_settings(
         switch_text(chosen.sun_shadows),
         chosen.sun_shadows != opened.sun_shadows,
         chosen.sun_shadows == defaults.sun_shadows,
+        restored
+    );
+    store(
+        values,
+        key::shader_packages,
+        switch_text(chosen.shader_packages),
+        chosen.shader_packages != opened.shader_packages,
+        chosen.shader_packages == defaults.shader_packages,
         restored
     );
     // Coloured weapon lighting, Nanolathe glow, Wreck glow and Heat

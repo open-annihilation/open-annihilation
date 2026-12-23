@@ -129,6 +129,14 @@ bool install_asset(
     fs::path path;
     if (!join_pack_file(folder, asset.file, path, error))
         return false;
+    // A file there is no room for is not read, so it takes no memory on the
+    // way to being refused.
+    std::error_code unknown_size;
+    const uintmax_t size = fs::file_size(path, unknown_size);
+    if (!unknown_size && size <= most_asset_bytes && size > lookup.room()) {
+        error = "the packs' memory on this machine is full";
+        return false;
+    }
     std::vector<uint8_t> bytes;
     if (!read_capped(path, most_asset_bytes, bytes, error))
         return false;
@@ -209,6 +217,33 @@ Picture copied_map(const Lookup& lookup, std::string_view name, std::vector<uint
     picture.pixels = owned;
     picture.format = PixelFormat::rgba8;
     return picture;
+}
+
+/// Installs the manifest's suns.
+///
+/// @param manifest the manifest
+/// @param source the pack id and priority
+/// @param lookup the lookup
+/// @param[out] error why a sun was not installed
+/// @param notes where a refusal is noted and passed over; null stops at the first
+/// @return true when every sun was installed, or each refusal was noted
+bool install_suns(
+    const packs::Manifest& manifest,
+    AssetSource source,
+    Lookup& lookup,
+    std::string& error,
+    std::vector<std::string>* notes
+) {
+    for (const packs::SunDecl& sun : manifest.suns) {
+        const InstallResult result = lookup.install_sun(sun.map, sun.x, sun.y, sun.z, source);
+        if (result.status == InstallStatus::refused) {
+            error = "the pack's sun was not installed";
+            if (notes == nullptr)
+                return false;
+            notes->push_back(pack_note(manifest.id, sun.map, error));
+        }
+    }
+    return true;
 }
 
 /// Installs the manifest's materials and suns. Pictures are copied from textures already installed.
@@ -292,16 +327,7 @@ bool install_surfaces(
         // A later install of this pack that names no list drops the one stored before.
         lookup.remove_picture_effects(source.pack_id);
     }
-    for (const packs::SunDecl& sun : manifest.suns) {
-        const InstallResult result = lookup.install_sun(sun.map, sun.x, sun.y, sun.z, source);
-        if (result.status == InstallStatus::refused) {
-            error = "the pack's sun was not installed";
-            if (notes == nullptr)
-                return false;
-            notes->push_back(pack_note(manifest.id, sun.map, error));
-        }
-    }
-    return true;
+    return install_suns(manifest, source, lookup, error, notes);
 }
 
 /// Reads a folder's manifest.
@@ -420,7 +446,8 @@ void install_pack_shaders(
 /// @param[out] error why an asset was not installed
 /// @param notes where a refusal is noted and passed over; null stops at the first
 /// @param parts which parts are installed: with PackParts::models the models
-///     and the pictures their surfaces name, and nothing else is opened
+///     and the pictures their surfaces name, and nothing else is opened;
+///     with PackParts::suns the suns alone, and nothing is opened
 /// @return true when every asset was installed, or each refusal was noted
 bool install_manifest(
     const fs::path& folder,
@@ -431,6 +458,8 @@ bool install_manifest(
     PackParts parts = PackParts::all
 ) {
     const AssetSource source{manifest.id, manifest.priority};
+    if (parts == PackParts::suns)
+        return install_suns(manifest, source, lookup, error, notes);
     const bool models_only = parts == PackParts::models;
     // A picture is one a model draws when a surface of a model names it.
     const auto drawn_by_a_model = [&](const packs::Asset& picture) {
@@ -554,7 +583,8 @@ std::unique_ptr<Lookup> lookup_from_packs(
     std::span<const fs::path> shader_folders,
     std::string_view playing_id,
     std::vector<std::string>* notes,
-    PackParts parts
+    PackParts parts,
+    std::size_t installed_byte_cap
 ) {
     // An expansion, a profile id and an unknown id are not base games. No
     // shader folder is read for one: a shader package's games are not asked
@@ -562,7 +592,7 @@ std::unique_ptr<Lookup> lookup_from_packs(
     if (!oa::formats::content_needs::known_base_game(playing_id))
         return make_lookup(true);
     try {
-        std::unique_ptr<Lookup> lookup = make_lookup(true);
+        std::unique_ptr<Lookup> lookup = std::make_unique<Lookup>(installed_byte_cap);
         std::vector<std::string> kept_notes;
         std::vector<std::string>& noted = notes != nullptr ? *notes : kept_notes;
         std::string error;
@@ -581,7 +611,7 @@ std::unique_ptr<Lookup> lookup_from_packs(
             pack = {};
         }
         std::vector<shader_packs::Shader> standalone;
-        if (parts == PackParts::models)
+        if (parts != PackParts::all)
             return lookup;
         for (const fs::path& folder : shader_folders) {
             shader_packs::Shader shader;

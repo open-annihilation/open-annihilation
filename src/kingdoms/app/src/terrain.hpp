@@ -172,6 +172,8 @@ played_side_of(const oa::data::mod_profile::ModProfile* profile);
 
 /// The sun the player's installed graphics packs give a map.
 ///
+/// A pack the player turned off gives none, and only the packs' manifests are read.
+///
 /// @param graphics the player's Graphics folder; one that is not there has no packs
 /// @param map the map file's path
 /// @return the light, off when no pack gives the map a sun

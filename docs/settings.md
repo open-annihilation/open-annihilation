@@ -33,6 +33,7 @@ Accessibility have a second picture of their end.
 - [Engine Limits](#engine-limits)
 - [Language & Text](#language)
 - [Graphics](#graphics)
+- [What the enhancements cost](#what-the-enhancements-cost)
 - [User Interface](#user-interface)
 - [Accessibility](#accessibility)
 - [Touch](#touch)
@@ -960,6 +961,15 @@ pack's name, with its version under it.
   `open-annihilation.graphics-pack.<id>` with the pack's id, as `0` or `1`.
   A pack you never switched has no key and is On. Uninstalling a pack may
   leave its key, which a pack of the same id installed later reads.
+- All the packs together may use an eighth of the computer's memory, and
+  512 MiB at most. The game draws its own art for what does not fit, and its
+  log names each file left out
+  ([what the enhancements cost](#what-the-enhancements-cost)).
+
+A [shader package](mods/shader-packages.md) in your `Shaders` folder has no
+row. `open-annihilation.shader-packages` turns all of them on (1, the
+default) or off (0). The shaders inside a graphics pack go with the pack's
+switch.
 
 Some computers start with other defaults, which Restore defaults puts back
 and which a value you choose always replaces:
@@ -972,6 +982,27 @@ and which a value you choose always replaces:
 - a **Steam Deck** starts at its screen's rate, 60 frames a second on the
   LCD model and 90 on the OLED, with the touch controls' Control size at
   Larger ([Steam Deck](installation/steam-deck.md)).
+
+## What the enhancements cost
+
+Both games draw these enhancements with the same code, so each has one
+setting, one limit and one fallback. Except where the table names a game,
+it holds for Total Annihilation and Kingdoms alike.
+
+| Enhancement | Setting | Most it may use | Without it, or past the limit |
+|---|---|---|---|
+| Graphics packs | [A switch for each pack](#graphics-packs), `open-annihilation.graphics-pack.<id>`. On | An eighth of the computer's memory for all packs together, at most 512 MiB: 32 MiB of 256 MiB, 128 MiB of 1 GiB, 512 MiB from 4 GiB. A single picture or model is at most 256 MiB | The game's own picture or model. A pack that is off is not read. A file with no room left is not read either, and the log names it |
+| Shader packages | `open-annihilation.shader-packages`, 1 or 0. On | 256 KiB of source for each shader, and one more draw for each unit it takes. Full 3D only | The unit's usual look. A shader the card refuses does the same. Kingdoms runs them while the camera is turned or zoomed in, and draws the usual look from straight above |
+| Sun shadows | [Sun shadows](#units), `open-annihilation.sun-shadows`, 1 or 0. Full 3D only | A mask of 128 by 128 cells, 64 KiB, and 256 units, buildings and features casting on it | The game's own shadows |
+| Enhanced anti-aliasing, Full 3D | [Enhanced anti-aliasing](#graphics-mode), `open-annihilation.anti-aliasing`. Off | 4 bytes for each sample: 127 MiB of the card's memory for a 1920 by 1080 battlefield at 4x, and a quarter more zoomed out. The card's largest texture and the computer's free memory set the limit | The next level down that fits, to Off. The setting's hint says when fewer samples are drawn |
+| Unit supersampling, Software and Hardware 2D | The same setting. Off | 16,777,216 samples for one unit. The time grows with the samples: 4x draws 16 for each pixel | The highest level that fits the unit, to Off. Kingdoms draws its units without it in these renderers |
+| Terrain of larger maps | None. The limit follows the computer | Kingdoms' ground: a sixty-fourth of the computer's memory, at most 192 MiB, which is 4 MiB of 256 MiB. A graphics pack's picture of a whole map: 192 MiB, in either game | Kingdoms drops ground that is out of view and loads it again when it is seen. A pack's picture is kept at a lower scale, or the map keeps its own ground |
+
+With every setting in the table off, a battle takes the time and the memory
+it takes with nothing installed, whatever is in your `Graphics` and
+`Shaders` folders. The smallest computers, with 128 MB of memory for Total
+Annihilation and 256 MB for Kingdoms, draw with Software, where only
+graphics packs, unit supersampling and the ground of larger maps apply.
 
 ## User Interface
 

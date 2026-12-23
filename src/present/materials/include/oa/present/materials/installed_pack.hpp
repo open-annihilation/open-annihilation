@@ -106,6 +106,8 @@ enum class PackParts : uint8_t {
     /// leaves the battlefield to the processor: no other file of a pack is
     /// opened, and no shader folder is read.
     models,
+    /// The maps' suns, which the manifests hold: no other file is opened.
+    suns,
 };
 
 /// Reads listed graphics packs, and standalone shader packages, into one lookup.
@@ -120,19 +122,24 @@ enum class PackParts : uint8_t {
 /// With PackParts::models only each pack's models are read, and of its
 /// pictures those a model's surfaces name: no other picture, no material,
 /// sun, effect or shader is read or held, and `shader_folders` is left alone.
+/// With PackParts::suns the packs' suns are all that is held, and no file but
+/// the manifests already listed is read.
 ///
 /// @param listed the packs, from installed_packs
 /// @param shader_folders the installed shader package folders
 /// @param playing_id the base game being played
 /// @param[out] notes where each pack or part passed over is noted; null keeps none
 /// @param parts which parts of the packs are read
+/// @param installed_byte_cap the most bytes of pictures and models the lookup
+///     stores; a part there is no room for is noted and not read
 /// @return the lookup, or null when the packs could not be held in memory
 [[nodiscard]] std::unique_ptr<Lookup> lookup_from_packs(
     std::vector<InstalledPack> listed,
     std::span<const std::filesystem::path> shader_folders,
     std::string_view playing_id,
     std::vector<std::string>* notes = nullptr,
-    PackParts parts = PackParts::all
+    PackParts parts = PackParts::all,
+    std::size_t installed_byte_cap = max_installed_bytes
 );
 
 /// Reads graphics packs and standalone shader packages into one lookup.

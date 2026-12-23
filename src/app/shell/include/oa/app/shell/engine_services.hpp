@@ -394,10 +394,13 @@ struct EngineServices {
 
     /// Leaves the graphics packs named out of the picture and draws with
     /// every other one, from the next frame. `off` holds the ids of the packs
-    /// that are off (EngineSettings::graphics_packs_off). Called for every
-    /// change, since the game that ran before this one may have left its own
-    /// choice in effect.
-    void (*apply_graphics_packs)(void* context, std::span<const std::string> off){};
+    /// that are off (EngineSettings::graphics_packs_off), and
+    /// `shader_packages` says whether the player's shader packages are read
+    /// (EngineSettings::shader_packages). Called for every change, since the
+    /// game that ran before this one may have left its own choice in effect.
+    void (*apply_graphics_packs)(
+        void* context, std::span<const std::string> off, bool shader_packages
+    ){};
 
     /// Puts the key timings of the settings in effect.
     void (*apply_key_timings)(void* context){};

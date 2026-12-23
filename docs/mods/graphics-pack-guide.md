@@ -269,7 +269,9 @@ Every texture asset must satisfy:
   one extra or missing byte causes `oa-tool pack`, `oa-tool check` and the
   runtime loader to refuse it.
 - One picture is at most 256 MiB, and all installed packs together store at
-  most 512 MiB (including extra surface maps).
+  most an eighth of the computer's memory, up to 512 MiB (including extra
+  surface maps): 128 MiB on a computer with 1 GiB. The game draws its own
+  art for a file past that.
 
 Each replacement texture is declared under `assets`:
 

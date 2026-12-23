@@ -3667,6 +3667,31 @@ void the_lighter_far_units_default_read_and_round_trip() {
     CHECK(alone.empty());
 }
 
+/// Shader packages: on by default on every machine, off for a stored 0, and
+/// a text that is no number keeps the default. Off is written alone as 0 and
+/// read back, and Restore defaults then OK erases the key.
+void the_shader_packages_default_read_and_round_trip() {
+    CHECK(settings::key::shader_packages == "open-annihilation.shader-packages");
+    settings::Inputs light = players_own_on_linux;
+    light.light_machine = true;
+    for (const auto& inputs : {settings::Inputs{}, players_own_on_linux, light})
+        CHECK(settings::default_settings(inputs).shader_packages);
+    CHECK(!read_one(settings::key::shader_packages, "0").shader_packages);
+    CHECK(read_one(settings::key::shader_packages, "1").shader_packages);
+    CHECK(read_one(settings::key::shader_packages, "off").shader_packages);
+
+    const auto defaults = settings::default_settings(players_own_on_linux);
+    auto off = defaults;
+    off.shader_packages = false;
+    Values alone;
+    settings::write_settings(alone, defaults, off, defaults, false);
+    CHECK(alone.size() == 1);
+    CHECK(alone.at("open-annihilation.shader-packages") == "0");
+    CHECK(settings::read_settings(alone, players_own_on_linux, false) == off);
+    settings::write_settings(alone, off, defaults, defaults, true);
+    CHECK(alone.empty());
+}
+
 /// New unit shadows: On everywhere by default, a light machine and a Steam
 /// Deck included, so a file written before it reads On; a number above 0
 /// reads On, any other number Off and a text that is no number keeps the
@@ -4514,6 +4539,7 @@ int main() {
     the_hud_scaling_default_read_and_round_trip();
     the_smooth_motion_default_read_and_round_trip();
     the_lighter_far_units_default_read_and_round_trip();
+    the_shader_packages_default_read_and_round_trip();
     the_new_unit_shadows_default_read_and_round_trip();
     the_sun_shadows_default_follows_the_picture_and_the_machine();
     visual_effect_switches_round_trip();

@@ -7,6 +7,7 @@
 // one.
 #include "oa/app/shell/live_picture_replacements.hpp"
 
+#include "oa/app/shell/enhancement_budgets.hpp"
 #include "oa/app/shell/graphics_packs.hpp"
 #include "oa/app/shell/renderer_picture.hpp"
 #include "oa/present/gpu_world/face_textures.hpp"
@@ -407,6 +408,54 @@ void check_the_models_of_a_processor_drawn_picture() {
     OA_CHECK(!oa::present::materials::draw_light().enabled);
 }
 
+/// Full 3D reads the player's shader packages while their switch is on, and
+/// opens none while it is off; the pack beside them stays either way.
+void check_the_shader_packages_switch() {
+    namespace fs = std::filesystem;
+    namespace gpu = oa::present::gpu_world;
+    oa::app::forget_live_picture_replacements();
+    const fs::path player = oa::test::make_scratch_directory("oa-live-picture-shaders-");
+    install_panel(player);
+    fs::create_directories(player / "Shaders");
+    fs::copy(
+        fs::path(OA_GRAPHICS_PACK_EXAMPLES) / "shaders" / "damage-flash",
+        player / "Shaders" / "damage-flash"
+    );
+    const auto shaders = [&] {
+        oa::app::bind_live_picture_replacements(Renderer::full_3d, player);
+        OA_CHECK(panel_bound());
+        const oa::present::materials::Lookup* bound = gpu::bound_drawing_replacements();
+        return bound == nullptr ? std::size_t{99} : bound->installed_shaders().size();
+    };
+    OA_CHECK(oa::app::shader_packages_on());
+    OA_CHECK(shaders() == 1);
+    oa::app::set_shader_packages(false);
+    OA_CHECK(shaders() == 0);
+    oa::app::set_shader_packages(true);
+    OA_CHECK(shaders() == 1);
+    // A rebind takes them out before any frame binds.
+    oa::app::set_shader_packages(false);
+    oa::app::rebind_live_picture_replacements();
+    const oa::present::materials::Lookup* bound = gpu::bound_drawing_replacements();
+    OA_CHECK(bound != nullptr && bound->installed_shaders().empty());
+    oa::app::set_shader_packages(true);
+    oa::app::forget_live_picture_replacements();
+    gpu::bind_drawing_replacements(nullptr);
+    oa::present::renderer::engine_session().remove(oa::present::renderer::Path::live);
+    std::error_code ignored;
+    fs::remove_all(player, ignored);
+}
+
+/// The packs' memory: an eighth of the machine's, up to 512 MiB, and that
+/// where the machine does not say how much it has.
+void check_the_graphics_pack_budget() {
+    OA_CHECK(oa::app::graphics_pack_budget(268435456) == 33554432);
+    OA_CHECK(oa::app::graphics_pack_budget(1073741824) == 134217728);
+    OA_CHECK(oa::app::graphics_pack_budget(4294967296) == 536870912);
+    OA_CHECK(oa::app::graphics_pack_budget(68719476736) == 536870912);
+    OA_CHECK(oa::app::graphics_pack_budget(0) == 536870912);
+}
+
 /// With no pack, a bind for a processor-drawn picture reads the folders once:
 /// each later one, as every frame makes, opens no file and allocates nothing.
 void check_a_bind_without_a_pack_costs_nothing() {
@@ -444,5 +493,7 @@ int main() {
     check_a_bind_without_a_pack_costs_nothing();
     check_the_bind();
     check_the_models_of_a_processor_drawn_picture();
+    check_the_shader_packages_switch();
+    check_the_graphics_pack_budget();
     return oa::test::check_exit_status();
 }

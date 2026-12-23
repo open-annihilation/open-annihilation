@@ -23,6 +23,8 @@ std::vector<std::string>& packs_off() {
     return off;
 }
 
+bool shader_packages{true};
+
 } // namespace
 
 std::vector<oa::ui::engine_settings::GraphicsPackRow>
@@ -52,6 +54,14 @@ void set_graphics_packs_off(std::span<const std::string> ids) {
 
 std::span<const std::string> graphics_packs_off() noexcept {
     return packs_off();
+}
+
+void set_shader_packages(bool on) noexcept {
+    shader_packages = on;
+}
+
+bool shader_packages_on() noexcept {
+    return shader_packages;
 }
 
 } // namespace oa::app

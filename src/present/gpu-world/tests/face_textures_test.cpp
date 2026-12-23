@@ -1710,6 +1710,37 @@ void check_the_installed_packs() {
     ));
     OA_CHECK(notes.empty());
 
+    // With room for the five bytes of its model and three of its picture's
+    // four, a pack's model is kept and the picture is passed over alone, for
+    // either kind of picture; with room for both nothing is noted.
+    const auto held_within = [&](const renderer::Capabilities& claims, std::size_t most) {
+        notes.clear();
+        const auto lookup = load_installed_replacements(
+            claims,
+            graphics,
+            "totala",
+            &notes,
+            {},
+            {},
+            std::vector<std::string>{"a-broken", "two"},
+            most
+        );
+        return lookup ? lookup->held_parts().model_bytes * 10 + lookup->held_parts().picture_bytes
+                      : 0;
+    };
+    renderer::Capabilities processor;
+    processor.replacement_models = true;
+    for (const renderer::Capabilities& claims : {full, processor}) {
+        OA_CHECK(held_within(claims, 9) == 54 && notes.empty());
+        OA_CHECK(held_within(claims, 8) == 50);
+        OA_CHECK(
+            notes == std::vector<std::string>{
+                         "graphics pack one: one/body: the packs' memory on this machine is full; "
+                         "the game's own picture is drawn"
+                     }
+        );
+    }
+
     // A shader package a mod carries is no graphics pack, and is still read.
     const std::vector<fs::path> shader{
         fs::path(OA_GRAPHICS_PACK_EXAMPLES) / "shaders" / "damage-flash"

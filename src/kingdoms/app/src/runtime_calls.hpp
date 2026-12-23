@@ -288,6 +288,11 @@ bool headless_event(
     Runtime& runtime, const oa::app::automation::InputEvent& event, MenuEvent& made
 );
 
+/// Puts the player's choice of graphics packs and shader packages in effect, for the next
+/// picture that is bound. A battle calls it before its first picture, so that nothing turned
+/// off is read.
+void apply_pack_choices(const oa::ui::engine_settings::EngineSettings& settings);
+
 /// Gives a battle the player's camera settings, key layout and screenshots folder before its
 /// first step or event.
 void ready_battle_input(Runtime& runtime);

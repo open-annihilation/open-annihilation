@@ -117,6 +117,7 @@ bool create_game(void* context) {
         // The menu's battle reads the order button from the same preference.
         const auto chosen =
             read_camera_choices(runtime.preferences_file, runtime.user_folder).settings;
+        apply_pack_choices(chosen);
         runtime.ground.sun_shadows = chosen.sun_shadows;
         runtime.ground.supersample =
             oa::app::render_policy::supersample_factor(chosen.anti_aliasing);

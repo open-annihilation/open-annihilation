@@ -258,6 +258,7 @@ of range is clamped. A switch is On for any number above 0: a word such as
 | `open-annihilation.unit-limit` | units per player, 20 to 1500, or to a mod's higher maximum (`oa::data::limits::UnitsPerPlayer`) | the game folder's `totala.ini` `[Preferences] UnitLimit`, clamped to 20 to 500, with the player's own file; else 250 |
 | `open-annihilation.max-fps` | frames a second, 30 to 120 | 120 |
 | `open-annihilation.anti-aliasing` | 1 (off), 2, 3, 4, 8 or 16 | 1 |
+| `open-annihilation.shader-packages` | 0 or 1: draw with the shader packages in the player's `Shaders` folder | 1 |
 | `open-annihilation.frame-stats` | 0 or 1 | 0 |
 | `open-annihilation.frame-graph-seconds` | 2, 5, 10 or 30: the seconds of frames the performance statistics' graph shows; a number between reads as the span below it, and one below 2, or any other text, as 2 | 2 |
 | `open-annihilation.screen-size` | `desktop`, or a size `WIDTHxHEIGHT` from `640x480`, each side at most 8192, such as `2560x1440` | `desktop`; with the player's own file on a light machine, `800x600`, or `640x480` on a smaller desktop |

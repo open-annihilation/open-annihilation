@@ -205,6 +205,8 @@ inline constexpr std::string_view lighter_far_units = "open-annihilation.lighter
 inline constexpr std::string_view new_unit_shadows = "open-annihilation.new-unit-shadows";
 /// 1 or 0 (EngineSettings::sun_shadows). Absent keeps the picture's default.
 inline constexpr std::string_view sun_shadows = "open-annihilation.sun-shadows";
+/// 1 or 0 (EngineSettings::shader_packages). Absent stays on.
+inline constexpr std::string_view shader_packages = "open-annihilation.shader-packages";
 /// "rendered" or "dots" (EngineSettings::zoomed_out_units).
 inline constexpr std::string_view zoomed_out_units = "open-annihilation.zoomed-out-units";
 /// Where Zoomed out units applies: "unit-size", or a share of normal size:
@@ -1913,6 +1915,10 @@ struct EngineSettings {
     /// keeps a depth buffer. Off on a light machine, and off when the
     /// picture does not. A stored 0 or 1 wins. It changes only the frame.
     bool sun_shadows{false};
+    /// The shader packages of the player's Shaders folder shade units where
+    /// the picture runs a pack's shaders (Full 3D). Off opens none of them;
+    /// a graphics pack's own shaders come and go with the pack.
+    bool shader_packages{true};
     /// How units are drawn farther out than zoomed_out_after: as at any
     /// zoom, or as dots. Never icons, which the dialog shows but does not
     /// offer yet.

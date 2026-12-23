@@ -397,7 +397,8 @@ team, so a team picture does not match.
 
 A canvas is at most 4096 pixels on an edge and at most 4,194,304 pixels.
 Past either limit it is left unwritten. A replacement picture is a lookup
-picture, so one picture is at most 256 MiB and the lookup at most 512 MiB.
+picture, so one picture is at most 256 MiB and the lookup at most 512 MiB,
+or the lower cap its host passed (`oa::app::graphics_pack_budget`).
 
 `present-gpu-world-sprite-pictures` draws a replaced feature and a replaced
 explosion and compares each with a stored frame, and advances a two-frame
