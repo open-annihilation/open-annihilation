@@ -17,7 +17,6 @@
 #include "oa/kingdoms/core/combat/point.h"
 #include "oa/kingdoms/core/game.h"
 #include "oa/kingdoms/core/unit.h"
-#include "oa/kingdoms/data/defs_effects/animations.hpp"
 #include "oa/kingdoms/data/defs_units.hpp"
 #include "oa/kingdoms/data/defs_units/mission_units.hpp"
 #include "oa/kingdoms/data/defs_units/snapshot.hpp"
@@ -317,11 +316,6 @@ bool select_types(
             return sim::combat::sim_launch_melee_shot(shot, unit, slot, state.announcements);
         auto& assets = state.types.weapons.at(behavior - 1).assets;
         auto& weapon = state.weapons.at(behavior);
-        weapon.explosion_class =
-            data::defs_effects::find_explosion(state.explosions, assets.explosion_class.c_str());
-        weapon.water_or_lava_class = data::defs_effects::find_explosion(
-            state.explosions, assets.water_or_lava_class.c_str()
-        );
         if (!assets.weapon_art.empty())
             weapon.weapon_art =
                 animation(state, assets.weapon_art.c_str(), assets.weapon_art.c_str());

@@ -1860,6 +1860,12 @@ void bind_world(Setup& setup, const formats::tnt::KingdomsMap& map);
 
 // Defined in match_start_services.cpp.
 
+/// Finds the explosion each weapon makes on a hit, on land and on water or lava.
+/// The match does it once for every weapon, because a weapon can strike without
+/// being fired: a dying unit's blast is one. The explosion classes and the
+/// weapons must be loaded.
+void bind_weapon_explosions(Setup& setup);
+
 /// Binds the load services for features, unit types, effects, sounds and radar pictures.
 void bind_services(Setup& setup);
 

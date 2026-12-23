@@ -61,6 +61,18 @@ static_assert(slot_count + 2 < effect_pool_base);
 
 namespace match_calls {
 
+void bind_weapon_explosions(Setup& setup) {
+    const auto explosion = [&](const std::string& name) {
+        return data::defs_effects::find_explosion(setup.explosions, name.c_str());
+    };
+    for (size_t i = 0; i < setup.types.weapons.size(); ++i) {
+        const auto& assets = setup.types.weapons[i].assets;
+        auto& weapon = setup.weapons.at(i + 1);
+        weapon.explosion_class = explosion(assets.explosion_class);
+        weapon.water_or_lava_class = explosion(assets.water_or_lava_class);
+    }
+}
+
 void bind_services(Setup& setup) {
     auto& services = setup.load.services;
     services.context = &setup;
@@ -125,6 +137,7 @@ void bind_services(Setup& setup) {
             weapon.sound_hit = wave(assets.sound_hit);
             weapon.sound_hit_class = category(assets.sound_hit_class);
         }
+        bind_weapon_explosions(active);
         // Load unit remains before the replacement walk links their later stages.
         // The same feature may already have been named by the terrain or mission.
         const auto remains = [&](const std::string& name) -> uint16_t {

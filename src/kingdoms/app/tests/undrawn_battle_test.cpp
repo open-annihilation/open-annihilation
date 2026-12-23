@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // What a battle does whether or not anyone watches it: the draws a burning
-// feature makes from the match's two random streams, and the near end of a
-// lightning bolt, which each picture moves to the caster's weapon.
+// feature makes from the match's two random streams, the near end of a
+// lightning bolt, which each picture moves to the caster's weapon, and the
+// explosions of a weapon that is never fired.
 
 #include "match_setup.hpp"
 #include "match_state.hpp"
@@ -20,6 +21,7 @@
 #include <cstring>
 #include <filesystem>
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -156,11 +158,43 @@ void test_bolts_start_at_their_casters_weapon() {
     }
 }
 
+/// Each weapon knows its explosions from the start of the match, fired or not.
+/// A unit's death blast is never fired, and its explosion draws from the match's
+/// random stream, so a missing one changes the rest of the battle.
+void test_every_weapon_knows_its_explosions_before_a_shot() {
+    constexpr oa_ref32 blast = 1, silent = 2;
+    constexpr std::array names{"SMALL_BLAST", "DEATH_BLAST", "SPLASH"};
+    Battle battle;
+    auto& match = *battle.setup;
+    auto& classes = match.explosions;
+    classes.count = static_cast<int32_t>(names.size());
+    classes.rows = std::make_unique<KingdomsExplosionClass[]>(names.size());
+    for (size_t i = 0; i < names.size(); ++i) {
+        const auto key = static_cast<oa_ref32>(i + 1);
+        const auto bytes = std::strlen(names[i]) + 1;
+        auto name = std::make_unique<char[]>(bytes);
+        std::memcpy(name.get(), names[i], bytes);
+        classes.rows[i].name = key;
+        classes.names.emplace(key, std::move(name));
+    }
+    match.types.weapons.resize(2);
+    match.types.weapons[blast - 1].assets.explosion_class = "death_blast";
+    match.types.weapons[blast - 1].assets.water_or_lava_class = "splash";
+    std::array<KingdomsWeapon, 3> weapons{};
+    match.weapons = {weapons.begin(), weapons.end()};
+    match_calls::bind_weapon_explosions(match);
+    OA_CHECK(match.weapons[blast].explosion_class == 1);
+    OA_CHECK(match.weapons[blast].water_or_lava_class == 2);
+    OA_CHECK(match.weapons[silent].explosion_class == OA_KINGDOMS_NO_EXPLOSION);
+    OA_CHECK(match.weapons[silent].water_or_lava_class == OA_KINGDOMS_NO_EXPLOSION);
+}
+
 } // namespace
 
 int main() {
     test_a_fire_draws_its_time_from_the_match_generator();
     test_a_burning_feature_smokes();
     test_bolts_start_at_their_casters_weapon();
+    test_every_weapon_knows_its_explosions_before_a_shot();
     return oa::test::check_exit_status();
 }
