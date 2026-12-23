@@ -24,6 +24,7 @@
 #include "oa/ui/library/library.hpp"
 #include "oa/ui/library/replays.hpp"
 #include "oa/ui/library/text.hpp"
+#include "oa/ui/replay_shelf/replay_shelf.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -45,6 +46,7 @@ namespace library = oa::ui::library;
 namespace oademo = oa::formats::oademo;
 namespace platform = oa::platform;
 namespace replay_data = oa::data::replays;
+namespace replay_shelf = oa::ui::replay_shelf;
 namespace tad = oa::formats::tad;
 
 /// The worker's free functions cannot name Runtime's private members.
@@ -87,24 +89,6 @@ bool same_name(std::string_view left, std::string_view right) {
             return false;
     }
     return true;
-}
-
-std::optional<fs::path> recording_file(const fs::path& recordings, std::string_view path) {
-    fs::path file = recordings;
-    std::size_t at = 0;
-    while (at <= path.size()) {
-        const std::size_t slash = path.find('/', at);
-        const std::size_t end = slash == std::string_view::npos ? path.size() : slash;
-        const std::string_view part = path.substr(at, end - at);
-        if (part.empty() || part == "." || part == ".." ||
-            part.find('\\') != std::string_view::npos || part.find(':') != std::string_view::npos)
-            return std::nullopt;
-        file /= platform::path_from_utf8(std::string(part));
-        if (slash == std::string_view::npos)
-            break;
-        at = slash + 1;
-    }
-    return file;
 }
 
 std::optional<int64_t> retry_seconds(const http::Response& response) {
@@ -450,7 +434,7 @@ CoreShareShelf::Done upload_done(
         replay_data::wipe_secret(token);
         return done;
     }
-    const std::optional<fs::path> file = recording_file(ask.recordings, ask.path);
+    const std::optional<fs::path> file = replay_shelf::replay_file(ask.recordings, ask.path);
     std::error_code error;
     const uint64_t size = file ? fs::file_size(*file, error) : 0;
     if (!file || error) {

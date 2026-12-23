@@ -27,6 +27,7 @@
 #include "oa/ui/library/library.hpp"
 #include "oa/ui/library/replays.hpp"
 #include "oa/ui/library/text.hpp"
+#include "oa/ui/replay_shelf/replay_shelf.hpp"
 
 #include <algorithm>
 #include <array>
@@ -56,6 +57,7 @@ namespace http = oa::netgame::http;
 namespace library = oa::ui::library;
 namespace platform = oa::platform;
 namespace replay_data = oa::data::replays;
+namespace replay_shelf = oa::ui::replay_shelf;
 namespace sha256 = oa::base::sha256;
 namespace url = oa::formats::url;
 
@@ -105,7 +107,6 @@ constexpr uint32_t kWaitSliceMs = 50;
 /// A guard, not a product limit: the id plus a count names a file after the
 /// map and its time are already on disk.
 constexpr uint32_t kNameGuard = 100000;
-constexpr int32_t kMinutesPerHour = 60;
 constexpr int32_t kTmYearBase = 1900;
 constexpr uint64_t kFeedBodyBytes = 2ULL * 1024ULL * 1024ULL;
 
@@ -117,24 +118,6 @@ std::string strip_slash(std::string text) {
     while (!text.empty() && text.back() == '/')
         text.pop_back();
     return text;
-}
-
-std::optional<fs::path> recording_file(const fs::path& recordings, std::string_view path) {
-    fs::path file = recordings;
-    std::size_t at = 0;
-    while (at <= path.size()) {
-        const std::size_t slash = path.find('/', at);
-        const std::size_t end = slash == std::string_view::npos ? path.size() : slash;
-        const std::string_view part = path.substr(at, end - at);
-        if (part.empty() || part == "." || part == ".." ||
-            part.find('\\') != std::string_view::npos || part.find(':') != std::string_view::npos)
-            return std::nullopt;
-        file /= platform::path_from_utf8(std::string(part));
-        if (slash == std::string_view::npos)
-            break;
-        at = slash + 1;
-    }
-    return file;
 }
 
 std::optional<sha256::Digest> digest_of_file(const fs::path& file) {
@@ -169,31 +152,6 @@ bool write_bytes(const fs::path& file, const std::vector<uint8_t>& bytes) {
 void remove_file(const fs::path& file) {
     std::error_code failed;
     fs::remove(file, failed);
-}
-
-struct LocalWhen {
-    int32_t day{};
-    int32_t minute{};
-};
-
-LocalWhen local_when(int64_t seconds) {
-    const auto instant = static_cast<std::time_t>(seconds);
-    std::tm parts{};
-#if defined(_WIN32)
-    if (localtime_s(&parts, &instant) != 0)
-        return {};
-#else
-    if (localtime_r(&instant, &parts) == nullptr)
-        return {};
-#endif
-    LocalWhen when;
-    when.day = replay_data::day_number(
-        parts.tm_year + kTmYearBase,
-        static_cast<uint32_t>(parts.tm_mon + 1),
-        static_cast<uint32_t>(parts.tm_mday)
-    );
-    when.minute = parts.tm_hour * kMinutesPerHour + parts.tm_min;
-    return when;
 }
 
 /// `YYYY-MM-DD HHMM` in UTC, so two replays of one map can each have a file.
@@ -861,7 +819,7 @@ std::optional<PlacedFile> consider_name(
         return std::nullopt;
     const std::string relative =
         std::string(replay_data::core_prime_folder_name) + "/" + named + ".oademo";
-    const std::optional<fs::path> file = recording_file(ask.recordings, relative);
+    const std::optional<fs::path> file = replay_shelf::replay_file(ask.recordings, relative);
     if (!file)
         return std::nullopt;
     std::error_code missing;
@@ -927,7 +885,7 @@ NameLook look_saved_name(
         return NameLook::next;
     const std::string path =
         std::string(replay_data::core_prime_folder_name) + "/" + named + ".oademo";
-    const std::optional<fs::path> file = recording_file(ask.recordings, path);
+    const std::optional<fs::path> file = replay_shelf::replay_file(ask.recordings, path);
     if (!file)
         return NameLook::next;
     std::error_code missing;
@@ -1462,7 +1420,7 @@ library::ReplayRow row_from(const replay_data::FeedEntry& entry, std::string_vie
     row.replay.map = shown_title(entry);
     row.replay.path = entry.id;
     row.downloads = entry.downloads;
-    const LocalWhen when = local_when(entry.recorded);
+    const replay_shelf::LocalWhen when = replay_shelf::local_when(entry.recorded);
     row.day = when.day;
     row.minute = when.minute;
     // The list says each player's result and kills, so a Core Prime row needs
@@ -1901,7 +1859,7 @@ void CorePrimeHost::watch_saved_core(
     }
     const fs::path recordings =
         CorePrimeGate::user_folder(runtime) / std::string(recordings_folder_name);
-    const std::optional<fs::path> file = recording_file(recordings, relative);
+    const std::optional<fs::path> file = replay_shelf::replay_file(recordings, relative);
     if (!file) {
         library::refuse_replay(
             host.model,
@@ -2032,7 +1990,7 @@ void Runtime::LibraryHost::start_core_download(
         for (const CorePrimeShelf::SavedHere& saved : shelf.saved) {
             if (saved.id != id)
                 continue;
-            const std::optional<fs::path> file = recording_file(
+            const std::optional<fs::path> file = replay_shelf::replay_file(
                 CorePrimeGate::user_folder(runtime) / std::string(recordings_folder_name),
                 saved.relative
             );

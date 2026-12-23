@@ -49,6 +49,14 @@
 #include <utility>
 #include <vector>
 
+namespace oa::ui::replay_shelf {
+
+/// What a game gives the shared replay shelf: its folder, its settings and
+/// what it adds to a row. Defined in oa/ui/replay_shelf/replay_shelf.hpp.
+struct Source;
+
+} // namespace oa::ui::replay_shelf
+
 namespace oa::app {
 
 /// The name the Library has on the OA layer.
@@ -82,10 +90,11 @@ inline constexpr std::string_view replay_watch_from_preference =
 /// here and the screen asks for the rows it shows.
 struct MapPreviewState;
 
-/// The Replays section's own state: the index of the Recordings folder, the
-/// worker that reads the folder, the pictures of the rows' maps and the
-/// replay being watched. Defined in runtime_library_replays.cpp.
-struct ReplayShelf;
+/// What this game's Replays section does beside the shelf every game shares
+/// (oa/ui/replay_shelf/replay_shelf.hpp): the pictures of the rows' maps, the
+/// replay being watched, Export, the index pass and the packages a replay
+/// needs. Defined in runtime_library_replays.cpp.
+struct ReplayWork;
 
 /// Core Prime's replay list: the pages kept for a minute, and the worker
 /// that reads the feed and downloads one `.oademo`. Defined in
@@ -119,10 +128,11 @@ std::vector<std::string> replay_texts_cut(
     bool lone_warning_cut = false
 );
 
-/// Stops a replay shelf's worker, joining it, and frees the shelf.
+/// Stops the workers of the Replays section, joining each, and frees the
+/// section's work and, with it, the Library host's shared shelf.
 ///
-/// @param shelf the shelf; null frees nothing
-void destroy_replay_shelf(ReplayShelf* shelf) noexcept;
+/// @param work the work; null frees nothing
+void destroy_replay_work(ReplayWork* work) noexcept;
 
 /// Stops Core Prime's worker, joining it, and frees the shelf.
 ///
@@ -453,10 +463,13 @@ struct Runtime::LibraryHost {
     /// Minimaps decoded for the rows on screen. Null until the host is made.
     /// The type lives in runtime_library.cpp.
     std::unique_ptr<MapPreviewState> previews{};
-    /// The Replays section's own state; made at its first use
-    /// (replay_shelf). The type lives in runtime_library_replays.cpp.
-    std::unique_ptr<ReplayShelf, void (*)(ReplayShelf*) noexcept> replays{
-        nullptr, destroy_replay_shelf
+    /// What this game adds to the Replays section; made at its first use
+    /// (replay_shelf) together with the shared shelf, `screen.replays`, which
+    /// it refers to and frees as it goes. It is declared after `screen`, so
+    /// it goes while `screen` is still whole. The type lives in
+    /// runtime_library_replays.cpp.
+    std::unique_ptr<ReplayWork, void (*)(ReplayWork*) noexcept> replays{
+        nullptr, destroy_replay_work
     };
     /// Core Prime's list and its download. Made at its first use
     /// (core_prime_shelf). The type lives in runtime_library_core_prime.cpp.
@@ -596,10 +609,26 @@ struct Runtime::LibraryHost {
     /// @return false when the worker could not start
     bool ensure_worker();
 
-    /// Returns the Replays section's state, made at its first use.
+    /// Returns the Replays section's state, made at its first use together
+    /// with the shared shelf it works on.
     ///
-    /// @return the shelf
-    ReplayShelf& replay_shelf();
+    /// @return this game's work, whose `list` is the shelf
+    ReplayWork& replay_shelf();
+
+    /// The folder the player's replays are in, as the Library's facts name it.
+    ///
+    /// @param runtime the runtime
+    /// @return Recordings below the player's folder
+    [[nodiscard]] static std::filesystem::path replays_folder(const Runtime& runtime);
+
+    /// What the shared replay shelf is given for this game: the Recordings
+    /// folder (empty when the player has no folder), the recording and keep
+    /// settings, the trash, and whether this build can start the index pass.
+    /// The row hook is left null: fill_replay_inputs sets it.
+    ///
+    /// @param runtime the runtime
+    /// @return the source
+    [[nodiscard]] oa::ui::replay_shelf::Source replay_source(Runtime& runtime);
 
     /// Tells whether a Watch from is still to jump into the replay on show:
     /// one waiting for the replay to say where it is, or one a restart for

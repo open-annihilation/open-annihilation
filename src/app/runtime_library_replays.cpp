@@ -80,6 +80,7 @@
 #include "oa/ui/library/screen.hpp"
 #include "oa/ui/library/text.hpp"
 #include "oa/ui/map_previews/map_previews.hpp"
+#include "oa/ui/replay_shelf/replay_shelf.hpp"
 
 #ifndef OA_PROCESS_SPAWNING
 #error "OA_PROCESS_SPAWNING (0 or 1) says whether the game may start other programs"
@@ -127,6 +128,7 @@ namespace fs = std::filesystem;
 namespace kit = oa::ui::kit;
 namespace library = oa::ui::library;
 namespace replay_data = oa::data::replays;
+namespace replay_shelf = oa::ui::replay_shelf;
 namespace previews = oa::ui::map_previews;
 namespace oademo = oa::formats::oademo;
 namespace tad = oa::formats::tad;
@@ -139,57 +141,23 @@ namespace installs = oa::platform::game_installs;
 static_assert(replay_data::no_mod_recordings_folder == no_mod_folder_name);
 static_assert(replay_data::default_id_recordings_folder == default_id_folder_name);
 
-/// The Replays section's own state.
-struct ReplayShelf {
-    /// Guards every member down to `moves`.
-    base::threads::Mutex mutex{};
-    base::threads::ConditionVariable wake{}; ///< signalled when a read is due or the worker stops
-    base::threads::Thread thread{};          ///< the worker, once started
-    bool started{};                          ///< the worker was started
-    bool stop{};                             ///< the worker stops at its next wait
-    bool due{};                              ///< a read of the folder is asked for
-    fs::path recordings{};                   ///< the folder the next read reads
-    bool load{true};                         ///< the next read loads the index file first
-    replay_data::Index from{};               ///< the index the next read starts from
-    bool scanning{};                         ///< a read is under way
-    /// A replay opened from outside, copied on this worker. The main thread
-    /// shows the notice once it has ended and no modal screen shows.
-    bool import_due{};            ///< an import is asked for
-    fs::path import_recordings{}; ///< the Recordings folder it copies into
-    fs::path import_source{};     ///< the file it reads
-    bool import_running{};        ///< an import is under way
-    std::optional<replay_data::ImportResult> import_done{}; ///< an import that ended
-    std::vector<replay_data::Replay> partial{}; ///< what the read under way has given so far
-    std::size_t done{};                         ///< files the read under way has done
-    std::size_t total{};                        ///< files it found
-    std::optional<replay_data::Index> result{}; ///< a read that ended, for the main thread
-    uint64_t moves{};                           ///< moves on whenever anything above changes
-    /// Set as the shelf goes: a read stops before its next file.
-    std::atomic<bool> cancel{false};
+/// What Total Annihilation's Replays section does beside the shelf every game
+/// shares (replay_shelf::Shelf): the maps' pictures, Watch, Export, the index
+/// pass, and the packages a replay needs.
+struct ReplayWork {
+    /// Makes the work, and the host's shelf when it has none.
+    ///
+    /// @param screen the Library's host, which outlives this
+    explicit ReplayWork(oa::ui::oa_layer::LibraryHost& screen)
+        : host(screen), list(replay_shelf::shelf(screen)) {}
 
-    // The main thread's own.
-    replay_data::Index index{};                   ///< the last whole index
-    bool listed{};                                ///< a read has ended at least once
-    uint64_t moves_seen{};                        ///< the worker's moves the model last took
-    bool reading{};                               ///< the model shows a read under way
-    std::size_t read{};                           ///< how far it is, as the model shows it
-    std::size_t to_read{};                        ///< files it has to read, as the model shows it
-    std::vector<replay_data::Replay> rows_read{}; ///< the first read's rows so far
-    /// The replays the player keeps, as `kept.json` holds them: read when the
-    /// shelf first reads the folder, and saved at once when a mark changes,
-    /// so a Keep pressed during a read is never lost.
-    replay_data::KeptMarks kept{};
-    bool kept_loaded{}; ///< `kept` was read from the folder
-    /// The read of kept.json failed. The bytes were set aside. A Delete writes
-    /// a new file only after that, and never over the damaged one.
-    bool kept_damaged{};
-    /// kept.json was set aside this start. The consideration that sees it
-    /// removes nothing.
-    bool kept_set_aside{};
-    /// Replays the player exported, as exported.json holds them.
-    replay_data::KeptMarks exported{};
-    bool exported_loaded{};  ///< `exported` was read from the folder
-    bool exported_damaged{}; ///< the read of exported.json failed
+    /// The Library's host. Its shelf is made with this work and freed with
+    /// it (destroy_replay_work), so a section made afresh reads the folder
+    /// and the marks again.
+    oa::ui::oa_layer::LibraryHost& host;
+    /// The index, the marks and the folder's worker: the host's one shelf
+    /// (`host.replays`).
+    replay_shelf::Shelf& list;
     /// The maps' pictures: the cache that decodes them, the palette, and the
     /// pictures decoded, by map name.
     previews::PreviewCache cache{64, 96};
@@ -210,9 +178,6 @@ struct ReplayShelf {
     /// import ends. The main thread's own. Empty when the file was read where
     /// it was opened.
     fs::path import_release{};
-    /// Paths moved to the trash this start. A read that listed one before the
-    /// move finished does not write it back into the index.
-    std::vector<std::string> gone{};
     /// The tick a Watch was left at, sampled while its match ran. Written
     /// into the index once the match has gone.
     std::optional<uint32_t> left_tick{};
@@ -455,7 +420,7 @@ struct ReplayShelf {
 /// writes nothing into the index. Safe when none is running.
 ///
 /// @param shelf the shelf
-void stop_replay_index_pass(ReplayShelf& shelf) noexcept {
+void stop_replay_index_pass(ReplayWork& shelf) noexcept {
 #if !defined(__ANDROID__) && OA_PROCESS_SPAWNING
     if (shelf.index_process == nullptr)
         return;
@@ -483,19 +448,12 @@ void stop_replay_index_pass(ReplayShelf& shelf) noexcept {
 #endif
 }
 
-void destroy_replay_shelf(ReplayShelf* shelf) noexcept {
+void destroy_replay_work(ReplayWork* shelf) noexcept {
     if (shelf == nullptr)
         return;
-    bool join = false;
-    {
-        base::threads::LockGuard guard(shelf->mutex);
-        shelf->stop = true;
-        join = shelf->started;
-    }
-    shelf->cancel.store(true);
-    shelf->wake.notify_all();
-    if (join)
-        base::threads::join_thread(shelf->thread);
+    // The shelf goes with the work: its worker is stopped and joined first,
+    // since it may be copying the file handed back below.
+    shelf->host.replays.reset();
     if (!shelf->import_release.empty()) {
         const PlatformHooks& hooks = platform_hooks();
         if (hooks.release_opened_file != nullptr)
@@ -552,7 +510,7 @@ constexpr bool replay_index_pass_available = true;
 /// @param replay the replay
 /// @return the folder, or none when that mod is not installed
 std::optional<fs::path>
-index_pass_mod_folder(Runtime& runtime, ReplayShelf& shelf, const replay_data::Replay& replay);
+index_pass_mod_folder(Runtime& runtime, ReplayWork& shelf, const replay_data::Replay& replay);
 
 /// The kept map pack the index pass mounts for one replay.
 ///
@@ -561,7 +519,7 @@ index_pass_mod_folder(Runtime& runtime, ReplayShelf& shelf, const replay_data::R
 /// @param replay the replay
 /// @return the pack folder, or none when Watch plays Maps
 std::optional<fs::path>
-index_pass_map_folder(Runtime& runtime, ReplayShelf& shelf, const replay_data::Replay& replay);
+index_pass_map_folder(Runtime& runtime, ReplayWork& shelf, const replay_data::Replay& replay);
 
 /// The engine's build and what is installed, so a refused read can be tried
 /// again once either changes.
@@ -571,13 +529,6 @@ index_pass_map_folder(Runtime& runtime, ReplayShelf& shelf, const replay_data::R
 std::string index_pass_content_stamp(Runtime& runtime);
 
 namespace {
-
-/// The words the log's lines start with.
-constexpr std::string_view kLogPrefix = "open-annihilation: library: ";
-/// Minutes in an hour.
-constexpr int32_t kMinutesPerHour = 60;
-/// The years struct tm counts from.
-constexpr int32_t kTmYearBase = 1900;
 
 /// The catalogue's sentence with `{version}` filled.
 ///
@@ -623,169 +574,16 @@ void show_replay_notice(OaLayer& layer, std::string paragraph) {
     );
 }
 
-/// Writes a line of the Replays section's to standard error, which the log keeps.
-///
-/// @param line the line
-void replays_log(std::string_view line) {
-    std::cerr << kLogPrefix << line << '\n';
-}
-
 /// Says on a replay's card that it cannot be watched, and in the log why.
 ///
 /// @param model the Library's model
 /// @param path the replay, by its path below Recordings
 /// @param why why, in the log's words
 void refuse_watch(library::Library& model, const std::string& path, std::string_view why) {
-    replays_log("cannot watch " + path + ": " + std::string(why));
+    replay_shelf::log("cannot watch " + path + ": " + std::string(why));
     library::refuse_replay(
         model, path, std::string(library::shown(model.text, library::words::replay_cannot_watch))
     );
-}
-
-/// A replay's place on the player's clock.
-struct LocalWhen {
-    int32_t day{};    ///< the local date, as day_number counts
-    int32_t minute{}; ///< minutes into that day
-};
-
-/// Converts an instant to the player's local date and time.
-///
-/// @param seconds seconds since 1970 (UTC)
-/// @return the local date and time; 1970-01-01 at midnight when the clock cannot say
-LocalWhen local_when(int64_t seconds) {
-    const auto instant = static_cast<std::time_t>(seconds);
-    std::tm parts{};
-#if defined(_WIN32)
-    if (localtime_s(&parts, &instant) != 0)
-        return {};
-#else
-    if (localtime_r(&instant, &parts) == nullptr)
-        return {};
-#endif
-    LocalWhen when;
-    when.day = replay_data::day_number(
-        parts.tm_year + kTmYearBase,
-        static_cast<uint32_t>(parts.tm_mon + 1),
-        static_cast<uint32_t>(parts.tm_mday)
-    );
-    when.minute = parts.tm_hour * kMinutesPerHour + parts.tm_min;
-    return when;
-}
-
-/// The worker: one read of the folder at a time, telling each replay as it
-/// is done, until the shelf goes. An import asked for goes before a read, so
-/// opening a replay does not wait for the folder.
-///
-/// @param argument the shelf
-void replay_worker(void* argument) {
-    auto& shelf = *static_cast<ReplayShelf*>(argument);
-    for (;;) {
-        fs::path folder;
-        bool load = false;
-        replay_data::Index from;
-        bool importing = false;
-        fs::path import_folder;
-        fs::path import_source;
-        {
-            base::threads::LockGuard guard(shelf.mutex);
-            while (!shelf.stop && !shelf.due && !shelf.import_due)
-                shelf.wake.wait(shelf.mutex);
-            if (shelf.stop)
-                return;
-            if (shelf.import_due) {
-                importing = true;
-                shelf.import_due = false;
-                shelf.import_running = true;
-                import_folder = shelf.import_recordings;
-                import_source = shelf.import_source;
-                ++shelf.moves;
-            } else {
-                shelf.due = false;
-                folder = shelf.recordings;
-                load = shelf.load;
-                shelf.load = false;
-                from = std::move(shelf.from);
-                shelf.from = {};
-                shelf.scanning = true;
-                shelf.partial.clear();
-                shelf.done = 0;
-                shelf.total = 0;
-                ++shelf.moves;
-            }
-        }
-        if (importing) {
-            replay_data::ImportResult result;
-            try {
-                result = replay_data::import_replay(import_folder, import_source);
-            } catch (const std::exception& error) {
-                result.ok = false;
-                result.error = error.what();
-                result.sentence = std::string(replay_data::file_unreadable);
-            }
-            base::threads::LockGuard guard(shelf.mutex);
-            shelf.import_running = false;
-            shelf.import_done = std::move(result);
-            ++shelf.moves;
-            continue;
-        }
-        replay_data::Index found;
-        try {
-            if (load) {
-                replay_data::IndexRead read = replay_data::read_index(folder);
-                if (read.damaged) {
-                    // The index is a cache, so the folder is read again; the
-                    // file that did not read is kept beside it, not overwritten.
-                    const std::optional<fs::path> aside =
-                        replay_data::set_aside(replay_data::index_path(folder));
-                    replays_log(
-                        aside ? "the replays' index could not be read; it is kept as " +
-                                    platform::path_to_utf8(aside->filename())
-                              : std::string("the replays' index could not be read")
-                    );
-                }
-                from = std::move(read.index);
-            }
-            replay_data::ScanHooks hooks;
-            hooks.context = &shelf;
-            hooks.replay = [](void* context,
-                              const replay_data::Replay& replay,
-                              std::size_t done,
-                              std::size_t total) {
-                auto& self = *static_cast<ReplayShelf*>(context);
-                base::threads::LockGuard guard(self.mutex);
-                self.partial.push_back(replay);
-                self.done = done;
-                self.total = total;
-                ++self.moves;
-            };
-            hooks.stop = [](void* context) {
-                auto& self = *static_cast<ReplayShelf*>(context);
-                return self.cancel.load();
-            };
-            found = replay_data::scan(folder, from, hooks);
-        } catch (const std::exception& error) {
-            replays_log(std::string("the replays could not be read: ") + error.what());
-        }
-        base::threads::LockGuard guard(shelf.mutex);
-        shelf.scanning = false;
-        shelf.result = std::move(found);
-        ++shelf.moves;
-    }
-}
-
-/// Starts the shelf's worker. The caller holds the shelf's mutex.
-///
-/// @param shelf the shelf
-/// @return false when the thread did not start
-bool start_replay_worker(ReplayShelf& shelf) {
-    if (shelf.started)
-        return true;
-    if (!base::threads::start_thread(shelf.thread, replay_worker, &shelf)) {
-        replays_log("the replays' worker could not start");
-        return false;
-    }
-    shelf.started = true;
-    return true;
 }
 
 /// A file the platform brought in for the game to read.
@@ -838,7 +636,7 @@ void Runtime::apply_opened_replay(
             hooks.release_opened_file(hooks.context, platform::path_to_utf8(release).c_str());
     }
     if (!result.ok) {
-        replays_log("a replay was not imported: " + result.error);
+        replay_shelf::log("a replay was not imported: " + result.error);
         show_replay_notice(oa_layer(), refusal_sentence(result));
         return;
     }
@@ -846,37 +644,13 @@ void Runtime::apply_opened_replay(
     open_library(library::Tab::replays);
     if (result.copied)
         show_replay_notice(oa_layer(), added_sentence(result.title));
-    replays_log(
+    replay_shelf::log(
         std::string(result.copied ? "imported " : "selected ") + result.path + " (" + result.title +
         ")"
     );
 }
 
 namespace {
-
-/// Splits a replay's path below Recordings into a path of the file system,
-/// refusing one that would leave the folder.
-///
-/// @param recordings the Recordings folder
-/// @param path the replay's path, '/' between folders, UTF-8
-/// @return the file; none for a path that leaves Recordings
-std::optional<fs::path> replay_file(const fs::path& recordings, std::string_view path) {
-    fs::path file = recordings;
-    std::size_t at = 0;
-    while (at <= path.size()) {
-        const std::size_t slash = path.find('/', at);
-        const std::size_t end = slash == std::string_view::npos ? path.size() : slash;
-        const std::string_view part = path.substr(at, end - at);
-        if (part.empty() || part == "." || part == ".." ||
-            part.find('\\') != std::string_view::npos || part.find(':') != std::string_view::npos)
-            return std::nullopt;
-        file /= platform::path_from_utf8(std::string(part));
-        if (slash == std::string_view::npos)
-            break;
-        at = slash + 1;
-    }
-    return file;
-}
 
 /// The first bytes of a replay file Watch hands over with its path: enough to
 /// tell a `.oademo` from a `.tad` (RecordingInput::path).
@@ -909,7 +683,7 @@ bool read_replay_bytes(const fs::path& file, std::vector<uint8_t>& bytes) {
 /// @param size its bytes
 /// @return false when fewer are there
 bool replay_read_map(void* context, const char* path, uint32_t offset, void* out, uint32_t size) {
-    auto* shelf = static_cast<ReplayShelf*>(context);
+    auto* shelf = static_cast<ReplayWork*>(context);
     if (shelf == nullptr || shelf->runtime == nullptr || path == nullptr || out == nullptr)
         return false;
     if (shelf->read_chunk == nullptr)
@@ -917,223 +691,6 @@ bool replay_read_map(void* context, const char* path, uint32_t offset, void* out
     return shelf->read_chunk(
         *shelf->runtime, path, offset, std::span<uint8_t>(static_cast<uint8_t*>(out), size)
     );
-}
-
-/// Tells whether a mark file is missing while a damaged copy of it is kept.
-///
-/// Defined with the retention read. A missing file with no damaged copy is a
-/// player who keeps nothing, and is not this.
-///
-/// @param file the mark file
-/// @return true when the file is absent and `file.damaged` is there
-bool marks_waiting(const fs::path& file);
-
-/// Reads a whole file as text, or empty when it cannot be read.
-///
-/// @param file the file
-/// @return the text
-std::string read_text_file(const fs::path& file) {
-    std::error_code failure;
-    const auto size = fs::file_size(file, failure);
-    if (failure || size > 64ULL * 1024ULL * 1024ULL)
-        return {};
-    std::ifstream input(file, std::ios::binary);
-    if (!input)
-        return {};
-    std::string text(static_cast<std::size_t>(size), '\0');
-    input.read(text.data(), static_cast<std::streamsize>(text.size()));
-    if (input.gcount() != static_cast<std::streamsize>(text.size()))
-        return {};
-    return text;
-}
-
-/// The bytes of every set-aside kept.json beside the live file.
-///
-/// @param folder the Recordings folder
-/// @return each file's bytes; none when the folder has no such file
-std::vector<std::string> damaged_kept_texts(const fs::path& folder) {
-    std::vector<std::string> texts;
-    std::error_code failure;
-    const fs::directory_iterator end;
-    fs::directory_iterator cursor(replay_data::kept_path(folder).parent_path(), failure);
-    if (failure)
-        return texts;
-    const std::string prefix =
-        std::string(replay_data::kept_name) + std::string(replay_data::damaged_ending);
-    for (; cursor != end; cursor.increment(failure)) {
-        if (failure)
-            break;
-        std::error_code kind;
-        if (!cursor->is_regular_file(kind) || kind)
-            continue;
-        const std::string name = platform::path_to_utf8(cursor->path().filename());
-        if (!name.starts_with(prefix))
-            continue;
-        std::string text = read_text_file(cursor->path());
-        if (!text.empty())
-            texts.push_back(std::move(text));
-    }
-    return texts;
-}
-
-/// Joins the whole mark objects in each text.
-///
-/// @param texts the texts
-/// @return the marks
-replay_data::KeptMarks marks_from_texts(const std::vector<std::string>& texts) {
-    replay_data::KeptMarks merged;
-    for (const std::string& text : texts) {
-        const replay_data::KeptMarks part = replay_data::salvage_kept(text);
-        for (const replay_data::KeptMark& mark : part.marks) {
-            replay_data::Replay replay;
-            replay.sha256 = mark.sha256;
-            replay.path = mark.path;
-            replay_data::set_kept(merged, replay, true);
-        }
-    }
-    return merged;
-}
-
-/// What setting a damaged kept.json aside still held.
-struct KeptSalvage {
-    bool saw{false};                ///< the file was damaged or already set aside
-    bool blocked{false};            ///< it could not be set aside, so nothing is written
-    replay_data::KeptMarks marks{}; ///< every whole mark the bytes still held
-};
-
-/// Sets a damaged kept.json aside and keeps every whole mark in its text.
-///
-/// A file already set aside is read from those copies. Nothing is written
-/// here: the caller saves once. A set-aside that fails writes nothing.
-///
-/// @param folder the Recordings folder
-/// @param damaged `kept.json` is there and did not read
-/// @param waiting `kept.json` is missing and a set-aside copy is there
-/// @return the marks that were still whole
-KeptSalvage salvage_kept_file(const fs::path& folder, bool damaged, bool waiting) {
-    KeptSalvage out;
-    if (!damaged && !waiting)
-        return out;
-    out.saw = true;
-    if (damaged) {
-        const fs::path file = replay_data::kept_path(folder);
-        const std::string text = read_text_file(file);
-        const std::optional<fs::path> aside = replay_data::set_aside(file);
-        replays_log(
-            aside ? "the kept replays' file could not be read; it is kept as " +
-                        platform::path_to_utf8(aside->filename())
-                  : std::string("the kept replays' file could not be read")
-        );
-        out.marks = replay_data::salvage_kept(text);
-        out.blocked = !aside;
-        return out;
-    }
-    out.marks = marks_from_texts(damaged_kept_texts(folder));
-    replays_log("the kept replays' file was set aside; its marks were read from what was kept");
-    return out;
-}
-
-/// Reads the replays the player keeps, once, the first time the folder is read.
-///
-/// A `kept.json` that does not read is set aside. Every whole mark still in
-/// its text is written to a new file, so those replays still show Kept. A
-/// set-aside that fails writes nothing.
-///
-/// @param shelf the shelf
-/// @param folder the Recordings folder
-void load_kept_marks(ReplayShelf& shelf, const fs::path& folder) {
-    if (shelf.kept_loaded)
-        return;
-    shelf.kept_loaded = true;
-    replay_data::KeptRead read = replay_data::read_kept(folder);
-    const bool waiting = !read.damaged && marks_waiting(replay_data::kept_path(folder));
-    if (!read.damaged && !waiting) {
-        shelf.kept = std::move(read.kept);
-        shelf.kept_damaged = false;
-        return;
-    }
-    KeptSalvage salvaged = salvage_kept_file(folder, read.damaged, waiting);
-    shelf.kept = std::move(salvaged.marks);
-    shelf.kept_damaged = salvaged.blocked;
-    shelf.kept_set_aside = !salvaged.blocked;
-    if (salvaged.blocked || shelf.kept.marks.empty())
-        return;
-    if (!replay_data::save_kept(folder, shelf.kept))
-        replays_log("the kept replays could not be saved");
-}
-
-/// Reads the exported marks once, and sets a damaged file aside.
-///
-/// @param shelf the shelf
-/// @param folder the Recordings folder
-void load_exported_marks(ReplayShelf& shelf, const fs::path& folder) {
-    if (shelf.exported_loaded)
-        return;
-    shelf.exported_loaded = true;
-    replay_data::ExportedRead read = replay_data::read_exported(folder);
-    shelf.exported_damaged = read.damaged;
-    if (read.damaged) {
-        const std::optional<fs::path> aside =
-            replay_data::set_aside(replay_data::exported_path(folder));
-        replays_log(
-            aside ? "the exported replays' file could not be read; it is kept as " +
-                        platform::path_to_utf8(aside->filename())
-                  : std::string("the exported replays' file could not be read")
-        );
-    }
-    shelf.exported = std::move(read.exported);
-}
-
-/// Finds a replay among the rows the section shows: the whole index once a
-/// read has ended, the rows read so far before.
-///
-/// @param shelf the shelf
-/// @param path the replay's path below Recordings
-/// @return the replay; null when no row has the path
-const replay_data::Replay* shown_replay(const ReplayShelf& shelf, std::string_view path) {
-    const std::vector<replay_data::Replay>& rows =
-        shelf.listed ? shelf.index.replays : shelf.rows_read;
-    for (const replay_data::Replay& replay : rows)
-        if (replay.path == path)
-            return &replay;
-    return nullptr;
-}
-
-/// Marks a replay an export has just written, so the keep rule leaves it.
-///
-/// The mark is the recording and its path, in `exported.json`, written when
-/// the exported file is in place. A file of marks that could not be read was
-/// set aside when it was loaded. A later start has no `exported.json`, only
-/// that set-aside copy. Nothing is written over either, and this export is
-/// not marked.
-///
-/// @param[in,out] shelf the shelf; its exported marks gain the replay
-/// @param folder the Recordings folder, which holds the marks
-/// @param relative the replay's path below Recordings
-/// @return true when the marks changed
-bool mark_exported_replay(ReplayShelf& shelf, const fs::path& folder, std::string_view relative) {
-    if (folder.empty() || relative.empty())
-        return false;
-    load_exported_marks(shelf, folder);
-    if (shelf.exported_damaged)
-        return false;
-    // The set-aside copy is the only record of the marks. A new file would
-    // end the hold, and the next consideration would move old replays.
-    if (marks_waiting(replay_data::exported_path(folder)))
-        return false;
-    replay_data::Replay marked;
-    if (const replay_data::Replay* shown = shown_replay(shelf, relative))
-        marked = *shown;
-    else
-        marked.path = std::string(relative);
-    if (marked.path.empty() && marked.sha256.empty())
-        return false;
-    if (!replay_data::set_exported(shelf.exported, marked, true))
-        return false;
-    if (!replay_data::save_exported(folder, shelf.exported))
-        replays_log("the exported replays could not be saved");
-    replays_log("exported " + marked.path);
-    return true;
 }
 
 /// Reads one preference's text. The map may reallocate, so the text is copied.
@@ -1147,304 +704,6 @@ preference_text(const std::map<std::string, std::string>& values, std::string_vi
     if (found == values.end())
         return {};
     return found->second;
-}
-
-/// Drops one replay from an index's rows.
-///
-/// @param[in,out] rows the rows
-/// @param relative the replay's path below Recordings
-void drop_replay(std::vector<replay_data::Replay>& rows, std::string_view relative) {
-    std::erase_if(rows, [&](const replay_data::Replay& replay) { return replay.path == relative; });
-}
-
-/// The index and the marks of one sweep, loaded once and saved once.
-struct StoredBatch {
-    std::vector<replay_data::Replay> listed{}; ///< the rows a mark is released against
-    replay_data::Index index{};                ///< the index file's rows
-    bool save_index{false};                    ///< `index` is the file, or the shelf's list
-    bool index_dirty{false};                   ///< a row was dropped
-    replay_data::KeptMarks kept{};
-    bool kept_open{false};    ///< `kept` may be saved
-    bool kept_blocked{false}; ///< a damaged file could not be set aside
-    bool kept_dirty{false};
-    replay_data::KeptMarks exported{};
-    bool exported_open{false};
-    bool exported_blocked{false};
-    bool exported_dirty{false};
-};
-
-/// Loads the index and the marks once.
-///
-/// A damaged kept.json is set aside and its whole marks are kept. Nothing
-/// is saved here.
-///
-/// @param shelf the shelf, when the Library has one; null otherwise
-/// @param folder the Recordings folder
-/// @return the batch
-StoredBatch open_batch(ReplayShelf* shelf, const fs::path& folder) {
-    StoredBatch batch;
-    if (shelf != nullptr && shelf->listed) {
-        batch.listed = shelf->index.replays;
-        batch.index = shelf->index;
-        batch.save_index = true;
-    } else {
-        batch.index = replay_data::load_index(folder);
-        batch.save_index = true;
-        batch.listed =
-            shelf != nullptr && !shelf->rows_read.empty() ? shelf->rows_read : batch.index.replays;
-    }
-    if (shelf != nullptr && shelf->kept_loaded && !shelf->kept_damaged) {
-        batch.kept = shelf->kept;
-        batch.kept_open = true;
-    } else {
-        const replay_data::KeptRead read = replay_data::read_kept(folder);
-        if (read.damaged || marks_waiting(replay_data::kept_path(folder))) {
-            const KeptSalvage salvaged = salvage_kept_file(folder, read.damaged, !read.damaged);
-            batch.kept = salvaged.marks;
-            batch.kept_blocked = salvaged.blocked;
-            batch.kept_open = !salvaged.blocked;
-            batch.kept_dirty = !salvaged.blocked && !batch.kept.marks.empty();
-        } else {
-            batch.kept = read.kept;
-            batch.kept_open = true;
-        }
-    }
-    if (shelf != nullptr && shelf->exported_loaded && !shelf->exported_damaged) {
-        batch.exported = shelf->exported;
-        batch.exported_open = true;
-    } else {
-        const replay_data::ExportedRead read = replay_data::read_exported(folder);
-        if (!read.damaged) {
-            batch.exported = read.exported;
-            batch.exported_open = true;
-        } else {
-            const std::optional<fs::path> aside =
-                replay_data::set_aside(replay_data::exported_path(folder));
-            replays_log(
-                aside ? "the exported replays' file could not be read; it is kept as " +
-                            platform::path_to_utf8(aside->filename())
-                      : std::string("the exported replays' file could not be read")
-            );
-            if (!aside) {
-                batch.exported_blocked = true;
-            } else {
-                batch.exported_open = true;
-                batch.exported_dirty = true;
-            }
-        }
-    }
-    return batch;
-}
-
-/// The replay a path names, from the shelf or the batch, or the path alone.
-///
-/// @param shelf the shelf, when the Library has one; null otherwise
-/// @param batch the index and the marks loaded for this sweep
-/// @param relative the replay's path below Recordings
-/// @return the replay; its path set and its identity empty when no row has it
-replay_data::Replay
-replay_for(const ReplayShelf* shelf, const StoredBatch& batch, std::string_view relative) {
-    if (shelf != nullptr)
-        if (const replay_data::Replay* shown = shown_replay(*shelf, relative))
-            return *shown;
-    for (const replay_data::Replay& row : batch.listed)
-        if (row.path == relative)
-            return row;
-    for (const replay_data::Replay& row : batch.index.replays)
-        if (row.path == relative)
-            return row;
-    replay_data::Replay bare;
-    bare.path = std::string(relative);
-    return bare;
-}
-
-/// Drops a replay the trash took from the batch's index and its marks.
-///
-/// The marks are not saved here. Another listed file that still has the
-/// recording keeps the mark.
-///
-/// @param[in,out] batch the index and the marks
-/// @param shelf the shelf, when the Library has one; null otherwise
-/// @param replay the replay that went
-void note_moved(StoredBatch& batch, ReplayShelf* shelf, const replay_data::Replay& replay) {
-    if (batch.kept_open && !batch.kept_blocked &&
-        replay_data::release_kept(batch.kept, batch.listed, replay))
-        batch.kept_dirty = true;
-    if (batch.exported_open && !batch.exported_blocked &&
-        replay_data::release_kept(batch.exported, batch.listed, replay))
-        batch.exported_dirty = true;
-    const std::size_t before = batch.index.replays.size();
-    drop_replay(batch.index.replays, replay.path);
-    if (batch.index.replays.size() != before)
-        batch.index_dirty = true;
-    drop_replay(batch.listed, replay.path);
-    if (shelf == nullptr)
-        return;
-    drop_replay(shelf->rows_read, replay.path);
-    shelf->gone.emplace_back(replay.path);
-}
-
-/// Writes the batch's index and its marks, once, and copies them onto the shelf.
-///
-/// A damaged file that could not be set aside is not written over. While a
-/// set-aside `exported.json` is the only copy, nothing is written in its
-/// place: a new file would end the hold. An empty index that was never
-/// stored is not created.
-///
-/// @param batch the index and the marks
-/// @param shelf the shelf, when the Library has one; null otherwise
-/// @param folder the Recordings folder
-void commit_batch(StoredBatch& batch, ReplayShelf* shelf, const fs::path& folder) {
-    if (batch.save_index && batch.index_dirty) {
-        std::error_code missing;
-        if ((!batch.index.replays.empty() ||
-             fs::exists(replay_data::index_path(folder), missing)) &&
-            !replay_data::save_index(folder, batch.index))
-            replays_log("the replays' index could not be saved");
-    }
-    if (batch.kept_open && !batch.kept_blocked && batch.kept_dirty &&
-        !replay_data::save_kept(folder, batch.kept))
-        replays_log("the kept replays could not be saved");
-    if (batch.exported_open && !batch.exported_blocked && batch.exported_dirty &&
-        !marks_waiting(replay_data::exported_path(folder)) &&
-        !replay_data::save_exported(folder, batch.exported))
-        replays_log("the exported replays could not be saved");
-    if (shelf == nullptr)
-        return;
-    if (shelf->listed && batch.index_dirty)
-        shelf->index = batch.index;
-    if (batch.kept_open && !batch.kept_blocked) {
-        shelf->kept = batch.kept;
-        shelf->kept_loaded = true;
-        shelf->kept_damaged = false;
-    }
-    if (batch.exported_open && !batch.exported_blocked) {
-        shelf->exported = batch.exported;
-        shelf->exported_loaded = true;
-        shelf->exported_damaged = false;
-    }
-}
-
-/// What moving one replay to the trash did.
-struct TrashOutcome {
-    bool gone{false};    ///< the file is no longer in Recordings
-    std::string error{}; ///< why not, when it stayed
-};
-
-/// Tells whether a file, or a folder between it and Recordings, is a symlink.
-///
-/// Recordings itself may be a symlink. Anything under it that is a symlink
-/// is left where it is, so a folder turned into a link after the read cannot
-/// lead the move outside Recordings.
-///
-/// @param recordings the Recordings folder
-/// @param file the file replay_file built under it
-/// @return true when the move must be refused
-bool reached_through_link(const fs::path& recordings, const fs::path& file) {
-    const fs::path relative = file.lexically_relative(recordings);
-    fs::path walk = recordings;
-    for (const fs::path& part : relative) {
-        if (part.empty() || part == "." || part == "..")
-            return true;
-        walk /= part;
-        std::error_code failure;
-        const fs::file_status status = fs::symlink_status(walk, failure);
-        if (!failure && fs::is_symlink(status))
-            return true;
-        if (failure || !fs::exists(status))
-            return false;
-    }
-    return false;
-}
-
-/// Tells whether a reason is one this program wrote, rather than the system.
-///
-/// @param text the reason
-/// @return true when the card must not say it
-bool engine_reason(std::string_view text) {
-    static constexpr std::string_view canned[] = {
-        "the replay's path leaves Recordings",
-        "it is reached through a link",
-        "the trash did not take the file",
-        "the trash could not take the file",
-        "the trash could not be made",
-        "the trash could not record the file",
-        "the trash already holds this name",
-        "this process has no home, so it has nowhere to keep the trash",
-        "the file's path cannot be written",
-        "the file is not there",
-        "the file could not be deleted",
-        "the Recycle Bin cannot take a file on this drive",
-    };
-    for (const std::string_view one : canned)
-        if (text == one)
-            return true;
-    constexpr std::string_view coded = "the trash did not take the file (";
-    return text.size() >= coded.size() && text.substr(0, coded.size()) == coded;
-}
-
-/// The reason the card may say: one the system gave, or none.
-///
-/// @param text the reason, as the move reported it
-/// @return the reason; empty when it is this program's own, or there is none
-std::string card_reason(std::string_view text) {
-    if (text.empty() || engine_reason(text))
-        return {};
-    return std::string(text);
-}
-
-/// Moves one replay's file to the trash. Does not read it, or touch the index.
-///
-/// A file already gone counts as gone. A trash that refuses leaves the file.
-/// The system is never asked to delete outright where it has a trash. A
-/// symlink under Recordings is left where it is. The card is given only a
-/// reason the system itself gave; this program's own reasons go to the log.
-///
-/// @param[in,out] trash_left where a trash copy went, when the system said
-/// @param folder the Recordings folder
-/// @param relative the replay's path below Recordings
-/// @param refusal when non-empty, the move is not tried and this is the reason
-/// @return whether the file is gone, and the reason the card may say
-TrashOutcome try_move(
-    std::vector<fs::path>& trash_left,
-    const fs::path& folder,
-    std::string_view relative,
-    std::string_view refusal
-) {
-    const std::optional<fs::path> file = replay_file(folder, relative);
-    if (!file) {
-        replays_log("cannot delete " + std::string(relative));
-        return {false, card_reason("the replay's path leaves Recordings")};
-    }
-    if (reached_through_link(folder, *file)) {
-        replays_log("will not move " + std::string(relative) + ": it is reached through a link");
-        return {false, card_reason("it is reached through a link")};
-    }
-    std::error_code failure;
-    if (!fs::is_regular_file(*file, failure))
-        return {true, {}};
-    if (!refusal.empty()) {
-        replays_log(
-            "could not move " + std::string(relative) + " to the trash: " + std::string(refusal)
-        );
-        return {false, card_reason(refusal)};
-    }
-    const platform::TrashMove moved = platform::move_to_trash(*file);
-    if (!moved.moved) {
-        const std::string reason =
-            moved.error.empty() ? std::string("the trash did not take the file") : moved.error;
-        replays_log("could not move " + std::string(relative) + " to the trash: " + reason);
-        return {false, card_reason(reason)};
-    }
-    if (!moved.kept_at.empty())
-        trash_left.push_back(moved.kept_at);
-    if (!moved.note_at.empty())
-        trash_left.push_back(moved.note_at);
-    replays_log(
-        std::string(moved.place == platform::TrashPlace::deleted ? "deleted " : "trashed ") +
-        std::string(relative)
-    );
-    return {true, {}};
 }
 
 /// Replaces `{count}` in a sentence.
@@ -1744,7 +1003,7 @@ void remove_partial(const fs::path& partial) {
 /// renamed into place stay.
 ///
 /// @param[in,out] job the job
-void close_export_output(ReplayShelf::ExportJob& job) {
+void close_export_output(ReplayWork::ExportJob& job) {
     if (job.output.is_open())
         job.output.close();
     job.output.clear();
@@ -1760,7 +1019,7 @@ void close_export_output(ReplayShelf::ExportJob& job) {
 /// Drops a job's stream and its fields without assigning the job.
 ///
 /// @param[in,out] job the job
-void reset_export_job(ReplayShelf::ExportJob& job) {
+void reset_export_job(ReplayWork::ExportJob& job) {
     close_export_output(job);
     job.active = false;
     job.hold = 0;
@@ -1784,7 +1043,7 @@ void reset_export_job(ReplayShelf::ExportJob& job) {
 /// @param[in,out] job the job; `destination` is set before the first call
 /// @param bytes the file
 /// @return the error; empty when this chunk was written
-std::error_code write_export_chunk(ReplayShelf::ExportJob& job, const std::vector<uint8_t>& bytes) {
+std::error_code write_export_chunk(ReplayWork::ExportJob& job, const std::vector<uint8_t>& bytes) {
     if (job.destination.empty())
         return std::make_error_code(std::errc::io_error);
     if (!job.opened) {
@@ -1859,7 +1118,7 @@ std::error_code write_export_chunk(ReplayShelf::ExportJob& job, const std::vecto
 ///
 /// @param[in,out] job the job; `partial` and `destination` are set
 /// @return the error; empty when the file is in place
-std::error_code place_long_export(ReplayShelf::ExportJob& job) {
+std::error_code place_long_export(ReplayWork::ExportJob& job) {
     std::error_code renamed;
     fs::rename(job.partial, job.destination, renamed);
     if (renamed)
@@ -2035,7 +1294,7 @@ void list_export_folder(library::Library& model, uint64_t& revision, const fs::p
 
 /// Passed to a watched compression so a cancel stops it at the next piece.
 struct ExportWatch {
-    ReplayShelf* shelf{};
+    ReplayWork* shelf{};
     uint64_t generation{};
 };
 
@@ -2046,7 +1305,7 @@ struct ExportWatch {
 /// @param whole recording bytes in all
 void export_watch_report(void* context, uint64_t taken, uint64_t whole) {
     const auto* watch = static_cast<const ExportWatch*>(context);
-    ReplayShelf& shelf = *watch->shelf;
+    ReplayWork& shelf = *watch->shelf;
     if (shelf.export_cancel.load() || shelf.export_generation.load() != watch->generation)
         return;
     shelf.export_byte_done.store(taken);
@@ -2071,7 +1330,7 @@ bool export_watch_stop(void* context) {
 /// @param generation the measurement this progress belongs to
 /// @param done bytes taken
 /// @param total bytes in the recording
-void export_note_bytes(ReplayShelf& shelf, uint64_t generation, uint64_t done, uint64_t total) {
+void export_note_bytes(ReplayWork& shelf, uint64_t generation, uint64_t done, uint64_t total) {
     if (shelf.export_cancel.load() || shelf.export_generation.load() != generation)
         return;
     shelf.export_byte_done.store(done);
@@ -2084,7 +1343,7 @@ void export_note_bytes(ReplayShelf& shelf, uint64_t generation, uint64_t done, u
 /// @param shelf the shelf
 /// @param generation the measurement
 /// @return true when a newer one has replaced it, or the player cancelled
-bool export_stopped(const ReplayShelf& shelf, uint64_t generation) {
+bool export_stopped(const ReplayWork& shelf, uint64_t generation) {
     return shelf.export_cancel.load() || shelf.export_generation.load() != generation;
 }
 
@@ -2092,9 +1351,7 @@ bool export_stopped(const ReplayShelf& shelf, uint64_t generation) {
 ///
 /// @param notices the export's notices
 /// @param[in,out] held where the warnings go
-void note_export_notices(
-    std::span<const tad::ExportNotice> notices, ReplayShelf::HeldExport& held
-) {
+void note_export_notices(std::span<const tad::ExportNotice> notices, ReplayWork::HeldExport& held) {
     for (const tad::ExportNotice& notice : notices) {
         switch (notice.kind) {
         case tad::ExportNoticeKind::names_cut:
@@ -2121,7 +1378,7 @@ void note_export_notices(
 /// @param[out] why the format's sentence, when it cannot
 /// @return false when either export cannot be made
 bool measure_tad_sizes(
-    std::span<const uint8_t> recording, ReplayShelf::HeldExport& held, std::string& why
+    std::span<const uint8_t> recording, ReplayWork::HeldExport& held, std::string& why
 ) {
     tad::ExportOptions keep_options;
     keep_options.keep_oa_sectors = true;
@@ -2156,9 +1413,9 @@ bool measure_tad_sizes(
 /// @param[out] why the format's sentence, when it cannot
 /// @return false when the export cannot be made
 bool keep_tad_bytes(
-    const ReplayShelf& shelf,
+    const ReplayWork& shelf,
     std::span<const uint8_t> recording,
-    ReplayShelf::HeldExport& held,
+    ReplayWork::HeldExport& held,
     std::string& why
 ) {
     const bool sectors = shelf.export_want_sectors.load();
@@ -2259,7 +1516,7 @@ installed_mod_named(const fs::path& user_folder, std::string_view label) {
 void overlay_tad_note(
     oademo::Replay& replay,
     const saves::ContentRecord& note,
-    ReplayShelf::HeldExport& held,
+    ReplayWork::HeldExport& held,
     const fs::path& user_folder
 ) {
     if (!note.present)
@@ -2342,7 +1599,7 @@ void overlay_tad_note(
 ///        already carries one keeps it. A wrapped `.tad` is given this one.
 /// @return the archive, or the sentence when it cannot be written
 oademo::WriteResult compress_export(
-    ReplayShelf& shelf,
+    ReplayWork& shelf,
     uint64_t generation,
     oademo::Replay& replay,
     bool archive,
@@ -2374,12 +1631,12 @@ oademo::WriteResult compress_export(
 /// One file the worker measured, or a measurement that was cancelled.
 struct MeasuredExport {
     bool cancelled{};
-    ReplayShelf::HeldExport held{};
+    ReplayWork::HeldExport held{};
 };
 
 /// Passed to a long replay's export, read or written a piece at a time.
 struct LongWatch {
-    ReplayShelf* shelf{};
+    ReplayWork* shelf{};
     uint64_t generation{};
 };
 
@@ -2435,7 +1692,7 @@ std::string write_long_oademo(
     const fs::path& file,
     const fs::path& recordings,
     const std::string& timeline,
-    ReplayShelf::HeldExport& held,
+    ReplayWork::HeldExport& held,
     const fs::path& frame,
     const oademo::ArchiveOutput& out,
     const replay_data::ExportProgress& progress
@@ -2481,13 +1738,13 @@ std::string write_long_oademo(
 /// @param measured the path, title and timeline, filled in here
 /// @return the measurement
 MeasuredExport measure_long_export(
-    ReplayShelf& shelf,
+    ReplayWork& shelf,
     uint64_t generation,
     const fs::path& recordings,
     const fs::path& file,
     MeasuredExport measured
 ) {
-    ReplayShelf::HeldExport& held = measured.held;
+    ReplayWork::HeldExport& held = measured.held;
     held.long_replay = true;
     held.long_file = file;
     LongWatch watch{&shelf, generation};
@@ -2560,14 +1817,14 @@ MeasuredExport measure_long_export(
 /// @param generation the write
 /// @param ask what to write and where
 /// @return the file's record: `written` when the `.part` is whole
-ReplayShelf::HeldExport
-write_long_export(ReplayShelf& shelf, uint64_t generation, const ReplayShelf::ExportAsk& ask) {
-    ReplayShelf::HeldExport held;
+ReplayWork::HeldExport
+write_long_export(ReplayWork& shelf, uint64_t generation, const ReplayWork::ExportAsk& ask) {
+    ReplayWork::HeldExport held;
     held.path = ask.paths.empty() ? std::string{} : ask.paths.front();
     held.title = ask.titles.empty() ? held.path : ask.titles.front();
     held.timeline = ask.timelines.empty() ? std::string{} : ask.timelines.front();
     held.long_replay = true;
-    const std::optional<fs::path> file = replay_file(ask.recordings, held.path);
+    const std::optional<fs::path> file = replay_shelf::replay_file(ask.recordings, held.path);
     LongWatch watch{&shelf, generation};
     const replay_data::ExportProgress progress{&watch, long_export_report, long_export_stop};
     std::string why;
@@ -2640,7 +1897,7 @@ write_long_export(ReplayShelf& shelf, uint64_t generation, const ReplayShelf::Ex
 /// @param timeline the index's timeline, copied on the main thread; empty for none
 /// @return the measurement
 MeasuredExport measure_export_file(
-    ReplayShelf& shelf,
+    ReplayWork& shelf,
     uint64_t generation,
     const fs::path& recordings,
     const std::string& path,
@@ -2648,7 +1905,7 @@ MeasuredExport measure_export_file(
     const std::string& timeline
 ) {
     MeasuredExport measured;
-    ReplayShelf::HeldExport& held = measured.held;
+    ReplayWork::HeldExport& held = measured.held;
     held.path = path;
     held.title = title;
     held.timeline = timeline;
@@ -2656,7 +1913,7 @@ MeasuredExport measure_export_file(
         measured.cancelled = true;
         return measured;
     }
-    std::optional<fs::path> file = replay_file(recordings, path);
+    std::optional<fs::path> file = replay_shelf::replay_file(recordings, path);
     if (file && replay_data::long_replay(*file))
         return measure_long_export(shelf, generation, recordings, *file, std::move(measured));
     std::vector<uint8_t> bytes;
@@ -2817,7 +2074,7 @@ MeasuredExport measure_export_file(
 /// @param timeline the index's timeline, copied on the main thread; empty for none
 /// @return the file, or a measurement that was cancelled
 MeasuredExport rebuild_export_file(
-    ReplayShelf& shelf,
+    ReplayWork& shelf,
     uint64_t generation,
     const fs::path& recordings,
     const std::string& path,
@@ -2825,7 +2082,7 @@ MeasuredExport rebuild_export_file(
     const std::string& timeline
 ) {
     MeasuredExport measured;
-    ReplayShelf::HeldExport& held = measured.held;
+    ReplayWork::HeldExport& held = measured.held;
     held.path = path;
     held.title = title;
     held.timeline = timeline;
@@ -2833,7 +2090,7 @@ MeasuredExport rebuild_export_file(
         measured.cancelled = true;
         return measured;
     }
-    std::optional<fs::path> file = replay_file(recordings, path);
+    std::optional<fs::path> file = replay_shelf::replay_file(recordings, path);
     if (file && replay_data::long_replay(*file))
         return measure_long_export(shelf, generation, recordings, *file, std::move(measured));
     std::vector<uint8_t> bytes;
@@ -2957,9 +2214,9 @@ MeasuredExport rebuild_export_file(
 ///
 /// @param argument the shelf
 void export_worker(void* argument) {
-    auto& shelf = *static_cast<ReplayShelf*>(argument);
+    auto& shelf = *static_cast<ReplayWork*>(argument);
     for (;;) {
-        ReplayShelf::ExportAsk ask;
+        ReplayWork::ExportAsk ask;
         {
             base::threads::LockGuard guard(shelf.export_mutex);
             while (!shelf.export_stop && !shelf.export_pending)
@@ -2972,7 +2229,7 @@ void export_worker(void* argument) {
             shelf.export_cancel.store(false);
             shelf.export_busy.store(true);
         }
-        ReplayShelf::ExportResult result;
+        ReplayWork::ExportResult result;
         result.generation = ask.generation;
         result.rebuild = ask.rebuild;
         result.write_long = ask.write_long;
@@ -3020,7 +2277,7 @@ void export_worker(void* argument) {
 /// @param[in,out] shelf the shelf
 /// @param ask the replays; its generation is set here
 /// @return false when the worker could not start
-bool post_export(ReplayShelf& shelf, ReplayShelf::ExportAsk ask) {
+bool post_export(ReplayWork& shelf, ReplayWork::ExportAsk ask) {
     bool started = true;
     {
         base::threads::LockGuard guard(shelf.export_mutex);
@@ -3049,7 +2306,7 @@ bool post_export(ReplayShelf& shelf, ReplayShelf::ExportAsk ask) {
 /// @param as_oademo a `.oademo` is chosen
 /// @param sectors a `.tad` keeps Open Annihilation's own sectors
 /// @return true when `held.bytes` is that file
-bool held_matches(const ReplayShelf::HeldExport& held, bool as_oademo, bool sectors) {
+bool held_matches(const ReplayWork::HeldExport& held, bool as_oademo, bool sectors) {
     // A long replay is written from its file in whichever format is chosen.
     if (held.long_replay)
         return held.ready && !held.unreadable;
@@ -3064,9 +2321,9 @@ bool held_matches(const ReplayShelf::HeldExport& held, bool as_oademo, bool sect
 ///
 /// @param held the measurements
 /// @return the count
-uint32_t exports_written(const std::vector<ReplayShelf::HeldExport>& held) {
+uint32_t exports_written(const std::vector<ReplayWork::HeldExport>& held) {
     uint32_t done = 0;
-    for (const ReplayShelf::HeldExport& one : held)
+    for (const ReplayWork::HeldExport& one : held)
         if (one.written)
             ++done;
     return done;
@@ -3076,7 +2333,7 @@ uint32_t exports_written(const std::vector<ReplayShelf::HeldExport>& held) {
 ///
 /// @param held the measurements
 /// @return its place, or `held.size()` when every one has been written
-std::size_t next_unwritten(const std::vector<ReplayShelf::HeldExport>& held) {
+std::size_t next_unwritten(const std::vector<ReplayWork::HeldExport>& held) {
     for (std::size_t place = 0; place < held.size(); ++place)
         if (!held[place].written)
             return place;
@@ -3099,37 +2356,11 @@ std::string export_title_from_path(std::string_view path) {
 /// @param shelf the shelf
 /// @param path the replay, below Recordings
 /// @return the timeline text
-std::string indexed_timeline(const ReplayShelf& shelf, std::string_view path) {
-    const replay_data::Replay* row = shown_replay(shelf, path);
+std::string indexed_timeline(const ReplayWork& shelf, std::string_view path) {
+    const replay_data::Replay* row = replay_shelf::shown_replay(shelf.list, path);
     if (row == nullptr || !row->timeline.has_value() || row->timeline->empty())
         return {};
     return *row->timeline;
-}
-
-/// Copies a timeline and a watched tick written while a read was running onto
-/// that read's result, for a file the read did not open again.
-///
-/// @param[in,out] ended the read that ended
-/// @param live the index the main thread holds
-void keep_passed_index(replay_data::Index& ended, const replay_data::Index& live) {
-    for (replay_data::Replay& replay : ended.replays) {
-        const replay_data::Replay* prior = nullptr;
-        for (const replay_data::Replay& have : live.replays) {
-            if (have.path != replay.path)
-                continue;
-            prior = &have;
-            break;
-        }
-        if (prior == nullptr || prior->size != replay.size || prior->modified != replay.modified ||
-            prior->file != replay.file)
-            continue;
-        if (prior->timeline.has_value())
-            replay.timeline = prior->timeline;
-        if (prior->watched_tick.has_value())
-            replay.watched_tick = prior->watched_tick;
-        // A cleared stamp stays cleared. A refusal's stamp stays with the file.
-        replay.read_stamp = prior->read_stamp;
-    }
 }
 
 /// Won or Lost when the winners are known, and nothing when they are not.
@@ -3245,12 +2476,12 @@ constexpr int kIndexBackoffFrames = 45;
 /// @param text the timeline the pass wrote
 /// @return true when the row was there
 bool remember_index_text(
-    ReplayShelf& shelf, const fs::path& user_folder, const std::string& path, std::string text
+    ReplayWork& shelf, const fs::path& user_folder, const std::string& path, std::string text
 ) {
-    if (!shelf.listed)
+    if (!shelf.list.listed)
         return false;
     bool stored = false;
-    for (replay_data::Replay& replay : shelf.index.replays) {
+    for (replay_data::Replay& replay : shelf.list.index.replays) {
         if (replay.path != path)
             continue;
         replay.timeline = std::move(text);
@@ -3261,8 +2492,8 @@ bool remember_index_text(
     if (!stored || user_folder.empty())
         return stored;
     const fs::path folder = user_folder / std::string(recordings_folder_name);
-    if (!replay_data::save_index(folder, shelf.index))
-        replays_log("the replays' index could not be saved");
+    if (!replay_data::save_index(folder, shelf.list.index))
+        replay_shelf::log("the replays' index could not be saved");
     return true;
 }
 
@@ -3276,15 +2507,15 @@ bool remember_index_text(
 /// @param stamp what is installed now
 /// @return true when the row was there
 bool remember_index_refusal(
-    ReplayShelf& shelf,
+    ReplayWork& shelf,
     const fs::path& user_folder,
     const std::string& path,
     const std::string& stamp
 ) {
-    if (!shelf.listed)
+    if (!shelf.list.listed)
         return false;
     bool stored = false;
-    for (replay_data::Replay& replay : shelf.index.replays) {
+    for (replay_data::Replay& replay : shelf.list.index.replays) {
         if (replay.path != path)
             continue;
         replay.read_stamp = stamp;
@@ -3294,8 +2525,8 @@ bool remember_index_refusal(
     if (!stored || user_folder.empty())
         return stored;
     const fs::path folder = user_folder / std::string(recordings_folder_name);
-    if (!replay_data::save_index(folder, shelf.index))
-        replays_log("the replays' index could not be saved");
+    if (!replay_data::save_index(folder, shelf.list.index))
+        replay_shelf::log("the replays' index could not be saved");
     return true;
 }
 
@@ -3308,7 +2539,7 @@ bool remember_index_refusal(
 /// @param stamp what is installed now
 /// @return true when the refusal was stored
 bool note_index_spawn_failure(
-    ReplayShelf& shelf,
+    ReplayWork& shelf,
     const fs::path& user_folder,
     const std::string& path,
     const std::string& stamp
@@ -3338,7 +2569,7 @@ bool note_index_spawn_failure(
 /// @param stamp what is installed now
 /// @return the path; empty when every row has been read or is waiting
 std::string
-next_unindexed(const ReplayShelf& shelf, const library::Library& model, const std::string& stamp) {
+next_unindexed(const ReplayWork& shelf, const library::Library& model, const std::string& stamp) {
     const auto needs = [&](const replay_data::Replay& replay) {
         if (replay_data::damaged(replay))
             return false;
@@ -3358,13 +2589,13 @@ next_unindexed(const ReplayShelf& shelf, const library::Library& model, const st
         return false;
     };
     if (model.replays.selected) {
-        for (const replay_data::Replay& replay : shelf.index.replays) {
+        for (const replay_data::Replay& replay : shelf.list.index.replays) {
             if (replay.path == *model.replays.selected && needs(replay))
                 return replay.path;
         }
     }
     const replay_data::Replay* earliest = nullptr;
-    for (const replay_data::Replay& replay : shelf.index.replays) {
+    for (const replay_data::Replay& replay : shelf.list.index.replays) {
         if (!needs(replay))
             continue;
         if (earliest == nullptr || replay.path < earliest->path)
@@ -3384,14 +2615,14 @@ next_unindexed(const ReplayShelf& shelf, const library::Library& model, const st
 /// @param relative the replay, below Recordings
 /// @return false when the process did not start
 bool spawn_index_pass(
-    ReplayShelf& shelf,
+    ReplayWork& shelf,
     Runtime& runtime,
     const fs::path& user_folder,
     const fs::path& game_dir,
     const std::string& relative
 ) {
     const fs::path recordings = user_folder / std::string(recordings_folder_name);
-    const std::optional<fs::path> file = replay_file(recordings, relative);
+    const std::optional<fs::path> file = replay_shelf::replay_file(recordings, relative);
     if (!file)
         return false;
     std::error_code failed;
@@ -3405,7 +2636,7 @@ bool spawn_index_pass(
     request.scratch = user_folder / ".index-pass";
     request.output_name = "out.json";
     request.pipe_stdout = false;
-    for (const replay_data::Replay& replay : shelf.index.replays) {
+    for (const replay_data::Replay& replay : shelf.list.index.replays) {
         if (replay.path != relative)
             continue;
         if (const std::optional<fs::path> mod_folder =
@@ -3427,7 +2658,7 @@ bool spawn_index_pass(
     shelf.index_scratch = request.scratch;
     shelf.index_fail_count = 0;
     shelf.index_fail_path.clear();
-    replays_log("index pass started pid " + std::to_string(started.pid));
+    replay_shelf::log("index pass started pid " + std::to_string(started.pid));
     return true;
 }
 
@@ -3445,7 +2676,7 @@ bool spawn_index_pass(
 /// @param runtime the runtime, for the installed mod and the content stamp
 /// @return true when a timeline or a refusal was stored
 bool advance_replay_index(
-    ReplayShelf& shelf,
+    ReplayWork& shelf,
     const library::Library& model,
     bool library_open,
     bool in_match,
@@ -3453,7 +2684,7 @@ bool advance_replay_index(
     const fs::path& game_dir,
     Runtime& runtime
 ) {
-    if (!library_open || in_match || !shelf.listed || user_folder.empty()) {
+    if (!library_open || in_match || !shelf.list.listed || user_folder.empty()) {
         stop_replay_index_pass(shelf);
         return false;
     }
@@ -3471,10 +2702,10 @@ bool advance_replay_index(
         shelf.index_target.clear();
         shelf.index_output.clear();
         shelf.index_errors.clear();
-        replays_log("index pass stopped pid " + std::to_string(pid));
+        replay_shelf::log("index pass stopped pid " + std::to_string(pid));
         std::string text;
         if (exit_code == 0)
-            text = read_text_file(output);
+            text = replay_shelf::read_text_file(output);
         const std::string reason = index_pass_reason(errors);
         std::error_code failed;
         fs::remove(output, failed);
@@ -3482,7 +2713,7 @@ bool advance_replay_index(
         const bool usable =
             exit_code == 0 && !text.empty() && oademo::parse_timeline_index(text).has_value();
         if (usable) {
-            replays_log("index pass read " + target);
+            replay_shelf::log("index pass read " + target);
             return remember_index_text(shelf, user_folder, target, std::move(text));
         }
         std::string line =
@@ -3491,7 +2722,7 @@ bool advance_replay_index(
             line += ": ";
             line += reason;
         }
-        replays_log(line);
+        replay_shelf::log(line);
         return remember_index_refusal(
             shelf, user_folder, target, index_pass_content_stamp(runtime)
         );
@@ -3506,14 +2737,14 @@ bool advance_replay_index(
         return false;
     if (spawn_index_pass(shelf, runtime, user_folder, game_dir, relative))
         return false;
-    replays_log("the index pass could not start");
+    replay_shelf::log("the index pass could not start");
     return note_index_spawn_failure(shelf, user_folder, relative, stamp);
 }
 
 #else
 
 bool advance_replay_index(
-    ReplayShelf&, const library::Library&, bool, bool, const fs::path&, const fs::path&, Runtime&
+    ReplayWork&, const library::Library&, bool, bool, const fs::path&, const fs::path&, Runtime&
 ) {
     return false;
 }
@@ -3538,7 +2769,7 @@ wrap_shared_tad(std::span<const uint8_t> bytes, const fs::path& file, const fs::
         failed.error = described.error.empty() ? "the file could not be read" : described.error;
         return failed;
     }
-    ReplayShelf::HeldExport held;
+    ReplayWork::HeldExport held;
     overlay_tad_note(described.replay, content_note_beside(file), held, user_folder);
     oademo::WriteOptions options;
     options.level = oademo::level_on_export;
@@ -3551,14 +2782,14 @@ struct ReplayContentAccess {
     ///
     /// @param runtime the runtime
     /// @param shelf the section's shelf
-    static void remember_stock_maps(Runtime& runtime, ReplayShelf& shelf);
+    static void remember_stock_maps(Runtime& runtime, ReplayWork& shelf);
 
     /// What is installed, for one comparison.
     ///
     /// @param runtime the runtime
     /// @param shelf the section's shelf
     /// @return the installed content
-    static replay_data::HaveContent have_content(Runtime& runtime, ReplayShelf& shelf);
+    static replay_data::HaveContent have_content(Runtime& runtime, ReplayWork& shelf);
 
     /// Turns expansions on, and plays this replay with one mod, remembering
     /// what the player had chosen.
@@ -3636,7 +2867,7 @@ struct ReplayContentAccess {
     /// @return the folder, or none when that release is not installed
     static std::optional<fs::path> folder_to_play(
         Runtime& runtime,
-        ReplayShelf& shelf,
+        ReplayWork& shelf,
         std::string_view id,
         std::string_view version,
         const std::optional<int64_t>& revision,
@@ -3645,7 +2876,7 @@ struct ReplayContentAccess {
     );
 };
 
-void ReplayContentAccess::remember_stock_maps(Runtime& runtime, ReplayShelf& shelf) {
+void ReplayContentAccess::remember_stock_maps(Runtime& runtime, ReplayWork& shelf) {
     if (shelf.stock_maps_read)
         return;
     shelf.stock_maps_read = true;
@@ -3791,7 +3022,7 @@ std::optional<fs::path> ReplayContentAccess::played_mod_folder(const Runtime& ru
 
 std::optional<fs::path> ReplayContentAccess::folder_to_play(
     Runtime& runtime,
-    ReplayShelf& shelf,
+    ReplayWork& shelf,
     std::string_view id,
     std::string_view version,
     const std::optional<int64_t>& revision,
@@ -3818,7 +3049,7 @@ std::optional<fs::path> ReplayContentAccess::folder_to_play(
 }
 
 std::optional<fs::path>
-index_pass_mod_folder(Runtime& runtime, ReplayShelf& shelf, const replay_data::Replay& replay) {
+index_pass_mod_folder(Runtime& runtime, ReplayWork& shelf, const replay_data::Replay& replay) {
     // The folder Watch plays: the release the row matched, in Mods or Replay
     // releases. The rows were compared with the cached install, so the pass
     // reads that one too. A map pack's folder is not a mod.
@@ -3859,7 +3090,7 @@ index_pass_mod_folder(Runtime& runtime, ReplayShelf& shelf, const replay_data::R
 /// @param replay the replay
 /// @return the pack folder; nothing when Watch plays Maps
 std::optional<fs::path>
-index_pass_map_folder(Runtime& runtime, ReplayShelf& shelf, const replay_data::Replay& replay) {
+index_pass_map_folder(Runtime& runtime, ReplayWork& shelf, const replay_data::Replay& replay) {
     const replay_data::HaveContent have =
         shelf.have_ready ? shelf.have_cached : ReplayContentAccess::have_content(runtime, shelf);
     for (const replay_data::ContentGap& gap : replay_data::compare_needs(replay, have, {})) {
@@ -3874,7 +3105,7 @@ std::string index_pass_content_stamp(Runtime& runtime) {
     return ReplayContentAccess::installed_stamp(runtime);
 }
 
-replay_data::HaveContent ReplayContentAccess::have_content(Runtime& runtime, ReplayShelf& shelf) {
+replay_data::HaveContent ReplayContentAccess::have_content(Runtime& runtime, ReplayWork& shelf) {
     const std::string stamp = installed_stamp(runtime);
     if (shelf.have_ready && shelf.have_stamp == stamp)
         return shelf.have_cached;
@@ -4095,7 +3326,7 @@ replay_data::HaveContent ReplayContentAccess::have_content(Runtime& runtime, Rep
 ///
 /// @param shelf the section's shelf
 /// @param id the registry
-void clear_registry_away(ReplayShelf& shelf, std::string_view id) {
+void clear_registry_away(ReplayWork& shelf, std::string_view id) {
     for (auto mark = shelf.away.begin(); mark != shelf.away.end(); ++mark) {
         if (mark->id != id)
             continue;
@@ -4109,7 +3340,7 @@ void clear_registry_away(ReplayShelf& shelf, std::string_view id) {
 /// @param shelf the section's shelf
 /// @param snapshot the catalogues in effect; null when none is held
 /// @param id the registry
-void mark_registry_away(ReplayShelf& shelf, const content::Snapshot* snapshot, std::string id) {
+void mark_registry_away(ReplayWork& shelf, const content::Snapshot* snapshot, std::string id) {
     std::optional<int64_t> checked;
     if (snapshot != nullptr) {
         for (const content::RegistryView& registry_view : snapshot->registries) {
@@ -4117,13 +3348,13 @@ void mark_registry_away(ReplayShelf& shelf, const content::Snapshot* snapshot, s
                 checked = registry_view.checked;
         }
     }
-    for (ReplayShelf::RegistryAway& mark : shelf.away) {
+    for (ReplayWork::RegistryAway& mark : shelf.away) {
         if (mark.id != id)
             continue;
         mark.checked = checked;
         return;
     }
-    ReplayShelf::RegistryAway mark;
+    ReplayWork::RegistryAway mark;
     mark.id = std::move(id);
     mark.checked = checked;
     shelf.away.push_back(std::move(mark));
@@ -4137,7 +3368,7 @@ void mark_registry_away(ReplayShelf& shelf, const content::Snapshot* snapshot, s
 /// @param snapshot the catalogues in effect
 /// @param id the registry
 /// @return true while the mark stands
-bool registry_is_away(ReplayShelf& shelf, const content::Snapshot& snapshot, std::string_view id) {
+bool registry_is_away(ReplayWork& shelf, const content::Snapshot& snapshot, std::string_view id) {
     auto mark = shelf.away.begin();
     for (; mark != shelf.away.end(); ++mark) {
         if (mark->id == id)
@@ -4197,12 +3428,12 @@ bool registry_live(const content::RegistryView& view) {
 /// Indexes one release. A live registry wins over a failed one that still
 /// holds a cached catalogue. The first live entry for a digest is kept.
 void keep_indexed(
-    ReplayShelf::OfferBook& book,
+    ReplayWork::OfferBook& book,
     const content::RegistryView& view,
     replay_data::ListedRelease offer,
     bool expansion
 ) {
-    ReplayShelf::IndexedRelease indexed;
+    ReplayWork::IndexedRelease indexed;
     indexed.sequence = view.catalogue != nullptr ? view.catalogue->sequence : 0;
     const std::string sha = offer.sha256;
     const std::string id = offer.id;
@@ -4228,11 +3459,11 @@ void keep_indexed(
 /// Keeps a mod the catalogue offers now. A live registry's comes first; a
 /// failed one that still holds a cached catalogue is kept apart.
 void keep_mod(
-    ReplayShelf::OfferBook& book,
+    ReplayWork::OfferBook& book,
     const content::RegistryView& view,
     const replay_data::ListedRelease& offer
 ) {
-    ReplayShelf::IndexedRelease indexed;
+    ReplayWork::IndexedRelease indexed;
     indexed.sequence = view.catalogue != nullptr ? view.catalogue->sequence : 0;
     indexed.offer = offer;
     if (registry_live(view))
@@ -4247,17 +3478,17 @@ void keep_mod(
 /// @param releases the releases
 /// @param need the need
 /// @return the release, or null
-const ReplayShelf::IndexedRelease* mod_named(
-    const std::vector<ReplayShelf::IndexedRelease>& releases, const replay_data::ContentNeed& need
+const ReplayWork::IndexedRelease* mod_named(
+    const std::vector<ReplayWork::IndexedRelease>& releases, const replay_data::ContentNeed& need
 ) {
     const std::string& key = need.id.empty() ? need.name : need.id;
-    for (const ReplayShelf::IndexedRelease& indexed : releases) {
+    for (const ReplayWork::IndexedRelease& indexed : releases) {
         if (indexed.offer.id == key)
             return &indexed;
     }
     if (!need.id.empty())
         return nullptr;
-    for (const ReplayShelf::IndexedRelease& indexed : releases) {
+    for (const ReplayWork::IndexedRelease& indexed : releases) {
         if (indexed.offer.name == need.name)
             return &indexed;
     }
@@ -4265,10 +3496,10 @@ const ReplayShelf::IndexedRelease* mod_named(
 }
 
 /// Builds the digest and expansion maps once for this catalogue generation.
-void build_offer_book(ReplayShelf& shelf, const content::Snapshot& snapshot) {
+void build_offer_book(ReplayWork& shelf, const content::Snapshot& snapshot) {
     if (shelf.offers.built && shelf.offers.generation == snapshot.generation)
         return;
-    ReplayShelf::OfferBook book;
+    ReplayWork::OfferBook book;
     book.generation = snapshot.generation;
     book.built = true;
     std::map<std::string, const content::RegistryView*> views;
@@ -4341,7 +3572,7 @@ void build_offer_book(ReplayShelf& shelf, const content::Snapshot& snapshot) {
 }
 
 /// The reach of a digest no live catalogue names.
-replay_data::ReleaseReach unknown_reach(const ReplayShelf::OfferBook& book) {
+replay_data::ReleaseReach unknown_reach(const ReplayWork::OfferBook& book) {
     if (book.any_ready && !book.any_pending)
         return replay_data::ReleaseReach::unlisted;
     if (!book.any_ready && book.any_failed)
@@ -4351,7 +3582,7 @@ replay_data::ReleaseReach unknown_reach(const ReplayShelf::OfferBook& book) {
 
 /// A listed release, or unlisted when this catalogue sequence still refuses it.
 replay_data::ListedRelease
-from_index(ReplayShelf& shelf, const ReplayShelf::IndexedRelease& indexed) {
+from_index(ReplayWork& shelf, const ReplayWork::IndexedRelease& indexed) {
     for (auto refused = shelf.not_offered.begin(); refused != shelf.not_offered.end(); ++refused) {
         if (refused->sha256 != indexed.offer.sha256 || refused->registry != indexed.offer.registry)
             continue;
@@ -4373,10 +3604,10 @@ from_index(ReplayShelf& shelf, const ReplayShelf::IndexedRelease& indexed) {
 /// press could not reach is offline the same way until a refresh or a download
 /// from it succeeds. The away mark is applied here, not in the cached book.
 std::vector<replay_data::ListedRelease> offers_for(
-    ReplayShelf& shelf, const content::Snapshot& snapshot, const replay_data::Replay& replay
+    ReplayWork& shelf, const content::Snapshot& snapshot, const replay_data::Replay& replay
 ) {
     build_offer_book(shelf, snapshot);
-    const ReplayShelf::OfferBook& book = shelf.offers;
+    const ReplayWork::OfferBook& book = shelf.offers;
     std::vector<replay_data::ListedRelease> offers;
     for (const replay_data::ContentNeed& need : replay.needs) {
         if (need.kind == "expansion" && !need.id.empty()) {
@@ -4410,7 +3641,7 @@ std::vector<replay_data::ListedRelease> offers_for(
         // and no release: the catalogue's release of that mod is offered.
         if (need.kind == "oamod" && need.sha256.empty() && need.version.empty() &&
             !need.revision.has_value() && (!need.id.empty() || !need.name.empty())) {
-            if (const ReplayShelf::IndexedRelease* live = mod_named(book.mods, need)) {
+            if (const ReplayWork::IndexedRelease* live = mod_named(book.mods, need)) {
                 if (registry_is_away(shelf, snapshot, live->offer.registry)) {
                     replay_data::ListedRelease missing = live->offer;
                     missing.reach = replay_data::ReleaseReach::offline;
@@ -4420,7 +3651,7 @@ std::vector<replay_data::ListedRelease> offers_for(
                 offers.push_back(from_index(shelf, *live));
                 continue;
             }
-            if (const ReplayShelf::IndexedRelease* failed = mod_named(book.failed_mods, need)) {
+            if (const ReplayWork::IndexedRelease* failed = mod_named(book.failed_mods, need)) {
                 replay_data::ListedRelease missing = failed->offer;
                 missing.reach = replay_data::ReleaseReach::offline;
                 offers.push_back(std::move(missing));
@@ -4616,7 +3847,7 @@ std::string getting_sentence(const library::TextHooks& text, std::string_view na
 /// The sentence for the package still coming, or the first when every one has ended.
 std::string fetch_progress_sentence(
     const library::TextHooks& text,
-    const ReplayShelf::PendingGet& pending,
+    const ReplayWork::PendingGet& pending,
     const std::vector<content::DownloadView>& items
 ) {
     const content::DownloadView* active = nullptr;
@@ -4643,15 +3874,15 @@ std::string fetch_progress_sentence(
 }
 
 /// Remembers a digest a registry refused, until a later catalogue sequence.
-void remember_refusal(ReplayShelf& shelf, std::string sha, std::string registry, int64_t sequence) {
-    for (ReplayShelf::NotOffered& refused : shelf.not_offered) {
+void remember_refusal(ReplayWork& shelf, std::string sha, std::string registry, int64_t sequence) {
+    for (ReplayWork::NotOffered& refused : shelf.not_offered) {
         if (refused.sha256 != sha || refused.registry != registry)
             continue;
         if (sequence > refused.sequence)
             refused.sequence = sequence;
         return;
     }
-    ReplayShelf::NotOffered refused;
+    ReplayWork::NotOffered refused;
     refused.sha256 = std::move(sha);
     refused.registry = std::move(registry);
     refused.sequence = sequence;
@@ -4816,7 +4047,7 @@ bool store_watched_place(
 ///
 /// @param shelf the shelf
 /// @param index the index to read
-void remember_watch_length(ReplayShelf& shelf, const replay_data::Index& index) {
+void remember_watch_length(ReplayWork& shelf, const replay_data::Index& index) {
     for (const replay_data::Replay& replay : index.replays) {
         if (replay.path != shelf.left_path)
             continue;
@@ -4838,10 +4069,10 @@ void remember_watch_length(ReplayShelf& shelf, const replay_data::Index& index) 
 ///
 /// @param shelf the shelf
 /// @param folder the Recordings folder
-void remember_recorded_length(ReplayShelf& shelf, const fs::path& folder) {
+void remember_recorded_length(ReplayWork& shelf, const fs::path& folder) {
     if (shelf.watch_length.has_value() || shelf.left_path.empty())
         return;
-    const std::optional<fs::path> file = replay_file(folder, shelf.left_path);
+    const std::optional<fs::path> file = replay_shelf::replay_file(folder, shelf.left_path);
     if (!file.has_value())
         return;
     // Read a piece at a time: the description only, whatever the replay's length.
@@ -5051,7 +4282,7 @@ void Runtime::settle_replay_content() {
 }
 
 void Runtime::LibraryHost::begin_export(Runtime& runtime, std::vector<std::string> paths) {
-    ReplayShelf& shelf = replay_shelf();
+    ReplayWork& shelf = replay_shelf();
     reset_export_job(shelf.job);
     shelf.held.clear();
     shelf.export_rebuild_asked = false;
@@ -5067,12 +4298,12 @@ void Runtime::LibraryHost::begin_export(Runtime& runtime, std::vector<std::strin
         offer.folder_label = export_folder_label(downloads.path, downloads.system);
     }
     const fs::path recordings = runtime.user_folder_ / std::string(recordings_folder_name);
-    ReplayShelf::ExportAsk ask;
+    ReplayWork::ExportAsk ask;
     ask.recordings = recordings;
     for (const std::string& path : paths) {
         library::ExportFile shown;
         shown.path = path;
-        const replay_data::Replay* row = shown_replay(shelf, path);
+        const replay_data::Replay* row = replay_shelf::shown_replay(shelf.list, path);
         if (row != nullptr && !row->map.empty())
             shown.title = row->map;
         else
@@ -5093,7 +4324,7 @@ void Runtime::LibraryHost::begin_export(Runtime& runtime, std::vector<std::strin
     if (paths.empty() || model.export_dialog.folder.empty())
         return;
     if (!post_export(shelf, std::move(ask))) {
-        replays_log("the export's worker could not start");
+        replay_shelf::log("the export's worker could not start");
         library::fail_export(model, export_failed_sentence(model));
         ++model_revision;
     }
@@ -5102,7 +4333,7 @@ void Runtime::LibraryHost::begin_export(Runtime& runtime, std::vector<std::strin
 bool Runtime::LibraryHost::step_replay_export(Runtime& runtime) {
     if (!replays)
         return false;
-    ReplayShelf& shelf = *replays;
+    ReplayWork& shelf = *replays;
     library::ExportDialog& dialog = model.export_dialog;
     if (!dialog.open) {
         const bool busy = shelf.job.active || shelf.job.opened || !shelf.held.empty() ||
@@ -5153,13 +4384,13 @@ bool Runtime::LibraryHost::step_replay_export(Runtime& runtime) {
         if (!pending && !published) {
             shelf.export_rebuild_asked = false;
             reset_export_job(shelf.job);
-            replays_log("the export's measurement stopped before it finished");
+            replay_shelf::log("the export's measurement stopped before it finished");
             library::fail_export(model, export_failed_sentence(model));
             ++model_revision;
             return true;
         }
     }
-    std::optional<ReplayShelf::ExportResult> result;
+    std::optional<ReplayWork::ExportResult> result;
     {
         base::threads::LockGuard guard(shelf.export_mutex);
         if (shelf.export_result &&
@@ -5174,7 +4405,7 @@ bool Runtime::LibraryHost::step_replay_export(Runtime& runtime) {
             shelf.job.long_written = true;
         } else if (shelf.job.active) {
             const std::string why = result->held.empty() ? std::string{} : result->held.front().why;
-            replays_log(
+            replay_shelf::log(
                 "cannot export " +
                 (result->held.empty() ? std::string{} : result->held.front().title) + ": " + why
             );
@@ -5187,11 +4418,11 @@ bool Runtime::LibraryHost::step_replay_export(Runtime& runtime) {
     }
     if (result) {
         if (result->rebuild) {
-            for (ReplayShelf::HeldExport& published : result->held) {
+            for (ReplayWork::HeldExport& published : result->held) {
                 if (published.unreadable && !published.why.empty())
-                    replays_log("cannot export " + published.title + ": " + published.why);
+                    replay_shelf::log("cannot export " + published.title + ": " + published.why);
                 for (std::size_t place = 0; place < shelf.held.size(); ++place) {
-                    ReplayShelf::HeldExport& have = shelf.held[place];
+                    ReplayWork::HeldExport& have = shelf.held[place];
                     if (have.path != published.path || have.written)
                         continue;
                     if (shelf.job.opened && place == shelf.job.piece)
@@ -5215,9 +4446,9 @@ bool Runtime::LibraryHost::step_replay_export(Runtime& runtime) {
             shelf.export_rebuild_asked = false;
         } else {
             shelf.held = std::move(result->held);
-            for (const ReplayShelf::HeldExport& held : shelf.held) {
+            for (const ReplayWork::HeldExport& held : shelf.held) {
                 if (held.unreadable && !held.why.empty())
-                    replays_log("cannot export " + held.title + ": " + held.why);
+                    replay_shelf::log("cannot export " + held.title + ": " + held.why);
                 for (library::ExportFile& file : dialog.files) {
                     if (file.path != held.path)
                         continue;
@@ -5259,7 +4490,7 @@ bool Runtime::LibraryHost::step_replay_export(Runtime& runtime) {
             ++model_revision;
             return true;
         }
-        ReplayShelf::HeldExport& held = shelf.held[place];
+        ReplayWork::HeldExport& held = shelf.held[place];
         if (held.unreadable) {
             reset_export_job(shelf.job);
             dialog.exporting = false;
@@ -5268,10 +4499,10 @@ bool Runtime::LibraryHost::step_replay_export(Runtime& runtime) {
         }
         if (!held_matches(held, shelf.job.as_oademo, shelf.job.sectors)) {
             if (!shelf.export_rebuild_asked && !shelf.export_busy.load()) {
-                ReplayShelf::ExportAsk ask;
+                ReplayWork::ExportAsk ask;
                 ask.rebuild = true;
                 ask.recordings = runtime.user_folder_ / std::string(recordings_folder_name);
-                for (const ReplayShelf::HeldExport& one : shelf.held) {
+                for (const ReplayWork::HeldExport& one : shelf.held) {
                     if (one.written || one.unreadable)
                         continue;
                     if (held_matches(one, shelf.job.as_oademo, shelf.job.sectors))
@@ -5293,7 +4524,7 @@ bool Runtime::LibraryHost::step_replay_export(Runtime& runtime) {
                 if (!post_export(shelf, std::move(ask))) {
                     shelf.export_rebuild_asked = false;
                     reset_export_job(shelf.job);
-                    replays_log("the export's worker could not start");
+                    replay_shelf::log("the export's worker could not start");
                     library::fail_export(model, export_failed_sentence(model));
                     ++model_revision;
                     return true;
@@ -5306,7 +4537,7 @@ bool Runtime::LibraryHost::step_replay_export(Runtime& runtime) {
         if (destination.empty()) {
             const uint32_t done = exports_written(shelf.held);
             const uint32_t total = shelf.job.files_total;
-            replays_log("cannot export " + held.title + ": no free name");
+            replay_shelf::log("cannot export " + held.title + ": no free name");
             reset_export_job(shelf.job);
             library::fail_export(
                 model,
@@ -5340,7 +4571,7 @@ bool Runtime::LibraryHost::step_replay_export(Runtime& runtime) {
     if (shelf.held[place].long_replay) {
         if (!shelf.job.long_written) {
             if (!shelf.job.long_asked) {
-                ReplayShelf::ExportAsk ask;
+                ReplayWork::ExportAsk ask;
                 ask.write_long = true;
                 ask.recordings = runtime.user_folder_ / std::string(recordings_folder_name);
                 ask.paths.push_back(shelf.held[place].path);
@@ -5355,7 +4586,7 @@ bool Runtime::LibraryHost::step_replay_export(Runtime& runtime) {
                 shelf.job.long_asked = true;
                 if (!post_export(shelf, std::move(ask))) {
                     reset_export_job(shelf.job);
-                    replays_log("the export's worker could not start");
+                    replay_shelf::log("the export's worker could not start");
                     library::fail_export(model, export_failed_sentence(model));
                     ++model_revision;
                     return true;
@@ -5372,7 +4603,7 @@ bool Runtime::LibraryHost::step_replay_export(Runtime& runtime) {
     if (failed) {
         const uint32_t done = exports_written(shelf.held);
         const uint32_t total = shelf.job.files_total;
-        replays_log("cannot export " + title + ": " + failed.message());
+        replay_shelf::log("cannot export " + title + ": " + failed.message());
         reset_export_job(shelf.job);
         library::fail_export(model, export_problem_sentence(model, failed, done, total));
         ++model_revision;
@@ -5394,7 +4625,7 @@ bool Runtime::LibraryHost::step_replay_export(Runtime& runtime) {
     // marks file was set aside when it was loaded, and is not written over.
     if (!runtime.user_folder_.empty()) {
         const fs::path recordings = runtime.user_folder_ / std::string(recordings_folder_name);
-        if (mark_exported_replay(shelf, recordings, shelf.held[place].path)) {
+        if (replay_shelf::mark_exported(shelf.list, recordings, shelf.held[place].path)) {
             fill_replay_inputs(runtime, model.inputs);
             library::update_replays(model);
         }
@@ -5404,7 +4635,7 @@ bool Runtime::LibraryHost::step_replay_export(Runtime& runtime) {
     library::set_export_progress(model, done, total);
     library::set_export_byte_progress(model, 0, 0, false);
     bool all_written = !shelf.held.empty();
-    for (const ReplayShelf::HeldExport& one : shelf.held)
+    for (const ReplayWork::HeldExport& one : shelf.held)
         all_written = all_written && one.written;
     if (all_written) {
         reset_export_job(shelf.job);
@@ -5430,7 +4661,7 @@ void Runtime::LibraryHost::start_export_job() {
     library::ExportDialog& dialog = model.export_dialog;
     if (!library::export_can_run(dialog))
         return;
-    ReplayShelf& shelf = replay_shelf();
+    ReplayWork& shelf = replay_shelf();
     reset_export_job(shelf.job);
     const bool as_oademo = dialog.format == library::ExportFormat::oademo;
     shelf.export_want_oademo.store(as_oademo);
@@ -5447,7 +4678,7 @@ void Runtime::LibraryHost::start_export_job() {
     // One file shows the bar at once, including the two pumps before the
     // first byte. The bytes stay where the measurement left them.
     if (dialog.files.size() == 1) {
-        for (const ReplayShelf::HeldExport& held : shelf.held) {
+        for (const ReplayWork::HeldExport& held : shelf.held) {
             if (held.path != dialog.files.front().path)
                 continue;
             if (held_matches(held, as_oademo, dialog.keep_oa_sectors)) {
@@ -5480,33 +4711,36 @@ bool Runtime::LibraryHost::replay_jump_waiting(const Runtime& runtime) {
     return runtime.preference_values_.contains(std::string(replay_watch_from_preference));
 }
 
-ReplayShelf& Runtime::LibraryHost::replay_shelf() {
+ReplayWork& Runtime::LibraryHost::replay_shelf() {
     if (!replays)
-        replays.reset(new ReplayShelf());
+        replays.reset(new ReplayWork(screen));
     return *replays;
+}
+
+fs::path Runtime::LibraryHost::replays_folder(const Runtime& runtime) {
+    return runtime.user_folder_ / std::string(recordings_folder_name);
+}
+
+replay_shelf::Source Runtime::LibraryHost::replay_source(Runtime& runtime) {
+    replay_shelf::Source source;
+    if (!runtime.user_folder_.empty())
+        source.recordings = replays_folder(runtime);
+    source.recording_on = replays_record_setting(runtime.preference_values_);
+    source.keep = replay_data::keep_span_of(
+        preference_text(runtime.preference_values_, replays_keep_preference)
+    );
+    source.trash_left = &runtime.replay_trash_left_;
+    source.trash_refusal = runtime.replay_trash_refusal_;
+    source.reads_timelines = replay_index_pass_available;
+    return source;
 }
 
 void Runtime::LibraryHost::scan_replays(Runtime& runtime) {
     if (runtime.user_folder_.empty())
         return;
-    ReplayShelf& shelf = replay_shelf();
-    const fs::path folder = runtime.user_folder_ / std::string(recordings_folder_name);
-    load_kept_marks(shelf, folder);
-    load_exported_marks(shelf, folder);
-    {
-        base::threads::LockGuard guard(shelf.mutex);
-        shelf.recordings = folder;
-        shelf.from = shelf.index;
-        shelf.due = true;
-        if (!start_replay_worker(shelf)) {
-            shelf.due = false;
-            return;
-        }
-    }
-    shelf.wake.notify_all();
-    // The section says that it is reading from the moment the Library opens,
-    // not once the worker has begun: no "No replays yet." while the folder is read.
-    shelf.reading = true;
+    replay_shelf();
+    if (!replay_shelf::scan(screen, replay_source(runtime)))
+        return;
     if (replays_held)
         return;
     fill_replay_inputs(runtime, model.inputs);
@@ -5544,64 +4778,8 @@ bool Runtime::LibraryHost::pump_replays(Runtime& runtime) {
     const bool wrote = step_replay_export(runtime);
     if (!replays)
         return wrote;
-    ReplayShelf& shelf = *replays;
-    bool moved = false;
-    std::optional<replay_data::Index> ended;
-    {
-        base::threads::LockGuard guard(shelf.mutex);
-        moved = shelf.moves != shelf.moves_seen;
-        if (moved) {
-            shelf.moves_seen = shelf.moves;
-            if (shelf.result) {
-                ended = std::move(shelf.result);
-                shelf.result.reset();
-            }
-            shelf.reading = shelf.scanning || shelf.due;
-            shelf.read = shelf.done;
-            shelf.to_read = shelf.total;
-            // Until a read has ended once, the rows show as they are read.
-            if (!shelf.listed)
-                shelf.rows_read = shelf.partial;
-        }
-    }
-    if (moved) {
-        if (!shelf.gone.empty()) {
-            const auto trashed = [&](const replay_data::Replay& replay) {
-                return std::find(shelf.gone.begin(), shelf.gone.end(), replay.path) !=
-                       shelf.gone.end();
-            };
-            std::erase_if(shelf.rows_read, trashed);
-            if (ended)
-                std::erase_if(ended->replays, trashed);
-        }
-        if (ended) {
-            // A timeline or a watched tick written while this read ran stays
-            // on a file the read did not open again.
-            keep_passed_index(*ended, shelf.index);
-            shelf.index = std::move(*ended);
-            shelf.listed = true;
-            shelf.rows_read.clear();
-            if (!runtime.user_folder_.empty()) {
-                const fs::path folder = runtime.user_folder_ / std::string(recordings_folder_name);
-                // A kept replay that moved or was renamed keeps its mark; the mark's
-                // path follows it.
-                if (!shelf.kept_damaged &&
-                    replay_data::apply_kept(shelf.kept, shelf.index.replays) &&
-                    !replay_data::save_kept(folder, shelf.kept))
-                    replays_log("the kept replays could not be saved");
-                if (!shelf.exported_damaged &&
-                    replay_data::apply_exported(shelf.exported, shelf.index.replays) &&
-                    !replay_data::save_exported(folder, shelf.exported))
-                    replays_log("the exported replays could not be saved");
-                std::error_code missing;
-                // An empty folder that was never made keeps no index; any other is saved.
-                if ((!shelf.index.replays.empty() ||
-                     fs::exists(replay_data::index_path(folder), missing)) &&
-                    !replay_data::save_index(folder, shelf.index))
-                    replays_log("the replays' index could not be saved");
-            }
-        }
-    }
+    ReplayWork& shelf = *replays;
+    const bool moved = replay_shelf::pump(screen, replay_source(runtime));
     // A check's rows stay. The shelf has still taken the worker's result, and
     // no index pass is polled under the rows the check put in.
     if (replays_held)
@@ -5613,7 +4791,7 @@ bool Runtime::LibraryHost::pump_replays(Runtime& runtime) {
     const bool library_open = runtime.oa_layer().find(library_screen_name) != nullptr;
     const bool in_match = runtime.screen_ == Screen::match || runtime.match_ != nullptr;
     bool refresh = false;
-    if (shelf.listed && !in_match && library_open) {
+    if (shelf.list.listed && !in_match && library_open) {
         const std::string stamp = index_pass_content_stamp(runtime);
         refresh = !shelf.have_ready || shelf.have_stamp != stamp;
     }
@@ -5633,7 +4811,7 @@ bool Runtime::LibraryHost::pump_replays(Runtime& runtime) {
     if (!moved && !refresh && !landed) {
         // A replay opened from outside is selected once the folder's read
         // has ended and shows it.
-        if (shelf.land_path.empty() || shelf.reading)
+        if (shelf.land_path.empty() || shelf.list.reading)
             return wrote;
         land_opened_replay();
         ++model_revision;
@@ -5649,7 +4827,7 @@ bool Runtime::LibraryHost::pump_replays(Runtime& runtime) {
 }
 
 void Runtime::LibraryHost::select_kept_replay() {
-    if (!kept_replay || !replays || !replays->listed)
+    if (!kept_replay || !replays || !replays->list.listed)
         return;
     const std::string path = *kept_replay;
     if (!model.replays.selected || *model.replays.selected != path)
@@ -5686,16 +4864,61 @@ void Runtime::LibraryHost::select_kept_replay() {
 }
 
 bool Runtime::LibraryHost::replays_reading() {
-    if (!replays)
-        return false;
-    base::threads::LockGuard guard(replays->mutex);
-    return replays->scanning || replays->due || replays->result.has_value() ||
-           replays->moves != replays->moves_seen;
+    return replay_shelf::reading(screen);
 }
 
 bool Runtime::LibraryHost::replays_watching() const {
     return replays && replays->watching.has_value();
 }
+
+namespace {
+
+/// What one fill of the rows reads once, for each row's gaps.
+struct ReplayRowFill {
+    ReplayWork* work{}; ///< the pictures, the offers and the installed stamp
+    /// The catalogues as they stand. Null when there are no rows, or none is read.
+    std::shared_ptr<const content::Snapshot> snapshot{};
+    /// What is installed. Nothing when there are no rows.
+    std::optional<replay_data::HaveContent> have{};
+};
+
+/// Adds a row's picture, its timeline and what it still needs, and says
+/// whether the index pass has read its file (replay_shelf::Source::row).
+///
+/// @param context the fill's ReplayRowFill
+/// @param[in,out] row the row, as the folder's read gave it
+/// @return whether the pass has read the file, will, or leaves it out
+replay_shelf::RowRead replay_row(void* context, library::ReplayRow& row) {
+    const ReplayRowFill& fill = *static_cast<const ReplayRowFill*>(context);
+    ReplayWork& shelf = *fill.work;
+    const replay_data::Replay& replay = row.replay;
+    if (const auto picture = shelf.pictures.find(replay.map); picture != shelf.pictures.end())
+        row.picture = picture->second;
+    apply_timeline(row);
+    if (fill.have) {
+        const std::vector<replay_data::ListedRelease> offers =
+            fill.snapshot != nullptr ? offers_for(shelf, *fill.snapshot, replay)
+                                     : std::vector<replay_data::ListedRelease>{};
+        row.gaps = replay_data::compare_needs(replay, *fill.have, offers);
+    }
+    // A row Watch would have to fetch, turn on or refuse is not read, shows
+    // no Reading… chip and is not part of the footer's count. A refusal at
+    // the current stamp counts as read, so the footer is not stuck. A
+    // timeline with no `events` member waits for its new read like a row
+    // with none, and keeps its result and marks while it waits.
+    const bool blocked = index_pass_blocked(row.gaps);
+    const bool read =
+        replay.timeline.has_value() && !oademo::timeline_wants_events(*replay.timeline);
+    const bool refused =
+        !read && replay.read_stamp.has_value() && *replay.read_stamp == shelf.have_stamp;
+    if (blocked || refused)
+        row.indexing = false;
+    if (replay_data::damaged(replay) || blocked)
+        return replay_shelf::RowRead::left_out;
+    return read || refused ? replay_shelf::RowRead::read : replay_shelf::RowRead::unread;
+}
+
+} // namespace
 
 void Runtime::LibraryHost::fill_replay_inputs(Runtime& runtime, library::Inputs& inputs) {
     // A check's rows stay, whichever caller is filling: a rebuild, a picture,
@@ -5707,84 +4930,26 @@ void Runtime::LibraryHost::fill_replay_inputs(Runtime& runtime, library::Inputs&
         return;
     }
     library::ReplayInputs& shown = inputs.replays;
-    shown = {};
-    shown.kinds = replay_data::registered_kinds();
-    shown.today = local_when(static_cast<int64_t>(std::time(nullptr))).day;
-    shown.recording_on = replays_record_setting(runtime.preference_values_);
-    const replay_data::KeepSpan span = replay_data::keep_span_of(
-        preference_text(runtime.preference_values_, replays_keep_preference)
-    );
-    shown.keep_forever = span == replay_data::KeepSpan::forever;
-    if (const std::optional<int32_t> days = replay_data::keep_span_days(span))
-        shown.keep_days = *days;
-    if (!replays) {
-        publish_core_prime(shown);
-        publish_account(shown);
-        return;
+    replay_shelf::Source source = replay_source(runtime);
+    // The catalogues and what is installed are read once for the fill, and
+    // only when there is a row to compare.
+    ReplayRowFill rows;
+    if (replays) {
+        ReplayWork& shelf = *replays;
+        const bool any = !replay_shelf::shown_rows(shelf.list).empty();
+        rows.work = &shelf;
+        rows.snapshot = any ? runtime.content_service().snapshot() : nullptr;
+        shelf.content_generation = rows.snapshot ? rows.snapshot->generation : 0;
+        if (any)
+            rows.have = ReplayContentAccess::have_content(runtime, shelf);
+        source.context = &rows;
+        source.row = replay_row;
     }
-    ReplayShelf& shelf = *replays;
-    shown.reading = shelf.reading;
-    shown.read = shelf.read;
-    shown.total = shelf.to_read;
-    const std::vector<replay_data::Replay>& source =
-        shelf.listed ? shelf.index.replays : shelf.rows_read;
-    const std::shared_ptr<const content::Snapshot> snapshot =
-        source.empty() ? nullptr : runtime.content_service().snapshot();
-    shelf.content_generation = snapshot ? snapshot->generation : 0;
-    const std::optional<replay_data::HaveContent> have =
-        source.empty() ? std::nullopt
-                       : std::optional<replay_data::HaveContent>{
-                             ReplayContentAccess::have_content(runtime, shelf)
-                         };
-    shown.rows.reserve(source.size());
-    std::size_t index_done = 0;
-    std::size_t index_total = 0;
-    for (const replay_data::Replay& replay : source) {
-        library::ReplayRow row;
-        row.replay = replay;
-        row.replay.kept = replay_data::is_kept(shelf.kept, replay);
-        // The marks are what an export wrote. A row's own flag is set when a
-        // read ends, so a replay exported while the list is open would not
-        // say so until the next read.
-        row.replay.exported = replay_data::is_kept(shelf.exported, replay);
-        const LocalWhen when = local_when(replay.recorded);
-        row.day = when.day;
-        row.minute = when.minute;
-        if (const auto picture = shelf.pictures.find(replay.map); picture != shelf.pictures.end())
-            row.picture = picture->second;
-        apply_timeline(row);
-        if (have) {
-            const std::vector<replay_data::ListedRelease> offers =
-                snapshot != nullptr ? offers_for(shelf, *snapshot, replay)
-                                    : std::vector<replay_data::ListedRelease>{};
-            row.gaps = replay_data::compare_needs(replay, *have, offers);
-        }
-        // A row Watch would have to fetch, turn on or refuse is not read, shows
-        // no Reading… chip and is not part of the footer's count. A refusal at
-        // the current stamp counts as read, so the footer is not stuck. A
-        // timeline with no `events` member waits for its new read like a row
-        // with none, and keeps its result and marks while it waits.
-        const bool blocked = index_pass_blocked(row.gaps);
-        const bool read =
-            replay.timeline.has_value() && !oademo::timeline_wants_events(*replay.timeline);
-        const bool refused =
-            !read && replay.read_stamp.has_value() && *replay.read_stamp == shelf.have_stamp;
-        if (blocked || refused)
-            row.indexing = false;
-        if (!replay_data::damaged(replay) && !blocked) {
-            ++index_total;
-            if (read || refused)
-                ++index_done;
-        }
-        shown.rows.push_back(std::move(row));
-    }
-    shown.index_done = index_done;
-    shown.index_total = index_total;
-    shown.indexing = replay_index_pass_available && index_done < index_total;
-    if (shelf.pending_get) {
+    replay_shelf::fill(screen, source, shown);
+    if (replays && replays->pending_get) {
         shown.fetching = true;
-        shown.fetch_path = shelf.pending_get->path;
-        shown.fetch_sentence = shelf.fetch_sentence;
+        shown.fetch_path = replays->pending_get->path;
+        shown.fetch_sentence = replays->fetch_sentence;
     }
     publish_core_prime(shown);
     publish_account(shown);
@@ -5792,7 +4957,7 @@ void Runtime::LibraryHost::fill_replay_inputs(Runtime& runtime, library::Inputs&
 
 std::vector<replay_data::ContentGap>
 Runtime::LibraryHost::replay_gaps(Runtime& runtime, const replay_data::Replay& replay) {
-    ReplayShelf& shelf = replay_shelf();
+    ReplayWork& shelf = replay_shelf();
     const std::shared_ptr<const content::Snapshot> snapshot = runtime.content_service().snapshot();
     const replay_data::HaveContent have = ReplayContentAccess::have_content(runtime, shelf);
     const std::vector<replay_data::ListedRelease> offers =
@@ -5884,7 +5049,7 @@ Runtime::LibraryHost::ReplayFetch Runtime::LibraryHost::queue_replay_get(
     // The button is left off for these. A press that still arrives does not play.
     // Another release is fetched and installed beside the one in use.
     if (blocked || (other && beside.empty() && fetch.empty() && turn_on.empty())) {
-        replays_log("cannot watch " + replay.path + ": what it needs cannot be got");
+        replay_shelf::log("cannot watch " + replay.path + ": what it needs cannot be got");
         return ReplayFetch::refused;
     }
     fs::path kept_mod;
@@ -5909,13 +5074,13 @@ Runtime::LibraryHost::ReplayFetch Runtime::LibraryHost::queue_replay_get(
         const std::shared_ptr<const content::Snapshot> snapshot =
             runtime.content_service().snapshot();
         if (snapshot == nullptr) {
-            replays_log("cannot watch " + replay.path + ": the catalogue is not read");
+            replay_shelf::log("cannot watch " + replay.path + ": the catalogue is not read");
             library::refuse_replay(model, replay.path, offline_sentences(model.text, gaps));
             ++model_revision;
             return ReplayFetch::refused;
         }
         content::Downloads& downloads = runtime.content_downloads();
-        ReplayShelf::PendingGet pending;
+        ReplayWork::PendingGet pending;
         pending.path = replay.path;
         pending.watch_path = std::move(relative);
         pending.file = file;
@@ -5949,7 +5114,7 @@ Runtime::LibraryHost::ReplayFetch Runtime::LibraryHost::queue_replay_get(
             if (!target) {
                 if (why.empty())
                     why = "the catalogue has no such package";
-                replays_log("cannot watch " + replay.path + ": " + why);
+                replay_shelf::log("cannot watch " + replay.path + ": " + why);
                 library::refuse_replay(model, replay.path, why);
                 ++model_revision;
                 return ReplayFetch::refused;
@@ -5974,7 +5139,7 @@ Runtime::LibraryHost::ReplayFetch Runtime::LibraryHost::queue_replay_get(
                 }
             }
             if (!id && !installed) {
-                replays_log(
+                replay_shelf::log(
                     "cannot watch " + replay.path + ": " +
                     (why.empty() ? std::string("what it needs could not be queued") : why)
                 );
@@ -5998,10 +5163,10 @@ Runtime::LibraryHost::ReplayFetch Runtime::LibraryHost::queue_replay_get(
             if (named == nullptr && !fetch.empty())
                 named = fetch.front();
             const std::string name = named == nullptr ? std::string{} : gap_title(*named);
-            ReplayShelf& shelf = replay_shelf();
+            ReplayWork& shelf = replay_shelf();
             shelf.fetch_sentence = getting_sentence(model.text, name, 0);
             shelf.pending_get = std::move(pending);
-            replays_log("getting " + replay.path);
+            replay_shelf::log("getting " + replay.path);
             fill_replay_inputs(runtime, model.inputs);
             library::update_replays(model);
             ++model_revision;
@@ -6094,7 +5259,7 @@ Runtime::LibraryHost::ReplayFetch Runtime::LibraryHost::queue_replay_get(
 void Runtime::LibraryHost::pump_replay_pictures(Runtime& runtime, const kit::DisplayList& list) {
     if (model.tab != library::Tab::replays || !replays)
         return;
-    ReplayShelf& shelf = *replays;
+    ReplayWork& shelf = *replays;
     shelf.runtime = &runtime;
     shelf.read_chunk = read_game_chunk;
     if (!shelf.palette_tried) {
@@ -6179,12 +5344,12 @@ bool Runtime::LibraryHost::start_replay_watch(
     // writes nothing, so the row says Reading… again afterwards.
     stop_index_pass();
     const fs::path folder = runtime.user_folder_ / std::string(recordings_folder_name);
-    const std::optional<fs::path> file = replay_file(folder, path);
+    const std::optional<fs::path> file = replay_shelf::replay_file(folder, path);
     // The replay is named by its file, with its first bytes, and read as it
     // plays: nothing of it is held, whatever its length.
     replay_data::ReplayFile opened;
     if (!file || !opened.open(*file)) {
-        replays_log(
+        replay_shelf::log(
             "cannot watch " + path + ": " +
             (file ? "its file cannot be read" : "it is not a file below Recordings")
         );
@@ -6217,7 +5382,7 @@ bool Runtime::LibraryHost::start_replay_watch(
     }
     if (!refusal.empty()) {
         runtime.replay_handed_timeline_.clear();
-        replays_log("cannot watch " + path + ": " + refusal);
+        replay_shelf::log("cannot watch " + path + ": " + refusal);
         // The extension may have refused after its match began loading: the
         // screen is then the loading screen, with a half-made match behind it,
         // and nothing else would ever leave it. What was begun goes, the main
@@ -6231,15 +5396,15 @@ bool Runtime::LibraryHost::start_replay_watch(
         ++model_revision;
         return false;
     }
-    replays_log("watching " + path);
-    ReplayShelf& shelf = replay_shelf();
+    replay_shelf::log("watching " + path);
+    ReplayWork& shelf = replay_shelf();
     shelf.watching = hooks;
     shelf.pending_seek.reset();
     shelf.left_tick.reset();
     shelf.left_finished = false;
     shelf.watch_length.reset();
     shelf.left_path = path;
-    for (const replay_data::Replay& replay : shelf.index.replays) {
+    for (const replay_data::Replay& replay : shelf.list.index.replays) {
         if (replay.path != path || !replay.timeline.has_value() || replay.timeline->empty())
             continue;
         if (const std::optional<oademo::TimelineIndex> parsed =
@@ -6292,7 +5457,7 @@ void Runtime::LibraryHost::pump_replay_fetch(Runtime& runtime) {
         replays->fetch_sentence.clear();
         return;
     }
-    const ReplayShelf::PendingGet pending = *replays->pending_get;
+    const ReplayWork::PendingGet pending = *replays->pending_get;
     const std::vector<content::DownloadView> items = runtime.content_downloads().view();
     bool waiting = false;
     for (const uint64_t id : pending.items) {
@@ -6474,31 +5639,14 @@ void Runtime::LibraryHost::pump_replay_fetch(Runtime& runtime) {
 void Runtime::LibraryHost::delete_replays(
     Runtime& runtime, const fs::path& folder, const std::vector<std::string>& paths
 ) {
-    ReplayShelf* shelf = replays ? replays.get() : nullptr;
-    StoredBatch batch = open_batch(shelf, folder);
-    bool changed = false;
-    std::size_t stayed = 0;
-    std::string reason;
-    for (const std::string& relative : paths) {
-        const replay_data::Replay replay = replay_for(shelf, batch, relative);
-        const TrashOutcome outcome =
-            try_move(runtime.replay_trash_left_, folder, relative, runtime.replay_trash_refusal_);
-        if (!outcome.gone) {
-            ++stayed;
-            if (reason.empty())
-                reason = outcome.error;
-            continue;
-        }
-        changed = true;
-        note_moved(batch, shelf, replay);
-    }
-    if (changed || batch.kept_dirty || batch.exported_dirty || batch.index_dirty)
-        commit_batch(batch, shelf, folder);
-    if (!changed && stayed == 0)
+    replay_shelf::Source source = replay_source(runtime);
+    source.recordings = folder;
+    const replay_shelf::Removed removed = replay_shelf::remove(screen, source, paths);
+    if (!removed.changed && removed.stayed == 0)
         return;
     fill_replay_inputs(runtime, model.inputs);
     library::update_replays(model);
-    model.replays.delete_failure = trash_failure_note(stayed, reason);
+    model.replays.delete_failure = trash_failure_note(removed.stayed, removed.reason);
     ++model_revision;
 }
 
@@ -6523,7 +5671,7 @@ bool Runtime::LibraryHost::replay_action(Runtime& runtime, const library::Screen
             fill_replay_inputs(runtime, model.inputs);
             library::update_replays(model);
             ++model_revision;
-            replays_log("stopped getting " + result.replay);
+            replay_shelf::log("stopped getting " + result.replay);
             return false;
         }
         if (model.replays.source == library::ReplaySource::core_prime) {
@@ -6533,7 +5681,7 @@ bool Runtime::LibraryHost::replay_action(Runtime& runtime, const library::Screen
         const library::ReplayRow* row = library::find_replay(model, result.replay);
         if (row == nullptr)
             return false;
-        const std::optional<fs::path> file = replay_file(folder, result.replay);
+        const std::optional<fs::path> file = replay_shelf::replay_file(folder, result.replay);
         if (!file) {
             library::refuse_replay(
                 model,
@@ -6554,30 +5702,19 @@ bool Runtime::LibraryHost::replay_action(Runtime& runtime, const library::Screen
         return start_replay_watch(runtime, result.replay, from);
     }
     case library::Action::keep_replays: {
-        ReplayShelf& shelf = replay_shelf();
-        load_kept_marks(shelf, folder);
-        // The marks are the replays' own, by recording, in a file that no change
-        // to the index touches, and are saved at once: a Keep pressed while the
-        // folder is still being read is kept, whatever the Library does next.
-        bool changed = false;
-        for (const std::string& path : result.replays)
-            if (const replay_data::Replay* replay = shown_replay(shelf, path))
-                changed = replay_data::set_kept(shelf.kept, *replay, result.keep) || changed;
-        if (!changed)
+        replay_shelf();
+        // The marks are in the folder this action reads, whatever the player's folder is.
+        replay_shelf::Source source = replay_source(runtime);
+        source.recordings = folder;
+        if (!replay_shelf::keep(screen, source, result.replays, result.keep))
             return false;
-        if (!replay_data::save_kept(folder, shelf.kept))
-            replays_log("the kept replays could not be saved");
-        replays_log(
-            std::string(result.keep ? "kept " : "no longer keeping ") +
-            std::to_string(result.replays.size()) + " replays"
-        );
         fill_replay_inputs(runtime, model.inputs);
         library::update_replays(model);
         ++model_revision;
         return false;
     }
     case library::Action::open_replay_folder: {
-        const std::optional<fs::path> file = replay_file(folder, result.replay);
+        const std::optional<fs::path> file = replay_shelf::replay_file(folder, result.replay);
         if (!file)
             return false;
         const FolderOpening opening = runtime.open_player_folder(file->parent_path());
@@ -6589,7 +5726,7 @@ bool Runtime::LibraryHost::replay_action(Runtime& runtime, const library::Screen
         runtime.preference_values_[std::string(replays_record_preference)] = "on";
         runtime.preferences_dirty_ = true;
         runtime.flush_preferences();
-        replays_log("recording turned on");
+        replay_shelf::log("recording turned on");
         fill_replay_inputs(runtime, model.inputs);
         library::update_replays(model);
         ++model_revision;
@@ -6669,7 +5806,7 @@ bool Runtime::LibraryHost::replay_action(Runtime& runtime, const library::Screen
             ++model_revision;
         } else if (pick == FolderPick::unavailable) {
             if (!why.empty())
-                replays_log("the folder dialog is not available: " + why);
+                replay_shelf::log("the folder dialog is not available: " + why);
             open_export_listing(runtime, start);
         }
         return false;
@@ -6782,26 +5919,15 @@ void Runtime::take_opened_replays() {
     const bool library_only = top != nullptr && top->name() == library_screen_name && !notice;
     const bool blocked = notice || (layer.modal_shown(false) && !library_only);
     if (host.replays) {
-        ReplayShelf& shelf = *host.replays;
-        std::optional<replay_data::ImportResult> done;
-        fs::path release;
-        bool busy = false;
-        {
-            base::threads::LockGuard guard(shelf.mutex);
-            if (shelf.import_done && !blocked) {
-                done = std::move(*shelf.import_done);
-                shelf.import_done.reset();
-                release = std::move(shelf.import_release);
-                shelf.import_release.clear();
-            } else if (shelf.import_running || shelf.import_due || shelf.import_done) {
-                busy = true;
-            }
-        }
-        if (done) {
-            apply_opened_replay(*done, release);
+        ReplayWork& shelf = *host.replays;
+        const replay_shelf::ImportTaken taken = replay_shelf::take_import(host.screen, blocked);
+        if (taken.done) {
+            const fs::path release = std::move(shelf.import_release);
+            shelf.import_release.clear();
+            apply_opened_replay(*taken.done, release);
             return;
         }
-        if (busy)
+        if (taken.busy)
             return;
     }
     if (blocked || !package_install::replay_files_waiting())
@@ -6824,29 +5950,16 @@ void Runtime::take_opened_replays() {
     }
     const fs::path recordings = user_folder_ / std::string(recordings_folder_name);
     const fs::path release = brought.readable != *source ? brought.readable : fs::path{};
-    ReplayShelf& shelf = host.replay_shelf();
-    bool queued = false;
-    {
-        base::threads::LockGuard guard(shelf.mutex);
-        // The copy's path is stored before the worker is told, so a fast
-        // worker cannot finish and be applied before it is set.
-        shelf.import_release = release;
-        shelf.import_recordings = recordings;
-        shelf.import_source = brought.readable;
-        shelf.import_due = true;
-        queued = start_replay_worker(shelf);
-        if (!queued) {
-            shelf.import_due = false;
-            shelf.import_release.clear();
-        }
-    }
-    if (!queued) {
+    ReplayWork& shelf = host.replay_shelf();
+    // The copy's path is stored before the worker is told. It is this
+    // thread's own, and this thread is the one that applies a finished copy.
+    shelf.import_release = release;
+    if (!replay_shelf::ask_import(host.screen, recordings, brought.readable)) {
+        shelf.import_release.clear();
         const replay_data::ImportResult result =
             replay_data::import_replay(recordings, brought.readable);
         apply_opened_replay(result, release);
-        return;
     }
-    shelf.wake.notify_all();
 }
 
 /// A move of old replays off the main thread. The worker moves files only.
@@ -6890,7 +6003,8 @@ void Runtime::trash_worker(void* argument) {
     for (const replay_data::Replay& replay : sweep->due) {
         if (sweep->stop.load())
             break;
-        const TrashOutcome outcome = try_move(trash_left, sweep->folder, replay.path, "");
+        const replay_shelf::TrashOutcome outcome =
+            replay_shelf::move_one(trash_left, sweep->folder, replay.path, "");
         if (outcome.gone) {
             gone.push_back(replay);
             continue;
@@ -6919,7 +6033,7 @@ void Runtime::begin_replay_trash_sweep() {
     if (sweep->due.empty() ||
         !base::threads::start_thread(sweep->thread, &Runtime::trash_worker, sweep)) {
         if (!sweep->due.empty())
-            replays_log("old replays could not be moved off the main thread");
+            replay_shelf::log("old replays could not be moved off the main thread");
         delete sweep;
         return;
     }
@@ -6950,15 +6064,11 @@ void Runtime::collect_replay_trash_sweep() {
         trash_left = std::move(replay_trash_sweep_->trash_left);
     }
     replay_trash_sweep_.reset();
-    ReplayShelf* shelf = nullptr;
+    replay_shelf::Shelf* shelf = nullptr;
     if (library_ && library_->replays)
-        shelf = library_->replays.get();
-    if (!gone.empty()) {
-        StoredBatch batch = open_batch(shelf, folder);
-        for (const replay_data::Replay& replay : gone)
-            note_moved(batch, shelf, replay);
-        commit_batch(batch, shelf, folder);
-    }
+        shelf = &library_->replays->list;
+    if (!gone.empty())
+        replay_shelf::drop_moved(shelf, folder, gone);
     for (fs::path& left : trash_left)
         replay_trash_left_.push_back(std::move(left));
     if (library_) {
@@ -6995,27 +6105,10 @@ RetentionRead scan_recordings(const fs::path& folder, const replay_data::ScanHoo
         read.stored = replay_data::scan(folder, replay_data::load_index(folder), hooks);
         read.have_index = true;
     } catch (const std::exception& error) {
-        replays_log(std::string("the replays could not be read: ") + error.what());
+        replay_shelf::log(std::string("the replays could not be read: ") + error.what());
         read.failed = true;
     }
     return read;
-}
-
-/// Tells whether a mark file is missing while a damaged copy of it is kept.
-///
-/// A missing file with no damaged copy is a player who keeps nothing, and
-/// is not this. A start that could not read the file set it aside.
-///
-/// @param file the mark file
-/// @return true when the file is absent and `file.damaged` is there
-bool marks_waiting(const fs::path& file) {
-    std::error_code failure;
-    if (fs::exists(file, failure) || failure)
-        return false;
-    fs::path aside = file;
-    aside += std::string(replay_data::damaged_ending);
-    failure.clear();
-    return fs::is_regular_file(aside, failure);
 }
 
 /// The question's one sentence.
@@ -7127,7 +6220,7 @@ void Runtime::consider_replay_retention(bool forced) {
             if ((!read.stored.replays.empty() ||
                  fs::exists(replay_data::index_path(folder), missing)) &&
                 !replay_data::save_index(folder, read.stored))
-                replays_log("the replays' index could not be saved");
+                replay_shelf::log("the replays' index could not be saved");
         }
         const std::string span_text = preference_text(preference_values_, replays_keep_preference);
         if (read.failed || replay_data::keep_span_of(span_text) == replay_data::KeepSpan::forever) {
@@ -7138,11 +6231,11 @@ void Runtime::consider_replay_retention(bool forced) {
         const replay_data::ExportedRead exported = replay_data::read_exported(folder);
         const fs::path kept_file = replay_data::kept_path(folder);
         const fs::path exported_file = replay_data::exported_path(folder);
-        const bool kept_bad = kept.damaged || marks_waiting(kept_file);
-        const bool exported_bad = exported.damaged || marks_waiting(exported_file);
-        ReplayShelf* shelf = nullptr;
+        const bool kept_bad = kept.damaged || replay_shelf::marks_waiting(kept_file);
+        const bool exported_bad = exported.damaged || replay_shelf::marks_waiting(exported_file);
+        replay_shelf::Shelf* shelf = nullptr;
         if (library_ && library_->replays)
-            shelf = library_->replays.get();
+            shelf = &library_->replays->list;
         const auto refresh_library = [this] {
             if (!library_)
                 return;
@@ -7152,7 +6245,8 @@ void Runtime::consider_replay_retention(bool forced) {
         };
         bool block = false;
         if (kept_bad && !replay_kept_damage_settled_) {
-            const KeptSalvage salvaged = salvage_kept_file(folder, kept.damaged, !kept.damaged);
+            const replay_shelf::KeptSalvage salvaged =
+                replay_shelf::salvage_kept_file(folder, kept.damaged, !kept.damaged);
             if (shelf != nullptr) {
                 shelf->kept = salvaged.marks;
                 shelf->kept_loaded = true;
@@ -7161,7 +6255,7 @@ void Runtime::consider_replay_retention(bool forced) {
             }
             if (!salvaged.blocked && !salvaged.marks.marks.empty() &&
                 !replay_data::save_kept(folder, salvaged.marks))
-                replays_log("the kept replays could not be saved");
+                replay_shelf::log("the kept replays could not be saved");
             // A set-aside that fails leaves the damaged file. Nothing is
             // written over it, and this consideration still removes nothing.
             if (!salvaged.blocked)
@@ -7176,13 +6270,13 @@ void Runtime::consider_replay_retention(bool forced) {
         }
         if (exported_bad) {
             if (!exported.damaged) {
-                replays_log(
+                replay_shelf::log(
                     "the exported replays' file was set aside; old replays stay until it can be "
                     "read"
                 );
             } else {
                 const std::optional<fs::path> aside = replay_data::set_aside(exported_file);
-                replays_log(
+                replay_shelf::log(
                     aside ? "the exported replays' file could not be read; it is kept as " +
                                 platform::path_to_utf8(aside->filename())
                           : std::string("the exported replays' file could not be read")
@@ -7204,10 +6298,10 @@ void Runtime::consider_replay_retention(bool forced) {
         replay_data::KeptMarks exported_marks = exported.exported;
         if (replay_data::apply_kept(kept_marks, read.stored.replays) &&
             !replay_data::save_kept(folder, kept_marks))
-            replays_log("the kept replays could not be saved");
+            replay_shelf::log("the kept replays could not be saved");
         if (replay_data::apply_exported(exported_marks, read.stored.replays) &&
             !replay_data::save_exported(folder, exported_marks))
-            replays_log("the exported replays could not be saved");
+            replay_shelf::log("the exported replays could not be saved");
         if (shelf != nullptr) {
             if (!shelf->kept_damaged) {
                 shelf->kept = kept_marks;
@@ -7219,8 +6313,9 @@ void Runtime::consider_replay_retention(bool forced) {
             }
         }
         const replay_data::KeepSpan span = replay_data::keep_span_of(span_text);
-        const int32_t today = local_when(static_cast<int64_t>(std::time(nullptr))).day;
-        const std::vector<std::string> damaged_texts = damaged_kept_texts(folder);
+        const int32_t today =
+            replay_shelf::local_when(static_cast<int64_t>(std::time(nullptr))).day;
+        const std::vector<std::string> damaged_texts = replay_shelf::damaged_kept_texts(folder);
         // While a damaged kept.json is set aside beside the new one, a mark
         // cut off with it cannot be known: every replay recorded by the time
         // it was set aside stays, and nobody is asked again. Later replays go
@@ -7229,7 +6324,7 @@ void Runtime::consider_replay_retention(bool forced) {
         std::size_t spared_by_damage = 0;
         std::vector<replay_data::Replay> due;
         for (const replay_data::Replay& replay : read.stored.replays) {
-            const LocalWhen when = local_when(replay.recorded);
+            const replay_shelf::LocalWhen when = replay_shelf::local_when(replay.recorded);
             if (!replay_data::due_to_go(replay, when.day, span, today))
                 continue;
             if (replay_data::spared_by_set_aside(replay, set_aside_at)) {
@@ -7247,7 +6342,7 @@ void Runtime::consider_replay_retention(bool forced) {
                 due.push_back(replay);
         }
         if (spared_by_damage != 0) {
-            replays_log(
+            replay_shelf::log(
                 std::to_string(spared_by_damage) +
                 " old replays stay: they were recorded before the kept replays' file was set "
                 "aside, so it may have kept them"
@@ -7385,7 +6480,7 @@ void Runtime::consider_replay_retention(bool forced) {
     );
     scan->folder = folder;
     if (!base::threads::start_thread(scan->thread, &Runtime::retention_worker, scan.get())) {
-        replays_log("old replays could not be read off the main thread");
+        replay_shelf::log("old replays could not be read off the main thread");
         replay_retention_settled_ = true;
         return;
     }
@@ -7406,7 +6501,7 @@ void Runtime::LibraryHost::note_watched_replay(Runtime& runtime) {
             return;
         replay_shelf();
     }
-    ReplayShelf& shelf = *replays;
+    ReplayWork& shelf = *replays;
     // A restart that switched the mod or the expansions opens the replay
     // itself. The Library's hooks are not on it. The row it was left on, or
     // the pending replay when that row was not carried, names the file.
@@ -7428,8 +6523,8 @@ void Runtime::LibraryHost::note_watched_replay(Runtime& runtime) {
             if (!path.empty()) {
                 shelf.left_path = std::move(path);
                 shelf.left_finished = false;
-                if (shelf.listed) {
-                    remember_watch_length(shelf, shelf.index);
+                if (shelf.list.listed) {
+                    remember_watch_length(shelf, shelf.list.index);
                 } else if (!runtime.user_folder_.empty()) {
                     const fs::path folder =
                         runtime.user_folder_ / std::string(recordings_folder_name);
@@ -7561,22 +6656,22 @@ namespace {
 ///
 /// @param user_folder the player's folder
 /// @param shelf the shelf
-void save_marked_index(const fs::path& user_folder, ReplayShelf& shelf) {
+void save_marked_index(const fs::path& user_folder, ReplayWork& shelf) {
     if (user_folder.empty())
         return;
     const fs::path folder = user_folder / std::string(recordings_folder_name);
-    if (!replay_data::save_index(folder, shelf.index))
-        replays_log("the replays' index could not be saved");
+    if (!replay_data::save_index(folder, shelf.list.index))
+        replay_shelf::log("the replays' index could not be saved");
 }
 
 } // namespace
 
 void Runtime::LibraryHost::mark_replays_read(Runtime& runtime) {
     stop_index_pass();
-    if (!replays || !replays->listed)
+    if (!replays || !replays->list.listed)
         return;
     bool changed = false;
-    for (replay_data::Replay& replay : replays->index.replays) {
+    for (replay_data::Replay& replay : replays->list.index.replays) {
         const bool blank = replay.timeline.has_value() && replay.timeline->empty();
         if (blank && !replay.read_stamp.has_value())
             continue;
@@ -7604,8 +6699,8 @@ void Runtime::LibraryHost::remember_watched_timeline(
         replay.timeline = text;
         replay.read_stamp.reset();
     };
-    if (replays && replays->listed) {
-        for (replay_data::Replay& replay : replays->index.replays) {
+    if (replays && replays->list.listed) {
+        for (replay_data::Replay& replay : replays->list.index.replays) {
             if (replay.path != path)
                 continue;
             store_on(replay);
@@ -7637,9 +6732,9 @@ void Runtime::LibraryHost::remember_watched_timeline(
         );
     }
     if (!replay_data::save_index(folder, index))
-        replays_log("the replays' index could not be saved");
-    if (replays && replays->listed)
-        replays->index = std::move(index);
+        replay_shelf::log("the replays' index could not be saved");
+    if (replays && replays->list.listed)
+        replays->list.index = std::move(index);
 }
 
 std::string Runtime::LibraryHost::replay_read_stamp(Runtime& runtime) {
@@ -7655,8 +6750,8 @@ std::string Runtime::LibraryHost::timeline_of(const Runtime& runtime, const std:
         }
         return std::string{};
     };
-    if (replays && replays->listed)
-        return from_index(replays->index, relative);
+    if (replays && replays->list.listed)
+        return from_index(replays->list.index, relative);
     const fs::path folder = runtime.user_folder_ / std::string(recordings_folder_name);
     return from_index(replay_data::load_index(folder), relative);
 }
@@ -7665,10 +6760,10 @@ void Runtime::LibraryHost::store_replay_timeline(
     Runtime& runtime, const std::string& path, std::string text
 ) {
     stop_index_pass();
-    if (!replays || !replays->listed)
+    if (!replays || !replays->list.listed)
         return;
     bool stored = false;
-    for (replay_data::Replay& replay : replays->index.replays) {
+    for (replay_data::Replay& replay : replays->list.index.replays) {
         if (replay.path != path)
             continue;
         replay.timeline = std::move(text);
@@ -7705,7 +6800,7 @@ void Runtime::LibraryHost::end_watched_replay(Runtime& runtime) {
             replays->left_finished = true;
             return;
         }
-        ReplayShelf& shelf = *replays;
+        ReplayWork& shelf = *replays;
         const bool opened_here = shelf.watching.has_value();
         const std::optional<ReplayHooks> hooks = shelf.watching;
         shelf.watching.reset();
@@ -7722,8 +6817,8 @@ void Runtime::LibraryHost::end_watched_replay(Runtime& runtime) {
         // A replay the Library opened has its index in memory. One a restart
         // opened does not: the index on disk is what the next Library reads.
         if (!path.empty() && (finished || tick.has_value())) {
-            if (shelf.listed) {
-                changed = store_watched_place(shelf.index, folder, path, tick, finished);
+            if (shelf.list.listed) {
+                changed = store_watched_place(shelf.list.index, folder, path, tick, finished);
                 if (changed)
                     save_marked_index(runtime.user_folder_, shelf);
             } else if (!runtime.user_folder_.empty()) {
@@ -7732,11 +6827,11 @@ void Runtime::LibraryHost::end_watched_replay(Runtime& runtime) {
                     replay_data::Index stored = read.index;
                     if (store_watched_place(stored, folder, path, tick, finished)) {
                         if (!replay_data::save_index(folder, stored))
-                            replays_log("the replays' index could not be saved");
+                            replay_shelf::log("the replays' index could not be saved");
                         else if (finished)
-                            replays_log("left " + path + " at the end");
+                            replay_shelf::log("left " + path + " at the end");
                         else
-                            replays_log("left " + path + " at " + tick_decimal(*tick));
+                            replay_shelf::log("left " + path + " at " + tick_decimal(*tick));
                     }
                 }
             }

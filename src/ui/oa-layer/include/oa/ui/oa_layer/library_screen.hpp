@@ -13,8 +13,17 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
+
+namespace oa::ui::replay_shelf {
+
+/// The Replays section's index, its marks and the worker that reads the
+/// folder. Defined in oa/ui/replay_shelf/replay_shelf.hpp, which also makes it.
+struct Shelf;
+
+} // namespace oa::ui::replay_shelf
 
 namespace oa::ui::oa_layer {
 
@@ -42,6 +51,11 @@ struct LibraryHost {
     uint32_t tick{};
     /// The layer the screen is pushed on. Null until that layer exists.
     OaLayer* layer{};
+    /// The replays of the game that is running: one shelf, whichever game
+    /// fills it. Null until replay_shelf::shelf makes it, with the function
+    /// that stops its worker and frees it.
+    std::unique_ptr<oa::ui::replay_shelf::Shelf, void (*)(oa::ui::replay_shelf::Shelf*) noexcept>
+        replays{nullptr, nullptr};
 
     /// True when the Library must not open. Null means those gates are absent.
     /// A paused Games open does not ask.

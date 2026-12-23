@@ -1167,9 +1167,18 @@ runtime goes).
   tabs on the next frames, and it is still there once the update is no
   longer offered. A FIXTURES_SETUP test (`library-update-question-clean`)
   clears its folders before each run.
-- **Replays.** `runtime_library_replays.cpp` hosts the Replays section
-  (`ReplayShelf`, the host's `replays`, made on first use). Each opening of
-  the Library asks its worker, a thread of its own, to read `Recordings`
+- **Replays.** `runtime_library_replays.cpp` hosts the Replays section. The
+  index, the folder's worker, the kept and exported marks, the rows, Keep and
+  Delete are the shared replay shelf's
+  ([`oa::ui::replay_shelf`](../ui/replay-shelf/README.md), one `Shelf` on the
+  Library's host, `screen.replays`), which serves every game. This file
+  adapts it: `replay_source` says where Recordings is, what the settings say
+  and whether this build can start the index pass, and `fill_replay_inputs`
+  gives it the hook that adds a row's picture, timeline and gaps. What only
+  this game does is `ReplayWork` (the host's `replays`, made on first use
+  together with the shelf): Watch, Export, the index pass, the pictures and
+  the packages a replay needs. Each opening of
+  the Library asks the shelf's worker, a thread of its own, to read `Recordings`
   again (`oa::data::replays::scan`, from the index it last read; the first
   read loads `Recordings/.replays/index.json`); `pump_replays`, each tick off
   a match, takes the rows read so far while the folder is read for the first

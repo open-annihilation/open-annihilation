@@ -38,6 +38,11 @@ Annihilation, is in [src/app](../../app/README.md#the-oa-layer).
   overlays of a match.
 - `oa/ui/oa_layer/family_ring.hpp`: the pixels of the kit's focus ring round a
   control that is not the kit's.
+- `oa/ui/oa_layer/library_screen.hpp`: the Library's screen and its one
+  host, `LibraryHost`, which serves whichever game is running. Its `replays`
+  is that game's replay shelf. The layer only holds the pointer:
+  [`oa::ui::replay_shelf`](../replay-shelf/README.md) makes the shelf, fills
+  it and frees it.
 
 ## Sources
 

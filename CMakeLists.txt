@@ -367,6 +367,8 @@ add_subdirectory(src/ui/settings)
 add_subdirectory(src/ui/library)
 # The playback bar along the foot of a replay.
 add_subdirectory(src/ui/replay-viewer)
+# The Library's replay shelf: a Recordings folder's index, marks and rows.
+add_subdirectory(src/ui/replay-shelf)
 # The first-run setup: language, online features and the OA buttons.
 add_subdirectory(src/ui/first-run)
 add_subdirectory(src/ui/screen-registry)
@@ -1712,7 +1714,7 @@ set(oa_game_libraries oa-formats-hpi oa-formats-json oa-app-game-options oa-app-
   oa-app-seat-chat
   oa-ui-key-bindings oa-ui-key-editor oa-ui-photo-panel oa-ui-pad-controls oa-ui-folder-chooser oa-platform-game-installs oa-platform-file-types
   oa-data-content-bundles
-  oa-ui-frontend-multiplayer oa-ui-library oa-ui-replay-viewer oa-ui-map-browser oa-ui-mutator-picker
+  oa-ui-frontend-multiplayer oa-ui-library oa-ui-replay-viewer oa-ui-replay-shelf oa-ui-map-browser oa-ui-mutator-picker
   oa-ui-brain-picker
   oa-ui-first-run
   oa-data-saves oa-app-shell-script-save)

@@ -272,6 +272,7 @@ src/ui/pad-controls shared
 src/ui/paint shared
 src/ui/photo-panel shared
 src/ui/range-rings shared
+src/ui/replay-shelf shared
 src/ui/replay-viewer shared
 src/ui/screen-registry shared
 src/ui/services shared

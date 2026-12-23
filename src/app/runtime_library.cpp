@@ -2344,7 +2344,7 @@ uint64_t Runtime::library_feed_generation() {
 void Runtime::fill_library_facts(LibraryFacts& facts) {
     facts.base_game = library::supported_base;
     facts.mod_from_command_line = !options_.mod_dir.empty() || options_.base_game;
-    facts.recordings = user_folder_ / std::string(recordings_folder_name);
+    facts.recordings = LibraryHost::replays_folder(*this);
     facts.replay_kinds = oa::data::replays::registered_kinds();
 
     // The mod played is the folder this start layered, with its title,
