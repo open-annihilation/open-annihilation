@@ -480,7 +480,7 @@ inline constexpr LoadLocatorListCall load_locator_list_calls[] = {
 };
 // End of reference cases jsrznzkpsg.
 
-// Reference cases, generated: set xyqnqnmzqp, 1 case. Do not edit by hand.
+// Reference cases, generated: set pyxznmyksq, 1 case. Do not edit by hand.
 enum WriteControlStreamBuffer : int8_t {
     write_control_stream_stream,
     write_control_stream_stream_calls,
@@ -518,7 +518,7 @@ inline constexpr WriteControlStreamCase write_control_stream_cases[] = {
      0u,
      {write_control_stream_origin_calls, 0},
      10330128u,
-     5744192u,
+     11983888u,
      939528192u,
      0,
      3},
@@ -550,7 +550,7 @@ inline constexpr WriteControlStreamCall write_control_stream_calls[] = {
      {{write_control_stream_origin, 0}, {write_control_stream_stream, 0}},
      {-1, 0}},
 };
-// End of reference cases xyqnqnmzqp.
+// End of reference cases pyxznmyksq.
 
 struct Seen {
     const void* first{};

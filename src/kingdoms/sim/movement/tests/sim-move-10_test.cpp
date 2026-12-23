@@ -3484,7 +3484,7 @@ inline constexpr PathHeldCase path_held_cases[] = {
 // clang-format on
 
 // clang-format off
-// Reference cases, generated: set xmttvxsnrk, 10 cases. Do not edit by hand.
+// Reference cases, generated: set qxytknyvvz, 10 cases. Do not edit by hand.
 enum FaceHeadingBuffer : int8_t { face_heading_motion, face_heading_nav, face_heading_table };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -3507,16 +3507,16 @@ struct FaceHeadingCase {
     uint32_t change_count{};
 };
 inline constexpr FaceHeadingCase face_heading_cases[] = {
-    {"heading-0", {face_heading_motion, 0}, 0u, {face_heading_nav, 0}, 0, 0u, {face_heading_table, 0}, 0u, 5136624u, 0, 2},
-    {"heading-1", {face_heading_motion, 0}, 5u, {face_heading_nav, 0}, 4, 0u, {face_heading_table, 0}, 1u, 5136624u, 2, 3},
-    {"heading-2", {face_heading_motion, 0}, 1u, {face_heading_nav, 0}, 1, 16u, {face_heading_table, 0}, 0u, 5136624u, 5, 0},
-    {"heading-3", {face_heading_motion, 0}, 2u, {face_heading_nav, 0}, 1, 16u, {face_heading_table, 0}, 2u, 5136624u, 5, 2},
-    {"heading-4", {face_heading_motion, 0}, 32768u, {face_heading_nav, 0}, (-32767 - 1), 65535u, {face_heading_table, 0}, 255u, 5136624u, 7, 0},
-    {"heading-5", {face_heading_motion, 0}, 65535u, {face_heading_nav, 0}, 32767, 65535u, {face_heading_table, 0}, 16u, 5136624u, 7, 2},
-    {"heading-6", {face_heading_motion, 0}, 0u, {face_heading_nav, 0}, -1, 65519u, {face_heading_table, 0}, 64u, 5136624u, 9, 4},
-    {"heading-7", {face_heading_motion, 0}, 65536u, {face_heading_nav, 0}, 0, 16u, {face_heading_table, 0}, 128u, 5136624u, 13, 0},
-    {"heading-8", {face_heading_motion, 0}, 32769u, {face_heading_nav, 0}, 42, 16u, {face_heading_table, 0}, 0u, 5136624u, 13, 3},
-    {"heading-9", {face_heading_motion, 0}, 32767u, {face_heading_nav, 0}, -12, 32768u, {face_heading_table, 0}, 8u, 5136624u, 16, 3},
+    {"heading-0", {face_heading_motion, 0}, 0u, {face_heading_nav, 0}, 0, 0u, {face_heading_table, 0}, 0u, 10251536u, 0, 2},
+    {"heading-1", {face_heading_motion, 0}, 5u, {face_heading_nav, 0}, 4, 0u, {face_heading_table, 0}, 1u, 10251536u, 2, 3},
+    {"heading-2", {face_heading_motion, 0}, 1u, {face_heading_nav, 0}, 1, 16u, {face_heading_table, 0}, 0u, 10251536u, 5, 0},
+    {"heading-3", {face_heading_motion, 0}, 2u, {face_heading_nav, 0}, 1, 16u, {face_heading_table, 0}, 2u, 10251536u, 5, 2},
+    {"heading-4", {face_heading_motion, 0}, 32768u, {face_heading_nav, 0}, (-32767 - 1), 65535u, {face_heading_table, 0}, 255u, 10251536u, 7, 0},
+    {"heading-5", {face_heading_motion, 0}, 65535u, {face_heading_nav, 0}, 32767, 65535u, {face_heading_table, 0}, 16u, 10251536u, 7, 2},
+    {"heading-6", {face_heading_motion, 0}, 0u, {face_heading_nav, 0}, -1, 65519u, {face_heading_table, 0}, 64u, 10251536u, 9, 4},
+    {"heading-7", {face_heading_motion, 0}, 65536u, {face_heading_nav, 0}, 0, 16u, {face_heading_table, 0}, 128u, 10251536u, 13, 0},
+    {"heading-8", {face_heading_motion, 0}, 32769u, {face_heading_nav, 0}, 42, 16u, {face_heading_table, 0}, 0u, 10251536u, 13, 3},
+    {"heading-9", {face_heading_motion, 0}, 32767u, {face_heading_nav, 0}, -12, 32768u, {face_heading_table, 0}, 8u, 10251536u, 16, 3},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct FaceHeadingChange {
@@ -3545,9 +3545,9 @@ inline constexpr FaceHeadingChange face_heading_changes[] = {
     {face_heading_motion, 53, 0x7f},
     {face_heading_motion, 54, 0x10},
 };
-// End of reference cases xmttvxsnrk.
+// End of reference cases qxytknyvvz.
 
-// Reference cases, generated: set wszmnygkrj, 10 cases. Do not edit by hand.
+// Reference cases, generated: set pqnhvkyqnx, 10 cases. Do not edit by hand.
 enum ReleaseHeadingBuffer : int8_t { release_heading_motion, release_heading_nav, release_heading_table };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
@@ -3569,16 +3569,16 @@ struct ReleaseHeadingCase {
     uint32_t change_count{};
 };
 inline constexpr ReleaseHeadingCase release_heading_cases[] = {
-    {"heading-0", {release_heading_motion, 0}, {release_heading_nav, 0}, 0, 0u, {release_heading_table, 0}, 0u, 5136624u, 0, 0},
-    {"heading-1", {release_heading_motion, 0}, {release_heading_nav, 0}, 4, 0u, {release_heading_table, 0}, 1u, 5136624u, 0, 0},
-    {"heading-2", {release_heading_motion, 0}, {release_heading_nav, 0}, 1, 16u, {release_heading_table, 0}, 0u, 5136624u, 0, 2},
-    {"heading-3", {release_heading_motion, 0}, {release_heading_nav, 0}, 1, 16u, {release_heading_table, 0}, 2u, 5136624u, 2, 2},
-    {"heading-4", {release_heading_motion, 0}, {release_heading_nav, 0}, (-32767 - 1), 65535u, {release_heading_table, 0}, 255u, 5136624u, 4, 1},
-    {"heading-5", {release_heading_motion, 0}, {release_heading_nav, 0}, 32767, 65535u, {release_heading_table, 0}, 16u, 5136624u, 5, 2},
-    {"heading-6", {release_heading_motion, 0}, {release_heading_nav, 0}, -1, 65519u, {release_heading_table, 0}, 64u, 5136624u, 7, 0},
-    {"heading-7", {release_heading_motion, 0}, {release_heading_nav, 0}, 0, 16u, {release_heading_table, 0}, 128u, 5136624u, 7, 2},
-    {"heading-8", {release_heading_motion, 0}, {release_heading_nav, 0}, 42, 16u, {release_heading_table, 0}, 0u, 5136624u, 9, 2},
-    {"heading-9", {release_heading_motion, 0}, {release_heading_nav, 0}, -12, 32768u, {release_heading_table, 0}, 8u, 5136624u, 11, 0},
+    {"heading-0", {release_heading_motion, 0}, {release_heading_nav, 0}, 0, 0u, {release_heading_table, 0}, 0u, 10251536u, 0, 0},
+    {"heading-1", {release_heading_motion, 0}, {release_heading_nav, 0}, 4, 0u, {release_heading_table, 0}, 1u, 10251536u, 0, 0},
+    {"heading-2", {release_heading_motion, 0}, {release_heading_nav, 0}, 1, 16u, {release_heading_table, 0}, 0u, 10251536u, 0, 2},
+    {"heading-3", {release_heading_motion, 0}, {release_heading_nav, 0}, 1, 16u, {release_heading_table, 0}, 2u, 10251536u, 2, 2},
+    {"heading-4", {release_heading_motion, 0}, {release_heading_nav, 0}, (-32767 - 1), 65535u, {release_heading_table, 0}, 255u, 10251536u, 4, 1},
+    {"heading-5", {release_heading_motion, 0}, {release_heading_nav, 0}, 32767, 65535u, {release_heading_table, 0}, 16u, 10251536u, 5, 2},
+    {"heading-6", {release_heading_motion, 0}, {release_heading_nav, 0}, -1, 65519u, {release_heading_table, 0}, 64u, 10251536u, 7, 0},
+    {"heading-7", {release_heading_motion, 0}, {release_heading_nav, 0}, 0, 16u, {release_heading_table, 0}, 128u, 10251536u, 7, 2},
+    {"heading-8", {release_heading_motion, 0}, {release_heading_nav, 0}, 42, 16u, {release_heading_table, 0}, 0u, 10251536u, 9, 2},
+    {"heading-9", {release_heading_motion, 0}, {release_heading_nav, 0}, -12, 32768u, {release_heading_table, 0}, 8u, 10251536u, 11, 0},
 };
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
 struct ReleaseHeadingChange {
@@ -3599,7 +3599,7 @@ inline constexpr ReleaseHeadingChange release_heading_changes[] = {
     {release_heading_motion, 54, 0x00},
     {release_heading_nav, 276, 0x08},
 };
-// End of reference cases wszmnygkrj.
+// End of reference cases pqnhvkyqnx.
 
 // Reference cases, generated: set yvjxhwstgt, 10 cases. Do not edit by hand.
 enum FlyFaceBuffer : int8_t { fly_face_motion, fly_face_nav };

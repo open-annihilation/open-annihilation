@@ -1841,7 +1841,7 @@ inline constexpr RoomKeyCall room_key_calls[] = {
 };
 // End of reference cases zxyjsvqrtn.
 
-// Reference cases, generated: set hsvgrsqxjt, 8 cases. Do not edit by hand.
+// Reference cases, generated: set xtrggjkmzv, 8 cases. Do not edit by hand.
 enum RoomCommandBuffer : int8_t {
     room_command_room,
     room_command_key,
@@ -1886,7 +1886,7 @@ inline constexpr RoomCommandCase room_command_cases[] = {
      13,
      {room_command_packet, 0},
      1u,
-     4335105u,
+     9962512u,
      {room_command_match, 0},
      1u,
      false,
@@ -1902,7 +1902,7 @@ inline constexpr RoomCommandCase room_command_cases[] = {
      13,
      {room_command_packet, 0},
      1u,
-     4335105u,
+     9962512u,
      {room_command_match, 0},
      1u,
      false,
@@ -1918,7 +1918,7 @@ inline constexpr RoomCommandCase room_command_cases[] = {
      13,
      {room_command_packet, 0},
      1u,
-     4335105u,
+     9962512u,
      {room_command_match, 0},
      1u,
      false,
@@ -1934,7 +1934,7 @@ inline constexpr RoomCommandCase room_command_cases[] = {
      13,
      {room_command_packet, 0},
      1u,
-     4335105u,
+     9962512u,
      {room_command_match, 0},
      1u,
      false,
@@ -1950,7 +1950,7 @@ inline constexpr RoomCommandCase room_command_cases[] = {
      13,
      {room_command_packet, 0},
      1u,
-     4335105u,
+     9962512u,
      {room_command_match, 0},
      1u,
      false,
@@ -1966,7 +1966,7 @@ inline constexpr RoomCommandCase room_command_cases[] = {
      13,
      {room_command_packet, 0},
      1u,
-     4335105u,
+     9962512u,
      {room_command_match, 0},
      1u,
      false,
@@ -1982,7 +1982,7 @@ inline constexpr RoomCommandCase room_command_cases[] = {
      13,
      {room_command_packet, 0},
      1u,
-     4335105u,
+     9962512u,
      {room_command_match, 0},
      1u,
      false,
@@ -1998,7 +1998,7 @@ inline constexpr RoomCommandCase room_command_cases[] = {
      13,
      {room_command_packet, 0},
      1u,
-     4335105u,
+     9962512u,
      {room_command_match, 0},
      1u,
      false,
@@ -2169,7 +2169,7 @@ inline constexpr RoomCommandCall room_command_calls[] = {
      {-1, 0}},
     {room_command_calls_echo, 3, {{room_command_room, 0}, {-2, 0}, {-1, 1}}, {-1, 0}},
 };
-// End of reference cases hsvgrsqxjt.
+// End of reference cases xtrggjkmzv.
 
 constexpr auto disabled_whisper =
     "<Whisper disabled while not in gathering. Click the button at the end of the chat "

@@ -38,13 +38,13 @@ routines in `gui_test.cpp`. Those checks do not exercise widget behaviour.
 | `gui_init_control_slots` | `hrmvxzhxyz` | 1 | self, text, style | calls | 2858 |
 | `gui_bind_user_chat` | `jssnmwqnmt` | 6 | self, author, content, span, widget_table, widget_status, widget_stream, stream_table, player_table, player_width, message_table, message_x, message_width, listbox_count | writes, calls | 3395 |
 | `AnimStatic::class_name_is` | `ysrpxkhkkj` | 4 | self, label_ptr | result | 2855 |
-| `AnimButton::construct` | `htmkhxgrkq` | 1 | self, original, widget_period, widget_elapsed, widget_index, widget_last, widget_pressed, source_x, source_y, source_w, source_h, source_accept, source_active, source_label, source_parent, source_count, source_frames, source_texts, source_sounds | result, writes, calls | 3383 |
-| `gui_load_progress_widget` | `rjntznmqhs` | 2 | self, original, widget_period, widget_elapsed, widget_index, widget_last, source_x, source_y, source_w, source_h, source_accept, source_active, source_label, source_parent, source_count, source_frames, source_texts, source_sounds | result, writes, calls | 3375 |
-| `AnimStatic::destroy` | `qywgqvyhxq` | 2 | self, widget_state, widget_count, widget_frame, widget_last, widget_start, widget_end, widget_delays, widget_texts, widget_focus, widget_x, widget_y, widget_w, widget_h, widget_brush, widget_font, rows_first, rows_limit, rows_next, rows_stop, rows_cap, rows_second_cap | writes, calls | 3003 |
+| `AnimButton::construct` | `zwkxszwkxm` | 1 | self, original, widget_period, widget_elapsed, widget_index, widget_last, widget_pressed, source_x, source_y, source_w, source_h, source_accept, source_active, source_label, source_parent, source_count, source_frames, source_texts, source_sounds | result, writes, calls | 3383 |
+| `gui_load_progress_widget` | `ghvhkyknmm` | 2 | self, original, widget_period, widget_elapsed, widget_index, widget_last, source_x, source_y, source_w, source_h, source_accept, source_active, source_label, source_parent, source_count, source_frames, source_texts, source_sounds | result, writes, calls | 3375 |
+| `AnimStatic::destroy` | `vtjhqtsqnj` | 2 | self, widget_state, widget_count, widget_frame, widget_last, widget_start, widget_end, widget_delays, widget_texts, widget_focus, widget_x, widget_y, widget_w, widget_h, widget_brush, widget_font, rows_first, rows_limit, rows_next, rows_stop, rows_cap, rows_second_cap | writes, calls | 3003 |
 | `fit_game_desktop` | `rhxhhnxmwg` | 1 | self | result, calls | 2872 |
 | `AnimStatic::set_interval` | `kmrqmrvpsy` | 4 | self, requested, widget_period | result, writes | 2846 |
-| `AnimButton::construct` | `zwpqyhyhvx` | 1 | self, widget_period, widget_elapsed, widget_index, widget_last, widget_pressed | result, writes, calls | 3370 |
-| `AnimStatic::construct` | `xvjvmzyhvx` | 1 | self, widget_period, widget_elapsed, widget_index, widget_last | result, writes, calls | 3365 |
+| `AnimButton::construct` | `yqytgznnms` | 1 | self, widget_period, widget_elapsed, widget_index, widget_last, widget_pressed | result, writes, calls | 3370 |
+| `AnimStatic::construct` | `kpmnnmwzhy` | 1 | self, widget_period, widget_elapsed, widget_index, widget_last | result, writes, calls | 3365 |
 | `AnimStatic::set_frames` | `rpkjtsswvv` | 4 | self, filename, seq, index, options, widget_count | result, calls | 3138 |
 | `AnimStatic::set_state_frames` | `npqpmqjymv` | 8 | self, slot, filename, seq, options, flags, widget_state, widget_count, widget_frame, widget_last, widget_start, widget_end, widget_delays, widget_texts, widget_focus, widget_x, widget_y, widget_w, widget_h, widget_brush, widget_font, rows_first, rows_limit, rows_next, rows_stop, rows_cap, rows_second_cap | writes, calls | 2956 |
 | `AnimStatic::draw` | `qzwrxmtqxk` | 9 | self, widget_state, widget_count, widget_frame, widget_last, widget_start, widget_end, widget_delays, widget_texts, widget_focus, widget_x, widget_y, widget_w, widget_h, widget_brush, widget_font, rows_first, rows_limit, rows_next, rows_stop, rows_cap, rows_second_cap | result, writes, calls | 3478 |
@@ -94,20 +94,20 @@ routines in `gui_test.cpp`. Those checks do not exercise widget behaviour.
 | --- | --- | ---: | --- | --- | ---: |
 | `gui_close_window` | `rwtzpjxnps` | 5 | window_ref, window_shown, window_parent, window_filled, parent_shown, shown_count, cover_count | writes, shown_count, cover_count | 1822 |
 | `gui_close_window` | `nkyrggpskr` | 9 | window_ref, window_shown, window_backdrop, shown_count, cover_count | writes, calls, shown_count, cover_count | 1774 |
-| `gui_cycle_child_control` | `rzrsvsjrqr` | 15 | self, from_window, backwards, dialog_shown, dialog_parent, dialog_begin, dialog_end, slots_a, slots_b, slots_c, table_focus, first_calls, first_shown, second_calls, second_shown, third_calls, third_shown, parent_calls, parent_shown | result, calls | 2221 |
-| `Dialog::left_down` | `jntvrmyxrh` | 5 | self, event, window_calls, table_contains, message_code, message_key, message_x, message_y, message_buttons | result, calls | 2404 |
-| `Dialog::middle_down` | `zqhqszpqzr` | 5 | self, event, window_calls, table_contains, message_code, message_key, message_x, message_y, message_buttons | result, calls | 2418 |
-| `Dialog::right_down` | `mhtthnrjnj` | 5 | self, event, window_calls, table_contains, message_code, message_key, message_x, message_y, message_buttons | result, calls | 2411 |
-| `gui_hit_test_children` | `pzvqnyzxrq` | 12 | window_ref, x, y, window_calls, window_children_begin, window_children_end, table_contains, child_table_child_at, child_a_calls, child_b_calls, child_c_calls, slots_s0, slots_s1, slots_s2 | result, writes, calls | 2106 |
+| `gui_cycle_child_control` | `hvsnqhynnq` | 15 | self, from_window, backwards, dialog_shown, dialog_parent, dialog_begin, dialog_end, slots_a, slots_b, slots_c, table_focus, first_calls, first_shown, second_calls, second_shown, third_calls, third_shown, parent_calls, parent_shown | result, calls | 2221 |
+| `Dialog::left_down` | `nhgtzzvnwx` | 5 | self, event, window_calls, table_contains, message_code, message_key, message_x, message_y, message_buttons | result, calls | 2404 |
+| `Dialog::middle_down` | `rjzqjgyjrw` | 5 | self, event, window_calls, table_contains, message_code, message_key, message_x, message_y, message_buttons | result, calls | 2418 |
+| `Dialog::right_down` | `qyvjjjwzgp` | 5 | self, event, window_calls, table_contains, message_code, message_key, message_x, message_y, message_buttons | result, calls | 2411 |
+| `gui_hit_test_children` | `wxjjpnsjxy` | 12 | window_ref, x, y, window_calls, window_children_begin, window_children_end, table_contains, child_table_child_at, child_a_calls, child_b_calls, child_c_calls, slots_s0, slots_s1, slots_s2 | result, writes, calls | 2106 |
 | `gui_pump_mouse_messages` | `mtthsjzkmn` | 7 | ui_ref, ui_desktop, ui_input | writes, calls | 1898 |
-| `gui_send_left_click` | `xrtjwjzxzm` | 4 | label_ref, found_calls, found_left, found_top, table_down, table_up | calls | 1989 |
+| `gui_send_left_click` | `nyqwyxqjzx` | 4 | label_ref, found_calls, found_left, found_top, table_down, table_up | calls | 1989 |
 
 ## `kingdoms-ui-gui` in `gui-runtime-21_test.cpp`
 
 | Routine or case group | Set | Cases | Input fields | Observations | Use |
 | --- | --- | ---: | --- | --- | ---: |
-| `apply_with_zero` | `qwqnjrznrg` | 2 | self, words, table_methods | result, writes, calls | 8507 |
-| `construct` | `vkrpqnnkvy` | 1 | self | result, writes, calls | 8647 |
+| `apply_with_zero` | `wmzqyhmhxm` | 2 | self, words, table_methods | result, writes, calls | 8507 |
+| `construct` | `sssppjgphn` | 1 | self | result, writes, calls | 8647 |
 | `no_focus_class_name_is` | `wmyhkpjmnt` | 7 | class_name | result | 7979 |
 | `clear_status_byte` | `phryvjpjss` | 1 | self | writes | 7983 |
 | `gui_copy_indexed_strings` | `phygvzngng` | 6 | self, index, name_at, caption_at, primary_at, secondary_at, images_live, images_primary, images_secondary, images_caption, images_live_last, images_primary_last, images_secondary_last, images_caption_last | writes, calls | 9246 |
@@ -124,27 +124,27 @@ routines in `gui_test.cpp`. Those checks do not exercise widget behaviour.
 | `measure_text` | `khxqwmwknw` | 2 | self, font, width_at, height_at, words, table_fonts, fonts_current_font, fonts_base0, fonts_loaded0, fonts_span_a, fonts_extra_a | writes, calls | 8977 |
 | `measure_id` | `mnrjphmykh` | 6 | self, font, width_at, height_at, index, table_fonts, table_count0, table_text0, table_style0, table_count_last, table_text_last, table_style_last, fonts_current_font, fonts_base0, fonts_loaded0, fonts_span_a, fonts_extra_a | writes, calls | 8842 |
 | `copy_string` | `wkqpzqqrsg` | 6 | self, font, index, count, table_fonts, table_count0, table_text0, table_style0, table_count_last, table_text_last, table_style_last, fonts_current_font, fonts_base0, fonts_loaded0, fonts_span_a, fonts_extra_a | result, writes, calls | 8886 |
-| `construct` | `yqmgpnpvzn` | 1 | self | result, writes, calls | 8067 |
+| `construct` | `jvxxpyrhyr` | 1 | self | result, writes, calls | 8067 |
 | `gui_peek_display_message` | `wrqmvzvgrt` | 9 | self, out, watch_seen | result, writes, calls | 8270 |
 | `gui_pop_display_message` | `kgyvvxhmpx` | 6 | self, out, watch_seen | result, writes, calls | 8301 |
-| `read_string` | `mtnthrnjyq` | 3 | self, stream, table_methods | result, writes, calls | 8535 |
-| `destroy` | `yqxrmyjyps` | 1 | self, table_methods, table_fonts, table_count0, table_text0, table_style0, table_count1, table_text1, table_style1, table_count_last, table_text_last, table_style_last | writes, calls | 8687 |
+| `read_string` | `xvrqktzmty` | 3 | self, stream, table_methods | result, writes, calls | 8535 |
+| `destroy` | `ggvhrvjrtv` | 1 | self, table_methods, table_fonts, table_count0, table_text0, table_style0, table_count1, table_text1, table_style1, table_count_last, table_text_last, table_style_last | writes, calls | 8687 |
 | `release_string` | `qyqptnwsqz` | 7 | self, index, table_count0, table_text0, table_style0, table_count_last, table_text_last, table_style_last | writes, calls | 8450 |
 | `gui_replace_text_copies` | `gjgnpmxqhq` | 2 | self, table_methods, table_fonts, table_count0, table_text0, table_style0, table_count1, table_text1, table_style1, table_count_last, table_text_last, table_style_last | writes, calls | 9114 |
 | `retain_string` | `yhvnxkntks` | 6 | self, index, table_count0, table_count_last | writes | 9361 |
-| `write_to_stream` | `ykprxtknkz` | 4 | self, form, stream_methods, stream_state, stream_buffer, stream_state_at_4, stream_buffer_at_4, adjust_value, box_methods, flush_words_flush | result, calls | 8130 |
+| `write_to_stream` | `xrztvwmqks` | 4 | self, form, stream_methods, stream_state, stream_buffer, stream_state_at_4, stream_buffer_at_4, adjust_value, box_methods, flush_words_flush | result, calls | 8130 |
 | `write_string` | `hnytxjksgq` | 7 | self, stream, index, table_count0, table_text0, table_style0, table_count_last, table_text_last, table_style_last | calls | 8576 |
 
 ## `kingdoms-ui-gui` in `gui_services_test.cpp`
 
 | Routine or case group | Set | Cases | Input fields | Observations | Use |
 | --- | --- | ---: | --- | --- | ---: |
-| `gui_read_frame_id` | `vvxqwyhshr` | 56 | stream, pictures_calls, installed | result, calls | 831 |
-| `gui_read_text_id` | `qyxngrznzq` | 4 | stream, text_calls, installed | result, calls | 856 |
+| `gui_read_frame_id` | `gywqttjwgj` | 56 | stream, pictures_calls, installed | result, calls | 831 |
+| `gui_read_text_id` | `txgrgjnrzn` | 4 | stream, text_calls, installed | result, calls | 856 |
 | `gui_set_width_and_notify` | `jrtyytsvxj` | 5 | height, installed | calls | 819 |
 | `gui_set_top_and_notify` | `hmjtystjxy` | 5 | width, installed | calls | 807 |
-| `gui_forward_text_three` | `pppqsrgvwr` | 4 | font, text, last, handler_calls, installed | result, calls | 869 |
-| `gui_forward_frame_pair` | `zxwnvzkrgv` | 5 | stream, frame, pictures_calls, installed | calls | 844 |
+| `gui_forward_text_three` | `wpmrhzqznv` | 4 | font, text, last, handler_calls, installed | result, calls | 869 |
+| `gui_forward_frame_pair` | `vwgjjpvsnx` | 5 | stream, frame, pictures_calls, installed | calls | 844 |
 
 ## `kingdoms-ui-gui` in `item_page_state_test.cpp`
 
@@ -172,7 +172,7 @@ routines in `gui_test.cpp`. Those checks do not exercise widget behaviour.
 | `group_box_write` | `ztjgmvhxxr` | 3 | self, out, stream_calls, stream_state, stream_buffer, vt_adjust, bufobj_calls | calls | 3558 |
 | `group_box_load` | `qmrxmyxntz` | 1 | self, file | result, calls | 3447 |
 | `progress_class_name_is` | `hrsyhprwks` | 3 | self, text, bar_count | result | 3248 |
-| `progress_construct` | `xshwgyppzv` | 1 | self | result, writes, calls | 3333 |
+| `progress_construct` | `tkmwymhvtm` | 1 | self | result, writes, calls | 3333 |
 | `progress_load` | `hythnzpgxm` | 5 | self, file, stream_number, stream_direction | result, writes, calls | 3407 |
 | `progress_state_name` | `gqvykkgtnn` | 7 | self, index, bar_count | result | 3259 |
 | `progress_write` | `jzgztqknyk` | 4 | self, out, progress_value, progress_block_after_value, progress_range, progress_reverse, stream_calls, stream_state, stream_buffer, vt_adjust, bufobj_calls, facet_table | writes, calls | 3517 |
@@ -197,15 +197,15 @@ routines in `gui_test.cpp`. Those checks do not exercise widget behaviour.
 | `anim_button_class_name_is` | `sgqhkvhskv` | 5 | self, sought | result | 4315 |
 | `anim_button_press` | `vxwthhghgs` | 5 | self, ignored, button_state_index, button_state_count, button_sound_begin | result, writes, calls | 4447 |
 | `bink_anim_button_activate` | `hspryjwknv` | 4 | self, ignored, button_state_index, button_state_count, button_sound_begin | result, writes, calls | 4485 |
-| `bink_anim_button_construct` | `jmksnkxgrs` | 1 | self, original, button_hot, button_shown, button_x, button_y, button_width, button_height, source_parent, source_sounds | result, writes, calls | 5837 |
-| `active_radio_button_construct` | `xnqmvqgqgn` | 1 | self, original, source_parent, source_frames, source_table, handles_value | result, writes, calls | 5930 |
-| `button_base` | `vyzjznwkvs` | 1 | self | result, writes, calls | 5867 |
+| `bink_anim_button_construct` | `shtgjgxtmv` | 1 | self, original, button_hot, button_shown, button_x, button_y, button_width, button_height, source_parent, source_sounds | result, writes, calls | 5837 |
+| `active_radio_button_construct` | `tnyvgmnyxk` | 1 | self, original, source_parent, source_frames, source_table, handles_value | result, writes, calls | 5930 |
+| `button_base` | `znsxrzykzj` | 1 | self | result, writes, calls | 5867 |
 | `gui_clear_hittable` | `xjwmmrrwyw` | 4 | owner, window, node_hittable, node_children_begin, node_children_end, child_hittable, child_children_begin, child_children_end, kids_first | writes | 4779 |
-| `bink_anim_button_destroy` | `nsnqyyzhpn` | 1 | self | writes, calls | 5544 |
+| `bink_anim_button_destroy` | `ggvrrpmhqw` | 1 | self | writes, calls | 5544 |
 | `bink_anim_button_contains_point` | `mgsgpnxkjz` | 11 | self, x, y, button_left, button_top, button_width, button_height, button_hit_left, button_hit_top, button_hit_width, button_hit_height | result | 4291 |
-| `anim_button_destroy` | `prxhjshtzq` | 2 | self, button_rows, button_end, button_capacity, button_flags, button_flags_end, button_flags_cap | writes, calls | 5428 |
+| `anim_button_destroy` | `ygyxpzzphv` | 2 | self, button_rows, button_end, button_capacity, button_flags, button_flags_end, button_flags_cap | writes, calls | 5428 |
 | `anim_button_enter_hover` | `jywgpmsmnr` | 6 | self, button_state_index, button_state_count, button_sound_begin, button_hovering | writes, calls | 4504 |
-| `help_text_static_destroy` | `nyzjnthgjg` | 3 | self, reload | writes, calls, reload | 5167 |
+| `help_text_static_destroy` | `srjvhjrtmt` | 3 | self, reload | writes, calls, reload | 5167 |
 | `group_box_hit_self` | `xxqpnsmymk` | 6 | self, x, y, button_calls, button_enabled | result, calls | 4595 |
 | `anim_button_leave_hover` | `tzwqznvpxj` | 5 | self, button_state_index, button_state_count, button_sound_begin, button_hovering | writes, calls | 4522 |
 | `message_box_on_notify` | `xvmszpsrzn` | 7 | self, notice, box_close, box_result_call, note_source, control_title | writes, calls | 4713 |
@@ -214,7 +214,7 @@ routines in `gui_test.cpp`. Those checks do not exercise widget behaviour.
 | `panel_release_text` | `nypkwztspy` | 4 | self, flag, panel_lower, panel_lower_size, panel_lower_cap, panel_upper, panel_upper_size, panel_upper_cap, first_share, last_share | result, writes, calls | 5479 |
 | `gui_panels_are_open` | `xvzzgxkxhq` | 5 | presence | result, presence | 4274 |
 | `anim_progress_bar_class_name_is` | `htgtjhrgwp` | 5 | self, sought | result | 4317 |
-| `anim_progress_bar_construct` | `vtsyhmyznt` | 3 | self, source, button_left, button_top, button_width, button_height, child_enabled, child_reverse | result, writes, calls | 5059 |
+| `anim_progress_bar_construct` | `qsnxmvpktk` | 3 | self, source, button_left, button_top, button_width, button_height, child_enabled, child_reverse | result, writes, calls | 5059 |
 | `active_radio_button_press` | `pnwwmgzxmz` | 5 | self, ignored, button_state_index, button_state_count, button_sound_begin | result, writes, calls | 4466 |
 | `active_radio_button_left_up` | `gpykghrnjj` | 8 | self, message, button_table, button_state, button_count, event_x, event_y, desk_captured, desktop | result, writes, calls | 5578 |
 | `help_text_static_refresh` | `snwmmqrrht` | 16 | self, widget_parent, widget_table, owner_table, owner_name, under_name, under_parent, under_state, under_help, desk_hover, game_mode, middle_parent, remaining, reload, desktop, world | calls, remaining, reload | 5641 |
@@ -232,10 +232,10 @@ routines in `gui_test.cpp`. Those checks do not exercise widget behaviour.
 
 | Routine or case group | Set | Cases | Input fields | Observations | Use |
 | --- | --- | ---: | --- | --- | ---: |
-| `check_box_left_double` | `pjysghjzmh` | 1 | box, message, widget_calls, table_press | calls | 641 |
-| `check_box_right_double` | `xpygrgkygg` | 2 | box, message, widget_calls, table_forward | calls | 540 |
-| `check_box_right_down` | `ypvqwhnnnt` | 1 | box, message, widget_calls, table_press | calls | 666 |
-| `check_box_right_up` | `xxjhtwgkwt` | 1 | box, message, widget_calls, table_release | calls | 691 |
+| `check_box_left_double` | `msrqthynpn` | 1 | box, message, widget_calls, table_press | calls | 641 |
+| `check_box_right_double` | `sjhqmpzjzj` | 2 | box, message, widget_calls, table_forward | calls | 540 |
+| `check_box_right_down` | `jkjxkypygq` | 1 | box, message, widget_calls, table_press | calls | 666 |
+| `check_box_right_up` | `gpxjqnrqgz` | 1 | box, message, widget_calls, table_release | calls | 691 |
 | `check_box_set_four_frames` | `svghrvqrzh` | 3 | box, down, checked, clear, up | calls | 472 |
 
 ## `kingdoms-ui-gui-controls` in `gui-runtime-09_test.cpp`
@@ -275,7 +275,7 @@ routines in `gui_test.cpp`. Those checks do not exercise widget behaviour.
 | `panel_load_from_stream` | `tnxwkswsns` | 2 | panel, stream | result, calls | 2121 |
 | `gui_read_anchor_keys` | `mqkrkthpqk` | 4 | record, section, layer_anchor_x, layer_anchor_y, layer_color, layer_characters, layer_length, layer_capacity | writes, calls | 1387 |
 | `gui_read_delay_and_layer` | `wyysytmsqj` | 2 | list, document, list_store_head, list_store_count, list_store_delay | writes, calls | 1524 |
-| `slider_construct` | `yttyvxkyyw` | 1 | slider, store_maximum, store_value, store_step, store_track_start, store_track_end, store_repeat_count, store_repeat_delay | result, writes, calls | 2016 |
+| `slider_construct` | `tthywtzkwx` | 1 | slider, store_maximum, store_value, store_step, store_track_start, store_track_end, store_repeat_count, store_repeat_delay | result, writes, calls | 2016 |
 
 ## `kingdoms-ui-gui-grid-page` in `gui-runtime-23_test.cpp`
 
@@ -285,8 +285,8 @@ routines in `gui_test.cpp`. Those checks do not exercise widget behaviour.
 | `gui_append_grid_node` | `qsggzjvgvh` | 6 | grid, cell_name, path_a, path_b, box_cells_begin, box_cells_end, box_cells_cap | writes, calls | 3199 |
 | `gui_append_page_pair` | `qqmzyphwvt` | 6 | page, first, second, control_pages_begin, control_pages_end, control_pages_cap, existing_page_id | writes, calls | 3681 |
 | `iwnd_begin_drag` | `spyqqrtzsg` | 3 | self, msg_ref, frame_calls, frame_dragging, frame_anchor_x, frame_anchor_y, table_contains, msg_x, msg_y | result, writes, calls | 4158 |
-| `page_control_cycle_focus` | `qghqrqjzvg` | 9 | page, child, flag, control_parent, control_children_begin, control_children_end, child_a_calls, child_b_calls, parent_obj_calls, methods_focus | result, calls | 3787 |
-| `dock_bar_write_to_stream` | `rgvvgggyyq` | 2 | bar, stream, dock_spare_lead, dock_place_sent, dock_place_stored, dock_draw_frame, dock_rect_left, dock_rect_top, dock_rect_width, dock_rect_height, dock_spare_first, dock_spare_second, dock_spare_third, dock_spare_fourth, dock_point_x, dock_point_y, dock_child_gap, source_calls, source_state, source_shifted_state, source_buffer, source_shifted_buffer, adjust_adjustment, buf_calls, bufcalls_position | result, calls | 3483 |
+| `page_control_cycle_focus` | `pkmmsnzgvh` | 9 | page, child, flag, control_parent, control_children_begin, control_children_end, child_a_calls, child_b_calls, parent_obj_calls, methods_focus | result, calls | 3787 |
+| `dock_bar_write_to_stream` | `yrtnmywzpy` | 2 | bar, stream, dock_spare_lead, dock_place_sent, dock_place_stored, dock_draw_frame, dock_rect_left, dock_rect_top, dock_rect_width, dock_rect_height, dock_spare_first, dock_spare_second, dock_spare_third, dock_spare_fourth, dock_point_x, dock_point_y, dock_child_gap, source_calls, source_state, source_shifted_state, source_buffer, source_shifted_buffer, adjust_adjustment, buf_calls, bufcalls_position | result, calls | 3483 |
 | `dock_bar_middle_down` | `yvrjsgmkkx` | 2 | self, msg_ref, dock_calls, table_slot | result, calls | 3580 |
 | `dock_bar_middle_up` | `tghzgprxjn` | 2 | self, msg_ref, dock_calls, table_slot | result, calls | 3582 |
 | `dock_bar_right_down` | `kxxywsvmnk` | 2 | self, msg_ref, dock_calls, table_slot | result, calls | 3576 |
@@ -294,7 +294,7 @@ routines in `gui_test.cpp`. Those checks do not exercise widget behaviour.
 | `iwnd_drag` | `zppsspxygy` | 6 | self, msg_ref, frame_left, frame_top, frame_width, frame_height, frame_minimized, frame_dragging, frame_anchor_x, frame_anchor_y, msg_x, msg_y | result, writes, calls | 4205 |
 | `grid_box_class_name_is` | `jzshyjrsxp` | 6 | class_name | result | 3335 |
 | `grid_box_load_from_stream` | `tyxpkhytqh` | 2 | grid, stream, box_cells_begin, box_cells_end, box_cells_cap | result, writes, calls | 3436 |
-| `grid_box_write_to_stream` | `tvjxypmjxk` | 3 | grid, stream, box_cell_width, box_cell_height, box_cells_begin, box_cells_end, box_row_count, box_column_count, box_cell_spare, box_frame, box_sound_first, box_sound_second, box_sound_third, node_name, node_value, node_later_frame, node_second, node_first, source_calls, source_state, source_shifted_state, source_buffer, source_shifted_buffer, adjust_adjustment, buf_calls, bufcalls_position | result, calls | 3355 |
+| `grid_box_write_to_stream` | `vyqzvznrrm` | 3 | grid, stream, box_cell_width, box_cell_height, box_cells_begin, box_cells_end, box_row_count, box_column_count, box_cell_spare, box_frame, box_sound_first, box_sound_second, box_sound_third, node_name, node_value, node_later_frame, node_second, node_first, source_calls, source_state, source_shifted_state, source_buffer, source_shifted_buffer, adjust_adjustment, buf_calls, bufcalls_position | result, calls | 3355 |
 | `gui_contains_object` | `vjtxgpxhxy` | 6 | control, object, page_pages_begin, page_pages_end, pair0_page_id, pair1_page_id | result | 3659 |
 | `gui_init_blank_mainframe` | `zrmjzsjmsm` | 2 | record | result, writes | 4283 |
 | `iwnd_handle_enter` | `svwyxwwytn` | 5 | self, msg_ref, frame_minimized, msg_key | result, calls | 4245 |
@@ -303,13 +303,13 @@ routines in `gui_test.cpp`. Those checks do not exercise widget behaviour.
 | `iwnd_cycle_focus` | `vpvgggqmqj` | 6 | self, from, flag, frame_shown, frame_focusable, frame_parent, frame_children_begin, frame_children_end, frame_minimized, kid_a_calls, kid_b_calls, parent_obj_calls, table_focus | result, calls | 4087 |
 | `iwnd_load_from_stream` | `svspwrphnq` | 1 | window, stream | result, writes, calls | 4007 |
 | `iwnd_minimize` | `hzjhjvmmjq` | 5 | self, note_ref, frame_minimized, source_name, note_code, note_source | calls | 4127 |
-| `iwnd_write_to_stream` | `krtnktwtwp` | 2 | window, stream, wnd_dragging, wnd_anchor_x, wnd_anchor_y, source_calls, source_state, source_shifted_state, source_buffer, source_shifted_buffer, adjust_adjustment, buf_calls, bufcalls_position | result, calls | 4037 |
+| `iwnd_write_to_stream` | `zgsgyxpgmp` | 2 | window, stream, wnd_dragging, wnd_anchor_x, wnd_anchor_y, source_calls, source_state, source_shifted_state, source_buffer, source_shifted_buffer, adjust_adjustment, buf_calls, bufcalls_position | result, calls | 4037 |
 | `page_control_class_name_is` | `rxtprnjwht` | 6 | class_name | result | 3336 |
-| `page_control_construct` | `kwqwmxyvpv` | 2 | page | result, writes, calls | 3590 |
-| `page_control_destroy` | `ksxyrwsnvk` | 2 | page, control_current_page, control_pages_begin, control_pages_end, control_pages_cap | result, writes, calls | 3619 |
+| `page_control_construct` | `ktwmyzwpgp` | 2 | page | result, writes, calls | 3590 |
+| `page_control_destroy` | `tymmxgqngv` | 2 | page, control_current_page, control_pages_begin, control_pages_end, control_pages_cap | result, writes, calls | 3619 |
 | `page_control_load_from_stream` | `jzztzhswnq` | 2 | page, stream, control_children_begin, control_pages_begin, control_pages_end, control_pages_cap | result, writes, calls | 3829 |
 | `page_control_select_notified_page` | `yxnrwnssms` | 5 | self, note_ref, control_parent, control_current_page, control_pages_begin, control_pages_end, pair_page, pair_tab, page_a_shown, page_b_shown, note_code, note_source, parent_obj_calls, table_notify | writes, calls | 3752 |
-| `page_control_write_to_stream` | `knztjhwtny` | 4 | page, stream, control_children_begin, control_children_end, control_current_page, control_pages_begin, control_pages_end, source_calls, source_state, source_shifted_state, source_buffer, source_shifted_buffer, adjust_adjustment, buf_calls, bufcalls_position, pair_page, pair_tab | result, writes, calls | 3888 |
+| `page_control_write_to_stream` | `svghvzzrsg` | 4 | page, stream, control_children_begin, control_children_end, control_current_page, control_pages_begin, control_pages_end, source_calls, source_state, source_shifted_state, source_buffer, source_shifted_buffer, adjust_adjustment, buf_calls, bufcalls_position, pair_page, pair_tab | result, writes, calls | 3888 |
 | `gui_release_named_frame` | `yshssqykzj` | 4 | grid, wanted, box_cells_begin, box_cells_end, node_name | unchanged records | 3297 |
 | `gui_remove_page` | `rvwtggnnxx` | 4 | page, object, control_pages_begin, control_pages_end, pair_page_id | unchanged records | 3721 |
 | `gui_replace_page_child_id` | `hqxzkqwtqv` | 6 | grid, index, sound_name, box_children_begin, box_children_end, box_sound_first, box_sound_second, box_sound_third | writes, calls | 3157 |
@@ -338,22 +338,22 @@ routines in `gui_test.cpp`. Those checks do not exercise widget behaviour.
 | Routine or case group | Set | Cases | Input fields | Observations | Use |
 | --- | --- | ---: | --- | --- | ---: |
 | `advance_moving_lines` | `xhgknrxhmt` | 3 | self, elapsed, display_enabled, display_head, nodes_head_next, nodes_head_line, nodes_one_next, nodes_one_line, line_mode, line_remaining, line_delay, line_x, line_y, line_step_x, line_step_y | writes | 2280 |
-| `draw_moving_lines` | `ptwrykvxpp` | 4 | self, elapsed, display_enabled, display_first, display_second, display_third, display_head, nodes_head_next, nodes_head_line, nodes_one_next, nodes_one_line, line_mode, line_remaining, line_delay, line_x, line_y, line_step_x, line_step_y, controls_calls0, controls_width0, controls_calls1, controls_width1, controls_calls2, controls_width2, table_draw | writes, calls | 2302 |
-| `gui_load_chat_line` | `wzzgpqrpwy` | 5 | self, text, x, y, width, forward, timed, renderer_calls, rtable_property, rtable_surface | result, writes, calls | 2566 |
+| `draw_moving_lines` | `kvtzkgmrhz` | 4 | self, elapsed, display_enabled, display_first, display_second, display_third, display_head, nodes_head_next, nodes_head_line, nodes_one_next, nodes_one_line, line_mode, line_remaining, line_delay, line_x, line_y, line_step_x, line_step_y, controls_calls0, controls_width0, controls_calls1, controls_width1, controls_calls2, controls_width2, table_draw | writes, calls | 2302 |
+| `gui_load_chat_line` | `wpsgprnhxq` | 5 | self, text, x, y, width, forward, timed, renderer_calls, rtable_property, rtable_surface | result, writes, calls | 2566 |
 | `gui_disable_pane_whisper_icon` | `mhhttnwvgx` | 2 | self, pane_control, control_state, control_states | writes | 2480 |
-| `draw_registration_console` | `zgmqmjvpsy` | 2 | self, console_child, console_brush, control_calls, control_enabled, table_draw | writes, calls | 2452 |
-| `draw_update_console` | `jkgnxyxwsg` | 2 | self, console_child, console_brush, control_calls, control_enabled, table_draw | writes, calls | 2462 |
+| `draw_registration_console` | `mzhzxtkjnq` | 2 | self, console_child, console_brush, control_calls, control_enabled, table_draw | writes, calls | 2452 |
+| `draw_update_console` | `nzznmmntny` | 2 | self, console_child, console_brush, control_calls, control_enabled, table_draw | writes, calls | 2462 |
 
 ## `kingdoms-ui-gui-room-lists` in `gui-runtime-12_test.cpp`
 
 | Routine or case group | Set | Cases | Input fields | Observations | Use |
 | --- | --- | ---: | --- | --- | ---: |
-| `gui_add_slider_child` | `hnjwvstjwn` | 4 | label, list, parent_calls, parent_left, parent_top, parent_width, parent_limit, parent_count, parent_calls_range, slider_calls, slider_calls_bind | writes, calls | 907 |
+| `gui_add_slider_child` | `mtkwysggqh` | 4 | label, list, parent_calls, parent_left, parent_top, parent_width, parent_limit, parent_count, parent_calls_range, slider_calls, slider_calls_bind | writes, calls | 907 |
 | `dialog_class_name_is` | `gpnwjwwjvz` | 8 | class_name | result | 1062 |
-| `gui_load_battle_list` | `ytvzkksghp` | 1 | self, source, window_calls, slots_load | calls | 881 |
-| `gui_load_chat_room_list` | `rnnjwsmxkm` | 1 | self, source, window_calls, slots_load | calls | 865 |
-| `gui_load_locator_list` | `xstmqznwts` | 1 | self, source, window_calls, slots_load | calls | 890 |
-| `write_control_stream` | `mmvvjtktxx` | 1 | out, source, stream_calls, stream_calls_adjust, origin_calls, origin_calls_write_record, origin_calls_type_code | result, calls | 855 |
+| `gui_load_battle_list` | `jhhvzsryvt` | 1 | self, source, window_calls, slots_load | calls | 881 |
+| `gui_load_chat_room_list` | `qypmjxyxvj` | 1 | self, source, window_calls, slots_load | calls | 865 |
+| `gui_load_locator_list` | `jsrznzkpsg` | 1 | self, source, window_calls, slots_load | calls | 890 |
+| `write_control_stream` | `pyxznmyksq` | 1 | out, source, stream_calls, stream_calls_adjust, origin_calls, origin_calls_write_record, origin_calls_type_code | result, calls | 855 |
 
 ## `kingdoms-ui-gui-runtime-14` in `gui-runtime-14_test.cpp`
 
@@ -364,13 +364,13 @@ routines in `gui_test.cpp`. Those checks do not exercise widget behaviour.
 | `gui_clear_brush` | `mgxqhjkqhs` | 4 | window_ref, window_brush | writes, calls | 5478 |
 | `window_named` | `gzmtkskxhr` | 8 | root, query, kind, windows_begin, windows_end, windows_branch, windows_branch_end, windows_calls0, windows_calls1, windows_calls2, windows_calls3, windows_first, windows_last, windows_inner | result, calls | 4574 |
 | `gui_find_id_for_name` | `hxygykmmjv` | 14 | query_ref, catalog_begin, catalog_end, pairs_id0, pairs_name0, pairs_id1, pairs_name1, pairs_id2, pairs_name2, pairs_id3, pairs_name3, catalog_global | result | 5449 |
-| `window_focus_target` | `pstpxxhsrj` | 6 | window_ref, from_ref, backwards, window_calls, window_hittable, window_parent, parent_calls, hooks_focus | result, calls | 3090 |
-| `window_key_down` | `skhggwwnqt` | 11 | window_ref, message_ref, window_calls, window_parent, parent_calls, self_vt_focus, parent_vt_focus, parent_vt_key, message_code | result, calls | 3130 |
+| `window_focus_target` | `qnnxyxyhgw` | 6 | window_ref, from_ref, backwards, window_calls, window_hittable, window_parent, parent_calls, hooks_focus | result, calls | 3090 |
+| `window_key_down` | `qrvqytqypn` | 11 | window_ref, message_ref, window_calls, window_parent, parent_calls, self_vt_focus, parent_vt_focus, parent_vt_key, message_code | result, calls | 3130 |
 | `window_hit` | `rkxpyqxxyn` | 8 | root, x, y, windows_begin, windows_end, windows_branch, windows_branch_end, windows_calls0, windows_calls1, windows_calls2, windows_calls3, windows_parent1, windows_parent2, windows_parent3, windows_enabled0, windows_enabled1, windows_enabled2, windows_enabled3 | result, calls | 4568 |
 | `window_load_from_stream` | `grpvngpmpt` | 5 | window_ref, stream_ref, window_left, window_top, window_width, window_height, window_enabled, window_hittable, window_active, window_close, window_brush, window_cursor, window_font, window_name, window_parent, window_state_index, window_state_count, window_frame_begin, window_frame_end, window_frame_cap, window_text_begin, window_text_end, window_text_cap, window_sound_begin, window_sound_end, window_sound_cap, window_help, window_kids, window_kids_end, window_kids_cap | result, writes, calls | 5847 |
-| `window_raise` | `pjyvyynzys` | 5 | window_ref, child_parent, parent_calls, parent_begin, parent_end, parent_cap, hooks_raise, kids_k0, kids_k1, kids_k2, kids_k3 | writes, calls | 3209 |
-| `gui_set_named_state_frame` | `zxmjjzwjxv` | 9 | window_ref, name_ref, text_ref, extra, window_calls, window_count, window_begin, hooks_state | writes, calls | 5590 |
-| `gui_set_named_state_text` | `nnjhyxsvkh` | 8 | window_ref, name_ref, text_ref, extra, window_calls, window_count, window_begin, hooks_state | writes, calls | 5634 |
+| `window_raise` | `gxvtqqhqzz` | 5 | window_ref, child_parent, parent_calls, parent_begin, parent_end, parent_cap, hooks_raise, kids_k0, kids_k1, kids_k2, kids_k3 | writes, calls | 3209 |
+| `gui_set_named_state_frame` | `khkskpgvnw` | 9 | window_ref, name_ref, text_ref, extra, window_calls, window_count, window_begin, hooks_state | writes, calls | 5590 |
+| `gui_set_named_state_text` | `yrkjzskrgr` | 8 | window_ref, name_ref, text_ref, extra, window_calls, window_count, window_begin, hooks_state | writes, calls | 5634 |
 | `gui_set_state_sample` | `njhsrtprys` | 9 | window_ref, index, sample_ref, window_state_count, window_sound_begin, sounds_s0, sounds_s1 | writes, calls | 5563 |
 | `gui_set_widget_cursor` | `grnspzhxny` | 6 | window_ref, first_ref, second_ref, window_cursor | writes, calls | 5492 |
 | `gui_set_widget_font` | `jrpgvwpwyk` | 4 | window_ref, first_ref, second_ref, window_font | writes, calls | 5520 |
@@ -389,23 +389,23 @@ routines in `gui_test.cpp`. Those checks do not exercise widget behaviour.
 | `dock_bar_class_name_is` | `sxrjtyvjpg` | 4 | asked | result | 4087 |
 | `edit_box_on_key` | `twmyzpmxjh` | 18 | self, event, box_parent, box_length, box_caret, note_key | result, writes, calls | 4325 |
 | `edit_box_set_text` | `xsptgyvjpr` | 4 | self, source, box_width, box_text, box_length, box_caret, box_inset | writes, calls | 4258 |
-| `edit_box_construct` | `qzwqsnpvtw` | 2 | self | result, writes, calls | 3439 |
-| `edit_box_destroy` | `nwsstmvjrr` | 2 | self, storage_text | writes, calls | 3478 |
+| `edit_box_construct` | `jyqnjnqtkq` | 2 | self | result, writes, calls | 3439 |
+| `edit_box_destroy` | `gntykynzgs` | 2 | self, storage_text | writes, calls | 3478 |
 | `edit_box_load_from_stream` | `yhpyqvjxkq` | 2 | self, out | result, writes, calls | 3556 |
 | `edit_box_on_key` | `xpryhjjpjn` | 4 | self, event, box_parent, box_length, box_caret, note_key, owner_table, table_key, table_focus | result, calls | 4351 |
 | `edit_box_set_text` | `yynzmrpqvz` | 1 | self, source, box_width, box_text, box_length, box_caret, box_inset | writes, calls | 4298 |
 | `edit_box_write_to_stream` | `vxjtxypxnw` | 2 | self, out, box_text, box_limit_index, box_moving_index, box_pixel_measure, box_inset, stream_calls, stream_state, stream_buffer, head_adjust, held_vt, slot_put | calls | 3778 |
 | `sbutton_left_double` | `ywrknzyzps` | 2 | self, event, object_table, table_slot | result, calls | 4120 |
-| `grid_box_create` | `vyvjxxxjtq` | 3 | ecx | result, writes, calls | 3338 |
-| `page_control_create` | `sqrshmntpt` | 3 | ecx | result, writes, calls | 3359 |
-| `sbutton_construct` | `yszyxsjvyk` | 1 | self | result, writes, calls | 3379 |
+| `grid_box_create` | `qgrmzwkvsh` | 3 | ecx | result, writes, calls | 3338 |
+| `page_control_create` | `gvytzmwgrv` | 3 | ecx | result, writes, calls | 3359 |
+| `sbutton_construct` | `hjphzwggtt` | 1 | self | result, writes, calls | 3379 |
 | `sbutton_load_from_stream` | `ysytnyzhtx` | 2 | self, out | result, calls | 3509 |
 | `sbutton_write_to_stream` | `hsnwwrvwsy` | 8 | self, out, stream_calls, stream_state, stream_buffer, stream_state_at_8, stream_buffer_at_44, head_adjust, held_vt, slot_put | calls | 3700 |
 | `sbutton_track_pointer` | `qsvygpwhrx` | 5 | self, event, button_table, button_parent, button_state, button_count, note_x, note_y, note_buttons, table_contains, table_notify, owner_table | result, writes, calls | 4208 |
 | `sbutton_track_pointer` | `vypxthnryr` | 4 | self, event, button_parent, button_state, button_count, note_x, note_y, note_buttons | result, calls | 4167 |
 | `sbutton_handle_release` | `qgrvtvhszk` | 4 | self, event, button_parent, button_state, button_count | result, writes, calls | 4133 |
-| `single_edit_create` | `rwymmytzrp` | 3 | ecx | result, writes, calls | 3313 |
-| `stage_button_construct` | `spykxzgvkx` | 1 | self | result, writes, calls | 3410 |
+| `single_edit_create` | `jtxmpgnnjx` | 3 | ecx | result, writes, calls | 3313 |
+| `stage_button_construct` | `xvysztwktt` | 1 | self | result, writes, calls | 3410 |
 | `stage_button_left_double` | `wnswtmkgns` | 2 | self, event, object_table, table_slot | result, calls | 4122 |
 | `stage_button_load_state` | `qxynyrjmjq` | 3 | self, out | result, writes, calls | 3529 |
 | `stage_button_right_double` | `hvghwxpqkq` | 2 | self, event, object_table, table_slot | result, calls | 4128 |
@@ -413,15 +413,15 @@ routines in `gui_test.cpp`. Those checks do not exercise widget behaviour.
 | `stage_button_right_up` | `ntxxrhyzxy` | 2 | self, event, object_table, table_slot | result, calls | 4126 |
 | `stage_button_save_state` | `xjwskwprvn` | 3 | self, out, button_latched_state, button_latched_text, stream_calls, stream_state, stream_buffer, head_adjust, held_vt, slot_put | calls | 3738 |
 | `edit_box_state_index_for_name` | `vwvwxhmxjt` | 11 | self, label, box_state_count | result | 3634 |
-| `edit_box_state_name` | `knmnksrvjy` | 8 | self, index, box_state_count | result | 3668 |
-| `window_create` | `gmvzwxznjw` | 4 | ecx | result, writes, calls | 3288 |
+| `edit_box_state_name` | `vqqtphxkxs` | 8 | self, index, box_state_count | result | 3668 |
+| `window_create` | `gpgsmyytkn` | 4 | ecx | result, writes, calls | 3288 |
 
 ## `kingdoms-ui-gui-runtime-24` in `gui-runtime-24_test.cpp`
 
 | Routine or case group | Set | Cases | Input fields | Observations | Use |
 | --- | --- | ---: | --- | --- | ---: |
 | `gui_edit_state_word` | `jgwzphhrgj` | 5 | object, window_state_index, window_rows | result | 541 |
-| `kingdoms_ui_destroy` | `wvyhqmzkkt` | 2 | interface, host_cursor_handle, host_font_handle, host_children, host_surface, host_image, host_font, host_text, host_input, host_cursor, host_sound, host_brush, host_graphics, font_methods, cursor_methods, text_methods, image_methods, input_methods, brush_methods, sound_methods, graphics_methods, surface_methods | writes, calls | 494 |
+| `kingdoms_ui_destroy` | `hptnwxwnys` | 2 | interface, host_cursor_handle, host_font_handle, host_children, host_surface, host_image, host_font, host_text, host_input, host_cursor, host_sound, host_brush, host_graphics, font_methods, cursor_methods, text_methods, image_methods, input_methods, brush_methods, sound_methods, graphics_methods, surface_methods | writes, calls | 494 |
 | `gui_label_activity_level` | `xvvyknxvtq` | 11 | object, level, divisor, region, marker_frames, marker_dividend, frames_count | result, calls | 371 |
 | `gui_load_console_static` | `knxwhyqrjg` | 1 | object, prototype, window_methods | calls | 567 |
 
@@ -444,9 +444,9 @@ routines in `gui_test.cpp`. Those checks do not exercise widget behaviour.
 | --- | --- | ---: | --- | --- | ---: |
 | `anim_button_release` | `qzvrngyntn` | 5 | self, msg_ref, button_calls, button_parent, button_state, button_count, button_sounds, table_contains, parent_calls, ptable_notify, msg_x, msg_y | result, writes, calls | 2397 |
 | `button_release` | `kkzqmvkywx` | 3 | self, msg_ref, button_calls, button_parent, button_state, button_count, button_sounds, table_contains, parent_calls, ptable_notify, msg_x, msg_y | result, writes, calls | 2404 |
-| `check_box_right_up` | `xxjhtwgkwt` | 1 | box, message, widget_calls, table_release | calls | 2948 |
-| `desktop_destroy_owned` | `tvkwsssmtp` | 4 | self, desk_begin, desk_end, wa_table, wa_owned, wb_table, wb_owned, wc_table, wc_owned, table_destroy_slot | writes, calls | 2898 |
-| `desktop_route` | `rzknygsqmm` | 5 | self, message, desk_focus, desk_capture, desk_hover, msg_code, msg_key, msg_x, msg_y, wa_table, wb_table, table_focus_slot, table_enter_slot, table_leave_slot | result, writes, calls | 2782 |
+| `check_box_right_up` | `gpxjqnrqgz` | 1 | box, message, widget_calls, table_release | calls | 2948 |
+| `desktop_destroy_owned` | `pwvqmjtysm` | 4 | self, desk_begin, desk_end, wa_table, wa_owned, wb_table, wb_owned, wc_table, wc_owned, table_destroy_slot | writes, calls | 2898 |
+| `desktop_route` | `tvttmzpmqq` | 5 | self, message, desk_focus, desk_capture, desk_hover, msg_code, msg_key, msg_x, msg_y, wa_table, wb_table, table_focus_slot, table_enter_slot, table_leave_slot | result, writes, calls | 2782 |
 | `desktop_set_focus` | `jwqynktzjj` | 5 | self, window, desk_focus, desk_capture, desk_hover | writes, calls | 2865 |
 | `dialog_class_name` | `gpnwjwwjvz` | 8 | class_name | result | 2974 |
 | `dialog_click` | `vgyymwhrww` | 2 | self, msg_ref, dialog_calls, table_contains, msg_x, msg_y | result, calls | 2749 |
@@ -460,20 +460,20 @@ routines in `gui_test.cpp`. Those checks do not exercise widget behaviour.
 | `frame_restore` | `qgrqstzgws` | 2 | self, frame_left, frame_top, frame_width, frame_height, frame_state, frame_count, frame_filled | writes, calls | 3285 |
 | `key_down` | `hgmprsvqmz` | 6 | self, event, box_state, box_states, box_maximum, box_value, box_step, box_press, box_count, box_delay, msg_code, msg_key, msg_x, msg_y, msg_buttons | result, calls | 2479 |
 | `page_for` | `vjwqyynhnr` | 6 | self, tab, pages_begin, pages_end | result | 3334 |
-| `panel_focus` | `vtgxyzvkpm` | 3 | self, from, backwards, panel_begin, panel_end, first_table, second_table, third_table, table_focus_slot | result, calls | 3015 |
+| `panel_focus` | `hxnvsgzwgp` | 3 | self, from, backwards, panel_begin, panel_end, first_table, second_table, third_table, table_focus_slot | result, calls | 3015 |
 | `select_page` | `rgrkgggpnz` | 3 | self, new_page, pages_selected, first_visible, second_visible | writes | 3056 |
 | `select_state` | `kgywmwtxhv` | 6 | self, index, window_current, window_count | writes | 2217 |
 | `shown` | `kvyktyxxzm` | 8 | self, window_visible, window_parent, parent_visible, parent_parent, root_visible | result | 2236 |
 | `single_edit_key` | `wwppzvkxqr` | 12 | self, msg_ref, edit_calls, edit_selection_start, edit_selection_end, edit_notifies_typing, table_changed, table_takes, msg_code, msg_key | result, calls | 2524 |
 | `single_edit_takes` | `mxrzxgrkmz` | 5 | self, key | result | 2520 |
-| `slider_construct` | `yttyvxkyyw` | 1 | slider, store_maximum, store_value, store_step, store_track_start, store_track_end, store_repeat_count, store_repeat_delay | result, writes, calls | 2415 |
+| `slider_construct` | `tthywtzkwx` | 1 | slider, store_maximum, store_value, store_step, store_track_start, store_track_end, store_repeat_count, store_repeat_delay | result, writes, calls | 2415 |
 | `state_text` | `ythrqysjkm` | 6 | self, state, text, style, window_count, window_texts | writes, calls | 2258 |
 | `window_default_key` | `rkjnmtsmzw` | 3 | self, msg_ref, window_calls, window_parent, parent_calls, table_focus, table_key_down, msg_code, msg_key | result, calls | 2681 |
 | `window_dispatch` | `xypqzshzgs` | 22 | self, event, window_table, message_code, ops_draw, ops_reserved_2, ops_reserved_3, ops_focus_gained, ops_focus_lost, ops_key_down, ops_key_up, ops_mouse_move, ops_left_down, ops_left_up, ops_left_double, ops_right_down, ops_right_up, ops_right_double, ops_middle_down, ops_middle_up, ops_middle_double, ops_wheel | result, calls | 3203 |
 | `desktop_capture` | `tvwvjzrpvy` | 3 | Desktop and target or null | capture slot or unchanged marker | 3814 |
 | `desktop_focus` | `qkpxsmhmmz` | 3 | Desktop and target or null | resulting focus and dispatch | 4223 |
-| `desktop_pulse` | `mmgtwmsynr` | 1 | Two windows separated by a gap | pulse order and targets | 4288 |
-| `desktop_tick` | `rqhkhttxzh` | 1 | Two windows separated by a gap | tick order and targets | 4287 |
+| `desktop_pulse` | `mxwnnrqwrm` | 1 | Two windows separated by a gap | pulse order and targets | 4288 |
+| `desktop_tick` | `rzsstmrkjg` | 1 | Two windows separated by a gap | tick order and targets | 4287 |
 | `edit_box_label` | `srgsggtkmt` | 6 | Exact, mismatched or null text | class match | 4193 |
 | `gui_desktop_captured_window` | `nkjywvvvwy` | 2 | Distinct focus, capture and hover | captured window or null, intact record | 3807 |
 | `gui_desktop_height` | `ykvszrskgm` | 2 | Desktop present or absent | height and intact record | 3805 |
@@ -486,7 +486,7 @@ routines in `gui_test.cpp`. Those checks do not exercise widget behaviour.
 | `panel_label` | `gymqvhqqnw` | 6 | Exact, mismatched or null text | class match | 4192 |
 | `pressed` | `trphghvxzq` | 6 | Signed state | pressed flag | 4173 |
 | `scroll_class` | `nkkpppyxwn` | 5 | Exact, mismatched or null text | class match | 4195 |
-| `send_notice` | `qvrhyjpmvh` | 2 | Parent or null | receiver, notification fields and count | 4202 |
+| `send_notice` | `gtrqtynwjx` | 2 | Parent or null | receiver, notification fields and count | 4202 |
 | `slider_name` | `gmvywxkpzn` | 6 | Exact, mismatched or null text | class match | 4190 |
 
 ## `kingdoms-ui-gui-widgets` in `gui-runtime-01_test.cpp`
@@ -494,7 +494,7 @@ routines in `gui_test.cpp`. Those checks do not exercise widget behaviour.
 | Routine or case group | Set | Cases | Input fields | Observations | Use |
 | --- | --- | ---: | --- | --- | ---: |
 | `draw_house_console` | `svwysnvrhw` | 32 | object, console_overlay, console_brush | result, calls | 1341 |
-| `destroy_message_box` | `hsgjkhmgnr` | 5 | object, box_draw_flag_on_close | writes, calls | 1276 |
+| `destroy_message_box` | `hkqyvjvrhn` | 5 | object, box_draw_flag_on_close | writes, calls | 1276 |
 | `update_page_scroll` | `vpmkxtwmkh` | 28 | object, content, view_slider_link, view_visible_height | writes, calls | 1531 |
 | `update_panel_scroll` | `mtzwjzhmjm` | 28 | object, content, view_slider_link, view_visible_height | writes, calls | 1539 |
 
@@ -570,15 +570,15 @@ None of these tests establishes that a live screen reached the operation.
 | `desktop_captured` | `gui_desktop_captured_window` | `nkjywvvvwy` | Binding | Distinct focus, capture and hover → captured window or null, intact record | 3807 |
 | `desktop_hover` | `gui_desktop_hover_window` | `tzpqmmrmqn` | Binding | Distinct focus, capture and hover → hovered window or null, intact record | 3809 |
 | `is_class_named` | `panel_label` | `gymqvhqqnw` | Operation | Exact, mismatched or null text → class match | 4192 |
-| `panel_focus_target` | `panel_focus` | `vtgxyzvkpm` | Access | Children, starting point and direction → focus calls and target | 3015 |
+| `panel_focus_target` | `panel_focus` | `hxnvsgzwgp` | Access | Children, starting point and direction → focus calls and target | 3015 |
 | `ToolkitAccess::slider_index` | `index_read` | `jznhjrqymp` | Access | Maximum and current value → signed index | 4167 |
 | `is_class_named` | `slider_name` | `gmvywxkpzn` | Operation | Exact, mismatched or null text → class match | 4190 |
 | `slider_key_down` | `key_down` | `hgmprsvqmz` | Access | State, key and step → value requests and handled flag | 2479 |
-| `window_notify_parent` | `send_notice` | `qvrhyjpmvh` | Access | Parent or null → receiver, notification fields and count | 4202 |
+| `window_notify_parent` | `send_notice` | `gtrqtynwjx` | Access | Parent or null → receiver, notification fields and count | 4202 |
 | `is_class_named` | `listbox_name` | `twzvjrhrmw` | Operation | Exact, mismatched or null text → class match | 4191 |
-| `desktop_tick` | `desktop_tick` | `rqhkhttxzh` | Access | Two windows separated by a gap → tick order and targets | 4287 |
-| `desktop_pulse` | `desktop_pulse` | `mmgtwmsynr` | Access | Two windows separated by a gap → pulse order and targets | 4288 |
-| `desktop_destroy_owned` | `desktop_destroy_owned` | `tvkwsssmtp` | Access | Ownership flags and slots → destroy order and remaining count | 2898 |
+| `desktop_tick` | `desktop_tick` | `rzsstmrkjg` | Access | Two windows separated by a gap → tick order and targets | 4287 |
+| `desktop_pulse` | `desktop_pulse` | `mxwnnrqwrm` | Access | Two windows separated by a gap → pulse order and targets | 4288 |
+| `desktop_destroy_owned` | `desktop_destroy_owned` | `pwvqmjtysm` | Access | Ownership flags and slots → destroy order and remaining count | 2898 |
 | `is_class_named` | `scroll_class` | `nkkpppyxwn` | Operation | Exact, mismatched or null text → class match | 4195 |
 | `window_is_pressed` | `pressed` | `trphghvxzq` | Access | Signed state → pressed flag | 4173 |
 | `is_class_named` | `edit_box_label` | `srgsggtkmt` | Operation | Exact, mismatched or null text → class match | 4193 |
@@ -614,12 +614,12 @@ None of these tests establishes that a live screen reached the operation.
 
 | Operation | Case group | Set | Path | Input → check | Use |
 | --- | --- | --- | --- | --- | ---: |
-| `ToolkitAccess::gadget_create` | `gadget_create` | `rmwsyspjwg` | Access | Initial record → identity, table, allocations and final bytes | 3683 |
+| `ToolkitAccess::gadget_create` | `gadget_create` | `hhzppztqhs` | Access | Initial record → identity, table, allocations and final bytes | 3683 |
 | `is_class_named` | `gadget_is_class` | `jgwrwxxkqp` | Operation | Exact, mismatched or null text → class match | 3216 |
-| `ToolkitAccess::static_create` | `static_create` | `xzgjynkrxs` | Access | Initial record → identity, table, allocations and final bytes | 3684 |
+| `ToolkitAccess::static_create` | `static_create` | `wypyswgkkm` | Access | Initial record → identity, table, allocations and final bytes | 3684 |
 | `is_class_named` | `static_is_class` | `tyyjrhnmrz` | Operation | Exact, mismatched or null text → class match | 3221 |
 | `ToolkitAccess::static_set_caption` | `static_set_caption` | `wkpmhjmnvq` | Access | Text and style → released handles, created rows and caption slots | 3685 |
-| `ToolkitAccess::check_box_create` | `check_box_create` | `zxryyttrxx` | Access | Initial record → identity, table, allocations and final bytes | 3691 |
+| `ToolkitAccess::check_box_create` | `check_box_create` | `xyytzswgqm` | Access | Initial record → identity, table, allocations and final bytes | 3691 |
 | `is_class_named` | `check_box_is_class` | `shrvytmkys` | Operation | Exact, mismatched or null text → class match | 3217 |
 | `ToolkitAccess::check_box_set_caption` | `check_box_set_caption` | `yymvyzzprq` | Access | Text and style → released handles, created rows and caption slots | 3692 |
 | `check_box_notify` | `check_box_notify` | `hpxyjyryzg` | Access | Control state, capture and event → calls, control and desktop bytes | 3753 |
@@ -629,12 +629,12 @@ None of these tests establishes that a live screen reached the operation.
 | `check_box_left_up` | `check_box_left_up` | `kyjwkvrrwk` | Access | Control state, capture and event → calls, control and desktop bytes | 3736 |
 | `check_box_mouse_move` | `check_box_mouse_move` | `wjpsgyshmh` | Access | Control state, capture and event → calls, control and desktop bytes | 3745 |
 | `check_box_key_down` | `check_box_key_down` | `tzqrzgppyv` | Access | Control state, capture and event → calls, control and desktop bytes | 3719 |
-| `ToolkitAccess::button_create` | `button_create` | `qtvsykmypz` | Access | Initial record → identity, table, allocations and final bytes | 3686 |
+| `ToolkitAccess::button_create` | `button_create` | `tvmyhzzyjn` | Access | Initial record → identity, table, allocations and final bytes | 3686 |
 | `ToolkitAccess::button_set_caption` | `button_set_caption` | `ngwyznkjjm` | Access | Text and style → released handles, created rows and caption slots | 3687 |
 | `press_button` | `button_left_down` | `yjrgmqpkjn` | Binding | Control state, capture and event → calls, control and desktop bytes | 3703 |
 | `track_button` | `button_mouse_move` | `tgvwqgkjrt` | Binding | Control state, capture and event → calls, control and desktop bytes | 3711 |
 | `button_key_down` | `button_key_down` | `vpvnnpjwqy` | Access | Control state, capture and event → calls, control and desktop bytes | 3694 |
-| `ToolkitAccess::radio_button_create` | `radio_button_create` | `jtzrgxzwmy` | Access | Initial record → identity, table, allocations and final bytes | 3689 |
+| `ToolkitAccess::radio_button_create` | `radio_button_create` | `skghxwrgyp` | Access | Initial record → identity, table, allocations and final bytes | 3689 |
 | `radio_select` | `radio_select` | `tzvvnvsrjz` | Access | Control state, capture and event → calls, control and desktop bytes | 3796 |
 | `radio_on_notify` | `radio_on_notify` | `tvkmnqkxzm` | Access | State and sibling event → complete window bytes | 3663 |
 | `button_left_down` | `radio_left_down` | `tyhrknvzjy` | Access | Control state, capture and event → calls, control and desktop bytes | 3771 |
@@ -642,7 +642,7 @@ None of these tests establishes that a live screen reached the operation.
 | `button_mouse_move` | `radio_mouse_move` | `gqypxvzyrx` | Access | Control state, capture and event → calls, control and desktop bytes | 3788 |
 | `radio_key_down` | `radio_key_down` | `qhsxtvpjmw` | Access | Control state, capture and event → calls, control and desktop bytes | 3762 |
 | `is_class_named` | `stage_is_class` | `jvnkvgvxpv` | Operation | Exact, mismatched or null text → class match | 3220 |
-| `button_activate` | `button_activate_notify_first` | `qkxhszkpyt` | Operation | Parent and sounds → notification before sound, arguments | 2358 |
+| `button_activate` | `button_activate_notify_first` | `pmhqgvrmkv` | Operation | Parent and sounds → notification before sound, arguments | 2358 |
 | `window_plain_state_index` | `stage_state_index` | `tkwstzsjrr` | Access | Label and count → state index | 3244 |
 | `window_plain_state_name` | `stage_state_name` | `rmptzgnzkg` | Access | Index and count → label or null | 3244 |
 | `stage_left_down` | `stage_left_down` | `qtzvgwxpph` | Access | Control state, capture and event → calls, control and desktop bytes | 3814 |
