@@ -757,6 +757,18 @@ class OaLayer {
     OaLayer(const OaLayer&) = delete;
     OaLayer& operator=(const OaLayer&) = delete;
 
+    /// Returns what the game provides, for a screen of the layer kept in
+    /// another file.
+    ///
+    /// @return the record given when the layer was made
+    [[nodiscard]] const oa::app::GameSurface& game() const noexcept { return game_; }
+
+    /// Returns what the engine provides, for a screen of the layer kept in
+    /// another file.
+    ///
+    /// @return the record given when the layer was made
+    [[nodiscard]] const oa::app::EngineServices& engine() const noexcept { return engine_; }
+
     /// Puts a screen on top of the stack at once: a screen somebody asked
     /// for, such as Settings, or a question a screen asks of its own over
     /// that screen.

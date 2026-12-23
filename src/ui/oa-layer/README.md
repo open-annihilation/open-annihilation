@@ -6,16 +6,19 @@ a stack of screens above the game's picture, hands them the input, lays them
 out at the window's density and Interface size, and draws them. It brings
 Settings, notices, questions, the UI kit gallery, Arrange overlays, the OA
 buttons of the main menu and of the in-match menu, the presence badges, the
-badge of an automation client and the keyboard's focus ring. The Library is
-a screen of the layer. The key editor and the other screens the engine's
-runtime keeps are pushed onto it from outside.
+badge of an automation client and the keyboard's focus ring. The Library,
+the mutator picker and the brain picker are screens of the layer, and over a
+setup the game reports it draws the buttons that open the two pickers. The
+key editor and the other screens the engine's runtime keeps are pushed onto
+it from outside.
 
 It knows no game. It reaches the game through a `GameSurface` and the engine
 through an `EngineServices`, the two records of
 [The game surface](../../../docs/development/game-surface.md), and nothing
 else of the program: its one library of the application layer is
 `oa-app-shell-game-surface`, which holds those records and the window helpers
-they are used with. What the screens do, and how they look in Total
+they are used with, and brings the content service's catalogue snapshot and
+download queue (`oa-app-content`) the pickers' lists are built from. What the screens do, and how they look in Total
 Annihilation, is in [src/app](../../app/README.md#the-oa-layer).
 
 ## Entry points
@@ -43,6 +46,13 @@ Annihilation, is in [src/app](../../app/README.md#the-oa-layer).
   is that game's replay shelf. The layer only holds the pointer:
   [`oa::ui::replay_shelf`](../replay-shelf/README.md) makes the shelf, fills
   it and frees it.
+- `oa/ui/oa_layer/setup_pickers.hpp`: `open_mutator_picker` and
+  `open_brain_picker`, which push the two pickers over the game's screen, and
+  `keep_setup_pickers`, which `OaLayer::tick` calls to keep a kit button at
+  each place `GameSurface::setup_shown` gives.
+- `oa/ui/oa_layer/picker_lists.hpp`: the one list builder for each picker,
+  `build_mutator_inputs` and `list_picker_brains`, which a game's feed calls
+  with a sources record.
 
 ## Sources
 
@@ -51,6 +61,8 @@ Annihilation, is in [src/app](../../app/README.md#the-oa-layer).
 | `src/oa_layer.cpp` | the stack, input, drawing, Settings, the notice, work, question and gallery screens, automation |
 | `src/arrange.cpp` | Arrange overlays and the overlays' places in effect |
 | `src/front_buttons.cpp` | the main menu's OA buttons |
+| `src/setup_pickers.cpp` | the mutator picker, the brain picker and the setup's buttons |
+| `src/picker_lists.cpp` | the lists the two pickers show |
 | `src/overlays.cpp`, `src/window_placement.cpp`, `src/family_ring.cpp` | the rules behind the headers of those names, which read no window and no game |
 
 ## Invariants
@@ -67,6 +79,8 @@ Annihilation, is in [src/app](../../app/README.md#the-oa-layer).
   and overlays, and the focus ring's pixels.
 - `app-game-surface` (`src/app/game_surface_test.cpp`) runs the layer over a
   game that is only the two records.
+- `app-setup-pickers` (`tests/setup_pickers_test.cpp`) runs the setup's
+  buttons and the two pickers over a made-up game and its feeds.
 - The checks over Total Annihilation are the runtime's:
   `src/app/oa_layer_check.cpp`, `--check-engine-settings` and the checks of
   each screen.

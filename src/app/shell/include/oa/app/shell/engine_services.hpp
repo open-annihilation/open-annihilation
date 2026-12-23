@@ -9,7 +9,9 @@
 // record. What only a game can know is GameSurface (game_surface.hpp).
 #pragma once
 
+#include "oa/app/content/downloads.hpp"
 #include "oa/app/shell/canvas_placement.hpp"
+#include "oa/app/shell/picker_feeds.hpp"
 #include "oa/app/shell/user_folder.hpp"
 #include "oa/platform/text_font.hpp"
 #include "oa/ui/display_layout.hpp"
@@ -31,6 +33,11 @@
 #include <string>
 #include <string_view>
 #include <vector>
+
+namespace oa::ui::oa_layer {
+struct MutatorListHold;
+struct BrainListHold;
+} // namespace oa::ui::oa_layer
 
 namespace oa::app {
 
@@ -463,6 +470,34 @@ struct EngineServices {
     /// mutators and Get map. Called each tick after the game's own screens
     /// are kept. Null does nothing.
     void (*keep_room_screens)(void* context){};
+
+    // -- The mutator picker and the brain picker ----------------------------------------------
+
+    /// Where the mutator picker reads what it lists and queues a download.
+    /// The record is the engine's, which may put another feed in it while
+    /// the layer exists. Null opens no mutator picker.
+    const MutatorPickerFeed* mutator_picker_feed{};
+
+    /// Where the brain picker reads the brains it lists. The record is the
+    /// engine's, as the mutator feed is. Null opens no brain picker.
+    const BrainPickerFeed* brain_picker_feed{};
+
+    /// Returns the download queue, each item as it stands now, which the
+    /// mutator picker follows the downloads it queued by. Null is an empty
+    /// queue: a queued mutator shows as waiting until a list brings it.
+    std::vector<content::DownloadView> (*downloads)(void* context){};
+
+    /// Returns what the mutator picker and the engine's list builder share
+    /// while the picker is open (oa/ui/oa_layer/picker_lists.hpp), making it
+    /// when there is none. The picker empties it as it closes. Null, or a
+    /// null return, has the picker keep one of its own, which no list
+    /// builder reads.
+    oa::ui::oa_layer::MutatorListHold* (*mutator_list_hold)(void* context){};
+
+    /// Returns the pictures the engine's list builder keeps for the brain
+    /// picker's rows, which the picker empties as it closes. Null, or a null
+    /// return, has none to empty.
+    oa::ui::oa_layer::BrainListHold* (*brain_list_hold)(void* context){};
 };
 
 } // namespace oa::app

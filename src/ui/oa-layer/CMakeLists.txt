@@ -14,15 +14,24 @@ if(OA_BUILD_PLATFORM)
     src/library_screen.cpp
     src/oa_layer.cpp
     src/overlays.cpp
+    src/picker_lists.cpp
+    src/setup_pickers.cpp
     src/window_placement.cpp)
   add_library(oa::ui::oa_layer ALIAS oa-ui-oa-layer)
   target_include_directories(oa-ui-oa-layer PUBLIC include)
   target_compile_features(oa-ui-oa-layer PUBLIC cxx_std_20)
+  # The pickers' lists (picker_lists.hpp) hand out the catalogue snapshot and
+  # the download queue of oa-app-content, which the game surface's records
+  # carry, and the two pickers' models.
   target_link_libraries(oa-ui-oa-layer PUBLIC oa-app-shell-game-surface oa-ui-display-layout
     oa-ui-engine-settings oa-ui-kit oa-ui-pad-controls
     oa-ui-screen-registry oa-platform-text-font SDL3::SDL3
+    oa-ui-mutator-picker oa-ui-brain-picker oa-ui-library oa-data-brain-library
+    oa-data-mutator-library oa-data-catalogue oa-formats-oamut
+    oa-formats-oabrain
     PRIVATE oa-data-input-actions oa-data-languages oa-platform-shims oa-present oa-present-renderer
-    oa-ui-key-bindings oa-ui-key-editor oa-ui-library oa-ui-paint oa-ui-settings oa-options)
+    oa-ui-key-bindings oa-ui-key-editor oa-ui-paint oa-ui-settings oa-formats-oamod
+    oa-formats-url oa-data-registry oa-options)
 
   if(BUILD_TESTING)
     # The Window size choice, the places of the windows that move (their
@@ -44,5 +53,19 @@ if(OA_BUILD_PLATFORM)
       oa-test-support oa-options)
     add_test(NAME app-overlay-placement COMMAND oa-ui-oa-layer-overlays-test)
     set_tests_properties(app-overlay-placement PROPERTIES TIMEOUT 30)
+
+    # The setup's buttons and the two pickers over a made-up game and its
+    # feeds: the Mutators button and a seat's brain button each open their
+    # picker, USE THESE and USE THIS hand the choice to the game, and a game
+    # that reports no setup, or a place of no size, has no button. No object
+    # of a game's runtime is linked.
+    add_executable(oa-ui-oa-layer-setup-pickers-test tests/setup_pickers_test.cpp)
+    target_link_libraries(oa-ui-oa-layer-setup-pickers-test PRIVATE oa-ui-oa-layer
+      oa-ui-mutator-picker oa-ui-brain-picker SDL3::SDL3 oa-test-support oa-options)
+    oa_copy_text_fonts(oa-ui-oa-layer-setup-pickers-test
+      "$<TARGET_FILE_DIR:oa-ui-oa-layer-setup-pickers-test>")
+    add_test(NAME app-setup-pickers COMMAND oa-ui-oa-layer-setup-pickers-test)
+    set_tests_properties(app-setup-pickers PROPERTIES TIMEOUT 60
+      ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
   endif()
 endif()

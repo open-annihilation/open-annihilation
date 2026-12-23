@@ -316,6 +316,8 @@ if(OA_BUILD_PLATFORM)
   # (game_surface.hpp, engine_services.hpp), with the shell's parts the layer
   # draws with: the window's surface, the tiled textures and the icons. The
   # known pattern's picture, oa-app-render-pattern, is the program's to link.
+  # The pickers' feeds (picker_feeds.hpp) and the engine's download queue
+  # bring oa-app-content and the two pickers' models.
   add_library(oa-app-shell-game-surface INTERFACE)
   add_library(oa::app::shell_game_surface ALIAS oa-app-shell-game-surface)
   target_include_directories(oa-app-shell-game-surface INTERFACE include)
@@ -324,7 +326,8 @@ if(OA_BUILD_PLATFORM)
     oa-app-shell-render-host oa-app-shell-render-policy oa-app-shell-window-icon
     oa-app-shell-user-folder oa-data-mod-profile oa-ui-display-layout oa-ui-engine-settings
     oa-ui-key-bindings oa-ui-key-editor oa-ui-kit oa-ui-library oa-ui-screen-registry
-    oa-platform-text-font SDL3::SDL3)
+    oa-platform-text-font SDL3::SDL3
+    oa-app-content oa-ui-mutator-picker oa-ui-brain-picker oa-data-brain-library)
 
   # The one step that puts a change of the settings in effect for whichever
   # game is running (settings_sink.hpp): the shared rows through the engine's

@@ -14,6 +14,7 @@
 
 #include "oa/ui/oa_layer.hpp"
 #include "oa/ui/oa_layer/library_screen.hpp"
+#include "oa/ui/oa_layer/setup_pickers.hpp"
 
 #include "oa/present/renderer/render_state.hpp"
 
@@ -4064,6 +4065,7 @@ void OaLayer::tick() {
     // The window's size, and with it the screens' class, may have changed.
     lay_out_screens();
     tell(engine_.keep_setup_screens, engine_.context);
+    keep_setup_pickers(*this);
     tell(game_.keep_own_screens, game_.context);
     tell(engine_.keep_room_screens, engine_.context);
     // A tick may close a screen, or open another. The screens waiting are

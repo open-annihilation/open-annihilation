@@ -1,0 +1,81 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The mutator picker and the brain picker as screens of the OA layer, and
+// the buttons that open them over a game's setup. A picker is modal over the
+// screen of the game that asked and closes when that screen goes or a match
+// loads. It reads its list from the engine's feed
+// (EngineServices::mutator_picker_feed, brain_picker_feed) and hands the
+// choice to whoever opened it. Over a setup the game reports
+// (GameSurface::setup_shown) the layer draws a kit button at each place the
+// game gives, opens the picker from it and hands the choice to the game
+// (set_mutators, set_brain). A game that draws its own buttons gives no
+// place and opens the pickers itself.
+#pragma once
+
+#include "oa/app/shell/picker_feeds.hpp"
+#include "oa/ui/oa_layer.hpp"
+
+#include <string_view>
+
+namespace oa::ui::oa_layer {
+
+/// The control the layer's Mutators button is, as automation names it after
+/// the layer's prefix.
+inline constexpr std::string_view setup_mutators_control = "mutators";
+
+/// What the control of a seat's brain button starts with; the seat's number
+/// follows.
+inline constexpr std::string_view setup_brain_control = "brain.";
+
+/// Opens the mutator picker on the layer, over the screen of the game shown.
+///
+/// The list comes from the engine's mutator feed. Refused during a match,
+/// while one of the game's message boxes shows, while a modal screen of the
+/// layer shows, without the layer's fonts, while the picker is already
+/// open, and when the engine gives no feed or the feed gives no list.
+///
+/// @param layer the layer
+/// @param request the setup, the set it opens on, and what it hands back
+/// @return false when the picker cannot open
+bool open_mutator_picker(OaLayer& layer, oa::app::MutatorPickerRequest request);
+
+/// Opens the brain picker on the layer, over the screen of the game shown.
+///
+/// The list comes from the engine's brain feed. Refused during a match,
+/// while one of the game's message boxes shows, while a modal screen of the
+/// layer other than the request's `over_modal` is on top, without the
+/// layer's fonts, while the picker is already open, and when the engine
+/// gives no feed or the feed gives no list.
+///
+/// @param layer the layer
+/// @param request the setup, the seat, the choice it opens on, and what it hands back
+/// @return false when the picker cannot open
+bool open_brain_picker(OaLayer& layer, oa::app::BrainPickerRequest request);
+
+/// Keeps the layer's buttons over the setup the game shows: the Mutators
+/// button and one brain button for each seat, each where the game places it.
+/// A place without a positive width and height draws no button, and a game
+/// that reports no setup has none. The Mutators button opens the mutator
+/// picker on the game's chosen set and hands USE THESE to set_mutators; a
+/// seat's button opens the brain picker on that seat and hands USE THIS to
+/// set_brain. The layer calls it each tick, once its screens are laid out.
+///
+/// @param layer the layer
+void keep_setup_pickers(OaLayer& layer);
+
+/// Drops the pictures the open mutator picker's rows point at, and the ones
+/// the hold keeps, before the feed that listed them is replaced. Does
+/// nothing while the picker is not open.
+///
+/// @param layer the layer
+void forget_mutator_picker_pictures(OaLayer& layer);
+
+/// Drops the pictures the open brain picker's rows point at, before the
+/// feed that listed them is replaced. Does nothing while the picker is not
+/// open.
+///
+/// @param layer the layer
+void forget_brain_picker_pictures(OaLayer& layer);
+
+} // namespace oa::ui::oa_layer

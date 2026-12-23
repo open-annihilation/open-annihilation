@@ -95,6 +95,7 @@
 #include "oa/ui/kit/input.hpp"
 #include "oa/ui/pad_controls.hpp"
 #include "oa/app/shell/acceleration_status.hpp"
+#include "oa/app/shell/picker_feeds.hpp"
 #include "oa/app/content_copy.hpp"
 #include "oa/app/long_work.hpp"
 #include "oa/app/content/downloads.hpp"
@@ -288,12 +289,16 @@ struct RecordSample;
 }
 
 namespace oa::ui::library {
+struct PlayedMod;
 struct ScreenResult;
 } // namespace oa::ui::library
 
 namespace oa::ui::oa_layer {
 class OaLayer;
 struct LibraryHost;
+struct MutatorListHold;
+struct BrainListHold;
+struct PackageReaders;
 enum class LayerAnswer : uint8_t;
 } // namespace oa::ui::oa_layer
 
@@ -498,6 +503,7 @@ struct EngineServices;
 struct FolderOpening;
 struct GameSurface;
 struct LibraryFacts;
+struct SetupShown;
 struct KeptSettings;
 struct LatchChip;
 struct MatchButtonFace;
@@ -524,25 +530,6 @@ enum class RecordedFile : uint8_t {
 namespace content {
 class Service;
 } // namespace content
-
-/// What a caller hands the mutator picker, and what the picker hands back.
-struct MutatorPickerRequest {
-    /// Which setup opened the picker.
-    oa::ui::mutator_picker::Setup setup{oa::ui::mutator_picker::Setup::skirmish};
-    /// The set the picker opens with, in order, each with its options.
-    std::vector<oa::ui::mutator_picker::Chosen> set{};
-    /// True when a guest is looking: only the host can change the set.
-    bool read_only{false};
-    /// Called with the set, in order with its options, when USE THESE closes
-    /// the picker and every mutator in the set is installed.
-    std::function<void(std::vector<oa::ui::mutator_picker::Chosen>)> used{};
-    /// Called when the picker closes without handing a set.
-    std::function<void()> cancelled{};
-    /// True when `set` is the setup's remembered last set, not a set already
-    /// chosen. The picker then says so. Callers that leave it false open on
-    /// a chosen set, or on none.
-    bool remembered{false};
-};
 
 /// What a caller hands the key editor.
 struct KeyEditorRequest {
@@ -575,72 +562,6 @@ struct BrainSeat {
     /// Saved state `start` receives. Empty when the brain saved none, or when
     /// the installed brain is not the version and package the save recorded.
     std::optional<std::vector<uint8_t>> saved{};
-};
-
-/// Where the mutator picker reads what it lists, and where it queues a download.
-///
-/// The runtime's own feed is installed until a check replaces it.
-struct MutatorPickerFeed {
-    void* context{nullptr};
-    /// The mutators the picker can show. The screen fills the setup, the set,
-    /// the mod's name and the clash default itself.
-    oa::ui::mutator_picker::Inputs (*inputs)(void* context, oa::ui::mutator_picker::Setup setup){
-        nullptr
-    };
-    /// A count that moves on when `inputs` would give something else.
-    uint64_t (*generation)(void* context){nullptr};
-    /// Queues one package. Nothing is fetched on this thread.
-    std::optional<uint64_t> (*enqueue)(
-        void* context, std::string_view registry, std::string_view key, std::string* why
-    ){nullptr};
-    /// Cancels a download that is still waiting.
-    void (*cancel)(void* context, std::string_view registry, std::string_view key){nullptr};
-    /// Asks for a check of one mutator with these options, never doing the
-    /// work on the main thread. True when a check was started. False when
-    /// the list cannot be resolved, and the caller then does not say the
-    /// mutator is being checked. The verdict arrives in a later `inputs`,
-    /// the generation moving on. Null checks nothing.
-    bool (*check)(void* context, std::string_view id, const oa::ui::mutator_picker::Chosen& chosen){
-        nullptr
-    };
-    /// Retries a download that stopped. Null leaves it stopped.
-    void (*retry)(void* context, std::string_view registry, std::string_view key){nullptr};
-};
-
-/// What a caller hands the brain picker, and what the picker hands back.
-struct BrainPickerRequest {
-    /// Which setup opened the picker.
-    oa::data::brain_library::Setup setup{};
-    /// The seat, as a player reads it.
-    std::string seat_name{};
-    /// The seat's choice as the setup remembered it.
-    oa::ui::brain_picker::Choice current{};
-    /// The setup's difficulty. A new brain starts at the level of this
-    /// difficulty, and the built-in player uses it while the level is fixed.
-    oa::data::brain_library::Difficulty setup_difficulty{};
-    /// True in a skirmish or a campaign, where the Difficulty button sets
-    /// every built-in seat's level.
-    bool built_in_level_fixed{};
-    /// True when the picker offers to put the choice on every computer seat.
-    bool offer_every_seat{};
-    /// Called with the choice and whether it is for every computer seat,
-    /// when USE THIS closes the picker.
-    std::function<void(oa::ui::brain_picker::Choice, bool every_seat)> used{};
-    /// Called when the picker closes without handing a choice.
-    std::function<void()> cancelled{};
-};
-
-/// Where the brain picker reads the brains it lists.
-///
-/// The brains are in the order the picker lists them, the built-in player
-/// first. The generation moves on when that list would differ. The runtime's
-/// own feed is installed until a check replaces it.
-struct BrainPickerFeed {
-    void* context{nullptr};
-    /// The brains the picker can show. Null gives no list.
-    std::vector<oa::ui::brain_picker::Brain> (*brains)(void* context){nullptr};
-    /// A count that moves on when `brains` would give something else.
-    uint64_t (*generation)(void* context){nullptr};
 };
 
 /// One mutator that stopped a skirmish or a campaign mission from starting.
@@ -9836,7 +9757,9 @@ class Runtime final : public menu::Host,
         std::string* why
     );
 
-    /// Opens the mutator picker on the OA layer, over the screen that asked.
+    /// Opens the mutator picker on the OA layer, over the screen that asked
+    /// (oa::ui::oa_layer::open_mutator_picker), with the name of the mod
+    /// being played.
     ///
     /// The list comes from the installed mutators, the catalogues' mutator
     /// entries, the download queue and the verdicts the feed gives for the
@@ -9861,7 +9784,9 @@ class Runtime final : public menu::Host,
     /// @return false when the editor cannot open
     bool open_key_editor(KeyEditorRequest request);
 
-    /// Opens the brain picker on the OA layer, over the screen that asked.
+    /// Opens the brain picker on the OA layer, over the screen that asked
+    /// (oa::ui::oa_layer::open_brain_picker), with the name of the mod being
+    /// played and the built-in player's levels as the game names them.
     ///
     /// The list comes from the feed: the runtime's own feed lists the brains
     /// installed in the player's Brains folder. That feed is installed the
@@ -10573,12 +10498,6 @@ class Runtime final : public menu::Host,
     /// beside the battlefield, the chips and the key line. It is not modal.
     struct PhotoScreen;
 
-    /// The mutator picker, a screen of the OA layer named mutator-picker.
-    struct MutatorPickerScreen;
-
-    /// The brain picker, a screen of the OA layer named brain-picker.
-    struct BrainPickerScreen;
-
     /// The Brain Lab setup, a screen of the OA layer named brain-lab
     /// (runtime_brain_lab_screen.cpp).
     struct BrainLabScreen;
@@ -10728,23 +10647,106 @@ class Runtime final : public menu::Host,
     /// Throws std::runtime_error naming the first step that failed.
     void check_mutator_room();
 
-    /// The mutator picker's catalogue, pictures and downloads, while it is
-    /// open. Defined in runtime_mutator_picker.cpp.
-    struct MutatorPickerState;
-
-    /// Frees the mutator picker's state.
+    /// Frees what the mutator picker and its list builder share.
     ///
-    /// @param state the state; null is allowed
-    static void destroy_mutator_picker_state(MutatorPickerState* state) noexcept;
+    /// @param hold the hold; null is allowed
+    static void destroy_mutator_list_hold(oa::ui::oa_layer::MutatorListHold* hold) noexcept;
 
-    /// The brain picker's badge pictures, while it is open. Defined in
-    /// runtime_brain_picker.cpp.
-    struct BrainPickerState;
-
-    /// Frees the brain picker's state.
+    /// Frees the pictures the brain picker's rows point at.
     ///
-    /// @param state the state; null is allowed
-    static void destroy_brain_picker_state(BrainPickerState* state) noexcept;
+    /// @param hold the hold; null is allowed
+    static void destroy_brain_list_hold(oa::ui::oa_layer::BrainListHold* hold) noexcept;
+
+    /// Returns what the mutator picker and its list builder share, making it
+    /// the first time. The picker empties it as it closes.
+    ///
+    /// @return the hold
+    [[nodiscard]] oa::ui::oa_layer::MutatorListHold& mutator_list_hold();
+
+    /// Returns the pictures the brain picker's rows point at, making the hold
+    /// the first time. The picker empties it as it closes.
+    ///
+    /// @return the hold
+    [[nodiscard]] oa::ui::oa_layer::BrainListHold& brain_list_hold();
+
+    /// Returns the mod being played as the mutator picker reads it: the
+    /// profile's id, name and version, the folder's name where the profile
+    /// names none.
+    ///
+    /// @return the mod; an empty id and name while no mod is played
+    [[nodiscard]] oa::ui::library::PlayedMod mutator_played_mod() const;
+
+    /// Fills the readers the layer's list builders call: the icon decoder,
+    /// the Library's picture cache and a catalogue mutator's facts.
+    ///
+    /// @param[out] readers the readers
+    void fill_picker_readers(oa::ui::oa_layer::PackageReaders& readers);
+
+    /// Returns the built-in player's Easy, Medium and Hard as the game names
+    /// them: 3.1c's labels, in the order ai.difficulty-names gives them,
+    /// translated as the 3.1c screens translate them.
+    ///
+    /// @return the three names, easy then medium then hard
+    [[nodiscard]] std::array<std::string, 3> built_in_level_names();
+
+    /// Tells the layer which setup shows: the skirmish setup, NEWGAME or Any
+    /// Mission, or the battle room, with its computer seats. Every button's
+    /// place stays empty, because these screens draw their own in the
+    /// game's art, so the layer draws none.
+    ///
+    /// @param[out] shown the setup
+    /// @return false while no setup shows
+    bool fill_setup_shown(SetupShown& shown);
+
+    /// Adds the computer seats of the skirmish setup, or the campaign's
+    /// computer player, with the setup's difficulty, while their buttons show.
+    ///
+    /// @param[in,out] shown the setup
+    void fill_setup_seats(SetupShown& shown);
+
+    /// Adds the computers this machine runs in the battle room, each
+    /// numbered by its player id, while their rows show.
+    ///
+    /// @param[in,out] shown the setup
+    void fill_room_seats(SetupShown& shown);
+
+    /// Returns the set the front-end setup that shows will start with.
+    ///
+    /// @return the campaign's set on NEWGAME and Any Mission, otherwise the skirmish's
+    [[nodiscard]] const std::vector<oa::ui::mutator_picker::Chosen>&
+    setup_mutators() const noexcept;
+
+    /// Returns the set the setup that shows will start with: the room's list
+    /// in the host's battle room, the campaign's on NEWGAME and Any Mission,
+    /// otherwise the skirmish's.
+    ///
+    /// @return the set, in order
+    [[nodiscard]] std::vector<oa::ui::mutator_picker::Chosen> setup_chosen_mutators();
+
+    /// Takes the set USE THESE handed for the setup that shows: the room
+    /// plays it in the host's battle room; otherwise the campaign or the
+    /// skirmish starts with it.
+    ///
+    /// @param set the set, in order
+    void set_setup_mutators(std::vector<oa::ui::mutator_picker::Chosen> set);
+
+    /// Takes the choice USE THIS handed for one computer seat of the setup
+    /// that shows. In the battle room the seat's number is the computer's
+    /// player id, which stays its own while seats move. On NEWGAME and Any
+    /// Mission the choice is the campaign's computer player's.
+    ///
+    /// @param seat the seat's number, as fill_setup_shown gave it
+    /// @param choice the choice
+    /// @param every_seat true when it is for every computer seat
+    void set_setup_brain(int32_t seat, const oa::ui::brain_picker::Choice& choice, bool every_seat);
+
+    /// Opens the brain picker for one computer seat of the setup that shows.
+    /// USE THIS hands the choice to set_setup_brain for that seat. CANCEL
+    /// changes nothing.
+    ///
+    /// @param request the setup, the seat's name and the choice it opens on
+    /// @param seat the seat's number, as fill_setup_shown gives it
+    void open_seat_brain_picker(BrainPickerRequest request, int32_t seat);
 
     /// Keeps MORE MAPS… on the OA layer while the skirmish map list (SELMAP)
     /// shows, or the host's map dialog in the battle room: pushes it when the
@@ -26284,24 +26286,30 @@ class Runtime final : public menu::Host,
     std::unique_ptr<LibraryHost, void (*)(LibraryHost*) noexcept> library_{
         nullptr, destroy_library_host
     };
-    // The mutator picker's catalogue and pictures, while the picker is open.
-    std::unique_ptr<MutatorPickerState, void (*)(MutatorPickerState*) noexcept> mutator_picker_{
-        nullptr, destroy_mutator_picker_state
-    };
+    // What the mutator picker and its list builder share: the catalogue, the
+    // pictures and the downloads. The picker empties it as it closes.
+    std::unique_ptr<
+        oa::ui::oa_layer::MutatorListHold,
+        void (*)(oa::ui::oa_layer::MutatorListHold*) noexcept>
+        mutator_picker_{nullptr, destroy_mutator_list_hold};
     /// Where the picker reads its list. The own feed until a check replaces it.
     MutatorPickerFeed mutator_picker_feed_{};
     /// True once a feed is installed. The own feed is installed on first open.
     bool mutator_picker_feed_set_{false};
-    // The brain picker's badge pictures, while the picker is open.
-    std::unique_ptr<BrainPickerState, void (*)(BrainPickerState*) noexcept> brain_picker_state_{
-        nullptr, destroy_brain_picker_state
-    };
+    // The pictures the brain picker's rows point at. The picker empties it
+    // as it closes.
+    std::unique_ptr<
+        oa::ui::oa_layer::BrainListHold,
+        void (*)(oa::ui::oa_layer::BrainListHold*) noexcept>
+        brain_picker_state_{nullptr, destroy_brain_list_hold};
     /// Where the brain picker reads its list. The own feed until a check replaces it.
     BrainPickerFeed brain_picker_feed_{};
     /// True once a feed is installed. The own feed is installed on first open.
     bool brain_picker_feed_set_{false};
 
-    /// The own feed's list of brains, the built-in player first.
+    /// The own feed's list of brains, the built-in player first: the layer's
+    /// one list (oa::ui::oa_layer::list_picker_brains) from the brains
+    /// installed, the mods the game lists and the expansions that are on.
     ///
     /// Reads the installed brains. Does not run a script. An icon is decoded
     /// here and kept until the picker closes.
@@ -26316,7 +26324,10 @@ class Runtime final : public menu::Host,
     /// @return the count
     static uint64_t own_brain_picker_generation(void* context);
 
-    /// The own feed's list of mutators.
+    /// The own feed's list of mutators: the layer's one list
+    /// (oa::ui::oa_layer::build_mutator_inputs) from the player's Mutators
+    /// folder, the catalogues and the download queue, then the verdict the
+    /// file holds for each installed mutator.
     ///
     /// @param context the runtime
     /// @param setup which setup opened the picker

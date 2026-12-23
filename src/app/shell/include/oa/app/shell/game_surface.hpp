@@ -14,7 +14,9 @@
 #pragma once
 
 #include "oa/app/shell/automation_control.hpp"
+#include "oa/data/brain_library/seats.hpp"
 #include "oa/data/mod_profile/overrides.hpp"
+#include "oa/ui/brain_picker/model.hpp"
 #include "oa/ui/display_layout.hpp"
 #include "oa/ui/engine_settings.hpp"
 #include "oa/ui/engine_settings/dialog.hpp"
@@ -22,8 +24,10 @@
 #include "oa/ui/kit/text.hpp"
 #include "oa/ui/library/facts.hpp"
 #include "oa/ui/library/library.hpp"
+#include "oa/ui/mutator_picker/model.hpp"
 #include "oa/ui/screen_registry.hpp"
 
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <optional>
@@ -110,6 +114,35 @@ enum class SettingsStep : uint8_t {
     closing, ///< OK or Cancel was pressed, and nothing has changed yet
     kept,    ///< OK: put it in effect and store it
     put_back ///< Cancel: put back what `opened` kept
+};
+
+/// One computer player of the setup a game shows.
+struct SetupSeat {
+    int32_t slot{};     ///< the game's number of the seat
+    std::string name{}; ///< the seat, as the player reads it
+    /// Where its brain button stands, in the front end's picture's pixels.
+    /// Without a positive width and height the layer draws none: the game
+    /// draws its own, or the seat has none.
+    oa::ui::kit::Rect button{};
+    oa::ui::brain_picker::Choice choice{}; ///< who plays it now
+};
+
+/// The setup a game shows before a match: a skirmish, a network room or a
+/// campaign, where the player chooses mutators and who plays each computer
+/// player.
+struct SetupShown {
+    oa::ui::mutator_picker::Setup kind{}; ///< skirmish, network room or campaign
+    bool host{true};                      ///< false for a guest, who can only look
+    /// Where the Mutators button stands, in the front end's picture's
+    /// pixels. Without a positive width and height the layer draws none.
+    oa::ui::kit::Rect mutators_button{};
+    std::vector<SetupSeat> seats{}; ///< its computer players
+    /// The setup's difficulty, which a new brain's level starts at.
+    oa::data::brain_library::Difficulty difficulty{};
+    bool level_fixed{}; ///< the game's Difficulty control sets every built-in player's level
+    /// The built-in player's three levels as the game names them, easy then
+    /// medium then hard, in the language shown.
+    std::array<std::string, 3> level_names{};
 };
 
 /// What the layer asks a game to play. The sound files are the game's.
@@ -292,6 +325,29 @@ struct GameSurface {
     /// A count that moves when library_facts would fill something else.
     /// Null never moves.
     uint64_t (*library_facts_generation)(void* context){};
+
+    // -- The setup shown: mutators and brains ---------------------------------------
+
+    /// Fills the setup shown, returning false when none shows. Null is
+    /// false: the layer draws no button of a setup and opens no picker
+    /// itself.
+    bool (*setup_shown)(void* context, SetupShown& setup){};
+
+    /// Returns the mutators chosen in the setup shown, top first, which the
+    /// mutator picker opens on. Null is none.
+    std::vector<oa::ui::mutator_picker::Chosen> (*chosen_mutators)(void* context){};
+
+    /// Takes the set USE THESE handed, top first, for the setup shown. Null
+    /// keeps nothing: the layer's Mutators button then opens a picker that
+    /// can only be looked at.
+    void (*set_mutators)(void* context, std::vector<oa::ui::mutator_picker::Chosen> set){};
+
+    /// Takes the brain, level and options USE THIS handed for a seat of the
+    /// setup shown. `every_seat` gives the choice to every computer player.
+    /// Null keeps nothing.
+    void (*set_brain)(
+        void* context, int32_t slot, const oa::ui::brain_picker::Choice& choice, bool every_seat
+    ){};
 
     // -- The game's own screens ---------------------------------------------------
 

@@ -1452,9 +1452,7 @@ struct Runtime::MutatorButtonScreen final : LayerScreen {
     ///
     /// @return the campaign's set on NEWGAME and Any Mission, otherwise the skirmish's
     [[nodiscard]] const std::vector<picker::Chosen>& chosen_set() const {
-        if (campaign())
-            return runtime_.campaign_mutators_;
-        return runtime_.skirmish_mutators_;
+        return runtime_.setup_mutators();
     }
 
     /// Opens the battle room's picker on the room's list, or the remembered
@@ -1466,26 +1464,7 @@ struct Runtime::MutatorButtonScreen final : LayerScreen {
                 mp::lobby_options_locked(lobby), mp::lobby_mutators_barred(lobby) ? 1u : 0u
             ))
             return;
-        const auto held = runtime_.room_mutators();
-        std::vector<oa::data::mutators::ResolvedMutator> current(held.begin(), held.end());
-        MutatorPickerRequest request;
-        request.setup = picker::Setup::multiplayer;
-        if (!current.empty()) {
-            request.set = chosen_from_resolved(current);
-            request.remembered = false;
-        } else if (
-            const std::optional<oa::data::mutators::Loadout> remembered =
-                runtime_.remembered_mutators(mutators_memory::Setup::multiplayer)
-        ) {
-            request.set = chosen_from_loadout(*remembered);
-            request.remembered = !request.set.empty();
-        }
-        Runtime* runtime = &runtime_;
-        request.used = [runtime](std::vector<picker::Chosen> set) {
-            runtime->apply_room_mutators(std::move(set));
-        };
-        request.cancelled = [] {};
-        runtime_.open_mutator_picker(std::move(request));
+        open_on(picker::Setup::multiplayer, mutators_memory::Setup::multiplayer);
     }
 
     /// Opens the picker on the setup's chosen set, or on the set it remembered.
@@ -1494,24 +1473,32 @@ struct Runtime::MutatorButtonScreen final : LayerScreen {
             open_room_picker();
             return;
         }
-        const mutators_memory::Setup setup = memory_setup(runtime_);
-        const picker::Setup which = picker_setup(runtime_);
-        const std::vector<picker::Chosen>& chosen = chosen_set();
+        open_on(picker_setup(runtime_), memory_setup(runtime_));
+    }
+
+    /// Opens the picker on the set the setup that shows will start with, or
+    /// on the set that setup remembered while it has none. USE THESE hands
+    /// the set to the setup. CANCEL changes nothing.
+    ///
+    /// @param which the setup the picker is told
+    /// @param memory the setup whose remembered set an empty one opens on
+    void open_on(picker::Setup which, mutators_memory::Setup memory) {
+        std::vector<picker::Chosen> chosen = runtime_.setup_chosen_mutators();
         MutatorPickerRequest request;
         request.setup = which;
         if (!chosen.empty()) {
-            request.set = chosen;
+            request.set = std::move(chosen);
             request.remembered = false;
         } else if (
             const std::optional<oa::data::mutators::Loadout> remembered =
-                runtime_.remembered_mutators(setup)
+                runtime_.remembered_mutators(memory)
         ) {
             request.set = chosen_from_loadout(*remembered);
             request.remembered = !request.set.empty();
         }
         Runtime* runtime = &runtime_;
-        request.used = [runtime, setup](std::vector<picker::Chosen> set) {
-            runtime->replace_setup_mutators(setup, std::move(set));
+        request.used = [runtime](std::vector<picker::Chosen> set) {
+            runtime->set_setup_mutators(std::move(set));
         };
         request.cancelled = [] {};
         runtime_.open_mutator_picker(std::move(request));
@@ -1740,6 +1727,45 @@ void Runtime::set_frontend_focus(int32_t index) {
             campaign_setup_focus_.clear();
     }
     rebuild_surface();
+}
+
+const std::vector<picker::Chosen>& Runtime::setup_mutators() const noexcept {
+    if (screen_ == Screen::new_campaign || screen_ == Screen::any_mission)
+        return campaign_mutators_;
+    return skirmish_mutators_;
+}
+
+bool Runtime::fill_setup_shown(SetupShown& shown) {
+    mp::BattleRoomMap map;
+    const bool battle = MutatorButtonAccess::screen_fonts(*this) != nullptr &&
+                        mp::multiplayer_battle_room_map(&map);
+    if (!battle && !button_shows(*this))
+        return false;
+    shown.kind = battle ? picker::Setup::multiplayer : picker_setup(*this);
+    shown.host = !battle || !map.joiner;
+    shown.level_names = built_in_level_names();
+    if (battle)
+        fill_room_seats(shown);
+    else
+        fill_setup_seats(shown);
+    return true;
+}
+
+std::vector<picker::Chosen> Runtime::setup_chosen_mutators() {
+    if (room_host_shows(*this)) {
+        const auto held = room_mutators();
+        const std::vector<oa::data::mutators::ResolvedMutator> current(held.begin(), held.end());
+        return chosen_from_resolved(current);
+    }
+    return setup_mutators();
+}
+
+void Runtime::set_setup_mutators(std::vector<picker::Chosen> set) {
+    if (room_host_shows(*this)) {
+        apply_room_mutators(std::move(set));
+        return;
+    }
+    replace_setup_mutators(memory_setup(*this), std::move(set));
 }
 
 void Runtime::replace_setup_mutators(

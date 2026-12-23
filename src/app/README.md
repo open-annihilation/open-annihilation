@@ -1811,8 +1811,11 @@ The mutator picker is one modal screen on the OA layer (`mutator-picker`),
 centred over the screen that asked, at the size class's dialog size, a
 window that moves by its title ([The OA layer](#the-oa-layer)). Its
 model and screen are
-[src/ui/mutator-picker](../ui/mutator-picker/README.md);
-`runtime_mutator_picker.cpp` hosts them. Mutators on the skirmish setup, the
+[src/ui/mutator-picker](../ui/mutator-picker/README.md); the OA layer
+hosts them for every game
+([src/ui/oa-layer](../ui/oa-layer/README.md), `setup_pickers.cpp`), and
+`runtime_mutator_picker.cpp` keeps Total Annihilation's feed and opens the
+picker for its screens. Mutators on the skirmish setup, the
 campaign launch and the host's battle room opens it, and a guest's
 Mutators button opens it read-only. It closes as Cancel
 when that screen goes or a match starts.
@@ -1826,7 +1829,8 @@ when that screen goes or a match starts.
   while a front-end dialog or a modal OA screen is up, without the layer's
   fonts, or while the picker is already open.
 - **The feed.** `MutatorPickerFeed` is where the list comes from. The
-  runtime's own feed, installed the first time the picker opens, lists the
+  runtime's own feed, installed the first time the picker opens, calls the
+  layer's one list builder (`build_mutator_inputs`), which lists the
   installed mutators (`list_installed`) and the catalogues' mutator entries,
   with each one's download, its badge, and why it cannot be switched on
   here. That list is rebuilt when the catalogues change, when the picture
@@ -1897,8 +1901,11 @@ The brain picker is one modal screen on the OA layer (`brain-picker`),
 centred over the screen that asked, at the size class's dialog size, a
 window that moves by its title ([The OA layer](#the-oa-layer)). Its
 model and screen are
-[src/ui/brain-picker](../ui/brain-picker/README.md);
-`runtime_brain_picker.cpp` hosts them. A seat's brain menu opens it with
+[src/ui/brain-picker](../ui/brain-picker/README.md); the OA layer hosts
+them for every game
+([src/ui/oa-layer](../ui/oa-layer/README.md), `setup_pickers.cpp`), and
+`runtime_brain_picker.cpp` keeps Total Annihilation's feed and opens the
+picker for its screens. A seat's brain menu opens it with
 Options... while the seat's brain has options
 ([Computer seats in the rooms](#computer-seats-in-the-rooms)), on that
 seat, its brain, its level and its options, over the skirmish setup, the
@@ -1915,9 +1922,9 @@ screen underneath goes or a match starts.
   running, while a front-end dialog or a modal OA screen is up, without
   the layer's fonts, or while the picker is already open.
 - **The feed.** `BrainPickerFeed` is where the list comes from. The
-  runtime's own feed, installed the first time the picker opens, lists the
-  built-in computer player and then each brain installed in the player's
-  Brains folder. A brain's name, description, level names and option labels
+  runtime's own feed, installed the first time the picker opens, calls the
+  layer's one list (`list_picker_brains`), which lists the built-in computer
+  player and then each brain installed in the player's Brains folder. A brain's name, description, level names and option labels
   are resolved for the language in use when that list is built. Its icon
   is decoded then and kept until the picker closes. `draw` and `tick` do
   not list the folder, read a manifest or decode an icon. The generation

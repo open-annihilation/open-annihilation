@@ -792,6 +792,31 @@ struct Runtime::BrainRoomScreen final : LayerScreen {
     /// @param runtime the runtime
     explicit BrainRoomScreen(Runtime& runtime) : runtime_(runtime) {}
 
+    /// Adds the computers this machine runs to the setup the layer is told
+    /// of, each numbered by its player id, which stays its own while seats
+    /// move. A ready player's computers are left out: their brain cannot
+    /// change. No seat is given a place: the rows are drawn here, in the
+    /// room's art. The room has no Difficulty, so the built-in player's
+    /// level is the seat's own.
+    ///
+    /// @param[in,out] shown the setup
+    void tell_setup(SetupShown& shown) const {
+        const Geometry laid = geometry(view_);
+        mp::Lobby& lobby = mp::multiplayer_lobby();
+        for (const SeatRow& row : laid.rows) {
+            if (!row.button || !row.enabled || row.player_id == 0)
+                continue;
+            const oa::Player& player = mp::slot_player(lobby, row.slot);
+            SetupSeat seat;
+            seat.slot = static_cast<int32_t>(row.player_id);
+            seat.name = std::string(player.name, ::strnlen(player.name, sizeof player.name));
+            seat.choice = row.choice;
+            shown.seats.push_back(std::move(seat));
+        }
+        shown.difficulty = brain::Difficulty::hard;
+        shown.level_fixed = false;
+    }
+
     /// Returns "brain-room".
     ///
     /// @return the name
@@ -2176,13 +2201,7 @@ struct Runtime::BrainRoomScreen final : LayerScreen {
         request.setup_difficulty = brain::Difficulty::hard;
         request.built_in_level_fixed = false;
         request.offer_every_seat = true;
-        Runtime* runtime = &runtime_;
-        const uint32_t player_id = row->player_id;
-        request.used = [runtime, player_id](picker::Choice choice, bool every) {
-            BrainRoomAccess::write(*runtime, mp::multiplayer_lobby(), player_id, choice, every);
-        };
-        request.cancelled = [] {};
-        runtime_.open_brain_picker(std::move(request));
+        runtime_.open_seat_brain_picker(std::move(request), static_cast<int32_t>(row->player_id));
     }
 
     Runtime& runtime_;               ///< the runtime whose room it shows over
@@ -2207,6 +2226,35 @@ struct Runtime::BrainRoomScreen final : LayerScreen {
     mutable std::optional<room::ScreenResources> art_{};
     mutable bool art_read_{}; ///< the battle room's art has been read
 };
+
+void Runtime::fill_room_seats(SetupShown& shown) {
+    if (LayerScreen* screen = oa_layer().find(screen_name))
+        static_cast<BrainRoomScreen*>(screen)->tell_setup(shown);
+}
+
+void Runtime::set_setup_brain(int32_t seat, const picker::Choice& choice, bool every_seat) {
+    mp::BattleRoomMap map;
+    if (mp::multiplayer_battle_room_map(&map)) {
+        BrainRoomAccess::write(
+            *this, mp::multiplayer_lobby(), static_cast<uint32_t>(seat), choice, every_seat
+        );
+        return;
+    }
+    if (screen_ == Screen::new_campaign || screen_ == Screen::any_mission) {
+        BrainSeatsAccess::write_campaign(*this, choice);
+        return;
+    }
+    BrainSeatsAccess::write(*this, seat, choice, every_seat);
+}
+
+void Runtime::open_seat_brain_picker(BrainPickerRequest request, int32_t seat) {
+    Runtime* runtime = this;
+    request.used = [runtime, seat](picker::Choice choice, bool every) {
+        runtime->set_setup_brain(seat, choice, every);
+    };
+    request.cancelled = [] {};
+    open_brain_picker(std::move(request));
+}
 
 void Runtime::keep_brain_room_screen() {
     note_room_computers(mp::multiplayer_lobby());

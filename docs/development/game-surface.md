@@ -159,6 +159,45 @@ game decides when they take input and draw, so that its own overlays stay over
 them: from an overlay on its main menu it hands them the input (`take_input`)
 and the picture (`draw`), and opens the Library or Settings when they ask.
 
+### The setup shown: mutators and brains
+
+| Member | What it answers | Total Annihilation |
+|---|---|---|
+| `setup_shown` | whether a setup shows and, in a `SetupShown`, which: skirmish, multiplayer or campaign, whether this machine hosts it, its computer seats, its difficulty, and where the layer's buttons stand | the skirmish setup, NEWGAME, Any Mission and the battle room, every place empty |
+| `chosen_mutators` | the set the setup will start with, which the mutator picker opens on | the room's list in the host's battle room, otherwise the campaign's or the skirmish's set |
+| `set_mutators` | takes the set USE THESE handed | `apply_room_mutators` in the battle room, otherwise `replace_setup_mutators` |
+| `set_brain` | takes the choice USE THIS handed for one seat, or for every computer seat | `apply_room_brain_choice` in the battle room, otherwise the skirmish seat or the campaign's computer player |
+
+The mutator picker and the brain picker are the layer's screens
+(`oa/ui/oa_layer/setup_pickers.hpp`), the same for every game. Each tick the
+layer asks `setup_shown`. For `mutators_button`, and for each seat's `button`,
+with a positive width and height it draws a kit button at that place of the
+front end's picture, lists it for automation (`oa.mutators`, `oa.brain.<slot>`)
+and opens the picker from it: the mutator picker on `chosen_mutators`, read
+only when `host` is false or the game has no `set_mutators`; the brain picker
+on the seat's `choice`, with the setup's `difficulty`, `level_fixed` and
+`level_names`. USE THESE calls `set_mutators` and USE THIS calls `set_brain`
+with the seat's `slot`; CANCEL calls neither. A seat's `slot` is the game's
+own number and comes back unchanged, so a game may number a seat by whatever
+stays the seat's while the picker is open.
+
+A place without a positive width and height draws no button. A game that
+draws its own buttons in its own art, as Total Annihilation does, leaves every
+place empty and opens the pickers itself with
+`oa::ui::oa_layer::open_mutator_picker` and `open_brain_picker`, handing each
+a request whose `used` calls its own setter. Without `setup_shown` the layer
+draws no button and opens no picker.
+
+What the pickers list comes from the engine, not from the game: the feeds in
+`EngineServices` (`mutator_picker_feed`, `brain_picker_feed`,
+`oa/app/shell/picker_feeds.hpp`). A feed builds its list with the layer's one
+list builder for each picker, `build_mutator_inputs` and `list_picker_brains`
+(`oa/ui/oa_layer/picker_lists.hpp`), from a sources record: the player's
+Mutators folder, the mod being played and the base game's id, the catalogue
+snapshot and the download queue for mutators; the installed brains, the income
+each level difficulty plays at in the game, the mods it lists and the
+expansions that are on for brains.
+
 ### The match
 
 | Member | What it answers | Total Annihilation |
@@ -214,6 +253,9 @@ header says the rest.
 | `game_switch_label` | the short name drawn on the game switch, `TA:K` over Total Annihilation |
 | `connection_badge` | the automation endpoint's connection |
 | `forget_room_reads`, `keep_setup_screens`, `keep_room_screens` | the interface's own screens over a setup or a network room |
+| `mutator_picker_feed`, `brain_picker_feed` | the lists the two pickers show, with the mutator picker's downloads and checks; the engine's own feeds, which a check may replace |
+| `downloads` | the download queue, which the mutator picker follows the downloads it queued by |
+| `mutator_list_hold`, `brain_list_hold` | what a picker and the engine's list builder share while the picker is open: the catalogue, the rows' pictures and the queued downloads |
 
 ## Input, and where notices stand
 
@@ -242,9 +284,14 @@ least:
 3. for a match: `match_loaded`, `match_layout`, `game_menu_shown` and `pause`;
    with `match_button_place` the OA Settings button stands in its in-match
    menu;
-4. `settings_facts` and `apply_game_rows` when it has rows of its own.
+4. `settings_facts` and `apply_game_rows` when it has rows of its own;
+5. for mutators and brains on its setups: `setup_shown` with the place of
+   each button, `chosen_mutators`, `set_mutators` and `set_brain`. The layer
+   draws the buttons and runs the pickers; the game keeps the set and the
+   seats' choices.
 
 Everything else has a default that suits a game without the feature: no rows of
-its own, no fonts of its own, no sounds, no screens of its own.
+its own, no fonts of its own, no sounds, no screens of its own, no mutator or
+brain button.
 It writes nothing for the window, gamma, touch, text input, fonts, icons, key
 layouts or preferences.

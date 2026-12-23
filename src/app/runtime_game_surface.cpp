@@ -626,6 +626,21 @@ GameSurface Runtime::game_surface() {
     game.screen_registry = [](void* context) -> const ScreenRegistry* {
         return &runtime_of(context).screens_;
     };
+    // The setup shown. The screens draw their own buttons, so the layer
+    // draws none; USE THESE and USE THIS come back through the two setters.
+    game.setup_shown = [](void* context, SetupShown& shown) {
+        return runtime_of(context).fill_setup_shown(shown);
+    };
+    game.chosen_mutators = [](void* context) {
+        return runtime_of(context).setup_chosen_mutators();
+    };
+    game.set_mutators = [](void* context, std::vector<oa::ui::mutator_picker::Chosen> set) {
+        runtime_of(context).set_setup_mutators(std::move(set));
+    };
+    game.set_brain =
+        [](void* context, int32_t slot, const oa::ui::brain_picker::Choice& choice, bool every) {
+            runtime_of(context).set_setup_brain(slot, choice, every);
+        };
     game.keep_own_screens = [](void* context) {
         runtime_of(context).keep_enhanced_skirmish_screen();
     };
@@ -799,6 +814,15 @@ EngineServices Runtime::engine_services() {
         runtime.follow_mutator_room_chat();
         runtime.keep_get_map_screen();
     };
+    // The mutator picker and the brain picker. The feeds are the runtime's
+    // own until a check replaces them (set_mutator_picker_feed).
+    engine.mutator_picker_feed = &mutator_picker_feed_;
+    engine.brain_picker_feed = &brain_picker_feed_;
+    engine.downloads = [](void* context) { return runtime_of(context).content_downloads().view(); };
+    engine.mutator_list_hold = [](void* context) {
+        return &runtime_of(context).mutator_list_hold();
+    };
+    engine.brain_list_hold = [](void* context) { return &runtime_of(context).brain_list_hold(); };
     return engine;
 }
 

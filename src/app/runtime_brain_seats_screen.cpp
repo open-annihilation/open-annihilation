@@ -1032,6 +1032,27 @@ struct Runtime::BrainSeatsScreen final : LayerScreen {
     /// @param runtime the runtime
     explicit BrainSeatsScreen(Runtime& runtime) : runtime_(runtime) {}
 
+    /// Adds the seats that have a button to the setup the layer is told of,
+    /// with the difficulty the setup shows, which the built-in player's
+    /// level follows here. No seat is given a place: the buttons are drawn
+    /// here, in the room's art.
+    ///
+    /// @param[in,out] shown the setup
+    void tell_setup(SetupShown& shown) const {
+        const Geometry laid = geometry(view_);
+        const bool campaign = campaign_screen();
+        for (const SeatButton& button : laid.buttons) {
+            SetupSeat seat;
+            seat.slot = button.slot;
+            seat.name = campaign ? std::string(oa::data::languages::interface_text(word_computer))
+                                 : seat_title(button.slot);
+            seat.choice = button.choice;
+            shown.seats.push_back(std::move(seat));
+        }
+        shown.difficulty = difficulty_of(difficulty_stage());
+        shown.level_fixed = true;
+    }
+
     /// Returns "brain-seats".
     ///
     /// @return the name
@@ -2533,15 +2554,7 @@ struct Runtime::BrainSeatsScreen final : LayerScreen {
         request.setup_difficulty = difficulty_of(difficulty_stage());
         request.built_in_level_fixed = true;
         request.offer_every_seat = !campaign;
-        Runtime* runtime = &runtime_;
-        request.used = [runtime, slot, campaign](picker::Choice choice, bool every) {
-            if (campaign)
-                BrainSeatsAccess::write_campaign(*runtime, choice);
-            else
-                BrainSeatsAccess::write(*runtime, slot, choice, every);
-        };
-        request.cancelled = [] {};
-        runtime_.open_brain_picker(std::move(request));
+        runtime_.open_seat_brain_picker(std::move(request), slot);
     }
 
     Runtime& runtime_;               ///< the runtime whose setup it shows over
@@ -2565,6 +2578,11 @@ struct Runtime::BrainSeatsScreen final : LayerScreen {
     /// One face per seat, for face_stamp_.
     mutable std::vector<SlotFace> face_slots_{};
 };
+
+void Runtime::fill_setup_seats(SetupShown& shown) {
+    if (LayerScreen* screen = oa_layer().find(screen_name))
+        static_cast<BrainSeatsScreen*>(screen)->tell_setup(shown);
+}
 
 void Runtime::keep_brain_seats_screen() {
     OaLayer& layer = oa_layer();
