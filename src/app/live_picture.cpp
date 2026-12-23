@@ -24,6 +24,7 @@
 #include <limits>
 #include <stdexcept>
 #include <string_view>
+#include <tuple>
 #include <type_traits>
 
 namespace oa::app {
@@ -506,6 +507,66 @@ LivePicture::check_device(RendererHost& host, SDL_GPUDevice* device, bool forced
               << std::flush;
     host.note_full_3d_check(result.passed);
     return result;
+}
+
+void WindowTextureRelease::operator()(SDL_Texture* texture) const noexcept {
+    SDL_DestroyTexture(texture);
+}
+
+void LivePicture::drop_window_texture() noexcept {
+    window = {};
+}
+
+SDL_Texture* LivePicture::window_texture(
+    SDL_Renderer* renderer,
+    SDL_GPUTexture* shown,
+    uint32_t width,
+    uint32_t height,
+    std::string& error
+) {
+#if SDL_VERSION_ATLEAST(3, 4, 0)
+    const auto* const device = SDL_GetPointerProperty(
+        SDL_GetRendererProperties(renderer), SDL_PROP_RENDERER_GPU_DEVICE_POINTER, nullptr
+    );
+    if (shown == nullptr || device == nullptr ||
+        device != turned([](const auto& parts) { return parts.gpu.shared_device; })) {
+        drop_window_texture();
+        error = "the window's renderer does not draw on the picture's device";
+        return nullptr;
+    }
+    if (window.texture && window.source == shown && window.renderer == renderer &&
+        window.texture->w == static_cast<int>(width) &&
+        window.texture->h == static_cast<int>(height))
+        return window.texture.get();
+    drop_window_texture();
+    // The card's own texture, drawn by the window's renderer on the device
+    // it was made on: RGBA8, opaque, one texel a pixel.
+    const SDL_PropertiesID properties = SDL_CreateProperties();
+    SDL_SetNumberProperty(
+        properties, SDL_PROP_TEXTURE_CREATE_FORMAT_NUMBER, SDL_PIXELFORMAT_RGBA32
+    );
+    SDL_SetNumberProperty(
+        properties, SDL_PROP_TEXTURE_CREATE_ACCESS_NUMBER, SDL_TEXTUREACCESS_STATIC
+    );
+    SDL_SetNumberProperty(properties, SDL_PROP_TEXTURE_CREATE_WIDTH_NUMBER, width);
+    SDL_SetNumberProperty(properties, SDL_PROP_TEXTURE_CREATE_HEIGHT_NUMBER, height);
+    SDL_SetPointerProperty(properties, SDL_PROP_TEXTURE_CREATE_GPU_TEXTURE_POINTER, shown);
+    window.texture.reset(SDL_CreateTextureWithProperties(renderer, properties));
+    SDL_DestroyProperties(properties);
+    if (!window.texture || !SDL_SetTextureBlendMode(window.texture.get(), SDL_BLENDMODE_NONE) ||
+        !SDL_SetTextureScaleMode(window.texture.get(), SDL_SCALEMODE_NEAREST)) {
+        error = std::string("the window cannot draw the card's picture: ") + SDL_GetError();
+        drop_window_texture();
+        return nullptr;
+    }
+    window.source = shown;
+    window.renderer = renderer;
+    return window.texture.get();
+#else
+    std::ignore = std::tie(renderer, shown, width, height);
+    error = "the window draws the card's pictures with SDL 3.4 or later";
+    return nullptr;
+#endif
 }
 
 /// The place in the scene's atlas of the alpha of the texel at (u, v).

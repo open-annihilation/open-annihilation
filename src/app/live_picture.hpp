@@ -25,10 +25,15 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
 #include <vector>
+
+struct SDL_GPUTexture;
+struct SDL_Renderer;
+struct SDL_Texture;
 
 namespace oa::app {
 
@@ -243,6 +248,21 @@ struct PictureDrawn {
     uint32_t supersample{1};
 };
 
+/// Destroys a texture of the window's renderer.
+struct WindowTextureRelease {
+    /// Destroys it.
+    ///
+    /// @param texture the texture
+    void operator()(SDL_Texture* texture) const noexcept;
+};
+
+/// The window's own texture of a picture that stays on the card.
+struct WindowPicture {
+    std::unique_ptr<SDL_Texture, WindowTextureRelease> texture{};
+    SDL_GPUTexture* source{}; ///< the card's texture it shows
+    SDL_Renderer* renderer{}; ///< the renderer it was made on
+};
+
 /// A battle's scenes, card renderer and last drawn triangles.
 struct LivePicture {
     /// Full 3D's scene, set-aside scene and card renderer, which draw the
@@ -269,6 +289,8 @@ struct LivePicture {
     uint64_t picked_ground_revision{};
     std::size_t picked_ground_vertices{};
     renderer_live_camera::Matrix picked_projection{};
+    /// What window_texture made, let go before the card's side of it.
+    WindowPicture window{};
 
     /// Holds the card a turned view is to be drawn on to the processor, once
     /// per device (run_full_3d_check). The host remembers a pass, and names
@@ -279,6 +301,29 @@ struct LivePicture {
     /// @param forced_failure fail as a card that places a vertex wrongly would
     /// @return what was found; a pass remembered from another run counts
     static Full3dCheck check_device(RendererHost& host, SDL_GPUDevice* device, bool forced_failure);
+
+    /// Gives a picture the card keeps to the window's renderer, with nothing
+    /// read back or sent: a texture of the renderer that is the card's own.
+    /// It is made once for each picture's texture and size, and dropped
+    /// (drop_window_texture) before the renderer goes.
+    ///
+    /// @param renderer the window's renderer, not null
+    /// @param shown the card's texture, on the device this picture draws on
+    /// @param width its size
+    /// @param height and down
+    /// @param[out] error why the window cannot draw it
+    /// @return the texture, this object's; null where the renderer does not
+    ///     draw on the picture's device, or SDL refuses it
+    SDL_Texture* window_texture(
+        SDL_Renderer* renderer,
+        SDL_GPUTexture* shown,
+        uint32_t width,
+        uint32_t height,
+        std::string& error
+    );
+
+    /// Lets go of the texture window_texture made, before its renderer goes.
+    void drop_window_texture() noexcept;
 
     /// Draws one turned picture, for every game: builds the scene, lays the
     /// sun's shadows on it, has the card draw it and rebuilds the pick while

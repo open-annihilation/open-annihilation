@@ -634,6 +634,20 @@ void test_no_card_presentation_on_software() {
     OA_CHECK(host.renderer() == made);
     host.present_walked();
     OA_CHECK(host.renderer() == made && !host.presenting_on_card());
+    // Following a view that does not turn drops nothing. One that turns is
+    // refused, once the textures are gone, and the renderer still draws.
+    int dropped = 0;
+    const auto drop = [&dropped] { ++dropped; };
+    OA_CHECK(
+        host.follow_presentation(false, drop, error) == oa::app::PresentationChange::none &&
+        dropped == 0 && error.empty()
+    );
+    OA_CHECK(
+        host.follow_presentation(true, drop, error) == oa::app::PresentationChange::refused &&
+        dropped == 1 && !error.empty()
+    );
+    OA_CHECK(host.renderer() != nullptr && !host.presenting_on_card());
+    OA_CHECK(SDL_RenderClear(host.renderer()) && SDL_RenderPresent(host.renderer()));
     host.close();
     OA_CHECK(host.renderer() == nullptr);
     close_window(window);

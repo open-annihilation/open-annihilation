@@ -750,6 +750,14 @@ Result compose_overlay(Context& context, const Overlay& overlay, std::string& er
 /// @return the texture, owned by the context
 [[nodiscard]] SDL_GPUTexture* composed(const Context& context);
 
+/// Returns the picture the last frame left on the card, before any overlay:
+/// RGBA8, the picture's size, opaque, sampled. It lasts until the next
+/// render().
+///
+/// @param context the persistent GPU resources
+/// @return the texture, owned by the context; null where the last frame was read back
+[[nodiscard]] SDL_GPUTexture* kept_picture(const Context& context);
+
 /// Reads back the picture the last frame left on the card, as render() reads
 /// it back otherwise, waiting for the card to finish it.
 ///

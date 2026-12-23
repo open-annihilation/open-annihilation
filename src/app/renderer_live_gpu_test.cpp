@@ -4998,6 +4998,7 @@ void compact_marker_readback() {
                     if (!frame(true, illumination, aa, projection, true, wet))
                         return;
                     OA_CHECK(contexts[1].kept_on_card && pixels[1].empty());
+                    OA_CHECK(oa::app::renderer_live_gpu::kept_picture(contexts[1]) != nullptr);
                 }
                 OA_CHECK(read_picture(contexts[1], pixels[1], error) == Result::success);
                 OA_CHECK(pixels[1] == expected);

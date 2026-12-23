@@ -1191,6 +1191,20 @@ void RendererHost::present_walked() {
         );
 }
 
+PresentationChange RendererHost::follow_presentation(
+    bool on_card, const std::function<void()>& drop, std::string& error
+) {
+    error.clear();
+    if (on_card == presenting_on_card_)
+        return PresentationChange::none;
+    drop();
+    if (!on_card) {
+        present_walked();
+        return PresentationChange::made;
+    }
+    return present_on_card(error) ? PresentationChange::made : PresentationChange::refused;
+}
+
 bool RendererHost::presenting_on_card() const noexcept {
     return presenting_on_card_;
 }

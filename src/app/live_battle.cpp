@@ -100,12 +100,15 @@ struct LiveBattle::Parts {
     materials::MapLight sun{};
     bool drawn{}; ///< the triangles are those of a picture that was drawn
     LiveMachine machine{};
+    RendererHost* window{}; ///< the window's renderer, which `ready` was last given
     /// The drawing threads, made for the first picture; null for one alone.
     std::unique_ptr<oa::platform::job_pool::Pool> pool{};
     /// Whether the held device places models as the processor does, once asked.
     std::optional<bool> sound{};
     float map_width{};
     float map_height{};
+    uint32_t width{}; ///< the last picture's size
+    uint32_t height{};
 
     bool ready(RendererHost* host);
     void release();
@@ -113,6 +116,7 @@ struct LiveBattle::Parts {
     draw(const LiveView& view, std::span<uint32_t> pixels, LiveCounts& counts, std::string& error);
     void forget();
     oa::platform::job_pool::Pool* drawing_threads();
+    bool read_back(std::span<uint32_t> pixels, std::string& error);
 };
 
 bool LiveBattle::Parts::ready(RendererHost* host) {
@@ -120,6 +124,7 @@ bool LiveBattle::Parts::ready(RendererHost* host) {
     // Another window's device takes nothing over from the last one's.
     if (held->full.gpu.shared_device != device)
         release();
+    window = host;
     auto& card = held->full.gpu;
     card.shared_device = device;
 #if OA_SELF_CHECKS
@@ -157,6 +162,7 @@ void LiveBattle::Parts::release() {
     forget();
     held = std::make_unique<LivePicture>();
     sound.reset();
+    window = nullptr;
 }
 
 oa::platform::job_pool::Pool* LiveBattle::Parts::drawing_threads() {
@@ -273,7 +279,9 @@ LiveStop LiveBattle::Parts::draw(
         if (laid != nullptr && sun_shadow_check_on())
             sun_shadow_report_battle(view.name, scene, laid->shadows);
     };
-    parts.gpu.keep_on_card = false;
+    // A window that presents through the picture's device draws it from there.
+    parts.gpu.keep_on_card =
+        window != nullptr && window->presenting_on_card() && parts.gpu.shared_device != nullptr;
     const auto made = held->draw_picture(parts, order, error);
     counts.by_processor = made.by_processor;
     counts.supersample = made.supersample;
@@ -282,14 +290,33 @@ LiveStop LiveBattle::Parts::draw(
         return scene.out_of_room ? LiveStop::room : LiveStop::failed;
     if (made.result == Result::unavailable)
         return LiveStop::unavailable;
-    if (made.result != Result::success || held->rgba.size() != pixels.size() * rgba_channels)
+    if (made.result != Result::success)
         return LiveStop::failed;
-    pack_pixels(held->rgba, pixels);
+    counts.on_card = !made.by_processor && parts.gpu.kept_on_card;
+    if (!counts.on_card) {
+        if (held->rgba.size() != pixels.size() * rgba_channels)
+            return LiveStop::failed;
+        pack_pixels(held->rgba, pixels);
+    }
+    width = order.width;
+    height = order.height;
     constexpr float cell = oa::present::scene::terrain_cell_edge;
     map_width = static_cast<float>(terrain->cells_x) * cell;
     map_height = static_cast<float>(terrain->cells_y) * cell;
     drawn = true;
     return LiveStop::none;
+}
+
+bool LiveBattle::Parts::read_back(std::span<uint32_t> pixels, std::string& error) {
+    if (renderer_live_gpu::read_picture(held->full.gpu, held->rgba, error) !=
+        renderer_live_gpu::Result::success)
+        return false;
+    if (held->rgba.size() != pixels.size() * rgba_channels) {
+        error = "The card's picture has another size.";
+        return false;
+    }
+    pack_pixels(held->rgba, pixels);
+    return true;
 }
 
 LiveBattle::LiveBattle(const LiveMachine& machine) : parts_(std::make_unique<Parts>()) {
@@ -328,6 +355,26 @@ LivePictureHooks LiveBattle::hooks() noexcept {
         const auto stop = static_cast<Parts*>(context)->draw(view, pixels, counts, error);
         oa::base::float_precision::restore_program_float_control();
         return stop;
+    };
+    hooks.texture = [](void* context, SDL_Renderer* renderer, std::string& error) {
+        auto& parts = *static_cast<Parts*>(context);
+        auto* const shown = parts.held->window_texture(
+            renderer,
+            renderer_live_gpu::kept_picture(parts.held->full.gpu),
+            parts.width,
+            parts.height,
+            error
+        );
+        oa::base::float_precision::restore_program_float_control();
+        return shown;
+    };
+    hooks.read_back = [](void* context, std::span<uint32_t> pixels, std::string& error) {
+        const bool read = static_cast<Parts*>(context)->read_back(pixels, error);
+        oa::base::float_precision::restore_program_float_control();
+        return read;
+    };
+    hooks.drop_texture = [](void* context) {
+        static_cast<Parts*>(context)->held->drop_window_texture();
     };
     hooks.ground_hit =
         [](void* context, float x, float y) -> std::optional<std::array<int32_t, 3>> {

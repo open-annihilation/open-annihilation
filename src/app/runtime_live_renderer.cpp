@@ -384,15 +384,15 @@ void Runtime::release_live_renderer() noexcept {
     // The registration goes before the context. Its teardown makes nothing
     // of its own; the context's destructor releases the device, as before.
     clear_engine_live_picture();
-    // The window's texture shows the card's, which goes with the renderer.
-    if (turned_world_tex_ != nullptr)
-        SDL_DestroyTexture(turned_world_tex_);
-    turned_world_tex_ = nullptr;
-    turned_world_source_ = nullptr;
     if (options_.check_live_renderer && ground_query_observations.watching && live_renderer_)
         ++ground_query_observations.destructions;
     live_renderer_.reset();
     camera_->reset_pose();
+}
+
+void Runtime::drop_turned_window_texture() noexcept {
+    if (live_renderer_)
+        live_renderer_->drop_window_texture();
 }
 
 void Runtime::follow_card_presentation() {
@@ -406,16 +406,20 @@ void Runtime::follow_card_presentation() {
         live_renderer_->turned([](const auto& parts) {
             return parts.gpu.shared_device != nullptr && !parts.gpu.device_unavailable;
         });
-    if (wanted == host.presenting_on_card())
-        return;
-    // Every texture made on the renderer goes with it, and each is made
-    // again as it is drawn, as after a device reset.
-    forget_render_textures();
-    sdl_.renderer = nullptr;
     std::string error;
-    if (!wanted) {
-        host.present_walked();
-    } else if (!host.present_on_card(error)) {
+    const auto change = host.follow_presentation(
+        wanted,
+        [&] {
+            // Every texture made on the renderer goes with it, and each is
+            // made again as it is drawn, as after a device reset.
+            forget_render_textures();
+            sdl_.renderer = nullptr;
+        },
+        error
+    );
+    if (change == PresentationChange::none)
+        return;
+    if (change == PresentationChange::refused) {
         card_presentation_refused_ = true;
         std::cout << graphics_log_prefix << "the 3D view's pictures are read back: " << error
                   << '\n'
@@ -582,44 +586,10 @@ SDL_Texture* Runtime::compose_turned_overlay() {
         return std::remove_cvref_t<decltype(parts)>::composed(parts.gpu);
     })
                                                           : nullptr;
-#if SDL_VERSION_ATLEAST(3, 4, 0)
-    if (composed != nullptr && (turned_world_tex_ == nullptr || turned_world_source_ != composed ||
-                                turned_world_tex_->w != static_cast<int>(width) ||
-                                turned_world_tex_->h != static_cast<int>(height))) {
-        if (turned_world_tex_ != nullptr)
-            SDL_DestroyTexture(turned_world_tex_);
-        turned_world_source_ = nullptr;
-        // The card's own texture, drawn by the window's renderer on the
-        // device it was made on: RGBA8, opaque, one texel a pixel.
-        const SDL_PropertiesID properties = SDL_CreateProperties();
-        SDL_SetNumberProperty(
-            properties, SDL_PROP_TEXTURE_CREATE_FORMAT_NUMBER, SDL_PIXELFORMAT_RGBA32
-        );
-        SDL_SetNumberProperty(
-            properties, SDL_PROP_TEXTURE_CREATE_ACCESS_NUMBER, SDL_TEXTUREACCESS_STATIC
-        );
-        SDL_SetNumberProperty(properties, SDL_PROP_TEXTURE_CREATE_WIDTH_NUMBER, width);
-        SDL_SetNumberProperty(properties, SDL_PROP_TEXTURE_CREATE_HEIGHT_NUMBER, height);
-        SDL_SetPointerProperty(properties, SDL_PROP_TEXTURE_CREATE_GPU_TEXTURE_POINTER, composed);
-        turned_world_tex_ = SDL_CreateTextureWithProperties(sdl_.renderer, properties);
-        SDL_DestroyProperties(properties);
-        if (turned_world_tex_ != nullptr &&
-            (!SDL_SetTextureBlendMode(turned_world_tex_, SDL_BLENDMODE_NONE) ||
-             !SDL_SetTextureScaleMode(turned_world_tex_, SDL_SCALEMODE_NEAREST))) {
-            SDL_DestroyTexture(turned_world_tex_);
-            turned_world_tex_ = nullptr;
-        }
-        if (turned_world_tex_ == nullptr)
-            error = std::string("the window cannot draw the card's picture: ") + SDL_GetError();
-        else
-            turned_world_source_ = composed;
-    }
-#else
-    composed = nullptr;
-    error = "the window draws the card's pictures with SDL 3.4 or later";
-#endif
-    if (composed != nullptr && turned_world_tex_ != nullptr)
-        return turned_world_tex_;
+    if (composed != nullptr)
+        if (SDL_Texture* const shown =
+                live.window_texture(sdl_.renderer, composed, width, height, error))
+            return shown;
     std::cout << graphics_log_prefix << "the 3D view's pictures are read back: " << error << '\n'
               << std::flush;
     // The frame is presented as the processor's, read back, and so is

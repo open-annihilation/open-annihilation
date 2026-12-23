@@ -11504,12 +11504,15 @@ class Runtime final : public menu::Host,
     void release_live_renderer() noexcept;
     /// Makes the window present through the card's device while the turned
     /// 3D view shows in a window, and through the renderer the walk made
-    /// otherwise (RendererHost::present_on_card, present_walked), at the
+    /// otherwise (RendererHost::follow_presentation), at the
     /// start of a frame: every texture made on the renderer goes first and
     /// each is made again as it is drawn. Where the window cannot present
     /// through the device the turned view reads its pictures back, as it
     /// always has, for the rest of the run.
     void follow_card_presentation();
+    /// Lets go of the window's texture of the turned frame, before the
+    /// window's renderer goes.
+    void drop_turned_window_texture() noexcept;
     /// Tells whether the frame being drawn left its turned picture on the
     /// card, its world layer the overlay canvas the painters paint
     /// (renderer_live_overlay.hpp), which the card adds to the picture as it
@@ -25779,12 +25782,6 @@ class Runtime final : public menu::Host,
     std::vector<oa::ui::hud::HealthBar> drawn_health_bars_{};
     SDL_Texture* match_hud_tex_ = nullptr;
     TiledTexture match_world_tex_;
-    /// The window's texture of the turned frame the card composed
-    /// (renderer_live_gpu::composed), made on the device it was drawn on;
-    /// null until a turned frame on the card is presented.
-    SDL_Texture* turned_world_tex_ = nullptr;
-    /// The card's texture the window's texture shows.
-    const void* turned_world_source_ = nullptr;
     /// The frame being drawn is drawn to be presented (render), not for a
     /// check, a poster or a picture in memory.
     bool presenting_frame_ = false;

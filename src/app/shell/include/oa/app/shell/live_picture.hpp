@@ -16,6 +16,9 @@
 #include <string>
 #include <string_view>
 
+struct SDL_Renderer;
+struct SDL_Texture;
+
 namespace oa::present {
 struct GameRenderProfile;
 
@@ -105,6 +108,9 @@ struct LiveCounts {
     /// The processor drew it, in the order the scene lists its triangles, for
     /// a check on a machine without a graphics device.
     bool by_processor{};
+    /// The picture stays on the card, which the window presents through, and
+    /// `pixels` was not written: LivePictureHooks::texture gives it.
+    bool on_card{};
 };
 
 /// Why no picture was drawn.
@@ -140,10 +146,11 @@ struct LivePictureHooks {
     ///
     /// @param context LivePictureHooks::context
     /// @param view the frame and the camera
-    /// @param[out] pixels one opaque XRGB pixel for each of the picture's
+    /// @param[out] pixels one opaque XRGB pixel for each of the picture's,
+    ///     untouched where LiveCounts::on_card says it stays on the card
     /// @param[out] counts what it was drawn from
     /// @param[out] error why it was not drawn
-    /// @return LiveStop::none once `pixels` holds it
+    /// @return LiveStop::none once `pixels` or the card holds it
     LiveStop (*draw)(
         void* context,
         const LiveView& view,
@@ -151,6 +158,31 @@ struct LivePictureHooks {
         LiveCounts& counts,
         std::string& error
     ){};
+
+    /// Gives the last picture, left on the card, to the window's renderer,
+    /// with nothing read back or sent.
+    ///
+    /// @param context LivePictureHooks::context
+    /// @param renderer the window's renderer
+    /// @param[out] error why it cannot draw it
+    /// @return the renderer's texture of it, good until the next picture or
+    ///     drop_texture; null where the renderer cannot draw it
+    SDL_Texture* (*texture)(void* context, SDL_Renderer* renderer, std::string& error){};
+
+    /// Reads back the last picture, left on the card, where `texture` could
+    /// not give it.
+    ///
+    /// @param context LivePictureHooks::context
+    /// @param[out] pixels one opaque XRGB pixel for each of the picture's
+    /// @param[out] error the call that failed
+    /// @return true once `pixels` holds it
+    bool (*read_back)(void* context, std::span<uint32_t> pixels, std::string& error){};
+
+    /// Lets go of what `texture` made. A window calls it before it makes its
+    /// renderer again on a device that stays.
+    ///
+    /// @param context LivePictureHooks::context
+    void (*drop_texture)(void* context){};
 
     /// Finds the ground the last picture shows at one of its points.
     ///

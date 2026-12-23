@@ -19,7 +19,8 @@
 
 namespace oa::app {
 class RendererHost;
-}
+struct LivePictureHooks;
+} // namespace oa::app
 struct SDL_Renderer;
 struct SDL_Texture;
 
@@ -84,7 +85,11 @@ struct CardView {
     /// pixel for each of view_width by view_height: it is laid down as it is
     /// and the frame is not drawn.
     std::span<const uint32_t> drawn{};
-    /// The samples along each axis of a pixel `drawn` was reduced from.
+    /// The table that drew the battlefield's picture and left it on the card,
+    /// which gives it to the renderer; null where `drawn` or the frame is the
+    /// picture.
+    const oa::app::LivePictureHooks* kept{};
+    /// The samples along each axis of a pixel `drawn` or `kept` was reduced from.
     uint32_t drawn_supersample{1};
 };
 
@@ -101,6 +106,9 @@ enum class CardStop : uint8_t {
 struct CardResult {
     CardStop stop{CardStop::none};
     std::string reason{}; ///< why; a failed call's text starts with the call
+    /// Why a picture left on the card (CardView::kept) had to be read back
+    /// and sent to the renderer; empty where it was not.
+    std::string read_back{};
 };
 
 /// What the card drew of the last picture.
@@ -199,6 +207,10 @@ struct CardPort {
     void* context{};
     /// Tells whether the card may draw the next frame (Window::card_ready).
     bool (*ready)(void* context){};
+    /// Tells the window, before `ready`, whether the next battle is seen
+    /// turned, so that it presents through the device the turned view draws
+    /// on (Window::Parts::follow_card). Null: nothing presents.
+    void (*follow)(void* context, bool turned){};
     /// Draws a battle (Window::draw_card), and counts what it drew.
     CardResult (*draw)(void* context, const CardView& view, CardCounts& counts){};
     /// Reads the last picture back (BattleCard::read_back); false once it is

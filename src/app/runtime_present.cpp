@@ -691,10 +691,7 @@ void Runtime::destroy_match_layer_textures() {
         match_hud_tex_ = nullptr;
     }
     match_world_tex_.reset();
-    if (turned_world_tex_ != nullptr)
-        SDL_DestroyTexture(turned_world_tex_);
-    turned_world_tex_ = nullptr;
-    turned_world_source_ = nullptr;
+    drop_turned_window_texture();
     if (match_cursor_tex_ != nullptr) {
         SDL_DestroyTexture(match_cursor_tex_);
         match_cursor_tex_ = nullptr;

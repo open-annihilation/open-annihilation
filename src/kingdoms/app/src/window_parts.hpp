@@ -16,6 +16,7 @@
 #include "oa/app/shell/memory_guard.hpp"
 #include "oa/app/shell/render_host.hpp"
 #include "oa/app/shell/scaled_world.hpp"
+#include "oa/platform/render_probe.hpp"
 #include "oa/ui/kit/input.hpp"
 #include "oa/ui/settings/settings.hpp"
 
@@ -23,6 +24,7 @@
 
 #include <cstdint>
 #include <deque>
+#include <filesystem>
 #include <memory>
 #include <optional>
 #include <string>
@@ -75,6 +77,12 @@ struct Window::Parts {
     /// The packed frame over the card's picture.
     oa::app::TiledTexture over_card{};
     uint32_t card_frames{}; ///< battle frames the card was given
+    /// The window cannot present the turned view from the card in this run,
+    /// so its pictures are read back.
+    bool card_presentation_refused{};
+    /// What the probe found of the renderer the window presents the turned
+    /// view through, while it does.
+    std::optional<oa::platform::render_probe::AdapterFacts> card_facts{};
     /// The renderer that drew the last battle frame shown.
     std::optional<oa::ui::engine_settings::Renderer> last_drawn{};
 
@@ -89,6 +97,34 @@ struct Window::Parts {
     /// Tells whether the card may draw the next battle frame, opening it the
     /// first time (CardPort::ready).
     bool card_ready();
+
+    /// Makes the window present through the device the turned view draws on
+    /// while that view shows, and through the walk's renderer otherwise. The
+    /// textures go with the old renderer, and each is made again as it is
+    /// drawn.
+    ///
+    /// @param turned the next frame shows the turned view, drawn by a card
+    void follow_card(bool turned);
+
+    /// Has the turned view's pictures read back for the rest of the run, as
+    /// they are where the window cannot present them from the card.
+    ///
+    /// @param reason why
+    void refuse_card_presentation(const std::string& reason);
+
+    /// Opens the battle's card on the window's renderer.
+    ///
+    /// @return CardStop::none once it can draw
+    [[nodiscard]] CardResult open_card();
+
+    /// Takes a failure of the battle's card. One that comes while the window
+    /// presents the turned view from the card puts the window back on the
+    /// walk's renderer, where the next frame is drawn; any other stops the
+    /// card (drop_card).
+    ///
+    /// @param failure why it failed
+    /// @return true when the window left the card's renderer
+    bool take_card_failure(const CardResult& failure);
 
     /// Stops the card for the run: strikes a failed call against the driver,
     /// ends the stage of its first frames and gives its pictures back.
@@ -119,8 +155,20 @@ struct Window::Parts {
     /// @param frame_width the frame's width, in its own pixels
     void draw_dialog(const DialogLayer& layer, const SDL_FRect& frame, int frame_width);
 
+    /// Shows a frame, as Window::present is asked to; `layer` is its dialog.
+    void show(
+        const oa::kingdoms::present::surface::Frame& frame,
+        bool changed,
+        const std::filesystem::path* snapshot,
+        const DialogLayer* layer,
+        const BattleShown* battle
+    );
+
     /// Destroys every texture made on the renderer.
     void drop_textures() noexcept;
+
+    /// Lets go of what the turned view made on the host's device, which may go.
+    void release_live() noexcept;
 
     /// Makes the renderer again after a lost device, with a new texture.
     void remake();

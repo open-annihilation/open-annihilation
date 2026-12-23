@@ -430,6 +430,12 @@ if(BUILD_TESTING)
       oa-kingdoms-sim-visibility oa-kingdoms-present-core oa-present-card-scene-test-card oa-test-support oa-options)
     add_test(NAME kingdoms-app-renderer-ladder COMMAND oa-kingdoms-app-renderer-ladder-test)
 
+    add_executable(oa-kingdoms-app-match-card-test tests/match_card_test.cpp)
+    target_include_directories(oa-kingdoms-app-match-card-test PRIVATE src)
+    target_link_libraries(oa-kingdoms-app-match-card-test PRIVATE oa-kingdoms-app
+      oa-test-support oa-options SDL3::SDL3)
+    add_test(NAME kingdoms-app-match-card COMMAND oa-kingdoms-app-match-card-test)
+
     # The installed models, by the game's own layers and by the shared card
     # scene, and a pack's model as the turned view's builder draws it.
     add_executable(oa-kingdoms-app-card-models-test tests/card_models_test.cpp)

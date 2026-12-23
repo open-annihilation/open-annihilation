@@ -6,6 +6,7 @@
 #include "oa/app/card.hpp"
 #include "oa/app/card/executor.hpp"
 #include "oa/app/shell/card_picture.hpp"
+#include "oa/app/shell/live_picture.hpp"
 #include "oa/app/shell/render_policy.hpp"
 #include "oa/app/shell/scaled_world.hpp"
 #include "oa/base/float_precision.hpp"
@@ -81,6 +82,9 @@ struct BattleCard::Parts {
     bool drawn{}; ///< the target holds a whole picture
     card::CardFrame frame{};
     CardCounts counts{};
+    /// A picture the renderer could not draw from the card, and why.
+    std::vector<uint32_t> taken{};
+    std::string read_back{};
 
     /// Tells whether the machine has room for more.
     static bool fits(void* context, std::size_t bytes) {
@@ -217,31 +221,47 @@ void BattleCard::Parts::lay(const CardView& view) {
     ensure_target(view);
     counts = {};
     drawn = false;
-    const std::unique_ptr<SDL_Texture, Release> picture{SDL_CreateTexture(
-        renderer,
-        SDL_PIXELFORMAT_XRGB8888,
-        SDL_TEXTUREACCESS_STATIC,
-        view.view_width,
-        view.view_height
-    )};
-    if (!picture)
-        throw full::CardError(std::string("SDL_CreateTexture: ") + SDL_GetError());
+    // A picture left on the card is drawn from there. Only where the renderer
+    // cannot is it read back, and goes the way of one that came in memory.
+    SDL_Texture* picture = nullptr;
+    auto pixels = view.drawn;
+    if (view.kept != nullptr) {
+        picture = view.kept->texture(view.kept->context, renderer, read_back);
+        if (picture == nullptr) {
+            taken.resize(
+                static_cast<std::size_t>(view.view_width) *
+                static_cast<std::size_t>(view.view_height)
+            );
+            std::string failed_read;
+            if (!view.kept->read_back(view.kept->context, taken, failed_read))
+                throw full::CardError(failed_read);
+            pixels = taken;
+        }
+    }
+    std::unique_ptr<SDL_Texture, Release> sent;
+    if (picture == nullptr) {
+        sent.reset(SDL_CreateTexture(
+            renderer,
+            SDL_PIXELFORMAT_XRGB8888,
+            SDL_TEXTUREACCESS_STATIC,
+            view.view_width,
+            view.view_height
+        ));
+        picture = sent.get();
+        if (picture == nullptr)
+            throw full::CardError(std::string("SDL_CreateTexture: ") + SDL_GetError());
+        if (!SDL_UpdateTexture(
+                picture, nullptr, pixels.data(), view.view_width * static_cast<int>(bytes_per_pixel)
+            ))
+            throw full::CardError(std::string("SDL_UpdateTexture: ") + SDL_GetError());
+    }
     SDL_Texture* const before = SDL_GetRenderTarget(renderer);
     const SDL_FRect place{
         0, 0, static_cast<float>(view.view_width), static_cast<float>(view.view_height)
     };
     const char* failed = nullptr;
-    if (!SDL_UpdateTexture(
-            picture.get(),
-            nullptr,
-            view.drawn.data(),
-            view.view_width * static_cast<int>(bytes_per_pixel)
-        ))
-        failed = "SDL_UpdateTexture: ";
-    else if (
-        !SDL_SetTextureBlendMode(picture.get(), SDL_BLENDMODE_NONE) ||
-        !SDL_SetTextureScaleMode(picture.get(), SDL_SCALEMODE_NEAREST)
-    )
+    if (!SDL_SetTextureBlendMode(picture, SDL_BLENDMODE_NONE) ||
+        !SDL_SetTextureScaleMode(picture, SDL_SCALEMODE_NEAREST))
         failed = "SDL_SetTextureBlendMode: ";
     else if (!SDL_SetRenderTarget(renderer, executor.target_texture(target)))
         failed = "SDL_SetRenderTarget: ";
@@ -249,7 +269,7 @@ void BattleCard::Parts::lay(const CardView& view) {
         !SDL_SetRenderDrawColor(renderer, 0, 0, 0, SDL_ALPHA_OPAQUE) || !SDL_RenderClear(renderer)
     )
         failed = "SDL_RenderClear: ";
-    else if (!SDL_RenderTexture(renderer, picture.get(), nullptr, &place))
+    else if (!SDL_RenderTexture(renderer, picture, nullptr, &place))
         failed = "SDL_RenderTexture: ";
     std::string problem = failed == nullptr ? std::string{} : failed + std::string(SDL_GetError());
     if (!SDL_SetRenderTarget(renderer, before) && problem.empty())
@@ -261,7 +281,7 @@ void BattleCard::Parts::lay(const CardView& view) {
 }
 
 void BattleCard::Parts::draw(const CardView& view) {
-    if (!view.drawn.empty()) {
+    if (!view.drawn.empty() || view.kept != nullptr) {
         lay(view);
         return;
     }
@@ -420,8 +440,10 @@ bool BattleCard::is_open() const noexcept {
 CardResult BattleCard::draw(const CardView& view) {
     auto& parts = *parts_;
     CardResult result{};
+    parts.read_back.clear();
     try {
         parts.draw(view);
+        result.read_back = std::move(parts.read_back);
     } catch (const Stopped& stopped) {
         result = stopped.result;
     } catch (const full::CardError& error) {
@@ -501,6 +523,7 @@ CardPort offscreen_port(BattleCard& card) noexcept {
                 throw std::runtime_error("The battle card could not be opened: " + opened.reason);
             return true;
         },
+        nullptr,
         [](void* context, const CardView& view, CardCounts& counts) {
             auto& own = *static_cast<BattleCard*>(context);
             auto result = own.draw(view);

@@ -304,6 +304,12 @@ std::string step_battle(
     using oa::ui::engine_settings::Renderer;
     auto* const ground = battle.ground;
     const auto asked = ground ? ground->renderer() : std::nullopt;
+    // The window's renderer is settled first: the card opens on it.
+    if (ground && ground->card.follow)
+        ground->card.follow(
+            ground->card.context,
+            asked == Renderer::full_3d && state.camera && state.camera->turned()
+        );
     const bool card = asked == Renderer::full_3d && ground->card.ready &&
                       ground->card.ready(ground->card.context);
     state.picture = card ? ground : nullptr;

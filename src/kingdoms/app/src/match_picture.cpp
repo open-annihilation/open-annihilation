@@ -498,7 +498,10 @@ CardResult MatchSoftware::draw_on_card(
     view.camera_y = aim ? world.view.camera_y : game.view_y;
     const auto& turned = picture.turned;
     if (turned.drawn) {
-        view.drawn = turned.pixels;
+        if (turned.counts.on_card)
+            view.kept = &picture.choice->live;
+        else
+            view.drawn = turned.pixels;
         view.drawn_supersample = turned.counts.supersample;
     }
     CardCounts counts{};

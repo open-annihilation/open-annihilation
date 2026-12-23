@@ -41,6 +41,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -113,6 +114,14 @@ struct StageClock {
     void* context{};
     /// Returns the time in nanoseconds; null reads the steady clock.
     uint64_t (*now_ns)(void* context){};
+};
+
+/// What following the turned view did to the window's renderer
+/// (RendererHost::follow_presentation).
+enum class PresentationChange : uint8_t {
+    none,    ///< the window presented as asked already
+    made,    ///< the renderer was made again, as asked
+    refused, ///< the walked driver's was made again: the card's could not be
 };
 
 /// A set of accelerated paths, one bit each (path_bit).
@@ -520,6 +529,21 @@ class RendererHost {
     ///
     /// Throws std::runtime_error when the driver cannot be made again.
     void present_walked();
+
+    /// Makes the window present through the card's device, or through the
+    /// walked driver, for the frames that follow (present_on_card,
+    /// present_walked). Where that changes the renderer, everything made on
+    /// the old one goes first.
+    ///
+    /// Throws std::runtime_error when no renderer can be made.
+    ///
+    /// @param on_card a turned view the card draws is to be shown
+    /// @param drop destroys every texture made on the renderer; called only
+    ///     before the renderer changes
+    /// @param[out] error why the window does not present through the card
+    /// @return what became of the renderer
+    PresentationChange
+    follow_presentation(bool on_card, const std::function<void()>& drop, std::string& error);
 
     /// Says whether the window presents through the card's device.
     ///

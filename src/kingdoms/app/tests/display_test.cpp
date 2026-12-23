@@ -4,6 +4,7 @@
 #include "match_display.hpp"
 #include "match_radar.hpp"
 #include "terrain.hpp"
+#include "oa/app/shell/battle_renderer.hpp"
 #include "oa/formats/tnt.hpp"
 #include "oa/kingdoms/present/effects/render_effects_04.hpp"
 
@@ -8512,6 +8513,19 @@ void check_card_view(
     // The frame holds the whole battle now, so nothing is read twice.
     picture.settle(display.frame);
     OA_CHECK(card.reads == 1);
+
+    // A turned view's picture is handed over in memory, or left on the card
+    // for the table that drew it to give.
+    const oa::app::BattleRendererChoice choice{};
+    picture.choice = &choice;
+    picture.turned.drawn = true;
+    picture.turned.pixels.resize(200);
+    OA_CHECK(display.draw_on_card(picture, game, nullptr).stop == app::CardStop::none);
+    OA_CHECK(card.view.kept == nullptr && card.view.drawn.data() == picture.turned.pixels.data());
+    picture.turned.counts.on_card = true;
+    OA_CHECK(display.draw_on_card(picture, game, nullptr).stop == app::CardStop::none);
+    OA_CHECK(card.view.kept == &choice.live && card.view.drawn.empty());
+    picture.turned = {};
 
     // A failed call says why, and draws nothing in the report.
     card.stop = app::CardStop::call;

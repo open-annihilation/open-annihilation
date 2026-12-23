@@ -31,7 +31,7 @@ struct CardAim {
 
 /// The battlefield as the turned view shows it.
 struct TurnedPicture {
-    bool drawn{};                   ///< `pixels` holds this frame's battlefield
+    bool drawn{};                   ///< `pixels`, or the card by `counts`, holds this frame's
     float zoom{1};                  ///< screen pixels to a map pixel
     std::vector<uint32_t> pixels{}; ///< an opaque XRGB pixel for each of the battlefield's
     oa::app::LiveCounts counts{};   ///< what it was drawn from

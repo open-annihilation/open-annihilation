@@ -4496,7 +4496,8 @@ prompts, Settings › Updates and the headers name one state with one size.
   `RendererHost::card_device` is the graphics device the turned 3D view
   draws on (SDL 3.4 and later, behind a Metal, D3D11, D3D12 or Vulkan
   renderer), and while the view shows the window presents through it
-  (`present_on_card`, `present_walked`, `Runtime::follow_card_presentation`):
+  (`follow_presentation`, for `Runtime::follow_card_presentation` and for
+  Kingdoms' window):
   SDL's GPU renderer made on that device in place of the walked driver's,
   whose facts, tier and records stay as they were, so that the card's
   picture reaches the window with nothing read back; every texture made on

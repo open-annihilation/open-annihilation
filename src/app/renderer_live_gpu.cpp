@@ -4023,6 +4023,10 @@ SDL_GPUTexture* composed(const Context& context) {
     return held.width != 0 ? held.composed : nullptr;
 }
 
+SDL_GPUTexture* kept_picture(const Context& context) {
+    return context.kept_on_card && context.state ? context.state->picture : nullptr;
+}
+
 Result read_picture(Context& context, std::vector<uint8_t>& output_rgba, std::string& error) {
     output_rgba.clear();
     error.clear();

@@ -341,7 +341,17 @@ bool Window::Parts::card_ready() {
     }
     if (card.is_open())
         return true;
-    const auto opened = card.open(
+    auto opened = open_card();
+    if (opened.stop != CardStop::none && take_card_failure(opened)) {
+        opened = open_card();
+        if (opened.stop != CardStop::none)
+            std::ignore = take_card_failure(opened);
+    }
+    return opened.stop == CardStop::none;
+}
+
+CardResult Window::Parts::open_card() {
+    return card.open(
         host.renderer(),
         host.texture_limit(),
         host.facts().renderer == oa::platform::render_probe::software_renderer,
@@ -357,10 +367,51 @@ bool Window::Parts::card_ready() {
              std::cout << oa::app::graphics_log_prefix << line << '\n' << std::flush;
          }}
     );
-    if (opened.stop == CardStop::none)
-        return true;
-    drop_card(opened, card_drop(opened.stop));
-    return false;
+}
+
+void Window::Parts::follow_card(bool turned) {
+    const bool on_card = turned && !card_presentation_refused && battle_renderer != nullptr &&
+                         battle_renderer->live.texture != nullptr && host.card_device() != nullptr;
+    // The new renderer places the frame, and the events over it, as the old
+    // one did until the next present.
+    int width{};
+    int height{};
+    SDL_RendererLogicalPresentation mode{};
+    const bool placed = host.renderer() != nullptr &&
+                        SDL_GetRenderLogicalPresentation(host.renderer(), &width, &height, &mode);
+    std::string error;
+    const auto change = host.follow_presentation(on_card, [this] { drop_textures(); }, error);
+    if (change == oa::app::PresentationChange::none)
+        return;
+    if (change == oa::app::PresentationChange::refused)
+        refuse_card_presentation(error);
+    card_facts.reset();
+    if (host.presenting_on_card())
+        card_facts = oa::platform::render_probe::describe(
+            host.renderer(), oa::platform::render_probe::AdapterRead::read
+        );
+    if (placed)
+        std::ignore = SDL_SetRenderLogicalPresentation(host.renderer(), width, height, mode);
+    std::ignore = game.set_vsync(display.sync);
+    pixelart.reset();
+}
+
+void Window::Parts::refuse_card_presentation(const std::string& reason) {
+    card_presentation_refused = true;
+    std::cout << oa::app::graphics_log_prefix << "the 3D view's pictures are read back: " << reason
+              << '\n'
+              << std::flush;
+}
+
+bool Window::Parts::take_card_failure(const CardResult& failure) {
+    if (!host.presenting_on_card() || failure.stop == CardStop::memory ||
+        failure.stop == CardStop::refused) {
+        drop_card(failure, card_drop(failure.stop));
+        return false;
+    }
+    refuse_card_presentation(failure.reason);
+    follow_card(false);
+    return true;
 }
 
 void Window::Parts::drop_card(const CardResult& failure, policy::FullDrop drop) {
@@ -389,18 +440,27 @@ CardPort Window::card() {
     return {
         parts_.get(),
         [](void* context) { return static_cast<Parts*>(context)->card_ready(); },
+        [](void* context, bool turned) { static_cast<Parts*>(context)->follow_card(turned); },
         [](void* context, const CardView& view, CardCounts& counts) {
             auto& parts = *static_cast<Parts*>(context);
             CardResult result{};
-            if (parts.battle_renderer != nullptr && parts.battle_renderer->fail_card &&
-                parts.card_frames == failing_card_frame)
+            const bool asked = parts.battle_renderer != nullptr &&
+                               parts.battle_renderer->fail_card &&
+                               parts.card_frames == failing_card_frame;
+            if (asked)
                 result = {CardStop::call, "SDL_RenderGeometryRaw: failed as asked"};
             else
                 result = parts.card.draw(view);
             ++parts.card_frames;
             counts = parts.card.counts();
-            if (result.stop != CardStop::none)
+            if (asked)
                 parts.drop_card(result, card_drop(result.stop));
+            else if (result.stop != CardStop::none)
+                std::ignore = parts.take_card_failure(result);
+            else if (!result.read_back.empty())
+                // This picture was read back. The next frame's follow_card
+                // puts the window back on the walk's renderer.
+                parts.refuse_card_presentation(result.read_back);
             return result;
         },
         [](void* context, std::span<uint32_t> pixels) {
@@ -410,7 +470,7 @@ CardPort Window::card() {
             auto problem = parts.card.read_back(pixels);
             if (problem.empty())
                 return true;
-            parts.drop_card({CardStop::call, std::move(problem)}, policy::FullDrop::card_failure);
+            std::ignore = parts.take_card_failure({CardStop::call, std::move(problem)});
             return false;
         },
         [](void* context) { return &static_cast<Parts*>(context)->host; },
@@ -545,9 +605,8 @@ void Window::accept_text(bool on) {
 
 void Window::Parts::drop_textures() noexcept {
     card.close();
-    // The turned view draws on this renderer's device, which goes with it.
-    if (battle_renderer != nullptr && battle_renderer->live.release != nullptr)
-        battle_renderer->live.release(battle_renderer->live.context);
+    if (battle_renderer != nullptr && battle_renderer->live.drop_texture != nullptr)
+        battle_renderer->live.drop_texture(battle_renderer->live.context);
     over_card.reset();
     texture.reset();
     dialog.reset();
@@ -555,10 +614,17 @@ void Window::Parts::drop_textures() noexcept {
     pointer.reset();
 }
 
+void Window::Parts::release_live() noexcept {
+    if (battle_renderer != nullptr && battle_renderer->live.release != nullptr)
+        battle_renderer->live.release(battle_renderer->live.context);
+}
+
 void Window::Parts::remake() {
     // The textures go before the renderer is made again; the next present
     // makes them again and fills them.
     drop_textures();
+    release_live();
+    card_facts.reset();
     host.service();
     (void)game.set_vsync(display.sync);
     pixelart.reset();
@@ -701,32 +767,52 @@ void Window::present(
     const BattleShown* battle
 ) {
     Parts& parts = *parts_;
-    SDL_Renderer* renderer = parts.host.renderer();
+    // Only a battle shows a turned view.
+    if (battle == nullptr)
+        parts.follow_card(false);
+    try {
+        parts.show(frame, changed, snapshot, dialog, battle);
+    } catch (const std::exception& error) {
+        // A device that fails under the turned view leaves the walk's
+        // renderer to go on with. A snapshot asked for is not passed over.
+        if (!parts.host.presenting_on_card() || snapshot != nullptr)
+            throw;
+        parts.refuse_card_presentation(error.what());
+        parts.follow_card(false);
+    }
+}
+
+void Window::Parts::show(
+    const oa::kingdoms::present::surface::Frame& frame,
+    bool changed,
+    const std::filesystem::path* snapshot,
+    const DialogLayer* layer,
+    const BattleShown* battle
+) {
+    SDL_Renderer* renderer = host.renderer();
     const int width = frame.width();
     const int height = frame.height();
     const bool on_card = battle != nullptr && battle->card_width > 0;
     // The renderer was made again since the battle was drawn, and its picture
     // went with the old one: the window keeps what it shows until the next.
-    if (on_card && parts.card.picture() == nullptr)
+    if (on_card && card.picture() == nullptr)
         return;
-    const SDL_PixelFormat format = texture_format(parts.host.opaque_format());
+    const SDL_PixelFormat format = texture_format(host.opaque_format());
     if (on_card)
-        parts.uploaded = false;
+        uploaded = false;
     else if (
-        parts.texture.ensure(
-            renderer, format, width, height, parts.host.texture_limit(), SDL_BLENDMODE_NONE
-        )
+        texture.ensure(renderer, format, width, height, host.texture_limit(), SDL_BLENDMODE_NONE)
     )
-        parts.uploaded = false;
-    if (!on_card && (changed || !parts.uploaded)) {
+        uploaded = false;
+    if (!on_card && (changed || !uploaded)) {
         // Each part is a rectangle of the texture, which is the frame's size.
-        parts.texture.upload([&](const SDL_Rect& part, uint8_t* pixels, int pitch) {
+        texture.upload([&](const SDL_Rect& part, uint8_t* pixels, int pitch) {
             fill_part(frame, format, part, pixels, pitch);
         });
-        parts.uploaded = true;
+        uploaded = true;
     }
 
-    if (!parts.game.set_presented_frame(parts.display.scaling, width, height))
+    if (!game.set_presented_frame(display.scaling, width, height))
         oa::app::throw_present_error("SDL logical presentation");
     // The filter is found from the presentation's scale before the frame
     // begins: the first look at the pixel-art mode draws into a target of
@@ -735,29 +821,29 @@ void Window::present(
     SDL_FRect placed{};
     if (SDL_GetRenderLogicalPresentationRect(renderer, &placed) && placed.w > 0.0F) {
         const double scale = static_cast<double>(placed.w) / static_cast<double>(width);
-        const bool pixelart =
-            policy::frame_wants_pixelart(parts.display.scaling, scale) && parts.pixelart_works();
+        const bool pixel_art =
+            policy::frame_wants_pixelart(display.scaling, scale) && pixelart_works();
         scale_mode = oa::app::direct_scale_mode(
-            policy::frame_filter(parts.display.scaling, nullptr, pixelart, scale)
+            policy::frame_filter(display.scaling, nullptr, pixel_art, scale)
         );
     }
     if (on_card) {
-        parts.game.draw_presented_frame(parts.texture, scale_mode, nullptr, false);
-        parts.draw_over_card(frame, *battle, scale_mode);
+        game.draw_presented_frame(texture, scale_mode, nullptr, false);
+        draw_over_card(frame, *battle, scale_mode);
     } else {
-        parts.game.draw_presented_frame(parts.texture, scale_mode, nullptr, true);
+        game.draw_presented_frame(texture, scale_mode, nullptr, true);
     }
-    if (dialog != nullptr) {
+    if (layer != nullptr) {
         // The dialog's pixels are the window's: the frame's presentation is
         // set aside for it, then restored for the events that follow.
         if (!SDL_SetRenderLogicalPresentation(renderer, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED))
             oa::app::throw_present_error("SDL logical presentation");
-        parts.draw_dialog(*dialog, placed, width);
-        if (!oa::app::set_frame_presentation(renderer, parts.display.scaling, width, height))
+        draw_dialog(*layer, placed, width);
+        if (!oa::app::set_frame_presentation(renderer, display.scaling, width, height))
             oa::app::throw_present_error("SDL logical presentation");
     }
     if (snapshot != nullptr) {
-        const auto words = parts.game.read_back();
+        const auto words = game.read_back();
         const bool written = words->w > 0 && words->h > 0 &&
                              oa::present::output::write_ppm_snapshot(
                                  *snapshot,
@@ -773,18 +859,18 @@ void Window::present(
     // Input can wake the event wait early. Count the work and the time
     // already spent waiting toward the interval between frames.
     const auto now = SDL_GetTicksNS();
-    const auto due = parts.last_present + SDL_SECONDS_TO_NS(1) / parts.display.frame_rate;
-    const bool early = parts.last_present && now < due;
+    const auto due = last_present + SDL_SECONDS_TO_NS(1) / display.frame_rate;
+    const bool early = last_present && now < due;
     if (early)
         SDL_DelayNS(due - now);
-    parts.last_present = SDL_GetTicksNS();
-    parts.present_wait = early ? parts.last_present - now : 0;
+    last_present = SDL_GetTicksNS();
+    present_wait = early ? last_present - now : 0;
     if (!SDL_RenderPresent(renderer))
         oa::app::throw_present_error("SDL_RenderPresent");
     if (battle != nullptr)
-        parts.last_drawn = battle->drawn;
+        last_drawn = battle->drawn;
     using oa::app::renderer_state::AcceleratedPath;
-    parts.host.note_presented_frame(on_card ? oa::app::path_bit(AcceleratedPath::full) : 0);
+    host.note_presented_frame(on_card ? oa::app::path_bit(AcceleratedPath::full) : 0);
 }
 
 uint64_t Window::present_wait_ns() const noexcept {
@@ -800,8 +886,9 @@ RenderAdapter Window::render_adapter() const {
     RenderAdapter made{};
     if (host.renderer() == nullptr)
         return made;
-    made.driver = host.facts().renderer;
-    made.adapter = oa::app::stats_adapter_name(host.facts());
+    const auto& facts = parts_->card_facts ? *parts_->card_facts : host.facts();
+    made.driver = facts.renderer;
+    made.adapter = oa::app::stats_adapter_name(facts);
     made.memory =
         oa::app::stats_memory(oa::platform::render_probe::renderer_video_memory(host.renderer()));
     return made;
@@ -831,6 +918,7 @@ void Window::show_folder(
 void Window::close() noexcept {
     Parts& parts = *parts_;
     parts.drop_textures();
+    parts.release_live();
     // The window is there even when its renderer could not be made.
     if (SDL_Window* const window = parts.game.window(); window != nullptr) {
         oa::app::remember_open_window(window);
