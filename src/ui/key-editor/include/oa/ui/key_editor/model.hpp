@@ -43,8 +43,11 @@ struct LayoutSummary {
 /// Everything the editor is allowed to read. The draft starts as `own`.
 struct EditorInputs {
     oa::ui::key_bindings::Base base{oa::ui::key_bindings::Base::oa_default}; ///< the base
-    bool has_chosen{false};              ///< a layout other than OA default is in use
-    LayoutSummary chosen{};              ///< that layout, when has_chosen
+    bool has_chosen{false}; ///< a layout other than OA default is in use
+    LayoutSummary chosen{}; ///< that layout, when has_chosen
+    /// The game's own key table, which every resolution of the editor takes
+    /// as `ResolveInput::game`. An empty one is a game without a table.
+    oa::ui::key_bindings::Layout game{};
     oa::ui::key_bindings::ModData mod{}; ///< the played mod's letters
     std::vector<std::string> hacks_on{}; ///< the hacks that are on
     oa::ui::key_bindings::PointerScheme scheme{

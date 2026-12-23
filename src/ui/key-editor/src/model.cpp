@@ -1166,6 +1166,7 @@ std::vector<Listed> build_list(
 ) {
     keys::ResolveInput input;
     input.base = inputs.base;
+    input.game = &inputs.game;
     input.chosen = has_chosen ? &chosen.layout : nullptr;
     input.mod = &inputs.mod;
     input.own = &own;
@@ -1438,6 +1439,7 @@ Editor::Editor(EditorInputs inputs) : inputs_(std::move(inputs)) {
 keys::ResolveInput Editor::resolve_input() const {
     keys::ResolveInput input;
     input.base = inputs_.base;
+    input.game = &inputs_.game;
     input.chosen = has_chosen_ ? &chosen_.layout : nullptr;
     input.mod = &inputs_.mod;
     input.own = &own_;

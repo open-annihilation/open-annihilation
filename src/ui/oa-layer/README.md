@@ -7,10 +7,10 @@ out at the window's density and Interface size, and draws them. It brings
 Settings, notices, questions, the UI kit gallery, Arrange overlays, the OA
 buttons of the main menu and of the in-match menu, the presence badges, the
 badge of an automation client and the keyboard's focus ring. The Library,
-the mutator picker and the brain picker are screens of the layer, and over a
-setup the game reports it draws the buttons that open the two pickers. The
-key editor and the other screens the engine's runtime keeps are pushed onto
-it from outside.
+the key editor, the mutator picker and the brain picker are screens of the
+layer, and over a setup the game reports it draws the buttons that open the
+two pickers. The other screens the engine's runtime keeps are pushed onto it
+from outside.
 
 It knows no game. It reaches the game through a `GameSurface` and the engine
 through an `EngineServices`, the two records of
@@ -35,6 +35,12 @@ Annihilation, is in [src/app](../../app/README.md#the-oa-layer).
   (`take_input`, which answers with the screen they ask for) and picture
   (`draw`). In a window larger than the picture `replace_scaled` and
   `draw_sharp` draw them in the window's own pixels.
+- `oa/ui/oa_layer/key_editor_screen.hpp`: the key editor (`open_key_editor`)
+  and the `KeyEditorHost` a game fills for it: its two records, its
+  `KeyResolver`, its Keys folder, and what only it stores. The editor reads
+  the installed layouts, resolves its draft over the game's own key table
+  (`GameSurface::own_keys`), writes a save into the Keys folder and has the
+  game load its layouts again.
 - `oa/ui/oa_layer/window_placement.hpp`: where the windows that move are kept,
   and the class and scale of the in-match Settings.
 - `oa/ui/oa_layer/overlays.hpp`: the places Arrange overlays gives the
@@ -61,6 +67,7 @@ Annihilation, is in [src/app](../../app/README.md#the-oa-layer).
 | `src/oa_layer.cpp` | the stack, input, drawing, Settings, the notice, work, question and gallery screens, automation |
 | `src/arrange.cpp` | Arrange overlays and the overlays' places in effect |
 | `src/front_buttons.cpp` | the main menu's OA buttons |
+| `src/key_editor_screen.cpp` | the key editor's screen, its questions and notices over a match, its fill from the game's resolver and its save |
 | `src/setup_pickers.cpp` | the mutator picker, the brain picker and the setup's buttons |
 | `src/picker_lists.cpp` | the lists the two pickers show |
 | `src/overlays.cpp`, `src/window_placement.cpp`, `src/family_ring.cpp` | the rules behind the headers of those names, which read no window and no game |

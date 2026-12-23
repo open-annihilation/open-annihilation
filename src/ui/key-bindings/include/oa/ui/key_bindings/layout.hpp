@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// How a layout, a mod's letters and a player's own changes become the
-// bindings in use, and which of those bindings clash.
+// How a game's own key table, a layout, a mod's letters and a player's own
+// changes become the bindings in use, and which of those bindings clash.
 #pragma once
 
 #include "oa/data/input_actions/actions.hpp"
@@ -20,6 +20,7 @@ namespace oa::ui::key_bindings {
 /// Which step of resolution bound a chord.
 enum class Step {
     base,   ///< the base layout, or a fixed chord put back
+    game,   ///< the game's own key table
     layout, ///< the chosen layout
     mod,    ///< the loaded mod's letters
     own,    ///< the player's own changes
@@ -75,7 +76,12 @@ enum class PointerScheme {
 
 /// Everything resolution is allowed to read.
 struct ResolveInput {
-    Base base{Base::oa_default};         ///< which base to start from
+    Base base{Base::oa_default}; ///< which base to start from
+    /// The game's own key table, or null. A binding of it that names an
+    /// action this resolution has gives that action its chords; any other
+    /// binding keeps its chords for the game (`Resolved::reserved`). A base of
+    /// `Base::none` drops the table with the registry's defaults.
+    const Layout* game{};
     const Layout* chosen{};              ///< the chosen layout, or null
     const ModData* mod{};                ///< the mod's letters, or null
     const Layout* own{};                 ///< the player's own changes, or null
@@ -129,12 +135,32 @@ struct Lost {
     uint32_t column{};    ///< the column of the binding that lost, or 0
 };
 
+/// A chord the game's own key table keeps for itself: no action of this
+/// resolution has it, and the game runs its own row when the key is pressed.
+///
+/// Either the table's row names no action that exists, or the action it
+/// names already kept four chords. The chosen layout, or the player's own
+/// changes, takes it by binding the same key in a layer the chord's contexts
+/// meet, and it is then not listed. A mod's letter, a swapped number key and a
+/// fixed key leave it listed: the action bound to the key answers first.
+struct ReservedChord {
+    Chord chord{};      ///< the chord
+    std::string name{}; ///< the row as the table names it, or the action a fifth chord was for
+    /// The action whose fifth chord or later this is. Empty for a row that
+    /// names no action.
+    std::string action{};
+    uint32_t contexts{}; ///< the context bits the chord is the game's in
+};
+
 /// The bindings in use, the names kept unknown, and the chords that lost.
 struct Resolved {
     std::vector<Bound> actions{}; ///< every action that exists, registry order then made ones
     std::vector<LayoutBinding>
         unknown{};            ///< names neither the registry nor a family makes, chords kept
     std::vector<Lost> lost{}; ///< chords that did not stay
+    /// The chords the game's own table keeps for itself, in the table's order,
+    /// then each action's chords past the fourth.
+    std::vector<ReservedChord> reserved{};
     /// Actions that need a hold when Hold to confirm is on. Unset means every
     /// confirmable action. Set, even when empty, means only these ids. The
     /// layout's helpers supply it; resolution itself does not.
@@ -143,14 +169,30 @@ struct Resolved {
 
 /// Resolves the bindings in use.
 ///
-/// The order is the base, the chosen layout, the mod's letters, the player's
-/// own changes, the number-key swap, then fixed keys and the four-chord limit.
+/// The order is the base, the game's own table, the chosen layout, the mod's
+/// letters, the player's own changes, the number-key swap, then fixed keys
+/// and the four-chord limit.
+///
+/// The game's table is a layout under the player's. An action it names keeps
+/// the table's chords in place of the registry's. Each chord of the table,
+/// bound to an action or reserved, is taken from every base chord that is the
+/// same key in a layer the table's key meets; a reserved chord lies in
+/// `match`. The table's keys are compared as the platform presses them, so
+/// Ctrl and Primary are one modifier on a PC. An earlier row of the table
+/// keeps a key a later row repeats. The chosen layout and the player's own
+/// changes take a key from the table's action, and from the reserved chords,
+/// as they take one from each other. A chord of the table past an action's
+/// fourth is reserved for that action and not lost. With no table, or an
+/// empty one, nothing of this applies.
+///
 /// The swap exchanges `group.select-n` with `build.page-n` and flips Alt on
 /// `group.add-n`, dropping any chord that flip lands on. The result does not
 /// depend on the order of `hacks_on`. Nothing is written back into a layout.
 ///
-/// @param input the base, the layouts, the mod, the hacks and the scheme
-/// @return the actions, the unknown names and the chords that lost
+/// @param input the base, the game's table, the layouts, the mod, the hacks
+///        and the scheme
+/// @return the actions, the unknown names, the chords that lost and the
+///         chords the game's table keeps
 [[nodiscard]] Resolved resolve(const ResolveInput& input);
 
 /// The GUI files on screen, which the `gui.` actions' contexts follow.

@@ -218,6 +218,44 @@ expansions that are on for brains.
 | `apply_game_rows` | the rows only this game has | the battlefield's zoom and the next game's unit limit, which Cancel puts back; at a change the megamap's minimap picture, SwitchAlt and the next game's unit limit; at OK the skirmish setup's count of players |
 | `apply_mod_options` | what an option of the mod being played changes | the view settings and their keys |
 
+### The game's keys
+
+| Member | What it answers | Total Annihilation |
+|---|---|---|
+| `own_keys` | a `GameKeys`: the game's own key table, and the quick keys and unit categories its menus and panels show | an empty table, and the quick keys of its GUI files |
+| `own_keys_generation` | a count that moves when `own_keys` would fill something else | another side's order file, other category letters, the GUI keys gathered again |
+| `key_contexts` | what is open in the game now, which a binding's contexts are tested by | `input_contexts()` |
+
+The table is a layout under the player's
+([src/ui/key-bindings](../../src/ui/key-bindings/README.md#the-games-own-table)).
+Key resolution applies it after the engine's defaults and before the layout
+the player chose. A row that names an action of the engine gives that action
+the row's keys. Any other row keeps its keys for the game: no default answers
+on them. A key of the table is matched as that key alone, so Shift and the key
+is another key. A chosen layout that starts from no base drops the table with
+the defaults. A game whose keys are the engine's defaults serves an empty
+table, and its keys are then what they are with no table at all.
+
+The game keeps one `KeyResolver` (`oa/ui/key_bindings/resolver.hpp`), which
+holds the layouts in use, the kept resolution and the dispatcher. It hands the
+resolver `own_keys_generation` with each update, and the resolver asks for
+`own_keys` only when it resolves anew. It hands `key_contexts` with each event
+it feeds. The layouts come from `load_key_bindings`
+(`oa/ui/key_bindings/loader.hpp`), which the game gives the command line's
+choice, the stored ids and the listing of the player's Keys folder.
+
+### The key editor
+
+The key editor is a screen of the layer
+(`oa/ui/oa_layer/key_editor_screen.hpp`). A game opens it with
+`open_key_editor` and a `KeyEditorHost` it fills: its two records, its
+`KeyResolver`, its Keys folder, and what only it stores (the pointer scheme,
+whether the number keys select groups, the keys a mod keeps outside the
+layouts). The editor's draft is resolved over `own_keys`' table, and a save
+writes the player's own changes into the Keys folder and has the game load
+its layouts again. Total Annihilation fills the host in
+`src/app/runtime_key_editor.cpp`.
+
 ### The game's look, sound and screens
 
 | Member | What it answers | Total Annihilation |
@@ -288,7 +326,9 @@ least:
 5. for mutators and brains on its setups: `setup_shown` with the place of
    each button, `chosen_mutators`, `set_mutators` and `set_brain`. The layer
    draws the buttons and runs the pickers; the game keeps the set and the
-   seats' choices.
+   seats' choices;
+6. `own_keys`, `own_keys_generation` and `key_contexts` when it has keys of
+   its own.
 
 Everything else has a default that suits a game without the feature: no rows of
 its own, no fonts of its own, no sounds, no screens of its own, no mutator or

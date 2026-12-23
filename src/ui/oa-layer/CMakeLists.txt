@@ -11,6 +11,7 @@ if(OA_BUILD_PLATFORM)
     src/arrange.cpp
     src/family_ring.cpp
     src/front_buttons.cpp
+    src/key_editor_screen.cpp
     src/library_screen.cpp
     src/oa_layer.cpp
     src/overlays.cpp
@@ -29,7 +30,8 @@ if(OA_BUILD_PLATFORM)
     oa-ui-mutator-picker oa-ui-brain-picker oa-ui-library oa-data-brain-library
     oa-data-mutator-library oa-data-catalogue oa-formats-oamut
     oa-formats-oabrain
-    PRIVATE oa-data-input-actions oa-data-languages oa-platform-shims oa-present oa-present-renderer
+    PRIVATE oa-data-input-actions oa-data-key-library oa-data-languages oa-platform-shims
+    oa-present oa-present-renderer
     oa-ui-key-bindings oa-ui-key-editor oa-ui-paint oa-ui-settings oa-formats-oamod
     oa-formats-url oa-data-registry oa-options)
 

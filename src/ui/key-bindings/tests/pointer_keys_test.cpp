@@ -6,6 +6,7 @@
 #include "oa/test/check.hpp"
 #include "oa/ui/key_bindings/helpers.hpp"
 #include "oa/ui/key_bindings/layout.hpp"
+#include "resolving.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -24,75 +25,10 @@ using keys::Chord;
 using keys::PointerKeys;
 using keys::PointerStep;
 using keys::Resolved;
-
-/// A chord the test expects to accept.
-///
-/// @param text the chord text
-/// @return the chord
-Chord must_parse(std::string_view text) {
-    keys::ChordError error;
-    const std::optional<Chord> chord = keys::parse_chord(text, error);
-    OA_CHECK(chord.has_value());
-    if (!chord)
-        return {};
-    return *chord;
-}
-
-/// One layout line.
-///
-/// @param action the action id
-/// @param texts the chord texts
-/// @return the binding
-keys::LayoutBinding binding(std::string action, std::initializer_list<std::string_view> texts) {
-    keys::LayoutBinding out;
-    out.action = std::move(action);
-    out.line = 1;
-    out.column = 1;
-    for (const std::string_view text : texts)
-        out.chords.push_back(must_parse(text));
-    return out;
-}
-
-/// The OA default on the US map.
-///
-/// @param map the keyboard, which the input keeps a pointer to
-/// @return the input
-keys::ResolveInput fresh(const keys::KeyboardMap& map) {
-    keys::ResolveInput input;
-    input.base = keys::Base::oa_default;
-    input.keyboard = &map;
-    return input;
-}
-
-/// Finds an action.
-///
-/// @param resolved the bindings
-/// @param id the action id
-/// @return the action, or null
-const Bound* find_bound(const Resolved& resolved, std::string_view id) {
-    for (const Bound& bound : resolved.actions) {
-        if (bound.id == id)
-            return &bound;
-    }
-    return nullptr;
-}
-
-/// Reports whether the chords are these texts, in order.
-///
-/// @param bound the action, or null
-/// @param texts the texts
-/// @return true when they match
-bool chords_are(const Bound* bound, std::initializer_list<std::string_view> texts) {
-    if (bound == nullptr || bound->chords.size() != texts.size())
-        return false;
-    std::size_t index = 0;
-    for (const std::string_view text : texts) {
-        if (keys::chord_text(bound->chords[index].chord) != text)
-            return false;
-        ++index;
-    }
-    return true;
-}
+using resolving::binding;
+using resolving::chords_are;
+using resolving::find_bound;
+using resolving::fresh;
 
 /// Whether two distances are as close as the ramp's arithmetic allows.
 ///

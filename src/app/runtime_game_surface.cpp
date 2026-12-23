@@ -615,6 +615,19 @@ GameSurface Runtime::game_surface() {
             sound == LayerSound::cancel ? kCancelSound : kOpenSound, 0
         );
     };
+    // Total Annihilation's keys are the engine's defaults: its table is
+    // empty. Its menus' keys are the quick keys of the GUI files.
+    game.own_keys = [](void* context, GameKeys& keys) {
+        Runtime& runtime = runtime_of(context);
+        if (!runtime.gui_quick_keys_gathered_)
+            runtime.gather_gui_quick_keys();
+        keys.table = {};
+        keys.menus = runtime.gui_mod_data(runtime.order_side_stem());
+    };
+    game.own_keys_generation = [](void* context) {
+        return runtime_of(context).own_keys_generation();
+    };
+    game.key_contexts = [](void* context) { return runtime_of(context).input_contexts(); };
     game.library_facts = [](void* context, LibraryFacts& facts) {
         runtime_of(context).fill_library_facts(facts);
     };

@@ -324,6 +324,9 @@ struct LibraryWork {
     bool updates_due{};
     std::shared_ptr<const content::Snapshot> snapshot{}; ///< the catalogues the next search reads
     std::filesystem::path user_folder{};                 ///< the player's folder it lists
+    /// The game's own key table (GameSurface::own_keys), which the next
+    /// search resolves each installed layout over.
+    oa::ui::key_bindings::Layout game_keys{};
     /// The packages the last search found installed, in list_installed's order.
     std::vector<content::InstalledPackage> installed{};
     std::vector<content::Match> matches{};  ///< the catalogue release each is matched to

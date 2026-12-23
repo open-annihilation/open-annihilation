@@ -295,8 +295,13 @@ struct PlayedMod;
 struct ScreenResult;
 } // namespace oa::ui::library
 
+namespace oa::ui::key_bindings {
+class KeyResolver;
+} // namespace oa::ui::key_bindings
+
 namespace oa::ui::oa_layer {
 class OaLayer;
+struct KeyEditorHost;
 struct LibraryHost;
 struct MutatorListHold;
 struct BrainListHold;
@@ -4988,24 +4993,31 @@ class Runtime final : public menu::Host,
     /// @return the scancode, or SDL_SCANCODE_UNKNOWN when that press is absent
     [[nodiscard]] SDL_Scancode order_attack_press_scancode();
 
-    /// Fills the key editor from the layout in use, the player's own file and
-    /// the installed layouts. The own helpers are the own file's, not the
-    /// merged ones. [runtime_key_bindings.cpp]
+    /// The resolver that holds the layouts in use and the dispatcher, its
+    /// bindings made current. The key editor fills its draft from it.
+    /// [runtime_key_bindings.cpp]
     ///
-    /// @param[out] inputs the editor's inputs
-    void fill_key_editor(oa::ui::key_editor::EditorInputs& inputs);
+    /// @return the resolver
+    [[nodiscard]] oa::ui::key_bindings::KeyResolver* key_resolver();
 
-    /// Writes the editor's save: each layout it made, then the player's own
-    /// file, the layout preference, and SwitchAlt when it changed. Clears the
-    /// load signature before the bindings are read again, so a key just taken
-    /// off stops firing. A write that fails leaves the editor's caller to
-    /// show the reason; the signature is cleared only after the own file is
-    /// written.
+    /// Reads the layouts again and makes the bindings current, after the key
+    /// editor's save: the load signature is cleared first, so a key just
+    /// taken off stops firing. [runtime_key_bindings.cpp]
+    void reload_key_bindings();
+
+    /// Counts the changes to what GameSurface::own_keys fills: another side's
+    /// order file, other category letters, and the GUI keys gathered again.
+    /// [runtime_key_bindings.cpp]
     ///
-    /// @param saved what the editor's result names
-    /// @param[out] error why it was not written; empty on success
-    /// @return true when the files were written and the bindings reloaded
-    bool save_key_editor(const oa::ui::key_editor::SaveResult& saved, std::string& error);
+    /// @return the count; 0 before the bindings are first loaded
+    [[nodiscard]] uint64_t own_keys_generation();
+
+    /// What the key editor's screen on the OA layer asks of this game: the
+    /// resolver, the preferences and folders, the mod's stored keys, the file
+    /// dialog, and what a check names in their place. [runtime_key_editor.cpp]
+    ///
+    /// @return the host, whose context is this runtime
+    [[nodiscard]] oa::ui::oa_layer::KeyEditorHost key_editor_host();
 
     /// Loads the layout for this run and the player's own changes, and imports stored keys once.
     ///
@@ -10559,9 +10571,6 @@ class Runtime final : public menu::Host,
 
     /// The map browser, a screen of the OA layer named map-browser.
     struct MapBrowserScreen;
-
-    /// The key editor, a screen of the OA layer named key-editor.
-    struct KeyEditorScreen;
 
     /// The keys overlay, a screen of the OA layer named keys-overlay.
     struct KeysOverlayScreen;

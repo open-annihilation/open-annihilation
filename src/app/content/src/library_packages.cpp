@@ -491,7 +491,9 @@ library::KeyChord shown_chord(
 }
 
 library::KeyLayoutFacts key_facts_of(
-    const oa::formats::oakeys::Manifest& manifest, const data::key_library::Listing& listing
+    const oa::formats::oakeys::Manifest& manifest,
+    const data::key_library::Listing& listing,
+    const oa::ui::key_bindings::Layout& game
 ) {
     library::KeyLayoutFacts facts;
     facts.tags = manifest.tags;
@@ -520,6 +522,7 @@ library::KeyLayoutFacts key_facts_of(
     if (oa::ui::key_bindings::layout_from_manifest(manifest, nullptr, layout, problems)) {
         oa::ui::key_bindings::ResolveInput input;
         input.base = layout.base;
+        input.game = &game;
         input.chosen = &layout;
         const oa::ui::key_bindings::Resolved resolved = oa::ui::key_bindings::resolve(input);
         facts.unknown_actions = static_cast<uint32_t>(resolved.unknown.size());
@@ -816,8 +819,10 @@ std::string fill_library_packages(
             if (const auto* brain = brain_at(brains, package.folder))
                 row.brain = brain_facts_of(brain->manifest, brain->network_bytes);
         } else if (*kind == ui::library::Kind::key_layout) {
+            // No game runs behind this fill, so no game's own key table
+            // is known: the layout is read over the engine's defaults.
             if (const auto* layout = layout_at(keys, package.folder))
-                row.keys = key_facts_of(layout->manifest, keys);
+                row.keys = key_facts_of(layout->manifest, keys, oa::ui::key_bindings::Layout{});
         }
         inputs.installed.push_back(std::move(row));
         if (*kind == ui::library::Kind::map_pack)

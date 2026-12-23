@@ -9,6 +9,7 @@
 #include "oa/app/runtime.hpp"
 
 #include "oa/app/shell/frame_coordinates.hpp"
+#include "oa/app/shell/game_surface.hpp"
 #include "gui_actions.hpp"
 #include "touch_dispatch.hpp"
 #include "device_state.hpp"
@@ -38,10 +39,13 @@
 #include "oa/ui/key_bindings/dispatcher.hpp"
 #include "oa/ui/key_bindings/key_codes.hpp"
 #include "oa/ui/key_bindings/layout_file.hpp"
+#include "oa/ui/key_bindings/loader.hpp"
+#include "oa/ui/key_bindings/resolver.hpp"
 #include "oa/ui/key_editor/model.hpp"
 #include "oa/ui/key_bindings/legacy.hpp"
 #include "oa/ui/kit/text.hpp"
 #include "oa/ui/library/library.hpp"
+#include "oa/ui/oa_layer/key_editor_screen.hpp"
 #include "oa/ui/touch_hud.hpp"
 
 #include <SDL3/SDL.h>
@@ -209,18 +213,7 @@ keys::Platform platform_here() {
     return where;
 }
 
-/// The platform a chord is named on in Open Annihilation's own screens and
-/// overlays: on a Mac, each modifier led by its symbol (⌘ Cmd) where those
-/// screens draw the modern look, whose faces hold the symbols, and the name
-/// alone in the classic look's bitmap fonts.
-///
-/// @param platform the bindings' platform
-/// @param fonts the fonts the screens draw in; null names keys in words
-/// @return the platform to name keys on
-keys::Platform screen_platform(keys::Platform platform, const oa::ui::kit::Fonts* fonts) {
-    platform.modifier_symbols = fonts != nullptr && oa::ui::kit::modern_look(*fonts);
-    return platform;
-}
+using oa::ui::oa_layer::screen_platform;
 
 /// The platform a chord is named on in game text, the 3.1c screens' help
 /// lines and the rotate hint: the symbols only where screen_platform shows
@@ -307,9 +300,7 @@ bool any_key_held() {
 namespace fs = std::filesystem;
 namespace oakeys = oa::formats::oakeys;
 namespace library = oa::data::key_library;
-
-/// The preference that names the layout, and the per-mod key beside it.
-constexpr std::string_view layout_preference = "open-annihilation.keys.layout";
+using keys::layout_preference;
 /// Mods whose stored keys have already been imported.
 constexpr std::string_view imported_preference = "open-annihilation.keys.imported";
 /// The options dialog's three key sliders, in slider order.
@@ -523,29 +514,6 @@ void log_keys(std::string_view text) {
     std::cerr << "open-annihilation: keys: " << text << '\n';
 }
 
-/// Prints each problem of a layout.
-///
-/// @param problems the problems
-void log_layout_problems(const std::vector<keys::LayoutProblem>& problems) {
-    for (const keys::LayoutProblem& problem : problems) {
-        log_keys(
-            "oakeys.yaml:" + std::to_string(problem.line) + ":" + std::to_string(problem.column) +
-            ": " + problem.key + ": " + problem.message
-        );
-    }
-}
-
-/// Tells whether a layout problem stops that layout being used.
-///
-/// @param problems the problems
-/// @return true when one is an error
-bool layout_blocked(const std::vector<keys::LayoutProblem>& problems) {
-    for (const keys::LayoutProblem& problem : problems)
-        if (!problem.warning)
-            return true;
-    return false;
-}
-
 /// Turns a manifest into a layout. Problems are logged. An error leaves the
 /// layout unused.
 ///
@@ -553,10 +521,11 @@ bool layout_blocked(const std::vector<keys::LayoutProblem>& problems) {
 /// @param[out] layout the layout, when every chord parsed
 /// @return true when the layout can be used
 bool use_layout(const oakeys::Manifest& manifest, keys::Layout& layout) {
-    std::vector<keys::LayoutProblem> problems;
-    const bool parsed = keys::layout_from_manifest(manifest, nullptr, layout, problems);
-    log_layout_problems(problems);
-    return parsed && !layout_blocked(problems);
+    std::vector<std::string> lines;
+    const bool usable = keys::usable_layout(manifest, layout, lines);
+    for (const std::string& line : lines)
+        log_keys(line);
+    return usable;
 }
 
 /// The comma-separated ids of a preference.
@@ -761,21 +730,6 @@ const char* phase_word(keys::Phase phase) noexcept {
         return "inactive";
     }
     return "pressed";
-}
-
-/// Whether two resolutions list the same action ids in the same order.
-///
-/// @param before the bindings in use
-/// @param after the bindings just resolved
-/// @return true when every id matches
-bool same_action_ids(const keys::Resolved& before, const keys::Resolved& after) {
-    if (before.actions.size() != after.actions.size())
-        return false;
-    for (std::size_t action_index = 0; action_index < before.actions.size(); ++action_index) {
-        if (before.actions[action_index].id != after.actions[action_index].id)
-            return false;
-    }
-    return true;
 }
 
 /// The modifier bit a key's own position holds, or 0.
@@ -1086,7 +1040,11 @@ const char* modifier_label(uint8_t bit) {
 } // namespace
 
 struct Runtime::KeyBindingsState {
-    keys::Dispatcher dispatcher{};
+    /// The layouts in use, the kept resolution and the dispatcher.
+    keys::KeyResolver resolver{};
+    /// The game's surface, which the resolver's facts and each feed read the
+    /// game's own keys and open contexts through.
+    GameSurface game{};
     keys::Platform platform{};
     std::vector<keys::ActionEvent> events{};
 
@@ -1097,27 +1055,16 @@ struct Runtime::KeyBindingsState {
     };
 
     std::array<HeldBack, keys::scancode_limit> held_back{};
-    std::vector<std::string> hacks{};
-    keys::PointerScheme scheme{keys::PointerScheme::right_click};
-    bool number_keys{};
-    /// The order file stem the last resolution used.
+    /// The order file stem the game's own keys were last counted with.
     std::string order_stem{};
-    /// The category letters the last resolution used. A match that loads units
-    /// after the menu's resolution has to build the category actions.
+    /// The category letters the game's own keys were last counted with. A
+    /// match that loads units after the menu's resolution has to build the
+    /// category actions.
     std::string categories{};
-    /// The shown panel stem the last resolution used.
-    std::string shown_stem{};
-    /// The menu GUI stems the last resolution used.
-    std::vector<std::string> menu_stems{};
-    /// What `keys::resolve` returned last, before the GUI files on screen and
-    /// pointer keys changed it. A new page or new menus start again from it.
-    keys::Resolved resolved{};
-    /// `resolved` was made from the GUI keys and Category words gathered now.
-    bool resolved_kept{};
+    /// Counts the changes to what own_keys fills: another order file, other
+    /// category letters, and the GUI keys gathered again.
+    uint64_t game_generation{1};
     uint64_t map_generation{};
-    bool ready{};
-    /// Pointer keys were on when these bindings were resolved.
-    bool pointer_keys_on{};
     /// The numpad pointer's directions and buttons.
     keys::PointerKeys pointer_keys{};
     /// Where the numpad pointer last was, in canvas pixels.
@@ -1128,18 +1075,8 @@ struct Runtime::KeyBindingsState {
     bool pointer_keys_known{};
     /// The buttons the numpad pointer already has down.
     uint32_t pointer_keys_buttons{};
-    keys::Base base{keys::Base::oa_default};
-    keys::Layout chosen{};
-    bool has_chosen{};
-    keys::Layout own{};
-    bool has_own{};
     /// What the last load read. A later call with the same text does no work.
     std::string signature{};
-    /// The resolved layout's helpers.toggle, chosen then the player's own.
-    std::vector<std::string> toggle{};
-    /// helpers.hold-to-confirm, chosen then the player's own. Unset means every
-    /// confirmable action. Set, even empty, means only those ids.
-    std::optional<std::vector<std::string>> hold_to_confirm{};
 
     /// One press that must be held before self-destruct or Yes runs.
     struct HoldSession {
@@ -1191,7 +1128,7 @@ struct Runtime::KeyBindingsState {
     /// @param action the action id
     /// @return true when the id is in the bindings
     [[nodiscard]] bool has_action(std::string_view action) const {
-        for (const keys::Bound& bound : dispatcher.bindings().actions) {
+        for (const keys::Bound& bound : resolver.dispatcher().bindings().actions) {
             if (bound.id == action)
                 return true;
         }
@@ -1290,149 +1227,72 @@ void Runtime::load_key_bindings() {
     gathered_tags_.clear();
     // The kept resolution read the keys just dropped.
     if (key_bindings_state_ != nullptr)
-        key_bindings_state_->resolved_kept = false;
+        ++key_bindings_state_->game_generation;
 
-    const bool one_run = options_.keys_reset || !options_.keys.empty();
     const fs::path keys_folder = user_folder_ / std::string(library::keys_folder_name);
     const library::Listing listing = library::list_installed(keys_folder);
 
-    keys::Base base = keys::Base::oa_default;
-    keys::Layout chosen;
-    bool has_chosen = false;
-    std::string base_id = "oa-default";
-    std::optional<std::vector<std::string>> chosen_toggle;
-    std::optional<std::vector<std::string>> chosen_hold;
-
-    const auto use_builtin = [&] {
-        base = keys::Base::oa_default;
-        has_chosen = false;
-        base_id = "oa-default";
-        chosen_toggle.reset();
-        chosen_hold.reset();
+    // What the shared loader chooses from: the command line, the stored
+    // ids and the listing. A path or a package the command line names is
+    // opened here, and its manifest handed over.
+    keys::LoadInput input;
+    input.reset = options_.keys_reset;
+    input.asked = options_.keys;
+    input.preferred = preference_text(preference_values_, layout_preference);
+    if (!mod_id.empty())
+        input.preferred_for_mod =
+            preference_text(preference_values_, std::string(layout_preference) + "." + mod_id);
+    input.listing = &listing;
+    oakeys::Manifest opened_manifest;
+    const auto refuse = [&](const std::vector<std::string>& lines, const std::string& why) {
+        for (const std::string& line : lines)
+            log_keys(line);
+        key_bindings_refusal_ = "--keys: " + options_.keys + ": " + why;
+        log_keys(key_bindings_refusal_);
     };
-    const auto use_manifest = [&](const oakeys::Manifest& manifest, bool refuse_errors) {
-        keys::Layout layout;
-        std::vector<keys::LayoutProblem> problems;
-        const bool parsed = keys::layout_from_manifest(manifest, nullptr, layout, problems);
-        log_layout_problems(problems);
-        if (!parsed || layout_blocked(problems)) {
-            if (refuse_errors) {
-                key_bindings_refusal_ = "--keys: " + options_.keys + ": the layout cannot be read";
-                log_keys(key_bindings_refusal_);
-            } else {
-                log_keys("layout " + manifest.id + " cannot be read; using oa-default");
-                use_builtin();
-            }
-            return;
-        }
-        base = layout.base;
-        base_id = layout.id.empty() ? std::string("oa-default") : layout.id;
-        chosen = std::move(layout);
-        has_chosen = true;
-        chosen_toggle = manifest.helpers.toggle;
-        chosen_hold = manifest.helpers.hold_to_confirm;
-    };
-
-    if (options_.keys_reset) {
-        use_builtin();
-    } else if (!options_.keys.empty()) {
-        if (!names_a_path(options_.keys)) {
-            if (options_.keys == "oa-default") {
-                use_builtin();
-            } else {
-                const library::Installed* installed = library::find(listing, options_.keys);
-                if (installed == nullptr) {
-                    key_bindings_refusal_ = "--keys: " + options_.keys + ": it is not installed";
-                    log_keys(key_bindings_refusal_);
-                } else {
-                    use_manifest(installed->manifest, true);
-                }
-            }
-        } else if (ends_oakeys(options_.keys)) {
+    if (!options_.keys_reset && !options_.keys.empty() && names_a_path(options_.keys)) {
+        if (ends_oakeys(options_.keys)) {
             const install::PackageResult opened =
                 install::open_package(path_from_utf8(options_.keys));
             if (!opened.package) {
-                for (const std::string& line : opened.problem.lines)
-                    log_keys(line);
-                key_bindings_refusal_ = "--keys: " + options_.keys + ": " +
-                                        install::oakeys::refusal_text(opened.problem);
-                log_keys(key_bindings_refusal_);
-            } else {
-                oakeys::Manifest manifest;
-                std::vector<std::string> lines;
-                if (!read_opened_manifest(*opened.package, manifest, lines)) {
-                    for (const std::string& line : lines)
-                        log_keys(line);
-                    key_bindings_refusal_ =
-                        "--keys: " + options_.keys + ": the layout cannot be read";
-                    log_keys(key_bindings_refusal_);
-                } else {
-                    use_manifest(manifest, true);
-                }
+                refuse(opened.problem.lines, install::oakeys::refusal_text(opened.problem));
+                return;
+            }
+            std::vector<std::string> lines;
+            if (!read_opened_manifest(*opened.package, opened_manifest, lines)) {
+                refuse(lines, "the layout cannot be read");
+                return;
             }
         } else {
-            const ReadLayout read = read_layout_file(path_from_utf8(options_.keys));
+            ReadLayout read = read_layout_file(path_from_utf8(options_.keys));
             if (!read.ok) {
-                for (const std::string& line : read.lines)
-                    log_keys(line);
-                key_bindings_refusal_ = "--keys: " + options_.keys + ": the layout cannot be read";
-                log_keys(key_bindings_refusal_);
-            } else {
-                use_manifest(read.manifest, true);
+                refuse(read.lines, "the layout cannot be read");
+                return;
             }
+            opened_manifest = std::move(read.manifest);
         }
-    } else {
-        std::string asked;
-        if (!mod_id.empty()) {
-            const std::string per_mod =
-                preference_text(preference_values_, std::string(layout_preference) + "." + mod_id);
-            if (!per_mod.empty() && per_mod != "same")
-                asked = per_mod;
-        }
-        if (asked.empty())
-            asked = preference_text(preference_values_, layout_preference);
-        if (asked.empty() || asked == "oa-default" || asked == "same") {
-            use_builtin();
-        } else {
-            const library::Installed* installed = library::find(listing, asked);
-            if (installed == nullptr) {
-                log_keys("layout " + asked + " is not installed; using oa-default");
-                use_builtin();
-            } else {
-                use_manifest(installed->manifest, false);
-            }
-        }
+        input.opened = &opened_manifest;
     }
+    keys::LoadedKeys loaded = keys::load_key_bindings(input);
+    for (const std::string& line : loaded.log)
+        log_keys(line);
+    if (!loaded.refusal.empty())
+        key_bindings_refusal_ = loaded.refusal;
+    if (!key_bindings_refusal_.empty())
+        return;
 
-    const bool apply_own = !one_run && key_bindings_refusal_.empty();
-    keys::Layout own_layout;
-    bool has_own = false;
+    // The keys the mod's options dialog used to keep are imported once, into
+    // the player's own changes.
+    const std::string& base_id = loaded.base_id;
     oakeys::Manifest own_manifest;
     bool have_own_manifest = false;
-    bool own_broken = false;
-    if (apply_own) {
-        const fs::path own_file =
-            keys_folder / library::own_folder_name(base_id) / std::string(oakeys::manifest_file);
-        std::error_code own_error;
-        if (fs::exists(own_file, own_error) && !own_error) {
-            const ReadLayout read = read_layout_file(own_file);
-            if (!read.ok) {
-                own_broken = true;
-                for (const std::string& line : read.lines)
-                    log_keys(line);
-            } else {
-                own_manifest = read.manifest;
-                have_own_manifest = true;
-                if (use_layout(own_manifest, own_layout))
-                    has_own = true;
-                else
-                    own_broken = true;
-            }
-        }
+    if (loaded.own_manifest) {
+        own_manifest = *loaded.own_manifest;
+        have_own_manifest = true;
     }
-
+    const bool own_broken = loaded.own_broken;
     bool needed_write = false;
-    if (apply_own && import_hacks && !mod_id.empty()) {
+    if (loaded.own_applies && import_hacks && !mod_id.empty()) {
         const std::vector<std::string> already =
             split_ids(preference_text(preference_values_, imported_preference));
         if (!lists_id(already, mod_id)) {
@@ -1528,44 +1388,22 @@ void Runtime::load_key_bindings() {
             }
             if (have_own_manifest && !own_broken) {
                 keys::Layout imported;
-                if (use_layout(own_manifest, imported)) {
-                    own_layout = std::move(imported);
-                    has_own = true;
-                }
+                if (use_layout(own_manifest, imported))
+                    loaded.own = std::move(imported);
             }
         }
     }
 
-    if (!key_bindings_refusal_.empty())
-        return;
     if (key_bindings_state_ == nullptr) {
         std::unique_ptr<KeyBindingsState, void (*)(KeyBindingsState*) noexcept> made{
             new KeyBindingsState, destroy_key_bindings_state
         };
         key_bindings_state_ = std::move(made);
+        key_bindings_state_->game = game_surface();
     }
     KeyBindingsState& state = *key_bindings_state_;
-    state.base = base;
-    state.has_chosen = has_chosen;
-    if (has_chosen)
-        state.chosen = std::move(chosen);
-    state.has_own = has_own;
-    if (has_own)
-        state.own = std::move(own_layout);
-    std::vector<std::string> merged;
-    if (chosen_toggle)
-        merged = *chosen_toggle;
-    if (apply_own && have_own_manifest && !own_broken && own_manifest.helpers.toggle)
-        merged = *own_manifest.helpers.toggle;
-    state.toggle = std::move(merged);
-    std::optional<std::vector<std::string>> holds;
-    if (chosen_hold)
-        holds = *chosen_hold;
-    if (apply_own && have_own_manifest && !own_broken && own_manifest.helpers.hold_to_confirm)
-        holds = *own_manifest.helpers.hold_to_confirm;
-    state.hold_to_confirm = std::move(holds);
+    state.resolver.set_layouts(std::move(loaded));
     state.signature = signature_now();
-    state.ready = false;
 }
 
 void Runtime::reload_key_layout_if_in_use(const fs::path& folder) {
@@ -1574,9 +1412,10 @@ void Runtime::reload_key_layout_if_in_use(const fs::path& folder) {
     // files, so a match would skip the reread. Clearing it makes the next
     // load read the folder again. An update of the layout in use then plays
     // at once. Installing never writes the preference.
-    if (key_bindings_state_ == nullptr || !key_bindings_state_->has_chosen)
+    if (key_bindings_state_ == nullptr)
         return;
-    if (utf8_of(folder.filename()) != key_bindings_state_->chosen.id)
+    const keys::Layout* chosen = key_bindings_state_->resolver.chosen();
+    if (chosen == nullptr || utf8_of(folder.filename()) != chosen->id)
         return;
     key_bindings_state_->signature.clear();
     load_key_bindings();
@@ -1588,8 +1427,9 @@ std::string Runtime::bound_chord_text(std::string_view action_id) {
         return {};
     keys::Chord held;
     const keys::Chord* chord = nullptr;
-    if (key_bindings_state_->ready) {
-        for (const keys::Bound& bound : key_bindings_state_->dispatcher.bindings().actions) {
+    if (key_bindings_state_->resolver.ready()) {
+        for (const keys::Bound& bound :
+             key_bindings_state_->resolver.dispatcher().bindings().actions) {
             if (bound.id == action_id && !bound.chords.empty()) {
                 chord = &bound.chords.front().chord;
                 break;
@@ -1610,7 +1450,7 @@ std::string Runtime::bound_chord_text(std::string_view action_id) {
     }
     return keys::display_text(
         *chord,
-        key_bindings_state_->dispatcher.keyboard(),
+        key_bindings_state_->resolver.dispatcher().keyboard(),
         screen_platform(key_bindings_state_->platform, oa_layer().screen_fonts())
     );
 }
@@ -1621,8 +1461,9 @@ std::string Runtime::bound_chords_text(std::string_view action_id) {
         return {};
     std::vector<keys::Chord> owned;
     std::vector<const keys::Chord*> chords;
-    if (key_bindings_state_->ready) {
-        for (const keys::Bound& bound : key_bindings_state_->dispatcher.bindings().actions) {
+    if (key_bindings_state_->resolver.ready()) {
+        for (const keys::Bound& bound :
+             key_bindings_state_->resolver.dispatcher().bindings().actions) {
             if (bound.id != action_id)
                 continue;
             for (const auto& held : bound.chords)
@@ -1645,7 +1486,7 @@ std::string Runtime::bound_chords_text(std::string_view action_id) {
             chords.push_back(&parsed);
     }
     std::string joined;
-    const auto& keyboard = key_bindings_state_->dispatcher.keyboard();
+    const auto& keyboard = key_bindings_state_->resolver.dispatcher().keyboard();
     const auto platform = screen_platform(key_bindings_state_->platform, oa_layer().screen_fonts());
     for (const keys::Chord* chord : chords) {
         if (chord == nullptr)
@@ -1668,7 +1509,7 @@ void Runtime::fill_mod_option_keys(
         return;
     KeyBindingsState& state = *key_bindings_state_;
     KeyBindingsState::KeySliderEdit edit{};
-    edit.base_id = state.has_chosen && !state.chosen.id.empty() ? state.chosen.id : "oa-default";
+    edit.base_id = state.resolver.layout_id();
     const fs::path keys_folder = user_folder_ / std::string(library::keys_folder_name);
     const fs::path own_file =
         keys_folder / library::own_folder_name(edit.base_id) / std::string(oakeys::manifest_file);
@@ -1691,8 +1532,8 @@ void Runtime::fill_mod_option_keys(
     for (std::size_t slot = 0; slot < slider_action_ids.size(); ++slot) {
         const std::string_view id = slider_action_ids[slot];
         std::vector<std::string> texts;
-        if (state.ready) {
-            for (const keys::Bound& bound : state.dispatcher.bindings().actions) {
+        if (state.resolver.ready()) {
+            for (const keys::Bound& bound : state.resolver.dispatcher().bindings().actions) {
                 if (bound.id != id)
                     continue;
                 for (const keys::BoundChord& item : bound.chords)
@@ -1800,121 +1641,102 @@ void Runtime::ensure_key_bindings(bool keymap_changed) {
             new KeyBindingsState, destroy_key_bindings_state
         };
         key_bindings_state_ = std::move(made);
+        key_bindings_state_->game = game_surface();
     }
     KeyBindingsState& state = *key_bindings_state_;
+    keys::ResolverFacts facts;
     keys::KeyboardMap loaded_map;
-    const keys::KeyboardMap* map = &state.dispatcher.keyboard();
-    bool map_changed = false;
     if (keymap_changed || state.map_generation == 0) {
         loaded_map = keyboard_from_sdl();
-        map = &loaded_map;
+        facts.keyboard = &loaded_map;
         state.platform = platform_here();
         ++state.map_generation;
         if (state.map_generation == 0)
             state.map_generation = 1;
-        map_changed = true;
     }
-
-    std::vector<std::string> hacks;
+    facts.platform = state.platform;
     for (const std::string_view id : actions::hack_ids()) {
         if (key_binding_hack(id))
-            hacks.emplace_back(id);
+            facts.hacks_on.emplace_back(id);
     }
     const int32_t face =
         match_ != nullptr ? match_->state().game.interface_type : preferences_.interface_type;
-    const keys::PointerScheme scheme = face == oa::sim::gameplay_input::interface_left_click
-                                           ? keys::PointerScheme::left_click
-                                           : keys::PointerScheme::right_click;
-    const bool number_keys = EngineSettingsState::live_switch_alt(*this);
-    const bool pointer_keys = engine_settings().pointer_keys;
-    const std::string order_stem = order_side_stem();
-    const std::string shown_stem = shown_hud_stem();
-    const std::string categories = loaded_category_letters();
-    const bool bindings_same = state.ready && !map_changed && state.hacks == hacks &&
-                               state.scheme == scheme && state.number_keys == number_keys &&
-                               state.pointer_keys_on == pointer_keys &&
-                               state.order_stem == order_stem && state.categories == categories;
-    if (bindings_same && state.shown_stem == shown_stem && state.menu_stems == menu_gui_stems_)
+    facts.scheme = face == oa::sim::gameplay_input::interface_left_click
+                       ? keys::PointerScheme::left_click
+                       : keys::PointerScheme::right_click;
+    facts.number_keys_select_groups = EngineSettingsState::live_switch_alt(*this);
+    facts.pointer_keys = engine_settings().pointer_keys;
+    // The game's own keys come through its surface: the count that says they
+    // changed now, and the keys themselves only when the resolver asks.
+    facts.game_generation = state.game.own_keys_generation(state.game.context);
+    facts.game_context = &state.game;
+    facts.game_keys = [](void* context, keys::Layout& table, keys::ModData& menus) {
+        const GameSurface& game = *static_cast<const GameSurface*>(context);
+        GameKeys own;
+        game.own_keys(game.context, own);
+        table = std::move(own.table);
+        menus = std::move(own.menus);
+    };
+    // The keys the touch buttons share latch there, not in the dispatcher.
+    facts.game_latches = [](void*, std::string_view action) {
+        return shared_role_of(action) != nullptr;
+    };
+    facts.shown_panel = shown_hud_stem();
+    facts.shown_menus = menu_gui_stems_;
+    facts.now_ms = SDL_GetTicks();
+    const keys::KeyResolver::Change change = state.resolver.update(facts);
+    if (change == keys::KeyResolver::Change::none)
         return;
+    // The events would point into the bindings the resolver just replaced.
+    state.events.clear();
+    if (change != keys::KeyResolver::Change::replaced)
+        return;
+    if (touch_state_if_made() != nullptr) {
+        auto& hud_latches = touch_state().hud.latches;
+        for (const KeyBindingsState::SharedPress& press : state.shared_presses)
+            hud_latches.cancel(press.latch);
+    }
+    state.shared_presses.clear();
+    state.resolver.dispatcher().set_sticky_modifiers(engine_settings().sticky_modifiers);
+    forget_held_back_keys();
+    apply_key_timings();
+    // The keys the dispatcher was holding are gone, and so is a direction
+    // or a button the numpad pointer still had down.
+    state.pointer_keys.clear();
+    rebuild_pointer_roles(state.resolver.dispatcher().bindings(), platform_here());
+}
 
-    // A new page or new menus change nothing resolution reads, so they start
-    // again from the kept resolution: with a mod's thousands of GUI keys,
-    // resolving anew would stall the frame at every selection.
-    if (!bindings_same || !state.resolved_kept) {
-        if (!gui_quick_keys_gathered_)
-            gather_gui_quick_keys();
-        // resolve copies what it keeps, and the returned bindings do not point
-        // into the mod list.
-        const keys::ModData mod = gui_mod_data(order_stem);
-        keys::ResolveInput input;
-        input.base = state.base;
-        input.chosen = state.has_chosen ? &state.chosen : nullptr;
-        input.own = state.has_own ? &state.own : nullptr;
-        input.keyboard = map;
-        input.platform = state.platform;
-        input.hacks_on = hacks;
-        input.scheme = scheme;
-        input.number_keys_select_groups = number_keys;
-        input.mod = &mod;
-        state.resolved = keys::resolve(input);
-        state.resolved_kept = true;
+uint64_t Runtime::own_keys_generation() {
+    if (key_bindings_state_ == nullptr)
+        return 0;
+    KeyBindingsState& state = *key_bindings_state_;
+    std::string order_stem = order_side_stem();
+    std::string categories = loaded_category_letters();
+    if (state.order_stem != order_stem || state.categories != categories) {
+        state.order_stem = std::move(order_stem);
+        state.categories = std::move(categories);
+        ++state.game_generation;
     }
-    keys::ShownGuis shown;
-    shown.panel = shown_stem;
-    shown.menus = menu_gui_stems_;
-    keys::Resolved resolved = keys::bindings_for_screen(state.resolved, shown, pointer_keys);
-    resolved.hold_to_confirm = state.hold_to_confirm;
-    // A shown-file change keeps the same action ids, so a held page key, a
-    // latch and a key held back stay. Anything else replaces the bindings.
-    const bool keep_held = bindings_same && same_action_ids(state.dispatcher.bindings(), resolved);
-    if (keep_held) {
-        state.events.clear();
-        state.dispatcher.retarget(std::move(resolved));
-    } else {
-        // The release events would point into the bindings set_bindings replaces.
-        (void)state.dispatcher.release_all(SDL_GetTicks());
-        state.events.clear();
-        if (touch_state_if_made() != nullptr) {
-            auto& hud_latches = touch_state().hud.latches;
-            for (const KeyBindingsState::SharedPress& press : state.shared_presses)
-                hud_latches.cancel(press.latch);
-        }
-        state.shared_presses.clear();
-        if (map_changed)
-            state.dispatcher.set_keyboard(loaded_map);
-        state.dispatcher.set_platform(state.platform);
-        state.dispatcher.set_bindings(std::move(resolved));
-        std::vector<std::string> dispatcher_toggle;
-        for (const std::string& id : state.toggle) {
-            if (shared_role_of(id) == nullptr)
-                dispatcher_toggle.push_back(id);
-        }
-        state.dispatcher.set_toggle(std::move(dispatcher_toggle));
-        state.dispatcher.set_sticky_modifiers(engine_settings().sticky_modifiers);
-        forget_held_back_keys();
-        apply_key_timings();
-        // The keys the dispatcher was holding are gone, and so is a direction
-        // or a button the numpad pointer still had down.
-        state.pointer_keys.clear();
-    }
-    state.hacks = std::move(hacks);
-    state.scheme = scheme;
-    state.number_keys = number_keys;
-    state.pointer_keys_on = pointer_keys;
-    state.order_stem = order_stem;
-    state.categories = categories;
-    state.shown_stem = shown_stem;
-    state.menu_stems = menu_gui_stems_;
-    state.ready = true;
-    if (!keep_held)
-        rebuild_pointer_roles(state.dispatcher.bindings(), platform_here());
+    return state.game_generation;
+}
+
+keys::KeyResolver* Runtime::key_resolver() {
+    ensure_key_bindings(false);
+    return key_bindings_state_ != nullptr ? &key_bindings_state_->resolver : nullptr;
+}
+
+void Runtime::reload_key_bindings() {
+    if (key_bindings_state_ != nullptr)
+        key_bindings_state_->signature.clear();
+    load_key_bindings();
+    ensure_key_bindings(false);
 }
 
 SDL_Scancode Runtime::order_attack_press_scancode() {
     ensure_key_bindings(false);
     if (key_bindings_state_ == nullptr)
         return SDL_SCANCODE_UNKNOWN;
-    for (const keys::Bound& bound : key_bindings_state_->dispatcher.bindings().actions) {
+    for (const keys::Bound& bound : key_bindings_state_->resolver.dispatcher().bindings().actions) {
         if (bound.id != "order.attack")
             continue;
         for (const keys::BoundChord& binding : bound.chords) {
@@ -2069,7 +1891,7 @@ void Runtime::apply_key_timings() {
     timings.long_press_ms = current.long_press_ms;
     timings.repeat_delay_ms = current.repeat_delay_ms;
     timings.repeat_rate = current.repeat_rate;
-    key_bindings_state_->dispatcher.set_timings(timings);
+    key_bindings_state_->resolver.dispatcher().set_timings(timings);
     const uint32_t double_press = current.double_press_ms == 0 ? 500U : current.double_press_ms;
     key_bindings_state_->pointer_keys.set_double_press_ms(double_press);
 }
@@ -2089,7 +1911,7 @@ bool Runtime::confirm_action_needs_hold(std::string_view id) {
     ensure_key_bindings(false);
     if (key_bindings_state_ == nullptr || !engine_settings().hold_to_confirm)
         return false;
-    return keys::needs_hold(key_bindings_state_->dispatcher.bindings(), id, true);
+    return keys::needs_hold(key_bindings_state_->resolver.dispatcher().bindings(), id, true);
 }
 
 bool Runtime::begin_confirm_hold(
@@ -2146,12 +1968,12 @@ bool Runtime::begin_confirm_hold(
     else if (id == "gui.yesorno.choice1")
         session.title = "Yes";
     session.chord.clear();
-    for (const keys::Bound& bound : state.dispatcher.bindings().actions) {
+    for (const keys::Bound& bound : state.resolver.dispatcher().bindings().actions) {
         if (bound.id != id || bound.chords.empty())
             continue;
         session.chord = keys::display_text(
             bound.chords.front().chord,
-            state.dispatcher.keyboard(),
+            state.resolver.dispatcher().keyboard(),
             screen_platform(state.platform, oa_layer().screen_fonts())
         );
         break;
@@ -2253,7 +2075,7 @@ void Runtime::tick_hold_confirm() {
         cancel_hold_confirm();
         return;
     }
-    const uint32_t long_press = key_bindings_state_->dispatcher.timings().long_press_ms;
+    const uint32_t long_press = key_bindings_state_->resolver.dispatcher().timings().long_press_ms;
     const keys::HoldState state = session.hold.tick(SDL_GetTicks(), long_press);
     if (state == keys::HoldState::none) {
         session.kind = ConfirmHoldKind::none;
@@ -2296,9 +2118,10 @@ Runtime::HoldConfirmDraw Runtime::hold_confirm_draw() const {
     draw.width = target.width;
     draw.height = target.height;
     const uint64_t now = session.clock_pinned ? session.pinned_now : SDL_GetTicks();
-    draw.progress =
-        session.hold.progress(now, key_bindings_state_->dispatcher.timings().long_press_ms);
-    draw.long_press_ms = key_bindings_state_->dispatcher.timings().long_press_ms;
+    draw.progress = session.hold.progress(
+        now, key_bindings_state_->resolver.dispatcher().timings().long_press_ms
+    );
+    draw.long_press_ms = key_bindings_state_->resolver.dispatcher().timings().long_press_ms;
     draw.gadget = session.gadget;
     draw.title = session.title;
     draw.chord = session.chord;
@@ -2713,7 +2536,7 @@ bool Runtime::feed_input_actions(const SDL_Event& event) {
     ensure_key_bindings(keymap_changed);
     KeyBindingsState& state = *key_bindings_state_;
     if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
-        state.events = state.dispatcher.release_all(SDL_GetTicks()).events;
+        state.events = state.resolver.dispatcher().release_all(SDL_GetTicks()).events;
         note_pointer_key_events(state.events);
         drop_pointer_keys();
         if (touch_state_if_made() != nullptr)
@@ -2744,9 +2567,8 @@ bool Runtime::feed_input_actions(const SDL_Event& event) {
         state.events.clear();
         return false;
     }
-    const keys::Contexts contexts = input_contexts();
-    state.dispatcher.set_contexts(contexts);
-    const keys::Fed fed = state.dispatcher.feed(*input);
+    const keys::Contexts contexts = state.game.key_contexts(state.game.context);
+    const keys::Fed fed = state.resolver.feed(*input, contexts);
     state.events = fed.events;
     note_pointer_key_events(state.events);
     trace_fed_actions(state.events);
@@ -2776,19 +2598,19 @@ bool Runtime::feed_input_actions(const SDL_Event& event) {
         !contexts.text_entry && screen_ == Screen::match && match_ != nullptr && !match_finished_ &&
         !photo_mode() &&
         (hud_buttons_focused_ || (match_paused_ && match_panels_keyboard_) || prefs_panel);
-    if (save_dialog_open() && state.ready)
+    if (save_dialog_open() && state.resolver.ready())
         offer_save_menu_moves(
             state.events,
-            state.dispatcher.bindings(),
-            state.dispatcher.keyboard(),
+            state.resolver.dispatcher().bindings(),
+            state.resolver.dispatcher().keyboard(),
             state.platform,
             *input
         );
-    else if (match_panel_keys && state.ready)
+    else if (match_panel_keys && state.resolver.ready())
         offer_match_panel_moves(
             state.events,
-            state.dispatcher.bindings(),
-            state.dispatcher.keyboard(),
+            state.resolver.dispatcher().bindings(),
+            state.resolver.dispatcher().keyboard(),
             state.platform,
             *input
         );
@@ -2801,9 +2623,8 @@ void Runtime::advance_input_actions(bool& running) {
         return;
     ensure_key_bindings(false);
     KeyBindingsState& state = *key_bindings_state_;
-    const keys::Contexts contexts = input_contexts();
-    state.dispatcher.set_contexts(contexts);
-    const keys::Fed fed = state.dispatcher.advance(SDL_GetTicks());
+    const keys::Contexts contexts = state.game.key_contexts(state.game.context);
+    const keys::Fed fed = state.resolver.advance(SDL_GetTicks(), contexts);
     // An empty frame leaves the last event's action events in place, and is
     // not printed again.
     if (!fed.events.empty()) {
@@ -2858,7 +2679,7 @@ Runtime::GroupViewMove Runtime::group_key_view_move(int squad) {
     // Accessibility's Double press. Zero there means the system's, which the
     // bindings keep as 500 ms.
     uint32_t within_ms = key_bindings_state_ != nullptr
-                             ? key_bindings_state_->dispatcher.timings().double_press_ms
+                             ? key_bindings_state_->resolver.dispatcher().timings().double_press_ms
                              : keys::Timings{}.double_press_ms;
     if (within_ms == 0)
         within_ms = 500;
@@ -2874,7 +2695,7 @@ uint8_t Runtime::photo_pan_button() const {
     if (key_bindings_state_ == nullptr)
         return 0;
     const keys::Bound* found = nullptr;
-    for (const keys::Bound& bound : key_bindings_state_->dispatcher.bindings().actions) {
+    for (const keys::Bound& bound : key_bindings_state_->resolver.dispatcher().bindings().actions) {
         if (bound.id == "photo.pan") {
             found = &bound;
             break;
@@ -2955,15 +2776,15 @@ std::string Runtime::screen_action_for_key(uint32_t key, uint16_t sdl_mods) cons
             return std::string(fed.action);
         }
     }
-    if (key_bindings_state_ == nullptr || !key_bindings_state_->ready)
+    if (key_bindings_state_ == nullptr || !key_bindings_state_->resolver.ready())
         return {};
     keys::InputEvent input;
     input.kind = keys::InputKind::key;
     input.down = true;
     input.key_code = key;
     input.modifiers = binding_modifiers(static_cast<SDL_Keymod>(sdl_mods));
-    const keys::Resolved& resolved = key_bindings_state_->dispatcher.bindings();
-    const keys::KeyboardMap& keyboard = key_bindings_state_->dispatcher.keyboard();
+    const keys::Resolved& resolved = key_bindings_state_->resolver.dispatcher().bindings();
+    const keys::KeyboardMap& keyboard = key_bindings_state_->resolver.dispatcher().keyboard();
     const keys::Platform where = key_bindings_state_->platform;
     std::string best;
     int best_rank = -1;
@@ -2990,7 +2811,7 @@ bool Runtime::key_means_action(std::string_view id, uint32_t key, uint16_t sdl_m
         if (fed.action == id &&
             (fed.phase == keys::Phase::pressed || fed.phase == keys::Phase::repeated))
             return true;
-    if (!key_bindings_state_->ready)
+    if (!key_bindings_state_->resolver.ready())
         return false;
     // A chord by place reads the key's position: the one the layout gives
     // the key now.
@@ -3002,8 +2823,8 @@ bool Runtime::key_means_action(std::string_view id, uint32_t key, uint16_t sdl_m
         static_cast<uint32_t>(SDL_GetScancodeFromKey(static_cast<SDL_Keycode>(key), nullptr));
     input.scancode = scan < keys::scancode_limit ? static_cast<uint16_t>(scan) : uint16_t{0};
     input.modifiers = binding_modifiers(static_cast<SDL_Keymod>(sdl_mods));
-    const keys::Resolved& resolved = key_bindings_state_->dispatcher.bindings();
-    const keys::KeyboardMap& keyboard = key_bindings_state_->dispatcher.keyboard();
+    const keys::Resolved& resolved = key_bindings_state_->resolver.dispatcher().bindings();
+    const keys::KeyboardMap& keyboard = key_bindings_state_->resolver.dispatcher().keyboard();
     const keys::Platform where = key_bindings_state_->platform;
     for (const keys::Bound& bound : resolved.actions) {
         if (bound.id != id)
@@ -3038,9 +2859,9 @@ void Runtime::tag_layout_ids(
 ) const {
     bound.clear();
     unknown.clear();
-    if (key_bindings_state_ == nullptr || !key_bindings_state_->ready)
+    if (key_bindings_state_ == nullptr || !key_bindings_state_->resolver.ready())
         return;
-    const keys::Resolved& resolved = key_bindings_state_->dispatcher.bindings();
+    const keys::Resolved& resolved = key_bindings_state_->resolver.dispatcher().bindings();
     for (const keys::Bound& row : resolved.actions) {
         if (row.id.starts_with("select.tag-") && !row.chords.empty())
             bound.push_back(row.id);
@@ -3058,21 +2879,23 @@ bool Runtime::action_key_held(std::string_view action, bool skip_arrows) {
     if (options_.headless_check && options_.snapshot.empty() && !any_key_held())
         return false;
     ensure_key_bindings(false);
-    if (key_bindings_state_ == nullptr || !key_bindings_state_->ready)
+    if (key_bindings_state_ == nullptr || !key_bindings_state_->resolver.ready())
         return false;
     keys::HeldKeys keys_held;
     keys_held.down = key_is_down;
-    return key_bindings_state_->dispatcher.chord_key_held(action, keys_held, skip_arrows);
+    return key_bindings_state_->resolver.dispatcher().chord_key_held(
+        action, keys_held, skip_arrows
+    );
 }
 
 bool Runtime::action_held(std::string_view action) const {
     // Filling the binding cache does not change a key the player set.
     const_cast<Runtime*>(this)->ensure_key_bindings(false);
-    if (key_bindings_state_ == nullptr || !key_bindings_state_->ready)
+    if (key_bindings_state_ == nullptr || !key_bindings_state_->resolver.ready())
         return false;
     keys::HeldKeys keys_held;
     keys_held.down = key_is_down;
-    if (key_bindings_state_->dispatcher.chord_key_held(action, keys_held))
+    if (key_bindings_state_->resolver.dispatcher().chord_key_held(action, keys_held))
         return true;
     return modifier_role_active(action);
 }
@@ -3081,10 +2904,10 @@ bool Runtime::action_button_matches(
     std::string_view action, uint8_t button, keys::Gesture gesture
 ) {
     ensure_key_bindings(false);
-    if (key_bindings_state_ == nullptr || !key_bindings_state_->ready || button == 0)
+    if (key_bindings_state_ == nullptr || !key_bindings_state_->resolver.ready() || button == 0)
         return false;
     const keys::Bound* found = nullptr;
-    for (const keys::Bound& bound : key_bindings_state_->dispatcher.bindings().actions) {
+    for (const keys::Bound& bound : key_bindings_state_->resolver.dispatcher().bindings().actions) {
         if (bound.id == action) {
             found = &bound;
             break;
@@ -3106,7 +2929,7 @@ bool Runtime::action_button_matches(
     input.button = chord_button;
     input.clicks = gesture == keys::Gesture::double_press ? 2 : 1;
     input.modifiers = binding_modifiers(device_state::modifiers_held());
-    const keys::KeyboardMap& map = key_bindings_state_->dispatcher.keyboard();
+    const keys::KeyboardMap& map = key_bindings_state_->resolver.dispatcher().keyboard();
     const keys::Platform where = key_bindings_state_->platform;
     for (const keys::BoundChord& item : found->chords) {
         if (item.chord.gesture != gesture)
@@ -3119,10 +2942,10 @@ bool Runtime::action_button_matches(
 
 bool Runtime::action_key_matches(std::string_view action, const SDL_KeyboardEvent& key) {
     ensure_key_bindings(false);
-    if (key_bindings_state_ == nullptr || !key_bindings_state_->ready)
+    if (key_bindings_state_ == nullptr || !key_bindings_state_->resolver.ready())
         return false;
     const keys::Bound* found = nullptr;
-    for (const keys::Bound& bound : key_bindings_state_->dispatcher.bindings().actions) {
+    for (const keys::Bound& bound : key_bindings_state_->resolver.dispatcher().bindings().actions) {
         if (bound.id == action) {
             found = &bound;
             break;
@@ -3142,21 +2965,21 @@ bool Runtime::action_key_matches(std::string_view action, const SDL_KeyboardEven
         *found,
         input,
         modifier_bit_of(input.scancode),
-        key_bindings_state_->dispatcher.keyboard(),
+        key_bindings_state_->resolver.dispatcher().keyboard(),
         key_bindings_state_->platform
     );
 }
 
 void Runtime::apply_binding_roles(uint32_t& modifiers, ModifierUse use) const {
     if (use == ModifierUse::keyboard || key_bindings_state_ == nullptr ||
-        !key_bindings_state_->ready)
+        !key_bindings_state_->resolver.ready())
         return;
     const auto adjust = [&](std::string_view action, SDL_Keymod family, SDL_Keymod added) {
         if (!key_bindings_state_->has_action(action))
             return;
         keys::HeldKeys keys_held;
         keys_held.down = key_is_down;
-        const bool active = key_bindings_state_->dispatcher.role_active(
+        const bool active = key_bindings_state_->resolver.dispatcher().role_active(
             action, binding_modifiers(static_cast<SDL_Keymod>(modifiers)), keys_held
         );
         const auto family_bits = static_cast<uint32_t>(family);
@@ -3179,10 +3002,10 @@ void Runtime::apply_binding_roles(uint32_t& modifiers, ModifierUse use) const {
 
 bool Runtime::modifier_role_active(std::string_view action) const {
     const uint8_t mods = pointer_modifier_bits();
-    if (key_bindings_state_ != nullptr && key_bindings_state_->ready) {
+    if (key_bindings_state_ != nullptr && key_bindings_state_->resolver.ready()) {
         keys::HeldKeys held_keys;
         held_keys.down = key_is_down;
-        if (key_bindings_state_->dispatcher.role_active(action, mods, held_keys))
+        if (key_bindings_state_->resolver.dispatcher().role_active(action, mods, held_keys))
             return true;
         // A pointer chord's button is someone else's check. Its modifiers are
         // the role role_active cannot see.
@@ -3203,7 +3026,7 @@ void Runtime::apply_shared_key_latches(
         return;
     KeyBindingsState& state = *key_bindings_state_;
     bool listed = false;
-    for (const std::string& id : state.toggle) {
+    for (const std::string& id : state.resolver.toggle()) {
         if (shared_role_of(id) != nullptr)
             listed = true;
     }
@@ -3224,7 +3047,7 @@ void Runtime::apply_shared_key_latches(
             return;
         }
         auto& hud_latches = touch_state().hud.latches;
-        const uint32_t hold_ms = state.dispatcher.timings().long_press_ms;
+        const uint32_t hold_ms = state.resolver.dispatcher().timings().long_press_ms;
         std::vector<KeyBindingsState::SharedPress> kept;
         for (const KeyBindingsState::SharedPress& press : state.shared_presses) {
             if (press.scancode != scancode) {
@@ -3259,12 +3082,12 @@ void Runtime::apply_shared_key_latches(
     }
 
     const uint8_t bit = modifier_bit_of(input.scancode);
-    for (const std::string& id : state.toggle) {
+    for (const std::string& id : state.resolver.toggle()) {
         const SharedRole* role = shared_role_of(id);
         if (role == nullptr)
             continue;
         const keys::Bound* bound = nullptr;
-        for (const keys::Bound& item : state.dispatcher.bindings().actions) {
+        for (const keys::Bound& item : state.resolver.dispatcher().bindings().actions) {
             if (item.id == id) {
                 bound = &item;
                 break;
@@ -3281,7 +3104,9 @@ void Runtime::apply_shared_key_latches(
             continue;
         if (touch_state_if_made() != nullptr && touch_state().hud.latches.held(role->latch))
             continue;
-        if (!binding_key(*bound, input, bit, state.dispatcher.keyboard(), state.platform))
+        if (!binding_key(
+                *bound, input, bit, state.resolver.dispatcher().keyboard(), state.platform
+            ))
             continue;
         touch_state().hud.latches.press(role->latch, input.time_ms);
         state.shared_presses.push_back(KeyBindingsState::SharedPress{input.scancode, role->latch});
@@ -3291,7 +3116,7 @@ void Runtime::apply_shared_key_latches(
 void Runtime::apply_sticky_modifiers(bool on) {
     if (key_bindings_state_ == nullptr)
         return;
-    key_bindings_state_->dispatcher.set_sticky_modifiers(on);
+    key_bindings_state_->resolver.dispatcher().set_sticky_modifiers(on);
 }
 
 void Runtime::note_pointer_key_events(const std::vector<keys::ActionEvent>& events) {
@@ -3373,17 +3198,17 @@ void Runtime::apply_pointer_keys(bool on) {
 uint8_t Runtime::sticky_modifier_bits() const {
     if (sticky_event_)
         return sticky_event_mods_;
-    if (key_bindings_state_ == nullptr || !key_bindings_state_->ready)
+    if (key_bindings_state_ == nullptr || !key_bindings_state_->resolver.ready())
         return 0;
-    return key_bindings_state_->dispatcher.sticky().mods();
+    return key_bindings_state_->resolver.dispatcher().sticky().mods();
 }
 
 void Runtime::begin_sticky_event() {
     sticky_event_mods_ = 0;
     sticky_event_ = false;
-    if (key_bindings_state_ == nullptr || !key_bindings_state_->ready)
+    if (key_bindings_state_ == nullptr || !key_bindings_state_->resolver.ready())
         return;
-    sticky_event_mods_ = key_bindings_state_->dispatcher.sticky().mods();
+    sticky_event_mods_ = key_bindings_state_->resolver.dispatcher().sticky().mods();
     sticky_event_ = true;
 }
 
@@ -3394,9 +3219,9 @@ void Runtime::end_sticky_event() {
 }
 
 void Runtime::consume_sticky_modifiers() {
-    if (key_bindings_state_ == nullptr || !key_bindings_state_->ready)
+    if (key_bindings_state_ == nullptr || !key_bindings_state_->resolver.ready())
         return;
-    key_bindings_state_->dispatcher.consume_sticky();
+    key_bindings_state_->resolver.dispatcher().consume_sticky();
 }
 
 void Runtime::note_shared_latch_used(int which) {
@@ -3417,7 +3242,7 @@ void Runtime::note_shared_latch_used(int which) {
     if (key_bindings_state_ == nullptr)
         return;
     bool listed = false;
-    for (const std::string& toggle_id : key_bindings_state_->toggle) {
+    for (const std::string& toggle_id : key_bindings_state_->resolver.toggle()) {
         if (toggle_id == id)
             listed = true;
     }
@@ -3428,14 +3253,14 @@ void Runtime::note_shared_latch_used(int which) {
 }
 
 bool Runtime::action_latched(std::string_view id) const {
-    if (key_bindings_state_ == nullptr || !key_bindings_state_->ready)
+    if (key_bindings_state_ == nullptr || !key_bindings_state_->resolver.ready())
         return false;
-    return key_bindings_state_->dispatcher.latches().latched(id);
+    return key_bindings_state_->resolver.dispatcher().latches().latched(id);
 }
 
 void Runtime::gather_key_latch_chips(std::vector<KeyLatchChip>& chips) {
     chips.clear();
-    if (key_bindings_state_ == nullptr || !key_bindings_state_->ready)
+    if (key_bindings_state_ == nullptr || !key_bindings_state_->resolver.ready())
         return;
     const KeyBindingsState& state = *key_bindings_state_;
 
@@ -3453,11 +3278,11 @@ void Runtime::gather_key_latch_chips(std::vector<KeyLatchChip>& chips) {
         return chip_sentence("{name} · latched", "{name}", capitals(name));
     };
 
-    for (const std::string& id : state.dispatcher.latches().shown())
+    for (const std::string& id : state.resolver.dispatcher().latches().shown())
         items.push_back(Item{"d:" + id, latched_line(id), true});
 
-    const uint8_t locked = state.dispatcher.sticky().locked();
-    for (const uint8_t bit : state.dispatcher.sticky().shown()) {
+    const uint8_t locked = state.resolver.dispatcher().sticky().locked();
+    for (const uint8_t bit : state.resolver.dispatcher().sticky().shown()) {
         const char* label = modifier_label(bit);
         if (label == nullptr)
             continue;
@@ -3485,7 +3310,7 @@ void Runtime::gather_key_latch_chips(std::vector<KeyLatchChip>& chips) {
             if (hidden || !touch->hud.latches.latched(latch))
                 return;
             bool wanted = false;
-            for (const std::string& toggle_id : state.toggle) {
+            for (const std::string& toggle_id : state.resolver.toggle()) {
                 if (toggle_id == id)
                     wanted = true;
             }
@@ -3531,214 +3356,11 @@ void Runtime::gather_key_latch_chips(std::vector<KeyLatchChip>& chips) {
     }
 }
 
-namespace {
-
-namespace editor = oa::ui::key_editor;
-
-/// True when an id can be one path segment of the Keys folder.
-///
-/// @param id the layout id
-/// @return false for an empty id, a dot segment, an own folder, or a separator
-bool safe_layout_id(std::string_view id) {
-    if (id.empty() || id == "." || id == ".." || id.starts_with("own-"))
-        return false;
-    return id.find_first_of("/\\:") == std::string_view::npos;
-}
-
-/// Writes one installed layout's manifest into Keys/<id>/oakeys.yaml.
-///
-/// @param keys_folder the Keys folder
-/// @param manifest the layout
-/// @param[out] problem why it was not written
-/// @return true when the file was written
-bool write_installed_layout(
-    const fs::path& keys_folder, const oakeys::Manifest& manifest, std::string& problem
-) {
-    if (!safe_layout_id(manifest.id)) {
-        problem = "the layout's id is refused";
-        return false;
-    }
-    const fs::path folder = keys_folder / manifest.id;
-    std::error_code mkdir_error;
-    fs::create_directories(folder, mkdir_error);
-    if (mkdir_error) {
-        problem = "the layout's folder was not made";
-        return false;
-    }
-    const std::string text = oakeys::write_manifest(manifest);
-    const fs::path file = folder / std::string(oakeys::manifest_file);
-    std::ofstream out(file, std::ios::binary | std::ios::trunc);
-    if (!out) {
-        problem = "the layout was not written";
-        return false;
-    }
-    out.write(text.data(), static_cast<std::streamsize>(text.size()));
-    if (!out) {
-        problem = "the layout was not written";
-        return false;
-    }
-    return true;
-}
-
-/// One installed layout the editor can show, from its manifest.
-///
-/// @param manifest the manifest
-/// @param[out] summary the summary, when the layout can be used
-/// @return false when the layout's chords do not parse
-bool summary_from_manifest(const oakeys::Manifest& manifest, editor::LayoutSummary& summary) {
-    keys::Layout layout;
-    if (!use_layout(manifest, layout))
-        return false;
-    summary.id = manifest.id;
-    summary.name = manifest.name;
-    summary.author = manifest.author.name;
-    summary.version = oa::formats::oamut::version_text(manifest.version);
-    summary.description = manifest.description;
-    summary.helpers = manifest.helpers;
-    summary.layout = std::move(layout);
-    return true;
-}
-
-} // namespace
-
-void Runtime::fill_key_editor(editor::EditorInputs& inputs) {
-    ensure_key_bindings(false);
-    if (key_bindings_state_ == nullptr)
-        return;
-    const KeyBindingsState& state = *key_bindings_state_;
-    inputs.base = state.base;
-    inputs.keyboard = state.dispatcher.keyboard();
-    inputs.platform = screen_platform(state.platform, oa_layer().screen_fonts());
-    inputs.hacks_on = state.hacks;
-    inputs.scheme = state.scheme;
-    inputs.number_keys_select_groups = engine_settings().switch_alt;
-    inputs.developer_mode = developer_mode();
-    inputs.hold_to_confirm_setting = engine_settings().hold_to_confirm;
-    inputs.mod = gui_mod_data(state.order_stem);
-    inputs.mod.categories = state.categories;
-    if (const oa::data::mod_profile::ModProfile* profile = mod_profile()) {
-        if (!profile->name.empty())
-            inputs.mod_name = profile->name;
-    }
-    inputs.text.shown = [](void*, std::string_view english) {
-        return std::string(oa::data::languages::interface_text(english));
-    };
-
-    const bool one_run = options_.keys_reset || !options_.keys.empty();
-    const std::string base_id =
-        state.has_chosen && !state.chosen.id.empty() ? state.chosen.id : std::string("oa-default");
-    const fs::path keys_folder = user_folder_ / std::string(library::keys_folder_name);
-    if (!one_run) {
-        const fs::path own_file =
-            keys_folder / library::own_folder_name(base_id) / std::string(oakeys::manifest_file);
-        std::error_code own_error;
-        if (fs::exists(own_file, own_error) && !own_error) {
-            const ReadLayout read = read_layout_file(own_file);
-            keys::Layout own_layout;
-            if (read.ok && use_layout(read.manifest, own_layout)) {
-                inputs.own = std::move(own_layout);
-                inputs.helpers = read.manifest.helpers;
-            }
-        }
-    }
-
-    // A new layout's id keeps off every folder already in Keys, one whose
-    // manifest does not read among them.
-    std::error_code walk_error;
-    for (fs::directory_iterator entry(keys_folder, walk_error), end; !walk_error && entry != end;
-         entry.increment(walk_error))
-        inputs.taken_ids.push_back(path_to_utf8(entry->path().filename()));
-    const library::Listing listing = library::list_installed(keys_folder);
-    bool chosen_listed = false;
-    for (const library::Installed& installed : listing.layouts) {
-        if (installed.origin == library::Origin::own || installed.manifest.id.starts_with("own-"))
-            continue;
-        editor::LayoutSummary summary;
-        if (!summary_from_manifest(installed.manifest, summary))
-            continue;
-        if (state.has_chosen && summary.id == state.chosen.id) {
-            inputs.chosen = summary;
-            inputs.has_chosen = true;
-            chosen_listed = true;
-        }
-        inputs.installed.push_back(std::move(summary));
-    }
-    if (state.has_chosen && !chosen_listed) {
-        editor::LayoutSummary summary;
-        summary.id = state.chosen.id;
-        summary.name = state.chosen.id.empty() ? std::string("oa-default") : state.chosen.id;
-        summary.layout = state.chosen;
-        inputs.chosen = summary;
-        inputs.has_chosen = true;
-        inputs.installed.push_back(std::move(summary));
-    }
-}
-
-bool Runtime::save_key_editor(const editor::SaveResult& saved, std::string& error) {
-    const std::string base_id =
-        saved.layout_id.empty() ? std::string("oa-default") : saved.layout_id;
-    if (!safe_layout_id(base_id)) {
-        error = "the layout's id is refused";
-        return false;
-    }
-    for (const oakeys::Manifest& made : saved.layouts) {
-        if (!safe_layout_id(made.id)) {
-            error = "the layout's id is refused";
-            return false;
-        }
-    }
-
-    const fs::path keys_folder = user_folder_ / std::string(library::keys_folder_name);
-    std::error_code mkdir_error;
-    fs::create_directories(keys_folder, mkdir_error);
-    if (mkdir_error) {
-        error = "the Keys folder was not made";
-        return false;
-    }
-    for (const oakeys::Manifest& made : saved.layouts) {
-        if (!write_installed_layout(keys_folder, made, error))
-            return false;
-    }
-    if (!library::write_own(keys_folder, base_id, saved.manifest, error))
-        return false;
-
-    const std::string preference_key{layout_preference};
-    if (preference_values_[preference_key] != base_id) {
-        preference_values_[preference_key] = base_id;
-        preferences_dirty_ = true;
-    }
-    save_preferences();
-
-    const auto reload_bindings = [this] {
-        if (key_bindings_state_ != nullptr)
-            key_bindings_state_->signature.clear();
-        load_key_bindings();
-        ensure_key_bindings(false);
-    };
-    if (saved.number_keys != engine_settings().switch_alt) {
-        const oa::ui::engine_settings::EngineSettings opened = engine_settings();
-        oa::ui::engine_settings::EngineSettings chosen = opened;
-        chosen.switch_alt = saved.number_keys;
-        apply_engine_settings(chosen);
-        const std::optional<std::string> problem = save_engine_settings(opened, chosen, false);
-        if (problem) {
-            reload_bindings();
-            error = *problem;
-            return false;
-        }
-    }
-    reload_bindings();
-    if (oa::ui::engine_settings::Dialog* open = engine_settings_dialog())
-        refresh_settings_key_layout_summary(*open);
-    error.clear();
-    return true;
-}
-
 uint32_t Runtime::latched_action_count() const {
     if (key_bindings_state_ == nullptr)
         return 0;
     uint32_t count = 0;
-    for (const std::string& id : key_bindings_state_->toggle) {
+    for (const std::string& id : key_bindings_state_->resolver.toggle()) {
         const oa::data::input_actions::Action* action = oa::data::input_actions::find(id);
         if (action != nullptr && action->latchable)
             ++count;
@@ -3771,15 +3393,15 @@ Runtime::LibraryKeyUseUndo Runtime::apply_library_key_use(
     }
     undo.settings_before = engine_settings();
     if (key_bindings_state_ != nullptr) {
-        undo.toggle_before = key_bindings_state_->toggle;
-        undo.hold_before = key_bindings_state_->hold_to_confirm;
+        undo.toggle_before = key_bindings_state_->resolver.toggle();
+        undo.hold_before = key_bindings_state_->resolver.hold_to_confirm();
     }
     undo.applied = true;
 
     // Keep copies the own file of the layout in use onto the new one. Aside,
     // and a new layout that already has its own file, write nothing. The old
     // own folder stays either way.
-    if (used.keep && safe_layout_id(layout_id)) {
+    if (used.keep && keys::safe_layout_id(layout_id)) {
         std::string source;
         if (!played_mod_id.empty()) {
             const std::string per = preference_text(
@@ -3892,8 +3514,8 @@ Runtime::LibraryKeyUseUndo Runtime::apply_library_key_use(
     std::vector<std::string> toggle_before;
     std::optional<std::vector<std::string>> hold_before;
     if (key_bindings_state_ != nullptr) {
-        toggle_before = key_bindings_state_->toggle;
-        hold_before = key_bindings_state_->hold_to_confirm;
+        toggle_before = key_bindings_state_->resolver.toggle();
+        hold_before = key_bindings_state_->resolver.hold_to_confirm();
         key_bindings_state_->signature.clear();
     }
     load_key_bindings();
@@ -3943,8 +3565,7 @@ Runtime::LibraryKeyUseUndo Runtime::apply_library_key_use(
             }
         }
     }
-    key_bindings_state_->toggle = std::move(toggle);
-    key_bindings_state_->hold_to_confirm = std::move(holds);
+    key_bindings_state_->resolver.set_helpers(std::move(toggle), std::move(holds));
     ensure_key_bindings(false);
 
     if (oa::ui::engine_settings::Dialog* open = engine_settings_dialog()) {
@@ -3990,7 +3611,8 @@ void Runtime::undo_library_key_use(const LibraryKeyUseUndo& undo) {
     }
 
     // Only a folder USE made goes; the player's own changes anywhere else stay.
-    if (!undo.created_own.empty() && safe_layout_id(undo.created_own) && !user_folder_.empty()) {
+    if (!undo.created_own.empty() && keys::safe_layout_id(undo.created_own) &&
+        !user_folder_.empty()) {
         const fs::path keys_folder = user_folder_ / std::string(library::keys_folder_name);
         std::error_code failed;
         fs::remove_all(keys_folder / library::own_folder_name(undo.created_own), failed);
@@ -4002,8 +3624,7 @@ void Runtime::undo_library_key_use(const LibraryKeyUseUndo& undo) {
         key_bindings_state_->signature.clear();
     load_key_bindings();
     if (key_bindings_state_ != nullptr) {
-        key_bindings_state_->toggle = undo.toggle_before;
-        key_bindings_state_->hold_to_confirm = undo.hold_before;
+        key_bindings_state_->resolver.set_helpers(undo.toggle_before, undo.hold_before);
         ensure_key_bindings(false);
     }
     if (oa::ui::engine_settings::Dialog* open = engine_settings_dialog())
@@ -4013,7 +3634,7 @@ void Runtime::undo_library_key_use(const LibraryKeyUseUndo& undo) {
 oa::ui::key_bindings::KeyboardMap Runtime::key_map() const {
     if (key_bindings_state_ == nullptr)
         return oa::ui::key_bindings::KeyboardMap::us();
-    return key_bindings_state_->dispatcher.keyboard();
+    return key_bindings_state_->resolver.dispatcher().keyboard();
 }
 
 oa::ui::key_bindings::ModData Runtime::key_mod_data() const {
@@ -4090,22 +3711,23 @@ void Runtime::note_keys_overlay_layout() {
     keys_overlay_layout_known_ = true;
     keys_overlay_layout_name_.clear();
     keys_overlay_changes_ = 0;
-    if (state.has_own) {
-        const std::size_t count = state.own.bindings.size();
+    if (const keys::Layout* own = state.resolver.own()) {
+        const std::size_t count = own->bindings.size();
         const auto limit = static_cast<std::size_t>(std::numeric_limits<int32_t>::max());
         keys_overlay_changes_ =
             count > limit ? std::numeric_limits<int32_t>::max() : static_cast<int32_t>(count);
     }
-    if (!state.has_chosen || state.chosen.id.empty())
+    const keys::Layout* chosen = state.resolver.chosen();
+    if (chosen == nullptr || chosen->id.empty())
         return;
     const fs::path keys_folder = user_folder_ / std::string(library::keys_folder_name);
     const library::Listing listing = library::list_installed(keys_folder);
-    if (const library::Installed* installed = library::find(listing, state.chosen.id);
+    if (const library::Installed* installed = library::find(listing, chosen->id);
         installed != nullptr && !installed->manifest.name.empty()) {
         keys_overlay_layout_name_ = installed->manifest.name;
         return;
     }
-    keys_overlay_layout_name_ = state.chosen.id;
+    keys_overlay_layout_name_ = chosen->id;
 }
 
 void Runtime::reread_key_bindings() {
@@ -4117,7 +3739,7 @@ void Runtime::reread_key_bindings() {
 
 std::string Runtime::keys_overlay_stamp() {
     ensure_key_bindings(false);
-    if (key_bindings_state_ == nullptr || !key_bindings_state_->ready)
+    if (key_bindings_state_ == nullptr || !key_bindings_state_->resolver.ready())
         return {};
     note_keys_overlay_layout();
     const keys::Contexts contexts = input_contexts();
@@ -4141,11 +3763,11 @@ void Runtime::fill_keys_overlay(oa::ui::key_editor::OverlayInputs& inputs) {
     ensure_key_bindings(false);
     inputs.text.shown = overlay_text;
     inputs.text.user = this;
-    if (key_bindings_state_ == nullptr || !key_bindings_state_->ready)
+    if (key_bindings_state_ == nullptr || !key_bindings_state_->resolver.ready())
         return;
     note_keys_overlay_layout();
     const KeyBindingsState& state = *key_bindings_state_;
-    inputs.resolved = state.dispatcher.bindings();
+    inputs.resolved = state.resolver.dispatcher().bindings();
     inputs.contexts = input_contexts();
     // Photo mode lists the keys that answer there: the photo and global
     // keys, the camera's pan, Escape, and the match commands photo mode
@@ -4165,7 +3787,7 @@ void Runtime::fill_keys_overlay(oa::ui::key_editor::OverlayInputs& inputs) {
             return !photo_match_command(id) && id != "game.back" && !id.starts_with("camera.pan-");
         });
     }
-    inputs.keyboard = state.dispatcher.keyboard();
+    inputs.keyboard = state.resolver.dispatcher().keyboard();
     inputs.platform = screen_platform(state.platform, oa_layer().screen_fonts());
     inputs.layout_name = keys_overlay_layout_name_;
     inputs.changes = keys_overlay_changes_;
@@ -4183,10 +3805,10 @@ std::string Runtime::active_key_chord(std::string_view id) {
     if (options_.headless_check && options_.snapshot.empty())
         return {};
     ensure_key_bindings(false);
-    if (key_bindings_state_ == nullptr || !key_bindings_state_->ready)
+    if (key_bindings_state_ == nullptr || !key_bindings_state_->resolver.ready())
         return {};
     const KeyBindingsState& state = *key_bindings_state_;
-    const keys::Bound* found = bound_by_id(state.dispatcher.bindings(), id);
+    const keys::Bound* found = bound_by_id(state.resolver.dispatcher().bindings(), id);
     // A menu's gui.* action is made from the GUI file and has no catalogue
     // entry. Its chord still answers while that file is on screen.
     if (found == nullptr || !action_live(*found, input_contexts()))
@@ -4199,7 +3821,7 @@ std::string Runtime::active_key_chord(std::string_view id) {
         return {};
     return keys::display_text(
         *chord,
-        state.dispatcher.keyboard(),
+        state.resolver.dispatcher().keyboard(),
         game_text_platform(state.platform, oa_layer().screen_fonts(), game_text_settings())
     );
 }
@@ -4208,9 +3830,10 @@ std::optional<char> Runtime::order_quick_letter(std::string_view action, std::st
     if (options_.headless_check && options_.snapshot.empty())
         return std::nullopt;
     ensure_key_bindings(false);
-    if (key_bindings_state_ == nullptr || !key_bindings_state_->ready)
+    if (key_bindings_state_ == nullptr || !key_bindings_state_->resolver.ready())
         return std::nullopt;
-    const keys::Bound* found = bound_by_id(key_bindings_state_->dispatcher.bindings(), action);
+    const keys::Bound* found =
+        bound_by_id(key_bindings_state_->resolver.dispatcher().bindings(), action);
     if (found == nullptr || !action_live(*found, input_contexts()))
         return '\0';
     const keys::Chord* chord = first_key_chord(*found);
@@ -4222,7 +3845,7 @@ std::optional<char> Runtime::order_quick_letter(std::string_view action, std::st
     if (chord->kind == keys::TriggerKind::character)
         letter = chord->character;
     else if (chord->kind == keys::TriggerKind::place)
-        letter = key_bindings_state_->dispatcher.keyboard().printed(chord->scancode);
+        letter = key_bindings_state_->resolver.dispatcher().keyboard().printed(chord->scancode);
     if (letter >= U'a' && letter <= U'z')
         letter = letter - U'a' + U'A';
     if (letter < U'A' || letter > U'Z')
@@ -4245,10 +3868,11 @@ std::string Runtime::rotate_wheel_text() {
     if (options_.headless_check && options_.snapshot.empty())
         return {};
     ensure_key_bindings(false);
-    if (key_bindings_state_ == nullptr || !key_bindings_state_->ready)
+    if (key_bindings_state_ == nullptr || !key_bindings_state_->resolver.ready())
         return {};
     const KeyBindingsState& state = *key_bindings_state_;
-    const keys::Bound* found = bound_by_id(state.dispatcher.bindings(), "build.rotate-wheel");
+    const keys::Bound* found =
+        bound_by_id(state.resolver.dispatcher().bindings(), "build.rotate-wheel");
     if (found == nullptr)
         return {};
     keys::Contexts contexts = input_contexts();
@@ -4264,7 +3888,7 @@ std::string Runtime::rotate_wheel_text() {
     }
     if (wheels.empty())
         return {};
-    const keys::KeyboardMap& keyboard = state.dispatcher.keyboard();
+    const keys::KeyboardMap& keyboard = state.resolver.dispatcher().keyboard();
     const keys::Platform shown =
         game_text_platform(state.platform, oa_layer().screen_fonts(), game_text_settings());
     const bool pair = wheels.size() == 2 && wheels[0].modifiers == wheels[1].modifiers &&
@@ -4285,15 +3909,16 @@ std::string Runtime::rotate_wheel_text() {
 std::string Runtime::rotate_hint_line() {
     keys::Contexts contexts = input_contexts();
     std::string key;
-    if (key_bindings_state_ != nullptr && key_bindings_state_->ready) {
+    if (key_bindings_state_ != nullptr && key_bindings_state_->resolver.ready()) {
         const KeyBindingsState& state = *key_bindings_state_;
-        if (const keys::Bound* found = bound_by_id(state.dispatcher.bindings(), "build.rotate")) {
+        if (const keys::Bound* found =
+                bound_by_id(state.resolver.dispatcher().bindings(), "build.rotate")) {
             contexts.active |= found->contexts;
             const keys::Chord* chord = first_key_chord(*found);
             if (chord != nullptr && action_live(*found, contexts))
                 key = keys::display_text(
                     *chord,
-                    state.dispatcher.keyboard(),
+                    state.resolver.dispatcher().keyboard(),
                     game_text_platform(
                         state.platform, oa_layer().screen_fonts(), game_text_settings()
                     )

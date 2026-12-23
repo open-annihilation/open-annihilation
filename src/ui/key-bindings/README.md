@@ -51,8 +51,9 @@ dispatcher times a double press and a hold from that time.
 - `on_keyboard` is false for a character no key's events carry.
 - `KeyboardMap::us` is the US layout. `set` records, for one position, the
   key code events carry and the character the key prints.
-- `resolve` turns the base, the chosen layout, the mod's quick keys and the
-  player's own changes into the bindings in use. Each chord records the step
+- `resolve` turns the base, the game's own table, the chosen layout, the
+  mod's quick keys and the player's own changes into the bindings in use
+  ([The game's own table](#the-games-own-table)). Each chord records the step
   that set it. A name neither the registry nor a family makes is kept, with
   its chords. A `select.tag-` id is a family's id in a layout file, and it is
   kept unknown, with its chords, when the loaded words do not make that
@@ -177,6 +178,53 @@ dispatcher times a double press and a hold from that time.
   readable until `cancel` or the next press. `cancel` drops the press. The
   class reads no clock.
 
+## The game's own table
+
+A game may play with keys of its own (`ResolveInput::game`, a `Layout`). The
+table is a step of `resolve`, after the registry's defaults and before the
+chosen layout:
+
+- A row that names an action of this resolution gives that action the row's
+  chords, in place of its defaults. Several rows may name one action.
+- Any other row keeps its chords for the game. They are listed in
+  `Resolved::reserved`, with the row's name, and bound to no action.
+- Each chord of the table is taken from every default that is the same key in
+  a context the table's chord can meet (`layers_meet`), whether the table
+  gives the chord to an action or keeps it. A key of the table on the match
+  leaves the defaults of Open Annihilation's own screens alone.
+- The chosen layout and the player's own changes take a key back from the
+  table as they take one from each other; the loss is recorded.
+- A fifth chord the table gives an action is kept for the game, as a reserved
+  chord under that action's id, and is not lost as too many.
+- A chosen layout that starts from no base drops the table with the defaults.
+- An empty table, and no table, give the same bindings.
+
+The dispatcher matches a chord of the table, and a reserved chord, as that
+key alone: with a modifier held beyond the chord it does not answer, and an
+event that is exactly a reserved chord or a chord of the table in an open
+context reaches no looser binding either.
+
+## Loading and keeping the bindings
+
+- `load_key_bindings` (`loader.hpp`) chooses the layouts of a run from what
+  the caller read: the command line's choice, the stored ids (the played
+  mod's before the shared one) and the listing of the player's Keys folder.
+  It opens no file and reads no preference. A layout the command line names
+  that is not installed, or does not read, is a refusal. A stored layout that
+  is gone is logged, and the built-in layout plays. The player's own changes
+  are the listed layout whose folder is `own-` and the chosen id.
+  `usable_layout` turns one manifest into a layout and the lines to log, and
+  `safe_layout_id` says whether an id can name a folder of Keys.
+- `KeyResolver` (`resolver.hpp`) keeps the loaded layouts, one resolution and
+  the `Dispatcher`. `update` takes the facts the bindings are resolved from
+  (the keyboard, the hacks, the pointer scheme, the number keys' job, pointer
+  keys, the game's count of changes to its own keys, the files on screen).
+  Equal facts do nothing. Other files on screen start again from the kept
+  resolution and keep the keys held. Anything else resolves anew, reading the
+  game's table and its menus' keys through `ResolverFacts::game_keys`, and
+  replaces the bindings. `feed` and `advance` hand the dispatcher an event or
+  the clock under the contexts the game gives with it.
+
 ## State
 
 A chord, a map and an event are values the caller keeps. The position
@@ -226,6 +274,27 @@ form, and `on_keyboard` for a backtick the map does not carry. On a Mac the
 modifiers are Cmd, Option, Ctrl and Shift, led by ⌘ ⌥ ⌃ ⇧ where the platform
 shows the symbols, in the interface's language after the symbol; elsewhere no
 symbol shows whatever the platform asks.
+
+`ui-key-bindings-game-keys` (`tests/game_keys_test.cpp`) resolves a game's
+own table: the order of the steps, a key of the table taken from every
+default it can meet, for a row that names an action and for one that does
+not, a later step taking the key back, a fifth chord kept for the game, a
+layout from no base dropping the table, and an empty table changing no
+resolution over the defaults, each hack, the left-click scheme, the number-key
+swap and a layout. Through the dispatcher a key of the table answers as that
+key alone.
+
+`ui-key-bindings-loader` (`tests/loader_test.cpp`) chooses a run's layouts:
+the command line before the stored ids, the played mod's id before the shared
+one, each refusal and each fall back with its log lines, the own changes found
+by their folder's name, a folder the listing left out, and the helpers of the
+chosen layout under the own ones.
+
+`ui-key-bindings-resolver` (`tests/resolver_test.cpp`) updates a resolver:
+equal facts do nothing, each fact resolution reads makes the bindings anew,
+the game's keys are read only then, other files on screen keep a latch that
+new bindings drop, the game's table and the loaded layouts reach the
+dispatcher, and an action the game latches itself does not latch there.
 
 `ui-key-bindings-files` (`tests/layout_file_test.cpp`) reads a manifest into
 a layout. A chord `Ctrl+Q:sometimes` is an error at the chord's column. An

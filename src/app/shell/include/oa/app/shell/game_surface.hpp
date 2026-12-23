@@ -20,6 +20,8 @@
 #include "oa/ui/display_layout.hpp"
 #include "oa/ui/engine_settings.hpp"
 #include "oa/ui/engine_settings/dialog.hpp"
+#include "oa/ui/key_bindings/dispatcher.hpp"
+#include "oa/ui/key_bindings/layout.hpp"
 #include "oa/ui/kit/looks.hpp"
 #include "oa/ui/kit/text.hpp"
 #include "oa/ui/library/facts.hpp"
@@ -114,6 +116,15 @@ enum class SettingsStep : uint8_t {
     closing, ///< OK or Cancel was pressed, and nothing has changed yet
     kept,    ///< OK: put it in effect and store it
     put_back ///< Cancel: put back what `opened` kept
+};
+
+/// A game's own keys: the table it plays with, and the keys its menus show.
+struct GameKeys {
+    /// The game's own key table, as a layout under the player's. An empty
+    /// one is a game whose keys are the engine's defaults.
+    oa::ui::key_bindings::Layout table{};
+    /// The quick keys its menus and panels show, and its unit categories.
+    oa::ui::key_bindings::ModData menus{};
 };
 
 /// One computer player of the setup a game shows.
@@ -325,6 +336,21 @@ struct GameSurface {
     /// A count that moves when library_facts would fill something else.
     /// Null never moves.
     uint64_t (*library_facts_generation)(void* context){};
+
+    // -- The game's keys ------------------------------------------------------------
+
+    /// Fills the game's own keys. The table is a step of key resolution,
+    /// after the engine's defaults and before the layout the player chose.
+    /// Null is a game with no table and no keys in its menus.
+    void (*own_keys)(void* context, GameKeys& keys){};
+
+    /// A count that moves when own_keys would fill something else. Null
+    /// never moves.
+    uint64_t (*own_keys_generation)(void* context){};
+
+    /// What is open in the game now, which a binding's contexts are tested by.
+    /// Null is nothing open: no binding answers.
+    oa::ui::key_bindings::Contexts (*key_contexts)(void* context){};
 
     // -- The setup shown: mutators and brains ---------------------------------------
 

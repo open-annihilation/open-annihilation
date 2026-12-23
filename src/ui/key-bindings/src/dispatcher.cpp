@@ -620,7 +620,10 @@ void collect(
             const Match quality = match(chord, event, state.keyboard, state.platform);
             if (quality == Match::none)
                 continue;
-            if (exact_only && quality != Match::exact)
+            // A chord of the game's own table is that key and no other: held
+            // with one more modifier it is another row of the table, or none.
+            const bool exact = exact_only || bound.chords[chord_index].step == Step::game;
+            if (exact && quality != Match::exact)
                 continue;
             Candidate item;
             item.action_index = action_index;
@@ -695,10 +698,40 @@ std::vector<Candidate> pick(DispatcherState& state, const std::vector<Candidate>
     return both;
 }
 
+/// Tells whether the event is, exactly, a key the game's own table holds
+/// where the player is: a chord the table keeps for the game, or one it
+/// bound to an action.
+///
+/// @param state the bindings and the contexts
+/// @param event the event
+/// @param gesture the gesture
+/// @return true when no looser match may take the key
+bool game_table_key(const DispatcherState& state, const InputEvent& event, Gesture gesture) {
+    const auto exact = [&](const Chord& chord) {
+        return chord.gesture == gesture &&
+               match(chord, event, state.keyboard, state.platform) == Match::exact;
+    };
+    for (const ReservedChord& reserved : state.resolved.reserved) {
+        if ((reserved.contexts & state.contexts.active) != 0 && exact(reserved.chord))
+            return true;
+    }
+    for (const Bound& bound : state.resolved.actions) {
+        if ((bound.contexts & state.contexts.active) == 0)
+            continue;
+        for (const BoundChord& held : bound.chords) {
+            if (held.step == Step::game && exact(held.chord))
+                return true;
+        }
+    }
+    return false;
+}
+
 /// The winning bindings for one gesture, or none.
 ///
 /// Exact matches are searched first, from the top of the stack. When no
-/// context has one, the first context with any match is used.
+/// context has one, the first context with any match is used, unless the
+/// key is exactly one of the game's own table: that key is the table's, and
+/// a binding that would match it with a modifier to spare does not take it.
 ///
 /// @param state the bindings
 /// @param event the event
@@ -707,6 +740,8 @@ std::vector<Candidate> pick(DispatcherState& state, const std::vector<Candidate>
 std::vector<Candidate> choose(DispatcherState& state, const InputEvent& event, Gesture gesture) {
     const std::vector<Group> groups = groups_for(state.contexts, context_names());
     for (const bool exact_only : {true, false}) {
+        if (!exact_only && game_table_key(state, event, gesture))
+            return {};
         for (const Group& group : groups) {
             std::vector<Candidate> found;
             collect(state, event, group, gesture, exact_only, found);

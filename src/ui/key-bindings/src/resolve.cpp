@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Resolution order: which actions exist, the base, the chosen layout, the
-// mod's letters, the player's own changes, the number-key swap, then fixed
-// keys and the four-chord limit. Reads nothing but ResolveInput and the
+// Resolution order: which actions exist, the base, the game's own table, the
+// chosen layout, the mod's letters, the player's own changes, the number-key
+// swap, then fixed keys and the four-chord limit. Reads nothing but ResolveInput and the
 // registry. The GUI files on screen and pointer keys then change a copy of
 // the result, so it can be kept while the pages change.
 
@@ -356,6 +356,8 @@ Side side_of(const Row& row) {
 /// Primary is compared as written: Primary+5 and Ctrl+5 are two chords here,
 /// so resolution keeps both and a key press finds what it always found. The
 /// clash list reads them as the platform presses them and reports the pair.
+/// A chord of the game's own table is one key and no other, so it is compared
+/// as the platform presses it.
 ///
 /// @param row the action taking the chord
 /// @param chord the chord
@@ -370,8 +372,10 @@ bool is_clash(
     const Held& held,
     const ResolveInput& input
 ) {
+    const ChordReading reading =
+        held.step == Step::game ? ChordReading::as_pressed : ChordReading::as_written;
     const Relation relation =
-        relate(side_of(row), chord, side_of(other), held.chord, input, ChordReading::as_written);
+        relate(side_of(row), chord, side_of(other), held.chord, input, reading);
     return relation.overlap == Overlap::clash;
 }
 
@@ -406,16 +410,204 @@ void lose(
     lost.push_back(std::move(entry));
 }
 
+/// A chord the game's table keeps for itself, and where the table named it.
+struct Kept {
+    ReservedChord reserved{};
+    uint32_t line{};
+    uint32_t column{};
+};
+
+/// The row a layout's binding names: the action, or the hack action that
+/// stands in for it unless the layout names that one itself.
+///
+/// @param rows the actions
+/// @param written the id the binding wrote
+/// @param named every id the layout names, canonical
+/// @return the row, or null when no action of this resolution has the name
+Row* named_row(
+    std::vector<Row>& rows, std::string_view written, const std::vector<std::string>& named
+) {
+    const Action* found = actions::find(written);
+    if (Row* row = find_row(rows, found != nullptr ? found->id : written))
+        return row;
+    if (found == nullptr)
+        return nullptr;
+    for (Row& candidate : rows) {
+        if (candidate.replaces == found->id && !listed(named, candidate.id))
+            return &candidate;
+    }
+    return nullptr;
+}
+
+/// Takes one key from every reserved chord in a layer the taker meets.
+///
+/// @param reserved the chords the game's table keeps
+/// @param chord the key a later step binds
+/// @param taker the action that binds it
+/// @param lost chords that lose
+/// @param input the keyboard and the platform
+void take_reserved(
+    std::vector<Kept>& reserved,
+    const Chord& chord,
+    const Row& taker,
+    std::vector<Lost>& lost,
+    const ResolveInput& input
+) {
+    std::vector<Kept> stay;
+    stay.reserve(reserved.size());
+    for (Kept& kept : reserved) {
+        if (!same_key_on(kept.reserved.chord, chord, input.keyboard, input.platform) ||
+            !layers_meet(kept.reserved.contexts, taker.contexts)) {
+            stay.push_back(std::move(kept));
+            continue;
+        }
+        lose(
+            lost,
+            kept.reserved.name,
+            kept.reserved.chord,
+            Step::game,
+            LostReason::later_step,
+            taker.id,
+            kept.line,
+            kept.column
+        );
+    }
+    reserved = std::move(stay);
+}
+
+/// Applies the game's own key table, under every layout.
+///
+/// A binding that names an action of this resolution gives it the table's
+/// chords in place of the registry's; several bindings may name one action.
+/// Any other binding keeps its chords for the game, in `match`. Each chord is
+/// taken from every base chord that is the same key in a layer the table's
+/// key meets, so no key of the table is left tied with a default. An earlier
+/// binding of the table keeps a key a later one repeats. Keys are compared as
+/// the platform presses them, so Ctrl+/ of the table takes Primary+/ on a PC.
+///
+/// @param game the table
+/// @param rows the actions
+/// @param reserved the chords the table keeps for the game
+/// @param lost chords that lose
+/// @param input the keyboard and the platform
+void apply_game(
+    const Layout& game,
+    std::vector<Row>& rows,
+    std::vector<Kept>& reserved,
+    std::vector<Lost>& lost,
+    const ResolveInput& input
+) {
+    const uint32_t match = context_bit("match");
+    const auto one_key = [&](const Chord& first, const Chord& second) {
+        return same_key_on(first, second, input.keyboard, input.platform);
+    };
+    std::vector<std::string> named;
+    named.reserve(game.bindings.size());
+    for (const LayoutBinding& binding : game.bindings)
+        named.push_back(canonical_id(binding.action));
+    std::vector<const Row*> cleared;
+
+    for (const LayoutBinding& binding : game.bindings) {
+        Row* row = named_row(rows, binding.action, named);
+        const uint32_t contexts = row != nullptr ? row->contexts : match;
+        const std::string name = row != nullptr ? row->id : binding.action;
+        if (row != nullptr) {
+            bool first = true;
+            for (const Row* earlier : cleared)
+                first = first && earlier != row;
+            if (first) {
+                row->chords.clear();
+                cleared.push_back(row);
+            }
+        }
+        for (const Chord& chord : binding.chords) {
+            std::string winner;
+            bool earlier = false;
+            for (const Row& other : rows) {
+                if (&other != row && !layers_meet(other.contexts, contexts))
+                    continue;
+                for (const Held& held : other.chords) {
+                    if (held.step != Step::game || !one_key(held.chord, chord))
+                        continue;
+                    earlier = true;
+                    winner = other.id;
+                }
+            }
+            for (const Kept& kept : reserved) {
+                if (one_key(kept.reserved.chord, chord) &&
+                    layers_meet(kept.reserved.contexts, contexts)) {
+                    earlier = true;
+                    winner = kept.reserved.name;
+                }
+            }
+            if (earlier) {
+                lose(
+                    lost,
+                    name,
+                    chord,
+                    Step::game,
+                    LostReason::earlier_in_file,
+                    std::move(winner),
+                    binding.line,
+                    binding.column
+                );
+                continue;
+            }
+            for (Row& other : rows) {
+                if (&other == row || !layers_meet(other.contexts, contexts))
+                    continue;
+                std::vector<Held> stay;
+                stay.reserve(other.chords.size());
+                for (const Held& held : other.chords) {
+                    if (held.step != Step::base || !one_key(held.chord, chord)) {
+                        stay.push_back(held);
+                        continue;
+                    }
+                    lose(
+                        lost,
+                        other.id,
+                        held.chord,
+                        held.step,
+                        LostReason::later_step,
+                        name,
+                        held.line,
+                        held.column
+                    );
+                }
+                other.chords = std::move(stay);
+            }
+            if (row == nullptr) {
+                Kept kept;
+                kept.reserved.chord = chord;
+                kept.reserved.name = binding.action;
+                kept.reserved.contexts = match;
+                kept.line = binding.line;
+                kept.column = binding.column;
+                reserved.push_back(std::move(kept));
+                continue;
+            }
+            Held held;
+            held.chord = chord;
+            held.step = Step::game;
+            held.line = binding.line;
+            held.column = binding.column;
+            row->chords.push_back(held);
+        }
+    }
+}
+
 /// Applies one layout file: the chosen layout, or the player's own changes.
 ///
 /// Within the file an earlier binding keeps the chord. Own changes also take
-/// a chord from an earlier step. A name a family does not make, and that the
-/// registry does not know, is kept in `unknown`.
+/// a chord from an earlier step, and the chosen layout takes one from the
+/// game's table. Either takes a key the table had reserved. A name a family
+/// does not make, and that the registry does not know, is kept in `unknown`.
 ///
 /// @param layout the file
 /// @param step layout or own
 /// @param take_earlier true for the player's own changes
 /// @param rows the actions
+/// @param reserved the chords the game's table keeps
 /// @param lost chords that lose
 /// @param unknown names kept whole
 /// @param input the scheme and the keyboard
@@ -424,6 +616,7 @@ void apply_file(
     Step step,
     bool take_earlier,
     std::vector<Row>& rows,
+    std::vector<Kept>& reserved,
     std::vector<Lost>& lost,
     std::vector<LayoutBinding>& unknown,
     const ResolveInput& input
@@ -435,16 +628,7 @@ void apply_file(
 
     for (const LayoutBinding& binding : layout.bindings) {
         const Action* found = actions::find(binding.action);
-        const std::string id = found != nullptr ? std::string{found->id} : binding.action;
-        Row* row = find_row(rows, id);
-        if (row == nullptr && found != nullptr) {
-            for (Row& candidate : rows) {
-                if (candidate.replaces == found->id && !listed(named, candidate.id)) {
-                    row = &candidate;
-                    break;
-                }
-            }
-        }
+        Row* row = named_row(rows, binding.action, named);
         if (row == nullptr) {
             if (found != nullptr || family_makes(binding.action))
                 continue;
@@ -484,31 +668,33 @@ void apply_file(
                 );
                 continue;
             }
-            if (take_earlier) {
-                for (Row& other : rows) {
-                    if (&other == row)
+            // The player's own changes take the key from every earlier step,
+            // and the chosen layout from the game's table.
+            for (Row& other : rows) {
+                if (&other == row)
+                    continue;
+                std::vector<Held> kept;
+                kept.reserve(other.chords.size());
+                for (const Held& held : other.chords) {
+                    const bool taken = take_earlier || held.step == Step::game;
+                    if (!taken || !is_clash(*row, chord, other, held, input)) {
+                        kept.push_back(held);
                         continue;
-                    std::vector<Held> kept;
-                    kept.reserve(other.chords.size());
-                    for (const Held& held : other.chords) {
-                        if (!is_clash(*row, chord, other, held, input)) {
-                            kept.push_back(held);
-                            continue;
-                        }
-                        lose(
-                            lost,
-                            other.id,
-                            held.chord,
-                            held.step,
-                            LostReason::later_step,
-                            row->id,
-                            held.line,
-                            held.column
-                        );
                     }
-                    other.chords = std::move(kept);
+                    lose(
+                        lost,
+                        other.id,
+                        held.chord,
+                        held.step,
+                        LostReason::later_step,
+                        row->id,
+                        held.line,
+                        held.column
+                    );
                 }
+                other.chords = std::move(kept);
             }
+            take_reserved(reserved, chord, *row, lost, input);
             Held held;
             held.chord = chord;
             held.step = step;
@@ -800,16 +986,29 @@ void apply_fixed(std::vector<Row>& rows, std::vector<Lost>& lost, const ResolveI
     }
 }
 
-/// Drops a fifth chord and later.
+/// Drops a fifth chord and later. One the game's table bound is kept for the
+/// game, as that action's, and is not lost.
 ///
 /// @param rows the actions
+/// @param reserved the chords the game's table keeps
 /// @param lost chords that lose
-void trim_chords(std::vector<Row>& rows, std::vector<Lost>& lost) {
+void trim_chords(std::vector<Row>& rows, std::vector<Kept>& reserved, std::vector<Lost>& lost) {
     for (Row& row : rows) {
         if (row.chords.size() <= kChordLimit)
             continue;
         for (std::size_t index = kChordLimit; index < row.chords.size(); ++index) {
             const Held& held = row.chords[index];
+            if (held.step == Step::game) {
+                Kept kept;
+                kept.reserved.chord = held.chord;
+                kept.reserved.name = row.id;
+                kept.reserved.action = row.id;
+                kept.reserved.contexts = row.contexts;
+                kept.line = held.line;
+                kept.column = held.column;
+                reserved.push_back(std::move(kept));
+                continue;
+            }
             lose(
                 lost,
                 row.id,
@@ -1041,18 +1240,35 @@ Resolved resolve(const ResolveInput& input) {
         add_made(*input.mod, rows, input);
 
     Resolved resolved;
+    std::vector<Kept> reserved;
+    // A layout that starts from no base drops the game's table with the
+    // registry's defaults.
+    if (input.game != nullptr && input.base != Base::none)
+        apply_game(*input.game, rows, reserved, resolved.lost, input);
     if (input.chosen != nullptr)
         apply_file(
-            *input.chosen, Step::layout, false, rows, resolved.lost, resolved.unknown, input
+            *input.chosen,
+            Step::layout,
+            false,
+            rows,
+            reserved,
+            resolved.lost,
+            resolved.unknown,
+            input
         );
     if (input.mod != nullptr)
         apply_mod(*input.mod, input.chosen, rows, resolved.lost, input);
     if (input.own != nullptr)
-        apply_file(*input.own, Step::own, true, rows, resolved.lost, resolved.unknown, input);
+        apply_file(
+            *input.own, Step::own, true, rows, reserved, resolved.lost, resolved.unknown, input
+        );
     if (input.number_keys_select_groups)
         swap_number_keys(rows, resolved.lost, input);
     apply_fixed(rows, resolved.lost, input);
-    trim_chords(rows, resolved.lost);
+    trim_chords(rows, reserved, resolved.lost);
+    resolved.reserved.reserve(reserved.size());
+    for (Kept& kept : reserved)
+        resolved.reserved.push_back(std::move(kept.reserved));
 
     resolved.actions.reserve(rows.size());
     for (Row& row : rows)

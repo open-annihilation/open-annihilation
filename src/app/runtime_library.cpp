@@ -455,11 +455,12 @@ read_key_layout(const data::key_library::Listing& listing, std::string_view id) 
 using FirstChords =
     std::map<std::string, std::optional<oa::ui::key_bindings::BoundChord>, std::less<>>;
 
-/// How the player's keys are read: their keyboard, the played mod's letters
-/// and the interface.
+/// How the player's keys are read: their keyboard, the game's own key table,
+/// the played mod's letters and the interface.
 struct KeyReading {
     /// The keyboard the bindings read keys on.
     oa::ui::key_bindings::KeyboardMap map{oa::ui::key_bindings::KeyboardMap::us()};
+    oa::ui::key_bindings::Layout game{}; ///< the game's own key table (GameSurface::own_keys)
     oa::ui::key_bindings::ModData mod{}; ///< the played mod's button keys and letters
     bool left_click{false};              ///< the player uses the left-click interface
 };
@@ -474,6 +475,7 @@ FirstChords first_chords(const LayoutWithOwn& layout, const KeyReading& reading)
     const oa::ui::key_bindings::KeyboardMap& map = reading.map;
     oa::ui::key_bindings::ResolveInput input;
     input.base = layout.base;
+    input.game = &reading.game;
     input.chosen = layout.layout ? &*layout.layout : nullptr;
     input.own = layout.own ? &*layout.own : nullptr;
     input.scheme = left_click ? oa::ui::key_bindings::PointerScheme::left_click
@@ -630,8 +632,12 @@ library::KeyLayoutFacts key_facts_of(const data::catalogue::Package& package) {
 /// @param work the worker's state, whose results it fills under its lock
 /// @param snapshot the catalogues in effect
 /// @param folder the player's folder
+/// @param game_keys the game's own key table, which each layout is resolved over
 void search_updates(
-    LibraryWork& work, const content::Snapshot& snapshot, const std::filesystem::path& folder
+    LibraryWork& work,
+    const content::Snapshot& snapshot,
+    const std::filesystem::path& folder,
+    const oa::ui::key_bindings::Layout& game_keys
 ) {
     std::vector<content::InstalledPackage> installed;
     std::vector<content::Match> matches;
@@ -711,7 +717,7 @@ void search_updates(
             } else if (kind == library::Kind::key_layout) {
                 if (const data::key_library::Installed* found =
                         content::layout_at(keys, package.folder)) {
-                    one_layout = content::key_facts_of(found->manifest, keys);
+                    one_layout = content::key_facts_of(found->manifest, keys, game_keys);
                     if (!found->manifest.icon.empty())
                         badge = read_limited_badge(found->folder / found->manifest.icon);
                 }
@@ -769,6 +775,7 @@ void library_worker(void* argument) {
         std::optional<MutatorCheck> check;
         std::shared_ptr<const content::Snapshot> snapshot;
         std::filesystem::path folder;
+        oa::ui::key_bindings::Layout game_keys;
         {
             base::threads::LockGuard guard(work.mutex);
             while (!work.stop && !work.updates_due && !(work.pictures_due && !work.match_running) &&
@@ -780,6 +787,8 @@ void library_worker(void* argument) {
             work.updates_due = false;
             snapshot = work.snapshot;
             folder = work.user_folder;
+            if (search)
+                game_keys = work.game_keys;
             match = work.match_running;
             pictures = work.pictures_due && !match;
             if (pictures)
@@ -791,7 +800,7 @@ void library_worker(void* argument) {
             }
         }
         if (search && snapshot)
-            search_updates(work, *snapshot, folder);
+            search_updates(work, *snapshot, folder, game_keys);
         if (pictures && work.pictures) {
             try {
                 work.pictures->fetch_waiting(client, match);
@@ -1063,10 +1072,19 @@ void Runtime::LibraryHost::look_again(Runtime& runtime) {
     if (!own_feed)
         return;
     std::shared_ptr<const content::Snapshot> snapshot = runtime.content_service().snapshot();
+    // The game's own key table is read here, on the main thread, for the
+    // worker to resolve each installed layout over.
+    GameKeys own_keys;
+    {
+        const GameSurface surface = runtime.game_surface();
+        if (surface.own_keys != nullptr)
+            surface.own_keys(surface.context, own_keys);
+    }
     {
         base::threads::LockGuard guard(work.mutex);
         work.snapshot = std::move(snapshot);
         work.user_folder = runtime.user_folder_;
+        work.game_keys = std::move(own_keys.table);
         work.updates_due = true;
     }
     if (ensure_worker())
@@ -1789,6 +1807,13 @@ Runtime::LibraryHost& Runtime::library_host() {
                     : user_folder_ / std::string(data::key_library::keys_folder_name);
             KeyReading reading;
             reading.map = key_map();
+            {
+                GameKeys own_keys;
+                const GameSurface surface = game_surface();
+                if (surface.own_keys != nullptr)
+                    surface.own_keys(surface.context, own_keys);
+                reading.game = std::move(own_keys.table);
+            }
             reading.mod = key_mod_data();
             reading.left_click = pointer_interface_is_left_click();
             return key_moves_between(keys_folder, from, to, reading);

@@ -3,7 +3,9 @@
 
 # Chords, and how a layout resolves to the bindings in use. The library
 # reads no clock and does not link SDL. The numbers program checks the
-# position table against SDL.
+# position table against SDL. The loader and the resolver choose a run's
+# layouts and keep its bindings; they read a Keys folder's listing
+# (oa-data-key-library) and open no file.
 add_library(oa-ui-key-bindings
   src/key_codes.cpp
   src/held_keys.cpp
@@ -14,6 +16,8 @@ add_library(oa-ui-key-bindings
   src/tags.cpp
   src/clashes.cpp
   src/dispatcher.cpp
+  src/loader.cpp
+  src/resolver.cpp
   src/latches.cpp
   src/pointer_keys.cpp
   src/confirm.cpp
@@ -25,7 +29,8 @@ add_library(oa-ui-key-bindings
 add_library(oa::ui::key_bindings ALIAS oa-ui-key-bindings)
 target_include_directories(oa-ui-key-bindings PUBLIC include)
 target_compile_features(oa-ui-key-bindings PUBLIC cxx_std_20)
-target_link_libraries(oa-ui-key-bindings PUBLIC oa-data-input-actions oa-formats-oakeys
+target_link_libraries(oa-ui-key-bindings PUBLIC oa-data-input-actions oa-data-key-library
+  oa-formats-oakeys
   PRIVATE oa-data-languages oa-options)
 
 if(BUILD_TESTING)
@@ -40,6 +45,30 @@ if(BUILD_TESTING)
   target_link_libraries(oa-ui-key-bindings-layouts-exe PRIVATE oa-ui-key-bindings oa-test-support
     oa-options)
   add_test(NAME ui-key-bindings-layouts COMMAND oa-ui-key-bindings-layouts-exe)
+
+  # A game's own key table: the order of the steps, the keys it takes from the
+  # defaults and keeps for the game, the four-chord limit, and exact matches.
+  add_executable(oa-ui-key-bindings-game-keys-exe tests/game_keys_test.cpp)
+  target_link_libraries(oa-ui-key-bindings-game-keys-exe PRIVATE oa-ui-key-bindings
+    oa-test-support oa-options)
+  add_test(NAME ui-key-bindings-game-keys COMMAND oa-ui-key-bindings-game-keys-exe)
+  set_tests_properties(ui-key-bindings-game-keys PROPERTIES TIMEOUT 60)
+
+  # Which layouts a run plays with: the command line, the stored ids, the
+  # refusals, the player's own changes by their folder's name, and the helpers.
+  add_executable(oa-ui-key-bindings-loader-exe tests/loader_test.cpp)
+  target_link_libraries(oa-ui-key-bindings-loader-exe PRIVATE oa-ui-key-bindings
+    oa-test-support oa-options)
+  add_test(NAME ui-key-bindings-loader COMMAND oa-ui-key-bindings-loader-exe)
+  set_tests_properties(ui-key-bindings-loader PROPERTIES TIMEOUT 60)
+
+  # The resolver between frames: when it resolves anew, when it reads the
+  # game's own keys, what a change of screen keeps, and whose latches latch.
+  add_executable(oa-ui-key-bindings-resolver-exe tests/resolver_test.cpp)
+  target_link_libraries(oa-ui-key-bindings-resolver-exe PRIVATE oa-ui-key-bindings
+    oa-test-support oa-options)
+  add_test(NAME ui-key-bindings-resolver COMMAND oa-ui-key-bindings-resolver-exe)
+  set_tests_properties(ui-key-bindings-resolver PROPERTIES TIMEOUT 60)
 
   # The GUI files on screen, and page changes from a kept resolution over a mod's GUI keys.
   add_executable(oa-ui-key-bindings-pages-exe tests/pages_test.cpp)

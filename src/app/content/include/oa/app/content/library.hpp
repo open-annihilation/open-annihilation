@@ -15,6 +15,7 @@
 #include "oa/platform/preferences.hpp"
 #include "oa/ui/key_bindings/chord.hpp"
 #include "oa/ui/key_bindings/input.hpp"
+#include "oa/ui/key_bindings/layout.hpp"
 #include "oa/ui/library/facts.hpp"
 #include "oa/ui/library/library.hpp"
 #include "oa/ui/library/uninstall.hpp"
@@ -266,13 +267,18 @@ struct PlacedKeyMove {
 
 /// Copies an installed layout's facts: what its manifest says, how many of
 /// its commands this build does not know, and the player's own changes on
-/// it. Names stay empty for the caller to fill.
+/// it. The layout is resolved over the game's own key table, as it is when
+/// that game plays with it. Names stay empty for the caller to fill.
 ///
 /// @param manifest the installed manifest
 /// @param listing the Keys folder, for the own-change count
+/// @param game the game's own key table (GameSurface::own_keys); empty for
+///        a game whose keys are the engine's defaults, and where no game runs
 /// @return the facts
 [[nodiscard]] ui::library::KeyLayoutFacts key_facts_of(
-    const oa::formats::oakeys::Manifest& manifest, const oa::data::key_library::Listing& listing
+    const oa::formats::oakeys::Manifest& manifest,
+    const oa::data::key_library::Listing& listing,
+    const oa::ui::key_bindings::Layout& game
 );
 
 /// Finds the installed mutator whose folder is a package's folder.
