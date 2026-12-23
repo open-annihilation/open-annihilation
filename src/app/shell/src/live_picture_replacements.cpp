@@ -102,21 +102,17 @@ void read_installed(Held& held) {
     held.resolved = false;
     held.off.assign(off.begin(), off.end());
     std::vector<std::string> notes;
-    if (!can.draws_on_card) {
-        held.lookup = gpu::load_installed_replacements(
-            can, graphics, held.playing_id, &notes, held.carried, {}, held.off
-        );
-    } else {
-        std::filesystem::path shaders;
-        if (held.renderer != Renderer::legacy_3d) {
-            const auto* kind = package_install::find_kind("oashader");
-            if (kind)
-                shaders = held.user / kind->root_folder;
-        }
-        held.lookup = gpu::load_installed_replacements(
-            graphics, held.playing_id, &notes, held.carried, shaders, held.off
-        );
+    std::filesystem::path shaders;
+    if (can.draws_on_card && held.renderer != Renderer::legacy_3d) {
+        const auto* kind = package_install::find_kind("oashader");
+        if (kind)
+            shaders = held.user / kind->root_folder;
     }
+    // What the renderer claims, and not what the live picture does: a rebind
+    // may come while nothing is registered there.
+    held.lookup = gpu::load_installed_replacements(
+        can, graphics, held.playing_id, &notes, held.carried, shaders, held.off
+    );
     // Each pack or part passed over is said once a read, so a player can
     // tell why a picture shows the game's own.
     for (const std::string& note : notes)
@@ -206,13 +202,20 @@ void rebind_live_picture_replacements() {
     // by the next bind.
     if (!held.resolved || !held.bound || switches_as_read(held))
         return;
-    // A renderer that clears the live picture after each frame binds before
-    // it builds the next one, and makes the read then.
-    if (!oa::present::renderer::engine_session().registered(oa::present::renderer::Path::live))
-        return;
-    read_installed(held);
     namespace gpu = oa::present::gpu_world;
-    gpu::sun_shadow_note_faces(held.renderer != oa::ui::engine_settings::Renderer::legacy_3d);
+    const bool legacy_picture = held.renderer == oa::ui::engine_settings::Renderer::legacy_3d;
+    if (!oa::present::renderer::engine_session().registered(oa::present::renderer::Path::live)) {
+        // The processor drew the last frame of a card's renderer, as it does
+        // far out, and binds nothing before the next one. Such a frame takes
+        // the models alone; Legacy 3D's takes none.
+        if (legacy_picture)
+            return;
+        read_installed(held);
+        gpu::bind_model_replacements(held.lookup.get());
+        return;
+    }
+    read_installed(held);
+    gpu::sun_shadow_note_faces(!legacy_picture);
     gpu::bind_drawing_replacements(held.lookup.get(), held.map);
 }
 

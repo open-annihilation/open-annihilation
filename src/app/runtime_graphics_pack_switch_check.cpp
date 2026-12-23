@@ -28,6 +28,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <tuple>
 #include <vector>
 
 namespace oa::app {
@@ -328,6 +329,25 @@ int Runtime::check_graphics_pack_switch(
     next_frame(true);
     require(drawn_from_pack(), "the frame after OK does not draw the pack's model again");
     std::cout << "pack switch: on, the next frame draws the pack's model\n";
+    if (!software) {
+        // The processor draws Full 3D's view while the camera is not turned
+        // and there is no window, as it draws the view zoomed far out. The
+        // units of such a frame follow the switch too.
+        const auto processor_frame = [&] {
+            std::ignore = turn_live_camera(0.0F, 0.0F);
+            require(!live_renderer_active(), "the camera is still turned");
+            center_camera_on_unit(selected_match_unit_);
+            render_match_surface();
+        };
+        processor_frame();
+        require(drawn_from_pack(), "the processor's frame does not draw the pack's model");
+        choose(false);
+        processor_frame();
+        require(!drawn_from_pack(), "the processor's frame after OK still draws the pack's model");
+        choose(true);
+        processor_frame();
+        require(drawn_from_pack(), "the processor's frame after OK leaves the pack's model out");
+    }
     choose(false);
     next_frame(false);
     require(!drawn_from_pack(), "the pack turned off a second time is drawn");

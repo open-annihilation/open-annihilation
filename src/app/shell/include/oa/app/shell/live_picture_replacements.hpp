@@ -57,11 +57,14 @@ void forget_live_picture_replacements();
 /// (graphics_packs_off) are not those the bound lookup was read with: the
 /// folders are read again and the lookup bound for the same map, so the next
 /// frame is drawn with the packs that are on, whichever point of a frame the
-/// renderer binds at. Nothing is done before the first bind, after
+/// renderer binds at. While no renderer is registered on the live picture,
+/// the processor draws the frames of a card's renderer, as it does far out,
+/// and only the models are bound; the card's next bind adds the rest.
+/// Nothing is done before the first bind, after
 /// forget_live_picture_replacements, where the last bind left the installed
-/// pictures off, while no renderer is registered on the live picture, or
-/// while the processor draws the battlefield, whose frame binds before its
-/// units are planned: the next bind then makes the read.
+/// pictures off, or while Software or Hardware 2D draws the battlefield,
+/// whose frame binds before its units are planned: the next bind then makes
+/// the read.
 void rebind_live_picture_replacements();
 
 } // namespace oa::app

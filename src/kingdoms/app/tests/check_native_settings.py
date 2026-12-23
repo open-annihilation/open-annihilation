@@ -132,6 +132,9 @@ class Battle:
         shown = self.player.play(what, [*self.battle, *more], *self.arguments)
         if "Restored chapter at tick " not in shown.report or "Paused at tick " not in shown.report:
             shown.fail("the saved battle was not loaded and paused")
+        # The battle that was left for the saved one starts at random, and may
+        # have had another unit in the lodestone's slot.
+        shown.loaded = shown.report.rsplit("Restored chapter at tick ", 1)[-1]
         return shown
 
     def play(self, what, *more):
@@ -185,7 +188,7 @@ def check_lists(game, keep):
 
 def lodestone(shown):
     """What a battle's picture shows over the lodestone and beside it, west of the king who stands by it."""
-    x, y = placed(shown.report, LODESTONE_SLOT)[:2]
+    x, y = placed(shown.loaded, LODESTONE_SLOT)[:2]
     left, top, right, bottom = WEST
     width = shown.size[0]
     return [shown.pixels[3 * (row * width + x + left):3 * (row * width + x + right)]
@@ -194,7 +197,7 @@ def lodestone(shown):
 
 def require_model(shown):
     """The picture shows the pack's colours over the lodestone."""
-    x, y = placed(shown.report, LODESTONE_SLOT)[:2]
+    x, y = placed(shown.loaded, LODESTONE_SLOT)[:2]
     for across, down, block in BODY_POINTS:
         at = 3 * ((y + down) * shown.size[0] + x + across)
         colour = tuple(shown.pixels[at:at + 3])
@@ -229,7 +232,7 @@ def check_switch(game, keep, save, word):
         off = battle.play("off", press)
         if off.values.get(ROW) != "Off" or battle.pack_lines():
             off.fail(f"a press shows {off.values.get(ROW)} and stores {battle.pack_lines()}")
-        # OK goes back to the battle's menu and Escape to the battle, whose first frame is the picture.
+        # OK goes back to the battle's menu and Escape to the battle; the picture is taken two frames later.
         closed = battle.view("off and OK", F1, *battle.settings, press, battle.accept, ESCAPE)
         if closed.screens[-3:] != ["oa_settings", "f2menuskirmish", "battlemenusingle"]:
             closed.fail(f"OK and Escape did not go back to the battle: {closed.screens}")

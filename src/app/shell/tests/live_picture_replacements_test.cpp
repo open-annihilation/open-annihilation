@@ -189,8 +189,9 @@ void check_the_bind() {
     oa::app::rebind_live_picture_replacements();
     OA_CHECK(panel_bound());
 
-    // With no renderer on the live picture, as after a turned frame, the
-    // rebind leaves the read to the next bind.
+    // With no renderer on the live picture, as after a frame the processor
+    // draws far out, the next bind puts the face pictures back or leaves
+    // them out.
     oa::app::set_graphics_packs_off(pack_off);
     session.remove(oa::present::renderer::Path::live);
     oa::app::rebind_live_picture_replacements();
@@ -377,6 +378,19 @@ void check_the_models_of_a_processor_drawn_picture() {
         OA_CHECK(whole->texture_count() == 2 && held.picture_bytes == 12);
         OA_CHECK(held.material_bytes == 4 && held.suns == 1);
     }
+    // After a frame the processor draws for Full 3D, which clears the live
+    // picture, a rebind takes the pack's models out and puts them back at
+    // once, and the faces wait for the card's next bind.
+    oa::present::renderer::engine_session().remove(oa::present::renderer::Path::live);
+    oa::app::set_graphics_packs_off(std::vector<std::string>{"one-model"});
+    oa::app::rebind_live_picture_replacements();
+    OA_CHECK(gpu::bound_model_replacements() == nullptr);
+    oa::app::set_graphics_packs_off({});
+    oa::app::rebind_live_picture_replacements();
+    OA_CHECK(gpu::bound_model_replacements() != nullptr);
+    OA_CHECK(gpu::bound_drawing_replacements() == nullptr);
+    oa::app::bind_live_picture_replacements(Renderer::full_3d, player);
+    OA_CHECK(panel_bound());
     oa::app::bind_live_picture_replacements(Renderer::software, player);
     OA_CHECK(gpu::bound_drawing_replacements() == nullptr && !panel_bound());
     OA_CHECK(gpu::bound_model_replacements() != nullptr);
