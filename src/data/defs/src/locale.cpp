@@ -40,12 +40,10 @@ bool load_locale_table(
 ) noexcept {
     if (defs_shared::translation_table_has_language(table, language))
         return true;
-    formats::tdf::Document document;
-    formats::tdf::document_init(&document);
-    const bool loaded = load_tdf_file(files, path, &document, nullptr);
+    formats::tdf::OwnedDocument document;
+    const bool loaded = load_tdf_file(files, path, document.get(), nullptr);
     // A missing file still switches language, leaving the table empty.
-    const bool ok = locale_table_load(table, &document, language);
-    formats::tdf::document_free(&document);
+    const bool ok = locale_table_load(table, document.get(), language);
     return loaded && ok;
 }
 

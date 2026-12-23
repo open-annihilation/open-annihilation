@@ -306,12 +306,10 @@ bool load_side_data(
         "tdf",
         variant
     );
-    formats::tdf::Document document;
-    formats::tdf::document_init(&document);
+    formats::tdf::OwnedDocument document;
     // 3.1c ignores a failed load here and ends up with zero sides.
-    const bool loaded = load_tdf_file(files, path, &document, nullptr);
-    const bool ok = side_table_load(&document, table, fonts, side_limit);
-    formats::tdf::document_free(&document);
+    const bool loaded = load_tdf_file(files, path, document.get(), nullptr);
+    const bool ok = side_table_load(document.get(), table, fonts, side_limit);
     return loaded && ok;
 }
 

@@ -44,12 +44,10 @@ bool load_move_classes(
         "tdf",
         variant
     );
-    formats::tdf::Document document;
-    formats::tdf::document_init(&document);
-    const bool loaded = load_tdf_file(files, path, &document, error);
+    formats::tdf::OwnedDocument document;
+    const bool loaded = load_tdf_file(files, path, document.get(), error);
     if (loaded)
-        move_class_table_load(table, &document);
-    formats::tdf::document_free(&document);
+        move_class_table_load(table, document.get());
     return loaded;
 }
 

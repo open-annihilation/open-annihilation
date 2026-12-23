@@ -5,6 +5,7 @@
 
 #include "oa/formats/hpi.hpp"
 #include "oa/kingdoms/data/defs_effects.hpp"
+#include "oa/kingdoms/data/tdf/folder.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -15,6 +16,9 @@
 #include <vector>
 
 namespace oa::kingdoms::data::defs_effects {
+using data::tdf::FileResult;
+using data::tdf::walk_folder;
+
 namespace {
 namespace gaf = formats::gaf;
 
@@ -232,27 +236,24 @@ uint16_t* AnimationCache::repeat_flags(oa_ref32 ref) {
 uint32_t
 tdf_load_explosions(const AssetStore& store, ExplosionClasses& classes, AnimationCache& pictures) {
     uint32_t errors = 0;
-    for (const auto& entry : store.find("gamedata\\explosions\\*.tdf")) {
-        if (entry.directory)
-            continue;
-        const auto path = "gamedata/explosions/" + entry.name;
-        const auto data = store.read_if_present(path);
-        ExplosionTable definitions{};
-        if (!data || data->bytes.size() > formats::tdf::max_input_bytes ||
-            !append_explosions(
-                reinterpret_cast<const char*>(data->bytes.data()),
-                static_cast<uint32_t>(data->bytes.size()),
-                &definitions,
-                nullptr
-            )) {
-            std::fprintf(stderr, "Error processing explosion file %s\n", path.c_str());
-            ++errors;
-        } else {
-            for (int32_t i = 0; i < definitions.count; ++i)
-                append(store, classes, pictures, definitions.classes[i]);
+    ExplosionTable definitions{};
+    walk_folder(
+        store,
+        "explosions",
+        [&](const char* text, uint32_t length) {
+            return append_explosions(text, length, &definitions, nullptr);
+        },
+        [&](const char* path, FileResult result) {
+            if (result != FileResult::loaded) {
+                std::fprintf(stderr, "Error processing explosion file %s\n", path);
+                ++errors;
+            } else {
+                for (int32_t i = 0; i < definitions.count; ++i)
+                    append(store, classes, pictures, definitions.classes[i]);
+            }
+            reset(&definitions);
         }
-        reset(&definitions);
-    }
+    );
     return errors;
 }
 

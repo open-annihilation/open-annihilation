@@ -3,6 +3,7 @@
 
 #include "oa/data/defs/weapons.hpp"
 #include "oa/data/defs/layout.hpp"
+#include "tdf_names.hpp"
 #include "oa/base/game_math.hpp"
 #include "oa/base/text.hpp"
 #include "oa/data/defs_shared/flag_keys.hpp"
@@ -163,32 +164,6 @@ bool set_damage(WeaponDamageTable* table, const char* unit, int32_t damage) noex
     slot->damage = damage;
     ++table->count;
     return true;
-}
-
-struct FileList {
-    char (*names)[path_capacity];
-    uint32_t count{};
-    uint32_t capacity{};
-    bool overflow{};
-};
-
-void push_name(void* user, const char* name) {
-    auto* list = static_cast<FileList*>(user);
-    if (list->count == list->capacity) {
-        const uint32_t grown = list->capacity == 0 ? 64u : list->capacity * 2u;
-        auto* names = static_cast<char (*)[path_capacity]>(
-            std::realloc(list->names, sizeof *list->names * grown)
-        );
-        if (names == nullptr) {
-            list->overflow = true;
-            return;
-        }
-        list->names = names;
-        list->capacity = grown;
-    }
-    oa::base::text::copy_padded(list->names[list->count], name, path_capacity - 1);
-    list->names[list->count][path_capacity - 1] = '\0';
-    ++list->count;
 }
 
 /// Returns the name of the model a weapon slot loaded and owns, WeaponDef.model_name.
@@ -464,42 +439,35 @@ bool weapon_load(
 bool load_weapon_text(
     WeaponTable* table, const char* text, uint32_t length, const WeaponLoadOptions* options
 ) noexcept {
-    formats::tdf::Document document;
-    formats::tdf::document_init(&document);
-    const bool parsed = formats::tdf::parse_text(&document, text, length, false, nullptr);
-    const bool loaded = parsed && load_document(table, &document, options);
-    formats::tdf::document_free(&document);
-    return loaded;
+    formats::tdf::OwnedDocument document;
+    return document.parse(text, length, false, nullptr) &&
+           load_document(table, document.get(), options);
 }
 
 uint32_t load_weapon_defs(
     const Files* files, WeaponTable* table, const WeaponLoadOptions* options
 ) noexcept {
     weapon_table_init(table);
-    FileList list{};
-    files->list(files->context, directory_name(DataDirectory::weapons), "tdf", push_name, &list);
+    const TdfNames list(files, DataDirectory::weapons);
     uint32_t loaded = 0;
-    for (uint32_t index = 0; index < list.count; ++index) {
+    for (const auto& name : list.names) {
         char path[path_capacity];
         build_variant_path(
             files,
             path,
             sizeof path,
             directory_name(DataDirectory::weapons),
-            list.names[index],
+            name.data(),
             "tdf",
             options != nullptr ? options->variant : nullptr
         );
-        formats::tdf::Document document;
-        formats::tdf::document_init(&document);
-        if (load_tdf_file(files, path, &document, nullptr) &&
-            (document.from_archive || options == nullptr || !options->archive_only)) {
+        formats::tdf::OwnedDocument document;
+        if (load_tdf_file(files, path, document.get(), nullptr) &&
+            (document.get()->from_archive || options == nullptr || !options->archive_only)) {
             ++loaded;
-            (void)load_document(table, &document, options);
+            (void)load_document(table, document.get(), options);
         }
-        formats::tdf::document_free(&document);
     }
-    std::free(list.names);
     return loaded;
 }
 

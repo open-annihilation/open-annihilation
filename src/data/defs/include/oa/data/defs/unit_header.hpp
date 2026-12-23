@@ -12,19 +12,20 @@
 #include "oa/formats/tdf.hpp"
 
 #include <cstdint>
+#include <memory>
 
 namespace oa::data::defs {
 
 // The WEAPONS\*.TDF documents whose section hashes feed UnitDef.weapon_checksum.
 struct WeaponTdfSet {
-    formats::tdf::Document* documents{};
+    std::unique_ptr<formats::tdf::OwnedDocument[]> documents;
     uint32_t count{};    // documents loaded
     uint32_t capacity{}; // files listed
 };
 
-/// Empties a weapon document set without freeing anything.
+/// Empties a weapon document set.
 ///
-/// @param[out] set set to reset; its previous storage is not released
+/// @param[in,out] set set to reset
 void weapon_tdf_set_init(WeaponTdfSet* set) noexcept;
 
 /// Loads every WEAPONS\*.TDF into a document set.

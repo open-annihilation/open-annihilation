@@ -504,10 +504,16 @@ OwnedDocument& OwnedDocument::operator=(OwnedDocument&& other) noexcept {
     return *this;
 }
 
-bool OwnedDocument::parse(std::string_view text, ParseError* error) noexcept {
+bool OwnedDocument::parse(std::string_view text, ParseError* error, bool from_archive) noexcept {
     const auto length =
         text.size() > max_input_bytes ? max_input_bytes + 1u : static_cast<uint32_t>(text.size());
-    return parse_text(&document_, text.data(), length, false, error);
+    return parse(text.data(), length, from_archive, error);
+}
+
+bool OwnedDocument::parse(
+    const char* text, uint32_t length, bool from_archive, ParseError* error
+) noexcept {
+    return parse_text(&document_, text, length, from_archive, error);
 }
 
 } // namespace oa::formats::tdf

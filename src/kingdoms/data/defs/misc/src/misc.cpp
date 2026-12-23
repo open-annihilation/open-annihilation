@@ -85,17 +85,6 @@ int32_t seconds_from_minutes(double minutes) {
     return static_cast<int32_t>(static_cast<uint32_t>(wrapped));
 }
 
-bool parse_document(std::string_view text, oa::formats::tdf::Document* document) {
-    oa::formats::tdf::document_init(document);
-    oa::formats::tdf::ParseError error{};
-    const bool parsed = oa::formats::tdf::parse_text(
-        document, text.data(), static_cast<uint32_t>(text.size()), false, &error
-    );
-    if (!parsed)
-        oa::formats::tdf::document_free(document);
-    return parsed;
-}
-
 std::string copy_capped(const char* value, std::size_t cap) {
     if (value == nullptr || cap == 0)
         return {};
@@ -121,11 +110,11 @@ bool read_god_schedule(std::string_view text, GodSchedule* schedule) {
         *schedule = {};
         return true;
     }
-    oa::formats::tdf::Document document{};
-    if (!parse_document(text, &document))
+    oa::formats::tdf::OwnedDocument document{};
+    if (!document.parse(text))
         return false;
     GodSchedule read{};
-    const oa::formats::tdf::Block* timing = oa::formats::tdf::find_child(document.root, "TIMING");
+    const oa::formats::tdf::Block* timing = oa::formats::tdf::find_child(document.root(), "TIMING");
     if (timing != nullptr) {
         const double chance = oa::formats::tdf::get_double(timing, "GameChance", -1.0);
         const double earliest = oa::formats::tdf::get_double(timing, "AppearTimeMin", -1.0);
@@ -140,7 +129,6 @@ bool read_god_schedule(std::string_view text, GodSchedule* schedule) {
             read.latest_second = latest_second;
         }
     }
-    oa::formats::tdf::document_free(&document);
     *schedule = read;
     return true;
 }
@@ -197,16 +185,16 @@ bool read_render_settings(std::string_view text, RenderSettings* settings) {
         *settings = {};
         return true;
     }
-    oa::formats::tdf::Document document{};
-    if (!parse_document(text, &document))
+    oa::formats::tdf::OwnedDocument document{};
+    if (!document.parse(text))
         return false;
     RenderSettings read{};
-    const oa::formats::tdf::Block* info = oa::formats::tdf::find_child(document.root, "RENDERINFO");
+    const oa::formats::tdf::Block* info =
+        oa::formats::tdf::find_child(document.root(), "RENDERINFO");
     if (info != nullptr) {
         read.listed = true;
         read.transparent_color = oa::formats::tdf::get_int(info, "transparentcolor", 5);
     }
-    oa::formats::tdf::document_free(&document);
     *settings = read;
     return true;
 }
@@ -218,12 +206,12 @@ bool read_interface_music(std::string_view text, InterfaceMusic* music) {
         *music = {};
         return true;
     }
-    oa::formats::tdf::Document document{};
-    if (!parse_document(text, &document))
+    oa::formats::tdf::OwnedDocument document{};
+    if (!document.parse(text))
         return false;
     InterfaceMusic read{};
     const oa::formats::tdf::Block* section =
-        oa::formats::tdf::find_child(document.root, "InterfaceMusic");
+        oa::formats::tdf::find_child(document.root(), "InterfaceMusic");
     if (section != nullptr) {
         read.listed = true;
         const char* value = oa::formats::tdf::find_value(section, "musictracks");
@@ -248,7 +236,6 @@ bool read_interface_music(std::string_view text, InterfaceMusic* music) {
             read.tracks.push_back(static_cast<uint8_t>(number));
         }
     }
-    oa::formats::tdf::document_free(&document);
     *music = std::move(read);
     return true;
 }
@@ -259,12 +246,11 @@ bool read_key_commands(std::string_view text, KeyCommands* commands) {
     KeyCommands read{};
     read.bindings.reserve(std::size(kKeySchema));
     const oa::formats::tdf::Block* section = nullptr;
-    oa::formats::tdf::Document document{};
-    const bool have_document = !text.empty();
-    if (have_document) {
-        if (!parse_document(text, &document))
+    oa::formats::tdf::OwnedDocument document{};
+    if (!text.empty()) {
+        if (!document.parse(text))
             return false;
-        section = oa::formats::tdf::find_child(document.root, "CUSTOMKEYS");
+        section = oa::formats::tdf::find_child(document.root(), "CUSTOMKEYS");
     }
     read.section_present = section != nullptr;
     for (const KeySchemaEntry& entry : kKeySchema) {
@@ -280,8 +266,6 @@ bool read_key_commands(std::string_view text, KeyCommands* commands) {
         }
         read.bindings.push_back(std::move(binding));
     }
-    if (have_document)
-        oa::formats::tdf::document_free(&document);
     *commands = std::move(read);
     return true;
 }
@@ -294,11 +278,11 @@ bool read_early_message(
     EarlyMessage read{};
     read.text = built_in_sentence(notice);
     if (!text.empty()) {
-        oa::formats::tdf::Document document{};
-        if (!parse_document(text, &document))
+        oa::formats::tdf::OwnedDocument document{};
+        if (!document.parse(text))
             return false;
         const oa::formats::tdf::Block* section =
-            oa::formats::tdf::find_child(document.root, notice_section(notice));
+            oa::formats::tdf::find_child(document.root(), notice_section(notice));
         if (section != nullptr && !language.empty()) {
             std::string name(language);
             const char* value = oa::formats::tdf::find_value(section, name.c_str());
@@ -307,7 +291,6 @@ bool read_early_message(
                 read.text = value;
             }
         }
-        oa::formats::tdf::document_free(&document);
     }
     *message = std::move(read);
     return true;

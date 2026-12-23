@@ -556,12 +556,10 @@ void net_list_feature_files(const AssetStore& store, FeatureFiles& files) {
             if (bytes.size() > formats::tdf::max_input_bytes)
                 continue;
             OwnedDocument document;
-            if (formats::tdf::parse_text(
-                    document.get(),
-                    reinterpret_cast<const char*>(bytes.data()),
-                    static_cast<uint32_t>(bytes.size()),
-                    data->archived,
-                    nullptr
+            if (document.parse(
+                    {reinterpret_cast<const char*>(bytes.data()), bytes.size()},
+                    nullptr,
+                    data->archived
                 ))
                 files.documents.push_back(std::move(document));
         }

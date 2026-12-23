@@ -13,18 +13,17 @@ bool revision_gpf_mismatch(const Files* files, const char* variant) noexcept {
     build_variant_path(
         files, path, sizeof path, directory_name(DataDirectory::gamedata), "version", "tdf", variant
     );
-    formats::tdf::Document document;
-    formats::tdf::document_init(&document);
+    formats::tdf::OwnedDocument document;
     bool mismatch = false;
-    if (load_tdf_file(files, path, &document, nullptr)) {
+    if (load_tdf_file(files, path, document.get(), nullptr)) {
         char version[0x40];
-        mismatch = !formats::tdf::select_section(&document, "Version") ||
-                   !formats::tdf::get_string(
-                       formats::tdf::cursor(&document), "GPFVersion", version, sizeof version, ""
-                   ) ||
-                   formats::tdf::compare_nocase(expected_gpf_version, version) != 0;
+        mismatch =
+            !formats::tdf::select_section(document.get(), "Version") ||
+            !formats::tdf::get_string(
+                formats::tdf::cursor(document.get()), "GPFVersion", version, sizeof version, ""
+            ) ||
+            formats::tdf::compare_nocase(expected_gpf_version, version) != 0;
     }
-    formats::tdf::document_free(&document);
     return mismatch;
 }
 

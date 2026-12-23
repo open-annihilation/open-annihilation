@@ -6,13 +6,16 @@
 #include "oa/kingdoms/data/defs_sounds.hpp"
 
 #include "oa/formats/hpi.hpp"
+#include "oa/kingdoms/data/tdf/folder.hpp"
 
 #include <cstdio>
 #include <cstring>
-#include <string>
 #include <cstdlib>
 
 namespace oa::kingdoms::data::defs_sounds {
+using data::tdf::FileResult;
+using data::tdf::walk_folder;
+
 namespace {
 
 namespace tdf = formats::tdf;
@@ -208,16 +211,13 @@ bool append_file(
 ) noexcept {
     if (table == nullptr || text == nullptr || length == 0)
         return false;
-    tdf::Document document;
-    tdf::document_init(&document);
-    if (!tdf::parse_text(&document, text, length, true, error) || document.root == nullptr) {
-        tdf::document_free(&document);
+    tdf::OwnedDocument document;
+    if (!document.parse({text, length}, error, true) || !document.root())
         return false;
-    }
     bool stored = true;
-    const uint32_t count = tdf::child_count(document.root);
+    const uint32_t count = tdf::child_count(document.root());
     for (uint32_t index = 0; stored && index < count; ++index) {
-        const tdf::Block* section = tdf::child_at(document.root, index);
+        const tdf::Block* section = tdf::child_at(document.root(), index);
         if (section == nullptr)
             continue;
         SoundClass* grown = grow_by_one(table->classes, table->count);
@@ -234,7 +234,6 @@ bool append_file(
         }
         table->count += 1;
     }
-    tdf::document_free(&document);
     return stored;
 }
 
@@ -277,24 +276,17 @@ uint32_t register_sound_file(const MatchSounds& match, const char* file) {
 }
 
 void load_sound_classes(const AssetStore& store, SoundClassTable& table, const MatchSounds& match) {
-    for (const auto& entry : store.find("gamedata\\soundclasses\\*.tdf")) {
-        if (entry.directory)
-            continue;
-        const auto data = store.read_if_present("gamedata/soundclasses/" + entry.name);
-        if (!data || data->bytes.empty())
-            continue;
-        const auto& bytes = data->bytes;
-        if (bytes.size() > tdf::max_input_bytes || !append_file(
-                                                       reinterpret_cast<const char*>(bytes.data()),
-                                                       static_cast<uint32_t>(bytes.size()),
-                                                       &table,
-                                                       nullptr,
-                                                       match.defer_sounds,
-                                                       nullptr,
-                                                       &match
-                                                   ))
-            missing("read sound classes");
-    }
+    walk_folder(
+        store,
+        "soundclasses",
+        [&](const char* text, uint32_t length) {
+            return append_file(text, length, &table, nullptr, match.defer_sounds, nullptr, &match);
+        },
+        [](const char*, FileResult result) {
+            if (result == FileResult::failed)
+                missing("read sound classes");
+        }
+    );
 }
 
 int find_class(const SoundClassTable* table, const char* name) noexcept {

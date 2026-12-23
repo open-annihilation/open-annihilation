@@ -55,12 +55,10 @@ bool load_text(
     reset(table);
     if (text == nullptr || length == 0)
         return false;
-    formats::tdf::Document document;
-    formats::tdf::document_init(&document);
-    const bool parsed = formats::tdf::parse_text(&document, text, length, true, error);
+    formats::tdf::OwnedDocument document;
+    const bool parsed = document.parse(text, length, true, error);
     if (parsed)
-        load_table(table, &document);
-    formats::tdf::document_free(&document);
+        load_table(table, document.get());
     return parsed;
 }
 

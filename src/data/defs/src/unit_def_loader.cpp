@@ -180,14 +180,11 @@ int find_weapon_by_name(std::span<const WeaponDef> weapon_defs, const char* name
 bool load_unit_def(
     const Files* files, const char* path, UnitDef& unit, const UnitDefSources& sources
 ) noexcept {
-    formats::tdf::Document document;
-    formats::tdf::document_init(&document);
-    if (!load_tdf_file(files, path, &document, nullptr) ||
-        !formats::tdf::select_section(&document, "UNITINFO")) {
-        formats::tdf::document_free(&document);
+    formats::tdf::OwnedDocument document;
+    if (!load_tdf_file(files, path, document.get(), nullptr) ||
+        !formats::tdf::select_section(document.get(), "UNITINFO"))
         return false;
-    }
-    const formats::tdf::Block* block = formats::tdf::cursor(&document);
+    const formats::tdf::Block* block = formats::tdf::cursor(document.get());
     char text[lookup_text_capacity];
 
     formats::tdf::get_string(block, "unitname", unit.unit_name, sizeof unit.unit_name, "");
@@ -359,7 +356,6 @@ bool load_unit_def(
     unit.size_y = defs_shared::wrapping_sub(unit.model_height, unit.bounds_min_y);
     unit.size_z = defs_shared::wrapping_sub(unit.bounds_max_z, unit.bounds_min_z);
     unit.size_radius = defs_shared::wrapping_add(unit.size_z, unit.size_x) / 3;
-    formats::tdf::document_free(&document);
     if ((unit.abilities & OA_UNIT_DEF_ABILITY_CAN_CLOAK) != 0 && unit.min_cloak_distance == 0)
         unit.min_cloak_distance = min_cloak_distance_default;
     return true;

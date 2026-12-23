@@ -240,20 +240,16 @@ bool load_unit_rule_keys(
         *preview = {};
     if (issues != nullptr)
         *issues = {};
-    formats::tdf::Document document;
-    formats::tdf::document_init(&document);
-    if (!load_tdf_file(files, path, &document, nullptr) ||
-        !formats::tdf::select_section(&document, "UNITINFO")) {
-        formats::tdf::document_free(&document);
+    formats::tdf::OwnedDocument document;
+    if (!load_tdf_file(files, path, document.get(), nullptr) ||
+        !formats::tdf::select_section(document.get(), "UNITINFO"))
         return false;
-    }
-    const formats::tdf::Block* block = formats::tdf::cursor(&document);
+    const formats::tdf::Block* block = formats::tdf::cursor(document.get());
     const RuleKeyIssues found = read_unit_rule_keys(block, keys, data);
     if (issues != nullptr)
         *issues = found;
     if (preview != nullptr)
         read_unit_preview_keys(block, preview_keys, *preview);
-    formats::tdf::document_free(&document);
     return true;
 }
 

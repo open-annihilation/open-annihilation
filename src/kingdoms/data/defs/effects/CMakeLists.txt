@@ -7,7 +7,8 @@ add_library(oa::kingdoms::data::defs_effects ALIAS oa-kingdoms-data-defs-effects
 target_include_directories(oa-kingdoms-data-defs-effects PUBLIC include)
 target_link_libraries(oa-kingdoms-data-defs-effects
   PUBLIC oa::formats::gaf oa::formats::tdf oa::kingdoms::core::combat)
-target_link_libraries(oa-kingdoms-data-defs-effects PRIVATE oa::base::game_math oa::formats::hpi oa-options)
+target_link_libraries(oa-kingdoms-data-defs-effects PRIVATE oa::base::game_math oa::formats::hpi oa-options
+  oa::kingdoms::data::tdf)
 target_compile_features(oa-kingdoms-data-defs-effects PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

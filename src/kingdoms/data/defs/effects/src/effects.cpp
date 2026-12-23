@@ -8,14 +8,17 @@
 #include "oa/base/game_math.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/kingdoms/data/defs_effects/animations.hpp"
+#include "oa/kingdoms/data/tdf/folder.hpp"
 
 #include <cstdio>
-#include <memory>
 
 #include <cstring>
 #include <cstdlib>
 
 namespace oa::kingdoms::data::defs_effects {
+using data::tdf::FileResult;
+using data::tdf::walk_folder;
+
 namespace {
 
 namespace tdf = formats::tdf;
@@ -274,16 +277,13 @@ bool append_record(EffectTable* table, const EffectRecord& effect) {
     return true;
 }
 
-const tdf::Block*
-parsed_root(const char* text, uint32_t length, tdf::Document* document, tdf::ParseError* error) {
-    if (text == nullptr || length == 0)
+/// Returns the definition sections while the caller owns the document.
+const tdf::Block* parsed_root(
+    const char* text, uint32_t length, tdf::OwnedDocument& document, tdf::ParseError* error
+) {
+    if (!text || !length || !document.parse({text, length}, error, true))
         return nullptr;
-    tdf::document_init(document);
-    if (!tdf::parse_text(document, text, length, true, error) || document->root == nullptr) {
-        tdf::document_free(document);
-        return nullptr;
-    }
-    return document->root;
+    return document.root();
 }
 
 /// Extends one of the three adjacent ranges, leaving the others in order.
@@ -355,8 +355,8 @@ bool append_effects(
 ) noexcept {
     if (table == nullptr)
         return false;
-    tdf::Document document;
-    const tdf::Block* root = parsed_root(text, length, &document, error);
+    tdf::OwnedDocument document;
+    const tdf::Block* root = parsed_root(text, length, document, error);
     if (root == nullptr)
         return false;
     bool stored = true;
@@ -372,7 +372,6 @@ bool append_effects(
             break;
         }
     }
-    tdf::document_free(&document);
     return stored;
 }
 
@@ -381,8 +380,8 @@ bool append_explosions(
 ) noexcept {
     if (table == nullptr)
         return false;
-    tdf::Document document;
-    const tdf::Block* root = parsed_root(text, length, &document, error);
+    tdf::OwnedDocument document;
+    const tdf::Block* root = parsed_root(text, length, document, error);
     if (root == nullptr)
         return false;
     bool stored = true;
@@ -420,7 +419,6 @@ bool append_explosions(
         }
         table->count += 1;
     }
-    tdf::document_free(&document);
     return stored;
 }
 
@@ -431,13 +429,10 @@ template <class Append>
 bool read_flames(
     const char* text, uint32_t length, FlameTable* table, tdf::ParseError* error, Append append
 ) {
-    tdf::Document document;
-    const tdf::Block* root = parsed_root(text, length, &document, error);
+    tdf::OwnedDocument document;
+    const tdf::Block* root = parsed_root(text, length, document, error);
     if (root == nullptr)
         return false;
-    const std::unique_ptr<tdf::Document, decltype(&tdf::document_free)> cleanup(
-        &document, tdf::document_free
-    );
     bool stored = true;
     const uint32_t count = tdf::child_count(root);
     for (uint32_t index = 0; stored && index < count; ++index) {
@@ -507,21 +502,17 @@ void tdf_load_damage_flames(
             }
             return true;
         };
-    for (const auto& entry : store.find("gamedata\\damageflames\\*.tdf")) {
-        if (entry.directory)
-            continue;
-        const auto path = "gamedata/damageflames/" + entry.name;
-        const auto file = store.read_if_present(path);
-        if (!file || file->bytes.size() > tdf::max_input_bytes ||
-            !read_flames(
-                reinterpret_cast<const char*>(file->bytes.data()),
-                static_cast<uint32_t>(file->bytes.size()),
-                &table,
-                nullptr,
-                resolve
-            ))
-            std::fprintf(stderr, "Error processing damage flame file %s\n", path.c_str());
-    }
+    walk_folder(
+        store,
+        "damageflames",
+        [&](const char* text, uint32_t length) {
+            return read_flames(text, length, &table, nullptr, resolve);
+        },
+        [](const char* path, FileResult result) {
+            if (result != FileResult::loaded)
+                std::fprintf(stderr, "Error processing damage flame file %s\n", path);
+        }
+    );
     table.small.entries = table.small.count ? 1u : 0u;
     const auto medium_start = 1u + static_cast<oa_ref32>(table.small.count);
     table.medium.entries = table.medium.count ? medium_start : 0u;

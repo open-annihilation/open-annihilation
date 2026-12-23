@@ -98,12 +98,10 @@ bool load_sound_categories(
     build_variant_path(
         files, path, sizeof path, directory_name(DataDirectory::gamedata), "sound", "tdf", variant
     );
-    formats::tdf::Document document;
-    formats::tdf::document_init(&document);
-    bool ok = load_tdf_file(files, path, &document, nullptr);
+    formats::tdf::OwnedDocument document;
+    bool ok = load_tdf_file(files, path, document.get(), nullptr);
     if (ok)
-        ok = sound_category_table_load(&document, table);
-    formats::tdf::document_free(&document);
+        ok = sound_category_table_load(document.get(), table);
     return ok;
 }
 
@@ -133,20 +131,17 @@ void load_all_sounds(
         "TDF",
         variant
     );
-    formats::tdf::Document document;
-    formats::tdf::document_init(&document);
-    if (load_tdf_file(files, path, &document, nullptr)) {
-        for (uint32_t entry = 0; formats::tdf::step_entry(&document, entry); ++entry) {
-            const formats::tdf::Block* section = formats::tdf::cursor(&document);
+    if (formats::tdf::OwnedDocument document; load_tdf_file(files, path, document.get(), nullptr)) {
+        for (uint32_t entry = 0; formats::tdf::step_entry(document.get(), entry); ++entry) {
+            const formats::tdf::Block* section = formats::tdf::cursor(document.get());
             char name[allsound_name_capacity + 1] = {};
             oa::base::text::copy_padded(name, section->name, allsound_name_capacity);
             char sound[allsound_sound_capacity];
             if (formats::tdf::get_string(section, "sound", sound, sizeof sound, ""))
                 cache.add(cache.context, name, sound);
-            formats::tdf::reset_cursor(&document);
+            formats::tdf::reset_cursor(document.get());
         }
     }
-    formats::tdf::document_free(&document);
     load_sound_categories(files, categories, variant);
 }
 

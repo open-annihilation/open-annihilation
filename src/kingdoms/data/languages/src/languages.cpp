@@ -28,17 +28,12 @@ FileWord g_file_word = nullptr;
 bool include_text(TranslationTable* table, const char* text, uint32_t size) noexcept {
     if (text == nullptr || size == 0 || size > formats::tdf::max_input_bytes)
         return true;
-    formats::tdf::Document document;
-    formats::tdf::document_init(&document);
-    if (!formats::tdf::parse_text(&document, text, size, false, nullptr)) {
-        formats::tdf::document_free(&document);
+    formats::tdf::OwnedDocument document;
+    if (!document.parse({text, size}))
         return true;
-    }
-    const bool stored = oa::data::defs_shared::translation_table_include(
-        table, &document, kingdoms_translation_rules
+    return oa::data::defs_shared::translation_table_include(
+        table, document.get(), kingdoms_translation_rules
     );
-    formats::tdf::document_free(&document);
-    return stored;
 }
 
 bool ends_with_tdf(std::string_view name) noexcept {

@@ -3,6 +3,7 @@
 
 #include "oa/data/defs/unit_catalog.hpp"
 #include "oa/data/defs/layout.hpp"
+#include "tdf_names.hpp"
 #include "oa/data/defs/sides.hpp"
 
 #include "oa/data/defs/unit_records.hpp"
@@ -57,38 +58,6 @@ bool build_page_unit_gadget(
 namespace {
 
 constexpr std::size_t key_capacity = 0x20;
-
-struct NameList {
-    char (*names)[path_capacity];
-    uint32_t count{};
-    uint32_t capacity{};
-    bool failed{};
-};
-
-void collect_name(void* user, const char* name) {
-    auto* list = static_cast<NameList*>(user);
-    if (list->failed)
-        return;
-    if (list->count == list->capacity) {
-        const uint32_t grown = list->capacity == 0 ? 64u : list->capacity * 2u;
-        if (grown > max_download_files) {
-            list->failed = true;
-            return;
-        }
-        auto* names = static_cast<char (*)[path_capacity]>(
-            std::realloc(list->names, sizeof *list->names * grown)
-        );
-        if (names == nullptr) {
-            list->failed = true;
-            return;
-        }
-        list->names = names;
-        list->capacity = grown;
-    }
-    oa::base::text::copy_padded(list->names[list->count], name, path_capacity - 1);
-    list->names[list->count][path_capacity - 1] = '\0';
-    ++list->count;
-}
 
 /// Frees the download menu table and clears its pointer and count.
 ///
@@ -291,12 +260,9 @@ bool load_build_lists(
         "tdf",
         variant
     );
-    formats::tdf::Document sidedata;
-    formats::tdf::document_init(&sidedata);
-    if (!load_tdf_file(files, path, &sidedata, nullptr)) {
-        formats::tdf::document_free(&sidedata);
+    formats::tdf::OwnedDocument sidedata;
+    if (!load_tdf_file(files, path, sidedata.get(), nullptr))
         return false;
-    }
     uint16_t scratch[data::limits::highest_build_list_copy + 1] = {};
     bool allocated = true;
     for (uint32_t index = 1; index < tables->count; ++index) {
@@ -305,10 +271,10 @@ bool load_build_lists(
         unit.build_ids = 0;
         if ((unit.flags & OA_UNIT_DEF_FLAG_BUILDER) == 0)
             continue;
-        formats::tdf::reset_cursor(&sidedata);
-        if (formats::tdf::select_section(&sidedata, "CANBUILD") &&
-            formats::tdf::select_section(&sidedata, unit.unit_name)) {
-            const formats::tdf::Block* list = formats::tdf::cursor(&sidedata);
+        formats::tdf::reset_cursor(sidedata.get());
+        if (formats::tdf::select_section(sidedata.get(), "CANBUILD") &&
+            formats::tdf::select_section(sidedata.get(), unit.unit_name)) {
+            const formats::tdf::Block* list = formats::tdf::cursor(sidedata.get());
             uint32_t found = 0;
             char key[key_capacity];
             char name[key_capacity];
@@ -329,7 +295,6 @@ bool load_build_lists(
         }
         std::memcpy(unit_def_build_ids(tables, unit), scratch, kept * sizeof(uint16_t));
     }
-    formats::tdf::document_free(&sidedata);
     return allocated;
 }
 
@@ -340,24 +305,18 @@ bool load_download_menu(
     const data::limits::BuildLists& lists
 ) noexcept {
     download_menu_table_free(&tables->downloads);
-    NameList names{nullptr, 0, 0, false};
-    files->list(
-        files->context, directory_name(DataDirectory::download), "tdf", collect_name, &names
-    );
-    if (names.failed) {
-        std::free(names.names);
+    const TdfNames list(files, DataDirectory::download, max_download_files);
+    if (list.failed)
         return false;
-    }
-    if (names.count != 0) {
+    const auto count = static_cast<uint32_t>(list.names.size());
+    if (count != 0) {
         tables->downloads.groups =
-            static_cast<DownloadMenuGroup*>(std::calloc(names.count, sizeof(DownloadMenuGroup)));
-        if (tables->downloads.groups == nullptr) {
-            std::free(names.names);
+            static_cast<DownloadMenuGroup*>(std::calloc(count, sizeof(DownloadMenuGroup)));
+        if (tables->downloads.groups == nullptr)
             return false;
-        }
-        tables->downloads.count = names.count;
+        tables->downloads.count = count;
     }
-    for (uint32_t file = 0; file < names.count; ++file) {
+    for (uint32_t file = 0; file < count; ++file) {
         DownloadMenuGroup& group = tables->downloads.groups[file];
         char path[path_capacity];
         build_variant_path(
@@ -365,26 +324,23 @@ bool load_download_menu(
             path,
             sizeof path,
             directory_name(DataDirectory::download),
-            names.names[file],
+            list.names[file].data(),
             "tdf",
             variant
         );
-        formats::tdf::Document document;
-        formats::tdf::document_init(&document);
-        if (load_tdf_file(files, path, &document, nullptr)) {
+        formats::tdf::OwnedDocument document;
+        if (load_tdf_file(files, path, document.get(), nullptr)) {
             for (uint32_t section = 0; section < download_menu_entries; ++section) {
-                formats::tdf::reset_cursor(&document);
-                if (!formats::tdf::step_entry(&document, section))
+                formats::tdf::reset_cursor(document.get());
+                if (!formats::tdf::step_entry(document.get(), section))
                     break;
                 group.count = static_cast<int32_t>(section + 1);
                 load_download_entry(
-                    formats::tdf::cursor(&document), tables, group.entries[section]
+                    formats::tdf::cursor(document.get()), tables, group.entries[section]
                 );
             }
         }
-        formats::tdf::document_free(&document);
     }
-    std::free(names.names);
     for (uint32_t index = 0; index < tables->count; ++index) {
         UnitDef& unit = tables->records[index];
         for (uint32_t file = 0; file < tables->downloads.count; ++file) {

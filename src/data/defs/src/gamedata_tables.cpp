@@ -29,22 +29,18 @@ bool load_gamedata_tables(
     build_variant_path(
         files, path, sizeof path, directory_name(DataDirectory::gamedata), "los", "TDF", variant
     );
-    formats::tdf::Document document;
-    formats::tdf::document_init(&document);
-    if (!load_tdf_file(files, path, &document, nullptr)) {
-        formats::tdf::document_free(&document);
+    formats::tdf::OwnedDocument document;
+    if (!load_tdf_file(files, path, document.get(), nullptr))
         return false;
-    }
     bool loaded = true;
-    if (formats::tdf::select_section(&document, "TABLEINFO")) {
+    if (formats::tdf::select_section(document.get(), "TABLEINFO")) {
         const auto table_count = static_cast<int16_t>(
-            formats::tdf::get_int(formats::tdf::cursor(&document), "numtables", 0)
+            formats::tdf::get_int(formats::tdf::cursor(document.get()), "numtables", 0)
         );
         loaded = sink.resize(sink.context, table_count < 0 ? int16_t{0} : table_count);
         for (int16_t index = 0; loaded && index < table_count; ++index)
-            loaded = load_gamedata_table_lines(&document, index, sink);
+            loaded = load_gamedata_table_lines(document.get(), index, sink);
     }
-    formats::tdf::document_free(&document);
     return loaded;
 }
 

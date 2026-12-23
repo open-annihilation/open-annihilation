@@ -26,9 +26,7 @@ constexpr std::string_view pending[] = {"ui_saved_player_name", "sim_mission_fir
 /// Opens an installed definition file and parses its top-level sections.
 struct UnitList {
     const AssetStore& files;
-    formats::tdf::Document document{};
-
-    ~UnitList() { formats::tdf::document_free(&document); }
+    formats::tdf::OwnedDocument document{};
 
     /// Reads through the same file handles as the unit loader.
     bool open(const char* path) {
@@ -59,12 +57,8 @@ struct UnitList {
                             int32_t flag,
                             const char*) {
             auto& list = *static_cast<UnitList*>(context);
-            if (!formats::tdf::parse_text(
-                    &list.document,
-                    static_cast<const char*>(data),
-                    static_cast<uint32_t>(size),
-                    flag != 0,
-                    nullptr
+            if (!list.document.parse(
+                    static_cast<const char*>(data), static_cast<uint32_t>(size), flag != 0, nullptr
                 ))
                 fail("invalid definition file");
         };
@@ -135,7 +129,7 @@ void defs_select_mission_units(const KingdomsGame& game, MissionUnits& units, co
     for (size_t i = 1; i < definitions.size(); ++i)
         definitions[i].trait_flags &= ~OA_KINGDOMS_TRAIT_ACCEPTED;
 
-    const auto* root = list.document.root;
+    const auto* root = list.document.root();
     for (uint32_t i = 0; i < formats::tdf::child_count(root); ++i)
         accept(definitions, formats::tdf::child_at(root, i)->name);
     for (int32_t i = 0; i < game.side_count; ++i) {

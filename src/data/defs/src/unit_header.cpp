@@ -3,16 +3,16 @@
 
 #include "oa/data/defs/unit_header.hpp"
 #include "oa/data/defs/layout.hpp"
+#include "tdf_names.hpp"
 #include "oa/base/game_math.hpp"
 
 #include "oa/data/defs/locale.hpp"
-#include "oa/base/text.hpp"
 #include "oa/data/defs_shared/flag_keys.hpp"
 
 #include <cmath>
 #include <cstdint>
-#include <cstdlib>
 #include <cstring>
+#include <new>
 
 namespace oa::data::defs {
 namespace {
@@ -24,36 +24,6 @@ constexpr double version_minor_scale = 10.0;
 constexpr const char* weapon_keys[] = {
     "weapon1", "weapon2", "weapon3", "explodeas", "selfdestructas"
 };
-
-struct NameList {
-    char (*names)[path_capacity];
-    uint32_t count{};
-    uint32_t capacity{};
-    bool failed{};
-};
-
-void collect_name(void* user, const char* name) {
-    auto* list = static_cast<NameList*>(user);
-    if (list->failed)
-        return;
-    if (list->count == list->capacity) {
-        const uint32_t grown = list->capacity == 0 ? 64u : list->capacity * 2u;
-        auto* names = grown > max_weapon_files
-                          ? nullptr
-                          : static_cast<char (*)[path_capacity]>(
-                                std::realloc(list->names, sizeof *list->names * grown)
-                            );
-        if (names == nullptr) {
-            list->failed = true;
-            return;
-        }
-        list->names = names;
-        list->capacity = grown;
-    }
-    oa::base::text::copy_padded(list->names[list->count], name, path_capacity - 1);
-    list->names[list->count][path_capacity - 1] = '\0';
-    ++list->count;
-}
 
 constexpr defs_shared::FlagKey header_ability_keys[] = {
     {"norestrict", OA_UNIT_DEF_ABILITY_NO_RESTRICT},
@@ -79,33 +49,22 @@ bool load_weapon_tdf_set(
     const Files* files, const char* variant, bool archive_only, WeaponTdfSet* set
 ) noexcept {
     weapon_tdf_set_free(set);
-    NameList names{nullptr, 0, 0, false};
-    files->list(
-        files->context, directory_name(DataDirectory::weapons), "tdf", collect_name, &names
-    );
-    if (names.failed || names.count == 0) {
-        std::free(names.names);
-        return !names.failed;
-    }
-    set->documents = static_cast<formats::tdf::Document*>(
-        std::calloc(names.count, sizeof(formats::tdf::Document))
-    );
-    if (set->documents == nullptr) {
-        std::free(names.names);
+    const TdfNames list(files, DataDirectory::weapons, max_weapon_files);
+    if (list.failed || list.names.empty())
+        return !list.failed;
+    set->documents.reset(new (std::nothrow) formats::tdf::OwnedDocument[list.names.size()]);
+    if (set->documents == nullptr)
         return false;
-    }
-    set->capacity = names.count;
-    for (uint32_t index = 0; index < set->capacity; ++index)
-        formats::tdf::document_init(&set->documents[index]);
-    for (uint32_t file = 0; file < names.count; ++file) {
-        formats::tdf::Document* slot = &set->documents[set->count];
+    set->capacity = static_cast<uint32_t>(list.names.size());
+    for (const auto& name : list.names) {
+        formats::tdf::Document* slot = set->documents[set->count].get();
         char path[path_capacity];
         build_variant_path(
             files,
             path,
             sizeof path,
             directory_name(DataDirectory::weapons),
-            names.names[file],
+            name.data(),
             "TDF",
             variant
         );
@@ -115,14 +74,10 @@ bool load_weapon_tdf_set(
             continue;
         ++set->count;
     }
-    std::free(names.names);
     return true;
 }
 
 void weapon_tdf_set_free(WeaponTdfSet* set) noexcept {
-    for (uint32_t index = 0; index < set->capacity; ++index)
-        formats::tdf::document_free(&set->documents[index]);
-    std::free(set->documents);
     weapon_tdf_set_init(set);
 }
 
@@ -130,7 +85,7 @@ uint32_t weapon_tdf_hash(const WeaponTdfSet* set, const char* name) noexcept {
     if (name == nullptr || name[0] == '\0')
         return 0;
     for (uint32_t index = 0; index < set->count; ++index) {
-        formats::tdf::Document* document = &set->documents[index];
+        formats::tdf::Document* document = set->documents[index].get();
         formats::tdf::reset_cursor(document);
         if (formats::tdf::select_section(document, name))
             return formats::tdf::cursor(document)->body_hash;
@@ -150,19 +105,14 @@ bool load_unit_header(
     bool from_archive = false;
     if (!files->read(files->context, path, &data, &size, &from_archive))
         return false;
-    formats::tdf::Document document;
-    formats::tdf::document_init(&document);
+    formats::tdf::OwnedDocument document;
     const bool parsed = size != 0 && size <= formats::tdf::max_input_bytes &&
-                        formats::tdf::parse_text(
-                            &document, reinterpret_cast<const char*>(data), size, false, nullptr
-                        );
+                        document.parse(reinterpret_cast<const char*>(data), size, false, nullptr);
     const uint32_t file_hash = formats::tdf::buffer_hash(data, static_cast<int32_t>(size));
     files->release(files->context, data);
-    if (!parsed || !formats::tdf::select_section(&document, "UNITINFO")) {
-        formats::tdf::document_free(&document);
+    if (!parsed || !formats::tdf::select_section(document.get(), "UNITINFO"))
         return false;
-    }
-    const formats::tdf::Block* block = formats::tdf::cursor(&document);
+    const formats::tdf::Block* block = formats::tdf::cursor(document.get());
     unit.fbi_hash = file_hash;
     get_localized_string(block, sources.language, "name", unit.name, sizeof unit.name, nullptr);
     formats::tdf::get_string(block, "unitname", unit.unit_name, sizeof unit.unit_name, "");
@@ -203,7 +153,6 @@ bool load_unit_header(
         *refused = true;
     }
     unit.player_limit = -1;
-    formats::tdf::document_free(&document);
     return true;
 }
 
