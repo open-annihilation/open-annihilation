@@ -117,9 +117,8 @@ int main() {
     count += oa::kingdoms::present::core::pending_render_core_18().size();
     count += oa::kingdoms::present::core::pending_render_core_19().size();
     count += oa::kingdoms::present::core::pending_render_core_20().size();
-    count += oa::kingdoms::present::core::pending_render_core_21().size();
     std::printf("not implemented %zu\n", count);
-    OA_CHECK(count == 9);
+    OA_CHECK(count == 5);
     OA_CHECK(oa::kingdoms::present::core::pending_name_count() == count);
     check_render_core_01();
     check_render_core_02();

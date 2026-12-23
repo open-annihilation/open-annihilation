@@ -38,8 +38,7 @@ namespace oa::kingdoms::present::core {
            pending_render_core_08().size() + pending_render_core_14().size() +
            pending_render_core_15().size() + pending_render_core_16().size() +
            pending_render_core_17().size() + pending_render_core_18().size() +
-           pending_render_core_19().size() + pending_render_core_20().size() +
-           pending_render_core_21().size();
+           pending_render_core_19().size() + pending_render_core_20().size();
 }
 
 /// Prints `not implemented:` and the name, then ends the program.

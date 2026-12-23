@@ -6,10 +6,10 @@
 
 #include "oa/formats/gaf.hpp"
 #include "oa/kingdoms/core/combat.h"
+#include "oa/kingdoms/present/core/picture_plane.hpp"
 #include "oa/kingdoms/present/core/render_core_04.hpp"
 #include "oa/present/drawing/rle.hpp"
 
-#include <span>
 #include <string_view>
 
 namespace oa::kingdoms::present::core {
@@ -22,9 +22,45 @@ void render_write_picture_key(
     const Picture& picture, uint8_t threshold, const PictureAccess& access
 ) noexcept;
 
-/// Lists picture operations awaiting shared drawing support.
-/// @return names in a fixed order
-[[nodiscard]] std::span<const std::string_view> pending_render_core_21() noexcept;
+/// Allocates two adjacent raw planes after a picture header, retaining its colour key.
+/// @param name allocation label
+/// @param width columns per plane
+/// @param height rows per plane
+/// @param access names each plane's first pixel
+/// @param allocate supplies one block with an initialized key
+/// @param context allocator state
+/// @return the header, or null for an invalid size or allocation failure
+[[nodiscard]] Picture* render_alloc_two_plane_picture(
+    const char* name,
+    int32_t width,
+    int32_t height,
+    const PictureAccess& access,
+    SurfaceAllocator allocate,
+    void* context
+);
+
+/// Fills a raw picture and clears its optional second plane. Encoded pictures are unchanged.
+/// @param picture picture whose planes to fill
+/// @param colour palette index for the first plane
+/// @param access resolves the writable planes
+void render_fill_picture_plane(
+    const Picture& picture, uint8_t colour, const PictureAccess& access
+) noexcept;
+
+/// Stamps the destination key wherever the mask is opaque.
+/// @param source raw mask
+/// @param destination raw picture with space for any row overhang
+/// @param x horizontal offset subtracted from the destination hotspot
+/// @param y vertical offset subtracted from the destination hotspot
+/// @param access resolves both pixel planes
+/// @quirk A stamp that starts inside a row can extend into the following row.
+void render_blit_nonkey_pixels(
+    const Picture& source,
+    const Picture& destination,
+    int32_t x,
+    int32_t y,
+    const PictureAccess& access
+) noexcept;
 
 /// Renderer access for the display palette. Each missing operation ends the program when used.
 struct HeldPaletteHooks {

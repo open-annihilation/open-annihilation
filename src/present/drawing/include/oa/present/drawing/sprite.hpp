@@ -12,11 +12,73 @@
 #include "oa/present/drawing/rle.hpp"
 #include "oa/present/drawing/surface.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <span>
 
 namespace oa::present::drawing {
+
+/// Fills a tightly packed indexed sprite and zeroes any auxiliary plane.
+/// @param sprite picture whose planes to fill
+/// @param raw encoding that stores pixels directly
+/// @param colour palette index for the main plane
+/// @param resolve maps a plane reference to its first byte
+template <typename Sprite, typename Resolve>
+void clear_sprite(const Sprite& sprite, uint8_t raw, uint8_t colour, Resolve resolve) noexcept {
+    if (sprite.encoding != raw || !sprite.width || !sprite.height)
+        return;
+    const auto count = static_cast<std::size_t>(sprite.width) * sprite.height;
+    std::fill_n(resolve(sprite.data), count, colour);
+    if (sprite.aux)
+        std::fill_n(resolve(sprite.aux), count, 0);
+}
+
+/// Writes the destination key under opaque source pixels.
+/// @param access the caller's sprite access
+/// @param src raw mask
+/// @param dst destination with room for any row overhang
+/// @param x horizontal hotspot offset
+/// @param y vertical hotspot offset
+/// @quirk A positive destination column doesn't reduce the stamp width.
+template <typename Access>
+void stamp_sprite_mask(
+    const Access& access,
+    const typename Access::Sprite& src,
+    const typename Access::Sprite& dst,
+    int32_t x,
+    int32_t y
+) noexcept {
+    const auto left = static_cast<int32_t>(
+        static_cast<uint32_t>(access.origin_x(dst) - access.origin_x(src)) -
+        static_cast<uint32_t>(x)
+    );
+    const auto top = static_cast<int32_t>(
+        static_cast<uint32_t>(access.origin_y(dst) - access.origin_y(src)) -
+        static_cast<uint32_t>(y)
+    );
+    if (left <= -access.width(src) || top <= -access.height(src) || top >= access.height(dst))
+        return;
+
+    const int32_t sx = -std::min(0, left);
+    const int32_t sy = -std::min(0, top);
+    const int32_t dx = std::max(0, left);
+    const int32_t dy = std::max(0, top);
+    const auto width = std::min(access.width(src) - sx, access.width(dst));
+    const auto rows = std::min(access.height(src) - sy, access.height(dst) - dy);
+    if (width <= 0 || rows <= 0)
+        return;
+    const typename Access::Rect source{sx, sy, sx + width - 1, sy + rows - 1};
+    const typename Access::Rect destination{dx, dy, dx, dy};
+    detail::walk_keyed_rect(
+        sprite_plane(access, dst),
+        sprite_plane(access, src),
+        source,
+        destination,
+        access.key(src),
+        [key = access.key(dst)](uint8_t* out, uint8_t) { *out = key; }
+    );
+}
 
 /// Restores transparency at or below an inclusive depth threshold.
 /// Both planes have one byte per pixel and no row padding.

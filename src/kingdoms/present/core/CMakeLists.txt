@@ -32,6 +32,7 @@ target_link_libraries(oa-kingdoms-present-core
          oa-kingdoms-core-combat oa-kingdoms-sim-core oa-kingdoms-sim-map oa-kingdoms-sim-script
   PUBLIC oa-formats-gaf oa-formats-gif
   PRIVATE oa-kingdoms-sim-features
+  PRIVATE oa-present-model-pipeline
   PRIVATE oa-sim-sprite-animation
   PRIVATE oa-kingdoms-data-defs-misc
   PRIVATE oa-base-bytes oa-base-game-math oa::formats::palette_sets

@@ -7,12 +7,15 @@
 #include "oa/base/game_math.hpp"
 #include "oa/formats/gaf.hpp"
 #include "oa/formats/hpi.hpp"
+#include "oa/present/drawing/planes.hpp"
 #include "oa/present/drawing/sprite.hpp"
+#include "oa/present/model_pipeline.hpp"
 #include "oa/sim/sprite_animation.hpp"
 #include "oa/kingdoms/sim/features/picture_cursor.hpp"
 
 #include <algorithm>
 #include <cstring>
+#include <limits>
 
 namespace oa::kingdoms::present::core {
 
@@ -33,14 +36,60 @@ void render_write_picture_key(
     );
 }
 
-std::span<const std::string_view> pending_render_core_21() noexcept {
-    static constexpr std::string_view pending[] = {
-        "render_alloc_picture_plane (shared drawing needs picture allocation)",
-        "render_alloc_two_plane_picture (shared drawing needs two-plane allocation)",
-        "render_fill_picture_plane (shared drawing needs plane fill)",
-        "render_blit_nonkey_pixels (shared drawing needs mask stamping)",
-    };
-    return pending;
+Picture* render_alloc_two_plane_picture(
+    const char* name,
+    int32_t width,
+    int32_t height,
+    const PictureAccess& access,
+    SurfaceAllocator allocate,
+    void* context
+) {
+    constexpr auto maximum = std::numeric_limits<uint16_t>::max();
+    constexpr auto limit = (std::numeric_limits<uint32_t>::max() - sizeof(Picture)) / 2;
+    std::size_t plane{};
+    if (!oa::present::model_pipeline::two_plane_size(width, height, maximum, limit, plane))
+        return nullptr;
+    if (!allocate || !access.refer)
+        not_implemented("picture plane storage");
+
+    auto* block = static_cast<uint8_t*>(allocate(context, name, sizeof(Picture) + 2 * plane));
+    if (!block)
+        return nullptr;
+    // Lay out byte offsets first. The caller's references need not be consecutive.
+    auto* picture = reinterpret_cast<Picture*>(block);
+    Picture header{};
+    header.key = picture->key;
+    oa::present::drawing::create_two_planes(header, width, height, [](std::size_t) {
+        return static_cast<PictureReference>(sizeof(Picture));
+    });
+    header.data = access.refer(access.context, block + header.data);
+    header.aux = access.refer(access.context, block + header.aux);
+    *picture = header;
+    return picture;
+}
+
+void render_fill_picture_plane(
+    const Picture& picture, uint8_t colour, const PictureAccess& access
+) noexcept {
+    oa::present::drawing::clear_sprite(
+        picture, picture_encoding_pixels, colour, [&](PictureReference ref) {
+            if (!access.resolve)
+                not_implemented("resolve picture plane");
+            return access.resolve(access.context, ref);
+        }
+    );
+}
+
+void render_blit_nonkey_pixels(
+    const Picture& source,
+    const Picture& destination,
+    int32_t x,
+    int32_t y,
+    const PictureAccess& access
+) noexcept {
+    if (!access.resolve)
+        not_implemented("resolve picture mask");
+    oa::present::drawing::stamp_sprite_mask(access, source, destination, x, y);
 }
 
 namespace {

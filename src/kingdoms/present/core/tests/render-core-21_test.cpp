@@ -4126,19 +4126,412 @@ void check_depth_key() {
         OA_CHECK(std::to_array(planes.depth_values) == std::to_array(c.depth_values));
     }
 }
+
+// clang-format off
+// Reference cases, generated: set mpsythggzr, 3 cases. Do not edit by hand.
+enum PairedPlanesBuffer : int8_t { paired_planes_label, paired_planes_block };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PairedPlanesRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct PairedPlanesCase {
+    PairedPlanesRef label_arg{};
+    int32_t width{};
+    int32_t height{};
+    PairedPlanesRef result{};
+    /// Index into paired_planes_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into paired_planes_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr PairedPlanesCase paired_planes_cases[] = {
+    {{paired_planes_label, 0}, 5, 3, {paired_planes_block, 0}, 0, 23, 0, 1},
+    {{paired_planes_label, 0}, 0, 7, {paired_planes_block, 0}, 23, 23, 1, 1},
+    {{paired_planes_label, 0}, 257, 2, {paired_planes_block, 0}, 46, 23, 2, 1},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct PairedPlanesChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr PairedPlanesChange paired_planes_changes[] = {
+    {paired_planes_block, 0, 0x05},
+    {paired_planes_block, 1, 0x00},
+    {paired_planes_block, 2, 0x03},
+    {paired_planes_block, 3, 0x00},
+    {paired_planes_block, 4, 0x00},
+    {paired_planes_block, 5, 0x00},
+    {paired_planes_block, 6, 0x00},
+    {paired_planes_block, 7, 0x00},
+    {paired_planes_block, 9, 0x00},
+    {paired_planes_block, 10, 0x00},
+    {paired_planes_block, 11, 0x00},
+    {paired_planes_block, 12, 0x00},
+    {paired_planes_block, 13, 0x00},
+    {paired_planes_block, 14, 0x00},
+    {paired_planes_block, 15, 0x00},
+    {paired_planes_block, 16, 0x18},
+    {paired_planes_block, 17, 0x11},
+    {paired_planes_block, 18, 0x00},
+    {paired_planes_block, 19, 0x38},
+    {paired_planes_block, 20, 0x27},
+    {paired_planes_block, 21, 0x11},
+    {paired_planes_block, 22, 0x00},
+    {paired_planes_block, 23, 0x38},
+    {paired_planes_block, 0, 0x00},
+    {paired_planes_block, 1, 0x00},
+    {paired_planes_block, 2, 0x07},
+    {paired_planes_block, 3, 0x00},
+    {paired_planes_block, 4, 0x00},
+    {paired_planes_block, 5, 0x00},
+    {paired_planes_block, 6, 0x00},
+    {paired_planes_block, 7, 0x00},
+    {paired_planes_block, 9, 0x00},
+    {paired_planes_block, 10, 0x00},
+    {paired_planes_block, 11, 0x00},
+    {paired_planes_block, 12, 0x00},
+    {paired_planes_block, 13, 0x00},
+    {paired_planes_block, 14, 0x00},
+    {paired_planes_block, 15, 0x00},
+    {paired_planes_block, 16, 0x18},
+    {paired_planes_block, 17, 0x11},
+    {paired_planes_block, 18, 0x00},
+    {paired_planes_block, 19, 0x38},
+    {paired_planes_block, 20, 0x18},
+    {paired_planes_block, 21, 0x11},
+    {paired_planes_block, 22, 0x00},
+    {paired_planes_block, 23, 0x38},
+    {paired_planes_block, 0, 0x01},
+    {paired_planes_block, 1, 0x01},
+    {paired_planes_block, 2, 0x02},
+    {paired_planes_block, 3, 0x00},
+    {paired_planes_block, 4, 0x00},
+    {paired_planes_block, 5, 0x00},
+    {paired_planes_block, 6, 0x00},
+    {paired_planes_block, 7, 0x00},
+    {paired_planes_block, 9, 0x00},
+    {paired_planes_block, 10, 0x00},
+    {paired_planes_block, 11, 0x00},
+    {paired_planes_block, 12, 0x00},
+    {paired_planes_block, 13, 0x00},
+    {paired_planes_block, 14, 0x00},
+    {paired_planes_block, 15, 0x00},
+    {paired_planes_block, 16, 0x18},
+    {paired_planes_block, 17, 0x11},
+    {paired_planes_block, 18, 0x00},
+    {paired_planes_block, 19, 0x38},
+    {paired_planes_block, 20, 0x1a},
+    {paired_planes_block, 21, 0x13},
+    {paired_planes_block, 22, 0x00},
+    {paired_planes_block, 23, 0x38},
+};
+enum PairedPlanesCalled : uint8_t { paired_planes_calls_allocate };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct PairedPlanesCall {
+    PairedPlanesCalled called{};
+    uint8_t argument_count{};
+    PairedPlanesRef arguments[2]{};
+    PairedPlanesRef result{};
+};
+inline constexpr PairedPlanesCall paired_planes_calls[] = {
+    {paired_planes_calls_allocate, 2, {{paired_planes_label, 0}, {-1, 54}}, {paired_planes_block, 0}},
+    {paired_planes_calls_allocate, 2, {{paired_planes_label, 0}, {-1, 24}}, {paired_planes_block, 0}},
+    {paired_planes_calls_allocate, 2, {{paired_planes_label, 0}, {-1, 1052}}, {paired_planes_block, 0}},
+};
+// End of reference cases mpsythggzr.
+
+// Reference cases, generated: set wkysxrgkxr, 5 cases. Do not edit by hand.
+enum PlaneFillBuffer : int8_t { plane_fill_image, plane_fill_samples, plane_fill_depth };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PlaneFillRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct PlaneFillCase {
+    const char* name{};
+    PlaneFillRef picture{};
+    uint8_t colour{};
+    uint16_t image_size[2]{};
+    int16_t image_origin[2]{};
+    uint8_t image_key{};
+    uint8_t image_encoding{};
+    PlaneFillRef image_data{};
+    PlaneFillRef image_aux{};
+    uint8_t samples_values[10]{};
+    uint8_t depth_values[10]{};
+    /// Index into plane_fill_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr PlaneFillCase plane_fill_cases[] = {
+    {"one plane", {plane_fill_image, 0}, 209u, {2u, 3u}, {1, -3}, 9u, 0u, {plane_fill_samples, 0}, {-1, 0}, {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u}, {11u, 12u, 13u, 14u, 15u, 16u, 17u, 18u, 19u, 20u}, 0, 6},
+    {"both planes", {plane_fill_image, 0}, 55u, {3u, 3u}, {1, -3}, 9u, 0u, {plane_fill_samples, 0}, {plane_fill_depth, 0}, {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u}, {11u, 12u, 13u, 14u, 15u, 16u, 17u, 18u, 19u, 20u}, 6, 18},
+    {"encoded", {plane_fill_image, 0}, 19u, {4u, 2u}, {1, -3}, 9u, 1u, {plane_fill_samples, 0}, {plane_fill_depth, 0}, {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u}, {11u, 12u, 13u, 14u, 15u, 16u, 17u, 18u, 19u, 20u}, 24, 0},
+    {"alternating runs", {plane_fill_image, 0}, 7u, {2u, 2u}, {1, -3}, 9u, 2u, {plane_fill_samples, 0}, {-1, 0}, {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u}, {11u, 12u, 13u, 14u, 15u, 16u, 17u, 18u, 19u, 20u}, 24, 0},
+    {"no rows", {plane_fill_image, 0}, 63u, {4u, 0u}, {1, -3}, 9u, 0u, {plane_fill_samples, 0}, {plane_fill_depth, 0}, {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u}, {11u, 12u, 13u, 14u, 15u, 16u, 17u, 18u, 19u, 20u}, 24, 0},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct PlaneFillChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr PlaneFillChange plane_fill_changes[] = {
+    {plane_fill_samples, 0, 0xd1},
+    {plane_fill_samples, 1, 0xd1},
+    {plane_fill_samples, 2, 0xd1},
+    {plane_fill_samples, 3, 0xd1},
+    {plane_fill_samples, 4, 0xd1},
+    {plane_fill_samples, 5, 0xd1},
+    {plane_fill_samples, 0, 0x37},
+    {plane_fill_samples, 1, 0x37},
+    {plane_fill_samples, 2, 0x37},
+    {plane_fill_samples, 3, 0x37},
+    {plane_fill_samples, 4, 0x37},
+    {plane_fill_samples, 5, 0x37},
+    {plane_fill_samples, 6, 0x37},
+    {plane_fill_samples, 7, 0x37},
+    {plane_fill_samples, 8, 0x37},
+    {plane_fill_depth, 0, 0x00},
+    {plane_fill_depth, 1, 0x00},
+    {plane_fill_depth, 2, 0x00},
+    {plane_fill_depth, 3, 0x00},
+    {plane_fill_depth, 4, 0x00},
+    {plane_fill_depth, 5, 0x00},
+    {plane_fill_depth, 6, 0x00},
+    {plane_fill_depth, 7, 0x00},
+    {plane_fill_depth, 8, 0x00},
+};
+// End of reference cases wkysxrgkxr.
+
+// Reference cases, generated: set tgzxxwshjr, 10 cases. Do not edit by hand.
+enum KeyStampBuffer : int8_t { key_stamp_source, key_stamp_dest, key_stamp_samples, key_stamp_out };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct KeyStampRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct KeyStampCase {
+    const char* name{};
+    KeyStampRef mask{};
+    KeyStampRef target{};
+    int32_t x{};
+    int32_t y{};
+    uint16_t source_size[2]{};
+    int16_t source_origin[2]{};
+    uint8_t source_key{};
+    uint8_t source_encoding{};
+    KeyStampRef source_data{};
+    KeyStampRef source_aux{};
+    uint16_t dest_size[2]{};
+    int16_t dest_origin[2]{};
+    uint8_t dest_key{};
+    uint8_t dest_encoding{};
+    KeyStampRef dest_data{};
+    KeyStampRef dest_aux{};
+    uint8_t samples_values[15]{};
+    uint8_t out_values[16]{};
+    /// Index into key_stamp_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr KeyStampCase key_stamp_cases[] = {
+    {"left", {key_stamp_source, 0}, {key_stamp_dest, 0}, 4, -3, {5u, 3u}, {-2, 2}, 9u, 0u, {key_stamp_samples, 0}, {-1, 0}, {4u, 3u}, {1, -1}, 177u, 0u, {key_stamp_out, 0}, {-1, 0}, {9u, 5u, 9u, 7u, 6u, 1u, 9u, 2u, 3u, 9u, 4u, 5u, 9u, 8u, 9u}, {20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u, 32u, 33u, 34u, 35u}, 0, 7},
+    {"right across rows", {key_stamp_source, 0}, {key_stamp_dest, 0}, 2, -3, {5u, 3u}, {-2, 2}, 9u, 0u, {key_stamp_samples, 0}, {-1, 0}, {4u, 3u}, {1, -1}, 177u, 0u, {key_stamp_out, 0}, {-1, 0}, {9u, 5u, 9u, 7u, 6u, 1u, 9u, 2u, 3u, 9u, 4u, 5u, 9u, 8u, 9u}, {20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u, 32u, 33u, 34u, 35u}, 7, 8},
+    {"top", {key_stamp_source, 0}, {key_stamp_dest, 0}, 3, -2, {5u, 3u}, {-2, 2}, 9u, 0u, {key_stamp_samples, 0}, {-1, 0}, {4u, 3u}, {1, -1}, 177u, 0u, {key_stamp_out, 0}, {-1, 0}, {9u, 5u, 9u, 7u, 6u, 1u, 9u, 2u, 3u, 9u, 4u, 5u, 9u, 8u, 9u}, {20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u, 32u, 33u, 34u, 35u}, 15, 6},
+    {"bottom", {key_stamp_source, 0}, {key_stamp_dest, 0}, 3, -4, {5u, 3u}, {-2, 2}, 9u, 0u, {key_stamp_samples, 0}, {-1, 0}, {4u, 3u}, {1, -1}, 177u, 0u, {key_stamp_out, 0}, {-1, 0}, {9u, 5u, 9u, 7u, 6u, 1u, 9u, 2u, 3u, 9u, 4u, 5u, 9u, 8u, 9u}, {20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u, 32u, 33u, 34u, 35u}, 21, 5},
+    {"past top", {key_stamp_source, 0}, {key_stamp_dest, 0}, 3, 0, {5u, 3u}, {-2, 2}, 9u, 0u, {key_stamp_samples, 0}, {-1, 0}, {4u, 3u}, {1, -1}, 177u, 0u, {key_stamp_out, 0}, {-1, 0}, {9u, 5u, 9u, 7u, 6u, 1u, 9u, 2u, 3u, 9u, 4u, 5u, 9u, 8u, 9u}, {20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u, 32u, 33u, 34u, 35u}, 26, 0},
+    {"past bottom", {key_stamp_source, 0}, {key_stamp_dest, 0}, 3, -6, {5u, 3u}, {-2, 2}, 9u, 0u, {key_stamp_samples, 0}, {-1, 0}, {4u, 3u}, {1, -1}, 177u, 0u, {key_stamp_out, 0}, {-1, 0}, {9u, 5u, 9u, 7u, 6u, 1u, 9u, 2u, 3u, 9u, 4u, 5u, 9u, 8u, 9u}, {20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u, 32u, 33u, 34u, 35u}, 26, 0},
+    {"past left", {key_stamp_source, 0}, {key_stamp_dest, 0}, 8, -3, {5u, 3u}, {-2, 2}, 9u, 0u, {key_stamp_samples, 0}, {-1, 0}, {4u, 3u}, {1, -1}, 177u, 0u, {key_stamp_out, 0}, {-1, 0}, {9u, 5u, 9u, 7u, 6u, 1u, 9u, 2u, 3u, 9u, 4u, 5u, 9u, 8u, 9u}, {20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u, 32u, 33u, 34u, 35u}, 26, 0},
+    {"source narrower", {key_stamp_source, 0}, {key_stamp_dest, 0}, 6, -3, {5u, 3u}, {-2, 2}, 9u, 0u, {key_stamp_samples, 0}, {-1, 0}, {4u, 3u}, {1, -1}, 177u, 0u, {key_stamp_out, 0}, {-1, 0}, {9u, 5u, 9u, 7u, 6u, 1u, 9u, 2u, 3u, 9u, 4u, 5u, 9u, 8u, 9u}, {20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u, 32u, 33u, 34u, 35u}, 26, 4},
+    {"next row", {key_stamp_source, 0}, {key_stamp_dest, 0}, -1, -4, {5u, 3u}, {-2, 2}, 9u, 0u, {key_stamp_samples, 0}, {-1, 0}, {4u, 3u}, {1, -1}, 177u, 0u, {key_stamp_out, 0}, {-1, 0}, {9u, 5u, 9u, 7u, 6u, 1u, 9u, 2u, 3u, 9u, 4u, 5u, 9u, 8u, 9u}, {20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u, 32u, 33u, 34u, 35u}, 30, 5},
+    {"wrapped row", {key_stamp_source, 0}, {key_stamp_dest, 0}, 3, 2147483647, {5u, 3u}, {-2, 2}, 9u, 0u, {key_stamp_samples, 0}, {-1, 0}, {4u, 3u}, {1, -1}, 177u, 0u, {key_stamp_out, 0}, {-1, 0}, {9u, 5u, 9u, 7u, 6u, 1u, 9u, 2u, 3u, 9u, 4u, 5u, 9u, 8u, 9u}, {20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u, 32u, 33u, 34u, 35u}, 35, 0},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct KeyStampChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr KeyStampChange key_stamp_changes[] = {
+    {key_stamp_out, 0, 0xb1},
+    {key_stamp_out, 2, 0xb1},
+    {key_stamp_out, 3, 0xb1},
+    {key_stamp_out, 5, 0xb1},
+    {key_stamp_out, 6, 0xb1},
+    {key_stamp_out, 8, 0xb1},
+    {key_stamp_out, 10, 0xb1},
+    {key_stamp_out, 2, 0xb1},
+    {key_stamp_out, 4, 0xb1},
+    {key_stamp_out, 5, 0xb1},
+    {key_stamp_out, 7, 0xb1},
+    {key_stamp_out, 8, 0xb1},
+    {key_stamp_out, 9, 0xb1},
+    {key_stamp_out, 10, 0xb1},
+    {key_stamp_out, 12, 0xb1},
+    {key_stamp_out, 0, 0xb1},
+    {key_stamp_out, 2, 0xb1},
+    {key_stamp_out, 3, 0xb1},
+    {key_stamp_out, 4, 0xb1},
+    {key_stamp_out, 5, 0xb1},
+    {key_stamp_out, 7, 0xb1},
+    {key_stamp_out, 5, 0xb1},
+    {key_stamp_out, 7, 0xb1},
+    {key_stamp_out, 8, 0xb1},
+    {key_stamp_out, 10, 0xb1},
+    {key_stamp_out, 11, 0xb1},
+    {key_stamp_out, 0, 0xb1},
+    {key_stamp_out, 1, 0xb1},
+    {key_stamp_out, 4, 0xb1},
+    {key_stamp_out, 8, 0xb1},
+    {key_stamp_out, 9, 0xb1},
+    {key_stamp_out, 11, 0xb1},
+    {key_stamp_out, 12, 0xb1},
+    {key_stamp_out, 14, 0xb1},
+    {key_stamp_out, 15, 0xb1},
+};
+// End of reference cases tgzxxwshjr.
+// clang-format on
+
+/// Check the named allocation and both plane addresses, including a zero-area pair.
+void check_paired_planes() {
+    for (const auto& c : paired_planes_cases) {
+        const auto& call = paired_planes_calls[c.first_call];
+        OA_CHECK(c.call_count == 1 && call.called == paired_planes_calls_allocate);
+        OA_CHECK(call.argument_count == 2 && call.arguments[0].buffer == c.label_arg.buffer);
+        OA_CHECK(call.arguments[0].offset == c.label_arg.offset && call.arguments[1].buffer == -1);
+        OA_CHECK(call.result.buffer == paired_planes_block && call.result.offset == 0);
+        OA_CHECK(c.result.buffer == call.result.buffer && c.result.offset == call.result.offset);
+
+        struct Storage {
+            char label[8]{};
+            std::array<uint8_t, 4120> block{};
+            std::size_t requested{};
+            int calls{};
+        } storage;
+
+        storage.block.fill(0x7d);
+        auto expected = storage.block;
+        apply(c, paired_planes_changes, paired_planes_block, expected);
+        // The recorded block is page aligned. Map byte offsets to sparse handles.
+        Picture header{};
+        std::memcpy(static_cast<void*>(&header), expected.data(), sizeof header);
+        const auto base = header.data & ~255u;
+        header.data = (header.data - base) * 3;
+        header.aux = (header.aux - base) * 3;
+        std::memcpy(expected.data(), &header, sizeof header);
+        PictureAccess access{&storage, nullptr, [](void* context, const void* address) {
+                                 auto& owner = *static_cast<Storage*>(context);
+                                 const auto offset =
+                                     static_cast<const uint8_t*>(address) - owner.block.data();
+                                 return static_cast<PictureReference>(offset * 3);
+                             }};
+        const auto allocate = [](void* context, const char* name, std::size_t count) -> void* {
+            auto& owner = *static_cast<Storage*>(context);
+            OA_CHECK(name == owner.label);
+            ++owner.calls;
+            owner.requested = count;
+            return count <= owner.block.size() ? owner.block.data() : nullptr;
+        };
+        const auto* picture = render_alloc_two_plane_picture(
+            storage.label, c.width, c.height, access, allocate, &storage
+        );
+        OA_CHECK(storage.calls == 1);
+        OA_CHECK(storage.requested == static_cast<std::size_t>(call.arguments[1].offset));
+        OA_CHECK(static_cast<const void*>(picture) == storage.block.data());
+        OA_CHECK(storage.block == expected);
+    }
+
+    // A refused allocation must not try to name either plane.
+    const PictureAccess access{nullptr, nullptr, [](void*, const void*) -> PictureReference {
+                                   OA_CHECK(false);
+                                   return 0;
+                               }};
+    const auto refuse = [](void*, const char*, std::size_t) -> void* { return nullptr; };
+    OA_CHECK(!render_alloc_two_plane_picture("mask", 5, 3, access, refuse, nullptr));
+}
+
+/// Compare both full buffers, including untouched bytes beyond each plane.
+void check_plane_fill() {
+    for (const auto& c : plane_fill_cases) {
+        auto planes = c;
+        const PictureAccess access{
+            &planes, [](void* context, PictureReference ref) {
+                auto& input = *static_cast<PlaneFillCase*>(context);
+                OA_CHECK(ref == plane_fill_samples || ref == plane_fill_depth);
+                return ref == plane_fill_samples ? input.samples_values : input.depth_values;
+            }
+        };
+        Picture image{
+            c.image_size[0],
+            c.image_size[1],
+            c.image_origin[0],
+            c.image_origin[1],
+            c.image_key,
+            c.image_encoding
+        };
+        image.data = static_cast<PictureReference>(c.image_data.buffer);
+        if (c.image_aux.buffer >= 0)
+            image.aux = static_cast<PictureReference>(c.image_aux.buffer);
+        auto samples = std::to_array(c.samples_values);
+        auto depth = std::to_array(c.depth_values);
+        apply(c, plane_fill_changes, plane_fill_samples, samples);
+        apply(c, plane_fill_changes, plane_fill_depth, depth);
+        render_fill_picture_plane(image, c.colour, access);
+        OA_CHECK(std::to_array(planes.samples_values) == samples);
+        OA_CHECK(std::to_array(planes.depth_values) == depth);
+    }
+}
+
+/// Check the mask and the whole destination, including the extra row for overhang.
+void check_key_stamp() {
+    for (const auto& c : key_stamp_cases) {
+        auto planes = c;
+        const PictureAccess access{&planes, [](void* context, PictureReference ref) {
+                                       auto& input = *static_cast<KeyStampCase*>(context);
+                                       OA_CHECK(ref == key_stamp_samples || ref == key_stamp_out);
+                                       return ref == key_stamp_samples ? input.samples_values
+                                                                       : input.out_values;
+                                   }};
+        Picture source{
+            c.source_size[0],
+            c.source_size[1],
+            c.source_origin[0],
+            c.source_origin[1],
+            c.source_key,
+            c.source_encoding
+        };
+        Picture dest{
+            c.dest_size[0],
+            c.dest_size[1],
+            c.dest_origin[0],
+            c.dest_origin[1],
+            c.dest_key,
+            c.dest_encoding
+        };
+        source.data = static_cast<PictureReference>(c.source_data.buffer);
+        dest.data = static_cast<PictureReference>(c.dest_data.buffer);
+        auto expected = std::to_array(c.out_values);
+        apply(c, key_stamp_changes, key_stamp_out, expected);
+        render_blit_nonkey_pixels(source, dest, c.x, c.y, access);
+        OA_CHECK(std::to_array(planes.out_values) == expected);
+        OA_CHECK(std::to_array(planes.samples_values) == std::to_array(c.samples_values));
+    }
+}
 } // namespace
 
 void check_render_core_21() {
-    constexpr std::string_view waiting[] = {
-        "render_alloc_picture_plane",
-        "render_alloc_two_plane_picture",
-        "render_fill_picture_plane",
-        "render_blit_nonkey_pixels"
-    };
-    const auto pending = pending_render_core_21();
-    OA_CHECK(pending.size() == std::size(waiting));
-    for (size_t i = 0; i < std::min(pending.size(), std::size(waiting)); ++i)
-        OA_CHECK(pending[i].starts_with(waiting[i]));
+    check_paired_planes();
+    check_plane_fill();
+    check_key_stamp();
     check_depth_key();
     check_animation();
     check_palettes();

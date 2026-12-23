@@ -173,12 +173,13 @@ The core test checks these operations through the Kingdoms entry points.
 
 `render_write_picture_key` shares the inclusive depth test with the sprite painter.
 
-Four operations await shared drawing support.
-
-- `render_alloc_picture_plane` needs one block for the header and pixels.
-- `render_alloc_two_plane_picture` needs the second plane in that same block.
-- `render_fill_picture_plane` fills raw pixels and zeros the auxiliary plane.
-- `render_blit_nonkey_pixels` stamps the destination key under opaque pixels.
+`render_alloc_two_plane_picture` keeps both planes next to the header in one
+named allocation. Like `render_alloc_picture_plane`, it preserves the key and
+the pixel bytes and returns null on failure. `render_fill_picture_plane`
+fills raw pixels and zeroes any second plane. `render_blit_nonkey_pixels`
+stamps the destination key under opaque pixels. A stamp starting to the
+right of column zero can cross a row boundary, so the caller must provide
+space for the overhang.
 
 ## Renderer setup and texture sizes
 

@@ -259,15 +259,17 @@ void walk_keyed_rect(
     if (width <= 0 || rows <= 0) {
         return;
     }
-    do {
+    for (;;) {
         for (int32_t x = 0; x < width; ++x) {
             if (in[x] != key) {
                 put(out + x, in[x]);
             }
         }
+        if (--rows == 0)
+            return;
         in += src.pitch;
         out += dst.pitch;
-    } while (--rows != 0);
+    }
 }
 
 /// Returns the copy or fill command byte for a run.

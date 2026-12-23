@@ -226,20 +226,9 @@ uint16_t sprite_width(const Sprite& sprite) noexcept {
 }
 
 void clear_sprite(Sprite& sprite, uint8_t color) noexcept {
-    if (sprite.encoding != OA_SPRITE_RAW) {
-        return;
-    }
-    const std::size_t size = static_cast<std::size_t>(sprite.width) * sprite.height;
-    auto* pixels = static_cast<uint8_t*>(sprite.data);
-    for (std::size_t i = 0; i < size; ++i) {
-        pixels[i] = color;
-    }
-    if (sprite.aux != nullptr) {
-        auto* aux = static_cast<uint8_t*>(sprite.aux);
-        for (std::size_t i = 0; i < size; ++i) {
-            aux[i] = 0;
-        }
-    }
+    drawing::clear_sprite(sprite, OA_SPRITE_RAW, color, [](void* plane) {
+        return static_cast<uint8_t*>(plane);
+    });
 }
 
 void capture_under_sprite(
@@ -291,37 +280,7 @@ void clear_unkeyed_pixels(Sprite& sprite) noexcept {
 }
 
 void stamp_sprite_mask(const Sprite& src, Sprite& dst, int32_t x, int32_t y) noexcept {
-    int32_t src_col = x + (src.origin_x - dst.origin_x);
-    int32_t dst_row = (dst.origin_y - src.origin_y) - y;
-    int32_t src_row = 0;
-    if (dst_row < 0) {
-        src_row = -dst_row;
-        dst_row = 0;
-    }
-    int32_t dst_col = -src_col;
-    if (dst_col < 0) {
-        dst_col = 0;
-    } else {
-        src_col = 0;
-    }
-    int32_t width = dst.width;
-    if (static_cast<int32_t>(src.width) - src_col <= static_cast<int32_t>(dst.width)) {
-        width = src.width - src_col;
-    }
-    if (width <= 0) {
-        return;
-    }
-    const auto* in_pixels = static_cast<const uint8_t*>(src.data);
-    auto* out_pixels = static_cast<uint8_t*>(dst.data);
-    for (; src_row < src.height && dst_row < dst.height; ++dst_row, ++src_row) {
-        uint8_t* out = out_pixels + static_cast<std::ptrdiff_t>(dst.width) * dst_row + dst_col;
-        const uint8_t* in = in_pixels + static_cast<std::ptrdiff_t>(src.width) * src_row + src_col;
-        for (int32_t i = 0; i < width; ++i) {
-            if (in[i] != src.key) {
-                out[i] = dst.key;
-            }
-        }
-    }
+    drawing::stamp_sprite_mask(game_drawing, src, dst, x, y);
 }
 
 } // namespace oa::present
