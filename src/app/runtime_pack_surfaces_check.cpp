@@ -3,20 +3,23 @@
 
 // One windowless match with the example graphics pack installed: two Arm
 // commanders of different owners, drawn by Full 3D with its camera not
-// turned. The pack's model shows its own picture and each owner's colour at
-// named points of its two squares, and without its surfaces it shows what a
-// pack's model without them shows. A piece the pack keeps is the commander's
-// own and shows the commander's own colours at named points, and a kept
-// piece the commander has not got leaves the commander's own model drawn.
-// Software and Hardware 2D then draw the same two commanders from the pack's
-// model: finished, being built and damaged, with nothing else of the pack
-// and nothing changed around them. A building of theirs, which the game
-// lights as it does no commander, shows a pack's bright colours in Full 3D
-// as Software shows them.
+// turned, and then turned. The pack's model shows its own picture and each
+// owner's colour at named points of its two squares in both views, and
+// without its surfaces it shows what a pack's model without them shows. A
+// piece the pack keeps is the commander's own and shows the commander's own
+// colours at named points, and a kept piece the commander has not got leaves
+// the commander's own model drawn. Software and Hardware 2D then draw the
+// same two commanders from the pack's model: finished, being built and
+// damaged, with nothing else of the pack and nothing changed around them.
+// A building of theirs, which the game lights as it does no commander, shows
+// a pack's bright colours in Full 3D as Software shows them.
 #include "oa/app/runtime.hpp"
 
+#include "live_battle.hpp"
+#include "live_scene_frame.hpp"
 #include "oa/app/shell/live_picture_replacements.hpp"
 #include "match_models.hpp"
+#include "renderer_live_scene.hpp"
 #include "oa/app/package_install/oagfx.hpp"
 #include "oa/base/fnv1a.hpp"
 #include "oa/present/gpu_world/face_textures.hpp"
@@ -147,7 +150,17 @@ int brightness_of(const Rgb& colour) {
     return (77 * colour.red + 150 * colour.green + 29 * colour.blue) / 256;
 }
 
-/// The battlefield as the default view presented it.
+/// How far apart two colours are: the differences of their parts, added.
+///
+/// @param one a colour
+/// @param other another
+/// @return the distance, 0 for the same colour
+int colour_gap(const Rgb& one, const Rgb& other) {
+    return std::abs(int{one.red} - int{other.red}) + std::abs(int{one.green} - int{other.green}) +
+           std::abs(int{one.blue} - int{other.blue});
+}
+
+/// The battlefield as a view presented it.
 struct Shown {
     int width{};
     int height{};
@@ -414,14 +427,17 @@ int Runtime::check_pack_surfaces(const fs::path& example) {
         }
     } presenter{*this, nullptr, options_.headless_check, accelerated_.on, accelerated_.rung};
 
-    presenter.canvas = SDL_CreateSurface(frame_width, frame_height, SDL_PIXELFORMAT_XRGB8888);
-    require(presenter.canvas != nullptr, "the frame's canvas was not made");
-    sdl_.renderer = SDL_CreateSoftwareRenderer(presenter.canvas);
-    require(sdl_.renderer != nullptr, "the frame's renderer was not made");
-    options_.headless_check = false;
-    switch_accelerated_presentation(true, presenter.rung);
-    set_full_presentation(true);
-    reset_live_renderer();
+    const auto present_full_3d = [&](Presenter& by) {
+        by.canvas = SDL_CreateSurface(frame_width, frame_height, SDL_PIXELFORMAT_XRGB8888);
+        require(by.canvas != nullptr, "the frame's canvas was not made");
+        sdl_.renderer = SDL_CreateSoftwareRenderer(by.canvas);
+        require(sdl_.renderer != nullptr, "the frame's renderer was not made");
+        options_.headless_check = false;
+        switch_accelerated_presentation(true, by.rung);
+        set_full_presentation(true);
+        reset_live_renderer();
+    };
+    present_full_3d(presenter);
 
     // One frame of the default view, read back.
     const auto default_frame = [&]() {
@@ -623,58 +639,84 @@ int Runtime::check_pack_surfaces(const fs::path& example) {
         !team_colours[0].empty() && !team_colours[1].empty(),
         "the game's team textures hold no colour for an owner"
     );
-    // Reads the named points of both commanders in a frame: each block of
-    // the body's picture shows the colour `body_colour` makes of the pack's,
-    // and the owner's part a colour of that owner's team textures, the light
-    // block no darker than the dark one.
+    // Reads both squares of both commanders in a frame, each found by
+    // `square_in`. Where the frame holds the pictures' own colours (`exact`),
+    // each block of the body's picture shows the colour `body_colour` makes of
+    // the pack's, and the owner's part a colour of that owner's team textures;
+    // where a card's light and filter stand between, the colour nearest to it
+    // must be so. The light block is no darker than the dark one.
+    const auto read_squares = [&](const Shown& shown,
+                                  const std::string& view,
+                                  const auto& square_in,
+                                  const auto& body_colour,
+                                  bool exact) {
+        for (std::size_t index = 0; index < units.size(); ++index) {
+            const ModelDraw& draw = draw_of(units[index]);
+            const std::string who = view + "commander " + std::to_string(index) + ": block ";
+            const Square body = square_in(draw, body_square);
+            for (std::size_t block = 0; block < body_points.size(); ++block) {
+                const auto at = body.pixel(body_points[block].place);
+                const Rgb read = shown.at(at[0], at[1]);
+                const Rgb wanted = body_colour(body_points[block].colour);
+                const auto nearest = std::min_element(
+                    body_points.begin(),
+                    body_points.end(),
+                    [&](const BodyPoint& one, const BodyPoint& other) {
+                        return colour_gap(read, body_colour(one.colour)) <
+                               colour_gap(read, body_colour(other.colour));
+                    }
+                );
+                require(
+                    exact ? read == wanted
+                          : static_cast<std::size_t>(nearest - body_points.begin()) == block,
+                    who + std::to_string(block) + " of the body's picture shows " + said(read) +
+                        " at " + std::to_string(at[0]) + "," + std::to_string(at[1]) + ", not " +
+                        said(wanted)
+                );
+            }
+            const Square part = square_in(draw, owner_square);
+            std::array<Rgb, 2> shades{};
+            for (std::size_t block = 0; block < owner_points.size(); ++block) {
+                const auto at = part.pixel(owner_points[block]);
+                const Rgb read = shown.at(at[0], at[1]);
+                const auto& own = team_colours[index];
+                const auto& others = team_colours[1 - index];
+                const auto distance = [&](const std::vector<Rgb>& colours) {
+                    int least = colour_gap(read, colours.front());
+                    for (const Rgb& colour : colours)
+                        least = std::min(least, colour_gap(read, colour));
+                    return least;
+                };
+                require(
+                    exact ? distance(own) == 0 : distance(own) < distance(others),
+                    who + std::to_string(block) + " of the owner's part shows " + said(read) +
+                        " at " + std::to_string(at[0]) + "," + std::to_string(at[1]) +
+                        ", no colour of its owner's team textures"
+                );
+                require(
+                    !exact || distance(others) != 0,
+                    who + std::to_string(block) + " of the owner's part shows " + said(read) +
+                        ", a colour of the other owner's team textures"
+                );
+                shades[block] = read;
+            }
+            require(
+                brightness_of(shades[0]) <= brightness_of(shades[1]),
+                view + "commander " + std::to_string(index) +
+                    ": the owner's dark block is brighter than its light block"
+            );
+            std::cout << "pack surfaces: " << view << "commander " << index << " of team "
+                      << static_cast<int>(teams[index]) << " shows the body's four blocks and "
+                      << said(shades[0]) << " and " << said(shades[1]) << " on its owner's part\n";
+        }
+    };
+    // The same in a frame of the default view, whichever renderer drew it.
     const auto read_named_points =
         [&](const Shown& frame, const std::string& drawn_as, const auto& body_colour) {
-            for (std::size_t index = 0; index < units.size(); ++index) {
-                const std::string who = drawn_as + "commander " + std::to_string(index);
-                const ModelDraw& draw = draw_of(units[index]);
-                const Square body = square_of(draw, body_square);
-                for (std::size_t block = 0; block < body_points.size(); ++block) {
-                    const auto at = body.pixel(body_points[block].place);
-                    const Rgb read = frame.at(at[0], at[1]);
-                    const Rgb wanted = body_colour(body_points[block].colour);
-                    require(
-                        read == wanted,
-                        who + ": block " + std::to_string(block) + " of the body's picture shows " +
-                            said(read) + " at " + std::to_string(at[0]) + "," +
-                            std::to_string(at[1]) + ", not " + said(wanted)
-                    );
-                }
-                const Square part = square_of(draw, owner_square);
-                std::array<Rgb, 2> shades{};
-                for (std::size_t block = 0; block < owner_points.size(); ++block) {
-                    const auto at = part.pixel(owner_points[block]);
-                    const Rgb read = frame.at(at[0], at[1]);
-                    const auto& own = team_colours[index];
-                    const auto& others = team_colours[1 - index];
-                    require(
-                        std::find(own.begin(), own.end(), read) != own.end(),
-                        who + ": block " + std::to_string(block) + " of the owner's part shows " +
-                            said(read) + " at " + std::to_string(at[0]) + "," +
-                            std::to_string(at[1]) + ", no colour of its owner's team textures"
-                    );
-                    require(
-                        std::find(others.begin(), others.end(), read) == others.end(),
-                        who + ": block " + std::to_string(block) + " of the owner's part shows " +
-                            said(read) + ", a colour of the other owner's team textures"
-                    );
-                    shades[block] = read;
-                }
-                require(
-                    brightness_of(shades[0]) <= brightness_of(shades[1]),
-                    who + ": the owner's dark block is brighter than its light block"
-                );
-                std::cout << "pack surfaces: " << who << " of team "
-                          << static_cast<int>(teams[index]) << " shows the body's four blocks and "
-                          << said(shades[0]) << " and " << said(shades[1])
-                          << " on its owner's part\n";
-            }
+            read_squares(frame, drawn_as, square_of, body_colour, true);
         };
-    read_named_points(dressed, "", [](const Rgb& colour) { return colour; });
+    const auto as_the_pack_has_it = [](const Rgb& colour) { return colour; };
+    read_named_points(dressed, "", as_the_pack_has_it);
 
     // With the surfaces taken out again, the frame is the one the pack gave
     // before it listed any.
@@ -876,6 +918,137 @@ int Runtime::check_pack_surfaces(const fs::path& example) {
     std::cout << "pack surfaces: the kept piece shows the commander's own colours at "
               << kept_faces.size() << " named points of both commanders, " << owners_differ
               << " of them in each owner's colour\n";
+
+    // The turned view, through the table every game's turned battle is drawn
+    // by, of the same two commanders with the surfaces installed again. A
+    // machine without a graphics device draws the picture on the processor
+    // from the triangles the scene lists, each in its atlas texels.
+    install(manifest);
+    (void)changed_frame();
+    LiveBattle battle(false);
+    const auto live = battle.hooks();
+    require(live.ready(live.context, nullptr), "nothing can draw the turned view");
+
+    struct Turned {
+        Shown shown{};
+        LiveCamera camera{};
+        LiveCounts counts{};
+        double milliseconds{}; ///< how long the picture took to build and draw
+    };
+
+    // One picture of the frame planned last, turned and tilted about the
+    // middle of the default view.
+    const auto turned_frame = [&](float zoom) {
+        auto& models = match_models();
+        renderer_live_scene::Inputs named;
+        name_planned_frame(named, models.draws, models.renderer);
+        describe_meshes(models.draws, models.renderer);
+        const auto& profile = render_profile();
+        LivePlace place{};
+        place.terrain = profile.terrain;
+        renderer_live_camera::set_unlocked(place.pose, true);
+        renderer_live_camera::orbit(place.pose, 25.0F, -20.0F);
+        place.zoom = zoom;
+        place.width = match_layout_.battlefield_width();
+        place.height = match_layout_.battlefield_height();
+        const auto view_corner = match_view_place();
+        const double nearer = (1 - 1 / static_cast<double>(zoom)) / 2;
+        place.corner = {
+            view_corner[0] + place.width * nearer, view_corner[1] + place.height * nearer
+        };
+        const auto camera = live.prepare(live.context, place);
+        require(camera.has_value(), "the turned view shows nothing");
+        const auto& sight = match_->sight();
+        LiveView view{};
+        view.frame = named.frame;
+        view.profile = &profile;
+        view.match = 1;
+        view.camera = *camera;
+        view.zoom = zoom;
+        view.width = place.width;
+        view.height = place.height;
+        view.sight.coverage = match_->player_coverage(match_view_player());
+        view.sight.player_bits = sight.player_bits;
+        view.sight.width = sight.width;
+        view.sight.height = sight.height;
+        view.sight.mapped_bits = static_cast<uint16_t>(1U << (sight.viewpoint_player & 0x1fU));
+        view.sight.line_of_sight = match_line_of_sight_on();
+        view.sight.mapping = match_mapping_on();
+        view.sun_shadows = false;
+        view.name = "totala";
+        std::vector<uint32_t> pixels(
+            static_cast<std::size_t>(view.width) * static_cast<std::size_t>(view.height)
+        );
+        Turned turned;
+        turned.camera = *camera;
+        std::string error;
+        const auto began = std::chrono::steady_clock::now();
+        const LiveStop stop = live.draw(live.context, view, pixels, turned.counts, error);
+        turned.milliseconds =
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began)
+                .count();
+        require(stop == LiveStop::none, "the turned view was not drawn: " + error);
+        turned.shown.width = view.width;
+        turned.shown.height = view.height;
+        turned.shown.rgb.reserve(pixels.size() * 3);
+        for (const uint32_t pixel : pixels)
+            for (int shift = 16; shift >= 0; shift -= 8)
+                turned.shown.rgb.push_back(static_cast<uint8_t>(pixel >> shift));
+        return turned;
+    };
+    const Turned turned = turned_frame(1.5F);
+    // Where one square of a drawn commander lies in the turned picture: each
+    // of its points through the picture's camera.
+    const auto turned_square_of = [&](const ModelDraw& draw, std::size_t first_point) {
+        const auto& model = draw.model.instance->model();
+        const auto pieces = draw.model.instance->pieces();
+        const auto object = static_cast<std::size_t>(
+            std::find_if(
+                model.objects.begin(),
+                model.objects.end(),
+                [](const auto& listed) { return listed.name == square_piece; }
+            ) -
+            model.objects.begin()
+        );
+        const auto piece = std::find_if(pieces.begin(), pieces.end(), [&](const auto& held) {
+            return held.object_index == object;
+        });
+        require(piece != pieces.end(), "the drawn model has no torso");
+        const auto& points = piece->transformed_vertices;
+        require(
+            points.size() >= first_point + square_points,
+            "the drawn torso does not hold the example's squares"
+        );
+        const auto& unit = *draw.model.unit;
+        constexpr double fixed = 65536.0;
+        Square square;
+        for (std::size_t corner = 0; corner < square_points; ++corner) {
+            const auto& point = points[first_point + corner];
+            const auto at = renderer_live_camera::screen_point(
+                turned.camera.projection,
+                static_cast<float>(
+                    (static_cast<double>(unit.position.x) + static_cast<double>(point.x)) / fixed
+                ),
+                static_cast<float>(
+                    (static_cast<double>(unit.position.y) + static_cast<double>(point.y)) / fixed
+                ),
+                static_cast<float>(
+                    (static_cast<double>(unit.position.z) - static_cast<double>(point.z)) / fixed
+                )
+            );
+            square.corners[corner] = {static_cast<double>(at[0]), static_cast<double>(at[1])};
+        }
+        return square;
+    };
+    const std::string_view drawn_by =
+        turned.counts.by_processor ? "by the processor" : "by the card";
+    read_squares(
+        turned.shown,
+        "turned, " + std::string(drawn_by) + ": ",
+        turned_square_of,
+        as_the_pack_has_it,
+        turned.counts.by_processor
+    );
 
     // The building drawn from the example's model with its body in bright
     // colours. Software is held to this frame below.
@@ -1247,6 +1420,20 @@ int Runtime::check_pack_surfaces(const fs::path& example) {
     );
     std::cout << "pack surfaces: Hardware 2D in place of Full 3D draws the pack's model\n";
 
+    // How many units the frame drawn last draws from a model that is not
+    // their own.
+    const auto replaced = [&]() {
+        std::size_t count = 0;
+        if (const MatchModels* models = drawn_match_models())
+            for (const ModelDraw& draw : models->draws.models)
+                if (draw.stand_in < 0 && draw.model.unit != nullptr &&
+                    draw.model.instance != nullptr &&
+                    &draw.model.instance->model() !=
+                        &match_->runtime_state(draw.model.unit->id).instance->model().model())
+                    ++count;
+        return count;
+    };
+
     // Thirty replaced commanders in Software, with the pack and without it:
     // what the first frame and a later frame cost, and what the game holds.
     second.end();
@@ -1273,24 +1460,50 @@ int Runtime::check_pack_surfaces(const fs::path& example) {
         for (int frame = 0; frame < later_frames; ++frame)
             render_match_surface();
         const auto ended = clock::now();
-        std::size_t replaced = 0;
-        if (const MatchModels* models = drawn_match_models())
-            for (const ModelDraw& draw : models->draws.models)
-                if (draw.model.prepared != nullptr && draw.model.prepared->mesh.from_pack)
-                    ++replaced;
+        const std::size_t drawn = replaced();
         const auto microseconds = [](clock::duration time) {
             return std::chrono::duration_cast<std::chrono::microseconds>(time).count();
         };
-        std::cout << "pack surfaces: thirty commanders in Software " << how << ": " << replaced
+        std::cout << "pack surfaces: thirty commanders in Software " << how << ": " << drawn
                   << " drawn from a pack's model, the first frame "
                   << microseconds(first_drawn - begun) << " microseconds, a later frame "
                   << microseconds(ended - first_drawn) / later_frames << " microseconds, "
                   << resident_kib() << " KiB resident\n";
-        return replaced;
+        return drawn;
     };
     require(measure("with the pack") >= 30, "the thirty commanders were not all replaced");
     fs::remove_all(installed, gone);
     require(measure("without the pack") == 0, "a commander stayed replaced without the pack");
+
+    // How long a turned picture of the same thirty takes, drawn from the
+    // pack's model and then, the pack removed, from the game's own.
+    choose(Renderer::full_3d);
+    Presenter third{*this, nullptr, options_.headless_check, accelerated_.on, accelerated_.rung};
+    present_full_3d(third);
+    install(manifest);
+    (void)changed_frame();
+    const auto timed = [&](std::string_view what) {
+        constexpr std::size_t frames = 5;
+        std::array<double, frames> took{};
+        // The first picture packs what the others find packed.
+        Turned last = turned_frame(1.0F);
+        for (double& milliseconds : took) {
+            last = turned_frame(1.0F);
+            milliseconds = last.milliseconds;
+        }
+        std::sort(took.begin(), took.end());
+        std::cout << "pack surfaces: thirty commanders turned " << what << ", " << drawn_by << ": "
+                  << took[frames / 2] << " ms a picture, the quickest " << took.front() << " ms, "
+                  << replaced() << " drawn from a pack's model, " << last.counts.models
+                  << " models, " << last.counts.vertices << " corners listed\n";
+    };
+    require(replaced() >= 30, "thirty commanders are not drawn from the pack's model");
+    timed("with the pack");
+    fs::remove_all(installed, gone);
+    (void)changed_frame();
+    require(replaced() == 0, "a unit is drawn from a pack's model after the pack was removed");
+    timed("without the pack");
+    live.forget(live.context);
     return 0;
 }
 

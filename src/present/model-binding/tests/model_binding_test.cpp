@@ -1070,6 +1070,24 @@ void finds_every_model_again_for_another_lookup() {
     OA_CHECK(surfaced_readied.faces[0].colours != nullptr);
 }
 
+/// A pack taken out and another put in: the second pack's lookup lies where
+/// the first's did, and an empty one was read between them.
+void finds_every_model_again_at_a_freed_lookups_address() {
+    const oa::formats::objects3d::Model shipped = one_piece();
+    Rules rules;
+    binding::Replacements replacements;
+    std::optional<materials::Lookup> place;
+    const materials::Lookup* const first = &place.emplace();
+    install_thing(*place, {1, 2, 3}, {}, {});
+    OA_CHECK(replacements.find(&*place, "objects3d/thing.3do", shipped, rules.profile) == nullptr);
+    const materials::Lookup empty;
+    OA_CHECK(replacements.find(&empty, "objects3d/thing.3do", shipped, rules.profile) == nullptr);
+    place.emplace();
+    OA_CHECK(&*place == first);
+    install_thing(*place, oa::test::painted_triangle_glb(), {}, {});
+    OA_CHECK(replacements.find(&*place, "objects3d/thing.3do", shipped, rules.profile) != nullptr);
+}
+
 /// The game's own model of three pieces, each under the one before: a base,
 /// a turret and a barrel, as unit_model() names its nodes. The turret stands
 /// off the base and has four points, a face of four corners in a texture, a
@@ -1378,6 +1396,7 @@ int main() {
     writes_ten_team_pictures_from_the_teams_shades();
     indexes_a_picture_in_each_colour_set_it_is_drawn_in();
     finds_every_model_again_for_another_lookup();
+    finds_every_model_again_at_a_freed_lookups_address();
     keeps_a_piece_of_the_games_own_model();
     leaves_a_kept_pieces_faces_as_the_game_made_them();
     refuses_a_kept_piece_the_games_model_lacks_and_that_model_alone();

@@ -132,9 +132,7 @@ it. The painter receives the resulting requests in display order.
 `prepare_mesh_model` with a drawn model readies the model an installed
 graphics pack gives in place of a loaded one: one `DrawnGeometry` beside
 the loaded geometry, with the pack's points for each piece and a mesh for
-each colour set asked for, dressed by the shared replacements. The faces as
-they were before a pack's own pictures covered them stay beside them, for the
-turned view, which draws none of those pictures. Nothing of
+each colour set asked for, dressed by the shared replacements. Nothing of
 the loaded model changes, so footprints, selection, hits and the pieces a
 script names stay the game's own.
 

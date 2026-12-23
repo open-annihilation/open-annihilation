@@ -282,20 +282,7 @@ struct MeshFace {
 struct MeshObject {
     std::span<const MeshFace> faces{};
     bool skips_first{}; ///< the first is the ground plate the object is picked by, never drawn
-    /// The same faces covered with the game's own textures, where a graphics
-    /// pack's own pictures cover `faces`; empty where they cover none
-    /// (game_faces).
-    std::span<const MeshFace> game_faces{};
 };
-
-/// Returns an object's faces covered with the game's own textures, for a view
-/// that does not draw a pack model's own pictures.
-///
-/// @param object the object
-/// @return the faces, in the order of MeshObject::faces
-[[nodiscard]] constexpr std::span<const MeshFace> game_faces(const MeshObject& object) noexcept {
-    return object.game_faces.empty() ? object.faces : object.game_faces;
-}
 
 /// A model and what covers its faces, filled once when a game readies the
 /// model for drawing.

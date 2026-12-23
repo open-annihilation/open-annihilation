@@ -5122,7 +5122,7 @@ BasePiece base_piece(const Drawn& drawn, float x, float z) {
         objects.empty() || covers.empty())
         return result;
     const auto& object = objects.front();
-    for (const auto& face : present::scene::game_faces(covers.front())) {
+    for (const auto& face : covers.front().faces) {
         if (static_cast<int32_t>(face.primitive) == object.selection_primitive ||
             face.primitive >= object.primitives.size())
             continue;
@@ -5900,8 +5900,7 @@ ModelAllowance model_allowance(const Drawn& drawn) {
         const auto& object = source.objects.at(piece.object);
         if (piece.object >= drawn.mesh.model->objects.size())
             continue;
-        for (const auto& face :
-             present::scene::game_faces(drawn.mesh.model->objects[piece.object])) {
+        for (const auto& face : drawn.mesh.model->objects[piece.object].faces) {
             if (static_cast<int32_t>(face.primitive) == object.selection_primitive)
                 continue;
             const auto corners = object.primitives.at(face.primitive).vertex_indices.size();
@@ -5919,6 +5918,34 @@ bool textured_corners(const Inputs& in, std::size_t corners) noexcept {
     return corners == 4 || (corners == 3 && in.policy.textured_triangles);
 }
 
+/// Returns the corners a face is drawn with: its primitive's, or, for a face
+/// of a pack's model, as many of the first of them as it has coordinates of
+/// its own for (MeshFace::corners).
+///
+/// @param face the face
+/// @param source its primitive
+/// @return the vertices its corners name
+std::span<const uint16_t>
+drawn_corners(const MeshFace& face, const formats::objects3d::Primitive& source) noexcept {
+    const std::span<const uint16_t> all(source.vertex_indices);
+    return face.corners.empty() ? all : all.first(std::min(all.size(), face.corners.size()));
+}
+
+/// Tells whether a face of a pack's model, which lies on its picture where
+/// its own coordinates put it, has a picture to show: the pack's own in its
+/// colours, or the one of its owner's team.
+///
+/// @param face a face with corners of its own
+/// @param first_frame as shown_picture takes it
+/// @param team the team colour it draws with
+/// @return true when it has
+bool own_face_shows(const MeshFace& face, bool first_frame, uint8_t team) noexcept {
+    if (face.colours != nullptr)
+        return face.colours->texels != nullptr && face.colours->width > 0 &&
+               face.colours->height > 0;
+    return shown_picture(face, first_frame, team) != nullptr;
+}
+
 /// A marker must have at least one drawable front face. Hidden pieces,
 /// selection polygons, image-key walls and missing textures cannot reveal
 /// a unit through an owner-coloured marker.
@@ -5932,20 +5959,24 @@ bool marker_has_face(const Inputs& in, const Drawn& drawn, std::vector<Vertex>& 
         const bool first = shows_first_frame(
             drawn, (piece.flags & present::scene::piece_cached) != 0, in.moving_pieces_once_built
         );
-        for (const auto& cover :
-             present::scene::game_faces(drawn.mesh.model->objects[piece.object])) {
+        for (const auto& cover : drawn.mesh.model->objects[piece.object].faces) {
             if (static_cast<int32_t>(cover.primitive) == object.selection_primitive)
                 continue;
             const auto& face = object.primitives.at(cover.primitive);
+            const auto named = drawn_corners(cover, face);
             const bool colored = (cover.flags & present::scene::face_colored) != 0;
-            if (face.vertex_indices.size() < 3 ||
-                (colored && image && cover.color == in.policy.image_key))
+            if (named.size() < 3 || (colored && image && cover.color == in.policy.image_key))
                 continue;
-            if (!colored && (!textured_corners(in, face.vertex_indices.size()) ||
-                             shown_picture(cover, first, drawn.mesh.team) == nullptr))
+            // A face of a pack's model shows its picture whatever its corners
+            // number.
+            const bool shows = !cover.corners.empty()
+                                   ? own_face_shows(cover, first, drawn.mesh.team)
+                                   : textured_corners(in, named.size()) &&
+                                         shown_picture(cover, first, drawn.mesh.team) != nullptr;
+            if (!colored && !shows)
                 continue;
             corners.clear();
-            for (const auto vertex : face.vertex_indices) {
+            for (const auto vertex : named) {
                 if (vertex >= piece.points.size())
                     throw std::out_of_range("a model's face names a point it has not got");
                 const auto& point = piece.points[vertex];
@@ -7321,6 +7352,20 @@ struct ModelMaterials {
     /// A replacement packed earlier in this pass, by the face's atlas key, so
     /// one picture, sun, surface and team is placed once.
     std::unordered_map<uint64_t, AtlasRect> replacements{};
+    /// The places of the pictures a pack's model brings its own faces
+    /// (MeshFace::colours), by the picture and the team that draws it, found
+    /// once a pass however many faces show it; none for one the atlas cannot
+    /// hold.
+    std::map<std::pair<const present::scene::ColourPicture*, uint8_t>, std::optional<AtlasRect>>
+        own_pictures{};
+};
+
+/// What becomes of the alpha a truecolour picture's texels hold when it is
+/// packed.
+enum class PackedAlpha : uint8_t {
+    stored,  ///< kept as the picture holds it
+    opaque,  ///< every texel covers
+    cut_out, ///< a texel below scene::colour_cut_out_alpha is left out, the others cover
 };
 
 /// Returns where a type's textures for a team start in the frame's model
@@ -7351,16 +7396,24 @@ card_table(ModelCards& cards, uint32_t type, std::size_t slots, uint8_t team, ui
 /// `digest` is the face's atlas key. The rectangle is kept apart from palette
 /// materials. A picture the rows cannot hold returns null, and the face keeps
 /// its palette frame. A pass that may not pack stops when the picture is not
-/// yet packed (Unpacked). The bytes are copied as stored.
+/// yet packed (Unpacked). The bytes are copied as stored, their alpha as
+/// `alpha` says.
 ///
 /// @param[in,out] pass the models pass
 /// @param width the picture's width
 /// @param height its height
 /// @param pixels packed red, green, blue, alpha
-/// @param digest the atlas key of the unlit face, the sun, the surface and the team
+/// @param digest the atlas key of the unlit face, the sun, the surface and the
+///     team, and of what becomes of the alpha where that is not as stored
+/// @param alpha what becomes of each texel's alpha
 /// @return the rectangle, or null when the picture cannot be packed
 std::optional<AtlasRect> replacement_material(
-    Pass& pass, uint32_t width, uint32_t height, std::span<const uint8_t> pixels, uint64_t digest
+    Pass& pass,
+    uint32_t width,
+    uint32_t height,
+    std::span<const uint8_t> pixels,
+    uint64_t digest,
+    PackedAlpha alpha = PackedAlpha::stored
 ) {
     auto& scene = pass.scene;
     if (width == 0)
@@ -7396,6 +7449,15 @@ std::optional<AtlasRect> replacement_material(
                     static_cast<std::size_t>(width) * channels,
                     scene.texture_rgba.data() + target
                 );
+                if (alpha == PackedAlpha::stored)
+                    continue;
+                constexpr std::size_t alpha_byte = 3;
+                for (uint32_t x = 0; x != width; ++x) {
+                    uint8_t& cover = scene.texture_rgba[target + x * channels + alpha_byte];
+                    const bool clear = alpha == PackedAlpha::cut_out &&
+                                       cover < present::scene::colour_cut_out_alpha;
+                    cover = clear ? 0 : 255;
+                }
             }
         },
         [&](bool) { scene.installed_faces.emplace(digest, AtlasRect{}); }
@@ -7431,6 +7493,8 @@ uint16_t running_frame(const MeshFace& face) noexcept {
 /// @param team_face true when the face is coloured by the owner's team
 /// @param animated_frame the running frame of an animated face; 0 otherwise
 /// @param team the team colour it draws with
+/// @param alpha what becomes of each texel's alpha; a picture packed one way
+///     is not the place of the same picture packed another
 /// @return the picture's place, or nothing
 std::optional<AtlasRect> installed_face(
     const Inputs& in,
@@ -7439,7 +7503,8 @@ std::optional<AtlasRect> installed_face(
     std::string_view texture_name,
     bool team_face,
     uint16_t animated_frame,
-    uint8_t team
+    uint8_t team,
+    PackedAlpha alpha = PackedAlpha::stored
 ) {
     const present::gpu_world::FacePicture picture =
         present::gpu_world::card_face_picture(texture_name, team_face, animated_frame);
@@ -7448,7 +7513,7 @@ std::optional<AtlasRect> installed_face(
     if (!picture.pixels.empty()) {
         if (picture.truecolour || indexed) {
             const present::materials::Colour team_colour = team_draw_colour(in, team);
-            const uint64_t place = face_place_digest(
+            uint64_t place = face_place_digest(
                 picture.pixels,
                 picture.width,
                 picture.height,
@@ -7456,6 +7521,8 @@ std::optional<AtlasRect> installed_face(
                 team_colour,
                 picture.format
             );
+            if (alpha != PackedAlpha::stored)
+                place = mix_word(place, static_cast<uint64_t>(alpha));
             const auto cached = materials.replacements.find(place);
             const auto kept = pass.scene.installed_faces.find(place);
             if (cached != materials.replacements.end())
@@ -7476,13 +7543,96 @@ std::optional<AtlasRect> installed_face(
                     palette,
                     picture.format
                 );
-                replaced = replacement_material(pass, picture.width, picture.height, packed, place);
+                replaced =
+                    replacement_material(pass, picture.width, picture.height, packed, place, alpha);
                 if (replaced)
                     materials.replacements.emplace(place, *replaced);
             }
         }
     }
     return replaced;
+}
+
+/// Finds the atlas place of the picture a pack's model brings a face of its
+/// own (MeshFace::colours), once a pass for the picture and a team. The
+/// picture is asked of the installed packs by the name its pack stores it
+/// under (installed_face), so that the sun of the map and the maps the pack
+/// declares for it light it as they light any installed picture; where no
+/// installed picture answers to the name, the texels the match kept are
+/// packed as they are. A texel covers or is left out as the picture's
+/// material says (ColourPicture::cut_out), as in the view from above. A pass
+/// that may not pack stops at a picture not yet packed (Unpacked).
+///
+/// The faces have no other picture to show, so one that finds no room has
+/// the frame tried again in an emptied atlas, as a shipped material does. One
+/// that finds none at the last attempt (Scene::last_attempt) is left out, and
+/// is not asked for again until the atlas is next emptied.
+///
+/// @param in the frame
+/// @param[in,out] pass the models pass
+/// @param[in,out] materials the places the pass has found
+/// @param picture the pack's picture
+/// @param team the team colour it draws with
+/// @return the picture's place, or nothing for a picture without texels or
+///     one the largest atlas has no room for, whose faces are not drawn
+/// @throws AtlasFull when an emptied atlas may have room for the picture
+std::optional<AtlasRect> own_picture_place(
+    const Inputs& in,
+    Pass& pass,
+    ModelMaterials& materials,
+    const present::scene::ColourPicture& picture,
+    uint8_t team
+) {
+    const std::pair key{&picture, team};
+    if (const auto found = materials.own_pictures.find(key); found != materials.own_pictures.end())
+        return found->second;
+    const PackedAlpha alpha = picture.cut_out ? PackedAlpha::cut_out : PackedAlpha::opaque;
+    std::optional<AtlasRect> place =
+        installed_face(in, pass, materials, picture.name, false, 0, team, alpha);
+    if (!place && picture.texels != nullptr && picture.width > 0 && picture.height > 0) {
+        const auto width = static_cast<uint32_t>(picture.width);
+        const auto height = static_cast<uint32_t>(picture.height);
+        const std::span<const uint8_t> texels(
+            picture.texels, static_cast<std::size_t>(width) * height * channels
+        );
+        // Kept apart from the place of the same bytes lit by a pack.
+        constexpr uint64_t kept_texels = 0x6b657074;
+        uint64_t digest = mix_word(mix_word(mix_word(hash_start, kept_texels), width), height);
+        digest = mix_word(mix_bytes(digest, texels), static_cast<uint64_t>(alpha));
+        const bool left_out = pass.scene.installed_faces.contains(digest);
+        place = replacement_material(pass, width, height, texels, digest, alpha);
+        if (!place && !left_out && !pass.scene.last_attempt)
+            throw AtlasFull(height);
+    }
+    materials.own_pictures.emplace(key, place);
+    return place;
+}
+
+/// Returns where a corner of a face of a pack's model lies in the atlas: its
+/// own coordinate along each edge of the picture's rectangle, held half a
+/// texel inside it (scene::texel_place), so that it never reads the material
+/// packed beside it.
+///
+/// @param scene the scene, for its atlas's size
+/// @param rect the picture's place in the atlas
+/// @param corner the corner's place on its picture
+/// @return the atlas coordinates, across and down
+std::array<float, 2> own_corner_place(
+    const Scene& scene, const AtlasRect& rect, const present::scene::PicturePoint& corner
+) noexcept {
+    constexpr float texel = 65536.0F;
+    const auto along = [](int32_t coordinate, uint32_t edge) {
+        return static_cast<float>(
+                   present::scene::texel_place(coordinate, static_cast<int32_t>(edge))
+               ) /
+               texel;
+    };
+    return {
+        (static_cast<float>(rect.x) + along(corner.u, rect.width)) /
+            static_cast<float>(scene.texture_width),
+        (static_cast<float>(rect.y) + along(corner.v, rect.height)) /
+            static_cast<float>(scene.texture_height)
+    };
 }
 
 /// Tells whether a game's model textures leave out an index of their own,
@@ -7935,11 +8085,11 @@ void find_card_types(const Inputs& in, CardTypes& types) {
         CardInstanceTypes* memo = nullptr;
         if (found) {
             memo = &types.by_pose[mesh.pose];
+            const auto& owner = mesh.model->owner;
             if (memo->revision != types.revision || types.revision == 0 ||
-                memo->mesh != mesh.model || memo->model != mesh.model->model)
-                *memo = {
-                    types.revision, mesh.model, mesh.model->model, {unfound, unfound, unfound}
-                };
+                memo->mesh != mesh.model || memo->model.owner_before(owner) ||
+                owner.owner_before(memo->model))
+                *memo = {types.revision, mesh.model, owner, {unfound, unfound, unfound}};
         }
         const auto type_of = [&](std::size_t detail) {
             auto& known = memo->types[detail];
@@ -8783,24 +8933,28 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
             if (lit && !by_face)
                 present::gpu_world::vertex_normals(object, prepared, points, normals);
 
-            for (const auto& primitive : present::scene::game_faces(prepared)) {
+            for (const auto& primitive : prepared.faces) {
                 if (static_cast<int32_t>(primitive.primitive) == object.selection_primitive)
                     continue;
                 const auto& source = object.primitives.at(primitive.primitive);
-                if (source.vertex_indices.size() < 3)
+                // A face of a pack's model is the corners it has coordinates
+                // of its own for, and shows its picture whatever they number.
+                const bool own = !primitive.corners.empty();
+                const auto named = drawn_corners(primitive, source);
+                if (named.size() < 3)
                     continue;
+                const bool textured = own || textured_corners(in, named.size());
                 const bool colored =
                     mesh.cover == nullptr && (primitive.flags & present::scene::face_colored) != 0;
-                std::vector<int32_t> shade_rows(source.vertex_indices.size(), model::unlit_shade);
+                std::vector<int32_t> shade_rows(named.size(), model::unlit_shade);
                 if (lit && by_face) {
-                    const auto& named = source.vertex_indices;
                     const auto row = present::gpu_world::face_shade_row(
                         points, {named[0], named[1], named[2]}, in.policy
                     );
                     shade_rows.assign(named.size(), row.value_or(model::unlit_shade));
                 } else if (lit)
-                    for (std::size_t i = 0; i < source.vertex_indices.size(); ++i) {
-                        const auto vertex = source.vertex_indices[i];
+                    for (std::size_t i = 0; i < named.size(); ++i) {
+                        const auto vertex = named[i];
                         if (vertex < normals.size()) {
                             const auto& normal = normals[vertex];
                             shade_rows[i] = present::gpu_world::shade_row(
@@ -8827,9 +8981,21 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                 bool bright = false;
                 // A face an installed pack names takes its picture, as on the
                 // card, unless it is shaded in rows as a building is built.
+                // A face of a pack's model that shows the pack's own picture
+                // takes it shaded in rows too, each corner's row darkening it;
+                // its primitive's name is the game's own piece's, and names
+                // no picture of its.
                 std::optional<AtlasRect> installed;
-                if (!colored && !rows && mesh.cover == nullptr && !mesh.silhouette &&
-                    textured_corners(in, source.vertex_indices.size())) {
+                if (own && primitive.colours != nullptr && mesh.cover == nullptr &&
+                    !mesh.silhouette) {
+                    installed =
+                        own_picture_place(in, pass, materials, *primitive.colours, mesh.team);
+                    if (!installed)
+                        continue;
+                } else if (
+                    !own && !colored && !rows && mesh.cover == nullptr && !mesh.silhouette &&
+                    textured
+                ) {
                     installed = installed_face(
                         in,
                         pass,
@@ -8861,8 +9027,7 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                     const auto* frame = mesh.cover != nullptr
                                             ? mesh.cover
                                             : shown_picture(primitive, first_frame, mesh.team);
-                    if (frame == nullptr || frame->indices == nullptr ||
-                        !textured_corners(in, source.vertex_indices.size()))
+                    if (frame == nullptr || frame->indices == nullptr || !textured)
                         continue;
                     texture_frame = frame;
                     banded = rows && valid_rows(shade_rows);
@@ -8899,19 +9064,28 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                 const float along = installed && rect.width > 1 ? 0.0F : 0.5F;
                 const float down = installed && rect.height > 1 ? 0.0F : 0.5F;
                 std::vector<Vertex> corners;
-                corners.reserve(source.vertex_indices.size());
-                for (std::size_t index = 0; index < source.vertex_indices.size(); ++index) {
-                    if (source.vertex_indices[index] >= points.size())
+                corners.reserve(named.size());
+                for (std::size_t index = 0; index < named.size(); ++index) {
+                    if (named[index] >= points.size())
                         throw std::out_of_range("a model's face names a point it has not got");
-                    const auto& point = points[source.vertex_indices[index]];
+                    const auto& point = points[named[index]];
+                    // A corner of a pack's face lies where its own coordinate
+                    // puts it on whatever picture the face shows.
+                    const std::array<float, 2> place =
+                        own && !colored
+                            ? own_corner_place(pass.scene, rect, primitive.corners[index])
+                            : std::array{
+                                  (rect.x + along + (colored ? 0 : u[index] * (rect.width - 1))) /
+                                      pass.scene.texture_width,
+                                  (rect.y + down + (colored ? 0 : v[index] * (rect.height - 1))) /
+                                      pass.scene.texture_height
+                              };
                     corners.push_back(
                         {x + point.x / fixed_scale,
                          h + point.y / fixed_scale,
                          z - point.z / fixed_scale,
-                         (rect.x + along + (colored ? 0 : u[index] * (rect.width - 1))) /
-                             pass.scene.texture_width,
-                         (rect.y + down + (colored ? 0 : v[index] * (rect.height - 1))) /
-                             pass.scene.texture_height,
+                         place[0],
+                         place[1],
                          brightness}
                     );
                     auto& corner = corners.back();
@@ -9093,7 +9267,7 @@ void projectiles(const Inputs& in, Pass& pass, std::size_t first, std::size_t la
                         rotation
                     )
                 );
-            for (const auto& primitive : present::scene::game_faces(part.faces)) {
+            for (const auto& primitive : part.faces.faces) {
                 if (primitive.primitive >= source->primitives.size() ||
                     static_cast<int32_t>(primitive.primitive) == source->selection_primitive)
                     continue;
@@ -12444,6 +12618,7 @@ bool build(const Inputs& supplied, Scene& scene, std::string& error) {
         bool widen = true;
         bool contained_ground_retried = false;
         for (uint32_t attempt = 0; attempt < attempts;) {
+            scene.last_attempt = attempt + 1 == attempts;
             // The ground listed from a kept ground stays at the head of the
             // vertices for a frame that lists the same (run_passes).
             if (scene.listed_ground_revision != 0)

@@ -255,10 +255,17 @@ int Runtime::check_pack_limits() {
     settings.set_renderer(oa::ui::engine_settings::Renderer::full_3d);
     apply_engine_settings(settings);
     set_live_renderer_legacy(false);
+    // A frame's units are planned before the installed packs are read again, so
+    // the first turned frame after a pack changed still draws the models of
+    // the packs before it. The second draws the packs' as they are. Each is
+    // turned anew: a frame without a graphics device leaves the view unturned.
     auto render_turned = [this] {
-        require(turn_live_camera(20.0F, -53.0F), "the camera did not turn");
-        center_camera_on_unit(selected_match_unit_);
-        render_match_surface();
+        constexpr int frames = 2;
+        for (int frame = 0; frame < frames; ++frame) {
+            require(turn_live_camera(20.0F, -53.0F), "the camera did not turn");
+            center_camera_on_unit(selected_match_unit_);
+            render_match_surface();
+        }
     };
     // The commander's draw in the frame drawn last.
     auto commander_draw = [this]() -> const ModelDraw* {

@@ -2968,7 +2968,7 @@ Ticks run: 1470 of 1470.
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_pack_models.py"
       processor ${oa_pack_models_memory} $<TARGET_FILE:oa-game>
       --game kingdoms --headless-check --skip-intro --mute --seed 7)
-    # And as the turned view does, in the shipped model's faces.
+    # And as the turned view does, with the pack's own pictures.
     oa_add_kingdoms_native_check(native-kingdoms-pack-models-turned ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_pack_models.py"
       turned $<TARGET_FILE:oa-game>

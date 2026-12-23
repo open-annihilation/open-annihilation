@@ -99,11 +99,13 @@ struct CardType {
 
 /// The types find_card_types found for an instance: complete, low and
 /// medium (-1 for none), under a revision of the types, for its prepared
-/// model and model.
+/// model and model. The model is known by its handle's ownership: another
+/// model made where a freed one was, as when a graphics pack is replaced,
+/// never passes for it.
 struct CardInstanceTypes {
     uint64_t revision{};
     const present::scene::MeshModel* mesh{};
-    const formats::objects3d::Model* model{};
+    std::weak_ptr<const formats::objects3d::Model> model{};
     std::array<int32_t, 3> types{-1, -1, -1};
 };
 
@@ -339,8 +341,11 @@ shown_picture(const present::scene::MeshFace& face, bool first_frame, uint8_t te
 
 /// Returns a type for a model and its pieces, made and its corners
 /// added to the records when there is none yet; none where the card cannot
-/// draw the model: a vertex index past its object's vertices, or more
-/// corners, vertices, pieces or textures than a type holds.
+/// draw the model: a vertex index past its object's vertices, more
+/// corners, vertices, pieces or textures than a type holds, or a face that
+/// lies on its picture where coordinates of its own put it
+/// (MeshFace::corners), since a type's corner names one of its picture's four
+/// corners. Only a limit of the card leaves a reason (CardTypes::refusal).
 ///
 /// @param[in,out] types the types kept
 /// @param mesh the model and what covers its faces, its owner alive

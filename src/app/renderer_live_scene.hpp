@@ -634,6 +634,9 @@ struct Scene {
     uint32_t next_x{};
     uint32_t next_y{};
     uint32_t row_height{};
+    /// The frame is not tried again in an emptied atlas: a picture of a pack's
+    /// model that finds no room now is left out, instead of asking for one.
+    bool last_attempt{};
     /// Rows at the atlas's foot kept for the materials that change from
     /// frame to frame, unit shadows and colored effects: packed
     /// afresh each frame, they never fill the rows the ground and the other

@@ -111,6 +111,17 @@ uint32_t card_polygon_textures(const CardPolygon& polygon, uint8_t image_key) no
            (key ? gpu::model_image_key_bit : 0);
 }
 
+/// Tells whether a face of an object lies on its picture where coordinates of
+/// its own put it (MeshFace::corners), as a graphics pack's model's do.
+///
+/// @param object the object's faces
+/// @return true when one does
+bool has_own_corners(const present::scene::MeshObject& object) noexcept {
+    return std::ranges::any_of(object.faces, [](const present::scene::MeshFace& face) {
+        return !face.corners.empty();
+    });
+}
+
 /// Fills a type in for an instance's model and pieces, and its triangle
 /// corners, counted from its own first.
 ///
@@ -120,7 +131,8 @@ uint32_t card_polygon_textures(const CardPolygon& polygon, uint8_t image_key) no
 /// @param pieces the drawn pieces
 /// @param textured_triangles faces of three corners show their textures too
 /// @param[out] refusal where a limit of the card stops the model, the limit
-///             and the model's count; left alone otherwise
+///             and the model's count; left alone otherwise, as for a model
+///             whose faces have coordinates of their own
 /// @return false where the card cannot draw the model
 bool fill_type(
     CardType& type,
@@ -136,9 +148,16 @@ bool fill_type(
                        (count != 0 ? " (" + std::to_string(count) + ")" : std::string{});
         return false;
     };
+    const auto covers = type.mesh->objects;
+    // A triangle corner keeps two bits for its place on its picture, one of
+    // the picture's four corners. A face with coordinates of its own has no
+    // such place, so its model is no type: it is drawn from the frame's
+    // vertices, which is no fault of the model's and is not said.
+    for (const auto& piece : pieces)
+        if (piece.object < covers.size() && has_own_corners(covers[piece.object]))
+            return false;
     if (pieces.size() > field_limit)
         return over("pieces", field_limit, pieces.size());
-    const auto covers = type.mesh->objects;
     std::map<std::pair<SlotKind, const void*>, uint16_t> slots;
     // Each texture once, as the first primitive to draw with it finds it.
     const auto slot = [&](SlotKind kind, const void* key, CardSlot made) -> int32_t {
@@ -162,7 +181,7 @@ bool fill_type(
         type.piece_polygons.push_back(static_cast<uint32_t>(type.polygons.size()));
         if (object.vertices.size() > field_limit - vertices)
             return over("vertices", field_limit, uint64_t{vertices} + object.vertices.size());
-        for (const auto& face : present::scene::game_faces(covers[object_index])) {
+        for (const auto& face : covers[object_index].faces) {
             if (static_cast<int32_t>(face.primitive) == object.selection_primitive)
                 continue;
             if (face.primitive >= object.primitives.size())

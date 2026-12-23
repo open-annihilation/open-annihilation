@@ -4,8 +4,9 @@
 // One program starts the game with the example graphics pack, whose model
 // lists surfaces. The game draws two commanders of different owners in Full
 // 3D's default view and checks the colours it reads back, with the model's
-// own pictures and then with one piece kept as the commander's own; this
-// program checks what the game said of the pack's model.
+// own pictures and then with one piece kept as the commander's own, and then
+// draws them in its turned view; this program checks what the game said of
+// the pack's model.
 #include "oa/test/check.hpp"
 #include "oa/test/scratch_directory.hpp"
 #include "spawn_game_check.hpp"
@@ -15,6 +16,7 @@
 #include <filesystem>
 #include <iostream>
 #include <string>
+#include <string_view>
 
 int main(int argc, char** argv) {
     OA_CHECK(argc == 4);
@@ -56,14 +58,15 @@ int main(int argc, char** argv) {
     }
     // The game names the pack's model each time the pack changed or another
     // renderer read it, and it was drawn: in Full 3D without its surfaces,
-    // with them, without them again, and with a kept piece; in Software whole
-    // and as its model alone; in Hardware 2D; and in Software for the thirty.
+    // with them, without them again, with a kept piece, and with its surfaces
+    // for the turned view; in Software whole and as its model alone; in
+    // Hardware 2D; in Software for the thirty; and in Full 3D for the thirty.
     const std::string drawn =
         "graphics pack example-units: objects3d/armcom.3do: drawn from the pack's model";
     std::size_t times = 0;
     for (std::size_t at = said.find(drawn); at != std::string::npos; at = said.find(drawn, at + 1))
         ++times;
-    OA_CHECK(times == 8);
+    OA_CHECK(times == 10);
     // It refuses it once, for the kept piece the commander has not got, in
     // one line that names the piece.
     const std::string refused = "the game's own model is drawn";
@@ -93,6 +96,23 @@ int main(int argc, char** argv) {
     OA_CHECK(
         said.find("pack surfaces: the kept piece shows the commander's own colours at ") !=
         std::string::npos
+    );
+    // The turned view showed them too, drawn by the processor where the
+    // machine has no graphics device and by the card where it has one.
+    for (const char* commander : {": commander 0 of team ", ": commander 1 of team "})
+        OA_CHECK(
+            said.find(std::string("pack surfaces: turned, by the processor") + commander) !=
+                std::string::npos ||
+            said.find(std::string("pack surfaces: turned, by the card") + commander) !=
+                std::string::npos
+        );
+    // It timed thirty of the pack's commanders in the turned view, and the
+    // same thirty once the pack was gone.
+    OA_CHECK(
+        said.find("pack surfaces: thirty commanders turned with the pack") != std::string::npos
+    );
+    OA_CHECK(
+        said.find("pack surfaces: thirty commanders turned without the pack") != std::string::npos
     );
     // Software and Hardware 2D drew both commanders from the pack's model,
     // finished, being built and damaged, and nothing else of the pack.

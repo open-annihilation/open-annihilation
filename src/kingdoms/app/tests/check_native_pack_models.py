@@ -24,9 +24,9 @@ With `card` the battles are drawn by Full 3D. With `processor` they are drawn
 by Software and by Hardware 2D, which show the same picture; the pack's
 colours are then the game's own nearest ones, and nothing outside the
 replaced units and their shadows differs from the picture without the pack.
-With `turned` the camera is turned: the lodestone is the pack's model in the
-shipped model's faces, the same picture as from a pack that names no pictures
-for it.
+With `turned` the camera is turned: the lodestone is the pack's model with the
+pack's own pictures, every block of the plain one in its colour, which a pack
+that names no pictures for it does not show.
 With `bright` the plain picture's blocks are bright colours, and the finished
 lodestone's square in Full 3D is held to Software's.
 With `ice` a mod gives Aramon's archers a weapon that freezes, and a zombie
@@ -54,6 +54,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -708,8 +709,12 @@ def middle(frame, x, y):
             for down in range(-INSIDE, INSIDE + 1) for across in range(-INSIDE, INSIDE + 1)]
 
 
+# The fewest pixels of the turned frame each block of the plain picture fills.
+TURNED_BLOCK_PIXELS = 20
+
+
 def turned(command):
-    """With the camera turned a model with pictures of its own is drawn as one without them is."""
+    """With the camera turned a model with pictures of its own is drawn with them."""
     terrain, display, moves, ticks, slot, fact, said, _ = VIEWS["finished"]
 
     def play(pack, surfaces):
@@ -732,11 +737,15 @@ def turned(command):
     with ThreadPoolExecutor(max_workers=3) as pool:
         with_pictures, without, shipped = pool.map(lambda run: play(*run),
                                                    ((True, True), (True, False), (False, True)))
-    if with_pictures != without:
-        sys.exit("turned: the pack's pictures change how its lodestone is drawn")
-    if with_pictures == shipped:
+    if shipped in (with_pictures, without):
         sys.exit("turned: the pack's lodestone is not drawn")
-    print("pack models: with the camera turned, a model with pictures of its own is drawn as one without")
+    texels = (frame.split(b"\n", 3)[3] for frame in (with_pictures, without))
+    shown, bare = (Counter(zip(body[0::3], body[1::3], body[2::3])) for body in texels)
+    counts = [(shown[block], bare[block]) for block in BODY_BLOCKS]
+    if any(own < TURNED_BLOCK_PIXELS or other for own, other in counts):
+        sys.exit(f"turned: the plain picture's blocks show in {counts} pixels with the pack's pictures and without; "
+                 f"most new colours: {(shown - bare).most_common(12)}")
+    print("pack models: with the camera turned, a model with pictures of its own is drawn with them")
 
 
 def hold_statue(report, frame, plain):

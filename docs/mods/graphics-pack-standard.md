@@ -279,12 +279,10 @@ never followed: a model's pictures are the pack's own texture assets.
 ### Surfaces
 
 `surfaces` on a model asset gives each of the model's materials one of the
-pack's own pictures. Full 3D draws the model with them while its camera is
-not turned, as [A model's own pictures](#a-models-own-pictures) says. With
-the camera turned, the model is drawn in the shipped model's faces, as a
-model without `surfaces` is. Software and Hardware 2D draw the model with
-them too, in the colours of the game's palette
-([In Software and Hardware 2D](#in-software-and-hardware-2d)).
+pack's own pictures. Full 3D draws the model with them, from above and with
+its camera turned, as [A model's own pictures](#a-models-own-pictures) says.
+Software and Hardware 2D draw the model with them too, in the colours of the
+game's palette ([In Software and Hardware 2D](#in-software-and-hardware-2d)).
 
 ```yaml
 id: stone-lodes
@@ -368,8 +366,12 @@ laid by the triangle's own three coordinates:
   textures in, from the darkest to the brightest, and a texel takes the
   shade at its brightness times the number of shades, divided by 256 and
   rounded down. So black takes the darkest shade and white the brightest.
-- The pack's `materials`, its maps and its sun do not act on a model's own
-  pictures.
+- Seen from above, the pack's `materials`, its maps and its sun do not act
+  on a model's own pictures.
+- With the camera turned, a picture is found by its name as every installed
+  picture is, so the sun and the maps declared for that name light it, and
+  the model is shaded as its shipped model is in that view. The coordinates,
+  the cut-out rule and the owner's shades are the same as from above.
 
 A picture that `surfaces` name is at most 2044 pixels on an edge, which is
 less than a texture asset may have. A model whose file does not fit its

@@ -442,8 +442,8 @@ item below:
 - **Ignored fields.** Normals, tangents, vertex colours, animations,
   cameras, textures and images in the `.glb` are ignored (an image URI is
   never followed). UVs and materials are read only for a model that lists
-  [surfaces](graphics-pack-standard.md#surfaces), which Full 3D draws while
-  its camera is not turned, and Software and Hardware 2D draw in the game's
+  [surfaces](graphics-pack-standard.md#surfaces), which Full 3D draws with
+  the pack's pictures, and Software and Hardware 2D draw in the game's
   palette colours.
 
 ### Giving a model its own pictures and team colours

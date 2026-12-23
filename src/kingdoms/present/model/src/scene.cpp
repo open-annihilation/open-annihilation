@@ -142,25 +142,12 @@ void prepare_drawn_mesh(
     }
     mesh.object_of = loaded.object_of;
     mesh.model = {drawn.get(), drawn, mesh.objects};
-    mesh.game_faces = mesh.faces;
     std::size_t first = 0;
     for (std::size_t object = 0; object < mesh.objects.size(); ++object) {
         const auto faces = std::span(mesh.faces).subspan(first, mesh.objects[object].faces.size());
         if (!replacements.dress(mesh.model, object, faces, colour_set))
             break;
         first += faces.size();
-    }
-    // The turned view draws none of the pack's own pictures, so the faces as
-    // they were stay beside them.
-    const auto covered = [](const frame::MeshFace& face) { return !face.corners.empty(); };
-    if (std::ranges::none_of(mesh.faces, covered)) {
-        mesh.game_faces.clear();
-        return;
-    }
-    first = 0;
-    for (auto& object : mesh.objects) {
-        object.game_faces = std::span(mesh.game_faces).subspan(first, object.faces.size());
-        first += object.faces.size();
     }
 }
 

@@ -167,12 +167,11 @@ std::vector<uint8_t> ordered_team_ramp(
 
 struct Replacements::Impl {
     std::mutex guard{};
-    /// The lookup `models` and `pictures` were made from; another lookup
-    /// makes them again.
+    /// The lookup find() was last given.
     const materials::Lookup* lookup{};
-    /// That lookup's own number, which tells it from one made later at its
-    /// address (materials::Lookup::serial).
-    uint64_t lookup_serial{};
+    /// The generation of the lookup `models` and `pictures` were made from;
+    /// another lookup makes them again, one at a freed one's address too.
+    uint64_t generation{};
     const GameRenderProfile* profile{}; ///< the game's rules, as find() last had them
     /// The drawn model made for each shipped model; null where the pack names
     /// none or its model was refused.
@@ -247,11 +246,11 @@ std::shared_ptr<const Model> Replacements::find(
     Impl& impl = *impl_;
     const std::lock_guard lock(impl.guard);
     impl.profile = &profile;
-    if (impl.lookup != lookup || impl.lookup_serial != lookup->serial()) {
+    impl.lookup = lookup;
+    if (impl.generation != lookup->shader_generation()) {
         impl.models.clear();
         impl.pictures.clear();
-        impl.lookup = lookup;
-        impl.lookup_serial = lookup->serial();
+        impl.generation = lookup->shader_generation();
     }
     if (const auto found = impl.models.find(&shipped); found != impl.models.end())
         return found->second;

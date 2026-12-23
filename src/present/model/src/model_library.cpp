@@ -380,21 +380,11 @@ const PreparedModel& prepare_model(
         prepared->mesh_objects.push_back(mesh_object(object));
     prepared->mesh = {&model, handle, prepared->mesh_objects};
     // A model an installed pack gives takes the pack's own pictures on the
-    // faces the shared backends read. The faces as they were stay beside them
-    // for the turned view, which draws none of those pictures.
+    // faces the shared backends read.
     if (library.replacements != nullptr)
-        for (std::size_t oi = 0; oi < prepared->objects.size(); ++oi) {
-            PreparedObject& object = prepared->objects[oi];
-            std::vector<scene::MeshFace> before = object.faces;
-            if (!library.replacements->dress(prepared->mesh, oi, object.faces, 0))
+        for (std::size_t oi = 0; oi < prepared->objects.size(); ++oi)
+            if (!library.replacements->dress(prepared->mesh, oi, prepared->objects[oi].faces, 0))
                 break;
-            if (std::ranges::none_of(object.faces, [](const scene::MeshFace& face) {
-                    return !face.corners.empty();
-                }))
-                continue;
-            object.game_faces = std::move(before);
-            prepared->mesh_objects[oi] = mesh_object(object);
-        }
     auto& stored = *library.models.emplace(&model, std::move(prepared)).first->second;
     for (auto& object : stored.objects)
         for (auto& primitive : object.primitives)
