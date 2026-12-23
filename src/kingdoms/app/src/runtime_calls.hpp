@@ -839,8 +839,10 @@ void change_interface_language(Runtime& runtime, const std::string& choice);
 
 /// Shows the language chosen: this game's server of the language row of the
 /// shared apply step (oa::app::EngineServices::set_language_choice). A
-/// choice that is the one stored changes nothing. With none stored, any
-/// choice is stored and shown, so a caller names only a choice that moved.
+/// choice that is the one stored changes nothing. With none stored, the
+/// default the settings show changes nothing either, so the apply step may
+/// name the language with every change: the language the game's own
+/// preferences or the installation gave stays, and nothing is stored.
 ///
 /// @param context the running session, a Runtime
 /// @param choice "system" or a tag

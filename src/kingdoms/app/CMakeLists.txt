@@ -751,6 +751,20 @@ if(BUILD_TESTING)
     set_property(TEST kingdoms-app-language-packs APPEND PROPERTY
       ENVIRONMENT "OA_KINGDOMS_GAME_DIR=${OA_KINGDOMS_GAME_DIR}")
   endif()
+
+  # A change of another setting keeps a language nobody chose, and a language
+  # chosen shows at once, through the apply step every game shares.
+  if(OA_BUILD_PLATFORM)
+    add_executable(oa-kingdoms-app-language-change-test tests/language_change_test.cpp)
+    target_include_directories(oa-kingdoms-app-language-change-test PRIVATE src
+      $<TARGET_PROPERTY:oa-kingdoms-app,INCLUDE_DIRECTORIES>)
+    target_link_libraries(oa-kingdoms-app-language-change-test PRIVATE oa-kingdoms-app
+      oa-app-shell-settings-sink oa-kingdoms-ui-language oa-kingdoms-platform
+      oa-platform-preferences oa-ui-engine-settings oa-ui-game-switch oa-ui-settings
+      ${oa_kingdoms_app_test_pattern} oa-test-support oa-options)
+    add_test(NAME kingdoms-app-language-change COMMAND oa-kingdoms-app-language-change-test)
+  endif()
+
   oa_add_kingdoms_game_data_test(kingdoms-app-demo-data oa-kingdoms-app-demo-test --data)
   set_tests_properties(kingdoms-app-demo-data PROPERTIES TIMEOUT 120
     ENVIRONMENT "OA_KINGDOMS_DEMO_DIR=${oa_kingdoms_demo}")

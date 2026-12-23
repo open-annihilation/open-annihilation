@@ -61,8 +61,14 @@ void change_interface_language(Runtime& runtime, const std::string& choice) {
 
 void set_language_choice(void* context, std::string_view choice) {
     Runtime& runtime = *static_cast<Runtime*>(context);
-    const auto shown = runtime.options.text("", oa::ui::engine_settings::key::language);
-    if (shown && *shown == choice)
+    // With no language stored the settings show the default, which is not a
+    // choice: the installation's own word stays until the player makes one.
+    const settings::ProfileSettings* const profile = game_switch::switch_hooks().settings;
+    const bool system_default =
+        profile != nullptr && oa::data::languages::names_system(profile->defaults.language);
+    if (oa::ui::engine_settings::stored_language(
+            runtime.options.preference_entries(), system_default
+        ) == choice)
         return;
     change_interface_language(runtime, std::string(choice));
 }
