@@ -4,6 +4,8 @@
 #include "oa/kingdoms/data/defs_units/mission_units.hpp"
 
 #include "oa/test/check.hpp"
+#include "oa/test/damaged_archive.hpp"
+#include "oa/test/scratch_directory.hpp"
 
 #include <array>
 #include <cstddef>
@@ -11,6 +13,7 @@
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -1035,6 +1038,46 @@ void expect_stop(Run run) {
     OA_CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 99);
 }
 
+/// Runs a call that must end the program and checks what it says on the way out.
+template <typename Run>
+void expect_stop_saying(std::string_view message, Run run) {
+    int ends[2]{};
+    OA_CHECK(pipe(ends) == 0);
+    expect_stop([&] {
+        dup2(ends[1], STDERR_FILENO);
+        run();
+    });
+    close(ends[1]);
+    std::string said;
+    char part[256];
+    for (ssize_t count = 0; (count = read(ends[0], part, sizeof part)) > 0;)
+        said.append(part, static_cast<size_t>(count));
+    close(ends[0]);
+    OA_CHECK(said.find(message) != std::string::npos);
+}
+
+void check_unreadable_list() {
+    const auto folder = oa::test::make_scratch_directory("mission-units");
+    oa::test::write_damaged_archive(folder / "damaged.hpi", "units.tdf", "[ARAKING]{}");
+    {
+        oa::AssetStore files(folder);
+        files.mount(folder / "damaged.hpi");
+        KingdomsGame game{};
+        game.unit_def_count = 1;
+        Table definitions{};
+        const Table untouched = definitions;
+        units::MissionUnits units{};
+        units.definitions = definitions;
+        units.files = &files;
+        expect_stop_saying("mission unit list: cannot read definition file\n", [&] {
+            units::defs_select_mission_units(game, units, "units.tdf");
+        });
+        units::defs_select_mission_units(game, units, "absent.tdf");
+        OA_CHECK(std::memcmp(&untouched, &definitions, sizeof definitions) == 0);
+    }
+    std::filesystem::remove_all(folder);
+}
+
 void check_load_stops() {
     oa::AssetStore files(std::filesystem::path("no-unit-files"));
     install_list(files, select_units_cases[0]);
@@ -1075,6 +1118,7 @@ int main() {
     check_during_reload();
 #ifndef _WIN32
     check_load_stops();
+    check_unreadable_list();
 #endif
     check_selection();
     const auto waiting = units::not_implemented_routines();

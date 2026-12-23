@@ -6,15 +6,13 @@
 #include "oa/formats/hpi.hpp"
 #include "oa/formats/tdf.hpp"
 #include "oa/kingdoms/data/languages.hpp"
+#include "oa/kingdoms/data/tdf/asset_open.hpp"
 #include "oa/kingdoms/netgame/lobby/roster.hpp"
 #include "oa/kingdoms/sim/ai/knowledge.hpp"
 #include "oa/kingdoms/ui/language.hpp"
 
 #include <array>
 #include <cstdio>
-#include <cstring>
-#include <optional>
-#include <string_view>
 #include <vector>
 
 namespace oa::kingdoms::ui::screens_skirmish {
@@ -23,19 +21,21 @@ namespace {
 namespace ai = sim::ai::knowledge;
 namespace lang = data::languages;
 namespace tdf = formats::tdf;
-using data::tdf::reader::DefinitionDocument;
+namespace reader = data::tdf::reader;
+using reader::DefinitionDocument;
 
 } // namespace
 
 /// Stores the numbered names in their shuffled order.
-struct ComputerNames::Lists {
+struct ComputerNames::Lists : reader::AssetSource {
     ai::AiNameList list{};
     std::vector<KingdomsStringObject> slots{};
     std::vector<ai::AiNameText> strings{};
     lang::TranslationTable language{};
     tdf::Document document{};
     const tdf::Block* section{};
-    std::optional<AssetData> file{};
+    /// Words the names are written with, read only while the names load.
+    const lang::TranslationTable* words{};
 
     ~Lists() {
         lang::translation_table_free(&language);
@@ -51,38 +51,32 @@ struct ComputerNames::Lists {
         (void)lang::load_translation_table(
             &language, assets, oa::kingdoms::ui::language::active_word()
         );
+        load(assets, seed, language);
+    }
+
+    void load(const AssetStore& assets, uint32_t& seed, const lang::TranslationTable& table) {
+        constexpr const char* names_file = "GameData/AINames.tdf";
+        // Each numbered key needs at least a name, an equals sign and a semicolon.
+        constexpr size_t shortest_key = sizeof("Name0=;") - 1;
+        const size_t file_bytes = assets.file_size(names_file);
+        if (file_bytes == 0 || file_bytes > tdf::max_input_bytes)
+            return;
+        const auto count = file_bytes / shortest_key;
+        slots.resize(count);
+        strings.resize(count);
+        list.limit = static_cast<oa_ref32>(count * sizeof(KingdomsStringObject));
+
+        store = &assets;
+        words = &table;
         ai::AiNameHooks hooks{};
         hooks.context = this;
-        hooks.variant = [](void*) -> const char* { return nullptr; };
-        hooks.build_path = [](void*,
-                              const char*,
-                              std::span<char> path,
-                              const char* folder,
-                              const char* stem,
-                              const char* suffix) {
-            std::snprintf(path.data(), path.size(), "%s/%s.%s", folder, stem, suffix);
-        };
-        hooks.file.context = this;
-        hooks.file.open_archived = [](void* p, const char* path) -> void* {
-            auto& n = get(p);
-            return n.file && std::string_view(path) == "GameData/AINames.tdf" ? &*n.file : nullptr;
-        };
-        hooks.file.file_size = [](void*, void* f) {
-            return static_cast<int32_t>(static_cast<AssetData*>(f)->bytes.size());
-        };
-        hooks.file.seek = [](void*, void*, int32_t) {};
-        hooks.file.read = [](void*, void* f, void* target, int32_t size) {
-            std::memcpy(
-                target, static_cast<AssetData*>(f)->bytes.data(), static_cast<size_t>(size)
-            );
-            return size;
-        };
-        hooks.file.file_flag = [](void*, void* f) {
-            return static_cast<AssetData*>(f)->archived ? 1 : 0;
-        };
+        hooks.variant = reader::base_variant;
+        hooks.build_path = reader::write_base_path;
+        hooks.file = reader::asset_open_hooks(*this);
+        // A list that does not parse leaves no names: the file is optional.
         hooks.file.describe =
             [](void* p, DefinitionDocument&, void* bytes, int32_t size, int32_t flag, const char*) {
-                auto& n = get(p);
+                auto& n = static_cast<Lists&>(*static_cast<reader::AssetSource*>(p));
                 (void)tdf::parse_text(
                     &n.document,
                     static_cast<const char*>(bytes),
@@ -91,7 +85,6 @@ struct ComputerNames::Lists {
                     nullptr
                 );
             };
-        hooks.file.close = [](void* p, void*) { get(p).file.reset(); };
         hooks.section = [](void* p, DefinitionDocument&, const char* name) {
             auto& n = get(p);
             n.section = tdf::find_child(n.document.root, name);
@@ -107,18 +100,8 @@ struct ComputerNames::Lists {
             std::snprintf(out, capacity, "%s", value ? value : fallback);
             return value ? 1 : 0;
         };
-        hooks.lookup = [](void* p, const char* key) { return get(p).label(key); };
+        hooks.lookup = [](void* p, const char* key) { return lang::translate(get(p).words, key); };
         hooks.release = [](void* p, DefinitionDocument&) { tdf::document_free(&get(p).document); };
-
-        // Each numbered key needs at least a name, an equals sign and a semicolon.
-        file = assets.read_if_present("GameData/AINames.tdf");
-        if (!file || file->bytes.size() > tdf::max_input_bytes)
-            return;
-        constexpr size_t shortest_key = sizeof("Name0=;") - 1;
-        const auto count = file->bytes.size() / shortest_key;
-        slots.resize(count);
-        strings.resize(count);
-        list.limit = static_cast<oa_ref32>(count * sizeof(KingdomsStringObject));
         ai::sim_load_ai_names(list, {slots, strings, 0}, seed, hooks);
     }
 
@@ -140,6 +123,12 @@ ComputerNames::~ComputerNames() = default;
 
 void ComputerNames::load(const AssetStore& assets, uint32_t& seed) {
     lists_->load(assets, seed);
+}
+
+void ComputerNames::load(
+    const AssetStore& assets, uint32_t& seed, const data::languages::TranslationTable& words
+) {
+    lists_->load(assets, seed, words);
 }
 
 const char* ComputerNames::next() {

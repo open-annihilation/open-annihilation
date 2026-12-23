@@ -7,8 +7,10 @@
 #include "oa/kingdoms/ui/screens_skirmish.hpp"
 #include "oa/kingdoms/ui/screens_skirmish/dialogs.hpp"
 #include "oa/kingdoms/ui/screens_skirmish/room.hpp"
+#include "oa/kingdoms/ui/screens_skirmish/seating.hpp"
 
 #include "oa/test/check.hpp"
+#include "oa/test/damaged_archive.hpp"
 #include "oa/test/game_data.hpp"
 #include "oa/test/scratch_directory.hpp"
 
@@ -2205,6 +2207,22 @@ void name_cycle(const oa::AssetStore& store) {
     OA_CHECK(initial == battle->game.players[1].name);
 }
 
+// A name list that cannot be read leaves the computers without names and draws nothing.
+void damaged_names(const std::filesystem::path& folder) {
+    const auto archive = folder / "names.hpi";
+    oa::test::write_damaged_archive(
+        archive, "GameData/AINames.tdf", "[AI_NAMES]{Name0=Ada;Name1=Bea;Name2=Cyd;}"
+    );
+    oa::AssetStore store(folder);
+    store.mount(archive);
+    constexpr uint32_t start = 7;
+    uint32_t seed = start;
+    ComputerNames names;
+    names.load(store, seed);
+    OA_CHECK(names.next() == nullptr);
+    OA_CHECK(seed == start);
+}
+
 void walk(const oa::AssetStore& store) {
     auto battle = std::make_unique<Battle>();
     PlayerProfiles profiles;
@@ -3401,6 +3419,7 @@ int main(int argc, char** argv) {
         auto battle = std::make_unique<Battle>();
         OA_CHECK(!room.open(oa::AssetStore(path), root, *battle));
         OA_CHECK(room.notice().empty());
+        damaged_names(path);
         std::filesystem::remove_all(path);
     }
     return oa::test::check_exit_status();

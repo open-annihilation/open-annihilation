@@ -4,6 +4,7 @@
 // Every installed definition tree, including earlier versions hidden by later archives.
 #include "oa/formats/hpi.hpp"
 #include "oa/formats/tdf.hpp"
+#include "oa/kingdoms/data/tdf/asset_open.hpp"
 #include "oa/kingdoms/data/tdf/reader.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
@@ -76,12 +77,8 @@ struct File {
     tdf::OwnedDocument tree{};
 };
 
-void check_file(
-    const std::string& source,
-    const std::string& path,
-    std::span<const uint8_t> bytes,
-    bool archived
-) {
+/// Finds the pin of a file by its bytes, or null for contents not installed.
+const Pin* find_pin(const char* source, const char* path, std::span<const uint8_t> bytes) {
     Digest input;
     for (const auto b : bytes)
         input.byte(b);
@@ -90,11 +87,22 @@ void check_file(
             return item.input < key;
         }
     );
-    if (pin == std::end(pins) || pin->input != input.value) {
-        std::fprintf(stderr, "%s/%s has unexpected contents\n", source.c_str(), path.c_str());
-        OA_CHECK(false);
+    if (pin != std::end(pins) && pin->input == input.value)
+        return pin;
+    std::fprintf(stderr, "%s/%s has unexpected contents\n", source, path);
+    return nullptr;
+}
+
+void check_file(
+    const std::string& source,
+    const std::string& path,
+    std::span<const uint8_t> bytes,
+    bool archived
+) {
+    const Pin* pin = find_pin(source.c_str(), path.c_str(), bytes);
+    OA_CHECK(pin != nullptr);
+    if (pin == nullptr)
         return;
-    }
     ++seen[pin - pins];
     File file{bytes, archived};
     reader::DefinitionDocument document;
@@ -152,6 +160,39 @@ void check_file(
     OA_CHECK(actual.value == pin->tree);
 }
 
+/// Opens a definition the match reads through the mounted files.
+void check_mounted(const oa::AssetStore& store, const char* path) {
+    struct Mounted : reader::AssetSource {
+        tdf::OwnedDocument tree{};
+        const Pin* pin{};
+        int32_t flag{};
+    } mounted;
+
+    mounted.store = &store;
+    auto hooks = reader::asset_open_hooks(mounted);
+    hooks.describe = [](void* context,
+                        reader::DefinitionDocument&,
+                        void* buffer,
+                        int32_t size,
+                        int32_t flag,
+                        const char* name) {
+        auto& file = static_cast<Mounted&>(*static_cast<reader::AssetSource*>(context));
+        const auto count = static_cast<std::size_t>(size);
+        file.pin = find_pin("mounted", name, {static_cast<const uint8_t*>(buffer), count});
+        file.flag = flag;
+        OA_CHECK(file.tree.parse({static_cast<const char*>(buffer), count}));
+    };
+    reader::DefinitionDocument document;
+    OA_CHECK(reader::open_path(document, path, 0, hooks) == 1);
+    OA_CHECK(mounted.flag == 1);
+    OA_CHECK(mounted.pin != nullptr && mounted.tree.root() != nullptr);
+    if (mounted.pin == nullptr || mounted.tree.root() == nullptr)
+        return;
+    Digest actual;
+    actual.block(*mounted.tree.root());
+    OA_CHECK(actual.value == mounted.pin->tree);
+}
+
 void check_archive(const std::string& source, const oa::HpiArchive& archive) {
     for (const auto& entry : archive.entries()) {
         if (!oa::match_wildcard(entry.path, "*.tdf") && !oa::match_wildcard(entry.path, "*.fbi") &&
@@ -183,6 +224,8 @@ int main() {
         OA_CHECK(!data.archived);
         check_file("loose", name, data.bytes, false);
     }
+    check_mounted(store, "GameData\\AINames.tdf");
+    check_mounted(store, "gamedata\\interface.TDF");
     unsigned files = 0;
     for (std::size_t i = 0; i < std::size(pins); ++i) {
         OA_CHECK(seen[i] == pins[i].copies);

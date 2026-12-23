@@ -23,7 +23,8 @@ marked for reload or switching balance sets after the first check.
 `defs_select_mission_units` opens the unit list from mission string five.
 It keeps slot zero and enables the first matching definition for each
 section name and each side's commander. It leaves the table alone when
-there is no list.
+there is no list. A list that does not parse or cannot be read ends the
+program.
 
 `not_implemented_routines()` lists the player name and mission lookup
 required from the match. `kingdoms-data-defs-units-mission` checks

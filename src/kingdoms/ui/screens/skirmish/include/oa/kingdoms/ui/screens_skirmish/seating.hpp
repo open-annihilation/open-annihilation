@@ -14,6 +14,10 @@ namespace oa {
 class AssetStore;
 }
 
+namespace oa::kingdoms::data::languages {
+struct TranslationTable;
+}
+
 namespace oa::kingdoms::ui::screens_skirmish {
 
 /// The computer players' names, shuffled once, and the words of the menus.
@@ -29,6 +33,15 @@ class ComputerNames {
     /// @param assets mounted game files
     /// @param[in,out] seed random stream of the shuffle
     void load(const AssetStore& assets, uint32_t& seed);
+
+    /// Reads the installed names and shuffles them, with words already loaded.
+    ///
+    /// The object keeps no words of its own, so label() returns the key.
+    /// @param assets mounted game files
+    /// @param[in,out] seed random stream of the shuffle
+    /// @param words the menus' words, used only during the call
+    void
+    load(const AssetStore& assets, uint32_t& seed, const data::languages::TranslationTable& words);
 
     /// Takes the next name, starting over after the last.
     /// @return the name, valid as long as this object, or null without installed names

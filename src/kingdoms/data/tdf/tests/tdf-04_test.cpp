@@ -3,18 +3,26 @@
 
 // A campaign book, a definition file, and the string lists on the book screen.
 
+#include "oa/formats/hpi.hpp"
 #include "oa/formats/tdf.hpp"
 #include "oa/kingdoms/data/tdf.hpp"
+#include "oa/kingdoms/data/tdf/asset_open.hpp"
 #include "oa/kingdoms/data/tdf/reader.hpp"
 
 #include "oa/test/check.hpp"
+#include "oa/test/damaged_archive.hpp"
+#include "oa/test/scratch_directory.hpp"
 
 #include <climits>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <new>
+#include <string>
+#include <string_view>
 
 #ifndef _WIN32
 #include <csignal>
@@ -909,6 +917,125 @@ void check_open_path() {
     OA_CHECK(g_open.closed == 0);
 }
 
+// Reference cases, generated: set zgqjxjjhnh, 2 cases. Do not edit by hand.
+enum FileArchivedBuffer : int8_t { file_archived_opened };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct FileArchivedRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct FileArchivedCase {
+    const char* name{};
+    FileArchivedRef file{};
+    uint32_t opened_archive{};
+    int32_t result{};
+};
+
+inline constexpr FileArchivedCase file_archived_cases[] = {
+    {"loose file", {file_archived_opened, 0}, 1u, 0},
+    {"archived file", {file_archived_opened, 0}, 1u, 1},
+};
+// End of reference cases zgqjxjjhnh.
+
+/// What the description of a mounted file was handed.
+struct AssetOpen : reader::AssetSource {
+    int described = 0;
+    int32_t flag = -1;
+    std::string text;
+
+    int32_t open(const char* path) {
+        described = 0;
+        flag = -1;
+        text.clear();
+        auto hooks = reader::asset_open_hooks(*this);
+        hooks.describe = [](void* context,
+                            reader::DefinitionDocument&,
+                            void* buffer,
+                            int32_t size,
+                            int32_t archived,
+                            const char*) {
+            auto& log = static_cast<AssetOpen&>(*static_cast<reader::AssetSource*>(context));
+            log.described += 1;
+            log.flag = archived;
+            log.text.assign(static_cast<const char*>(buffer), static_cast<std::size_t>(size));
+        };
+        reader::DefinitionDocument document{};
+        return reader::open_path(document, path, 0, hooks);
+    }
+};
+
+void check_asset_open() {
+    namespace fs = std::filesystem;
+    constexpr std::string_view loose = "[LOOSE]{Key=1;}";
+    constexpr std::string_view packed = "[PACKED]{Key=22;}";
+    const auto folder = oa::test::make_scratch_directory("definition-open");
+    fs::create_directories(folder / "gamedata");
+    fs::create_directories(folder / "pack");
+    std::ofstream(folder / "gamedata" / "loose.tdf", std::ios::binary) << loose;
+    std::ofstream(folder / "gamedata" / "empty.tdf", std::ios::binary);
+    std::ofstream(folder / "pack" / "lost.tdf", std::ios::binary) << loose;
+    const oa::HpiWriteFile file{"gamedata/packed.tdf", {packed.begin(), packed.end()}};
+    const auto bytes = oa::write_hpi({&file, 1});
+    std::ofstream(folder / "packed.hpi", std::ios::binary)
+        .write(
+            reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size())
+        );
+    oa::test::write_damaged_archive(folder / "damaged.hpi", "gamedata/damaged.tdf", packed);
+    {
+        oa::AssetStore store(folder);
+        store.mount(folder / "packed.hpi");
+        store.mount(folder / "damaged.hpi");
+        oa::PackLayerSpec layer{};
+        layer.location = folder / "pack";
+        layer.files.push_back({"gamedata/lost.tdf", "lost.tdf"});
+        layer.label = "definitions";
+        OA_CHECK(store.mount_pack_layer(std::move(layer)));
+        fs::remove(folder / "pack" / "lost.tdf");
+
+        AssetOpen opened;
+        opened.store = &store;
+        OA_CHECK(opened.open("gamedata/loose.tdf") == 1);
+        OA_CHECK(opened.described == 1 && opened.text == loose);
+        OA_CHECK(opened.flag == file_archived_cases[0].result);
+        OA_CHECK(opened.open("GameData\\Packed.TDF") == 1);
+        OA_CHECK(opened.described == 1 && opened.text == packed);
+        OA_CHECK(opened.flag == file_archived_cases[1].result);
+        OA_CHECK(!opened.failed);
+
+        for (const char* path : {"gamedata/lost.tdf", "gamedata/damaged.tdf"}) {
+            OA_CHECK(opened.open(path) == 0);
+            OA_CHECK(opened.described == 0);
+            OA_CHECK(opened.failed);
+        }
+        for (const char* path : {"gamedata/absent.tdf", "gamedata/empty.tdf"}) {
+            OA_CHECK(opened.open(path) == 0);
+            OA_CHECK(opened.described == 0);
+            OA_CHECK(!opened.failed);
+        }
+
+        // A file shorter than the size asked for is not described from unset bytes.
+        const auto hooks = reader::asset_open_hooks(opened);
+        void* handle = hooks.open_archived(hooks.context, "gamedata/loose.tdf");
+        OA_CHECK(handle != nullptr);
+        if (handle != nullptr) {
+            char buffer[loose.size() + 1]{};
+            OA_CHECK(hooks.read(hooks.context, handle, buffer, sizeof buffer) == -1);
+            OA_CHECK(opened.failed);
+            hooks.close(hooks.context, handle);
+        }
+        OA_CHECK(hooks.open_loose == nullptr && hooks.describe == nullptr);
+    }
+    fs::remove_all(folder);
+
+    char path[32]{};
+    reader::write_base_path(nullptr, "side", path, "gamedata", "interface", "TDF");
+    OA_CHECK(std::strcmp(path, "gamedata\\interface.TDF") == 0);
+    OA_CHECK(reader::base_variant(nullptr) == nullptr);
+}
+
 struct BookLog {
     const char* steps[48]{};
     int count = 0;
@@ -1747,6 +1874,7 @@ int main() {
     check_clear_string_list();
     check_clear_nested_lists();
     check_open_path();
+    check_asset_open();
     check_unit_catalogue();
     check_campaign_book();
     check_review_cases();

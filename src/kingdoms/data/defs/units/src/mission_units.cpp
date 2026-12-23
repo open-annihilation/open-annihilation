@@ -6,7 +6,7 @@
 #include "oa/kingdoms/data/defs_units/mission_units.hpp"
 
 #include "oa/formats/tdf.hpp"
-#include "oa/kingdoms/data/tdf/reader.hpp"
+#include "oa/kingdoms/data/tdf/asset_open.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -24,50 +24,32 @@ constexpr std::string_view pending[] = {"ui_saved_player_name", "sim_mission_fir
 }
 
 /// Opens an installed definition file and parses its top-level sections.
-struct UnitList {
-    const AssetStore& files;
+struct UnitList : tdf::reader::DefinitionDocument {
     formats::tdf::OwnedDocument document{};
 
-    /// Reads through the same file handles as the unit loader.
-    bool open(const char* path) {
-        tdf::reader::OpenPathHooks hooks{};
-        hooks.context = this;
-        hooks.open_archived = [](void* context, const char* name) -> void* {
-            return static_cast<UnitList*>(context)->files.open(name);
-        };
-        hooks.file_size = [](void*, void* file) {
-            return static_cast<int32_t>(AssetStore::length(static_cast<ResourceFile*>(file)));
-        };
-        hooks.seek = [](void*, void* file, int32_t position) {
-            AssetStore::seek(static_cast<ResourceFile*>(file), static_cast<uint32_t>(position));
-        };
-        hooks.read = [](void*, void* file, void* data, int32_t size) {
-            return AssetStore::read(
-                static_cast<ResourceFile*>(file),
-                {static_cast<uint8_t*>(data), static_cast<size_t>(size)}
-            );
-        };
-        hooks.file_flag = [](void*, void* file) {
-            return static_cast<int32_t>(AssetStore::archived(static_cast<ResourceFile*>(file)));
-        };
-        hooks.describe = [](void* context,
-                            tdf::reader::DefinitionDocument&,
+    /// Reads a list from the mounted files. One that is there but cannot be
+    /// read stops the match: without it every unit would be allowed.
+    /// @return false when there is no list or it is empty
+    bool open(const AssetStore& files, const char* path) {
+        tdf::reader::AssetSource source{&files};
+        auto hooks = tdf::reader::asset_open_hooks(source);
+        hooks.describe = [](void*,
+                            tdf::reader::DefinitionDocument& target,
                             void* data,
                             int32_t size,
                             int32_t flag,
                             const char*) {
-            auto& list = *static_cast<UnitList*>(context);
-            if (!list.document.parse(
+            if (!static_cast<UnitList&>(target).document.parse(
                     static_cast<const char*>(data), static_cast<uint32_t>(size), flag != 0, nullptr
                 ))
                 fail("invalid definition file");
         };
-        hooks.close = [](void*, void* file) {
-            AssetStore::close(static_cast<ResourceFile*>(file));
-        };
-        tdf::reader::DefinitionDocument file{};
         constexpr uint32_t archived = 0;
-        return tdf::reader::open_path(file, path, archived, hooks) != 0;
+        if (tdf::reader::open_path(*this, path, archived, hooks) != 0)
+            return true;
+        if (source.failed)
+            fail("cannot read definition file");
+        return false;
     }
 };
 
@@ -113,8 +95,8 @@ void defs_select_mission_units(const KingdomsGame& game, MissionUnits& units, co
         return;
     if (!units.files)
         fail("missing mission files");
-    UnitList list{*units.files};
-    if (!list.open(path))
+    UnitList list;
+    if (!list.open(*units.files, path))
         return;
 
     const int32_t count = game.unit_def_count;
