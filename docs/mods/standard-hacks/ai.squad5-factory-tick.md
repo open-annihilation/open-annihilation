@@ -50,8 +50,8 @@ The machine that owns the computer player runs its tasks. The hack is part of th
 
 ### Implementation notes
 
-- `computer_player_create` in `src/sim/ai/src/computer_player.cpp` (module `src/sim/ai`) gives task 5 the kind `TaskKind::structures` instead of `TaskKind::idle` when `MatchRules::ai.squad5_factory_tick.enabled` is set. The task itself is `run_structures` in the same file.
-- Tested by `test_squad5_factory_tick` in `src/sim/ai/tests/computer_player_test.cpp` (ctest `ai-computer-player`): an armed factory in squad 5 queues picks only with the hack on. `src/sim/match-runtime/tests/computer_build_test.cpp` (ctest `match-computer-build`) plays a match with every `ai.*` hack on and checks that it replays identically.
+- `computer_player_create` in `src/totala/sim/ai/src/computer_player.cpp` (module `src/totala/sim/ai`) gives task 5 the kind `TaskKind::structures` instead of `TaskKind::idle` when `MatchRules::ai.squad5_factory_tick.enabled` is set. The task itself is `run_structures` in the same file.
+- Tested by `test_squad5_factory_tick` in `src/totala/sim/ai/tests/computer_player_test.cpp` (ctest `ai-computer-player`): an armed factory in squad 5 queues picks only with the hack on. `src/totala/sim/match-runtime/tests/computer_build_test.cpp` (ctest `match-computer-build`) plays a match with every `ai.*` hack on and checks that it replays identically.
 
 ## Full configuration schema
 

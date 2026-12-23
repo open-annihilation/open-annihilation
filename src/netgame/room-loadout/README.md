@@ -21,7 +21,7 @@ package, built it or failed, is a `RoomListState`, and
 accepts it.
 
 Both games call these: the Total Annihilation battle room
-(`src/app/runtime_room_mutators.cpp`, and `src/app/netgame/runtime_net.cpp`
+(`src/totala/app/runtime_room_mutators.cpp`, and `src/totala/app/netgame/runtime_net.cpp`
 for the record) and the Kingdoms network room
 (`src/kingdoms/app/src/lan.cpp`). They differ in four arguments:
 

@@ -812,7 +812,7 @@ value the loader uses for that key. For a unit, a weapon, or a movement
 class that value is the field's default. A key the schema does not hold,
 and any other record, reads 0 for a range and empty text for an equality
 or a substring. The defaults that are not zero or empty are listed in
-[the field schema](../../src/data/field-schema/README.md#defaults-that-are-not-zero-or-empty).
+[the field schema](../../src/totala/data/field-schema/README.md#defaults-that-are-not-zero-or-empty).
 
 A negated need holds exactly when the positive one does not.
 
@@ -1074,7 +1074,7 @@ judged on the records as they stand, so a hook sees earlier writes. The
 needs are the same forms as [6.1 The Lua forms](#61-the-lua-forms). A
 field the record leaves out is read as the value the loader uses. The
 defaults that are not zero or empty are listed in
-[the field schema](../../src/data/field-schema/README.md#defaults-that-are-not-zero-or-empty).
+[the field schema](../../src/totala/data/field-schema/README.md#defaults-that-are-not-zero-or-empty).
 `absent()` asks whether the key is written, not what the default would
 be. A set has `each`, `set`, `scale`, `remove`, a length and `pairs`.
 A set keeps the records `where` selected. A later edit does not add a
@@ -1101,7 +1101,7 @@ metal is painted on the map as a byte), `damage` 0 to 65535, `height`,
 field, and every feature field, comes back as a string. A write of a
 known unit or weapon field is checked first, against the widths and the
 limits in
-[the field schema](../../src/data/field-schema/README.md). A refusal is
+[the field schema](../../src/totala/data/field-schema/README.md). A refusal is
 a Lua error that names the collection, the record, the field and the
 reason. A warning is stored and noted, and the value is kept. A number
 is stored only through the TDF number spelling. A value that is not

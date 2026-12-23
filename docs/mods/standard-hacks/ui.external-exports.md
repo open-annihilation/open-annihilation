@@ -54,8 +54,8 @@ This is a view rule: it changes only what this machine shows and how its own inp
   `enabled`, `live_export`, `lobby_state_export`) and accepts the
   parameters, but publishes nothing: the profile resolves and validates,
   and every value plays exactly as 3.1c does.
-- `src/app/README.md` (Display rules) records the rule.
-- Test: `app-view-rules` (`src/app/view_rules_test.cpp`) checks that turning
+- `src/totala/app/README.md` (Display rules) records the rule.
+- Test: `app-view-rules` (`src/totala/app/view_rules_test.cpp`) checks that turning
   both exports on leaves the match's display rules, the music source and
   the display-mode floor the same as without the hack.
 - Known limit: neither export is implemented. A program that waits for the

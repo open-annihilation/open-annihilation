@@ -45,8 +45,8 @@ Every machine registers the command the same way, so every machine must agree th
 
 ### Implementation notes
 
-- Applied in `console_apply_rules` in `src/ui/console/src/commands.cpp`, which re-registers `LOSType` with the cheat class (`command_class::cheat`) instead of the option class. It reads the rules record field `rules.console.lostype_cheat_group.enabled`. The app calls it when a match starts (`src/app/runtime_console.cpp`).
-- Tests: `ui-console` (`src/ui/console/tests/console_test.cpp`, `test_mod_console_rules`: the command refuses the option mask, runs with the cheat mask and echoes to everyone).
+- Applied in `console_apply_rules` in `src/totala/ui/console/src/commands.cpp`, which re-registers `LOSType` with the cheat class (`command_class::cheat`) instead of the option class. It reads the rules record field `rules.console.lostype_cheat_group.enabled`. The app calls it when a match starts (`src/totala/app/runtime_console.cpp`).
+- Tests: `ui-console` (`src/totala/ui/console/tests/console_test.cpp`, `test_mod_console_rules`: the command refuses the option mask, runs with the cheat mask and echoes to everyone).
 
 ## Full configuration schema
 

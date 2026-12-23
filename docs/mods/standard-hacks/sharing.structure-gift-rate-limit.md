@@ -70,13 +70,13 @@ agree on all three parameters.
 
 ### Implementation notes
 
-- `src/sim/match-runtime/src/structure_gifts.cpp` holds the rule: `Match::begin_share_gift`,
+- `src/totala/sim/match-runtime/src/structure_gifts.cpp` holds the rule: `Match::begin_share_gift`,
   `share_gift_unit`, `end_share_gift` and `give_due_structure_gifts`, which the tick runs last
-  (`src/sim/match-runtime/src/tick.cpp`). The state and its encoding are in
-  `src/sim/match-runtime/include/oa/sim/match_runtime/structure_gifts.hpp`; a match keeps it only
+  (`src/totala/sim/match-runtime/src/tick.cpp`). The state and its encoding are in
+  `src/totala/sim/match-runtime/include/oa/sim/match_runtime/structure_gifts.hpp`; a match keeps it only
   while the rule is on, as the rule-state table `structure-gifts`.
 - The share panel's give action, `Runtime::give_selected_units_to` in
-  `src/app/runtime_team_panels.cpp`, collects the gift and posts the message.
+  `src/totala/app/runtime_team_panels.cpp`, collects the gift and posts the message.
 - It reads `MatchRules::sharing.structure_gift_rate_limit` (`window_ticks`, `immediate_max`,
   `defer_ticks`).
 - Tests: `match-structure-gifts` (`window_and_batches`, `without_the_rule`, `structures_wait`,

@@ -23,7 +23,7 @@ those words would otherwise be taken as the table. Each string is a sound a
 unit plays, or a command a mission script names. A file whose offsets or
 tables break the bounds below is rejected whatever its version, and the unit
 loader then loads the unit without a script
-([unit-spawn](../../sim/unit-spawn/README.md#parsed-asset-adapter)).
+([unit-spawn](../../totala/sim/unit-spawn/README.md#parsed-asset-adapter)).
 
 The section ordering and count limits are bounded parser policy; they prevent
 overlapping tables and excessive allocations, and their diagnostics are the

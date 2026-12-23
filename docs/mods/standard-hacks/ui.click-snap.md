@@ -123,16 +123,16 @@ their own radii and nothing needs to agree between machines.
 - The application reads `ModProfile::ui.click_snap` (`enabled`,
   `mex_default`, `mex_max`, `wreck_default`, `wreck_max`).
 - `Runtime::snapped_build_site` and `Runtime::snapped_reclaim_point` in
-  [src/app/runtime_view_rules.cpp](../../../src/app/runtime_view_rules.cpp)
+  [src/totala/app/runtime_view_rules.cpp](../../../src/totala/app/runtime_view_rules.cpp)
   find the snapped click with `snap_cell`, `click_snap_radius` and
   `yard_has_geothermal_cell` from
-  [src/app/view_rules.cpp](../../../src/app/view_rules.cpp). The narrower
+  [src/totala/app/view_rules.cpp](../../../src/totala/app/view_rules.cpp). The narrower
   cancel reach is `Match::cancel_queued_order` in
-  [src/sim/match-runtime/src/tick_orders.cpp](../../../src/sim/match-runtime/src/tick_orders.cpp),
+  [src/totala/sim/match-runtime/src/tick_orders.cpp](../../../src/totala/sim/match-runtime/src/tick_orders.cpp),
   called with the snapped click from
-  [src/app/runtime_pointer_press.cpp](../../../src/app/runtime_pointer_press.cpp).
+  [src/totala/app/runtime_pointer_press.cpp](../../../src/totala/app/runtime_pointer_press.cpp).
 - `Runtime::shown_match_cursor` in
-  [src/app/runtime_gaf.cpp](../../../src/app/runtime_gaf.cpp) shows the
+  [src/totala/app/runtime_gaf.cpp](../../../src/totala/app/runtime_gaf.cpp) shows the
   Reclaim cursor where a RECLAIM click would snap.
 - Tests: `app-view-rules` (`click_snap_search`, `view_settings_round_trip`,
   `unchosen_snap_radius_not_stored`, `options_dialog_round_trip`) and

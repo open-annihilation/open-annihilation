@@ -51,8 +51,8 @@ The choice is made on the machine of the player who clicks. What it produces is 
 
 ### Implementation notes
 
-- The build-page click is handled in `src/ui/hud/src/order_panel.cpp`; `BuildPanelHost::placement_by_builder` (`src/ui/hud/include/oa/ui/hud/order_panel.hpp`) selects the rule. `src/app/runtime_order_panel.cpp` sets it from the rules record field `units.placement_by_builder.enabled`.
-- A placed item becomes a build order through `Match::issue_mobile_build` (`src/sim/match-runtime/src/tick_orders.cpp`), the same order a building placement gives.
+- The build-page click is handled in `src/totala/ui/hud/src/order_panel.cpp`; `BuildPanelHost::placement_by_builder` (`src/totala/ui/hud/include/oa/ui/hud/order_panel.hpp`) selects the rule. `src/totala/app/runtime_order_panel.cpp` sets it from the rules record field `units.placement_by_builder.enabled`.
+- A placed item becomes a build order through `Match::issue_mobile_build` (`src/totala/sim/match-runtime/src/tick_orders.cpp`), the same order a building placement gives.
 - Tested by `ui-hud-order-panel` (`test_build_panel_placement_by_builder`) for the click, and by `match-unit-rules` (`mobile_unit_built_at_a_site`), in which a mobile builder builds a mobile unit at a site into a finished unit.
 
 ## Full configuration schema

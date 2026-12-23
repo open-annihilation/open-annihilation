@@ -111,8 +111,8 @@ A piece that a script explodes or shatters still breaks into the shipped
 piece's faces: the match makes debris from the shipped model.
 
 `draw` is a check's rasteriser, the third in the tree, beside the flat
-polygon fill (`src/present/src/polygon.cpp`) and the textured piece raster
-(`src/present/model/src/mesh_raster.cpp`). It is not shared with them. The
+polygon fill (`src/totala/present/src/polygon.cpp`) and the textured piece raster
+(`src/totala/present/model/src/mesh_raster.cpp`). It is not shared with them. The
 flat fill draws on a display surface, and the piece raster samples a
 texture onto quads. This check has only positions and a colour per piece,
 and it shears the picture so a hash can see depth. Sharing would pull a

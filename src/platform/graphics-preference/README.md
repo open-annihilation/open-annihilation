@@ -27,7 +27,7 @@ as C names. They decide the adapter of the window's renderer, which SDL
 makes on the adapter the system offers first; the 3D view's graphics device
 already asks SDL for the high-performance one, which ranks a discrete card
 first. The `+stats` overlay names the adapter of each
-([src/app](../../app/README.md)).
+([src/totala/app](../../totala/app/README.md)).
 
 The player's own choice for the program wins over the request: Windows'
 Settings › System › Display › Graphics, and the program settings of NVIDIA's
@@ -38,7 +38,7 @@ them.
 
 The Graphics card setting (`open-annihilation.graphics-card`: Automatic,
 Power saving, High performance) is read before the window opens and applies
-from the next start ([src/app](../../app/README.md), `graphics_card.cpp`).
+from the next start ([src/totala/app](../../totala/app/README.md), `graphics_card.cpp`).
 On Windows, where SDL's Direct3D renderers take the adapter the system
 offers first, it is written as the value Windows' Settings › System ›
 Display › Graphics writes: under

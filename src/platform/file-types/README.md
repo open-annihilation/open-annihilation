@@ -12,7 +12,7 @@ starts the game in that launch's battle room, as `-c FILE` does
 (`Opening::launch`). On Windows and Linux the game does this at run time,
 writing only what differs from what is there. macOS and iOS declare the
 types in the bundle's `Info.plist`
-([src/app/Info.plist.in](../../app/Info.plist.in),
+([src/totala/app/Info.plist.in](../../totala/app/Info.plist.in),
 [platforms/ios/Info.plist.in](../../../platforms/ios/Info.plist.in)). On
 macOS a switch in Settings chooses whether this copy is the default opener
 of each of the eight; a start never replaces a choice made in Finder. On

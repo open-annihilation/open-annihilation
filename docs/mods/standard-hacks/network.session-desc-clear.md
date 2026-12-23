@@ -62,15 +62,15 @@ None with other hacks.
 
 - The profile's `network.session_desc_clear.enabled` becomes
   `WireRules::clear_session_password` in
-  `src/app/netgame/wire_rules_binding.cpp`.
-- `src/netgame/match/src/session_lobby.cpp` copies it to
+  `src/totala/app/netgame/wire_rules_binding.cpp`.
+- `src/totala/netgame/match/src/session_lobby.cpp` copies it to
   `Session::publish_without_password`.
 - `session_update_game_info` in `src/netgame/transport/src/session.cpp` and
   `engine_set_session_desc` in `src/netgame/transport/src/engine.cpp` apply it.
   The engine-side field is `Engine::publish_without_password`.
 - Tests:
   - `join_and_description_messages_carry_what_the_game_sends` in
-    `net-dplay-protocol` (`src/netgame/tests/dplay_protocol_test.cpp`)
+    `net-dplay-protocol` (`src/totala/netgame/tests/dplay_protocol_test.cpp`)
     checks that the republished description has a password field of 0
     and no "password required" flag.
   - `every_rule_maps` in `netgame-wire-rules` checks the binding.

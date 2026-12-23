@@ -3,7 +3,7 @@
 The Game files screen's model (`oa/ui/game_files.hpp`, `oa::ui::game_files`):
 what the screen that brings the player's Total Annihilation files into the
 game's own storage shows, where it goes and what a press or a key on it
-means, with no SDL and no app header. The app (`src/app/game_files_screen.cpp`)
+means, with no SDL and no app header. The app (`src/totala/app/game_files_screen.cpp`)
 maps the import's state onto a `Model`, lays it out with `lay_out` into a
 `Layout` (the UI kit's display list of parts in canvas pixels, in painting
 order, with their controls and the focus order) and paints the parts by

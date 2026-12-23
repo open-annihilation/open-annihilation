@@ -61,14 +61,14 @@ machine must have the same setting.
 
 - The profile's `network.preserve_remote_player_colour.enabled` becomes
   `WireRules::keep_remote_colour` in
-  `src/app/netgame/wire_rules_binding.cpp`.
+  `src/totala/app/netgame/wire_rules_binding.cpp`.
 - The `RecordType::player_info` case in
-  `src/netgame/match/src/net_match.cpp` applies it, using
+  `src/totala/netgame/match/src/net_match.cpp` applies it, using
   `player_info_color_offset` from
-  `src/netgame/include/oa/netgame/records.hpp`.
+  `src/totala/netgame/include/oa/netgame/records.hpp`.
 - Tests:
   - `remote_colour_survives_in_game_blocks` in `net-match`
-    (`src/netgame/match/tests/net_match_test.cpp`) runs with the rule on
+    (`src/totala/netgame/match/tests/net_match_test.cpp`) runs with the rule on
     and off.
   - `every_rule_maps` in `netgame-wire-rules` checks the binding.
 

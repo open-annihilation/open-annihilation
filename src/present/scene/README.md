@@ -11,7 +11,7 @@ Target `oa-present-scene` (headers only):
 
 ## The profile
 
-Total Annihilation fills it in `src/app/ta_render_profile.cpp`, and its runtime hands it out with `Runtime::render_profile` and `Runtime::picture_colours`. Kingdoms fills it in `src/kingdoms/present/scene/src/render_profile.cpp`, and its match gives it the palettes.
+Total Annihilation fills it in `src/totala/app/ta_render_profile.cpp`, and its runtime hands it out with `Runtime::render_profile` and `Runtime::picture_colours`. Kingdoms fills it in `src/kingdoms/present/scene/src/render_profile.cpp`, and its match gives it the palettes.
 
 ### What belongs in it
 
@@ -33,7 +33,7 @@ A member arrives with the first backend that reads it.
 
 `minimap` (`oa/present/scene/minimap_source.hpp`, `oa::present::scene::MinimapSource`) is the game's map picture and radar colours for the shared radar compositor, `oa/present/drawing/radar.hpp`. `place_radar_picture` asks it for the picture, fits that to the panel and hands both to the game's own scaling step. Its palette indices are ground never seen, a pixel with nothing on it and a shot's dot; the game keeps them current. Null: no minimap. Contact marks are not here: each game draws its own sprites through the compositor's draw step.
 
-`terrain` (`oa/present/scene/terrain_source.hpp`, `oa::present::scene::TerrainSource`) is the map the terrain atlas is built from: 32-pixel cells, each a picture and a place in it, the picture's palette indices, a height at a map pixel, and the map light. A null light, or a light that is off, means no sun. Null terrain: the game has no ground. Total Annihilation fills it from its tile map in `src/app/ta_terrain_source.cpp`, and `Runtime::render_profile` binds the match's map.
+`terrain` (`oa/present/scene/terrain_source.hpp`, `oa::present::scene::TerrainSource`) is the map the terrain atlas is built from: 32-pixel cells, each a picture and a place in it, the picture's palette indices, a height at a map pixel, and the map light. A null light, or a light that is off, means no sun. Null terrain: the game has no ground. Total Annihilation fills it from its tile map in `src/totala/app/ta_terrain_source.cpp`, and `Runtime::render_profile` binds the match's map.
 
 `cursors` (`oa/present/drawing/cursor.hpp`, `oa::present::CursorSet`) is the game's cursor frames and hot spots: one frame of one cursor as palette indices with coverage, or as 1-5-5-5 samples with a colour key. The game chooses the cursor and steps its animation; the set keeps no clock. Null: the game has no cursors, and the system's own pointer shows. Total Annihilation fills it in `Runtime::load_game_cursors`, and `Runtime::apply_hardware_cursor` reads it for the system's pointer.
 
@@ -43,7 +43,7 @@ The game owns the profile and everything it points to, for as long as a match dr
 
 A game's planner works out a `Frame`, and the backend draws `draws` from the first to the last, each over the ones before it. `Draw::kind` says which list holds the draw and `Draw::index` where in it. The backend changes nothing, and whatever a draw points at stays valid until the planner clears the frame.
 
-Total Annihilation plans `oa::app::WorldDrawList` (`src/app/world_draws.hpp`), which is a `Frame` with what its own rasteriser needs besides. Kingdoms' walk records `oa::kingdoms::present::scene::KingdomsFrame` (`src/kingdoms/present/scene`), which adds what only its 16-bit device draws. A shared backend takes a `const Frame&` and never names a derived type.
+Total Annihilation plans `oa::app::WorldDrawList` (`src/totala/app/world_draws.hpp`), which is a `Frame` with what its own rasteriser needs besides. Kingdoms' walk records `oa::kingdoms::present::scene::KingdomsFrame` (`src/kingdoms/present/scene`), which adds what only its 16-bit device draws. A shared backend takes a `const Frame&` and never names a derived type.
 
 - Colours are red, green and blue of 8 bits. A game whose colours hold 5 bits each widens them and gets the same ones back.
 - A 16-bit colour's sixteenth bit does not survive that, so a game whose rasteriser reads it sets `marked` on the square, the particle or the line.

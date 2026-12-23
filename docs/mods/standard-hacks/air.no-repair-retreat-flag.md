@@ -60,9 +60,9 @@ The machine that owns the aircraft applies the rule. The hack is part of the pro
 
 ### Implementation notes
 
-- The test for a marked type is `never_retreats_to_repair` in `src/sim/match-runtime/include/oa/sim/match_runtime/attack_orders.hpp`. It is used in `src/sim/match-runtime/src/tick_missions_air.cpp` (attack and strike orders), `src/sim/match-runtime/src/tick_missions_vtol.cpp` (guard and patrol) and `src/sim/match-runtime/src/tick_missions_vtol_build.cpp` (repair patrol). It reads `MatchRules::air.no_repair_retreat_flag.flag` and the type's `OA_UNIT_DEF_ABILITY_CANT_BE_TRANSPORTED` ability bit.
-- The Move command's cursor and order, and the right-click default order, test `kept_off_pads` in `src/sim/gameplay-input/src/order_cursor.cpp` (module `src/sim/gameplay-input`).
-- Tested by `flagged_aircraft_never_retreat` in `src/sim/match-runtime/tests/order_rules_test.cpp` (ctest `match-order-rules`), for marked and unmarked aircraft with the hack on and off, and by `test_no_repair_retreat_flag` in `src/sim/gameplay-input/tests/order_cursor_test.cpp` (ctest `gameplay-input-order-cursor`) for the Move command and the right-click default order.
+- The test for a marked type is `never_retreats_to_repair` in `src/totala/sim/match-runtime/include/oa/sim/match_runtime/attack_orders.hpp`. It is used in `src/totala/sim/match-runtime/src/tick_missions_air.cpp` (attack and strike orders), `src/totala/sim/match-runtime/src/tick_missions_vtol.cpp` (guard and patrol) and `src/totala/sim/match-runtime/src/tick_missions_vtol_build.cpp` (repair patrol). It reads `MatchRules::air.no_repair_retreat_flag.flag` and the type's `OA_UNIT_DEF_ABILITY_CANT_BE_TRANSPORTED` ability bit.
+- The Move command's cursor and order, and the right-click default order, test `kept_off_pads` in `src/totala/sim/gameplay-input/src/order_cursor.cpp` (module `src/totala/sim/gameplay-input`).
+- Tested by `flagged_aircraft_never_retreat` in `src/totala/sim/match-runtime/tests/order_rules_test.cpp` (ctest `match-order-rules`), for marked and unmarked aircraft with the hack on and off, and by `test_no_repair_retreat_flag` in `src/totala/sim/gameplay-input/tests/order_cursor_test.cpp` (ctest `gameplay-input-order-cursor`) for the Move command and the right-click default order.
 
 ## Full configuration schema
 

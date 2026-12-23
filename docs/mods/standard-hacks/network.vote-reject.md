@@ -102,22 +102,22 @@ hack has no `baseline` preset.
 
 - The profile's `network.vote_reject` becomes `WireRules::vote_reject`,
   `vote_seconds` and `timeout_vote_seconds` in
-  `src/app/netgame/wire_rules_binding.cpp`.
-- `src/netgame/match/src/vote_reject.cpp` (declared in
-  `src/netgame/match/include/oa/netgame/match/vote_reject.hpp`) holds the
+  `src/totala/app/netgame/wire_rules_binding.cpp`.
+- `src/totala/netgame/match/src/vote_reject.cpp` (declared in
+  `src/totala/netgame/match/include/oa/netgame/match/vote_reject.hpp`) holds the
   board, the count and the cooldown.
-- In `src/netgame/match/src/net_match.cpp`:
+- In `src/totala/netgame/match/src/net_match.cpp`:
   - `propose_vote` and the vote message handler send and receive votes;
   - the timeout check opens timeout votes;
   - `net_match_remove_player` turns a removal into a proposal;
   - `net_match_cast_vote` takes the local player's vote.
 - The `Vote` console command is in
-  `src/netgame/console/src/console_commands.cpp`.
+  `src/totala/netgame/console/src/console_commands.cpp`.
 - Tests:
   - `vote_tally_rules`, `votes_reject_on_every_machine`,
     `silence_opens_a_timeout_vote` and
     `timeout_vote_leaves_out_its_target` in `net-match`
-    (`src/netgame/match/tests/net_match_test.cpp`).
+    (`src/totala/netgame/match/tests/net_match_test.cpp`).
   - `every_rule_maps` and `rules_need_their_channel` in
     `netgame-wire-rules`.
 

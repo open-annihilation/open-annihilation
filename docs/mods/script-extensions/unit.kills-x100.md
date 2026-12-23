@@ -99,7 +99,7 @@ script-extensions:
 
 ### Implementation notes
 
-- The match's extra get in `src/sim/match-runtime/include/oa/sim/match_runtime/unit_script_values.hpp` returns the calling unit's kill count (`Unit.veteran_level`) times 100. `unit_script_get_value` in `src/sim/unit-script/include/oa/sim/unit_script.hpp` calls that read for an index outside 1..20.
+- The match's extra get in `src/totala/sim/match-runtime/include/oa/sim/match_runtime/unit_script_values.hpp` returns the calling unit's kill count (`Unit.veteran_level`) times 100. `unit_script_get_value` in `src/sim/unit-script/include/oa/sim/unit_script.hpp` calls that read for an index outside 1..20.
 - Tests:
   - `unit-script-extensions` (`caller_values`: the value at 7 and at 65,535 kills);
   - `data-mod-profile` (the list form mounts it at 32).

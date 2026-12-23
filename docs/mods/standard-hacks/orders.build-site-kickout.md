@@ -124,33 +124,33 @@ on all three parameters, which are part of the profile hash.
 
 - The rules record is `MatchRules::orders.build_site_kickout`
   (`OrdersBuildSiteKickout` in
-  `src/data/match-rules/include/oa/data/match_rules/records.inc`), with
+  `src/totala/data/match-rules/include/oa/data/match_rules/records.inc`), with
   the fields `place_over_own_units`, `kickout` and `retry_limit`.
-- `Match::building_site` in `src/sim/match-runtime/src/tick_construction.cpp`
+- `Match::building_site` in `src/totala/sim/match-runtime/src/tick_construction.cpp`
   applies the placement rule. The build cursor's site test is in
-  `src/app/runtime_world_draw.cpp`.
+  `src/totala/app/runtime_world_draw.cpp`.
 - `GroundMissions::clear_build_site` in
-  `src/sim/match-runtime/src/tick_missions_kickout.cpp` runs the kickout.
+  `src/totala/sim/match-runtime/src/tick_missions_kickout.cpp` runs the kickout.
   `Match::keep_build_site_kickout` in the same file adds the rule-state
   table `build-site-kickout` (eight bytes per unit slot), only when
   `kickout` is on.
 - The blocked-site waits are in
-  `src/sim/match-runtime/src/tick_missions_build.cpp` (ground builders)
-  and `src/sim/match-runtime/src/tick_missions_vtol_build.cpp` (builder
+  `src/totala/sim/match-runtime/src/tick_missions_build.cpp` (ground builders)
+  and `src/totala/sim/match-runtime/src/tick_missions_vtol_build.cpp` (builder
   aircraft).
 - Tests:
   - `blocked_site_retries`, `kickout_clears_own_units`,
     `kickout_moves_off_costly_frames`, `aircraft_builders` and
     `drag_sends_units_ahead` in `match-order-rules`
-    (`src/sim/match-runtime/tests/order_rules_test.cpp`).
+    (`src/totala/sim/match-runtime/tests/order_rules_test.cpp`).
   - `kickout_clears_the_turned_footprint` in `match-unit-rules`
-    (`src/sim/match-runtime/tests/unit_rules_test.cpp`): a ground builder
+    (`src/totala/sim/match-runtime/tests/unit_rules_test.cpp`): a ground builder
     whose building is turned east clears the turned footprint and leaves a
     unit beside it.
   - `own_units_refuse_without_the_rule`, `own_units_pass_with_the_rule`,
     `outline_over_each_unit` and `other_parameters_leave_the_cursor_alone`
     in `match-build-cursor`
-    (`src/sim/match-runtime/tests/build_cursor_test.cpp`).
+    (`src/totala/sim/match-runtime/tests/build_cursor_test.cpp`).
 
 ## Full configuration schema
 

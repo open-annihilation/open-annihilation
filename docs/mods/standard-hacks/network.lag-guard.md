@@ -73,12 +73,12 @@ None with other hacks.
 ### Implementation notes
 
 - The profile's `network.lag_guard.gap_ms` becomes
-  `WireRules::lag_guard_ms` in `src/app/netgame/wire_rules_binding.cpp`.
+  `WireRules::lag_guard_ms` in `src/totala/app/netgame/wire_rules_binding.cpp`.
 - `lag_guard_step` in `src/base/game-loop/src/coordinator.cpp`
   (declared with `LagGuard` in
   `src/base/game-loop/include/oa/base/game_loop.hpp`) makes the decision.
 - `NetworkPlay::net_simulation_step`, `net_remote_silence_ms` and
-  `net_pause_key` in `src/app/netgame/runtime_net.cpp` apply it and show
+  `net_pause_key` in `src/totala/app/netgame/runtime_net.cpp` apply it and show
   the notices.
 - Tests:
   - `test_lag_guard` in `game-loop-coordinator`

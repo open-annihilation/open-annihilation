@@ -50,9 +50,9 @@ The damage reaction runs on the machine that owns the damaged unit, which for a 
 
 ### Implementation notes
 
-- The rules record is `AiCommanderKeepsOrdersWhenDamaged` (`rules.ai.commander_keeps_orders_when_damaged.enabled`) in `src/data/match-rules/include/oa/data/match_rules/records.inc`.
-- `retaliate` in `src/sim/weapon-execution/src/retaliation.cpp` skips the computer player's alert, and its draw, when the hack is on.
-- With the hack off, the damage alert in `src/sim/match-runtime/src/tick_damage.cpp` calls `hold_capturer_builds` (`src/sim/match-runtime/src/computer_host.cpp`) and clears the unit's orders.
+- The rules record is `AiCommanderKeepsOrdersWhenDamaged` (`rules.ai.commander_keeps_orders_when_damaged.enabled`) in `src/totala/data/match-rules/include/oa/data/match_rules/records.inc`.
+- `retaliate` in `src/totala/sim/weapon-execution/src/retaliation.cpp` skips the computer player's alert, and its draw, when the hack is on.
+- With the hack off, the damage alert in `src/totala/sim/match-runtime/src/tick_damage.cpp` calls `hold_capturer_builds` (`src/totala/sim/match-runtime/src/computer_host.cpp`) and clears the unit's orders.
 - Tests: ctest `weapon-retaliation` (`commander_keeps_orders`) and `match-computer-build` (`computer_rules_through_the_match`).
 
 ## Full configuration schema

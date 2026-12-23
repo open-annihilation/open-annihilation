@@ -53,8 +53,8 @@ Aiming and firing happen on the machine that owns the shooter; the shot it fires
 
 ### Implementation notes
 
-- `launch_pitch` in `src/sim/ballistics/src/ballistic.cpp` takes the high angle under `BallisticParameters::accept_high_arc` (`src/sim/ballistics/include/oa/sim/ballistics.hpp`). The ballistics module does not read the rules itself.
-- `ballistic_parameters` in `src/sim/weapon-execution/include/oa/sim/weapon_execution/weapon_keys.hpp` fills `accept_high_arc` from the rules record field `weapons.high_arc_ballistic.enabled`; the targeting, aiming and launch paths (`src/sim/match-runtime/src/targeting.cpp`, `src/sim/match-runtime/src/tick_host_weapons.cpp`) build their parameters through it.
+- `launch_pitch` in `src/totala/sim/ballistics/src/ballistic.cpp` takes the high angle under `BallisticParameters::accept_high_arc` (`src/totala/sim/ballistics/include/oa/sim/ballistics.hpp`). The ballistics module does not read the rules itself.
+- `ballistic_parameters` in `src/totala/sim/weapon-execution/include/oa/sim/weapon_execution/weapon_keys.hpp` fills `accept_high_arc` from the rules record field `weapons.high_arc_ballistic.enabled`; the targeting, aiming and launch paths (`src/totala/sim/match-runtime/src/targeting.cpp`, `src/totala/sim/match-runtime/src/tick_host_weapons.cpp`) build their parameters through it.
 - Tested by `combat-state-ballistic` (`high_arc_matches`, pitch samples with and without the switch) and `weapon-retaliation` (`reach_under_rules`, which checks that the rule reaches the solver's inputs).
 
 ## Full configuration schema

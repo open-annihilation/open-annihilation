@@ -38,7 +38,7 @@ the game finds in `GameStartFacts::battle_renderer`.
 
 That is all a game needs to run when `--game` names it. To be looked for on the
 player's disk, offered in the picker and remembered as the game played last, it
-also needs a row in the run loop's table in `src/app/main.cpp`. The fixture has
+also needs a row in the run loop's table in `src/totala/app/main.cpp`. The fixture has
 none: it has no files to find.
 
 ## 2. Give the shell its hooks

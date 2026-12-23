@@ -102,9 +102,9 @@ stride sit elsewhere, with its own canvas, end rule, end result, keys,
 screen clear and open flags,
 and on a palette whose colours are wider than a byte. It links no
 presenter. Total Annihilation's movie, its record, presenter, palette size
-and eight entry points, is `oa-present-movie` in `src/present`
-(`tools/layout/tiers.txt` row `src/present totala`). This module is shared,
-so that presenter stays in `src/present`.
+and eight entry points, is `oa-present-movie` in `src/totala/present`
+(`tools/layout/tiers.txt` row `src/totala/present totala`). This module is
+shared, so that presenter stays with its game.
 
 ## Director
 

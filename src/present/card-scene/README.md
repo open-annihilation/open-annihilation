@@ -41,9 +41,9 @@ The terrain stage (`terrain_stage.cpp`, `oa/present/card_scene/full_terrain.hpp`
 `MaterialsStage` answers for a face's texture name, a sprite's
 `scene::PictureName` and the terrain source's name. A game that names none
 draws its own pictures, as does a frame with no pack installed. Total
-Annihilation's battles read a pack through their own stages in `src/app`.
+Annihilation's battles read a pack through their own stages in `src/totala/app`.
 
 The tests under `tests/` need no game. `app-full-sprites`, `app-full-models`
 and `app-full-effects` hold the stages to Total Annihilation's own pictures,
-so they stay with it in `src/app`. `kingdoms-app-renderer-ladder` and
+so they stay with it in `src/totala/app`. `kingdoms-app-renderer-ladder` and
 `kingdoms-app-card-models` hold them to Kingdoms' in `src/kingdoms/app`.

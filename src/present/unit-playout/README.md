@@ -46,7 +46,7 @@ match and a recorded game played back are drawn the same way.
   tick after it. A slot the playout does not follow gives nothing, and the
   frame draws it as the simulation has it. The runtime's draw paths reach it
   through `MatchPresentation::playout` and `mirrored_pose`
-  (`src/app/match_models.hpp`), which draw the units of players in use with
+  (`src/totala/app/match_models.hpp`), which draw the units of players in use with
   `OA_PLAYER_STATUS_MIRRORED` from it; a player in use but free or closed
   is followed here, but its units are drawn where the simulation has them.
 - `frame_time_between(tick_before, tick, fraction)` places a frame drawn
@@ -222,7 +222,7 @@ local units and empty slots are left alone; that the players followed are
 those the simulation does not run here; and that observing and resetting
 throw nothing.
 
-`--check-unit-playout` (`src/app/runtime_unit_playout_check.cpp`,
+`--check-unit-playout` (`src/totala/app/runtime_unit_playout_check.cpp`,
 `native-unit-playout`) draws it in the application's frames: the skirmish's
 other player taken as another machine's, its records, with the runner's
 speed and route head, arriving within the steps in 3.1c's bursts, its

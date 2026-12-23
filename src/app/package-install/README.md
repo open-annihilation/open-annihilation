@@ -16,9 +16,9 @@ and is copied by `install_oaexp`, which writes the table's files and a
 installs into `Brains/<id>`. A key layout installs into `Keys/<id>`. A
 graphics pack installs into `Graphics/<id>`. The module has no SDL: the game's runtime
 shows what it asks
-and answers (`src/app/runtime_mod_install.cpp`,
-"Mod packages" in [src/app](../README.md#mod-packages-oamod) and
-"Map packs" in [src/app](../README.md#map-packs-oamap)).
+and answers (`src/totala/app/runtime_mod_install.cpp`,
+"Mod packages" in [src/totala/app](../../totala/app/README.md#mod-packages-oamod) and
+"Map packs" in [src/totala/app](../../totala/app/README.md#map-packs-oamap)).
 
 ## Entry points
 
@@ -132,7 +132,7 @@ A new kind is wired in five places, and nowhere in the generic files:
   staged files need a check of their own).
 - Its line in `add_library` in this module's `CMakeLists.txt`.
 - Its entry in `kKinds` in `src/kinds.cpp`.
-- Its branch in each function of `src/app/runtime_package_kinds.cpp`.
+- Its branch in each function of `src/totala/app/runtime_package_kinds.cpp`.
   `package_options` is where the runtime hands the hooks their `context`,
   and `package_changed` is where the app takes in what a change put in place.
 - Its test `app-package-install-<kind>`.
@@ -733,7 +733,7 @@ a replace that fails leaves the previous record as it was.
 
 The native checks `native-mod-install`, `native-library-install` and
 `native-language-install` (`docs/development/testing.md`,
-[src/app](../README.md#the-library)) install packages in the game itself.
+[src/totala/app](../../totala/app/README.md#the-library)) install packages in the game itself.
 
 ## Limitations
 

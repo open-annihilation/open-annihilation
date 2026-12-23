@@ -25,7 +25,7 @@ tables this module already kept are unchanged.
   name, `lay_out`, `act` and `closed`) into the `ScreenRegistry`, beside its
   screens. `NoticeRequest` and `PromptRequest` describe a notice and a
   prompt. The OA layer reads the registries and shows the requests
-  (`src/app/README.md`). An extension reaches them through its table:
+  (`src/totala/app/README.md`). An extension reaches them through its table:
   `register_settings_pages`, `register_screens`, and the services
   `open_kit_screen`, `show_notice` and `ask_prompt` (`extension.hpp`,
   version 15).

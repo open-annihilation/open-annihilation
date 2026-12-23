@@ -78,7 +78,7 @@ endforeach()
 # video capture, showing a folder and the game's window are the app
 # shell's, and that list sets OA_PROCESS_SPAWNING and OA_TOUCH_FIRST on its
 # own targets.
-get_filename_component(oa_capability_app_dir "${CMAKE_CURRENT_LIST_DIR}/../src/app" ABSOLUTE)
+get_filename_component(oa_capability_app_dir "${CMAKE_CURRENT_LIST_DIR}/../src/totala/app" ABSOLUTE)
 set_property(SOURCE "${oa_capability_app_dir}/director_output.cpp"
   "${oa_capability_app_dir}/startup.cpp"
   "${oa_capability_app_dir}/runtime_update_install.cpp"

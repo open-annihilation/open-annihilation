@@ -4,7 +4,7 @@
 # The OAMOD registry, catalogue 1: every meaning an oamod.yaml can name, with
 # its type, its 3.1c baseline and its default. tools/gen_mod_registry.py turns
 # it into the engine's tables (src/data/mod-profile/src/registry_table.inc) and
-# records (src/data/match-rules and src/data/mod-profile); the mod-registry-sync
+# records (src/totala/data/match-rules and src/data/mod-profile); the mod-registry-sync
 # test fails when they differ from what this file gives.
 #
 # One entry per meaning: identity and layout values, limits, unit-script

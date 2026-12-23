@@ -65,16 +65,16 @@ in a game that allows watching.
 
 - The profile's `network.host_stays_as_watcher.enabled`
   (`src/data/mod-profile`) becomes `WireRules::host_stays_watching`
-  in `src/app/netgame/wire_rules_binding.cpp`.
-- `src/app/netgame/runtime_net.cpp` passes it to the match with
+  in `src/totala/app/netgame/wire_rules_binding.cpp`.
+- `src/totala/app/netgame/runtime_net.cpp` passes it to the match with
   `Match::set_host_stays_watching` when a network match starts.
 - `Match::advance_local_outcome` and `Match::become_watcher` in
-  `src/sim/match-runtime/src/tick_missions.cpp` apply it, and send
+  `src/totala/sim/match-runtime/src/tick_missions.cpp` apply it, and send
   `WatchNotice::host_watching`.
-- `src/app/runtime_sides.cpp` shows the message.
+- `src/totala/app/runtime_sides.cpp` shows the message.
 - Tests:
   - `defeated_host_stays_watching` in `match-commander-rule`
-    (`src/sim/match-runtime/tests/commander_rule_test.cpp`) covers the
+    (`src/totala/sim/match-runtime/tests/commander_rule_test.cpp`) covers the
     host with the rule, the host without it, and a guest with it.
   - `every_rule_maps` in `netgame-wire-rules` checks the binding.
 

@@ -33,7 +33,7 @@ The Graphics page offers four renderers
 Legacy 3D is the third. It is two things at once:
 
 1. **A rung of the renderer chain.** Each built-in renderer builds on the one
-   it falls back to (`kBuiltIn`, `src/app/runtime_renderers.cpp:104`). Legacy
+   it falls back to (`kBuiltIn`, `src/totala/app/runtime_renderers.cpp:104`). Legacy
    3D's rung is the Full tier's presentation, the battlefield drawn on the
    card (`RendererAccess::battlefield_attach`, which calls
    `set_full_presentation`). Full 3D's rung adds only "the turned view placed
@@ -41,12 +41,12 @@ Legacy 3D is the third. It is two things at once:
    *contains* Legacy 3D's rung, and the default (top-down) view of both is the
    same Full tier: their frames at the default camera are identical.
 2. **A second turned-view module.** Legacy 3D's own scene, model cards,
-   card renderer and pick in `src/app` (28 files, 55,278 lines, 33,263 of
+   card renderer and pick in `src/totala/app` (28 files, 55,278 lines, 33,263 of
    them outside tests) and its own folder of shaders (15 stages, 1,862
    lines) are the turned view as release 0.9.3 drew it, kept beside Full
    3D's `renderer_live_*` so that Full 3D could change without moving its
    pixels. The runtime drives either through one body: `FullTurned` and a
-   twin of it for Legacy 3D (`src/app/runtime_live_renderer.cpp:291` and
+   twin of it for Legacy 3D (`src/totala/app/runtime_live_renderer.cpp:291` and
    l.335) give the two modules' types and routines the same names, and
    compile-time branches (l.140, 150, 1796, 1802, 1873, 1990, 2187, 2325,
    2765) hold where they differ. `Runtime::use_turned_module` (l.1298)
@@ -131,7 +131,7 @@ Nothing needs to move before deletion.
 
 ### How the step down happens
 
-`Runtime::run_full_3d_check_if_due` (`src/app/runtime_renderers.cpp:254`)
+`Runtime::run_full_3d_check_if_due` (`src/totala/app/runtime_renderers.cpp:254`)
 runs once per 3D device, adapter and engine build, at the first frame of a
 match that may turn its view, in the game's own window on a real video
 driver. A headless check, a director and a video driver that draws no window
@@ -141,7 +141,7 @@ never run it unless `--fail-full-3d-check` asks. It then:
   can be made, it calls `step_down_from_full_3d` with "no graphics device
   could be made" (l.272-280);
 - **places a test scene** of 1,152 vertices on the card
-  (`run_full_3d_check`, `src/app/full_3d_check.hpp`) and holds each, bit for
+  (`run_full_3d_check`, `src/totala/app/full_3d_check.hpp`) and holds each, bit for
   bit, to where the processor places it. A difference calls
   `step_down_from_full_3d` with the vertex that differed (l.300).
 
@@ -209,7 +209,7 @@ The first new rung is what Legacy 3D gives a failing card today, without
 Legacy 3D's code. Full 3D already draws its turned view with the processor's
 placement whenever its context forbids the card's:
 `renderer_live_gpu::Context::placement_allowed`
-(`src/app/renderer_live_gpu.hpp:153`) set false makes `draws_placements`
+(`src/totala/app/renderer_live_gpu.hpp:153`) set false makes `draws_placements`
 false (`renderer_live_gpu.cpp:2482`), the runtime then asks for no
 placements (`inputs.models_placed_on_card`, `runtime_live_renderer.cpp:1811`),
 and each model gives its own processor-placed vertices, as on a card without
@@ -231,8 +231,8 @@ The record stays `full-3d-unusable.gpu-<interface>` with its failure kind
 could not be made, `src/app/shell/include/oa/app/shell/renderer_records.hpp:194`),
 read as the rung it names: `check` the processor's placement, `card` turning
 refused. The main menu's notice ("Full 3D could not start on this graphics
-card, so the game now uses Legacy 3D...", `src/app/runtime_notices.cpp:62`
-and `src/app/include/oa/app/interface_words.hpp:194`) says instead what the
+card, so the game now uses Legacy 3D...", `src/totala/app/runtime_notices.cpp:62`
+and `src/totala/app/include/oa/app/interface_words.hpp:194`) says instead what the
 player loses, and `TurnedCardReason::placement_refused`, which nothing sets,
 goes.
 
@@ -249,7 +249,7 @@ goes.
   dialog reads the same word and takes the same case.
 - **`open-annihilation.hardware-acceleration`** without a renderer key
   already reads `full` as Full 3D (`renderer_for`); nothing changes.
-- **`--renderer=legacy-3d`** (`src/app/startup.cpp:2313`) and **`--legacy-3d`**
+- **`--renderer=legacy-3d`** (`src/totala/app/startup.cpp:2313`) and **`--legacy-3d`**
   (`Options::legacy_3d`, `startup.cpp:1300`, read in `Runtime::asked_renderer`
   and `off_screen_turned_on_card`) run as Full 3D for one release with a
   warning naming the change, then are refused. During that release
@@ -291,7 +291,7 @@ down change; the module stays, unused by the product.
    go, with their translations in `languages/interface.tdf` (l.5112, l.7672-7696),
    the comments of `engine_settings/dialog.hpp` and the cases of `dialog_test.cpp`,
    `acceleration_status_test.cpp` and `renderer_registry_test.cpp` that name
-   Legacy 3D; `Options::legacy_3d`'s comment in `src/app/include/oa/app/app.hpp`
+   Legacy 3D; `Options::legacy_3d`'s comment in `src/totala/app/include/oa/app/app.hpp`
    (l.1231-1235, l.1254) follows the flag. Every row locked
    "Needs Legacy 3D or Full 3D" reads "Needs Full 3D"
    (`settings_rows.cpp:1635`, l.4049; `acceleration_status.cpp:176`;
@@ -301,7 +301,7 @@ down change; the module stays, unused by the product.
 6. Documents: `docs/settings.md`, `docs/command-line.md`, `docs/director.md`,
    `docs/mods/graphics-pack-guide.md`, `docs/mods/graphics-pack-standard.md`,
    [pluggable-renderers.md](pluggable-renderers.md), and the READMEs of
-   `src/app`, `src/formats/graphics-pack`, `src/present/gpu-world`,
+   `src/totala/app`, `src/formats/graphics-pack`, `src/present/gpu-world`,
    `src/present/materials`, `src/present/renderer`, `src/ui/engine-settings`,
    `src/platform/preferences`, `src/kingdoms/app` and
    `src/kingdoms/present/live`.
@@ -348,7 +348,7 @@ after.
    `renderer_hooks.hpp`, `runtime_engine_settings.cpp`,
    `runtime_present.cpp`, `live_unit_shading.hpp`,
    `live_picture_replacements_test.cpp`, `renderer_live_gpu_test.cpp`,
-   `sun_shadow_frame_test.cpp`, `src/app/CMakeLists.txt`,
+   `sun_shadow_frame_test.cpp`, `src/totala/app/CMakeLists.txt`,
    `src/present/renderer/include/oa/present/renderer.hpp`,
    `src/present/gpu-world/include/oa/present/gpu_world/sun_shadows.hpp` and
    `src/present/shader-packs/include/oa/present/shader_packs/unit_shading.hpp`.

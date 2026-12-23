@@ -47,8 +47,8 @@ file's findings rule by rule. Rules:
                          are left out;
   tier-virtual,          virtual, throw and the heap-allocating standard
   tier-throw,            containers (HEAP_CONTAINERS) in the core, base and
-  tier-heap-container    simulation tiers (TIER_PATTERNS: src/core/, src/base/,
-                         src/sim/, src/data/campaign/, and the same directories
+  tier-heap-container    simulation tiers (TIER_PATTERNS: src/totala/core/, src/base/,
+                         src/sim/, src/totala/data/campaign/, and the same directories
                          under src/<game>/), outside their tests. A Kingdoms
                          tree starts from an empty baseline: every finding
                          there fails, and the baseline cannot grow to allow
@@ -175,17 +175,17 @@ RULES = (
 # Where an offset comment describes a file's byte layout: the game data
 # decoders and the saved-game code. A '*' matches one directory name, so a
 # game tree (src/kingdoms/formats/, src/totala/data/persist/) is covered too.
-FORMAT_PATTERNS = ("src/formats/", "src/*/formats/", "src/data/persist/", "src/*/data/persist/")
+FORMAT_PATTERNS = ("src/formats/", "src/*/formats/", "src/totala/data/persist/", "src/*/data/persist/")
 # The core, base and simulation tiers, where per-tick state has no virtual
 # dispatch, exceptions or heap-allocating containers: the core records,
 # base's arithmetic, geometry and timing, the simulation's modules, and the
 # campaign files the scenario reads. A '*' matches one directory name, so
 # src/*/sim/ covers src/kingdoms/sim/ the way src/sim/ is covered.
 TIER_PATTERNS = (
-    "src/core/", "src/*/core/",
+    "src/totala/core/", "src/*/core/",
     "src/base/", "src/*/base/",
     "src/sim/", "src/*/sim/",
-    "src/data/campaign/", "src/*/data/campaign/",
+    "src/totala/data/campaign/", "src/*/data/campaign/",
 )
 # The Kingdoms tree starts from an empty baseline. A finding there fails
 # from the file's first line, and --update cannot record an allowance for

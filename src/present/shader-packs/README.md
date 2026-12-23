@@ -56,7 +56,7 @@ sun mask, vertex inputs and sample masks.
 
 - `oa-present-materials` reads a pack's shader folders into its lookup
   (`installed_pack.cpp`).
-- The live renderer (`src/app`) binds the set, compiles each shader when its
+- The live renderer (`src/totala/app`) binds the set, compiles each shader when its
   device first draws, routes the units a shader draws past the card, and
   draws them with the shader over the finished scene.
 

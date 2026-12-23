@@ -3,7 +3,7 @@
 The core of the Full tier's drawing, in which the graphics card draws the
 battlefield itself: a command list that says what one frame asks the card
 to draw, and the executor that runs it on SDL's renderer. The Full tier
-(`src/app/runtime_full.cpp`) builds a frame of the whole battlefield from
+(`src/totala/app/runtime_full.cpp`) builds a frame of the whole battlefield from
 the planner's draw list through its stages (`src/present/card-scene/include/oa/present/card_scene/runtime_full.hpp`,
 `src/present/card-scene/include/oa/present/card_scene/full_fog.hpp`) and runs it here. The standard tier and the Basic
 tier, which present frames the processor drew, never reach it, and no
@@ -101,7 +101,7 @@ existing behaviour changes.
   pixel by its coverage, which is what anti-aliased models need later.
   With `keep_half` the target keeps the half at any factor, which a
   `blend_reduce` reads; the half's pixels count with the target's. The
-  Full tier's world target (`src/app/runtime_full.cpp`) is one: the
+  Full tier's world target (`src/totala/app/runtime_full.cpp`) is one: the
   battlefield drawn at the Enhanced anti-aliasing row's factor and reduced
   by `resolve` from zoom 1 up, or drawn at zoom 1 and reduced by
   `blend_reduce` below it.
@@ -207,8 +207,8 @@ bytes of the supersampled targets, which it never checks.
 
 ## Known limitations
 
-- Wired into the match for the Full tier (`src/app/README.md`): the Full
-  tier (`src/app/runtime_full.cpp`) draws the whole battlefield through
+- Wired into the match for the Full tier (`src/totala/app/README.md`): the Full
+  tier (`src/totala/app/runtime_full.cpp`) draws the whole battlefield through
   the executor, the terrain from the terrain atlas's pages, the fog's
   passes, the sprite and model stages' batches and the painters'
   darkening quads, with the painters' overlay canvas laid over it.
@@ -221,7 +221,7 @@ bytes of the supersampled targets, which it never checks.
   smooths the edge there too.
 - The frames the Full tier runs here are held to the processor's
   picture on SDL's software renderer alone (`native-render-tiers`,
-  `src/app/README.md`); the golden images of whole frames the design
+  `src/totala/app/README.md`); the golden images of whole frames the design
   names are not made yet.
 - The composed darken and minimum modes and the pixel-art sampling mode
   are exercised only on renderers that take them; the software renderer

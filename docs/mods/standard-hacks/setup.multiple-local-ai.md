@@ -59,7 +59,7 @@ of the profile hash, so every machine plays under the same profile.
 
 ### Implementation notes
 
-- `handle_panel_event` in `src/ui/frontend-multiplayer/src/battleroom.cpp`
+- `handle_panel_event` in `src/totala/ui/frontend-multiplayer/src/battleroom.cpp`
   seats another computer player without reading `setup.multiple_local_ai`.
   The profile still parses the hack.
 - Test: `ui-multiplayer-lobby-rules` (`test_several_computers`) seats two

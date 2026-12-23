@@ -102,15 +102,15 @@ host's dealt teams differently. The hack is part of the profile hash.
 
 ### Implementation notes
 
-- The rules are in `src/ui/frontend-multiplayer/src/team_rules.cpp`
+- The rules are in `src/totala/ui/frontend-multiplayer/src/team_rules.cpp`
   (`receive_team_number`, `alliance_requested`, `resend_alliances`, `dealt_team_count`,
   `deal_teams`, `alliances_by_position`), which the battle room and the network match share.
-- The battle room applies them in `src/ui/frontend-multiplayer/src/battleroom.cpp` (the
+- The battle room applies them in `src/totala/ui/frontend-multiplayer/src/battleroom.cpp` (the
   player-team and alliance records, the resend after a player's block, and
   `lobby_run_setup_command` for `+autoteam` and `+randomteam`).
-- The game applies team records and alliance requests in `src/netgame/match/src/net_match.cpp`, and
+- The game applies team records and alliance requests in `src/totala/netgame/match/src/net_match.cpp`, and
   the in-game `+autoteam` is `net_match_deal_teams`, which the console reaches through
-  `src/app/netgame/runtime_console_network.cpp`.
+  `src/totala/app/netgame/runtime_console_network.cpp`.
 - It reads `MatchRules::teams.team_number_alliances` (`bit7_keeps_alliances`,
   `lobby_rebroadcast`).
 - Tests: `ui-multiplayer-team-rules`, `ui-multiplayer-lobby-rules` (`test_team_records`,

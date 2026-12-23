@@ -42,8 +42,8 @@ its baseline holds a count per directory or file that may only go down; when
 your change removes some, lower the count in the same change (see
 [Checks](#checks)).
 
-The newer simulation modules under `src/sim`, `src/sim/air` and
-`src/sim/ai` show most of these rules in practice: plain structs, free
+The newer simulation modules under `src/sim`, `src/totala/sim/air` and
+`src/totala/sim/ai` show most of these rules in practice: plain structs, free
 functions over the canonical `World`, and no exceptions, virtual functions
 or standard library containers. Copy them rather than the older code under
 `src/sim`.
@@ -84,12 +84,12 @@ with no reason given.
 ### Share the canonical records (load-bearing)
 
 Every system reads and writes game state through the canonical records in
-`src/core` (`Game`, `Unit`, `Player`, `UnitDef`, `WeaponDef`, ...) and the
+`src/totala/core` (`Game`, `Unit`, `Player`, `UnitDef`, `WeaponDef`, ...) and the
 `World` that owns them. Do not add per-module copies of unit, player or
 world records. Pass the records themselves (`const oa::Unit&`,
 `const oa::Player&`) instead of copying their fields into intermediate
 structs. State that has no 3.1c layout yet lives in a side table indexed by
-unit slot and declared by the module that owns it, never in `src/core`.
+unit slot and declared by the module that owns it, never in `src/totala/core`.
 
 - **Why:** with one copy of the state, saving, loading, the trace and every
   system agree. Copies drift, and a save written from one copy loses what
@@ -112,17 +112,17 @@ bool unit_selectable(const SelectableUnit& unit);
 
 ### Keep packed record layouts pinned (load-bearing)
 
-The records in `src/core` are packed (`#pragma pack(1)`). Each has an
+The records in `src/totala/core` are packed (`#pragma pack(1)`). Each has an
 `OA_ASSERT_SIZE`, and every named field an `OA_ASSERT_OFFSET`. Never reorder,
 unpack or unpin a record. To name part of a byte array that code reads by
 part, split the array so that every other offset stays where it was, and add
-the new field's offset assert. `src/core` headers compile as C11 and as C++20.
+the new field's offset assert. `src/totala/core` headers compile as C11 and as C++20.
 
 - **Why:** save files hold these records byte for byte. The asserts turn a
   layout slip into a compile error instead of a corrupt save, and the C11
   headers keep the records usable from C and from any language that binds to
   C.
-- **Applies to:** `src/core`, and any other record declared packed and pinned.
+- **Applies to:** `src/totala/core`, and any other record declared packed and pinned.
 - **Checked by:** the compiler; the `core-types-*` and `core-world-*` tests
   compile the headers in both languages.
 
@@ -154,9 +154,9 @@ was wrong and where.
   platform and makes each read's bounds visible. The input is players' files,
   third-party add-ons and what other players' machines send, which can be
   damaged or hostile.
-- **Applies to:** `src/formats`, `src/data/defs`, `src/data/persist`, any code that
+- **Applies to:** `src/formats`, `src/totala/data/defs`, `src/totala/data/persist`, any code that
   reads a file, and every decoder of network messages and recordings
-  (`src/netgame`, `src/session/demo`, `src/ui/frontend-multiplayer`).
+  (`src/netgame`, `src/totala/netgame`, `src/totala/session/demo`, `src/totala/ui/frontend-multiplayer`).
 - **Checked by:** review; a malformed-input test for every decoder (see
   [testing.md](testing.md#malformed-input)); the sanitizer build in CI.
 
@@ -184,7 +184,7 @@ or the iteration order of hashed containers. One exception is allowed: an
 object's address may be the key of a container that only finds that
 object's own record and is never walked in the key's order, so that the
 address changes how long a lookup takes and never what it finds
-(`Match::order_bucket` in `src/sim/match-runtime`).
+(`Match::order_bucket` in `src/totala/sim/match-runtime`).
 
 Floating point needs care of its own, because the same source can round
 differently from one compiler or processor to the next:
@@ -200,7 +200,7 @@ differently from one compiler or processor to the next:
   simulation code with both turned off (`-ffp-contract=off -fno-fast-math`,
   or the equivalent `/fp:strict`), and never turn them on for a target.
   Where a module cannot count on its build settings, it rounds each step
-  through an intermediate the compiler must keep, as `src/sim/air`
+  through an intermediate the compiler must keep, as `src/totala/sim/air`
   does.
 - Prefer the operations IEEE 754 rounds exactly: addition, subtraction,
   multiplication, division, square root and conversions. A host maths
@@ -279,7 +279,7 @@ engine, or to a project that builds on the engine, by name or by path.
 
 | Thing | Rule | Example |
 |---|---|---|
-| Module directory | `src/<group>/<module>`, kebab-case | `src/sim/detection` |
+| Module directory | `src/<group>/<module>`, kebab-case | `src/totala/sim/detection` |
 | Main public header | `include/oa/<group>/<module>.hpp`, hyphens as underscores | `oa/sim/mission_units.hpp` |
 | Further headers | `include/oa/<group>/<module>/<file>.hpp` | `oa/data/persist/save_units.hpp` |
 | Namespace | `oa::<group>::<module>`, hyphens as underscores | `oa::sim::detection` |
@@ -292,7 +292,7 @@ engine, or to a project that builds on the engine, by name or by path.
 | Record fields | what the field holds; a `?` comment marks a tentative name; bytes the engine only carries are named by role and position | `sight_bonus`, `block_after_unit_defs` |
 | Flag bits | one named constant per bit, named by what the bit does | `OA_UNIT_FLAG_SELECTED` |
 | Module seam | `<Name>Hooks` struct (see [Seams](#seams-between-modules)) | `ParalysisHooks` |
-| Test file | `<module>/tests/<name>_test.cpp` | `src/sim/detection/tests/detection_test.cpp` |
+| Test file | `<module>/tests/<name>_test.cpp` | `src/totala/sim/detection/tests/detection_test.cpp` |
 | ctest name | lowercase words joined by hyphens: what it tests (the module, its group and module, or the area of a family of tests), then a case when there are several. `native-` begins exactly the native checks, whose command is the game or a `tools/check_native_*.py` script; `-data` ends a case that reads the installed game; `-selftest` ends a check's test of itself; never the word `test` | `sim-detection`, `unit-health`, `match-trace`, `hpi-data`, `native-saveload`, `style-ratchet-selftest` |
 | Format modules | named after the format; three take fixed names | `objects3d` (3DO), `fnt` (fonts), `smacker` (SMK) |
 
@@ -374,7 +374,7 @@ known, is a real state and keeps its name.
   wrong name misleads every later reader. A name from the code's own use, a
   marked tentative one, or a plain statement of the bytes' role says what
   is known and no more.
-- **Applies to:** every record, constant and flag bit, in `src/core` and
+- **Applies to:** every record, constant and flag bit, in `src/totala/core` and
   elsewhere.
 - **Checked by:** `style-ratchet`, which counts names that number what they
   do not know (`name-unknown`), names built from offsets, and `unk_` names
@@ -399,10 +399,10 @@ uses depends on its layer (default; maintainer to confirm):
 
 | Layer | Directories today | Rule |
 |---|---|---|
-| core | `src/core` | C11 records: plain C structs, no standard library containers, exceptions or virtual functions; layouts pinned |
-| base, sim | `src/base/game-math` and the geometry, timers and sine table in `src/ui/services`; `src/sim/*`, `src/sim/*`, `src/sim/*`, `src/sim/ai`, `src/sim/*`, `src/sim/ballistics`, `src/sim/scenario`, `src/sim/session`, and `src/sim/*` except the renderer and sprite animation | In code a simulation tick runs, and in the state it keeps: no exceptions, no virtual dispatch and no heap-allocating containers. `std::array`, `std::span`, `std::optional`, `<bit>` and `<algorithm>` are allowed. |
-| formats, data | `src/formats/*`, `src/data/defs`, `src/data/persist`, and the SQSH writer in `src/ui/services` | C++20; decoders take a byte span; errors are returned as values and no exception crosses the public interface; format libraries do not open files themselves |
-| platform, present, audio, media, ui, netgame, session, app | `src/platform`, `src/platform/preferences/*`, `src/present`, `src/present/world-renderer`, `src/sim/sprite-animation`, `src/audio`, `src/media`, `src/ui/*`, `src/ui/*`, `src/netgame`, `src/netgame/*`, `src/session/demo`, `src/app`, `src/app/netgame`, and the rest of `src/ui/services` (cursor, input, labels, preferences, console commands) | C++20, the standard library and virtual interfaces allowed; exceptions stay inside a layer. At the extension table a hook, or a check-host entry, reports an error by throwing `std::runtime_error`; the engine catches a hook's at the call and handles it as the hook's documentation says (`extension.hpp`); a hook documented as one that must not throw does not throw |
+| core | `src/totala/core` | C11 records: plain C structs, no standard library containers, exceptions or virtual functions; layouts pinned |
+| base, sim | `src/base/game-math` and the geometry, timers and sine table in `src/ui/services`; `src/sim/*`, `src/sim/*`, `src/sim/*`, `src/totala/sim/ai`, `src/sim/*`, `src/totala/sim/ballistics`, `src/totala/sim/scenario`, `src/totala/sim/session`, and `src/sim/*` except the renderer and sprite animation | In code a simulation tick runs, and in the state it keeps: no exceptions, no virtual dispatch and no heap-allocating containers. `std::array`, `std::span`, `std::optional`, `<bit>` and `<algorithm>` are allowed. |
+| formats, data | `src/formats/*`, `src/totala/data/defs`, `src/totala/data/persist`, and the SQSH writer in `src/ui/services` | C++20; decoders take a byte span; errors are returned as values and no exception crosses the public interface; format libraries do not open files themselves |
+| platform, present, audio, media, ui, netgame, session, app | `src/platform`, `src/platform/preferences/*`, `src/present`, `src/totala/present`, `src/sim/sprite-animation`, `src/audio`, `src/media`, `src/ui/*`, `src/ui/*`, `src/netgame`, `src/totala/netgame`, `src/totala/session/demo`, `src/app`, `src/totala/app`, and the rest of `src/ui/services` (cursor, input, labels, preferences, console commands) | C++20, the standard library and virtual interfaces allowed; exceptions stay inside a layer. At the extension table a hook, or a check-host entry, reports an error by throwing `std::runtime_error`; the engine catches a hook's at the call and handles it as the hook's documentation says (`extension.hpp`); a hook documented as one that must not throw does not throw |
 | tests and tools | every `tests/` directory, `tests`, `tools`, `tools/oa-tool` | C++20 and the standard library; see [Tests](#tests) |
 
 `src/ui/services` holds code of three layers until the layout pass
@@ -446,7 +446,7 @@ With the table go these rules:
 When a simulation operation finds its state broken, or is given input it
 cannot use, it returns an error value, or, inside a match, notes the fault
 in the match's fault record and stops, leaving what it had done
-(`Match::fault`, `fault.hpp` in `src/sim/match-runtime`; default;
+(`Match::fault`, `fault.hpp` in `src/totala/sim/match-runtime`; default;
 maintainer to confirm). The application reads the record after each tick
 and reports it as a simulation error, and a load or a check stops with it.
 Add no exceptions to tick code.
@@ -677,7 +677,7 @@ a record.
   unnoticed.
 - **Applies to:** all engine code and documentation.
 - **Checked by:** review; `style-ratchet` counts offset comments outside
-  the file-format directories (`src/formats`, `src/data/persist`).
+  the file-format directories (`src/formats`, `src/totala/data/persist`).
 
 ```cpp
 // Good
@@ -734,7 +734,7 @@ shell table is `oa::app::ShellExtension` in
 `src/app/shell/include/oa/app/shell/extension.hpp`, a module of the `shared`
 tier: long options, switches, usage text, and the session's startup, ready,
 shutdown, frame and release. The Total Annihilation table is
-`oa::app::Extension` in `src/app/include/oa/app/extension.hpp`. A hook is a
+`oa::app::Extension` in `src/totala/app/include/oa/app/extension.hpp`. A hook is a
 member of one table. Each library is registered with `oa_add_extension`
 (`cmake/OaExtensions.cmake`). `GAME shell` or `GAME totala` (the default)
 chooses the table its init fills. `SHELL_INIT` fills the shell table as
@@ -744,7 +744,7 @@ and the release function its registration names runs when that game shuts
 down. The shell context is kept until the process exits. The engine
 combines each table by the rules its header states. A hook no extension
 fills keeps the engine's behaviour. Network play is the engine's own: the
-engine always registers `oa-app-netgame` (`src/app/netgame`), which takes
+engine always registers `oa-app-netgame` (`src/totala/app/netgame`), which takes
 the 3.1c network switches and runs the multiplayer screens, the networked
 match and the replay of recorded games. A project that builds the game may
 register further extensions, and engine code never refers to one. An
@@ -768,17 +768,17 @@ on, any change to a kit header raises the version, though the kit stays
 provisional and changes as the engine's screens need.
 A hook reports an error by throwing `std::runtime_error`, as the engine
 code around it does. The engine calls every hook through one guarded call,
-`call_hook` (`src/app/include/oa/app/hook_call.hpp`), which catches what
+`call_hook` (`src/totala/app/include/oa/app/hook_call.hpp`), which catches what
 the hook throws before it reaches engine code and handles it as the hook's
 documentation says: the paragraph on errors in `extension.hpp` says which
 errors are raised as the engine's own, which are reported while the
-engine carries on, and which hooks must not throw. [src/app/README.md](../../src/app/README.md) describes the table and the
+engine carries on, and which hooks must not throw. [src/totala/app/README.md](../../src/totala/app/README.md) describes the table and the
 frozen members.
 
 - **Why:** an extension that is not part of the engine must be able to
   build on it without the engine naming it, and to tell, at compile time,
   whether the engine it builds against offers the contract it expects.
-- **Applies to:** `src/app`, `src/app/netgame`, `src/ui/kit/include`,
+- **Applies to:** `src/app`, `src/totala/app`, `src/ui/kit/include`,
   `src/ui/screen-registry`, `cmake/OaExtensions.cmake`, `run.sh`.
 - **Checked by:** `runtime-surface-names` and `runtime-surface-selftest`
   (`tools/check_runtime_surface.py`, within
@@ -886,16 +886,16 @@ them in code that predates the rule:
 
 | Area | `tier-virtual` | `tier-heap-container` | What they are |
 |---|---|---|---|
-| `src/sim/match-runtime` | 42 | 47 | the match's service, spawn, script and attack-order interfaces; the match's own unit, order, trace and ground-mission tables |
-| `src/sim/unit-spawn` | 30 | 14 | the spawn and runtime-type hosts; the loaded types and legacy views |
-| `src/sim/combat-state` | 16 | 17 | the spawn-geometry, target-search, intelligence and attack hosts; the weapon registry and projectile tables |
+| `src/totala/sim/match-runtime` | 42 | 47 | the match's service, spawn, script and attack-order interfaces; the match's own unit, order, trace and ground-mission tables |
+| `src/totala/sim/unit-spawn` | 30 | 14 | the spawn and runtime-type hosts; the loaded types and legacy views |
+| `src/totala/sim/combat-state` | 16 | 17 | the spawn-geometry, target-search, intelligence and attack hosts; the weapon registry and projectile tables |
 | `src/sim/script-vm`, `src/sim/script-state` | 22 | 16 | the script machine's host; script stacks and threads |
-| `src/sim/ground-orders` | 10 | 17 | the order and movement-map hosts; the path search's heap, trace and worker |
-| `src/sim/map-runtime` | 3 | 32 | the feature asset reader; feature, plot and height tables |
-| `src/sim/simulation-state` | 19 | 0 | the order and unit update hosts |
+| `src/totala/sim/ground-orders` | 10 | 17 | the order and movement-map hosts; the path search's heap, trace and worker |
+| `src/totala/sim/map-runtime` | 3 | 32 | the feature asset reader; feature, plot and height tables |
+| `src/totala/sim/simulation-state` | 19 | 0 | the order and unit update hosts |
 | `src/base/game-loop` | 15 | 0 | the loop's subsystem host |
 | other `src/sim` modules (unit-effects, unit-health, weapon-execution, visibility-state, unit-activation, model-runtime, scenario, spatial-state, unit-movement, world-environment, gameplay-input, unit-script, state-hash) | 63 | 27 | per-module hosts; sight patterns, model pieces, condition lists and small work lists |
-| `src/data/campaign` | 0 | 2 | the campaign's asset lists |
+| `src/totala/data/campaign` | 0 | 2 | the campaign's asset lists |
 
 They go down module by module, each in a change of its own that keeps the
 recorded games and the saved-game digest unchanged:

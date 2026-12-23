@@ -57,7 +57,7 @@ with land units, ships, submarines, hovercraft, aircraft and transports; some
 parts of the game are still missing, and unsupported actions report their
 status instead of failing silently.
 
-- **Core:** the canonical game records in `src/core` (Game, Unit, Player,
+- **Core:** the canonical game records in `src/totala/core` (Game, Unit, Player,
   UnitDef, WeaponDef, FeatureDef, MapPlot) with fixed, asserted layouts;
   `World` owns the live match state.
 - **Formats:** HPI archives with the game's mount order, TDF/FBI, GAF,
@@ -201,34 +201,36 @@ oa-tool decode-pcx INPUT.pcx OUTPUT.ppm|OUTPUT.png
 
 | Path | Contents |
 |---|---|
-| `src/core` | Canonical game records shared by every system (C11-compatible headers) |
+| `src/totala` | What Total Annihilation alone uses, in the same groups as below: its records in `src/totala/core` (C11-compatible headers), its simulation, its screens and the game application, `open-annihilation` (the `oa-game` target), in `src/totala/app` |
+| `src/kingdoms` | What Kingdoms alone uses, in the same groups |
 | `src/base` | Fixed-point arithmetic, geometry and frame timing that every layer above uses |
 | `src/platform` | SDL platform layer |
 | `src/formats` | Game data formats |
 | `src/data` | Game data read through the formats: definitions, campaigns, savegames |
 | `src/sim` | Simulation |
 | `src/present`, `src/audio`, `src/media` | Presentation and sound |
-| `src/ui`, `src/netgame`, `src/session` | Interface, with the multiplayer screens; network play's session and match; the playback of recorded games |
-| `src/app` | The game application, `open-annihilation` (the `oa-game` target) |
+| `src/ui`, `src/netgame` | Interface; network play's sockets and session |
+| `src/app` | The parts of the application every game shares: its window, its Library and its automation endpoint |
 | `tools` | Bootstrap, launcher and check scripts, `oa-tool` and the `oa-platform` probe |
 | `docs` | The conventions, the testing guide and the index of every document |
 | `branding` | The Open Annihilation icon and the icons made from it (`tools/make_icons.py`); not under the project's licence (see [COPYRIGHT](COPYRIGHT)) |
 | `res` | Pictures the game carries: the two main menus the game picker shows ([res/README.md](res/README.md)) |
 
-A module uses modules of its own row and of the rows above it in this
-table, except that the platform layer and the formats do not use each other
+The other rows hold what both games use. Within a game's folder and outside
+it, a module uses modules of its own group and of the groups above it in this
+table, after the canonical records, except that the platform layer and the formats do not use each other
 and the simulation does not use the platform layer. The `engine-layout`
 test (`tools/check_layout.py`) holds the tree to this order.
 
 ## Extending the engine
 
 The game takes optional features through a table of function pointers,
-`src/app/include/oa/app/extension.hpp`, which each extension library fills
+`src/totala/app/include/oa/app/extension.hpp`, which each extension library fills
 once at startup. Network play is one: the engine always registers its
 library, `oa-app-netgame`. A project that adds the engine with
 `add_subdirectory` registers its own extension libraries with
 `oa_add_extension` (`cmake/OaExtensions.cmake`), and the engine combines
-their tables. [src/app/README.md](src/app/README.md) describes the table and
+their tables. [src/totala/app/README.md](src/totala/app/README.md) describes the table and
 how it changes.
 
 ## Documenting code
@@ -331,13 +333,13 @@ your GitHub account, so that your commits are credited to you.
 
 1. [docs/development/conventions.md](docs/development/conventions.md): the code conventions in
    full, and [docs/development/testing.md](docs/development/testing.md): running and writing tests.
-2. [src/core/README.md](src/core/README.md): the canonical game records
+2. [src/totala/core/README.md](src/totala/core/README.md): the canonical game records
    every system shares.
-3. [src/app/README.md](src/app/README.md): the game application, how to add a
+3. [src/totala/app/README.md](src/totala/app/README.md): the game application, how to add a
    screen or overlay, and the extension table.
 4. The README of the module you are changing, such as
    [src/formats/tdf/README.md](src/formats/tdf/README.md) or
-   [src/sim/match-runtime/README.md](src/sim/match-runtime/README.md),
+   [src/totala/sim/match-runtime/README.md](src/totala/sim/match-runtime/README.md),
    and its `tests/` directory. [docs/index.md](docs/index.md) lists every
    document, the module READMEs among them.
 5. [ATTRIBUTIONS.md](ATTRIBUTIONS.md): the third-party components and their

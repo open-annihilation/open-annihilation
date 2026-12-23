@@ -9,7 +9,7 @@ a small file's document takes a few KiB.
 
 ## Who reads it
 
-- `src/data/defs` reads every `units/*.FBI` header (`load_unit_header`), drops
+- `src/totala/data/defs` reads every `units/*.FBI` header (`load_unit_header`), drops
   the unavailable types and sorts the rest by unit name
   (`unit_defs_finalize_catalog`), then reads each kept type's `[UNITINFO]`
   into its `UnitDef` (`load_unit_def`). A key that is present takes its text's

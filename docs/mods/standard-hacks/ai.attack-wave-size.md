@@ -52,8 +52,8 @@ In a network game the machine that hosts the computer player runs its AI and app
 
 ### Implementation notes
 
-- The rules record is `AiAttackWaveSize` (`rules.ai.attack_wave_size.units`) in `src/data/match-rules/include/oa/data/match_rules/records.inc`.
-- `computer_player_create` in `src/sim/ai/src/computer_player.cpp` sets the launch size of both strike tasks from it; `run_strike` in the same file decides when a group attacks.
+- The rules record is `AiAttackWaveSize` (`rules.ai.attack_wave_size.units`) in `src/totala/data/match-rules/include/oa/data/match_rules/records.inc`.
+- `computer_player_create` in `src/totala/sim/ai/src/computer_player.cpp` sets the launch size of both strike tasks from it; `run_strike` in the same file decides when a group attacks.
 - Tests: ctest `ai-computer-player` (`test_attack_wave_size`) and `match-computer-build` (`computer_rules_through_the_match`).
 
 ## Full configuration schema

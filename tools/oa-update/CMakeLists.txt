@@ -46,7 +46,7 @@ add_library(oa-update-core STATIC
   src/window.cpp)
 add_library(oa::update::core ALIAS oa-update-core)
 target_include_directories(oa-update-core PUBLIC include)
-target_include_directories(oa-update-core PRIVATE ${PROJECT_SOURCE_DIR}/src/app/include)
+target_include_directories(oa-update-core PRIVATE ${PROJECT_SOURCE_DIR}/src/totala/app/include)
 target_include_directories(oa-update-core PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_compile_features(oa-update-core PUBLIC cxx_std_20)
 # The root's per-source definitions do not reach a subdirectory target.

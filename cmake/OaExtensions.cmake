@@ -17,7 +17,7 @@
 # <target> is the library that defines <function>, a global C++ function
 # that fills the zeroed table it is given. GAME names that table. totala,
 # the default, is void <function>(oa::app::Extension* table), the Total
-# Annihilation table (src/app/include/oa/app/extension.hpp). shell is
+# Annihilation table (src/totala/app/include/oa/app/extension.hpp). shell is
 # void <function>(oa::app::ShellExtension* table), the shell table
 # (src/app/shell/include/oa/app/shell/extension.hpp). kingdoms is
 # void <function>(oa::kingdoms::app::Extension* table), the Kingdoms table

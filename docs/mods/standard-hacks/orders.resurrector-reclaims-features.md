@@ -39,8 +39,8 @@ Unchanged: the default order (right-click) over a resurrectable feature still re
 
 ### Implementation notes
 
-- The engine applies it in the function that resolves a command into an order, in `src/sim/gameplay-input/src/order_cursor.cpp` (declared in `src/sim/gameplay-input/include/oa/sim/gameplay_input/order_cursor.hpp`). It reads `rules.orders.resurrector_reclaims_features.enabled`.
-- Tests: `test_resurrector_reclaims_features` in `src/sim/gameplay-input/tests/order_cursor_test.cpp` (ctest `gameplay-input-order-cursor`) checks the Reclaim command and the default order over a feature with and without the hack.
+- The engine applies it in the function that resolves a command into an order, in `src/totala/sim/gameplay-input/src/order_cursor.cpp` (declared in `src/totala/sim/gameplay-input/include/oa/sim/gameplay_input/order_cursor.hpp`). It reads `rules.orders.resurrector_reclaims_features.enabled`.
+- Tests: `test_resurrector_reclaims_features` in `src/totala/sim/gameplay-input/tests/order_cursor_test.cpp` (ctest `gameplay-input-order-cursor`) checks the Reclaim command and the default order over a feature with and without the hack.
 
 ## Full configuration schema
 

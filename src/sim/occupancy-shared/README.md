@@ -35,7 +35,7 @@ spans over the game's records.
   Total Annihilation, 7, 6 and 4 in Kingdoms.
 
 The Total Annihilation bindings live in
-[spatial-state](../spatial-state/README.md) and the match's building-site
+[spatial-state](../../totala/sim/spatial-state/README.md) and the match's building-site
 test. Kingdoms' map footprints and its landing test call the same
 placement rules over their own plots. The `sim-occupancy-shared` test
 exercises a second record layout with a single layer, slot-plus-one grid

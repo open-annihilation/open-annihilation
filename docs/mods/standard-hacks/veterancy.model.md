@@ -79,8 +79,8 @@ The shooter's machine works out a hit: it scales the damage by the shooter's dam
 
 ### Implementation notes
 
-- `src/sim/unit-health/src/veterancy.cpp` (declared in `src/sim/unit-health/include/oa/sim/unit_health/veterancy.hpp`) turns kills into the level and each effect. It reads the rules record `veterancy.model` (`VeterancyModel`) and each type's `veterancy_thresholds` and `veterancy_accuracy_rate` through `MatchRulesView`. With the hack off the record holds the baseline values, so the same code gives 3.1c's results.
-- The effects are applied in `src/sim/unit-health/src/unit_health.cpp` (damage taken), `src/sim/weapon-execution/src/weapon_launch.cpp` (damage dealt, accuracy spread and lead), `src/sim/weapon-execution/src/weapon_execution.cpp` (`reload_ticks_after_shot`) and `src/sim/match-runtime/src/tick_missions_build.cpp` (capture).
+- `src/totala/sim/unit-health/src/veterancy.cpp` (declared in `src/totala/sim/unit-health/include/oa/sim/unit_health/veterancy.hpp`) turns kills into the level and each effect. It reads the rules record `veterancy.model` (`VeterancyModel`) and each type's `veterancy_thresholds` and `veterancy_accuracy_rate` through `MatchRulesView`. With the hack off the record holds the baseline values, so the same code gives 3.1c's results.
+- The effects are applied in `src/totala/sim/unit-health/src/unit_health.cpp` (damage taken), `src/totala/sim/weapon-execution/src/weapon_launch.cpp` (damage dealt, accuracy spread and lead), `src/totala/sim/weapon-execution/src/weapon_execution.cpp` (`reload_ticks_after_shot`) and `src/totala/sim/match-runtime/src/tick_missions_build.cpp` (capture).
 - Tested by `unit-health-veterancy` (levels, caps, each parameter alone, counts past 32767, extended capture edges, the victim's thresholds), `match-veterancy-repair` (`veteran_shot_scales_by_both_types`), `weapon-launch` (`veterancy_rules_scale_shots`) and `data-mod-profile` (presets with parameters beside them, `none`, list validation).
 
 ## Full configuration schema

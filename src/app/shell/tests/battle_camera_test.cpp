@@ -4,7 +4,7 @@
 // The battle camera every game shares, through a small game made up here: what
 // the camera remembers and its defaults, the members an adapter must supply,
 // and what it does where a game leaves a member out. Total Annihilation's
-// camera input is src/app/ta_camera_adapter_test.cpp's.
+// camera input is src/totala/app/ta_camera_adapter_test.cpp's.
 #include "oa/app/shell/battle_camera.hpp"
 
 #include "oa/app/shell/battle_camera_state.hpp"

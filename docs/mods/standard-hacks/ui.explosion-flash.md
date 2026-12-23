@@ -74,13 +74,13 @@ neither waits for line of sight.
 
 ### Implementation notes
 
-- `explosion_flash_drawn` in [src/app/view_rules.cpp](../../../src/app/view_rules.cpp)
+- `explosion_flash_drawn` in [src/totala/app/view_rules.cpp](../../../src/totala/app/view_rules.cpp)
   takes the lower of `ModProfile::ui.explosion_flash` and the player's
   `EngineSettings::explosion_flash`; the renderer
-  ([src/app/runtime_match_render.cpp](../../../src/app/runtime_match_render.cpp))
+  ([src/totala/app/runtime_match_render.cpp](../../../src/totala/app/runtime_match_render.cpp))
   reads it as it plans each frame, and never the match.
 - The processor draws each flash through the light table
-  (`blit_world_lit_hotspot`, [src/app/world_draws.cpp](../../../src/app/world_draws.cpp));
+  (`blit_world_lit_hotspot`, [src/totala/app/world_draws.cpp](../../../src/totala/app/world_draws.cpp));
   the graphics card lights by the light table's share without snapping to
   the palette ([src/present/card-scene/src/runtime_full_sprites.cpp](../../../src/present/card-scene/src/runtime_full_sprites.cpp)).
 - Tests: `app-view-rules` (`explosion_flash_follows_the_lower_level`, every

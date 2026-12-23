@@ -108,7 +108,7 @@ if(BUILD_TESTING)
   # test, from the libraries oa-game's sources use, without the SDK and the
   # members definition it may carry.
   add_executable(oa-extension-layout-mismatch EXCLUDE_FROM_ALL
-    layout_mismatch.cpp "${open_annihilation_SOURCE_DIR}/src/app/extension_members.cpp")
+    layout_mismatch.cpp "${open_annihilation_SOURCE_DIR}/src/totala/app/extension_members.cpp")
   target_link_libraries(oa-extension-layout-mismatch PRIVATE oa-app-headers)
   target_link_libraries(oa-extension-layout-mismatch PRIVATE oa-ui-display-layout)
   target_link_libraries(oa-extension-layout-mismatch PRIVATE SDL3::SDL3 ${oa_game_libraries} oa-ui-frontend-dialogs)

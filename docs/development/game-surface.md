@@ -4,9 +4,9 @@ The OA layer ([`src/ui/oa-layer`](../../src/ui/oa-layer/README.md)) reaches a
 game only through two records, declared in
 [`game_surface.hpp`](../../src/app/shell/include/oa/app/shell/game_surface.hpp) and
 [`engine_services.hpp`](../../src/app/shell/include/oa/app/shell/engine_services.hpp).
-[`runtime_game_surface.cpp`](../../src/app/runtime_game_surface.cpp) fills them
+[`runtime_game_surface.cpp`](../../src/totala/app/runtime_game_surface.cpp) fills them
 for Total Annihilation, and
-[`game_surface_test.cpp`](../../src/app/game_surface_test.cpp) fills them for a
+[`game_surface_test.cpp`](../../src/totala/app/game_surface_test.cpp) fills them for a
 game that is nothing else.
 
 The OA layer is Open Annihilation's own interface over a game: Settings, the
@@ -125,7 +125,7 @@ need of the program is one record, `SettingsHost`:
 A null member of the host is a row the game does not have, and the header
 says what the servers then do. Total Annihilation fills the host in
 `Runtime::settings_host`
-([`runtime_engine_settings.cpp`](../../src/app/runtime_engine_settings.cpp)).
+([`runtime_engine_settings.cpp`](../../src/totala/app/runtime_engine_settings.cpp)).
 
 ## The window's members serve every game
 
@@ -271,7 +271,7 @@ whether the number keys select groups, the keys a mod keeps outside the
 layouts). The editor's draft is resolved over `own_keys`' table, and a save
 writes the player's own changes into the Keys folder and has the game load
 its layouts again. Total Annihilation fills the host in
-`src/app/runtime_key_editor.cpp`, and Kingdoms in
+`src/totala/app/runtime_key_editor.cpp`, and Kingdoms in
 `src/kingdoms/app/src/runtime_game_surface.cpp`.
 
 The system's file dialog for Share and Import, and the keyboard's shape, are

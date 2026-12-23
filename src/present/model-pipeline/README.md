@@ -30,7 +30,7 @@ games' Software and Hardware 2D. A game passes its `ModelPolicy`, the shade
 table of the draw's colour set, the draw's team and its own projection of a
 point; nothing in it names a game. Total Annihilation calls it from
 `build_model_image` and `build_shaded_model_image`
-(`src/present/model/src/model_draw.cpp`) for a model marked
+(`src/totala/present/model/src/model_draw.cpp`) for a model marked
 `scene::MeshModel::from_pack`, and keeps its own raster for its own models.
 
 Each game's own records stay in its own module. Its drawing code gathers

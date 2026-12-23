@@ -51,7 +51,7 @@ None of the other standard hacks depend on it.
 
 ### Implementation notes
 
-- `select_fire_mode` in `src/sim/weapon-execution/src/weapon_execution.cpp` (declared in `src/sim/weapon-execution/include/oa/sim/weapon_execution.hpp`) takes the switch from the rules record field `weapons.vlaunch_before_turret.enabled`. It is called by the shot planner in `src/sim/weapon-execution/src/weapon_launch.cpp`, the fire step in `src/sim/weapon-execution/src/weapon_execution.cpp` and the shared shot in `src/sim/match-runtime/src/tick_host_weapons.cpp`.
+- `select_fire_mode` in `src/totala/sim/weapon-execution/src/weapon_execution.cpp` (declared in `src/totala/sim/weapon-execution/include/oa/sim/weapon_execution.hpp`) takes the switch from the rules record field `weapons.vlaunch_before_turret.enabled`. It is called by the shot planner in `src/totala/sim/weapon-execution/src/weapon_launch.cpp`, the fire step in `src/totala/sim/weapon-execution/src/weapon_execution.cpp` and the shared shot in `src/totala/sim/match-runtime/src/tick_host_weapons.cpp`.
 - 3.1c makes this choice once, when the weapon loads; the engine makes it for each shot, with the same result.
 - Tested by `weapon-execution` (the fire mode of a turret-and-vlaunch weapon both ways) and `match-weapon-rules` (`vertical_launch_turret`, which checks the shot leaves straight up only with the hack on).
 

@@ -55,8 +55,8 @@ In a network game the machine that hosts the computer player runs its AI and app
 
 ### Implementation notes
 
-- The rules record is `AiPatrolGroupSize` (`rules.ai.patrol_group_size.units`) in `src/data/match-rules/include/oa/data/match_rules/records.inc`.
-- `run_air_raid` in `src/sim/ai/src/computer_player.cpp` compares the wing's size with it.
+- The rules record is `AiPatrolGroupSize` (`rules.ai.patrol_group_size.units`) in `src/totala/data/match-rules/include/oa/data/match_rules/records.inc`.
+- `run_air_raid` in `src/totala/sim/ai/src/computer_player.cpp` compares the wing's size with it.
 - Tests: ctest `ai-computer-player` (`test_patrol_group_size`, `test_patrol_null_enemy_skip`) and `match-computer-build` (`computer_rules_through_the_match`).
 
 ## Full configuration schema

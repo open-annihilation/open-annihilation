@@ -19,7 +19,7 @@ and features. The module holds no game record.
 
 The walk returns the damage dealt to the shooter's seat and to the others.
 Each caller reports the totals itself: `Match::detonate_area` in
-[match-runtime](../match-runtime/README.md) after an interceptor has set off
+[match-runtime](../../totala/sim/match-runtime/README.md) after an interceptor has set off
 the shots around it, and `net_send_area_tile_damage` in
 [Kingdoms' features](../../kingdoms/sim/features/README.md) at once.
 

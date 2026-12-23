@@ -5,13 +5,13 @@
 """Check that engine code calls the extension tables' hooks only through call_hook.
 
 The hooks are the function pointers of oa::app::Extension and of the
-ReplayHooks an extension fills (src/app/include/oa/app/extension.hpp), of
+ReplayHooks an extension fills (src/totala/app/include/oa/app/extension.hpp), of
 oa::app::ShellExtension and of the ShellSwitchHandler it returns
 (src/app/shell/include/oa/app/shell/extension.hpp). command_line::SwitchHandler
-is a name of ShellSwitchHandler. A game's own app tree (src/<game>/app) is
-read the same way, looking first for include/oa/<game>/app/ and then for
-include/oa/app/, and also under the shell include. Engine code calls them
-through call_hook (src/app/include/oa/app/hook_call.hpp), which catches
+is a name of ShellSwitchHandler. Each game's app tree (src/<game>/app) is
+read, looking first for include/oa/<game>/app/ and then for include/oa/app/.
+The shell's tables are read with Total Annihilation's. Engine code calls them
+through call_hook (src/totala/app/include/oa/app/hook_call.hpp), which catches
 what a hook throws, or through the two calls built on it, which handle the
 error as the hook's documentation says. This check fails when:
 
@@ -62,8 +62,11 @@ DOCUMENTED_TABLES = ("Extension", "ReplayHooks", "ShellExtension")
 TYPE_ALIASES = {
     "SwitchHandler": "ShellSwitchHandler",
 }
-# src/app's invoker, kept so the self-test can rewrite that header alone.
-INVOKER_HEADER = Path("src/app/include/oa/app/hook_call.hpp")
+# The app tree whose tables the engine calls today, and the shell every game shares.
+ENGINE_APP = Path("src/totala/app")
+SHELL = Path("src/app/shell")
+# That tree's invoker, kept so the self-test can rewrite that header alone.
+INVOKER_HEADER = Path("src/totala/app/include/oa/app/hook_call.hpp")
 GAMES = frozenset({"kingdoms", "totala"})
 SOURCE_SUFFIXES = (".c", ".cc", ".cpp", ".h", ".hpp", ".inc", ".mm")
 
@@ -127,11 +130,9 @@ def struct_body(text, name):
 
 
 def app_directories(root):
-    """Returns src/app, then each src/<game>/app, in name order."""
+    """Returns each src/<game>/app, in name order."""
     apps = []
     src = root / "src"
-    if (src / "app").is_dir():
-        apps.append(src / "app")
     if not src.is_dir():
         return apps
     for child in sorted(src.iterdir()):
@@ -143,7 +144,7 @@ def app_directories(root):
 
 
 def game_of(root, app):
-    """Returns the game of src/<game>/app, or None for src/app and any other tree."""
+    """Returns the game of src/<game>/app, or None for any other tree."""
     try:
         parts = app.relative_to(root / "src").parts
     except ValueError:
@@ -157,17 +158,20 @@ def locate(root, app, filename):
     """Returns a header under an app tree, or None when that tree has none.
 
     A game tree is looked up as include/oa/<game>/app/<file> and then as
-    include/oa/app/<file>, under the app's include, its command-line
-    include and its shell include. src/app has no game, so only
-    include/oa/app/<file> is tried. The shell table's header is
-    oa/app/shell/extension.hpp, so its filename is shell/extension.hpp.
+    include/oa/app/<file>, under the app's include and its command-line
+    include, and for ENGINE_APP under the shell's include too. The shell
+    table's header is oa/app/shell/extension.hpp, so its filename is
+    shell/extension.hpp.
     """
     names = []
     game = game_of(root, app)
     if game:
         names.append(f"oa/{game}/app/{filename}")
     names.append(f"oa/app/{filename}")
-    for base in (app / "include", app / "command-line" / "include", app / "shell" / "include"):
+    bases = [app / "include", app / "command-line" / "include"]
+    if app == root / ENGINE_APP:
+        bases.append(root / SHELL / "include")
+    for base in bases:
         for name in names:
             path = base / name
             if path.is_file():
@@ -200,7 +204,7 @@ def app_tables(root, app):
     """Returns (tables, invoker) for one app tree.
 
     tables is {table: {hook: documentation}} for the headers that tree has.
-    invoker is that tree's hook_call.hpp, or None. src/app's headers are
+    invoker is that tree's hook_call.hpp, or None. ENGINE_APP's headers are
     required, as they are the tables the engine calls today.
     """
     tables = {}
@@ -208,23 +212,23 @@ def app_tables(root, app):
     for table, filename in TABLE_FILES.items():
         header = locate(root, app, filename)
         if header is None:
-            if app == root / "src" / "app":
-                raise ValueError(f"src/app: {filename} not found")
+            if app == root / ENGINE_APP:
+                raise ValueError(f"{ENGINE_APP.as_posix()}: {filename} not found")
             continue
         if header not in texts:
             texts[header] = (root / header).read_text(encoding="utf-8")
         hooks = hooks_in(texts[header], table)
         if hooks is None:
-            # src/app's tables are the ones the engine calls today, so a
+            # ENGINE_APP's tables are the ones the engine calls today, so a
             # missing struct there is a broken tree. A game app may declare
             # only some of the tables.
-            if app == root / "src" / "app":
+            if app == root / ENGINE_APP:
                 raise ValueError(f"{header.as_posix()}: struct {table} not found")
             continue
         tables[table] = hooks
     invoker = locate(root, app, "hook_call.hpp")
-    if invoker is None and app == root / "src" / "app":
-        raise ValueError("src/app: hook_call.hpp not found")
+    if invoker is None and app == root / ENGINE_APP:
+        raise ValueError(f"{ENGINE_APP.as_posix()}: hook_call.hpp not found")
     return tables, invoker
 
 
@@ -377,7 +381,7 @@ def check(root):
 
 
 SELF_TEST_TREE = {
-    "src/app/include/oa/app/extension.hpp": """
+    "src/totala/app/include/oa/app/extension.hpp": """
 struct ReplayHooks {
     void* context{};
     /// Steps. It must not throw.
@@ -395,7 +399,7 @@ struct Extension {
     ){};
 };
 """,
-    "src/app/command-line/include/oa/app/command_line.hpp": """
+    "src/totala/app/command-line/include/oa/app/command_line.hpp": """
 struct SwitchHandler {
     void* context{};
     int (*take)(void* context, char letter, const SwitchArguments* arguments, uint32_t* effects){};
@@ -410,7 +414,7 @@ struct ShellExtension {
     void* context{};
 };
 """,
-    "src/app/include/oa/app/hook_call.hpp": """
+    "src/totala/app/include/oa/app/hook_call.hpp": """
 OA_HOOK_ENTRY(Extension, startup, raise);
 OA_HOOK_ENTRY(Extension, speed_changed, must_not_throw);
 OA_HOOK_ENTRY(Extension, check_console, raise);
@@ -418,10 +422,10 @@ OA_HOOK_ENTRY(ShellSwitchHandler, take, raise);
 OA_HOOK_ENTRY(ReplayHooks, step, must_not_throw);
 void call() { table.startup(table.context, runtime); }
 """,
-    "src/app/extension_list.cpp": "void f() { (e.table.*hook)(e.table.context); e.startup(e.context); }\n",
-    "src/app/netgame/extension.cpp": "void f() { replay.step(replay.context); }\n",
-    "src/app/runtime_test.cpp": "void f() { extension.startup(extension.context, r); }\n",
-    "src/app/runtime_good.cpp": """
+    "src/totala/app/extension_list.cpp": "void f() { (e.table.*hook)(e.table.context); e.startup(e.context); }\n",
+    "src/totala/app/netgame/extension.cpp": "void f() { replay.step(replay.context); }\n",
+    "src/totala/app/runtime_test.cpp": "void f() { extension.startup(extension.context, r); }\n",
+    "src/totala/app/runtime_good.cpp": """
 // extension_.startup(extension_.context, *this) in a comment
 const char* text = "extension_.startup(extension_.context, *this)";
 void f() {
@@ -430,8 +434,8 @@ void f() {
     probe.startup(context, runtime);
 }
 """,
-    "src/app/include/oa/app/runtime.hpp": "class Runtime {\n    Extension extension_;\n};\n",
-    "src/app/runtime_other.cpp": """
+    "src/totala/app/include/oa/app/runtime.hpp": "class Runtime {\n    Extension extension_;\n};\n",
+    "src/totala/app/runtime_other.cpp": """
 void f(const command_line::SwitchHandler* handler, const ReplayHooks& replay, Extension table) {
     const auto& chosen = runtime.extension_;
     meteor.step(meteor.context);
@@ -439,7 +443,7 @@ void f(const command_line::SwitchHandler* handler, const ReplayHooks& replay, Ex
     (missions.*handler_of)();
 }
 """,
-    "src/app/runtime_bad.cpp": """
+    "src/totala/app/runtime_bad.cpp": """
 void f() {
     extension_.startup(extension_.context, *this);
     runtime.extension_.speed_changed(
@@ -492,7 +496,7 @@ def self_test():
             path.write_text(text, encoding="utf-8")
         problems = check(root)
         lines = sorted(
-            int(p.split(":")[1]) for p in problems if p.startswith("src/app/runtime_bad.cpp:")
+            int(p.split(":")[1]) for p in problems if p.startswith("src/totala/app/runtime_bad.cpp:")
         )
         expected_bad = [3, 4, 6, 7, 8, 11]
         failures = []
@@ -503,7 +507,7 @@ def self_test():
             failures.append(f"kingdoms direct call: {kingdoms}")
         others = [
             p for p in problems
-            if not p.startswith("src/app/runtime_bad.cpp:")
+            if not p.startswith("src/totala/app/runtime_bad.cpp:")
             and not p.startswith("src/kingdoms/app/runtime_bad.cpp:")
         ]
         if others:

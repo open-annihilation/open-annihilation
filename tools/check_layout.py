@@ -6,8 +6,10 @@
 
 A module is a directory under src/ whose CMakeLists.txt defines targets
 (src/<group>/<module>, or src/<group> itself for a group-level module such
-as src/core). A game's modules sit one directory deeper,
-src/<game>/<group>/<module> (src/kingdoms/sim/x, src/totala/core). The
+as src/totala/core). A game's modules sit one directory deeper,
+src/<game>/<group>/<module> (src/kingdoms/sim/x, src/totala/core). Kingdoms'
+names carry the game; Total Annihilation's do not (src/totala/sim/unit is
+oa-sim-unit, oa/sim/unit). The
 module's group is the layer directory (sim, core), not the game. The check reads
 the build files and sources under --root and the targets a configuration
 defined (--targets, written by cmake/OaLayout.cmake), and fails on:
@@ -42,8 +44,8 @@ defined (--targets, written by cmake/OaLayout.cmake), and fails on:
                module of one game that includes or links a module of the
                other. A module under src/kingdoms or src/boneyards/kingdoms
                is kingdoms, and a module under src/totala is totala. A module
-               outside those trees is not kingdoms; totala stays valid there
-               until the modules move.
+               outside those trees is neither, but one under src/boneyards
+               may be totala: it belongs to that extension's own tree.
                A row that names a module tags that module only: a module
                added under it later needs a row of its own. A row that names
                a directory which is not itself a module tags the modules
@@ -122,8 +124,13 @@ SHARED_TIER = "shared"
 COMPOSITION_TIER = "composition"
 GAME_TIERS = frozenset({"totala", "kingdoms"})
 # The first directory under src/ that names a game's own tree. A module there
-# is src/<game>/<group>/<module>, and its names carry the game.
+# is src/<game>/<group>/<module>.
 GAMES = frozenset({"totala", "kingdoms"})
+# The games whose modules' names carry the game. Total Annihilation's modules
+# keep the names they had before the engine served a second game.
+NAMED_GAMES = frozenset({"kingdoms"})
+# A tree outside src/totala whose modules may be totala.
+EXTENSION_TREE = "src/boneyards/"
 LAYERS = {"core": 1, "base": 2, "platform": 3, "formats": 3, "data": 4, "sim": 5, "unclassified": 5,
           "present": 6, "audio": 6, "media": 6, "ui": 7, "netgame": 7, "session": 7, "app": 8, "boneyards": 9}
 # Pairs of groups in one layer that may not use each other.
@@ -132,7 +139,7 @@ APART = {("platform", "formats"), ("formats", "platform")}
 # unclassified holds Kingdoms code that has no group yet, at the simulation
 # layer, and keeps the simulation's limit on platform.
 FORBIDDEN = {("sim", "platform"), ("unclassified", "platform")}
-# Groups whose directory is itself a module (src/core, not src/core/<module>).
+# Groups whose directory is itself a module (src/totala/core, not src/totala/core/<module>).
 GROUP_LEVEL = {"core", "platform", "present", "audio", "media", "netgame", "app"}
 LIBRARY_TYPES = {"STATIC_LIBRARY", "SHARED_LIBRARY", "MODULE_LIBRARY", "OBJECT_LIBRARY", "INTERFACE_LIBRARY"}
 # Targets that are build infrastructure rather than modules.
@@ -806,7 +813,8 @@ def tier_place(module):
 
     A module under src/kingdoms or src/boneyards/kingdoms is kingdoms, and one
     under src/totala is totala. A module outside those trees keeps the tier
-    its row gives, except that kingdoms names those trees only.
+    its row gives, except that kingdoms names those trees only, and totala
+    those and src/boneyards.
     """
     parts = module.split("/") if module else []
     if (len(parts) >= 3 and parts[0] == "src" and parts[1] == "boneyards"
@@ -826,12 +834,12 @@ def tier_tree(module):
 
 
 def module_identity(module):
-    """Return (game or None, group, submodule or None) of a module directory.
+    """Return (game or None, group, submodule or None), what a module directory's names are made of.
 
-    src/sim/unit is (None, sim, unit). src/core is (None, core, None).
-    src/kingdoms/sim/x is (kingdoms, sim, x). src/totala/core is
-    (totala, core, None). The group is the layer, and the submodule joins
-    any further directories with hyphens.
+    src/sim/unit is (None, sim, unit). src/totala/core is (None, core, None).
+    src/kingdoms/sim/x is (kingdoms, sim, x), and src/totala/sim/unit is
+    (None, sim, unit). The group is the layer, and the submodule joins any
+    further directories with hyphens.
     """
     parts = module.split("/")
     if not parts or parts[0] != "src":
@@ -839,7 +847,7 @@ def module_identity(module):
     rest = parts[1:]
     game = None
     if rest and rest[0] in GAMES:
-        game = rest[0]
+        game = rest[0] if rest[0] in NAMED_GAMES else None
         rest = rest[1:]
     if not rest:
         return game, "", None
@@ -870,7 +878,7 @@ def alias_of(name):
     """
     rest = name[len("oa-"):]
     parts = rest.split("-")
-    if parts and parts[0] in GAMES and len(parts) >= 2:
+    if parts and parts[0] in NAMED_GAMES and len(parts) >= 2:
         game, group, *tail = parts
         if tail:
             return f"oa::{game}::{group}::{'_'.join(tail)}"
@@ -1038,7 +1046,7 @@ class Checker:
         if source_dir and source_dir.startswith("src/"):
             return source_dir
         # A target the root defines belongs to the module that holds all its
-        # sources (oa-game: src/app, and the same under src/<game>/), or, with
+        # sources (oa-game: src/totala/app), or, with
         # no sources, all its include directories, if one does.
         folders = {posixpath.dirname(path) for path in self.targets.sources(name)}
         if not folders:
@@ -1261,7 +1269,7 @@ class Checker:
         src/app or src/platform fails until it has a row of its own. A row that names a directory which
         is not itself a module tags the modules under it. The most specific row wins. A module under
         src/kingdoms or src/boneyards/kingdoms is kingdoms, and a module under src/totala is totala. A
-        module outside those trees is not kingdoms. A shared module's own sources (not its tests) may not
+        module outside those trees is neither, but one under src/boneyards may be totala. A shared module's own sources (not its tests) may not
         include a header of a game module, and its libraries may not link one. A module of one game may not
         include or link a module of the other. The composition module may use any module, and no other
         module's library or own source may use it. An entry of tier_exceptions names a use the tree already
@@ -1284,6 +1292,9 @@ class Checker:
                 elif place is None and tier == "kingdoms":
                     self.report("tier", row, f"tags {module} kingdoms; a module outside src/kingdoms and "
                                              "src/boneyards/kingdoms is not kingdoms")
+                elif place is None and tier == "totala" and not module.startswith(EXTENSION_TREE):
+                    self.report("tier", row, f"tags {module} totala; a module of Total Annihilation's belongs under "
+                                             "src/totala (tools/layout/layout.py --apply moves it)")
         for row in sorted(self.tiers):
             if any(module == row or module.startswith(row + "/") for module in modules):
                 continue
@@ -1515,8 +1526,8 @@ def check(root, targets, baseline_path):
 
 
 SELF_TEST_FILES = {
-    "src/core/CMakeLists.txt": "add_library(oa-core-types INTERFACE)\nadd_library(oa::core::types ALIAS oa-core-types)\n",
-    "src/core/include/oa/core/types.h": "#pragma once\n",
+    "src/totala/core/CMakeLists.txt": "add_library(oa-core-types INTERFACE)\nadd_library(oa::core::types ALIAS oa-core-types)\n",
+    "src/totala/core/include/oa/core/types.h": "#pragma once\n",
     "src/base/game-math/CMakeLists.txt":
         "add_library(oa-base-game-math src/math.cpp)\nadd_library(oa::base::game_math ALIAS oa-base-game-math)\n",
     "src/base/game-math/include/oa/base/game_math.hpp": '#pragma once\n#include "oa/core/types.h"\n',
@@ -1535,8 +1546,8 @@ SELF_TEST_FILES = {
     "src/platform/include/oa/platform/files.hpp": '#pragma once\n#include "../../../src/detail.hpp"\n',
     "src/platform/src/detail.hpp": "#pragma once\n",
     "src/platform/src/files.cpp": '#include "oa/platform/files.hpp"\n',
-    "src/ui/hud/CMakeLists.txt": "add_library(hud src/hud.cpp)\nadd_library(oa::ui::hud ALIAS hud)\n",
-    "src/ui/hud/src/hud.cpp": '#include "oa/sim/unit.hpp"\n',
+    "src/totala/ui/hud/CMakeLists.txt": "add_library(hud src/hud.cpp)\nadd_library(oa::ui::hud ALIAS hud)\n",
+    "src/totala/ui/hud/src/hud.cpp": '#include "oa/sim/unit.hpp"\n',
     "CMakeLists.txt": "add_library(oa-test-support INTERFACE)\nadd_library(oa::test::support ALIAS oa-test-support)\n"
                       "add_library(oa-test-launch STATIC launch.cpp)\n# add_library(oa::test::launch ALIAS oa-test-launch)\n"
                       "if(APPLE)\n  target_link_libraries(oa-test-launch PRIVATE\n"
@@ -1633,8 +1644,8 @@ SELF_TEST_FILES = {
         "add_library(oa::kingdoms::sim::mislabeled ALIAS oa-kingdoms-sim-mislabeled)\n",
     "src/kingdoms/sim/mislabeled/src/x.cpp": "\n",
     "src/totala/sim/mislabeled/CMakeLists.txt":
-        "add_library(oa-totala-sim-mislabeled src/x.cpp)\n"
-        "add_library(oa::totala::sim::mislabeled ALIAS oa-totala-sim-mislabeled)\n",
+        "add_library(oa-sim-mislabeled src/x.cpp)\n"
+        "add_library(oa::sim::mislabeled ALIAS oa-sim-mislabeled)\n",
     "src/totala/sim/mislabeled/src/x.cpp": "\n",
     "src/base/mislabeled/CMakeLists.txt":
         "add_library(oa-base-mislabeled src/x.cpp)\n"
@@ -1676,12 +1687,12 @@ SELF_TEST_FILES = {
         "add_library(oa::app::borrower ALIAS oa-app-borrower)\n",
     "src/app/borrower/src/borrower.cpp": "\n",
     "tools/layout/tiers.txt":
-        "src/core totala\n"
+        "src/totala/core totala\n"
         "src/base/game-math shared\n"
         "src/base/scratch shared\n"
         "src/sim/unit totala\n"
         "src/platform shared\n"
-        "src/ui/hud totala\n"
+        "src/totala/ui/hud totala\n"
         "src/boneyards totala\n"
         "src/boneyards/open shared\n"
         "src/boneyards/kingdoms kingdoms\n"
@@ -1754,6 +1765,7 @@ SELF_TEST_EXPECTED = [
     ("tier", "src/kingdoms/sim/mislabeled"),  # a Kingdoms module tagged totala
     ("tier", "src/totala/sim/mislabeled"),  # a Total Annihilation module not tagged totala
     ("tier", "src/base/mislabeled"),  # a module outside both kingdoms trees tagged kingdoms
+    ("tier", "src/sim/unit"),  # a Total Annihilation module outside src/totala
     ("tier", "oa-boneyards-kingdoms-borrow"),  # a Kingdoms online module links a Total Annihilation module
     ("tier", "src/boneyards/kingdoms/borrow/src/borrow.cpp:1"),  # and includes its record header
     ("tier", "src/boneyards/kingdoms/mislabeled"),  # a module under src/boneyards/kingdoms tagged totala
@@ -1826,7 +1838,7 @@ def self_test_targets(root):
         return "\n".join(lines)
 
     return "\n".join([
-        target("oa-core-types", "INTERFACE_LIBRARY", "src/core", includes="include"),
+        target("oa-core-types", "INTERFACE_LIBRARY", "src/totala/core", includes="include"),
         target("oa-base-game-math", "STATIC_LIBRARY", "src/base/game-math", "src/math.cpp", "include",
                "oa-core-types;oa-sim-unit", "oa-core-types;oa-sim-unit"),
         target("oa-sim-unit", "STATIC_LIBRARY", "src/sim/unit", "src/unit.cpp", "include",
@@ -1834,7 +1846,7 @@ def self_test_targets(root):
         target("oa-platform-shims", "STATIC_LIBRARY", "src/platform", "src/files.cpp", "include",
                "-framework AppKit;$<$<PLATFORM_ID:Windows>:d3d11>;/usr/lib/x86_64-linux-gnu/libvulkan.so.1;"
                "SDL3::SDL3", "$<LINK_ONLY:OpenGL::GL>;$<LINK_ONLY:SDL3::SDL3>"),
-        target("hud", "STATIC_LIBRARY", "src/ui/hud", "src/hud.cpp", links="::@(0x1);oa::sim::unit;::@"),
+        target("hud", "STATIC_LIBRARY", "src/totala/ui/hud", "src/hud.cpp", links="::@(0x1);oa::sim::unit;::@"),
         target("oa-test-support", "INTERFACE_LIBRARY", "."),
         target("oa-test-launch", "STATIC_LIBRARY", ".", "launch.cpp"),
         target("oa-kingdoms-sim-x", "STATIC_LIBRARY", "src/kingdoms/sim/x", "src/x.cpp", "include",
@@ -1899,7 +1911,7 @@ def self_test():
             return 1
         # A listed game use is quiet, and a listed use nothing needs any more is stale.
         covered = {"layer_exceptions": [{"from": "oa-base-game-math", "to": "oa-sim-unit"}],
-                   "tier_exceptions": [{"from": "src/base/game-math", "to": "src/core"},
+                   "tier_exceptions": [{"from": "src/base/game-math", "to": "src/totala/core"},
                                        {"from": "src/base/scratch", "to": "src/sim/unit"}]}
         covered_findings = Checker(root, targets, covered).run()
         if any(rule == "tier" and where == "src/base/game-math/include/oa/base/game_math.hpp:2"
@@ -1949,7 +1961,7 @@ def self_test():
             print("check_layout self-test: a malformed tier baseline was not refused")
             return 1
         malformed.write_text('{"layer_exceptions": [], "tier_exceptions": []}\n')
-        (root / TIER_MANIFEST).write_text("src/core\n")
+        (root / TIER_MANIFEST).write_text("src/totala/core\n")
         with contextlib.redirect_stderr(io.StringIO()) as errors:
             status = check(root, targets, malformed)
         if status != 2 or "tier manifest" not in errors.getvalue():

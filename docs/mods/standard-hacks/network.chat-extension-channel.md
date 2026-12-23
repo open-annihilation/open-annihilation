@@ -68,10 +68,10 @@ The channel is a wire format, so every machine in the game must use the same `fr
 
 ### Implementation notes
 
-- The record format, decoding and the acceptance rule are in `src/netgame/include/oa/netgame/private_channel.hpp` and `src/netgame/wire/private_channel.cpp` (`is_private_chat`, `decode_private_message`, `encode_private_message`, `private_message_accepted`).
-- Received records are routed in `src/netgame/match/src/net_match.cpp` (`dispatch_record`, `handle_private`); the battle room drops them in `src/ui/frontend-multiplayer/src/battleroom.cpp`.
-- The profile's `network.chat_extension_channel.framing` becomes `WireRules::private_channel` in `src/app/netgame/wire_rules_binding.cpp` (`wire_rules_of`).
-- Tests: `net-wire-rules` (`src/netgame/tests/wire_rules_test.cpp`: `captured_challenge_decodes`, `captured_vote_decodes`, `malformed_private_records`), `netgame-wire-rules` (`src/app/netgame/tests/wire_rules_test.cpp`: `every_rule_maps`, `rules_need_their_channel`) and `net-match` (`src/netgame/match/tests/net_match_test.cpp`, `private_lines_stay_hidden`).
+- The record format, decoding and the acceptance rule are in `src/totala/netgame/include/oa/netgame/private_channel.hpp` and `src/totala/netgame/wire/private_channel.cpp` (`is_private_chat`, `decode_private_message`, `encode_private_message`, `private_message_accepted`).
+- Received records are routed in `src/totala/netgame/match/src/net_match.cpp` (`dispatch_record`, `handle_private`); the battle room drops them in `src/totala/ui/frontend-multiplayer/src/battleroom.cpp`.
+- The profile's `network.chat_extension_channel.framing` becomes `WireRules::private_channel` in `src/totala/app/netgame/wire_rules_binding.cpp` (`wire_rules_of`).
+- Tests: `net-wire-rules` (`src/totala/netgame/tests/wire_rules_test.cpp`: `captured_challenge_decodes`, `captured_vote_decodes`, `malformed_private_records`), `netgame-wire-rules` (`src/totala/app/netgame/tests/wire_rules_test.cpp`: `every_rule_maps`, `rules_need_their_channel`) and `net-match` (`src/totala/netgame/match/tests/net_match_test.cpp`, `private_lines_stay_hidden`).
 
 ## Full configuration schema
 

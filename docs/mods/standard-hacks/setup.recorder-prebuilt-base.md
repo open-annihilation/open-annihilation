@@ -164,26 +164,26 @@ without it there are none.
   [src/netgame/recorder-commands/src/recorder_commands.cpp](../../../src/netgame/recorder-commands/src/recorder_commands.cpp),
   `parse_recorder_command` reads the commands and `recorder_command_host_only`
   makes `.base` and `.baseoff` the host's. In
-  [src/netgame/wire/recorder_session.cpp](../../../src/netgame/wire/recorder_session.cpp),
+  [src/totala/netgame/wire/recorder_session.cpp](../../../src/totala/netgame/wire/recorder_session.cpp),
   `recorder_read_base` reads a
   base file, `recorder_standard_base` fills in the standard base and
   `recorder_base_read_text` gives the error lines. The list and the offers
   are `RecorderBase`, part of `RecorderSession`
-  ([src/netgame/include/oa/netgame/recorder_session.hpp](../../../src/netgame/include/oa/netgame/recorder_session.hpp)).
+  ([src/totala/netgame/include/oa/netgame/recorder_session.hpp](../../../src/totala/netgame/include/oa/netgame/recorder_session.hpp)).
 - In the battle room,
-  [src/ui/frontend-multiplayer/src/battleroom.cpp](../../../src/ui/frontend-multiplayer/src/battleroom.cpp)
+  [src/totala/ui/frontend-multiplayer/src/battleroom.cpp](../../../src/totala/ui/frontend-multiplayer/src/battleroom.cpp)
   carries out `.base` and `.baseoff` (`recorder_chat_line`,
   `recorder_offer_base`) and takes the offers back as a player joins
   (`lobby_add_player`). The file is read through `LobbyServices::read_file`
-  ([lobby.hpp](../../../src/ui/frontend-multiplayer/include/oa/ui/frontend_multiplayer/lobby.hpp)),
+  ([lobby.hpp](../../../src/totala/ui/frontend-multiplayer/include/oa/ui/frontend_multiplayer/lobby.hpp)),
   which `service_read_file` in
-  [src/ui/frontend-multiplayer/src/screens.cpp](../../../src/ui/frontend-multiplayer/src/screens.cpp)
+  [src/totala/ui/frontend-multiplayer/src/screens.cpp](../../../src/totala/ui/frontend-multiplayer/src/screens.cpp)
   provides.
 - `NetHost::launch` in
-  [src/app/netgame/runtime_net.cpp](../../../src/app/netgame/runtime_net.cpp)
+  [src/totala/app/netgame/runtime_net.cpp](../../../src/totala/app/netgame/runtime_net.cpp)
   hands the battle room's recorder session, offers included, to the game.
 - In
-  [src/netgame/match/src/net_match.cpp](../../../src/netgame/match/src/net_match.cpp),
+  [src/totala/netgame/match/src/net_match.cpp](../../../src/totala/netgame/match/src/net_match.cpp),
   `recorder_note_create` notes each centre from the creation records sent
   and received, `recorder_do_base` and `build_base` carry out `.dobase`,
   and `turn_bases_off` carries out `.baseoff` in the game.
@@ -192,15 +192,15 @@ without it there are none.
     `src/netgame/recorder-commands/tests/recorder_commands_test.cpp`):
     which commands are the host's.
   - `net-wire-rules` (`recorder_base_files_read` in
-    `src/netgame/tests/wire_rules_test.cpp`): reading base files and their
+    `src/totala/netgame/tests/wire_rules_test.cpp`): reading base files and their
     errors, and the standard base.
   - `ui-multiplayer-lobby` (`test_recorder_prebuilt_base_in_the_battle_room`
-    in `src/ui/frontend-multiplayer/tests/lobby_test.cpp`): without the
+    in `src/totala/ui/frontend-multiplayer/tests/lobby_test.cpp`): without the
     rule `.base` is only chat; the standard base and a file are offered to
     every seated player; a file in error, a missing file, a joining player
     and `.baseoff`.
   - `net-match` (`recorder_dobase_builds_the_offered_base` in
-    `src/netgame/match/tests/net_match_test.cpp`): the centre from the
+    `src/totala/netgame/match/tests/net_match_test.cpp`): the centre from the
     second unit, the records the host's machine sends and the player's
     machine takes, a base built once, the host's own base from the next
     player's spare slot with buildings past the map's edge left out, and

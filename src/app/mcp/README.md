@@ -175,8 +175,8 @@ added into `storage` again.
 `income` and `expense` are `Player.metal_produced`, `Player.metal_requested`,
 `Player.energy_produced` and `Player.energy_requested`: the per-second
 figures `format_metal_rate` and `format_energy_rate` in
-`src/ui/hud/src/resource_bar.cpp` format, and `format_panel_income` in
-`src/ui/hud/src/resource_panel.cpp`. The JSON numbers are those figures.
+`src/totala/ui/hud/src/resource_bar.cpp` format, and `format_panel_income` in
+`src/totala/ui/hud/src/resource_panel.cpp`. The JSON numbers are those figures.
 The bar's own text shortens them.
 
 Economy and the totals are the local player's and each player allied with

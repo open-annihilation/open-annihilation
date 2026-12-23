@@ -51,8 +51,8 @@ States the hack does not cover stay as in 3.1c whatever the list says: reclaimin
 
 ### Implementation notes
 
-- The engine applies it in `GroundMissions::occupy_weapons_while_busy` (`src/sim/match-runtime/src/ground_missions.hpp`), which reads `rules.orders.weapons_free_while_busy.states`. The build, help-build, capture, unit-reclaim and repair missions in `src/sim/match-runtime/src/tick_missions_build.cpp` call it as they enter their busy state.
-- Tests: `busy_states_free_the_weapons` in `src/sim/match-runtime/tests/order_rules_test.cpp` (ctest `match-order-rules`) checks each state with and without the hack. `src/data/mod-profile/tests/mod_profile_test.cpp` (ctest `data-mod-profile`) checks the shorthand, the preset and a repeated state.
+- The engine applies it in `GroundMissions::occupy_weapons_while_busy` (`src/totala/sim/match-runtime/src/ground_missions.hpp`), which reads `rules.orders.weapons_free_while_busy.states`. The build, help-build, capture, unit-reclaim and repair missions in `src/totala/sim/match-runtime/src/tick_missions_build.cpp` call it as they enter their busy state.
+- Tests: `busy_states_free_the_weapons` in `src/totala/sim/match-runtime/tests/order_rules_test.cpp` (ctest `match-order-rules`) checks each state with and without the hack. `src/data/mod-profile/tests/mod_profile_test.cpp` (ctest `data-mod-profile`) checks the shorthand, the preset and a repeated state.
 
 ## Full configuration schema
 

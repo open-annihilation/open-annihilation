@@ -72,8 +72,6 @@ ALLOWED = {
         (4, "picks the kit's tone set by game; the game's record should carry it"),
     ("game-name", "src/present/shader-packs/src/shader.cpp"):
         (1, "the game a pack that names none is for, part of the pack format"),
-    ("game-name", "src/present/src/gaf_sprites.cpp"):
-        (1, "Total Annihilation's sprite reader says which GAF rules it reads by"),
     ("game-header", "src/present/drawing/tests/contours_test.cpp"):
         (1, "the test holds the shared contours to both games' recorded lines"),
     ("oa-screen", "src/kingdoms/ui/touch/src/touch.cpp"):
@@ -307,7 +305,7 @@ def self_test():
         ("a game's header in present", shared, '#include "oa/kingdoms/core.hpp"\n', [(1, "game-header")]),
         ("a game's header in the layer", layer, '\n# include "oa/kingdoms/a/b.hpp"\n', [(2, "game-header")]),
         ("a game's header in the shell", shell, "#include <oa/totala/core.hpp>\n", [(1, "game-header")]),
-        ("a game's header in a shared test", "src/present/tests/a_test.cpp",
+        ("a game's header in a shared test", "src/present/drawing/tests/a_test.cpp",
          '#include "oa/kingdoms/core.hpp"\n', [(1, "game-header")]),
         ("a path into a game's folder", shell, '#include "../../../kingdoms/app/src/runtime.hpp"\n', [(1, "game-header")]),
         ("a commented include", shared, '// #include "oa/kingdoms/core.hpp"\n/*\n#include "oa/kingdoms/a.hpp"\n*/\n', []),
@@ -343,7 +341,7 @@ def self_test():
          [(1, "fixture"), (2, "fixture")]),
         ("the fixture past the seams by a private header", fixture,
          '#include "../../runtime_glue.hpp"\n#include "runtime_glue.hpp"\n', [(1, "fixture"), (2, "fixture")]),
-        ("a game outside the shared code", "src/app/main.cpp", '#include "oa/kingdoms/app.hpp"\nauto a = GameId::totala;\n',
+        ("a game outside the shared code", "src/totala/app/main.cpp", '#include "oa/kingdoms/app.hpp"\nauto a = GameId::totala;\n',
          []),
     ]
     failures = []

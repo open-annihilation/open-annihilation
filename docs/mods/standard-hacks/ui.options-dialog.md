@@ -98,14 +98,14 @@ keys).
 ### Implementation notes
 
 - The engine reads `UiRules::options_dialog` (field `enabled`).
-- `src/app/runtime_engine_settings_match.cpp` opens the dialog on Ctrl+F2 as
+- `src/totala/app/runtime_engine_settings_match.cpp` opens the dialog on Ctrl+F2 as
   `DialogKind::mod_options`; `src/ui/engine-settings/src/dialog.cpp`
   (`open_mod_options_dialog`) lays it out.
-- `src/app/view_rules.cpp` reads and writes the player's settings
+- `src/totala/app/view_rules.cpp` reads and writes the player's settings
   (`read_view_settings`, `write_view_settings`), builds the dialog's options
   and locks (`dialog_options`, `dialog_option_locks`), applies the choices
   (`apply_dialog_options`, `apply_builder_options`) and splits the macro
-  (`chat_macro_lines`); `src/app/runtime_view_rules.cpp` takes F11.
+  (`chat_macro_lines`); `src/totala/app/runtime_view_rules.cpp` takes F11.
 - Tests: `app-view-rules` (`view_settings_round_trip`, `chat_helpers`,
   `options_dialog_round_trip`) and `ui-engine-settings-dialog`
   (`the_mod_options_dialog_lists_its_own_sections`).

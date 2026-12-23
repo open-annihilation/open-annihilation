@@ -72,8 +72,8 @@ The machine that owns the computer player sorts its units. The rules are part of
 
 ### Implementation notes
 
-- The sort table is `computer_sort_squad` and the standing orders are set in `sort_squads`, both in `src/sim/ai/src/computer_player.cpp` (module `src/sim/ai`; the squad numbers are the `Squad` enumeration in `src/sim/ai/include/oa/sim/ai.hpp`). They read `MatchRules::ai.squad_assignment.rules`, of type `AiSquadAssignmentRules`.
-- Tested by `test_squad_assignment` in `src/sim/ai/tests/computer_player_test.cpp` (ctest `ai-computer-player`), which covers each row of the table, the `EnergyUse` boundary and the standing orders under both rules. `src/sim/match-runtime/tests/computer_build_test.cpp` (ctest `match-computer-build`) plays a match with every `ai.*` hack on and checks that it replays identically.
+- The sort table is `computer_sort_squad` and the standing orders are set in `sort_squads`, both in `src/totala/sim/ai/src/computer_player.cpp` (module `src/totala/sim/ai`; the squad numbers are the `Squad` enumeration in `src/totala/sim/ai/include/oa/sim/ai.hpp`). They read `MatchRules::ai.squad_assignment.rules`, of type `AiSquadAssignmentRules`.
+- Tested by `test_squad_assignment` in `src/totala/sim/ai/tests/computer_player_test.cpp` (ctest `ai-computer-player`), which covers each row of the table, the `EnergyUse` boundary and the standing orders under both rules. `src/totala/sim/match-runtime/tests/computer_build_test.cpp` (ctest `match-computer-build`) plays a match with every `ai.*` hack on and checks that it replays identically.
 
 ## Full configuration schema
 

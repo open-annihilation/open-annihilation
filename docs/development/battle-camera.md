@@ -9,7 +9,7 @@ remembers is `battle_camera_state.hpp` beside it, and the controller is
 `battle_camera_roles.cpp`.
 
 Total Annihilation is the controller's first client: `Runtime::camera_`, whose
-adapter `src/app/ta_camera_adapter.cpp` fills. Its other code still reads some
+adapter `src/totala/app/ta_camera_adapter.cpp` fills. Its other code still reads some
 of the camera's fields by their own names in `Runtime`, which refer to the
 controller's `State`. Kingdoms is its second: every camera input of a battle and
 its turned view go through the controller

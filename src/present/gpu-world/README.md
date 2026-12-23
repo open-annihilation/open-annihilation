@@ -119,7 +119,7 @@ applies, and those bytes are the card's, not today's.
   cells show the terrain through the gray table: the same build with a
   palette whose entries are the gray table's, a second atlas the Full
   tier builds beside this one (`present::write_gray_palette`, called from
-  `src/app/runtime_full.cpp`), sharing its slots and grid, and uploads as
+  `src/totala/app/runtime_full.cpp`), sharing its slots and grid, and uploads as
   its greyed pages.
 - **One budget, and no eviction here.** `terrain_budget`
   (`terrain_pictures.hpp`) is the most bytes of terrain pictures a map keeps
@@ -131,7 +131,7 @@ applies, and those bytes are the card's, not today's.
   under two per cent, so a machine that cannot afford a map's atlas within
   the card's page edge is a tier choice, not this module's.
 - **Uploaded by the Full tier.** The pages are processor memory until the
-  Full tier (`src/app/runtime_full.cpp`) uploads levels 0 and 1 of each
+  Full tier (`src/totala/app/runtime_full.cpp`) uploads levels 0 and 1 of each
   page as the match loads, with a greyed variant built with a palette of
   the gray table's entries for the fog's greyed pass; it then lets each
   page's texels go and keeps the grid, the slots and the pages' sizes and
@@ -411,7 +411,7 @@ of 1 to 4, including one twice the frame drawn at scale 2.
 `build_model_mesh` (`include/oa/present/gpu_world/model_meshes.hpp`) turns
 a loaded 3DO model and the faces prepared for drawing it
 (`scene::MeshModel`, which a game fills when it readies a model;
-`prepare_model` in `src/present/model` for TA) into a `ModelMesh`:
+`prepare_model` in `src/totala/present/model` for TA) into a `ModelMesh`:
 
 - **Triangles.** Every primitive today's raster draws becomes a fan of
   triangles, in the prepared order: the selection primitive left out, the

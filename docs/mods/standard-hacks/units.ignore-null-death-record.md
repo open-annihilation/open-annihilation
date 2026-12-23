@@ -35,7 +35,7 @@ The hack takes no parameters.
 ### Implementation notes
 
 - The profile record is `rules().units.ignore_null_death_record.enabled`.
-- `apply_kill` in `src/netgame/match/src/match_binding.cpp` handles the record. Its `slot_of` lookup gives no unit for index 0, so the record is dropped.
+- `apply_kill` in `src/totala/netgame/match/src/match_binding.cpp` handles the record. Its `slot_of` lookup gives no unit for index 0, so the record is dropped.
 - Tests: `net-match-runtime` (`death_record_for_unit_zero_changes_nothing`) checks that the receiver's units are unchanged and that the record is not an error.
 - **Known limit:** in the engine, unit index 0 names no unit, so such a record is ignored whether the hack is on or off. The engine does not reproduce 3.1c's processing of a death record for unit 0. Nothing reads the rules field, and turning the hack on or off changes nothing.
 

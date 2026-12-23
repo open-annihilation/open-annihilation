@@ -80,9 +80,9 @@ different `music` value; nothing needs to agree between machines.
 ### Implementation notes
 
 - The application reads `ModProfile::ui.audio` (`enabled`, `music`).
-  `view_rules::music_source` in [src/app/view_rules.cpp](../../../src/app/view_rules.cpp)
+  `view_rules::music_source` in [src/totala/app/view_rules.cpp](../../../src/totala/app/view_rules.cpp)
   turns `music` into a `MusicSource`, and `Runtime::music_start` in
-  [src/app/runtime_music.cpp](../../../src/app/runtime_music.cpp) scans the
+  [src/totala/app/runtime_music.cpp](../../../src/totala/app/runtime_music.cpp) scans the
   folder with `music_disc_scan`, `music_disc_scan_numbered` or
   `music_disc_scan_folder` from [src/audio](../../../src/audio/README.md).
 - `Runtime::music_end_game` pauses the music, and `Runtime::announce_victory`

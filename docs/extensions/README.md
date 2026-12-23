@@ -17,11 +17,11 @@ extension builds Settings pages, screens of its own, notices, prompts and
 the parts of a match overlay, in the look and with the scaling, focus and
 touch reach of Open Annihilation's own screens.
 
-[ext]: ../../src/app/include/oa/app/extension.hpp
+[ext]: ../../src/totala/app/include/oa/app/extension.hpp
 [shell]: ../../src/app/shell/include/oa/app/shell/extension.hpp
 [reg]: ../../src/ui/screen-registry/include/oa/ui/screen_registry.hpp
 [regkit]: ../../src/ui/screen-registry/include/oa/ui/screen_registry/kit.hpp
-[calls]: ../../src/app/include/oa/app/hook_call.hpp
+[calls]: ../../src/totala/app/include/oa/app/hook_call.hpp
 
 ## Contents
 
@@ -74,7 +74,7 @@ Every hook the extension leaves null keeps the engine's own behaviour, so
 an extension fills only what it needs.
 
 The engine has three extensions of its own, registered in every build:
-network play (`oa-app-netgame`, [src/app/netgame](../../src/app/netgame)),
+network play (`oa-app-netgame`, [src/totala/app/netgame](../../src/totala/app/netgame)),
 which takes the 3.1c network switches and runs the multiplayer screens, the
 networked match and the replay of recorded games; the automation
 endpoint (`oa-app-automation`,
@@ -112,7 +112,7 @@ never with a new `Runtime` member or friend or another use of one of
 ([conventions.md](../development/conventions.md#application-extensions-and-runsh)).
 What network play still uses of them, and the members one extension may
 still add through `OA_RUNTIME_EXTENSION_MEMBERS`, are frozen and may only
-shrink: [src/app/README.md](../../src/app/README.md#extensions) describes
+shrink: [src/totala/app/README.md](../../src/totala/app/README.md#extensions) describes
 the `runtime-surface-names` check that holds them.
 
 ## Registering one
@@ -421,7 +421,7 @@ own, `register_settings_pages`, called right after `register_screens`
 Each callback receives a `ScreenContext`: the assets, the frame's surface,
 the match (null outside one), the input during an event, the screen shown,
 and the host and the services table. Event callbacks return nonzero to
-consume the input. [src/app/README.md](../../src/app/README.md#adding-a-screen-or-overlay)
+consume the input. [src/totala/app/README.md](../../src/totala/app/README.md#adding-a-screen-or-overlay)
 walks through adding a screen or an overlay step by step.
 
 ## The services table
@@ -588,13 +588,13 @@ by control name through the endpoint, as
 without a window and writes its frame, in which the test finds what the
 extension drew over the battlefield.
 [testing.md](../development/testing.md#the-kit-for-an-extension) describes
-these checks, and [src/app/README.md](../../src/app/README.md#extensions)
+these checks, and [src/totala/app/README.md](../../src/totala/app/README.md#extensions)
 what each test extension fills.
 
 ## Version history
 
 One line per version; the paragraphs of
-[src/app/README.md](../../src/app/README.md#extensions) and the history in
+[src/totala/app/README.md](../../src/totala/app/README.md#extensions) and the history in
 [extension.hpp][ext], beside `OA_EXTENSION_API_VERSION`, describe each.
 
 - 1: the table before the layered layout.
@@ -613,19 +613,19 @@ One line per version; the paragraphs of
 - 8: several extensions, each with its own init, combined by the rules;
   `return_label` and `keep_stored_password` ([extension.hpp][ext]).
 - 9: `open_recording`
-  ([src/app/README.md](../../src/app/README.md#extensions)).
+  ([src/totala/app/README.md](../../src/totala/app/README.md#extensions)).
 - 10: every hook called through `call_hook`
-  ([src/app/README.md](../../src/app/README.md#extensions)).
+  ([src/totala/app/README.md](../../src/totala/app/README.md#extensions)).
 - 11: `release_runtime`
-  ([src/app/README.md](../../src/app/README.md#extensions)).
+  ([src/totala/app/README.md](../../src/totala/app/README.md#extensions)).
 - 12: `option_effect::remote_controlled`
-  ([src/app/README.md](../../src/app/README.md#extensions)).
+  ([src/totala/app/README.md](../../src/totala/app/README.md#extensions)).
 - 13: `FrameStage::presented`
-  ([src/app/README.md](../../src/app/README.md#extensions)).
+  ([src/totala/app/README.md](../../src/totala/app/README.md#extensions)).
 - 14: the functions an extension calls
-  ([src/app/README.md](../../src/app/README.md#extensions)).
+  ([src/totala/app/README.md](../../src/totala/app/README.md#extensions)).
 - 15: the OA UI kit
-  ([src/app/README.md](../../src/app/README.md#extensions),
+  ([src/totala/app/README.md](../../src/totala/app/README.md#extensions),
   [ui-kit.md](ui-kit.md)).
 - 16: `run_mutators`
   ([extension.hpp][ext]).

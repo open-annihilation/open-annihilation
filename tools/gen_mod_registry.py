@@ -11,8 +11,8 @@ naming action ids from gen_input_actions.py --list), and writes:
 
   src/data/mod-profile/src/registry_table.inc
       the registry as constant C++ tables, which the resolver reads;
-  src/data/match-rules/include/oa/data/match_rules/script_extensions.inc
-  src/data/match-rules/include/oa/data/match_rules/records.inc
+  src/totala/data/match-rules/include/oa/data/match_rules/script_extensions.inc
+  src/totala/data/match-rules/include/oa/data/match_rules/records.inc
       the plain records the simulation reads: one record per hack, grouped by
       area, every field initialised to its 3.1c baseline;
   src/data/mod-profile/include/oa/data/mod_profile/records.inc
@@ -44,8 +44,8 @@ import oamod_yaml  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = ROOT / "src/data/mod-profile/registry/hack-registry.yaml"
 TABLE = ROOT / "src/data/mod-profile/src/registry_table.inc"
-SCRIPT_EXTENSIONS = ROOT / "src/data/match-rules/include/oa/data/match_rules/script_extensions.inc"
-SIM_RECORDS = ROOT / "src/data/match-rules/include/oa/data/match_rules/records.inc"
+SCRIPT_EXTENSIONS = ROOT / "src/totala/data/match-rules/include/oa/data/match_rules/script_extensions.inc"
+SIM_RECORDS = ROOT / "src/totala/data/match-rules/include/oa/data/match_rules/records.inc"
 PROFILE_RECORDS = ROOT / "src/data/mod-profile/include/oa/data/mod_profile/records.inc"
 BINDINGS = ROOT / "src/data/mod-profile/include/oa/data/mod_profile/bindings.inc"
 

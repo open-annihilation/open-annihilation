@@ -15,7 +15,7 @@ does. It reads no file, clock or network and looks no word up. The screen
 the UI kit's components ([src/ui/kit](../kit/README.md)), draws it through
 the kit, and takes the pointer, a finger, the keys, typed text and the
 wheel. Nothing here hosts the screen, fetches, installs or decodes a
-picture: the app (`src/app/runtime_map_browser.cpp`) fills the cards from
+picture: the app (`src/totala/app/runtime_map_browser.cpp`) fills the cards from
 the runtime's data, hosts the screen on the OA layer, asks its preview cache
 ([src/ui/map-previews](../map-previews/README.md)) for the pictures the
 layout names, and acts on what the screen returns.

@@ -37,8 +37,8 @@ When a unit starts its repair at a pad, the order first checks that the pad can 
 
 ### Implementation notes
 
-- The engine applies it in `TickHost::GroundMissions::self_repair` (`src/sim/match-runtime/src/tick_missions_command.cpp`), which reads `rules.orders.repairing_state_target_activity.enabled`.
-- Tests: `repair_pad_tests_the_pad` in `src/sim/match-runtime/tests/order_rules_test.cpp` (ctest `match-order-rules`) lands a unit at an active pad with and without the hack.
+- The engine applies it in `TickHost::GroundMissions::self_repair` (`src/totala/sim/match-runtime/src/tick_missions_command.cpp`), which reads `rules.orders.repairing_state_target_activity.enabled`.
+- Tests: `repair_pad_tests_the_pad` in `src/totala/sim/match-runtime/tests/order_rules_test.cpp` (ctest `match-order-rules`) lands a unit at an active pad with and without the hack.
 
 ## Full configuration schema
 

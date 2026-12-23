@@ -52,8 +52,8 @@ The ordered slot is read as slot 2 when the order names a slot past 1, and slot 
 
 ### Implementation notes
 
-- The engine applies it in the match runtime's ground missions, `src/sim/match-runtime/src/tick_missions_attack.cpp`: the attack mission's `engage` step reads `rules.orders.selective_weapon_occupy.attack`, and the attack-ground mission reads `rules.orders.selective_weapon_occupy.suppress`.
-- Tests: `attack_occupies_the_ordered_slot` and `dgun_ground_occupies_the_third_slot` in `src/sim/match-runtime/tests/order_rules_test.cpp` (ctest `match-order-rules`) compare each value against 3.1c's slots.
+- The engine applies it in the match runtime's ground missions, `src/totala/sim/match-runtime/src/tick_missions_attack.cpp`: the attack mission's `engage` step reads `rules.orders.selective_weapon_occupy.attack`, and the attack-ground mission reads `rules.orders.selective_weapon_occupy.suppress`.
+- Tests: `attack_occupies_the_ordered_slot` and `dgun_ground_occupies_the_third_slot` in `src/totala/sim/match-runtime/tests/order_rules_test.cpp` (ctest `match-order-rules`) compare each value against 3.1c's slots.
 
 ## Full configuration schema
 

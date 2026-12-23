@@ -4,7 +4,7 @@
 # The screen-reader bridge (include/oa/platform/screen_reader.hpp). AccessKit
 # comes from cmake/OaAccessKit.cmake, which the top-level project includes.
 # macOS, iOS and Linux link the static library normally. The game calls the
-# bridge from src/app/runtime_screen_reader.cpp, which keeps the static
+# bridge from src/totala/app/runtime_screen_reader.cpp, which keeps the static
 # library in the link. Windows does not link it: the DLL is loaded beside
 # the program.
 if(NOT TARGET SDL3::SDL3)

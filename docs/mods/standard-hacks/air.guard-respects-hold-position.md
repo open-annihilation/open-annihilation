@@ -46,8 +46,8 @@ The machine that owns the guarding aircraft applies the rule. The hack is part o
 
 ### Implementation notes
 
-- Applied in the guard reaction (`defend`) in `src/sim/match-runtime/src/tick_missions_vtol.cpp` (module `src/sim/match-runtime`), which reads `MatchRules::air.guard_respects_hold_position.enabled` and treats a move order field of 0 as Hold Position.
-- Tested by `air_guard_holds_position` in `src/sim/match-runtime/tests/order_rules_test.cpp` (ctest `match-order-rules`), which checks every combination of the hack and Hold Position or Maneuver.
+- Applied in the guard reaction (`defend`) in `src/totala/sim/match-runtime/src/tick_missions_vtol.cpp` (module `src/totala/sim/match-runtime`), which reads `MatchRules::air.guard_respects_hold_position.enabled` and treats a move order field of 0 as Hold Position.
+- Tested by `air_guard_holds_position` in `src/totala/sim/match-runtime/tests/order_rules_test.cpp` (ctest `match-order-rules`), which checks every combination of the hack and Hold Position or Maneuver.
 
 ## Full configuration schema
 

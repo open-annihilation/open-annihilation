@@ -1,18 +1,24 @@
-# The layout pass
+# The layout passes
 
-One scripted pass that lays the engine out by layer and gives every module
-one name: `src/<group>/<module>`, include paths `oa/<group>/<module>...`,
-namespaces `oa::<group>::<module>` and targets `oa-<group>-<module>` with an
-`oa::<group>::<module>` alias. It runs once, after every other change, and
-can be re-run on a fresh checkout until it is.
+Two scripted passes moved the engine's modules to where they are:
+
+- The first laid the engine out by layer and gave every module one name:
+  `src/<group>/<module>`, include paths `oa/<group>/<module>...`, namespaces
+  `oa::<group>::<module>` and targets `oa-<group>-<module>` with an
+  `oa::<group>::<module>` alias. It has run; `--first-pass` still reaches it.
+- The second moved every module of Total Annihilation alone under
+  `src/totala`, so the air rules are now in `src/totala/sim/air`. Include
+  paths, namespaces and targets did not change. It is what `layout.py` runs,
+  and its `--check` holds the tree to the result.
 
 | File | Holds |
 |---|---|
+| [game_tree.py](game_tree.py) | The second pass, which reads [tiers.txt](tiers.txt) and needs no table of its own |
 | [layout.txt](layout.txt) | The table: every module's new home, the files that move on their own, every header's new include path, every target's and namespace's new name, the renamed identifiers, the known layer exceptions and the files left as they are, each judgement call with its reason |
 | [tiers.txt](tiers.txt) | The tier of every module: `shared` (both games) or `totala` (this game). A row may name a directory and tags every module under it; the most specific row wins. A module no row covers fails the layout check |
 | [patches.txt](patches.txt) | The hand-written edits, matched exactly (build files, scripts, baselines and prose the mechanical rewrites cannot reach) |
 | [files](files) | The build files of the modules the pass creates, and the layout check's CMake module |
-| [layout.py](layout.py) | The pass: `--check`, `--apply`, `--propose`, `--map`, `--self-test` |
+| [layout.py](layout.py) | The program: `--check`, `--apply`, `--self-test`, and with `--first-pass` also `--propose` and `--map` |
 | [cxx.py](cxx.py), [cmake_edit.py](cmake_edit.py) | Its C++ and CMake rewriting |
 | [selftest.py](selftest.py) | A small tree in today's layout and the text the pass must turn it into |
 
@@ -30,15 +36,38 @@ game's module, and only the program links it. A use the tree already has is a `t
 [tools/layout-baseline.json](../layout-baseline.json), and that list may
 only shrink. The pass keeps the list when it rewrites the baseline.
 
-## Running it
+## Total Annihilation's modules
 
-From a clean checkout (every tree committed), with the projects that build
-on the engine checked out below it or named with `--tree`:
+A module tagged `totala` belongs under `src/totala`, and the layout check
+fails one that is not. The Boneyards' modules stay in `src/boneyards`, a tree
+of their own. A shared module inside a moved one stays where it was too:
+`src/app/shell` is shared, so `src/app` still holds it, and
+`src/totala/app` holds Total Annihilation's application.
+
+To move a module that changes its tag to `totala`, change its row in
+[tiers.txt](tiers.txt), commit, and then, from a clean checkout:
 
 ```sh
 python3 tools/layout/layout.py --self-test
-python3 tools/layout/layout.py --check
-python3 tools/layout/layout.py --apply
+python3 tools/layout/layout.py --check --verbose
+python3 tools/layout/layout.py --apply    # moves the files as they are; commit
+python3 tools/layout/layout.py --apply    # rewrites paths in the moved files; commit
+```
+
+The first `--apply` moves the files unchanged, so Git follows each one, and
+rewrites the paths the other files name. The second rewrites the paths the
+moved files name. `--check --verbose` lists the lines a person must read: they
+name a folder that holds both what moves and what stays.
+
+## Running the first pass
+
+Each command below takes `--first-pass`. From a clean checkout (every tree committed), with the projects that build
+on the engine checked out below it or named with `--tree`:
+
+```sh
+python3 tools/layout/layout.py --first-pass --self-test
+python3 tools/layout/layout.py --first-pass --check
+python3 tools/layout/layout.py --first-pass --apply
 ```
 
 `--check` computes the whole pass in memory and prints what it would do, or

@@ -153,7 +153,7 @@ script-extensions:
 
 ### Implementation notes
 
-- The match's extra get in `src/sim/match-runtime/include/oa/sim/match_runtime/unit_script_values.hpp` works the record out from the argument times the 280-byte size of a unit record, wrapped to 32 bits, and returns its `BUILD_PERCENT_LEFT` from `Unit.build_remaining`, as the base value 17 does for the calling unit. `unit_script_get_value` in `src/sim/unit-script/include/oa/sim/unit_script.hpp` calls that read for an index outside 1..20.
+- The match's extra get in `src/totala/sim/match-runtime/include/oa/sim/match_runtime/unit_script_values.hpp` works the record out from the argument times the 280-byte size of a unit record, wrapped to 32 bits, and returns its `BUILD_PERCENT_LEFT` from `Unit.build_remaining`, as the base value 17 does for the calling unit. `unit_script_get_value` in `src/sim/unit-script/include/oa/sim/unit_script.hpp` calls that read for an index outside 1..20.
 - Tests:
   - `unit-script-extensions` (`build_percent_left_of_reads_another_unit`: finished and half-built units, a free slot's leftover value, the table's last id, −1, the wrapped argument, and `safe` fidelity);
   - `unit-script-extensions-mod-install` (an installed mod's own scripts read every mounted extension as the table says; it skips without a mod installation).

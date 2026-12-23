@@ -193,12 +193,12 @@ page. Without it, chat goes out in the code page, as 3.1c's does.
 
 - The profile record is `ModProfile::ui.text_rendering` (`enabled`,
   `unicode`, `chat_backdrop`); `Runtime::game_text_utf8`
-  ([src/app/runtime_game_text.cpp](../../../src/app/runtime_game_text.cpp))
+  ([src/totala/app/runtime_game_text.cpp](../../../src/totala/app/runtime_game_text.cpp))
   reads `unicode`, and `Runtime::chat_backdrop_shown`
-  ([src/app/runtime_view_rules.cpp](../../../src/app/runtime_view_rules.cpp))
+  ([src/totala/app/runtime_view_rules.cpp](../../../src/totala/app/runtime_view_rules.cpp))
   the accessible chat.
-- [src/present/include/oa/present/game_text.hpp](../../../src/present/include/oa/present/game_text.hpp)
-  ([game_text.cpp](../../../src/present/src/game_text.cpp)) reads and writes
+- [src/totala/present/include/oa/present/game_text.hpp](../../../src/totala/present/include/oa/present/game_text.hpp)
+  ([game_text.cpp](../../../src/totala/present/src/game_text.cpp)) reads and writes
   the code page (`decode_game_text`, `encode_game_text`), maps characters to
   a game font's bytes (`FontCharacters`, `split_text`), adds the outline,
   shadow and background (`build_text_layers`, `modern_text`) and lays a
@@ -209,7 +209,7 @@ page. Without it, chat goes out in the code page, as 3.1c's does.
   FreeType and draws a line one bit a pixel.
 - `Runtime::install_game_text_hooks`, `Runtime::game_text_settings` and
   `Runtime::paint_modern_text`
-  ([runtime_game_text.cpp](../../../src/app/runtime_game_text.cpp)) give the
+  ([runtime_game_text.cpp](../../../src/totala/app/runtime_game_text.cpp)) give the
   sizes (DejaVu Sans Bold 14 px for hattfont12 and COMIX.FNT, Bold 11 px for
   hattfont11, DejaVu Sans 11 px for CONSOLE.FNT and SMLFONT.FNT, at the Text
   size and times the text's scale, `oa::present::face_pixel_size`) and keep
@@ -220,53 +220,53 @@ page. Without it, chat goes out in the code page, as 3.1c's does.
   a line's end at a size. `Runtime::PanelText` holds the text the fixed
   panels paint to the game fonts' size (`painted_text_size`,
   `painted_baseline`), and `screen_text_size`
-  ([game_text.hpp](../../../src/ui/frontend-renderer/include/oa/ui/frontend_renderer/game_text.hpp))
+  ([game_text.hpp](../../../src/totala/ui/frontend-renderer/include/oa/ui/frontend_renderer/game_text.hpp))
   does on the menus' screens.
 - `Runtime::message_log_step`, `message_log_rows` and
   `message_log_most_rows`
-  ([runtime_messages.cpp](../../../src/app/runtime_messages.cpp)) step,
+  ([runtime_messages.cpp](../../../src/totala/app/runtime_messages.cpp)) step,
   break and fit the message log, through `MessageLogSink::rows` and
   `most_rows` of `oa::ui::hud::draw_message_log`; `Runtime::chat_line_layers`
   and `draw_risen_chat_line`
-  ([runtime_hotkeys.cpp](../../../src/app/runtime_hotkeys.cpp)) draw the chat
+  ([runtime_hotkeys.cpp](../../../src/totala/app/runtime_hotkeys.cpp)) draw the chat
   line, and `console_clock_pen_row`
-  ([runtime_console.cpp](../../../src/app/runtime_console.cpp)) raises the
+  ([runtime_console.cpp](../../../src/totala/app/runtime_console.cpp)) raises the
   clock. The loading screen
-  ([runtime_loading.cpp](../../../src/app/runtime_loading.cpp)) and a
+  ([runtime_loading.cpp](../../../src/totala/app/runtime_loading.cpp)) and a
   network load's player bars draw their text as interface text.
-- [src/ui/frontend-renderer/include/oa/ui/frontend_renderer/game_text.hpp](../../../src/ui/frontend-renderer/include/oa/ui/frontend_renderer/game_text.hpp)
+- [src/totala/ui/frontend-renderer/include/oa/ui/frontend_renderer/game_text.hpp](../../../src/totala/ui/frontend-renderer/include/oa/ui/frontend_renderer/game_text.hpp)
   gives each game font's characters, baseline and modern face, and splits
   game text into runs (`split_game_text`); `draw_gadget_text`
-  ([gadget_draw.cpp](../../../src/ui/frontend-renderer/src/gadget_draw.cpp)),
+  ([gadget_draw.cpp](../../../src/totala/ui/frontend-renderer/src/gadget_draw.cpp)),
   the gadget engine's `draw_text`
-  ([gadget_text.cpp](../../../src/ui/gadget-render/src/gadget_text.cpp)),
+  ([gadget_text.cpp](../../../src/totala/ui/gadget-render/src/gadget_text.cpp)),
   `Runtime::paint_text`
-  ([runtime_hud.cpp](../../../src/app/runtime_hud.cpp)),
+  ([runtime_hud.cpp](../../../src/totala/app/runtime_hud.cpp)),
   `Runtime::overlay_gui_text` and `Runtime::draw_board_text`
-  ([runtime_kill_board.cpp](../../../src/app/runtime_kill_board.cpp)) draw
+  ([runtime_kill_board.cpp](../../../src/totala/app/runtime_kill_board.cpp)) draw
   through them.
 - `Runtime::draw_match_message_log`
-  ([src/app/runtime_messages.cpp](../../../src/app/runtime_messages.cpp))
+  ([src/totala/app/runtime_messages.cpp](../../../src/totala/app/runtime_messages.cpp))
   lays each line's backdrop (`chat_backdrop_rect` in
-  [view_rules.cpp](../../../src/app/view_rules.cpp)) while the accessible
+  [view_rules.cpp](../../../src/totala/app/view_rules.cpp)) while the accessible
   chat or the background setting asks for it.
 - `Runtime::BackedText`
-  ([runtime_match_render.cpp](../../../src/app/runtime_match_render.cpp))
+  ([runtime_match_render.cpp](../../../src/totala/app/runtime_match_render.cpp))
   groups the lines of the bars and of each overlay over the battlefield
   while a box or a backdrop shows: each line's box is laid where it is
   drawn (`oa::ui::hud::lay_text_backing`), and every line, in the modern
   fonts or the game's, once the group ends (`oa::ui::hud::TextHold` in
-  [backed_text.hpp](../../../src/ui/hud/include/oa/ui/hud/backed_text.hpp)).
+  [backed_text.hpp](../../../src/totala/ui/hud/include/oa/ui/hud/backed_text.hpp)).
 - `Runtime::submit_chat_line`
-  ([runtime_console.cpp](../../../src/app/runtime_console.cpp)) and the
-  whiteboard ([runtime_whiteboard.cpp](../../../src/app/runtime_whiteboard.cpp))
+  ([runtime_console.cpp](../../../src/totala/app/runtime_console.cpp)) and the
+  whiteboard ([runtime_whiteboard.cpp](../../../src/totala/app/runtime_whiteboard.cpp))
   send typed text through `Runtime::typed_game_text`; `post_message`
-  ([src/sim/messages/src/messages.cpp](../../../src/sim/messages/src/messages.cpp)),
+  ([src/totala/sim/messages/src/messages.cpp](../../../src/totala/sim/messages/src/messages.cpp)),
   `net_match_say` and the battle room's chat cut lines with
   `oa::base::text::whole_characters`
   ([text.hpp](../../../src/base/text/include/oa/base/text.hpp)).
 - Tests:
-  - `present-game-text` (`src/present/tests/game_text_test.cpp`): the code
+  - `present-game-text` (`src/totala/present/tests/game_text_test.cpp`): the code
     page both ways, the fonts' characters, runs, borders at scales 1 and 2,
     lines laid on 8-bit and RGB pixels, the hooks, and the Text size: its
     range, lengths, the faces' pixel sizes, the borders and the message
@@ -274,7 +274,7 @@ page. Without it, chat goes out in the code page, as 3.1c's does.
     their end.
   - `ui-hud-chat-panel` (`test_message_log_rows`): a line of several rows
     takes a step for each, and the oldest lines give way to the most rows.
-  - `ui-hud-backed-text` (`src/ui/hud/tests/backed_text_test.cpp`): a box
+  - `ui-hud-backed-text` (`src/totala/ui/hud/tests/backed_text_test.cpp`): a box
     laid apart from its line makes the pixels of the whole line; lines
     whose boxes reach over each other, as the unit's status over the rate
     figures, cover each other's letters laid in turn and keep every letter
@@ -299,7 +299,7 @@ page. Without it, chat goes out in the code page, as 3.1c's does.
     (`src/platform/text-font/tests/text_font_test.cpp`): the font stack's
     sizes, fallback chain, limits and a mixed line pixel for pixel.
   - `app-view-rules` (`view_settings_round_trip`, `chat_helpers` and
-    `options_dialog_round_trip` in `src/app/view_rules_test.cpp`): the
+    `options_dialog_round_trip` in `src/totala/app/view_rules_test.cpp`): the
     backdrop's default from the profile, its box, and the options dialog's
     switch.
   - `native-render-tiers-visual-rules`, which needs the game's data

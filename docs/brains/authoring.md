@@ -1211,7 +1211,7 @@ does not quote a launch: the runs above seat the folder through
 
 `--stage` sets up a headless skirmish from a file of lines
 ([Tools](../command-line.md#tools), and
-[the stage's lines](../../src/app/README.md)), and a brain can play its
+[the stage's lines](../../src/totala/app/README.md)), and a brain can play its
 computer seat. The stage runs after every seat's `start`, so `start`
 sees none of the units it places. Each unit a `unit`, `place` or
 `formation` line places reaches its owner's brain at the next turn as a

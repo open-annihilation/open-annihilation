@@ -56,9 +56,9 @@ Each machine works out jamming for its own view. Every machine must agree that t
 
 ### Implementation notes
 
-- The test is `Match::jammer_jams` in `src/sim/match-runtime/src/intel.cpp`, called from the jammer walk of `Match::scan_contacts_for` in `src/sim/match-runtime/src/tick_detection.cpp`.
+- The test is `Match::jammer_jams` in `src/totala/sim/match-runtime/src/intel.cpp`, called from the jammer walk of `Match::scan_contacts_for` in `src/totala/sim/match-runtime/src/tick_detection.cpp`.
 - It reads the rules record fields `rules.intel.allied_jammers_ignored.enabled` and `view_switch_branch`.
-- Tests: `match-intel` (`src/sim/match-runtime/tests/intel_test.cpp`: `allied_jammers_do_not_jam`, `watchers_see_no_jamming`, the latter covering the view-switch branch with and without mapping or line of sight).
+- Tests: `match-intel` (`src/totala/sim/match-runtime/tests/intel_test.cpp`: `allied_jammers_do_not_jam`, `watchers_see_no_jamming`, the latter covering the view-switch branch with and without mapping or line of sight).
 
 ## Full configuration schema
 

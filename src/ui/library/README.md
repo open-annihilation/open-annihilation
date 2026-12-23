@@ -1435,7 +1435,7 @@ and "Not compatible with this mod" are on the list.
 - An update that cannot be installed is described with the detail its
   update note carries, as the app wrote it; the model does not reread the
   catalogue for it.
-- The OA layer's Library screen ([src/app](../../app/README.md#the-library))
+- The OA layer's Library screen ([src/totala/app](../../totala/app/README.md#the-library))
   fills the inputs, places the window and maps the keyboard's own keys to
   `ScreenCommand`; the controller's Y, X, LB, RB and right stick do not
   reach `library_command` and `library_stick` yet.

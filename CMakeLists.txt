@@ -181,7 +181,7 @@ add_subdirectory(src/platform/random)
 # switch handler, so the library links oa-app-shell-includes.
 add_subdirectory(src/app/card)
 add_subdirectory(src/app/package-install)
-add_subdirectory(src/data/mission-types)
+add_subdirectory(src/totala/data/mission-types)
 add_subdirectory(src/data/limits)
 add_subdirectory(src/data/mission-table)
 add_subdirectory(src/data/profile-lines)
@@ -192,8 +192,8 @@ add_subdirectory(src/data/registry)
 add_subdirectory(src/data/catalogue)
 add_subdirectory(src/data/engine-feed)
 add_subdirectory(src/data/script-host)
-add_subdirectory(src/data/match-rules)
-add_subdirectory(src/sim/unit-activation)
+add_subdirectory(src/totala/data/match-rules)
+add_subdirectory(src/totala/sim/unit-activation)
 add_subdirectory(src/base/game-math)
 add_subdirectory(src/base/geometry)
 add_subdirectory(src/base/md5)
@@ -208,7 +208,7 @@ add_subdirectory(src/base/text)
 add_subdirectory(src/base/layout)
 add_subdirectory(src/base/float-precision)
 add_subdirectory(src/base/threads)
-add_subdirectory(src/core)
+add_subdirectory(src/totala/core)
 add_subdirectory(src/platform)
 add_subdirectory(src/platform/xp-runtime)
 add_subdirectory(src/platform/win95-runtime)
@@ -230,16 +230,29 @@ add_subdirectory(src/ui/decoded)
 add_subdirectory(src/ui/services)
 # The presenter draws characters through this module, so the module exists first.
 add_subdirectory(src/ui/glyph-raster)
-add_subdirectory(src/present)
-add_subdirectory(src/ui/frontend-state)
+add_subdirectory(src/totala/present)
+add_subdirectory(src/present/colour-vision)
+add_subdirectory(src/present/display-tables)
+add_subdirectory(src/present/drawing)
+add_subdirectory(src/present/effects-shared)
+add_subdirectory(src/present/shader-packs)
+add_subdirectory(src/present/materials)
+add_subdirectory(src/totala/present/model)
+add_subdirectory(src/present/model-binding)
+add_subdirectory(src/present/model-pipeline)
+add_subdirectory(src/present/live-camera)
+add_subdirectory(src/present/output)
+add_subdirectory(src/present/renderer)
+add_subdirectory(src/present/scene)
+add_subdirectory(src/totala/ui/frontend-state)
 add_subdirectory(src/sim/script-state)
 add_subdirectory(src/sim/script-vm)
 add_subdirectory(src/sim/unit-script)
 add_subdirectory(src/formats/cob)
 add_subdirectory(src/formats/smacker)
 add_subdirectory(src/media)
-add_subdirectory(src/ui/gui-layout)
-add_subdirectory(src/ui/gui-input)
+add_subdirectory(src/totala/ui/gui-layout)
+add_subdirectory(src/totala/ui/gui-input)
 add_subdirectory(src/formats/gaf)
 add_subdirectory(src/formats/gif)
 add_subdirectory(src/formats/fnt)
@@ -280,68 +293,76 @@ add_subdirectory(src/formats/tnt)
 add_subdirectory(src/formats/ota)
 add_subdirectory(src/sim/order-scheduler)
 add_subdirectory(src/sim/particle-steps)
-add_subdirectory(src/sim/simulation-state)
-add_subdirectory(src/sim/unit-spawn)
+add_subdirectory(src/totala/sim/simulation-state)
+add_subdirectory(src/totala/sim/unit-spawn)
 add_subdirectory(src/sim/unit-slots-shared)
-add_subdirectory(src/sim/ballistics)
+add_subdirectory(src/totala/sim/ballistics)
 add_subdirectory(src/sim/build-site)
 add_subdirectory(src/sim/ai-shared)
-add_subdirectory(src/sim/combat-state)
+add_subdirectory(src/totala/sim/combat-state)
 add_subdirectory(src/formats/tdf)
 add_subdirectory(src/sim/script-checksum)
 add_subdirectory(src/formats/soft-mutator)
-add_subdirectory(src/data/unit-definitions)
+add_subdirectory(src/totala/data/unit-definitions)
 add_subdirectory(src/formats/objects3d)
 add_subdirectory(src/sim/piece-query)
-add_subdirectory(src/sim/model-runtime)
-add_subdirectory(src/sim/gameplay-input)
+add_subdirectory(src/totala/sim/model-runtime)
+add_subdirectory(src/totala/sim/gameplay-input)
 add_subdirectory(src/sim/occupancy-shared)
 add_subdirectory(src/sim/particles-shared)
 add_subdirectory(src/sim/projectiles-shared)
-add_subdirectory(src/sim/spatial-state)
+add_subdirectory(src/totala/sim/spatial-state)
 add_subdirectory(src/sim/sight)
-add_subdirectory(src/sim/visibility-state)
-add_subdirectory(src/sim/map-runtime)
+add_subdirectory(src/totala/sim/visibility-state)
+add_subdirectory(src/totala/sim/map-runtime)
 add_subdirectory(src/sim/feature-lists)
 add_subdirectory(src/sim/features-shared)
 add_subdirectory(src/sim/match-records)
-add_subdirectory(src/sim/feature-runtime)
+add_subdirectory(src/totala/sim/feature-runtime)
 add_subdirectory(src/sim/air-flight-shared)
-add_subdirectory(src/sim/unit-movement)
+add_subdirectory(src/totala/sim/unit-movement)
 add_subdirectory(src/sim/meteor)
 add_subdirectory(src/sim/occupy)
-add_subdirectory(src/sim/world-environment)
+add_subdirectory(src/totala/sim/world-environment)
 add_subdirectory(src/sim/movement-grid)
-add_subdirectory(src/sim/ground-orders)
+add_subdirectory(src/totala/sim/ground-orders)
 add_subdirectory(src/sim/air-goal-shared)
-add_subdirectory(src/sim/air)
+add_subdirectory(src/totala/sim/air)
 add_subdirectory(src/data/save-bank)
 add_subdirectory(src/data/save-orders)
-add_subdirectory(src/data/persist)
+add_subdirectory(src/totala/data/persist)
 add_subdirectory(src/sim/victory)
 add_subdirectory(src/data/mission-bind)
-add_subdirectory(src/sim/scenario)
+add_subdirectory(src/totala/sim/scenario)
 add_subdirectory(src/data/campaign-file)
-add_subdirectory(src/data/campaign)
+add_subdirectory(src/totala/data/campaign)
 add_subdirectory(src/sim/unit-events)
 add_subdirectory(src/sim/unit-tests-shared)
-add_subdirectory(src/sim/unit-health)
-add_subdirectory(src/sim/weapon-execution)
-add_subdirectory(src/sim/match-runtime)
-add_subdirectory(src/sim/ai)
+add_subdirectory(src/totala/sim/unit-health)
+add_subdirectory(src/totala/sim/weapon-execution)
+add_subdirectory(src/totala/sim/match-runtime)
+add_subdirectory(src/totala/sim/ai)
 add_subdirectory(src/sim/brains)
-add_subdirectory(src/sim/unit-effects)
+add_subdirectory(src/totala/sim/unit-effects)
 add_subdirectory(src/sim/debris-pool)
-add_subdirectory(src/sim/effect-particles)
-add_subdirectory(src/sim/selection)
-add_subdirectory(src/sim/mission-units)
-add_subdirectory(src/sim/messages)
-add_subdirectory(src/sim/speed)
+add_subdirectory(src/totala/sim/effect-particles)
+add_subdirectory(src/sim/selection/shared)
+add_subdirectory(src/totala/sim/selection)
+add_subdirectory(src/totala/sim/mission-units)
+add_subdirectory(src/totala/sim/messages)
+add_subdirectory(src/totala/sim/speed)
 add_subdirectory(src/sim/profile)
-add_subdirectory(src/sim/detection)
+add_subdirectory(src/totala/sim/detection)
 add_subdirectory(src/sim/trace)
 add_subdirectory(src/sim/state-hash)
-add_subdirectory(src/ui)
+add_subdirectory(src/ui/label-table)
+add_subdirectory(src/ui/range-rings)
+add_subdirectory(src/ui/order-marks)
+add_subdirectory(src/ui/traffic-readout)
+add_subdirectory(src/totala/ui/hud)
+add_subdirectory(src/totala/ui/frontend)
+add_subdirectory(src/totala/ui/campaign)
+add_subdirectory(src/totala/ui/console)
 add_subdirectory(src/ui/display-layout)
 # The gamepad controls' model (docs/controllers.md).
 add_subdirectory(src/ui/pad-controls)
@@ -374,7 +395,7 @@ add_subdirectory(src/ui/replay-shelf)
 # The first-run setup: language, online features and the OA buttons.
 add_subdirectory(src/ui/first-run)
 add_subdirectory(src/ui/screen-registry)
-add_subdirectory(src/sim/session)
+add_subdirectory(src/totala/sim/session)
 if(TARGET oa-media-intro-player)
   add_executable(oa-intro src/media/intro_main.cpp)
   target_link_libraries(oa-intro PRIVATE oa-media-intro-player oa-options)
@@ -385,18 +406,18 @@ add_subdirectory(src/formats/hpi)
 add_subdirectory(src/data/defs-shared)
 add_subdirectory(src/data/move-classes)
 add_subdirectory(src/data/feature-defs)
-add_subdirectory(src/data/defs)
-add_subdirectory(src/data/field-schema)
+add_subdirectory(src/totala/data/defs)
+add_subdirectory(src/totala/data/field-schema)
 add_subdirectory(src/data/mutation-rules)
 add_subdirectory(src/data/mutators)
 add_subdirectory(src/data/mutator-import)
-add_subdirectory(src/present/world-renderer)
+add_subdirectory(src/totala/present/world-renderer)
 add_subdirectory(src/present/gpu-world)
 add_subdirectory(src/present/card-scene)
 add_subdirectory(src/present/unit-playout)
 add_subdirectory(src/present/photo)
 add_subdirectory(src/present/minimap-movie)
-add_subdirectory(src/ui/frontend-renderer)
+add_subdirectory(src/totala/ui/frontend-renderer)
 add_subdirectory(src/ui/kit)
 add_subdirectory(src/ui/engine-settings)
 add_subdirectory(src/audio)
@@ -404,7 +425,7 @@ add_subdirectory(src/audio)
 # extension compiles against.
 add_library(oa-app-headers INTERFACE)
 add_library(oa::app::headers ALIAS oa-app-headers)
-target_include_directories(oa-app-headers INTERFACE src/app/include)
+target_include_directories(oa-app-headers INTERFACE src/totala/app/include)
 # OA_SELF_CHECKS is 1 when the game holds its self-checks (app.hpp).
 target_compile_definitions(oa-app-headers INTERFACE "OA_SELF_CHECKS=$<BOOL:${OA_SELF_CHECKS}>")
 # app.hpp and render_policy.hpp include the engine settings' header,
@@ -424,15 +445,15 @@ target_link_libraries(oa-app-headers INTERFACE oa-base-rand15 oa-base-sha256 oa-
 # of a mod folder stays in the game-directory library. That library is
 # created first: the loader's test links it, and its own link waits until
 # the loader exists.
-add_library(oa-app-game-directory src/app/game_directory.cpp src/app/demo_installer.cpp
-  src/app/mod_summary.cpp)
+add_library(oa-app-game-directory src/totala/app/game_directory.cpp src/totala/app/demo_installer.cpp
+  src/totala/app/mod_summary.cpp)
 add_library(oa::app::game_directory ALIAS oa-app-game-directory)
 add_subdirectory(src/app/mod-profile)
 # The Total Annihilation header includes the shared loader, so a target that
 # includes that header needs this directory.
 target_link_libraries(oa-app-headers INTERFACE oa-app-mod-profile)
 # oa-game's command line, which the option tests parse without a running app.
-add_library(oa-app-game-options src/app/startup.cpp)
+add_library(oa-app-game-options src/totala/app/startup.cpp)
 add_library(oa::app::game_options ALIAS oa-app-game-options)
 target_link_libraries(oa-app-game-options PUBLIC oa-app-headers)
 target_link_libraries(oa-app-game-options PUBLIC oa-ui-frontend-renderer oa-ui-frontend-state oa-sim-scenario
@@ -456,9 +477,9 @@ target_link_libraries(oa-app-game-directory PUBLIC oa-app-headers oa-base-sha256
 # state (game_files_import.hpp, docs/game-files.md). The managed copy of a
 # base game and its expansions, and the source reader an installer
 # implements, are content_copy.hpp.
-add_library(oa-app-game-files src/app/game_files_import.cpp src/app/game_files_scan.cpp
-  src/app/game_files_run.cpp src/app/game_files_state.cpp src/app/content_copy.cpp
-  src/app/windows_installer.cpp src/app/disk_image_source.cpp src/app/macos_installer.cpp)
+add_library(oa-app-game-files src/totala/app/game_files_import.cpp src/totala/app/game_files_scan.cpp
+  src/totala/app/game_files_run.cpp src/totala/app/game_files_state.cpp src/totala/app/content_copy.cpp
+  src/totala/app/windows_installer.cpp src/totala/app/disk_image_source.cpp src/totala/app/macos_installer.cpp)
 add_library(oa::app::game_files ALIAS oa-app-game-files)
 target_link_libraries(oa-app-game-files PUBLIC oa-app-headers oa-app-game-directory oa-app-mod-profile
   oa-base-threads oa-data-content-bundles PRIVATE oa-formats-zip oa-formats-inno-setup oa-formats-udif
@@ -466,8 +487,8 @@ target_link_libraries(oa-app-game-files PUBLIC oa-app-headers oa-app-game-direct
   oa-platform-shims oa-platform-game-installs oa-options)
 # Deciding which folder to play, the screen it opens and its native check
 # use the same game files and model as the app, without a window.
-add_library(oa-app-kingdoms-files src/app/kingdoms_start.cpp src/app/kingdoms_screen.cpp
-  src/app/kingdoms_check.cpp)
+add_library(oa-app-kingdoms-files src/totala/app/kingdoms_start.cpp src/totala/app/kingdoms_screen.cpp
+  src/totala/app/kingdoms_check.cpp)
 add_library(oa::app::kingdoms_files ALIAS oa-app-kingdoms-files)
 target_link_libraries(oa-app-kingdoms-files PUBLIC oa-app-game-files oa-ui-game-files
   oa-app-shell-user-folder oa-app-shell-game oa-app-netgame-options PRIVATE oa-options)
@@ -479,7 +500,7 @@ add_subdirectory(src/app/game-files)
 # The last mutator set of each setup, and the crash record kept beside the
 # preferences file while a match with mutators runs. A set is the canonical
 # loadout text (mutators_memory.hpp). The game reads it at start.
-add_library(oa-app-mutators-memory src/app/mutators_memory.cpp)
+add_library(oa-app-mutators-memory src/totala/app/mutators_memory.cpp)
 add_library(oa::app::mutators_memory ALIAS oa-app-mutators-memory)
 target_link_libraries(oa-app-mutators-memory PUBLIC oa-app-headers oa-platform-preferences
   oa-data-mutators PRIVATE oa-options)
@@ -490,7 +511,7 @@ target_link_libraries(oa-app-game-options PRIVATE oa-app-brain-match)
 # World shots, the pictures of the whole map a brain match writes: the ticks
 # that take one, the scale a map is pictured at, the reduction of map pixels
 # into the picture, and the files' names and index lines (world_shots.hpp).
-add_library(oa-app-world-shots src/app/world_shots.cpp)
+add_library(oa-app-world-shots src/totala/app/world_shots.cpp)
 add_library(oa::app::world_shots ALIAS oa-app-world-shots)
 target_link_libraries(oa-app-world-shots PUBLIC oa-app-headers PRIVATE oa-options)
 target_link_libraries(oa-app-game-options PRIVATE oa-app-world-shots)
@@ -501,9 +522,9 @@ target_link_libraries(oa-app-game-options PRIVATE oa-app-world-shots)
 # the editor's files and buffers (brain_lab_editor.hpp) and the panels that
 # show them (brain_lab_panels.hpp), the editor's contents among them
 # (brain_lab_editor_view.cpp).
-add_library(oa-app-brain-lab src/app/brain_lab.cpp src/app/brain_lab_setup.cpp
-  src/app/brain_lab_streams.cpp src/app/brain_lab_inspector.cpp src/app/brain_lab_panels.cpp
-  src/app/brain_lab_editor.cpp src/app/brain_lab_editor_view.cpp)
+add_library(oa-app-brain-lab src/totala/app/brain_lab.cpp src/totala/app/brain_lab_setup.cpp
+  src/totala/app/brain_lab_streams.cpp src/totala/app/brain_lab_inspector.cpp src/totala/app/brain_lab_panels.cpp
+  src/totala/app/brain_lab_editor.cpp src/totala/app/brain_lab_editor_view.cpp)
 add_library(oa::app::brain_lab ALIAS oa-app-brain-lab)
 target_link_libraries(oa-app-brain-lab PUBLIC oa-app-headers oa-ui-kit
   PRIVATE oa-ui-map-previews oa-formats-oabrain oa-formats-oascript oa-data-brain-library
@@ -512,26 +533,26 @@ target_link_libraries(oa-app-brain-lab PUBLIC oa-app-headers oa-ui-kit
 # both games (src/app/brain-package).
 add_subdirectory(src/app/brain-package)
 # Brains seated on this machine's computer players (brain_seats.hpp).
-add_library(oa-app-brain-seats src/app/brain_seats.cpp)
+add_library(oa-app-brain-seats src/totala/app/brain_seats.cpp)
 add_library(oa::app::brain_seats ALIAS oa-app-brain-seats)
 target_link_libraries(oa-app-brain-seats PUBLIC oa-app-headers oa-app-brain-package oa-sim-brains
   oa-formats-oabrain oa-data-brain-library oa-data-match-rules PRIVATE oa-formats-zip
   oa-platform-shims oa-options)
 # The players' build pages, one reader for the brains' menus and the HUD
 # (build_menu_pages.hpp).
-add_library(oa-app-build-menus src/app/build_menu_pages.cpp)
+add_library(oa-app-build-menus src/totala/app/build_menu_pages.cpp)
 add_library(oa::app::build_menus ALIAS oa-app-build-menus)
-target_include_directories(oa-app-build-menus PUBLIC src/app/include)
+target_include_directories(oa-app-build-menus PUBLIC src/totala/app/include)
 target_compile_features(oa-app-build-menus PUBLIC cxx_std_20)
 target_link_libraries(oa-app-build-menus PUBLIC oa-data-defs oa-ui-gui-layout oa-ui-hud)
 if(BUILD_TESTING)
-  add_executable(oa-app-build-menus-test src/app/build_menu_pages_test.cpp)
+  add_executable(oa-app-build-menus-test src/totala/app/build_menu_pages_test.cpp)
   target_link_libraries(oa-app-build-menus-test PRIVATE oa-app-build-menus oa-base-text
     oa-test-support)
   add_test(NAME app-build-menus COMMAND oa-app-build-menus-test)
 endif()
 # A check match that seats one brain and does not tick (brain_check.hpp).
-add_library(oa-app-brain-check src/app/brain_check.cpp)
+add_library(oa-app-brain-check src/totala/app/brain_check.cpp)
 add_library(oa::app::brain_check ALIAS oa-app-brain-check)
 target_link_libraries(oa-app-brain-check PUBLIC oa-app-headers oa-app-brain-seats
   oa-app-build-menus
@@ -541,43 +562,43 @@ target_link_libraries(oa-app-brain-check PUBLIC oa-app-headers oa-app-brain-seat
   PRIVATE oa-options)
 target_compile_definitions(oa-app-brain-check PRIVATE "OA_ENGINE_VERSION=\"${PROJECT_VERSION}\"")
 # Chat a computer seat on this machine reads and sends (seat_chat.hpp).
-add_library(oa-app-seat-chat src/app/seat_chat.cpp)
+add_library(oa-app-seat-chat src/totala/app/seat_chat.cpp)
 add_library(oa::app::seat_chat ALIAS oa-app-seat-chat)
 target_link_libraries(oa-app-seat-chat PUBLIC oa-app-headers oa-sim-messages oa-core-types
   PRIVATE oa-options)
 # A mod profile's display rules as the records and decisions of the modules
 # that carry them out (view_rules.hpp).
-add_library(oa-app-view-rules src/app/view_rules.cpp)
+add_library(oa-app-view-rules src/totala/app/view_rules.cpp)
 add_library(oa::app::view_rules ALIAS oa-app-view-rules)
 target_link_libraries(oa-app-view-rules PUBLIC oa-app-headers oa-data-mod-profile oa-sim-match-runtime
   oa-ui-frontend-state oa-present-world-renderer oa-ui-engine-settings
   PRIVATE oa-ui-frontend-multiplayer oa-ui-key-bindings oa-options)
 if(BUILD_TESTING)
-  add_executable(oa-app-view-rules-test src/app/view_rules_test.cpp)
+  add_executable(oa-app-view-rules-test src/totala/app/view_rules_test.cpp)
   target_link_libraries(oa-app-view-rules-test PRIVATE oa-app-view-rules oa-test-support oa-options)
   add_test(NAME app-view-rules COMMAND oa-app-view-rules-test)
-  add_executable(oa-app-gui-actions-test src/app/gui_actions_test.cpp src/app/gui_actions.cpp)
+  add_executable(oa-app-gui-actions-test src/totala/app/gui_actions_test.cpp src/totala/app/gui_actions.cpp)
   target_link_libraries(oa-app-gui-actions-test PRIVATE oa-data-input-actions oa-test-support oa-options)
   add_test(NAME app-gui-actions COMMAND oa-app-gui-actions-test)
-  add_executable(oa-app-menu-reading-order-test src/app/menu_reading_order_test.cpp
-    src/app/menu_reading_order.cpp)
+  add_executable(oa-app-menu-reading-order-test src/totala/app/menu_reading_order_test.cpp
+    src/totala/app/menu_reading_order.cpp)
   target_link_libraries(oa-app-menu-reading-order-test PRIVATE oa-app-headers oa-test-support)
   add_test(NAME app-menu-reading-order COMMAND oa-app-menu-reading-order-test)
-  add_executable(oa-app-spoken-rules-test src/app/spoken_rules_test.cpp src/app/spoken_rules.cpp)
+  add_executable(oa-app-spoken-rules-test src/totala/app/spoken_rules_test.cpp src/totala/app/spoken_rules.cpp)
   target_link_libraries(oa-app-spoken-rules-test PRIVATE oa-app-headers oa-data-languages
     oa-platform-screen-reader oa-test-support oa-options)
   add_test(NAME app-spoken-rules COMMAND oa-app-spoken-rules-test)
-  add_executable(oa-app-control-names-test src/app/control_names_test.cpp src/app/control_names.cpp)
+  add_executable(oa-app-control-names-test src/totala/app/control_names_test.cpp src/totala/app/control_names.cpp)
   target_link_libraries(oa-app-control-names-test PRIVATE oa-app-headers oa-ui-gui-layout
     oa-test-support oa-test-game-data oa-formats-hpi)
   oa_add_game_data_test(app-control-names oa-app-control-names-test)
-  add_executable(oa-app-tag-actions-test src/app/tag_actions_test.cpp src/app/tag_actions.cpp)
+  add_executable(oa-app-tag-actions-test src/totala/app/tag_actions_test.cpp src/totala/app/tag_actions.cpp)
   target_link_libraries(oa-app-tag-actions-test PRIVATE oa-data-defs oa-ui-key-bindings
     oa-test-support oa-options)
   add_test(NAME app-tag-actions COMMAND oa-app-tag-actions-test)
   # A saved photo offered to the clipboard, through a hook that stands in for it.
   add_executable(oa-app-photo-clipboard-test
-    src/app/photo_clipboard_test.cpp src/app/photo_clipboard.cpp src/app/photo_writer.cpp)
+    src/totala/app/photo_clipboard_test.cpp src/totala/app/photo_clipboard.cpp src/totala/app/photo_writer.cpp)
   target_link_libraries(oa-app-photo-clipboard-test PRIVATE oa-formats-png oa-present-photo
     SDL3::SDL3 oa-test-support oa-options)
   add_test(NAME app-photo-clipboard COMMAND oa-app-photo-clipboard-test)
@@ -587,7 +608,7 @@ endif()
 # The processor's picture of the renderer host's known pattern. It stays
 # with the game so the shared shell does not include the world renderer.
 # It is built before the shell, whose tests link it.
-add_library(oa-app-render-pattern src/app/render_pattern.cpp)
+add_library(oa-app-render-pattern src/totala/app/render_pattern.cpp)
 add_library(oa::app::render_pattern ALIAS oa-app-render-pattern)
 target_link_libraries(oa-app-render-pattern PRIVATE oa-present-world-renderer oa-options)
 add_subdirectory(src/app/shell)
@@ -598,35 +619,35 @@ target_link_libraries(oa-app-headers INTERFACE oa-app-shell-includes)
 add_subdirectory(src/ui/oa-layer)
 # The command line's header names the shell switch handler. Added here, once
 # oa-app-shell-includes exists, and linked onto the option library above.
-add_subdirectory(src/app/command-line)
+add_subdirectory(src/totala/app/command-line)
 target_link_libraries(oa-app-game-options PUBLIC oa-app-command-line)
 # The parts of --bench that hold no game (bench.hpp): its view file, the
 # spread of the times it measures and the lines it prints, with the stage
 # timers the match frame marks (bench_timers.hpp), off outside a bench.
-add_library(oa-app-bench src/app/bench.cpp)
+add_library(oa-app-bench src/totala/app/bench.cpp)
 add_library(oa::app::bench ALIAS oa-app-bench)
-target_include_directories(oa-app-bench PUBLIC src/app)
+target_include_directories(oa-app-bench PUBLIC src/totala/app)
 target_link_libraries(oa-app-bench PUBLIC oa-data-enhanced-mode oa-present-card-scene-includes
   PRIVATE oa-platform-shims oa-options)
 if(BUILD_TESTING)
-  add_executable(oa-app-stage-view-test src/app/stage_view_test.cpp)
+  add_executable(oa-app-stage-view-test src/totala/app/stage_view_test.cpp)
   target_link_libraries(oa-app-stage-view-test PRIVATE oa-test-support oa-options)
   add_test(NAME app-stage-view COMMAND oa-app-stage-view-test)
   # A formation line's values and refusals, and its units at the map pixels
   # the place lines a generator writes for them name.
-  add_executable(oa-app-stage-formation-test src/app/stage_formation_test.cpp)
+  add_executable(oa-app-stage-formation-test src/totala/app/stage_formation_test.cpp)
   target_link_libraries(oa-app-stage-formation-test PRIVATE oa-test-support oa-options)
   add_test(NAME app-stage-formation COMMAND oa-app-stage-formation-test)
-  add_executable(oa-app-showcase-tour-test src/app/showcase_tour_test.cpp)
+  add_executable(oa-app-showcase-tour-test src/totala/app/showcase_tour_test.cpp)
   target_link_libraries(oa-app-showcase-tour-test PRIVATE oa-test-support oa-options)
   add_test(NAME app-showcase-tour COMMAND oa-app-showcase-tour-test)
-  add_executable(oa-app-battle-counts-test src/app/battle_counts_test.cpp)
+  add_executable(oa-app-battle-counts-test src/totala/app/battle_counts_test.cpp)
   target_link_libraries(oa-app-battle-counts-test PRIVATE oa-core-types oa-test-support oa-options)
   add_test(NAME app-battle-counts COMMAND oa-app-battle-counts-test)
   # A view file's keys, its refusals and its stage taken from its folder;
   # the spread of a measure, its percentiles and slowest 1%; the MEASURE
   # and STAGE lines; and the stage timers, which sum nothing while off.
-  add_executable(oa-app-bench-test src/app/bench_test.cpp)
+  add_executable(oa-app-bench-test src/totala/app/bench_test.cpp)
   target_link_libraries(oa-app-bench-test PRIVATE oa-app-bench oa-platform-shims oa-test-support
     oa-options)
   add_test(NAME app-bench COMMAND oa-app-bench-test)
@@ -636,37 +657,37 @@ endif()
 # (oa-app-shell-render-policy).
 # The provisional renderer seam and classic projection proof. The optional
 # GPU renderer creates an offscreen SDL device; no graphics API is linked.
-add_library(oa-app-renderer-projection src/app/renderer_projection.cpp)
+add_library(oa-app-renderer-projection src/totala/app/renderer_projection.cpp)
 add_library(oa::app::renderer_projection ALIAS oa-app-renderer-projection)
-add_library(oa-app-renderer-water src/app/renderer_water.cpp)
+add_library(oa-app-renderer-water src/totala/app/renderer_water.cpp)
 add_library(oa::app::renderer_water ALIAS oa-app-renderer-water)
-target_include_directories(oa-app-renderer-water PUBLIC src/app)
+target_include_directories(oa-app-renderer-water PUBLIC src/totala/app)
 target_link_libraries(oa-app-renderer-water PUBLIC oa-formats-tnt oa-present-card-scene-includes
   PRIVATE oa-options)
 if(BUILD_TESTING)
-  add_executable(oa-app-renderer-water-test src/app/renderer_water_test.cpp)
+  add_executable(oa-app-renderer-water-test src/totala/app/renderer_water_test.cpp)
   target_link_libraries(oa-app-renderer-water-test PRIVATE oa-app-renderer-water oa-test-support oa-options)
   add_test(NAME app-renderer-water COMMAND oa-app-renderer-water-test)
   set_tests_properties(app-renderer-water PROPERTIES TIMEOUT 60)
 endif()
-add_library(oa-app-renderer-effects src/app/renderer_effects.cpp src/app/renderer_effect_sources.cpp
-  src/app/renderer_effect_events.cpp)
+add_library(oa-app-renderer-effects src/totala/app/renderer_effects.cpp src/totala/app/renderer_effect_sources.cpp
+  src/totala/app/renderer_effect_events.cpp)
 add_library(oa::app::renderer_effects ALIAS oa-app-renderer-effects)
-target_include_directories(oa-app-renderer-effects PUBLIC src/app)
+target_include_directories(oa-app-renderer-effects PUBLIC src/totala/app)
 target_link_libraries(oa-app-renderer-effects PUBLIC oa-sim-match-runtime oa-platform-job-pool
   PRIVATE oa-options)
 if(BUILD_TESTING)
   foreach(oa_effect_part effects effect_sources effect_events)
-    add_executable(oa-app-renderer-${oa_effect_part}-test src/app/renderer_${oa_effect_part}_test.cpp)
+    add_executable(oa-app-renderer-${oa_effect_part}-test src/totala/app/renderer_${oa_effect_part}_test.cpp)
     target_link_libraries(oa-app-renderer-${oa_effect_part}-test PRIVATE oa-app-renderer-effects oa-test-support oa-options)
     string(REPLACE "_" "-" oa_effect_check "${oa_effect_part}")
     add_test(NAME app-renderer-${oa_effect_check} COMMAND oa-app-renderer-${oa_effect_part}-test)
   endforeach()
 endif()
-target_include_directories(oa-app-renderer-projection PUBLIC src/app)
+target_include_directories(oa-app-renderer-projection PUBLIC src/totala/app)
 target_link_libraries(oa-app-renderer-projection PRIVATE oa-options)
 if(BUILD_TESTING)
-  add_executable(oa-app-renderer-projection-test src/app/renderer_projection_test.cpp)
+  add_executable(oa-app-renderer-projection-test src/totala/app/renderer_projection_test.cpp)
   target_link_libraries(oa-app-renderer-projection-test PRIVATE oa-app-renderer-projection oa-test-support oa-options)
   add_test(NAME app-renderer-projection COMMAND oa-app-renderer-projection-test)
 endif()
@@ -678,22 +699,22 @@ if(OA_BUILD_PLATFORM)
   # is compiled inside (renderer_live_pack_shaders.hpp).
   set(oa_standard_unit_stage "${CMAKE_CURRENT_BINARY_DIR}/generated/standard_unit_stage.cpp")
   add_custom_command(OUTPUT "${oa_standard_unit_stage}"
-    COMMAND ${CMAKE_COMMAND} "-DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/src/app/shaders/live_scene_fragment.glsl"
+    COMMAND ${CMAKE_COMMAND} "-DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/src/totala/app/shaders/live_scene_fragment.glsl"
       "-DOUTPUT=${oa_standard_unit_stage}" "-DFUNCTION=standard_unit_stage"
       "-DNAMESPACE=oa::app::renderer_live_gpu"
-      "-DHEADER=${CMAKE_CURRENT_SOURCE_DIR}/src/app/renderer_live_pack_shaders.hpp"
+      "-DHEADER=${CMAKE_CURRENT_SOURCE_DIR}/src/totala/app/renderer_live_pack_shaders.hpp"
       -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/OaEmbedText.cmake"
-    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/app/shaders/live_scene_fragment.glsl"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/totala/app/shaders/live_scene_fragment.glsl"
       "${CMAKE_CURRENT_SOURCE_DIR}/cmake/OaEmbedText.cmake"
     VERBATIM)
   add_library(oa-app-renderer-live
-    src/app/renderer_live_gpu.cpp src/app/renderer_live_lights.cpp src/app/renderer_live_models.cpp
-    src/app/renderer_live_overlay.cpp src/app/renderer_live_pack_shaders.cpp
-    src/app/renderer_live_scene.cpp
-    src/app/renderer_proof_scene.cpp
+    src/totala/app/renderer_live_gpu.cpp src/totala/app/renderer_live_lights.cpp src/totala/app/renderer_live_models.cpp
+    src/totala/app/renderer_live_overlay.cpp src/totala/app/renderer_live_pack_shaders.cpp
+    src/totala/app/renderer_live_scene.cpp
+    src/totala/app/renderer_proof_scene.cpp
     "${oa_standard_unit_stage}")
   add_library(oa::app::renderer_live ALIAS oa-app-renderer-live)
-  target_include_directories(oa-app-renderer-live PUBLIC src/app)
+  target_include_directories(oa-app-renderer-live PUBLIC src/totala/app)
   target_link_libraries(oa-app-renderer-live PUBLIC SDL3::SDL3 oa-app-headers
     oa-present-live-camera
     oa-present-card-scene oa-formats-tnt oa-app-renderer-water oa-platform-job-pool
@@ -706,7 +727,7 @@ if(OA_BUILD_PLATFORM)
   if(BUILD_TESTING)
     foreach(oa_live_part scene gpu lights overlay picking)
       add_executable(oa-app-renderer-live-${oa_live_part}-test
-        src/app/renderer_live_${oa_live_part}_test.cpp)
+        src/totala/app/renderer_live_${oa_live_part}_test.cpp)
       target_link_libraries(oa-app-renderer-live-${oa_live_part}-test PRIVATE
         oa-app-renderer-live oa-test-support oa-options)
       add_test(NAME app-renderer-live-${oa_live_part}
@@ -721,7 +742,7 @@ if(OA_BUILD_PLATFORM)
     set_tests_properties(app-renderer-live-scene PROPERTIES TIMEOUT $<IF:$<CONFIG:Debug>,180,60>)
     # These draw frames planned as the game plans them (live_scene_test_inputs.hpp).
     foreach(oa_live_part scene gpu picking)
-      target_sources(oa-app-renderer-live-${oa_live_part}-test PRIVATE src/app/world_draws.cpp)
+      target_sources(oa-app-renderer-live-${oa_live_part}-test PRIVATE src/totala/app/world_draws.cpp)
       target_link_libraries(oa-app-renderer-live-${oa_live_part}-test PRIVATE oa-present-model
         oa-present-gpu-world oa-sim-effect-particles oa-sim-model-runtime oa-present-world-renderer
         oa-formats-gaf oa-present-shader-packs)
@@ -736,7 +757,7 @@ if(OA_BUILD_PLATFORM)
     # The picture bind that reads the player's Graphics folder is the
     # shell's (oa-app-shell-picture-replacements), with its test.
     add_executable(oa-app-renderer-live-card-picture-test
-      src/app/renderer_live_card_picture_test.cpp src/app/world_draws.cpp)
+      src/totala/app/renderer_live_card_picture_test.cpp src/totala/app/world_draws.cpp)
     target_link_libraries(oa-app-renderer-live-card-picture-test PRIVATE
       oa-app-renderer-live oa-present-gpu-world oa-present-model oa-sim-effect-particles
       oa-present-world-renderer oa-formats-gaf oa-present-shader-packs oa-test-support oa-options)
@@ -746,7 +767,7 @@ if(OA_BUILD_PLATFORM)
     # The reference pack shaders run by the live renderer on a graphics
     # card and read back; skipped where SDL opens no device.
     add_executable(oa-app-renderer-live-pack-shaders-test
-      src/app/renderer_live_pack_shaders_test.cpp)
+      src/totala/app/renderer_live_pack_shaders_test.cpp)
     target_link_libraries(oa-app-renderer-live-pack-shaders-test PRIVATE
       oa-app-renderer-live oa-present-shader-packs oa-test-support oa-options)
     target_compile_definitions(oa-app-renderer-live-pack-shaders-test PRIVATE
@@ -759,7 +780,7 @@ if(OA_BUILD_PLATFORM)
     # building's faces into (renderer_model_shading.hpp): their areas and
     # rows, the polygons refused, the cuts two bands and two faces share,
     # and every pixel covered once under a graphics card's edge rule.
-    add_executable(oa-app-model-shading-test src/app/renderer_model_shading_test.cpp)
+    add_executable(oa-app-model-shading-test src/totala/app/renderer_model_shading_test.cpp)
     target_link_libraries(oa-app-model-shading-test PRIVATE oa-present-card-scene-includes
       oa-test-support oa-options)
     add_test(NAME app-model-shading COMMAND oa-app-model-shading-test)
@@ -768,9 +789,9 @@ if(OA_BUILD_PLATFORM)
   # The card's piece transforms: a compute pass that places model vertices
   # on the graphics card as the model runtime does; and Full 3D's
   # self-check, which holds a small scene the card places to the processor.
-  add_library(oa-app-card-transform src/app/card_transform_gpu.cpp src/app/full_3d_check.cpp)
+  add_library(oa-app-card-transform src/totala/app/card_transform_gpu.cpp src/totala/app/full_3d_check.cpp)
   add_library(oa::app::card_transform ALIAS oa-app-card-transform)
-  target_include_directories(oa-app-card-transform PUBLIC src/app)
+  target_include_directories(oa-app-card-transform PUBLIC src/totala/app)
   target_link_libraries(oa-app-card-transform PUBLIC SDL3::SDL3 oa-formats-objects3d
     PRIVATE oa-present-gpu-world oa-sim-model-runtime oa-options)
   if(BUILD_TESTING)
@@ -779,7 +800,7 @@ if(OA_BUILD_PLATFORM)
     # game data, for every 3DO model of the installed game, and the card's
     # and the processor's time over a battle's vertices. A machine with no
     # graphics device skips both.
-    add_executable(oa-app-card-transform-gpu-test src/app/card_transform_gpu_test.cpp)
+    add_executable(oa-app-card-transform-gpu-test src/totala/app/card_transform_gpu_test.cpp)
     target_link_libraries(oa-app-card-transform-gpu-test PRIVATE oa-app-card-transform
       oa-present-gpu-world oa-sim-model-runtime oa-formats-hpi oa-test-game-data oa-test-support
       oa-options)
@@ -790,16 +811,16 @@ if(OA_BUILD_PLATFORM)
   endif()
 endif()
 if(OA_BUILD_PLATFORM AND OA_SELF_CHECKS)
-  add_library(oa-app-renderer-proof src/app/renderer_proof.cpp
-    src/app/renderer_proof_backend.cpp src/app/renderer_proof_gpu.cpp)
+  add_library(oa-app-renderer-proof src/totala/app/renderer_proof.cpp
+    src/totala/app/renderer_proof_backend.cpp src/totala/app/renderer_proof_gpu.cpp)
   add_library(oa::app::renderer_proof ALIAS oa-app-renderer-proof)
-  target_include_directories(oa-app-renderer-proof PUBLIC src/app)
+  target_include_directories(oa-app-renderer-proof PUBLIC src/totala/app)
   # The proof's scene is built in the live renderer's library.
   target_link_libraries(oa-app-renderer-proof PUBLIC SDL3::SDL3 oa-present-live-camera PRIVATE
     oa-app-renderer-live oa-app-renderer-projection oa-formats-png oa-formats-hpi oa-formats-tnt oa-formats-gaf
     oa-formats-objects3d oa-present-world-renderer oa-sim-model-runtime oa-options)
   if(BUILD_TESTING)
-    add_executable(oa-app-renderer-proof-backend-test src/app/renderer_proof_backend_test.cpp)
+    add_executable(oa-app-renderer-proof-backend-test src/totala/app/renderer_proof_backend_test.cpp)
     target_link_libraries(oa-app-renderer-proof-backend-test PRIVATE oa-app-renderer-proof oa-test-support oa-options)
     add_test(NAME app-renderer-proof-depth COMMAND oa-app-renderer-proof-backend-test)
     add_test(NAME app-renderer-proof-gpu COMMAND oa-app-renderer-proof-backend-test --gpu)
@@ -813,7 +834,7 @@ if(BUILD_TESTING)
   # The level rule at every kind of zoom; the tiles' quads over a small map
   # on three pages: places, texels, batches, the range within the map and
   # the frame well formed.
-  add_executable(oa-app-full-terrain-test src/app/full_terrain_test.cpp)
+  add_executable(oa-app-full-terrain-test src/totala/app/full_terrain_test.cpp)
   target_link_libraries(oa-app-full-terrain-test PRIVATE oa-present-card-scene oa-test-support
     oa-options)
   add_test(NAME app-full-terrain COMMAND oa-app-full-terrain-test)
@@ -826,12 +847,12 @@ endif()
 if(OA_BUILD_PLATFORM)
   # The water the default view draws over the Full tier's terrain
   # (renderer_water_classic.hpp).
-  add_library(oa-app-water-classic src/app/renderer_water_classic.cpp)
+  add_library(oa-app-water-classic src/totala/app/renderer_water_classic.cpp)
   add_library(oa::app::water_classic ALIAS oa-app-water-classic)
-  target_include_directories(oa-app-water-classic PUBLIC src/app)
+  target_include_directories(oa-app-water-classic PUBLIC src/totala/app)
   target_link_libraries(oa-app-water-classic PUBLIC oa-present-card-scene oa-formats-tnt oa-app-renderer-water PRIVATE oa-options)
   if(BUILD_TESTING)
-    add_executable(oa-app-water-classic-test src/app/renderer_water_classic_test.cpp)
+    add_executable(oa-app-water-classic-test src/totala/app/renderer_water_classic_test.cpp)
     target_link_libraries(oa-app-water-classic-test PRIVATE oa-app-water-classic oa-test-support oa-options)
     add_test(NAME app-water-classic COMMAND oa-app-water-classic-test)
     set_tests_properties(app-water-classic PROPERTIES TIMEOUT 60)
@@ -840,7 +861,7 @@ if(OA_BUILD_PLATFORM)
     # The Full tier's stages held to TA's own pictures: they compare with the
     # bands, so they stay with the game; what needs no game is tested in
     # src/present/card-scene.
-    add_executable(oa-app-full-effects-test src/app/full_effects_test.cpp)
+    add_executable(oa-app-full-effects-test src/totala/app/full_effects_test.cpp)
     target_link_libraries(oa-app-full-effects-test PRIVATE oa-present-card-scene
       oa-app-renderer-effects oa-test-support oa-options)
     add_test(NAME app-full-effects COMMAND oa-app-full-effects-test)
@@ -861,9 +882,9 @@ if(OA_BUILD_PLATFORM)
     # game at zoom 1, drawn from a cached image with and without a depth
     # plane, held to the bounds the figures print, and every model with a
     # depth plane, a colour a face, its faces held to the processor's.
-    add_executable(oa-app-full-models-test src/app/runtime_full_models_test.cpp
-      src/app/world_bands.cpp src/app/world_draws.cpp)
-    target_include_directories(oa-app-full-models-test PRIVATE src/app)
+    add_executable(oa-app-full-models-test src/totala/app/runtime_full_models_test.cpp
+      src/totala/app/world_bands.cpp src/totala/app/world_draws.cpp)
+    target_include_directories(oa-app-full-models-test PRIVATE src/totala/app)
     target_link_libraries(oa-app-full-models-test PRIVATE oa-present-card-scene
       oa-present-effects-shared oa-formats-hpi
       oa-formats-tdf oa-present-shader-packs oa-platform-job-pool SDL3::SDL3 oa-test-game-data oa-test-support
@@ -890,9 +911,9 @@ if(OA_BUILD_PLATFORM)
     # the list's shadow level on both sides and left out at level 0. With
     # --data, a scene of the installed game's GAF frames
     # through its palette and alpha table.
-    add_executable(oa-app-full-sprites-test src/app/full_sprites_test.cpp
-      src/app/world_bands.cpp src/app/world_draws.cpp)
-    target_include_directories(oa-app-full-sprites-test PRIVATE src/app)
+    add_executable(oa-app-full-sprites-test src/totala/app/full_sprites_test.cpp
+      src/totala/app/world_bands.cpp src/totala/app/world_draws.cpp)
+    target_include_directories(oa-app-full-sprites-test PRIVATE src/totala/app)
     target_link_libraries(oa-app-full-sprites-test PRIVATE oa-present-card-scene
       oa-present-effects-shared oa-app-card-executor
       oa-present-gpu-world oa-present oa-present-model oa-present-world-renderer
@@ -909,7 +930,7 @@ if(OA_BUILD_PLATFORM)
     # The check host's table (check_host.hpp) and the parts of it that need
     # no running game: the pointer events it makes, the gadgets it finds and
     # the text it hands back.
-    add_executable(oa-app-check-host-test src/app/check_host_test.cpp src/app/check_host_input.cpp)
+    add_executable(oa-app-check-host-test src/totala/app/check_host_test.cpp src/totala/app/check_host_input.cpp)
     target_link_libraries(oa-app-check-host-test PRIVATE oa-app-headers oa-ui-gui-layout
       oa-ui-screen-registry SDL3::SDL3 oa-options)
     add_test(NAME app-check-host COMMAND oa-app-check-host-test)
@@ -919,13 +940,13 @@ if(OA_BUILD_PLATFORM)
     # render_corpus_rules.hpp. It leaves the video driver to the
     # environment, so that it draws on a graphics card where there is one and
     # on SDL's software renderer on the dummy driver. Skips under 2 GiB. Its
-    # rules are checked apart (app-render-corpus-rules, src/app/CMakeLists.txt).
+    # rules are checked apart (app-render-corpus-rules, src/totala/app/CMakeLists.txt).
     if(OA_SELF_CHECKS AND IS_DIRECTORY "${OA_GAME_DIR}")
       set(oa_render_corpus_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/render-corpus")
       file(MAKE_DIRECTORY "${oa_render_corpus_dir}")
       file(WRITE "${oa_render_corpus_dir}/render-corpus.conf" "open-annihilation-preferences 1\n")
       add_test(NAME native-render-corpus COMMAND oa-game --game-dir "${OA_GAME_DIR}" --skip-intro --mute
-        --check-render-corpus "${CMAKE_CURRENT_SOURCE_DIR}/src/app/tests/render-corpus/digests.tsv"
+        --check-render-corpus "${CMAKE_CURRENT_SOURCE_DIR}/src/totala/app/tests/render-corpus/digests.tsv"
         --hardware-acceleration=full --force-capable
         --preferences-file "${oa_render_corpus_dir}/render-corpus.conf")
       set_tests_properties(native-render-corpus PROPERTIES TIMEOUT 600 LABELS ta
@@ -939,7 +960,7 @@ endif()
 # its recording (director_output.hpp, docs/director.md), and the frame times
 # --frame-times writes (director_frame_times.hpp).
 if(OA_BUILD_PLATFORM)
-  add_library(oa-app-director-output src/app/director_output.cpp src/app/director_frame_times.cpp)
+  add_library(oa-app-director-output src/totala/app/director_output.cpp src/totala/app/director_frame_times.cpp)
   add_library(oa::app::director_output ALIAS oa-app-director-output)
   target_link_libraries(oa-app-director-output PUBLIC oa-app-headers oa-formats-zip oa-formats-oascript
     oa-base-sha256 SDL3::SDL3 PRIVATE oa-platform-shims oa-audio-offline-mix oa-base-threads
@@ -948,13 +969,13 @@ if(OA_BUILD_PLATFORM)
     # File names, encoder arguments, the files of a render with encoding
     # off, stills, the environment's settings and bundles, malformed ones
     # included.
-    add_executable(oa-app-director-output-test src/app/director_output_test.cpp)
+    add_executable(oa-app-director-output-test src/totala/app/director_output_test.cpp)
     target_link_libraries(oa-app-director-output-test PRIVATE oa-app-director-output
       oa-audio-offline-mix oa-formats-png oa-formats-zip oa-base-sha256 oa-options)
     add_test(NAME app-director-output COMMAND oa-app-director-output-test)
     # The frame times' lines, columns and summary, the frames a second they
     # imply on one thread, and the file they are written to.
-    add_executable(oa-app-director-frame-times-test src/app/director_frame_times_test.cpp)
+    add_executable(oa-app-director-frame-times-test src/totala/app/director_frame_times_test.cpp)
     target_link_libraries(oa-app-director-frame-times-test PRIVATE oa-app-director-output
       oa-test-support oa-options)
     add_test(NAME app-director-frame-times COMMAND oa-app-director-frame-times-test)
@@ -962,7 +983,7 @@ if(OA_BUILD_PLATFORM)
 endif()
 # The index pass (--replay-index, docs/replays.md): the notes a recording's
 # own stream holds, and the index built from them and the replayed timeline.
-add_library(oa-app-replay-index src/app/replay_index.cpp)
+add_library(oa-app-replay-index src/totala/app/replay_index.cpp)
 add_library(oa::app::replay_index ALIAS oa-app-replay-index)
 target_link_libraries(oa-app-replay-index PUBLIC oa-app-headers oa-formats-oademo oa-media-director
   PRIVATE oa-formats-tad oa-data-replays oa-session-demo oa-netgame oa-present oa-core-types
@@ -971,7 +992,7 @@ if(BUILD_TESTING)
   # Notes read from a made-up recording of every kind of record, also from
   # files past the 512 MiB a whole read takes, the index built from a made-up
   # timeline, and the refusals.
-  add_executable(oa-app-replay-index-test src/app/replay_index_test.cpp)
+  add_executable(oa-app-replay-index-test src/totala/app/replay_index_test.cpp)
   target_link_libraries(oa-app-replay-index-test PRIVATE oa-app-replay-index oa-formats-oademo
     oa-formats-tad oa-media-director oa-netgame oa-session-demo oa-core-types oa-base-sha256
     oa-base-zstd oa-test-support oa-options)
@@ -980,55 +1001,55 @@ if(BUILD_TESTING)
 endif()
 # Installed map packs: each pack's maps from its manifest, cached by the
 # pack's SHA-256, and whether one map fits the base game.
-add_library(oa-app-map-packs src/app/map_packs.cpp)
+add_library(oa-app-map-packs src/totala/app/map_packs.cpp)
 add_library(oa::app::map_packs ALIAS oa-app-map-packs)
-target_include_directories(oa-app-map-packs PUBLIC src/app)
+target_include_directories(oa-app-map-packs PUBLIC src/totala/app)
 target_compile_features(oa-app-map-packs PUBLIC cxx_std_20)
 target_link_libraries(oa-app-map-packs PUBLIC oa-app-game-directory oa-app-package-install
   oa-data-map-pack oa-data-map-fit oa-formats-hpi oa-formats-ota oa-app-shell-user-folder oa-base-sha256)
 if(BUILD_TESTING)
-  add_executable(oa-game-options-test src/app/startup_test.cpp)
+  add_executable(oa-game-options-test src/totala/app/startup_test.cpp)
   target_link_libraries(oa-game-options-test PRIVATE oa-app-game-options oa-data-enhanced-mode oa-options)
   add_test(NAME game-options COMMAND oa-game-options-test)
   # Mod folders' summaries over scratch folders: a profile's name, version and
   # description, a folder without a profile or with a damaged one, and
   # badges of each colour type, scaled down, damaged or too large.
-  add_executable(oa-app-mod-summary-test src/app/mod_summary_test.cpp)
+  add_executable(oa-app-mod-summary-test src/totala/app/mod_summary_test.cpp)
   target_link_libraries(oa-app-mod-summary-test PRIVATE oa-app-game-directory oa-app-mod-profile
     oa-formats-png oa-test-support oa-options)
   add_test(NAME app-mod-summary COMMAND oa-app-mod-summary-test)
   # A copy of a 0.7 home folder, written as that release wrote it. The
   # engine's own lookups find the preferences, the saved games and the
   # imported files, and the copy is left unchanged. The source sits in
-  # src/app, with the lookups it calls.
+  # src/totala/app, with the lookups it calls.
   add_executable(oa-app-installed-release-test
-    src/app/installed_release_test.cpp)
+    src/totala/app/installed_release_test.cpp)
   target_link_libraries(oa-app-installed-release-test PRIVATE oa-app-game-files
     oa-app-shell-user-folder oa-platform-game-installs oa-platform-shims oa-test-support oa-options)
   add_test(NAME app-installed-release COMMAND oa-app-installed-release-test)
   # Two packs' maps, a refresh that rereads one manifest, a broken manifest,
   # and, with the game's data, a map that fits the base game and one that does not.
-  add_executable(oa-app-map-packs-test src/app/map_packs_test.cpp)
+  add_executable(oa-app-map-packs-test src/totala/app/map_packs_test.cpp)
   target_link_libraries(oa-app-map-packs-test PRIVATE oa-app-map-packs oa-formats-hpi
     oa-formats-tnt oa-test-support oa-test-game-data oa-options)
   add_test(NAME app-map-packs COMMAND oa-app-map-packs-test)
   set_tests_properties(app-map-packs PROPERTIES TIMEOUT 30)
   oa_add_game_data_test(app-map-packs-data oa-app-map-packs-test --data)
   set_tests_properties(app-map-packs-data PROPERTIES TIMEOUT 120)
-  add_executable(oa-game-directory-test src/app/game_directory_test.cpp)
+  add_executable(oa-game-directory-test src/totala/app/game_directory_test.cpp)
   target_link_libraries(oa-game-directory-test PRIVATE oa-app-game-directory oa-app-headers oa-formats-hpi
     oa-platform-preferences oa-platform-shims oa-test-game-data oa-options)
   add_test(NAME game-directory COMMAND oa-game-directory-test)
   # Each console action's key code, and an id the console does not run.
-  add_executable(oa-app-console-actions-test src/app/console_actions_test.cpp
-    src/app/console_actions.cpp)
+  add_executable(oa-app-console-actions-test src/totala/app/console_actions_test.cpp
+    src/totala/app/console_actions.cpp)
   target_link_libraries(oa-app-console-actions-test PRIVATE oa-ui-console oa-test-support oa-options)
   add_test(NAME app-console-actions COMMAND oa-app-console-actions-test)
   # The composed mount of the chosen bundles, in the game's own order, matches
   # a scan of one folder that holds the same files. Battle Tactics off keeps
   # totala4.hpi inside the first ten plain archives. Music and movies are
   # found in the bundle folders without regard to case.
-  add_executable(oa-app-content-mount-test src/app/content_mount_test.cpp)
+  add_executable(oa-app-content-mount-test src/totala/app/content_mount_test.cpp)
   target_link_libraries(oa-app-content-mount-test PRIVATE oa-app-game-directory oa-app-game-files
     oa-formats-hpi oa-formats-tdf oa-base-sha256 oa-audio oa-test-support oa-options)
   target_compile_definitions(oa-app-content-mount-test PRIVATE
@@ -1038,7 +1059,7 @@ if(BUILD_TESTING)
   # archive, then the named archive, then the base archive, the same for a
   # mod folder and a copied install. A missing named archive makes the
   # folder unusable.
-  add_executable(oa-app-installation-archives-test src/app/installation_archives_test.cpp)
+  add_executable(oa-app-installation-archives-test src/totala/app/installation_archives_test.cpp)
   target_link_libraries(oa-app-installation-archives-test PRIVATE oa-app-game-directory
     oa-formats-hpi oa-test-support oa-options)
   add_test(NAME app-installation-archives COMMAND oa-app-installation-archives-test)
@@ -1046,7 +1067,7 @@ if(BUILD_TESTING)
   oa_add_game_data_test(game-directory-install oa-game-directory-test --install)
   # The demo's installer recognised and its archive unpacked, over a
   # synthetic installer; with --data, over the one OA_DEMO_INSTALLER names.
-  add_executable(oa-demo-installer-test src/app/demo_installer_test.cpp)
+  add_executable(oa-demo-installer-test src/totala/app/demo_installer_test.cpp)
   target_link_libraries(oa-demo-installer-test PRIVATE oa-app-game-files oa-app-game-directory oa-app-headers oa-base-sha256
     oa-formats-hpi oa-formats-pe-test-image oa-test-game-data oa-options)
   add_test(NAME demo-installer COMMAND oa-demo-installer-test)
@@ -1057,7 +1078,7 @@ if(BUILD_TESTING)
   # check, the plan and its space, the copy, stopping and resuming, the
   # commit, recovery, adopting and the additions and removals; with --data,
   # a subset of OA_GAME_DIR and the demo route over OA_DEMO_INSTALLER.
-  add_executable(oa-app-game-files-import-test src/app/game_files_import_test.cpp)
+  add_executable(oa-app-game-files-import-test src/totala/app/game_files_import_test.cpp)
   target_link_libraries(oa-app-game-files-import-test PRIVATE oa-app-game-files oa-test-support
     oa-test-game-data oa-options)
   add_test(NAME app-game-files-import COMMAND oa-app-game-files-import-test)
@@ -1067,14 +1088,14 @@ if(BUILD_TESTING)
   # The managed copy of a fixture install: an interrupted copy resumed, the
   # source left unchanged, and the content-copy check. A base game left
   # incomplete is not taken as copied.
-  add_executable(oa-app-content-copy-test src/app/content_copy_test.cpp)
+  add_executable(oa-app-content-copy-test src/totala/app/content_copy_test.cpp)
   target_link_libraries(oa-app-content-copy-test PRIVATE oa-app-game-files oa-platform-shims
     oa-test-support oa-options)
   add_test(NAME app-content-copy COMMAND oa-app-content-copy-test)
   set_tests_properties(app-content-copy PROPERTIES TIMEOUT 60)
   # The disk image for older Macs: a fixture image opens without being the
   # known installer, the game folder is chosen over a decoy, and a file streams.
-  add_executable(oa-app-disk-image-test src/app/disk_image_test.cpp)
+  add_executable(oa-app-disk-image-test src/totala/app/disk_image_test.cpp)
   target_link_libraries(oa-app-disk-image-test PRIVATE oa-app-game-files oa-platform-shims
     oa-test-support oa-base-sha256 oa-options)
   target_compile_definitions(oa-app-disk-image-test PRIVATE
@@ -1082,7 +1103,7 @@ if(BUILD_TESTING)
   add_test(NAME app-disk-image COMMAND oa-app-disk-image-test)
   # The macOS installer reader: a small package copied in one pass, and the
   # check that reports its files.
-  add_executable(oa-app-macos-installer-test src/app/macos_installer_test.cpp)
+  add_executable(oa-app-macos-installer-test src/totala/app/macos_installer_test.cpp)
   target_link_libraries(oa-app-macos-installer-test PRIVATE oa-app-game-files oa-platform-shims
     ZLIB::ZLIB oa-test-support oa-options)
   add_test(NAME app-macos-installer COMMAND oa-app-macos-installer-test)
@@ -1090,13 +1111,13 @@ if(BUILD_TESTING)
   # The last mutator set of each setup and the crash record: a set read back
   # as the canonical loadout, text that is no set, and the sentinel file in
   # scratch folders.
-  add_executable(oa-app-mutators-memory-test src/app/mutators_memory_test.cpp)
+  add_executable(oa-app-mutators-memory-test src/totala/app/mutators_memory_test.cpp)
   target_link_libraries(oa-app-mutators-memory-test PRIVATE oa-app-mutators-memory
     oa-test-support oa-options)
   add_test(NAME app-mutators-memory COMMAND oa-app-mutators-memory-test)
   set_tests_properties(app-mutators-memory PROPERTIES TIMEOUT 30)
   # An installed brain's files, the refusals, and the seat a choice resolves to.
-  add_executable(oa-app-brain-seats-test src/app/brain_seats_test.cpp)
+  add_executable(oa-app-brain-seats-test src/totala/app/brain_seats_test.cpp)
   target_link_libraries(oa-app-brain-seats-test PRIVATE oa-app-brain-seats oa-test-support
     oa-base-sha256 oa-formats-zip oa-options)
   add_test(NAME app-brain-seats COMMAND oa-app-brain-seats-test
@@ -1104,7 +1125,7 @@ if(BUILD_TESTING)
   set_tests_properties(app-brain-seats PROPERTIES TIMEOUT 60)
   # The ticks that take a world shot, the scale of a small, a large and an
   # over-large map, the reduction of map pixels, the names and index lines.
-  add_executable(oa-app-world-shots-test src/app/world_shots_test.cpp)
+  add_executable(oa-app-world-shots-test src/totala/app/world_shots_test.cpp)
   target_link_libraries(oa-app-world-shots-test PRIVATE oa-app-world-shots oa-test-support
     oa-options)
   add_test(NAME app-world-shots COMMAND oa-app-world-shots-test)
@@ -1112,15 +1133,15 @@ if(BUILD_TESTING)
   # A Brain Lab setup's seats and file, the setup's window and its map's
   # start positions, the tick its match ends on, the report's lines, a
   # windowed match's streams, its panels' layout and the unit inspector's rows.
-  add_executable(oa-app-brain-lab-test src/app/brain_lab_test.cpp
-    src/app/tests/brain_record_result_test.cpp)
+  add_executable(oa-app-brain-lab-test src/totala/app/brain_lab_test.cpp
+    src/totala/app/tests/brain_record_result_test.cpp)
   target_link_libraries(oa-app-brain-lab-test PRIVATE oa-app-brain-lab oa-sim-match-runtime
     oa-test-support oa-options)
   add_test(NAME app-brain-lab COMMAND oa-app-brain-lab-test)
   set_tests_properties(app-brain-lab PROPERTIES TIMEOUT 30)
   # A turn's record lines are written after the turn, in the same bytes, and
   # a turn that would pass 1 GiB ends the file instead of growing without a bound.
-  add_executable(oa-app-brain-record-turn-test src/app/tests/brain_record_turn_test.cpp)
+  add_executable(oa-app-brain-record-turn-test src/totala/app/tests/brain_record_turn_test.cpp)
   target_link_libraries(oa-app-brain-record-turn-test PRIVATE oa-app-headers oa-test-support
     oa-options)
   add_test(NAME app-brain-record-turn COMMAND oa-app-brain-record-turn-test)
@@ -1128,89 +1149,89 @@ if(BUILD_TESTING)
 
   # The check match: the game's unit types, the commander at the centre, and
   # what the brain reads. It needs the installed game.
-  add_executable(oa-app-brain-check-test src/app/brain_check_test.cpp)
+  add_executable(oa-app-brain-check-test src/totala/app/brain_check_test.cpp)
   target_link_libraries(oa-app-brain-check-test PRIVATE oa-app-brain-check oa-app-brain-seats
     oa-formats-hpi oa-data-defs oa-test-game-data oa-test-support oa-options)
   oa_add_game_data_test(app-brain-check-data oa-app-brain-check-test --data)
   set_tests_properties(app-brain-check-data PROPERTIES TIMEOUT 120)
   # Chat a computer seat reads and sends: what it may say, who hears it, and
   # the pace of one line per 30 ticks.
-  add_executable(oa-app-seat-chat-test src/app/seat_chat_test.cpp)
+  add_executable(oa-app-seat-chat-test src/totala/app/seat_chat_test.cpp)
   target_link_libraries(oa-app-seat-chat-test PRIVATE oa-app-seat-chat oa-options)
   add_test(NAME app-seat-chat COMMAND oa-app-seat-chat-test)
   set_tests_properties(app-seat-chat PROPERTIES TIMEOUT 30)
   # The draw states the match renderer keeps per unit slot and per 3D feature.
-  add_executable(oa-match-model-draws-test src/app/match_model_draws_test.cpp)
+  add_executable(oa-match-model-draws-test src/totala/app/match_model_draws_test.cpp)
   target_link_libraries(oa-match-model-draws-test PRIVATE oa-app-headers oa-present-model oa-sim-feature-runtime
     oa-options)
   add_test(NAME match-model-draws COMMAND oa-match-model-draws-test)
   # A wreck's picture follows its record down through deep water until it
   # rests, and a wreck on land stays where it was placed.
-  add_executable(oa-match-wreck-draw-test src/app/runtime_match_render_test.cpp)
+  add_executable(oa-match-wreck-draw-test src/totala/app/runtime_match_render_test.cpp)
   target_link_libraries(oa-match-wreck-draw-test PRIVATE oa-app-headers oa-present-model
     oa-sim-feature-runtime oa-options)
   add_test(NAME match-wreck-draw COMMAND oa-match-wreck-draw-test)
   # What frames between two ticks show: the blends of places, angles and
   # piece poses, the poses each tick leaves, and projectiles and debris
   # followed from one tick to the next.
-  add_executable(oa-app-presentation-interpolation-test src/app/presentation_interpolation_test.cpp
-    src/app/presentation_interpolation.cpp)
+  add_executable(oa-app-presentation-interpolation-test src/totala/app/presentation_interpolation_test.cpp
+    src/totala/app/presentation_interpolation.cpp)
   target_link_libraries(oa-app-presentation-interpolation-test PRIVATE oa-app-headers
     oa-present-model oa-sim-effect-particles oa-options)
   add_test(NAME app-presentation-interpolation COMMAND oa-app-presentation-interpolation-test)
   # Independent unit histories captured on the drawing pool retain every
   # field and script rate of the calling-thread capture.
-  add_executable(oa-app-presentation-capture-test src/app/presentation_capture_test.cpp
-    src/app/presentation_capture.cpp src/app/presentation_interpolation.cpp)
+  add_executable(oa-app-presentation-capture-test src/totala/app/presentation_capture_test.cpp
+    src/totala/app/presentation_capture.cpp src/totala/app/presentation_interpolation.cpp)
   target_link_libraries(oa-app-presentation-capture-test PRIVATE oa-app-headers
     oa-present-model oa-sim-match-runtime oa-platform-job-pool oa-base-float-precision oa-options)
   add_test(NAME app-presentation-capture COMMAND oa-app-presentation-capture-test)
   # Drawing choices from Enhanced Mode, Graphics and the frame, with no revision.
-  add_executable(oa-app-presentation-policy-test src/app/presentation_policy_test.cpp)
+  add_executable(oa-app-presentation-policy-test src/totala/app/presentation_policy_test.cpp)
   target_link_libraries(oa-app-presentation-policy-test PRIVATE oa-app-headers oa-options)
   add_test(NAME app-presentation-policy COMMAND oa-app-presentation-policy-test)
   # Exact shared model-space transforms, owner-local poses and bounded
   # fallback while planning animated unit draws.
-  add_executable(oa-app-model-transform-cache-test src/app/model_transform_cache_test.cpp
-    src/app/presentation_interpolation.cpp)
+  add_executable(oa-app-model-transform-cache-test src/totala/app/model_transform_cache_test.cpp
+    src/totala/app/presentation_interpolation.cpp)
   target_link_libraries(oa-app-model-transform-cache-test PRIVATE oa-app-headers
     oa-present-model oa-sim-model-runtime oa-sim-effect-particles oa-test-support oa-options)
   add_test(NAME app-model-transform-cache COMMAND oa-app-model-transform-cache-test)
   # Owned bounded root prefixes retain canonical inputs while their final
   # rendering turn uses signed Q30 arithmetic and point-free piece bounds.
-  add_executable(oa-app-root-prefix-geometry-test src/app/root_prefix_geometry_test.cpp)
+  add_executable(oa-app-root-prefix-geometry-test src/totala/app/root_prefix_geometry_test.cpp)
   target_link_libraries(oa-app-root-prefix-geometry-test PRIVATE oa-app-headers
     oa-sim-model-runtime oa-base-game-math oa-test-support oa-options)
   add_test(NAME app-root-prefix-geometry COMMAND oa-app-root-prefix-geometry-test)
   set_tests_properties(app-root-prefix-geometry PROPERTIES TIMEOUT 30)
   # Rendering-only prefix publication keeps canonical geometry debt until a
   # rejected draw obtains current native vectors and actual image pixels.
-  add_executable(oa-app-root-prefix-model-plan-test src/app/root_prefix_model_plan_test.cpp src/app/benchmark_thread_cpu.cpp)
+  add_executable(oa-app-root-prefix-model-plan-test src/totala/app/root_prefix_model_plan_test.cpp src/totala/app/benchmark_thread_cpu.cpp)
   target_link_libraries(oa-app-root-prefix-model-plan-test PRIVATE oa-app-headers
     oa-present-card-scene-includes
     oa-present-model oa-present-world-renderer oa-sim-model-runtime oa-base-game-math
     oa-test-support oa-options)
   add_test(NAME app-root-prefix-model-plan COMMAND oa-app-root-prefix-model-plan-test)
-  add_executable(oa-app-deferred-model-geometry-test src/app/deferred_model_geometry_test.cpp)
+  add_executable(oa-app-deferred-model-geometry-test src/totala/app/deferred_model_geometry_test.cpp)
   target_link_libraries(oa-app-deferred-model-geometry-test PRIVATE oa-app-headers
     oa-present-model oa-sim-model-runtime oa-test-support oa-options)
   add_test(NAME app-deferred-model-geometry COMMAND oa-app-deferred-model-geometry-test)
   # A build preview's bands (build_preview_bands.hpp) on a tall box: where
   # its scanline starts and ends as it climbs and as it sweeps toward each
   # facing, and where the processor's picture lights the sweep.
-  add_executable(oa-app-build-preview-bands-test src/app/build_preview_bands_test.cpp)
+  add_executable(oa-app-build-preview-bands-test src/totala/app/build_preview_bands_test.cpp)
   target_link_libraries(oa-app-build-preview-bands-test PRIVATE oa-app-headers oa-app-view-rules
     oa-present-model oa-sim-model-runtime oa-test-support oa-options)
   add_test(NAME app-build-preview-bands COMMAND oa-app-build-preview-bands-test)
   find_package(Threads REQUIRED)
-  add_executable(oa-app-plan-work-counts-test src/app/plan_work_counts_test.cpp src/app/benchmark_thread_cpu.cpp)
+  add_executable(oa-app-plan-work-counts-test src/totala/app/plan_work_counts_test.cpp src/totala/app/benchmark_thread_cpu.cpp)
   target_link_libraries(oa-app-plan-work-counts-test PRIVATE oa-test-support Threads::Threads
     oa-options)
   add_test(NAME app-plan-work-counts COMMAND oa-app-plan-work-counts-test)
   # A private pre-planning geometry proof is held to independently rebuilt
   # native model vertices before any Runtime caller can consume it.
   add_executable(oa-app-preplanning-visibility-bounds-test
-    src/app/preplanning_visibility_bounds_test.cpp src/app/presentation_interpolation.cpp)
+    src/totala/app/preplanning_visibility_bounds_test.cpp src/totala/app/presentation_interpolation.cpp)
   target_link_libraries(oa-app-preplanning-visibility-bounds-test PRIVATE oa-app-headers
     oa-present-card-scene-includes
     oa-present-model oa-present-world-renderer oa-sim-model-runtime oa-base-float-precision
@@ -1220,13 +1241,13 @@ if(BUILD_TESTING)
   set_tests_properties(app-preplanning-visibility-bounds PROPERTIES TIMEOUT 120)
   # Current-frame picking bounds, retained by bounded unit slot with exact
   # duplicate-range merging and frame-stamp invalidation.
-  add_executable(oa-app-unit-bounds-test src/app/unit_bounds_test.cpp)
+  add_executable(oa-app-unit-bounds-test src/totala/app/unit_bounds_test.cpp)
   target_link_libraries(oa-app-unit-bounds-test PRIVATE oa-core-types oa-test-support oa-options)
   add_test(NAME app-unit-bounds COMMAND oa-app-unit-bounds-test)
   # When the match clock steps: menus, the outcome, the pause bit, a frame
   # behind the last step and frames across the turn of the clock's reading;
   # and what a match does while the window is away.
-  add_executable(oa-app-match-clock-test src/app/match_clock_test.cpp src/app/match_clock.cpp)
+  add_executable(oa-app-match-clock-test src/totala/app/match_clock_test.cpp src/totala/app/match_clock.cpp)
   target_link_libraries(oa-app-match-clock-test PRIVATE oa-base-game-loop oa-ui-console oa-options)
   add_test(NAME app-match-clock COMMAND oa-app-match-clock-test)
   # How a frame draws the battlefield: without a draw scale, and at the
@@ -1234,7 +1255,7 @@ if(BUILD_TESTING)
   # battlefield's map pixels with a margin, in even sizes, and holds every
   # pixel the nearest resample reads over the zoom range; on a window at
   # native density the card draws it at the zoom times the density.
-  add_executable(oa-app-world-scaling-test src/app/world_scaling_test.cpp src/app/world_scaling.cpp)
+  add_executable(oa-app-world-scaling-test src/totala/app/world_scaling_test.cpp src/totala/app/world_scaling.cpp)
   target_link_libraries(oa-app-world-scaling-test PRIVATE oa-app-headers oa-present-world-renderer
     oa-app-shell-render-policy oa-test-support oa-options)
   add_test(NAME app-world-scaling COMMAND oa-app-world-scaling-test)
@@ -1244,7 +1265,7 @@ if(BUILD_TESTING)
   # level each zoom reads, the filter against a sum over the texels and the
   # same on one and on several drawing threads; and the units' dots, framed
   # and clipped.
-  add_executable(oa-app-far-view-test src/app/far_view_test.cpp src/app/far_view.cpp)
+  add_executable(oa-app-far-view-test src/totala/app/far_view_test.cpp src/totala/app/far_view.cpp)
   target_link_libraries(oa-app-far-view-test PRIVATE oa-app-shell-battle-camera oa-app-headers oa-formats-tnt oa-formats-hpi
     oa-formats-objects3d oa-sim-model-runtime
     oa-platform-job-pool oa-ui-engine-settings oa-test-support oa-options)
@@ -1254,8 +1275,8 @@ if(BUILD_TESTING)
   # on maps that fit, maps between Full's floor and normal size, maps past
   # that floor and maps past the farthest zoom. The player's zoom settings
   # are not an argument.
-  add_executable(oa-app-photo-camera-test src/app/photo_camera_test.cpp src/app/photo_camera.cpp
-    src/app/far_view.cpp)
+  add_executable(oa-app-photo-camera-test src/totala/app/photo_camera_test.cpp src/totala/app/photo_camera.cpp
+    src/totala/app/far_view.cpp)
   target_link_libraries(oa-app-photo-camera-test PRIVATE oa-app-shell-battle-camera oa-app-headers oa-formats-tnt oa-formats-hpi
     oa-platform-job-pool oa-ui-engine-settings oa-test-support oa-options)
   add_test(NAME app-photo-camera COMMAND oa-app-photo-camera-test)
@@ -1277,7 +1298,7 @@ if(BUILD_TESTING)
   # rendered from its bytes through the frame cache: its budget, the frame
   # drawn longest ago going first, a frame over the budget drawn without
   # being kept, and a failed frame not read again.
-  add_executable(oa-app-world-draws-test src/app/world_draws_test.cpp src/app/world_bands.cpp src/app/world_draws.cpp)
+  add_executable(oa-app-world-draws-test src/totala/app/world_draws_test.cpp src/totala/app/world_bands.cpp src/totala/app/world_draws.cpp)
   target_link_libraries(oa-app-world-draws-test PRIVATE oa-present oa-present-model
     oa-present-effects-shared
     oa-present-card-scene-includes
@@ -1288,19 +1309,19 @@ if(BUILD_TESTING)
   # held, a push past the threshold or a flick lets the pointer go, movement
   # along an edge does not, and coming back in near an edge stays free until
   # the pointer has moved in away from the edges.
-  add_executable(oa-app-sticky-edge-test src/app/sticky_edge_test.cpp src/app/sticky_edge.cpp)
+  add_executable(oa-app-sticky-edge-test src/totala/app/sticky_edge_test.cpp src/totala/app/sticky_edge.cpp)
   target_link_libraries(oa-app-sticky-edge-test PRIVATE oa-app-headers oa-test-support oa-options)
   add_test(NAME app-sticky-edge COMMAND oa-app-sticky-edge-test)
   # The log line for a faulty piece instruction a unit script ran past:
   # the unit type, its script file, the script, the instruction and the
   # piece, and what the engine did instead.
-  add_executable(oa-app-script-faults-test src/app/script_faults_test.cpp src/app/script_faults.cpp)
+  add_executable(oa-app-script-faults-test src/totala/app/script_faults_test.cpp src/totala/app/script_faults.cpp)
   target_link_libraries(oa-app-script-faults-test PRIVATE oa-app-headers oa-sim-match-runtime
     oa-test-support oa-options)
   add_test(NAME app-script-faults COMMAND oa-app-script-faults-test)
   # The mouse's camera gestures under the Controls section's three inversion
   # switches: each turns its own gestures round and leaves the others.
-  add_executable(oa-app-camera-inversion-test src/app/camera_inversion_test.cpp)
+  add_executable(oa-app-camera-inversion-test src/totala/app/camera_inversion_test.cpp)
   target_link_libraries(oa-app-camera-inversion-test PRIVATE oa-app-shell-battle-camera
     oa-app-headers oa-test-support oa-options)
   add_test(NAME app-camera-inversion COMMAND oa-app-camera-inversion-test)
@@ -1308,8 +1329,8 @@ if(BUILD_TESTING)
   # over texts of known widths and kept in place whatever the figures, its
   # place and scale on windows of every size, the height of each frame's
   # bar and the colour of each grade.
-  add_executable(oa-app-frame-stats-panel-test src/app/frame_stats_panel_test.cpp
-    src/app/frame_stats_panel.cpp)
+  add_executable(oa-app-frame-stats-panel-test src/totala/app/frame_stats_panel_test.cpp
+    src/totala/app/frame_stats_panel.cpp)
   target_link_libraries(oa-app-frame-stats-panel-test PRIVATE oa-app-shell-frame oa-app-headers
     oa-base-game-loop oa-ui-hud oa-ui-display-layout oa-options)
   add_test(NAME app-frame-stats-panel COMMAND oa-app-frame-stats-panel-test)
@@ -1318,8 +1339,8 @@ if(BUILD_TESTING)
     # The Single Player menu's bone placed clear of its buttons on the 640 by
     # 480 menu stays clear of them through the menu's letterbox, in windows
     # of 640x480 to 3840x2160 at 100%, 150% and 200% display scaling.
-    add_executable(oa-app-single-player-bone-test src/app/single_player_bone_test.cpp)
-    target_include_directories(oa-app-single-player-bone-test PRIVATE src/app/include)
+    add_executable(oa-app-single-player-bone-test src/totala/app/single_player_bone_test.cpp)
+    target_include_directories(oa-app-single-player-bone-test PRIVATE src/totala/app/include)
     target_link_libraries(oa-app-single-player-bone-test PRIVATE SDL3::SDL3
       oa-app-shell-window-surface oa-ui-frontend oa-ui-gui-layout oa-options)
     add_test(NAME app-single-player-bone COMMAND oa-app-single-player-bone-test)
@@ -1329,8 +1350,8 @@ if(BUILD_TESTING)
     # menu's frame is the same letterbox, scaled; the setup's game step and
     # the Settings dialog keep one layout. OA_PIXEL_DENSITY grows the dummy
     # driver's window, which has no display scale of its own.
-    add_executable(oa-app-retina-layout-test src/app/retina_layout_test.cpp)
-    target_include_directories(oa-app-retina-layout-test PRIVATE src/app/include)
+    add_executable(oa-app-retina-layout-test src/totala/app/retina_layout_test.cpp)
+    target_include_directories(oa-app-retina-layout-test PRIVATE src/totala/app/include)
     target_link_libraries(oa-app-retina-layout-test PRIVATE oa-app-shell-window-surface SDL3::SDL3
       oa-ui-first-run oa-ui-engine-settings oa-options)
     oa_copy_text_fonts(oa-app-retina-layout-test
@@ -1341,13 +1362,13 @@ if(BUILD_TESTING)
     # An extension reads one file from the game's files: a loose file wins
     # over the same path in an archive, an archive-only file is read, and a
     # missing path returns false.
-    add_executable(oa-app-game-file-test src/app/game_file_test.cpp)
+    add_executable(oa-app-game-file-test src/totala/app/game_file_test.cpp)
     target_link_libraries(oa-app-game-file-test PRIVATE oa-formats-hpi oa-test-support oa-options)
     add_test(NAME app-read-game-file COMMAND oa-app-game-file-test)
     # An extension reads the modern text faces at a size, the text settings
     # written and read back, and the focused field's place through a stub.
-    add_executable(oa-app-extension-text-test src/app/extension_text_test.cpp
-      src/app/modern_text.cpp)
+    add_executable(oa-app-extension-text-test src/totala/app/extension_text_test.cpp
+      src/totala/app/modern_text.cpp)
     # It also draws from several threads at once, so it links the threads.
     target_link_libraries(oa-app-extension-text-test PRIVATE oa-app-headers oa-app-shell-window-surface oa-platform-text-font
       oa-present oa-base-threads SDL3::SDL3 oa-test-support oa-options)
@@ -1356,280 +1377,280 @@ if(BUILD_TESTING)
     set_tests_properties(app-extension-text PROPERTIES TIMEOUT 120)
   endif()
 endif()
-set(oa_game_sources src/app/main.cpp src/app/ta_shell.cpp
-  src/app/screen_size.cpp src/app/graphics_card.cpp
-  src/app/runtime_screen_size.cpp
-  src/app/game_directory_dialog.cpp src/app/runtime.cpp
-  src/app/runtime_builtin_screens.cpp
-  src/app/runtime_screen_input.cpp
-  src/app/runtime_camera.cpp
-  src/app/runtime_campaign.cpp
-  src/app/runtime_live_renderer.cpp
-  src/app/live_battle.cpp src/app/live_picture.cpp
-  src/app/live_unit_shading.cpp
-  src/app/runtime_graphics_pack_switch_check.cpp
-  src/app/runtime_pack_limits_check.cpp src/app/runtime_turned_frame_check.cpp
-  src/app/runtime_live_overlays.cpp
-  src/app/runtime_live_unit_overlays.cpp
-  src/app/runtime_effects.cpp
-  src/app/runtime_effect_composition.cpp
-  src/app/runtime_console.cpp src/app/console_actions.cpp src/app/runtime_console_options.cpp
-  src/app/runtime_console_debug.cpp
-  src/app/runtime_console_sound.cpp src/app/runtime_console_display.cpp
-  src/app/runtime_console_units.cpp
-  src/app/runtime_console_cheats.cpp src/app/runtime_poster.cpp
-  src/app/runtime_order_overlays.cpp
-  src/app/runtime_events.cpp src/app/menu_reading_order.cpp src/app/runtime_menu_audio.cpp
-  src/app/runtime_frontend_host.cpp
-  src/app/runtime_gaf.cpp
-  src/app/runtime_hotkeys.cpp src/app/runtime_hud.cpp src/app/runtime_loading.cpp
-  src/app/runtime_match_hud.cpp src/app/runtime_match_menus.cpp src/app/runtime_load_game.cpp
-  src/app/runtime_order_panel.cpp
-  src/app/runtime_match_render.cpp src/app/runtime_messages.cpp src/app/runtime_seat_chat.cpp
-  src/app/runtime_pointer.cpp
-  src/app/sticky_edge.cpp src/app/script_faults.cpp
-  src/app/runtime_present.cpp src/app/runtime_display.cpp
-  src/app/runtime_accelerated.cpp src/app/runtime_render_tier.cpp src/app/runtime_renderers.cpp
-  src/app/runtime_tier_watch.cpp
-  src/app/runtime_full.cpp src/app/runtime_full_overlays.cpp
-  src/app/runtime_terrain_filter.cpp src/app/runtime_fog.cpp
-  src/app/runtime_pointer_press.cpp
-  src/app/runtime_pointer_roles.cpp src/app/ta_camera_adapter.cpp
-  src/app/runtime_selection.cpp src/app/runtime_selection_shortcuts.cpp
-  src/app/runtime_view_panels.cpp src/app/runtime_whiteboard.cpp src/app/runtime_commander_placement.cpp
-  src/app/runtime_megamap.cpp
-  src/app/runtime_skirmish_host.cpp
-  src/app/runtime_skirmish_start.cpp src/app/runtime_map_units.cpp src/app/runtime_world_draw.cpp src/app/world_bands.cpp src/app/world_draws.cpp src/app/runtime_benchmark.cpp src/app/benchmark_thread_cpu.cpp src/app/runtime_music.cpp
-  src/app/runtime_saveload.cpp src/app/runtime_brain_saves.cpp src/app/runtime_saves.cpp
-  src/app/runtime_recordings.cpp
-  src/app/runtime_recorded_mutators.cpp
-  src/app/runtime_sides.cpp
-  src/app/runtime_platform.cpp
-  src/app/runtime_endgame.cpp src/app/runtime_radar.cpp
-  src/app/runtime_kill_board.cpp
-  src/app/control_names.cpp
-  src/app/runtime_check_host.cpp src/app/check_host_input.cpp src/app/runtime_automation_host.cpp
-  src/app/runtime_screen_reader.cpp
-  src/app/spoken_updates.cpp
-  src/app/spoken_rules.cpp
-  src/app/screen_reader_tree.cpp
-  src/app/runtime_match_view.cpp
-  src/app/runtime_play_host.cpp
-  src/app/runtime_notices.cpp
-  src/app/game_file.cpp
-  src/app/modern_text.cpp
-  src/app/runtime_user_folder.cpp
-  src/app/runtime_mod_warning.cpp
-  src/app/runtime_presence_card.cpp
-  src/app/runtime_mod_install.cpp src/app/runtime_content.cpp src/app/runtime_update.cpp
-  src/app/runtime_update_entry.cpp
-  src/app/runtime_update_offer.cpp
-  src/app/runtime_update_install.cpp
-  src/app/runtime_challenge.cpp
-  src/app/runtime_registries.cpp
-  src/app/runtime_package_kinds.cpp
-  src/app/runtime_mutator_library.cpp
-  src/app/runtime_brain_library.cpp
-  src/app/runtime_mutators.cpp
-  src/app/runtime_brains.cpp
-  src/app/runtime_brain_lab.cpp
-  src/app/runtime_brain_lab_drawing.cpp
-  src/app/runtime_brain_lab_editor.cpp
-  src/app/runtime_brain_lab_inspector.cpp
-  src/app/runtime_brain_lab_panels.cpp
-  src/app/runtime_brain_lab_pause.cpp
-  src/app/runtime_brain_lab_reload.cpp
-  src/app/runtime_brain_lab_screen.cpp
-  src/app/runtime_brain_match.cpp
-  src/app/runtime_world_shots.cpp
-  src/app/runtime_brain_logs.cpp
-  src/app/runtime_minimap_movie.cpp
-  src/app/runtime_brain_facts.cpp
-  src/app/runtime_mutators_check.cpp
-  src/app/runtime_mutators_hacks.cpp
-  src/app/runtime_mutators_maps.cpp
-  src/app/runtime_mutators_memory.cpp
-  src/app/runtime_brain_seats.cpp
-  src/app/runtime_default_brain.cpp
-  src/app/runtime_pack_maps.cpp
-  src/app/pack_map_source.cpp
-  src/app/runtime_get_map.cpp
-  src/app/runtime_get_mutators.cpp
-  src/app/runtime_host_mutators.cpp
-  src/app/runtime_room_mutators.cpp
-  src/app/mod_install_watch.cpp
-  src/app/runtime_mission_orders.cpp src/app/runtime_showcase.cpp src/app/runtime_bench.cpp
-  src/app/match_clock.cpp
-  src/app/world_scaling.cpp src/app/far_view.cpp
-  src/app/frame_stats_panel.cpp src/app/runtime_frame_stats.cpp
-  src/app/runtime_battle_overlay.cpp
-  src/app/runtime_team_panels.cpp
-  src/app/runtime_scroll_bars.cpp
-  src/app/runtime_director_view.cpp src/app/runtime_director_full.cpp src/app/runtime_director.cpp
-  src/app/runtime_director_render.cpp
-  src/app/photo_camera.cpp src/app/runtime_photo_mode.cpp src/app/runtime_photo_panel.cpp
-  src/app/runtime_photo_capture.cpp src/app/runtime_photo_sizes.cpp
-  src/app/runtime_photo_poster.cpp
-  src/app/runtime_photo_looks.cpp src/app/photo_writer.cpp src/app/photo_clipboard.cpp
-  src/app/runtime_stage.cpp
-  src/app/presentation_interpolation.cpp
-  src/app/presentation_capture.cpp
-  src/app/runtime_engine_settings.cpp
-  src/app/runtime_engine_settings_menu.cpp
-  src/app/runtime_engine_settings_match.cpp
-  src/app/runtime_game_surface.cpp
-  src/app/runtime_library.cpp src/app/runtime_library_actions.cpp
-  src/app/runtime_library_replays.cpp
-  src/app/runtime_library_core_prime.cpp
-  src/app/runtime_library_share.cpp
-  src/app/replay_index_pass.cpp
-  src/app/runtime_replay_viewer.cpp
-  src/app/runtime_map_browser.cpp
-  src/app/runtime_key_editor.cpp
-  src/app/runtime_keys_overlay.cpp
-  src/app/runtime_mutator_picker.cpp
-  src/app/runtime_brain_picker.cpp
-  src/app/oa_button_focus.cpp
-  src/app/runtime_brain_seats_screen.cpp
-  src/app/runtime_brain_room.cpp
-  src/app/runtime_mutator_prompts.cpp
-  src/app/runtime_mutator_button.cpp
-  src/app/runtime_mutator_room.cpp
-  src/app/runtime_enhanced_room_button.cpp
-  src/app/runtime_enhanced_skirmish_button.cpp
-  src/app/runtime_engine_settings_app_menu.cpp
-  src/app/runtime_view_rules.cpp src/app/runtime_game_text.cpp src/app/runtime_language.cpp
-  src/app/runtime_language_notice.cpp
-  src/app/runtime_first_run.cpp
-  src/app/long_work.cpp
-  src/app/runtime_picture_captions.cpp
-  src/app/runtime_renderer.cpp
-  src/app/runtime_touch.cpp src/app/runtime_touch_actions.cpp src/app/runtime_touch_camera.cpp
-  src/app/runtime_input_modifiers.cpp src/app/runtime_key_bindings.cpp
-  src/app/runtime_pointer_keys.cpp
-  src/app/gui_actions.cpp src/app/tag_actions.cpp src/app/runtime_gui_actions.cpp
-  src/app/runtime_touch_hud.cpp
-  src/app/runtime_phone_hud.cpp src/app/runtime_lifecycle.cpp
-  src/app/runtime_game_files.cpp
-  src/app/runtime_pad.cpp src/app/runtime_pad_actions.cpp src/app/runtime_pad_pointer.cpp
-  src/app/runtime_pad_haptics.cpp src/app/runtime_text_input.cpp
-  src/app/folder_chooser_screen.cpp
-  src/app/runtime_found_install.cpp
-  src/app/simulation_hash.cpp
-  src/app/presence_facts.cpp)
+set(oa_game_sources src/totala/app/main.cpp src/totala/app/ta_shell.cpp
+  src/totala/app/screen_size.cpp src/totala/app/graphics_card.cpp
+  src/totala/app/runtime_screen_size.cpp
+  src/totala/app/game_directory_dialog.cpp src/totala/app/runtime.cpp
+  src/totala/app/runtime_builtin_screens.cpp
+  src/totala/app/runtime_screen_input.cpp
+  src/totala/app/runtime_camera.cpp
+  src/totala/app/runtime_campaign.cpp
+  src/totala/app/runtime_live_renderer.cpp
+  src/totala/app/live_battle.cpp src/totala/app/live_picture.cpp
+  src/totala/app/live_unit_shading.cpp
+  src/totala/app/runtime_graphics_pack_switch_check.cpp
+  src/totala/app/runtime_pack_limits_check.cpp src/totala/app/runtime_turned_frame_check.cpp
+  src/totala/app/runtime_live_overlays.cpp
+  src/totala/app/runtime_live_unit_overlays.cpp
+  src/totala/app/runtime_effects.cpp
+  src/totala/app/runtime_effect_composition.cpp
+  src/totala/app/runtime_console.cpp src/totala/app/console_actions.cpp src/totala/app/runtime_console_options.cpp
+  src/totala/app/runtime_console_debug.cpp
+  src/totala/app/runtime_console_sound.cpp src/totala/app/runtime_console_display.cpp
+  src/totala/app/runtime_console_units.cpp
+  src/totala/app/runtime_console_cheats.cpp src/totala/app/runtime_poster.cpp
+  src/totala/app/runtime_order_overlays.cpp
+  src/totala/app/runtime_events.cpp src/totala/app/menu_reading_order.cpp src/totala/app/runtime_menu_audio.cpp
+  src/totala/app/runtime_frontend_host.cpp
+  src/totala/app/runtime_gaf.cpp
+  src/totala/app/runtime_hotkeys.cpp src/totala/app/runtime_hud.cpp src/totala/app/runtime_loading.cpp
+  src/totala/app/runtime_match_hud.cpp src/totala/app/runtime_match_menus.cpp src/totala/app/runtime_load_game.cpp
+  src/totala/app/runtime_order_panel.cpp
+  src/totala/app/runtime_match_render.cpp src/totala/app/runtime_messages.cpp src/totala/app/runtime_seat_chat.cpp
+  src/totala/app/runtime_pointer.cpp
+  src/totala/app/sticky_edge.cpp src/totala/app/script_faults.cpp
+  src/totala/app/runtime_present.cpp src/totala/app/runtime_display.cpp
+  src/totala/app/runtime_accelerated.cpp src/totala/app/runtime_render_tier.cpp src/totala/app/runtime_renderers.cpp
+  src/totala/app/runtime_tier_watch.cpp
+  src/totala/app/runtime_full.cpp src/totala/app/runtime_full_overlays.cpp
+  src/totala/app/runtime_terrain_filter.cpp src/totala/app/runtime_fog.cpp
+  src/totala/app/runtime_pointer_press.cpp
+  src/totala/app/runtime_pointer_roles.cpp src/totala/app/ta_camera_adapter.cpp
+  src/totala/app/runtime_selection.cpp src/totala/app/runtime_selection_shortcuts.cpp
+  src/totala/app/runtime_view_panels.cpp src/totala/app/runtime_whiteboard.cpp src/totala/app/runtime_commander_placement.cpp
+  src/totala/app/runtime_megamap.cpp
+  src/totala/app/runtime_skirmish_host.cpp
+  src/totala/app/runtime_skirmish_start.cpp src/totala/app/runtime_map_units.cpp src/totala/app/runtime_world_draw.cpp src/totala/app/world_bands.cpp src/totala/app/world_draws.cpp src/totala/app/runtime_benchmark.cpp src/totala/app/benchmark_thread_cpu.cpp src/totala/app/runtime_music.cpp
+  src/totala/app/runtime_saveload.cpp src/totala/app/runtime_brain_saves.cpp src/totala/app/runtime_saves.cpp
+  src/totala/app/runtime_recordings.cpp
+  src/totala/app/runtime_recorded_mutators.cpp
+  src/totala/app/runtime_sides.cpp
+  src/totala/app/runtime_platform.cpp
+  src/totala/app/runtime_endgame.cpp src/totala/app/runtime_radar.cpp
+  src/totala/app/runtime_kill_board.cpp
+  src/totala/app/control_names.cpp
+  src/totala/app/runtime_check_host.cpp src/totala/app/check_host_input.cpp src/totala/app/runtime_automation_host.cpp
+  src/totala/app/runtime_screen_reader.cpp
+  src/totala/app/spoken_updates.cpp
+  src/totala/app/spoken_rules.cpp
+  src/totala/app/screen_reader_tree.cpp
+  src/totala/app/runtime_match_view.cpp
+  src/totala/app/runtime_play_host.cpp
+  src/totala/app/runtime_notices.cpp
+  src/totala/app/game_file.cpp
+  src/totala/app/modern_text.cpp
+  src/totala/app/runtime_user_folder.cpp
+  src/totala/app/runtime_mod_warning.cpp
+  src/totala/app/runtime_presence_card.cpp
+  src/totala/app/runtime_mod_install.cpp src/totala/app/runtime_content.cpp src/totala/app/runtime_update.cpp
+  src/totala/app/runtime_update_entry.cpp
+  src/totala/app/runtime_update_offer.cpp
+  src/totala/app/runtime_update_install.cpp
+  src/totala/app/runtime_challenge.cpp
+  src/totala/app/runtime_registries.cpp
+  src/totala/app/runtime_package_kinds.cpp
+  src/totala/app/runtime_mutator_library.cpp
+  src/totala/app/runtime_brain_library.cpp
+  src/totala/app/runtime_mutators.cpp
+  src/totala/app/runtime_brains.cpp
+  src/totala/app/runtime_brain_lab.cpp
+  src/totala/app/runtime_brain_lab_drawing.cpp
+  src/totala/app/runtime_brain_lab_editor.cpp
+  src/totala/app/runtime_brain_lab_inspector.cpp
+  src/totala/app/runtime_brain_lab_panels.cpp
+  src/totala/app/runtime_brain_lab_pause.cpp
+  src/totala/app/runtime_brain_lab_reload.cpp
+  src/totala/app/runtime_brain_lab_screen.cpp
+  src/totala/app/runtime_brain_match.cpp
+  src/totala/app/runtime_world_shots.cpp
+  src/totala/app/runtime_brain_logs.cpp
+  src/totala/app/runtime_minimap_movie.cpp
+  src/totala/app/runtime_brain_facts.cpp
+  src/totala/app/runtime_mutators_check.cpp
+  src/totala/app/runtime_mutators_hacks.cpp
+  src/totala/app/runtime_mutators_maps.cpp
+  src/totala/app/runtime_mutators_memory.cpp
+  src/totala/app/runtime_brain_seats.cpp
+  src/totala/app/runtime_default_brain.cpp
+  src/totala/app/runtime_pack_maps.cpp
+  src/totala/app/pack_map_source.cpp
+  src/totala/app/runtime_get_map.cpp
+  src/totala/app/runtime_get_mutators.cpp
+  src/totala/app/runtime_host_mutators.cpp
+  src/totala/app/runtime_room_mutators.cpp
+  src/totala/app/mod_install_watch.cpp
+  src/totala/app/runtime_mission_orders.cpp src/totala/app/runtime_showcase.cpp src/totala/app/runtime_bench.cpp
+  src/totala/app/match_clock.cpp
+  src/totala/app/world_scaling.cpp src/totala/app/far_view.cpp
+  src/totala/app/frame_stats_panel.cpp src/totala/app/runtime_frame_stats.cpp
+  src/totala/app/runtime_battle_overlay.cpp
+  src/totala/app/runtime_team_panels.cpp
+  src/totala/app/runtime_scroll_bars.cpp
+  src/totala/app/runtime_director_view.cpp src/totala/app/runtime_director_full.cpp src/totala/app/runtime_director.cpp
+  src/totala/app/runtime_director_render.cpp
+  src/totala/app/photo_camera.cpp src/totala/app/runtime_photo_mode.cpp src/totala/app/runtime_photo_panel.cpp
+  src/totala/app/runtime_photo_capture.cpp src/totala/app/runtime_photo_sizes.cpp
+  src/totala/app/runtime_photo_poster.cpp
+  src/totala/app/runtime_photo_looks.cpp src/totala/app/photo_writer.cpp src/totala/app/photo_clipboard.cpp
+  src/totala/app/runtime_stage.cpp
+  src/totala/app/presentation_interpolation.cpp
+  src/totala/app/presentation_capture.cpp
+  src/totala/app/runtime_engine_settings.cpp
+  src/totala/app/runtime_engine_settings_menu.cpp
+  src/totala/app/runtime_engine_settings_match.cpp
+  src/totala/app/runtime_game_surface.cpp
+  src/totala/app/runtime_library.cpp src/totala/app/runtime_library_actions.cpp
+  src/totala/app/runtime_library_replays.cpp
+  src/totala/app/runtime_library_core_prime.cpp
+  src/totala/app/runtime_library_share.cpp
+  src/totala/app/replay_index_pass.cpp
+  src/totala/app/runtime_replay_viewer.cpp
+  src/totala/app/runtime_map_browser.cpp
+  src/totala/app/runtime_key_editor.cpp
+  src/totala/app/runtime_keys_overlay.cpp
+  src/totala/app/runtime_mutator_picker.cpp
+  src/totala/app/runtime_brain_picker.cpp
+  src/totala/app/oa_button_focus.cpp
+  src/totala/app/runtime_brain_seats_screen.cpp
+  src/totala/app/runtime_brain_room.cpp
+  src/totala/app/runtime_mutator_prompts.cpp
+  src/totala/app/runtime_mutator_button.cpp
+  src/totala/app/runtime_mutator_room.cpp
+  src/totala/app/runtime_enhanced_room_button.cpp
+  src/totala/app/runtime_enhanced_skirmish_button.cpp
+  src/totala/app/runtime_engine_settings_app_menu.cpp
+  src/totala/app/runtime_view_rules.cpp src/totala/app/runtime_game_text.cpp src/totala/app/runtime_language.cpp
+  src/totala/app/runtime_language_notice.cpp
+  src/totala/app/runtime_first_run.cpp
+  src/totala/app/long_work.cpp
+  src/totala/app/runtime_picture_captions.cpp
+  src/totala/app/runtime_renderer.cpp
+  src/totala/app/runtime_touch.cpp src/totala/app/runtime_touch_actions.cpp src/totala/app/runtime_touch_camera.cpp
+  src/totala/app/runtime_input_modifiers.cpp src/totala/app/runtime_key_bindings.cpp
+  src/totala/app/runtime_pointer_keys.cpp
+  src/totala/app/gui_actions.cpp src/totala/app/tag_actions.cpp src/totala/app/runtime_gui_actions.cpp
+  src/totala/app/runtime_touch_hud.cpp
+  src/totala/app/runtime_phone_hud.cpp src/totala/app/runtime_lifecycle.cpp
+  src/totala/app/runtime_game_files.cpp
+  src/totala/app/runtime_pad.cpp src/totala/app/runtime_pad_actions.cpp src/totala/app/runtime_pad_pointer.cpp
+  src/totala/app/runtime_pad_haptics.cpp src/totala/app/runtime_text_input.cpp
+  src/totala/app/folder_chooser_screen.cpp
+  src/totala/app/runtime_found_install.cpp
+  src/totala/app/simulation_hash.cpp
+  src/totala/app/presence_facts.cpp)
 # The macOS window's live content size. A resize a full-screen change skipped
 # is still the size the player sees; other systems take the size SDL reports.
 if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
   enable_language(OBJCXX)
-  list(APPEND oa_game_sources src/app/window_live_size.mm)
-  set_source_files_properties(src/app/window_live_size.mm
+  list(APPEND oa_game_sources src/totala/app/window_live_size.mm)
+  set_source_files_properties(src/totala/app/window_live_size.mm
     PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 endif()
 # The self-checks: the --check-* options with which the game drives itself
 # through its screens and orders and reports a verdict, for the native
 # checks. OA_SELF_CHECKS=OFF leaves them out, as the release packages do.
-set(oa_game_self_check_sources src/app/runtime_checks.cpp src/app/runtime_order_check.cpp
-  src/app/runtime_enhanced_mode_check.cpp
-  src/app/runtime_live_renderer_check.cpp
-  src/app/runtime_pack_surfaces_check.cpp
-  src/app/runtime_photo_check.cpp
-  src/app/runtime_side_orders_check.cpp
-  src/app/runtime_skirmish_sides_check.cpp
-  src/app/runtime_mod_limits_check.cpp
-  src/app/runtime_render_tiers_check.cpp src/app/runtime_smooth_pan_check.cpp
-  src/app/runtime_unit_shadows_check.cpp
-  src/app/runtime_reclaim_check.cpp src/app/runtime_weapon_fire_check.cpp
-  src/app/runtime_patrol_check.cpp
-  src/app/runtime_reclaim_cursor_check.cpp src/app/runtime_wreck_pick_check.cpp
-  src/app/runtime_underwater_features_check.cpp
-  src/app/runtime_click_snap_check.cpp src/app/runtime_build_past_edge_check.cpp
-  src/app/runtime_build_preview_check.cpp src/app/runtime_dialog_backdrop_check.cpp
-  src/app/runtime_render_corpus_check.cpp src/app/render_corpus_rules.cpp
-  src/app/runtime_check_support.cpp
-  src/app/runtime_pointer_check.cpp src/app/runtime_key_table_check.cpp
-  src/app/runtime_key_latches_check.cpp
-  src/app/runtime_hardware_cursor_check.cpp
-  src/app/runtime_hold_confirm_check.cpp
-  src/app/runtime_order_wheel_check.cpp
-  src/app/runtime_away_pause_check.cpp
-  src/app/runtime_key_timing_check.cpp
-  src/app/runtime_pointer_keys_check.cpp
-  src/app/runtime_dgun_check.cpp
-  src/app/runtime_attack_command_check.cpp src/app/runtime_tracking_zoom_check.cpp
-  src/app/runtime_zoom_memory_check.cpp
-  src/app/runtime_match_panel_keys_check.cpp src/app/runtime_turret_draw_check.cpp
-  src/app/runtime_megamap_check.cpp src/app/runtime_radar_orders_check.cpp
-  src/app/runtime_single_player_offers_check.cpp
-  src/app/runtime_inactive_loop_check.cpp src/app/runtime_factory_check.cpp
-  src/app/runtime_factory_departure_check.cpp
-  src/app/runtime_unit_speech_check.cpp src/app/runtime_mutator_layer_check.cpp
-  src/app/runtime_mutator_verdicts_check.cpp
-  src/app/runtime_mutator_dry_run.cpp
-  src/app/runtime_recorded_mutators_check.cpp
-  src/app/runtime_side_data_check.cpp
-  src/app/runtime_gadget_art_check.cpp
-  src/app/runtime_picture_frames_check.cpp
-  src/app/runtime_build_page_check.cpp
-  src/app/runtime_build_page_fallback_check.cpp
-  src/app/runtime_language_check.cpp src/app/runtime_language_switch_check.cpp
-  src/app/runtime_language_registry_check.cpp
-  src/app/runtime_language_notice_check.cpp
-  src/app/runtime_first_run_check.cpp
-  src/app/runtime_progress_check.cpp
-  src/app/runtime_update_check.cpp
-  src/app/runtime_update_offer_check.cpp
-  src/app/runtime_update_install_check.cpp
-  src/app/runtime_update_roll_back_check.cpp
-  src/app/runtime_text_fit_check.cpp
-  src/app/runtime_side_column_check.cpp src/app/runtime_match_bars_check.cpp
-  src/app/runtime_unit_pages_check.cpp src/app/runtime_frontend_controls_check.cpp
-  src/app/runtime_briefing_narration_check.cpp src/app/runtime_build_site_check.cpp
-  src/app/runtime_multiplayer_check.cpp src/app/runtime_notice_check.cpp
-  src/app/runtime_user_folder_check.cpp src/app/runtime_mod_switch_check.cpp
-  src/app/runtime_map_packs_check.cpp
-  src/app/runtime_map_pack_lists_check.cpp
-  src/app/runtime_mod_map_settings_check.cpp
-  src/app/runtime_map_side_check.cpp
-  src/app/runtime_map_browser_check.cpp
-  src/app/runtime_key_editor_check.cpp
-  src/app/runtime_replay_viewer_check.cpp
-  src/app/runtime_keys_overlay_check.cpp
-  src/app/runtime_selection_keys_check.cpp
-  src/app/runtime_key_capture_check.cpp
-  src/app/runtime_key_share_check.cpp
-  src/app/runtime_key_views_check.cpp
-  src/app/runtime_mutator_picker_check.cpp
-  src/app/runtime_brain_picker_check.cpp
-  src/app/runtime_brain_seats_check.cpp
-  src/app/runtime_brain_campaign_check.cpp
-  src/app/runtime_mutator_prompts_check.cpp
-  src/app/runtime_brain_saves_check.cpp
-  src/app/runtime_mutator_button_check.cpp
-  src/app/runtime_mutator_room_check.cpp
-  src/app/runtime_enhanced_room_check.cpp
-  src/app/runtime_guest_mutators_check.cpp
-  src/app/runtime_enhanced_skirmish_check.cpp
-  src/app/runtime_brain_room_check.cpp
-  src/app/runtime_mod_warning_check.cpp src/app/runtime_mod_install_check.cpp
-  src/app/runtime_language_install_check.cpp src/app/runtime_challenge_check.cpp
-  src/app/shader_install_check.cpp
-  src/app/runtime_registries_check.cpp
-  src/app/runtime_library_test.cpp src/app/runtime_library_actions_check.cpp
-  src/app/runtime_library_map_preview_check.cpp
-  src/app/runtime_library_content_check.cpp
-  src/app/runtime_library_replays_check.cpp
-  src/app/runtime_library_replay_check.cpp
-  src/app/runtime_replays_content_check.cpp
-  src/app/runtime_library_core_prime_check.cpp
-  src/app/runtime_team_panel_check.cpp src/app/runtime_scroll_bar_check.cpp
-  src/app/runtime_interpolation_check.cpp src/app/runtime_unit_playout_check.cpp
-  src/app/runtime_engine_settings_wiring_check.cpp src/app/runtime_engine_settings_check.cpp
-  src/app/runtime_registered_kit_check.cpp src/app/runtime_brain_lab_check.cpp
-  src/app/runtime_kit_gallery_check.cpp
-  src/app/oa_layer_check.cpp
-  src/app/runtime_engine_settings_match_check.cpp src/app/runtime_engine_settings_dialog_check.cpp
-  src/app/runtime_renderer_ladder_check.cpp src/app/runtime_visual_rules_check.cpp
-  src/app/runtime_touch_check.cpp src/app/game_files_check.cpp src/app/runtime_pad_check.cpp)
+set(oa_game_self_check_sources src/totala/app/runtime_checks.cpp src/totala/app/runtime_order_check.cpp
+  src/totala/app/runtime_enhanced_mode_check.cpp
+  src/totala/app/runtime_live_renderer_check.cpp
+  src/totala/app/runtime_pack_surfaces_check.cpp
+  src/totala/app/runtime_photo_check.cpp
+  src/totala/app/runtime_side_orders_check.cpp
+  src/totala/app/runtime_skirmish_sides_check.cpp
+  src/totala/app/runtime_mod_limits_check.cpp
+  src/totala/app/runtime_render_tiers_check.cpp src/totala/app/runtime_smooth_pan_check.cpp
+  src/totala/app/runtime_unit_shadows_check.cpp
+  src/totala/app/runtime_reclaim_check.cpp src/totala/app/runtime_weapon_fire_check.cpp
+  src/totala/app/runtime_patrol_check.cpp
+  src/totala/app/runtime_reclaim_cursor_check.cpp src/totala/app/runtime_wreck_pick_check.cpp
+  src/totala/app/runtime_underwater_features_check.cpp
+  src/totala/app/runtime_click_snap_check.cpp src/totala/app/runtime_build_past_edge_check.cpp
+  src/totala/app/runtime_build_preview_check.cpp src/totala/app/runtime_dialog_backdrop_check.cpp
+  src/totala/app/runtime_render_corpus_check.cpp src/totala/app/render_corpus_rules.cpp
+  src/totala/app/runtime_check_support.cpp
+  src/totala/app/runtime_pointer_check.cpp src/totala/app/runtime_key_table_check.cpp
+  src/totala/app/runtime_key_latches_check.cpp
+  src/totala/app/runtime_hardware_cursor_check.cpp
+  src/totala/app/runtime_hold_confirm_check.cpp
+  src/totala/app/runtime_order_wheel_check.cpp
+  src/totala/app/runtime_away_pause_check.cpp
+  src/totala/app/runtime_key_timing_check.cpp
+  src/totala/app/runtime_pointer_keys_check.cpp
+  src/totala/app/runtime_dgun_check.cpp
+  src/totala/app/runtime_attack_command_check.cpp src/totala/app/runtime_tracking_zoom_check.cpp
+  src/totala/app/runtime_zoom_memory_check.cpp
+  src/totala/app/runtime_match_panel_keys_check.cpp src/totala/app/runtime_turret_draw_check.cpp
+  src/totala/app/runtime_megamap_check.cpp src/totala/app/runtime_radar_orders_check.cpp
+  src/totala/app/runtime_single_player_offers_check.cpp
+  src/totala/app/runtime_inactive_loop_check.cpp src/totala/app/runtime_factory_check.cpp
+  src/totala/app/runtime_factory_departure_check.cpp
+  src/totala/app/runtime_unit_speech_check.cpp src/totala/app/runtime_mutator_layer_check.cpp
+  src/totala/app/runtime_mutator_verdicts_check.cpp
+  src/totala/app/runtime_mutator_dry_run.cpp
+  src/totala/app/runtime_recorded_mutators_check.cpp
+  src/totala/app/runtime_side_data_check.cpp
+  src/totala/app/runtime_gadget_art_check.cpp
+  src/totala/app/runtime_picture_frames_check.cpp
+  src/totala/app/runtime_build_page_check.cpp
+  src/totala/app/runtime_build_page_fallback_check.cpp
+  src/totala/app/runtime_language_check.cpp src/totala/app/runtime_language_switch_check.cpp
+  src/totala/app/runtime_language_registry_check.cpp
+  src/totala/app/runtime_language_notice_check.cpp
+  src/totala/app/runtime_first_run_check.cpp
+  src/totala/app/runtime_progress_check.cpp
+  src/totala/app/runtime_update_check.cpp
+  src/totala/app/runtime_update_offer_check.cpp
+  src/totala/app/runtime_update_install_check.cpp
+  src/totala/app/runtime_update_roll_back_check.cpp
+  src/totala/app/runtime_text_fit_check.cpp
+  src/totala/app/runtime_side_column_check.cpp src/totala/app/runtime_match_bars_check.cpp
+  src/totala/app/runtime_unit_pages_check.cpp src/totala/app/runtime_frontend_controls_check.cpp
+  src/totala/app/runtime_briefing_narration_check.cpp src/totala/app/runtime_build_site_check.cpp
+  src/totala/app/runtime_multiplayer_check.cpp src/totala/app/runtime_notice_check.cpp
+  src/totala/app/runtime_user_folder_check.cpp src/totala/app/runtime_mod_switch_check.cpp
+  src/totala/app/runtime_map_packs_check.cpp
+  src/totala/app/runtime_map_pack_lists_check.cpp
+  src/totala/app/runtime_mod_map_settings_check.cpp
+  src/totala/app/runtime_map_side_check.cpp
+  src/totala/app/runtime_map_browser_check.cpp
+  src/totala/app/runtime_key_editor_check.cpp
+  src/totala/app/runtime_replay_viewer_check.cpp
+  src/totala/app/runtime_keys_overlay_check.cpp
+  src/totala/app/runtime_selection_keys_check.cpp
+  src/totala/app/runtime_key_capture_check.cpp
+  src/totala/app/runtime_key_share_check.cpp
+  src/totala/app/runtime_key_views_check.cpp
+  src/totala/app/runtime_mutator_picker_check.cpp
+  src/totala/app/runtime_brain_picker_check.cpp
+  src/totala/app/runtime_brain_seats_check.cpp
+  src/totala/app/runtime_brain_campaign_check.cpp
+  src/totala/app/runtime_mutator_prompts_check.cpp
+  src/totala/app/runtime_brain_saves_check.cpp
+  src/totala/app/runtime_mutator_button_check.cpp
+  src/totala/app/runtime_mutator_room_check.cpp
+  src/totala/app/runtime_enhanced_room_check.cpp
+  src/totala/app/runtime_guest_mutators_check.cpp
+  src/totala/app/runtime_enhanced_skirmish_check.cpp
+  src/totala/app/runtime_brain_room_check.cpp
+  src/totala/app/runtime_mod_warning_check.cpp src/totala/app/runtime_mod_install_check.cpp
+  src/totala/app/runtime_language_install_check.cpp src/totala/app/runtime_challenge_check.cpp
+  src/totala/app/shader_install_check.cpp
+  src/totala/app/runtime_registries_check.cpp
+  src/totala/app/runtime_library_test.cpp src/totala/app/runtime_library_actions_check.cpp
+  src/totala/app/runtime_library_map_preview_check.cpp
+  src/totala/app/runtime_library_content_check.cpp
+  src/totala/app/runtime_library_replays_check.cpp
+  src/totala/app/runtime_library_replay_check.cpp
+  src/totala/app/runtime_replays_content_check.cpp
+  src/totala/app/runtime_library_core_prime_check.cpp
+  src/totala/app/runtime_team_panel_check.cpp src/totala/app/runtime_scroll_bar_check.cpp
+  src/totala/app/runtime_interpolation_check.cpp src/totala/app/runtime_unit_playout_check.cpp
+  src/totala/app/runtime_engine_settings_wiring_check.cpp src/totala/app/runtime_engine_settings_check.cpp
+  src/totala/app/runtime_registered_kit_check.cpp src/totala/app/runtime_brain_lab_check.cpp
+  src/totala/app/runtime_kit_gallery_check.cpp
+  src/totala/app/oa_layer_check.cpp
+  src/totala/app/runtime_engine_settings_match_check.cpp src/totala/app/runtime_engine_settings_dialog_check.cpp
+  src/totala/app/runtime_renderer_ladder_check.cpp src/totala/app/runtime_visual_rules_check.cpp
+  src/totala/app/runtime_touch_check.cpp src/totala/app/game_files_check.cpp src/totala/app/runtime_pad_check.cpp)
 if(OA_SELF_CHECKS)
   list(APPEND oa_game_sources ${oa_game_self_check_sources})
 endif()
@@ -1637,11 +1658,11 @@ endif()
 # Game files screen's header name the engine's version, and the renderer
 # records are written under it. An exported .oademo names it too. A photo's
 # Software line names it, and the capture check compares that line.
-set_property(SOURCE src/app/runtime_director.cpp src/app/runtime_engine_settings.cpp
-  src/app/main.cpp src/app/game_files_screen.cpp src/app/runtime_game_files.cpp
-  src/app/runtime_mutators.cpp src/app/runtime_mutators_check.cpp
-  src/app/runtime_brain_facts.cpp src/app/runtime_library_replays.cpp
-  src/app/runtime_photo_capture.cpp src/app/runtime_photo_check.cpp APPEND
+set_property(SOURCE src/totala/app/runtime_director.cpp src/totala/app/runtime_engine_settings.cpp
+  src/totala/app/main.cpp src/totala/app/game_files_screen.cpp src/totala/app/runtime_game_files.cpp
+  src/totala/app/runtime_mutators.cpp src/totala/app/runtime_mutators_check.cpp
+  src/totala/app/runtime_brain_facts.cpp src/totala/app/runtime_library_replays.cpp
+  src/totala/app/runtime_photo_capture.cpp src/totala/app/runtime_photo_check.cpp APPEND
   PROPERTY COMPILE_DEFINITIONS "OA_ENGINE_VERSION=\"${PROJECT_VERSION}\"")
 set(oa_game_libraries oa-formats-hpi oa-formats-json oa-app-game-options oa-app-game-directory oa-app-mod-profile
   oa-app-game-switch oa-ui-settings oa-ui-game-switch oa-ui-game-picker oa-app-automation-device-events oa-app-automation-input
@@ -1693,7 +1714,7 @@ set(oa_game_libraries oa-formats-hpi oa-formats-json oa-app-game-options oa-app-
 # The table that combines the extensions' tables of oa-game
 # (extension_list.hpp); the extensions themselves are registered with
 # oa_add_extension (cmake/OaExtensions.cmake).
-add_library(oa-app-extensions src/app/extension_list.cpp)
+add_library(oa-app-extensions src/totala/app/extension_list.cpp)
 add_library(oa::app::extensions ALIAS oa-app-extensions)
 target_link_libraries(oa-app-extensions PUBLIC oa-app-headers
   PRIVATE oa-app-command-line oa-ui-console oa-ui-hud oa-sim-messages oa-options)
@@ -1701,29 +1722,29 @@ target_link_libraries(oa-app-extensions PUBLIC oa-app-headers
 add_subdirectory(src/app/game-switch)
 # Language packs read from their folders. Total Annihilation links this
 # reader. Kingdoms offers packs through the shared language module.
-add_library(oa-app-language-packs STATIC src/app/language_packs.cpp)
+add_library(oa-app-language-packs STATIC src/totala/app/language_packs.cpp)
 add_library(oa::app::language_packs ALIAS oa-app-language-packs)
-target_include_directories(oa-app-language-packs PUBLIC src/app)
+target_include_directories(oa-app-language-packs PUBLIC src/totala/app)
 target_link_libraries(oa-app-language-packs PUBLIC oa-data-languages oa-platform-text-font
   PRIVATE oa-formats-oamod oa-formats-tdf oa-platform-shims)
 # The installed-face program and the pack reader test live with the
 # application sources, so each check is part of that module. The library
 # above exists first: the pack test links it.
-add_subdirectory(src/app)
+add_subdirectory(src/totala/app)
 if(BUILD_TESTING)
   # Each rule by which it combines two extensions' hooks.
-  add_executable(oa-app-extension-list-test src/app/extension_list_test.cpp)
+  add_executable(oa-app-extension-list-test src/totala/app/extension_list_test.cpp)
   target_link_libraries(oa-app-extension-list-test PRIVATE oa-app-extensions oa-app-command-line
     oa-ui-console oa-ui-hud oa-sim-messages oa-options)
   add_test(NAME app-extension-list COMMAND oa-app-extension-list-test)
   # The guarded call of the hooks (hook_call.hpp): a hook of each handling
   # that throws, alone and in the combined table.
-  add_executable(oa-app-hook-call-test src/app/hook_call_test.cpp)
+  add_executable(oa-app-hook-call-test src/totala/app/hook_call_test.cpp)
   target_link_libraries(oa-app-hook-call-test PRIVATE oa-app-extensions oa-app-command-line
     oa-test-support oa-options)
   add_test(NAME app-hook-call COMMAND oa-app-hook-call-test)
   # The player's skirmish rows through a campaign mission's options save.
-  add_executable(oa-campaign-skirmish-slots-test src/app/runtime_campaign_test.cpp)
+  add_executable(oa-campaign-skirmish-slots-test src/totala/app/runtime_campaign_test.cpp)
   target_link_libraries(oa-campaign-skirmish-slots-test PRIVATE oa-ui-frontend-state)
   add_test(NAME campaign-skirmish-slots COMMAND oa-campaign-skirmish-slots-test)
 endif()
@@ -1737,11 +1758,11 @@ else()
 endif()
 if(OA_BUILD_PLATFORM)
   # The game and the local registry check run the same startup windows.
-  add_library(oa-app-startup-windows STATIC src/app/game_files_screen.cpp
-    src/app/game_files_paint.cpp src/app/game_files_dialog.cpp src/app/game_locate.cpp
-    src/app/library_demo_download.cpp src/app/setup_before_game.cpp src/app/window_pixels.cpp)
+  add_library(oa-app-startup-windows STATIC src/totala/app/game_files_screen.cpp
+    src/totala/app/game_files_paint.cpp src/totala/app/game_files_dialog.cpp src/totala/app/game_locate.cpp
+    src/totala/app/library_demo_download.cpp src/totala/app/setup_before_game.cpp src/totala/app/window_pixels.cpp)
   add_library(oa::app::startup_windows ALIAS oa-app-startup-windows)
-  target_include_directories(oa-app-startup-windows PUBLIC src/app)
+  target_include_directories(oa-app-startup-windows PUBLIC src/totala/app)
   target_link_libraries(oa-app-startup-windows
     PUBLIC oa-present-renderer oa-app-kingdoms-files oa-ui-first-run oa-ui-paint SDL3::SDL3
       oa-app-command-line oa-ui-frontend-state oa-sim-scenario oa-app-shell-window-surface
@@ -1823,7 +1844,7 @@ if(OA_BUILD_PLATFORM)
     # long paths turned on. Visual Studio's linker merges the manifest into
     # the one it writes; other toolchains take it as a resource.
     set(OA_WINDOWS_ICON "${CMAKE_CURRENT_SOURCE_DIR}/branding/open-annihilation.ico")
-    set(oa_windows_manifest "${CMAKE_CURRENT_SOURCE_DIR}/src/app/open-annihilation.manifest")
+    set(oa_windows_manifest "${CMAKE_CURRENT_SOURCE_DIR}/src/totala/app/open-annihilation.manifest")
     if(MSVC)
       set(OA_WINDOWS_MANIFEST_RESOURCE "")
       target_sources(oa-game PRIVATE "${oa_windows_manifest}")
@@ -1832,7 +1853,7 @@ if(OA_BUILD_PLATFORM)
       # program.
       set(OA_WINDOWS_MANIFEST_RESOURCE "1 24 \"${oa_windows_manifest}\"")
     endif()
-    configure_file(src/app/open-annihilation.rc.in "${CMAKE_CURRENT_BINARY_DIR}/generated/open-annihilation.rc" @ONLY)
+    configure_file(src/totala/app/open-annihilation.rc.in "${CMAKE_CURRENT_BINARY_DIR}/generated/open-annihilation.rc" @ONLY)
     target_sources(oa-game PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated/open-annihilation.rc")
     set_property(SOURCE "${CMAKE_CURRENT_BINARY_DIR}/generated/open-annihilation.rc" APPEND PROPERTY
       OBJECT_DEPENDS "${oa_windows_manifest}")
@@ -1855,13 +1876,13 @@ if(OA_BUILD_PLATFORM)
     # --check-map-pack-lists serves its catalogue from the test fixture.
     target_link_libraries(oa-game PRIVATE oa-netgame-http-fixture)
     if(BUILD_TESTING)
-      set_source_files_properties(src/app/library_demo_download.cpp PROPERTIES
+      set_source_files_properties(src/totala/app/library_demo_download.cpp PROPERTIES
         COMPILE_DEFINITIONS OA_LIBRARY_DEMO_FIXTURE=1)
       target_link_libraries(oa-app-startup-windows PRIVATE oa-app-content-demo-fixture
         oa-netgame-http-fixture oa-formats-pe-test-image oa-test-support oa-base-bytes
         oa-base-threads oa-base-sha256 oa-base-signing)
-      add_executable(oa-app-library-demo-test src/app/library_demo_download.cpp
-        src/app/library_demo_download_test.cpp)
+      add_executable(oa-app-library-demo-test src/totala/app/library_demo_download.cpp
+        src/totala/app/library_demo_download_test.cpp)
       target_link_libraries(oa-app-library-demo-test PRIVATE oa-app-content-demo-fixture
         oa-app-content oa-app-game-files
         oa-app-game-options oa-app-shell-user-folder oa-netgame-http-fixture oa-base-signing
@@ -5282,7 +5303,7 @@ endforeach()
       file(MAKE_DIRECTORY "${oa_key_table_dir}")
       add_test(NAME native-key-table COMMAND oa-game --game-dir "${OA_GAME_DIR}"
         --skip-intro --mute
-        --check-key-table "${CMAKE_CURRENT_SOURCE_DIR}/src/app/key-table/base.tsv"
+        --check-key-table "${CMAKE_CURRENT_SOURCE_DIR}/src/totala/app/key-table/base.tsv"
         --preferences-file "${oa_key_table_dir}/key-table.conf")
       set_tests_properties(native-key-table PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
         WORKING_DIRECTORY "${oa_key_table_dir}"
@@ -5293,8 +5314,8 @@ endforeach()
       file(MAKE_DIRECTORY "${oa_key_table_escape_dir}")
       add_test(NAME native-key-table-escape-kept COMMAND oa-game --game-dir "${OA_GAME_DIR}"
         --skip-intro --mute
-        --check-key-table "${CMAKE_CURRENT_SOURCE_DIR}/src/app/key-table/escape-kept.tsv"
-        --keys "${CMAKE_CURRENT_SOURCE_DIR}/src/app/key-table/escape-kept"
+        --check-key-table "${CMAKE_CURRENT_SOURCE_DIR}/src/totala/app/key-table/escape-kept.tsv"
+        --keys "${CMAKE_CURRENT_SOURCE_DIR}/src/totala/app/key-table/escape-kept"
         --preferences-file "${oa_key_table_escape_dir}/key-table.conf")
       set_tests_properties(native-key-table-escape-kept PROPERTIES
         TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
@@ -5305,8 +5326,8 @@ endforeach()
       file(MAKE_DIRECTORY "${oa_key_table_moved_dir}")
       add_test(NAME native-key-table-moved-orders COMMAND oa-game --game-dir "${OA_GAME_DIR}"
         --skip-intro --mute
-        --check-key-table "${CMAKE_CURRENT_SOURCE_DIR}/src/app/key-table/moved-orders.tsv"
-        --keys "${CMAKE_CURRENT_SOURCE_DIR}/src/app/key-table/moved-orders"
+        --check-key-table "${CMAKE_CURRENT_SOURCE_DIR}/src/totala/app/key-table/moved-orders.tsv"
+        --keys "${CMAKE_CURRENT_SOURCE_DIR}/src/totala/app/key-table/moved-orders"
         --preferences-file "${oa_key_table_moved_dir}/key-table.conf")
       set_tests_properties(native-key-table-moved-orders PROPERTIES
         TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
@@ -5338,8 +5359,8 @@ endforeach()
       add_test(NAME native-key-table-swapped-buttons COMMAND oa-game --game-dir "${OA_GAME_DIR}"
         --skip-intro --mute
         --check-key-table
-          "${CMAKE_CURRENT_SOURCE_DIR}/src/app/key-table/swapped-buttons/swapped-buttons.tsv"
-        --keys "${CMAKE_CURRENT_SOURCE_DIR}/src/app/key-table/swapped-buttons"
+          "${CMAKE_CURRENT_SOURCE_DIR}/src/totala/app/key-table/swapped-buttons/swapped-buttons.tsv"
+        --keys "${CMAKE_CURRENT_SOURCE_DIR}/src/totala/app/key-table/swapped-buttons"
         --preferences-file "${oa_key_table_swapped_dir}/key-table.conf")
       set_tests_properties(native-key-table-swapped-buttons PROPERTIES
         TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
@@ -5354,8 +5375,8 @@ endforeach()
       add_test(NAME native-key-table-minimap-buttons COMMAND oa-game --game-dir "${OA_GAME_DIR}"
         --skip-intro --mute
         --check-key-table
-          "${CMAKE_CURRENT_SOURCE_DIR}/src/app/key-table/minimap-buttons/minimap-buttons.tsv"
-        --keys "${CMAKE_CURRENT_SOURCE_DIR}/src/app/key-table/minimap-buttons"
+          "${CMAKE_CURRENT_SOURCE_DIR}/src/totala/app/key-table/minimap-buttons/minimap-buttons.tsv"
+        --keys "${CMAKE_CURRENT_SOURCE_DIR}/src/totala/app/key-table/minimap-buttons"
         --preferences-file "${oa_key_table_minimap_dir}/key-table.conf")
       set_tests_properties(native-key-table-minimap-buttons PROPERTIES
         TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
@@ -5388,7 +5409,7 @@ endforeach()
         "  units.build-rotation: true\n")
       add_test(NAME native-key-table-hacks COMMAND oa-game --game-dir "${OA_GAME_DIR}"
         --skip-intro --mute
-        --check-key-table "${CMAKE_CURRENT_SOURCE_DIR}/src/app/key-table/hacks.tsv"
+        --check-key-table "${CMAKE_CURRENT_SOURCE_DIR}/src/totala/app/key-table/hacks.tsv"
         --mod "${oa_key_table_hacks_dir}/key-table-hacks.oamod.yaml"
         --preferences-file "${oa_key_table_hacks_dir}/key-table.conf")
       set_tests_properties(native-key-table-hacks PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
@@ -5412,8 +5433,8 @@ endforeach()
       add_test(NAME native-key-table-new-actions COMMAND oa-game --game-dir "${OA_GAME_DIR}"
         --skip-intro --mute
         --check-key-table
-          "${CMAKE_CURRENT_SOURCE_DIR}/src/app/key-table/new-actions/new-actions.tsv"
-        --keys "${CMAKE_CURRENT_SOURCE_DIR}/src/app/key-table/new-actions"
+          "${CMAKE_CURRENT_SOURCE_DIR}/src/totala/app/key-table/new-actions/new-actions.tsv"
+        --keys "${CMAKE_CURRENT_SOURCE_DIR}/src/totala/app/key-table/new-actions"
         --mod "${oa_key_table_new_dir}/key-table-new-actions.oamod.yaml"
         --preferences-file "${oa_key_table_new_dir}/key-table.conf")
       set_tests_properties(native-key-table-new-actions PROPERTIES
@@ -5426,8 +5447,8 @@ endforeach()
       file(MAKE_DIRECTORY "${oa_key_table_tags_dir}")
       add_test(NAME native-key-table-tags COMMAND oa-game --game-dir "${OA_GAME_DIR}"
         --skip-intro --mute
-        --check-key-table "${CMAKE_CURRENT_SOURCE_DIR}/src/app/key-table/tags.tsv"
-        --keys "${CMAKE_CURRENT_SOURCE_DIR}/src/app/key-table/tags"
+        --check-key-table "${CMAKE_CURRENT_SOURCE_DIR}/src/totala/app/key-table/tags.tsv"
+        --keys "${CMAKE_CURRENT_SOURCE_DIR}/src/totala/app/key-table/tags"
         --preferences-file "${oa_key_table_tags_dir}/key-table.conf")
       set_tests_properties(native-key-table-tags PROPERTIES
         TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
@@ -6403,7 +6424,7 @@ endforeach()
         add_test(NAME native-keys COMMAND ${Python3_EXECUTABLE}
           "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_keys.py"
           --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
-          --key-table "${CMAKE_CURRENT_SOURCE_DIR}/src/app/key-table/base.tsv"
+          --key-table "${CMAKE_CURRENT_SOURCE_DIR}/src/totala/app/key-table/base.tsv"
           --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
         set_tests_properties(native-keys PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
         # A mod folder whose sides name commanders of their own, without the
@@ -6624,8 +6645,8 @@ endif()
 # The .tad format and the .oademo container. oa-tool's replay command links
 # both, so they are added before tools/oa-tool. Their own dependencies are
 # already added above.
-add_subdirectory(src/formats/tad)
-add_subdirectory(src/formats/oademo)
+add_subdirectory(src/totala/formats/tad)
+add_subdirectory(src/totala/formats/oademo)
 add_subdirectory(src/data/replays)
 # The command library and its test live in tools/oa-tool. The executable stays
 # here so the Windows DLL copy and the packaged notices still attach to it.
@@ -6637,7 +6658,7 @@ oa_copy_text_fonts(oa-tool "$<TARGET_FILE_DIR:oa-tool>")
 # The same version line as the game, so `oa-tool --version` matches
 # `open-annihilation --version`. A build without the platform has no
 # engine-build header, and the line names no commit.
-target_include_directories(oa-tool PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/app/include")
+target_include_directories(oa-tool PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/totala/app/include")
 target_compile_definitions(oa-tool PRIVATE "OA_ENGINE_VERSION=\"${PROJECT_VERSION}\""
   "OA_ENGINE_VERSION_LABEL=\"${OA_VERSION_LABEL}\"")
 if(TARGET oa-app-engine-build)
@@ -6677,7 +6698,7 @@ if(OA_BUILD_PLATFORM AND OA_PROCESS_SPAWNING AND OA_SELF_UPDATE)
   target_link_libraries(oa-update PRIVATE oa-update-core oa-options SDL3::SDL3)
   # The same version line as the game. A build without the engine-build
   # header names no commit.
-  target_include_directories(oa-update PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/app/include")
+  target_include_directories(oa-update PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/totala/app/include")
   target_compile_definitions(oa-update PRIVATE "OA_ENGINE_VERSION=\"${PROJECT_VERSION}\""
     "OA_ENGINE_VERSION_LABEL=\"${OA_VERSION_LABEL}\"")
   if(TARGET oa-app-engine-build)
@@ -6799,7 +6820,7 @@ if(BUILD_TESTING)
     # iOS brings in the seven the game installs or adds (tools/check_bundle_file_types.py).
     add_test(NAME app-bundle-file-types COMMAND ${Python3_EXECUTABLE}
       ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_bundle_file_types.py
-      ${CMAKE_CURRENT_SOURCE_DIR}/src/app/Info.plist.in ${CMAKE_CURRENT_SOURCE_DIR}/platforms/ios/Info.plist.in)
+      ${CMAKE_CURRENT_SOURCE_DIR}/src/totala/app/Info.plist.in ${CMAKE_CURRENT_SOURCE_DIR}/platforms/ios/Info.plist.in)
     set_tests_properties(app-bundle-file-types PROPERTIES TIMEOUT 60)
     # The engine's sources keep to the style rules of tools/check_style.py
     # with exactly the counts per file that tools/style-baseline.json holds,
@@ -6907,8 +6928,8 @@ if(BUILD_TESTING)
     add_test(NAME format-check COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/format_sources.py
       --root ${CMAKE_CURRENT_SOURCE_DIR} --check)
     set_tests_properties(format-check PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
-    # The live renderer's shaders, src/app/renderer_live_shaders.inc, are
-    # what tools/make_live_shaders.py makes from src/app/shaders; without
+    # The live renderer's shaders, src/totala/app/renderer_live_shaders.inc, are
+    # what tools/make_live_shaders.py makes from src/totala/app/shaders; without
     # its tools, at the versions the file records, the check skips.
     add_test(NAME live-shaders COMMAND ${Python3_EXECUTABLE}
       ${CMAKE_CURRENT_SOURCE_DIR}/tools/make_live_shaders.py --check)
@@ -6979,23 +7000,23 @@ if(WIN32)
   endforeach()
 endif()
 
-add_subdirectory(src/ui/gadget-render)
-add_subdirectory(src/ui/frontend-dialogs)
+add_subdirectory(src/totala/ui/gadget-render)
+add_subdirectory(src/totala/ui/frontend-dialogs)
 add_subdirectory(tests/content)
 add_subdirectory(tests/kingdoms)
 add_subdirectory(tests/registry-spec)
 if(TARGET oa-game AND OA_SELF_CHECKS)
-  target_sources(oa-game PRIVATE src/app/runtime_dialog_checks.cpp)
+  target_sources(oa-game PRIVATE src/totala/app/runtime_dialog_checks.cpp)
 endif()
 
 # Network play: the multiplayer screens, the network session and match, and
 # oa-game's extension oa-app-netgame, which takes the 3.1c network switches
 # -c -e -h -n -p -t the game otherwise refuses. Its state for each runtime
-# (src/app/netgame/network_play.hpp) is its extension's own, and Runtime's
+# (src/totala/app/netgame/network_play.hpp) is its extension's own, and Runtime's
 # friend. Registered before any other extension, so that the others come
 # after it in the extension list. The .tad format is added above, before
 # oa-tool, which links it.
-add_subdirectory(src/ui/frontend-multiplayer)
+add_subdirectory(src/totala/ui/frontend-multiplayer)
 add_subdirectory(src/ui/map-previews)
 # The map browser: MORE MAPS… over the map lists opens it on the OA layer.
 add_subdirectory(src/ui/map-browser)
@@ -7003,8 +7024,26 @@ add_subdirectory(src/ui/map-browser)
 add_subdirectory(src/ui/mutator-picker)
 # The brain seat picker. This module is its model: the choice, the rows and the seat's words.
 add_subdirectory(src/ui/brain-picker)
-add_subdirectory(src/netgame)
-# Catalogues are fetched with the HTTP client src/netgame adds, so this
+add_subdirectory(src/netgame/transport)
+add_subdirectory(src/netgame/socket)
+add_subdirectory(src/netgame/match-records)
+add_subdirectory(src/netgame/room-loadout)
+add_subdirectory(src/netgame/recorder-commands)
+add_subdirectory(src/totala/netgame)
+# The fixture's library serves --check-map-pack-lists. Its tool and test are
+# built only with the tests (http-fixture/CMakeLists.txt).
+if(BUILD_TESTING OR OA_SELF_CHECKS)
+  add_subdirectory(src/netgame/http-fixture)
+endif()
+# Fetches catalogues and packages over plain HTTP.
+add_subdirectory(src/netgame/http)
+add_subdirectory(src/totala/netgame/replication)
+add_subdirectory(src/totala/netgame/match)
+add_subdirectory(src/totala/netgame/frontend)
+add_subdirectory(src/totala/netgame/console)
+add_subdirectory(src/totala/netgame/sync)
+add_subdirectory(src/totala/netgame/messages)
+# Catalogues are fetched with the HTTP client src/totala/netgame adds, so this
 # library follows that directory. oa-game is linked earlier in this file,
 # before the client exists: the content library cannot be named in
 # oa_game_libraries at that list's declaration. The game is linked with it
@@ -7020,8 +7059,8 @@ if(TARGET oa-game)
   target_link_libraries(oa-game PRIVATE oa-app-update)
 endif()
 list(APPEND oa_game_libraries oa-app-update)
-add_subdirectory(src/session/demo)
-add_subdirectory(src/app/netgame)
+add_subdirectory(src/totala/session/demo)
+add_subdirectory(src/totala/app/netgame)
 # The command line reads a launch file. The options library does not link
 # back, so this is not a cycle. The link stays in this file: the netgame
 # directory does not link a target it does not own.
@@ -7038,7 +7077,7 @@ endif()
 # on oa-game's own link line. The check defines canvas_to_window, so this
 # library is not what the game links.
 if(TARGET oa-platform-screen-reader)
-  add_library(oa-app-screen-reader-tree EXCLUDE_FROM_ALL src/app/screen_reader_tree.cpp)
+  add_library(oa-app-screen-reader-tree EXCLUDE_FROM_ALL src/totala/app/screen_reader_tree.cpp)
   add_library(oa::app::screen_reader_tree ALIAS oa-app-screen-reader-tree)
   target_compile_features(oa-app-screen-reader-tree PRIVATE cxx_std_20)
   target_link_libraries(oa-app-screen-reader-tree PRIVATE oa-app-headers
@@ -7261,9 +7300,9 @@ if(TARGET oa-game)
       PASS_REGULAR_EXPRESSION "open-annihilation: --game must be ${oa_game_start_choices}\n")
     # Total Annihilation's camera input through its own runtime: oa-game's
     # objects without its main(), so that the test drives the code players run.
-    add_executable(oa-app-ta-camera-adapter-test src/app/ta_camera_adapter_test.cpp
-      $<FILTER:$<TARGET_OBJECTS:oa-game>,EXCLUDE,src/app/main\\.cpp>)
-    target_include_directories(oa-app-ta-camera-adapter-test PRIVATE src/app)
+    add_executable(oa-app-ta-camera-adapter-test src/totala/app/ta_camera_adapter_test.cpp
+      $<FILTER:$<TARGET_OBJECTS:oa-game>,EXCLUDE,src/totala/app/main\\.cpp>)
+    target_include_directories(oa-app-ta-camera-adapter-test PRIVATE src/totala/app)
     target_link_libraries(oa-app-ta-camera-adapter-test PRIVATE oa-app-headers
       oa-app-shell-battle-camera oa-sim-gameplay-input oa-ui-engine-settings
       $<TARGET_PROPERTY:oa-game,LINK_LIBRARIES> oa-test-support oa-test-game-data oa-options)
@@ -7283,7 +7322,7 @@ endif()
 # (tools/check_runtime_surface.py) until hooks and declared headers replace
 # it. oa-game's own sources and, through the SDK, the extensions' see the
 # same Runtime; a unit that sees another fails to link
-# (src/app/extension_members.cpp). tests/extension checks that it does, and
+# (src/totala/app/extension_members.cpp). tests/extension checks that it does, and
 # holds the recorder test extensions, which name their own members header
 # here when OA_RECORD_EXTENSION_HOOKS is on.
 add_subdirectory(tests/extension)
@@ -7308,7 +7347,7 @@ if(TARGET oa-game)
   target_link_libraries(oa-extension-sdk INTERFACE SDL3::SDL3 ${oa_game_libraries} oa-ui-frontend-dialogs)
   target_compile_definitions(oa-extension-sdk INTERFACE ${oa_runtime_members_definition})
   target_compile_definitions(oa-game PRIVATE ${oa_runtime_members_definition})
-  target_sources(oa-game PRIVATE src/app/extension_members.cpp)
+  target_sources(oa-game PRIVATE src/totala/app/extension_members.cpp)
   option(OA_BONEYARDS "Build the Boneyards into the game" ON)
   # Desktop packages only. Windows 95 cannot link the module. iOS and Android
   # leave it out so the phone and tablet main menu stays the desktop game's.

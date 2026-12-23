@@ -148,11 +148,11 @@ nothing writes it.
   `fetch_waiting` is the worker's: it reads each picture from the folder,
   or fetches it, checks it and writes it there. `picture_digest` reads the
   SHA-256 a picture's name gives. The Library's worker owns one
-  ([src/app](../README.md#the-library)).
+  ([src/totala/app](../../totala/app/README.md#the-library)).
 
 The runtime owns one service and one queue from start to quit
 (`start_content`, `tick_content`, `content_service`, `content_downloads`
-in `src/app/runtime_content.cpp`). `queue_download` is how the game adds
+in `src/totala/app/runtime_content.cpp`). `queue_download` is how the game adds
 a package. `start_content` reads the update setting and each registry's
 install ID, without making one. `content_install_id` is how a download
 gets a registry's ID, making it then when none is stored.

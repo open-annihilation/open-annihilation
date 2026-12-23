@@ -20,7 +20,7 @@ env:
   OA_REQUIRE_KINGDOMS_GAME_DATA: ""
   # The installer of the Total Annihilation demo (1997), which the demo job
   # downloads: the file README.md's "Get the demo" links to, and the one
-  # src/app/demo_installer.cpp recognises by this SHA-256.
+  # src/totala/app/demo_installer.cpp recognises by this SHA-256.
   DEMO_INSTALLER_URL: https://archive.org/download/TotalAnnihilation_201405/Total%20Annihilation.exe
   DEMO_INSTALLER_SHA256: 5e41cf05226c274b4ac9e4398f74f6b321506bd7a4317ee1744ff7aceba34c49
 jobs:

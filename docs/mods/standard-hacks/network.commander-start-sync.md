@@ -58,10 +58,10 @@ Every machine sends for its own players and applies the records of the others. A
 
 ### Implementation notes
 
-- The record is written by `unit_state_write_start_position` and read by `unit_state_start_position` (`src/netgame/include/oa/netgame/unit_state.hpp`).
-- Sending and receiving are `send_commander_sync` and `apply_commander_sync` in `src/netgame/match/src/net_match.cpp`, called from `net_match_send_player_state` and `dispatch_record`.
-- The profile's `network.commander_start_sync.tick` becomes `WireRules::commander_sync_tick` in `src/app/netgame/wire_rules_binding.cpp`.
-- Tests: `net-match` (`src/netgame/match/tests/net_match_test.cpp`, `commander_start_sync_places_the_commander`) and `netgame-wire-rules` (`src/app/netgame/tests/wire_rules_test.cpp`, `every_rule_maps`). The network loopback check in `src/app/netgame/runtime_net.cpp` confirms a host sends start-position records when the hack is on.
+- The record is written by `unit_state_write_start_position` and read by `unit_state_start_position` (`src/totala/netgame/include/oa/netgame/unit_state.hpp`).
+- Sending and receiving are `send_commander_sync` and `apply_commander_sync` in `src/totala/netgame/match/src/net_match.cpp`, called from `net_match_send_player_state` and `dispatch_record`.
+- The profile's `network.commander_start_sync.tick` becomes `WireRules::commander_sync_tick` in `src/totala/app/netgame/wire_rules_binding.cpp`.
+- Tests: `net-match` (`src/totala/netgame/match/tests/net_match_test.cpp`, `commander_start_sync_places_the_commander`) and `netgame-wire-rules` (`src/totala/app/netgame/tests/wire_rules_test.cpp`, `every_rule_maps`). The network loopback check in `src/totala/app/netgame/runtime_net.cpp` confirms a host sends start-position records when the hack is on.
 
 ## Full configuration schema
 

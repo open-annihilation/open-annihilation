@@ -9,7 +9,7 @@ gameplay are checkpoints, not completion.
 Network play is part of the engine: the multiplayer screens, the network
 session and match, and the playback of recorded games, always built into the
 game and plugged in through the hook table in
-`src/app/include/oa/app/extension.hpp`. Other extension libraries may add
+`src/totala/app/include/oa/app/extension.hpp`. Other extension libraries may add
 optional features through the same table; engine code never refers to an
 extension that is not part of the engine.
 

@@ -69,13 +69,13 @@ same with the hack on or off.
 ### Implementation notes
 
 - The engine reads `UiRules::map_features_ignore_los` (fields `enabled`,
-  `feature_owner`) in `src/app/runtime_fog.cpp`, where it decides whether a
+  `feature_owner`) in `src/totala/app/runtime_fog.cpp`, where it decides whether a
   fog-hidden feature is drawn. A feature counts as the map's while its cell
   holds the feature the prepared map put there.
 - The decision is `feature_drawn_without_sight` with its `FeatureOwnerRule`
-  in `src/present/world-renderer/include/oa/present/world_renderer/world_fog.hpp`.
+  in `src/totala/present/world-renderer/include/oa/present/world_renderer/world_fog.hpp`.
 - Test: `world-fog` (`feature_owner_rule_skips_the_sight_test` in
-  `src/present/world-renderer/tests/world_fog_test.cpp`) covers 3.1c's rule,
+  `src/totala/present/world-renderer/tests/world_fog_test.cpp`) covers 3.1c's rule,
   owner 11, owner 10 under the rule, a player slot and a replaced feature.
 
 ## Full configuration schema

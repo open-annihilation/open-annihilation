@@ -56,12 +56,12 @@ part of the profile hash, so every machine agrees that it is on.
 
 ### Implementation notes
 
-- `console_apply_rules` (`src/ui/console/src/commands.cpp`) sets `Console::team_menu_every_game`,
+- `console_apply_rules` (`src/totala/ui/console/src/commands.cpp`) sets `Console::team_menu_every_game`,
   which makes `hotkey_dispatch` open the team menu for Tab
-  (`src/ui/console/include/oa/ui/console/console.hpp`).
+  (`src/totala/ui/console/include/oa/ui/console/console.hpp`).
 - `Runtime::team_menu_every_game`, `toggle_team_menu` and `open_allies_team_panel` in
-  `src/app/runtime_team_panels.cpp` allow the menu and the alliance panel outside multiplayer.
-- `toggle_tab_menu` in `src/ui/hud/src/ingame_menu.cpp` shows the buttons
+  `src/totala/app/runtime_team_panels.cpp` allow the menu and the alliance panel outside multiplayer.
+- `toggle_tab_menu` in `src/totala/ui/hud/src/ingame_menu.cpp` shows the buttons
   (`allies_every_game`).
 - It reads `MatchRules::teams.alliance_menu_all_game_types`.
 - Tests: `ui-console` (`test_team_menu_every_game`) and `ui-hud-team-panels` (`test_tab_menu`).

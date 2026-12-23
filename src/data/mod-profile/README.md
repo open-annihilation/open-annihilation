@@ -55,7 +55,7 @@ compiles from it:
   as "Deterministic Wind"), each area of the hacks with its title
   (`area_title`), and each parameter with its unit;
 - the records: `MatchRules` in
-  [src/data/match-rules](../match-rules/README.md), and `Identity`, `Layout`,
+  [src/totala/data/match-rules](../../totala/data/match-rules/README.md), and `Identity`, `Layout`,
   `Strings`, `Media`, `DataKeyBindings`, `NetworkRules`, `RecorderRules` and
   `UiRules` here (`include/oa/data/mod_profile/records.inc`);
 - `visit_bindings` (`include/oa/data/mod_profile/bindings.inc`), which names
@@ -199,8 +199,8 @@ The game reads the profile's `Identity`, `Layout` and limits (the archives
 discovery mounts, the directories and files every loader reads, the display
 version, the side names, the unit build version) and fills `Settings` from
 the mod's INI and the preferences that stand in for its registry
-([src/app](../../app/README.md#mod-profile-and-mod-folders)). Every match
-plays by its rules (`MatchRules`, src/data/match-rules): its unit-script
+([src/totala/app](../../totala/app/README.md#mod-profile-and-mod-folders)). Every match
+plays by its rules (`MatchRules`, src/totala/data/match-rules): its unit-script
 extensions (`MatchRules::script_get`, read by src/sim/unit-script) and the
 records its data keys give unit types and weapons (read from their files by
 `oa/data/defs/rule_keys.hpp`). A hack this build does not implement makes a

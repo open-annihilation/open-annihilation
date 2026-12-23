@@ -47,8 +47,8 @@ The decision is made when the unit definitions load, on every machine. Every mac
 
 ### Implementation notes
 
-- `load_yard_map` in `src/data/defs/src/unit_def_loader.cpp` applies the skip through `data::defs::YardMapRules::skip_without_key`, filled from the rules record field `units.skip_empty_yardmap.enabled` by `data::defs::yard_map_rules` (`src/data/defs/include/oa/data/defs/unit_def_loader.hpp`).
-- `resolve_runtime_metadata` in `src/data/unit-definitions/src/unit_definitions.cpp` gives a building skipped this way its yard of empty cells.
+- `load_yard_map` in `src/totala/data/defs/src/unit_def_loader.cpp` applies the skip through `data::defs::YardMapRules::skip_without_key`, filled from the rules record field `units.skip_empty_yardmap.enabled` by `data::defs::yard_map_rules` (`src/totala/data/defs/include/oa/data/defs/unit_def_loader.hpp`).
+- `resolve_runtime_metadata` in `src/totala/data/unit-definitions/src/unit_definitions.cpp` gives a building skipped this way its yard of empty cells.
 - Tested by `unit-definitions` (`yard_maps_follow_the_unit_rules`): buildings with no key, an empty key and a zero-wide footprint, and mobile units with and without the key, under each combination of the two yard hacks.
 
 ## Full configuration schema

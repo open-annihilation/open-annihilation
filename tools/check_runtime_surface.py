@@ -4,18 +4,18 @@
 
 """Hold an extension's reach into Runtime's private part to a shrinking budget.
 
-An extension reaches oa-game through the hooks of src/app/include/oa/app/extension.hpp.
+An extension reaches oa-game through the hooks of src/totala/app/include/oa/app/extension.hpp.
 Until that is its only way in, it may use Runtime's private names from
 Runtime's friends (network play's NetworkPlay), and may also have a header
 of Runtime members that runtime.hpp includes inside class Runtime (one
 extension's, through OA_RUNTIME_EXTENSION_MEMBERS) and use them there. This
 check measures both for one extension, with or without such a header, and
 compares them with a baseline that may only shrink. Each app tree has its
-own runtime.hpp (src/app, and src/<game>/app, looked up as
+own runtime.hpp (src/<game>/app, looked up as
 include/oa/<game>/app/runtime.hpp and then include/oa/app/runtime.hpp).
 --baseline-names with no --runtime checks every one of them. A measure
 with no --runtime uses the runtime of the app tree a source sits under,
-or src/app's when the sources name none:
+or src/totala/app's when the sources name none:
 
   declarations  the member declarations of the members header: each member
                 function, data member, nested type and friend it declares;
@@ -68,7 +68,7 @@ from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parent
 ROOT = TOOLS.parent
-DEFAULT_RUNTIME = ROOT / "src" / "app" / "include" / "oa" / "app" / "runtime.hpp"
+DEFAULT_RUNTIME = ROOT / "src" / "totala" / "app" / "include" / "oa" / "app" / "runtime.hpp"
 DEFAULT_BASELINE = TOOLS / "runtime-surface-baseline.json"
 GAMES = frozenset({"kingdoms", "totala"})
 BASELINE_VERSION = 2
@@ -125,11 +125,9 @@ class Group:
 
 
 def app_directories(root):
-    """Returns src/app, then each src/<name>/app, in name order."""
+    """Returns each src/<name>/app, in name order."""
     apps = []
     src = root / "src"
-    if (src / "app").is_dir():
-        apps.append(src / "app")
     if not src.is_dir():
         return apps
     for child in sorted(src.iterdir()):
@@ -144,7 +142,7 @@ def runtime_header(root, app):
     """Returns one app tree's runtime.hpp, or None when it has none.
 
     A game tree is include/oa/<game>/app/runtime.hpp, then
-    include/oa/app/runtime.hpp. src/app has only the second.
+    include/oa/app/runtime.hpp. src/totala/app has only the second.
     """
     names = []
     try:
@@ -161,14 +159,14 @@ def runtime_header(root, app):
 
 
 def runtime_headers(root):
-    """Returns every app tree's runtime.hpp, src/app's first."""
+    """Returns every app tree's runtime.hpp."""
     return [header for app in app_directories(root) if (header := runtime_header(root, app)) is not None]
 
 
 def runtime_for_sources(root, sources):
     """Returns the runtime.hpp of the app tree a source sits under.
 
-    Sources that sit under none of them use src/app's runtime.hpp.
+    Sources that sit under none of them use src/totala/app's runtime.hpp.
     """
     headers = runtime_headers(root)
     resolved = []
@@ -798,8 +796,8 @@ def self_test():
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         discovered = [
-            root / "src/app/include/oa/app/runtime.hpp",
             root / "src/kingdoms/app/include/oa/kingdoms/app/runtime.hpp",
+            root / "src/totala/app/include/oa/app/runtime.hpp",
         ]
         for path in discovered:
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -823,7 +821,7 @@ def main(argv=None):
                         help="the extension's header of Runtime members, when it has one")
     parser.add_argument("--runtime", type=Path, default=None,
                         help="runtime.hpp (default: every app tree for --baseline-names, else the tree a "
-                             "source sits under, else src/app's)")
+                             "source sits under, else src/totala/app's)")
     parser.add_argument("--baseline", type=Path, default=DEFAULT_BASELINE,
                         help="allowed declarations and names (default: tools/runtime-surface-baseline.json)")
     parser.add_argument("--write-baseline", action="store_true", help="lower the baseline to the current measure")

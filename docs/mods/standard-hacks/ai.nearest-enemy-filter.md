@@ -52,9 +52,9 @@ In a network game the machine that hosts the computer player runs its AI and app
 
 ### Implementation notes
 
-- The rules record is `AiNearestEnemyFilter` (`rules.ai.nearest_enemy_filter.rules`) in `src/data/match-rules/include/oa/data/match_rules/records.inc`.
-- `nearest_enemy` in `src/sim/ai/src/computer_player.cpp` builds a `CandidateFilter`: `widened_flags` for the wider skip and `skip_submerged` for every task whose source squad is not the navy.
-- `nearest_candidate_unit` in `src/sim/simulation-state/src/simulation.cpp` (declared in `src/sim/simulation-state/include/oa/sim/simulation_state.hpp`) applies the filter; the water state is `Unit.last_occupy_code`.
+- The rules record is `AiNearestEnemyFilter` (`rules.ai.nearest_enemy_filter.rules`) in `src/totala/data/match-rules/include/oa/data/match_rules/records.inc`.
+- `nearest_enemy` in `src/totala/sim/ai/src/computer_player.cpp` builds a `CandidateFilter`: `widened_flags` for the wider skip and `skip_submerged` for every task whose source squad is not the navy.
+- `nearest_candidate_unit` in `src/totala/sim/simulation-state/src/simulation.cpp` (declared in `src/totala/sim/simulation-state/include/oa/sim/simulation_state.hpp`) applies the filter; the water state is `Unit.last_occupy_code`.
 - Tests: ctest `ai-computer-player` (`test_nearest_enemy_filter`), `simulation-state` (the candidate filter) and `match-computer-build` (`computer_rules_through_the_match`).
 
 ## Full configuration schema

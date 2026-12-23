@@ -2,7 +2,7 @@
 
 The network session embedded in the match, the player-setup bytes a seat
 points at, the unit-name exchange, and the send queue. These records belong
-to Kingdoms. They are separate from the records in `src/core`. This module
+to Kingdoms. They are separate from the records in `src/totala/core`. This module
 includes the Kingdoms match records and does not include the other game.
 The tests include both games' headers and link both.
 

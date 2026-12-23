@@ -9,8 +9,8 @@ matched without case, and the words after it. The other functions say what a
 command needs and whether its words name a player.
 
 The Total Annihilation battle room and match read every command
-(`src/ui/frontend-multiplayer/src/battleroom.cpp`,
-`src/netgame/match/src/net_match.cpp`). The Kingdoms battle room reads
+(`src/totala/ui/frontend-multiplayer/src/battleroom.cpp`,
+`src/totala/netgame/match/src/net_match.cpp`). The Kingdoms battle room reads
 `.record` (`src/kingdoms/app/src/runtime_netgame.cpp`,
 `src/kingdoms/ui/screens/multiplayer/src/multiplayer.cpp`). The test is
 `net-recorder-commands`.

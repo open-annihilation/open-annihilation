@@ -14,7 +14,7 @@ to a chosen shape. `covers_chrome` names the bands a photo comparison skips.
 The words the panel looks up are `words.hpp`, listed for the catalogue in
 `interface_words.hpp`.
 
-The application hosts the panel in `src/app/runtime_photo_panel.cpp`.
+The application hosts the panel in `src/totala/app/runtime_photo_panel.cpp`.
 
 ## State
 

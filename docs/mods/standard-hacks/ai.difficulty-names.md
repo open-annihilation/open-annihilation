@@ -57,10 +57,10 @@ The machine that hosts a computer player chooses its plan lines by the keyword, 
 
 ### Implementation notes
 
-- The rules record is `AiDifficultyNames` (`rules.ai.difficulty_names.names`) in `src/data/match-rules/include/oa/data/match_rules/records.inc`. `difficulty_name_index` in `src/data/match-rules/include/oa/data/match_rules/difficulty_names.hpp` turns a difficulty number into the position of its name in 3.1c's tables, and `difficulty_with_name` turns a name back into the number that carries it.
-- Callers: `apply_script` in `src/sim/ai/src/computer_knowledge.cpp` (plan lines), `src/sim/ai/src/computer_report.cpp` (weight report), `ai_plan` in `src/ui/console/src/commands.cpp`, `src/ui/frontend-state/src/skirmish_ui.cpp`, `src/ui/frontend/ingame_menu.cpp`, `src/ui/frontend/savegame_dialogs.cpp`, `src/ui/campaign/single_player.cpp` and `find_matching_schema` in `src/data/campaign/src/campaign_file.cpp`.
-- The application hands the profile's record to the menus and the campaign through `Runtime::difficulty_names` in `src/app/runtime_skirmish_host.cpp`.
-- A brain level's word becomes its number in `level_difficulty` (`src/app/brain_seats.cpp`), which every seat, setup and battle room reads a level's difficulty through.
+- The rules record is `AiDifficultyNames` (`rules.ai.difficulty_names.names`) in `src/totala/data/match-rules/include/oa/data/match_rules/records.inc`. `difficulty_name_index` in `src/totala/data/match-rules/include/oa/data/match_rules/difficulty_names.hpp` turns a difficulty number into the position of its name in 3.1c's tables, and `difficulty_with_name` turns a name back into the number that carries it.
+- Callers: `apply_script` in `src/totala/sim/ai/src/computer_knowledge.cpp` (plan lines), `src/totala/sim/ai/src/computer_report.cpp` (weight report), `ai_plan` in `src/totala/ui/console/src/commands.cpp`, `src/totala/ui/frontend-state/src/skirmish_ui.cpp`, `src/totala/ui/frontend/ingame_menu.cpp`, `src/totala/ui/frontend/savegame_dialogs.cpp`, `src/totala/ui/campaign/single_player.cpp` and `find_matching_schema` in `src/totala/data/campaign/src/campaign_file.cpp`.
+- The application hands the profile's record to the menus and the campaign through `Runtime::difficulty_names` in `src/totala/app/runtime_skirmish_host.cpp`.
+- A brain level's word becomes its number in `level_difficulty` (`src/totala/app/brain_seats.cpp`), which every seat, setup and battle room reads a level's difficulty through.
 - Tests: ctest `ai-computer-player` (`test_difficulty_names`), `data-match-rules`, `app-brain-seats`, `app-brain-check-data` (a brain level under Ridge's names and income), `campaign-file`, `ui-console`, `frontend-skirmish-ui`, `ui-frontend-options` (in-game menu and save dialog cases), `data-mod-profile` and `match-computer-build` (`computer_rules_through_the_match`).
 
 ## Full configuration schema

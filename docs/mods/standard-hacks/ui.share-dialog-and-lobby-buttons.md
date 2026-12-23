@@ -96,13 +96,13 @@ the hacks that handle them, not by this one.
 
 - The engine reads `UiRules::share_dialog_and_lobby_buttons` (fields
   `enabled`, `lobby_buttons`).
-- `src/app/runtime_team_panels.cpp` prepares the share dialog's switches and
+- `src/totala/app/runtime_team_panels.cpp` prepares the share dialog's switches and
   sliders (`prepare_share_dialog_extras`) and takes their clicks
-  (`share_dialog_extras_click`); `src/app/view_rules.cpp` holds
+  (`share_dialog_extras_click`); `src/totala/app/view_rules.cpp` holds
   `share_threshold_knob`, `share_threshold_value` and `lobby_button_bits`.
-- `src/ui/frontend-multiplayer/src/battleroom.cpp` binds the battle room
+- `src/totala/ui/frontend-multiplayer/src/battleroom.cpp` binds the battle room
   buttons (`multiplayer_bind_lobby_buttons`, the `lobby_button` bits in
-  `src/ui/frontend-multiplayer/include/oa/ui/frontend_multiplayer/lobby.hpp`).
+  `src/totala/ui/frontend-multiplayer/include/oa/ui/frontend_multiplayer/lobby.hpp`).
 - Tests: `app-view-rules` (`share_sliders`) and `ui-multiplayer-lobby`
   (`test_mod_lobby_buttons`: the host's presses, a client's grayed buttons).
 

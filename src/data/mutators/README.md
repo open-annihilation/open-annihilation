@@ -482,11 +482,11 @@ This ticket moved two paths onto the allowed side:
 
 - `gamedata/los.tdf`. `load_gamedata_tables` reads it while
   `Runtime::bootstrap_match` prepares each match
-  (`src/app/runtime_skirmish_start.cpp`). The match's line-of-sight
+  (`src/totala/app/runtime_skirmish_start.cpp`). The match's line-of-sight
   tables come from that read.
 - `gamedata/meteor.tdf`. `Runtime::reset_meteors` reads it for the meteor
   defaults (the file name `kMeteorDefaults` in
-  `src/app/runtime_saveload.cpp`), and `bootstrap_match` calls
+  `src/totala/app/runtime_saveload.cpp`), and `bootstrap_match` calls
   `reset_meteors` for every match.
 
 `anims/<unit>_gadget.gaf` moved onto the allowed side the same way, for a
@@ -494,17 +494,17 @@ unit `is_unit_name` accepts. The path is one level under `anims/` (a
 variant folder such as `Anims-German/` follows it), and the suffix
 `_gadget.gaf` matches without regard to case.
 
-- `Runtime::bind_gadget_gaf_art` (`src/app/runtime_order_panel.cpp:249`)
+- `Runtime::bind_gadget_gaf_art` (`src/totala/app/runtime_order_panel.cpp:249`)
   appends `anims/<name>_gadget.gaf` for each button whose picture comes
   from a GAF and is not already in the panel. `Runtime::load_match_hud_layout`
-  (`src/app/runtime_match_menus.cpp:1565`) calls it (`:1635`) for every
+  (`src/totala/app/runtime_match_menus.cpp:1565`) calls it (`:1635`) for every
   panel a match shows, and a download page calls it again when it links
   buttons (the redraw on `Runtime::order_panel_loader`,
   `runtime_order_panel.cpp:350`).
-- `Runtime::append_gaf_file` (`src/app/runtime_gaf.cpp:284`) reads those
+- `Runtime::append_gaf_file` (`src/totala/app/runtime_gaf.cpp:284`) reads those
   bytes from the store each time. A path it could not read is remembered
   only for that match: `Runtime::teardown_match`
-  (`src/app/runtime_loading.cpp:243`) drops the panel (`:297`) and clears
+  (`src/totala/app/runtime_loading.cpp:243`) drops the panel (`:297`) and clears
   the set (`:299`). A GAF that fails to parse is still logged once in the
   run. A file the store does not hold stays silent.
 - `--check-gadget-art-per-match` (`native-gadget-art-per-match`) is the
@@ -619,7 +619,7 @@ loose file and from an archive, and a spec mounted on an asset store. A link cas
 Still protected:
 
 - `sounds/`. `Runtime::load_all_sounds` runs once, from the `Runtime`
-  constructor (`src/app/runtime.cpp`), and not at match start. A mutator
+  constructor (`src/totala/app/runtime.cpp`), and not at match start. A mutator
   that changed a sound would leave the game half-changed until the next
   launch.
 
@@ -1421,7 +1421,7 @@ such number with the text the loader reads as the end of the range. The
 pass runs once, on the documents the pass changed, so stacked mutators
 meet one limit in one place and no package carries a cap of its own.
 
-A field is narrow when [the field schema](../field-schema/README.md) stores
+A field is narrow when [the field schema](../../totala/data/field-schema/README.md) stores
 it in 8, 16 or 32 bits, in a 16.16 value or in a count of ticks. A weapon's
 `turnrate` is divided by 30 and its speeds and acceleration are scaled
 before the range applies, so a normal weapon turn rate is not cut. Each

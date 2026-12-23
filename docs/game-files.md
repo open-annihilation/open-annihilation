@@ -170,17 +170,17 @@ HOME="$scratch" SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy SDL_RENDER_DRIVER=
 
 ## For developers
 
-The import core (`src/app/game_files_import.cpp`, `game_files_scan.cpp`,
+The import core (`src/totala/app/game_files_import.cpp`, `game_files_scan.cpp`,
 `game_files_run.cpp`, `game_files_state.cpp`) plans, copies, checks and
 commits with no SDL. The screen's model, texts, layout, hit test and focus
 are the UI module `src/ui/game-files`. The screen's loop
-(`src/app/game_files_screen.cpp`) runs on the game's window: it maps
+(`src/totala/app/game_files_screen.cpp`) runs on the game's window: it maps
 fingers, the mouse and keys to presses, polls the import's two worker
 threads into the model, paints the layout with the touch controls' painter
-(`src/app/game_files_paint.cpp`) into one streaming texture, repainting only
+(`src/totala/app/game_files_paint.cpp`) into one streaming texture, repainting only
 when something changed and at most four times a second for progress alone,
 and puts the renderer's state back when it ends. The **OA · Aa** dialog
-(`src/app/game_files_dialog.cpp`) draws the settings dialog in the bundled
+(`src/totala/app/game_files_dialog.cpp`) draws the settings dialog in the bundled
 fonts through its own game text hooks while it is up.
 
 The platform's side is the `GameFilesHooks` seam

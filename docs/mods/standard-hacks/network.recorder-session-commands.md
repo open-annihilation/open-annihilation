@@ -91,24 +91,24 @@ profile hash.
 
 - The profile's `network.recorder_session_commands` (`enabled` and
   `available`) becomes `WireRules::recorder_session_commands` in
-  `src/app/netgame/wire_rules_binding.cpp`.
+  `src/totala/app/netgame/wire_rules_binding.cpp`.
 - `parse_recorder_command` and `recorder_session_command` in
   `src/netgame/recorder-commands/src/recorder_commands.cpp` read and
   classify the commands (`RecorderCommand`), and
-  `recorder_apply_host_command` in `src/netgame/wire/recorder_session.cpp`
+  `recorder_apply_host_command` in `src/totala/netgame/wire/recorder_session.cpp`
   applies the host's.
-- `recorder_chat_line` in `src/ui/frontend-multiplayer/src/battleroom.cpp`
+- `recorder_chat_line` in `src/totala/ui/frontend-multiplayer/src/battleroom.cpp`
   handles the battle room. `recorder_chat_line`,
   `net_match_recorder_start` and the `pause_speed` record handler in
-  `src/netgame/match/src/net_match.cpp` handle the game.
+  `src/totala/netgame/match/src/net_match.cpp` handle the game.
 - Tests:
   - `recorder_commands_parse` in `net-recorder-commands`
     (`src/netgame/recorder-commands/tests/recorder_commands_test.cpp`).
   - `autopause_holds_for_the_host` and
     `recorder_session_commands_in_the_match` in `net-match`
-    (`src/netgame/match/tests/net_match_test.cpp`).
+    (`src/totala/netgame/match/tests/net_match_test.cpp`).
   - `test_recorder_commands_in_the_battle_room` in
-    `ui-multiplayer-lobby` (`src/ui/frontend-multiplayer/tests/lobby_test.cpp`).
+    `ui-multiplayer-lobby` (`src/totala/ui/frontend-multiplayer/tests/lobby_test.cpp`).
 
 **Known limits:**
 

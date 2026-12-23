@@ -20,8 +20,9 @@
 # that one character.
 [alignment]
 src:*/src/app/*
-src:*/src/sim/match-runtime/*
-src:*/src/sim/unit-spawn/*
+src:*/src/totala/app/*
+src:*/src/totala/sim/match-runtime/*
+src:*/src/totala/sim/unit-spawn/*
 src:*/include/c[+][+]/*
 
 # The vendored IJG JPEG decoder (third_party/libjpeg) fills its Huffman bit

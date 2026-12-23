@@ -50,8 +50,8 @@ The machine that owns the computer player runs its tasks. The hack is part of th
 
 ### Implementation notes
 
-- Applied in `run_air_raid` in `src/sim/ai/src/computer_player.cpp` (module `src/sim/ai`), which reads `MatchRules::ai.patrol_null_enemy_skip.enabled`.
-- Tested by `test_patrol_null_enemy_skip` in `src/sim/ai/tests/computer_player_test.cpp` (ctest `ai-computer-player`): with the hack off the wing queues a patrol to the enemy, with it on the wing patrols to an edge and the edge's draws are taken. `src/sim/match-runtime/tests/computer_build_test.cpp` (ctest `match-computer-build`) plays a match with every `ai.*` hack on and checks that it replays identically.
+- Applied in `run_air_raid` in `src/totala/sim/ai/src/computer_player.cpp` (module `src/totala/sim/ai`), which reads `MatchRules::ai.patrol_null_enemy_skip.enabled`.
+- Tested by `test_patrol_null_enemy_skip` in `src/totala/sim/ai/tests/computer_player_test.cpp` (ctest `ai-computer-player`): with the hack off the wing queues a patrol to the enemy, with it on the wing patrols to an edge and the edge's draws are taken. `src/totala/sim/match-runtime/tests/computer_build_test.cpp` (ctest `match-computer-build`) plays a match with every `ai.*` hack on and checks that it replays identically.
 
 ## Full configuration schema
 

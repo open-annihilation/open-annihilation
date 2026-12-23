@@ -20,7 +20,7 @@ declared stable (D31): its headers change whenever a screen needs them to
 ## Entry points
 
 Every header below is public, and each is part of the extension table's
-contract from version 15 (`src/app/include/oa/app/extension.hpp`).
+contract from version 15 (`src/totala/app/include/oa/app/extension.hpp`).
 
 - `theme.hpp`: Kit 2's tokens and scales, and the metrics of the three
   size classes worked out from them.
@@ -833,7 +833,7 @@ takes ([docs/extensions/ui-kit.md](../../../docs/extensions/ui-kit.md#the-galler
   the whole window, on the main menu or in a match; Escape or CLOSE goes
   back to Developer. The automation endpoint names it `oa.gallery`. The
   native check `native-kit-gallery` and a stage's `gallery` line open it
-  too ([src/app/README.md](../../app/README.md)).
+  too ([src/totala/app/README.md](../../totala/app/README.md)).
 
 ## State
 
@@ -1234,7 +1234,7 @@ screens need it to, and the rework that follows is expected, in the
 engine's screens and in any extension that uses it. Each header says so in
 its first comment. From version 15 its public headers are part of the
 extension table's contract (`OA_EXTENSION_API_VERSION`, in
-`src/app/include/oa/app/extension.hpp`): a change to one before 0.8.0, the
+`src/totala/app/include/oa/app/extension.hpp`): a change to one before 0.8.0, the
 first release that carries version 15, keeps 15 and updates the engine's
 own followers and test extensions in the same change; from 0.8.0 on, any
 change to a kit header raises the version.

@@ -19,7 +19,7 @@ else of the program: its one library of the application layer is
 `oa-app-shell-game-surface`, which holds those records and the window helpers
 they are used with, and brings the content service's catalogue snapshot and
 download queue (`oa-app-content`) the pickers' lists are built from. What the screens do, and how they look in Total
-Annihilation, is in [src/app](../../app/README.md#the-oa-layer).
+Annihilation, is in [src/totala/app](../../totala/app/README.md#the-oa-layer).
 
 ## Entry points
 
@@ -121,7 +121,7 @@ they are made for, and the rows marked not compatible.
 - `app-window-placement` and `app-overlay-placement`
   ([testing](../../../docs/development/testing.md)) hold the places of windows
   and overlays, and the focus ring's pixels.
-- `app-game-surface` (`src/app/game_surface_test.cpp`) runs the layer over a
+- `app-game-surface` (`src/totala/app/game_surface_test.cpp`) runs the layer over a
   game that is only the two records.
 - `app-key-use` (`tests/key_use_test.cpp`) uses key layouts over a made-up
   game and undoes it: the shared choice, a mod's own, the player's changes and
@@ -129,5 +129,5 @@ they are made for, and the rows marked not compatible.
 - `app-setup-pickers` (`tests/setup_pickers_test.cpp`) runs the setup's
   buttons and the two pickers over a made-up game and its feeds.
 - The checks over Total Annihilation are the runtime's:
-  `src/app/oa_layer_check.cpp`, `--check-engine-settings` and the checks of
+  `src/totala/app/oa_layer_check.cpp`, `--check-engine-settings` and the checks of
   each screen.

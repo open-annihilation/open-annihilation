@@ -100,22 +100,22 @@ same `revision`, which is part of the profile hash.
 ### Implementation notes
 
 - The profile's `network.vercheck.revision` becomes
-  `WireRules::integrity_check` in `src/app/netgame/wire_rules_binding.cpp`,
+  `WireRules::integrity_check` in `src/totala/app/netgame/wire_rules_binding.cpp`,
   which also turns it off without the channel.
-- `fill_integrity_identity` in `src/app/netgame/runtime_net.cpp` builds
+- `fill_integrity_identity` in `src/totala/app/netgame/runtime_net.cpp` builds
   the machine's digests.
-- `src/netgame/match/src/integrity_check.cpp` (declared in
-  `src/netgame/match/include/oa/netgame/match/integrity_check.hpp`)
+- `src/totala/netgame/match/src/integrity_check.cpp` (declared in
+  `src/totala/netgame/match/include/oa/netgame/match/integrity_check.hpp`)
   holds the timing, the keyed answer and the count.
 - `integrity_challenge`, `handle_integrity` and `integrity_report` in
-  `src/netgame/match/src/net_match.cpp` send, answer and report.
-- Ops and sizes are in `src/netgame/include/oa/netgame/private_channel.hpp`.
+  `src/totala/netgame/match/src/net_match.cpp` send, answer and report.
+- Ops and sizes are in `src/totala/netgame/include/oa/netgame/private_channel.hpp`.
 - Tests:
   - `integrity_check_answers_and_reports` and
     `integrity_report_request_is_answered` in `net-match`
-    (`src/netgame/match/tests/net_match_test.cpp`).
+    (`src/totala/netgame/match/tests/net_match_test.cpp`).
   - `every_rule_maps` and `rules_need_their_channel` in
-    `netgame-wire-rules` (`src/app/netgame/tests/wire_rules_test.cpp`).
+    `netgame-wire-rules` (`src/totala/app/netgame/tests/wire_rules_test.cpp`).
 
 **Known limit:** the answers cover the engine's own identity: its program
 line, the hash the match plays (the profile's sim hash, or the plain

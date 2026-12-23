@@ -39,7 +39,7 @@ whole second word of its frame-list item. They are not in `Frame`, whose size
 counts for every archive that stays loaded. An error names the part of the
 file it is about (`Error::part`) besides its code and offset. A table that
 does not fit in the file is reported before a count past its limit. The sprite
-loader (`src/present/src/gaf_sprites.cpp`) builds its records from these.
+loader (`src/totala/present/src/gaf_sprites.cpp`) builds its records from these.
 
 `parse` keeps every simple frame's decoded pixels and coverage by default.
 With `PixelData::checked` it checks them as decoding would, so a file

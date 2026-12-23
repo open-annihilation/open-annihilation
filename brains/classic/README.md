@@ -33,10 +33,10 @@ Seat this folder beside the built-in computer player and compare the `schedule` 
 
 | Lua | Engine source |
 | --- | --- |
-| `brain.lua` | `src/sim/ai/src/computer_player.cpp` (`computer_player_create`, `computer_player_tick_orders`, and each task's next tick) |
-| `lua/squads.lua` | `src/sim/ai/src/computer_player.cpp` (`sort_squads`, `computer_sort_squad`) and `src/sim/ai/src/computer_internal.hpp` (standing order values) |
-| `lua/types.lua` | The type fields gathered for that player in `src/sim/match-runtime/src/computer_host.cpp` (`load_types`), read through the brain's unit definitions |
-| `lua/rules.lua` | The ai.* values `src/sim/ai/src/computer_player.cpp` plays by |
+| `brain.lua` | `src/totala/sim/ai/src/computer_player.cpp` (`computer_player_create`, `computer_player_tick_orders`, and each task's next tick) |
+| `lua/squads.lua` | `src/totala/sim/ai/src/computer_player.cpp` (`sort_squads`, `computer_sort_squad`) and `src/totala/sim/ai/src/computer_internal.hpp` (standing order values) |
+| `lua/types.lua` | The type fields gathered for that player in `src/totala/sim/match-runtime/src/computer_host.cpp` (`load_types`), read through the brain's unit definitions |
+| `lua/rules.lua` | The ai.* values `src/totala/sim/ai/src/computer_player.cpp` plays by |
 
 ## How Classic is checked
 

@@ -51,11 +51,11 @@ so every machine agrees that it is on.
 
 ### Implementation notes
 
-- `Runtime::refuse_take_line` in `src/app/runtime_console.cpp` holds the line back while
+- `Runtime::refuse_take_line` in `src/totala/app/runtime_console.cpp` holds the line back while
   `MatchRules::sharing.take_requires_live_commander` is on.
-- The tests it applies are in `src/ui/hud/src/share_panel.cpp`: `is_take_command`,
+- The tests it applies are in `src/totala/ui/hud/src/share_panel.cpp`: `is_take_command`,
   `commander_destroyed_elsewhere` and `format_take_refusal`
-  (`src/ui/hud/include/oa/ui/hud/share_panel.hpp`).
+  (`src/totala/ui/hud/include/oa/ui/hud/share_panel.hpp`).
 - Tests: `ui-hud-share-panel` (`test_take_guard`).
 
 ## Full configuration schema

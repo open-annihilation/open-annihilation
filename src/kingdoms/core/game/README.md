@@ -2,7 +2,7 @@
 
 The match state, its message ring, seats and sides, the match settings, and the
 blocks a seat points at. These records belong to Kingdoms. They are separate
-from the records in `src/core`. This module does not include that game. The
+from the records in `src/totala/core`. This module does not include that game. The
 tests include both games' headers and link both.
 
 `game.h` compiles as C11 and as C++20. In C++ the types live in

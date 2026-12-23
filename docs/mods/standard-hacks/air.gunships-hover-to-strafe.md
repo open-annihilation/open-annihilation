@@ -125,12 +125,12 @@ gunship's attack on the ground goes back to making runs.
 ### Implementation notes
 
 - The attack on the ground is in `hover_over_ground` in
-  `src/sim/match-runtime/src/tick_missions_air.cpp`, which AirToGround runs
+  `src/totala/sim/match-runtime/src/tick_missions_air.cpp`, which AirToGround runs
   when `MatchRules::air.gunships_hover_to_strafe` has `enabled` and
   `attack_ground` set and the type has `HoverAttack`.
 - The guard engagement is `engage_in_reach` in
-  `src/sim/match-runtime/src/tick_missions_vtol.cpp`.
-- Tested in `src/sim/match-runtime/tests/attack_command_test.cpp` (ctest
+  `src/totala/sim/match-runtime/src/tick_missions_vtol.cpp`.
+- Tested in `src/totala/sim/match-runtime/tests/attack_command_test.cpp` (ctest
   `match-attack-command-data`), with the installed Brawler and Rapier: a
   guard that defends as in 3.1c, a guard that goes after an enemy in reach,
   a gunship that hovers within range of a point and keeps firing, a fighter

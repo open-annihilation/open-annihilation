@@ -8,4 +8,4 @@ Header-only reader both games use for a feature table.
 
 Each game supplies one policy type, described at the top of the header: its record and table, the flag bits, the reuse word, how much of a name and a description a record keeps, whether an empty `object` or an empty sequence name counts, its wreck keys in order, whether a missing feature ends the load, and the calls that open a model, a picture, a sequence, a burn weapon and a cursor and read the keys only that game has. The module has no record of its own and includes no game header. Listing the feature files stays with each game.
 
-Total Annihilation's policy is in `src/sim/map-runtime/src/feature_defs.cpp` and Kingdoms' in `src/kingdoms/data/defs/features/src/features.cpp`; their tests (`feature-defs`, `kingdoms-data-defs-features`) check the records this reader produces.
+Total Annihilation's policy is in `src/totala/sim/map-runtime/src/feature_defs.cpp` and Kingdoms' in `src/kingdoms/data/defs/features/src/features.cpp`; their tests (`feature-defs`, `kingdoms-data-defs-features`) check the records this reader produces.

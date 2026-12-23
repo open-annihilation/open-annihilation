@@ -81,12 +81,12 @@ agrees that it is on.
 ### Implementation notes
 
 - The rule itself is `team_rules::team_start_positions` in
-  `src/ui/frontend-multiplayer/src/team_rules.cpp`
-  (`src/ui/frontend-multiplayer/include/oa/ui/frontend_multiplayer/team_rules.hpp`), which works
+  `src/totala/ui/frontend-multiplayer/src/team_rules.cpp`
+  (`src/totala/ui/frontend-multiplayer/include/oa/ui/frontend_multiplayer/team_rules.hpp`), which works
   over a plain view of the ten slots so that the battle room and the network match share it.
-- The host's start barrier, `barrier_step` in `src/netgame/match/src/net_match.cpp`, calls it when
+- The host's start barrier, `barrier_step` in `src/totala/netgame/match/src/net_match.cpp`, calls it when
   `MatchRules::setup.team_start_positions.mode` is `team_adjacent`; `net_match_bind_rules` binds
-  the rules and whether the map places neutral units (`src/app/netgame/runtime_net.cpp`).
+  the rules and whether the map places neutral units (`src/totala/app/netgame/runtime_net.cpp`).
 - Tests: `ui-multiplayer-team-rules` (`test_start_positions`, `test_neutral_maps`) and
   `net-match-rules` (`start_positions_keep_team_mates_together`,
   `start_positions_put_computers_last_on_neutral_maps`).

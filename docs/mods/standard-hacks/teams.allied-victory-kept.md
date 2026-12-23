@@ -48,7 +48,7 @@ game's setup. The hack is part of the profile hash, so every machine agrees that
 
 ### Implementation notes
 
-- `lobby_update_ally_matrix` in `src/ui/frontend-multiplayer/src/battleroom.cpp` skips clearing
+- `lobby_update_ally_matrix` in `src/totala/ui/frontend-multiplayer/src/battleroom.cpp` skips clearing
   the Allied Victory bit (`status::allied_victory`) while
   `MatchRules::teams.allied_victory_kept` is on.
 - Tests: `ui-multiplayer-lobby-rules` (`test_allied_victory`).

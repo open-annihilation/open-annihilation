@@ -45,8 +45,8 @@ Nothing needs to agree between machines.
 ### Implementation notes
 
 - The statistics are built by `build_score_summary` in
-  [src/ui/campaign/endgame.cpp](../../../src/ui/campaign/endgame.cpp),
-  called from [src/app/runtime_endgame.cpp](../../../src/app/runtime_endgame.cpp).
+  [src/totala/ui/campaign/endgame.cpp](../../../src/totala/ui/campaign/endgame.cpp),
+  called from [src/totala/app/runtime_endgame.cpp](../../../src/totala/app/runtime_endgame.cpp).
   It decides who is listed by whether the player is active, a watcher, or
   has built units, and never by why the player left.
 - Tests: `ui-campaign-endgame` (`dropped_player_tests`).

@@ -58,10 +58,10 @@ Every machine runs the generator itself and reaches the same wind, because every
 
 ### Implementation notes
 
-- The generator, the host-seed lookup and the scheduler are in `src/sim/world-environment/src/wind.cpp` (`seed_wind_generator`, `draw_wind_generator`, `shared_wind_seed`, `refresh_shared_wind`, `initialize_shared_wind`), declared in `src/sim/world-environment/include/oa/sim/world_environment/wind.hpp` (`shared_cadence_bias_ticks`, `shared_cadence_steps`).
-- The match chooses the generator in `src/sim/match-runtime/src/match.cpp` (`Match::keep_wind_generator`, `Match::refresh_wind`, `Match::shared_wind_seed`). It reads the rules record field `rules.economy.deterministic_wind` (`enabled` and `rng`).
+- The generator, the host-seed lookup and the scheduler are in `src/totala/sim/world-environment/src/wind.cpp` (`seed_wind_generator`, `draw_wind_generator`, `shared_wind_seed`, `refresh_shared_wind`, `initialize_shared_wind`), declared in `src/totala/sim/world-environment/include/oa/sim/world_environment/wind.hpp` (`shared_cadence_bias_ticks`, `shared_cadence_steps`).
+- The match chooses the generator in `src/totala/sim/match-runtime/src/match.cpp` (`Match::keep_wind_generator`, `Match::refresh_wind`, `Match::shared_wind_seed`). It reads the rules record field `rules.economy.deterministic_wind` (`enabled` and `rng`).
 - The generator's state is kept as the match rule state `wind-generator`: it is written to saves, restored from them (a state that is not one valid generator is refused) and folded into the match hash.
-- Tests: `world-environment-shared-wind` (`src/sim/world-environment/tests/shared_wind_test.cpp`: the generator against the standard library's MT19937, seeding once, the host-seed lookup, flat and calm ranges) and `match-economy-rules` (`src/sim/match-runtime/tests/economy_rules_test.cpp`: `shared_wind_without_a_host`, `shared_wind_leaves_the_match_streams`, `shared_wind_seeded_by_the_host`, `shared_wind_generator_restores`, `local_wind_baseline_plays_3_1c`).
+- Tests: `world-environment-shared-wind` (`src/totala/sim/world-environment/tests/shared_wind_test.cpp`: the generator against the standard library's MT19937, seeding once, the host-seed lookup, flat and calm ranges) and `match-economy-rules` (`src/totala/sim/match-runtime/tests/economy_rules_test.cpp`: `shared_wind_without_a_host`, `shared_wind_leaves_the_match_streams`, `shared_wind_seeded_by_the_host`, `shared_wind_generator_restores`, `local_wind_baseline_plays_3_1c`).
 
 ## Full configuration schema
 

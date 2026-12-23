@@ -126,9 +126,9 @@ agree that the commands are available; the hack is part of the profile hash.
   [src/netgame/recorder-commands/src/recorder_commands.cpp](../../../src/netgame/recorder-commands/src/recorder_commands.cpp)
   recognises `.give`, `.stopgive`, `.take` and `.takecmd` and keeps the words after them, and
   `recorder_arguments_name` matches a name among them. `RecorderTake` and `RecorderTakeState`
-  ([src/netgame/include/oa/netgame/recorder_session.hpp](../../../src/netgame/include/oa/netgame/recorder_session.hpp))
+  ([src/totala/netgame/include/oa/netgame/recorder_session.hpp](../../../src/totala/netgame/include/oa/netgame/recorder_session.hpp))
   hold the grants, the claim and the walk.
-- In [src/netgame/match/src/net_match.cpp](../../../src/netgame/match/src/net_match.cpp),
+- In [src/totala/netgame/match/src/net_match.cpp](../../../src/totala/netgame/match/src/net_match.cpp),
   `recorder_grant` carries out `.give` and `.stopgive`, `recorder_note_alliance` grants on an
   alliance, `recorder_take` claims or notes a claim, `take_step` walks the block (called by
   `net_match_pump` before each record it reads), and `recorder_heard_reject` releases a claim. Each
@@ -136,19 +136,19 @@ agree that the commands are available; the hack is part of the profile hash.
   the silent player's machine.
 - `net_match_note_full_record` keeps each unit as the last full record showed it
   (`RecorderUnitView` in
-  [src/netgame/match/include/oa/netgame/match/net_match.hpp](../../../src/netgame/match/include/oa/netgame/match/net_match.hpp));
+  [src/totala/netgame/match/include/oa/netgame/match/net_match.hpp](../../../src/totala/netgame/match/include/oa/netgame/match/net_match.hpp));
   the replication module hands it every full record it reads through
   `ReplicationSim::full_record_read`
-  ([src/netgame/replication/replication.cpp](../../../src/netgame/replication/replication.cpp)),
+  ([src/totala/netgame/replication/replication.cpp](../../../src/totala/netgame/replication/replication.cpp)),
   which the match binding
-  ([src/netgame/match/src/match_binding.cpp](../../../src/netgame/match/src/match_binding.cpp))
+  ([src/totala/netgame/match/src/match_binding.cpp](../../../src/totala/netgame/match/src/match_binding.cpp))
   installs.
 - Tests:
   - `net-recorder-commands` (`recorder_take_and_base_commands_parse` in
     `src/netgame/recorder-commands/tests/recorder_commands_test.cpp`): names matched as whole words without regard to case,
     and `.stopgive`, `.take` and `.takecmd` read.
   - `net-match` (`recorder_take_hands_a_silent_players_units_over` in
-    `src/netgame/match/tests/net_match_test.cpp`): `.give`, `.stopgive` and an alliance granting,
+    `src/totala/netgame/match/tests/net_match_test.cpp`): `.give`, `.stopgive` and an alliance granting,
     no take before 30 seconds of silence, the walk handing over only finished units with their
     health, the closing reject, `.takecmd` starting at the commander, another player's claim
     aborting this machine's take for good and released by the next reject, the slots killed for a

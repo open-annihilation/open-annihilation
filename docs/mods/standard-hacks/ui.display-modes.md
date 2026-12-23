@@ -86,15 +86,15 @@ between machines.
 - The application reads `ModProfile::ui.display_modes` (`enabled`,
   `min_height_768`, `dx_warning`).
 - `minimum_mode_height`, `display_mode_setting` and `screenshot_file_name`
-  are in [src/app/view_rules.cpp](../../../src/app/view_rules.cpp). The
+  are in [src/totala/app/view_rules.cpp](../../../src/totala/app/view_rules.cpp). The
   mode list filter is in
-  [src/present/world-renderer/src/display_modes.cpp](../../../src/present/world-renderer/src/display_modes.cpp)
+  [src/totala/present/world-renderer/src/display_modes.cpp](../../../src/totala/present/world-renderer/src/display_modes.cpp)
   (`tall_minimum_mode_height`), and the setting's default and floor in the
   preferences loader of
-  [src/ui/frontend-state](../../../src/ui/frontend-state)
+  [src/totala/ui/frontend-state](../../../src/totala/ui/frontend-state)
   (`tall_display_mode_setting`). The screenshot keys are
   `Runtime::handle_view_rule_key` and `Runtime::capture_named_screenshot` in
-  [src/app/runtime_view_rules.cpp](../../../src/app/runtime_view_rules.cpp).
+  [src/totala/app/runtime_view_rules.cpp](../../../src/totala/app/runtime_view_rules.cpp).
 - Tests: `app-view-rules` (`display_modes_follow_the_profile`,
   `screenshot_names`), `world-overlays` (the mode list),
   `frontend-initialization` (the default and the raised setting).

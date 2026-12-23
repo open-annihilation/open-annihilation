@@ -802,7 +802,7 @@ if(BUILD_TESTING)
   # colour changes when the set changes.
   add_executable(oa-app-tone-for-game-test tests/tone_for_game_test.cpp)
   # The touch HUD colour is a header of the app. Link that target so the test
-  # reaches it, instead of naming src/app/include.
+  # reaches it, instead of naming src/totala/app/include.
   target_link_libraries(oa-app-tone-for-game-test PRIVATE oa-app-shell-tone oa-ui-kit
     oa-app-headers oa-test-support oa-options)
   add_test(NAME app-tone-for-game COMMAND oa-app-tone-for-game-test)

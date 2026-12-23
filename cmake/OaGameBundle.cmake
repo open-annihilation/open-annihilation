@@ -8,7 +8,7 @@
 #
 # On macOS the game is an application bundle, open-annihilation.app, whose
 # executable is Contents/MacOS/open-annihilation: the bundle's Info.plist
-# (src/app/Info.plist.in) gives it the name the Dock, the application
+# (src/totala/app/Info.plist.in) gives it the name the Dock, the application
 # switcher and the menu bar show, "Open Annihilation", and its identifier.
 # The bundle takes the executable's name because CMake names a bundle after
 # its target's OUTPUT_NAME; the macOS release packages (tools/release_macos.sh)
@@ -32,7 +32,7 @@ include_guard(GLOBAL)
 
 # The Info.plist template of the bundle, and the bundle's icon, made from
 # the Open Annihilation icon by tools/make_icons.py.
-set(OA_GAME_INFO_PLIST "${CMAKE_CURRENT_LIST_DIR}/../src/app/Info.plist.in")
+set(OA_GAME_INFO_PLIST "${CMAKE_CURRENT_LIST_DIR}/../src/totala/app/Info.plist.in")
 set(OA_GAME_ICNS "${CMAKE_CURRENT_LIST_DIR}/../branding/open-annihilation.icns")
 
 # Sets OA_MACOS_MINIMUM_VERSION in the caller's scope to the oldest macOS

@@ -14,9 +14,9 @@ Both need two things besides the game:
 
 - **Network play, which replays the recording.** The game hands the
   recording's bytes to the extensions of the build (`Extension::open_recording`,
-  [src/app/README.md](../src/app/README.md#extensions)), and the one that
+  [src/totala/app/README.md](../src/totala/app/README.md#extensions)), and the one that
   recognises them starts the recorded game and steps it one tick at a time.
-  Network play ([src/app/README.md](../src/app/README.md#network-play)),
+  Network play ([src/totala/app/README.md](../src/totala/app/README.md#network-play)),
   always built, replays 3.1c's recorded games (`.tad`). A recording no
   extension of the build replays stops the run with
   `no extension of this build replays NAME`.
@@ -447,7 +447,7 @@ skirmish the headless checks start, on the map, sides and starting
 resources the run's preferences file gives (`--preferences-file`), carries
 out the stage's lines as `--stage` does, and plays the match on the fixed
 clock and seed, the stage's lines timed for later ticks running as their
-ticks come. Its actions ([src/app/README.md](../src/app/README.md)) place
+ticks come. Its actions ([src/totala/app/README.md](../src/totala/app/README.md)) place
 units by map pixel or from a player's first unit, gather them into groups
 and give the groups orders; for example:
 
@@ -568,12 +568,12 @@ bundles.
 
 ## Code
 
-`src/app/runtime_director.cpp` runs both options and the render check, and
-starts a stage's skirmish (`src/app/runtime_stage.cpp` plays its lines);
-`src/app/runtime_director_view.cpp` is director mode (the camera, the
+`src/totala/app/runtime_director.cpp` runs both options and the render check, and
+starts a stage's skirmish (`src/totala/app/runtime_stage.cpp` plays its lines);
+`src/totala/app/runtime_director_view.cpp` is director mode (the camera, the
 drawing and the sound routes, `director_presentation.hpp`);
-`src/app/runtime_director_full.cpp` draws its frames on the graphics card's
+`src/totala/app/runtime_director_full.cpp` draws its frames on the graphics card's
 Full tier;
-`src/app/director_output.cpp` writes the files and runs `ffmpeg`
+`src/totala/app/director_output.cpp` writes the files and runs `ffmpeg`
 (`director_output.hpp`); `src/media` plans shots from a timeline and steps
 the cameras; `src/audio` mixes; `src/formats/zip` reads and writes bundles.

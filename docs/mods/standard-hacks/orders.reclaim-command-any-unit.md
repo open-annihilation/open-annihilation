@@ -39,8 +39,8 @@ The effect is that hovering no longer reveals which units refuse a reclaim.
 
 ### Implementation notes
 
-- The engine applies it in `order_cursor` (`src/sim/gameplay-input/src/order_cursor.cpp`, declared in `src/sim/gameplay-input/include/oa/sim/gameplay_input/order_cursor.hpp`), which reads `rules.orders.reclaim_command_any_unit.enabled`. The order the click resolves to is unchanged.
-- Tests: `test_reclaim_command_any_unit` in `src/sim/gameplay-input/tests/order_cursor_test.cpp` (ctest `gameplay-input-order-cursor`) checks the cursor and the issued order with and without the hack.
+- The engine applies it in `order_cursor` (`src/totala/sim/gameplay-input/src/order_cursor.cpp`, declared in `src/totala/sim/gameplay-input/include/oa/sim/gameplay_input/order_cursor.hpp`), which reads `rules.orders.reclaim_command_any_unit.enabled`. The order the click resolves to is unchanged.
+- Tests: `test_reclaim_command_any_unit` in `src/totala/sim/gameplay-input/tests/order_cursor_test.cpp` (ctest `gameplay-input-order-cursor`) checks the cursor and the issued order with and without the hack.
 
 ## Full configuration schema
 

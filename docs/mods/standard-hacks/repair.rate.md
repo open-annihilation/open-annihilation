@@ -98,16 +98,16 @@ the match-state digest that machines compare, and a saved game keeps them.
 
 ### Implementation notes
 
-- The step is `recover_health` in `src/sim/unit-health/src/unit_health.cpp`,
+- The step is `recover_health` in `src/totala/sim/unit-health/src/unit_health.cpp`,
   with `recover_health_exactly` for `exact-remainder`. It reads
   `rules().repair.rate.mode` (the `RepairRate` record in
-  `src/data/match-rules/include/oa/data/match_rules/records.inc`).
+  `src/totala/data/match-rules/include/oa/data/match_rules/records.inc`).
 - The remainders live in `Match::repair_remainders`, two entries per unit
   slot, allocated by `Match::keep_repair_remainders` in
-  `src/sim/match-runtime/src/tick_host_health.cpp` only under
+  `src/totala/sim/match-runtime/src/tick_host_health.cpp` only under
   `exact-remainder`. They are the rule-state table `repair-remainders`.
 - Tests: `unit-health-repair-rate`
-  (`src/sim/unit-health/tests/repair_rate_test.cpp`) covers each mode, the
+  (`src/totala/sim/unit-health/tests/repair_rate_test.cpp`) covers each mode, the
   edges, a builder without a table and the two-target limit;
   `match-veterancy-repair` repairs in a match and checks the remainders as
   rule state; `data-match-rules` and `data-mod-profile` check the record and

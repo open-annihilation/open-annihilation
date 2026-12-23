@@ -4,7 +4,7 @@
 
 """Check that the macOS and iOS bundles declare .oamod, .oalang, .oamap, .oamut, .oabrain, .oakeys, .oareg, .oalaunch and .oademo as the game's own types, and offer .tad without owning it.
 
-Reads the two Info.plist templates (src/app/Info.plist.in and platforms/ios/Info.plist.in, or
+Reads the two Info.plist templates (src/totala/app/Info.plist.in and platforms/ios/Info.plist.in, or
 the two named) as property lists and fails unless each, for every type in TYPES:
 
   exports    the type (UTExportedTypeDeclarations), named as the table says, conforming to
@@ -375,7 +375,7 @@ def check(root, macos_path, ios_path):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("macos_plist", nargs="?", type=Path, default=ROOT / "src" / "app" / "Info.plist.in",
+    parser.add_argument("macos_plist", nargs="?", type=Path, default=ROOT / "src" / "totala" / "app" / "Info.plist.in",
                         help="the macOS bundle's Info.plist template")
     parser.add_argument("ios_plist", nargs="?", type=Path, default=ROOT / "platforms" / "ios" / "Info.plist.in",
                         help="the iOS bundle's Info.plist template")

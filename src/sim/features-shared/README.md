@@ -63,8 +63,8 @@ draw no random number, and the fire draws through the access.
 | Announcing a destruction | the match | only in a network game |
 
 Total Annihilation's access is in
-[feature-runtime](../feature-runtime/src/feature_runtime.cpp), with the wreck's
-in [match-runtime](../match-runtime/src/tick_damage.cpp). Kingdoms' is in
+[feature-runtime](../../totala/sim/feature-runtime/src/feature_runtime.cpp), with the wreck's
+in [match-runtime](../../totala/sim/match-runtime/src/tick_damage.cpp). Kingdoms' is in
 [its features module](../../kingdoms/sim/features/README.md).
 
 ## Active features

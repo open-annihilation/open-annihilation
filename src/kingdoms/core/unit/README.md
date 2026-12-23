@@ -4,7 +4,7 @@ The live unit, the unit definition, and the adjustment stored in a
 definition. A weapon slot and a definition refer to a weapon with a 32-bit
 slot. The weapon record itself is kept with the combat records. These
 records belong to Kingdoms. They are separate from the records in
-`src/core`. This module does not include that game. The tests include both
+`src/totala/core`. This module does not include that game. The tests include both
 games' headers and link both.
 
 `unit.h` compiles as C11 and as C++20. In C++ the types live in

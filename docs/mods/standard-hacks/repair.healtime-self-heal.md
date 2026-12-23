@@ -78,14 +78,14 @@ hash, so every machine plays the same rule.
 ### Implementation notes
 
 - `self_heal_due` and `self_heal_rate` in
-  `src/sim/simulation-state/src/simulation.cpp` (declared in
-  `src/sim/simulation-state/include/oa/sim/simulation_state.hpp`) decide the
+  `src/totala/sim/simulation-state/src/simulation.cpp` (declared in
+  `src/totala/sim/simulation-state/include/oa/sim/simulation_state.hpp`) decide the
   tick and the work; `update_unit` calls them with
   `rules().repair.healtime_self_heal` (the `RepairHealtimeSelfHeal` record).
 - `TickHost::regenerate_health` in
-  `src/sim/match-runtime/src/tick_host_health.cpp` runs the repair step.
+  `src/totala/sim/match-runtime/src/tick_host_health.cpp` runs the repair step.
 - Tests: `simulation-state-self-heal`
-  (`src/sim/simulation-state/tests/self_heal_test.cpp`) checks the baseline,
+  (`src/totala/sim/simulation-state/tests/self_heal_test.cpp`) checks the baseline,
   the defaults and each parameter alone; `match-veterancy-repair` checks
   regeneration in a match.
 

@@ -108,7 +108,7 @@ when a screen does not open within a minute, when the units do not reach
 the point within fifteen minutes or when the mission is lost. Unless `--seed`
 names another, it seeds the mission with the same value every run, so a run
 plays out much the same way again; it follows the wall clock, so no two runs
-are identical. It is written in `src/app/runtime_showcase.cpp`.
+are identical. It is written in `src/totala/app/runtime_showcase.cpp`.
 
 `--showcase skirmish-battle` measures how the game keeps up in a fight on
 the machine it runs on. After three seconds of the main menu it starts the

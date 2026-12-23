@@ -98,7 +98,7 @@ if(BUILD_TESTING)
     oa-test-support oa-options)
   target_compile_definitions(oa-present-shader-packs-test PRIVATE
     "OA_EXAMPLE_SHADERS=\"${PROJECT_SOURCE_DIR}/src/formats/graphics-pack/examples/example-units/shaders\""
-    "OA_STANDARD_UNIT_STAGE=\"${PROJECT_SOURCE_DIR}/src/app/shaders/live_scene_fragment.glsl\"")
+    "OA_STANDARD_UNIT_STAGE=\"${PROJECT_SOURCE_DIR}/src/totala/app/shaders/live_scene_fragment.glsl\"")
   add_test(NAME present-shader-packs
     COMMAND oa-present-shader-packs-test "${CMAKE_CURRENT_BINARY_DIR}/validated")
   set_tests_properties(present-shader-packs PROPERTIES TIMEOUT 60)

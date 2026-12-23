@@ -39,7 +39,7 @@ The hack takes no parameters.
 ### Implementation notes
 
 - The profile record is `rules().units.init_cloaked_after_build.enabled`.
-- The cloak step of `Match::update_player_economy` in `src/sim/match-runtime/src/tick_economy.cpp` reads it.
+- The cloak step of `Match::update_player_economy` in `src/totala/sim/match-runtime/src/tick_economy.cpp` reads it.
 - Tests: `match-economy-rules` (`cloak_waits_for_the_build`) covers a frame with the hack on and off, a finished unit, and negative zero.
 
 ## Full configuration schema

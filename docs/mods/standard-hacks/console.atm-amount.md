@@ -53,8 +53,8 @@ None.
 
 ### Implementation notes
 
-- Applied in `console_apply_rules` in `src/ui/console/src/commands.cpp` (module `src/ui/console`), which reads `MatchRules::console.atm_amount` and stores it in `Console::atm_amount`; the command itself is `add_atm_resources` in the same file.
-- Tested by `test_mod_console_rules` in `src/ui/console/tests/console_test.cpp` (ctest `ui-console`): the default amount, the single-precision rounding, a small amount, and 1000 with the hack off. The application's console checks hold under any profile: `src/app/runtime_console_cheats.cpp` reads the amount from the console, and the network game's check in `src/app/netgame/runtime_session_cheats.cpp` takes each machine's amount from its own profile's rules through `console_atm_amount` in `src/ui/console/src/commands.cpp`, from which `console_apply_rules` also sets `Console::atm_amount`.
+- Applied in `console_apply_rules` in `src/totala/ui/console/src/commands.cpp` (module `src/totala/ui/console`), which reads `MatchRules::console.atm_amount` and stores it in `Console::atm_amount`; the command itself is `add_atm_resources` in the same file.
+- Tested by `test_mod_console_rules` in `src/totala/ui/console/tests/console_test.cpp` (ctest `ui-console`): the default amount, the single-precision rounding, a small amount, and 1000 with the hack off. The application's console checks hold under any profile: `src/totala/app/runtime_console_cheats.cpp` reads the amount from the console, and the network game's check in `src/totala/app/netgame/runtime_session_cheats.cpp` takes each machine's amount from its own profile's rules through `console_atm_amount` in `src/totala/ui/console/src/commands.cpp`, from which `console_apply_rules` also sets `Console::atm_amount`.
 
 ## Full configuration schema
 

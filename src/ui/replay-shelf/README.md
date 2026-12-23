@@ -55,7 +55,7 @@ A game's remaining code uses the same helpers, so there is one of each:
 `read_text_file`, `marks_waiting`, `damaged_kept_texts`, `salvage_kept_file`,
 `mark_exported`, `move_one` and `drop_moved`.
 
-Total Annihilation's host (`src/app/runtime_library_replays.cpp`) adapts
+Total Annihilation's host (`src/totala/app/runtime_library_replays.cpp`) adapts
 this module and adds Watch, Export, the index pass, the maps' pictures and
 the packages a replay needs.
 

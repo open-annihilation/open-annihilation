@@ -58,10 +58,10 @@ The economy of a computer player runs on the machine that hosts it, and that mac
 
 ### Implementation notes
 
-- The rules record is `AiIncomeMultipliers` (`rules.ai.income_multipliers`, fields `production` and `reclaim`) in `src/data/match-rules/include/oa/data/match_rules/records.inc`.
-- `Match::update_player_economy` in `src/sim/match-runtime/src/tick_economy.cpp` passes `production` to every production credit.
-- The feature host's `credit_reclaim` in `src/sim/match-runtime/src/features.cpp` passes `reclaim` to the reclaim credit.
-- The scaling itself is `scale_computer_income`, with the overloads of `credit_metal` and `credit_energy` that take `ComputerIncomeScales`, in `src/sim/unit-health/include/oa/sim/unit_health.hpp` and `src/sim/unit-health/src/unit_health.cpp`. `computer_income_index` maps a difficulty number to its entry. With the hack off, `scale_computer_credit` applies 3.1c's factors.
+- The rules record is `AiIncomeMultipliers` (`rules.ai.income_multipliers`, fields `production` and `reclaim`) in `src/totala/data/match-rules/include/oa/data/match_rules/records.inc`.
+- `Match::update_player_economy` in `src/totala/sim/match-runtime/src/tick_economy.cpp` passes `production` to every production credit.
+- The feature host's `credit_reclaim` in `src/totala/sim/match-runtime/src/features.cpp` passes `reclaim` to the reclaim credit.
+- The scaling itself is `scale_computer_income`, with the overloads of `credit_metal` and `credit_energy` that take `ComputerIncomeScales`, in `src/totala/sim/unit-health/include/oa/sim/unit_health.hpp` and `src/totala/sim/unit-health/src/unit_health.cpp`. `computer_income_index` maps a difficulty number to its entry. With the hack off, `scale_computer_credit` applies 3.1c's factors.
 - Tests: ctest `match-economy-rules` (`production_baseline_plays_3_1c`, `production_multipliers_scale_every_site`, `reclaim_multipliers_scale_feature_reclaim`), `unit-health` (3.1c's factors) and `data-match-rules` (the record's baseline).
 - Known limit: the multipliers apply at the economy update and at feature reclaim only, as described above.
 

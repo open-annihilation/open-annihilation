@@ -46,8 +46,8 @@ Each parameter changes one voice:
 
 ### Implementation notes
 
-- The profile record is `ModProfile::ui.unit_voice_fixes` (`reclaim_voice_once`, `vtol_reclaim_voice_at_start`, `landing_fail_voice`). `match_display_rules` in `src/app/view_rules.cpp` copies it into the match's `sim::match_runtime::DisplayRules` (`src/sim/match-runtime/include/oa/sim/match_runtime.hpp`), whose defaults are 3.1c's.
-- Feature reclaim reads it in `src/sim/match-runtime/src/tick_missions_ground.cpp`. Aircraft reclaim reads it in `src/sim/match-runtime/src/tick_missions_vtol_build.cpp`. Landing reads it in `src/sim/match-runtime/src/tick_missions_vtol.cpp`.
+- The profile record is `ModProfile::ui.unit_voice_fixes` (`reclaim_voice_once`, `vtol_reclaim_voice_at_start`, `landing_fail_voice`). `match_display_rules` in `src/totala/app/view_rules.cpp` copies it into the match's `sim::match_runtime::DisplayRules` (`src/totala/sim/match-runtime/include/oa/sim/match_runtime.hpp`), whose defaults are 3.1c's.
+- Feature reclaim reads it in `src/totala/sim/match-runtime/src/tick_missions_ground.cpp`. Aircraft reclaim reads it in `src/totala/sim/match-runtime/src/tick_missions_vtol_build.cpp`. Landing reads it in `src/totala/sim/match-runtime/src/tick_missions_vtol.cpp`.
 - Tests: `app-view-rules` (the profile to display rules), `match-missions-ground` (one voice, the shorter reclaim), `match-missions-vtol-build` (voice on arrival and the extra stage), `match-missions-vtol` (landing voice).
 - **Known limit:** the hack has view scope, yet `reclaim-voice-once` changes when a feature is collected. That timing is not covered by the network hash.
 

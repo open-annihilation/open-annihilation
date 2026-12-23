@@ -76,12 +76,12 @@ Records go out in batches. A batch starts with a byte counting its records. A ma
 ### Implementation notes
 
 - The profile record is `ModProfile::ui.whiteboard.enabled`.
-- `src/ui/hud/include/oa/ui/hud/whiteboard.hpp` and `src/ui/hud/src/whiteboard.cpp` hold the marks, make the records and batches, and apply received batches.
-- `src/app/runtime_whiteboard.cpp` takes the pointer, keys and text, and draws the marks. It also makes and applies batches through `Runtime::take_whiteboard_batch` and `Runtime::receive_whiteboard_batch`.
-- `NetworkPlay::net_frame` (`src/app/netgame/runtime_net.cpp`) sends each frame's batches with `net_match_send_whiteboard`, and the match's `whiteboard_marks` hook hands it the batches to show (`src/netgame/match/include/oa/netgame/match/net_match.hpp`). The match decides which batches are shown, in `handle_recorder_record` (`src/netgame/match/src/net_match.cpp`).
+- `src/totala/ui/hud/include/oa/ui/hud/whiteboard.hpp` and `src/totala/ui/hud/src/whiteboard.cpp` hold the marks, make the records and batches, and apply received batches.
+- `src/totala/app/runtime_whiteboard.cpp` takes the pointer, keys and text, and draws the marks. It also makes and applies batches through `Runtime::take_whiteboard_batch` and `Runtime::receive_whiteboard_batch`.
+- `NetworkPlay::net_frame` (`src/totala/app/netgame/runtime_net.cpp`) sends each frame's batches with `net_match_send_whiteboard`, and the match's `whiteboard_marks` hook hands it the batches to show (`src/totala/netgame/match/include/oa/netgame/match/net_match.hpp`). The match decides which batches are shown, in `handle_recorder_record` (`src/totala/netgame/match/src/net_match.cpp`).
 - Tests:
   - `ui-hud-whiteboard` covers the records, batches, receiving and echo, erase squares and marker hits.
-  - `whiteboard_marks_reach_allies` in `src/netgame/match/tests/net_match_test.cpp` (ctest `net-match`) covers the message bytes, its frame of its own, who it goes to, and which batches are shown.
+  - `whiteboard_marks_reach_allies` in `src/totala/netgame/match/tests/net_match_test.cpp` (ctest `net-match`) covers the message bytes, its frame of its own, who it goes to, and which batches are shown.
   - `native-net-loopback-whiteboard` plays a network game between two engines in one process under a profile with the recorder and this hack on: a line and a marker the host draws reach the joiner while the host allies it, with the marker echoed to its log, and stay away once the alliance is broken.
 - **Known limits:**
   - A recording played back does not show the marks it holds.

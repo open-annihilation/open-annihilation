@@ -4,7 +4,7 @@
 // Classic beside the built-in computer player on the fake match the AI tests
 // use.
 //
-// Twins of src/sim/ai/tests/computer_player_test.cpp. The twin has the same
+// Twins of src/totala/sim/ai/tests/computer_player_test.cpp. The twin has the same
 // name. test_controller_presence has none: it tests the engine's seating
 // rule, which Classic does not decide.
 //

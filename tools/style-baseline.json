@@ -332,114 +332,6 @@
   "src/boneyards/toolkit/tests/window_test.cpp": {
    "member-initializer": 6
   },
-  "src/data/campaign/src/campaign_assets.cpp": {
-   "tier-heap-container": 2
-  },
-  "src/sim/combat-state/include/oa/sim/combat_state.hpp": {
-   "tier-heap-container": 14,
-   "tier-virtual": 16
-  },
-  "src/sim/combat-state/src/combat_state.cpp": {
-   "tier-heap-container": 2
-  },
-  "src/sim/gameplay-input/include/oa/sim/gameplay_input/input.hpp": {
-   "tier-heap-container": 1
-  },
-  "src/sim/gameplay-input/src/input.cpp": {
-   "tier-heap-container": 2
-  },
-  "src/sim/ground-orders/include/oa/sim/ground_orders/movement_map.hpp": {
-   "tier-heap-container": 1,
-   "tier-virtual": 3
-  },
-  "src/sim/ground-orders/include/oa/sim/ground_orders/orders.hpp": {
-   "tier-virtual": 7
-  },
-  "src/sim/ground-orders/include/oa/sim/ground_orders/search_heap.hpp": {
-   "tier-heap-container": 3
-  },
-  "src/sim/ground-orders/include/oa/sim/ground_orders/search_trace.hpp": {
-   "tier-heap-container": 1
-  },
-  "src/sim/ground-orders/include/oa/sim/ground_orders/search_worker.hpp": {
-   "tier-heap-container": 6
-  },
-  "src/sim/ground-orders/src/movement_map.cpp": {
-   "tier-heap-container": 1
-  },
-  "src/sim/ground-orders/src/search_trace.cpp": {
-   "tier-heap-container": 2
-  },
-  "src/sim/ground-orders/src/search_worker.cpp": {
-   "tier-heap-container": 1
-  },
-  "src/sim/map-runtime/include/oa/sim/map_runtime.hpp": {
-   "tier-heap-container": 19,
-   "tier-virtual": 3
-  },
-  "src/sim/map-runtime/include/oa/sim/map_runtime/feature_defs.hpp": {
-   "tier-heap-container": 1
-  },
-  "src/sim/map-runtime/src/feature_defs.cpp": {
-   "tier-heap-container": 1
-  },
-  "src/sim/map-runtime/src/map_runtime.cpp": {
-   "tier-heap-container": 11
-  },
-  "src/sim/match-runtime/include/oa/sim/match_runtime.hpp": {
-   "tier-heap-container": 27,
-   "tier-virtual": 4
-  },
-  "src/sim/match-runtime/include/oa/sim/match_runtime/attack_orders.hpp": {
-   "tier-virtual": 13
-  },
-  "src/sim/match-runtime/include/oa/sim/match_runtime/match_trace.hpp": {
-   "tier-heap-container": 1
-  },
-  "src/sim/match-runtime/include/oa/sim/match_runtime/mission_unit_binding.hpp": {
-   "tier-heap-container": 1
-  },
-  "src/sim/match-runtime/include/oa/sim/match_runtime/script.hpp": {
-   "tier-virtual": 7
-  },
-  "src/sim/match-runtime/include/oa/sim/match_runtime/spawn_bridge.hpp": {
-   "tier-heap-container": 2,
-   "tier-virtual": 13
-  },
-  "src/sim/match-runtime/include/oa/sim/match_runtime/unit.hpp": {
-   "tier-virtual": 5
-  },
-  "src/sim/match-runtime/src/effects.cpp": {
-   "tier-heap-container": 1
-  },
-  "src/sim/match-runtime/src/ground_missions.hpp": {
-   "tier-heap-container": 7
-  },
-  "src/sim/match-runtime/src/match.cpp": {
-   "tier-heap-container": 2
-  },
-  "src/sim/match-runtime/src/tick_missions_ground.cpp": {
-   "tier-heap-container": 1
-  },
-  "src/sim/match-runtime/src/tick_missions_vtol_build.cpp": {
-   "tier-heap-container": 4
-  },
-  "src/sim/match-runtime/src/unit.cpp": {
-   "tier-heap-container": 1
-  },
-  "src/sim/model-runtime/include/oa/sim/model_runtime/instance.hpp": {
-   "tier-heap-container": 2
-  },
-  "src/sim/model-runtime/src/instance.cpp": {
-   "tier-heap-container": 3
-  },
-  "src/sim/scenario/include/oa/sim/scenario/outcome.hpp": {
-   "tier-virtual": 2
-  },
-  "src/sim/scenario/include/oa/sim/scenario/state.hpp": {
-   "tier-heap-container": 1,
-   "tier-virtual": 3
-  },
   "src/sim/script-state/include/oa/sim/script_state.hpp": {
    "tier-heap-container": 4
   },
@@ -453,56 +345,164 @@
   "src/sim/script-vm/src/script_vm.cpp": {
    "tier-heap-container": 2
   },
-  "src/sim/simulation-state/include/oa/sim/simulation_state.hpp": {
-   "tier-virtual": 19
-  },
-  "src/sim/spatial-state/include/oa/sim/spatial_state/spatial.hpp": {
-   "tier-heap-container": 2,
-   "tier-virtual": 4
-  },
   "src/sim/state-hash/src/state_hash.cpp": {
    "tier-heap-container": 1
   },
-  "src/sim/unit-activation/include/oa/sim/unit_activation.hpp": {
+  "src/totala/data/campaign/src/campaign_assets.cpp": {
+   "tier-heap-container": 2
+  },
+  "src/totala/sim/combat-state/include/oa/sim/combat_state.hpp": {
+   "tier-heap-container": 14,
+   "tier-virtual": 16
+  },
+  "src/totala/sim/combat-state/src/combat_state.cpp": {
+   "tier-heap-container": 2
+  },
+  "src/totala/sim/gameplay-input/include/oa/sim/gameplay_input/input.hpp": {
+   "tier-heap-container": 1
+  },
+  "src/totala/sim/gameplay-input/src/input.cpp": {
+   "tier-heap-container": 2
+  },
+  "src/totala/sim/ground-orders/include/oa/sim/ground_orders/movement_map.hpp": {
+   "tier-heap-container": 1,
+   "tier-virtual": 3
+  },
+  "src/totala/sim/ground-orders/include/oa/sim/ground_orders/orders.hpp": {
    "tier-virtual": 7
   },
-  "src/sim/unit-effects/include/oa/sim/unit_effects/effects.hpp": {
+  "src/totala/sim/ground-orders/include/oa/sim/ground_orders/search_heap.hpp": {
+   "tier-heap-container": 3
+  },
+  "src/totala/sim/ground-orders/include/oa/sim/ground_orders/search_trace.hpp": {
+   "tier-heap-container": 1
+  },
+  "src/totala/sim/ground-orders/include/oa/sim/ground_orders/search_worker.hpp": {
+   "tier-heap-container": 6
+  },
+  "src/totala/sim/ground-orders/src/movement_map.cpp": {
+   "tier-heap-container": 1
+  },
+  "src/totala/sim/ground-orders/src/search_trace.cpp": {
+   "tier-heap-container": 2
+  },
+  "src/totala/sim/ground-orders/src/search_worker.cpp": {
+   "tier-heap-container": 1
+  },
+  "src/totala/sim/map-runtime/include/oa/sim/map_runtime.hpp": {
+   "tier-heap-container": 19,
+   "tier-virtual": 3
+  },
+  "src/totala/sim/map-runtime/include/oa/sim/map_runtime/feature_defs.hpp": {
+   "tier-heap-container": 1
+  },
+  "src/totala/sim/map-runtime/src/feature_defs.cpp": {
+   "tier-heap-container": 1
+  },
+  "src/totala/sim/map-runtime/src/map_runtime.cpp": {
+   "tier-heap-container": 11
+  },
+  "src/totala/sim/match-runtime/include/oa/sim/match_runtime.hpp": {
+   "tier-heap-container": 27,
+   "tier-virtual": 4
+  },
+  "src/totala/sim/match-runtime/include/oa/sim/match_runtime/attack_orders.hpp": {
+   "tier-virtual": 13
+  },
+  "src/totala/sim/match-runtime/include/oa/sim/match_runtime/match_trace.hpp": {
+   "tier-heap-container": 1
+  },
+  "src/totala/sim/match-runtime/include/oa/sim/match_runtime/mission_unit_binding.hpp": {
+   "tier-heap-container": 1
+  },
+  "src/totala/sim/match-runtime/include/oa/sim/match_runtime/script.hpp": {
+   "tier-virtual": 7
+  },
+  "src/totala/sim/match-runtime/include/oa/sim/match_runtime/spawn_bridge.hpp": {
+   "tier-heap-container": 2,
+   "tier-virtual": 13
+  },
+  "src/totala/sim/match-runtime/include/oa/sim/match_runtime/unit.hpp": {
+   "tier-virtual": 5
+  },
+  "src/totala/sim/match-runtime/src/effects.cpp": {
+   "tier-heap-container": 1
+  },
+  "src/totala/sim/match-runtime/src/ground_missions.hpp": {
+   "tier-heap-container": 7
+  },
+  "src/totala/sim/match-runtime/src/match.cpp": {
+   "tier-heap-container": 2
+  },
+  "src/totala/sim/match-runtime/src/tick_missions_ground.cpp": {
+   "tier-heap-container": 1
+  },
+  "src/totala/sim/match-runtime/src/tick_missions_vtol_build.cpp": {
+   "tier-heap-container": 4
+  },
+  "src/totala/sim/match-runtime/src/unit.cpp": {
+   "tier-heap-container": 1
+  },
+  "src/totala/sim/model-runtime/include/oa/sim/model_runtime/instance.hpp": {
+   "tier-heap-container": 2
+  },
+  "src/totala/sim/model-runtime/src/instance.cpp": {
+   "tier-heap-container": 3
+  },
+  "src/totala/sim/scenario/include/oa/sim/scenario/outcome.hpp": {
+   "tier-virtual": 2
+  },
+  "src/totala/sim/scenario/include/oa/sim/scenario/state.hpp": {
+   "tier-heap-container": 1,
+   "tier-virtual": 3
+  },
+  "src/totala/sim/simulation-state/include/oa/sim/simulation_state.hpp": {
+   "tier-virtual": 19
+  },
+  "src/totala/sim/spatial-state/include/oa/sim/spatial_state/spatial.hpp": {
+   "tier-heap-container": 2,
+   "tier-virtual": 4
+  },
+  "src/totala/sim/unit-activation/include/oa/sim/unit_activation.hpp": {
+   "tier-virtual": 7
+  },
+  "src/totala/sim/unit-effects/include/oa/sim/unit_effects/effects.hpp": {
    "tier-virtual": 12
   },
-  "src/sim/unit-effects/include/oa/sim/unit_effects/effects_offline.hpp": {
+  "src/totala/sim/unit-effects/include/oa/sim/unit_effects/effects_offline.hpp": {
    "tier-heap-container": 2,
    "tier-virtual": 1
   },
-  "src/sim/unit-health/include/oa/sim/unit_health.hpp": {
+  "src/totala/sim/unit-health/include/oa/sim/unit_health.hpp": {
    "tier-virtual": 12
   },
-  "src/sim/unit-movement/include/oa/sim/unit_movement/movement.hpp": {
+  "src/totala/sim/unit-movement/include/oa/sim/unit_movement/movement.hpp": {
    "tier-virtual": 5
   },
-  "src/sim/unit-spawn/include/oa/sim/unit_spawn/legacy_views.hpp": {
+  "src/totala/sim/unit-spawn/include/oa/sim/unit_spawn/legacy_views.hpp": {
    "tier-heap-container": 7
   },
-  "src/sim/unit-spawn/include/oa/sim/unit_spawn/spawn.hpp": {
+  "src/totala/sim/unit-spawn/include/oa/sim/unit_spawn/spawn.hpp": {
    "tier-virtual": 28
   },
-  "src/sim/unit-spawn/include/oa/sim/unit_spawn/spawn_runtime.hpp": {
+  "src/totala/sim/unit-spawn/include/oa/sim/unit_spawn/spawn_runtime.hpp": {
    "tier-heap-container": 3,
    "tier-virtual": 2
   },
-  "src/sim/unit-spawn/src/runtime.cpp": {
+  "src/totala/sim/unit-spawn/src/runtime.cpp": {
    "tier-heap-container": 4
   },
-  "src/sim/visibility-state/include/oa/sim/visibility_state.hpp": {
+  "src/totala/sim/visibility-state/include/oa/sim/visibility_state.hpp": {
    "tier-heap-container": 6,
    "tier-virtual": 2
   },
-  "src/sim/visibility-state/src/visibility.cpp": {
+  "src/totala/sim/visibility-state/src/visibility.cpp": {
    "tier-heap-container": 3
   },
-  "src/sim/weapon-execution/include/oa/sim/weapon_execution.hpp": {
+  "src/totala/sim/weapon-execution/include/oa/sim/weapon_execution.hpp": {
    "tier-virtual": 12
   },
-  "src/sim/world-environment/include/oa/sim/world_environment/wind.hpp": {
+  "src/totala/sim/world-environment/include/oa/sim/world_environment/wind.hpp": {
    "tier-virtual": 3
   },
   "tools/boneyards/rasterize_font_atlas.cpp": {

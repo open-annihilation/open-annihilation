@@ -57,8 +57,8 @@ hacks:
 
 ### Implementation notes
 
-- The profile record is `ModProfile::ui.veterancy_label.enabled`. While it is set, `src/app/runtime_hud.cpp` gives the unit panel a `hud::UnitPanelHooks::veterancy_level` callback. The callback reads the type's thresholds from the match rules (`unit_type(t).veterancy_thresholds`, else `rules().veterancy.model.default_thresholds`).
-- `veterancy_label_level` and `format_kill_count_at_level` in `src/ui/hud/src/unit_labels.cpp` count the level and write the line; `src/ui/hud/src/unit_panel.cpp` uses them. Without the callback the panel writes 3.1c's line (`format_kill_count`).
+- The profile record is `ModProfile::ui.veterancy_label.enabled`. While it is set, `src/totala/app/runtime_hud.cpp` gives the unit panel a `hud::UnitPanelHooks::veterancy_level` callback. The callback reads the type's thresholds from the match rules (`unit_type(t).veterancy_thresholds`, else `rules().veterancy.model.default_thresholds`).
+- `veterancy_label_level` and `format_kill_count_at_level` in `src/totala/ui/hud/src/unit_labels.cpp` count the level and write the line; `src/totala/ui/hud/src/unit_panel.cpp` uses them. Without the callback the panel writes 3.1c's line (`format_kill_count`).
 - Tests: `ui-hud-hud-labels` (levels, the signed count, the line) and `ui-hud-unit-panel` (the callback labels the kill line).
 
 ## Full configuration schema

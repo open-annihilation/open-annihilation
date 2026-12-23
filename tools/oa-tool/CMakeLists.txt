@@ -15,17 +15,17 @@ target_include_directories(oa-tool-commands PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 # The interface-word lists are headers in the modules that look the texts up.
 # The command includes those headers and does not link the modules.
 target_include_directories(oa-tool-commands PRIVATE
-  ${PROJECT_SOURCE_DIR}/src/app/include
+  ${PROJECT_SOURCE_DIR}/src/totala/app/include
   ${PROJECT_SOURCE_DIR}/src/app/package-install/include
   ${PROJECT_SOURCE_DIR}/src/app/update/include
   ${PROJECT_SOURCE_DIR}/src/data/input-actions/include
   ${PROJECT_SOURCE_DIR}/src/data/replays/include
-  ${PROJECT_SOURCE_DIR}/src/netgame/match/include
+  ${PROJECT_SOURCE_DIR}/src/totala/netgame/match/include
   ${PROJECT_SOURCE_DIR}/src/ui/engine-settings/include
   ${PROJECT_SOURCE_DIR}/src/ui/first-run/include
   ${PROJECT_SOURCE_DIR}/src/ui/folder-chooser/include
-  ${PROJECT_SOURCE_DIR}/src/ui/frontend-dialogs/include
-  ${PROJECT_SOURCE_DIR}/src/ui/frontend-multiplayer/include
+  ${PROJECT_SOURCE_DIR}/src/totala/ui/frontend-dialogs/include
+  ${PROJECT_SOURCE_DIR}/src/totala/ui/frontend-multiplayer/include
   ${PROJECT_SOURCE_DIR}/src/ui/game-files/include
   ${PROJECT_SOURCE_DIR}/src/ui/key-bindings/include
   ${PROJECT_SOURCE_DIR}/src/ui/key-editor/include

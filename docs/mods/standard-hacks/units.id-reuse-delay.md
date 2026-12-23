@@ -46,8 +46,8 @@ hacks:
 ### Implementation notes
 
 - The profile record is `rules().units.id_reuse_delay` (`enabled`, `ticks`).
-- `Match::keep_unit_rules` in `src/sim/match-runtime/src/unit_rules.cpp` allocates the table, registers it as rule state, and hands it to unit creation as `sim::unit_spawn::SpawnRules::reuse_ticks` and `reuse_delay_ticks`.
-- `create` and `record_slot_death` in `src/sim/unit-spawn/src/spawn.cpp` use the table.
+- `Match::keep_unit_rules` in `src/totala/sim/match-runtime/src/unit_rules.cpp` allocates the table, registers it as rule state, and hands it to unit creation as `sim::unit_spawn::SpawnRules::reuse_ticks` and `reuse_delay_ticks`.
+- `create` and `record_slot_death` in `src/totala/sim/unit-spawn/src/spawn.cpp` use the table.
 - Tests:
   - `unit-spawn` (`slot_reuse_waits_for_its_tick`);
   - `match-unit-rules` (`slot_reuse_waits_in_the_match`: the waiting place, the digest, save and restore);

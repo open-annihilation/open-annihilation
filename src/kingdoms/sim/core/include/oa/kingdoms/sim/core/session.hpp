@@ -239,7 +239,7 @@ struct ShutdownHooks {
 
     /// Clears the console label table. Must be set.
     ///
-    /// The shared table lives in src/ui/console and is not called from here.
+    /// The shared table lives in src/totala/ui/console and is not called from here.
     void (*clear_labels)(void* context){};
 
     /// Releases the cursor and the fog. Each must be set.

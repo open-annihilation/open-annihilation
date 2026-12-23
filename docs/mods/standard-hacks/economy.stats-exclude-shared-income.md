@@ -43,13 +43,13 @@ The machine that simulates a player applies the hack to that player's totals, an
 
 ### Interactions
 
-- The end-of-game statistics (`src/ui/campaign/endgame.cpp`) show the produced totals this hack corrects; [ui.endgame-stats](ui.endgame-stats.md) changes which players that list includes.
+- The end-of-game statistics (`src/totala/ui/campaign/endgame.cpp`) show the produced totals this hack corrects; [ui.endgame-stats](ui.endgame-stats.md) changes which players that list includes.
 
 ### Implementation notes
 
-- Applied in `src/sim/match-runtime/src/tick_economy.cpp`, at the end of the per-player economy update, before the staging block is settled. It reads the rules record field `rules.economy.stats_exclude_shared_income.enabled`.
-- The staging block is the player's economy block (`world_player_economy` in `src/core/include/oa/core/world.h`); the share path credits its `produced` amounts.
-- Tests: `match-economy-rules` (`src/sim/match-runtime/tests/economy_rules_test.cpp`, `shared_income_leaves_the_produced_totals`: with and without the hack, with and without shared receipts).
+- Applied in `src/totala/sim/match-runtime/src/tick_economy.cpp`, at the end of the per-player economy update, before the staging block is settled. It reads the rules record field `rules.economy.stats_exclude_shared_income.enabled`.
+- The staging block is the player's economy block (`world_player_economy` in `src/totala/core/include/oa/core/world.h`); the share path credits its `produced` amounts.
+- Tests: `match-economy-rules` (`src/totala/sim/match-runtime/tests/economy_rules_test.cpp`, `shared_income_leaves_the_produced_totals`: with and without the hack, with and without shared receipts).
 
 ## Full configuration schema
 

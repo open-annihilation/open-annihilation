@@ -4,7 +4,7 @@ The in-engine locator (`oa/ui/folder_chooser.hpp`, `oa::ui::folder_chooser`):
 the screen that asks for the Total Annihilation folder when the system's
 picker cannot. It is driven by touch, a pointer, the keys or a gamepad, and
 has no SDL and no app header. The app (`folder_chooser_screen.cpp` in
-[src/app](../../app/README.md)) fills a `Model`, lays it out with `lay_out`
+[src/totala/app](../../totala/app/README.md)) fills a `Model`, lays it out with `lay_out`
 and paints it with the Game files screen's painter. One usable folder found
 is still played without asking. On macOS, Windows and a Linux desktop whose
 folder dialog opens, that dialog asks. The locator opens in Steam Deck Game

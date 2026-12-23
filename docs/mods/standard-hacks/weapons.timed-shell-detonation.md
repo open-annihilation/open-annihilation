@@ -55,7 +55,7 @@ Every machine runs the shared projectile and decides the same way whether it exp
 
 ### Implementation notes
 
-- `timed_shell_explodes` in `src/sim/match-runtime/src/tick_projectiles.cpp` applies the rule from the rules record `weapons.timed_shell_detonation` (`enabled` and `rule`) in the ballistic case of the projectile tick.
+- `timed_shell_explodes` in `src/totala/sim/match-runtime/src/tick_projectiles.cpp` applies the rule from the rules record `weapons.timed_shell_detonation` (`enabled` and `rule`) in the ballistic case of the projectile tick.
 - Tested by `match-weapon-rules` (`timed_shells_run_out`, with the hack off, on with each rule).
 
 ## Full configuration schema

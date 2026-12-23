@@ -2,7 +2,16 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Lay the engine out by layer and name every module one way, as one scripted pass.
+"""The scripted layout passes over the engine's tree.
+
+The current pass gives Total Annihilation a tree of its own: every module
+tiers.txt tags totala moves under src/totala (game_tree.py says how).
+--check, --apply and --self-test run it, and its --check stays true
+afterwards.
+
+The pass before it, --first-pass, laid the engine out by layer and named every
+module one way. It is done, and its table describes the tree it ran on; the
+rest of this text is about it. --self-test runs its cases too.
 
 tools/layout/layout.txt maps today's tree onto the target layout: each
 module's new directory, the files that move on their own, every header's
@@ -84,6 +93,7 @@ sys.path.insert(1, str(HERE.parent))
 import check_layout  # noqa: E402
 import cmake_edit  # noqa: E402
 import cxx  # noqa: E402
+import game_tree  # noqa: E402
 
 TABLE = HERE / "layout.txt"
 PATCHES = HERE / "patches.txt"
@@ -1428,6 +1438,8 @@ def main(argv=None):
     mode.add_argument("--propose", action="store_true", help="print the rows the table lacks")
     mode.add_argument("--map", action="store_true", help="print the module map as Markdown")
     mode.add_argument("--self-test", action="store_true", help="lay out a small built-in tree and compare")
+    parser.add_argument("--first-pass", action="store_true",
+                        help="run the pass that laid the engine out by layer, not the move to src/totala")
     parser.add_argument("--root", default=str(HERE.parents[1]), help="the engine checkout (default: this one)")
     parser.add_argument("--tree", action="append", help="another project that builds on the engine (repeatable)")
     parser.add_argument("--patches", action="append", help="another patch file to apply (repeatable)")
@@ -1441,8 +1453,13 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.self_test:
         import selftest
-        return selftest.run(sys.modules[__name__])
+        return max(game_tree.self_test(), selftest.run(sys.modules[__name__]))
+    first_pass_only = [name for name in ("propose", "map", "tree", "patches", "leave", "dump") if getattr(args, name)]
+    if first_pass_only and not args.first_pass:
+        parser.error(f"--{first_pass_only[0]} belongs to --first-pass")
     try:
+        if not args.first_pass:
+            return game_tree.run(sys.modules[__name__], args.root, args.apply, args.verbose, args.allow_dirty)
         plan = prepare(args)
         state = plan.state()
         if state == "applied":

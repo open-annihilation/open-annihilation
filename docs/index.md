@@ -311,7 +311,7 @@ reads and writes, and its quirks and limits.
 
 Core and arithmetic:
 
-- [src/core](../src/core/README.md): the canonical game records every system
+- [src/totala/core](../src/totala/core/README.md): the canonical game records every system
   shares.
 - [src/base/game-math](../src/base/game-math/README.md): integer and floating-point
   helpers whose results match 3.1c bit for bit.
@@ -324,43 +324,43 @@ Game data formats:
   [GAF sprites](../src/formats/gaf/README.md),
   [GIF pictures](../src/formats/gif/README.md),
   [languages and translations](../src/data/languages/README.md),
-  [unit-order names](../src/data/mission-types/README.md),
+  [unit-order names](../src/totala/data/mission-types/README.md),
   [Smacker intro movies](../src/formats/smacker/README.md),
   [TDF and unit definitions](../src/formats/tdf/README.md),
   [TNT maps](../src/formats/tnt/README.md).
 
 Simulation:
 
-- [combat state](../src/sim/combat-state/README.md),
+- [combat state](../src/totala/sim/combat-state/README.md),
   [game loop](../src/base/game-loop/README.md),
-  [match runtime](../src/sim/match-runtime/README.md),
-  [simulation state](../src/sim/simulation-state/README.md),
-  [unit activation](../src/sim/unit-activation/README.md),
-  [unit effects](../src/sim/unit-effects/README.md),
-  [unit health](../src/sim/unit-health/README.md),
-  [unit spawn](../src/sim/unit-spawn/README.md),
-  [weapon execution](../src/sim/weapon-execution/README.md).
-- [ground orders](../src/sim/ground-orders/README.md),
-  [unit movement](../src/sim/unit-movement/README.md).
-- [scenario state and victory conditions](../src/sim/scenario/README.md).
+  [match runtime](../src/totala/sim/match-runtime/README.md),
+  [simulation state](../src/totala/sim/simulation-state/README.md),
+  [unit activation](../src/totala/sim/unit-activation/README.md),
+  [unit effects](../src/totala/sim/unit-effects/README.md),
+  [unit health](../src/totala/sim/unit-health/README.md),
+  [unit spawn](../src/totala/sim/unit-spawn/README.md),
+  [weapon execution](../src/totala/sim/weapon-execution/README.md).
+- [ground orders](../src/totala/sim/ground-orders/README.md),
+  [unit movement](../src/totala/sim/unit-movement/README.md).
+- [scenario state and victory conditions](../src/totala/sim/scenario/README.md).
 - [unit-script save state](../src/sim/script-state/README.md),
   [unit-script virtual machine](../src/sim/script-vm/README.md).
-- [map runtime](../src/sim/map-runtime/README.md),
-  [3DO model runtime](../src/sim/model-runtime/README.md),
-  [spatial registration](../src/sim/spatial-state/README.md),
-  [visibility](../src/sim/visibility-state/README.md),
-  [wind and environment](../src/sim/world-environment/README.md).
+- [map runtime](../src/totala/sim/map-runtime/README.md),
+  [3DO model runtime](../src/totala/sim/model-runtime/README.md),
+  [spatial registration](../src/totala/sim/spatial-state/README.md),
+  [visibility](../src/totala/sim/visibility-state/README.md),
+  [wind and environment](../src/totala/sim/world-environment/README.md).
 
 Presentation, interface and sound:
 
-- [terrain renderer](../src/present/world-renderer/README.md),
+- [terrain renderer](../src/totala/present/world-renderer/README.md),
   [card-drawn world](../src/present/gpu-world/README.md),
   [sprite animation](../src/sim/sprite-animation/README.md).
 - [game audio](../src/audio/README.md).
-- [frontend renderer](../src/ui/frontend-renderer/README.md),
-  [frontend state](../src/ui/frontend-state/README.md),
-  [GUI input](../src/ui/gui-input/README.md),
-  [GUI layout](../src/ui/gui-layout/README.md).
+- [frontend renderer](../src/totala/ui/frontend-renderer/README.md),
+  [frontend state](../src/totala/ui/frontend-state/README.md),
+  [GUI input](../src/totala/ui/gui-input/README.md),
+  [GUI layout](../src/totala/ui/gui-layout/README.md).
 
 Platform and application:
 
@@ -370,7 +370,7 @@ Platform and application:
   [job pool](../src/platform/job-pool/README.md),
   [render probe](../src/platform/render-probe/README.md),
   [text font](../src/platform/text-font/README.md).
-- [src/app](../src/app/README.md): the game application, `open-annihilation`,
+- [src/totala/app](../src/totala/app/README.md): the game application, `open-annihilation`,
   adding a screen or overlay, the extension table, and network play's
   place in the game.
 - [the OA layer](../src/ui/oa-layer/README.md): Open Annihilation's own

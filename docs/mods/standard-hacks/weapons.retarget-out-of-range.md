@@ -50,7 +50,7 @@ The pass runs on the machine that owns the unit; the targets it chooses reach th
 
 ### Implementation notes
 
-- `Match::sweep_weapon_targets` in `src/sim/match-runtime/src/targeting.cpp` reads the rules record field `weapons.retarget_out_of_range.enabled`, tests reach with `weapon_can_reach` and clears the slot's target.
+- `Match::sweep_weapon_targets` in `src/totala/sim/match-runtime/src/targeting.cpp` reads the rules record field `weapons.retarget_out_of_range.enabled`, tests reach with `weapon_can_reach` and clears the slot's target.
 - Tested by `match-weapon-rules` (`out_of_reach_targets` and `fire_order_three`, each with the hack off and on).
 
 ## Full configuration schema

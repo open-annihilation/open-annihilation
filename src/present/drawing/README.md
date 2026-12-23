@@ -51,7 +51,7 @@ Target `oa-present-drawing` (header only), namespace
 
 ## Callers
 
-The presenter (`src/present`) passes its `Surface`, `Sprite` and
+The presenter (`src/totala/present`) passes its `Surface`, `Sprite` and
 `DisplayContext`. Its own functions of the same names test its display
 flags, find the display's target for a null surface and keep their band
 checks, then call these.

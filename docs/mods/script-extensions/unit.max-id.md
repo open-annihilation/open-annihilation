@@ -108,8 +108,8 @@ script-extensions:
 
 ### Implementation notes
 
-- The match's extra get in `src/sim/match-runtime/include/oa/sim/match_runtime/unit_script_values.hpp` returns 10 times the game's recorded unit limit (`Game.max_units_setting`), or 10 times the limit the table was built for (`Game.units_per_player`) when nothing is recorded. `unit_script_get_value` in `src/sim/unit-script/include/oa/sim/unit_script.hpp` calls that read for an index outside 1..20.
-- The match records the limit as it starts (`Runtime::bootstrap_match` in `src/app/runtime_skirmish_start.cpp`); a loaded game takes its save's (`src/app/runtime_saveload.cpp`).
+- The match's extra get in `src/totala/sim/match-runtime/include/oa/sim/match_runtime/unit_script_values.hpp` returns 10 times the game's recorded unit limit (`Game.max_units_setting`), or 10 times the limit the table was built for (`Game.units_per_player`) when nothing is recorded. `unit_script_get_value` in `src/sim/unit-script/include/oa/sim/unit_script.hpp` calls that read for an index outside 1..20.
+- The match records the limit as it starts (`Runtime::bootstrap_match` in `src/totala/app/runtime_skirmish_start.cpp`); a loaded game takes its save's (`src/totala/app/runtime_saveload.cpp`).
 - Tests:
   - `unit-script-extensions` (`caller_values`: the value follows the recorded limit, and the table's limit when nothing is recorded; `owner_of_reads_the_slot`: ids past the value read 0);
   - `data-mod-profile` (refuses a profile that mounts it at the index `unit.min-id` already holds).

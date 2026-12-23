@@ -6,9 +6,9 @@ and OA's own screens in the modern look, drawn through FreeType from fonts
 that travel with the game. Every platform
 draws it the same way, pixel for pixel: macOS, Windows (XP included) and
 Linux. The application draws game text through it
-([runtime_game_text.cpp](../../app/runtime_game_text.cpp)), with the
+([runtime_game_text.cpp](../../totala/app/runtime_game_text.cpp)), with the
 outline, shadow and background of
-[oa/present/game_text.hpp](../../present/include/oa/present/game_text.hpp).
+[oa/present/game_text.hpp](../../totala/present/include/oa/present/game_text.hpp).
 
 ## The fonts
 

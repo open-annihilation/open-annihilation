@@ -168,7 +168,7 @@ std::vector<uint8_t> fill_view(
 
 /// Lists the map coordinate under each destination column (or row) plus one
 /// past the end, stepped as the terrain filter steps them. With
-/// box_filter_view below, a transcription of src/app/runtime_terrain_filter.cpp,
+/// box_filter_view below, a transcription of src/totala/app/runtime_terrain_filter.cpp,
 /// whose filter the app keeps to itself: it stands for zoom one quarter,
 /// which the area pass does not reach; at one half the reference is the area
 /// pass the present layer exports (area_filter_view).

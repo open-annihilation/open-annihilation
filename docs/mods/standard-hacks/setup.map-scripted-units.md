@@ -116,21 +116,21 @@ of the profile hash, so every machine reads the same rule.
 
 - The entry rules (owner numbers, start picks, unit creation, timed order,
   the computer player's swap) are in
-  `src/sim/mission-units/src/map_units.cpp`
-  (`src/sim/mission-units/include/oa/sim/mission_units/map_units.hpp`).
-- `src/app/runtime_map_units.cpp` applies them in a match:
+  `src/totala/sim/mission-units/src/map_units.cpp`
+  (`src/totala/sim/mission-units/include/oa/sim/mission_units/map_units.hpp`).
+- `src/totala/app/runtime_map_units.cpp` applies them in a match:
   `Runtime::begin_map_units`, `place_map_units`, `move_map_unit_computer_last`
   and `step_timed_map_units`. They read
   `setup.map_scripted_units.enabled` and `timed_spawns`. A skirmish places
-  them from `src/app/runtime_skirmish_start.cpp`, a multiplayer game from
-  `src/app/netgame/runtime_net.cpp`; `src/app/runtime.cpp` runs the timed
+  them from `src/totala/app/runtime_skirmish_start.cpp`, a multiplayer game from
+  `src/totala/app/netgame/runtime_net.cpp`; `src/totala/app/runtime.cpp` runs the timed
   check once per frame.
 - The battle room's neutral computer player and the chat commands are
   `seat_neutral_computer` and `lobby_run_setup_command` in
-  `src/ui/frontend-multiplayer/src/battleroom.cpp`, reading
+  `src/totala/ui/frontend-multiplayer/src/battleroom.cpp`, reading
   `auto_neutral_ai`.
 - Tests: `sim-mission-map-units`
-  (`src/sim/mission-units/tests/map_units_test.cpp`) covers owner numbers,
+  (`src/totala/sim/mission-units/tests/map_units_test.cpp`) covers owner numbers,
   start picks, creation, timed entries and the swap;
   `ui-multiplayer-lobby-rules` (`test_commands`, `test_neutral_computer`)
   covers the chat commands and the neutral computer player.

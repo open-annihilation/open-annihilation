@@ -4,13 +4,13 @@ Some of the Boneyards' behaviour in 3.1c, its overlay on the main menu and a
 game it launched, needed something the engine or its network play did not
 offer. The module reaches the rest of the engine only through its extension tables
 (`src/app/shell/include/oa/app/shell/extension.hpp` and
-`src/app/include/oa/app/extension.hpp`), the check host
-(`src/app/include/oa/app/check_host.hpp`), the screens'
+`src/totala/app/include/oa/app/extension.hpp`), the check host
+(`src/totala/app/include/oa/app/check_host.hpp`), the screens'
 `ScreenServices`
 (`src/ui/screen-registry/include/oa/ui/screen_registry.hpp`) and
 the engine's other declared headers, and network play only through its API
 for the extensions built on it
-(`src/app/netgame/include/oa/app/netgame/extension_api.hpp`) and the
+(`src/totala/app/netgame/include/oa/app/netgame/extension_api.hpp`) and the
 engine's other public headers. Each section below gives the behaviour 3.1c
 has, what the engine or its network play offers for it, and how the
 module uses it. Every follow-up in the table below is done. The sources

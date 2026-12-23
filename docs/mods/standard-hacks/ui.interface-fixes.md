@@ -70,16 +70,16 @@ This is a view rule: it changes only what this machine shows and how its own inp
 
 The engine reads `UiRules::interface_fixes` (fields `enabled` and the
 `fixes` set) through `Runtime::ui_rules` in
-`src/app/runtime_engine_settings.cpp`:
+`src/totala/app/runtime_engine_settings.cpp`:
 
 | Member | Where it applies | Test |
 | --- | --- | --- |
-| `range-ring-3`, `radius-0` | `src/app/runtime_order_overlays.cpp` sets `third_ring_own_weapon` and `segmentless_circle_label` of the overlay context (`src/ui/hud/include/oa/ui/hud/order_overlays.hpp`) | `ui-hud-order-overlays` (`test_interface_fix_circles`) |
-| `nanoframe-raster` | `src/app/runtime_match_render.cpp` sets the renderer's `moving_pieces_once_built` (`src/present/model/include/oa/present/model/model_draw.hpp`) | `model-render-model-draw` (`test_mobile_nanoframe_moving_pieces`) |
-| `bar-clamp` | `src/app/runtime_match_menus.cpp` through `top_panel_rows` (`src/ui/hud/include/oa/ui/hud/resource_bar.hpp`) | `ui-hud-hud-labels` |
-| `pad-cursor` | `src/app/runtime_pointer.cpp` sets the order cursor's `pad_load_cursor` (`src/sim/gameplay-input/include/oa/sim/gameplay_input/order_cursor.hpp`) | `gameplay-input-order-cursor` (`test_pad_cursor`) |
-| `cursor-reset` | `src/app/runtime_match_render.cpp` through `panel_unit_vanished` (`src/ui/hud/include/oa/ui/hud/command_buttons.hpp`) | `ui-hud-command-buttons` (`vanished_panel_unit`) |
-| `resurrect-spelling` | `src/app/runtime_skirmish_start.cpp` through `shown_unit_caption` (`src/ui/hud/include/oa/ui/hud/unit_labels.hpp`) | `ui-hud-hud-labels` (`test_resurrect_spelling`) |
+| `range-ring-3`, `radius-0` | `src/totala/app/runtime_order_overlays.cpp` sets `third_ring_own_weapon` and `segmentless_circle_label` of the overlay context (`src/totala/ui/hud/include/oa/ui/hud/order_overlays.hpp`) | `ui-hud-order-overlays` (`test_interface_fix_circles`) |
+| `nanoframe-raster` | `src/totala/app/runtime_match_render.cpp` sets the renderer's `moving_pieces_once_built` (`src/totala/present/model/include/oa/present/model/model_draw.hpp`) | `model-render-model-draw` (`test_mobile_nanoframe_moving_pieces`) |
+| `bar-clamp` | `src/totala/app/runtime_match_menus.cpp` through `top_panel_rows` (`src/totala/ui/hud/include/oa/ui/hud/resource_bar.hpp`) | `ui-hud-hud-labels` |
+| `pad-cursor` | `src/totala/app/runtime_pointer.cpp` sets the order cursor's `pad_load_cursor` (`src/totala/sim/gameplay-input/include/oa/sim/gameplay_input/order_cursor.hpp`) | `gameplay-input-order-cursor` (`test_pad_cursor`) |
+| `cursor-reset` | `src/totala/app/runtime_match_render.cpp` through `panel_unit_vanished` (`src/totala/ui/hud/include/oa/ui/hud/command_buttons.hpp`) | `ui-hud-command-buttons` (`vanished_panel_unit`) |
+| `resurrect-spelling` | `src/totala/app/runtime_skirmish_start.cpp` through `shown_unit_caption` (`src/totala/ui/hud/include/oa/ui/hud/unit_labels.hpp`) | `ui-hud-hud-labels` (`test_resurrect_spelling`) |
 
 Known limits:
 
@@ -87,7 +87,7 @@ Known limits:
   the same whether it is listed or not.
 - `downloadmenu-zero` is accepted but not read: the engine always clears
   the run-time build menu tables when it makes them
-  (`src/data/defs/src/unit_catalog.cpp`), so it behaves as if the member
+  (`src/totala/data/defs/src/unit_catalog.cpp`), so it behaves as if the member
   were always listed.
 
 ## Full configuration schema

@@ -39,7 +39,7 @@ when it did not, which fails the run. --runs picks the runs:
            (OA_GAME_DATA_SKIP_CODE), which ctest reports as skipped, or fails
            when OA_REQUIRE_GAME_DATA=1.
 
-HOOKS must name the hooks src/app/include/oa/app/extension.hpp declares on
+HOOKS must name the hooks src/totala/app/include/oa/app/extension.hpp declares on
 Extension, in its order. SHELL_HOOKS must name the hooks
 src/app/shell/include/oa/app/shell/extension.hpp declares on ShellExtension,
 in its order. The two lists share no name. With every run of both sets,
@@ -71,7 +71,7 @@ RUN_TIMEOUT_SECONDS = 900
 # SDL's drivers for runs that open the game's window without a display.
 DUMMY_DRIVERS = {"SDL_VIDEO_DRIVER": "dummy", "SDL_AUDIO_DRIVER": "dummy", "SDL_RENDER_DRIVER": "software"}
 
-EXTENSION_HEADER = Path(__file__).resolve().parents[2] / "src" / "app" / "include" / "oa" / "app" / "extension.hpp"
+EXTENSION_HEADER = Path(__file__).resolve().parents[2] / "src" / "totala" / "app" / "include" / "oa" / "app" / "extension.hpp"
 SHELL_HEADER = (
     Path(__file__).resolve().parents[2] / "src" / "app" / "shell" / "include" / "oa" / "app" / "shell"
     / "extension.hpp"

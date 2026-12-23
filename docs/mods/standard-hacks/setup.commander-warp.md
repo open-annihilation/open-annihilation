@@ -124,54 +124,54 @@ the profile hash, so every machine plays under the same rule.
   ([src/netgame/recorder-commands/src/recorder_commands.cpp](../../../src/netgame/recorder-commands/src/recorder_commands.cpp))
   reads `.cmdwarp`, and
   `recorder_apply_host_command` turns the warp on or off, in
-  [src/netgame/wire/recorder_session.cpp](../../../src/netgame/wire/recorder_session.cpp).
+  [src/totala/netgame/wire/recorder_session.cpp](../../../src/totala/netgame/wire/recorder_session.cpp).
   In the battle room, `recorder_chat_line` and `commander_warp_available`
   in
-  [src/ui/frontend-multiplayer/src/battleroom.cpp](../../../src/ui/frontend-multiplayer/src/battleroom.cpp)
+  [src/totala/ui/frontend-multiplayer/src/battleroom.cpp](../../../src/totala/ui/frontend-multiplayer/src/battleroom.cpp)
   apply it and send the answer; in the game, `recorder_chat_line` in
-  [src/netgame/match/src/net_match.cpp](../../../src/netgame/match/src/net_match.cpp)
+  [src/totala/netgame/match/src/net_match.cpp](../../../src/totala/netgame/match/src/net_match.cpp)
   does.
 - At the start, `NetHost::finish` in
-  [src/app/netgame/runtime_net.cpp](../../../src/app/netgame/runtime_net.cpp)
+  [src/totala/app/netgame/runtime_net.cpp](../../../src/totala/app/netgame/runtime_net.cpp)
   calls `net_match_recorder_start`, which holds the game, and opens the
   local player's placing with `Match::begin_commander_placement`. A machine
   with nothing to place calls `net_match_warp_done` at once.
 - `Match::begin_commander_placement`, `Match::place_commander` and
   `Match::finish_commander_placement` in
-  [src/sim/match-runtime/src/match.cpp](../../../src/sim/match-runtime/src/match.cpp)
+  [src/totala/sim/match-runtime/src/match.cpp](../../../src/totala/sim/match-runtime/src/match.cpp)
   keep the placing's state, a `CommanderPlacement` of none, placing or
   waiting
-  ([src/sim/match-runtime/include/oa/sim/match_runtime.hpp](../../../src/sim/match-runtime/include/oa/sim/match_runtime.hpp)),
+  ([src/totala/sim/match-runtime/include/oa/sim/match_runtime.hpp](../../../src/totala/sim/match-runtime/include/oa/sim/match_runtime.hpp)),
   and `Match::tick`
-  ([src/sim/match-runtime/src/tick.cpp](../../../src/sim/match-runtime/src/tick.cpp))
+  ([src/totala/sim/match-runtime/src/tick.cpp](../../../src/totala/sim/match-runtime/src/tick.cpp))
   closes it. Finishing reports through `MultiplayerHooks::commander_placed`,
   which the match binding
-  ([src/netgame/match/src/match_binding.cpp](../../../src/netgame/match/src/match_binding.cpp))
+  ([src/totala/netgame/match/src/match_binding.cpp](../../../src/totala/netgame/match/src/match_binding.cpp))
   turns into `net_match_warp_done`.
 - `Runtime::commander_placement_pointer` and
   `Runtime::draw_commander_placement` in
-  [src/app/runtime_commander_placement.cpp](../../../src/app/runtime_commander_placement.cpp)
+  [src/totala/app/runtime_commander_placement.cpp](../../../src/totala/app/runtime_commander_placement.cpp)
   take the presses and draw the prompt and the button; the map point is
   `Runtime::battlefield_map_point`
-  ([src/app/runtime_whiteboard.cpp](../../../src/app/runtime_whiteboard.cpp)).
+  ([src/totala/app/runtime_whiteboard.cpp](../../../src/totala/app/runtime_whiteboard.cpp)).
 - In `net_match.cpp`, `net_match_paused_frame` releases the game once
   `all_warps_done` finds every active human player who is not watching
   done, and `net_match_set_pause` and the pause record's handler end the
   warp on any unpause.
 - Tests:
   - `net-wire-rules` (`recorder_host_commands_apply` in
-    `src/netgame/tests/wire_rules_test.cpp`): `.cmdwarp` turns the warp on
+    `src/totala/netgame/tests/wire_rules_test.cpp`): `.cmdwarp` turns the warp on
     and the next one off.
   - `ui-multiplayer-lobby` (`test_recorder_commands_in_the_battle_room` in
-    `src/ui/frontend-multiplayer/tests/lobby_test.cpp`): without the rule
+    `src/totala/ui/frontend-multiplayer/tests/lobby_test.cpp`): without the rule
     `.cmdwarp` is only chat; only the host's applies; the two answers.
   - `net-match` (`recorder_records_reach_the_match` and
     `commander_warp_follows_its_rule` in
-    `src/netgame/match/tests/net_match_test.cpp`): the hold, the "warp
+    `src/totala/netgame/match/tests/net_match_test.cpp`): the hold, the "warp
     done" exchange and the unpause, computer players not waited for, and
     an early unpause ending the warp.
   - `match-commander-placement` (`commander_moves_while_placing` in
-    `src/sim/match-runtime/tests/commander_placement_test.cpp`): the
+    `src/totala/sim/match-runtime/tests/commander_placement_test.cpp`): the
     placing opens on a live commander, moves its whole x and z and keeps
     its fractions, height, layer and footprint with it, refuses points off
     the map, ends on Done, and closes as the game runs.

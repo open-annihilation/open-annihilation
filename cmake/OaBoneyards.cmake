@@ -146,7 +146,7 @@ endif()
 
 # The faces that travel with the game, for the module's tests. oa-game
 # compiles the same source itself and does not link this library.
-add_library(oa-app-modern-text STATIC "${open_annihilation_SOURCE_DIR}/src/app/modern_text.cpp")
+add_library(oa-app-modern-text STATIC "${open_annihilation_SOURCE_DIR}/src/totala/app/modern_text.cpp")
 add_library(oa::app::modern_text ALIAS oa-app-modern-text)
 target_link_libraries(oa-app-modern-text
   PUBLIC oa-app-headers oa-platform-text-font oa-present oa-base-threads SDL3::SDL3

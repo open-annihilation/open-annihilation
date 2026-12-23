@@ -2,7 +2,7 @@
 
 Controls, the interface object, picture and sound handlers, parsed image
 files, the movie player, and the renderer objects. These records belong to
-Kingdoms. They are separate from the records in `src/core`. This module does
+Kingdoms. They are separate from the records in `src/totala/core`. This module does
 not include that game. The tests include both games' headers and link both.
 
 `ui.h` compiles as C11 and as C++20. In C++ the types live in

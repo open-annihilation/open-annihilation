@@ -60,9 +60,9 @@ In a network game the machine that hosts the computer player runs its AI and app
 
 ### Implementation notes
 
-- The rules record is `AiFactoryTickFilter` (`rules.ai.factory_tick_filter`, fields `skip_busy_background_queue` and `power_toggle`) in `src/data/match-rules/include/oa/data/match_rules/records.inc`.
-- `run_structures` and `runs_power_toggle` in `src/sim/ai/src/computer_player.cpp` apply it. `ComputerType.energy_use` holds the type's `EnergyUse`.
-- The host query `ComputerHost::secondary_order` (`src/sim/ai/include/oa/sim/ai.hpp`) answers whether the background queue holds an order; the match answers it from `Unit.secondary_order` in `host_secondary_order`, `src/sim/match-runtime/src/computer_host.cpp`.
+- The rules record is `AiFactoryTickFilter` (`rules.ai.factory_tick_filter`, fields `skip_busy_background_queue` and `power_toggle`) in `src/totala/data/match-rules/include/oa/data/match_rules/records.inc`.
+- `run_structures` and `runs_power_toggle` in `src/totala/sim/ai/src/computer_player.cpp` apply it. `ComputerType.energy_use` holds the type's `EnergyUse`.
+- The host query `ComputerHost::secondary_order` (`src/totala/sim/ai/include/oa/sim/ai.hpp`) answers whether the background queue holds an order; the match answers it from `Unit.secondary_order` in `host_secondary_order`, `src/totala/sim/match-runtime/src/computer_host.cpp`.
 - Tests: ctest `ai-computer-player` (`test_factory_tick_filter`) and `match-computer-build` (`computer_rules_through_the_match`).
 
 ## Full configuration schema

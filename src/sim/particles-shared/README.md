@@ -5,7 +5,7 @@ supplies its world, clock and environment, effect host, vector and box,
 emitter and particle types, draw items, class and sprite tags, and the
 timing, movement and colour constants. A sequence can be a pointer or a
 handle. Its zero value means absent. The game supplies `frame_count`.
-[Total Annihilation's binding](../effect-particles/src/particles.cpp)
+[Total Annihilation's binding](../../totala/sim/effect-particles/src/particles.cpp)
 shows the complete set.
 
 The world owns the layer rings, emitter storage and five fixed particle

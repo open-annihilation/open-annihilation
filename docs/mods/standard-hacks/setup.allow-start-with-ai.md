@@ -63,7 +63,7 @@ more than one computer player.
 
 ### Implementation notes
 
-- `lobby_ready_to_start` in `src/ui/frontend-multiplayer/src/battleroom.cpp`
+- `lobby_ready_to_start` in `src/totala/ui/frontend-multiplayer/src/battleroom.cpp`
   counts computer players unless `lobby_options_locked`, and does not read
   `setup.allow_start_with_ai`. The profile still parses the hack.
 - `retired: true` in the registry keeps the hack out of `standard_hacks`

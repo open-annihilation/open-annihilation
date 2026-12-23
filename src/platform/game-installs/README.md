@@ -6,7 +6,7 @@ starts playing without choosing a folder. The search takes a descriptor:
 the game's Steam id, an optional GOG product number and the marker files
 its folder must hold. `find_candidates(roots)` asks for Total Annihilation.
 Resolution
-([src/app](../../app/README.md), `resolve_game_directory`) plays the one
+([src/totala/app](../../totala/app/README.md), `resolve_game_directory`) plays the one
 usable folder found and remembers it, and offers several in the in-engine
 folder chooser; `--game-dir` and a usable remembered folder always come
 first. The module also gives the locator its places (`locator_places`,

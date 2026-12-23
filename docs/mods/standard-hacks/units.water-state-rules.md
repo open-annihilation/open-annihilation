@@ -69,8 +69,8 @@ The state is updated in the movement tick and passed to the unit script on every
 
 ### Implementation notes
 
-- `update_sea_occupy` in `src/sim/world-environment/src/sea.cpp` runs the checks; `SeaOccupyHost::reordered` (`src/sim/world-environment/include/oa/sim/world_environment/wind.hpp`) chooses the order. The movement tick in `src/sim/match-runtime/src/tick_host_movement.cpp` sets it from the rules record field `units.water_state_rules.rules`.
-- `Match::keep_unit_rules` in `src/sim/match-runtime/src/unit_rules.cpp` hands `SpawnRules::start_submerged` to unit creation from `units.water_state_rules.enabled` and `.start_submerged`; `src/sim/unit-spawn/src/spawn.cpp` sets the starting code.
+- `update_sea_occupy` in `src/totala/sim/world-environment/src/sea.cpp` runs the checks; `SeaOccupyHost::reordered` (`src/totala/sim/world-environment/include/oa/sim/world_environment/wind.hpp`) chooses the order. The movement tick in `src/totala/sim/match-runtime/src/tick_host_movement.cpp` sets it from the rules record field `units.water_state_rules.rules`.
+- `Match::keep_unit_rules` in `src/totala/sim/match-runtime/src/unit_rules.cpp` hands `SpawnRules::start_submerged` to unit creation from `units.water_state_rules.enabled` and `.start_submerged`; `src/totala/sim/unit-spawn/src/spawn.cpp` sets the starting code.
 - Tested by `world-environment` (the sea occupy cases under both orders), `unit-spawn` (`created_under_the_sea_starts_submerged`, including the debug overlay case) and `match-unit-rules` (`water_state_rules_in_the_match`).
 
 ## Full configuration schema

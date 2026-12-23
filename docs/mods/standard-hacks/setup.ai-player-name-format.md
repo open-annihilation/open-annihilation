@@ -68,10 +68,10 @@ several computer players, which is when the slot number matters.
 
 ### Implementation notes
 
-- `lobby_add_computer` in `src/ui/frontend-multiplayer/src/battleroom.cpp`
+- `lobby_add_computer` in `src/totala/ui/frontend-multiplayer/src/battleroom.cpp`
   reads `setup.ai_player_name_format` and calls
   `team_rules::format_computer_name` in
-  `src/ui/frontend-multiplayer/src/team_rules.cpp`.
+  `src/totala/ui/frontend-multiplayer/src/team_rules.cpp`.
 - Tests: `ui-multiplayer-team-rules` (`test_computer_names`) checks the
   formatting and the cut; `ui-multiplayer-lobby-rules` (`test_computer_names`)
   checks the names seated in the battle room, with the hack off and on;

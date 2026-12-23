@@ -63,9 +63,9 @@ Each axis is signed toward the side of the guarded unit the guard stands on, and
 
 ### Implementation notes
 
-- The match runtime reads `rules.orders.con_patrol_guard_options` through `patrol_choice` and `guard_choice` in `src/sim/match-runtime/src/ground_missions.hpp`. The ground patrol search is in `src/sim/match-runtime/src/tick_missions_ground.cpp`, the aircraft patrol search in `src/sim/match-runtime/src/tick_missions_vtol_build.cpp`, and the guard offset in `src/sim/match-runtime/src/tick_missions_attack.cpp`.
-- The player's options are read and written by `read_view_settings` and `write_view_settings` and put into the match's rules by `apply_builder_options` (`src/app/view_rules.cpp`). `src/app/runtime_skirmish_start.cpp` calls it when a match starts, and `src/app/runtime_engine_settings.cpp` shows the options in the dialog.
-- Tests: `patrol_choices`, `guard_choices` and `aircraft_builders` in `src/sim/match-runtime/tests/order_rules_test.cpp` (ctest `match-order-rules`), and `view_settings_round_trip` and `options_dialog_round_trip` in `src/app/view_rules_test.cpp` (ctest `app-view-rules`).
+- The match runtime reads `rules.orders.con_patrol_guard_options` through `patrol_choice` and `guard_choice` in `src/totala/sim/match-runtime/src/ground_missions.hpp`. The ground patrol search is in `src/totala/sim/match-runtime/src/tick_missions_ground.cpp`, the aircraft patrol search in `src/totala/sim/match-runtime/src/tick_missions_vtol_build.cpp`, and the guard offset in `src/totala/sim/match-runtime/src/tick_missions_attack.cpp`.
+- The player's options are read and written by `read_view_settings` and `write_view_settings` and put into the match's rules by `apply_builder_options` (`src/totala/app/view_rules.cpp`). `src/totala/app/runtime_skirmish_start.cpp` calls it when a match starts, and `src/totala/app/runtime_engine_settings.cpp` shows the options in the dialog.
+- Tests: `patrol_choices`, `guard_choices` and `aircraft_builders` in `src/totala/sim/match-runtime/tests/order_rules_test.cpp` (ctest `match-order-rules`), and `view_settings_round_trip` and `options_dialog_round_trip` in `src/totala/app/view_rules_test.cpp` (ctest `app-view-rules`).
 
 ## Full configuration schema
 

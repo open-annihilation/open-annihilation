@@ -52,8 +52,8 @@ Every machine registers `+AI` and `+Control` as cheats. The line is sent to ever
 
 ### Implementation notes
 
-- Applied in `console_apply_rules` in `src/ui/console/src/commands.cpp` (module `src/ui/console`). The enabled flag is ignored. `AI` and `Control` are always registered as cheats. The application calls it when it binds the console to a match.
-- Tested by `test_mod_console_rules` in `src/ui/console/tests/console_test.cpp` (ctest `ui-console`): the commands run under the cheat class with the hack off and on, and a chat line runs `+ai` only while cheats are allowed.
+- Applied in `console_apply_rules` in `src/totala/ui/console/src/commands.cpp` (module `src/totala/ui/console`). The enabled flag is ignored. `AI` and `Control` are always registered as cheats. The application calls it when it binds the console to a match.
+- Tested by `test_mod_console_rules` in `src/totala/ui/console/tests/console_test.cpp` (ctest `ui-console`): the commands run under the cheat class with the hack off and on, and a chat line runs `+ai` only while cheats are allowed.
 
 ## Full configuration schema
 

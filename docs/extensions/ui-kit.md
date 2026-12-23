@@ -11,7 +11,7 @@ kit through the table alone
 ([tests/extension/kit_fixture.cpp](../../tests/extension/kit_fixture.cpp)).
 Every example below is taken from it as it is built and checked.
 
-[ext]: ../../src/app/include/oa/app/extension.hpp
+[ext]: ../../src/totala/app/include/oa/app/extension.hpp
 [regkit]: ../../src/ui/screen-registry/include/oa/ui/screen_registry/kit.hpp
 [chrome]: ../../src/ui/kit/include/oa/ui/kit/chrome.hpp
 [components]: ../../src/ui/kit/include/oa/ui/kit/components.hpp

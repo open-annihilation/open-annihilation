@@ -242,21 +242,21 @@ def test_offset_comments(scratch):
         "    int32_t a; /* +0x00 */",
         "} Loose;",
     ]) + "\n"
-    files = {"src/game/m/a.cpp": source, "src/formats/m/a.cpp": source, "src/data/persist/a.cpp": source,
+    files = {"src/game/m/a.cpp": source, "src/formats/m/a.cpp": source, "src/totala/data/persist/a.cpp": source,
              "src/kingdoms/formats/m/a.cpp": source, "src/totala/data/persist/a.cpp": source,
-             "src/data/unit-definitions/a.cpp": source, "src/core/include/a.h": pinned}
+             "src/totala/data/unit-definitions/a.cpp": source, "src/totala/core/include/a.h": pinned}
     expect_findings(scratch, "offset-comments", files, {
         ("src/game/m/a.cpp", 1, "offset-comment", "+0x1c"),
         ("src/game/m/a.cpp", 2, "offset-comment", "+3a"),
         ("src/game/m/a.cpp", 3, "offset-comment", "offset 0x10"),
         ("src/game/m/a.cpp", 6, "offset-comment", "+0c"),
-        ("src/data/unit-definitions/a.cpp", 1, "offset-comment", "+0x1c"),
-        ("src/data/unit-definitions/a.cpp", 2, "offset-comment", "+3a"),
-        ("src/data/unit-definitions/a.cpp", 3, "offset-comment", "offset 0x10"),
-        ("src/data/unit-definitions/a.cpp", 6, "offset-comment", "+0c"),
-        ("src/core/include/a.h", 2, "offset-comment", "+0x00"),
-        ("src/core/include/a.h", 3, "offset-comment", "+0x04"),
-        ("src/core/include/a.h", 7, "offset-comment", "+0x00"),
+        ("src/totala/data/unit-definitions/a.cpp", 1, "offset-comment", "+0x1c"),
+        ("src/totala/data/unit-definitions/a.cpp", 2, "offset-comment", "+3a"),
+        ("src/totala/data/unit-definitions/a.cpp", 3, "offset-comment", "offset 0x10"),
+        ("src/totala/data/unit-definitions/a.cpp", 6, "offset-comment", "+0c"),
+        ("src/totala/core/include/a.h", 2, "offset-comment", "+0x00"),
+        ("src/totala/core/include/a.h", 3, "offset-comment", "+0x04"),
+        ("src/totala/core/include/a.h", 7, "offset-comment", "+0x00"),
     }, {"offset-comment"})
 
 

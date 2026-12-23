@@ -17,7 +17,7 @@
 // Float matrices on the card would move vertices by a few 1/65536 of a pixel;
 // these functions do what the processor does, bit for bit, without a 64-bit
 // or floating-point operation, which the card's shading languages lack on
-// some devices. src/app/shaders/card_transform_compute.glsl is the same code
+// some devices. src/totala/app/shaders/card_transform_compute.glsl is the same code
 // line for line, and the card-transform check holds the two to each other.
 
 #include "oa/formats/objects3d.hpp"

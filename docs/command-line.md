@@ -720,7 +720,7 @@ frames paced and presented as a player's are, in place of a player: the main
 menu, SINGLE, SKIRMISH and START, so the skirmish is the one the
 preferences set up (its map, sides and rules), with the view file's
 players. The file's stage is played into the match as `--stage` plays one
-([the stage's lines](../src/app/README.md)), the +stats overlay is shown,
+([the stage's lines](../src/totala/app/README.md)), the +stats overlay is shown,
 the view is held at the file's zoom and centre and turned to its yaw and
 pitch, and the pointer rests over the battlefield's middle. The bench
 takes no input from the keyboard, the pointer, a finger, a pad or a pen,
@@ -2127,7 +2127,7 @@ file's `lockOptions`) arranged its players, so its room keeps 3.1c's rule:
 START waits for a remote player.
 
 <!-- netgame-launch-help checks that this table is the table of launch
-settings in src/app/netgame/launch_file.cpp, word for word. -->
+settings in src/totala/app/netgame/launch_file.cpp, word for word. -->
 
 | Field | Option | What it sets |
 |---|---|---|
@@ -2440,7 +2440,7 @@ The launch stays active for the whole run, and every battle room applies the
 file's options as it opens.
 
 <!-- netgame-launch-help checks that this table is the table of the keys of
-the -c file in src/app/netgame/launch_file.cpp, word for word. -->
+the -c file in src/totala/app/netgame/launch_file.cpp, word for word. -->
 
 | Key | Field | What the game does with it |
 |---|---|---|
@@ -2686,7 +2686,7 @@ The player's setup choices are restored when the run ends.
 and a stage file set up, with computer players. It starts the skirmish the
 preferences choose (its map, players, sides, computer players and unit
 limit), as a headless `--stage` run does, plays the stage file's lines
-([the stage's lines](../src/app/README.md)) and then measures every tick as
+([the stage's lines](../src/totala/app/README.md)) and then measures every tick as
 the other scenarios do. `--benchmark-units` and `--benchmark-map` are
 refused: the stage places the armies and the preferences choose the map.
 The report's `map` is the map played and `requested_units_per_side` is 0.

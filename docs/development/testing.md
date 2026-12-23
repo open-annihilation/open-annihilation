@@ -392,7 +392,7 @@ bare flag `native-render-tiers` and `native-demo-render-tiers` also set
 Enhanced anti-aliasing to 2x and 4x, where the card draws the battlefield
 into a world target at that factor and the check holds the battlefield to
 the target read back and reduced on the processor as the card reduces it
-(see [src/app/README.md](../../src/app/README.md)).
+(see [src/totala/app/README.md](../../src/totala/app/README.md)).
 `native-render-tiers-visual-rules` runs under a mod profile, written into
 its folder of the build tree, that turns the visual rules on over the
 installed game, and checks their overlays in every tier as well, the Full
@@ -1030,7 +1030,7 @@ computer player's economy left unread.
 ### The renderer
 
 The game makes its renderer by walking SDL's render drivers and makes it
-again when one fails while the game runs ([src/app](../../src/app/README.md)).
+again when one fails while the game runs ([src/totala/app](../../src/totala/app/README.md)).
 On the dummy video driver every hardware driver refuses, so these run on
 SDL's software renderer, with `SDL_RENDER_DRIVER` left unset so that the
 walk runs:
@@ -1143,7 +1143,7 @@ blowing up (`explosion-burning-wreck`), a building half built
 lights the tree as a weapon's hit does. It sets the low light itself, as
 the console's `Light` command does: no map of version 3.1c names a light
 direction of its own. Each scene reads its frame's draw list for what it
-is there to show. The manifest, `src/app/tests/render-corpus/digests.tsv`,
+is there to show. The manifest, `src/totala/app/tests/render-corpus/digests.tsv`,
 pins the tick, the world's digest, the Software frame and the Full 3D frame.
 
 Full 3D's frame is then held to the Software frame, over the battlefield:
@@ -1620,7 +1620,7 @@ show it at 640x480, then at 800x600 and 2560x1440. Each compares the
 window with its own drawing of the screen, its corners rounded as the OA
 layer rounds every window and dialog; a check that draws a screen straight
 rounds it the same way (`round_drawn_screen` in
-`src/app/oa_layer_check.hpp`).
+`src/totala/app/oa_layer_check.hpp`).
 
 `native-engine-settings` (`--check-engine-settings`) shows Settings over
 the main menu at 640x480, 800x600, 1280x720, 1920x1080 and 2560x1080, and
@@ -2654,7 +2654,7 @@ int main() {
   adding another variant. Otherwise link `oa-test-support` and use
   `OA_CHECK` from `oa/test/check.hpp`, which reports and counts failed
   checks as above; `main()` returns `oa::test::check_exit_status()`. The
-  registry harness in `src/ui/frontend/tests/test_support.hpp` (`OA_TEST`,
+  registry harness in `src/totala/ui/frontend/tests/test_support.hpp` (`OA_TEST`,
   `OA_GAME_DATA_TEST`, `OA_CHECK`) is the model a fuller shared one will
   follow.
 - Test code may use the whole C++20 standard library, and may throw, for
@@ -2712,7 +2712,7 @@ means it to:
 2. When the move is intended, update the constant in the same commit, and
    say in the commit message which values changed and why.
 
-`src/sim/match-runtime/tests/determinism_test.cpp` is the model: its header
+`src/totala/sim/match-runtime/tests/determinism_test.cpp` is the model: its header
 comment says what the pinned values cover and how to change them.
 
 ### Malformed input
@@ -2721,9 +2721,9 @@ Every decoder of file data or network messages has a test that feeds it
 malformed input: a stream that ends early, a count or offset that points
 past the end, a length that would need an allocation beyond the decoder's
 limit. The test checks that the decoder stops there, allocates nothing
-unbounded and reports the error it should. `src/present/tests/rle_test.cpp`
+unbounded and reports the error it should. `src/totala/present/tests/rle_test.cpp`
 is an example (`test_malformed_streams`). `net-wire-malformed`
-(`src/netgame/tests/wire_malformed_test.cpp`) also changes, cuts and splices
+(`src/totala/netgame/tests/wire_malformed_test.cpp`) also changes, cuts and splices
 real messages at random and feeds them to every network decoder; given
 .tad recordings, or directories of them, as arguments, it takes their
 packets as seeds too.

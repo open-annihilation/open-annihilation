@@ -4,9 +4,9 @@
 
 """Make the live renderer's shaders from their GLSL sources, or check them.
 
-The live renderer (src/app/renderer_live_gpu.cpp) draws through SDL's GPU
+The live renderer (src/totala/app/renderer_live_gpu.cpp) draws through SDL's GPU
 interface, which takes a shader in the language of the graphics interface it
-runs on. Each stage is written once, in Vulkan's GLSL, in src/app/shaders/:
+runs on. Each stage is written once, in Vulkan's GLSL, in src/totala/app/shaders/:
 
   live_scene_vertex.glsl      the scene's vertices
   live_scene_fragment.glsl    the scene's terrain, sprites, models and water
@@ -36,13 +36,13 @@ runs on. Each stage is written once, in Vulkan's GLSL, in src/app/shaders/:
                               shadows' map
 
 and this makes, for each, the forms the renderer embeds, in
-src/app/renderer_live_shaders.inc. The card's piece transforms
-(src/app/card_transform_gpu.cpp) have one compute stage of their own,
+src/totala/app/renderer_live_shaders.inc. The card's piece transforms
+(src/totala/app/card_transform_gpu.cpp) have one compute stage of their own,
 
   card_transform_compute.glsl each vertex placed through its pieces as the
                               model runtime places it, in 32-bit integers
 
-in src/app/card_transform_shaders.inc, made the same way. Each file is
+in src/totala/app/card_transform_shaders.inc, made the same way. Each file is
 made the same way:
 
   SPIR-V    glslangValidator compiles the source for Vulkan 1.0, its
@@ -77,9 +77,9 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SHADERS = ROOT / "src" / "app" / "shaders"
-OUTPUT = ROOT / "src" / "app" / "renderer_live_shaders.inc"
-CARD_OUTPUT = ROOT / "src" / "app" / "card_transform_shaders.inc"
+SHADERS = ROOT / "src" / "totala" / "app" / "shaders"
+OUTPUT = ROOT / "src" / "totala" / "app" / "renderer_live_shaders.inc"
+CARD_OUTPUT = ROOT / "src" / "totala" / "app" / "card_transform_shaders.inc"
 # Each stage: the source's name, its stage for glslangValidator, and the
 # name of the arrays the file gives it.
 STAGES = (

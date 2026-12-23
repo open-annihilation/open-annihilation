@@ -327,7 +327,7 @@ anything stands on it, so that overlapping shadows darken once and a
 unit's shadow lies under the trees and units beside it, and an aircraft's
 shadow has a soft edge; Off, each casts the game's own shadow with its
 unit or shot, a unit's the silhouette the processor blends
-(`ground_shadow` in `src/present/model`), over whatever was drawn before
+(`ground_shadow` in `src/totala/present/model`), over whatever was drawn before
 it, as the trees' and rocks' own shadows are drawn. The processor draws the game's own either
 way, and nothing a match shares, saves or records changes.
 
@@ -447,7 +447,7 @@ that many times larger, nearest-neighbour, with its hot spot on the pointer's
 point; the screens of the original game's front end no longer take the
 cursor in their 640 by 480 picture, and it is drawn above the picture
 instead, at the picture's scale times the choice
-([The OA layer](../../app/README.md#the-oa-layer)).
+([The OA layer](../../totala/app/README.md#the-oa-layer)).
 
 150% is drawn in the modern fonts, as the game's bitmap fonts take only
 whole steps, so the drop-down offers it, between 100% and 200%, only while
@@ -949,7 +949,7 @@ pixel of the game's 640 by 480 picture, at one of three size classes
 (`Dialog::size_class`, `kit::Notice::size_class`, `kit::Question::size_class`).
 A host chooses the class from the room it has and draws the dialog at a
 whole scale (`draw_dialog`'s placement); the OA layer chooses both from the
-window ([src/app](../../app/README.md#the-oa-layer)). The classes' sizes are
+window ([src/totala/app](../../totala/app/README.md#the-oa-layer)). The classes' sizes are
 the UI kit's metrics (`kit::compact_metrics`, `kit::regular_metrics`,
 `kit::large_metrics`, picked by `kit::metrics_of`):
 
@@ -1023,7 +1023,7 @@ is Compact at 3×, as 4× does not fit Compact in 1080 rows; on 1280 by 720
 
 In a match the dialog is laid out and drawn at a class and scale of its own
 (`OaLayer::match_dialog`, `window_placement::match_window`,
-[src/app](../../app/README.md#the-oa-layer)), never drawn at 1× and
+[src/totala/app](../../totala/app/README.md#the-oa-layer)), never drawn at 1× and
 enlarged. Its scale is the layer's on the match's canvas, the Interface
 size's or Auto's with Auto's step down, capped by HUD scaling, as the
 dialog always was: above the side column's scale it is the largest whole

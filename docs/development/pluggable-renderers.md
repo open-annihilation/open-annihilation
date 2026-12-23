@@ -30,7 +30,7 @@ and enabled by default, with separate Graphics switches in either view.
 
 ## Fit with the engine
 
-The [Full tier](../../src/app/runtime_full.cpp) already uses
+The [Full tier](../../src/totala/app/runtime_full.cpp) already uses
 [GPU asset preparation](../../src/present/gpu-world/README.md) for terrain,
 sprites and model meshes. Its [card commands](../../src/app/card/README.md)
 carry projected 2D vertices. That path stays, and so does the picture the
@@ -69,7 +69,7 @@ sprite yet.
 
 The app owns renderer selection, input and fallback
 ([renderer_registry.hpp](../../src/app/shell/include/oa/app/shell/renderer_registry.hpp),
-[renderer_hooks.hpp](../../src/app/renderer_hooks.hpp)). Those hooks say
+[renderer_hooks.hpp](../../src/totala/app/renderer_hooks.hpp)). Those hooks say
 which renderer is up. The seam says how a frame is drawn once it is.
 Renderer implementations read canonical state and shared decoded assets;
 they own graphics resources and presentation-only caches. They must not
@@ -87,7 +87,7 @@ or the rest of the presentation outside those pictures.
 
 Dynamic library loading and a stable external binary interface stay
 deferred. Future extension registration should use the existing
-[extension boundary](../../src/app/include/oa/app/extension.hpp), with the
+[extension boundary](../../src/totala/app/include/oa/app/extension.hpp), with the
 required contract version change. Graphics access must follow the engine's
 [runtime loading rule](conventions.md#link-no-graphics-api).
 
@@ -128,8 +128,8 @@ placed by the processor, or refused). `select_renderer` takes the asked
 renderer, or the first along its fallback chain whose needs that offer
 meets.
 
-The runtime's side ([renderer_hooks.hpp](../../src/app/renderer_hooks.hpp),
-[runtime_renderers.cpp](../../src/app/runtime_renderers.cpp)) gives each
+The runtime's side ([renderer_hooks.hpp](../../src/totala/app/renderer_hooks.hpp),
+[runtime_renderers.cpp](../../src/totala/app/runtime_renderers.cpp)) gives each
 renderer hooks: an availability probe, `up`, `attach`, a part of each frame,
 and `detach`. Each renderer builds on the one it falls back to: switching
 detaches from the top what the new renderer does not build on, then attaches
@@ -148,7 +148,7 @@ accelerated-unusable (now Software), full-unusable (now Hardware 2D) and
 full-3d-unusable (still Full 3D, with less of its turned view). Full 3D
 checks itself once per 3D device,
 adapter and engine build
-([full_3d_check.hpp](../../src/app/full_3d_check.hpp)): at the first frame
+([full_3d_check.hpp](../../src/totala/app/full_3d_check.hpp)): at the first frame
 of a match in its own window it places a small scene of piece chains with
 the turned view's compute pass, and holds every vertex, bit for bit, to
 where the processor places it. A pass is cached as `full-3d-checked`. A
@@ -235,7 +235,7 @@ Graphics settings keep is written or removed (see
 
 ## The main visual risk
 
-The [classic camera](../../src/present/world-renderer/src/camera.cpp)
+The [classic camera](../../src/totala/present/world-renderer/src/camera.cpp)
 projects approximately as `screen_x = x`, `screen_y = z - height / 2`,
 before camera offset, zoom and integer rounding. A conventional overhead
 camera will not reproduce that picture.
@@ -571,9 +571,9 @@ over units. Order markers remain overlays, as in the classic view.
 The preview draws through SDL's GPU interface on Metal or Vulkan: SDL
 chooses Metal on Apple systems and Vulkan elsewhere, and `SDL_GPU_DRIVER`
 names one. Each stage is written once, in Vulkan's GLSL, in
-`src/app/shaders/`; `tools/make_live_shaders.py` compiles it to SPIR-V and,
+`src/totala/app/shaders/`; `tools/make_live_shaders.py` compiles it to SPIR-V and,
 through SPIR-V, to Metal shading language, in
-`src/app/renderer_live_shaders.inc`, which is committed, so the build needs
+`src/totala/app/renderer_live_shaders.inc`, which is committed, so the build needs
 no shader tools, and the `live-shaders` check makes it afresh where the
 tools are installed. Windows's own graphics interface has no form yet: on
 Windows the preview needs a Vulkan driver. On a Mac, Vulkan through a translation layer such as

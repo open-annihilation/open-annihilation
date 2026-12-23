@@ -50,9 +50,9 @@ ARG1_SCOPED = {
 # filled takes the hooks first, so it is not in this list.
 FILLED_ARG0 = (
     "src/ui/engine-settings/",
-    "src/ui/frontend-multiplayer/",
+    "src/totala/ui/frontend-multiplayer/",
     "src/ui/map-browser/",
-    "src/app/runtime_map_browser.cpp",
+    "src/totala/app/runtime_map_browser.cpp",
 )
 # language_notice.cpp's shown looks its argument up. The Library's shown
 # does not use this rule.
@@ -619,16 +619,17 @@ def module_of(rel: str) -> str | None:
         ("src/ui/library/", "library"),
         ("src/ui/engine-settings/", "engine-settings"),
         ("src/ui/map-browser/", "map-browser"),
-        ("src/ui/frontend-multiplayer/", "get-map"),
+        ("src/totala/ui/frontend-multiplayer/", "get-map"),
         ("src/app/package-install/", "package-install"),
         ("src/ui/game-files/", "game-files"),
         ("src/ui/folder-chooser/", "folder-chooser"),
         ("src/ui/touch-hud/", "touch-hud"),
         ("src/ui/photo-panel/", "photo-panel"),
-        ("src/netgame/match/", "net-match"),
+        ("src/totala/netgame/match/", "net-match"),
         ("src/ui/kit/", "engine-settings"),
         ("src/data/mod-profile/", "engine-settings"),
         ("src/app/", "app"),
+        ("src/totala/app/", "app"),
     )
     for prefix, module in order:
         if rel.startswith(prefix):
@@ -728,7 +729,7 @@ MODULES = (
     (
         "get-map",
         "oa::ui::frontend_multiplayer",
-        "src/ui/frontend-multiplayer/include/oa/ui/frontend_multiplayer/interface_words.hpp",
+        "src/totala/ui/frontend-multiplayer/include/oa/ui/frontend_multiplayer/interface_words.hpp",
         "Get Map",
         False,
     ),
@@ -763,7 +764,7 @@ MODULES = (
     (
         "net-match",
         "oa::netgame::match",
-        "src/netgame/match/include/oa/netgame/match/interface_words.hpp",
+        "src/totala/netgame/match/include/oa/netgame/match/interface_words.hpp",
         "network play's notices",
         False,
     ),
@@ -777,7 +778,7 @@ MODULES = (
     (
         "app",
         "oa::app",
-        "src/app/include/oa/app/interface_words.hpp",
+        "src/totala/app/include/oa/app/interface_words.hpp",
         "the shell around the screens",
         False,
     ),

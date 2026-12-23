@@ -63,10 +63,10 @@ game.
 ### Implementation notes
 
 - Minimap: `RadarContactHost::allied_units_shown`
-  (`src/present/world-renderer/include/oa/present/world_renderer/world_radar.hpp`), set in
-  `src/app/runtime_radar.cpp`; the full-screen map reads the rule in `src/app/runtime_megamap.cpp`.
-- Unit panel: `UnitPanelHooks::allied_units_shown` (`src/ui/hud/include/oa/ui/hud/unit_panel.hpp`,
-  `src/ui/hud/src/unit_panel.cpp`), set in `src/app/runtime_hud.cpp`.
+  (`src/totala/present/world-renderer/include/oa/present/world_renderer/world_radar.hpp`), set in
+  `src/totala/app/runtime_radar.cpp`; the full-screen map reads the rule in `src/totala/app/runtime_megamap.cpp`.
+- Unit panel: `UnitPanelHooks::allied_units_shown` (`src/totala/ui/hud/include/oa/ui/hud/unit_panel.hpp`,
+  `src/totala/ui/hud/src/unit_panel.cpp`), set in `src/totala/app/runtime_hud.cpp`.
 - It reads the profile's `ui.allied_unit_display`.
 - Tests: `world-radar` (`compose_allied_units`) and `ui-hud-unit-panel` (`test_allied_units`).
 

@@ -40,7 +40,7 @@ class ScriptFailure(Exception):
 
 def ridge_stage(mod_dir):
     """T04's RIDGEW300 stage when the fixture or the tree already has one."""
-    roots = [mod_dir, REPO / "tools", REPO / "tests", REPO / "src" / "app"]
+    roots = [mod_dir, REPO / "tools", REPO / "tests", REPO / "src" / "totala" / "app"]
     for root in roots:
         if not root.is_dir():
             continue

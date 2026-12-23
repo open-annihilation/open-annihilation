@@ -48,9 +48,9 @@ The yard is part of the loaded unit definitions, so every machine builds it. Eve
 
 ### Implementation notes
 
-- The FBI loader reads the switch through `data::defs::YardMapRules::mobile_units`, filled by `data::defs::yard_map_rules` from the rules record field `units.mobile_unit_yardmap.enabled` (`src/data/defs/include/oa/data/defs/unit_def_loader.hpp`). `load_yard_map` in `src/data/defs/src/unit_def_loader.cpp` compiles the yard.
-- `resolve_runtime_metadata` in `src/data/unit-definitions/src/unit_definitions.cpp` turns the compiled block into the type's yard cells. The app passes the rules in `src/app/runtime_skirmish_start.cpp` and `src/app/runtime_console.cpp`.
-- The site test that reads the yard is `Match::building_site` in `src/sim/match-runtime/src/tick_construction.cpp`, through `Match::build_yard` in `src/sim/match-runtime/src/unit_rules.cpp`.
+- The FBI loader reads the switch through `data::defs::YardMapRules::mobile_units`, filled by `data::defs::yard_map_rules` from the rules record field `units.mobile_unit_yardmap.enabled` (`src/totala/data/defs/include/oa/data/defs/unit_def_loader.hpp`). `load_yard_map` in `src/totala/data/defs/src/unit_def_loader.cpp` compiles the yard.
+- `resolve_runtime_metadata` in `src/totala/data/unit-definitions/src/unit_definitions.cpp` turns the compiled block into the type's yard cells. The app passes the rules in `src/totala/app/runtime_skirmish_start.cpp` and `src/totala/app/runtime_console.cpp`.
+- The site test that reads the yard is `Match::building_site` in `src/totala/sim/match-runtime/src/tick_construction.cpp`, through `Match::build_yard` in `src/totala/sim/match-runtime/src/unit_rules.cpp`.
 - Tested by `unit-definitions` (`yard_maps_follow_the_unit_rules`), which loads mobile units and buildings with and without the key under each combination of this hack and `units.skip-empty-yardmap`.
 
 ## Full configuration schema

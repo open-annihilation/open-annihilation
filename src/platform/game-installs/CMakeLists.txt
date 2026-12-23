@@ -19,5 +19,5 @@ if(BUILD_TESTING)
     oa-test-support oa-options)
   add_test(NAME platform-game-installs COMMAND oa-platform-game-installs-test)
 endif()
-# The copy of a 0.7 home folder is src/app/installed_release_test.cpp. It calls
+# The copy of a 0.7 home folder is src/totala/app/installed_release_test.cpp. It calls
 # this library and the application's lookups, which are defined after this directory.

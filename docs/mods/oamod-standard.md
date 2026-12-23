@@ -1560,9 +1560,9 @@ The engine loads and applies a profile in these steps. The module documents
 describe each in more detail:
 [src/formats/oamod](../../src/formats/oamod/README.md) (the YAML reader),
 [src/data/mod-profile](../../src/data/mod-profile/README.md) (the registry
-and the resolver), [src/data/match-rules](../../src/data/match-rules/README.md)
+and the resolver), [src/totala/data/match-rules](../../src/totala/data/match-rules/README.md)
 (the rule records), [src/data/limits](../../src/data/limits/README.md) (the
-limits) and [src/app](../../src/app/README.md#mod-profile-and-mod-folders)
+limits) and [src/totala/app](../../src/totala/app/README.md#mod-profile-and-mod-folders)
 (files, folders and the runtime).
 
 1. **Finding.** While it inspects the game folder, before it mounts any

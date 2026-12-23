@@ -56,8 +56,8 @@ In a network game the machine that hosts the computer player runs its AI and app
 
 ### Implementation notes
 
-- The rules record is `AiBuilderWithholdThreshold` (`rules.ai.builder_withhold_threshold.builders`) in `src/data/match-rules/include/oa/data/match_rules/records.inc`.
-- `run_construction` in `src/sim/ai/src/computer_player.cpp` compares it with the player's builder count (`builder_count`, counted in `src/sim/ai/src/computer_knowledge.cpp`). The idle circling keeps its own limit of five (`commander_patrol_quota`).
+- The rules record is `AiBuilderWithholdThreshold` (`rules.ai.builder_withhold_threshold.builders`) in `src/totala/data/match-rules/include/oa/data/match_rules/records.inc`.
+- `run_construction` in `src/totala/sim/ai/src/computer_player.cpp` compares it with the player's builder count (`builder_count`, counted in `src/totala/sim/ai/src/computer_knowledge.cpp`). The idle circling keeps its own limit of five (`commander_patrol_quota`).
 - Tests: ctest `ai-computer-player` (`test_builder_withhold_threshold`) and `match-computer-build` (`computer_rules_through_the_match`).
 
 ## Full configuration schema
