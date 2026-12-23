@@ -18,7 +18,7 @@ namespace oa::kingdoms::sim::features {
 namespace {
 
 constexpr uint8_t burning = 1;
-constexpr uint8_t reclaimed = 2;
+constexpr uint8_t reclaimed = PlacementAccess::reclaimed_bit;
 constexpr uint8_t has_shadow = 4;
 constexpr uint8_t remote = 8;
 constexpr uint32_t network_session = 3;
