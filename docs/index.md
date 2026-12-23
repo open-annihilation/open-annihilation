@@ -257,11 +257,12 @@ Every document in the repository, by what you want to do.
   layout of the tree, the checks and what to do when one fails, and how a
   change gets in (the licence of contributions, pull requests and review).
 - [development/conventions.md](development/conventions.md): the rules every
-  change follows, each with its reason, examples and the directories it
-  covers.
+  change follows, each with its reason, examples, the directories it
+  covers and the game it binds: Total Annihilation 3.1c, Kingdoms 4.0BB or
+  both.
 - [development/testing.md](development/testing.md): running the tests and
-  checks, and writing a new test: the kinds of test, the installed game
-  (`OA_GAME_DIR`), network play's tests, pinned values and malformed
+  checks, and writing a new test: the kinds of test, the installed games
+  (`OA_GAME_DIR` and `OA_KINGDOMS_GAME_DIR`), network play's tests, pinned values and malformed
   input.
 - [AGENTS.md](../AGENTS.md): the working process for AI coding agents; the
   rules it points to are in [development/conventions.md](development/conventions.md).

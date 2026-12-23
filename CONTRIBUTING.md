@@ -28,8 +28,9 @@ the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Before you start
 
-- Open Annihilation plays Total Annihilation 3.1c from the player's own
-  installed copy and matches the 3.1c game's behaviour and save files. A
+- Open Annihilation plays Total Annihilation 3.1c and Total Annihilation:
+  Kingdoms (4.0BB) from the player's own
+  installed copy and matches each game's behaviour and save files. A
   change that alters what a save file holds, which game data is read and how
   it is decoded, or the results of the simulation needs an issue first, so
   that the reason can be agreed before the work is done.
@@ -46,13 +47,21 @@ the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## The engine today
 
-The engine is a portable engine that plays **Total Annihilation 3.1c** from
+The engine is a portable engine that plays **Total Annihilation 3.1c** and
+**Total Annihilation: Kingdoms** (4.0BB) from
 the player's own installed copy of the game, on macOS, Windows and Linux. It
-aims to match the 3.1c game's behaviour and its save files: campaigns,
+aims to match each game's behaviour and its save files: campaigns,
 skirmish, computer players, simulation, unit scripts, rendering, sound and
 save/load.
 
-It is a work in progress. The frontend, skirmish, campaign and network matches run,
+It is a work in progress, and Kingdoms is the younger part: its menus,
+skirmish and network games between copies of Open Annihilation run, its
+campaign is not complete, and it does not play with the original game over a
+network. [The Kingdoms page](docs/kingdoms/README.md) says what plays and what
+is missing. Its records are in `src/kingdoms/core` and its application in
+`src/kingdoms/app`. The rest of this section describes Total Annihilation.
+
+The frontend, skirmish, campaign and network matches run,
 with land units, ships, submarines, hovercraft, aircraft and transports; some
 parts of the game are still missing, and unsupported actions report their
 status instead of failing silently.
@@ -102,26 +111,35 @@ python3 tools/bootstrap_page_fonts.py --deps local/deps
 python3 tools/bootstrap_accesskit.py
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug \
     -DCMAKE_PREFIX_PATH="$PWD/local/deps/sdl-install" \
-    -DOA_GAME_DIR="/path/to/Total Annihilation"
+    -DOA_GAME_DIR="/path/to/Total Annihilation" \
+    -DOA_KINGDOMS_GAME_DIR="/path/to/Kingdoms"
 cmake --build build --parallel 8
 ctest --test-dir build --output-on-failure
 ```
 
 Tests state their expected values plainly: constants, the game data of an
-installed copy, or behaviour. Tests that need the game data read the
-installation named by `OA_GAME_DIR`: the absolute path of the Total
-Annihilation 3.1c folder that holds `totala1.hpi`, set in the environment or
-passed to CMake as `-DOA_GAME_DIR=PATH`. A build tree keeps the value it was
+installed copy, or behaviour. Tests that need the game data read an
+installation of their game, named by an absolute path set in the environment
+or passed to CMake with `-D`:
+
+- `OA_GAME_DIR`: the Total Annihilation 3.1c folder that holds `totala1.hpi`;
+- `OA_KINGDOMS_GAME_DIR`: the Kingdoms folder that holds `data.hpi` and
+  `IPData.hpi`.
+
+Name the installation of every game your change touches: a change to a shared
+module (anything under `src` outside `src/totala` and `src/kingdoms`) runs both
+games' tests. A build tree keeps the values it was
 configured with; an empty entry takes the environment variable on the next
 configure, and `-DOA_GAME_DIR=PATH` replaces any other. The tests read the
 installation's archives as the game does, so an ordinary installation is
 enough. Without one, each of those tests prints what it skipped and exits with
 code 77, which ctest reports as skipped, not passed; say in the pull request
-if they did not run. Configure with `-DOA_REQUIRE_GAME_DATA=ON` to make a
+if they did not run. Configure with `-DOA_REQUIRE_GAME_DATA=ON`, or
+`-DOA_REQUIRE_KINGDOMS_GAME_DATA=ON` for Kingdoms, to make a
 missing installation fail instead: a test that skips because the installation
 lacks optional content, such as a music folder, still reports skipped. The
-native checks, which run the game headless over the installation, are added
-only when `OA_GAME_DIR` names one.
+native checks, which run the game headless over an installation, are added
+only when that game's variable names one.
 
 Two more options serve checking builds: `-DOA_REQUIRE_GAME=ON` stops the
 configure when the `oa-game` target cannot be built (it needs the SDL3 shell,
@@ -179,7 +197,8 @@ for your Total Annihilation folder in the system's folder dialog, checks that
 it holds the game's archives and remembers it; `--choose-game-dir` asks again,
 and `--game-dir PATH` names one without remembering it; `./run.sh` also
 takes the `OA_GAME_DIR` environment variable and passes it on as
-`--game-dir`. A headless or scripted run never asks and never reads your
+`--game-dir`. `./run.sh --game kingdoms` plays Kingdoms, and takes
+`OA_KINGDOMS_GAME_DIR` in its place. A headless or scripted run never asks and never reads your
 remembered folder: it needs `--game-dir PATH`, or a `--preferences-file`
 that holds a folder.
 `./run.sh --help` lists the options, including `--skip-intro`, `--mute`,
@@ -216,7 +235,8 @@ oa-tool decode-pcx INPUT.pcx OUTPUT.ppm|OUTPUT.png
 | `branding` | The Open Annihilation icon and the icons made from it (`tools/make_icons.py`); not under the project's licence (see [COPYRIGHT](COPYRIGHT)) |
 | `res` | Pictures the game carries: the two main menus the game picker shows ([res/README.md](res/README.md)) |
 
-The other rows hold what both games use. Within a game's folder and outside
+The other rows hold what both games use, and use nothing of either game's;
+nor does one game use the other's. Within a game's folder and outside
 it, a module uses modules of its own group and of the groups above it in this
 table, after the canonical records, except that the platform layer and the formats do not use each other
 and the simulation does not use the platform layer. The `engine-layout`
@@ -224,14 +244,21 @@ test (`tools/check_layout.py`) holds the tree to this order.
 
 ## Extending the engine
 
-The game takes optional features through a table of function pointers,
-`src/totala/app/include/oa/app/extension.hpp`, which each extension library fills
-once at startup. Network play is one: the engine always registers its
+The game takes optional features through tables of function pointers, which
+each extension library fills once at startup:
+
+- the shell's, `src/app/shell/include/oa/app/shell/extension.hpp`, active
+  whichever game plays;
+- Total Annihilation's, `src/totala/app/include/oa/app/extension.hpp`;
+- Kingdoms', `src/kingdoms/app/include/oa/kingdoms/app/extension.hpp`.
+
+Each has a version of its own. Total Annihilation's network play is an
+extension: the engine always registers its
 library, `oa-app-netgame`. A project that adds the engine with
 `add_subdirectory` registers its own extension libraries with
 `oa_add_extension` (`cmake/OaExtensions.cmake`), and the engine combines
-their tables. [src/totala/app/README.md](src/totala/app/README.md) describes the table and
-how it changes.
+their tables. [src/totala/app/README.md](src/totala/app/README.md) describes Total
+Annihilation's table and how it changes.
 
 ## Documenting code
 
@@ -248,8 +275,8 @@ changes, units), and then has:
   lower-case phrase with no full stop that states units, written
   `@param[out]` or `@param[in,out]` when the function writes through it;
 - `@return` for every function that returns a value;
-- `@quirk` for 3.1c behaviour the engine keeps on purpose, described in game
-  terms.
+- `@quirk` for behaviour of the original game the engine keeps on purpose,
+  described in game terms; in a shared module it names the game.
 
 Every record field, constant and flag bit is named by what it holds: by the
 engine's use of it, by marked evidence (a tentative name has `?` at the
@@ -269,8 +296,10 @@ record and function.
 
 The full ctest of [Build and test](#build-and-test) runs every test,
 including the source checks (`doc-links`, `style-ratchet`, `format-check`
-and `licensing-check`). Run it in a build configured with `OA_GAME_DIR`
-before asking for review.
+and `licensing-check`). Before asking for review, run it in a build configured
+with the installation of every game the change touches: `OA_GAME_DIR` for
+`src/totala`, `OA_KINGDOMS_GAME_DIR` for `src/kingdoms`, and both for a shared
+module.
 
 To rerun one check, name it: `ctest --test-dir build -R doc-links`. The
 scripts behind the source checks also run on their own, for example
@@ -333,10 +362,13 @@ your GitHub account, so that your commits are credited to you.
 
 1. [docs/development/conventions.md](docs/development/conventions.md): the code conventions in
    full, and [docs/development/testing.md](docs/development/testing.md): running and writing tests.
-2. [src/totala/core/README.md](src/totala/core/README.md): the canonical game records
-   every system shares.
-3. [src/totala/app/README.md](src/totala/app/README.md): the game application, how to add a
-   screen or overlay, and the extension table.
+2. [src/totala/core/README.md](src/totala/core/README.md): the canonical records
+   every system of Total Annihilation shares. Kingdoms' are described by the
+   module, starting with
+   [src/kingdoms/core/unit/README.md](src/kingdoms/core/unit/README.md).
+3. [src/totala/app/README.md](src/totala/app/README.md): Total Annihilation's
+   application, how to add a screen or overlay, and its extension table.
+   [src/kingdoms/app/README.md](src/kingdoms/app/README.md) is Kingdoms'.
 4. The README of the module you are changing, such as
    [src/formats/tdf/README.md](src/formats/tdf/README.md) or
    [src/totala/sim/match-runtime/README.md](src/totala/sim/match-runtime/README.md),

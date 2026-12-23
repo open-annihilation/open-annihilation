@@ -19,11 +19,14 @@ prepared tree other than `local/deps`. Then:
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug \
     -DCMAKE_PREFIX_PATH="$PWD/local/deps/sdl-install" \
     -DOA_GAME_DIR="/path/to/Total Annihilation" \
+    -DOA_KINGDOMS_GAME_DIR="/path/to/Kingdoms" \
   && cmake --build build --parallel 8 \
   && ctest --test-dir build --output-on-failure
 ```
 
-That one command runs every test and every source check.
+That one command runs every test and every source check. Leave out the
+installation of a game you do not have: its game-data tests then skip and its
+native checks are not added.
 
 Validate in the Check build: `-DCMAKE_BUILD_TYPE=Check` (in a build
 directory such as `build-check`) compiles with optimisation but keeps every
@@ -33,7 +36,7 @@ several times faster, since most of a Debug run is unoptimised library code.
 Keep Debug for stepping through code in a debugger. `CMakePresets.json`
 names both, and a sanitizer build (`cmake --preset check`, then
 `cmake --build --preset check` and `ctest --preset check`); put your
-`OA_GAME_DIR`, compiler launcher and job count in a `CMakeUserPresets.json`
+`OA_GAME_DIR` and `OA_KINGDOMS_GAME_DIR`, compiler launcher and job count in a `CMakeUserPresets.json`
 that inherits them, which Git ignores. The Clang check
 of the documentation blocks in public headers is the build target
 `oa-doc-check`, which the test `doc-check` builds (see
@@ -43,31 +46,50 @@ of the documentation blocks in public headers is the build target
 |---|---|
 | run tests in parallel | `ctest --test-dir build -j 8 --output-on-failure` |
 | run the tests whose names match a pattern | `ctest --test-dir build -R 'sim-detection'` |
+| run the tests that read or play Kingdoms | `ctest --test-dir build -R '^(native-)?(kingdoms\|games)-'` |
 | see one test's full output | `ctest --test-dir build -R '^match-determinism$' -V` |
 | list the tests without running them | `ctest --test-dir build -N` |
 | run only the source checks | `ctest --test-dir build -R 'doc-links\|runtime-surface\|style-ratchet\|format-check\|licensing-check'` |
 
 Before asking for review, run the whole suite once in a build configured
-with `OA_GAME_DIR`, and say in the pull request whether the game-data tests
-ran.
+with the installation of every game the change touches, and say in the pull
+request which games' tests ran:
 
-### The installed game
+| The change is to | Configure with |
+|---|---|
+| `src/totala` | `OA_GAME_DIR` |
+| `src/kingdoms` | `OA_KINGDOMS_GAME_DIR` |
+| a shared module (any other under `src`), the build files or the tests' support code | both |
 
-`OA_GAME_DIR` names an ordinary Total Annihilation 3.1c installation: the
-absolute path of the folder that holds `totala1.hpi`. Set it in the
-environment or pass it to CMake as `-DOA_GAME_DIR=PATH`. A build tree keeps
+### The installed games
+
+Each game's tests read an ordinary installation of that game, named by its own
+variable:
+
+| Game | Variable | The folder it names | Makes a missing one fail |
+|---|---|---|---|
+| Total Annihilation 3.1c | `OA_GAME_DIR` | holds `totala1.hpi` | `-DOA_REQUIRE_GAME_DATA=ON` |
+| Kingdoms 4.0BB | `OA_KINGDOMS_GAME_DIR` | holds `data.hpi` and `IPData.hpi` | `-DOA_REQUIRE_KINGDOMS_GAME_DATA=ON` |
+
+Set the variable to an absolute path in the
+environment or pass it to CMake, as in `-DOA_GAME_DIR=PATH`. A build tree keeps
 the value it was configured with; an empty entry takes the environment
 variable on the next configure. The tests read the installation's archives
 as the game does, so nothing needs to be extracted.
 
-Without an installation, each game-data test prints one line saying what it
+Without its installation, each game-data test prints one line saying what it
 skipped and exits with code 77, which ctest reports as skipped, not passed.
-Configure with `-DOA_REQUIRE_GAME_DATA=ON` to make a missing installation a
-failure instead; a test that skips because the installation lacks optional
-content (a music folder, say) still reports skipped.
+Configure with the option in the table's last column to make a missing
+installation a failure instead; a test that skips because the installation
+lacks optional content (a music folder, say) still reports skipped.
 
-The native checks, which run the game headless over the installation, are
-added only when `OA_GAME_DIR` names one at configure time. The game is
+Some Kingdoms tests compare with recorded games in the folder
+`OA_KINGDOMS_CORPUS_DIR` names. Without it they always skip, also when the
+installation is required.
+
+The native checks, which run the game headless over an installation, are
+added only when that game's variable names one at configure time. A check that
+plays both games needs both. The game is
 `open-annihilation` (`open-annihilation.exe` on Windows, and on macOS the
 executable inside the application bundle `open-annihilation.app`), the file
 the `oa-game` target builds; tests start it through `$<TARGET_FILE:oa-game>`.
@@ -2337,8 +2359,8 @@ and the bar at three window sizes are in `docs/images/progress/`.
 | Unit | Exercises one module with inputs the test builds itself | `sim-detection`, `tdf-parser` |
 | Characterisation | Pins what a decoder, raster routine or table does today, edge cases stated byte by byte and seeded sweeps pinned by digest | `present-rle`, `hpi-read-node` |
 | Pinned values | Pins digests or bytes that must not move: a whole match, the random streams, the bytes the writers produce | `match-determinism`, `match-shared-random`, `hpi-writer-golden`, `persist-bank-golden` |
-| Game data | Reads the installed game named by `OA_GAME_DIR` | `unit-definitions-data`, `installed-content` |
-| Native | Runs the game headless over the installation and checks what it does | `native-saveload`, `native-saveload-limits`, `native-trace` |
+| Game data | Reads the installed game named by `OA_GAME_DIR`, or by `OA_KINGDOMS_GAME_DIR` for Kingdoms | `unit-definitions-data`, `installed-content`, `kingdoms-app-data` |
+| Native | Runs the game headless over the installation and checks what it does | `native-saveload`, `native-saveload-limits`, `native-trace`, `native-kingdoms-main-menu` |
 | Demo | Runs the game headless over the demo's data, unpacked from the installer `OA_DEMO_INSTALLER` names, and checks what it does | `native-demo-installer`, `native-demo-mission-ac01` |
 | Extension boundary | Checks the extension table and the `Runtime` members an extension may add | `extension-layout-mismatch`, `runtime-surface-names` |
 | Source checks | Check the tree's files against the conventions | `doc-links`, `style-ratchet`, `licensing-check` |
@@ -2585,7 +2607,9 @@ with several tests adds each one's case, `<group>-<module>-<case>`), so that
 word `test`; it ends in `-data` when the case reads the installed game and
 in `-selftest` when a check tests itself, and begins with `native-` exactly
 when it is a native check: its command is the game or a
-`tools/check_native_*.py` script. `ctest-names` checks these against the
+`tools/check_native_*.py` script. A test of Kingdoms starts with `kingdoms-`
+or `native-kingdoms-`, and one that reads both games with `games-` or
+`native-games-`. `ctest-names` checks these against the
 [naming rule](conventions.md#naming). Tests that span modules live
 under `tests/` at the root: `tests/content` for the installed-content sweep
 and the installed TDF readers, and `tests/extension` for the extension
@@ -2740,6 +2764,17 @@ A test that reads the installed game:
 3. is registered with `oa_add_game_data_test(<name> <command...>)`, or with
    `oa_game_data_tests(<tests...>)` after `set_tests_properties`, from
    `cmake/OaGameData.cmake`.
+
+A test that reads Kingdoms does the same with that game's names:
+`require_kingdoms_game_directory()`, which fails the test under
+`OA_REQUIRE_KINGDOMS_GAME_DATA`, and
+`oa_add_kingdoms_game_data_test(<name> <command...>)` or
+`oa_kingdoms_game_data_tests(<tests...>)` from
+`cmake/OaKingdomsGameData.cmake`. A native check of Kingdoms is registered with
+`oa_add_kingdoms_native_check(<name> <command...>)` from the same file, and one
+that reads recorded games takes `require_kingdoms_corpus_directory()` and
+`oa_add_kingdoms_corpus_test(<name> <command...>)`. A test of a shared module
+that reads both games marks itself with both files' functions.
 
 Never bake an installation's path into a compile definition. A test program
 that has self-contained cases as well as game-data ones runs the game-data
