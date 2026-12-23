@@ -11650,6 +11650,23 @@ class Runtime final : public menu::Host,
     /// Otherwise no pack is drawn, whatever another mod's folder holds.
     /// @return zero when each pack drew as it should
     int check_mod_packs();
+    /// One windowless match with a graphics pack whose model lists surfaces,
+    /// the example pack, and two Arm commanders of different owners, drawn by
+    /// Full 3D with its camera not turned. Each frame is the second drawn
+    /// after the pack changed, since that view binds a pack after its first.
+    /// With the surfaces, each block of the body's picture shows the pack's
+    /// colour at a named point of both commanders, and each block of the
+    /// owner's part a colour of that owner's team textures and of no other's.
+    /// Without them, before and after, the frame is the same, and its squares
+    /// show the shipped torso's most common face. With the head kept, the
+    /// drawn head is the commander's own piece, with its points, faces,
+    /// textures and owner's colour, and shows the colours of the commander's
+    /// own model at the middle of each named face. A kept piece the commander
+    /// has not got leaves the commander's own model drawn.
+    ///
+    /// @param example the folder of the pack, as the source tree holds it
+    /// @return zero when each frame drew as it should
+    int check_pack_surfaces(const std::filesystem::path& example);
 
     /// Frees the Full tier's presentation.
     ///
@@ -20926,6 +20943,14 @@ class Runtime final : public menu::Host,
     /// @param use the kind of picture
     /// @return the colours, valid until the match's palette or models change
     [[nodiscard]] oa::present::ColourTables picture_colours(oa::present::PictureUse use);
+
+    /// Works out again the indices each team's colour is drawn in
+    /// (oa::present::model::team_ramps) for the profile's
+    /// GameRenderProfile::team_ramp, and writes the team-coloured parts of the
+    /// match's replacement models again from them. Called when a match's
+    /// textures are loaded and after its team colours change; does nothing
+    /// before a match's renderer state is made. [runtime_match_render.cpp]
+    void refresh_team_ramps();
 
     /// Drops every cached model image and building silhouette, which are built again from their
     /// pieces at the next draw.

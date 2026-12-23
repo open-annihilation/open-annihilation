@@ -36,6 +36,9 @@ library `oa-formats-graphics-pack`.
   surfaces with the model's file, read by `src/formats/gltf` with
   `Detail::surfaces`. It returns the first fault, or nothing. The installer
   calls it.
+- `model_kept_piece_problem` (the same header) returns the first kept piece
+  the model's file has no node for, ignoring ASCII case, or nothing. The
+  installer calls it, so `oa-tool pack` and `check` refuse such a pack.
 - `describe` writes `oagfx.yaml:<line>:<column>: <key>: <message>`.
 - `canonical_archive_name`, `archive_names_equal` and `archive_name_hash` are
   the path rules the pack and the enhanced-asset lookup share. The comparison
@@ -61,5 +64,5 @@ Damage Flash, each with its manifest.
 optional field, a key the standard does not name, and the path rules
 (`textures\Logo.PCX` is the stored path `textures/logo.pcx`; a path without
 the extension is a different name). It also covers a model's surfaces and
-kept pieces, each refusal with its line and column, and a model's file that
-does not fit its surfaces.
+kept pieces, each refusal with its line and column, a model's file that
+does not fit its surfaces, and one with no node for a kept piece.

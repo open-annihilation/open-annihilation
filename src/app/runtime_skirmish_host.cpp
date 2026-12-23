@@ -953,6 +953,7 @@ void Runtime::apply_colour_vision() {
 
     if (match_models_ != nullptr) {
         oa::present::model::recolour_team_textures(match_models_->library.textures, palette_bytes);
+        refresh_team_ramps();
         // Cached CPU images contain the previous team indices, including
         // the source images copied into the physical-body atlas.
         for (auto& tracked : match_models_->units)

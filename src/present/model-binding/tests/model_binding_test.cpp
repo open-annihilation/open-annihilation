@@ -3,19 +3,34 @@
 
 // A unit script poses a replacement model. Three stored frames, the missing
 // piece names, the shipped bytes the match keeps using, and a drawn model
-// refused for holding more than its file could.
+// refused for holding more than its file could. A match's replacements give
+// a pack's model its own coordinates and pictures: in the picture's colours,
+// or in the shades of each team's colour the game names, darkest first. A
+// piece a pack keeps stays the game's own, whole, and a kept piece the game's
+// model has not got refuses that model alone.
 
 #include "oa/present/model_binding.hpp"
 
+#include "oa/formats/gaf.hpp"
+#include "oa/present/materials.hpp"
+#include "oa/present/model/model_library.hpp"
+#include "oa/present/model_binding/replacements.hpp"
+#include "oa/present/scene/frame.hpp"
+#include "oa/present/scene/render_profile.hpp"
 #include "oa/sim/script_vm.hpp"
 #include "oa/test/check.hpp"
+#include "oa/test/glb.hpp"
 
+#include <algorithm>
+#include <array>
 #include <bit>
 #include <cstdint>
 #include <cstdio>
+#include <iostream>
 #include <limits>
 #include <memory>
 #include <span>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -582,14 +597,652 @@ void refuses_a_drawn_model_larger_than_its_file() {
     face.is_colored = 1;
     face.vertex_indices = {0, 1, 2};
     shipped.objects[0].primitives.push_back(face);
-    const binding::DrawnModel drawn = binding::drawn_model(shipped, *decoded.value);
+    const binding::DrawnModel drawn = binding::drawn_model(shipped, *decoded.value, {});
     OA_CHECK(drawn.model == nullptr);
     OA_CHECK(drawn.message == "the model has more than 262144 triangles");
+}
+
+namespace materials = oa::present::materials;
+namespace scene = oa::present::scene;
+
+/// The game's own model of one piece, `base`, with one coloured face.
+oa::formats::objects3d::Model one_piece() {
+    oa::formats::objects3d::Model shipped;
+    shipped.objects.emplace_back();
+    shipped.objects[0].name = "base";
+    oa::formats::objects3d::Primitive face;
+    face.is_colored = 1;
+    face.vertex_indices = {0, 1, 2};
+    shipped.objects[0].primitives.push_back(face);
+    return shipped;
+}
+
+/// A game's rules for the cases: a grey palette whose index is its level,
+/// and each team's shades in each of two colour sets.
+struct Rules {
+    std::array<uint8_t, 1024> palette{};
+    std::array<std::array<std::vector<uint8_t>, 10>, 2> ramps{};
+    oa::present::GameRenderProfile profile{};
+
+    Rules() {
+        for (std::size_t index = 0; index < 256; ++index)
+            for (std::size_t channel = 0; channel < 3; ++channel)
+                palette[index * 4 + channel] = static_cast<uint8_t>(index);
+        // Teams 0 to 8 have three shades; team 9 has none.
+        for (std::size_t set = 0; set < ramps.size(); ++set)
+            for (std::size_t team = 0; team + 1 < ramps[set].size(); ++team)
+                ramps[set][team] = {
+                    static_cast<uint8_t>(10 + team + 100 * set),
+                    static_cast<uint8_t>(40 + team + 100 * set),
+                    static_cast<uint8_t>(70 + team + 100 * set)
+                };
+        profile.context = this;
+        profile.colours = [](void* context, oa::present::PictureUse, uint8_t) {
+            oa::present::ColourTables colours;
+            colours.palette = static_cast<const Rules*>(context)->palette;
+            return colours;
+        };
+        profile.team_ramp = [](void* context, uint8_t set, uint8_t team) {
+            const auto& ramps = static_cast<const Rules*>(context)->ramps;
+            return set < ramps.size() && team < ramps[set].size()
+                       ? std::span<const uint8_t>(ramps[set][team])
+                       : std::span<const uint8_t>{};
+        };
+        profile.model.texture_key = 0;
+        profile.model.image_key = 255;
+    }
+
+    Rules(const Rules&) = delete;
+    Rules& operator=(const Rules&) = delete;
+};
+
+/// Black, white, the grey of level 128 and a clear white, a row of two over
+/// another.
+const std::vector<uint8_t> four_texels{
+    0, 0, 0, 255, 255, 255, 255, 255, 128, 128, 128, 255, 255, 255, 255, 0
+};
+
+/// Installs a pack's one model, `objects3d/thing.3do`, and its picture.
+///
+/// @param[in,out] lookup the lookup
+/// @param file the model's file
+/// @param surfaces the model's surfaces
+/// @param texels the picture `thing/body`, 2 by 2; empty installs none
+void install_thing(
+    materials::Lookup& lookup,
+    const std::vector<uint8_t>& file,
+    const std::vector<materials::ModelSurface>& surfaces,
+    const std::vector<uint8_t>& texels
+) {
+    if (!texels.empty()) {
+        materials::TextureAsset picture;
+        picture.name = "thing/body";
+        picture.picture = {2, 2, texels, materials::PixelFormat::rgba8};
+        OA_CHECK(
+            lookup.install(picture, {"pack", 1}).status == materials::InstallStatus::installed
+        );
+    }
+    materials::ModelAsset model;
+    model.name = "objects3d/thing.3do";
+    model.bytes = file;
+    model.surfaces = surfaces;
+    OA_CHECK(lookup.install(model, {"pack", 1}).status == materials::InstallStatus::installed);
+}
+
+/// A drawn model as a game readies it for the shared backends: its one
+/// object's one face, coloured as the game's own piece is.
+struct Readied {
+    std::vector<scene::MeshFace> faces = std::vector<scene::MeshFace>(1);
+    scene::MeshModel mesh{};
+
+    explicit Readied(const std::shared_ptr<const oa::formats::objects3d::Model>& model) {
+        faces[0].primitive = 0;
+        faces[0].flags = scene::face_colored;
+        faces[0].color = 7;
+        mesh.model = model.get();
+        mesh.owner = model;
+    }
+};
+
+/// The three corners the painted triangle's file gives: (0, 0), (1, 0) and
+/// (0.25, 0.5) of the picture, each part 65536 for the picture's far edge.
+bool holds_the_file_corners(std::span<const scene::PicturePoint> corners) {
+    return corners.size() == 3 && corners[0].u == 0 && corners[0].v == 0 && corners[1].u == 65536 &&
+           corners[1].v == 0 && corners[2].u == 16384 && corners[2].v == 32768;
+}
+
+void gives_each_triangle_its_material_and_coordinates() {
+    const oa::formats::objects3d::Model shipped = one_piece();
+    const std::vector<uint8_t> file = oa::test::painted_triangle_glb();
+    const auto surfaced = oa::formats::gltf::load_binary(file, oa::formats::gltf::Detail::surfaces);
+    OA_CHECK(surfaced.ok());
+    if (!surfaced.ok())
+        return;
+    const binding::DrawnModel drawn = binding::drawn_model(shipped, *surfaced.value, {});
+    OA_CHECK(drawn.model != nullptr);
+    OA_CHECK(drawn.faces.size() == 1 && drawn.faces[0].size() == 1);
+    if (drawn.faces.size() == 1 && drawn.faces[0].size() == 1) {
+        OA_CHECK(drawn.faces[0][0].material == 0);
+        OA_CHECK(holds_the_file_corners(drawn.faces[0][0].corners));
+    }
+    // Read for its shape alone, the file says nothing of its faces.
+    const auto shape = oa::formats::gltf::load_binary(file);
+    OA_CHECK(shape.ok());
+    if (shape.ok())
+        OA_CHECK(binding::drawn_model(shipped, *shape.value, {}).faces.empty());
+}
+
+void dresses_a_face_in_the_packs_colours() {
+    const oa::formats::objects3d::Model shipped = one_piece();
+    Rules rules;
+    materials::Lookup lookup;
+    install_thing(
+        lookup, oa::test::painted_triangle_glb(), {{"body", "thing/body", false}}, four_texels
+    );
+    binding::Replacements replacements;
+    const auto drawn = replacements.find(&lookup, "OBJECTS3D/Thing.3DO", shipped, rules.profile);
+    OA_CHECK(drawn != nullptr);
+    if (drawn == nullptr)
+        return;
+    // The same lookup gives the model it made.
+    OA_CHECK(replacements.find(&lookup, "objects3d/thing.3do", shipped, rules.profile) == drawn);
+    Readied readied(drawn);
+    OA_CHECK(replacements.dress(readied.mesh, 0, readied.faces, 0));
+    OA_CHECK(readied.mesh.from_pack);
+    const scene::MeshFace& face = readied.faces[0];
+    OA_CHECK(holds_the_file_corners(face.corners));
+    OA_CHECK((face.flags & (scene::face_colored | scene::face_team | scene::face_animated)) == 0);
+    OA_CHECK(face.picture == nullptr && face.sequence.empty() && face.cursor == nullptr);
+    OA_CHECK(face.colours != nullptr);
+    if (face.colours != nullptr) {
+        OA_CHECK(face.colours->name == "thing/body");
+        OA_CHECK(face.colours->width == 2 && face.colours->height == 2 && !face.colours->cut_out);
+        OA_CHECK(
+            face.colours->texels != nullptr &&
+            std::equal(four_texels.begin(), four_texels.end(), face.colours->texels)
+        );
+    }
+    // The game's own model is no pack's: its faces stay as the game made them.
+    const auto own = std::make_shared<const oa::formats::objects3d::Model>(shipped);
+    Readied untouched(own);
+    OA_CHECK(!replacements.dress(untouched.mesh, 0, untouched.faces, 0));
+    OA_CHECK(!untouched.mesh.from_pack);
+    OA_CHECK(untouched.faces[0].flags == scene::face_colored && untouched.faces[0].color == 7);
+    OA_CHECK(untouched.faces[0].corners.empty() && untouched.faces[0].colours == nullptr);
+}
+
+void marks_a_model_without_surfaces_and_leaves_its_faces() {
+    const oa::formats::objects3d::Model shipped = one_piece();
+    Rules rules;
+    materials::Lookup lookup;
+    install_thing(lookup, oa::test::painted_triangle_glb(), {}, {});
+    binding::Replacements replacements;
+    const auto drawn = replacements.find(&lookup, "objects3d/thing.3do", shipped, rules.profile);
+    OA_CHECK(drawn != nullptr);
+    if (drawn == nullptr)
+        return;
+    Readied readied(drawn);
+    OA_CHECK(replacements.dress(readied.mesh, 0, readied.faces, 0));
+    OA_CHECK(readied.mesh.from_pack);
+    OA_CHECK(readied.faces[0].flags == scene::face_colored && readied.faces[0].color == 7);
+    OA_CHECK(readied.faces[0].corners.empty() && readied.faces[0].colours == nullptr);
+}
+
+void refuses_a_model_whose_surfaces_do_not_fit() {
+    const oa::formats::objects3d::Model shipped = one_piece();
+    Rules rules;
+    binding::Replacements replacements;
+    // The pack holds no picture under the surface's name.
+    materials::Lookup no_picture;
+    install_thing(
+        no_picture, oa::test::painted_triangle_glb(), {{"body", "thing/body", false}}, {}
+    );
+    OA_CHECK(
+        replacements.find(&no_picture, "objects3d/thing.3do", shipped, rules.profile) == nullptr
+    );
+    // The surfaces name a material the file has not got.
+    materials::Lookup no_material;
+    install_thing(
+        no_material, oa::test::painted_triangle_glb(), {{"hull", "thing/body", false}}, four_texels
+    );
+    OA_CHECK(
+        replacements.find(&no_material, "objects3d/thing.3do", shipped, rules.profile) == nullptr
+    );
+    // No lookup, and a lookup with no model, find nothing.
+    materials::Lookup empty;
+    OA_CHECK(replacements.find(nullptr, "objects3d/thing.3do", shipped, rules.profile) == nullptr);
+    OA_CHECK(replacements.find(&empty, "objects3d/thing.3do", shipped, rules.profile) == nullptr);
+}
+
+void writes_ten_team_pictures_from_the_teams_shades() {
+    const oa::formats::objects3d::Model shipped = one_piece();
+    Rules rules;
+    materials::Lookup lookup;
+    oa::test::PaintedTriangle parts;
+    parts.materials = R"([{"name":"body","alphaMode":"MASK"}])";
+    install_thing(
+        lookup, oa::test::painted_triangle_glb(parts), {{"body", "thing/body", true}}, four_texels
+    );
+    binding::Replacements replacements;
+    const auto drawn = replacements.find(&lookup, "objects3d/thing.3do", shipped, rules.profile);
+    OA_CHECK(drawn != nullptr);
+    if (drawn == nullptr)
+        return;
+    Readied readied(drawn);
+    OA_CHECK(replacements.dress(readied.mesh, 0, readied.faces, 0));
+    const scene::MeshFace& face = readied.faces[0];
+    OA_CHECK(holds_the_file_corners(face.corners));
+    OA_CHECK((face.flags & scene::face_colored) == 0);
+    OA_CHECK((face.flags & scene::face_team) != 0 && (face.flags & scene::face_animated) != 0);
+    OA_CHECK(face.colours == nullptr && face.picture == nullptr && face.cursor == nullptr);
+    OA_CHECK(face.sequence.size() == 10);
+    if (face.sequence.size() != 10)
+        return;
+    // Black is brightness 0, white 255 and the grey 128: of three shades, the
+    // first, the last and the middle one. The clear texel takes the texture
+    // key, 0.
+    for (uint8_t team = 0; team < 9; ++team) {
+        const scene::FacePicture& picture = face.sequence[team];
+        OA_CHECK(picture.width == 2 && picture.height == 2 && picture.indices != nullptr);
+        if (picture.indices == nullptr)
+            continue;
+        OA_CHECK(picture.indices[0] == 10 + team);
+        OA_CHECK(picture.indices[1] == 70 + team);
+        OA_CHECK(picture.indices[2] == 40 + team);
+        OA_CHECK(picture.indices[3] == 0);
+    }
+    // Team 9 has no shades: each texel takes the palette index nearest its
+    // colour that is neither key. Black's own index, 0, is the texture key
+    // and white's, 255, the image key, so they take 1 and 254.
+    const scene::FacePicture& bare = face.sequence[9];
+    OA_CHECK(bare.indices != nullptr);
+    if (bare.indices != nullptr) {
+        OA_CHECK(bare.indices[0] == 1);
+        OA_CHECK(bare.indices[1] == 254);
+        OA_CHECK(bare.indices[2] == 128);
+        OA_CHECK(bare.indices[3] == 0);
+    }
+
+    // Another colour set is written from that set's shades, and the first
+    // set's pictures stay.
+    Readied second(drawn);
+    OA_CHECK(replacements.dress(second.mesh, 0, second.faces, 1));
+    OA_CHECK(second.faces[0].sequence.size() == 10);
+    if (second.faces[0].sequence.size() == 10 && second.faces[0].sequence[3].indices != nullptr) {
+        OA_CHECK(second.faces[0].sequence[3].indices[0] == 113);
+        OA_CHECK(second.faces[0].sequence[3].indices[1] == 173);
+    }
+    OA_CHECK(face.sequence[3].indices[0] == 13);
+    // A model readied again in a set takes the pictures already written.
+    Readied again(drawn);
+    OA_CHECK(replacements.dress(again.mesh, 0, again.faces, 0));
+    OA_CHECK(again.faces[0].sequence.data() == face.sequence.data());
+
+    // The game's team colours change: the same pictures hold the new shades.
+    const uint8_t* const before = face.sequence[0].indices;
+    rules.ramps[0][0] = {201, 202, 203, 204};
+    replacements.recolour(rules.profile);
+    OA_CHECK(face.sequence[0].indices == before);
+    OA_CHECK(face.sequence[0].indices[0] == 201);
+    OA_CHECK(face.sequence[0].indices[1] == 204);
+    // 128 of 256 through four shades is the third.
+    OA_CHECK(face.sequence[0].indices[2] == 203);
+    OA_CHECK(face.sequence[0].indices[3] == 0);
+    OA_CHECK(face.sequence[1].indices[0] == 11);
+}
+
+void finds_every_model_again_for_another_lookup() {
+    const oa::formats::objects3d::Model shipped = one_piece();
+    Rules rules;
+    materials::Lookup first;
+    install_thing(
+        first, oa::test::painted_triangle_glb(), {{"body", "thing/body", false}}, four_texels
+    );
+    std::vector<uint8_t> other_texels = four_texels;
+    other_texels[0] = 9;
+    materials::Lookup second;
+    install_thing(
+        second, oa::test::painted_triangle_glb(), {{"body", "thing/body", false}}, other_texels
+    );
+    binding::Replacements replacements;
+    const auto old_model = replacements.find(&first, "objects3d/thing.3do", shipped, rules.profile);
+    OA_CHECK(old_model != nullptr);
+    if (old_model == nullptr)
+        return;
+    Readied old_readied(old_model);
+    OA_CHECK(replacements.dress(old_readied.mesh, 0, old_readied.faces, 0));
+    const auto new_model =
+        replacements.find(&second, "objects3d/thing.3do", shipped, rules.profile);
+    OA_CHECK(new_model != nullptr && new_model != old_model);
+    if (new_model == nullptr)
+        return;
+    Readied new_readied(new_model);
+    OA_CHECK(replacements.dress(new_readied.mesh, 0, new_readied.faces, 0));
+    const scene::ColourPicture* const old_picture = old_readied.faces[0].colours;
+    const scene::ColourPicture* const new_picture = new_readied.faces[0].colours;
+    OA_CHECK(old_picture != nullptr && new_picture != nullptr && old_picture != new_picture);
+    if (old_picture == nullptr || new_picture == nullptr)
+        return;
+    // A face readied before the change still reads the picture it was given.
+    OA_CHECK(old_picture->texels[0] == 0);
+    OA_CHECK(new_picture->texels[0] == 9);
+    // The model made for the first lookup is still dressed as its own.
+    Readied late(old_model);
+    OA_CHECK(replacements.dress(late.mesh, 0, late.faces, 0));
+    OA_CHECK(late.faces[0].colours == old_picture);
+}
+
+/// The game's own model of three pieces, each under the one before: a base,
+/// a turret and a barrel, as unit_model() names its nodes. The turret stands
+/// off the base and has four points, a face of four corners in a texture, a
+/// face in a team's texture, a face in a colour and a selection face. The
+/// barrel has one point and no face.
+oa::formats::objects3d::Model three_pieces() {
+    using oa::formats::objects3d::kNoObject;
+    oa::formats::objects3d::Model shipped;
+    shipped.objects.resize(3);
+    auto& base = shipped.objects[0];
+    base.name = "base";
+    base.first_child = 1;
+    base.vertices = {{0, 0, 0}, {65536, 0, 0}, {0, 0, 65536}};
+    oa::formats::objects3d::Primitive plate;
+    plate.texture_name = "Plate";
+    plate.vertex_indices = {0, 1, 2};
+    base.primitives.push_back(plate);
+
+    auto& turret = shipped.objects[1];
+    turret.name = "turret";
+    turret.version_signature = 1;
+    turret.parent = 0;
+    turret.first_child = 2;
+    turret.selection_primitive = 3;
+    turret.offset_from_parent = {3 * 65536, 5 * 65536, -7 * 65536};
+    turret.vertices = {
+        {-131072, 0, -131072}, {131072, 0, -131072}, {131072, 4096, 131072}, {-131072, 0, 131072}
+    };
+    oa::formats::objects3d::Primitive panel;
+    panel.texture_name = "Panel";
+    panel.vertex_indices = {0, 1, 2, 3};
+    panel.word_after_texture_name = 11;
+    panel.word_before_is_colored = 13;
+    oa::formats::objects3d::Primitive crest;
+    crest.texture_name = "Crest00";
+    crest.vertex_indices = {2, 1, 0};
+    oa::formats::objects3d::Primitive painted;
+    painted.is_colored = 1;
+    painted.color_index = 83;
+    painted.vertex_indices = {0, 2, 3};
+    oa::formats::objects3d::Primitive ground;
+    ground.vertex_indices = {3, 2, 1, 0};
+    turret.primitives = {panel, crest, painted, ground};
+
+    auto& barrel = shipped.objects[2];
+    barrel.name = "barrel";
+    barrel.parent = 1;
+    barrel.offset_from_parent = {0, 65536, 2 * 65536};
+    barrel.vertices = {{0, 0, 4 * 65536}};
+    return shipped;
+}
+
+/// Tells whether a piece is another whole: its place under its parent, its
+/// links, its points, and each face's corners, texture, colour and words.
+bool same_piece(
+    const oa::formats::objects3d::Object& piece, const oa::formats::objects3d::Object& other
+) {
+    const auto same_point = [](const auto& left, const auto& right) {
+        return left.x == right.x && left.y == right.y && left.z == right.z;
+    };
+    const auto same_face = [](const auto& left, const auto& right) {
+        return left.color_index == right.color_index &&
+               left.vertex_indices == right.vertex_indices &&
+               left.texture_name == right.texture_name &&
+               left.word_after_texture_name == right.word_after_texture_name &&
+               left.word_before_is_colored == right.word_before_is_colored &&
+               left.is_colored == right.is_colored;
+    };
+    return piece.name == other.name && piece.version_signature == other.version_signature &&
+           piece.selection_primitive == other.selection_primitive &&
+           same_point(piece.offset_from_parent, other.offset_from_parent) &&
+           piece.parent == other.parent && piece.first_child == other.first_child &&
+           piece.next_sibling == other.next_sibling &&
+           std::equal(
+               piece.vertices.begin(),
+               piece.vertices.end(),
+               other.vertices.begin(),
+               other.vertices.end(),
+               same_point
+           ) &&
+           std::equal(
+               piece.primitives.begin(),
+               piece.primitives.end(),
+               other.primitives.begin(),
+               other.primitives.end(),
+               same_face
+           );
+}
+
+void keeps_a_piece_of_the_games_own_model() {
+    const oa::formats::objects3d::Model shipped = three_pieces();
+    const auto decoded = oa::formats::gltf::load_binary(unit_model());
+    OA_CHECK(decoded.ok());
+    if (!decoded.ok())
+        return;
+    // With no piece kept, the turret is its node's one triangle, in the
+    // turret's most common face, and it has no selection face.
+    const binding::DrawnModel replaced = binding::drawn_model(shipped, *decoded.value, {});
+    OA_CHECK(replaced.model != nullptr && replaced.model->objects.size() == 3);
+    if (replaced.model == nullptr || replaced.model->objects.size() != 3)
+        return;
+    OA_CHECK(replaced.model->objects[1].vertices.size() == 3);
+    OA_CHECK(replaced.model->objects[1].primitives.size() == 1);
+    OA_CHECK(replaced.model->objects[1].selection_primitive == -1);
+    OA_CHECK(!same_piece(replaced.model->objects[1], shipped.objects[1]));
+
+    // The turret kept, under a name that differs by its case: the drawn
+    // turret is the game's own, and turns about the same point under the same
+    // parent. The others are their nodes' meshes, the barrel's with the rivet
+    // under it.
+    const std::vector<std::string> turret{"TURRET"};
+    const binding::DrawnModel kept = binding::drawn_model(shipped, *decoded.value, turret);
+    OA_CHECK(kept.message.empty());
+    OA_CHECK(kept.model != nullptr && kept.model->objects.size() == 3);
+    if (kept.model == nullptr || kept.model->objects.size() != 3)
+        return;
+    const auto& drawn = kept.model->objects[1];
+    OA_CHECK(same_piece(drawn, shipped.objects[1]));
+    OA_CHECK(drawn.vertices.size() == 4 && drawn.vertices[2].y == 4096);
+    OA_CHECK(drawn.primitives.size() == 4);
+    if (drawn.primitives.size() == 4) {
+        OA_CHECK(drawn.primitives[0].texture_name == "Panel");
+        OA_CHECK((drawn.primitives[0].vertex_indices == std::vector<uint16_t>{0, 1, 2, 3}));
+        OA_CHECK(drawn.primitives[1].texture_name == "Crest00");
+        OA_CHECK(drawn.primitives[2].is_colored == 1 && drawn.primitives[2].color_index == 83);
+        OA_CHECK(!drawn.primitives[3].source_visible());
+    }
+    OA_CHECK(drawn.selection_primitive == 3);
+    OA_CHECK(
+        drawn.offset_from_parent.x == 3 * 65536 && drawn.offset_from_parent.y == 5 * 65536 &&
+        drawn.offset_from_parent.z == -7 * 65536
+    );
+    OA_CHECK(drawn.parent == 0 && drawn.first_child == 2);
+    const auto& base = kept.model->objects[0];
+    OA_CHECK(base.vertices.size() == 3 && base.vertices[0].x == -32768);
+    OA_CHECK(base.primitives.size() == 1 && base.primitives[0].texture_name == "Plate");
+    OA_CHECK(same_piece(base, replaced.model->objects[0]));
+    OA_CHECK(kept.model->objects[2].vertices.size() == 6);
+    OA_CHECK(same_piece(kept.model->objects[2], replaced.model->objects[2]));
+
+    // The barrel kept: neither its node's mesh nor the rivet's is used.
+    const std::vector<std::string> barrel{"barrel"};
+    const binding::DrawnModel short_barrel = binding::drawn_model(shipped, *decoded.value, barrel);
+    OA_CHECK(short_barrel.model != nullptr && short_barrel.model->objects.size() == 3);
+    if (short_barrel.model != nullptr && short_barrel.model->objects.size() == 3) {
+        OA_CHECK(same_piece(short_barrel.model->objects[2], shipped.objects[2]));
+        OA_CHECK(short_barrel.model->objects[2].vertices.size() == 1);
+        OA_CHECK(short_barrel.model->objects[2].primitives.empty());
+        OA_CHECK(same_piece(short_barrel.model->objects[1], replaced.model->objects[1]));
+    }
+
+    // A kept piece still needs its node.
+    oa::formats::objects3d::Model wider = shipped;
+    wider.objects.emplace_back();
+    wider.objects[3].name = "sight";
+    const std::vector<std::string> sight{"sight"};
+    const binding::DrawnModel no_node = binding::drawn_model(wider, *decoded.value, sight);
+    OA_CHECK(no_node.model == nullptr);
+    OA_CHECK(no_node.message == "the replacement is missing pieces: sight");
+
+    // A kept name that is no piece of the game's model refuses the model.
+    const std::vector<std::string> rivet{"turret", "rivet"};
+    const binding::DrawnModel refused = binding::drawn_model(shipped, *decoded.value, rivet);
+    OA_CHECK(refused.model == nullptr && refused.faces.empty());
+    OA_CHECK(refused.message == "the kept piece rivet is not a piece of the game's own model");
+}
+
+void leaves_a_kept_pieces_faces_as_the_game_made_them() {
+    const oa::formats::objects3d::Model shipped = one_piece();
+    Rules rules;
+    const std::vector<uint8_t> file = oa::test::painted_triangle_glb();
+    const std::vector<materials::ModelSurface> surfaces{{"body", "thing/body", false}};
+    const std::vector<std::string> kept{"Base"};
+    materials::Lookup lookup;
+    materials::TextureAsset picture;
+    picture.name = "thing/body";
+    picture.picture = {2, 2, four_texels, materials::PixelFormat::rgba8};
+    OA_CHECK(lookup.install(picture, {"pack", 1}).status == materials::InstallStatus::installed);
+    materials::ModelAsset model;
+    model.name = "objects3d/thing.3do";
+    model.bytes = file;
+    model.surfaces = surfaces;
+    model.kept_pieces = kept;
+    OA_CHECK(lookup.install(model, {"pack", 1}).status == materials::InstallStatus::installed);
+    binding::Replacements replacements;
+    const auto drawn = replacements.find(&lookup, "objects3d/thing.3do", shipped, rules.profile);
+    OA_CHECK(drawn != nullptr);
+    if (drawn == nullptr)
+        return;
+    // The one piece is the game's own, which has a face and no point of its
+    // own, not the file's triangle and its three points.
+    OA_CHECK(drawn.get() != &shipped);
+    OA_CHECK(drawn->objects.size() == 1 && same_piece(drawn->objects[0], shipped.objects[0]));
+    // The model is still a pack's, and the kept piece's face takes neither
+    // the file's coordinates nor the pack's picture.
+    Readied readied(drawn);
+    OA_CHECK(replacements.dress(readied.mesh, 0, readied.faces, 0));
+    OA_CHECK(readied.mesh.from_pack);
+    OA_CHECK(readied.faces[0].flags == scene::face_colored && readied.faces[0].color == 7);
+    OA_CHECK(readied.faces[0].corners.empty() && readied.faces[0].colours == nullptr);
+}
+
+void refuses_a_kept_piece_the_games_model_lacks_and_that_model_alone() {
+    const oa::formats::objects3d::Model shipped = one_piece();
+    const oa::formats::objects3d::Model other = one_piece();
+    Rules rules;
+    const std::vector<uint8_t> file = oa::test::painted_triangle_glb();
+    const std::vector<std::string> kept{"base", "spinner"};
+    materials::Lookup lookup;
+    materials::ModelAsset keeps;
+    keeps.name = "objects3d/thing.3do";
+    keeps.bytes = file;
+    keeps.kept_pieces = kept;
+    OA_CHECK(lookup.install(keeps, {"pack", 1}).status == materials::InstallStatus::installed);
+    materials::ModelAsset whole;
+    whole.name = "objects3d/other.3do";
+    whole.bytes = file;
+    OA_CHECK(lookup.install(whole, {"pack", 1}).status == materials::InstallStatus::installed);
+
+    std::ostringstream said;
+    std::streambuf* const log = std::cerr.rdbuf(said.rdbuf());
+    binding::Replacements replacements;
+    const auto refused = replacements.find(&lookup, "objects3d/thing.3do", shipped, rules.profile);
+    const auto again = replacements.find(&lookup, "objects3d/thing.3do", shipped, rules.profile);
+    const std::string refusal = said.str();
+    const auto found = replacements.find(&lookup, "objects3d/other.3do", other, rules.profile);
+    std::cerr.rdbuf(log);
+    // The game's own model is drawn, and one line names the piece, however
+    // often the model is asked for.
+    OA_CHECK(refused == nullptr && again == nullptr);
+    OA_CHECK(
+        refusal == "open-annihilation: graphics pack pack: objects3d/thing.3do: the kept piece "
+                   "spinner is not a piece of the game's own model; the game's own model is "
+                   "drawn\n"
+    );
+    // The pack's other model is drawn from the pack.
+    OA_CHECK(found != nullptr);
+    OA_CHECK(
+        said.str() == refusal + "open-annihilation: graphics pack pack: objects3d/other.3do: "
+                                "drawn from the pack's model, 3 points\n"
+    );
+}
+
+void orders_a_teams_shades_by_brightness_without_the_keys() {
+    namespace model = oa::present::model;
+    // Ten frames of four indices. 200 is in every frame, so it is no team's
+    // shade; 9 is each frame's transparency.
+    const std::array<std::array<uint8_t, 4>, 10> frames{{
+        {5, 3, 4, 200},      // three shades, brightest lowest in index
+        {20, 250, 251, 200}, // one shade and the two keys
+        {200, 200, 9, 9},    // no shade of its own
+        {31, 30, 31, 200},   // two shades as bright as each other
+        {64, 200, 9, 9},
+        {65, 200, 9, 9},
+        {66, 200, 9, 9},
+        {67, 200, 9, 9},
+        {68, 200, 9, 9},
+        {69, 200, 9, 9},
+    }};
+    oa::formats::gaf::Sequence logo;
+    logo.name = "logo";
+    for (const auto& indices : frames) {
+        oa::formats::gaf::Frame& frame = logo.frames.emplace_back();
+        frame.width = 2;
+        frame.height = 2;
+        frame.transparency_index = 9;
+        frame.pixels.assign(indices.begin(), indices.end());
+    }
+    model::TextureLibrary library;
+    model::TextureSequence& entry = library.sequences["logo"];
+    entry.sequence = &logo;
+    entry.frames.resize(logo.frames.size());
+    entry.team_archive = true;
+    // Index 3 is the brightest of the first team's and 4 the darkest; 30 and
+    // 31 are the same grey.
+    std::array<uint8_t, 1024> palette{};
+    const auto grey = [&](std::size_t index, uint8_t level) {
+        palette[index * 4] = palette[index * 4 + 1] = palette[index * 4 + 2] = level;
+    };
+    grey(3, 200);
+    grey(4, 10);
+    grey(5, 100);
+    grey(30, 50);
+    grey(31, 50);
+    oa::present::ModelPolicy policy{};
+    policy.texture_key = 250;
+    policy.image_key = 251;
+    const auto ramps = model::team_ramps(library, palette, policy);
+    OA_CHECK(ramps[0] == (std::vector<uint8_t>{4, 5, 3}));
+    OA_CHECK(ramps[1] == (std::vector<uint8_t>{20}));
+    OA_CHECK(ramps[2].empty());
+    OA_CHECK(ramps[3] == (std::vector<uint8_t>{30, 31}));
+    OA_CHECK(ramps[9] == (std::vector<uint8_t>{69}));
+    // A sequence that is not a team's gives no shades.
+    entry.team_archive = false;
+    OA_CHECK(model::team_ramps(library, palette, policy)[0].empty());
 }
 
 } // namespace
 
 int main() {
+    gives_each_triangle_its_material_and_coordinates();
+    dresses_a_face_in_the_packs_colours();
+    marks_a_model_without_surfaces_and_leaves_its_faces();
+    refuses_a_model_whose_surfaces_do_not_fit();
+    writes_ten_team_pictures_from_the_teams_shades();
+    finds_every_model_again_for_another_lookup();
+    keeps_a_piece_of_the_games_own_model();
+    leaves_a_kept_pieces_faces_as_the_game_made_them();
+    refuses_a_kept_piece_the_games_model_lacks_and_that_model_alone();
+    orders_a_teams_shades_by_brightness_without_the_keys();
     refuses_missing_pieces();
     same_shift_from_a_matrix_and_a_quaternion();
     plays_a_script_against_three_frames();

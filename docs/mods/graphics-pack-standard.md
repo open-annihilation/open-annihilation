@@ -75,6 +75,8 @@ A pack holds only its author's own work, or work the author may distribute.
 It must not hold either game's files. A picture made by editing, upscaling
 or tracing a shipped texture is made from game data and is not accepted. A
 model made from a shipped model is made from game data and is not accepted.
+A model may name a piece of the player's own model to keep
+([Kept pieces](#kept-pieces)), and holds no copy of it.
 
 ## How to name what a pack replaces
 
@@ -276,9 +278,10 @@ never followed: a model's pictures are the pack's own texture assets.
 ### Surfaces
 
 `surfaces` on a model asset gives each of the model's materials one of the
-pack's own pictures. It is recorded, not drawn yet: no renderer in this
-build reads it into a picture, and the model is drawn in the shipped
-model's faces, as [How a model is drawn](#how-a-model-is-drawn) says.
+pack's own pictures. Full 3D draws the model with them while its camera is
+not turned, as [A model's own pictures](#a-models-own-pictures) says. With
+the camera turned, the model is drawn in the shipped model's faces, as a
+model without `surfaces` is.
 
 ```yaml
 id: stone-lodes
@@ -342,13 +345,57 @@ coordinate outside 0 to 1 is held at the picture's edge: a picture does not
 repeat. The `.glb`'s samplers, `alphaCutoff`, `doubleSided` and texture
 transforms are not read.
 
+### A model's own pictures
+
+Each triangle of a model with `surfaces` shows the picture of its material,
+laid by the triangle's own three coordinates:
+
+- A coordinate is multiplied by the picture's width or height, and the
+  place is held from half a texel inside one edge to half a texel inside
+  the other, so a corner at 0 or 1 shows the edge's own texels and nothing
+  from beside the picture.
+- A picture is drawn in its own colours, through the display's gamma. A
+  building's faces are lit as its shipped faces are; a mobile unit's are not.
+- A material whose `alphaMode` is `MASK` leaves out each texel whose alpha
+  is below 128. Any other material draws every texel, whatever its alpha.
+- A part with `owner-colour` shows shades of the colour of the unit's owner,
+  and only a texel's brightness chooses the shade. The brightness is 77
+  parts of its red, 150 of its green and 29 of its blue in 256, rounded
+  down. The owner's shades are the colours the game draws that owner's team
+  textures in, from the darkest to the brightest, and a texel takes the
+  shade at its brightness times the number of shades, divided by 256 and
+  rounded down. So black takes the darkest shade and white the brightest.
+- The pack's `materials`, its maps and its sun do not act on a model's own
+  pictures.
+
+A model whose file does not fit its `surfaces`, or one of whose pictures
+cannot be read as colours, is not drawn: the game says so in its log and
+draws that unit type from its shipped model.
+
 ### Kept pieces
 
 `kept-pieces` on a model asset lists the pieces that stay as the player's own
-model has them, whole. It is recorded, not drawn yet. It holds 1 to 256 piece
-names of 1 to 256 bytes with no control character, none repeated ignoring
-ASCII case; leave the key out for none. The `.glb` still needs a node for a
-kept piece, as for every piece.
+model has them, whole. It holds 1 to 256 piece names of 1 to 256 bytes with
+no control character, none repeated ignoring ASCII case; leave the key out
+for none. A name matches a piece's, and a node's, ignoring ASCII case.
+
+A kept piece is drawn from the player's own model: its points, its faces,
+their textures and running pictures, and its owner's colour where its faces
+take it. It keeps its place and turns about the same point, and the unit's
+script moves, turns, hides and shows it as before. The pack holds no copy of
+the piece. `surfaces` say nothing of it: its faces are the shipped ones.
+
+The `.glb` still needs a node for a kept piece, as for every piece. The
+node's own mesh is not drawn, and neither are the meshes of the nodes under
+it that are bound to no piece, so the node may hold a stand-in for a
+viewer, or nothing. A piece bound under a kept piece is drawn as its own
+node says.
+
+The installer and `oa-tool pack` and `check` refuse the package, naming the
+`.glb` and the piece, when a kept piece is not the name of a node of the
+`.glb`. A kept piece that the player's own model has not got refuses that
+model alone: the game says so in its log, in one line that names the piece,
+and draws that unit type from its shipped model.
 
 An Open Annihilation older than `surfaces` and `kept-pieces` refuses a
 manifest that writes either, as it refuses every key it does not know. A
@@ -371,12 +418,17 @@ takes its node's mesh:
   are the piece's own, as the shipped model stores them.
 - A node bound to no piece is drawn with the piece of its nearest bound
   ancestor. A node with no bound ancestor is not drawn.
-- Each triangle is drawn as the shipped piece's most common face: with that
-  face's texture, or in its colour. A piece with no face of its own takes the
-  model's most common face. So the shipped textures, and the pack's pictures
-  for them, colour the model.
+- Without `surfaces`, each triangle is drawn as the shipped piece's most
+  common face: with that face's texture, or in its colour. A piece with no
+  face of its own takes the model's most common face. So the shipped
+  textures, and the pack's pictures for them, colour the model. With
+  `surfaces`, each triangle shows its material's picture
+  ([A model's own pictures](#a-models-own-pictures)).
+- A piece that `kept-pieces` lists takes nothing from its node: it is the
+  shipped piece, whole ([Kept pieces](#kept-pieces)).
 - A piece holds at most 65536 points, and the whole model at most 262144
-  points and 262144 triangles, however many nodes name the same mesh.
+  points and 262144 triangles, however many nodes name the same mesh. A
+  kept piece's points and faces are not counted.
 
 The game writes one line to its log for each model: the pack, the model's
 name and how many points it is drawn with, or why it was refused. A model
@@ -593,8 +645,8 @@ Each asset is a mapping.
 | `height` | texture | a whole number of pixels, from 1 to 16384 |
 | `frame` | no | a whole number from 0 to 255; absent matches any frame |
 | `team` | no | a whole number from 0 to 9; absent matches any team |
-| `surfaces` | no | a model's materials and their pictures ([Surfaces](#surfaces)); recorded, not drawn yet |
-| `kept-pieces` | no | the pieces the player's own model keeps ([Kept pieces](#kept-pieces)); recorded, not drawn yet |
+| `surfaces` | no | a model's materials and their pictures ([Surfaces](#surfaces)) |
+| `kept-pieces` | no | the pieces the player's own model keeps ([Kept pieces](#kept-pieces)) |
 
 A model carries none of `format`, `width`, `height`, `frame` or `team`, and a
 texture neither `surfaces` nor `kept-pieces`.
@@ -735,8 +787,11 @@ table. A pack a mod carries is not part of the mod's sim hash or full hash. A ca
 
 This tree ships one pack at
 `src/formats/graphics-pack/examples/example-units`. `make_example.py` beside
-it draws five 64×64 pictures and one glTF binary. The pictures replace
+it draws seven 64×64 pictures and one glTF binary. Five pictures replace
 `armpanel3`, `corve01b`, `armpanel2`, `armpanel1` and `graynoise3`. The model
 replaces `objects3d/armcom.3do`, and its nodes carry the commander's piece
-names. Its two shader folders are the [reference shaders](#the-reference-shaders). The bytes are original work
+names. Its torso carries two squares, one of each of its two materials: the
+body's shows `example-units/armcom-body`, four blocks of one colour each,
+and the owner's shows `example-units/armcom-owner`, a dark and a light
+block, in the colour of the unit's owner. Its two shader folders are the [reference shaders](#the-reference-shaders). The bytes are original work
 under the same licence as the engine. The script does not read a game's files.

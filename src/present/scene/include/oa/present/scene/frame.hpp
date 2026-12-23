@@ -23,6 +23,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <vector>
 
 namespace oa::present::scene {
@@ -193,6 +194,51 @@ struct FacePicture {
     int32_t height{};
 };
 
+/// A picture a graphics pack gives a model's faces, in colours of its own:
+/// red, green, blue and alpha, a byte each, from its top-left corner, a row
+/// after another. The colours are unlit. Its address names it for as long as
+/// the match lives.
+struct ColourPicture {
+    std::string_view name{}; ///< the name the pack stores it under
+    const uint8_t* texels{}; ///< width * height * 4 bytes; null for a picture that cannot be drawn
+    int32_t width{};
+    int32_t height{};
+    bool cut_out{}; ///< a texel whose alpha is below colour_cut_out_alpha is left out
+};
+
+/// The alpha below which a texel of a cut-out ColourPicture is left out.
+inline constexpr uint8_t colour_cut_out_alpha = 128;
+
+/// Where a corner of a face lies on the face's own picture, each part 16.16:
+/// 0 at the picture's left or top edge and 65536 at its right or bottom one.
+struct PicturePoint {
+    int32_t u{};
+    int32_t v{};
+};
+
+/// Returns where a coordinate of a face's own (MeshFace::corners) lies along
+/// an edge of its picture: the coordinate times the edge, held half a texel
+/// inside the picture. A coordinate outside 0 to 65536 is so held at the edge.
+///
+/// A raster that reads whole texels takes the result's whole part; a card
+/// divides it by the edge.
+///
+/// @param coordinate the coordinate, 16.16
+/// @param edge the picture's width or height, in texels
+/// @return the place along the edge in 16.16 texels, from half a texel to
+///     half a texel short of the edge; 0 for an edge of no texels
+[[nodiscard]] constexpr int32_t texel_place(int32_t coordinate, int32_t edge) noexcept {
+    constexpr int64_t one = 65536;
+    constexpr int64_t half = one / 2;
+    constexpr int32_t longest_edge = 32767;
+    if (edge <= 0)
+        return 0;
+    const int64_t texels = std::min(edge, longest_edge);
+    return static_cast<int32_t>(
+        std::clamp<int64_t>(int64_t{coordinate} * texels, half, texels * one - half)
+    );
+}
+
 // Bits of MeshFace::flags. A backend passes over the others, which a game
 // may keep there.
 inline constexpr uint32_t face_colored = 0x1;  ///< filled with MeshFace::color
@@ -209,6 +255,15 @@ struct MeshFace {
     /// Which of the sequence is running; null for a sequence of one picture a
     /// team.
     const oa::sim::sprite_animation::Cursor* cursor{};
+    /// Where each of its first corners lies on its picture, for a face of a
+    /// model a graphics pack gives: the face is then drawn as that many
+    /// corners, whatever the game's rule for a textured face's corners. Empty
+    /// for every face of a game's own model, whose picture is stretched over
+    /// its four corners.
+    std::span<const PicturePoint> corners{};
+    /// The pack's picture it shows in the picture's own colours, lit as the
+    /// game lights a face. Null for a face that shows `picture` or `sequence`.
+    const ColourPicture* colours{};
 };
 
 /// The faces of a model's object, in the order they draw.
@@ -225,6 +280,10 @@ struct MeshModel {
     /// model from a live one, without keeping it alive.
     std::weak_ptr<const oa::formats::objects3d::Model> owner{};
     std::span<const MeshObject> objects{}; ///< one for each of the model's objects
+    /// A graphics pack gave the model in place of the game's own, with
+    /// pictures of its own or without: it is drawn from its own faces, never
+    /// from a stand-in for them.
+    bool from_pack{};
 };
 
 // Bits of MeshPiece::flags.

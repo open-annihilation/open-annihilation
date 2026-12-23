@@ -7,6 +7,7 @@
 #include "oa/formats/hpi.hpp"
 #include "oa/formats/objects3d/model_order.hpp"
 #include "oa/present/colour_vision/colour_vision.hpp"
+#include "oa/present/model_binding/replacements.hpp"
 #include "oa/present/model_pipeline.hpp"
 #include "oa/present/palette_tables.hpp"
 #include "oa/present/span_sample.hpp"
@@ -18,6 +19,7 @@
 #include <functional>
 #include <span>
 #include <stdexcept>
+#include <utility>
 
 namespace oa::present::model {
 namespace {
@@ -256,6 +258,49 @@ void recolour_team_textures(TextureLibrary& library, std::span<const uint8_t> pa
     library.team_colours_applied = true;
 }
 
+std::array<std::vector<uint8_t>, 10> team_ramps(
+    const TextureLibrary& library, std::span<const uint8_t> palette, const ModelPolicy& policy
+) {
+    namespace vision = oa::present::colour_vision;
+    static_assert(vision::kPlayerCount == 10);
+    std::vector<vision::RawSequence> originals;
+    for (const auto& [folded_name, texture] : library.sequences) {
+        (void)folded_name;
+        if (!texture.team_archive || texture.sequence == nullptr ||
+            texture.sequence->frames.size() != static_cast<std::size_t>(vision::kPlayerCount))
+            continue;
+        vision::RawSequence& raw = originals.emplace_back();
+        for (std::size_t team = 0; team < raw.frames.size(); ++team)
+            if (const auto& frame = texture.sequence->frames[team]; readable_frame(frame))
+                raw.frames[team] = {
+                    frame.pixels.data(),
+                    static_cast<std::size_t>(frame.width) * frame.height,
+                    frame.transparency_index
+                };
+    }
+    const auto shades = vision::team_shades(originals);
+    const vision::TeamMaps& maps = vision::team_map_tables();
+    const bool known = palette.size() >= static_cast<std::size_t>(vision::kPaletteColours) * 4U;
+    const auto bright = [&](uint8_t index) {
+        const uint8_t* entry = palette.data() + std::size_t{index} * 4U;
+        return known ? model_binding::brightness(entry[0], entry[1], entry[2]) : uint8_t{0};
+    };
+    std::array<std::vector<uint8_t>, 10> ramps;
+    for (std::size_t team = 0; team < ramps.size(); ++team) {
+        std::vector<uint8_t>& ramp = ramps[team];
+        for (const uint8_t shade : shades[team]) {
+            const uint8_t shown = library.team_colours_applied ? maps[team][shade] : shade;
+            if (shown != policy.texture_key && shown != policy.image_key &&
+                std::find(ramp.begin(), ramp.end(), shown) == ramp.end())
+                ramp.push_back(shown);
+        }
+        std::sort(ramp.begin(), ramp.end(), [&](uint8_t left, uint8_t right) {
+            return std::pair{bright(left), left} < std::pair{bright(right), right};
+        });
+    }
+    return ramps;
+}
+
 void sort_object_primitives(
     const formats::objects3d::Object& object, std::vector<uint32_t>& order
 ) {
@@ -344,6 +389,12 @@ const PreparedModel& prepare_model(
     for (const PreparedObject& object : prepared->objects)
         prepared->mesh_objects.push_back(mesh_object(object));
     prepared->mesh = {&model, handle, prepared->mesh_objects};
+    // A model an installed pack gives takes the pack's own pictures on the
+    // faces the shared backends read.
+    if (library.replacements != nullptr)
+        for (std::size_t oi = 0; oi < prepared->objects.size(); ++oi)
+            if (!library.replacements->dress(prepared->mesh, oi, prepared->objects[oi].faces, 0))
+                break;
     auto& stored = *library.models.emplace(&model, std::move(prepared)).first->second;
     for (auto& object : stored.objects)
         for (auto& primitive : object.primitives)

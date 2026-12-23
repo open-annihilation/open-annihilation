@@ -5,13 +5,15 @@
 // The script keeps moving, turning, hiding and showing those pieces. The
 // simulation, hit tests and selection keep the shipped model: model_for
 // returns it for every query except drawing. Nothing here writes the
-// simulation, and the picture the game presents does not ask this module
-// anything yet.
+// simulation. A match's picture finds its replacement models through
+// Replacements (oa/present/model_binding/replacements.hpp).
 #pragma once
 
 #include "oa/formats/gltf.hpp"
 #include "oa/formats/objects3d.hpp"
+#include "oa/present/scene/frame.hpp"
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <span>
@@ -189,12 +191,27 @@ inline constexpr std::size_t max_drawn_piece_points = 65536;
 inline constexpr std::size_t max_drawn_model_points = oa::formats::gltf::max_vertices_total;
 inline constexpr std::size_t max_drawn_model_triangles = oa::formats::gltf::max_indices_total / 3;
 
+/// What one triangle of a drawn model is covered with in its file.
+struct DrawnFace {
+    /// The triangle's material in Document::materials, or gltf::no_material.
+    uint32_t material{oa::formats::gltf::no_material};
+    /// Where each of its corners lies on its material's picture; zeros where
+    /// the file gives its triangle list no coordinates.
+    std::array<scene::PicturePoint, 3> corners{};
+};
+
 /// What drawn_model() made, or why it refused.
 ///
 /// On a refusal `model` is null and `message` names the problem.
 struct DrawnModel {
     std::shared_ptr<const oa::formats::objects3d::Model> model{};
     std::string message{};
+    /// What each face of the model is covered with, for a document read with
+    /// its materials (gltf::Detail::surfaces): a list for each object of the
+    /// model, and in it an entry for each of the object's primitives, in
+    /// their order. Empty for a document with no materials, and a kept
+    /// piece's list is empty.
+    std::vector<std::vector<DrawnFace>> faces{};
 };
 
 /// Makes the model a unit is drawn from out of a replacement bound to the
@@ -216,7 +233,18 @@ struct DrawnModel {
 /// face is: with that texture, as a four-cornered face whose last corner
 /// repeats its third, or in that colour. A piece with no face of its own
 /// takes the model's most common face. The drawn model has no selection
-/// face.
+/// face. The file's own material and picture coordinates of each triangle are
+/// handed over beside the model (DrawnModel::faces); the model's faces do not
+/// change with them.
+///
+/// A piece whose name `kept_pieces` holds, ignoring ASCII case, stays the
+/// game's own: the drawn model holds the shipped piece whole, with its points,
+/// its faces, their textures and its selection face, and neither its node's
+/// mesh nor the meshes of the unbound nodes under that node are used. Its
+/// list in DrawnModel::faces is empty, and its points and faces do not count
+/// towards the model's limits. The piece still needs its node. A kept name
+/// that no piece of the shipped model has refuses the model with "the kept
+/// piece NAME is not a piece of the game's own model".
 ///
 /// A piece the replacement does not name refuses the model as bind() does.
 /// A piece of more than max_drawn_piece_points points refuses it with "the
@@ -227,9 +255,13 @@ struct DrawnModel {
 ///
 /// @param shipped the model the unit shipped with
 /// @param document a model from load_binary
+/// @param kept_pieces the names of the pieces that stay the game's own; none
+///     replaces every piece
 /// @return the drawn model, or the refusal
 [[nodiscard]] DrawnModel drawn_model(
-    const oa::formats::objects3d::Model& shipped, const oa::formats::gltf::Document& document
+    const oa::formats::objects3d::Model& shipped,
+    const oa::formats::gltf::Document& document,
+    std::span<const std::string> kept_pieces
 );
 
 /// Returns the model bytes a consumer should use.

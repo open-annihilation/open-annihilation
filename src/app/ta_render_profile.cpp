@@ -25,6 +25,13 @@ oa::present::ColourTables match_colours(void* context, oa::present::PictureUse, 
     return colours;
 }
 
+/// Gives a team's ramp, the same for every colour set.
+std::span<const uint8_t> match_team_ramp(void* context, uint8_t, uint8_t team) {
+    const auto& tables = *static_cast<const TaRenderTables*>(context);
+    return team < tables.team_ramps.size() ? std::span<const uint8_t>(tables.team_ramps[team])
+                                           : std::span<const uint8_t>{};
+}
+
 } // namespace
 
 std::array<uint8_t, 256> gray_table(const oa::PaletteBytes& palette) noexcept {
@@ -57,6 +64,7 @@ oa::present::ModelPolicy default_model_policy() noexcept {
 TaRenderProfile::TaRenderProfile() noexcept {
     profile.context = &tables;
     profile.colours = &match_colours;
+    profile.team_ramp = &match_team_ramp;
     profile.model = default_model_policy();
     profile.minimap = &minimap_source;
     profile.terrain = &terrain_source;

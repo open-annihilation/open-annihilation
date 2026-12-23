@@ -33,6 +33,7 @@
 #include "oa/sim/messages.hpp"
 #include "oa/ui/hud/health_bar.hpp"
 #include "oa/ui/hud/order_overlays.hpp"
+#include "oa/platform/files.hpp"
 #include "oa/platform/job_pool.hpp"
 #include "oa/platform/system.hpp"
 
@@ -119,6 +120,11 @@ int Runtime::check_live_renderer() {
     const auto mod_packs = oa::platform::environment_value("OA_MOD_PACKS");
     if (mod_packs.has_value() && !mod_packs->empty())
         return check_mod_packs();
+    // OA_PACK_SURFACES names the example pack's folder and runs the match
+    // that draws its model's own pictures.
+    const auto pack_surfaces = oa::platform::environment_value("OA_PACK_SURFACES");
+    if (pack_surfaces.has_value() && !pack_surfaces->empty())
+        return check_pack_surfaces(oa::platform::path_from_utf8(*pack_surfaces));
     const bool root_prefix_requested = options_.prototype_root_prefix;
 
     struct RestoreRootPrefix {

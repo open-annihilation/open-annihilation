@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <vector>
 
 namespace oa::app {
 
@@ -32,6 +33,10 @@ struct TaRenderTables {
     std::span<const uint8_t> light{};   ///< the session's light table; empty where none is loaded
     std::array<uint8_t, 256> gray{};    ///< the gray table of `gray_palette`
     std::optional<oa::PaletteBytes> gray_palette{}; ///< none before a palette is set
+    /// The indices each team's colour is drawn in, darkest first
+    /// (oa::present::model::team_ramps); empty before a match's textures are
+    /// loaded.
+    std::array<std::vector<uint8_t>, 10> team_ramps{};
 
     /// Draws with a palette, and with its gray table, which is built again
     /// only where the palette's bytes differ from the last one's.

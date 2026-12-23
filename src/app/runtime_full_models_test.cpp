@@ -25,8 +25,11 @@
 // shadows then fall over), a projectile with its shadow sprite, a debris
 // piece and a shatter
 // fragment, the texture frames placed once and uploaded once and the pages
-// emptied by a palette change, and a frame at zoom 2 against the raster
-// enlarged. With --data, every unit model of the installed game at zoom 1,
+// emptied by a palette change, a frame at zoom 2 against the raster
+// enlarged, and a graphics pack's model drawn with its own coordinates and
+// pictures: in the picture's colours through the gamma, a cut-out, a part in
+// each owner's shades, a lit building's row on both, and a building under
+// construction. With --data, every unit model of the installed game at zoom 1,
 // from a cached image without a depth plane and unlit, at rest and turned,
 // and with one as a lit building, held to the bounds of runtime_full.hpp and
 // the figures printed; and every model with a depth plane, each face in a
@@ -42,7 +45,9 @@
 #include "oa/platform/job_pool.hpp"
 #include "oa/formats/tdf.hpp"
 #include "oa/present/gpu_world/model_meshes.hpp"
+#include "oa/present/materials.hpp"
 #include "oa/present/model/model_library.hpp"
+#include "oa/present/model_binding/replacements.hpp"
 #include "oa/present/model/rgb_bridge.hpp"
 #include "oa/present/model/unit_supersampling.hpp"
 #include "oa/present/palette_tables.hpp"
@@ -52,6 +57,7 @@
 #include "oa/test/check.hpp"
 #include "oa/test/game_assets.hpp"
 #include "oa/test/game_data.hpp"
+#include "oa/test/glb.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -4286,6 +4292,380 @@ void test_pages_and_gamma() {
     OA_CHECK(card.stage.mesh_count() == 0);
 }
 
+// ---------------------------------------------------------------------------
+// A graphics pack's model
+
+constexpr int32_t pack_half_side = 16;
+
+/// A pack that gives the one-piece square a model of its own: a square of
+/// 32 map pixels in two triangles of one material, `body`, whose picture is
+/// four blocks of two texels by two. The file's points are the model's own
+/// stored points, which the loaded orientation shows with x and z negated,
+/// so the picture's top left corner is given to the point at (16, 0, -16):
+/// on screen the first block is the square's top left quarter, the second
+/// its top right, the third its bottom left and the fourth its bottom right.
+struct PackFixture {
+    std::array<uint8_t, 1024> palette{};
+    /// Team t is drawn in the indices 60 + t, 120 + t and 180 + t.
+    std::array<std::array<uint8_t, 3>, 10> ramps{};
+    oa::present::GameRenderProfile profile{};
+    oa::present::materials::Lookup lookup;
+    oa::present::model_binding::Replacements replacements;
+    std::shared_ptr<Model> shipped{square_model()};
+    std::shared_ptr<const Model> drawn;
+
+    /// @param blocks the four blocks' colours, red, green, blue and alpha
+    /// @param cut_out the material leaves its clear texels out
+    /// @param owner_colour the part takes its owner's colour
+    /// @param outside the corners' coordinates run from -1 to 2, past the
+    ///     picture's edges on every side, where 0 to 1 are its edges
+    PackFixture(
+        const std::array<std::array<uint8_t, 4>, 4>& blocks,
+        bool cut_out,
+        bool owner_colour,
+        bool outside = false
+    ) {
+        for (std::size_t index = 0; index < OA_PALETTE_COLORS; ++index)
+            palette[index * 4] = palette[index * 4 + 1] = palette[index * 4 + 2] =
+                static_cast<uint8_t>(index);
+        for (std::size_t team = 0; team < ramps.size(); ++team)
+            ramps[team] = {
+                static_cast<uint8_t>(60 + team),
+                static_cast<uint8_t>(120 + team),
+                static_cast<uint8_t>(180 + team)
+            };
+        profile.context = this;
+        profile.colours = [](void* context, oa::present::PictureUse, uint8_t) {
+            oa::present::ColourTables colours;
+            colours.palette = static_cast<const PackFixture*>(context)->palette;
+            return colours;
+        };
+        profile.team_ramp = [](void* context, uint8_t, uint8_t team) {
+            const auto& all = static_cast<const PackFixture*>(context)->ramps;
+            return team < all.size() ? std::span<const uint8_t>(all[team])
+                                     : std::span<const uint8_t>{};
+        };
+
+        std::vector<uint8_t> texels;
+        for (int y = 0; y < 4; ++y)
+            for (int x = 0; x < 4; ++x) {
+                const auto& block = blocks[static_cast<std::size_t>((y / 2) * 2 + x / 2)];
+                texels.insert(texels.end(), block.begin(), block.end());
+            }
+        oa::present::materials::TextureAsset picture;
+        picture.name = "thing/body";
+        picture.picture = {4, 4, texels, oa::present::materials::PixelFormat::rgba8};
+        OA_CHECK(
+            lookup.install(picture, {"pack", 1}).status ==
+            oa::present::materials::InstallStatus::installed
+        );
+
+        const auto side = static_cast<float>(pack_half_side);
+        const float low = outside ? -1.0F : 0.0F;
+        const float high = outside ? 2.0F : 1.0F;
+        std::vector<uint8_t> bin;
+        for (const float value :
+             {-side, 0.0F, -side, side, 0.0F, -side, side, 0.0F, side, -side, 0.0F, side})
+            oa::test::append_f32(bin, value);
+        for (const float value : {high, low, low, low, low, high, high, high})
+            oa::test::append_f32(bin, value);
+        for (const uint8_t byte : {0, 0, 3, 0, 2, 0, 0, 0, 2, 0, 1, 0})
+            bin.push_back(byte);
+        const std::vector<uint8_t> file = oa::test::glb(
+            std::string(
+                R"({"asset":{"version":"2.0"},"buffers":[{"byteLength":92}],"bufferViews":[)"
+                R"({"buffer":0,"byteLength":48},{"buffer":0,"byteOffset":48,"byteLength":32},)"
+                R"({"buffer":0,"byteOffset":80,"byteLength":12}],"accessors":[)"
+                R"({"bufferView":0,"componentType":5126,"count":4,"type":"VEC3"},)"
+                R"({"bufferView":1,"componentType":5126,"count":4,"type":"VEC2"},)"
+                R"({"bufferView":2,"componentType":5123,"count":6,"type":"SCALAR"}],)"
+                R"("materials":[{"name":"body")"
+            ) + (cut_out ? R"(,"alphaMode":"MASK")" : "") +
+                R"(}],"meshes":[{"primitives":[{"attributes":{"POSITION":0,"TEXCOORD_0":1},)"
+                R"("indices":2,"material":0}]}],"nodes":[{"name":"base","mesh":0}]})",
+            bin
+        );
+        const std::vector<oa::present::materials::ModelSurface> surfaces{
+            {"body", "thing/body", owner_colour}
+        };
+        oa::present::materials::ModelAsset model;
+        model.name = "objects3d/thing.3do";
+        model.bytes = file;
+        model.surfaces = surfaces;
+        OA_CHECK(
+            lookup.install(model, {"pack", 1}).status ==
+            oa::present::materials::InstallStatus::installed
+        );
+        shipped->objects[0].name = "base";
+        drawn = replacements.find(&lookup, "objects3d/thing.3do", *shipped, profile);
+        OA_CHECK(drawn != nullptr);
+    }
+
+    PackFixture(const PackFixture&) = delete;
+    PackFixture& operator=(const PackFixture&) = delete;
+};
+
+/// Four blocks in colours of their own: reddish, greenish, bluish and grey.
+constexpr std::array<std::array<uint8_t, 4>, 4> pack_colours{{
+    {200, 40, 40, 255},
+    {40, 200, 40, 255},
+    {40, 40, 200, 255},
+    {100, 100, 100, 255},
+}};
+
+/// Black, white, the grey of level 128 and a clear block: of three shades
+/// the first, the last and the middle one, and nothing.
+constexpr std::array<std::array<uint8_t, 4>, 4> pack_levels{{
+    {0, 0, 0, 255},
+    {255, 255, 255, 255},
+    {128, 128, 128, 255},
+    {255, 255, 255, 0},
+}};
+
+/// A point well inside each block of a pack square about a unit, off the
+/// line its two triangles share: top left, top right, bottom left and
+/// bottom right.
+constexpr std::array<std::array<int32_t, 2>, 4> pack_points{{
+    {-10, -10},
+    {8, -12},
+    {-8, 12},
+    {10, 10},
+}};
+
+/// The pixel of a block of a pack square about a unit at a map point.
+const uint8_t* pack_pixel(const CardPicture& picture, int32_t x, std::size_t block) {
+    return picture.at(
+        static_cast<uint32_t>(x + pack_points[block][0]),
+        static_cast<uint32_t>(unit_z + pack_points[block][1])
+    );
+}
+
+/// Tells whether a pixel is drawn whole in a colour.
+bool shows(const uint8_t* pixel, uint8_t red, uint8_t green, uint8_t blue) {
+    return pixel[3] == 255 && pixel[0] == red && pixel[1] == green && pixel[2] == blue;
+}
+
+/// Draws a scene's one planned frame on the card.
+CardPicture pack_frame(Scene& scene, Card& card, uint16_t graphics_flags) {
+    ProcessorPicture processor;
+    scene.begin_frame(processor, graphics_flags);
+    for (SceneUnit& unit_of_scene : scene.units)
+        scene.plan_unit(unit_of_scene);
+    scene.raster_processor(processor);
+    return card.raster(scene);
+}
+
+// A pack's picture in colours of its own lies on its faces where the file's
+// coordinates put it, is drawn in its own colours, each channel through the
+// display gamma, and takes one frame on the pages. Coordinates past the
+// picture's edges are held at its corners, so the same picture shows.
+void test_pack_colours() {
+    for (const bool outside : {false, true}) {
+        PackFixture pack(pack_colours, false, false, outside);
+        if (pack.drawn == nullptr)
+            return;
+        Scene scene;
+        scene.library.replacements = &pack.replacements;
+        scene.add_unit(pack.drawn, 1, unit_x, unit_z);
+        Card card(scene);
+        const CardPicture drawn = pack_frame(scene, card, 0);
+        OA_CHECK(shows(pack_pixel(drawn, unit_x, 0), 200, 40, 40));
+        OA_CHECK(shows(pack_pixel(drawn, unit_x, 1), 40, 200, 40));
+        OA_CHECK(shows(pack_pixel(drawn, unit_x, 2), 40, 40, 200));
+        OA_CHECK(shows(pack_pixel(drawn, unit_x, 3), 100, 100, 100));
+        // Nothing past the square.
+        OA_CHECK(drawn.at(unit_x + pack_half_side + 4, unit_z)[3] == 0);
+        OA_CHECK(card.stage.counts().frames_placed == 1);
+        OA_CHECK(card.stage.pages().memory().frames == 1);
+        OA_CHECK(card.stage.bright_pages().memory().frames == 0);
+        OA_CHECK(card.stage.shade_pages().memory().frames == 0);
+        // The corners lie half a texel inside the picture: across a picture
+        // of four texels, from 0.5 to 3.5 of them on its page.
+        double least_u = 2.0;
+        double most_u = -1.0;
+        double least_v = 2.0;
+        double most_v = -1.0;
+        for (const card::Batch& batch : card.frame.batches) {
+            if (batch.operation != card::Operation::draw || batch.page == card::PageHandle{})
+                continue;
+            for (uint32_t k = 0; k < batch.index_count; ++k) {
+                const card::Vertex& vertex =
+                    card.frame.vertices[card.frame.indices[batch.first_index + k]];
+                least_u = std::min<double>(least_u, vertex.u);
+                most_u = std::max<double>(most_u, vertex.u);
+                least_v = std::min<double>(least_v, vertex.v);
+                most_v = std::max<double>(most_v, vertex.v);
+            }
+        }
+        const auto& pages = card.stage.pages().pages();
+        OA_CHECK(pages.size() == 1);
+        if (pages.size() != 1)
+            return;
+        const double side = pages.front().size;
+        OA_CHECK(std::abs((most_u - least_u) * side - 3.0) < 0.001);
+        OA_CHECK(std::abs((most_v - least_v) * side - 3.0) < 0.001);
+        OA_CHECK(std::abs(least_u * side - std::floor(least_u * side) - 0.5) < 0.001);
+        OA_CHECK(std::abs(least_v * side - std::floor(least_v * side) - 0.5) < 0.001);
+        // The same frame again places nothing more.
+        std::ignore = pack_frame(scene, card, 0);
+        OA_CHECK(card.stage.counts().frames_placed == 1);
+    }
+    // Through a gamma of 1.25 each channel is a quarter brighter: 200 is 250
+    // and 40 is 50.
+    PackFixture pack(pack_colours, false, false);
+    if (pack.drawn == nullptr)
+        return;
+    Scene scene(gray_palette(), {}, 1.25F);
+    scene.library.replacements = &pack.replacements;
+    scene.add_unit(pack.drawn, 1, unit_x, unit_z);
+    Card card(scene);
+    const CardPicture brighter = pack_frame(scene, card, 0);
+    OA_CHECK(shows(pack_pixel(brighter, unit_x, 0), 250, 50, 50));
+    OA_CHECK(shows(pack_pixel(brighter, unit_x, 3), 125, 125, 125));
+}
+
+// A cut-out material leaves its clear texels out of the model, and shows
+// the others.
+void test_pack_cut_out() {
+    std::array<std::array<uint8_t, 4>, 4> blocks = pack_colours;
+    blocks[1][3] = 0;
+    PackFixture pack(blocks, true, false);
+    if (pack.drawn == nullptr)
+        return;
+    Scene scene;
+    scene.library.replacements = &pack.replacements;
+    scene.add_unit(pack.drawn, 1, unit_x, unit_z);
+    Card card(scene);
+    const CardPicture drawn = pack_frame(scene, card, 0);
+    OA_CHECK(shows(pack_pixel(drawn, unit_x, 0), 200, 40, 40));
+    OA_CHECK(pack_pixel(drawn, unit_x, 1)[3] == 0);
+    OA_CHECK(shows(pack_pixel(drawn, unit_x, 2), 40, 40, 200));
+    OA_CHECK(shows(pack_pixel(drawn, unit_x, 3), 100, 100, 100));
+}
+
+// A part that takes its owner's colour shows, for each owner, the shade of
+// that owner's colour each texel's brightness chooses, and leaves a cut-out
+// texel out. In the grey palette an index shows as its own level.
+void test_pack_team_colours() {
+    PackFixture pack(pack_levels, true, true);
+    if (pack.drawn == nullptr)
+        return;
+    Scene scene;
+    scene.library.replacements = &pack.replacements;
+    constexpr int32_t second_x = unit_x + 3 * pack_half_side;
+    constexpr uint8_t second_team = 7;
+    scene.renderer.team_colors[1] = second_team;
+    SceneUnit& first = scene.add_unit(pack.drawn, 1, unit_x - pack_half_side, unit_z);
+    SceneUnit& second = scene.add_unit(pack.drawn, 2, second_x, unit_z);
+    first.unit->owner_index = 0;
+    second.unit->owner_index = 1;
+    Card card(scene);
+    const CardPicture drawn = pack_frame(scene, card, 0);
+    const int32_t first_x = unit_x - pack_half_side;
+    // The first owner's colour is team 4: indices 64, 124 and 184.
+    OA_CHECK(shows(pack_pixel(drawn, first_x, 0), 64, 64, 64));
+    OA_CHECK(shows(pack_pixel(drawn, first_x, 1), 184, 184, 184));
+    OA_CHECK(shows(pack_pixel(drawn, first_x, 2), 124, 124, 124));
+    OA_CHECK(pack_pixel(drawn, first_x, 3)[3] == 0);
+    // The second's is team 7: 67, 127 and 187.
+    OA_CHECK(shows(pack_pixel(drawn, second_x, 0), 67, 67, 67));
+    OA_CHECK(shows(pack_pixel(drawn, second_x, 1), 187, 187, 187));
+    OA_CHECK(shows(pack_pixel(drawn, second_x, 2), 127, 127, 127));
+    OA_CHECK(pack_pixel(drawn, second_x, 3)[3] == 0);
+
+    // The game's team colours change: the pictures are written again, and
+    // the stage, its frames dropped, shows the new shades.
+    pack.ramps[team_colour] = {30, 90, 150};
+    pack.replacements.recolour(pack.profile);
+    card.stage.drop_frames();
+    const CardPicture changed = pack_frame(scene, card, 0);
+    OA_CHECK(shows(pack_pixel(changed, first_x, 0), 30, 30, 30));
+    OA_CHECK(shows(pack_pixel(changed, first_x, 2), 90, 90, 90));
+    OA_CHECK(shows(pack_pixel(changed, second_x, 0), 67, 67, 67));
+}
+
+// A lit building's shade row on a pack's faces. The flat square's normal
+// gives row 27, as a game's own square takes it. A picture in colours of its
+// own takes the row's multiplier, 27 times 0.06875, from the bright page; a
+// part in its owner's colour is read through the shade table's row, as a
+// team texture of the game's is.
+void test_pack_lit_rows() {
+    {
+        PackFixture pack(pack_colours, false, false);
+        if (pack.drawn == nullptr)
+            return;
+        Scene scene;
+        scene.library.replacements = &pack.replacements;
+        SceneUnit& building = scene.add_unit(pack.drawn, 1, unit_x, unit_z);
+        building.unit->flags |= OA_UNIT_FLAG_BUILDING;
+        building.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+        OA_CHECK(oa::present::gpu_world::shade_row(0.0F, -1.0F, 0.0F, scene.renderer.policy) == 27);
+        Card card(scene);
+        const CardPicture drawn = pack_frame(scene, card, draw::graphics_shading);
+        // 100 becomes 185.6 and 40 becomes 74.25.
+        const uint8_t* grey = pack_pixel(drawn, unit_x, 3);
+        OA_CHECK(grey[3] == 255 && grey[0] >= 184 && grey[0] <= 187);
+        OA_CHECK(grey[1] == grey[0] && grey[2] == grey[0]);
+        const uint8_t* reddish = pack_pixel(drawn, unit_x, 0);
+        OA_CHECK(reddish[3] == 255 && reddish[1] >= 73 && reddish[1] <= 76);
+        OA_CHECK(reddish[2] == reddish[1] && reddish[0] > 200);
+        OA_CHECK(card.stage.bright_pages().memory().frames == 1);
+        OA_CHECK(card.stage.pages().memory().frames == 0);
+        OA_CHECK(card.stage.shade_pages().memory().frames == 0);
+    }
+    PackFixture pack(pack_levels, true, true);
+    if (pack.drawn == nullptr)
+        return;
+    Scene scene;
+    scene.library.replacements = &pack.replacements;
+    SceneUnit& building = scene.add_unit(pack.drawn, 1, unit_x, unit_z);
+    building.unit->flags |= OA_UNIT_FLAG_BUILDING;
+    building.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+    Card card(scene);
+    const CardPicture drawn = pack_frame(scene, card, draw::graphics_shading);
+    const auto row_of = [&](uint8_t index) {
+        return scene.display.shade[std::size_t{27} * OA_PALETTE_COLORS + index];
+    };
+    OA_CHECK(row_of(124) != 124);
+    OA_CHECK(shows(pack_pixel(drawn, unit_x, 0), row_of(64), row_of(64), row_of(64)));
+    OA_CHECK(shows(pack_pixel(drawn, unit_x, 2), row_of(124), row_of(124), row_of(124)));
+    OA_CHECK(pack_pixel(drawn, unit_x, 3)[3] == 0);
+    OA_CHECK(card.stage.shade_pages().memory().frames == 1);
+    OA_CHECK(card.stage.pages().memory().frames == 0);
+}
+
+// A pack's building half built: the band's colour from the nano ramp fills
+// its faces in place of the pack's picture, as it fills the game's own.
+void test_pack_nanoframe() {
+    PackFixture pack(pack_colours, false, false);
+    if (pack.drawn == nullptr)
+        return;
+    Scene scene;
+    scene.library.replacements = &pack.replacements;
+    SceneUnit& site = scene.add_unit(pack.drawn, 1, unit_x, unit_z);
+    site.unit->flags |= OA_UNIT_FLAG_BUILDING;
+    site.unit->build_remaining = 0.5F;
+    scene.tick = 7;
+    Card card(scene);
+    ProcessorPicture processor;
+    scene.begin_frame(processor, 0);
+    scene.plan_unit(site);
+    scene.raster_processor(processor);
+    const CardPicture drawn = card.raster(scene);
+    for (std::size_t block = 0; block < pack_points.size(); ++block) {
+        const uint8_t* inside = pack_pixel(drawn, unit_x, block);
+        OA_CHECK(inside[3] == 255 && inside[0] >= 0xa0 && inside[0] <= 0xaf);
+        OA_CHECK(inside[1] == inside[0] && inside[2] == inside[0]);
+        const uint8_t* by_processor = processor.at(
+            static_cast<uint32_t>(unit_x + pack_points[block][0]),
+            static_cast<uint32_t>(unit_z + pack_points[block][1])
+        );
+        OA_CHECK(by_processor[0] == inside[0]);
+    }
+    // No frame of the pack's picture is placed for it.
+    OA_CHECK(card.stage.counts().frames_placed == 0);
+}
+
 // At zoom 2 the frame is the zoom-1 raster enlarged; at a zoom that is no
 // whole number the draws sample linear and land at the zoom; the smooth-pan
 // offset moves every vertex.
@@ -5767,6 +6147,11 @@ int main(int argc, char** argv) {
         test_underwater_projectile();
         test_flat_objects();
         test_pages_and_gamma();
+        test_pack_colours();
+        test_pack_cut_out();
+        test_pack_team_colours();
+        test_pack_lit_rows();
+        test_pack_nanoframe();
         test_zoom();
         test_bounds();
     }

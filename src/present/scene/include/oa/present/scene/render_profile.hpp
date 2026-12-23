@@ -151,6 +151,20 @@ struct GameRenderProfile {
         void* context, std::string_view archive, std::string_view sequence, std::size_t frames
     ){};
 
+    /// Gives the palette indices a team's colour is drawn in, darkest first,
+    /// with neither ModelPolicy::texture_key nor ModelPolicy::image_key among
+    /// them: the part of a graphics pack's model that takes its owner's
+    /// colour is drawn in these. Null, or an empty answer: the game has none
+    /// for the team, and such a part is drawn in the index of the palette
+    /// nearest each of its own colours.
+    ///
+    /// @param context GameRenderProfile::context
+    /// @param colour_set which of the game's sets of colours the model's
+    ///     pictures take (MeshDraw::colour_set)
+    /// @param team the team colour, as MeshDraw::team names it
+    /// @return the indices, valid until the match ends
+    std::span<const uint8_t> (*team_ramp)(void* context, uint8_t colour_set, uint8_t team){};
+
     ModelPolicy model{}; ///< left alone, no light: every lit face reads row 0
     FogLook fog{};       ///< left alone, ground never seen is black
 

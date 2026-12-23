@@ -242,7 +242,8 @@ void test_every_field() {
     }
 }
 
-/// The example pack is five pictures, one model and two shader folders.
+/// The example pack is five pictures, one model with two pictures of its own
+/// and two shader folders.
 void test_the_example_pack() {
     const std::string root = OA_GRAPHICS_PACK_EXAMPLES;
     std::vector<uint8_t> bytes;
@@ -257,7 +258,7 @@ void test_the_example_pack() {
     OA_CHECK(manifest.supported_games == std::vector<std::string>{"totala"});
     OA_CHECK(manifest.licence.find("GPL-3.0-only") != std::string::npos);
     OA_CHECK(manifest.requires_engine.empty());
-    OA_CHECK(manifest.assets.size() == 6);
+    OA_CHECK(manifest.assets.size() == 8);
     OA_CHECK(manifest.materials.size() == 1);
     OA_CHECK(manifest.suns.empty());
     OA_CHECK(manifest.effects.empty());
@@ -266,7 +267,9 @@ void test_the_example_pack() {
          std::vector<std::string>{"shaders/predator-cloak", "shaders/damage-flash"})
     );
     int textures = 0;
+    int own_pictures = 0;
     int models = 0;
+    const std::string own = manifest.id + "/";
     for (const pack::Asset& asset : manifest.assets) {
         if (asset.role == pack::AssetRole::texture)
             ++textures;
@@ -276,16 +279,38 @@ void test_the_example_pack() {
         OA_CHECK(read_file(root + "/" + asset.file, file));
         if (asset.role == pack::AssetRole::texture) {
             OA_CHECK(file.size() == 64u * 64u * 4u);
-            OA_CHECK(asset.original.find('/') == std::string::npos);
+            // A picture of the model's own is named under the pack's id; the
+            // others take a shipped texture's name.
+            if (asset.original.starts_with(own))
+                ++own_pictures;
+            else
+                OA_CHECK(asset.original.find('/') == std::string::npos);
             OA_CHECK(asset.original.find('.') == std::string::npos);
         }
         if (asset.role == pack::AssetRole::model) {
             OA_CHECK(asset.original == "objects3d/armcom.3do");
             OA_CHECK(file.size() >= 4);
             OA_CHECK(file[0] == 'g' && file[1] == 'l' && file[2] == 'T' && file[3] == 'F');
+            // Its body takes one of the pack's own pictures and its other
+            // part the second, in its owner's colour; the file fits both.
+            OA_CHECK(asset.surfaces.size() == 2);
+            if (asset.surfaces.size() == 2) {
+                OA_CHECK(asset.surfaces[0].material == "body");
+                OA_CHECK(asset.surfaces[0].texture == "example-units/armcom-body");
+                OA_CHECK(!asset.surfaces[0].owner_colour);
+                OA_CHECK(asset.surfaces[1].material == "owner");
+                OA_CHECK(asset.surfaces[1].texture == "example-units/armcom-owner");
+                OA_CHECK(asset.surfaces[1].owner_colour);
+            }
+            const auto model =
+                oa::formats::gltf::load_binary(file, oa::formats::gltf::Detail::surfaces);
+            OA_CHECK(model.ok());
+            if (model.ok())
+                OA_CHECK(pack::model_surface_problem(asset.surfaces, *model.value).empty());
         }
     }
-    OA_CHECK(textures == 5);
+    OA_CHECK(textures == 7);
+    OA_CHECK(own_pictures == 2);
     OA_CHECK(models == 1);
     if (!manifest.materials.empty()) {
         OA_CHECK(manifest.materials[0].blend == pack::Blend::cutout);
@@ -1076,6 +1101,29 @@ void test_a_model_has_what_its_surfaces_ask() {
     );
 }
 
+void test_a_model_has_a_node_for_each_kept_piece() {
+    namespace gltf = oa::formats::gltf;
+    gltf::Document model;
+    model.nodes.resize(3);
+    model.nodes[0].name = "base";
+    model.nodes[1].name = "Spinner";
+    const std::vector<std::string> none;
+    const std::vector<std::string> held{"spinner", "BASE"};
+    OA_CHECK(pack::model_kept_piece_problem(none, model).empty());
+    // A node's name differs from the piece's by its case alone.
+    OA_CHECK(pack::model_kept_piece_problem(held, model).empty());
+    const std::vector<std::string> lacks{"base", "star", "arm"};
+    OA_CHECK(
+        pack::model_kept_piece_problem(lacks, model) ==
+        "has no node \"star\", which its kept pieces list"
+    );
+    const std::vector<std::string> near_miss{"spinner2"};
+    OA_CHECK(
+        pack::model_kept_piece_problem(near_miss, model) ==
+        "has no node \"spinner2\", which its kept pieces list"
+    );
+}
+
 } // namespace
 
 int main() {
@@ -1093,5 +1141,6 @@ int main() {
     test_picture_effects();
     test_model_surfaces();
     test_a_model_has_what_its_surfaces_ask();
+    test_a_model_has_a_node_for_each_kept_piece();
     return oa::test::check_exit_status();
 }

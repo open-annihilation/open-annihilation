@@ -5,8 +5,10 @@
 // today's placement, the triangles, colours, textures, normals and piece
 // hierarchy of synthetic models rasterised from their meshes against today's
 // model images at rest and turned, malformed models refused, the memory a
-// mesh holds, and with --data every unit model of the installed game
-// rasterised from its mesh against today's images, at rest and turned.
+// mesh holds, the faces of a graphics pack's model as triangles with their
+// own coordinates and pictures, and with --data every unit model of the
+// installed game rasterised from its mesh against today's images, at rest
+// and turned.
 #include "oa/present/gpu_world/model_meshes.hpp"
 
 #include "oa/formats/hpi.hpp"
@@ -20,6 +22,7 @@
 #include "oa/test/game_assets.hpp"
 
 #include <algorithm>
+#include <array>
 #include <climits>
 #include <cmath>
 #include <cstdio>
@@ -1072,6 +1075,117 @@ void test_textured_mesh() {
     scene.check_exact(mesh, 0);
 }
 
+// A graphics pack's model as a game readies it: every face a triangle with
+// coordinates of its own. One face copies a coloured face of the game's own
+// piece and shows the pack's picture in colours; one copies a textured face,
+// four corners naming a texture with the last repeated, and shows ten
+// pictures a team; a third shares the first's picture and a fourth has a
+// picture of its own. A coloured face of the game's own stays as it is.
+void test_pack_faces() {
+    auto model = std::make_shared<Model>();
+    Object object;
+    const int32_t h = 8 * unit;
+    object.vertices = {{-h, 0, -h}, {h, 0, -h}, {h, 0, h}, {-h, 0, h}};
+    object.primitives = {
+        primitive({0, 3, 2}, {}, ink, true),
+        primitive({0, 2, 1, 1}, "logo"),
+        primitive({0, 3, 2}, {}, ink, true),
+        primitive({0, 3, 2}, {}, ink, true),
+        primitive({0, 3, 2, 1}, {}, barrel_ink, true),
+    };
+    model->objects.push_back(object);
+
+    const std::vector<uint8_t> body_texels(4 * 2 * 4, 200);
+    const std::vector<uint8_t> flag_texels(8 * 8 * 4, 100);
+    const scene::ColourPicture body{"thing/body", body_texels.data(), 4, 2, false};
+    const scene::ColourPicture flag{"thing/flag", flag_texels.data(), 8, 8, true};
+    const std::vector<uint8_t> team_texels(16 * 4, 3);
+    std::array<scene::FacePicture, 10> team{};
+    for (scene::FacePicture& picture : team)
+        picture = {team_texels.data(), 16, 4};
+    // (0, 0), (1, 0) and (0.25, 0.5) of the picture, and three places past
+    // its edges, which the mesh keeps as they are.
+    const std::array<scene::PicturePoint, 3> inside{{{0, 0}, {65536, 0}, {16384, 32768}}};
+    const std::array<scene::PicturePoint, 3> outside{{{-32768, 0}, {131072, 65536}, {0, 98304}}};
+
+    std::vector<scene::MeshFace> faces(5);
+    for (uint32_t i = 0; i < faces.size(); ++i)
+        faces[i].primitive = i;
+    faces[0].corners = inside;
+    faces[0].colours = &body;
+    faces[1].corners = outside;
+    faces[1].sequence = team;
+    faces[1].flags = scene::face_animated | scene::face_team;
+    faces[2].corners = inside;
+    faces[2].colours = &body;
+    faces[3].corners = inside;
+    faces[3].colours = &flag;
+    faces[4].flags = scene::face_colored;
+    faces[4].color = barrel_ink;
+    const std::vector<scene::MeshObject> objects{{faces, false}};
+    MeshModel prepared;
+    prepared.model = model.get();
+    prepared.owner = model;
+    prepared.objects = objects;
+
+    ModelMesh mesh;
+    // The game's own rule draws no textured triangle; a pack's face is one.
+    const MeshBuildError error = build_model_mesh(*model, prepared, gray_palette(), 1.0F, mesh);
+    OA_CHECK(error.message == nullptr);
+    OA_CHECK(mesh.dropped_textured_primitives == 0);
+    OA_CHECK(mesh.dropped_invisible_primitives == 0);
+    OA_CHECK(mesh.primitives.size() == 5);
+    OA_CHECK(mesh.textures.size() == 3);
+    if (mesh.primitives.size() != 5 || mesh.textures.size() != 3)
+        return;
+    // Each picture has one texture, named by no sequence's name.
+    OA_CHECK(mesh.primitives[0].texture == mesh.primitives[2].texture);
+    OA_CHECK(mesh.primitives[0].texture != mesh.primitives[1].texture);
+    OA_CHECK(mesh.primitives[0].texture != mesh.primitives[3].texture);
+    OA_CHECK(mesh.primitives[1].texture != mesh.primitives[3].texture);
+    for (const MeshTexture& texture : mesh.textures)
+        OA_CHECK(!texture.name.empty() && texture.name.front() == pack_texture_mark);
+    for (const uint32_t at : {0U, 1U, 2U, 3U})
+        OA_CHECK(mesh.primitives[at].texture < mesh.textures.size());
+    const MeshTexture& body_texture = mesh.textures[mesh.primitives[0].texture];
+    OA_CHECK(body_texture.colours == &body && body_texture.frames.empty());
+    OA_CHECK(body_texture.width == 4 && body_texture.height == 2 && body_texture.readable);
+    const MeshTexture& flag_texture = mesh.textures[mesh.primitives[3].texture];
+    OA_CHECK(flag_texture.colours == &flag && flag_texture.width == 8);
+    const MeshTexture& team_texture = mesh.textures[mesh.primitives[1].texture];
+    OA_CHECK(team_texture.colours == nullptr && team_texture.kind == TextureKind::team);
+    OA_CHECK(team_texture.frames.data() == team.data() && team_texture.frames.size() == 10);
+    OA_CHECK(team_texture.width == 16 && team_texture.height == 4);
+
+    // Every pack face is its three corners, one triangle.
+    for (const uint32_t at : {0U, 1U, 2U, 3U}) {
+        const MeshPrimitive& run = mesh.primitives[at];
+        OA_CHECK(run.corner_count == 3 && run.index_count == 3);
+        OA_CHECK(run.source_index == at && run.prepared_index == at);
+        OA_CHECK((run.flags & primitive_flag_textured) != 0);
+        OA_CHECK((run.flags & primitive_flag_own_corners) != 0);
+    }
+    OA_CHECK((mesh.primitives[0].flags & (primitive_flag_team | primitive_flag_animated)) == 0);
+    OA_CHECK((mesh.primitives[1].flags & primitive_flag_team) != 0);
+    // The corners hold the face's own coordinates, 1 the picture's far edge.
+    const MeshVertex* first = mesh.vertices.data() + mesh.primitives[0].first_vertex;
+    OA_CHECK(first[0].u == 0.0F && first[0].v == 0.0F);
+    OA_CHECK(first[1].u == 1.0F && first[1].v == 0.0F);
+    OA_CHECK(first[2].u == 0.25F && first[2].v == 0.5F);
+    const MeshVertex* second = mesh.vertices.data() + mesh.primitives[1].first_vertex;
+    OA_CHECK(second[0].u == -0.5F && second[0].v == 0.0F);
+    OA_CHECK(second[1].u == 2.0F && second[1].v == 1.0F);
+    OA_CHECK(second[2].u == 0.0F && second[2].v == 1.5F);
+    // The corners are the primitive's first three, in its order.
+    const uint16_t* sources = mesh.source_vertex.data() + mesh.primitives[1].first_vertex;
+    OA_CHECK(sources[0] == 0 && sources[1] == 2 && sources[2] == 1);
+    // The game's own coloured face is a colour primitive as before.
+    const MeshPrimitive& plain = mesh.primitives[4];
+    OA_CHECK(plain.corner_count == 4 && plain.texture == no_texture && plain.flags == 0);
+    OA_CHECK(plain.palette_index == barrel_ink);
+    OA_CHECK(mesh.vertices.size() == 4 * 3 + 4);
+}
+
 // The turret: the barrel's piece hangs from the base with its offset; the
 // corners placed from the processor's transformed vertices give today's
 // pixels at rest, and turned: the pieces turned and moved by their words
@@ -1770,6 +1884,7 @@ int main(int argc, char** argv) {
         test_projection();
         test_square_mesh();
         test_textured_mesh();
+        test_pack_faces();
         test_hierarchy_and_poses();
         test_quad_diagonal();
         test_refuses_malformed();

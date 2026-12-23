@@ -31,6 +31,8 @@ using oa::formats::gltf::unit;
 constexpr int64_t screen_limit = static_cast<int64_t>(4096) << 16;
 constexpr char missing_prefix[] = "the replacement is missing pieces: ";
 constexpr char name_too_long[] = "a piece name is too long";
+constexpr char kept_prefix[] = "the kept piece ";
+constexpr char kept_suffix[] = " is not a piece of the game's own model";
 
 /// Clamps a signed value to the int32 range.
 ///
@@ -583,6 +585,8 @@ struct DrawnRoom {
 /// @param placed the node's placement in the piece's space
 /// @param pattern the face each triangle copies
 /// @param[in,out] piece the drawn piece
+/// @param[in,out] faces what each face of the piece is covered with in the
+///     file, an entry added for each triangle; null keeps none
 /// @param[in,out] room what the whole model may still hold
 /// @return false when the piece passes max_drawn_piece_points or the model
 ///         its room; `room.refusal` says which
@@ -593,6 +597,7 @@ bool add_node_mesh(
     const Placed& placed,
     const oa::formats::objects3d::Primitive& pattern,
     oa::formats::objects3d::Object& piece,
+    std::vector<DrawnFace>* faces,
     DrawnRoom& room
 ) {
     const Node& source = document.nodes[node];
@@ -656,6 +661,17 @@ bool add_node_mesh(
                 if (!pattern.texture_name.empty())
                     face.vertex_indices.push_back(face.vertex_indices.back());
                 piece.primitives.push_back(std::move(face));
+                if (faces != nullptr) {
+                    DrawnFace covered;
+                    covered.material = primitive.material;
+                    for (std::size_t k = 0; k < 3; ++k)
+                        if (std::size_t{at[k]} * 2 + 1 < primitive.coordinates.size())
+                            covered.corners[k] = {
+                                primitive.coordinates[std::size_t{at[k]} * 2],
+                                primitive.coordinates[std::size_t{at[k]} * 2 + 1]
+                            };
+                    faces->push_back(covered);
+                }
             }
         }
     }
@@ -664,7 +680,7 @@ bool add_node_mesh(
             continue;
         const Placed child_placed =
             compose(placed, local_placement(document.nodes[child], nullptr));
-        if (!add_node_mesh(document, node_piece, child, child_placed, pattern, piece, room))
+        if (!add_node_mesh(document, node_piece, child, child_placed, pattern, piece, faces, room))
             return false;
     }
     return true;
@@ -672,13 +688,31 @@ bool add_node_mesh(
 
 } // namespace
 
-DrawnModel drawn_model(const oa::formats::objects3d::Model& shipped, const Document& document) {
+DrawnModel drawn_model(
+    const oa::formats::objects3d::Model& shipped,
+    const Document& document,
+    std::span<const std::string> kept_pieces
+) {
+    DrawnModel result;
+    // Which pieces stay the game's own: every piece of a kept name.
+    std::vector<uint8_t> kept(shipped.objects.size(), 0);
+    for (const std::string& name : kept_pieces) {
+        bool held = false;
+        for (std::size_t piece = 0; piece < shipped.objects.size(); ++piece)
+            if (same_piece_name(shipped.objects[piece].name, name)) {
+                kept[piece] = 1;
+                held = true;
+            }
+        if (!held) {
+            result.message = std::string(kept_prefix) + name + kept_suffix;
+            return result;
+        }
+    }
     std::vector<std::string_view> names;
     names.reserve(shipped.objects.size());
     for (const auto& object : shipped.objects)
         names.emplace_back(object.name);
     const BindResult bound = oa::present::model_binding::bind(names, document);
-    DrawnModel result;
     if (!bound.accepted) {
         result.message = bound.message;
         return result;
@@ -712,8 +746,17 @@ DrawnModel drawn_model(const oa::formats::objects3d::Model& shipped, const Docum
     auto drawn = std::make_shared<oa::formats::objects3d::Model>();
     drawn->objects.reserve(shipped.objects.size());
     DrawnRoom room;
+    const bool covered = !document.materials.empty();
+    if (covered)
+        result.faces.resize(shipped.objects.size());
     for (std::size_t piece = 0; piece < shipped.objects.size(); ++piece) {
         const auto& object = shipped.objects[piece];
+        // A kept piece is the game's own, whole: its points, its faces and
+        // its selection face. Its node gives the picture nothing.
+        if (kept[piece] != 0) {
+            drawn->objects.push_back(object);
+            continue;
+        }
         oa::formats::objects3d::Object out;
         out.version_signature = object.version_signature;
         out.selection_primitive = -1;
@@ -729,8 +772,10 @@ DrawnModel drawn_model(const oa::formats::objects3d::Model& shipped, const Docum
         // origin is the shipped piece's.
         Placed placed = local_placement(document.nodes[node], nullptr);
         placed.translation[0] = placed.translation[1] = placed.translation[2] = 0;
-        if (!add_node_mesh(document, node_piece, node, placed, pattern, out, room)) {
+        std::vector<DrawnFace>* const faces = covered ? &result.faces[piece] : nullptr;
+        if (!add_node_mesh(document, node_piece, node, placed, pattern, out, faces, room)) {
             result.message = std::move(room.refusal);
+            result.faces.clear();
             return result;
         }
         drawn->objects.push_back(std::move(out));

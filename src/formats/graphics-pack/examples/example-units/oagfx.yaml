@@ -1,17 +1,19 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-# Five face textures and one model, drawn by make_example.py beside this
-# file, and the two reference shaders, Predator Cloak and Damage Flash, each
-# in a folder of its own with its manifest. supportedGames is left out,
-# which means the base game.
+# Five face textures, one model and the model's two own pictures, drawn by
+# make_example.py beside this file, and the two reference shaders, Predator
+# Cloak and Damage Flash, each in a folder of its own with its manifest. The
+# model's body takes one of its pictures; its other part takes the second in
+# the colour of the unit's owner. supportedGames is left out, which means
+# the base game.
 oagfx: 1
 id: example-units
 name: Example units
 version: "1.0"
 author:
   name: The Open Annihilation Authors
-description: Five unit pictures and one model, drawn for this engine.
+description: Five unit pictures and one model with its own pictures, drawn for this engine.
 priority: 10
 licence: GPL-3.0-only. Original work of the Open Annihilation Authors.
 assets:
@@ -48,6 +50,24 @@ assets:
   - original: objects3d/armcom.3do
     file: objects3d/armcom.glb
     role: model
+    surfaces:
+      - material: body
+        texture: example-units/armcom-body
+      - material: owner
+        texture: example-units/armcom-owner
+        owner-colour: true
+  - original: example-units/armcom-body
+    file: textures/armcom-body.rgba
+    role: texture
+    format: rgba8
+    width: 64
+    height: 64
+  - original: example-units/armcom-owner
+    file: textures/armcom-owner.rgba
+    role: texture
+    format: rgba8
+    width: 64
+    height: 64
 materials:
   - original: armpanel3
     base: armpanel3

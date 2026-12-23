@@ -4,8 +4,8 @@ Binds a high-detail replacement model to the pieces a unit script moves,
 so the script still moves, turns, hides and shows them. Presentation only:
 nothing here writes the simulation, a saved game, or a random stream. Full
 3D draws a unit from `drawn_model` when an installed graphics pack names a
-glTF model for its model (`drawn_replacement` in
-`src/app/runtime_match_render.cpp`); the match keeps the shipped model.
+glTF model for its model; a match's `Replacements` finds, reads and binds
+that model for any game, and the match keeps the shipped model.
 
 ## Entry points
 
@@ -34,15 +34,58 @@ Namespace `oa::present::model_binding`, header
   after the node's rest scale and rotation, with the meshes of unbound
   descendants folded in. Each triangle copies the shipped piece's most
   common face. A piece of more than 65536 points, or a model of more than
-  262144 points or 262144 triangles in all, refuses the model. The
-  graphics pack standard says how an author places a model.
+  262144 points or 262144 triangles in all, refuses the model. A piece the
+  caller names as kept is the shipped piece instead, whole: its points, its
+  faces, their textures and its selection face. Its node's mesh, and those
+  of the unbound nodes under it, are not used, and a kept name that no piece
+  of the shipped model has refuses the model with `the kept piece NAME is
+  not a piece of the game's own model`. The
+  graphics pack standard says how an author places a model. For a file
+  read with its surfaces (`gltf::Detail::surfaces`) that has materials,
+  `DrawnModel::faces` gives each triangle's material and its three corners'
+  picture coordinates.
+- `Replacements` (header `include/oa/present/model_binding/replacements.hpp`)
+  holds the replacement models of one match. `find` takes the installed
+  packs' lookup, the name the game's archive gives a model, the game's own
+  model and the game's render profile. It reads the pack's model once for
+  each shipped model, binds it with `drawn_model`, and says in the log
+  which pack it came from or why it was refused. The pieces the pack lists
+  as kept (`materials::ResolvedModel::kept_pieces`) go to `drawn_model`, so
+  every reader of the drawn model draws them as the game's own, and `dress`
+  leaves their faces as the game made them. A pack that lists
+  `surfaces` for the model has the file checked against them
+  (`graphics_pack::model_surface_problem`) and each surface's picture
+  copied from the lookup. `dress` is called by the game as it readies a
+  model for the shared backends. It marks a model `find` made
+  (`scene::MeshModel::from_pack`), with surfaces or without, and gives each
+  face of a model with surfaces its own coordinates
+  (`scene::MeshFace::corners`) and its material's picture: in the picture's
+  own colours (`scene::MeshFace::colours`), or as a team face of ten
+  pictures in the game's own indices for a material that takes its owner's
+  colour. `recolour` writes those ten again after the game's team colours
+  change.
 - `model_for` chooses bytes. `Query::draw` uses the replacement when it
   is not empty, and the shipped bytes otherwise. `Query::simulation`,
   `Query::hit_test` and `Query::selection` use the shipped bytes, the same
   span the caller passed.
 
-The module does not open files and does not parse the shipped model. The
-caller passes the glTF document and the piece names.
+`bind`, `draw`, `drawn_model` and `model_for` do not open files and do not
+parse the shipped model: the caller passes the glTF document and the piece
+names. `Replacements` reads a pack's files through the lookup it is given.
+
+## A part in its owner's colour
+
+A texel of a part that takes its owner's colour shows a shade of that
+colour, and only the texel's brightness chooses the shade: 77 parts of its
+red, 150 of its green and 29 of its blue in 256 (`brightness`). The game
+gives the indices each team's colour is drawn in, darkest first
+(`GameRenderProfile::team_ramp`), and a texel takes the entry at its
+brightness times the number of entries, divided by 256. A texel a cut-out
+material leaves out takes `ModelPolicy::texture_key`. A team the game gives
+no indices for takes, for each texel, the palette index nearest the texel's
+own colour that is neither of the policy's keys. The pictures are in the
+game's indices, so the game's shade table lights them as it lights its own
+team textures.
 
 ## What the drawn model settles, and what stays open
 
@@ -66,5 +109,5 @@ texture onto quads. This check has only positions and a colour per piece,
 and it shears the picture so a hash can see depth. Sharing would pull a
 texture or a display surface into the check, or that shear and the piece
 colours into the game picture. The model it is given was read
-for its shape alone (`gltf::Detail::shape`), so a replacement cannot yet be
-drawn in its own materials, or lit.
+for its shape alone (`gltf::Detail::shape`): the game's picture, not this
+check, draws a replacement in its own materials.

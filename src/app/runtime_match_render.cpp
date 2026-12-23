@@ -34,13 +34,10 @@
 #include "oa/base/float_precision.hpp"
 #include "oa/present/colour_vision/colour_vision.hpp"
 #include "oa/present/effects_shared/effects.hpp"
-#include "oa/formats/gltf.hpp"
-#include "oa/formats/graphics_pack/names.hpp"
 #include "oa/present/gpu_world/face_textures.hpp"
 #include "oa/present/materials.hpp"
 #include "oa/present/materials/lighting.hpp"
 #include "oa/present/model/model_draw.hpp"
-#include "oa/present/model_binding.hpp"
 #include "oa/present/model/rgb_bridge.hpp"
 #include "oa/present/blit.hpp"
 #include "oa/present/display.hpp"
@@ -134,69 +131,40 @@ int32_t terrain_height(void* user, const oa::FixedVec3& position) {
     );
 }
 
-/// Returns the model a unit is drawn from in place of its shipped one: the
-/// glTF model an installed graphics pack names for the unit's model
-/// (`objects3d/NAME.3do`), bound to its pieces (drawn_model). Made once a
-/// lookup for each shipped model, saying in the log which pack it came from
-/// or why it was refused; a refused model leaves the unit drawn from its
-/// shipped model alone.
+/// Returns the model a unit is drawn from in place of its shipped one: what
+/// the match's replacements find for the unit's model, `objects3d/NAME.3do`
+/// (oa::present::model_binding::Replacements::find).
 ///
 /// @param[in,out] models the match's renderer state, which keeps the models made
 /// @param shipped the unit's shipped model
 /// @param def the unit's type; null draws the shipped model
 /// @return the drawn model, or null to draw the shipped one
-std::shared_ptr<const oa::formats::objects3d::Model> drawn_replacement(
+std::shared_ptr<const oa::formats::objects3d::Model> unit_replacement(
     MatchModels& models, const oa::formats::objects3d::Model& shipped, const oa::UnitDef* def
 ) {
     const auto* lookup = oa::present::gpu_world::bound_drawing_replacements();
-    if (lookup == nullptr || lookup->model_count() == 0 || def == nullptr)
+    if (lookup == nullptr || lookup->model_count() == 0 || def == nullptr ||
+        models.profile == nullptr)
         return nullptr;
-    static std::mutex guard;
-    const std::lock_guard lock(guard);
-    auto& drawn = models.drawn_replacements;
-    if (drawn.lookup != lookup) {
-        drawn.models.clear();
-        drawn.lookup = lookup;
-    }
-    if (const auto found = drawn.models.find(&shipped); found != drawn.models.end())
-        return found->second;
-    auto& made = drawn.models[&shipped];
-    const char* object_name = def->object_name;
-    const std::string written =
-        "objects3d/" +
-        std::string(
-            object_name, std::find(object_name, object_name + sizeof(def->object_name), '\0')
-        ) +
-        ".3do";
-    std::string name;
-    if (!oa::formats::graphics_pack::canonical_archive_name(written, name))
-        return nullptr;
-    const auto resolved = lookup->model(name, {});
-    if (!resolved.enhanced)
-        return nullptr;
-    const std::string said =
-        "open-annihilation: graphics pack " + std::string(resolved.pack_id) + ": " + name + ": ";
-    const auto document = oa::formats::gltf::load_binary(resolved.bytes);
-    if (!document.ok()) {
-        std::cerr << said << "the model cannot be read: " << document.error.message
-                  << "; the game's own model is drawn\n";
-        return nullptr;
-    }
-    auto result = oa::present::model_binding::drawn_model(shipped, *document.value);
-    if (result.model == nullptr) {
-        std::cerr << said << result.message << "; the game's own model is drawn\n";
-        return nullptr;
-    }
-    std::size_t points = 0;
-    for (const auto& object : result.model->objects)
-        points += object.vertices.size();
-    std::cerr << said << "drawn from the pack's model, " << points << " points\n";
-    made = std::move(result.model);
-    return made;
+    constexpr std::string_view folder = "objects3d/";
+    constexpr std::string_view ending = ".3do";
+    std::array<char, folder.size() + sizeof(def->object_name) + ending.size()> written{};
+    const char* const object_name = def->object_name;
+    char* end = std::copy(folder.begin(), folder.end(), written.begin());
+    end = std::copy(
+        object_name, std::find(object_name, object_name + sizeof(def->object_name), '\0'), end
+    );
+    end = std::copy(ending.begin(), ending.end(), end);
+    return models.replacements.find(
+        lookup,
+        std::string_view(written.data(), static_cast<std::size_t>(end - written.data())),
+        shipped,
+        *models.profile
+    );
 }
 
 /// Returns a unit slot's instance drawn from a replacement model, posed as
-/// the unit's own instance (MatchModels::DrawnReplacements::units).
+/// the unit's own instance (MatchModels::replaced_units).
 ///
 /// @param[in,out] models the match's renderer state
 /// @param slot the unit slot
@@ -216,7 +184,7 @@ oa::sim::model_runtime::Instance& drawn_unit_instance(
     oa::sim::model_runtime::Instance* copy = nullptr;
     {
         const std::lock_guard lock(guard);
-        auto& units = models.drawn_replacements.units;
+        auto& units = models.replaced_units;
         if (units.size() <= slot)
             units.resize(static_cast<std::size_t>(slot) + 1);
         if (!units[slot])
@@ -255,7 +223,7 @@ model_render::ModelRef unit_model(MatchModels& models, uint16_t slot) {
     const oa::UnitDef* def = oa::world_unit_def_of(&world.record, &record);
     // A unit an installed pack gives a model of its own is drawn from an
     // instance of that model, posed as its own: the match keeps its own.
-    if (const auto drawn = drawn_replacement(models, instance.model(), def)) {
+    if (const auto drawn = unit_replacement(models, instance.model(), def)) {
         auto& copy = drawn_unit_instance(models, slot, instance, drawn, state);
         return {
             &copy,
@@ -431,7 +399,7 @@ bool unit_or_cargo_primed(const MatchModels& models, const oa::World& world, uin
 /// @param pose where its owner's playout has it at the draw's moment
 ///     (mirrored_pose); nothing for a unit drawn where its ticks place it
 /// @param drawn the model an installed pack draws the unit from
-///     (drawn_replacement); null draws the instance's own model
+///     (unit_replacement); null draws the instance's own model
 void place_unit_copies(
     MatchPresentation& presentation,
     UnitMotion& motion,
@@ -511,7 +479,7 @@ model_render::ModelRef presented_unit(MatchModels& models, uint16_t slot) {
     const oa::Unit& record = world.record.units[slot];
     if (motion.blended_draw != presentation.draw) {
         const auto& instance = runtime.instance->model();
-        const auto drawn = drawn_replacement(
+        const auto drawn = unit_replacement(
             models, instance.model(), oa::world_unit_def_of(&world.record, &record)
         );
         if (drawn != nullptr && motion.instance.model_handle() != drawn)
@@ -2151,8 +2119,10 @@ MatchModels& Runtime::match_models() {
     for (auto& feature : match_features_)
         feature.state = {};
     fresh.library.textures = model_render::load_texture_library(assets_);
+    fresh.library.replacements = &fresh.replacements;
     // The team ramps, now that the match palette and the fresh textures are both in hand.
     apply_colour_vision();
+    refresh_team_ramps();
     model_render::build_model_display(
         fresh.display, oa::present::palette_from_bytes(match_palette_)
     );
@@ -2214,6 +2184,16 @@ oa::present::GameRenderProfile& Runtime::render_profile() {
     const oa::present::materials::MapLight light = oa::present::materials::draw_light();
     bind_match_terrain(*ta_render_, selected_tnt_ ? &*selected_tnt_ : nullptr, &light);
     return ta_render_->profile;
+}
+
+void Runtime::refresh_team_ramps() {
+    if (!match_models_)
+        return;
+    oa::present::GameRenderProfile& profile = render_profile();
+    ta_render_->tables.team_ramps =
+        model_render::team_ramps(match_models_->library.textures, match_palette_, profile.model);
+    match_models_->profile = &profile;
+    match_models_->replacements.recolour(profile);
 }
 
 oa::present::ColourTables Runtime::picture_colours(oa::present::PictureUse use) {

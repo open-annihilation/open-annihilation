@@ -9,8 +9,14 @@ one byte each, rows from top to bottom. The colours, the border, the cross
 and the panels come from the pixel's place and a seed. Nothing is read
 from a game.
 
-The model is a glTF 2.0 binary. Each node is one triangle and is named for
-one piece of the commander. The positions are small and invented here.
+The model is a glTF 2.0 binary. Each node is named for one piece of the
+commander. The torso's node is two squares 24 map pixels across, level with
+the ground, one in each of the model's two materials; every other node is one
+small triangle. The positions are invented here.
+
+The model has two pictures of its own. The body's is four blocks of one
+colour each. The owner's is two blocks of grey, a dark one and a light one:
+the game draws each in a shade of the colour of the unit's owner.
 """
 
 import json
@@ -49,6 +55,35 @@ PIECES = (
 )
 
 
+# The piece that carries the two squares.
+SQUARE_PIECE = "torso"
+
+# Half the side of a square, and how far its centre lies from the piece's
+# origin along x: the body's square on one side, the owner's on the other.
+SQUARE_HALF_SIDE = 12.0
+SQUARE_CENTRE = 14.0
+
+# The model's materials, in the order the file lists them.
+BODY_MATERIAL = 0
+OWNER_MATERIAL = 1
+MATERIALS = ("body", "owner")
+
+# The four blocks of the body's picture: top left, top right, bottom left
+# and bottom right.
+BODY_BLOCKS = (
+    (200, 48, 40),
+    (48, 176, 64),
+    (56, 72, 208),
+    (232, 192, 48),
+)
+
+# The two blocks of the owner's picture, left and right.
+OWNER_BLOCKS = (
+    (96, 96, 96),
+    (224, 224, 224),
+)
+
+
 def channel(value):
     return value % 256
 
@@ -83,40 +118,120 @@ def write_picture(name, seed):
     path.write_bytes(pixels)
 
 
+def write_blocks(name, blocks, across):
+    """A picture of blocks of one colour each, `across` to a row."""
+    down = len(blocks) // across
+    pixels = bytearray(EDGE * EDGE * 4)
+    for y in range(EDGE):
+        for x in range(EDGE):
+            block = blocks[(y * down // EDGE) * across + x * across // EDGE]
+            start = (y * EDGE + x) * 4
+            pixels[start : start + 4] = bytes((*block, 255))
+    path = ROOT / "textures" / f"{name}.rgba"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(pixels)
+
+
+def square(centre):
+    """A level square about a point on the x axis, in two triangles.
+
+    Its four points take the picture's corners: the first its top right, the
+    second its top left, the third its bottom left and the fourth its bottom
+    right.
+    """
+    low = centre - SQUARE_HALF_SIDE
+    high = centre + SQUARE_HALF_SIDE
+    side = SQUARE_HALF_SIDE
+    points = (
+        (low, 0.0, -side),
+        (high, 0.0, -side),
+        (high, 0.0, side),
+        (low, 0.0, side),
+    )
+    coordinates = ((1.0, 0.0), (0.0, 0.0), (0.0, 1.0), (1.0, 1.0))
+    return points, coordinates, (0, 3, 2, 0, 2, 1)
+
+
 def write_model():
     blob = bytearray()
-    for index, _name in enumerate(PIECES):
+    views = []
+    accessors = []
+
+    def add(data, component, kind, count):
+        """One buffer view and its accessor; returns the accessor's number."""
+        while len(blob) % 4 != 0:
+            blob.append(0)
+        views.append(
+            {"buffer": 0, "byteOffset": len(blob), "byteLength": len(data)}
+        )
+        blob.extend(data)
+        accessors.append(
+            {
+                "bufferView": len(views) - 1,
+                "componentType": component,
+                "count": count,
+                "type": kind,
+            }
+        )
+        return len(accessors) - 1
+
+    def triangles(points, coordinates, indices, material):
+        """One triangle list of a mesh."""
+        attributes = {
+            "POSITION": add(
+                b"".join(struct.pack("<3f", *point) for point in points),
+                5126,
+                "VEC3",
+                len(points),
+            ),
+            "TEXCOORD_0": add(
+                b"".join(struct.pack("<2f", *pair) for pair in coordinates),
+                5126,
+                "VEC2",
+                len(coordinates),
+            ),
+        }
+        part = {"attributes": attributes, "material": material}
+        if indices:
+            part["indices"] = add(
+                struct.pack(f"<{len(indices)}H", *indices),
+                5123,
+                "SCALAR",
+                len(indices),
+            )
+        return part
+
+    meshes = []
+    for index, name in enumerate(PIECES):
+        if name == SQUARE_PIECE:
+            meshes.append(
+                {
+                    "primitives": [
+                        triangles(*square(-SQUARE_CENTRE), BODY_MATERIAL),
+                        triangles(*square(SQUARE_CENTRE), OWNER_MATERIAL),
+                    ]
+                }
+            )
+            continue
         origin = (index - 7) * 0.05
-        for point in (
+        points = (
             (origin, -0.1, 0.0),
             (origin + 0.1, -0.1, 0.0),
             (origin + 0.05, 0.1, 0.0),
-        ):
-            for value in point:
-                blob += struct.pack("<f", value)
+        )
+        coordinates = ((0.0, 1.0), (1.0, 1.0), (0.5, 0.0))
+        meshes.append(
+            {"primitives": [triangles(points, coordinates, (), BODY_MATERIAL)]}
+        )
+    while len(blob) % 4 != 0:
+        blob.append(0)
     nodes = [{"name": name, "mesh": index} for index, name in enumerate(PIECES)]
-    meshes = [
-        {"primitives": [{"attributes": {"POSITION": index}}]}
-        for index in range(len(PIECES))
-    ]
-    accessors = [
-        {
-            "bufferView": index,
-            "componentType": 5126,
-            "count": 3,
-            "type": "VEC3",
-        }
-        for index in range(len(PIECES))
-    ]
-    views = [
-        {"buffer": 0, "byteOffset": index * 36, "byteLength": 36}
-        for index in range(len(PIECES))
-    ]
     document = {
         "asset": {"version": "2.0"},
         "scene": 0,
         "scenes": [{"nodes": list(range(len(PIECES)))}],
         "nodes": nodes,
+        "materials": [{"name": name} for name in MATERIALS],
         "meshes": meshes,
         "accessors": accessors,
         "bufferViews": views,
@@ -125,8 +240,6 @@ def write_model():
     text = json.dumps(document, separators=(",", ":")).encode("utf-8")
     while len(text) % 4 != 0:
         text += b" "
-    while len(blob) % 4 != 0:
-        blob.append(0)
     total = 12 + 8 + len(text) + 8 + len(blob)
 
     def u32(value):
@@ -150,6 +263,8 @@ def write_model():
 def main():
     for name, seed in PICTURES:
         write_picture(name, seed)
+    write_blocks("armcom-body", BODY_BLOCKS, 2)
+    write_blocks("armcom-owner", OWNER_BLOCKS, 2)
     write_model()
 
 

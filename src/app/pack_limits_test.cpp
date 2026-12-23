@@ -7,6 +7,7 @@
 // drew; this program checks that its log names what it passed over.
 #include "oa/test/check.hpp"
 #include "oa/test/scratch_directory.hpp"
+#include "spawn_game_check.hpp"
 
 #include <cstdio>
 #include <filesystem>
@@ -124,27 +125,10 @@ int main(int argc, char** argv) {
     // itself. The driver gives the game a data folder and preferences of its own.
     const std::filesystem::path data(argv[1]);
     const std::filesystem::path game(argv[2]);
-    const std::filesystem::path scratch = oa::test::make_scratch_directory("oa-pack-limits-");
-
-    struct Scratch {
-        std::filesystem::path path;
-
-        ~Scratch() {
-            std::error_code ignored;
-            std::filesystem::remove_all(path, ignored);
-        }
-    } guard{scratch};
-
-    const std::filesystem::path preferences = scratch / "preferences.conf";
-    {
-        std::ofstream out(preferences, std::ios::binary);
-        out << "open-annihilation-preferences 1\n"
-            << "\"open-annihilation.update-check\" \"never\"\n"
-            << "\"open-annihilation.content-updates\" \"never\"\n";
-        OA_CHECK(static_cast<bool>(out));
-    }
-    const std::filesystem::path log = scratch / "game.log";
-    const int status = run_game(game, data, scratch, preferences, log);
+    const oa::app::GameFolder folder(oa::test::make_scratch_directory("oa-pack-limits-"));
+    OA_CHECK(folder.written);
+    const std::filesystem::path log = folder.path / "game.log";
+    const int status = run_game(game, data, folder.path, folder.preferences, log);
     std::string said;
     {
         std::ifstream in(log, std::ios::binary);

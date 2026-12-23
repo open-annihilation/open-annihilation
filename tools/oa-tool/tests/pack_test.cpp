@@ -592,8 +592,9 @@ void test_graphics(const fs::path& scratch) {
     );
 }
 
-/// A model's surfaces are held to its file when a pack is packed and when a
-/// packed one is checked, and the report names the file and the material.
+/// A model's surfaces and its kept pieces are held to its file when a pack is
+/// packed and when a packed one is checked, and the report names the file and
+/// the material or the piece.
 void test_model_surfaces(const fs::path& scratch) {
     using oa::test::painted_triangle_glb;
     using oa::test::PaintedTriangle;
@@ -611,7 +612,7 @@ void test_model_surfaces(const fs::path& scratch) {
                                  "    role: model\n"
                                  "    surfaces:\n"
                                  "      - {material: body, texture: lodes/body}\n"
-                                 "    kept-pieces: [spinner]\n"
+                                 "    kept-pieces: [Base]\n"
                                  "  - original: lodes/body\n"
                                  "    file: body.rgba\n"
                                  "    role: texture\n"
@@ -664,6 +665,39 @@ void test_model_surfaces(const fs::path& scratch) {
         "(TEXCOORD_0)."
     ));
     OA_CHECK(contains(report.out, "result: refused\n"));
+
+    // The same pack again, whose model keeps a piece its file has no node
+    // for: the file's one node is `base`.
+    std::string keeps_star = manifest;
+    const std::string_view kept_base = "kept-pieces: [Base]";
+    const std::size_t at = keeps_star.find(kept_base);
+    OA_CHECK(at != std::string::npos);
+    if (at == std::string::npos)
+        return;
+    keeps_star.replace(at, kept_base.size(), "kept-pieces: [base, star]");
+    write_text(folder / "oagfx.yaml", keeps_star);
+    write_model({});
+    const fs::path no_node = scratch / "star.oagfx";
+    const Captured star_not_packed = run({"pack", folder.string(), "--out", no_node.string()});
+    OA_CHECK(star_not_packed.status == oa::tool::exit_failed);
+    OA_CHECK(contains(
+        star_not_packed.err, "The model lode.glb has no node \"star\", which its kept pieces list."
+    ));
+    OA_CHECK(!fs::exists(no_node));
+
+    const std::vector<uint8_t> whole = painted_triangle_glb({});
+    const std::vector<oa::formats::zip::NewEntry> star_entries{
+        {"oagfx.yaml", bytes_of(keeps_star)}, {"lode.glb", whole}, {"body.rgba", bytes_of("rgba")}
+    };
+    std::vector<uint8_t> star_archive;
+    OA_CHECK(oa::formats::zip::write_archive(star_entries, star_archive, error));
+    write_text(no_node, std::string(star_archive.begin(), star_archive.end()));
+    const Captured star_report = run({"check", no_node.string()});
+    OA_CHECK(star_report.status == oa::tool::exit_failed);
+    OA_CHECK(contains(
+        star_report.out, "The model lode.glb has no node \\\"star\\\", which its kept pieces list."
+    ));
+    OA_CHECK(contains(star_report.out, "result: refused\n"));
 }
 
 void test_help() {

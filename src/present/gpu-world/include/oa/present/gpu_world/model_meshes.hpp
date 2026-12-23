@@ -39,6 +39,9 @@ namespace oa::present::gpu_world {
 /// One world unit, one map pixel at zoom 1, in the 16.16 fixed point of a
 /// model's coordinates.
 inline constexpr float fixed_units_per_world_unit = 65536.0F;
+/// What begins the name of a texture a pack's model brings
+/// (MeshTexture::name), which no sequence's name holds.
+inline constexpr char pack_texture_mark = '\x01';
 /// Marks a primitive that addresses no texture, and a piece with no parent.
 inline constexpr uint32_t no_texture = 0xffff'ffffU;
 inline constexpr uint32_t no_piece = 0xffff'ffffU;
@@ -54,6 +57,9 @@ inline constexpr std::size_t max_mesh_pieces = 65536; ///< MeshVertex::piece is 
 inline constexpr uint8_t primitive_flag_textured = 0x1; ///< colour comes from the texture
 inline constexpr uint8_t primitive_flag_animated = 0x2; ///< the frame is the running one
 inline constexpr uint8_t primitive_flag_team = 0x4;     ///< the frame is the owner's team colour
+/// Its corners lie on its picture where the face's own coordinates put them
+/// (scene::MeshFace::corners), not at the picture's corners.
+inline constexpr uint8_t primitive_flag_own_corners = 0x8;
 
 /// The battlefield projection of a model point (x, y, z), in world units of
 /// the loaded orientation, to the screen: row-major 3x4, applied to
@@ -167,7 +173,10 @@ struct MeshVertex {
     /// (width - 1, 0), (width - 1, height - 1) and (0, height - 1) of the
     /// frame shown, whatever its size; today's raster interpolates the
     /// texel coordinates u * (width - 1) and v * (height - 1) and fetches
-    /// the texel at their floor. Zero for a colour primitive.
+    /// the texel at their floor. Zero for a colour primitive. A corner of a
+    /// primitive with primitive_flag_own_corners holds the face's own
+    /// coordinate instead, 1 the picture's far edge, which
+    /// scene::texel_place turns into a texel.
     float u{};
     float v{};
     /// The colour: the palette entry of a colour primitive with the gamma
@@ -193,7 +202,7 @@ enum class TextureKind : uint8_t {
 };
 
 /// One texture a mesh addresses: the frames the texture library holds
-/// of it.
+/// of it, or the one picture a graphics pack gives in colours of its own.
 ///
 /// The frame a primitive shows is `frames[index]`, the index by `kind`: 0
 /// for a fixed texture, the running frame of the face's cursor
@@ -202,8 +211,14 @@ enum class TextureKind : uint8_t {
 /// library lives: a consumer that numbers frames for the sprite pages
 /// numbers these addresses.
 struct MeshTexture {
-    std::string name; ///< the sequence name, case-folded, as the texture library keys it
+    /// The sequence name, case-folded, as the texture library keys it. A
+    /// picture of a pack's model has a name no sequence has: pack_texture_mark
+    /// and the address of its picture or of its pictures' first.
+    std::string name;
     std::span<const scene::FacePicture> frames{}; ///< the library's, which the model's faces name
+    /// The pack's picture in colours of its own, with no frames; null for a
+    /// texture of frames.
+    const scene::ColourPicture* colours{};
     uint16_t frame_count{};
     uint16_t width{};  ///< of the first frame, in texels
     uint16_t height{}; ///< of the first frame
@@ -312,7 +327,11 @@ struct MeshBuildError {
 /// a primitive whose texture is missing is a colour primitive of
 /// missing_texture_color, and a textured primitive of other than four
 /// corners adds nothing, unless it has three and the game's policy draws
-/// those (ModelPolicy::textured_triangles). Positions are the 3DO's 16.16 coordinates in world
+/// those (ModelPolicy::textured_triangles). A face with corners of its own
+/// (scene::MeshFace::corners) is drawn whatever those rules say: as that many
+/// of its primitive's first corners, each holding its own coordinate, in the
+/// face's picture, which need not be a sequence the primitive names.
+/// Positions are the 3DO's 16.16 coordinates in world
 /// units, negated in x and z as the game loads them. Colours are the
 /// palette's entries with `gamma` applied as the display applies it (each
 /// channel truncated and clamped at 255).

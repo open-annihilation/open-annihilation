@@ -18,6 +18,8 @@
 #include "oa/present/model/rgb_bridge.hpp"
 #include "oa/present/model/shadow_fade.hpp"
 #include "oa/present/model/unit_supersampling.hpp"
+#include "oa/present/model_binding/replacements.hpp"
+#include "oa/present/scene/render_profile.hpp"
 #include "oa/present/unit_playout.hpp"
 #include "oa/sim/match_runtime.hpp"
 #include "presentation_interpolation.hpp"
@@ -204,6 +206,15 @@ struct PreplanningVisibility {
 struct MatchModels {
     const void* match{};
     oa::sim::match_runtime::Match* offline{};
+    /// The models an installed graphics pack gives in place of the game's
+    /// own, and the pictures the pack gives their parts
+    /// (oa::present::model_binding::Replacements). The library reads it as it
+    /// prepares a model, and its faces name its pictures, so it is made
+    /// first and outlives the library. Only the picture reads it: the match
+    /// keeps the shipped models.
+    oa::present::model_binding::Replacements replacements;
+    /// The game's rules, which `replacements` reads (Runtime::render_profile).
+    const oa::present::GameRenderProfile* profile{};
     oa::present::model::ModelLibrary library;
     oa::present::model::ModelDisplay display;
     oa::present::model::ModelRenderer renderer;
@@ -268,24 +279,10 @@ struct MatchModels {
     MatchPresentation presentation{};
     DebugGridRandom debug_random{};
 
-    /// Units drawn from a model an installed graphics pack gives in place of
-    /// their shipped one (drawn_replacement in runtime_match_render.cpp).
-    /// Only the picture reads them: the match keeps the shipped models.
-    struct DrawnReplacements {
-        /// The lookup `models` were made from; another lookup makes them again.
-        const void* lookup{};
-        /// The drawn model made for each shipped model; null where the pack
-        /// names none or its model was refused.
-        std::unordered_map<
-            const oa::formats::objects3d::Model*,
-            std::shared_ptr<const oa::formats::objects3d::Model>>
-            models{};
-        /// Each unit slot's instance posed as its unit and drawn from its
-        /// drawn model; null for a slot never drawn so.
-        std::vector<std::unique_ptr<oa::sim::model_runtime::Instance>> units;
-    };
-
-    DrawnReplacements drawn_replacements{};
+    /// Each unit slot's instance posed as its unit and drawn from the model
+    /// an installed graphics pack gives in place of its shipped one
+    /// (`replacements`); null for a slot never drawn so.
+    std::vector<std::unique_ptr<oa::sim::model_runtime::Instance>> replaced_units;
 };
 
 /// Materializes prototype draws that the completed Scene inputs cannot consume.

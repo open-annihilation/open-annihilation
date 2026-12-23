@@ -199,6 +199,23 @@ FrameResult SpritePages::texels(
     );
 }
 
+FrameResult SpritePages::colour_frame(
+    uint64_t frame_id, const scene::ColourPicture& picture, uint32_t brightness, ColourSet set
+) {
+    if (!has_palette(set))
+        return refuse(FrameStatus::no_palette);
+    constexpr int32_t longest = std::numeric_limits<uint16_t>::max();
+    if (picture.texels == nullptr || picture.width <= 0 || picture.height <= 0 ||
+        picture.width > longest || picture.height > longest)
+        return refuse(FrameStatus::malformed);
+    FrameSource source;
+    source.width = static_cast<uint16_t>(picture.width);
+    source.height = static_cast<uint16_t>(picture.height);
+    source.colours = &picture;
+    source.brightness = brightness;
+    return place_frame({frame_id, set}, DrawMode::opaque, source);
+}
+
 FrameResult SpritePages::white_frame(uint64_t frame_id, uint32_t page) {
     if (page >= pages_.size() || pages_[page].size == 0)
         return refuse(FrameStatus::no_room);
@@ -653,6 +670,28 @@ void SpritePages::write_slot(uint32_t entry, const FrameSource& source) noexcept
     } else if (!source.texels.empty()) {
         for (uint32_t y = 0; y < rect.height; ++y)
             std::memcpy(row_of(y), source.texels.data() + size_t{y} * rect_bytes, rect_bytes);
+    } else if (source.colours != nullptr) {
+        // Every level a channel can hold, brightened, held at white and taken
+        // through the set's gamma as a palette entry's is.
+        std::array<uint8_t, white_level + 1> shown{};
+        const float gamma = sets_[written.name.set].gamma;
+        for (size_t level = 0; level <= white_level; ++level)
+            shown[level] = gamma_channel(
+                static_cast<uint8_t>(std::min(white_level, level * source.brightness)), gamma
+            );
+        const bool cut_out = source.colours->cut_out;
+        const uint8_t* in = source.colours->texels;
+        for (uint32_t y = 0; y < rect.height; ++y) {
+            uint8_t* out = row_of(y);
+            for (uint32_t x = 0; x < rect.width; ++x, out += texel_bytes, in += texel_bytes) {
+                if (cut_out && in[3] < scene::colour_cut_out_alpha)
+                    continue;
+                out[0] = shown[in[0]];
+                out[1] = shown[in[1]];
+                out[2] = shown[in[2]];
+                out[3] = opaque_alpha;
+            }
+        }
     } else {
         for (uint32_t y = 0; y < rect.height; ++y)
             std::memset(row_of(y), white_level, rect_bytes);

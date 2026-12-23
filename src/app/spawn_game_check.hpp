@@ -3,13 +3,16 @@
 
 #pragma once
 
-// Starts the game from a check and keeps what it printed. The installed-face
-// check and the sun-shadow check share this. Windows has no spawn here.
+// Starts the game from a check and keeps what it printed, and gives the game
+// a folder of the check's own to run in. The checks that start the game
+// share this. Windows has no spawn here.
 
 #include "oa/platform/files.hpp"
 
 #include <filesystem>
+#include <fstream>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -121,5 +124,59 @@ inline int run_game(GameLaunch& launch) {
     return launch.status;
 #endif
 }
+
+/// A folder of a check's own for the game to run in, removed with the
+/// object: the game's user folder, with preferences in it that leave the
+/// online checks off.
+struct GameFolder {
+    std::filesystem::path path{};
+    std::filesystem::path preferences{};
+    /// False when the preferences could not be written.
+    bool written{};
+
+    /// Takes a folder and writes the preferences into it.
+    ///
+    /// @param folder an empty folder that exists
+    explicit GameFolder(std::filesystem::path folder)
+        : path(std::move(folder)), preferences(path / "preferences.conf") {
+        std::ofstream file(preferences, std::ios::binary);
+        file << "open-annihilation-preferences 1\n"
+             << "\"open-annihilation.update-check\" \"never\"\n"
+             << "\"open-annihilation.content-updates\" \"never\"\n";
+        file.close();
+        written = static_cast<bool>(file);
+    }
+
+    GameFolder(const GameFolder&) = delete;
+    GameFolder& operator=(const GameFolder&) = delete;
+
+    /// Removes the folder and everything the game left in it.
+    ~GameFolder() {
+        std::error_code ignored;
+        std::filesystem::remove_all(path, ignored);
+    }
+
+    /// Returns the words that start the game's windowless live-renderer
+    /// check in this folder, with a data folder of its own under it.
+    ///
+    /// @param data the installed game's data folder
+    /// @return the words after the program's name
+    [[nodiscard]] std::vector<std::string>
+    live_renderer_check(const std::filesystem::path& data) const {
+        return {
+            "--game-dir",
+            oa::platform::path_to_utf8(data),
+            "--check-live-renderer",
+            "--skip-intro",
+            "--mute",
+            "--user-folder",
+            oa::platform::path_to_utf8(path),
+            "--data-dir",
+            oa::platform::path_to_utf8(path / "data"),
+            "--preferences-file",
+            oa::platform::path_to_utf8(preferences),
+        };
+    }
+};
 
 } // namespace oa::app

@@ -83,6 +83,7 @@ using oa::formats::objects3d::FixedVector3;
 using oa::formats::objects3d::Model;
 using oa::formats::objects3d::Object;
 using oa::present::scene::BuildBands;
+using oa::present::scene::ColourPicture;
 using oa::present::scene::FacePicture;
 using oa::present::scene::MeshDraw;
 using oa::present::scene::MeshFace;
@@ -214,6 +215,9 @@ card::Sampling game_shadow_sampling(float zoom) noexcept {
 
 /// A texture's frames: as it is, in each shade row, both of those read
 /// through the table under water, and filled with each index.
+/// How many times as bright the bright page holds a picture: what its halved
+/// corner colours are multiplied back by.
+constexpr uint32_t bright_page_gain = 2;
 constexpr uint64_t first_shade_variant = 1;
 constexpr uint64_t blue_variants = first_shade_variant + renderer_model_shading::shade_rows;
 constexpr uint64_t first_solid_variant = 2 * blue_variants;
@@ -231,6 +235,23 @@ constexpr size_t largest_page_memory_limit = size_t{512} * 1024 * 1024;
 constexpr std::array<std::pair<float, float>, 4> texture_corners{
     std::pair{0.0F, 0.0F}, std::pair{1.0F, 0.0F}, std::pair{1.0F, 1.0F}, std::pair{0.0F, 1.0F}
 };
+
+/// Returns where along an edge of its picture a coordinate of a pack's face
+/// lies, as a share of the whole edge: held half a texel inside the picture
+/// (scene::texel_place), so that what lies between two corners is read
+/// between their texels and never beside the picture.
+///
+/// @param coordinate the face's own coordinate, 16.16
+/// @param edge the picture's width or height, in texels
+/// @return the share, above 0 and below 1; 0 for an edge of no texels
+[[nodiscard]] float picture_share(int32_t coordinate, int32_t edge) noexcept {
+    constexpr double one = 65536.0;
+    if (edge <= 0)
+        return 0.0F;
+    return static_cast<float>(
+        oa::present::scene::texel_place(coordinate, edge) / (one * static_cast<double>(edge))
+    );
+}
 
 /// One corner of a polygon: a frame pixel at zoom 1, where on its frame the
 /// corner lies and its colour.
@@ -292,8 +313,19 @@ struct Polygon {
     /// across its rows instead where it is not a parallelogram on screen.
     const gw::ModelMesh* mesh{};
     uint32_t primitive{};
-    const FacePicture* texture{}; ///< null for a polygon filled with its corners' colours
-    int32_t depth{};              ///< the depth plane's value, for the sort
+    /// Null for a polygon filled with its corners' colours, and for one a
+    /// pack's picture covers in colours of its own (`colours`).
+    const FacePicture* texture{};
+    /// The picture of a graphics pack's model that covers it in the
+    /// picture's own colours, each corner's colour a multiplier over it;
+    /// null for every other polygon.
+    const ColourPicture* colours{};
+    /// Its corners' u and v are places on the whole of its picture, already
+    /// held half a texel inside it (scene::texel_place), for a face of a
+    /// pack's model: not shares of the span between its first and last
+    /// texels, as a face stretched over its picture has them.
+    bool own_coordinates{};
+    int32_t depth{}; ///< the depth plane's value, for the sort
     /// Filled with the image key at every corner. In a unit's picture, which
     /// leaves the key's pixels clear, it clears what it covers of the
     /// polygons under it and draws nothing (cut_under_clearing); drawn flat,
@@ -592,6 +624,10 @@ card::Colour palette_colour(const Palette& palette, float gamma, uint8_t index, 
 /// cached image: an ordinary finished unit on dry ground that carries
 /// nothing.
 bool stands_for_body(const ModelFrameInputs& in, const MeshDraw& mesh) noexcept {
+    // A model a graphics pack gives is drawn from its own faces at any
+    // distance: the stand-ins are made from the game's own pictures.
+    if (mesh.model != nullptr && mesh.model->from_pack)
+        return false;
     return mesh.id < body_choice_count && !mesh.on_map && !mesh.scenery && !mesh.structure &&
            !mesh.build && !mesh.translucent && !mesh.plain && !mesh.flies && !mesh.floats &&
            !mesh.hovers && !mesh.digger && mesh.carried.empty() && in.vertex_heights == nullptr &&
@@ -1929,6 +1965,12 @@ struct StageColours {
     std::vector<uint8_t> blue;  ///< ColourTables::blue, or empty
 };
 
+/// Tells whether a polygon is drawn from a picture on a page: a texture, or
+/// a pack's picture in colours of its own.
+[[nodiscard]] bool pictured(const Polygon& polygon) noexcept {
+    return polygon.texture != nullptr || polygon.colours != nullptr;
+}
+
 /// Returns the first of a texture's variants for the look of a polygon.
 [[nodiscard]] uint64_t look_variant(const Polygon& polygon) noexcept {
     switch (polygon.recolour) {
@@ -2355,9 +2397,24 @@ class Emitter {
         const oa::formats::gaf::RenderedFrame& rendered,
         PlacedFrame& out
     );
-    /// Places a polygon's texture as it is.
+    /// Gives the page and rectangle of a frame the pages hold.
     ///
-    /// @param polygon the polygon, which has a texture
+    /// @param pages the pages
+    /// @param slots their slots on the card
+    /// @param result what the pages said of the frame
+    /// @param[out] out the frame's page and rectangle
+    /// @return false when the pages do not hold it or its page has no slot
+    [[nodiscard]] bool placed_frame(
+        gw::SpritePages& pages,
+        std::vector<PageSlot>& slots,
+        const gw::FrameResult& result,
+        PlacedFrame& out
+    );
+    /// Places a polygon's texture as it is, or the pack's picture that
+    /// covers it (Polygon::colours): its colours as stored, or doubled and
+    /// held at white on the bright pages, through the display gamma.
+    ///
+    /// @param polygon the polygon, which has a texture or a pack's picture
     /// @param bright true for the bright pages
     /// @param[out] out the cached frame's page and rectangle
     /// @return false when the frame cannot be placed
@@ -2381,12 +2438,25 @@ class Emitter {
     [[nodiscard]] bool place_body_white(PlacedFrame& out);
     [[nodiscard]] bool ensure_solid_page();
     [[nodiscard]] const gw::ModelMesh* mesh_of(const MeshDraw& drawn);
+    /// Returns the frame of its texture a textured primitive shows.
+    ///
+    /// @param mesh the model's mesh
+    /// @param run the primitive
+    /// @param prepared the primitive's object, for a stepped texture's frame
+    /// @param first_frame whether stepped textures show their first frame
+    /// @param team the owner's team colour
+    /// @param[out] colours where given, set to the pack's picture that
+    ///     covers the primitive in colours of its own, when one does
+    /// @return the frame, or null for a primitive that has none: a colour
+    ///     primitive, one a pack's picture covers, or a frame that cannot
+    ///     be read
     [[nodiscard]] const FacePicture* frame_of(
         const gw::ModelMesh& mesh,
         const gw::MeshPrimitive& run,
         const MeshObject& prepared,
         bool first_frame,
-        uint8_t team
+        uint8_t team,
+        const ColourPicture** colours = nullptr
     ) const;
 
     /// Selects an original or reduced mesh from the current visible piece poses.
@@ -2824,6 +2894,15 @@ bool Emitter::place_frame(
         if (result.status == gw::FrameStatus::ok)
             ++counts_.frames_placed;
     }
+    return placed_frame(pages, slots, result, out);
+}
+
+bool Emitter::placed_frame(
+    gw::SpritePages& pages,
+    std::vector<PageSlot>& slots,
+    const gw::FrameResult& result,
+    PlacedFrame& out
+) {
     if (result.status != gw::FrameStatus::ok)
         return false;
     if (!ensure_page_slot(executor_, pages, slots, result.record.page, counts_, error_))
@@ -2834,12 +2913,28 @@ bool Emitter::place_frame(
 }
 
 bool Emitter::place_texture(const Polygon& polygon, bool bright, PlacedFrame& out) {
+    auto& pages = bright ? bright_pages_ : pages_;
+    if (polygon.colours != nullptr) {
+        // A pack's picture has one frame on each page, whatever the
+        // polygon's look: its cut-out is the picture's own, and it is read
+        // through no table.
+        const ColourPicture& colours = *polygon.colours;
+        const uint64_t frame_id = frame_number({&colours, every_texel}) * variants;
+        gw::FrameResult result = pages.find(frame_id, gw::DrawMode::opaque, polygon.colour_set);
+        if (result.status == gw::FrameStatus::not_held) {
+            result = pages.colour_frame(
+                frame_id, colours, bright ? bright_page_gain : 1, polygon.colour_set
+            );
+            if (result.status == gw::FrameStatus::ok)
+                ++counts_.frames_placed;
+        }
+        return placed_frame(pages, bright ? impl_.bright_slots : impl_.slots, result, out);
+    }
     const FacePicture& picture = *polygon.texture;
     if (picture.indices == nullptr || picture.width == 0 || picture.height == 0)
         return false;
     const uint64_t frame_id =
         frame_number({&picture, polygon.texel_key}) * variants + look_variant(polygon);
-    auto& pages = bright ? bright_pages_ : pages_;
     if (!pages.holds(frame_id, gw::DrawMode::opaque, polygon.colour_set)) {
         render_texture(picture, polygon.texel_key, impl_.rendered);
         recolour_texture(polygon, impl_.colours_of(polygon.colour_set), impl_.rendered);
@@ -3636,12 +3731,18 @@ const FacePicture* Emitter::frame_of(
     const gw::MeshPrimitive& run,
     const MeshObject& prepared,
     bool first_frame,
-    uint8_t team
+    uint8_t team,
+    const ColourPicture** colours
 ) const {
     if ((run.flags & gw::primitive_flag_textured) == 0 || run.texture == gw::no_texture ||
         run.texture >= mesh.textures.size())
         return nullptr;
     const gw::MeshTexture& texture = mesh.textures[run.texture];
+    if (texture.colours != nullptr) {
+        if (colours != nullptr && texture.colours->texels != nullptr)
+            *colours = texture.colours;
+        return nullptr;
+    }
     size_t index = 0;
     if (texture.kind == gw::TextureKind::team) {
         index = team;
@@ -3733,12 +3834,32 @@ void Emitter::add_piece_polygons(
         const FacePicture* const cover = drawn.cover;
         const bool textured = (run.flags & gw::primitive_flag_textured) != 0 || cover != nullptr;
         const FacePicture* texture = nullptr;
+        // The picture of a pack's model that covers the face in colours of
+        // its own, where no cover hides it.
+        const ColourPicture* own_colours = nullptr;
         if (textured) {
-            texture =
-                cover != nullptr ? cover : frame_of(mesh, run, prepared, first_frame, drawn.team);
-            if (texture == nullptr || (cover != nullptr && run.corner_count > quad_corner_count))
+            texture = cover != nullptr
+                          ? cover
+                          : frame_of(mesh, run, prepared, first_frame, drawn.team, &own_colours);
+            if ((texture == nullptr && own_colours == nullptr) ||
+                (cover != nullptr && run.corner_count > quad_corner_count))
                 continue;
         }
+        // A face of a pack's model lies on its picture where its own
+        // coordinates put it.
+        std::span<const oa::present::scene::PicturePoint> own_corners;
+        if (cover == nullptr && (run.flags & gw::primitive_flag_own_corners) != 0) {
+            if (run.prepared_index >= prepared.faces.size() ||
+                prepared.faces[run.prepared_index].corners.size() < run.corner_count)
+                continue;
+            own_corners = prepared.faces[run.prepared_index].corners;
+        }
+        const int32_t picture_width = !textured            ? 0
+                                      : texture != nullptr ? texture->width
+                                                           : own_colours->width;
+        const int32_t picture_height = !textured            ? 0
+                                       : texture != nullptr ? texture->height
+                                                            : own_colours->height;
         const int32_t row_of_face =
             lit && by_face ? face_row(mesh, run, points) : draw::unlit_shade;
         Polygon polygon;
@@ -3747,7 +3868,10 @@ void Emitter::add_piece_polygons(
         polygon.mesh = &mesh;
         polygon.primitive = p;
         polygon.texture = texture;
-        polygon.indexed_shading = textured && shade_table != nullptr;
+        polygon.colours = own_colours;
+        polygon.own_coordinates = !own_corners.empty();
+        // A pack's own colours are in no table: its rows are multipliers.
+        polygon.indexed_shading = textured && shade_table != nullptr && own_colours == nullptr;
         polygon.texel_key = texel_key;
         polygon.colour_set = drawn.colour_set;
         polygon.clears = !textured;
@@ -3757,7 +3881,7 @@ void Emitter::add_piece_polygons(
                 polygon.order_traits |= order_second_layer;
             if (textured && !drawn.lit &&
                 in_.policy.unlit_texture_tie == oa::present::TextureTie::first &&
-                std::has_single_bit(static_cast<uint32_t>(texture->width)))
+                std::has_single_bit(static_cast<uint32_t>(picture_width)))
                 polygon.order_traits |= order_yields;
         }
         int64_t depth_sum = 0;
@@ -3786,8 +3910,13 @@ void Emitter::add_piece_polygons(
                 corner.world_height = points[source].y / 65536.0F + drawn.position.y / 65536.0F;
                 submerged_corner = submerged_corner || corner.world_height < in_.water_sea_level;
             }
-            corner.u = cover != nullptr ? texture_corners[k].first : vertex.u;
-            corner.v = cover != nullptr ? texture_corners[k].second : vertex.v;
+            if (!own_corners.empty()) {
+                corner.u = picture_share(own_corners[k].u, picture_width);
+                corner.v = picture_share(own_corners[k].v, picture_height);
+            } else {
+                corner.u = cover != nullptr ? texture_corners[k].first : vertex.u;
+                corner.v = cover != nullptr ? texture_corners[k].second : vertex.v;
+            }
             depth_sum += placed.depth;
             int32_t row = row_of_face;
             if (lit && !by_face && source < s_.normals.size()) {
@@ -3891,6 +4020,7 @@ void Emitter::apply_nanoframe(
             continue;
         }
         polygon.texture = nullptr;
+        polygon.colours = nullptr;
         for (uint32_t k = 0; k < polygon.corner_count; ++k) {
             card::Colour& colour = s_.corners[polygon.first_corner + k].colour;
             colour = palette_colour(
@@ -3930,8 +4060,10 @@ void Emitter::apply_nanoframe(
                 const gw::PixelPoint placed = place_vertex(points[corner], placement);
                 s_.outline_corners.push_back({placed.x, placed.y, placed.depth});
             }
+            // A face of a pack's model is filled whatever its corners
+            // number, as it is drawn.
             const bool fills = (face.flags & oa::present::scene::face_colored) != 0 ||
-                               corners.size() == quad_corner_count;
+                               corners.size() == quad_corner_count || !face.corners.empty();
             s_.outline_primitives.emplace_back(static_cast<uint32_t>(corners.size()), fills);
             if (bands.scan)
                 s_.outline_surface_marks.push_back(
@@ -5233,17 +5365,19 @@ void Emitter::emit_polygon(const Canvas& surface, const Polygon& polygon) {
         };
         prefer_body_page(row_frames_[bands.first].page);
     } else if (
-        polygon.texture != nullptr &&
+        pictured(polygon) &&
         !place_texture(polygon, shade_fallback_ ? fallback_bright_ : polygon.bright, placed)
     ) {
         ++counts_.culled;
         return;
-    } else if (polygon.texture) {
+    } else if (pictured(polygon)) {
         prefer_body_page(placed.page);
     } else if (in_.share_solid_materials) {
         (void)place_body_white(placed);
     }
-    if (corner_shift_ != 0.0 && polygon.texture != nullptr &&
+    // The game's own walk steps a face stretched over its picture; a face
+    // with coordinates of its own is drawn from them.
+    if (corner_shift_ != 0.0 && polygon.texture != nullptr && !polygon.own_coordinates &&
         frame_.vertices.size() < most_strip_frame_vertices &&
         frame_.indices.size() < most_strip_frame_indices) {
         emit_texture_rows(surface, polygon, placed, banded);
@@ -5611,7 +5745,16 @@ card::Vertex Emitter::body_vertex(
         vertex.colour.green *= half_colour;
         vertex.colour.blue *= half_colour;
     }
-    if (polygon.texture != nullptr) {
+    if (pictured(polygon) && polygon.own_coordinates) {
+        // A place on the whole of the picture, held inside it already.
+        const auto page = static_cast<float>(placed.page_size);
+        vertex.u = (static_cast<float>(placed.rect.x) +
+                    static_cast<float>(u) * static_cast<float>(placed.rect.width)) /
+                   page;
+        vertex.v = (static_cast<float>(placed.rect.y) +
+                    static_cast<float>(v) * static_cast<float>(placed.rect.height)) /
+                   page;
+    } else if (pictured(polygon)) {
         const auto page = static_cast<float>(placed.page_size);
         // Read by filter, the far corners stay at the last texels' centres.
         const float inset =
@@ -5663,7 +5806,7 @@ void Emitter::emit_polygons(const Canvas& surface, size_t first, size_t end) {
         prefer_body_page(frame_.batches.back().page);
     if (in_.share_solid_materials && !body_page_)
         for (const auto& polygon : s_.polygons)
-            if (polygon.texture) {
+            if (pictured(polygon)) {
                 PlacedFrame placed;
                 renderer_model_shading::BandRows rows{};
                 if (polygon.indexed_shading ? shade_rows_of(polygon, rows) &&
@@ -6073,7 +6216,9 @@ void Emitter::gather_layers(
 
 void Emitter::recolour(Polygon& polygon, Recolour look, uint8_t solid) {
     const StageColours& colours = impl_.colours_of(polygon.colour_set);
-    if (look == Recolour::blue && colours.blue.empty()) {
+    // A pack's own colours are in no table: under water they are halved and
+    // lifted, as every colour is where the game has no blue table.
+    if (look == Recolour::blue && (colours.blue.empty() || polygon.colours != nullptr)) {
         polygon.underwater = true;
         return;
     }
@@ -6081,6 +6226,8 @@ void Emitter::recolour(Polygon& polygon, Recolour look, uint8_t solid) {
     polygon.solid = solid;
     if (polygon.texture != nullptr)
         return;
+    // One index over a pack's picture fills the polygon with it.
+    polygon.colours = nullptr;
     const uint8_t index = look == Recolour::solid ? solid : colours.blue[polygon.flat_colour];
     const card::Colour colour = palette_colour(colours.palette, colours.gamma, index, 1.0F);
     for (uint32_t k = 0; k < polygon.corner_count; ++k)

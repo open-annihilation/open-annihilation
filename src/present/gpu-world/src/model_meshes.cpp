@@ -15,6 +15,7 @@
 #include <bit>
 #include <cmath>
 #include <memory>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <utility>
@@ -30,6 +31,8 @@ constexpr uint8_t opaque = 255;
 constexpr uint8_t white = 255;
 constexpr uint32_t fan_from_first_corner = 0;
 constexpr uint32_t fan_from_second_corner = 1;
+/// A picture's far edge in a face's own coordinates (scene::PicturePoint).
+constexpr float picture_coordinate_unit = 65536.0F;
 
 /// Folds ASCII upper case to lower case, as the texture library keys its sequences.
 ///
@@ -287,17 +290,42 @@ struct Builder {
         rest[oi] = origin;
     }
 
+    /// Names the picture of a face of a pack's model: pack_texture_mark and
+    /// the address of its picture, or of the first of its pictures.
+    ///
+    /// @param face a face with corners of its own
+    /// @return the name
+    static std::string pack_texture_name(const scene::MeshFace& face) {
+        const void* picture = face.colours;
+        if (picture == nullptr)
+            picture = face.picture != nullptr ? face.picture : face.sequence.data();
+        return pack_texture_mark + std::to_string(reinterpret_cast<uintptr_t>(picture));
+    }
+
     /// Finds or adds the mesh's entry for a face's texture.
     ///
     /// @param face prepared face with a texture
     /// @param source the 3DO primitive, whose texture name tells the textures apart
     /// @return the entry's index
     uint32_t texture_of(const scene::MeshFace& face, const formats::objects3d::Primitive& source) {
-        std::string key = folded(source.texture_name);
+        // A pack's face is told apart by its picture: every face of a piece
+        // names the one sequence the game's own piece showed.
+        std::string key =
+            face.corners.empty() ? folded(source.texture_name) : pack_texture_name(face);
         if (const auto found = texture_index.find(key); found != texture_index.end())
             return found->second;
         MeshTexture texture;
         texture.name = key;
+        if (face.colours != nullptr) {
+            texture.colours = face.colours;
+            texture.width = static_cast<uint16_t>(face.colours->width);
+            texture.height = static_cast<uint16_t>(face.colours->height);
+            texture.readable = face.colours->texels != nullptr;
+            const auto index = static_cast<uint32_t>(mesh.textures.size());
+            mesh.textures.push_back(std::move(texture));
+            texture_index.emplace(std::move(key), index);
+            return index;
+        }
         texture.frames =
             face.picture != nullptr ? std::span(face.picture, std::size_t{1}) : face.sequence;
         texture.frame_count = static_cast<uint16_t>(texture.frames.size());
@@ -364,7 +392,11 @@ struct Builder {
         for (std::size_t pi = first_primitive(prep); pi < prep.faces.size(); ++pi) {
             const scene::MeshFace& face = prep.faces[pi];
             const formats::objects3d::Primitive& source = object.primitives[face.primitive];
-            const std::size_t count = source.vertex_indices.size();
+            // A pack's face is the corners it has coordinates for.
+            const bool own = !face.corners.empty();
+            const std::size_t count =
+                own ? std::min(face.corners.size(), source.vertex_indices.size())
+                    : source.vertex_indices.size();
             MeshPrimitive run;
             run.source_index = face.primitive;
             run.prepared_index = static_cast<uint32_t>(pi);
@@ -375,17 +407,20 @@ struct Builder {
                     continue;
                 }
             } else {
-                if (source.texture_name.empty() ||
-                    (face.picture == nullptr && face.sequence.empty())) {
+                if ((!own && source.texture_name.empty()) ||
+                    (face.picture == nullptr && face.sequence.empty() && face.colours == nullptr)) {
                     ++mesh.dropped_invisible_primitives;
                     continue;
                 }
-                if (count != quad_corners && !(textured_triangles && count == 3)) {
+                if (own ? count < 3
+                        : count != quad_corners && !(textured_triangles && count == 3)) {
                     ++mesh.dropped_textured_primitives;
                     continue;
                 }
                 run.texture = texture_of(face, source);
                 run.flags = primitive_flag_textured;
+                if (own)
+                    run.flags |= primitive_flag_own_corners;
                 if ((face.flags & scene::face_team) != 0)
                     run.flags |= primitive_flag_team;
                 else if ((face.flags & scene::face_animated) != 0)
@@ -411,7 +446,12 @@ struct Builder {
                 vertex.flags = run.flags;
                 vertex.alpha = opaque;
                 if ((run.flags & primitive_flag_textured) != 0) {
-                    const auto [u, v] = texture_corner(k);
+                    const auto [u, v] =
+                        own ? std::pair{
+                                  static_cast<float>(face.corners[k].u) / picture_coordinate_unit,
+                                  static_cast<float>(face.corners[k].v) / picture_coordinate_unit
+                              }
+                            : texture_corner(k);
                     vertex.u = u;
                     vertex.v = v;
                     vertex.red = white;

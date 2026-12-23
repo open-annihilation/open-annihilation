@@ -1079,6 +1079,66 @@ void test_colour_sets() {
     OA_CHECK(pages.memory().frames == 0);
 }
 
+/// A graphics pack's picture in colours of its own goes through the set's
+/// display gamma as a palette entry does: each channel times the gamma,
+/// truncated and held at 255. On a bright page it is doubled and held at
+/// white first. A cut-out picture leaves out the texels whose alpha is below
+/// 128.
+void test_colour_pictures() {
+    constexpr float gamma = 1.25F;
+    const std::vector<uint8_t> texels{
+        100, 80, 40, 255, 200, 210, 0, 255, 10, 20, 30, 0, 16, 32, 64, 128
+    };
+    const oa::present::scene::ColourPicture plain{"thing/body", texels.data(), 2, 2, false};
+    const oa::present::scene::ColourPicture cut{"thing/body", texels.data(), 2, 2, true};
+    SpritePages pages;
+    OA_CHECK(pages.colour_frame(1, plain).status == FrameStatus::no_palette);
+    pages.set_palette(test_palette(), gamma);
+    const auto at = [&](const FrameResult& placed, uint32_t x, uint32_t y) {
+        return texel_at(
+            pages, placed.record.page, placed.record.rect.x + x, placed.record.rect.y + y
+        );
+    };
+
+    const FrameResult stored = pages.colour_frame(1, plain);
+    OA_CHECK(stored.status == FrameStatus::ok);
+    OA_CHECK(stored.record.rect.width == 2 && stored.record.rect.height == 2);
+    OA_CHECK(pages.find(1, DrawMode::opaque).status == FrameStatus::ok);
+    OA_CHECK((at(stored, 0, 0) == Texel{125, 100, 50, full_alpha}));
+    // 210 times 1.25 is past white.
+    OA_CHECK((at(stored, 1, 0) == Texel{250, 255, 0, full_alpha}));
+    // Not a cut-out: a clear texel shows its colour.
+    OA_CHECK((at(stored, 0, 1) == Texel{12, 25, 37, full_alpha}));
+    OA_CHECK((at(stored, 1, 1) == Texel{20, 40, 80, full_alpha}));
+
+    // Doubled for a bright page, then the gamma: 100 is 200 and then 250.
+    const FrameResult bright = pages.colour_frame(2, plain, 2);
+    OA_CHECK(bright.status == FrameStatus::ok);
+    OA_CHECK((at(bright, 0, 0) == Texel{250, 200, 100, full_alpha}));
+    OA_CHECK((at(bright, 1, 0) == Texel{255, 255, 0, full_alpha}));
+    OA_CHECK((at(bright, 1, 1) == Texel{40, 80, 160, full_alpha}));
+
+    const FrameResult holed = pages.colour_frame(3, cut);
+    OA_CHECK(holed.status == FrameStatus::ok);
+    OA_CHECK((at(holed, 0, 0) == Texel{125, 100, 50, full_alpha}));
+    OA_CHECK((at(holed, 0, 1) == Texel{0, 0, 0, 0}));
+    // Alpha 128 is kept.
+    OA_CHECK((at(holed, 1, 1) == Texel{20, 40, 80, full_alpha}));
+
+    // Another gamma drops the frame, and it is written again through it.
+    pages.set_palette(test_palette(), plain_gamma);
+    OA_CHECK(!pages.holds(1, DrawMode::opaque));
+    const FrameResult again = pages.colour_frame(1, plain);
+    OA_CHECK(again.status == FrameStatus::ok);
+    OA_CHECK((at(again, 0, 0) == Texel{100, 80, 40, full_alpha}));
+    OA_CHECK((at(again, 1, 0) == Texel{200, 210, 0, full_alpha}));
+
+    const oa::present::scene::ColourPicture unreadable{"thing/none", nullptr, 2, 2, false};
+    OA_CHECK(pages.colour_frame(4, unreadable).status == FrameStatus::malformed);
+    const oa::present::scene::ColourPicture flat{"thing/flat", texels.data(), 2, 0, false};
+    OA_CHECK(pages.colour_frame(5, flat).status == FrameStatus::malformed);
+}
+
 /// Ready texels are on the page as they are given, behind their gutter, and
 /// need no palette.
 void test_ready_texels() {
@@ -1287,6 +1347,7 @@ int main(int argc, char** argv) {
         test_slot_reuse();
         test_palette_and_gray_changes();
         test_colour_sets();
+        test_colour_pictures();
         test_ready_texels();
         test_dirty_and_revisions();
     }

@@ -252,21 +252,27 @@ bool bounded_file(
     return true;
 }
 
-/// Checks a model has what its surfaces ask of it. A model with no surfaces
-/// is not read here.
+/// Checks a model has what its surfaces and its kept pieces ask of it. A
+/// model with neither is not read here.
 ///
 /// @param asset the model the manifest names
 /// @param bytes the model's file
-/// @param[out] problem the refusal, naming the file and the material
-/// @return true when the model can be drawn with its surfaces
+/// @param[out] problem the refusal, naming the file and the material or the
+///     piece
+/// @return true when the model can be drawn with its surfaces and its kept
+///         pieces
 bool surfaces_fit(const packs::Asset& asset, std::span<const uint8_t> bytes, Problem& problem) {
-    if (asset.surfaces.empty())
+    if (asset.surfaces.empty() && asset.kept_pieces.empty())
         return true;
-    const auto document =
-        oa::formats::gltf::load_binary(bytes, oa::formats::gltf::Detail::surfaces);
-    const std::string why = document.ok()
-                                ? packs::model_surface_problem(asset.surfaces, *document.value)
-                                : std::string("cannot be read: ") + document.error.message;
+    const auto document = oa::formats::gltf::load_binary(
+        bytes,
+        asset.surfaces.empty() ? oa::formats::gltf::Detail::shape
+                               : oa::formats::gltf::Detail::surfaces
+    );
+    std::string why = document.ok() ? packs::model_surface_problem(asset.surfaces, *document.value)
+                                    : std::string("cannot be read: ") + document.error.message;
+    if (why.empty() && document.ok())
+        why = packs::model_kept_piece_problem(asset.kept_pieces, *document.value);
     if (why.empty())
         return true;
     problem = problem_of(Refusal::unfit, {}, "The model " + asset.file + " " + why + ".");

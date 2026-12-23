@@ -10,10 +10,12 @@
 #include "oa/formats/gaf.hpp"
 #include "oa/present/display.hpp"
 #include "oa/present/scene/frame.hpp"
+#include "oa/present/scene/render_profile.hpp"
 #include "oa/present/surface.h"
 #include "oa/sim/sprite_animation.hpp"
 #include "oa/formats/objects3d.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -24,6 +26,10 @@
 
 namespace oa {
 class AssetStore;
+}
+
+namespace oa::present::model_binding {
+class Replacements;
 }
 
 namespace oa::present::model {
@@ -119,6 +125,11 @@ struct ModelLibrary {
     TextureLibrary textures;
     std::unordered_map<const formats::objects3d::Model*, std::unique_ptr<PreparedModel>> models{};
     std::vector<sim::sprite_animation::Cursor*> cursors; // registration order
+    /// The match's replacement models, which give the faces of a model an
+    /// installed graphics pack brings the pack's own pictures as the model is
+    /// prepared (prepare_model). Null prepares every model from the texture
+    /// library alone. It outlives the library's entries.
+    model_binding::Replacements* replacements{};
 };
 
 /// Loads every textures/*.gaf in mount order, logos.gaf last, into a texture library.
@@ -143,6 +154,26 @@ struct ModelLibrary {
 /// @param palette palette in use, 4 bytes an entry
 void recolour_team_textures(TextureLibrary& library, std::span<const uint8_t> palette);
 
+/// Returns the palette indices each team's colour is drawn in, darkest first:
+/// what GameRenderProfile::team_ramp gives for the game.
+///
+/// They are the shades of the library's team sequences
+/// (colour_vision::team_shades over the frames as loaded), each as the arena
+/// now holds it: through the colour-vision maps where recolour_team_textures
+/// applied them. The policy's two keys are left out. The indices are ordered
+/// by the brightness of their palette entries
+/// (model_binding::brightness), the lower index first where two are as bright.
+/// A team no sequence gives a shade has none.
+///
+/// @param library the match's texture library
+/// @param palette palette in use, 4 bytes an entry; one shorter than 256
+///     entries leaves the indices in their own order
+/// @param policy the game's model rules, for the two keys
+/// @return the ten ramps
+[[nodiscard]] std::array<std::vector<uint8_t>, 10> team_ramps(
+    const TextureLibrary& library, std::span<const uint8_t> palette, const ModelPolicy& policy
+);
+
 /// Computes the load-time draw order of an object's primitives.
 ///
 /// The selection primitive is swapped to the front, then the rest are
@@ -159,7 +190,11 @@ void sort_object_primitives(const formats::objects3d::Object& object, std::vecto
 /// textures (ten frames in logos.gaf) pick their frame by team colour and are
 /// not stepped. A model is prepared once and then returned from the library
 /// to every handle that reaches it while it lives. An entry left at the
-/// model's address by a freed model is erased with its cursors first.
+/// model's address by a freed model is erased with its cursors first. The
+/// faces the shared backends read (PreparedModel::mesh) of a model the
+/// library's replacements made take the pack's coordinates and pictures
+/// (model_binding::Replacements::dress, colour set 0); its primitives, which
+/// the processor's raster reads, stay as the texture library binds them.
 ///
 /// Throws std::invalid_argument for a null handle.
 ///

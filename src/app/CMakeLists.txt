@@ -84,10 +84,23 @@ if(BUILD_TESTING AND OA_SELF_CHECKS AND IS_DIRECTORY "${OA_GAME_DIR}")
   # for the card, which the card refuses naming its limit. The log names the
   # pack passed over and the pack the glTF model came from.
   add_executable(oa-app-pack-limits-test pack_limits_test.cpp)
-  target_link_libraries(oa-app-pack-limits-test PRIVATE oa-test-support oa-options)
+  target_link_libraries(oa-app-pack-limits-test PRIVATE oa-test-support oa-options
+    oa-platform-shims)
   add_test(NAME app-pack-limits
     COMMAND oa-app-pack-limits-test "${OA_GAME_DIR}" $<TARGET_FILE:oa-game>)
   set_tests_properties(app-pack-limits PROPERTIES TIMEOUT 300
+    ENVIRONMENT "SDL_AUDIO_DRIVER=dummy;SDL_VIDEO_DRIVER=dummy")
+  # The running game with the example pack, whose model lists surfaces: two
+  # commanders of different owners in Full 3D's default view show the pack's
+  # own picture and each owner's colour, and the frame without the surfaces
+  # is the same before and after.
+  add_executable(oa-app-pack-surfaces-test pack_surfaces_test.cpp)
+  target_link_libraries(oa-app-pack-surfaces-test PRIVATE oa-test-support oa-options
+    oa-platform-shims)
+  add_test(NAME app-pack-surfaces
+    COMMAND oa-app-pack-surfaces-test "${OA_GAME_DIR}" $<TARGET_FILE:oa-game>
+      "${PROJECT_SOURCE_DIR}/src/formats/graphics-pack/examples/example-units")
+  set_tests_properties(app-pack-surfaces PROPERTIES TIMEOUT 300
     ENVIRONMENT "SDL_AUDIO_DRIVER=dummy;SDL_VIDEO_DRIVER=dummy")
   # The running game with mods that carry graphics packs in sub-folders: a
   # pack and its shader drawn while its mod plays, none for another mod or

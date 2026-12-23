@@ -419,7 +419,9 @@ named:
   and at most 256 MiB, and each file of a shader folder is not empty and at
   most 256 KiB. A model that lists `surfaces` is read, and every part of it
   has a listed material and picture coordinates; the sentence names the
-  model's file and the material. A model without them is not read.
+  model's file and the material. A model that lists `kept-pieces` is read,
+  and has a node for each; the sentence names the model's file and the
+  piece. A model with neither is not read.
   Archive paths match with ASCII case and `\` against `/` folded.
 - `requires.engine`, when the manifest writes one, is met by this build.
   The sentence names the range and this build's version.

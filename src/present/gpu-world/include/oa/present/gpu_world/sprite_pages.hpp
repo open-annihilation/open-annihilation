@@ -23,6 +23,7 @@
 
 #include "oa/formats/gaf.hpp"
 #include "oa/present/gpu_world/texel.hpp"
+#include "oa/present/scene/frame.hpp"
 #include "oa/present/surface.h"
 
 #include <array>
@@ -301,6 +302,33 @@ class SpritePages {
         std::span<const uint8_t> texels
     );
 
+    /// Returns a picture that holds colours instead of palette indices,
+    /// placing it when no page holds it, as frame does a frame of the opaque
+    /// mode.
+    ///
+    /// Each of a texel's red, green and blue is multiplied by `brightness` and
+    /// held at 255, then taken through the colour set's gamma as a palette
+    /// entry's channel is (set_palette), so the picture changes with the
+    /// display gamma as the frames around it do. Its texels are opaque, but
+    /// those a cut-out picture leaves out (scene::colour_cut_out_alpha), which
+    /// are transparent. A palette or gamma of the set that changes drops it,
+    /// as it drops the set's frames.
+    ///
+    /// @param frame_id the caller's number for the picture, distinct from
+    ///     every frame's of the set
+    /// @param picture the picture
+    /// @param brightness what each channel is multiplied by before the gamma:
+    ///     1, or 2 on pages whose palette is the doubled one
+    /// @param set the colour set whose gamma it takes
+    /// @return the record, or why there is none: no_palette for a set with no
+    ///     palette, malformed for a picture with no texels
+    FrameResult colour_frame(
+        uint64_t frame_id,
+        const scene::ColourPicture& picture,
+        uint32_t brightness = 1,
+        ColourSet set = 0
+    );
+
     /// Returns a two-by-two opaque white frame on one existing page.
     ///
     /// The generated texels are white independently of the palette and gamma.
@@ -434,14 +462,17 @@ class SpritePages {
         }
     };
 
-    /// What a frame's texels are written from: one of the three.
+    /// What a frame's texels are written from: one of the four.
     struct FrameSource {
         const formats::gaf::RenderedFrame* frame{}; ///< indices, read through the colour set
         std::span<const uint8_t> texels{};          ///< texels as the page holds them
-        uint16_t width{};                           ///< both empty: a white frame of this size
+        uint16_t width{};                           ///< all empty: a white frame of this size
         uint16_t height{};
         int16_t origin_x{};
         int16_t origin_y{};
+        /// Colours, each channel times `brightness` through the set's gamma.
+        const scene::ColourPicture* colours{};
+        uint32_t brightness{1};
     };
 
     /// A frame on a page, with its place in the least-recently-used order.
