@@ -73,6 +73,8 @@ void append_library_download(
         return Kind::key_layout;
     if (name == "oagfx")
         return Kind::graphics_pack;
+    if (name == "oashader")
+        return Kind::shader;
     return std::nullopt;
 }
 
@@ -97,6 +99,8 @@ void append_library_download(
         return "oakeys";
     case Kind::graphics_pack:
         return "oagfx";
+    case Kind::shader:
+        return "oashader";
     }
     return {};
 }

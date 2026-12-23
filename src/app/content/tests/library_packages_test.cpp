@@ -636,6 +636,74 @@ void test_packages() {
     OA_CHECK(!mentions_mod_directory(hold.user));
 }
 
+/// A Kingdoms shader shows its manifest details and leaves the list on uninstall.
+void test_installed_shader() {
+    Scratch scratch;
+    Hold hold{scratch.path(), {}};
+    const fs::path file = hold.user / "warm-light.oashader";
+    write_zip(
+        file,
+        {{"oashader.yaml",
+          bytes_of(
+              "oashader: 1\n"
+              "id: warm-light\n"
+              "name: Warm Light\n"
+              "version: \"1.0\"\n"
+              "author: {name: Ada}\n"
+              "licence: CC0-1.0\n"
+              "supportedGames: [kingdoms]\n"
+              "stage: unit\n"
+              "draws: all\n"
+              "source: warm-light.glsl\n"
+          )},
+         {"warm-light.glsl",
+          bytes_of(
+              "vec4 oa_unit_colour(vec4 standard) {\n"
+              "    return vec4(standard.rgb * vec3(1.0, 0.95, 0.9), standard.a);\n"
+              "}\n"
+          )}}
+    );
+    install::post_package_file(file, {});
+    lib::Library library;
+    reload(library, hold, lib::Tab::updates, true);
+    const fs::path folder = hold.user / "Shaders" / "warm-light";
+    OA_CHECK(fs::is_regular_file(folder / "warm-light.glsl"));
+    lib::set_filter(library, lib::Filter::installed);
+    OA_CHECK(shows(library, "warm-light"));
+    const auto kind = content::library_kind("oashader");
+    OA_CHECK(kind.has_value());
+    if (!kind)
+        return;
+    const lib::EntryId id{{}, *kind, "warm-light"};
+    const lib::Entry* entry = lib::find_entry(library, id);
+    OA_CHECK(entry && entry->installed && entry->state == lib::State::installed);
+    if (!entry || !entry->installed)
+        return;
+    OA_CHECK(lib::entry_name(*entry) == "Warm Light");
+    OA_CHECK(entry->installed->version == "1.0");
+    OA_CHECK(lib::byline(*entry) == "by Ada");
+    OA_CHECK(entry->installed->supported_games == std::vector<std::string>{"kingdoms"});
+    OA_CHECK(entry->installed->folder == folder);
+    lib::set_query(library, "light");
+    OA_CHECK(shows(library, "warm-light"));
+    lib::set_query(library, "cloak");
+    OA_CHECK(library.visible.empty());
+    lib::set_query(library, {});
+    lib::set_tab(library, lib::Tab::mods);
+    OA_CHECK(!shows(library, "warm-light"));
+    reload(library, hold, lib::Tab::updates, false);
+    OA_CHECK(!shows(library, "warm-light"));
+    reload(library, hold, lib::Tab::updates, true);
+    OA_CHECK(shows(library, "warm-light"));
+    const auto result = content::act_on_library_package(
+        hold.user, hold.played, lib::Action::uninstall, library, id
+    );
+    OA_CHECK(result.reload && result.removal && result.removal->removed);
+    OA_CHECK(!fs::exists(folder));
+    reload(library, hold, lib::Tab::updates, true);
+    OA_CHECK(!lib::find_entry(library, id));
+}
+
 /// A folder outside the player's Mods folder is not removed.
 void test_outside_folder() {
     Scratch scratch;
@@ -991,6 +1059,7 @@ void test_unreadable_package_keeps_its_reason() {
 int main() {
     try {
         test_packages();
+        test_installed_shader();
         test_outside_folder();
         test_kingdoms_start_folder();
         test_map_pack_head_stays();

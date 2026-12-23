@@ -43,6 +43,7 @@ enum class Kind : uint8_t {
     brain,         ///< an .oabrain
     key_layout,    ///< an .oakeys
     graphics_pack, ///< an .oagfx
+    shader,        ///< an .oashader
 };
 
 /// One signing key a registry's catalogue is checked against.
@@ -2557,8 +2558,8 @@ struct Fact {
 ///
 /// @param entry the entry
 /// @param text how texts are looked up
-/// @return the line; empty for the player's own packages, and when the
-///         listing names no one
+/// @return the shader manifest's credit or the listing's credit, empty
+///         for other packages without a registry or when no one is named
 [[nodiscard]] std::string byline(const Entry& entry, const TextHooks& text = {});
 
 /// Says how an update of one mod meets the mod being played, and, on an

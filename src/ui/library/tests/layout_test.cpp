@@ -6871,6 +6871,41 @@ void an_own_layouts_row_keeps_its_summary() {
     }
 }
 
+/// An installed shader's row names its version at every class, and at Regular
+/// and Large its author and the games it is for.
+void a_shader_row_names_its_author_and_games() {
+    lib::Inputs inputs;
+    lib::Installed shader;
+    shader.kind = lib::Kind::shader;
+    shader.key = "warm-light";
+    shader.folder = "warm-light";
+    shader.name = "Warm Light";
+    shader.version = "1.0";
+    shader.author = "Ada";
+    shader.supported_games = {"totala"};
+    inputs.installed.push_back(std::move(shader));
+    lib::Library library;
+    lib::refresh(library, std::move(inputs));
+    lib::set_tab(library, lib::Tab::updates);
+    lib::set_filter(library, lib::Filter::installed);
+    for (const fixture::NamedFrame& named : fixture::frames()) {
+        const kit::DisplayList list = laid_out(library, {}, named.frame);
+        const kit::ListRowLook* look = row_look_named(list, "library.row.warm-light");
+        OA_CHECK(look != nullptr);
+        if (look == nullptr)
+            continue;
+        OA_CHECK(look->title == "Warm Light");
+        if (named.frame.size_class == kit::SizeClass::compact) {
+            OA_CHECK(look->lines == std::vector<std::string>{"1.0"});
+        } else {
+            OA_CHECK(look->by == "by Ada");
+            OA_CHECK(look->lines == std::vector<std::string>{"Total Annihilation \u2713"});
+            OA_CHECK(!look->aside.empty() && look->aside.front() == "1.0");
+        }
+        OA_EXPECT_NONE(fixture::texts_not_fitting(list, fonts()), named.name + " shader");
+    }
+}
+
 /// The details say the state once, and a layout's picture is the main block
 /// with the changed keys filled, beside the list and on Compact's page alike;
 /// a layout that changes a key outside the main block shows the whole
@@ -9400,6 +9435,7 @@ int main() {
     header_and_search_match_settings();
     details_say_the_state_once();
     an_own_layouts_row_keeps_its_summary();
+    a_shader_row_names_its_author_and_games();
     key_rows_stay_inside_their_height();
     mutator_rows_show_badges_chips_and_icons();
     mutator_actions_rules_and_danger();

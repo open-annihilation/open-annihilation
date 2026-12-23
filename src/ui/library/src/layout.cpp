@@ -1550,6 +1550,8 @@ kit::ListRowLook row_look(
         look.by = author_byline(entry.installed->author, library.text);
     if (named)
         look.lines.push_back(lines.row);
+    else if (entry.id.kind == Kind::shader && !lines.games.empty())
+        look.lines.push_back(lines.games);
     else if (entry.listing != nullptr && !entry.listing->summary.empty())
         look.lines.push_back(entry.listing->summary);
     else if (entry.id.kind == Kind::key_layout && !entry_summary(entry).empty())

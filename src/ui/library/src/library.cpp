@@ -2711,6 +2711,8 @@ std::string author_byline(std::string_view author, const TextHooks& text) {
 }
 
 std::string byline(const Entry& entry, const TextHooks& text) {
+    if (entry.id.kind == Kind::shader && entry.installed != nullptr)
+        return author_byline(entry.installed->author, text);
     if (entry.listing == nullptr || entry.id.registry.empty())
         return {};
     return author_byline(
