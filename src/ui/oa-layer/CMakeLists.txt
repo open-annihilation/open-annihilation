@@ -10,6 +10,7 @@ if(OA_BUILD_PLATFORM)
   add_library(oa-ui-oa-layer
     src/arrange.cpp
     src/family_ring.cpp
+    src/first_run_screen.cpp
     src/front_buttons.cpp
     src/game_switch.cpp
     src/key_editor_screen.cpp
@@ -29,7 +30,7 @@ if(OA_BUILD_PLATFORM)
   target_link_libraries(oa-ui-oa-layer PUBLIC oa-app-shell-game-surface oa-ui-display-layout
     oa-ui-engine-settings oa-ui-kit oa-ui-pad-controls
     oa-ui-screen-registry oa-platform-text-font SDL3::SDL3
-    oa-ui-mutator-picker oa-ui-brain-picker oa-ui-library oa-data-brain-library
+    oa-ui-mutator-picker oa-ui-brain-picker oa-ui-library oa-ui-first-run oa-data-brain-library
     oa-data-mutator-library oa-data-mutators oa-data-catalogue oa-formats-oamut
     oa-formats-oabrain
     PRIVATE oa-data-input-actions oa-data-key-library oa-data-languages oa-platform-shims

@@ -3,7 +3,7 @@
 
 // The welcome tour at a player's first Kingdoms main menu. The steps are
 // Total Annihilation's, in oa/ui/first_run, and the OA layer shows them over
-// this game's menu (tour_screen.hpp). This file decides when the tour shows
+// this game's menu (oa/ui/oa_layer/first_run_screen.hpp). This file decides when the tour shows
 // and stores what the player chose.
 
 #include "runtime_calls.hpp"

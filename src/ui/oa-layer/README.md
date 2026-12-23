@@ -51,6 +51,10 @@ Annihilation, is in [src/app](../../app/README.md#the-oa-layer).
   overlays of a match.
 - `oa/ui/oa_layer/family_ring.hpp`: the pixels of the kit's focus ring round a
   control that is not the kit's.
+- `oa/ui/oa_layer/first_run_screen.hpp`: `FirstRunScreen`, the first-run
+  setup and the welcome tour over either game's main menu. The game makes it
+  with the walk it opens on and a `Host` that stores the player's choices and
+  does the work of the steps only that game has.
 - `oa/ui/oa_layer/library_screen.hpp`: the Library's screen and its one
   host, `LibraryHost`, which serves whichever game is running. Its `replays`
   is that game's replay shelf. The layer only holds the pointer:
@@ -74,6 +78,7 @@ Annihilation, is in [src/app](../../app/README.md#the-oa-layer).
 | `src/arrange.cpp` | Arrange overlays and the overlays' places in effect |
 | `src/front_buttons.cpp` | the main menu's OA buttons |
 | `src/game_switch.cpp` | the button that starts the other game, and the notes of open dialogs a check reads (`OA_NOTE_LIBRARY`) |
+| `src/first_run_screen.cpp` | the first-run setup's screen, over the steps of `oa/ui/first_run` |
 | `src/key_editor_screen.cpp` | the key editor's screen, its questions and notices over a match, its fill from the game's resolver and its save |
 | `src/setup_pickers.cpp` | the mutator picker, the brain picker and the setup's buttons |
 | `src/picker_lists.cpp` | the lists the two pickers show, and a chosen set as installed packages |

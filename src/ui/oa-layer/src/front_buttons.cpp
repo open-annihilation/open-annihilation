@@ -88,6 +88,38 @@ void pointer_pixel(const ScreenInput& input, int32_t& x, int32_t& y) {
     y = static_cast<int32_t>(std::floor(input.y));
 }
 
+/// Paints an icon button on clear pixels in the bundled fonts. The count is in
+/// the smooth form's own small type, which fits its badge at every size.
+///
+/// @param side the button's side, in points
+/// @param percent pixels a point, in percent
+/// @param fonts the bundled fonts; null draws no count
+/// @param icon the button's icon; empty draws the plain mark
+/// @param state how it looks
+/// @param mark its dot and its corner
+/// @return the painted button
+paint::Canvas paint_icon_button(
+    int32_t side,
+    int32_t percent,
+    oa::platform::text_font::FontStack* fonts,
+    const artless::RgbaPicture& icon,
+    kit::OaButtonState state,
+    const kit::OaButtonMark& mark
+) {
+    const kit::Rect mapped = kit::to_canvas({0, 0, side, side}, percent);
+    paint::Canvas pixels = paint::make_canvas(mapped.width, mapped.height);
+    paint::Painter painter(pixels);
+    kit::Canvas canvas;
+    canvas.smooth.painter = &painter;
+    canvas.smooth.fonts = fonts;
+    canvas.smooth.scale_percent = percent;
+    canvas.icon = icon;
+    // These buttons have no keyboard focus of their own. The ring follows
+    // the pointer.
+    kit::draw_menu_icon_button(canvas, side, state, false, mark);
+    return pixels;
+}
+
 /// One blend of the menu's backdrop, in 256ths, as the picture is darkened.
 constexpr uint32_t kBlendOpaque = 256;
 
@@ -375,6 +407,20 @@ void FrontButtons::draw(artless::Surface* surface) {
         artless::RgbaPicture shape;
         if (const WindowIcon* icon = icons.icon_for(mods, at.width))
             shape = {icon->width, icon->height, icon->pixels};
+        // The bundled fonts' dialog type does not fit the count's badge.
+        if (fonts != nullptr && fonts->modern != nullptr) {
+            const paint::Canvas button =
+                paint_icon_button(at.width, 100, fonts->modern, shape, state, mark);
+            artless::draw_picture(
+                picture,
+                {at.x, at.y, 1},
+                {0, 0, at.width, at.width},
+                {static_cast<uint32_t>(button.width),
+                 static_cast<uint32_t>(button.height),
+                 button.rgba}
+            );
+            return;
+        }
         kit::draw_menu_icon_button(
             {&picture, {at.x, at.y, 1}, fonts, shape}, at.width, state, false, mark
         );
@@ -486,16 +532,14 @@ bool FrontButtons::prepare_sharp_button(
         sharp.icon_width == icon->width && sharp.icon_height == icon->height &&
         sharp.darkenings == passes && sharp.gamma_fold == fold && sharp.identity_gamma == identity;
     if (!reuse) {
-        paint::Canvas pixels = paint::make_canvas(mapped.width, mapped.height);
-        paint::Painter painter(pixels);
-        kit::Canvas canvas;
-        canvas.smooth.painter = &painter;
-        canvas.smooth.fonts = layer_.smooth_fonts();
-        canvas.smooth.scale_percent = percent;
-        canvas.icon = {icon->width, icon->height, icon->pixels};
-        // These buttons have no keyboard focus of their own. The ring follows
-        // the pointer, as the picture's outline does.
-        kit::draw_menu_icon_button(canvas, point_side, kept.state, false, kept.mark);
+        paint::Canvas pixels = paint_icon_button(
+            point_side,
+            percent,
+            layer_.smooth_fonts(),
+            {icon->width, icon->height, icon->pixels},
+            kept.state,
+            kept.mark
+        );
         for (std::size_t pixel = 0; pixel < pixels.rgba.size(); pixel += 4)
             darken_channels(pixels.rgba.data() + pixel, passes);
         if (!identity)

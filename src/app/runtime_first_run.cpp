@@ -29,8 +29,8 @@
 #include "oa/ui/first_run/first_run.hpp"
 #include "oa/ui/frontend_dialogs.hpp"
 #include "oa/ui/frontend_state/app_modes.hpp"
+#include "oa/ui/oa_layer/first_run_screen.hpp"
 #include "oa/platform/text_font.hpp"
-#include "oa/ui/pad_controls.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -52,15 +52,13 @@ namespace languages = oa::data::languages;
 namespace settings = oa::ui::engine_settings;
 namespace frontend_state = oa::ui::frontend_state;
 namespace kit = oa::ui::kit;
-namespace layout = oa::ui::display_layout;
 namespace text_font = oa::platform::text_font;
+using oa::ui::oa_layer::first_run_screen_name;
+using oa::ui::oa_layer::FirstRunScreen;
 
 /// Names the fonts a centred language adds so the welcome can draw words the
 /// game font has no glyph for. Empty puts that stack back to the language in use.
 void note_first_run_preview_fonts(std::vector<PackFontFile> fonts);
-
-/// The screen's name on the OA layer.
-constexpr std::string_view kScreenName = "first-run";
 
 /// Core Prime's registry id.
 constexpr std::string_view kCorePrime = content::online_features_registry;
@@ -73,8 +71,6 @@ constexpr uint32_t kMenuFrames = 2;
 
 /// The progress bar's whole, so a large pack never narrows into a 32-bit byte count.
 constexpr int32_t kProgressWhole = 1000;
-
-class FirstRunScreen;
 
 /// Applies what the setup asks and decides when it shows.
 class FirstRunHost {
@@ -127,6 +123,13 @@ class FirstRunHost {
     /// @param step the step on screen
     static void note_open(Runtime& runtime, first_run::Step step);
 
+    /// Makes the layer's setup screen on a step, with this game's own steps.
+    ///
+    /// @param runtime the runtime
+    /// @param step the step it opens on
+    /// @return the screen, to be pushed on the runtime's layer
+    static std::unique_ptr<FirstRunScreen> make_screen(Runtime& runtime, first_run::Step step);
+
     /// Returns the gate's facts.
     static first_run::GateFacts facts_for(const Runtime& runtime, bool sdl_ready);
 
@@ -153,6 +156,10 @@ class FirstRunHost {
 
     /// Reads the queue's row for a pack.
     static bool queued_pack(Runtime& runtime, std::string_view tag, content::DownloadView& item);
+
+  private:
+
+    class Pages;
 };
 
 /// Returns the gate's facts.
@@ -218,15 +225,6 @@ namespace {
 /// @return the phrase in the language shown
 std::string looked_up(std::string_view english) {
     return std::string(languages::interface_text(english));
-}
-
-/// Looks one of the sample Library's words up. The same catalogue the live
-/// Library uses: the English pattern, whole, then the caller fills its places.
-///
-/// @param english the word, in English as the Library's text.hpp writes it
-/// @return its translation, or the English
-std::string_view sample_shown(void* /*context*/, std::string_view english) {
-    return languages::interface_text(english);
 }
 
 /// Tells whether two tags match.
@@ -452,80 +450,25 @@ bool same_card(const first_run::Card& left, const first_run::Card& right) {
            left.progress_whole == right.progress_whole && left.failure == right.failure;
 }
 
-/// Tells whether two rectangles are the same.
-///
-/// @param left a rectangle
-/// @param right a rectangle
-/// @return true when they are
-bool same_rect(const kit::Rect& left, const kit::Rect& right) noexcept {
-    return left.x == right.x && left.y == right.y && left.width == right.width &&
-           left.height == right.height;
-}
-
-/// Maps a window rectangle into a screen's points.
-///
-/// @param placed where the screen shows
-/// @param window the rectangle, in window pixels
-/// @return the rectangle, in the screen's points
-kit::Rect points_of(const LayerPlacement& placed, const layout::Rect& window) {
-    if (window.width <= 0 || window.height <= 0)
-        return {};
-    const kit::Point top_left =
-        layer_point(placed, static_cast<float>(window.x), static_cast<float>(window.y));
-    const kit::Point bottom_right = layer_point(
-        placed,
-        static_cast<float>(window.x) + static_cast<float>(window.width),
-        static_cast<float>(window.y) + static_cast<float>(window.height)
-    );
-    kit::Rect rect{
-        top_left.x, top_left.y, bottom_right.x - top_left.x, bottom_right.y - top_left.y
-    };
-    if (rect.width < 0)
-        rect.width = 0;
-    if (rect.height < 0)
-        rect.height = 0;
-    return rect;
-}
-
 } // namespace
 
-/// The setup as a screen of the OA layer.
-class FirstRunScreen final : public LayerScreen {
+/// What the welcome's own steps show and do over Total Annihilation: the
+/// language cards and their downloads, and the copy of the game. The screen
+/// itself is the OA layer's (FirstRunScreen).
+class FirstRunHost::Pages {
   public:
 
-    /// Makes the setup on a step.
+    /// Makes the steps' content.
     ///
     /// @param runtime the runtime
-    /// @param step the step it opens on
-    FirstRunScreen(Runtime& runtime, first_run::Step step) : runtime_(runtime) {
-        session_.model.step = step;
-        // The check walks all five steps on this screen. A staged game or
-        // copying step is part of that walk too. Anything else follows the
-        // walk this start is on: the welcome, or the setup after a copy.
-        if (runtime_.options_.check_first_run || step == first_run::Step::game ||
-            step == first_run::Step::copying) {
-            session_.model.walk = first_run::Walk::setup;
-            // This screen copies the one game the menu belongs to.
-            first_run::GameOffer& offer = session_.model.games.front();
-            offer_game(GameId::totala, offer);
-            first_run::choose_how(offer, first_run::How::copy);
-        } else
-            session_.model.walk = setup_menu_walk();
-        // The welcome, including Show again, has a menu to return to, so the
-        // left button is Skip. A five-step walk keeps the word the pre-game
-        // window chose, or Quit when this is the first start.
-        session_.model.leave = session_.model.walk == first_run::Walk::welcome
-                                   ? first_run::Leave::skip
-                                   : setup_menu_leave();
-    }
+    explicit Pages(Runtime& runtime) : runtime_(runtime) {}
 
     /// Takes a previewed language's fonts off both stacks, so a setup
     /// closed while such a language is in the middle leaves only the
     /// language in use. A copy this screen started is stopped, and the
     /// screen is allowed to sleep again.
-    ~FirstRunScreen() override {
-        if (copy_woke_screen_)
-            SDL_EnableScreenSaver();
+    ~Pages() {
+        let_screen_sleep();
         setup_stop_join();
         if (preview_fonts_tag_.empty())
             return;
@@ -534,99 +477,24 @@ class FirstRunScreen final : public LayerScreen {
             runtime_.use_language_fonts(*stack);
     }
 
-    FirstRunScreen(const FirstRunScreen&) = delete;
-    FirstRunScreen& operator=(const FirstRunScreen&) = delete;
-
-    /// Returns the screen's name.
-    ///
-    /// @return first-run
-    [[nodiscard]] std::string_view name() const override { return kScreenName; }
-
-    /// Returns the step on screen.
-    ///
-    /// @return the step
-    [[nodiscard]] first_run::Step step() const noexcept { return session_.model.step; }
-
-    /// Returns the room the step fills: the front end's, or the match gallery's.
-    ///
-    /// @param seen what the screen is placed on
-    /// @return its place
-    [[nodiscard]] LayerPlacement placement(const LayerView& seen) const override {
-        const kit::Frame given = frame_for(seen);
-        if (given.area.width <= 0 || given.area.height <= 0)
-            return {};
-        if (!seen.match) {
-            // At the setup's own scale, which the layer draws it at and maps
-            // input back by.
-            LayerView scaled = seen;
-            scaled.scale_percent = given.scale_percent;
-            return centred_placement(scaled, given.area.width, given.area.height);
-        }
-        const layout::Rect safe = OaLayer::match_safe_area(*seen.match_layout);
-        const kit::Rect drawn = kit::to_canvas(given.area, given.scale_percent);
-        return {
-            {safe.x + (safe.width - drawn.width) / 2,
-             safe.y + (safe.height - drawn.height) / 2,
-             drawn.width,
-             drawn.height},
-            given.area.width,
-            given.area.height,
-            given.scale_percent
-        };
-    }
-
-    /// Tells that the setup takes every input.
-    ///
-    /// @return true
-    [[nodiscard]] bool modal() const override { return true; }
-
-    /// The language and online steps darken the menu. The buttons step draws
-    /// its own dim, with holes over both OA buttons.
-    ///
-    /// @return true on the first two steps
-    [[nodiscard]] bool backdrop() const override {
-        return session_.model.step != first_run::Step::buttons;
-    }
-
-    /// The buttons step leaves the menu showing through the holes.
-    ///
-    /// @return false on the buttons step
-    [[nodiscard]] bool opaque() const override {
-        return session_.model.step != first_run::Step::buttons;
-    }
-
-    /// Lays the step out for the view, and keeps the cards current.
-    ///
-    /// @param seen what the screen is placed on
-    void lay_out(const LayerView& seen) override {
-        const kit::Frame given = frame_for(seen);
-        if (given.area.width <= 0 || given.area.height <= 0)
-            return;
-        const bool frame_same = have_frame_ && given.area.width == frame_.area.width &&
-                                given.area.height == frame_.area.height &&
-                                given.size_class == frame_.size_class &&
-                                given.scale_percent == frame_.scale_percent;
-        frame_ = given;
-        have_frame_ = true;
-        const bool moved = refill(seen);
-        if (!frame_same || moved || session_.model.step != laid_step_ || !laid_)
-            relayout();
-        FirstRunHost::note_open(runtime_, session_.model.step);
-    }
+    Pages(const Pages&) = delete;
+    Pages& operator=(const Pages&) = delete;
 
     /// Puts an installed language's font on the smooth stack while that
     /// language is in the middle and is not the one the game shows, so the
     /// step's words can be read. The language itself is not changed. Turning
     /// away puts the stack back to the language in use.
-    void prepare_preview_fonts() const {
+    ///
+    /// @param session the setup
+    void prepare_preview_fonts(const first_run::Session& session) {
         text_font::FontStack* stack = runtime_.oa_layer().smooth_fonts();
         if (stack == nullptr)
             return;
         std::string tag;
-        if (session_.model.step == first_run::Step::language && session_.carousel.selected >= 0 &&
-            static_cast<std::size_t>(session_.carousel.selected) < session_.model.cards.size()) {
+        if (session.model.step == first_run::Step::language && session.carousel.selected >= 0 &&
+            static_cast<std::size_t>(session.carousel.selected) < session.model.cards.size()) {
             const first_run::Card& card =
-                session_.model.cards[static_cast<std::size_t>(session_.carousel.selected)];
+                session.model.cards[static_cast<std::size_t>(session.carousel.selected)];
             const languages::Language* centred = languages::find_by_tag(card.tag);
             if (card.kind == first_run::CardKind::installed && centred != nullptr &&
                 languages::playable(*centred) &&
@@ -665,229 +533,23 @@ class FirstRunScreen final : public LayerScreen {
         preview_fonts_ready_ = true;
     }
 
-    /// Draws the step.
-    ///
-    /// @param canvas where it draws
-    void draw(const kit::Canvas& canvas) const override {
-        prepare_preview_fonts();
-        first_run::draw(canvas, scene_, session_);
-    }
-
-    /// Takes a pointer. A single click is one press.
-    ///
-    /// @param kind pointer_move, pointer_down or pointer_up
-    /// @param button the pointer's button
-    /// @param at the pointer, in the setup's points
-    /// @param finger_reach a finger's reach; 0 for a mouse
-    /// @return what the setup did
-    LayerAnswer
-    pointer(ScreenInputKind kind, uint8_t button, kit::Point at, int32_t finger_reach) override {
-        return pointer_with_clicks(kind, button, at, finger_reach, 1);
-    }
-
-    /// Takes a pointer, including a double-click.
-    ///
-    /// @param kind pointer_move, pointer_down or pointer_up
-    /// @param button the pointer's button
-    /// @param at the pointer, in the setup's points
-    /// @param finger_reach a finger's reach; 0 for a mouse
-    /// @param clicks how many presses landed as one
-    /// @return what the setup did
-    LayerAnswer pointer_with_clicks(
-        ScreenInputKind kind, uint8_t button, kit::Point at, int32_t finger_reach, uint8_t clicks
-    ) override {
-        first_run::PointerKind phase = first_run::PointerKind::move;
-        switch (kind) {
-        case ScreenInputKind::pointer_move:
-            phase = first_run::PointerKind::move;
-            break;
-        case ScreenInputKind::pointer_down:
-            if (button != SDL_BUTTON_LEFT) {
-                if (first_run::stop_copy_continue(session_)) {
-                    relayout();
-                    return LayerAnswer::redraw;
-                }
-                return LayerAnswer::none;
-            }
-            phase = first_run::PointerKind::down;
-            break;
-        case ScreenInputKind::pointer_up:
-            if (button != SDL_BUTTON_LEFT) {
-                if (first_run::stop_copy_continue(session_)) {
-                    relayout();
-                    return LayerAnswer::redraw;
-                }
-                return LayerAnswer::none;
-            }
-            phase = first_run::PointerKind::up;
-            break;
-        default:
-            return LayerAnswer::none;
-        }
-        return apply(first_run::pointer(session_, scene_, phase, at, finger_reach, clicks));
-    }
-
-    /// Takes a key. Escape does nothing on the language step. On the buttons
-    /// step Escape and Enter finish the walk.
-    ///
-    /// @param pressed the key
-    /// @return what the setup did
-    LayerAnswer key(kit::Key pressed, uint32_t /*sdl_key*/) override {
-        return apply(first_run::key(session_, scene_, pressed));
-    }
-
-    /// On the language step, the next and previous focus actions move the carousel.
-    /// On the game step they move between the places the game was found.
-    ///
-    /// @param action the gamepad action
-    /// @return what the setup did; pass lets the action become a key
-    LayerAnswer pad_action(oa::ui::pad_controls::Action action) override {
-        if (session_.model.step != first_run::Step::language &&
-            session_.model.step != first_run::Step::game)
-            return LayerAnswer::pass;
-        if (action == oa::ui::pad_controls::Action::focus_next)
-            return apply(first_run::key(session_, scene_, kit::Key::right));
-        if (action == oa::ui::pad_controls::Action::focus_previous)
-            return apply(first_run::key(session_, scene_, kit::Key::left));
-        return LayerAnswer::pass;
-    }
-
-    /// Takes a turn of the wheel. On the language step it moves the carousel.
-    /// On the game and copying steps it scrolls a list that does not fit.
-    ///
-    /// @param at the pointer, in the setup's points
-    /// @param notches how far the wheel turned; positive is away from the player
-    /// @return what the setup did
-    LayerAnswer wheel(kit::Point /*at*/, float notches) override {
-        return apply(first_run::wheel(session_, scene_, notches));
-    }
-
-    /// Returns the display list.
-    ///
-    /// @return the list
-    [[nodiscard]] kit::DisplayList display_list() const override { return scene_.list; }
-
-    /// Returns the pointer and the focus.
-    ///
-    /// @return the interaction
-    [[nodiscard]] kit::Interaction interaction() const override { return session_.interaction; }
-
-    /// Advances the carousel and the call to action, and follows a download.
-    ///
-    /// @return redraw when what it draws changed
-    LayerAnswer tick() override {
-        const uint64_t now = SDL_GetTicks();
-        uint32_t dt_ms = 0;
-        if (last_ticks_ != 0 && now >= last_ticks_) {
-            const uint64_t gap = now - last_ticks_;
-            dt_ms = gap > 1000 ? 1000 : static_cast<uint32_t>(gap);
-        }
-        last_ticks_ = now;
-        const uint32_t elapsed_before = session_.carousel.elapsed_ms;
-        const int32_t continue_before = session_.copy_continue_ms;
-        first_run::tick(session_, dt_ms);
-        if (session_.model.step == first_run::Step::copying && session_.copy_continue_ms == 0) {
-            session_.copy_continue_ms = -1;
-            session_.copy_continue_stopped = true;
-            first_run::Outcome advance;
-            advance.ask = first_run::Ask::advance;
-            return apply(advance);
-        }
-        const bool slid = session_.carousel.elapsed_ms != elapsed_before;
-        const int32_t continue_now = session_.copy_continue_ms;
-        const bool continue_moved = continue_now != continue_before;
-        const bool moved = runtime_.oa_layer_ != nullptr && refill(runtime_.oa_layer().view());
-        const bool pulse = session_.model.step == first_run::Step::buttons && dt_ms > 0;
-        bool copy_moved = false;
-        if (session_.model.step == first_run::Step::copying) {
-            first_run::CopyView view;
-            if (setup_pull_copy(view)) {
-                session_.model.copy = std::move(view);
-                copy_moved = true;
-            }
-        }
-        const bool controller =
-            SDL_WasInit(SDL_INIT_GAMEPAD) == SDL_INIT_GAMEPAD && SDL_HasGamepad();
-        const bool controller_moved = controller != session_.model.controller;
-        session_.model.controller = controller;
-        const uint64_t before = revision_;
-        if (moved || slid || pulse || copy_moved || controller_moved || continue_moved)
-            relayout();
-        return revision_ == before ? LayerAnswer::none : LayerAnswer::redraw;
-    }
-
-    /// Returns a number that changes when what the setup draws changes.
-    ///
-    /// @return the revision
-    [[nodiscard]] uint64_t revision() const override { return revision_; }
-
-    /// Leaving without Finish or Skip writes nothing, so the setup returns.
-    void close(bool /*by_key*/) override {
-        runtime_.first_run_run_.opened_logged = false;
-        runtime_.first_run_run_.opened_step = -1;
-    }
-
-    /// Rebuilds the cards when a download or the catalogue moved.
-    void refresh() {
-        if (refill(runtime_.oa_layer().view()))
-            relayout();
-    }
-
-  private:
-
-    /// The frame the step is laid out in.
-    ///
-    /// @param seen what the screen is placed on
-    /// @return the frame; empty when it cannot be placed
-    [[nodiscard]] kit::Frame frame_for(const LayerView& seen) const {
-        kit::Frame given{};
-        if (seen.match) {
-            if (seen.match_layout == nullptr)
-                return given;
-            given = OaLayer::match_gallery(*seen.match_layout, seen.interface_percent);
-        } else {
-            given = front_frame(seen);
-        }
-        given.area.x = 0;
-        given.area.y = 0;
-        return given;
-    }
-
-    /// The frame the setup lays out in over the front end: the layer's room,
-    /// at the setup's own scale (first_run::setup_frame).
-    ///
-    /// @param seen what the screen is placed on
-    /// @return the frame
-    [[nodiscard]] static kit::Frame front_frame(const LayerView& seen) noexcept {
-        kit::Viewport room;
-        room.width = seen.room.width;
-        room.height = seen.room.height;
-        room.scale_percent = seen.scale_percent;
-        kit::Frame given = first_run::setup_frame(room, seen.interface_percent);
-        given.reduced_motion = seen.frame.reduced_motion;
-        return given;
-    }
-
-    /// Lays the current step out again.
-    void relayout() {
-        if (frame_.area.width <= 0 || frame_.area.height <= 0)
-            return;
-        const kit::Fonts* fonts = runtime_.oa_layer().screen_fonts();
-        scene_ = first_run::lay_out(session_, frame_, fonts);
-        first_run::ensure_focus(session_, scene_.list, runtime_.oa_layer().always_show_focus());
-        laid_step_ = session_.model.step;
-        laid_ = true;
-        ++revision_;
-    }
-
-    /// Rebuilds the cards, the catalogue note and the button rectangles.
+    /// Rebuilds the cards, the catalogue note and the Library's count, and
+    /// follows a running copy.
     ///
     /// The step and the online choice stay as the player left them. The
     /// carousel follows the language in use only when that language changes.
     ///
-    /// @param seen what the screen is placed on
+    /// @param[in,out] session the setup
     /// @return true when what the step shows changed
-    bool refill(const LayerView& seen) {
+    bool fill(first_run::Session& session) {
+        bool changed = false;
+        if (session.model.step == first_run::Step::copying) {
+            first_run::CopyView view;
+            if (setup_pull_copy(view)) {
+                session.model.copy = std::move(view);
+                changed = true;
+            }
+        }
         if (!runtime_.first_run_run_.download_tag.empty()) {
             const languages::Language* got =
                 languages::find_by_tag(runtime_.first_run_run_.download_tag);
@@ -900,11 +562,6 @@ class FirstRunScreen final : public LayerScreen {
                 FirstRunHost::switch_language(runtime_, tag);
             }
         }
-
-        const LayerPlacement placed = placement(seen);
-        const OaLayer::MenuButtonWindows windows = runtime_.oa_layer().menu_button_windows();
-        const kit::Rect library_button = points_of(placed, windows.library);
-        const kit::Rect settings_button = points_of(placed, windows.settings);
 
         const languages::Language& shown = runtime_.shown_language();
         const std::string shown_tag(shown.tag);
@@ -978,161 +635,118 @@ class FirstRunScreen final : public LayerScreen {
                                               : static_cast<int32_t>(mark.count);
         }
 
-        const std::string sample_own(shown.endonym);
-        const std::string sample_english(shown.english_name);
-        // The window's own title bar names the game; full screen has none.
-        const bool windowed =
-            runtime_.sdl_.window != nullptr &&
-            (SDL_GetWindowFlags(runtime_.sdl_.window) & SDL_WINDOW_FULLSCREEN) == 0;
-        bool changed = windowed != session_.model.windowed || note != session_.model.catalogue ||
-                       library_count != session_.model.library_count ||
-                       sample_own != session_.model.sample_own ||
-                       sample_english != session_.model.sample_english ||
-                       !same_rect(library_button, session_.model.library_button) ||
-                       !same_rect(settings_button, session_.model.settings_button) ||
-                       cards.size() != session_.model.cards.size();
+        changed = changed || note != session.model.catalogue ||
+                  library_count != session.model.library_count ||
+                  cards.size() != session.model.cards.size();
         for (std::size_t at = 0; !changed && at < cards.size(); ++at)
-            changed = !same_card(cards[at], session_.model.cards[at]);
-
-        session_.model.cards = std::move(cards);
-        session_.model.windowed = windowed;
-        session_.model.catalogue = note;
-        session_.model.library_button = library_button;
-        session_.model.settings_button = settings_button;
-        session_.model.library_count = library_count;
-        session_.model.sample_own = sample_own;
-        session_.model.sample_english = sample_english;
-        session_.model.sample_text = oa::ui::library::TextHooks{nullptr, sample_shown};
+            changed = !same_card(cards[at], session.model.cards[at]);
+        session.model.cards = std::move(cards);
+        session.model.catalogue = note;
+        session.model.library_count = library_count;
 
         std::string current_tag;
-        for (const first_run::Card& card : session_.model.cards)
+        for (const first_run::Card& card : session.model.cards)
             if (card.current)
                 current_tag = card.tag;
-        const int32_t selected_before = session_.carousel.selected;
+        const int32_t selected_before = session.carousel.selected;
         if (!selection_set_ || current_tag != bound_tag_) {
             int32_t chosen = 0;
-            const auto count = static_cast<int32_t>(session_.model.cards.size());
+            const auto count = static_cast<int32_t>(session.model.cards.size());
             for (int32_t at = 0; at < count; ++at) {
-                if (session_.model.cards[static_cast<std::size_t>(at)].current)
+                if (session.model.cards[static_cast<std::size_t>(at)].current)
                     chosen = at;
             }
-            session_.carousel.selected = chosen;
+            session.carousel.selected = chosen;
             bound_tag_ = current_tag;
             selection_set_ = true;
-            first_run::bind(session_);
+            first_run::bind(session);
             // The language in use starts in the middle. A later move eases.
-            kit::carousel_settle(session_.carousel);
+            kit::carousel_settle(session.carousel);
         } else {
-            first_run::bind(session_);
+            first_run::bind(session);
         }
-        return changed || session_.carousel.selected != selected_before;
+        return changed || session.carousel.selected != selected_before;
     }
 
-    /// Moves to the walk's next step, whose focus is placed anew.
-    void go_on() {
-        session_.model.step = first_run::step_after(session_.model.step, session_.model.walk)
-                                  .value_or(session_.model.step);
-        session_.focus_ready = false;
-    }
-
-    /// Does what a key or a pointer asked, then lays the step out again.
+    /// Does what Continue asks of the language, game and copying steps.
     ///
+    /// @param[in,out] session the setup
+    /// @return false when the setup stays on the step
+    bool leave_step(first_run::Session& session) {
+        switch (session.model.step) {
+        case first_run::Step::language: {
+            const int32_t index = session.carousel.selected;
+            if (index >= 0 && static_cast<std::size_t>(index) < session.model.cards.size()) {
+                const first_run::Card& card = session.model.cards[static_cast<std::size_t>(index)];
+                const languages::Language* known = languages::find_by_tag(card.tag);
+                if (known != nullptr && languages::playable(*known))
+                    switch_language(runtime_, card.tag);
+            }
+            return true;
+        }
+        case first_run::Step::game:
+            return setup_begin_copy(runtime_.user_folder(), session.model.games.front());
+        case first_run::Step::copying:
+            if (!session.model.copy.checked)
+                return false;
+            let_screen_sleep();
+            return true;
+        default:
+            return true;
+        }
+    }
+
+    /// Makes the step the walk moved to ready.
+    ///
+    /// @param[in,out] session the setup
+    /// @param back the walk moved back
+    void entered(first_run::Session& session, bool back) {
+        if (session.model.step == first_run::Step::copying) {
+            if (back) {
+                first_run::CopyView view;
+                static_cast<void>(setup_pull_copy(view));
+                if (!view.bundles.empty() || view.checked)
+                    session.model.copy = std::move(view);
+                session.model.copy.checked = true;
+                session.model.copy.running = false;
+                session.model.copy.paused = false;
+            }
+            first_run::reset_copy_continue(session);
+            if (back)
+                return;
+            session.copy_continue_armed = true;
+            if (!copy_woke_screen_) {
+                SDL_DisableScreenSaver();
+                copy_woke_screen_ = true;
+            }
+        } else if (
+            session.model.step == first_run::Step::game && !back &&
+            runtime_.options_.check_first_run
+        ) {
+            setup_install_check_source(runtime_.user_folder(), session.model);
+        }
+    }
+
+    /// Does what a control of the language, game or copying step asks.
+    ///
+    /// @param[in,out] session the setup
     /// @param outcome what the setup asked
-    /// @return what the layer should do
-    LayerAnswer apply(const first_run::Outcome& outcome) {
-        if (outcome.pass)
-            return LayerAnswer::pass;
-        const auto stop_menu_copy = [this] {
-            if (session_.model.step != first_run::Step::copying)
-                return;
-            if (!session_.model.copy.running && !session_.model.copy.paused)
-                return;
-            setup_request_cancel();
-            setup_stop_join();
-            if (copy_woke_screen_) {
-                SDL_EnableScreenSaver();
-                copy_woke_screen_ = false;
-            }
-            session_.model.copy.running = false;
-            session_.model.copy.paused = false;
-        };
-        bool leave = false;
+    void ask(first_run::Session& session, const first_run::Outcome& outcome) {
         switch (outcome.ask) {
-        case first_run::Ask::none:
-            break;
         case first_run::Ask::skip:
-            stop_menu_copy();
-            FirstRunHost::finish(runtime_);
-            leave = true;
-            break;
-        case first_run::Ask::back:
-            if (const auto before =
-                    first_run::step_before(session_.model.step, session_.model.walk)) {
-                if (*before == first_run::Step::copying) {
-                    first_run::CopyView view;
-                    static_cast<void>(setup_pull_copy(view));
-                    if (!view.bundles.empty() || view.checked)
-                        session_.model.copy = std::move(view);
-                    session_.model.copy.checked = true;
-                    session_.model.copy.running = false;
-                    session_.model.copy.paused = false;
-                    first_run::reset_copy_continue(session_);
-                }
-                session_.model.step = *before;
-            }
-            session_.focus_ready = false;
-            break;
-        case first_run::Ask::advance:
-            if (session_.model.step == first_run::Step::language) {
-                const int32_t index = session_.carousel.selected;
-                if (index >= 0 && static_cast<std::size_t>(index) < session_.model.cards.size()) {
-                    const first_run::Card& card =
-                        session_.model.cards[static_cast<std::size_t>(index)];
-                    const languages::Language* known = languages::find_by_tag(card.tag);
-                    if (known != nullptr && languages::playable(*known))
-                        FirstRunHost::switch_language(runtime_, card.tag);
-                }
-                go_on();
-                if (session_.model.step == first_run::Step::game &&
-                    runtime_.options_.check_first_run)
-                    setup_install_check_source(runtime_.user_folder(), session_.model);
-            } else if (session_.model.step == first_run::Step::game) {
-                if (setup_begin_copy(runtime_.user_folder(), session_.model.games.front())) {
-                    go_on();
-                    first_run::reset_copy_continue(session_);
-                    session_.copy_continue_armed = true;
-                    if (!copy_woke_screen_) {
-                        SDL_DisableScreenSaver();
-                        copy_woke_screen_ = true;
-                    }
-                }
-            } else if (session_.model.step == first_run::Step::copying) {
-                if (session_.model.copy.checked) {
-                    if (copy_woke_screen_) {
-                        SDL_EnableScreenSaver();
-                        copy_woke_screen_ = false;
-                    }
-                    go_on();
-                }
-            } else if (session_.model.step == first_run::Step::online) {
-                FirstRunHost::apply_online(runtime_, session_.model.online_on);
-                go_on();
-            } else {
-                FirstRunHost::finish(runtime_);
-                leave = true;
-            }
+        case first_run::Ask::quit:
+            if (session.model.step == first_run::Step::copying &&
+                (session.model.copy.running || session.model.copy.paused))
+                stop_copy(session);
             break;
         case first_run::Ask::pick:
-            FirstRunHost::pick(runtime_, session_, outcome.index);
+            pick(runtime_, session, outcome.index);
             break;
         case first_run::Ask::cancel_download:
-            FirstRunHost::cancel_download(runtime_);
+            cancel_download(runtime_);
             break;
         case first_run::Ask::retry_download:
-            FirstRunHost::retry_download(runtime_, session_);
-            break;
-        case first_run::Ask::choose_on:
-        case first_run::Ask::choose_off:
+            retry_download(runtime_, session);
             break;
         case first_run::Ask::locate:
             if (locate_game(
@@ -1141,85 +755,116 @@ class FirstRunScreen final : public LayerScreen {
                     {.options = &runtime_.options_,
                      .window = runtime_.sdl_.window,
                      .player = runtime_.user_folder(),
-                     .offer = &session_.model.games[static_cast<std::size_t>(outcome.index)]}
+                     .offer = &session.model.games[static_cast<std::size_t>(outcome.index)]}
                 )
                     .added)
-                session_.focus_ready = false;
-            break;
-        case first_run::Ask::tick_game:
-        case first_run::Ask::choose_how:
-            // One game is copied here, so the step asks neither.
+                session.focus_ready = false;
             break;
         case first_run::Ask::pause_copy:
-            setup_set_paused(!session_.model.copy.paused);
+            setup_set_paused(!session.model.copy.paused);
             break;
         case first_run::Ask::cancel_copy:
-            setup_request_cancel();
-            setup_stop_join();
-            if (copy_woke_screen_) {
-                SDL_EnableScreenSaver();
-                copy_woke_screen_ = false;
-            }
-            session_.model.copy.running = false;
-            session_.model.copy.paused = false;
-            session_.model.step = first_run::Step::game;
-            first_run::reset_copy_continue(session_);
-            session_.focus_ready = false;
+            stop_copy(session);
+            session.model.step = first_run::Step::game;
+            first_run::reset_copy_continue(session);
+            session.focus_ready = false;
             break;
-        case first_run::Ask::quit:
-            stop_menu_copy();
-            leave = true;
+        default:
+            // One game is copied here, so the step asks neither which games
+            // nor how.
             break;
         }
-        if (leave)
-            return LayerAnswer::close;
-        if (session_.model.step == first_run::Step::copying ||
-            outcome.ask == first_run::Ask::pause_copy) {
-            first_run::CopyView view;
-            if (setup_pull_copy(view))
-                session_.model.copy = std::move(view);
-        }
-        if (outcome.redraw || outcome.ask != first_run::Ask::none) {
-            refill(runtime_.oa_layer().view());
-            relayout();
-            return LayerAnswer::redraw;
-        }
-        return LayerAnswer::none;
     }
 
-    Runtime& runtime_;                                     ///< the runtime
-    first_run::Session session_{};                         ///< the step, the cards and the focus
-    first_run::Scene scene_{};                             ///< the laid-out step
-    kit::Frame frame_{};                                   ///< the frame it was last laid out on
-    bool have_frame_{};                                    ///< lay_out has seen a frame
-    bool laid_{};                                          ///< relayout has run
-    first_run::Step laid_step_{first_run::Step::language}; ///< the step last laid out
-    uint64_t revision_{};                                  ///< changes when the drawing changes
-    uint64_t last_ticks_{};                                ///< SDL_GetTicks at the previous tick
+  private:
+
+    /// Stops the copy that runs or is paused.
+    void stop_copy(first_run::Session& session) {
+        setup_request_cancel();
+        setup_stop_join();
+        let_screen_sleep();
+        session.model.copy.running = false;
+        session.model.copy.paused = false;
+    }
+
+    /// Lets the display sleep again after a copy kept it awake.
+    void let_screen_sleep() {
+        if (copy_woke_screen_)
+            SDL_EnableScreenSaver();
+        copy_woke_screen_ = false;
+    }
+
+    Runtime& runtime_;        ///< the runtime
     bool selection_set_{};    ///< the carousel has been placed on a language
     std::string bound_tag_{}; ///< the language the carousel last followed
     /// The installed language whose font was added for a preview; empty when
     /// the stack holds only the language in use.
-    mutable std::string preview_fonts_tag_{};
-    mutable uint64_t preview_fonts_generation_{}; ///< the font generation that addition followed
-    mutable bool preview_fonts_ready_{};          ///< prepare_preview_fonts has run
+    std::string preview_fonts_tag_{};
+    uint64_t preview_fonts_generation_{}; ///< the font generation that addition followed
+    bool preview_fonts_ready_{};          ///< prepare_preview_fonts has run
     bool copy_woke_screen_{}; ///< this screen asked the display to stay awake for a copy
 };
+
+std::unique_ptr<FirstRunScreen> FirstRunHost::make_screen(Runtime& runtime, first_run::Step step) {
+    first_run::Model opening;
+    opening.step = step;
+    // The check walks all five steps on this screen. A staged game or
+    // copying step is part of that walk too. Anything else follows the
+    // walk this start is on: the welcome, or the setup after a copy.
+    if (runtime.options_.check_first_run || step == first_run::Step::game ||
+        step == first_run::Step::copying) {
+        opening.walk = first_run::Walk::setup;
+        // This screen copies the one game the menu belongs to.
+        first_run::GameOffer& offer = opening.games.front();
+        offer_game(GameId::totala, offer);
+        first_run::choose_how(offer, first_run::How::copy);
+    } else
+        opening.walk = setup_menu_walk();
+    // The welcome, including Show again, has a menu to return to, so the
+    // left button is Skip. A five-step walk keeps the word the pre-game
+    // window chose, or Quit when this is the first start.
+    opening.leave =
+        opening.walk == first_run::Walk::welcome ? first_run::Leave::skip : setup_menu_leave();
+    const auto pages = std::make_shared<Pages>(runtime);
+    FirstRunScreen::Host host;
+    host.choose_online = [&runtime](bool on) { apply_online(runtime, on); };
+    host.finish = [&runtime] { finish(runtime); };
+    host.fill = [pages](first_run::Session& session) { return pages->fill(session); };
+    host.leave_step = [pages](first_run::Session& session) { return pages->leave_step(session); };
+    host.entered = [pages](first_run::Session& session, bool back) {
+        pages->entered(session, back);
+    };
+    host.ask = [pages](first_run::Session& session, const first_run::Outcome& outcome) {
+        pages->ask(session, outcome);
+    };
+    host.laid_out = [&runtime](first_run::Step shown) { note_open(runtime, shown); };
+    host.prepare_fonts = [pages](const first_run::Session& session) {
+        pages->prepare_preview_fonts(session);
+    };
+    // Leaving without Finish or Skip writes nothing, so the setup returns.
+    host.closed = [&runtime] {
+        runtime.first_run_run_.opened_logged = false;
+        runtime.first_run_run_.opened_step = -1;
+    };
+    return std::make_unique<FirstRunScreen>(
+        runtime.oa_layer(), std::move(opening), std::move(host)
+    );
+}
 
 /// Returns the setup, showing or waiting.
 ///
 /// @param layer the OA layer
 /// @return the screen; null when there is none
 FirstRunScreen* setup_screen(OaLayer& layer) {
-    if (LayerScreen* shown = layer.find(kScreenName))
+    if (LayerScreen* shown = layer.find(first_run_screen_name))
         return dynamic_cast<FirstRunScreen*>(shown);
-    if (LayerScreen* waiting = layer.waiting(kScreenName))
+    if (LayerScreen* waiting = layer.waiting(first_run_screen_name))
         return dynamic_cast<FirstRunScreen*>(waiting);
     return nullptr;
 }
 
 void FirstRunHost::note_open(Runtime& runtime, first_run::Step step) {
-    if (runtime.oa_layer_ == nullptr || runtime.oa_layer().find(kScreenName) == nullptr)
+    if (runtime.oa_layer_ == nullptr || runtime.oa_layer().find(first_run_screen_name) == nullptr)
         return;
     const int coded = static_cast<int>(step);
     if (runtime.first_run_run_.opened_logged && runtime.first_run_run_.opened_step == coded)
@@ -1335,8 +980,8 @@ void FirstRunHost::tell(Runtime& runtime) {
         return;
     const first_run::Step opening =
         runtime.options_.check_first_run ? first_run::Step::language : setup_menu_step();
-    layer.show_when_free(std::make_unique<FirstRunScreen>(runtime, opening));
-    if (FirstRunScreen* opened = dynamic_cast<FirstRunScreen*>(layer.find(kScreenName)))
+    layer.show_when_free(FirstRunHost::make_screen(runtime, opening));
+    if (FirstRunScreen* opened = dynamic_cast<FirstRunScreen*>(layer.find(first_run_screen_name)))
         FirstRunHost::note_open(runtime, opened->step());
 }
 
@@ -1350,7 +995,7 @@ bool FirstRunHost::open_staged(Runtime& runtime, std::string_view token) {
     OaLayer& layer = runtime.oa_layer();
     if (FirstRunScreen* screen = setup_screen(layer))
         layer.close(screen);
-    layer.push(std::make_unique<FirstRunScreen>(runtime, *step));
+    layer.push(FirstRunHost::make_screen(runtime, *step));
     FirstRunHost::note_open(runtime, *step);
     return true;
 }
@@ -1388,8 +1033,8 @@ void Runtime::log_first_run_gate(bool sdl_ready) {
 }
 
 bool Runtime::first_run_blocks_language_notice() {
-    if (oa_layer_ != nullptr &&
-        (oa_layer().find(kScreenName) != nullptr || oa_layer().waiting(kScreenName) != nullptr))
+    if (oa_layer_ != nullptr && (oa_layer().find(first_run_screen_name) != nullptr ||
+                                 oa_layer().waiting(first_run_screen_name) != nullptr))
         return true;
     if (first_run_run_.staged)
         return true;

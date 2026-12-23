@@ -77,9 +77,13 @@ bool OaScreens::switching() const {
     return false;
 }
 
-void OaScreens::notice(const char*, std::string title, std::string body, bool) {
+void OaScreens::notice(const char*, const std::string& title, const std::string& body, bool) {
     // No screen shows it, so the run's report does.
     parts_->runtime.pending.push_back(title + ": " + body);
+}
+
+void OaScreens::notice_now(const char* id, std::string title, std::string body) {
+    notice(id, title, body);
 }
 
 void OaScreens::show_iron_plague_notice() {

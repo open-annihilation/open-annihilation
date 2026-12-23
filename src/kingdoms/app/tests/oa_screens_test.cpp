@@ -35,6 +35,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -310,6 +311,56 @@ void notices_return_to_the_menu() {
     OA_CHECK(run.probe.press("game-switch.play"));
     // The question stays until this game has closed.
     OA_CHECK(run.shows("oa_confirm_switch") && run.opened.empty() && run.screens.switching());
+}
+
+/// The Iron Plague notice waits for the notice before it, and the run reports
+/// where it stands once it shows.
+void notices_show_one_at_a_time() {
+    Shell shell("oa-screens-queue", {});
+    Run run;
+    const auto reported = [&run] {
+        return std::ranges::any_of(run.runtime.pending, [](const std::string& line) {
+            return line.starts_with("Notice ok ");
+        });
+    };
+    run.screens.notice("oa_box_found_install", "Game folder found", "Games", true);
+    run.screens.show_iron_plague_notice();
+    OA_CHECK(run.shows("oa_box_found_install") && !reported());
+    OA_CHECK(run.probe.key(keys::escape));
+    OA_CHECK(run.shows("oa_box_iron_plague_missing") && reported());
+    OA_CHECK(run.probe.shows("Creon"));
+    OA_CHECK(run.probe.key(keys::enter));
+    OA_CHECK(!run.screens.modal() && run.opened.empty());
+    // An answer to what the player asked for stands over the open screen.
+    OA_CHECK(run.screens.open_settings());
+    run.screens.notice_now("oa_box_atlas", "Atlas of Darien", "No pages");
+    OA_CHECK(run.shows("oa_box_atlas"));
+    OA_CHECK(run.probe.key(keys::escape) && run.shows("oa_settings"));
+}
+
+/// A finger that lands beside a button presses it, as far as the touch
+/// controls reach. A mouse does not.
+void a_finger_reaches_a_button_beside_it() {
+    Shell shell("oa-screens-finger", {});
+    // The controls' pick distance is 22 of the display's points.
+    for (const auto& [finger, beside, closes] :
+         {std::tuple{false, 12, false}, {true, 12, true}, {true, 30, false}}) {
+        Run run;
+        run.screens.notice("oa_box_found_install", "Game folder found", "Games");
+        kit::Rect button{};
+        for (const auto& one : run.probe.list().controls)
+            if (one.name.ends_with(".ok"))
+                button = one.rect;
+        OA_CHECK(button.width > 0);
+        const auto at =
+            run.probe.shown_at({button.x + button.width / 2, button.y + button.height + beside});
+        for (const auto kind : {Kind::move, Kind::press, Kind::release}) {
+            app::MenuEvent event{kind, at.x, at.y};
+            event.finger = finger;
+            (void)run.probe.send(event);
+        }
+        OA_CHECK(run.screens.modal() == !closes);
+    }
 }
 
 /// OK stores what changed under the keys both games read, Cancel and Escape
@@ -958,6 +1009,8 @@ int main() {
     a_battle_menus_button_opens_settings();
     every_menu_opens_one_dialog();
     notices_return_to_the_menu();
+    notices_show_one_at_a_time();
+    a_finger_reaches_a_button_beside_it();
     settings_are_kept_and_put_back();
     the_games_page_reaches_the_folders();
     kingdoms_offers_three_renderers();

@@ -24288,7 +24288,6 @@ class Runtime final : public menu::Host,
 
     /// The first-run setup for this run (runtime_first_run.cpp).
     friend class FirstRunHost;
-    friend class FirstRunScreen;
 
     struct FirstRunRun {
         bool gate_logged{};              ///< a not-showing line has been written for gate_hold

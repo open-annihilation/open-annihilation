@@ -8,7 +8,6 @@
 #include "runtime_calls.hpp"
 #include "runtime_camera.hpp"
 #include "screen_keys.hpp"
-#include "tour_screen.hpp"
 
 #include "oa/app/content/library.hpp"
 #include "oa/app/shell/user_folder.hpp"
@@ -23,15 +22,18 @@
 #include "oa/platform/trash.hpp"
 #include "oa/ui/oa_layer.hpp"
 #include "oa/ui/library/replays.hpp"
+#include "oa/ui/oa_layer/first_run_screen.hpp"
 #include "oa/ui/oa_layer/key_editor_screen.hpp"
 #include "oa/ui/oa_layer/key_services.hpp"
 #include "oa/ui/oa_layer/library_screen.hpp"
 #include "oa/ui/replay_shelf/replay_shelf.hpp"
 #include "oa/ui/settings/pages.hpp"
+#include "oa/ui/touch_hud.hpp"
 
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <iostream>
@@ -41,6 +43,7 @@ namespace oa::kingdoms::app {
 
 namespace {
 
+namespace first_run = oa::ui::first_run;
 namespace graphics = oa::ui::engine_settings;
 namespace keys = oa::ui::key_bindings;
 namespace kit = oa::ui::kit;
@@ -63,6 +66,10 @@ constexpr std::string_view settings_screen_name = "settings";
 constexpr const char* library_id = "oa_library";
 constexpr const char* iron_plague_id = "oa_box_iron_plague_missing";
 constexpr const char* tour_id = "oa_first_run";
+
+/// The time between two pictures of the tour's pulse, in milliseconds. The
+/// step covers the window, so it is not drawn on every frame.
+constexpr uint32_t tour_pulse_ms = 33;
 
 /// Copies a frame into the picture the layer draws on.
 ///
@@ -163,7 +170,9 @@ struct OaScreens::Parts {
     std::optional<oa::app::SettingsServices> servers{};
     std::vector<Box> boxes{};
     ScreenKeys screen_keys;
-    const TourScreen* tour{}; ///< the open welcome tour
+    const oa_layer::FirstRunScreen* tour{}; ///< the open welcome tour
+    /// The Iron Plague notice, until the run has reported where it stands.
+    const oa_layer::LayerScreen* unreported{};
     TourAnswer tour_answer{};
     std::optional<Look> look{};
     bool over_panel{}; ///< Settings opened over a panel of the front end
@@ -256,6 +265,8 @@ struct OaScreens::Parts {
     void show_failure(kit::Question told) { show(std::move(told), library_id, {}); }
 
     void ask_switch();
+    /// Reports where the Iron Plague notice stands, and what it shows.
+    void report_notice(const oa_layer::LayerScreen& shown);
     [[nodiscard]] const char* box_id(const oa_layer::LayerScreen* screen) const;
 
     // -- What the screens ask of the game
@@ -792,6 +803,20 @@ oa::app::EngineServices OaScreens::Parts::engine_services() {
         return of(context).touch || game_switch::current_request().phone;
     };
     engine.finger_pointer = [](void* context) { return of(context).finger; };
+    engine.finger_reach = [](void* context, double canvas_per_pixel) {
+        // The pick distance in the display's points, as the window's pixels,
+        // then as the picture's, which the layer measures the scale in.
+        const Parts& parts = of(context);
+        const auto& window = parts.runtime.window;
+        const auto view = parts.layer->view();
+        const double density = window ? static_cast<double>(window->canvas().density) : 1.0;
+        const double shown = view.picture.width > 0 ? static_cast<double>(view.picture_size.x) /
+                                                          static_cast<double>(view.picture.width)
+                                                    : 1.0;
+        const double canvas = double{oa::ui::touch_hud::gadget_pick_points} * density * shown;
+        const double per_pixel = canvas_per_pixel > 0.0 ? canvas_per_pixel : 1.0;
+        return std::max(int32_t{1}, static_cast<int32_t>(std::lround(canvas / per_pixel)));
+    };
     engine.start_text_input = [](void* context, layout::Rect field) {
         of(context).wants_text = true;
         if (const auto* shell = shell_of(context); shell != nullptr && shell->window() != nullptr) {
@@ -1433,7 +1458,11 @@ void OaScreens::Parts::follow_requests() {
         open_darien_atlas(runtime);
         break;
     }
-    std::erase_if(boxes, [this](const Box& box) { return !layer->holds(box.screen); });
+    std::erase_if(boxes, [this](const Box& box) {
+        return !layer->holds(box.screen) && !layer->queued(box.screen);
+    });
+    if (unreported != nullptr && layer->holds(unreported))
+        report_notice(*std::exchange(unreported, nullptr));
     if (tour != nullptr && !layer->holds(tour))
         tour = nullptr;
     if (!watch_asked.empty())
@@ -1708,50 +1737,72 @@ bool OaScreens::switching() const {
     return parts_->switching;
 }
 
-void OaScreens::notice(const char* id, std::string title, std::string body, bool offer_folder) {
+void OaScreens::notice(
+    const char* id, const std::string& title, const std::string& body, bool offer_folder
+) {
+    Parts& parts = *parts_;
+    static constexpr std::array<const char*, 2> button_ids{"ok", "open"};
+    const std::string ok(interface_text("OK"));
+    const std::string open(interface_text("Open folder"));
+    const std::array<const char*, 2> buttons{ok.c_str(), open.c_str()};
+    const char* const paragraph = body.c_str();
+    oa::app::PromptRequest request;
+    request.title = title.c_str();
+    request.paragraphs = &paragraph;
+    request.paragraph_count = 1;
+    request.buttons = buttons.data();
+    request.button_ids = button_ids.data();
+    request.button_count = offer_folder ? 2 : 1;
+    request.cancel_button = 0;
+    request.primary_button = 0;
+    request.user = &parts;
+    request.answered = [](void* user, uint32_t, int32_t button) {
+        if (button == 1)
+            (void)Parts::of(user).open_folder(Parts::of(user).runtime.folder);
+    };
+    auto* screen = parts.layer->requested(parts.layer->queue_prompt(request));
+    // One arrow and Enter choose the other button.
+    if (auto* question = dynamic_cast<oa_layer::QuestionScreen*>(screen))
+        question->show_focus();
+    parts.boxes.push_back({screen, id});
+}
+
+void OaScreens::notice_now(const char* id, std::string title, std::string body) {
     kit::Question told;
     told.title = std::move(title);
     told.lead = std::move(body);
     told.buttons.push_back({std::string(interface_text("OK")), true, "ok"});
-    if (offer_folder)
-        told.buttons.push_back({std::string(interface_text("Open folder")), false, "open"});
-    const auto dismiss = told.cancel_button;
-    parts_->show(std::move(told), id, [this, dismiss](int32_t button) {
-        if (button != dismiss)
-            (void)parts_->open_folder(parts_->runtime.folder);
-    });
+    parts_->show(std::move(told), id, {});
 }
 
 void OaScreens::show_iron_plague_notice() {
     Parts& parts = *parts_;
-    kit::Notice told;
-    told.title = interface_text("Iron Plague");
-    told.paragraphs.push_back(
-        {std::string(interface_text(
-             "The Iron Plague is not installed in this TA: Kingdoms folder. Creon, the "
-             "Iron Plague campaign and its maps are not available, and games that allow "
-             "Creon cannot be joined."
-         )),
-         false}
-    );
-    auto screen = std::make_unique<oa_layer::NoticeScreen>(
-        *parts.layer,
-        parts.layer->view().game_screen,
-        std::move(told),
-        oa_layer::NoticeScreen::Host{}
-    );
-    screen->show_on_any_menu();
-    const auto* shown = screen.get();
-    parts.boxes.push_back({shown, iron_plague_id});
-    parts.layer->push(std::move(screen));
-    auto& report = parts.runtime.pending;
-    const auto placed = parts.layer->placement_of(shown->name()).shown;
+    const std::string title(interface_text("Iron Plague"));
+    const std::string body(interface_text(
+        "The Iron Plague is not installed in this TA: Kingdoms folder. Creon, the "
+        "Iron Plague campaign and its maps are not available, and games that allow "
+        "Creon cannot be joined."
+    ));
+    const char* const paragraph = body.c_str();
+    const oa::app::NoticeRequest request{title.c_str(), &paragraph, 1};
+    const auto* screen = parts.layer->requested(parts.layer->queue_notice(request));
+    parts.boxes.push_back({screen, iron_plague_id});
+    // It waits while another screen shows, and is reported once it stands.
+    if (parts.layer->holds(screen))
+        parts.report_notice(*screen);
+    else
+        parts.unreported = screen;
+}
+
+void OaScreens::Parts::report_notice(const oa_layer::LayerScreen& shown) {
+    auto& report = runtime.pending;
+    const auto placed = layer->placement_of(shown.name()).shown;
     std::ostringstream origin;
     origin << "Notice origin " << placed.x << ' ' << placed.y;
     report.push_back(origin.str());
-    report.emplace_back(shown->interaction().focus_shown ? "Notice focus 1" : "Notice focus 0");
-    report.push_back("OA screen " + screen_id());
-    const auto list = shown->display_list();
+    report.emplace_back(shown.interaction().focus_shown ? "Notice focus 1" : "Notice focus 0");
+    report.push_back("OA screen " + std::string(iron_plague_id));
+    const auto list = shown.display_list();
     for (const auto& control : list.controls) {
         if (!control.text.empty())
             report.push_back(control.text);
@@ -1774,15 +1825,23 @@ bool OaScreens::notice_button_hovered() const {
 void OaScreens::open_tour(bool online_on) {
     Parts& parts = *parts_;
     Runtime& runtime = parts.runtime;
-    TourScreen::Host host;
-    host.windowed = [&runtime] { return runtime.window && !runtime.window->full_screen(); };
-    host.now = [&runtime] { return runtime.now; };
+    first_run::Model opening;
+    opening.walk = first_run::Walk::tour;
+    opening.leave = first_run::Leave::skip;
+    opening.step = first_run::Step::online;
+    opening.online_on = online_on;
+    opening.sample_game = library::GameSlot::kingdoms;
+    oa_layer::FirstRunScreen::Host host;
+    host.now = [&runtime] { return uint64_t{runtime.now}; };
+    host.pulse_frame_ms = tour_pulse_ms;
     host.choose_online = [&parts](bool on) { parts.tour_answer.online = on; };
     host.finish = [&parts] { parts.tour_answer.finished = true; };
     // The menu's buttons show in the spotlight with none of them chosen.
     marks.leave();
     parts.mark_focus();
-    auto screen = std::make_unique<TourScreen>(*parts.layer, std::move(host), online_on);
+    auto screen = std::make_unique<oa_layer::FirstRunScreen>(
+        *parts.layer, std::move(opening), std::move(host)
+    );
     parts.tour = screen.get();
     parts.boxes.push_back({screen.get(), tour_id});
     parts.layer->push(std::move(screen));

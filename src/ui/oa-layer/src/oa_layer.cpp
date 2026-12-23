@@ -3968,6 +3968,7 @@ uint32_t OaLayer::queue_notice(const NoticeRequest& request) {
     auto screen = std::make_unique<NoticeScreen>(
         *this, game_screen(), std::move(notice), NoticeScreen::Host{}
     );
+    screen->request_ = id;
     screen->show_on_any_menu();
     show_when_free(std::move(screen));
     return id;
@@ -4033,9 +4034,20 @@ uint32_t OaLayer::queue_prompt(const PromptRequest& request) {
         *this, game_screen(), std::move(question), std::move(host)
     );
     ticket->screen = screen.get();
+    screen->request_ = id;
     screen->show_on_any_menu();
     show_when_free(std::move(screen));
     return id;
+}
+
+LayerScreen* OaLayer::requested(uint32_t id) const noexcept {
+    if (id == 0)
+        return nullptr;
+    for (const auto* held : {&screens_, &queue_})
+        for (const auto& screen : *held)
+            if (screen->request_ == id)
+                return screen.get();
+    return nullptr;
 }
 
 void OaLayer::drop_pending_prompts() {

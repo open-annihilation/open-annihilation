@@ -21,7 +21,7 @@ void open_darien_atlas(Runtime& runtime) {
     const oa::formats::atlas::Prepared prepared =
         oa::formats::atlas::prepare(runtime.folder / "atlas", destination);
     if (!prepared.ok) {
-        runtime.oa_screens->notice(
+        runtime.oa_screens->notice_now(
             "oa_box_atlas",
             "Atlas of Darien",
             prepared.problem.empty() ? "The Atlas could not be prepared." : prepared.problem
@@ -32,7 +32,7 @@ void open_darien_atlas(Runtime& runtime) {
         oa::formats::atlas::open_kind(request.phone, oa::platform::running_in_steam_game_mode());
     const std::string folder = oa::platform::path_to_utf8(destination);
     if (kind == oa::formats::atlas::OpenKind::game_mode_notice) {
-        runtime.oa_screens->notice(
+        runtime.oa_screens->notice_now(
             "oa_box_atlas",
             "Atlas of Darien",
             "Steam's Game Mode has no browser for these pages. They are in " + folder + "."
@@ -46,7 +46,7 @@ void open_darien_atlas(Runtime& runtime) {
         if (hooks.show_html_page != nullptr &&
             hooks.show_html_page(hooks.context, index.c_str(), &why))
             return;
-        runtime.oa_screens->notice(
+        runtime.oa_screens->notice_now(
             "oa_box_atlas",
             "Atlas of Darien",
             why.empty() ? "The Atlas pages are in " + folder + "." : why

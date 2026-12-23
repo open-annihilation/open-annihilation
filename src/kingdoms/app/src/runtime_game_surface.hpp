@@ -155,13 +155,22 @@ class OaScreens {
 
     // -- Notices ---------------------------------------------------------------
 
-    /// Shows a notice over the menu.
+    /// Shows a notice over the menu once no other screen is up.
     ///
     /// @param id its name in the run's report; a literal
     /// @param title its title
     /// @param body what it says
     /// @param offer_folder it has a button that shows the game's folder
-    void notice(const char* id, std::string title, std::string body, bool offer_folder = false);
+    void notice(
+        const char* id, const std::string& title, const std::string& body, bool offer_folder = false
+    );
+
+    /// Shows a notice at once, over the screen the player asked from.
+    ///
+    /// @param id its name in the run's report; a literal
+    /// @param title its title
+    /// @param body what it says
+    void notice_now(const char* id, std::string title, std::string body);
 
     /// Tells the player that this folder has no Iron Plague data, and
     /// reports where the notice stands.

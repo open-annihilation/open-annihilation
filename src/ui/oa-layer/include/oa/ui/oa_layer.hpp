@@ -522,7 +522,11 @@ class LayerScreen {
     /// @return a number no screen made before has
     [[nodiscard]] static uint64_t next_identity() noexcept;
 
+    /// The layer gives a registered notice or prompt its request's number.
+    friend class OaLayer;
+
     uint64_t identity_{next_identity()}; ///< the screen's number
+    uint32_t request_{};                 ///< the request that queued it; 0 for none
 };
 
 /// Maps a point to a screen's own points by its placement: for a screen
@@ -832,6 +836,12 @@ class OaLayer {
     /// @param screen the screen
     /// @return true while it is
     [[nodiscard]] bool holds(const LayerScreen* screen) const noexcept;
+
+    /// Tells whether a screen waits in the queue.
+    ///
+    /// @param screen the screen
+    /// @return true while it does
+    [[nodiscard]] bool queued(const LayerScreen* screen) const noexcept;
 
     /// Returns the fonts the layer's screens are measured and drawn in: the
     /// settings dialog's (shared_fonts), at the size class
@@ -1676,6 +1686,13 @@ class OaLayer {
     /// @return an id that is never 0; 0 when the request is malformed
     uint32_t queue_prompt(const oa::app::PromptRequest& request);
 
+    /// Returns the screen of a queued notice or prompt, on the stack or still
+    /// waiting.
+    ///
+    /// @param id what queue_notice or queue_prompt returned
+    /// @return the screen; null once it has closed, and for 0
+    [[nodiscard]] LayerScreen* requested(uint32_t id) const noexcept;
+
     /// Answers every registered prompt still queued or shown with −1, once,
     /// and takes it off. The runtime's end calls this. Calling it twice is safe.
     void drop_pending_prompts();
@@ -1772,6 +1789,8 @@ class OaLayer {
 
     /// The Library reads where the player is, and whether a message box shows.
     friend class LibraryScreen;
+    /// The first-run setup asks whether the window is in full screen.
+    friend class FirstRunScreen;
     /// Opens the Library, reading the layer's place and its screens.
     friend void open_library(void* host, std::optional<oa::ui::library::Tab> tab);
     /// Reads the game's facts to name the switch to the other game.
@@ -2108,12 +2127,6 @@ class OaLayer {
     /// Writes the preferences after a window's place or the Window size
     /// changed, telling of a failure once.
     void write_window_preferences();
-
-    /// Tells whether a screen waits in the queue.
-    ///
-    /// @param screen the screen
-    /// @return true while it does
-    [[nodiscard]] bool queued(const LayerScreen* screen) const noexcept;
 
     /// Returns, for each screen of the stack, bottom first, how many modal
     /// screens with a backdrop show above it: each darkens it once.

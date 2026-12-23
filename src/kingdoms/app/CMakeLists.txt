@@ -11,7 +11,7 @@
 if(OA_BUILD_PLATFORM)
   add_library(oa-kingdoms-app src/runtime.cpp src/extensions.cpp src/menu_controls.cpp
     src/demo.cpp src/menu_input.cpp src/input_script.cpp src/window.cpp src/window_events.cpp
-    src/match_card.cpp src/runtime_game_surface.cpp src/screen_keys.cpp src/tour_screen.cpp)
+    src/match_card.cpp src/runtime_game_surface.cpp src/screen_keys.cpp)
 else()
   add_library(oa-kingdoms-app src/runtime.cpp src/extensions.cpp src/menu_controls.cpp
     src/demo.cpp src/menu_input.cpp src/input_script.cpp src/window_none.cpp
@@ -122,7 +122,7 @@ if(OA_BUILD_PLATFORM)
     oa-platform-display-modes-sdl oa-platform-render-probe oa-app-automation-device-events oa-platform-screen-reader
     oa-app-shell-window-surface oa-app-shell-screen oa-app-shell-game-window oa-app-shell-acceleration oa-ui-paint oa-ui-kit
     oa-app-shell-hardware-cursor oa-app-shell-game-surface oa-app-shell-settings-services
-    oa-ui-oa-layer oa-ui-library oa-ui-replay-shelf oa-ui-display-layout SDL3::SDL3)
+    oa-ui-oa-layer oa-ui-library oa-ui-replay-shelf oa-ui-display-layout oa-ui-touch-hud SDL3::SDL3)
 endif()
 target_compile_features(oa-kingdoms-app PUBLIC cxx_std_20)
 target_compile_definitions(oa-kingdoms-app PRIVATE "OA_ENGINE_VERSION=\"${PROJECT_VERSION}\"")
