@@ -413,6 +413,13 @@ int main(int argc, char** argv) {
     }
     OA_CHECK(std::abs(nearest - 112) < 1.0e-4F && std::abs(furthest - 128) < 1.0e-4F);
     OA_CHECK(frame.batches[1].blend == card::Blend::alpha);
+    // Light added over the wall is added over its reflection.
+    make_ship();
+    frame.batches[0].blend = card::Blend::additive;
+    input.reflected_vertices = 0;
+    renderer_water_classic::objects(frame, input, draws, draw, 0, 0);
+    OA_CHECK(frame.batches.size() == 3);
+    OA_CHECK(frame.batches[1].blend == card::Blend::additive);
     const auto reflected_x = frame.vertices[4].x;
     make_ship();
     input.seconds += 0.5;

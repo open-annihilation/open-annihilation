@@ -112,6 +112,7 @@ int main(int argc, char** argv) {
              "pixels, all by a replaced unit",
              "pack surfaces: Hardware 2D in place of Full 3D draws the pack's model",
              "pack surfaces: Software draws the whole pack as its model alone",
+             "inside the building's bright square, the largest channel difference: mean ",
              "pack surfaces: Hardware 2D's battlefield is Software's, pixel for pixel",
              // The model's file and its two pictures of 64 by 64, and no
              // other part of the pack, are held for these renderers.

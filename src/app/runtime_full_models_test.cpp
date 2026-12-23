@@ -4596,9 +4596,9 @@ void test_pack_team_colours() {
 
 // A lit building's shade row on a pack's faces. The flat square's normal
 // gives row 27, as a game's own square takes it. A picture in colours of its
-// own takes the row's multiplier, 27 times 0.06875, from the bright page; a
-// part in its owner's colour is read through the shade table's row, as a
-// team texture of the game's is.
+// own takes the row's multiplier, 27 times 0.06875, each channel up to white,
+// from its own page alone; a part in its owner's colour is read through the
+// shade table's row, as a team texture of the game's is.
 void test_pack_lit_rows() {
     {
         PackFixture pack(pack_colours, false, false);
@@ -4612,16 +4612,33 @@ void test_pack_lit_rows() {
         OA_CHECK(oa::present::gpu_world::shade_row(0.0F, -1.0F, 0.0F, scene.renderer.policy) == 27);
         Card card(scene);
         const CardPicture drawn = pack_frame(scene, card, draw::graphics_shading);
-        // 100 becomes 185.6 and 40 becomes 74.25.
+        // 100 becomes 185.6, 40 becomes 74.25 and 200 stops at white.
         const uint8_t* grey = pack_pixel(drawn, unit_x, 3);
         OA_CHECK(grey[3] == 255 && grey[0] >= 184 && grey[0] <= 187);
         OA_CHECK(grey[1] == grey[0] && grey[2] == grey[0]);
         const uint8_t* reddish = pack_pixel(drawn, unit_x, 0);
         OA_CHECK(reddish[3] == 255 && reddish[1] >= 73 && reddish[1] <= 76);
-        OA_CHECK(reddish[2] == reddish[1] && reddish[0] > 200);
-        OA_CHECK(card.stage.bright_pages().memory().frames == 1);
-        OA_CHECK(card.stage.pages().memory().frames == 0);
+        OA_CHECK(reddish[2] == reddish[1] && reddish[0] == 255);
+        OA_CHECK(card.stage.bright_pages().memory().frames == 0);
+        OA_CHECK(card.stage.pages().memory().frames == 1);
         OA_CHECK(card.stage.shade_pages().memory().frames == 0);
+        // The light added over the picture has its heights too, so that the
+        // water mirrors a floating building as bright as it stands.
+        std::vector<float> heights;
+        scene.vertex_heights = &heights;
+        std::ignore = pack_frame(scene, card, draw::graphics_shading);
+        uint32_t added = 0;
+        for (const card::Batch& batch : card.frame.batches) {
+            if (batch.operation != card::Operation::draw || batch.blend != card::Blend::additive)
+                continue;
+            for (uint32_t k = 0; k < batch.index_count; ++k) {
+                const card::Index index = card.frame.indices[batch.first_index + k];
+                OA_CHECK(index < heights.size() && std::isfinite(heights[index]));
+                ++added;
+            }
+        }
+        OA_CHECK(added != 0);
+        scene.vertex_heights = nullptr;
     }
     PackFixture pack(pack_levels, true, true);
     if (pack.drawn == nullptr)

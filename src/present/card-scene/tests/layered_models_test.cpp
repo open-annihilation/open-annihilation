@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -124,13 +125,22 @@ struct PackPicture {
     };
     scene::ColourPicture picture{};
 
-    explicit PackPicture(uint8_t index) {
-        const Colour colour = colour_of(index);
+    explicit PackPicture(uint8_t index) : PackPicture(colour_of(index)) {}
+
+    explicit PackPicture(const Colour& colour) {
         for (std::size_t at = 0; at < texels.size(); at += 4) {
             std::copy(colour.begin(), colour.end(), texels.begin() + at);
             texels[at + 3] = 255;
         }
         picture = {"pack", texels.data(), 8, 8};
+    }
+
+    /// Leaves out the right half of the picture.
+    void cut_right_half() {
+        for (std::size_t at = 3; at < texels.size(); at += 4)
+            if (at / 4 % 8 >= 4)
+                texels[at] = 0;
+        picture.cut_out = true;
     }
 
     /// Returns a plate covered by the picture.
@@ -555,6 +565,117 @@ void test_pack_levels() {
     OA_CHECK(fixture.shows(30, 8, dying));
 }
 
+/// The colour a multiplier makes of another, each channel stopped at white.
+Colour lit(const Colour& colour, double multiplier) {
+    Colour out{};
+    for (std::size_t channel = 0; channel < out.size(); ++channel)
+        out[channel] =
+            static_cast<uint8_t>(std::min(255.0, std::round(colour[channel] * multiplier)));
+    return out;
+}
+
+/// A pack's bright picture in the light keeps its colour, each channel up to
+/// white: on a level face, one that slopes and one laid mirrored, with parts
+/// left out, fading, cloaked and under water. A face that looks up is lit by
+/// row 19, 19 times 0.06875 of its colour.
+void test_pack_light() {
+    constexpr double multiplier = 19 * 0.06875;
+    constexpr Colour white{255, 251, 255};
+    constexpr Colour gold{239, 211, 90};
+    const PackPicture bone(white);
+    const PackPicture golden(gold);
+    PackPicture half(gold);
+    half.cut_right_half();
+    PackPicture mirrored(gold);
+    mirrored.cut_right_half();
+    std::ranges::swap(mirrored.corners[0], mirrored.corners[1]);
+    std::ranges::swap(mirrored.corners[2], mirrored.corners[3]);
+    // A plate whose top edge is cut slantwise is no rectangle on the screen.
+    Plate slanted{24, 0, 40, 16, 10, 0};
+    slanted.top_right = {40, 4};
+    const Layers layers(
+        {bone.over({0, 0, 16, 16, 10, 0}),
+         golden.over(slanted),
+         half.over({0, 24, 16, 40, 10, 0}),
+         mirrored.over({24, 24, 40, 40, 10, 0})},
+        {}
+    );
+    Fixture fixture;
+    const auto shows = [&](int32_t x, int32_t y, const Colour& expected) {
+        const Colour drawn = fixture.at(x, y);
+        const bool same = near(drawn, expected);
+        if (!same)
+            std::fprintf(
+                stderr,
+                "pixel %d, %d: %d %d %d expected, drawn %d %d %d\n",
+                x,
+                y,
+                expected[0],
+                expected[1],
+                expected[2],
+                drawn[0],
+                drawn[1],
+                drawn[2]
+            );
+        return same;
+    };
+    // Every plate's own colour as `look` leaves it, and the ground through
+    // the parts left out.
+    const auto all_show = [&](const auto& look) {
+        OA_CHECK(shows(8, 8, look(lit(white, multiplier))));
+        OA_CHECK(shows(30, 10, look(lit(gold, multiplier))));
+        OA_CHECK(shows(4, 32, look(lit(gold, multiplier))));
+        OA_CHECK(fixture.at(12, 32) == ground);
+        OA_CHECK(shows(36, 32, look(lit(gold, multiplier))));
+        OA_CHECK(fixture.at(28, 32) == ground);
+    };
+    const auto as_lit = [](const Colour& colour) { return colour; };
+    const auto half_through = [](const Colour& colour) { return mixed(colour, ground, 16); };
+    fixture.stand(layers).lit = true;
+    fixture.draw();
+    all_show(as_lit);
+    auto* mesh = &fixture.stand(layers);
+    mesh->lit = true;
+    mesh->translucent = true;
+    fixture.draw();
+    all_show(half_through);
+
+    // As a game that keeps one picture of a model draws it: solid, cloaked,
+    // and under water with no table of the game's for it, where the lit
+    // colour is halved and its blue raised.
+    const std::array<uint8_t, 1> kept{};
+    const auto stand_whole = [&]() -> scene::MeshDraw& {
+        auto& whole = fixture.stand(layers);
+        whole.layered = false;
+        whole.lit = true;
+        whole.own = true;
+        whole.image.indices = kept.data();
+        whole.image.depth = kept.data();
+        return whole;
+    };
+    fixture.stage.end_match();
+    stand_whole();
+    fixture.draw();
+    all_show(as_lit);
+    stand_whole().translucent = true;
+    fixture.draw();
+    all_show(half_through);
+    fixture.frame.view.sea_level = 60;
+    stand_whole();
+    fixture.draw();
+    constexpr int blue_lift = 0x32;
+    const auto under_water = [](const Colour& colour) {
+        return Colour{
+            static_cast<uint8_t>(colour[0] / 2),
+            static_cast<uint8_t>(colour[1] / 2),
+            static_cast<uint8_t>(colour[2] / 2 + blue_lift)
+        };
+    };
+    // SDL's software renderer lays the raised blue of a level rectangle over
+    // it by alpha, so only the plate that is none tells.
+    OA_CHECK(shows(30, 10, under_water(lit(gold, multiplier))));
+}
+
 /// A stone or ice cover replaces every face's own look.
 void test_cover() {
     std::array<uint8_t, 64> texels{};
@@ -648,6 +769,7 @@ int main() {
     test_silhouette();
     test_levels();
     test_pack_levels();
+    test_pack_light();
     test_cover();
     test_shadow();
     return oa::test::check_exit_status();

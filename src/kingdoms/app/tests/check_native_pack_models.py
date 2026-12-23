@@ -5,7 +5,7 @@
 """A Kingdoms battle draws a unit from an installed pack's model.
 
 Usage: check_native_pack_models.py card|processor [--pack-memory KIB] GAME [ARGUMENT...]
-       check_native_pack_models.py turned GAME [ARGUMENT...]
+       check_native_pack_models.py bright|turned GAME [ARGUMENT...]
        check_native_pack_models.py ice|scenes TOOL GAME [ARGUMENT...]
 
 The check writes a small graphics pack into the player's Graphics folder. It
@@ -27,6 +27,8 @@ replaced units and their shadows differs from the picture without the pack.
 With `turned` the camera is turned: the lodestone is the pack's model in the
 shipped model's faces, the same picture as from a pack that names no pictures
 for it.
+With `bright` the plain picture's blocks are bright colours, and the finished
+lodestone's square in Full 3D is held to Software's.
 With `ice` a mod gives Aramon's archers a weapon that freezes, and a zombie
 the pack gives a model of its own ends as a statue in the ice.
 With `scenes` Full 3D draws that statue, the lodestone a player is about to
@@ -79,6 +81,10 @@ MARKS = {"tarlode": (-30.0, 0), "tarlode_off": (30.0, 1)}
 # The four blocks of the plain picture: top left, top right, bottom left and
 # bottom right.
 BODY_BLOCKS = ((200, 48, 40), (48, 176, 64), (56, 72, 208), (232, 192, 48))
+
+# Its blocks for the bright check: white, gold, bone and pale blue. The light
+# on a level face takes each past white in one channel at least.
+BRIGHT_BLOCKS = ((255, 251, 255), (239, 211, 90), (231, 227, 206), (148, 190, 255))
 
 # The two blocks of the owner's picture, left and right.
 OWNER_BLOCKS = ((96, 96, 96), (224, 224, 224))
@@ -217,17 +223,18 @@ LODESTONE_AND_HALL = {"tarlode": (LODESTONE, (square(-CENTRE), square(CENTRE))),
                       "tarhell": (("no-piece-of-the-hall",), ())}
 
 
-def write_pack(user, models, surfaces=True):
+def write_pack(user, models, body=BODY_BLOCKS, surfaces=True):
     """Write the pack into the player's Graphics folder. Returns how many bytes its models take.
 
-    Without `surfaces` it names no picture for any model.
+    `body` are the blocks of the plain picture. Without `surfaces` it names no
+    picture for any model.
     """
     root = Path(user) / "Graphics" / PACK
     (root / "objects3d").mkdir(parents=True)
     (root / "textures").mkdir()
     listed = [(name, surfaces and bool(squares)) for name, (_, squares) in models.items()]
     (root / "oagfx.yaml").write_text(manifest(listed), encoding="utf-8")
-    (root / "textures" / "body.rgba").write_bytes(blocks(BODY_BLOCKS, 2))
+    (root / "textures" / "body.rgba").write_bytes(blocks(body, 2))
     (root / "textures" / "owner.rgba").write_bytes(blocks(OWNER_BLOCKS, 2))
     size = 0
     for name, (pieces, squares) in models.items():
@@ -240,15 +247,17 @@ RENDERERS = {"full-3d": "SDL software card executor", "software": "software",
              "hardware-2d": "SDL software texture"}
 
 
-def battle(command, name, ticks, display, renderer, models, steps=(None,), facts=()):
+def battle(command, name, ticks, display, renderer, models, steps=(None,), facts=(), body=BODY_BLOCKS):
     """Run one battle to a tick, with a pack of `models` or without one.
+
+    `body` are the blocks of the pack's plain picture.
 
     Returns its report, the lines it wrote of the pack and its picture.
     """
     with tempfile.TemporaryDirectory() as folder:
         user = Path(folder) / "player"
         (user / "Graphics").mkdir(parents=True)
-        size = write_pack(user, models) if models else 0
+        size = write_pack(user, models, body) if models else 0
         pictures, notes = [], []
         report = check([*command, f"--renderer={renderer}", "--match-ticks", str(ticks)], name, list(steps), None,
                        f"Renderer: {renderer} ({RENDERERS[renderer]})", f"Ticks run: {ticks} of {ticks}.",
@@ -355,13 +364,13 @@ PROCESSOR_FRAMES = {
 }
 
 
-def view(command, name, pack, renderer="full-3d"):
+def view(command, name, pack, renderer="full-3d", body=BODY_BLOCKS):
     """Play one view's battle, with the pack or without. Returns its report, notes and frame."""
     terrain, display, moves, ticks, slot, fact, _, _ = {**VIEWS, **PROCESSOR_VIEWS}[name]
     return battle([*command, "--terrain", terrain, "--resolution", "640x480"],
                   f"{name}, {renderer}, {'with' if pack else 'without'} the pack", ticks,
                   dict(display, moves=moves, view_unit=slot), renderer, LODESTONE_AND_HALL if pack else None,
-                  facts=(fact,))
+                  facts=(fact,), body=body)
 
 
 def peak(command, name, pack, renderer):
@@ -601,6 +610,38 @@ def processor(command, allowance):
           f"owners {done[1]} and {other[1]}; shadow {done[2]}")
 
 
+# The most a pixel of a pack's model in Full 3D's default view may lie from
+# Software's, by the largest of its three channel differences: on average, for
+# 95 of 100 pixels and for 99.
+MOST_MEAN, MOST_OF_95, MOST_OF_99 = 16, 32, 48
+
+# The insides of the plain square's blocks, in columns and rows as BODY_POINTS
+# are: no pixel lies on a line between two blocks, where the renderers may
+# round to texels of different ones.
+BRIGHT_INSIDES = tuple((x + across, y + down) for x, y, _ in BODY_POINTS
+                       for down in range(-2, 3) for across in range(-3, 4))
+
+
+def bright(command):
+    """The pack's bright colours, in the light, are in Full 3D what they are in Software."""
+    renderers = ("full-3d", "software")
+    with ThreadPoolExecutor(max_workers=len(renderers)) as pool:
+        results = list(pool.map(lambda renderer: view(command, "finished", True, renderer, BRIGHT_BLOCKS), renderers))
+    places = {placed(report, 131)[:2] for report, _, _ in results}
+    if len(places) != 1:
+        sys.exit(f"bright: the lodestone stands at {places}")
+    (x, y), = places
+    colours = [[ppm_pixel(frame, x + across, y + down) for across, down in BRIGHT_INSIDES] for _, _, frame in results]
+    differences = sorted(max(abs(a - b) for a, b in zip(*pair)) for pair in zip(*colours))
+    count = len(differences)
+    mean, of_95, of_99 = sum(differences) / count, differences[count * 95 // 100], differences[count * 99 // 100]
+    middles = [[ppm_pixel(frame, x + across, y + down) for across, down, _ in BODY_POINTS] for _, _, frame in results]
+    print(f"pack models: bright blocks {middles[0]} in Full 3D and {middles[1]} in Software; the largest channel "
+          f"difference: mean {mean:.1f}, 95% within {of_95}, 99% within {of_99}")
+    if mean > MOST_MEAN or of_95 > MOST_OF_95 or of_99 > MOST_OF_99:
+        sys.exit("bright: Full 3D's bright colours are not Software's")
+
+
 # The pieces of the zombie, as the game's files name them.
 ZOMBIE = ("targround", "hip", "torso", "ruparm", "rarm", "rhand", "emitwpnR", "rhand_10", "luparm", "larm", "lhand",
           "emitwpnL", "lhand_10", "neck", "head", "head_5", "emitbloodL1", "emitbloodL2", "emitbloodR1",
@@ -677,7 +718,7 @@ def turned(command):
             user = Path(folder) / "player"
             (user / "Graphics").mkdir(parents=True)
             if pack:
-                write_pack(user, LODESTONE_AND_HALL, surfaces)
+                write_pack(user, LODESTONE_AND_HALL, surfaces=surfaces)
             pictures, notes = [], []
             check([*command, "--renderer=full-3d", "--check-live-renderer", "--terrain", terrain,
                    "--resolution", "640x480", "--match-ticks", str(ticks)], name, [None], None, fact,
@@ -818,4 +859,4 @@ if __name__ == "__main__":
     if mode in ("card", "processor"):
         {"card": card, "processor": processor}[mode](arguments, allowed)
     else:
-        {"turned": turned, "ice": ice, "scenes": scenes, "--record": record}[mode](arguments)
+        {"turned": turned, "ice": ice, "scenes": scenes, "bright": bright, "--record": record}[mode](arguments)

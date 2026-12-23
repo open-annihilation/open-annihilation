@@ -809,8 +809,10 @@ void objects(
         auto copy = original;
         copy.first_index = static_cast<card::Index>(frame.indices.size());
         // Model pages hold straight colours. Straight alpha also works
-        // on the software card's textured, non-axis-aligned triangles.
-        copy.blend = card::Blend::alpha;
+        // on the software card's textured, non-axis-aligned triangles. Light
+        // added over a face is added over its reflection too.
+        copy.blend =
+            original.blend == card::Blend::additive ? card::Blend::additive : card::Blend::alpha;
         copy.sampling = card::Sampling::linear;
         // The reflection ends at the map's edges as the water does.
         copy.scissor = within_shown_map(in, copy.scissored ? copy.scissor : batch(in, 0).scissor);

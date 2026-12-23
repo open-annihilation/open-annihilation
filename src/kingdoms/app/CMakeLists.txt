@@ -2955,6 +2955,11 @@ Ticks run: 1470 of 1470.
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_pack_models.py"
       card ${oa_pack_models_memory} $<TARGET_FILE:oa-game>
       --game kingdoms --headless-check --skip-intro --mute --seed 7)
+    # Bright colours of a pack's, in the light, as Software shows them.
+    oa_add_kingdoms_native_check(native-kingdoms-pack-models-bright ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_pack_models.py"
+      bright $<TARGET_FILE:oa-game>
+      --game kingdoms --headless-check --skip-intro --mute --seed 7)
     # The same lodestones as Software and Hardware 2D draw them, and a zombie
     # a pack gives a model of, in the ice.
     oa_add_kingdoms_native_check(native-kingdoms-pack-models-processor ${Python3_EXECUTABLE}
@@ -2978,7 +2983,7 @@ Ticks run: 1470 of 1470.
       --game kingdoms --headless-check --skip-intro --mute --seed 7)
     foreach(check IN ITEMS native-kingdoms-pack-models native-kingdoms-pack-models-processor
         native-kingdoms-pack-models-turned native-kingdoms-pack-models-ice
-        native-kingdoms-pack-models-scenes)
+        native-kingdoms-pack-models-scenes native-kingdoms-pack-models-bright)
       if(TEST ${check})
         set_tests_properties(${check} PROPERTIES TIMEOUT 600 PROCESSORS 3)
       endif()

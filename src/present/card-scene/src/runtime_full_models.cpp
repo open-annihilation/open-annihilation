@@ -25,9 +25,12 @@
 // each drawn from its texture's frame remapped through that row, and a lit
 // colour polygon is cut along the same lines; a polygon whose rows find no
 // room on the pages is drawn with its row as a multiplier, from the bright
-// page above the unlit row. The alpha table is approximated as alpha 0.5,
-// the blue table as a halved colour and an additive lift, the nanoframe's
-// bands per polygon with its outline as the processor finds its pixels.
+// page above the unlit row. A pack's picture is in no table: its row is always
+// a multiplier, and the light above its own colours is added over it, so that
+// a colour stops at white as the table's rows do. The alpha table is
+// approximated as alpha 0.5, the blue table as a halved colour and an additive
+// lift, the nanoframe's bands per polygon with its outline as the processor
+// finds its pixels.
 // The texture frames are placed on sprite pages (sprite_pages.hpp) on first
 // sight, in variants: keyed, where the image key is transparent as in a
 // cached image, and flat, where it is a colour as in a flat draw; and, on
@@ -300,6 +303,10 @@ struct Polygon {
     /// that the edges they share meet at the same points.
     bool split_rows{};
     bool bright{}; ///< drawn from the bright page
+    /// A pack's picture drawn solid and lit above its own colours: its
+    /// corners' multipliers go above 1, and the light above 1 is added over
+    /// its body (append_body).
+    bool over_lit{};
     /// The texel its texture leaves out, or every_texel for none.
     int16_t texel_key{every_texel};
     uint8_t colour_set{};   ///< the set its texture and its colours are read in
@@ -1714,6 +1721,7 @@ struct ModelEmissionBuffers {
     std::vector<card::Index> shaded_indices;
     std::vector<card::Index> indices;
     std::vector<card::Vertex> wet_vertices;
+    std::vector<float> light; ///< a body's multipliers, a vertex each (append_body)
     std::vector<card::Index> wet_indices;
     std::vector<oa::present::drawing::PolygonSpanRow> texture_rows;
     std::vector<card::Vertex> strip_vertices;
@@ -1748,6 +1756,7 @@ struct ModelEmissionBuffers {
         shaded_indices.clear();
         indices.clear();
         wet_vertices.clear();
+        light.clear();
         wet_indices.clear();
         texture_rows.clear();
         strip_vertices.clear();
@@ -1779,7 +1788,8 @@ struct ModelEmissionBuffers {
                (indices.capacity() + wet_indices.capacity() + strip_indices.capacity() +
                 hole_indices.capacity() + shaded_indices.capacity()) *
                    sizeof(card::Index) +
-               (vertex_shades.capacity() + strip_shades.capacity()) * sizeof(float) +
+               (vertex_shades.capacity() + light.capacity() + strip_shades.capacity()) *
+                   sizeof(float) +
                shaded_vertices.capacity() * sizeof(ShadedVertex) +
                band_spans.capacity() * sizeof(BandSpan) +
                band_shared.capacity() * sizeof(uint64_t) +
@@ -1970,6 +1980,15 @@ struct StageColours {
 /// a pack's picture in colours of its own.
 [[nodiscard]] bool pictured(const Polygon& polygon) noexcept {
     return polygon.texture != nullptr || polygon.colours != nullptr;
+}
+
+/// Tells whether a unit at half alpha is drawn solid on a target of its own
+/// and laid down once: a pack's model, whose light above its own colours can
+/// be added only over a solid body. A model that floats keeps its own draws,
+/// which the water mirrors.
+[[nodiscard]] bool laid_down_whole(const MeshDraw& drawn) noexcept {
+    return drawn.translucent && !drawn.layered && !drawn.floats && drawn.model->from_pack &&
+           drawn.image.indices != nullptr && drawn.image.depth != nullptr;
 }
 
 /// Returns the first of a texture's variants for the look of a polygon.
@@ -2556,7 +2575,7 @@ class Emitter {
     void split_at_depth(int32_t threshold, bool leave_out);
     /// Turns a polygon's colours, and those of its cut pieces, to another look.
     void recolour(Polygon& polygon, Recolour look, uint8_t solid);
-    /// Draws a gathered layered mesh a picture at a time, each laid down once.
+    /// Draws a gathered mesh a picture at a time, each laid down once.
     void blend_layers(const Canvas& surface, float share);
     /// Finds the shade row of a face from the normal of its first corners.
     [[nodiscard]] int32_t face_row(
@@ -2620,8 +2639,22 @@ class Emitter {
         const PlacedFrame& placed,
         std::span<const Corner> corners
     );
-    /// Splits the finished face geometry at sea level before shading its wet part.
+    /// Draws the finished face geometry vertices_ and indices_ hold, and over
+    /// it the light of a pack's picture above the picture's own colours.
     void append_body(const Canvas& surface, const Polygon& polygon, card::PageHandle page);
+    /// Splits the face geometry at sea level before shading its wet part.
+    ///
+    /// @param blend how it goes over what is under it
+    /// @param over the geometry goes over the polygon's body: it takes none
+    ///     of the light at the water's line, and the water mirrors it only
+    ///     where it adds light
+    void append_coat(
+        const Canvas& surface,
+        const Polygon& polygon,
+        card::PageHandle page,
+        card::Blend blend,
+        bool over = false
+    );
     /// Finds the shade rows a polygon whose texture reads them spans, from
     /// its corners, or a cut polygon's kept points.
     ///
@@ -3976,8 +4009,9 @@ void Emitter::add_piece_polygons(
             lowest_row = k == 0 ? row : std::min(lowest_row, row);
             corner.shade = static_cast<float>(row);
             if (textured) {
-                // The row's multiplier, which the normal page clamps at 1;
-                // the bright page's halving comes once the rows are known.
+                // The row's multiplier, which the normal page clamps at 1; the
+                // bright page's halving, and a pack's light above 1, come
+                // once the rows are known.
                 const float multiplier = shading == Shading::rows && !polygon.indexed_shading
                                              ? static_cast<float>(row) * shade_row_scale
                                              : 1.0F;
@@ -4013,8 +4047,10 @@ void Emitter::add_piece_polygons(
         }
         polygon.split_rows = !textured && shade_table != nullptr && lowest_row != highest_row;
         if (textured && !polygon.indexed_shading) {
-            polygon.bright = highest_row >= first_bright_row;
-            for (uint32_t k = 0; k < run.corner_count; ++k) {
+            const bool lit_above = highest_row >= first_bright_row;
+            polygon.over_lit = lit_above && own_colours != nullptr && alpha >= 1.0F;
+            polygon.bright = lit_above && !polygon.over_lit;
+            for (uint32_t k = 0; k < run.corner_count && !polygon.over_lit; ++k) {
                 card::Colour& colour = s_.corners[polygon.first_corner + k].colour;
                 const float multiplier =
                     std::min(1.0F, polygon.bright ? colour.red * half_colour : colour.red);
@@ -4070,6 +4106,7 @@ void Emitter::apply_nanoframe(
         }
         polygon.texture = nullptr;
         polygon.colours = nullptr;
+        polygon.over_lit = false;
         for (uint32_t k = 0; k < polygon.corner_count; ++k) {
             card::Colour& colour = s_.corners[polygon.first_corner + k].colour;
             colour = palette_colour(
@@ -5274,6 +5311,45 @@ void Emitter::append_row_bands(const Canvas& surface, const Polygon& polygon, bo
 void Emitter::append_body(const Canvas& surface, const Polygon& polygon, card::PageHandle page) {
     if (polygon.hole_count != 0)
         leave_out_holes(surface, polygon);
+    if (!polygon.over_lit) {
+        append_coat(surface, polygon, page, card::Blend::alpha);
+        return;
+    }
+    // The picture in its own colours, then what its light adds to them, which
+    // stops at white. The bright page would not do: it holds the picture
+    // doubled and stopped at white already, so that halving greys it.
+    auto& light = impl_.emission.light;
+    light.clear();
+    for (const card::Vertex& vertex : vertices_)
+        light.push_back(vertex.colour.red);
+    const auto coat = [&](auto&& colour_at) {
+        for (size_t at = 0; at < vertices_.size(); ++at)
+            vertices_[at].colour = colour_at(light[at]);
+    };
+    coat([](float lit) {
+        const float held = std::min(1.0F, lit);
+        return card::Colour{held, held, held, 1.0F};
+    });
+    append_coat(surface, polygon, page, card::Blend::alpha);
+    coat([](float lit) {
+        const float added = std::clamp(lit - 1.0F, 0.0F, 1.0F);
+        return card::Colour{added, added, added, 1.0F};
+    });
+    append_coat(surface, polygon, page, card::Blend::additive, true);
+    if (!polygon.underwater)
+        return;
+    // Halved under the water once it is lit, as the blue table halves it.
+    coat([](float) { return card::Colour{0.0F, 0.0F, 0.0F, half_alpha}; });
+    append_coat(surface, polygon, page, card::Blend::alpha, true);
+}
+
+void Emitter::append_coat(
+    const Canvas& surface,
+    const Polygon& polygon,
+    card::PageHandle page,
+    card::Blend blend,
+    bool over
+) {
     const auto height_of = [&](const card::Vertex& vertex) {
         const float x = map_x_of(vertex.x, surface.origin_x);
         const float y = map_y_of(vertex.y, surface.origin_y);
@@ -5288,7 +5364,9 @@ void Emitter::append_body(const Canvas& surface, const Polygon& polygon, card::P
         heights.resize(frame_.vertices.size(), std::numeric_limits<float>::quiet_NaN());
         for (const card::Vertex& vertex : vertices)
             heights.push_back(
-                polygon.height_plane ? height_of(vertex) : std::numeric_limits<float>::quiet_NaN()
+                polygon.height_plane && (!over || blend == card::Blend::additive)
+                    ? height_of(vertex)
+                    : std::numeric_limits<float>::quiet_NaN()
             );
     };
     if (polygon.water_geometry && in_.water_shimmer > 0) {
@@ -5301,22 +5379,34 @@ void Emitter::append_body(const Canvas& surface, const Polygon& polygon, card::P
             [&](card::Vertex& vertex, float depth) {
                 const float x = map_x_of(vertex.x, surface.origin_x);
                 const float y = map_y_of(vertex.y, surface.origin_y);
-                renderer_water_shading::apply(
-                    vertex,
-                    x + camera_x_ / 65536.0F,
-                    y + camera_z_ / 65536.0F + (in_.water_sea_level - depth) * 0.5F,
-                    depth,
-                    in_.water_seconds,
-                    in_.water_shimmer,
-                    scale_
-                );
+                const auto shade = [&](card::Vertex& shaded) {
+                    renderer_water_shading::apply(
+                        shaded,
+                        x + camera_x_ / 65536.0F,
+                        y + camera_z_ / 65536.0F + (in_.water_sea_level - depth) * 0.5F,
+                        depth,
+                        in_.water_seconds,
+                        in_.water_shimmer,
+                        scale_
+                    );
+                };
+                card::Vertex unlit = vertex;
+                shade(vertex);
+                if (!over)
+                    return;
+                // What the water gives a black point is its line's light.
+                unlit.colour = {0.0F, 0.0F, 0.0F, 0.0F};
+                shade(unlit);
+                vertex.colour.red = std::max(0.0F, vertex.colour.red - unlit.colour.red);
+                vertex.colour.green = std::max(0.0F, vertex.colour.green - unlit.colour.green);
+                vertex.colour.blue = std::max(0.0F, vertex.colour.blue - unlit.colour.blue);
             }
         );
         record_heights(wet_vertices_);
-        append(surface, page, card::Blend::alpha, wet_vertices_, wet_indices_);
+        append(surface, page, blend, wet_vertices_, wet_indices_);
     } else {
         record_heights(vertices_);
-        append(surface, page, card::Blend::alpha, vertices_, indices_);
+        append(surface, page, blend, vertices_, indices_);
     }
 }
 
@@ -5332,7 +5422,8 @@ bool Emitter::append_dry_polygon(
     const bool dry_body_triangle =
         direct_triangle && body_lod_mesh_ != nullptr && polygon.mesh == body_lod_mesh_;
     if (polygon.cut || polygon.hole_count != 0 || polygon.underwater || polygon.water_geometry ||
-        (in_.water_shimmer > 0 && !dry_body_triangle) || in_.vertex_heights != nullptr ||
+        polygon.over_lit || (in_.water_shimmer > 0 && !dry_body_triangle) ||
+        in_.vertex_heights != nullptr ||
         (!direct_triangle && frame_.vertices.size() < most_strip_frame_vertices &&
          frame_.indices.size() < most_strip_frame_indices))
         return false;
@@ -5757,8 +5848,9 @@ void Emitter::emit_cut_polygon(
 }
 
 /// Makes the vertex of a point of a polygon's body: placed on the surface,
-/// its colour halved where the polygon is under water, and its place on
-/// the polygon's frame turned into a place on the frame's page.
+/// its colour halved where the polygon is under water, unless it is lit above
+/// its own colours (append_body), and its place on the polygon's frame turned
+/// into a place on the frame's page.
 ///
 /// @param surface the canvas the polygon is drawn on
 /// @param polygon the polygon
@@ -5791,7 +5883,7 @@ card::Vertex Emitter::body_vertex(
         vertex.y = place_y(surface.origin_y, y + corner_shift_);
     }
     vertex.colour = colour;
-    if (polygon.underwater) {
+    if (polygon.underwater && !polygon.over_lit) {
         vertex.colour.red *= half_colour;
         vertex.colour.green *= half_colour;
         vertex.colour.blue *= half_colour;
@@ -6062,7 +6154,10 @@ void Emitter::draw_model(const MeshDraw& drawn) {
         );
         return;
     }
-    emit_polygons(canvas);
+    if (laid_down_whole(drawn))
+        blend_layers(canvas, half_alpha);
+    else
+        emit_polygons(canvas);
     emit_outline(canvas);
 }
 
@@ -6077,7 +6172,7 @@ void Emitter::gather_model(const MeshDraw& drawn, const gw::ModelMesh& mesh) {
     const int32_t image_x = hi(wrap_sub(drawn.position.x, camera_x_));
     const int32_t unit_y = hi(wrap_sub(drawn.position.z, camera_z_)) - (hi(drawn.position.y) >> 1);
     const int32_t base = vertex_depth_base(drawn);
-    const float body_alpha = drawn.translucent ? half_alpha : 1.0F;
+    const float body_alpha = drawn.translucent && !laid_down_whole(drawn) ? half_alpha : 1.0F;
     const Shading image_shading = drawn.lit ? Shading::rows : Shading::none;
     const Placement image_placement{false, image_x, unit_y, 0, 0, 0, 0, base};
     ++counts_.units;
@@ -6278,6 +6373,7 @@ void Emitter::recolour(Polygon& polygon, Recolour look, uint8_t solid) {
         return;
     // One index over a pack's picture fills the polygon with it.
     polygon.colours = nullptr;
+    polygon.over_lit = false;
     const uint8_t index = look == Recolour::solid ? solid : colours.blue[polygon.flat_colour];
     const card::Colour colour = palette_colour(colours.palette, colours.gamma, index, 1.0F);
     for (uint32_t k = 0; k < polygon.corner_count; ++k)

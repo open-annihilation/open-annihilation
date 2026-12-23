@@ -10,7 +10,9 @@
 // piece the commander has not got leaves the commander's own model drawn.
 // Software and Hardware 2D then draw the same two commanders from the pack's
 // model: finished, being built and damaged, with nothing else of the pack
-// and nothing changed around them.
+// and nothing changed around them. A building of theirs, which the game
+// lights as it does no commander, shows a pack's bright colours in Full 3D
+// as Software shows them.
 #include "oa/app/runtime.hpp"
 
 #include "oa/app/shell/live_picture_replacements.hpp"
@@ -31,6 +33,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <limits>
 #include <map>
 #include <stdexcept>
 #include <string>
@@ -106,6 +109,25 @@ constexpr std::array<BodyPoint, 4> body_points{{
     {{0.2, 0.7}, {56, 72, 208}},
     {{0.7, 0.8}, {232, 192, 48}},
 }};
+
+/// The building the check also draws from the pack's model, its model's name,
+/// and its picture's four blocks, in the order of the body's: white, gold,
+/// bone and pale blue. The light on a level face takes each past white.
+constexpr std::string_view bright_unit = "ARMMSTOR";
+constexpr std::string_view bright_model = "armmstor";
+constexpr std::array<Rgb, 4> bright_blocks{{
+    {255, 251, 255},
+    {239, 211, 90},
+    {231, 227, 206},
+    {148, 190, 255},
+}};
+
+/// The most a pixel of a pack's model in Full 3D's default view may lie from
+/// Software's, by the largest of its three channel differences: on average,
+/// for 95 of 100 pixels and for 99.
+constexpr std::size_t most_mean_difference = 16;
+constexpr int most_difference_of_95 = 32;
+constexpr int most_difference_of_99 = 48;
 
 /// A point well inside each block of the owner's picture: its dark block on
 /// the left, then its light block on the right.
@@ -232,6 +254,54 @@ std::string without_key(const std::string& manifest, std::string_view key, bool 
     return kept;
 }
 
+/// Returns the example's model for a unit of other pieces: its nodes take the
+/// names of the unit's pieces, the one that carries the squares first.
+///
+/// @param glb the example's model file
+/// @param pieces the unit's pieces, no more than the model has nodes
+/// @return the file with its nodes renamed
+std::string
+renamed_nodes(const std::string& glb, const std::vector<oa::formats::objects3d::Object>& pieces) {
+    constexpr std::size_t text_at = 20;
+    constexpr std::size_t text_length_at = 12;
+    constexpr std::size_t file_length_at = 8;
+    const auto word = [&](std::size_t at) {
+        uint32_t value = 0;
+        for (std::size_t byte = 0; byte < 4; ++byte)
+            value |= uint32_t{static_cast<uint8_t>(glb.at(at + byte))} << (8 * byte);
+        return std::size_t{value};
+    };
+    std::string text = glb.substr(text_at, word(text_length_at));
+    const std::string rest = glb.substr(text_at + text.size());
+    const std::string opens = "{\"name\":\"";
+    const std::string square = opens + std::string(square_piece) + "\"";
+    std::size_t at = text.find(square);
+    require(at != std::string::npos && !pieces.empty(), "the example's model has no torso");
+    // The other nodes keep their order, and those no piece is left for keep
+    // their names.
+    text.replace(at, square.size(), opens + pieces.front().name + "\"");
+    at = text.find(opens);
+    for (std::size_t piece = 1; piece < pieces.size(); ++piece) {
+        const std::string first = opens + pieces.front().name + "\"";
+        if (text.compare(at, first.size(), first) == 0)
+            at = text.find(opens, at + 1);
+        require(at != std::string::npos, "the unit has more pieces than the example's model");
+        const std::size_t name_at = at + opens.size();
+        text.replace(name_at, text.find('"', name_at) - name_at, pieces[piece].name);
+        at = text.find(opens, name_at);
+    }
+    while (text.size() % 4 != 0)
+        text += ' ';
+    std::string file = glb.substr(0, text_at) + text + rest;
+    const auto put = [&](std::size_t place, std::size_t value) {
+        for (std::size_t byte = 0; byte < 4; ++byte)
+            file[place + byte] = static_cast<char>(value >> (8 * byte));
+    };
+    put(file_length_at, file.size());
+    put(text_length_at, text.size());
+    return file;
+}
+
 } // namespace
 
 int Runtime::check_pack_surfaces(const fs::path& example) {
@@ -307,6 +377,7 @@ int Runtime::check_pack_surfaces(const fs::path& example) {
         break;
     }
     require(units[0] != 0 && units[1] != 0, "no dry ground for two commanders by the start");
+    const uint16_t building = place_check_unit(bright_unit, owners[0], middle_x, middle_z);
     // One tick, so each new unit's script has posed it and each owner's
     // sight holds it.
     step_match_simulation();
@@ -404,14 +475,16 @@ int Runtime::check_pack_surfaces(const fs::path& example) {
     // Where one square of a drawn commander lies on the frame: each of its
     // points as the unit's pose holds it, about the unit's place, a map
     // pixel to a frame pixel, raised by half its height.
-    const auto square_of = [&](const ModelDraw& draw, std::size_t first_point) {
+    const auto square_of = [&](const ModelDraw& draw,
+                               std::size_t first_point,
+                               std::string_view carrier = square_piece) {
         const auto& model = draw.model.instance->model();
         const auto pieces = draw.model.instance->pieces();
         const auto object = static_cast<std::size_t>(
             std::find_if(
                 model.objects.begin(),
                 model.objects.end(),
-                [](const auto& named) { return named.name == square_piece; }
+                [&](const auto& named) { return named.name == carrier; }
             ) -
             model.objects.begin()
         );
@@ -804,6 +877,46 @@ int Runtime::check_pack_surfaces(const fs::path& example) {
               << kept_faces.size() << " named points of both commanders, " << owners_differ
               << " of them in each owner's colour\n";
 
+    // The building drawn from the example's model with its body in bright
+    // colours. Software is held to this frame below.
+    const auto& storage = match_->runtime_state(building).instance->model().model();
+    const std::string& bright_piece = storage.objects.front().name;
+    const std::string bright_file = "objects3d/" + std::string(bright_model);
+    // The manifest with the example's model and its two pictures alone.
+    std::string alone = without_key(manifest, "materials:", true);
+    for (const char* face : {"armpanel3", "corve01b", "armpanel2", "armpanel1", "graynoise3"})
+        alone = without_key(alone, std::string("  - original: ") + face + "\n", true);
+    std::string bright = alone;
+    const auto now_reads = [&](std::string_view old, const std::string& text) {
+        const std::size_t at = bright.find(old);
+        require(at != std::string::npos, "the example's manifest is not the one the check knows");
+        bright.replace(at, old.size(), text);
+    };
+    now_reads("objects3d/armcom.3do", bright_file + ".3do");
+    now_reads("objects3d/armcom.glb", bright_file + ".glb");
+    now_reads("textures/armcom-body.rgba", "textures/bright.rgba");
+    const auto install_bright = [&]() {
+        install(bright);
+        std::string picture;
+        constexpr std::size_t edge = 64;
+        for (std::size_t texel = 0; texel < edge * edge; ++texel) {
+            const std::size_t block = texel / edge / (edge / 2) * 2 + texel % edge / (edge / 2);
+            const Rgb& colour = bright_blocks[block];
+            for (const uint8_t channel :
+                 {colour.red, colour.green, colour.blue, std::numeric_limits<uint8_t>::max()})
+                picture.push_back(static_cast<char>(channel));
+        }
+        std::ofstream(installed / "textures" / "bright.rgba", std::ios::binary) << picture;
+        std::ofstream(installed / (bright_file + ".glb"), std::ios::binary)
+            << renamed_nodes(file_text(example / "objects3d" / "armcom.glb"), storage.objects);
+    };
+    install_bright();
+    const Shown bright_frame = changed_frame();
+    require(
+        &draw_of(building).model.instance->model() != &storage,
+        "the building was not drawn from the pack's model"
+    );
+
     // Software, then Hardware 2D: the processor draws the battlefield, and
     // of a pack only its models.
     presenter.end();
@@ -976,21 +1089,27 @@ int Runtime::check_pack_surfaces(const fs::path& example) {
     std::cout << "pack surfaces: Software's frame differs from the one without the pack at "
               << changed_by_a_unit << " pixels, all by a replaced unit\n";
 
-    // How far Software's picture of the pack's model lies from Full 3D's,
-    // inside the two squares: the largest of the three channel differences.
+    // How far Software's picture of the pack's model lies from Full 3D's
+    // inside a square: the largest of the three channel differences. Within
+    // `border` places of the lines between the picture's blocks, where the two
+    // may round to texels of different blocks, nothing is compared.
     std::vector<int> differences;
     constexpr int places_across = 32;
-    for (const uint16_t unit : units)
-        for (const std::size_t first_point : {body_square, owner_square}) {
-            const Square square = square_of(draw_of(unit), first_point);
+    const auto compare_square =
+        [&](const Shown& full_frame, const Shown& soft_frame, const Square& square, int border) {
+            const auto on_a_line = [&](int place) {
+                return std::abs(place - places_across / 2) < border;
+            };
             for (int down = 2; down < places_across - 2; ++down)
                 for (int across = 2; across < places_across - 2; ++across) {
+                    if (on_a_line(down) || on_a_line(across))
+                        continue;
                     const auto at = square.pixel(
                         {static_cast<double>(across) / places_across,
                          static_cast<double>(down) / places_across}
                     );
-                    const Rgb full = dressed.at(at[0], at[1]);
-                    const Rgb soft = finished.at(at[0], at[1]);
+                    const Rgb full = full_frame.at(at[0], at[1]);
+                    const Rgb soft = soft_frame.at(at[0], at[1]);
                     differences.push_back(
                         std::max(
                             {std::abs(full.red - soft.red),
@@ -999,17 +1118,31 @@ int Runtime::check_pack_surfaces(const fs::path& example) {
                         )
                     );
                 }
-        }
-    std::sort(differences.begin(), differences.end());
-    std::size_t difference_sum = 0;
-    for (const int difference : differences)
-        difference_sum += static_cast<std::size_t>(difference);
-    std::cout << "pack surfaces: Software against Full 3D inside the squares, the largest channel "
-                 "difference: mean "
-              << difference_sum / differences.size() << ", 95% within "
-              << differences[differences.size() * 95 / 100] << ", 99% within "
-              << differences[differences.size() * 99 / 100] << ", most " << differences.back()
-              << "\n";
+        };
+    // Says the differences gathered since it last did, and whether they are
+    // within the limit.
+    const auto within_the_limit = [&](const std::string& where) {
+        std::sort(differences.begin(), differences.end());
+        std::size_t sum = 0;
+        for (const int difference : differences)
+            sum += static_cast<std::size_t>(difference);
+        const int of_95 = differences[differences.size() * 95 / 100];
+        const int of_99 = differences[differences.size() * 99 / 100];
+        std::cout << "pack surfaces: Software against Full 3D inside " << where
+                  << ", the largest channel difference: mean " << sum / differences.size()
+                  << ", 95% within " << of_95 << ", 99% within " << of_99 << ", most "
+                  << differences.back() << "\n";
+        const bool within = sum <= most_mean_difference * differences.size() &&
+                            of_95 <= most_difference_of_95 && of_99 <= most_difference_of_99;
+        differences.clear();
+        return within;
+    };
+    for (const uint16_t unit : units)
+        for (const std::size_t first_point : {body_square, owner_square})
+            compare_square(dressed, finished, square_of(draw_of(unit), first_point), 0);
+    // The palette holds no colour within the limit of one block, whatever
+    // the light.
+    (void)within_the_limit("the squares");
 
     // Being built, with a twentieth left, and then damaged to half: the
     // two frames, each read at the named points of both commanders.
@@ -1046,9 +1179,6 @@ int Runtime::check_pack_surfaces(const fs::path& example) {
 
     // The model and its two pictures alone give the same frame as the whole
     // pack: nothing else of a pack is drawn here.
-    std::string alone = without_key(manifest, "materials:", true);
-    for (const char* face : {"armpanel3", "corve01b", "armpanel2", "armpanel1", "graynoise3"})
-        alone = without_key(alone, std::string("  - original: ") + face + "\n", true);
     install(alone);
     const Shown models_alone = reread_frame(Renderer::software);
     require(
@@ -1056,6 +1186,22 @@ int Runtime::check_pack_surfaces(const fs::path& example) {
         "the pack's pictures, ground, sun or shaders changed Software's frame"
     );
     std::cout << "pack surfaces: Software draws the whole pack as its model alone\n";
+
+    // The building's bright square, lit.
+    install_bright();
+    const Shown bright_software = reread_frame(Renderer::software);
+    const Square bright_square = square_of(draw_of(building), body_square, bright_piece);
+    for (std::size_t block = 0; block < bright_blocks.size(); ++block) {
+        const auto at = bright_square.pixel(body_points[block].place);
+        std::cout << "pack surfaces: bright block " << said(bright_blocks[block]) << " shows "
+                  << said(bright_frame.at(at[0], at[1])) << " in Full 3D and "
+                  << said(bright_software.at(at[0], at[1])) << " in Software\n";
+    }
+    compare_square(bright_frame, bright_software, bright_square, 2);
+    require(
+        within_the_limit("the building's bright square"),
+        "Full 3D's bright colours on the lit building are not Software's"
+    );
 
     // Hardware 2D presents what the processor drew: the same battlefield.
     Presenter second{*this, nullptr, options_.headless_check, accelerated_.on, accelerated_.rung};
