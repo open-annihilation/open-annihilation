@@ -256,6 +256,49 @@ struct TerrainPicturePlan {
     uint32_t tiles_across, uint32_t tiles_down, uint32_t texels_per_map_pixel, uint32_t chunk_limit
 );
 
+/// The texels per map pixel of a picture that covers a tile grid.
+///
+/// @param tiles_across tile columns
+/// @param tiles_down tile rows
+/// @param picture the picture
+/// @return the whole scale, 1 to max_texels_per_map_pixel; 0 for a picture
+///     that is not packed rgba8 of the grid's size at such a scale
+[[nodiscard]] uint32_t covering_scale(
+    uint32_t tiles_across, uint32_t tiles_down, const materials::Picture& picture
+) noexcept;
+
+/// Copies the texels a chunk's texture holds, every one opaque: ground has
+/// nothing under it to show through.
+///
+/// @param picture a picture with a covering_scale
+/// @param declared that scale
+/// @param plan the plan made of it (plan_terrain_picture)
+/// @param chunk one of the plan's chunks
+/// @param[out] out the chunk's texels, its width times its height times four bytes
+void copy_covering_chunk(
+    const materials::Picture& picture,
+    uint32_t declared,
+    const TerrainPicturePlan& plan,
+    const TerrainPictureChunk& chunk,
+    std::span<uint8_t> out
+) noexcept;
+
+/// Writes one tile of a covering picture at one texel a map pixel, each the
+/// mean of the texels over that pixel, opaque.
+///
+/// @param picture a picture with a covering_scale
+/// @param declared that scale
+/// @param tile_x the tile's column in the grid
+/// @param tile_y the tile's row
+/// @param[out] out tile_edge rows of tile_edge texels of four bytes
+void average_covering_tile(
+    const materials::Picture& picture,
+    uint32_t declared,
+    uint32_t tile_x,
+    uint32_t tile_y,
+    std::span<uint8_t> out
+) noexcept;
+
 /// The picture installed for a map's terrain, or the caller's own bytes
 /// when none applies.
 ///

@@ -2994,6 +2994,24 @@ Ticks run: 1470 of 1470.
       endif()
     endforeach()
 
+    # A pack's pictures of a unit's skin, a flame and the whole map in a Full
+    # 3D battle, from above and turned. Software and Hardware 2D show none,
+    # the match is the same with the pack, and the frame without the pack
+    # comes back once it is removed.
+    oa_add_kingdoms_native_check(native-kingdoms-packs ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_packs.py"
+      card $<TARGET_FILE:oa-game>
+      --game kingdoms --headless-check --skip-intro --mute --seed 7)
+    oa_add_kingdoms_native_check(native-kingdoms-packs-turned ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_packs.py"
+      turned $<TARGET_FILE:oa-game>
+      --game kingdoms --headless-check --skip-intro --mute --seed 7)
+    foreach(check IN ITEMS native-kingdoms-packs native-kingdoms-packs-turned)
+      if(TEST ${check})
+        set_tests_properties(${check} PROPERTIES TIMEOUT 300 PROCESSORS 3)
+      endif()
+    endforeach()
+
     # A battle at Enhanced anti-aliasing 2x and 4x, from above, zoomed out and
     # turned: the card's picture, reduced from the level's samples, against
     # Software's and against the same view at 8x, and no seam along a tile's edge.

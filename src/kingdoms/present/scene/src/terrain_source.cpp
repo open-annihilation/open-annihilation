@@ -61,6 +61,7 @@ void bind_terrain_source(
     source.cell = square_at;
     source.indices = section_indices;
     source.height = height_at;
+    source.name = binding.name;
     source.light = binding.light.enabled ? &binding.light : nullptr;
 }
 

@@ -7,11 +7,14 @@
 #include "match_turned.hpp"
 #include "match_setup.hpp"
 
+#include "oa/kingdoms/data/defs_units/categories.hpp"
 #include "oa/kingdoms/present/live.hpp"
+#include "oa/present/shader_packs/unit_shading.hpp"
 #include "oa/sim/sight.hpp"
 
 #include <algorithm>
 #include <cstddef>
+#include <cstring>
 #include <string>
 #include <utility>
 
@@ -66,6 +69,28 @@ const oa::app::LivePictureHooks* live_table(const GroundPicture* picture) {
     return &picture->choice->live;
 }
 
+/// Says what a type of the match is, for a graphics pack's unit shader.
+oa::present::shader_packs::TypeFacts type_facts(const void* context, uint32_t type) {
+    const auto& unit = static_cast<const Setup*>(context)->types.units.at(type);
+    const auto& name = unit.def.unitname;
+    return {
+        oa::present::shader_packs::name_number(unit.assets.side),
+        oa::present::shader_packs::name_number({name, strnlen(name, sizeof(name))}),
+        unit.def.max_damage
+    };
+}
+
+/// Tells whether a type of the match is in the category a shader names.
+bool type_tagged(const void* context, uint32_t type, const char* tag) {
+    const auto& setup = *static_cast<const Setup*>(context);
+    data::defs_units::CategoryLookup lookup{setup.types, setup.active_types.categories};
+    const auto names = lookup.names();
+    const auto* mask = names.category(names.context, tag);
+    constexpr uint32_t word_bits = 32;
+    return mask != nullptr && type / word_bits < mask->size() &&
+           ((*mask)[type / word_bits] >> (type % word_bits) & 1U) != 0;
+}
+
 /// Has the turned picture made of the frame just walked.
 ///
 /// @param[in,out] state the match
@@ -102,6 +127,15 @@ oa::app::LiveStop draw_walked(Setup& state, GroundPicture& picture, std::string&
     view.sun_shadows = state.camera->sun_shadows();
     view.supersample = picture.supersample;
     view.name = "kingdoms";
+    const oa::present::shader_packs::TypeSource types{
+        &state,
+        state.types.units.data(),
+        picture.match,
+        static_cast<uint32_t>(state.types.units.size()),
+        type_facts,
+        type_tagged
+    };
+    view.types = &types;
     turned.pixels.resize(
         static_cast<std::size_t>(view.width) * static_cast<std::size_t>(view.height)
     );

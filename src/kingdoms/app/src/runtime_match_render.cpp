@@ -39,6 +39,7 @@
 #include "oa/kingdoms/present/view/projection.hpp"
 #include "oa/kingdoms/sim/core/battle.hpp"
 #include "oa/kingdoms/sim/features/events.hpp"
+#include "oa/kingdoms/sim/health/experience.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
 #include "oa/kingdoms/sim/map/terrain.hpp"
 #include "oa/kingdoms/sim/script/calls.hpp"
@@ -744,7 +745,23 @@ void draw_match_model(void* context, present::model::ModelView view) {
         .opacity = object.use_opacity && !mixes_half
                        ? std::optional(model::overlay::alpha(double(object.opacity) * 255))
                        : std::nullopt,
-        .silhouette = object.silhouette != 0
+        .silhouette = object.silhouette != 0,
+        .condition = {
+            .health = unit.health,
+            .damage_countdown = unit.attach_extra,
+            .kills = unit.kill_count,
+            .cloaked = (unit.flags & OA_KINGDOMS_UNIT_CLOAKED) != 0,
+            .veterancy = placed ? std::nullopt
+                                : std::optional(
+                                      static_cast<uint32_t>(std::max(
+                                          sim::health::veteran_level(
+                                              unit, type, active.walk_state.veteran_limit
+                                          ),
+                                          0
+                                      ))
+                                  ),
+            .to_build = unit.build_remaining
+        }
     };
     MatchPainter painter{indexed, active, request};
     painter.drawn = drawn;

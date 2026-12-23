@@ -18,6 +18,7 @@ Target `oa-present-card-scene` (`oa::present::card_scene`):
 | Header | What it holds |
 |---|---|
 | `oa/present/card_scene/battle_stage.hpp` | one battle's pages, and the order its frame's draws reach the stages |
+| `oa/present/card_scene/materials_stage.hpp` | an installed graphics pack's pictures of a battle: its faces, sprites and ground, by the names the frame carries |
 | `oa/present/card_scene/function_test.hpp` | what a renderer must draw correctly before a battle is drawn on it |
 | `oa/present/card_scene/runtime_full.hpp` | what the sprite and model stages share, their inputs and counts |
 | `oa/present/card_scene/full_fog.hpp` | the fog of war on the card: greyed, dithered, black and Classic passes |
@@ -37,6 +38,11 @@ stages. A caller that needs only a header links
 `oa-present-card-scene-includes`.
 
 The terrain stage (`terrain_stage.cpp`, `oa/present/card_scene/full_terrain.hpp`) draws the quads of an atlas built from a `scene::TerrainSource`. `app-full-terrain` checks it.
+`MaterialsStage` answers for a face's texture name, a sprite's
+`scene::PictureName` and the terrain source's name. A game that names none
+draws its own pictures, as does a frame with no pack installed. Total
+Annihilation's battles read a pack through their own stages in `src/app`.
+
 The tests under `tests/` need no game. `app-full-sprites`, `app-full-models`
 and `app-full-effects` hold the stages to Total Annihilation's own pictures,
 so they stay with it in `src/app`. `kingdoms-app-renderer-ladder` and

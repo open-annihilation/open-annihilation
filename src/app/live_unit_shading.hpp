@@ -32,6 +32,16 @@ present::shader_packs::UnitShading* bind_live_unit_shading(
     const data::match_rules::MatchRulesView& rules
 );
 
+/// As above, over the unit types a game describes itself, for one whose
+/// units carry their own veteran level.
+///
+/// @param lookup the installed packs the live picture bound; null for none
+/// @param types the match's unit types
+/// @return the bound set, or null
+present::shader_packs::UnitShading* bind_live_unit_shading(
+    const present::materials::Lookup* lookup, const present::shader_packs::TypeSource& types
+);
+
 /// Binds no unit shaders: Software and Hardware 2D draw none.
 void unbind_live_unit_shading() noexcept;
 

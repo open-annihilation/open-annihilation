@@ -134,11 +134,15 @@ Kingdoms, that archer, from the base game's archives: `objects3d/araarch.3do`
 The string is the sequence name, case-folded, with no extension. When a
 picture is drawing replacements, `sprite_picture` asks the lookup for that
 name and for the frame the original animation is showing. The animation's
-durations decide which frame that is. No built-in renderer draws a
-replacement sprite yet (recorded, not used by any picture): no row of
-`renderer_table` claims programmable materials.
+durations decide which frame that is.
 
-The picture may be any size. A whole scale is canvas pixels per original
+Kingdoms' Full 3D draws the picture in place of the frame, stretched over
+the frame's own width and height with the hotspot where it was. A frame
+the game puts together from layers keeps its own picture. Total
+Annihilation draws no replacement sprite yet.
+
+A tool that draws into a canvas of its own calls `draw_sprite_frame`, whose
+rules follow. The picture may be any size. A whole scale is canvas pixels per original
 pixel, from 1 to 4, the range truecolour terrain uses for texels per map
 pixel. A scale of 0 or more than 4 draws nothing. The sprite's box on the
 canvas is the palette frame's width and height times the scale. The place
@@ -662,9 +666,9 @@ Full 3D compiles each shader on the machine that runs it, the first time it
 draws, for the graphics interface it draws with: SPIR-V for Vulkan, and
 Metal shading language 2.1 for Metal. Software and Hardware 2D
 never run a shader and draw as they do without one, and a machine that never
-reaches Full 3D never compiles one. Kingdoms' Full 3D does not yet draw
-units on the graphics card, so a Kingdoms pack's shaders are read and
-checked but not run. A build made without the shader compiler refuses every
+reaches Full 3D never compiles one. Kingdoms' Full 3D runs a pack's shaders
+while the camera is turned; its view from straight above draws those units
+without them, at any zoom. A build made without the shader compiler refuses every
 shader with one line in the log.
 
 A shader that cannot be read or checked when the pack is read, or that does

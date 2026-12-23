@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <iterator>
 #include <utility>
 #include <vector>
@@ -224,6 +225,17 @@ gaf::Sequence* AnimationCache::sequence(oa_ref32 ref) {
         file.bytes = {};
     }
     return &sequence;
+}
+
+const gaf::Sequence* AnimationCache::sequence_of(const gaf::Frame& frame) const noexcept {
+    const std::less<const gaf::Frame*> before;
+    for (const File& file : files_)
+        for (const gaf::Sequence& sequence : file.archive.sequences) {
+            const auto* const first = sequence.frames.data();
+            if (!before(&frame, first) && before(&frame, first + sequence.frames.size()))
+                return &sequence;
+        }
+    return nullptr;
 }
 
 uint16_t* AnimationCache::repeat_flags(oa_ref32 ref) {

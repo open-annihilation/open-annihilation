@@ -334,9 +334,52 @@ void test_pack_game() {
     std::filesystem::remove_all(root, removed);
 }
 
+/// A picture over the whole map: its scale, a chunk of it, and a tile of it
+/// at one texel a map pixel.
+void test_covering_parts() {
+    constexpr uint32_t across = 2 * picture_edge;
+    std::vector<uint8_t> pixels(std::size_t{across} * picture_edge * gw::texel_bytes);
+    for (uint32_t y = 0; y < picture_edge; ++y)
+        for (uint32_t x = 0; x < across; ++x) {
+            uint8_t* texel = pixels.data() + (std::size_t{y} * across + x) * gw::texel_bytes;
+            texel[0] = static_cast<uint8_t>(x);
+            texel[1] = static_cast<uint8_t>(y);
+            texel[2] = 7;
+            texel[3] = 50;
+        }
+    materials::Picture picture;
+    picture.width = across;
+    picture.height = picture_edge;
+    picture.pixels = pixels;
+    OA_CHECK(gw::covering_scale(2, 1, picture) == 2);
+    OA_CHECK(gw::covering_scale(1, 1, picture) == 0 && gw::covering_scale(4, 2, picture) == 1);
+    picture.format = materials::PixelFormat::palette8;
+    OA_CHECK(gw::covering_scale(2, 1, picture) == 0);
+    picture.format = materials::PixelFormat::rgba8;
+
+    // Every chunk holds the picture's own texels, opaque.
+    const auto plan = gw::plan_terrain_picture(2, 1, 2, 48);
+    OA_CHECK(plan.chunks.size() > 1);
+    for (const auto& chunk : plan.chunks) {
+        std::vector<uint8_t> copied(std::size_t{chunk.width} * chunk.height * gw::texel_bytes);
+        gw::copy_covering_chunk(picture, 2, plan, chunk, copied);
+        const uint8_t* last = copied.data() + copied.size() - gw::texel_bytes;
+        OA_CHECK(copied[0] == chunk.x && copied[1] == chunk.y && copied[3] == 255);
+        OA_CHECK(last[0] == chunk.x + chunk.width - 1 && last[1] == chunk.y + chunk.height - 1);
+    }
+    // The second tile starts at texel 64. Texels 64 and 65 make its first
+    // pixel, and 126 and 127 its last.
+    std::vector<uint8_t> tile(std::size_t{gw::tile_edge} * gw::tile_edge * gw::texel_bytes);
+    gw::average_covering_tile(picture, 2, 1, 0, tile);
+    const uint8_t* last = tile.data() + tile.size() - gw::texel_bytes;
+    OA_CHECK(tile[0] / 2 == 32 && tile[1] <= 1 && tile[2] == 7 && tile[3] == 255);
+    OA_CHECK(last[0] / 2 == 63 && last[1] / 2 == 31 && last[2] == 7 && last[3] == 255);
+}
+
 } // namespace
 
 int main() {
+    test_covering_parts();
     test_stored_frame();
     test_lookup();
     test_tile_pictures();

@@ -74,6 +74,8 @@ void report_turned(
            << counts.ground << " ground triangles, " << counts.models << " models, "
            << counts.sprites << " sprites, " << counts.shadows << " shadows, " << counts.particles
            << " points, " << counts.lines << " lines";
+    if (counts.shaded > 0)
+        report << ", " << counts.shaded << " units by a pack's shader";
     if (counts.supersample > 1)
         report << ", " << counts.supersample << 'x' << counts.supersample << " samples a pixel";
     report << ".\n";

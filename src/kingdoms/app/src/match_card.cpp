@@ -13,6 +13,7 @@
 #include "oa/present/card_scene/full_supersampling.hpp"
 #include "oa/present/card_scene/full_terrain.hpp"
 #include "oa/present/card_scene/function_test.hpp"
+#include "oa/present/card_scene/materials_stage.hpp"
 #include "oa/present/gpu_world/terrain_atlas.hpp"
 #include "oa/present/scene/frame.hpp"
 #include "oa/present/scene/render_profile.hpp"
@@ -68,6 +69,7 @@ struct BattleCard::Parts {
     CardMemory memory{};
     card::Executor executor{};
     scene::BattleStage stage{executor};
+    scene::MaterialsStage materials{}; ///< an installed graphics pack's pictures
     gw::TerrainAtlas atlas{};
     std::vector<card::PageHandle> ground{};
     uint64_t match{}; ///< the match whose ground the pages hold; 0 for none
@@ -100,6 +102,13 @@ struct BattleCard::Parts {
         match = 0;
     }
 
+    /// Empties the pages that hold the pictures of the match, the pack's too.
+    void empty_pages() {
+        materials.close(executor);
+        stage.destroy_pages();
+        stage.end_match();
+    }
+
     void free_target() noexcept {
         executor.destroy_target(target);
         target = {};
@@ -130,8 +139,7 @@ void BattleCard::Parts::ensure_ground(const CardView& view) {
     if (match == view.match)
         return;
     free_ground();
-    stage.destroy_pages();
-    stage.end_match();
+    empty_pages();
     const auto* terrain = view.profile->terrain;
     if (terrain == nullptr)
         throw Stopped{{CardStop::refused, "the match has no map"}};
@@ -259,6 +267,12 @@ void BattleCard::Parts::draw(const CardView& view) {
     }
     ensure_ground(view);
     ensure_target(view);
+    // A pack installed or turned off since the last picture leaves none of
+    // its pictures, nor the game's under their names, on the pages.
+    if (materials.follow(*view.profile)) {
+        stage.destroy_pages();
+        stage.end_match();
+    }
     // Anti-aliasing: the battlefield goes through the world target at the
     // factor the row asks for, as far as the card and the machine allow.
     const auto through = plan_world(view);
@@ -289,15 +303,21 @@ void BattleCard::Parts::draw(const CardView& view) {
                            : ft::plan_terrain_draw(view.zoom, false);
     counts = {};
     counts.supersample = through.factor;
-    for (std::size_t i = 0; i < plan.pass_count; ++i) {
+    const auto* const ground_scissor = fine ? nullptr : &battlefield;
+    // A pack's picture of the map stands in for every tile.
+    const bool pictured = materials.ensure_ground(
+        executor, *view.profile->terrain, texture_limit, &Parts::fits, this
+    );
+    if (pictured)
+        counts.terrain += materials.append_ground(frame, land, canvas, ground_scissor);
+    for (std::size_t i = 0; !pictured && i < plan.pass_count; ++i) {
         // Between whole zooms the ground is filtered: a texel covers no whole
         // number of the picture's pixels.
         auto pass = plan.passes[i];
         if (plan.through_target)
             pass.sampling = card::Sampling::linear;
-        counts.terrain += ft::append_terrain_tiles(
-            frame, atlas, ground, land, pass, canvas, fine ? nullptr : &battlefield
-        );
+        counts.terrain +=
+            ft::append_terrain_tiles(frame, atlas, ground, land, pass, canvas, ground_scissor);
     }
 
     scene::StageInputs inputs{};
@@ -313,6 +333,7 @@ void BattleCard::Parts::draw(const CardView& view) {
     sprites.view.target_factor = through.factor;
     sprites.view.truncate_geometry = executor.capabilities().geometry_truncates;
     sprites.view.keeps_fractions = true;
+    inputs.materials = &materials;
     inputs.models.draws = view.frame;
     inputs.models.policy = view.profile->model;
     inputs.models.blend_steps = view.profile->blend_steps;
@@ -455,6 +476,7 @@ void BattleCard::close() noexcept {
     auto& parts = *parts_;
     if (parts.executor.is_open()) {
         parts.free_ground();
+        parts.materials.close(parts.executor);
         parts.stage.destroy_pages();
         parts.free_target();
         supersampling::destroy_world_target(parts.executor, parts.world);

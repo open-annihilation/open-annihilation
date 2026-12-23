@@ -77,6 +77,12 @@ class AnimationCache {
     /// @return the sequence, or null for an invalid slot
     [[nodiscard]] formats::gaf::Sequence* sequence(oa_ref32 ref);
 
+    /// Finds the animation that holds a frame. A layer of a frame is in none.
+    /// @param frame a frame of a sequence this cache returned
+    /// @return the sequence, or null for any other frame
+    [[nodiscard]] const formats::gaf::Sequence*
+    sequence_of(const formats::gaf::Frame& frame) const noexcept;
+
     /// Looks up an animation's repeat flags without decoding its pixels.
     /// @param ref sequence slot
     /// @return the sequence's flags, or null for an invalid slot

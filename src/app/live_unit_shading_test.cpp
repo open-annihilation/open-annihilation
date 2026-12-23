@@ -71,6 +71,24 @@ int main() {
     OA_CHECK(shaders::bound_unit_shading() == nullptr);
     OA_CHECK(lookup->install_shaders({flash}, pack).status == materials::InstallStatus::installed);
     OA_CHECK(bind() != nullptr);
+    // Types a game describes itself are read again only for another match.
+    int reads = 0;
+    shaders::TypeSource types;
+    types.context = &reads;
+    types.count = 1;
+    types.revision = 1;
+    types.facts = [](const void* context, uint32_t) {
+        ++*static_cast<int*>(const_cast<void*>(context));
+        return shaders::TypeFacts{0, 0, 200};
+    };
+    types.tagged = [](const void*, uint32_t, const char*) { return false; };
+    const auto* described = oa::app::bind_live_unit_shading(lookup, types);
+    OA_CHECK(described != nullptr && described == shaders::bound_unit_shading());
+    OA_CHECK(oa::app::bind_live_unit_shading(lookup, types) == described && reads == 1);
+    if (described != nullptr)
+        OA_CHECK(described->inputs({.health = 50}, 0, {}, 0).health == 0.25F);
+    types.revision = 2;
+    OA_CHECK(oa::app::bind_live_unit_shading(lookup, types) == described && reads == 2);
     lookup->clear();
     OA_CHECK(bind() == nullptr);
     OA_CHECK(shaders::bound_unit_shading() == nullptr);

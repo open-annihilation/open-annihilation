@@ -5,8 +5,9 @@ saved games and network play alone. Models and their own pictures are
 for every renderer: Software, Hardware 2D and Full 3D draw a pack's models
 with the pictures their `surfaces` name and their owner's colour. Full 3D
 also draws replacement textures, terrain, effects and shaders, and a
-pack's map `suns`. In Kingdoms the same three renderers draw a pack's
-models, and none draws its other parts yet. For installation and the
+pack's map `suns`. Kingdoms draws the same parts, except that its Full
+3D runs shaders only while the camera is turned, and draws no
+whole-picture effects yet. For installation and the
 switches in Settings, see
 [Playing with graphics packs](../graphics-packs/playing-with-graphics-packs.md).
 
@@ -1191,9 +1192,9 @@ Metal. Keep these current limits in mind:
 - **A shaded unit shows above water.** Because shaded units are drawn in a
   pass after the finished scene (so they can sample `oa_scene`), a unit
   drawn by a shader appears over water rather than beneath it.
-- **Full 3D only, and not yet in Kingdoms.** Software and Hardware 2D
-  never run shaders, and Total Annihilation: Kingdoms reads and checks a
-  pack's shaders but does not run them yet.
+- **Full 3D only.** Software and Hardware 2D never run shaders. Total
+  Annihilation: Kingdoms runs them while the camera is turned, and not in
+  its view from straight above at any zoom.
 
 ## 10. Whole-picture effects and bundling in a mod
 
@@ -1253,11 +1254,12 @@ To check a replacement Lodestone, try it in Software, Hardware 2D and
 Full 3D. Check its [team colours](#giving-a-model-its-own-pictures-and-team-colours)
 with two different owners.
 
-**Current status in Kingdoms:** Total Annihilation: Kingdoms draws a
-pack's models and nothing else of it yet. `oa-tool pack`, `oa-tool check`
-and the installer accept and check a Kingdoms pack's texture
-replacements, covering terrain, effects and `shaders` folders, and
-Kingdoms does not draw them.
+**Current status in Kingdoms:** Full 3D draws a pack's texture
+replacements, covering terrain and sprite pictures from every camera, and
+its shaders while the camera is turned. A texture that carries
+a team's logo keeps the game's own picture. A sprite takes the name of its
+sequence, such as `mediflame` for a flame on a burning tree. The `effects`
+list is accepted and checked, and Kingdoms does not draw it yet.
 
 For a map's covering terrain picture, supply one `rgba8` picture sized
 `(tiles * 32 * scale)` on each side (`scale` 1, 2, 3 or 4) fitting within

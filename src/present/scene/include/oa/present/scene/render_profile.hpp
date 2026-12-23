@@ -201,4 +201,29 @@ struct GameRenderProfile {
     const CursorSet* cursors{};
 };
 
+/// Gives the one colour that stands for a team: the middle shade of the
+/// indices it is drawn in (GameRenderProfile::team_ramp).
+///
+/// @param profile the game's rules
+/// @param palette the palette of the set, four bytes an entry
+/// @param colour_set which of the game's sets of colours
+/// @param team the team colour
+/// @return red, green and blue, or none where the game has no shades for it
+[[nodiscard]] inline std::optional<std::array<uint8_t, 3>> team_middle_colour(
+    const GameRenderProfile& profile,
+    std::span<const uint8_t> palette,
+    uint8_t colour_set,
+    uint8_t team
+) {
+    if (profile.team_ramp == nullptr)
+        return std::nullopt;
+    const auto ramp = profile.team_ramp(profile.context, colour_set, team);
+    if (ramp.empty())
+        return std::nullopt;
+    const std::size_t at = std::size_t{ramp[ramp.size() / 2]} * 4;
+    if (at + 4 > palette.size())
+        return std::nullopt;
+    return std::array{palette[at], palette[at + 1], palette[at + 2]};
+}
+
 } // namespace oa::present

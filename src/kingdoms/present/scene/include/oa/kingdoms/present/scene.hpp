@@ -6,6 +6,7 @@
 #pragma once
 
 #include "oa/kingdoms/present/scene/frame.hpp"
+#include "oa/kingdoms/present/scene/materials.hpp"
 #include "oa/kingdoms/present/scene/model_archive.hpp"
 #include "oa/kingdoms/present/scene/render_profile.hpp"
 #include "oa/kingdoms/present/scene/replay.hpp"

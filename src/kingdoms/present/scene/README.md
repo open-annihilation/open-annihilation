@@ -9,6 +9,7 @@ Target `oa-kingdoms-present-scene`, umbrella header `oa/kingdoms/present/scene.h
 | `oa/kingdoms/present/scene/frame.hpp` | `KingdomsFrame` and the recorders that fill it |
 | `oa/kingdoms/present/scene/replay.hpp` | the device's drawing of a frame |
 | `oa/kingdoms/present/scene/terrain_source.hpp` | `TerrainBinding` and `bind_terrain_source`, a map as the shared `oa::present::scene::TerrainSource` |
+| `oa/kingdoms/present/scene/materials.hpp` | the names a graphics pack gives a map and a frame of a sequence by |
 | `oa/kingdoms/present/scene/render_profile.hpp` | `KingdomsRenderProfile`, the game's `oa::present::GameRenderProfile` |
 
 ## The frame

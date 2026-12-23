@@ -1110,6 +1110,13 @@ void compare(const PictureFindCase& c) {
         OA_CHECK(call.arguments[0].offset == c.result.offset);
         const auto* sequence = pictures.sequence(found);
         OA_CHECK(sequence && sequence->frames.at(0).palette_handle == call.arguments[1].offset);
+        // Each of its frames is found in it again, and a copy of one is not.
+        if (!sequence)
+            continue;
+        for (const auto& frame : sequence->frames)
+            OA_CHECK(pictures.sequence_of(frame) == sequence);
+        const auto copy = sequence->frames.at(0);
+        OA_CHECK(pictures.sequence_of(copy) == nullptr);
     }
 }
 

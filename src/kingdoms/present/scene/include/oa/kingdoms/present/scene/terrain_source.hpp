@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string>
 
 namespace oa::kingdoms::present::scene {
 
@@ -31,6 +32,9 @@ struct TerrainBinding {
     const uint8_t* heights{};
     std::size_t height_stride{1}; ///< bytes from one cell's height to the next
     uint64_t revision{};          ///< TerrainSource::revision of the map as it stands
+    /// The map file's name in the archives (map_archive_name), which a pack
+    /// may give the ground another picture by; empty for none.
+    std::string name{};
     /// The sun an installed pack gives the map, off for none.
     oa::present::materials::MapLight light{};
 };

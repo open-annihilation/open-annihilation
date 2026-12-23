@@ -4,6 +4,7 @@
 #include "match_display.hpp"
 
 #include "match_radar.hpp"
+#include "oa/kingdoms/data/defs_effects/animations.hpp"
 #include "oa/kingdoms/present/core/render_core_14.hpp"
 #include "oa/kingdoms/ui/hud.hpp"
 #include "oa/kingdoms/ui/hud/plates.hpp"
@@ -162,7 +163,7 @@ void MatchSoftware::bind_health(ui::hud::BattleFrameDisplay& target) {
                 false,
                 oa::present::scene::PackedFormat::argb1555
             };
-            plate.leaf = {&picture, nullptr, &plate.packed, oa::present::PictureUse::effect};
+            plate.leaf = {&picture, nullptr, &plate.packed, oa::present::PictureUse::effect, {}};
         }
         leave();
     }
@@ -224,7 +225,13 @@ void MatchSoftware::upload_animation(const formats::gaf::Sequence& sequence, boo
                      : oa::present::scene::PackedFormat::argb1555
         };
         // These colours are the picture's own, so no palette is read for them.
-        loaded.leaf = {&loaded.picture, nullptr, &loaded.packed, oa::present::PictureUse::effect};
+        loaded.leaf = {
+            &loaded.picture,
+            nullptr,
+            &loaded.packed,
+            oa::present::PictureUse::effect,
+            present::scene::picture_name(sequence, cel)
+        };
         keep_leaf(*this, loaded);
     }
     leave();
@@ -276,7 +283,9 @@ const present::core::Picture& MatchSoftware::bind_indexed(
     constexpr uint8_t bound_picture = 3;
     picture.encoding = bound_picture;
     picture.after_child_draw_mode = pixels.refer(pixels.context, &binding);
-    loaded.leaf = {&picture, &loaded.rendered, nullptr, *use};
+    loaded.leaf = {&picture, &loaded.rendered, nullptr, *use, {}};
+    if (const auto* sequence = named ? named->sequence_of(cel) : nullptr)
+        loaded.leaf.name = present::scene::picture_name(*sequence, cel);
     keep_leaf(*this, loaded);
     return picture;
 }

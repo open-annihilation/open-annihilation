@@ -164,6 +164,7 @@ uint32_t record_mesh(
     mesh.piece_still = true;
     mesh.layered = true;
     mesh.opacity = request.opacity;
+    mesh.condition = request.condition;
     // The index a dying unit is filled with.
     constexpr uint8_t dying = 255;
     if (request.silhouette)

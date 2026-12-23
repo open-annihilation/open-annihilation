@@ -4,6 +4,7 @@
 #include "live_battle.hpp"
 
 #include "live_picture.hpp"
+#include "live_unit_shading.hpp"
 #include "renderer_live_frame.hpp"
 #include "sun_shadow_check.hpp"
 
@@ -12,6 +13,7 @@
 #include "oa/platform/job_pool.hpp"
 #include "oa/present/gpu_world/face_textures.hpp"
 #include "oa/present/gpu_world/sun_shadows.hpp"
+#include "oa/present/gpu_world/terrain_pictures.hpp"
 #include "oa/present/materials/lighting.hpp"
 #include "oa/present/scene/frame.hpp"
 #include "oa/present/scene/render_profile.hpp"
@@ -50,6 +52,41 @@ void pack_pixels(std::span<const uint8_t> rgba, std::span<uint32_t> pixels) {
     }
 }
 
+/// Gives the picture a graphics pack has for the map, in place of its tiles.
+///
+/// @param terrain the map
+/// @param lookup the installed packs; null for none
+/// @return the picture, or one of no scale
+live::GroundPicture
+ground_picture(const oa::present::scene::TerrainSource& terrain, const materials::Lookup* lookup) {
+    const auto given = gpu::map_terrain_picture(terrain.name, true, lookup);
+    if (lookup == nullptr || !given.enhanced || terrain.cells_x <= 0 || terrain.cells_y <= 0)
+        return {};
+    return {
+        given.picture,
+        gpu::covering_scale(
+            static_cast<uint32_t>(terrain.cells_x),
+            static_cast<uint32_t>(terrain.cells_y),
+            given.picture
+        )
+    };
+}
+
+/// Fills each owner's colour, which a unit shader is handed, from the units
+/// the frame draws.
+void owner_colours(const LiveView& view, live::Inputs& inputs) {
+    const auto& profile = *view.profile;
+    for (const auto& mesh : view.frame->meshes) {
+        if (mesh.scenery || mesh.owner >= inputs.owner_colors.size())
+            continue;
+        const auto colours = profile.colours(profile.context, PictureUse::unit, mesh.colour_set);
+        if (const auto team = oa::present::team_middle_colour(
+                profile, colours.palette, mesh.colour_set, mesh.team
+            ))
+            inputs.owner_colors[mesh.owner] = *team;
+    }
+}
+
 } // namespace
 
 struct LiveBattle::Parts {
@@ -57,6 +94,10 @@ struct LiveBattle::Parts {
     std::unique_ptr<LivePicture> held{std::make_unique<LivePicture>()};
     /// The match the scene's pictures are of; 0 for none.
     uint64_t match{};
+    /// The installed graphics packs' pictures the scene holds
+    /// (materials::Lookup::serial), 0 for none, and the sun they are lit by.
+    uint64_t pictures{};
+    materials::MapLight sun{};
     bool drawn{}; ///< the triangles are those of a picture that was drawn
     LiveMachine machine{};
     /// The drawing threads, made for the first picture; null for one alone.
@@ -129,22 +170,26 @@ LiveStop LiveBattle::Parts::draw(
 ) {
     counts = {};
     drawn = false;
-    if (match != view.match) {
-        forget();
-        match = view.match;
-    }
     const auto& profile = *view.profile;
     const auto* terrain = profile.terrain;
     if (terrain == nullptr) {
         error = "the match has no map";
         return LiveStop::failed;
     }
+    // The packs are those the game bound for this frame. A pack installed or
+    // turned off, or another sun, leaves none of the pictures kept.
+    const auto* const lookup = gpu::bound_drawing_replacements();
+    const uint64_t installed = lookup != nullptr ? lookup->serial() : 0;
+    const auto light = terrain->light != nullptr ? *terrain->light : materials::MapLight{};
+    if (match != view.match || pictures != installed || !materials::same_sun(sun, light)) {
+        forget();
+        match = view.match;
+        pictures = installed;
+        sun = light;
+    }
     auto& parts = held->full;
     const auto colours = profile.colours(profile.context, PictureUse::terrain, 0);
     const auto palette = terrain_palette(colours);
-    // Letting go of the packs' pictures lets go of their sun, so the map's
-    // light is bound after it.
-    gpu::bind_drawing_replacements(nullptr);
     if (terrain->light != nullptr)
         materials::bind_draw_light(*terrain->light);
     else
@@ -170,6 +215,16 @@ LiveStop LiveBattle::Parts::draw(
     inputs.pool = drawing_threads();
     inputs.nanolathe_lighting = false;
     inputs.tick = view.tick;
+    inputs.ground_picture = ground_picture(*terrain, lookup);
+    inputs.pack_sprites = lookup != nullptr;
+    inputs.pack_faces_by_profile = true;
+    auto* const shading =
+        view.types != nullptr ? bind_live_unit_shading(lookup, *view.types) : nullptr;
+    if (view.types == nullptr)
+        unbind_live_unit_shading();
+    inputs.unit_shading = shading;
+    if (inputs.unit_shading != nullptr)
+        owner_colours(view, inputs);
     inputs.new_unit_shadows = false;
     inputs.models_on_card = parts.gpu.shared_device != nullptr ||
                             renderer_live_gpu::opened_device(parts.gpu) != nullptr;
@@ -203,6 +258,7 @@ LiveStop LiveBattle::Parts::draw(
         .compact_coordinates = true
     };
     order.processor_may_draw = true;
+    order.pack_shading = shading;
     order.scene_ready = [&](bool built, const SunLaid* laid, bool) {
         if (!built)
             return;
@@ -213,6 +269,7 @@ LiveStop LiveBattle::Parts::draw(
         counts.particles = scene.particle_count;
         counts.lines = scene.line_count;
         counts.vertices = scene.vertices.size();
+        counts.shaded = static_cast<uint32_t>(scene.shaded_ranges.size());
         if (laid != nullptr && sun_shadow_check_on())
             sun_shadow_report_battle(view.name, scene, laid->shadows);
     };

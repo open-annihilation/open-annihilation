@@ -71,6 +71,9 @@ struct UnitState {
     uint32_t damage_countdown{}; ///< ticks left of a hit's countdown, from damage_countdown_ticks
     uint16_t kills{};            ///< its kills, which the veterancy rule turns into a level
     bool cloaked{};              ///< drawn cloaked
+    /// Its veteran level, in a game whose units carry one; none takes the
+    /// set's rule for `kills`.
+    std::optional<uint32_t> veterancy{};
 };
 
 /// What the set says of one unit type.
@@ -78,6 +81,20 @@ struct TypeFacts {
     uint32_t side{};       ///< name_number of its side
     uint32_t unit_name{};  ///< name_number of its name
     uint32_t max_health{}; ///< its maximum health; 0 for a type with none
+};
+
+/// What a match says of its unit types, as a game gives them to the set.
+struct TypeSource {
+    const void* context{};
+    /// Tells one match's types from another's: the set reads them again when
+    /// either number, or `count`, changes.
+    const void* types{};
+    uint64_t revision{};
+    uint32_t count{}; ///< the types, numbered as UnitState::type_index
+    /// Says what a type is.
+    TypeFacts (*facts)(const void* context, uint32_t type){};
+    /// Tells whether a type is in the category a shader's tag names.
+    bool (*tagged)(const void* context, uint32_t type, const char* tag){};
 };
 
 /// A shader installed from a pack, with the pack's order.
@@ -155,6 +172,15 @@ class UnitShading {
         VeterancyLevel veterancy,
         const void* veterancy_context
     );
+
+    /// Reads what a match says of its unit types: set_types, with each
+    /// type's facts and the tags of every shader installed.
+    ///
+    /// @param source the types
+    /// @param veterancy the level of a type's kills; null gives level 0
+    /// @param veterancy_context handed to `veterancy`
+    void
+    read_types(const TypeSource& source, VeterancyLevel veterancy, const void* veterancy_context);
 
     /// The inputs a unit gives a shader.
     ///

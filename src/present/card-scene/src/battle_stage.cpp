@@ -353,6 +353,8 @@ void BattleStage::emit(StageInputs& inputs, card::CardFrame& frame) {
     profile_ = inputs.sprites.profile;
     gamma_ = inputs.gamma;
     inputs.models.blend_steps = profile_ != nullptr ? profile_->blend_steps : uint8_t{0};
+    inputs.sprites.materials = inputs.materials;
+    inputs.models.materials = inputs.materials;
     frame_colours_.clear();
     if (profile_ != nullptr)
         set_model_colours(list, *profile_, gamma_);

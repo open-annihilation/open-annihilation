@@ -57,6 +57,10 @@ namespace oa::platform::job_pool {
 class Pool;
 } // namespace oa::platform::job_pool
 
+namespace oa::app::card_scene {
+class MaterialsStage;
+} // namespace oa::app::card_scene
+
 namespace oa::app::full {
 
 /// The frame's draw kinds and draws, as the shared frame names them.
@@ -349,6 +353,9 @@ struct SpriteStageInputs {
     const std::array<uint8_t, 256>* gamma{};
     /// The game's rules for its pictures; null leaves every one at its default.
     const oa::present::GameRenderProfile* profile{};
+    /// An installed graphics pack's pictures, which stand in for those of the
+    /// sprites they name; null for none.
+    const card_scene::MaterialsStage* materials{};
 };
 
 /// What the sprite stage did.
@@ -544,6 +551,10 @@ struct ModelFrameInputs {
     /// Colour-only polygons may share an exact-white cell on an adjacent
     /// textured polygon's page, preserving painter order while joining batches.
     bool share_solid_materials{};
+    /// An installed graphics pack's pictures, which stand in for those of the
+    /// faces they name; null for none. A face in its team's colours keeps the
+    /// game's own.
+    card_scene::MaterialsStage* materials{};
 };
 
 /// What the model stage did since it was made, for checks and the frame

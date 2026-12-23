@@ -76,6 +76,8 @@ struct EffectItem {
     /// `world` is the picture's place in the world. A picture without one
     /// has only its `place` in the frame.
     bool in_world{true};
+    /// The picture's name, as scene::SpriteDraw::name has it. It outlives the frame.
+    const scene::PictureName* name{};
 };
 
 /// Where the two games' effect tables differ. A null palette means

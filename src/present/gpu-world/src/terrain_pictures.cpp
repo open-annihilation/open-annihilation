@@ -16,7 +16,7 @@ namespace oa::present::gpu_world {
 namespace {
 
 /// Opaque black: the ground past the map's edges.
-constexpr uint8_t black_alpha = 255;
+constexpr uint8_t opaque_alpha = 255;
 
 /// The least texels a side a chunk may span: one it draws and one of each
 /// neighbour's.
@@ -86,7 +86,7 @@ void write_texel(uint8_t* pixel, uint8_t red, uint8_t green, uint8_t blue, uint8
 
 /// Writes opaque black.
 void write_black(uint8_t* pixel) noexcept {
-    write_texel(pixel, 0, 0, 0, black_alpha);
+    write_texel(pixel, 0, 0, 0, opaque_alpha);
 }
 
 /// A window the frame functions will allocate, or a null frame size.
@@ -149,6 +149,64 @@ TerrainPicturePlan plan_terrain_picture(
         }
     }
     return plan;
+}
+
+uint32_t covering_scale(
+    uint32_t tiles_across, uint32_t tiles_down, const materials::Picture& picture
+) noexcept {
+    if (picture.format != materials::PixelFormat::rgba8)
+        return 0;
+    const uint32_t scale = covering_scale(tiles_across, tiles_down, picture.width, picture.height);
+    const uint64_t bytes = covering_picture_bytes(tiles_across, tiles_down, scale);
+    return scale != 0 && picture.pixels.size() == bytes ? scale : 0;
+}
+
+void copy_covering_chunk(
+    const materials::Picture& picture,
+    uint32_t declared,
+    const TerrainPicturePlan& plan,
+    const TerrainPictureChunk& chunk,
+    std::span<uint8_t> out
+) noexcept {
+    const uint32_t kept = plan.texels_per_map_pixel;
+    uint8_t* texel = out.data();
+    for (uint32_t y = 0; y < chunk.height; ++y) {
+        const std::size_t row =
+            std::size_t{reduced_source_texel(chunk.y + y, declared, kept)} * picture.width;
+        for (uint32_t x = 0; x < chunk.width; ++x, texel += texel_bytes) {
+            const uint8_t* source =
+                picture.pixels.data() +
+                (row + reduced_source_texel(chunk.x + x, declared, kept)) * texel_bytes;
+            write_texel(texel, source[0], source[1], source[2], opaque_alpha);
+        }
+    }
+}
+
+void average_covering_tile(
+    const materials::Picture& picture,
+    uint32_t declared,
+    uint32_t tile_x,
+    uint32_t tile_y,
+    std::span<uint8_t> out
+) noexcept {
+    const uint32_t count = declared * declared;
+    uint8_t* texel = out.data();
+    for (uint32_t y = 0; y < tile_edge; ++y)
+        for (uint32_t x = 0; x < tile_edge; ++x, texel += texel_bytes) {
+            std::array<uint32_t, 3> sum{};
+            for (uint32_t down = 0; down < declared; ++down) {
+                const std::size_t row =
+                    std::size_t{(tile_y * tile_edge + y) * declared + down} * picture.width;
+                const uint8_t* source = picture.pixels.data() +
+                                        (row + (tile_x * tile_edge + x) * declared) * texel_bytes;
+                for (uint32_t across = 0; across < declared; ++across, source += texel_bytes)
+                    for (std::size_t channel = 0; channel < sum.size(); ++channel)
+                        sum[channel] += source[channel];
+            }
+            for (std::size_t channel = 0; channel < sum.size(); ++channel)
+                texel[channel] = static_cast<uint8_t>((sum[channel] + count / 2) / count);
+            texel[sum.size()] = opaque_alpha;
+        }
 }
 
 materials::ResolvedTexture

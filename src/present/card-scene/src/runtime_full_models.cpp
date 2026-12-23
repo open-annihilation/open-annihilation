@@ -40,6 +40,7 @@
 #include "oa/present/card_scene/runtime_full.hpp"
 #include "oa/present/card_scene/full_plane_orders.hpp"
 #include "oa/present/card_scene/full_polygon_shape.hpp"
+#include "oa/present/card_scene/materials_stage.hpp"
 #include "oa/present/card_scene/renderer_model_shading.hpp"
 #include "oa/present/card_scene/renderer_water_shading.hpp"
 #include "oa/present/card_scene/renderer_aircraft_shadow.hpp"
@@ -2499,7 +2500,7 @@ class Emitter {
     /// @param run the primitive
     /// @param prepared the primitive's object, for a stepped texture's frame
     /// @param first_frame whether stepped textures show their first frame
-    /// @param team the owner's team colour
+    /// @param wearer the owner's colours
     /// @param[out] colours where given, set to the pack's picture that
     ///     covers the primitive in colours of its own, when one does
     /// @return the frame, or null for a primitive that has none: a colour
@@ -2510,7 +2511,7 @@ class Emitter {
         const gw::MeshPrimitive& run,
         const MeshObject& prepared,
         bool first_frame,
-        uint8_t team,
+        card_scene::FaceWearer wearer,
         const ColourPicture** colours = nullptr
     ) const;
 
@@ -3292,7 +3293,8 @@ bool Emitter::body_materials(const MeshDraw& drawn, const gw::ModelMesh& mesh) {
                 return false;
             const auto& primitive = mesh.primitives[at];
             if ((primitive.flags & gw::primitive_flag_textured) != 0) {
-                const auto* texture = frame_of(mesh, primitive, prepared, first, drawn.team);
+                const auto* texture =
+                    frame_of(mesh, primitive, prepared, first, {drawn.colour_set, drawn.team});
                 if (texture == nullptr ||
                     (!flat && has_keyed_texels(*texture, in_.policy.texture_key)))
                     return false;
@@ -3826,7 +3828,7 @@ const FacePicture* Emitter::frame_of(
     const gw::MeshPrimitive& run,
     const MeshObject& prepared,
     bool first_frame,
-    uint8_t team,
+    card_scene::FaceWearer wearer,
     const ColourPicture** colours
 ) const {
     if ((run.flags & gw::primitive_flag_textured) == 0 || run.texture == gw::no_texture ||
@@ -3840,7 +3842,7 @@ const FacePicture* Emitter::frame_of(
     }
     size_t index = 0;
     if (texture.kind == gw::TextureKind::team) {
-        index = team;
+        index = wearer.team;
     } else if (texture.kind == gw::TextureKind::animated && !first_frame) {
         if (run.prepared_index >= prepared.faces.size())
             return nullptr;
@@ -3851,6 +3853,13 @@ const FacePicture* Emitter::frame_of(
     }
     if (index >= texture.frames.size())
         return nullptr;
+    if (in_.materials != nullptr && texture.kind != gw::TextureKind::team)
+        if (const ColourPicture* const given =
+                in_.materials->face(texture.name, static_cast<int32_t>(index), wearer)) {
+            if (colours != nullptr)
+                *colours = given;
+            return nullptr;
+        }
     const FacePicture& picture = texture.frames[index];
     return picture.indices != nullptr ? &picture : nullptr;
 }
@@ -3933,9 +3942,15 @@ void Emitter::add_piece_polygons(
         // its own, where no cover hides it.
         const ColourPicture* own_colours = nullptr;
         if (textured) {
-            texture = cover != nullptr
-                          ? cover
-                          : frame_of(mesh, run, prepared, first_frame, drawn.team, &own_colours);
+            texture = cover != nullptr ? cover
+                                       : frame_of(
+                                             mesh,
+                                             run,
+                                             prepared,
+                                             first_frame,
+                                             {drawn.colour_set, drawn.team},
+                                             &own_colours
+                                         );
             if ((texture == nullptr && own_colours == nullptr) ||
                 (cover != nullptr && run.corner_count > quad_corner_count))
                 continue;

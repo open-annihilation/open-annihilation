@@ -360,7 +360,8 @@ does not copy the canvas. The name it asks the lookup for is the sequence
 name. The frame is the one the original animation is showing, so the
 picture changes when that animation's duration runs out and not before. The
 palette frame still gives the size and the hotspot. No built-in
-renderer calls this.
+renderer calls this: Full 3D takes the picture itself from
+`sprite_picture` and draws it on the card over the sprite's own box.
 
 A truecolour picture may be any size. A whole scale is canvas pixels per
 original pixel, from 1 to 4, the range truecolour terrain uses for texels

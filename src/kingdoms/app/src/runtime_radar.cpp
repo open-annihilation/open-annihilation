@@ -113,6 +113,7 @@ void bind_radar_textures(Setup& setup, RadarRenderer& renderer) {
     setup.software.emplace(setup.window_width, setup.window_height, setup.radar_images.access());
     setup.software->owner = &setup;
     setup.software->profile = &setup.profile.rules;
+    setup.software->named = &setup.animations;
     // The match uses paired fills. Mixed shroud cells scale by the clear fraction.
     setup.software->backend.fast_fill = true;
     setup.software->bind_input(setup.battle);

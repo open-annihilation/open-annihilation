@@ -178,6 +178,7 @@ void bind_terrain_picture(Setup& state) {
     ground.heights = state.plots.empty() ? nullptr : &state.plots.front().height;
     ground.height_stride = sizeof(sim::map::MapPlot);
     ground.revision = oa::present::scene::new_terrain_revision();
+    ground.name = present::scene::map_archive_name(state.selected.strings[1]);
     if (state.picture)
         ground.light = installed_sun(state.picture->graphics, state.selected.strings[1]);
     present::scene::bind_terrain_source(state.profile.terrain_source, ground);

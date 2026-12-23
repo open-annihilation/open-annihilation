@@ -34,6 +34,7 @@ target_link_libraries(oa-present-card-scene
 if(OA_BUILD_PLATFORM)
   target_sources(oa-present-card-scene PRIVATE src/runtime_full_sprites.cpp
     src/runtime_full_models.cpp src/full_effects.cpp src/battle_stage.cpp src/function_test.cpp
+    src/materials_stage.cpp
     src/world_target.cpp)
   target_link_libraries(oa-present-card-scene
     PUBLIC oa-app-card-executor
@@ -89,6 +90,14 @@ if(BUILD_TESTING AND TARGET oa-app-card-executor)
   target_link_libraries(oa-present-card-scene-stage-test PRIVATE oa-present-card-scene-test-card oa-options)
   add_test(NAME present-card-scene-stage COMMAND oa-present-card-scene-stage-test)
   set_tests_properties(present-card-scene-stage PROPERTIES TIMEOUT 60)
+
+  # A graphics pack's pictures of a face, a sprite and a map, in place of the
+  # game's own, and gone with the pack.
+  add_executable(oa-present-card-scene-materials-test tests/materials_stage_test.cpp)
+  target_link_libraries(oa-present-card-scene-materials-test PRIVATE
+    oa-present-card-scene-test-card oa-options)
+  add_test(NAME present-card-scene-materials COMMAND oa-present-card-scene-materials-test)
+  set_tests_properties(present-card-scene-materials PROPERTIES TIMEOUT 60)
 endif()
 
 if(BUILD_TESTING AND TARGET oa-app-card-executor)

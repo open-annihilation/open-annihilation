@@ -7,11 +7,13 @@ add_library(oa-kingdoms-present-scene
   include/oa/kingdoms/present/scene.hpp
   include/oa/kingdoms/present/scene/device_state.hpp
   include/oa/kingdoms/present/scene/frame.hpp
+  include/oa/kingdoms/present/scene/materials.hpp
   include/oa/kingdoms/present/scene/model_archive.hpp
   include/oa/kingdoms/present/scene/render_profile.hpp
   include/oa/kingdoms/present/scene/replay.hpp
   include/oa/kingdoms/present/scene/terrain_source.hpp
   src/frame.cpp
+  src/materials.cpp
   src/mesh_draws.cpp
   src/model_archive.cpp
   src/render_profile.cpp

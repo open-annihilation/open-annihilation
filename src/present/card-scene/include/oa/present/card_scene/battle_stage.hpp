@@ -12,6 +12,7 @@
 #include "oa/app/card.hpp"
 #include "oa/app/card/executor.hpp"
 #include "oa/present/card_scene/full_fog.hpp"
+#include "oa/present/card_scene/materials_stage.hpp"
 #include "oa/present/card_scene/runtime_full.hpp"
 #include "oa/present/gpu_world/sprite_pages.hpp"
 #include "oa/present/gpu_world/terrain_atlas.hpp"
@@ -109,8 +110,11 @@ struct StageInputs {
     /// The frame, the view, the sight, the gamma and the game's rules, whose
     /// colours are read for every set the frame names.
     full::SpriteStageInputs sprites;
-    full::ModelFrameInputs models;        ///< the frame and the models' rules
-    float gamma{1.0F};                    ///< the display gamma of the pictures' colours
+    full::ModelFrameInputs models; ///< the frame and the models' rules
+    float gamma{1.0F};             ///< the display gamma of the pictures' colours
+    /// An installed graphics pack's pictures, followed for this frame
+    /// (MaterialsStage::follow); null for none.
+    MaterialsStage* materials{};
     SceneHook hook{};                     ///< the caller's own draws; empty for none
     oa::platform::job_pool::Pool* pool{}; ///< the drawing threads; null for none
 };

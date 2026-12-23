@@ -21,8 +21,8 @@ namespace shaders = present::shader_packs;
 struct Held {
     shaders::UnitShading shading{};
     uint64_t shader_generation{};
-    const UnitDef* unit_defs{};
-    uint32_t unit_def_count{};
+    /// The types it has read; without functions, none.
+    shaders::TypeSource types{};
     /// The match's rules as the veterancy hook reads them.
     data::match_rules::MatchRulesView rules{};
 };
@@ -44,31 +44,60 @@ uint32_t level_of(const void* context, uint16_t type_index, uint16_t kills) {
     return sim::unit_health::veterancy_level(rules, type_index, kills);
 }
 
-/// Reads what the match's unit types say into the set.
-void read_types(Held& held, const World& world, const data::defs::CategoryRegistry& categories) {
-    const auto installed = held.shading.shaders();
-    std::vector<shaders::TypeFacts> facts(world.unit_def_count);
-    std::vector<uint32_t> tag_words(std::size_t{world.unit_def_count} * installed.size(), 0);
-    for (uint32_t type = 0; type < world.unit_def_count; ++type) {
-        const UnitDef& def = world.unit_defs[type];
-        facts[type].side = shaders::name_number(field_text(def.side));
-        facts[type].unit_name = shaders::name_number(field_text(def.unit_name));
-        facts[type].max_health = def.max_damage;
-        for (std::size_t shader = 0; shader < installed.size(); ++shader) {
-            const auto& tags = installed[shader].shader.tags;
-            uint32_t word = 0;
-            for (std::size_t tag = 0; tag < tags.size(); ++tag) {
-                const data::defs::CategoryMask* mask =
-                    data::defs::category_registry_find(&categories, tags[tag].c_str());
-                if (mask != nullptr && data::defs::category_mask_contains(mask, def.type_id))
-                    word |= uint32_t{1} << tag;
-            }
-            tag_words[std::size_t{type} * installed.size() + shader] = word;
-        }
+/// A match's unit types and categories, as the set reads them.
+struct WorldTypes {
+    const World& world;
+    const data::defs::CategoryRegistry& categories;
+};
+
+/// Says what a type of the match is.
+shaders::TypeFacts world_facts(const void* context, uint32_t type) {
+    const UnitDef& def = static_cast<const WorldTypes*>(context)->world.unit_defs[type];
+    return {
+        shaders::name_number(field_text(def.side)),
+        shaders::name_number(field_text(def.unit_name)),
+        def.max_damage
+    };
+}
+
+/// Tells whether a type of the match is in a category.
+bool world_tagged(const void* context, uint32_t type, const char* tag) {
+    const auto& types = *static_cast<const WorldTypes*>(context);
+    const data::defs::CategoryMask* mask =
+        data::defs::category_registry_find(&types.categories, tag);
+    return mask != nullptr &&
+           data::defs::category_mask_contains(mask, types.world.unit_defs[type].type_id);
+}
+
+/// Binds the installed shaders over a match's types, reading what changed.
+shaders::UnitShading* bind_over(
+    const present::materials::Lookup* lookup,
+    const shaders::TypeSource& types,
+    shaders::UnitShading::VeterancyLevel veterancy
+) {
+    Held& held = held_shading();
+    if (lookup == nullptr) {
+        unbind_live_unit_shading();
+        return nullptr;
     }
-    held.shading.set_types(std::move(facts), std::move(tag_words), level_of, &held.rules);
-    held.unit_defs = world.unit_defs;
-    held.unit_def_count = world.unit_def_count;
+    const uint64_t generation = lookup->shader_generation();
+    if (held.shader_generation != generation) {
+        held.shading.set_shaders(lookup->installed_shaders());
+        held.shader_generation = generation;
+        held.types = {};
+    }
+    if (held.shading.shaders().empty()) {
+        shaders::bind_unit_shading(nullptr);
+        return nullptr;
+    }
+    if (held.types.facts != types.facts || held.types.types != types.types ||
+        held.types.revision != types.revision || held.types.count != types.count) {
+        held.shading.read_types(types, veterancy, &held.rules);
+        held.types = types;
+        held.types.context = nullptr; // the caller's, gone once it returns
+    }
+    shaders::bind_unit_shading(&held.shading);
+    return &held.shading;
 }
 
 } // namespace
@@ -79,26 +108,18 @@ shaders::UnitShading* bind_live_unit_shading(
     const data::defs::CategoryRegistry& categories,
     const data::match_rules::MatchRulesView& rules
 ) {
-    Held& held = held_shading();
-    if (lookup == nullptr) {
-        unbind_live_unit_shading();
-        return nullptr;
-    }
-    held.rules = rules;
-    const uint64_t generation = lookup->shader_generation();
-    if (held.shader_generation != generation) {
-        held.shading.set_shaders(lookup->installed_shaders());
-        held.shader_generation = generation;
-        held.unit_defs = nullptr;
-    }
-    if (held.shading.shaders().empty()) {
-        shaders::bind_unit_shading(nullptr);
-        return nullptr;
-    }
-    if (held.unit_defs != world.unit_defs || held.unit_def_count != world.unit_def_count)
-        read_types(held, world, categories);
-    shaders::bind_unit_shading(&held.shading);
-    return &held.shading;
+    held_shading().rules = rules;
+    const WorldTypes types{world, categories};
+    return bind_over(
+        lookup,
+        {&types, world.unit_defs, 0, world.unit_def_count, world_facts, world_tagged},
+        level_of
+    );
+}
+
+shaders::UnitShading*
+bind_live_unit_shading(const present::materials::Lookup* lookup, const shaders::TypeSource& types) {
+    return bind_over(lookup, types, nullptr);
 }
 
 void unbind_live_unit_shading() noexcept {

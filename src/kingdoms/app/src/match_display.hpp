@@ -27,6 +27,10 @@
 #include <optional>
 #include <vector>
 
+namespace oa::kingdoms::data::defs_effects {
+class AnimationCache;
+} // namespace oa::kingdoms::data::defs_effects
+
 namespace oa::kingdoms::app {
 
 struct GroundPicture;
@@ -85,6 +89,9 @@ struct MatchSoftware {
     const KingdomsGame* game{};
     /// The game's palettes, for indexed pictures. Outlives the display.
     const oa::present::GameRenderProfile* profile{};
+    /// The match's animations, which name their frames. Null leaves the
+    /// indexed ones without a name. Outlives the display.
+    const data::defs_effects::AnimationCache* named{};
 
     /// The battlefield as the walk leaves it. Its draws borrow the live
     /// textures and pictures until the next walk begins.

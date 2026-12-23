@@ -85,6 +85,9 @@ struct LeafPicture {
     const oa::formats::gaf::RenderedFrame* frame{};    ///< null for a file of colours
     const oa::present::scene::PackedPicture* packed{}; ///< null for a file of indices
     oa::present::PictureUse use{oa::present::PictureUse::feature};
+    /// What the game's files name it (picture_name), empty for one no pack
+    /// may replace.
+    oa::present::scene::PictureName name{};
 };
 
 /// Finds what the match uploaded to its device.
@@ -133,6 +136,7 @@ struct MeshRequest {
     const oa::present::scene::FacePicture* cover{}; ///< as MeshDraw::cover
     std::optional<uint8_t> opacity{};               ///< as MeshDraw::opacity
     bool silhouette{};                              ///< it dies, and shows one index
+    oa::present::scene::MeshCondition condition{};  ///< as MeshDraw::condition
     bool shows_cached{true};                        ///< the device draws its cached pieces
     bool shows_moving{true};                        ///< and the others
     /// As MeshDraw::pose_revision, for a model whose pose the match can tell

@@ -11,6 +11,7 @@
 #include "world_draws.hpp"
 #include "oa/present/card_scene/body_lod_counts.hpp"
 #include "scene_model_work_counts.hpp"
+#include "oa/present/materials.hpp"
 #include "oa/present/scene/terrain_source.hpp"
 #include "oa/platform/job_pool.hpp"
 
@@ -52,6 +53,9 @@ struct TerrainGrid {
     uint32_t attribute_height{}; ///< height cells down
     uint32_t tile_width{};       ///< tiles across
     uint32_t tile_height{};      ///< tiles down
+    /// A graphics pack's picture covers the map (Inputs::ground_picture), so
+    /// each place is a tile of its own.
+    bool covered{};
     /// Tiles along one edge of each of the source's pictures.
     uint32_t picture_tiles{};
     /// The tiles the source's pictures hold. A place without a picture names
@@ -830,10 +834,27 @@ struct Scene {
     std::vector<renderer_live_gpu::Vertex> detail_water{};
 };
 
+/// A picture a graphics pack gives a map's ground, which covers every tile.
+struct GroundPicture {
+    present::materials::Picture picture{}; ///< rgba8, `texels_per_pixel` times the map's size
+    uint32_t texels_per_pixel{};           ///< gpu_world::covering_scale; 0 for no picture
+};
+
 /// Read-only frame inputs. The planner owns all model and sprite references.
 struct Inputs {
     /// The map's cells, pictures and heights. Required.
     const present::scene::TerrainSource* terrain{};
+    /// The picture drawn in place of `terrain`'s. A caller that changes it
+    /// empties the scene first.
+    GroundPicture ground_picture{};
+    /// The pictures of a graphics pack stand in for those of the sprites
+    /// they name (present::scene::SpriteDraw::name).
+    bool pack_sprites{};
+    /// A graphics pack's picture also covers a face lit by its shade rows, in
+    /// a game whose every finished model is lit so, and its team mask takes
+    /// the team's middle shade (present::team_middle_colour). False keeps the
+    /// game's own on such a face, and mixes in the colour of the team's dot.
+    bool pack_faces_by_profile{};
     /// The scene's copy of `terrain`, which build() takes; a caller leaves it
     /// null.
     const TerrainGrid* map{};

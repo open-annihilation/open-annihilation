@@ -23,6 +23,10 @@ namespace scene {
 struct Frame;
 struct TerrainSource;
 } // namespace scene
+
+namespace shader_packs {
+struct TypeSource;
+}
 } // namespace oa::present
 
 namespace oa::app {
@@ -74,7 +78,10 @@ struct LiveView {
     int32_t width{};
     int32_t height{};
     LiveSight sight{};
-    uint32_t tick{};        ///< the simulation's time
+    uint32_t tick{}; ///< the simulation's time
+    /// The match's unit types, which an installed graphics pack's unit
+    /// shaders ask about; null draws every unit as the game does.
+    const oa::present::shader_packs::TypeSource* types{};
     bool sun_shadows{true}; ///< the player has the map's sun cast shadows, where it has one
     /// The samples along each axis of a pixel the Enhanced anti-aliasing row
     /// asks the picture to be drawn with: 1 for none.
@@ -94,6 +101,7 @@ struct LiveCounts {
     /// The samples along each axis of a pixel the picture was drawn with and
     /// reduced from; 1 for one drawn straight.
     uint32_t supersample{1};
+    uint32_t shaded{}; ///< units an installed graphics pack's shader drew
     /// The processor drew it, in the order the scene lists its triangles, for
     /// a check on a machine without a graphics device.
     bool by_processor{};

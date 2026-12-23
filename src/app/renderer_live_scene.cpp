@@ -23,6 +23,8 @@
 #include "oa/present/rle.hpp"
 #include "oa/present/gpu_world/face_textures.hpp"
 #include "oa/present/gpu_world/model_meshes.hpp"
+#include "oa/present/gpu_world/sprite_pictures.hpp"
+#include "oa/present/gpu_world/terrain_pictures.hpp"
 #include "oa/present/materials/lighting.hpp"
 #include "oa/ui/hud/shared_views.hpp"
 #include "oa/base/float_precision.hpp"
@@ -42,6 +44,7 @@
 #include <memory>
 #include <mutex>
 #include <new>
+#include <numeric>
 #include <cmath>
 #include <optional>
 #include <span>
@@ -414,6 +417,28 @@ std::optional<SpriteArt> art_of(const SpriteDraw& sprite) noexcept {
     return std::nullopt;
 }
 
+/// Returns the picture a graphics pack gives in place of a sprite's, drawn
+/// over the sprite's own box.
+///
+/// @param in the frame
+/// @param sprite the sprite
+/// @return the picture, rgba8; one of no width where there is none
+present::materials::Picture given_picture(const Inputs& in, const SpriteDraw& sprite) {
+    if (!in.pack_sprites || sprite.name == nullptr || sprite.name->sequence.empty())
+        return {};
+    const auto given = present::gpu_world::sprite_picture(
+        sprite.name->sequence,
+        sprite.name->frame,
+        true,
+        present::gpu_world::bound_drawing_replacements()
+    );
+    const auto& picture = given.picture;
+    const std::size_t bytes = std::size_t{picture.width} * picture.height * channels;
+    const bool whole = given.enhanced && bytes != 0 && picture.pixels.size() == bytes &&
+                       picture.format == present::materials::PixelFormat::rgba8;
+    return whole ? picture : present::materials::Picture{};
+}
+
 /// Tells whether a texel of a sprite's picture shows, counted row by row.
 bool covers(const SpriteDraw& sprite, std::size_t texel) noexcept {
     if (sprite.frame == nullptr)
@@ -439,10 +464,11 @@ present::shader_packs::UnitState pack_unit_state(const MeshDraw& mesh) noexcept 
     return {
         static_cast<uint16_t>(mesh.type),
         mesh.condition.health,
-        mesh.to_build,
+        std::max(mesh.to_build, mesh.condition.to_build),
         mesh.condition.damage_countdown,
         mesh.condition.kills,
-        mesh.condition.cloaked
+        mesh.condition.cloaked,
+        mesh.condition.veterancy
     };
 }
 
@@ -471,10 +497,13 @@ bool whole_terrain(const present::scene::TerrainSource& source) noexcept {
 /// holds them at its revision.
 ///
 /// @param source the terrain, whole (whole_terrain)
+/// @param covered a graphics pack's picture covers the map
 /// @param[in,out] grid the scene's copy
-void take_terrain(const present::scene::TerrainSource& source, TerrainGrid& grid) {
-    if (grid.context == source.context && grid.revision == source.revision && grid.revision != 0)
+void take_terrain(const present::scene::TerrainSource& source, bool covered, TerrainGrid& grid) {
+    if (grid.context == source.context && grid.revision == source.revision && grid.revision != 0 &&
+        grid.covered == covered)
         return;
+    grid.covered = covered;
     grid.context = source.context;
     grid.revision = source.revision;
     grid.tile_width = static_cast<uint32_t>(source.cells_x);
@@ -494,6 +523,11 @@ void take_terrain(const present::scene::TerrainSource& source, TerrainGrid& grid
                 static_cast<int32_t>(row) * cell_edge
             ));
     grid.tile_indices.resize(std::size_t{grid.tile_width} * grid.tile_height);
+    if (covered) {
+        grid.tile_count = static_cast<uint32_t>(grid.tile_indices.size());
+        std::iota(grid.tile_indices.begin(), grid.tile_indices.end(), 0U);
+        return;
+    }
     auto tile = grid.tile_indices.begin();
     for (int32_t row = 0; row < source.cells_y; ++row)
         for (int32_t column = 0; column < source.cells_x; ++column) {
@@ -513,13 +547,18 @@ void take_terrain(const present::scene::TerrainSource& source, TerrainGrid& grid
 /// @param tile the tile (TerrainGrid::tile_indices)
 /// @param[out] room holds them where the picture is wider than the tile
 /// @return the indices, good until the source is next asked; none for a tile
-///     whose picture is not there
+///     whose picture is not there. A map a graphics pack's picture covers has
+///     no indices, and each of its tiles gives the same ones
 std::span<const uint8_t>
 tile_art(const Inputs& in, uint64_t tile, std::array<uint8_t, terrain_tile_bytes>& room) {
     const auto& map = *in.map;
     const auto& source = *in.terrain;
     if (tile >= map.tile_count)
         return {};
+    if (map.covered) {
+        room.fill(0);
+        return room;
+    }
     const uint32_t each = map.picture_tiles * map.picture_tiles;
     const auto* picture = source.indices(source.context, static_cast<uint32_t>(tile / each));
     if (picture == nullptr)
@@ -533,6 +572,30 @@ tile_art(const Inputs& in, uint64_t tile, std::array<uint8_t, terrain_tile_bytes
     for (std::size_t row = 0; row < static_cast<std::size_t>(tile_edge); ++row)
         std::copy_n(corner + row * side, tile_edge, room.begin() + row * tile_edge);
     return room;
+}
+
+/// A tile of the picture that covers the map, one texel a map pixel.
+using CoveringTile = std::array<uint8_t, terrain_tile_bytes * channels>;
+
+/// Gives a tile's colours where a graphics pack's picture covers the map.
+///
+/// @param in the frame, its grids taken
+/// @param key the tile's key: its number by three, and its fog
+/// @param[out] room holds them
+/// @return the colours, or null for a map drawn from its own tiles
+const uint8_t* covering_tile(const Inputs& in, uint64_t key, CoveringTile& room) {
+    const auto& map = *in.map;
+    if (!map.covered)
+        return nullptr;
+    const auto tile = static_cast<uint32_t>(key / 3);
+    present::gpu_world::average_covering_tile(
+        in.ground_picture.picture,
+        in.ground_picture.texels_per_pixel,
+        tile % map.tile_width,
+        tile / map.tile_width,
+        room
+    );
+    return room.data();
 }
 
 /// Tells whether a packed tile's art is the map's as it is now.
@@ -1842,6 +1905,8 @@ struct TerrainFill {
 /// @param pixels the tile's palette indices
 /// @param fog black for undiscovered ground
 /// @param rect the square, whose top left levels are its edge / 2 pixels wide
+/// @param covering the tile's own colours, drawn in place of its indices
+///     (covering_tile) in sight and out of it; null for none
 void terrain_texels(
     uint8_t* texture,
     uint32_t texture_width,
@@ -1849,7 +1914,8 @@ void terrain_texels(
     const PaletteBytes& grey,
     std::span<const uint8_t> pixels,
     Fog fog,
-    AtlasRect rect
+    AtlasRect rect,
+    const uint8_t* covering
 ) {
     const uint32_t detail = rect.width / 2;
     const auto pixel_at = [&](uint32_t x, uint32_t y) {
@@ -1867,10 +1933,13 @@ void terrain_texels(
         const auto& colours = variant == 0 ? palette : grey;
         const uint32_t origin = variant * detail;
         for (std::size_t pixel = 0; pixel < tile_pixels; ++pixel) {
-            const auto index = static_cast<std::size_t>(pixels[pixel]) * palette_entry_bytes;
+            const uint8_t* const colour =
+                covering != nullptr ? covering + pixel * channels
+                                    : colours.data() + static_cast<std::size_t>(pixels[pixel]) *
+                                                           palette_entry_bytes;
             for (uint32_t channel = 0; channel < 3; ++channel)
                 sums[pixel * channels + channel] =
-                    fog == Fog::black ? uint32_t{0} : colours[index + channel];
+                    fog == Fog::black ? uint32_t{0} : colour[channel];
             sums[pixel * channels + 3] = 255;
         }
         // The sums hold blocks of factor pixels a side, blocks of them across.
@@ -1921,6 +1990,7 @@ void terrain_texels(
 /// @param palette the tile's colours
 /// @param grey the colours of ground out of sight
 /// @param pixels the tile's palette indices
+/// @param covering the tile's colours in place of them (terrain_texels)
 /// @param fog black for undiscovered ground
 /// @param edge the square's edge, full_terrain_square or smaller
 /// @param moving how a moving camera's ground finds room (terrain_square)
@@ -1933,6 +2003,7 @@ AtlasRect terrain_material(
     const PaletteBytes& palette,
     const PaletteBytes& grey,
     std::span<const uint8_t> pixels,
+    const uint8_t* covering,
     Fog fog,
     uint32_t edge = full_terrain_square,
     MovingRoom* moving = nullptr,
@@ -1946,7 +2017,14 @@ AtlasRect terrain_material(
         fills->push_back({key, rect, fog});
     else
         terrain_texels(
-            scene.texture_rgba.data(), scene.texture_width, palette, grey, pixels, fog, rect
+            scene.texture_rgba.data(),
+            scene.texture_width,
+            palette,
+            grey,
+            pixels,
+            fog,
+            rect,
+            covering
         );
     ++scene.texture_revision;
     // A spare square, anywhere in the atlas, is uploaded alone; one cut from
@@ -3175,8 +3253,15 @@ class PackingTiles {
                 give_back_terrain_square(scene, cached->second.rectangle);
                 scene.terrain_materials.erase(cached);
             }
+            CoveringTile covering;
             const auto rectangle = terrain_material(
-                scene, *in_.palette, scene.terrain_grey_palette, pixels, fog, plan_.packed(key)
+                scene,
+                *in_.palette,
+                scene.terrain_grey_palette,
+                pixels,
+                covering_tile(in_, key, covering),
+                fog,
+                plan_.packed(key)
             );
             if (scene.terrain_materials.size() >= maximum_cached_tiles && !scene.ground_kept)
                 drop_terrain_materials(scene, scene.terrain_passes);
@@ -3386,11 +3471,14 @@ AtlasRect pack_ground_tile(
             give_back_terrain_square(scene, cached->second.rectangle);
             scene.terrain_materials.erase(cached);
         }
+        // A tile whose texels are left to be written takes them then.
+        CoveringTile covering;
         const auto rectangle = terrain_material(
             scene,
             *in.palette,
             scene.terrain_grey_palette,
             pixels,
+            fills != nullptr ? nullptr : covering_tile(in, key, covering),
             fog,
             plan.packed(key),
             room,
@@ -3431,6 +3519,7 @@ void write_terrain_fills(const Inputs& in, Scene& scene, std::vector<TerrainFill
         const std::size_t end = std::min(fills.size(), first + terrain_fill_band_tiles);
         for (std::size_t index = first; index < end; ++index) {
             const auto& fill = fills[index];
+            CoveringTile covering;
             terrain_texels(
                 scene.texture_rgba.data(),
                 scene.texture_width,
@@ -3438,7 +3527,8 @@ void write_terrain_fills(const Inputs& in, Scene& scene, std::vector<TerrainFill
                 scene.terrain_grey_palette,
                 scene.terrain_materials.at(fill.key).pixels,
                 fill.fog,
-                fill.rect
+                fill.rect,
+                covering_tile(in, fill.key, covering)
             );
         }
     });
@@ -4179,7 +4269,8 @@ void decal(
     bool water_receiver = false,
     bool soft_edges = false,
     bool scenery = false,
-    const AtlasRect* grey = nullptr
+    const AtlasRect* grey = nullptr,
+    std::array<float, 2> box = {}
 ) {
     constexpr float surface_lift = 0.05F;
     const auto& scene = pass.scene;
@@ -4190,8 +4281,12 @@ void decal(
         if (opacity == 0)
             return;
     }
-    const float right = left + rect.width * footprint_scale;
-    const float bottom = top + rect.height * footprint_scale;
+    // The map pixels a texel covers: the picture's own size, or the size of
+    // the box a graphics pack's picture is stretched over.
+    const float texel_x = box[0] > 0 ? box[0] / rect.width : footprint_scale;
+    const float texel_y = box[1] > 0 ? box[1] / rect.height : footprint_scale;
+    const float right = left + (box[0] > 0 ? box[0] : rect.width * footprint_scale);
+    const float bottom = top + (box[1] > 0 ? box[1] : rect.height * footprint_scale);
     const auto& map = *in.map;
     // A canonical feature anchor selects its world footprint even where two
     // surfaces overlap in the original painted projection. Shadow images without
@@ -4271,8 +4366,8 @@ void decal(
                         p.x,
                         h,
                         p.y + (anchor ? anchor_lift : p.height * height_lift),
-                        (rect.x + (p.x - left) / footprint_scale) / scene.texture_width,
-                        (rect.y + (p.y - top) / footprint_scale) / scene.texture_height,
+                        (rect.x + (p.x - left) / texel_x) / scene.texture_width,
+                        (rect.y + (p.y - top) / texel_y) / scene.texture_height,
                         shadow ? 1.0F : brightness_at(in, p.x, painted_y),
                         opacity
                     };
@@ -7495,6 +7590,8 @@ uint16_t running_frame(const MeshFace& face) noexcept {
 /// @param team the team colour it draws with
 /// @param alpha what becomes of each texel's alpha; a picture packed one way
 ///     is not the place of the same picture packed another
+/// @param doubled packs it twice as bright, for a face whose shade is halved
+///     to match
 /// @return the picture's place, or nothing
 std::optional<AtlasRect> installed_face(
     const Inputs& in,
@@ -7504,7 +7601,8 @@ std::optional<AtlasRect> installed_face(
     bool team_face,
     uint16_t animated_frame,
     uint8_t team,
-    PackedAlpha alpha = PackedAlpha::stored
+    PackedAlpha alpha = PackedAlpha::stored,
+    bool doubled = false
 ) {
     const present::gpu_world::FacePicture picture =
         present::gpu_world::card_face_picture(texture_name, team_face, animated_frame);
@@ -7512,7 +7610,12 @@ std::optional<AtlasRect> installed_face(
     const bool indexed = picture.format == present::materials::PixelFormat::palette8;
     if (!picture.pixels.empty()) {
         if (picture.truecolour || indexed) {
-            const present::materials::Colour team_colour = team_draw_colour(in, team);
+            present::materials::Colour team_colour = team_draw_colour(in, team);
+            if (in.pack_faces_by_profile && in.profile != nullptr)
+                if (const auto own = present::team_middle_colour(
+                        *in.profile, materials.colours.palette, materials.colours.set, team
+                    ))
+                    team_colour = {(*own)[0], (*own)[1], (*own)[2]};
             uint64_t place = face_place_digest(
                 picture.pixels,
                 picture.width,
@@ -7523,6 +7626,13 @@ std::optional<AtlasRect> installed_face(
             );
             if (alpha != PackedAlpha::stored)
                 place = mix_word(place, static_cast<uint64_t>(alpha));
+            // A word no PackedAlpha has, so that the two never share a place.
+            constexpr uint64_t doubled_word = 0x100;
+            if (doubled)
+                place = mix_word(place, doubled_word);
+            // A picture of indices is another in each set of the game's colours.
+            if (indexed && in.pack_faces_by_profile)
+                place = mix_word(place, materials.colours.digest);
             const auto cached = materials.replacements.find(place);
             const auto kept = pass.scene.installed_faces.find(place);
             if (cached != materials.replacements.end())
@@ -7533,7 +7643,7 @@ std::optional<AtlasRect> installed_face(
                 std::vector<uint8_t> lit_storage;
                 std::span<const uint8_t> palette;
                 palette = materials.colours.palette;
-                const std::span<const uint8_t> packed = present::materials::lit_card_pixels(
+                std::span<const uint8_t> packed = present::materials::lit_card_pixels(
                     picture.pixels,
                     picture.width,
                     texture_name,
@@ -7543,6 +7653,14 @@ std::optional<AtlasRect> installed_face(
                     palette,
                     picture.format
                 );
+                if (doubled) {
+                    std::vector<uint8_t> bright(packed.begin(), packed.end());
+                    for (std::size_t at = 0; at < bright.size(); ++at)
+                        if (at % channels != channels - 1)
+                            bright[at] = static_cast<uint8_t>(std::min(255, 2 * int{bright[at]}));
+                    lit_storage = std::move(bright);
+                    packed = lit_storage;
+                }
                 replaced =
                     replacement_material(pass, picture.width, picture.height, packed, place, alpha);
                 if (replaced)
@@ -8988,7 +9106,8 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                 bool banded = false;
                 bool bright = false;
                 // A face an installed pack names takes its picture, as on the
-                // card, unless it is shaded in rows as a building is built.
+                // card, unless it is shaded in rows as a building is built
+                // and its game keeps its own there.
                 // A face of a pack's model that shows the pack's own picture
                 // takes it shaded in rows too, each corner's row darkening it;
                 // its primitive's name is the game's own piece's, and names
@@ -9001,9 +9120,10 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                     if (!installed)
                         continue;
                 } else if (
-                    !own && !colored && !rows && mesh.cover == nullptr && !mesh.silhouette &&
-                    textured
+                    !own && !colored && (!rows || in.pack_faces_by_profile) &&
+                    mesh.cover == nullptr && !mesh.silhouette && textured
                 ) {
+                    bright = rows && *std::max_element(shade_rows.begin(), shade_rows.end()) >= 16;
                     installed = installed_face(
                         in,
                         pass,
@@ -9011,7 +9131,9 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                         source.texture_name,
                         (primitive.flags & present::scene::face_team) != 0,
                         first_frame ? uint16_t{0} : running_frame(primitive),
-                        mesh.team
+                        mesh.team,
+                        PackedAlpha::stored,
+                        bright
                     );
                 }
                 if (installed) {
@@ -10372,6 +10494,7 @@ void sprites(const Inputs& in, Pass& pass, bool ground_pass, std::size_t first, 
         std::array<std::optional<AtlasRect>, 4>>
         prepared;
     std::unordered_map<const present::scene::PackedPicture*, std::optional<AtlasRect>> packed;
+    std::unordered_map<const uint8_t*, std::optional<AtlasRect>> given_places;
     std::unordered_map<const formats::gaf::RenderedFrame*, std::optional<AtlasRect>> grey_frames;
     // The ground is cut and stays as it is for the whole pass.
     GroundIndices own_ground;
@@ -10402,8 +10525,26 @@ void sprites(const Inputs& in, Pass& pass, bool ground_pass, std::size_t first, 
         const unsigned variant =
             (sprite.shadow ? shadow_material : 0) | (light_mask ? light_material : 0);
         const auto& palette = colours_of(scene, sprite.use, sprite.colour_set).palette;
-        auto& cached = sprite.frame != nullptr ? prepared[{sprite.frame, &palette}][variant]
-                                               : packed[sprite.packed];
+        const auto given =
+            sprite.shadow || light_mask ? present::materials::Picture{} : given_picture(in, sprite);
+        std::optional<AtlasRect> own_place;
+        if (given.width != 0) {
+            auto& place = given_places[given.pixels.data()];
+            if (!place)
+                place = replacement_material(
+                    pass,
+                    given.width,
+                    given.height,
+                    given.pixels,
+                    mix_bytes(
+                        mix_word(mix_word(hash_start, given.width), given.height), given.pixels
+                    )
+                );
+            own_place = place;
+        }
+        auto& cached = own_place                 ? own_place
+                       : sprite.frame != nullptr ? prepared[{sprite.frame, &palette}][variant]
+                                                 : packed[sprite.packed];
         if (!cached && sprite.frame == nullptr) {
             cached = packed_material(in, pass, *sprite.packed);
             if (!cached)
@@ -10445,7 +10586,7 @@ void sprites(const Inputs& in, Pass& pass, bool ground_pass, std::size_t first, 
         // view leaves a blended feature's fog to the cell it is drawn in.
         const bool scenery = sprite.on_map && !sprite.shadow && !light_mask;
         const bool ground_fog = scenery && !blended_sprites[index] && sprite.frame != nullptr &&
-                                fog_strength(in.fog, in.sight.dithered).greys;
+                                given.width == 0 && fog_strength(in.fog, in.sight.dithered).greys;
         std::optional<AtlasRect> grey_rect;
         if (ground_fog) {
             auto& cached_grey = grey_frames[sprite.frame];
@@ -10491,7 +10632,10 @@ void sprites(const Inputs& in, Pass& pass, bool ground_pass, std::size_t first, 
                 false,
                 false,
                 scenery,
-                grey_rect ? &*grey_rect : nullptr
+                grey_rect ? &*grey_rect : nullptr,
+                own_place
+                    ? std::array{static_cast<float>(frame.width), static_cast<float>(frame.height)}
+                    : std::array{0.0F, 0.0F}
             );
             ++pass.list.drawn;
             continue;
@@ -10521,9 +10665,14 @@ void sprites(const Inputs& in, Pass& pass, bool ground_pass, std::size_t first, 
                       up
                   )
                 : 0;
-        const auto vertex = [&](float dx, float dy) {
-            const float across = (dx - frame.origin_x) * sprite.effect_scale;
-            const float above = (frame.origin_y - dy) * sprite.effect_scale;
+        // A pack's picture may have more texels than the box it is drawn over.
+        const float texels_across = own_place ? float(rect.width) / frame.width : 1.0F;
+        const float texels_down = own_place ? float(rect.height) / frame.height : 1.0F;
+        const auto vertex = [&](float box_x, float box_y) {
+            const float across = (box_x - frame.origin_x) * sprite.effect_scale;
+            const float above = (frame.origin_y - box_y) * sprite.effect_scale;
+            const float dx = box_x * texels_across;
+            const float dy = box_y * texels_down;
             const bool facing = sprite.world_position.has_value() && !sprite.on_map;
             const float sample_x =
                 sprite.soft_effect ? std::clamp(dx, 0.5F, float(rect.width) - 0.5F) : dx;
@@ -12553,7 +12702,9 @@ bool build(const Inputs& supplied, Scene& scene, std::string& error) {
         find_colours(inputs, scene);
         if (!whole_terrain(*inputs.terrain))
             throw std::runtime_error("experimental renderer received incomplete terrain");
-        take_terrain(*inputs.terrain, scene.terrain_grid);
+        take_terrain(
+            *inputs.terrain, inputs.ground_picture.texels_per_pixel != 0, scene.terrain_grid
+        );
         inputs.map = &scene.terrain_grid;
         for (const auto& draw : inputs.planned)
             if (draw.root_prefix && !root_prefix_supported(inputs, draw, *draw.root_prefix))

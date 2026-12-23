@@ -109,6 +109,13 @@ struct ParticleDraw {
 
 struct PackedPicture;
 
+/// What the game's files name a sprite's picture, which a graphics pack gives
+/// another picture for it by.
+struct PictureName {
+    std::string_view sequence{}; ///< the sequence's name, as its file has it
+    int32_t frame{};             ///< the frame's place in the sequence, from 0
+};
+
 /// A picture drawn at a place on the battlefield.
 struct SpriteDraw {
     /// The rendered picture. Its width, height and origin are the ones it was
@@ -156,6 +163,10 @@ struct SpriteDraw {
     /// from.
     PictureUse use{PictureUse::feature};
     uint8_t colour_set{}; ///< which of the game's sets of colours for that use
+    /// The name a graphics pack may give another picture by, which is drawn
+    /// over this one's box. It outlives the frame. Null: the picture is
+    /// always the game's own.
+    const PictureName* name{};
 };
 
 /// How strongly a frame's explosion flashes light what is under them.
@@ -401,6 +412,11 @@ struct MeshCondition {
     uint32_t damage_countdown{}; ///< ticks its hit still shows
     uint16_t kills{};
     bool cloaked{};
+    /// Its veteran level, in a game that does not work it out from `kills`.
+    std::optional<uint32_t> veterancy{};
+    /// How much of it is still to be built, in a game that shows a building
+    /// in its own way and leaves MeshDraw::to_build at 0.
+    float to_build{};
 };
 
 /// A unit or a 3D feature, posed.

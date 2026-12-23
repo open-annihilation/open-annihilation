@@ -432,6 +432,28 @@ void check_unit_shading() {
     OA_CHECK(inputs.tags == 1);
     OA_CHECK(shading.inputs(unit, 0, {}, 0).tags == 0);
 
+    // A game whose units carry their own level gives that one.
+    unit.veterancy = 7;
+    OA_CHECK(shading.inputs(unit, 1, {}, 0).veterancy == 7);
+    unit.veterancy.reset();
+    // The same types, as a game describes them.
+    shaders::TypeSource source;
+    source.context = &facts;
+    source.count = 3;
+    source.facts = [](const void* context, uint32_t type) {
+        return (*static_cast<const std::vector<shaders::TypeFacts>*>(context))[type];
+    };
+    source.tagged = [](const void*, uint32_t type, const char* tag) {
+        return type == 2 && std::string(tag) == "kbot";
+    };
+    shading.set_types({}, {}, nullptr, nullptr);
+    OA_CHECK(shading.inputs(unit, 1, {}, 0).tags == 0);
+    shading.read_types(source, level_of_kills, &per_level);
+    const shaders::UnitInputs read = shading.inputs(unit, 1, {}, 90);
+    OA_CHECK(read.health == 0.25F && read.side == inputs.side && read.tags == 1);
+    OA_CHECK(read.unit_name == inputs.unit_name && read.veterancy == 2);
+    OA_CHECK(shading.inputs(unit, 0, {}, 0).tags == 0);
+
     // Nothing is chosen until the renderer has compiled a shader.
     OA_CHECK(!shading.choose(unit, {}, 0));
     shading.set_state(2, shaders::ShaderState::ready);

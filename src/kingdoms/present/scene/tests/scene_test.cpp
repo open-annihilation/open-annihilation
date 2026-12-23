@@ -1774,7 +1774,23 @@ void check_team_ramps() {
     OA_CHECK(profile.rules.team_ramp != nullptr);
 }
 
+/// The names a graphics pack gives a map and a frame of a sequence by.
+void check_picture_names() {
+    OA_CHECK(scene::map_archive_name("maps/Iapur Narrows.tnt") == "maps/Iapur Narrows.tnt");
+    OA_CHECK(scene::map_archive_name("C:\\Maps\\Inner Circle.TNT") == "maps/Inner Circle.tnt");
+    OA_CHECK(scene::map_archive_name("St. Elsin") == "maps/St. Elsin.tnt");
+    OA_CHECK(scene::map_archive_name("").empty() && scene::map_archive_name("maps/.tnt").empty());
+    oa::formats::gaf::Sequence flame;
+    flame.name = "flame";
+    flame.frames.resize(3);
+    const auto name = scene::picture_name(flame, flame.frames[2]);
+    OA_CHECK(name.sequence == "flame" && name.frame == 2);
+    const oa::formats::gaf::Frame stranger;
+    OA_CHECK(scene::picture_name(flame, stranger).sequence.empty());
+}
+
 int main() {
+    check_picture_names();
     check_model_archive();
     check_team_ramps();
     check_samples();

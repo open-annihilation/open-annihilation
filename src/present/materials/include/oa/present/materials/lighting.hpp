@@ -36,6 +36,12 @@ struct MapLight {
     uint8_t emissive_strength{0};
 };
 
+/// Tells whether two maps' suns light a picture alike: both off or both on,
+/// from the same place.
+[[nodiscard]] constexpr bool same_sun(const MapLight& a, const MapLight& b) noexcept {
+    return a.enabled == b.enabled && a.sun_x == b.sun_x && a.sun_y == b.sun_y && a.sun_z == b.sun_z;
+}
+
 /// The sun a map's installed pack gives it.
 ///
 /// @param lookup the installed pictures; null has no sun

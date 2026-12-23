@@ -9,6 +9,7 @@
 #include "oa/present/card_scene/runtime_full.hpp"
 
 #include "oa/present/card_scene/full_fog.hpp"
+#include "oa/present/card_scene/materials_stage.hpp"
 #include "oa/present/effects_shared/effects.hpp"
 
 #include "oa/present/world_renderer/world_fog.hpp"
@@ -434,7 +435,8 @@ struct SpriteFrame::Impl {
     /// The fog greys the map sprites it lies on, where their colours have a
     /// gray table.
     bool fog_greys{};
-    std::vector<uint8_t> packed_texels{}; ///< a packed picture's texels as the pages hold them
+    /// The texels of a picture in colours of its own as the pages hold them.
+    std::vector<uint8_t> packed_texels{};
     /// The greyed pass's pieces over the sprite drawn last, kept so that a
     /// frame's sprites reuse its storage.
     std::vector<full_fog::CoverPiece> cover_pieces{};
@@ -487,13 +489,54 @@ struct SpriteFrame::Impl {
                    : gpu::ColourSet{0};
     }
 
+    /// Places the picture a graphics pack gives in place of a sprite's.
+    ///
+    /// @param sprite the sprite, whose key the pages hold it under
+    /// @param picture the pack's picture, rgba8
+    /// @return where it lies, or why it is not there
+    gpu::FrameResult
+    place_given(const SpriteDraw& sprite, const oa::present::materials::Picture& picture) {
+        const gpu::FrameResult held = pages.find(sprite.key, gpu::DrawMode::opaque);
+        if (held.status != gpu::FrameStatus::not_held)
+            return held;
+        constexpr uint32_t opaque = gpu::opaque_alpha;
+        constexpr std::size_t alpha_channel = gpu::texel_bytes - 1;
+        packed_texels.resize(picture.pixels.size());
+        for (std::size_t at = 0; at < packed_texels.size(); at += gpu::texel_bytes) {
+            const uint32_t alpha = picture.pixels[at + alpha_channel];
+            for (std::size_t channel = 0; channel < alpha_channel; ++channel) {
+                const uint8_t colour = picture.pixels[at + channel];
+                const uint32_t shown = inputs.gamma != nullptr ? (*inputs.gamma)[colour] : colour;
+                packed_texels[at + channel] =
+                    static_cast<uint8_t>((shown * alpha + opaque / 2) / opaque);
+            }
+            packed_texels[at + alpha_channel] = static_cast<uint8_t>(alpha);
+        }
+        return pages.texels(
+            sprite.key,
+            static_cast<uint16_t>(picture.width),
+            static_cast<uint16_t>(picture.height),
+            0,
+            0,
+            packed_texels
+        );
+    }
+
     /// Places a sprite's picture on the pages.
     ///
     /// @param sprite the sprite, which has a picture (size_of)
-    /// @param mode how it is drawn; a picture of samples has one way
+    /// @param given the picture a graphics pack gives in its place; one of no width for none
+    /// @param mode how it is drawn; a picture in colours of its own has one way
     /// @param colours the set its indices are read through
     /// @return where it lies, or why it is not there
-    gpu::FrameResult place(const SpriteDraw& sprite, gpu::DrawMode mode, gpu::ColourSet colours) {
+    gpu::FrameResult place(
+        const SpriteDraw& sprite,
+        const oa::present::materials::Picture& given,
+        gpu::DrawMode mode,
+        gpu::ColourSet colours
+    ) {
+        if (given.width != 0)
+            return place_given(sprite, given);
         if (sprite.frame != nullptr)
             return pages.frame(sprite.key, mode, *sprite.frame, colours);
         const gpu::FrameResult held = pages.find(sprite.key, gpu::DrawMode::opaque);
@@ -543,7 +586,11 @@ struct SpriteFrame::Impl {
             return;
         }
         const gpu::ColourSet colours = colours_of(sprite);
-        const bool greys = fog_greys && sprite.frame != nullptr && pages.has_gray_table(colours);
+        const auto given = inputs.materials != nullptr
+                               ? card_scene::MaterialsStage::sprite(sprite.name)
+                               : oa::present::materials::Picture{};
+        const bool indexed = sprite.frame != nullptr && given.width == 0;
+        const bool greys = fog_greys && indexed && pages.has_gray_table(colours);
         const SceneView& view = inputs.view;
         // The frame lies over the map pixels from its place less its
         // origin, where the terrain draws them at the zoom.
@@ -587,13 +634,13 @@ struct SpriteFrame::Impl {
         const bool greyed = cover == full_fog::Cover::whole;
         const auto mode = greyed ? gpu::DrawMode::greyed : gpu::DrawMode::opaque;
         const auto cell = [&](gpu::DrawMode drawn) -> std::optional<Cell> {
-            const gpu::FrameResult found = place(sprite, drawn, colours);
+            const gpu::FrameResult found = place(sprite, given, drawn, colours);
             if (found.status != gpu::FrameStatus::ok)
                 return std::nullopt;
             const card::PageHandle page = hooks.card_page(hooks.context, found.record.page);
             if (page == card::PageHandle{})
                 return std::nullopt;
-            const gpu::ColourSet held = sprite.frame != nullptr ? colours : gpu::ColourSet{0};
+            const gpu::ColourSet held = indexed ? colours : gpu::ColourSet{0};
             placed.push_back({sprite.key, drawn, held, found.record});
             const auto size = static_cast<float>(pages.pages()[found.record.page].size);
             const gpu::TexelRect& rect = found.record.rect;

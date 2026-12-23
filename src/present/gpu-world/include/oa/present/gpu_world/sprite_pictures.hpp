@@ -7,7 +7,8 @@
 // truecolour picture in place of the palette frame the animation is
 // showing. The picture's alpha is its own. The animation's durations still
 // decide which frame is current. This writes into the canvas the caller
-// already holds. No built-in renderer calls it.
+// already holds. No built-in renderer draws into a canvas so: Full 3D asks
+// sprite_picture for the picture and draws it on the card.
 
 #include "oa/formats/gaf.hpp"
 #include "oa/present/materials.hpp"

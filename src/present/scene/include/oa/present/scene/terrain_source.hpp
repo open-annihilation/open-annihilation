@@ -10,6 +10,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <string_view>
 
 namespace oa::present::materials {
 struct MapLight;
@@ -74,6 +75,11 @@ struct TerrainSource {
     /// @param z the map pixel's row
     /// @return the height; 0 where the map has none
     int32_t (*height)(void* context, int32_t x, int32_t z){};
+
+    /// The name a graphics pack may give the map's ground another picture by,
+    /// which covers every cell. It outlives the source. Empty: the cells'
+    /// pictures are always the game's own.
+    std::string_view name{};
 
     /// The map's sun. Null, or a light that is off: no sun and no sun shadow.
     const materials::MapLight* light{};

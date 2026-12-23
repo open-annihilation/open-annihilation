@@ -100,6 +100,25 @@ void UnitShading::set_types(
     veterancy_context_ = veterancy_context;
 }
 
+void UnitShading::read_types(
+    const TypeSource& source, VeterancyLevel veterancy, const void* veterancy_context
+) {
+    std::vector<TypeFacts> facts(source.count);
+    std::vector<uint32_t> tag_words(std::size_t{source.count} * shaders_.size(), 0);
+    for (uint32_t type = 0; type < source.count; ++type) {
+        facts[type] = source.facts(source.context, type);
+        for (std::size_t shader = 0; shader < shaders_.size(); ++shader) {
+            const auto& tags = shaders_[shader].shader.tags;
+            uint32_t word = 0;
+            for (std::size_t tag = 0; tag < tags.size(); ++tag)
+                if (source.tagged(source.context, type, tags[tag].c_str()))
+                    word |= uint32_t{1} << tag;
+            tag_words[std::size_t{type} * shaders_.size() + shader] = word;
+        }
+    }
+    set_types(std::move(facts), std::move(tag_words), veterancy, veterancy_context);
+}
+
 UnitInputs UnitShading::inputs(
     const UnitState& unit, std::size_t shader, std::array<uint8_t, 3> team_colour, uint32_t tick
 ) const noexcept {
@@ -118,7 +137,9 @@ UnitInputs UnitShading::inputs(
         std::min(1.0F, static_cast<float>(unit.damage_countdown) / damage_countdown_ticks);
     inputs.time = static_cast<float>(tick) / ticks_per_second;
     inputs.cloaked = unit.cloaked;
-    inputs.veterancy = veterancy_ != nullptr ? veterancy_(veterancy_context_, type, unit.kills) : 0;
+    inputs.veterancy = unit.veterancy.value_or(
+        veterancy_ != nullptr ? veterancy_(veterancy_context_, type, unit.kills) : 0
+    );
     for (std::size_t channel = 0; channel < team_colour.size(); ++channel)
         inputs.team_colour[channel] = static_cast<float>(team_colour[channel]) / channel_most;
     inputs.side = facts.side;

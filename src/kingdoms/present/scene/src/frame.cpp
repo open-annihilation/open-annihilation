@@ -190,6 +190,7 @@ struct SpriteWalk {
             item.packed = picture.packed;
             item.use = picture.use;
             item.key = reinterpret_cast<uintptr_t>(&picture);
+            item.name = &picture.name;
             item.place = {request.at.x, request.at.y};
             item.terrain_decal = !stands;
             item.half = half;
@@ -207,6 +208,7 @@ struct SpriteWalk {
         draw.packed = picture.packed;
         draw.use = picture.use;
         draw.key = reinterpret_cast<uintptr_t>(&picture);
+        draw.name = &picture.name;
         draw.place = {request.at.x, request.at.y};
         draw.terrain_decal = !stands;
         if (weighted)
