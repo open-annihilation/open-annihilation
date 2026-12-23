@@ -20,6 +20,8 @@
 #include "oa/kingdoms/data/persist/save-02.hpp"
 #include "oa/kingdoms/netgame/lobby/roster.hpp"
 #include "oa/kingdoms/netgame/records.hpp"
+#include "oa/kingdoms/sim/core/phases.hpp"
+#include "oa/kingdoms/sim/core/remote.hpp"
 #include "oa/kingdoms/sim/features/archive.hpp"
 #include "oa/kingdoms/ui/hud/playfield.hpp"
 #include "oa/kingdoms/ui/hud/radar_preview.hpp"
@@ -55,9 +57,16 @@ data::persist::PlayerScoreHooks chapter_scores(Setup& state) {
             return match(owner).pools.at(ref - 1);
         },
         .mission_kind = state.hooks.session_kind,
-        .set_team = [](void*, KingdomsPlayer& player, uint8_t team) { player.group = team; },
-        .team = [](void*, const KingdomsPlayer& player) -> uint8_t {
-            return static_cast<uint8_t>(player.group);
+        .set_team =
+            [](void* owner, KingdomsPlayer& player, uint8_t team) {
+                auto& active = match(owner);
+                auto& info = *player_info(owner, player.player_info);
+                sim::core::phases::info_alliance_mark(info).mark = team;
+                sim::core::remote::sim_rebuild_alliance_rows(active.game, active.load.allies);
+            },
+        .team = [](void* owner, const KingdomsPlayer& player) -> uint8_t {
+            auto& info = *player_info(owner, player.player_info);
+            return sim::core::phases::info_alliance_mark(info).mark;
         }
     };
 }

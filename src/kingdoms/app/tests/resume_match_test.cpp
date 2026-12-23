@@ -41,6 +41,8 @@ namespace {
 constexpr std::size_t saved_tick = 40;
 constexpr std::size_t later_ticks = 2;
 constexpr uint32_t match_seed = 7;
+/// Seed of the original game's traces. The computer player's name depends on it.
+constexpr uint32_t recorded_seed = 1;
 constexpr uint32_t resumed_seats = OA_KINGDOMS_PLAYER_COUNT;
 constexpr const char* recorded_skirmish = "skirmish-aramon.tak";
 constexpr const char* recorded_creon = "skirmish-creon.tak";
@@ -224,6 +226,13 @@ void expect_same(
     OA_CHECK(written == recorded);
 }
 
+/// The saved team of a seat, or -1 when the file has no such seat.
+int32_t saved_team(oa::data::save_bank::Bank& bank, const char* seat) {
+    if (!oa::data::save_bank::bank_open_account(&bank, seat))
+        return -1;
+    return oa::data::save_bank::bank_get_int(&bank, "Team", -1);
+}
+
 void compare_recorded(oa::data::save_bank::Bank& written, const std::filesystem::path& folder) {
     const auto path = folder / recorded_skirmish;
     auto recorded = open_save(path);
@@ -232,6 +241,10 @@ void compare_recorded(oa::data::save_bank::Bank& written, const std::filesystem:
         return;
     expect_same(account_names(written), account_names(*recorded), "accounts");
     expect_same(summary_fields(written), summary_fields(*recorded), "Summary fields");
+    for (const char* seat : {"Player0", "Player1"}) {
+        OA_CHECK(saved_team(*recorded, seat) >= 0);
+        OA_CHECK(saved_team(written, seat) == saved_team(*recorded, seat));
+    }
     const auto saved_radar = radar_bytes(written);
     const auto recorded_radar = radar_bytes(*recorded);
     if (saved_radar != recorded_radar)
@@ -579,6 +592,18 @@ void menu_round_trip(const std::filesystem::path& root) {
     OA_CHECK(players_hold(resumed, resumed_seats));
 }
 
+/// The players' part of the first tick in a trace, empty when it has none.
+std::vector<uint32_t> first_players(const std::filesystem::path& trace) {
+    std::vector<TraceRecord> records;
+    OA_CHECK(read_trace(trace, records));
+    for (const auto& record : records)
+        if (record.word[0] == static_cast<uint32_t>(oa::sim::trace::RecordKind::section) &&
+            record.word[2] == static_cast<uint32_t>(oa::sim::trace::Section::players))
+            return {record.word.begin(), record.word.end()};
+    OA_CHECK(false);
+    return {};
+}
+
 /// The players' part of the first tick of a match whose sixth seat, a vacant
 /// one, has this label in the room.
 std::vector<uint32_t> players_after(const std::filesystem::path& trace, std::string_view label) {
@@ -596,14 +621,7 @@ std::vector<uint32_t> players_after(const std::filesystem::path& trace, std::str
         OA_CHECK(play.begin());
         play.steps(1);
     }
-    std::vector<TraceRecord> records;
-    OA_CHECK(read_trace(trace, records));
-    for (const auto& record : records)
-        if (record.word[0] == static_cast<uint32_t>(oa::sim::trace::RecordKind::section) &&
-            record.word[2] == static_cast<uint32_t>(oa::sim::trace::Section::players))
-            return {record.word.begin(), record.word.end()};
-    OA_CHECK(false);
-    return {};
+    return first_players(trace);
 }
 
 /// A match takes the room's vacant seats with it, down to their labels.
@@ -639,6 +657,134 @@ void resume_recorded_creon(oa::AssetStore& store, const std::filesystem::path& r
         std::cerr << "recorded Creon types: " << types << '\n';
     OA_CHECK(types.find("CRESAGE") != std::string::npos);
     OA_CHECK(players_hold(trace, resumed_seats));
+}
+
+/// Loads a skirmish save by name from the skirmish room and plays a tick.
+void load_from_room(
+    const std::filesystem::path& save, const std::string& name, const std::filesystem::path& trace
+) {
+    namespace menu_keys = oa::kingdoms::app::menu_keys;
+    const auto saves = oa::platform::preferences::default_user_folder() /
+                       std::string(oa::platform::kingdoms().id) /
+                       std::string(oa::platform::application().saves_folder);
+    std::error_code error;
+    std::filesystem::create_directories(saves, error);
+    SavedLeaf leaf{saves / name};
+    std::filesystem::copy_file(
+        save, leaf.path, std::filesystem::copy_options::overwrite_existing, error
+    );
+    OA_CHECK(!error);
+    MenuPlay play;
+    play.run.trace_digest = trace;
+    play.run.seed = recorded_seed;
+    OA_CHECK(play.open_room());
+    play.click(143, 434);
+    OA_CHECK(play.run.chooser != nullptr);
+    if (!play.run.chooser)
+        return;
+    play.key(menu_keys::enter);
+    OA_CHECK(play.run.showing_battle);
+    if (play.run.showing_battle)
+        play.steps(1);
+}
+
+/// Each recorded skirmish goes on with the players the original game has at the
+/// first tick after it loads the same file.
+void recorded_players_go_on(const std::filesystem::path& root) {
+    const auto folder = recorded_saves();
+    if (folder.empty()) {
+        std::cerr << "skipping recorded players: kingdoms-saves is absent\n";
+        return;
+    }
+
+    struct Recorded {
+        const char* file;
+        uint32_t tick;
+        uint32_t players;
+    };
+
+    // Traced from the original game, one run for each file.
+    constexpr Recorded recorded[] = {
+        {"skirmish-aramon.tak", 318, 0xdd72f6f3},
+        {"skirmish-taros.tak", 311, 0x920e0f6b},
+        {"skirmish-veruna.tak", 358, 0x23217bff},
+        {"skirmish-zhon.tak", 339, 0xe9cfac04},
+        {"skirmish-creon.tak", 325, 0xeab31d08},
+    };
+    for (const auto& expected : recorded) {
+        const auto trace = root / (std::string(expected.file) + ".trace");
+        load_from_room(folder / expected.file, expected.file, trace);
+        const auto players = first_players(trace);
+        OA_CHECK(players.size() == 6);
+        if (players.size() != 6)
+            continue;
+        if (players[1] != expected.tick || players[3] != expected.players)
+            std::cerr << expected.file << ": tick " << players[1] << ", players " << std::hex
+                      << players[3] << std::dec << '\n';
+        OA_CHECK(players[1] == expected.tick);
+        OA_CHECK(players[3] == expected.players);
+    }
+}
+
+/// A recorded skirmish whose two players share a team loads with them allied,
+/// and saving it again writes the same teams.
+void teams_survive_a_load(oa::AssetStore& store, const std::filesystem::path& root) {
+    namespace bank = oa::data::save_bank;
+    namespace persist = oa::kingdoms::data::persist;
+    const auto folder = recorded_saves();
+    if (folder.empty()) {
+        std::cerr << "skipping saved teams: kingdoms-saves is absent\n";
+        return;
+    }
+    constexpr int32_t shared_team = 2;
+    const auto source = root / "teams.tak";
+    {
+        auto edited = open_save(folder / recorded_skirmish);
+        OA_CHECK(static_cast<bool>(edited));
+        if (!edited)
+            return;
+        for (const char* seat : {"Player0", "Player1"}) {
+            OA_CHECK(bank::bank_open_account(edited.get(), seat));
+            OA_CHECK(bank::bank_set_int(edited.get(), "Team", shared_team));
+        }
+        const auto sink = bank::stdio_file_sink();
+        OA_CHECK(
+            bank::bank_write_file(
+                edited.get(),
+                source.string().c_str(),
+                persist::savegame_description,
+                true,
+                false,
+                &sink,
+                persist::bank_layout
+            )
+        );
+    }
+    auto rules = oa::kingdoms::app::skirmish_settings();
+    rules.random_start_locations = 0;
+    auto battle = oa::kingdoms::app::begin_battle();
+    const auto opened =
+        oa::kingdoms::app::prepare_skirmish_resume(*battle, source.string().c_str());
+    OA_CHECK(opened.has_value());
+    if (!opened)
+        return;
+    expect_run(play(store, *opened, later_ticks, battle.get(), &rules), "saved teams");
+    const auto again = root / "teams-again.tak";
+    OA_CHECK(oa::kingdoms::app::save_match(*battle, again.string().c_str()));
+    auto written = open_save(again);
+    OA_CHECK(static_cast<bool>(written));
+    if (!written)
+        return;
+    for (const char* seat : {"Player0", "Player1"}) {
+        OA_CHECK(saved_team(*written, seat) == shared_team);
+        std::array<uint8_t, OA_KINGDOMS_PLAYER_RECORD_COUNT> allied{};
+        OA_CHECK(bank::bank_open_blob_name(written.get(), "Alliances"));
+        OA_CHECK(bank::bank_blob_size(written.get()) == static_cast<int32_t>(allied.size()));
+        bank::bank_blob_read(written.get(), allied.data(), static_cast<uint32_t>(allied.size()));
+        OA_CHECK(allied[0] == 1);
+        OA_CHECK(allied[1] == 1);
+        OA_CHECK(allied[2] == 0);
+    }
 }
 
 enum class FoldedSide { written, plain, failed };
@@ -920,6 +1066,8 @@ int main() {
     resume_folded_side(store, root, types);
     resume_recorded(store, root);
     resume_recorded_creon(store, root);
+    recorded_players_go_on(root);
+    teams_survive_a_load(store, root);
     save_chapter(store, root);
     menu_round_trip(root);
     vacant_seats_reach_the_match(root);
