@@ -26,6 +26,26 @@ the shots around it, and `net_send_area_tile_damage` in
 `sim-projectiles-shared` walks Total Annihilation's recorded scenes.
 `kingdoms-sim-features-scatter` holds the Kingdoms ones.
 
+## Contact with one cell
+
+`projectile_plot_contact` and `sim_probe_shot_cell` call `probe_cell` in
+`oa/sim/projectiles_shared/shot_cell.hpp`. Off the map the shot keeps its
+last hit and sample. On the map a linked shot in reach ends the Kingdoms
+test immediately. Total Annihilation also tests the plot.
+
+The mean height is sampled before testing the ground unit, then the air
+unit. Each game supplies its ground test. Both include the ends of the air
+unit's height range. Units-only shots stop testing here.
+
+At the feature top and at ground level, Kingdoms counts equality. Total
+Annihilation requires a lower shot and remembers the last feature cell.
+A bounce negates a quarter of the vertical step. Kingdoms rounds the quarter
+toward zero, Total Annihilation rounds down. Both require a shot strictly
+below sea level to hit water.
+
+`weapon-projectile-contact` and `kingdoms-sim-combat-shots` check these
+boundaries through the games' own records.
+
 ## The pool
 
 `oa/sim/projectiles_shared/shot_pool.hpp` keeps the shots in flight in a

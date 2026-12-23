@@ -8,6 +8,7 @@
 #include "oa/base/game_math.hpp"
 #include "oa/base/rand15.hpp"
 #include "oa/kingdoms/sim/map/terrain.hpp"
+#include "oa/sim/projectiles_shared/shot_cell.hpp"
 #include "oa/sim/projectiles_shared/shot_pool.hpp"
 #include "shot_records.hpp"
 
@@ -62,8 +63,6 @@ constexpr uint32_t k_slot_index_mask = 3u;
 constexpr uint32_t k_slot_flag_shift = 2;
 constexpr uint32_t k_slot_keep_mask = 0xfffcu;
 constexpr uint32_t k_slot_high_keep = 0xff07u;
-constexpr int32_t k_bounce_bias = 3;
-constexpr int32_t k_bounce_shift = 2;
 constexpr uint32_t k_spread_skip_shift = 5;
 constexpr uint32_t k_spread_picture_gate = 0x1ff00u;
 constexpr uint32_t k_mark_primary_shift = 0;
@@ -670,6 +669,116 @@ sim_scatter_weapon_damage(KingdomsShot& shot, KingdomsUnit& unit, float scale, S
     return damage;
 }
 
+namespace {
+
+struct ShotCellAccess {
+    KingdomsShot& shot;
+    ShotEnv& env;
+    const int32_t* live{};
+    const KingdomsWeapon* weapon{};
+
+    /// Clears the previous hit only after a plot is found.
+    void clear_hit() { shot.hit_unit = 0; }
+
+    /// Saves the unit for the impact step.
+    void hit(uint16_t slot) { shot.hit_unit = ref_of(env.units, indexed_unit(env.units, slot)); }
+
+    /// Reads the moved shot's position.
+    shared::Vector position() const { return {shot.live_x, shot.live_y, shot.live_z}; }
+
+    /// Resolves the linked shot in the pool.
+    std::optional<shared::Vector> linked_position() const {
+        if (const auto* slide = shot_from(*env.pool, shot.slide_link))
+            return shared::Vector{slide->live_x, slide->live_y, slide->live_z};
+        return std::nullopt;
+    }
+
+    /// Reads the linked shot test's radius.
+    uint32_t radius() const {
+        return need(weapon_from(env.weapons, shot.weapon), "weapon")->area_of_effect;
+    }
+
+    /// Stores the sample before checking the weapon for map contacts.
+    void sample(int16_t average) {
+        shot.sample_height = average;
+        weapon = need(weapon_from(env.weapons, shot.weapon), "weapon");
+    }
+
+    /// Finds a living occupant belonging to another player.
+    KingdomsUnit* enemy(uint16_t slot) const {
+        auto* unit = indexed_unit(env.units, slot);
+        return alive_in_window(env.units, unit) && unit->seat_byte != shot.owner_byte ? unit
+                                                                                      : nullptr;
+    }
+
+    /// Lets the weapon accept the unit before trying the point test.
+    bool hits_ground_unit(uint16_t slot) const {
+        auto* ground = enemy(slot);
+        if (ground == nullptr)
+            return false;
+        const auto hits = static_cast<uint8_t>(
+            need(env.calls.hits_unit, "hits_unit")(env.calls.context, weapon->behavior)
+        );
+        return hits != 0 || need(env.calls.point_inside_unit, "point_inside_unit")(
+                                env.calls.context, *ground, live
+                            ) != 0;
+    }
+
+    /// Resolves the air unit's vertical extent.
+    std::optional<shared::AirBand> air_band(uint16_t slot) const {
+        if (slot == sim::map::feature_none)
+            return std::nullopt;
+        const auto* air = enemy(slot);
+        if (!air)
+            return std::nullopt;
+        const auto* def = need(def_of(env, *air), "unit_def");
+        return shared::AirBand{
+            wrapped_sum(def->extent_min_y, air->pos_y),
+            wrapped_sum(def->extent_or_model, air->pos_y)
+        };
+    }
+
+    /// Checks the count for a direct feature and only the reserved range for an anchor.
+    std::optional<int32_t> feature_height(const sim::map::MapPlot& plot) const {
+        const uint16_t word = plot.feature;
+        if (word < sim::map::feature_index_limit) {
+            if (static_cast<int32_t>(word) < env.game->feature_def_count)
+                return static_cast<int32_t>(env.features[word].height);
+        } else if (word == sim::map::feature_continuation) {
+            const uint16_t anchor = sim::map::feature_index(*env.game, plot);
+            if (anchor < sim::map::feature_index_limit)
+                return static_cast<int32_t>(env.features[anchor].height);
+        }
+        return std::nullopt;
+    }
+
+    /// Counts every feature contact, including the same cell twice.
+    bool enter_feature() const { return true; }
+
+    /// Tests whether terrain is ignored.
+    bool units_only() const { return (weapon->flags & OA_KINGDOMS_WEAPON_UNITS_ONLY) != 0; }
+
+    /// Tests whether ground contact reflects the shot.
+    bool bounces() const { return (weapon->flags & OA_KINGDOMS_WEAPON_GROUND_BOUNCE) != 0; }
+
+    /// Reads the vertical step.
+    int32_t vertical_speed() const { return shot.step_y; }
+
+    /// Stores the reflected step.
+    void reflect(int32_t speed) { shot.step_y = speed; }
+
+    /// Tests whether the weapon travels underwater.
+    bool water_weapon() const { return (weapon->flags & OA_KINGDOMS_WEAPON_WATER) != 0; }
+
+    /// Reads the water surface.
+    int32_t sea_level() const { return env.game->sea_level; }
+
+    /// Tests the mission's water override.
+    bool ignore_water() const { return env.mission_water != 0; }
+};
+
+} // namespace
+
 int32_t sim_probe_shot_cell(KingdomsShot& shot, ShotEnv& env) {
     if (env.pool == nullptr)
         missing("shot_pool");
@@ -682,97 +791,17 @@ int32_t sim_probe_shot_cell(KingdomsShot& shot, ShotEnv& env) {
     const sim::map::MapPlot* plot =
         env.plots.empty() ? need(env.calls.plot_at, "plot_at")(env.calls.context, live)
                           : sim::map::map_plot_cell_at_world(*env.game, env.plots, point);
-    if (plot == nullptr)
+    ShotCellAccess access{shot, env, live};
+    constexpr shared::CellRules rules{
+        .include_surface = true, .stop_at_intercept = true, .truncate_bounce = true
+    };
+    bool intercepted{};
+    const auto kind = shared::probe_cell(access, plot, rules, intercepted);
+    if (kind == shared::ContactKind::off_map)
         return 1;
-    shot.hit_unit = 0;
-    KingdomsShot* slide = shot_from(*env.pool, shot.slide_link);
-    if (slide != nullptr) {
-        const int32_t dx = wrapped_diff(shot.live_x, slide->live_x);
-        const int32_t dy = wrapped_diff(shot.live_y, slide->live_y);
-        const int32_t dz = wrapped_diff(shot.live_z, slide->live_z);
-        const KingdomsWeapon* weapon = weapon_from(env.weapons, shot.weapon);
-        if (weapon == nullptr)
-            missing("weapon");
-        const auto area = static_cast<uint32_t>(weapon->area_of_effect);
-        const auto area_sq = static_cast<int32_t>(area * area);
-        const int32_t high = oa::base::game_math::squared_magnitude_high(dy, dx, dz);
-        if (high < area_sq)
-            return 2;
-    }
-    const int32_t average =
-        (static_cast<int32_t>(plot->high_height) + static_cast<int32_t>(plot->low_height)) / 2;
-    shot.sample_height = static_cast<int16_t>(average);
-    const KingdomsWeapon* weapon = weapon_from(env.weapons, shot.weapon);
-    if (weapon == nullptr)
-        missing("weapon");
-    if (plot->ground_unit != 0) {
-        KingdomsUnit* ground = indexed_unit(env.units, plot->ground_unit);
-        if (alive_in_window(env.units, ground) && ground->seat_byte != shot.owner_byte) {
-            const uint8_t hits = static_cast<uint8_t>(
-                need(env.calls.hits_unit, "hits_unit")(env.calls.context, weapon->behavior)
-            );
-            int32_t blocked{};
-            if (hits == 0)
-                blocked = need(env.calls.point_inside_unit, "point_inside_unit")(
-                    env.calls.context, *ground, live
-                );
-            if (hits != 0 || blocked != 0) {
-                shot.hit_unit = ref_of(env.units, ground);
-                return 2;
-            }
-        }
-    }
-    if (plot->air_unit != 0 && plot->air_unit != sim::map::feature_none) {
-        KingdomsUnit* air = indexed_unit(env.units, plot->air_unit);
-        if (alive_in_window(env.units, air) && air->seat_byte != shot.owner_byte) {
-            const KingdomsUnitDef* def = def_of(env, *air);
-            if (def == nullptr)
-                missing("unit_def");
-            const int32_t bottom = wrapped_sum(def->extent_min_y, air->pos_y);
-            const int32_t top = wrapped_sum(def->extent_or_model, air->pos_y);
-            if (shot.live_y >= bottom && shot.live_y <= top) {
-                shot.hit_unit = ref_of(env.units, air);
-                return 2;
-            }
-        }
-    }
-    if ((weapon->flags & OA_KINGDOMS_WEAPON_UNITS_ONLY) != 0)
-        return 0;
-    const auto height = static_cast<int32_t>(static_cast<int16_t>(shot.live_y >> 16));
-    const uint16_t word = plot->feature;
-    const KingdomsFeature* feature = nullptr;
-    if (word < sim::map::feature_index_limit) {
-        if (static_cast<int32_t>(word) < env.game->feature_def_count)
-            feature = &env.features[word];
-    } else if (word == sim::map::feature_continuation) {
-        const uint16_t anchor = sim::map::feature_index(*env.game, *plot);
-        if (anchor < sim::map::feature_index_limit)
-            feature = &env.features[anchor];
-    }
-    if (feature != nullptr) {
-        const int32_t limit =
-            static_cast<int32_t>(feature->height) + static_cast<int32_t>(plot->low_height);
-        if (height <= limit)
-            return 2;
-    }
-    if (height <= static_cast<int32_t>(plot->low_height)) {
-        if ((weapon->flags & OA_KINGDOMS_WEAPON_GROUND_BOUNCE) != 0) {
-            int32_t step = shot.step_y;
-            if (step < 0)
-                step += k_bounce_bias;
-            shot.step_y = -(step >> k_bounce_shift);
-        } else {
-            return 2;
-        }
-        return 0;
-    }
-    if ((weapon->flags & OA_KINGDOMS_WEAPON_WATER) != 0)
-        return 0;
-    if (height >= static_cast<int32_t>(env.game->sea_level))
-        return 0;
-    if (env.mission_water != 0)
-        return 0;
-    return 2;
+    if (intercepted)
+        return 2;
+    return kind == shared::ContactKind::none || kind == shared::ContactKind::bounce ? 0 : 2;
 }
 
 void render_release_focus_object(KingdomsShot& shot, ShotEnv& env) {

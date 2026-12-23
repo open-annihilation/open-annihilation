@@ -8,22 +8,14 @@
 #include "oa/core/projectile.h"
 #include "oa/core/world.h"
 
-#include <cstdint>
+#include "oa/sim/projectiles_shared/shot_cell.hpp"
 
 // Per-tick map-cell contact of a moving projectile with the shot it
 // intercepts, the plot's occupants, the plot's feature, the ground and the
 // water surface.
 namespace oa::sim::weapon_execution {
 
-enum class ContactKind : uint8_t {
-    none,    // keeps flying
-    off_map, // no plot under the shot: retire it (retire_projectile)
-    unit,    // detonate on `unit`
-    feature, // entered a feature cell below the feature's top: detonate with no unit
-    ground,  // below the plot's low height: detonate with no unit
-    bounce,  // below ground with groundbounce: vertical velocity reflected at a quarter
-    water,   // below sea level: detonate with no unit
-};
+using projectiles_shared::ContactKind;
 
 struct ProjectileContact {
     bool intercepted{}; // within area_of_effect of intercept_target: detonate with no unit first
