@@ -665,6 +665,38 @@ GameSurface Runtime::game_surface() {
     return game;
 }
 
+struct Runtime::ServiceParts {
+    /// Returns the window of a record's context.
+    ///
+    /// @param context EngineServices::context
+    /// @return the window as it stands now
+    static LayerWindow window_of(void* context) {
+        Runtime& runtime = runtime_of(context);
+        LayerWindow shown = layer_window(runtime.sdl_.game);
+        shown.window = runtime.sdl_.window;
+        shown.renderer = runtime.sdl_.renderer;
+        shown.menu_scaling = runtime.menu_scaling();
+        shown.gamma = {runtime.gamma_table_, runtime.gamma_identity_};
+        shown.frame_without_cursor = runtime.frame_without_cursor_;
+        // The pixel that holds the point: the coordinate truncated.
+        shown.pointer = {
+            static_cast<int32_t>(runtime.pointer_x_), static_cast<int32_t>(runtime.pointer_y_)
+        };
+        shown.touch_controls = runtime.touch_controls_active();
+        shown.finger = runtime.engine_settings_state().finger_pointer;
+        shown.composition = &runtime.text_composition_;
+        return shown;
+    }
+
+    /// Returns the settings' servers of a record's context.
+    ///
+    /// @param context EngineServices::context
+    /// @return the servers
+    static SettingsServices& servers_of(void* context) {
+        return runtime_of(context).settings_services();
+    }
+};
+
 EngineServices Runtime::engine_services() {
     EngineServices engine{};
     engine.context = this;
@@ -672,31 +704,7 @@ EngineServices Runtime::engine_services() {
     // The window, the pointer and text input: the members every game shares,
     // over how this game's window stands. A check may draw with a renderer of
     // its own, so the renderer is the runtime's.
-    struct Shown {
-        /// Returns the window of a record's context.
-        ///
-        /// @param context EngineServices::context
-        /// @return the window as it stands now
-        static LayerWindow of(void* context) {
-            Runtime& runtime = runtime_of(context);
-            LayerWindow shown = layer_window(runtime.sdl_.game);
-            shown.window = runtime.sdl_.window;
-            shown.renderer = runtime.sdl_.renderer;
-            shown.menu_scaling = runtime.menu_scaling();
-            shown.gamma = {runtime.gamma_table_, runtime.gamma_identity_};
-            shown.frame_without_cursor = runtime.frame_without_cursor_;
-            // The pixel that holds the point: the coordinate truncated.
-            shown.pointer = {
-                static_cast<int32_t>(runtime.pointer_x_), static_cast<int32_t>(runtime.pointer_y_)
-            };
-            shown.touch_controls = runtime.touch_controls_active();
-            shown.finger = runtime.engine_settings_state().finger_pointer;
-            shown.composition = &runtime.text_composition_;
-            return shown;
-        }
-    };
-
-    bind_window_services<&Shown::of>(engine);
+    bind_window_services<&ServiceParts::window_of>(engine);
     // What this game measures of its own drawing.
     engine.one_to_one_scale_mode = [](void* context) {
         return runtime_of(context).one_to_one_scale_mode();
@@ -732,17 +740,7 @@ EngineServices Runtime::engine_services() {
     // The settings in effect, the open settings dialog and the shared rows
     // this program draws or stores: the servers every game shares, over what
     // this game gives them (Runtime::settings_host).
-    struct Servers {
-        /// Returns the settings' servers of a record's context.
-        ///
-        /// @param context EngineServices::context
-        /// @return the servers
-        static SettingsServices& of(void* context) {
-            return runtime_of(context).settings_services();
-        }
-    };
-
-    bind_settings_services<&Servers::of>(engine);
+    bind_settings_services<&ServiceParts::servers_of>(engine);
     // The other shared rows of Settings, as apply_settings puts them in effect.
     engine.apply_battle_camera = [](void* context, const settings::EngineSettings& /*chosen*/) {
         // The camera reads the settings in effect, which are the chosen ones.

@@ -11876,6 +11876,11 @@ class Runtime final : public menu::Host,
     /// @return the record, its context this runtime
     [[nodiscard]] EngineServices engine_services();
 
+    /// How the shared services reach this game's window and settings: the
+    /// functions engine_services() names as template arguments
+    /// (runtime_game_surface.cpp).
+    struct ServiceParts;
+
     /// The in-game OA Settings button's left column in the in-game menu's
     /// column, in source pixels: Resume's left edge.
     static constexpr int32_t match_button_source_x = 14;
