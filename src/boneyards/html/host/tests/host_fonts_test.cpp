@@ -3,12 +3,15 @@
 
 // The markup text backend over the bundled fonts: face chains resolving to
 // the shipped stand-ins, Windows line metrics and widths for the markup sizes,
-// and aliased drawing in the text colour.
+// aliased drawing in the text colour, and two services that keep to their own
+// libraries.
 
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <string>
+#include <system_error>
 #include <vector>
 
 #include "oa/boneyards/html.hpp"
@@ -16,6 +19,7 @@
 #include "oa/boneyards/html_scripts.hpp"
 #include "oa/platform/fonts.hpp"
 #include "oa/present/surface.hpp"
+#include "oa/test/scratch_directory.hpp"
 
 namespace {
 
@@ -357,6 +361,60 @@ void test_fnt_chain_fallback() {
     CHECK(draw_ink(bare, "Haettenschweiler", k_scripts) > 40);
 }
 
+/// Copies the bundled faces with the serif's file in the place of the sans serif's.
+///
+/// @return the copy's folder
+std::filesystem::path other_faces() {
+    namespace fs = std::filesystem;
+    const fs::path folder = oa::test::make_scratch_directory("oa-page-faces");
+    fs::copy(
+        OA_FONTS_DIR, folder, fs::copy_options::recursive | fs::copy_options::overwrite_existing
+    );
+    fs::copy_file(
+        fs::path(OA_FONTS_DIR) / "liberation" / "LiberationSerif-Regular.ttf",
+        folder / "liberation" / "LiberationSans-Regular.ttf",
+        fs::copy_options::overwrite_existing
+    );
+    return folder;
+}
+
+// Two pages, each with a library of its own, as the War Room's pages have. A
+// page opens its faces from its own library whichever page was made last, and
+// goes on doing so when the other page and its library are closed.
+void test_services_keep_their_libraries(oa::platform::FontLibrary* library) {
+    const std::filesystem::path folder = other_faces();
+    char error[512]{};
+    oa::platform::FontLibrary* other =
+        oa::platform::font_library_open(folder.string().c_str(), error, sizeof error);
+    CHECK(other != nullptr);
+    if (other != nullptr) {
+        ServiceFonts first{};
+        first.service = host_font_service(library);
+        ServiceFonts second{};
+        second.service = host_font_service(other);
+        const auto width = [](ServiceFonts& fonts, int32_t height, const char* face) {
+            const TextBackend text = service_text_backend(&fonts);
+            const MarkupFont style = markup_font(height, k_weight_normal, face);
+            return text.extent(text.user, style, k_sample, length_of(k_sample)).cx;
+        };
+        const int32_t sans = width(first, -16, "Arial");
+        const int32_t serif = width(first, -16, "Times New Roman");
+        CHECK(sans > 0 && serif > 0 && sans != serif);
+        CHECK(width(second, -16, "Arial") == serif);
+
+        const int32_t small = width(first, -12, "Arial");
+        service_fonts_clear(second);
+        oa::platform::font_library_close(other);
+        // The sizes this page has not met yet are opened now.
+        CHECK(width(first, -12, "Arial") == small);
+        CHECK(width(first, -20, "Arial") > sans);
+        CHECK(width(first, -20, "Times New Roman") > serif);
+        service_fonts_clear(first);
+    }
+    std::error_code ignored;
+    std::filesystem::remove_all(folder, ignored);
+}
+
 } // namespace
 
 FallbackFonts* open_page_chain() {
@@ -396,6 +454,7 @@ int main() {
     service_fonts_clear(fonts);
     CHECK(fonts.cache.empty());
     test_fnt_chain_fallback();
+    test_services_keep_their_libraries(library);
     page_script_fonts_use(nullptr);
     fallback_fonts_close(chain);
     oa::platform::font_library_close(library);

@@ -4,8 +4,9 @@
 // The news, the ladders, the player's profile and the help on the game's
 // multiplayer screens, driven by a Rover replay through the War Room session:
 // every control of the three panels, from the War Room and from the Crusades,
-// and every page the installed lists name. Everything is done with the
-// pointer and the keys.
+// every page the installed lists name, and the pages after the War Room's boxes
+// with pages of their own have closed. Everything is done with the pointer and
+// the keys.
 
 #include "oa/boneyards/kingdoms_ui_screens_by_profile/profile_page.hpp"
 #include "oa/boneyards/screens/contents.hpp"
@@ -43,6 +44,8 @@ constexpr std::string_view kHelp = "byhelpconsole";
 constexpr std::string_view kSearch = "byladdersearchdialogue";
 constexpr std::string_view kProfile = "byprofileeditdialogue";
 constexpr std::string_view kQuickPlay = "oa_by_quickplay";
+constexpr std::string_view kPlayer = "byviewprofiledialogue";
+constexpr std::string_view kGathering = "byviewgatheringdialogue";
 
 /// A stage on a replayed session, in the War Room.
 struct Yard : public Replayed, public Stage {
@@ -68,6 +71,16 @@ struct Yard : public Replayed, public Stage {
         const Widget& list = at("List");
         click(Point{list.x + 40, list.y + 17 * index + 8});
         step(8);
+    }
+
+    /// The middle of the cell of a list that shows some words.
+    [[nodiscard]] Point cell(std::string_view list, std::string_view words) const {
+        for (const Widget& w : at(list).children)
+            if (w.enabled != 0 && !w.texts.empty() && w.texts.front().text.text == words)
+                return {w.x + w.width / 2, w.y + w.height / 2};
+        std::fprintf(stderr, "no row %s\n", std::string(words).c_str());
+        OA_CHECK(false);
+        return {};
     }
 
     /// The words of the notice in front, which is closed.
@@ -215,6 +228,53 @@ void check_help(Yard& yard) {
     OA_CHECK(std::ranges::find(rows, "Locator") != rows.end());
 }
 
+/// Over and over, a player's profile box and a gathering's box are opened and
+/// closed, and then each page is opened. Leaving the War Room closes the
+/// gathering's page with its fonts, and the other pages go on with their own.
+///
+/// @param rounds how often
+/// @param[in,out] first the pages as they were shown first, which every later
+///     round shows again; empty before the first round
+void check_pages_after_boxes(Yard& yard, int rounds, std::vector<Samples>& first) {
+    // A page keeps the letters it has opened. The news alone are met before the
+    // first box closes, so the pages after it open new ones.
+    yard.go("News");
+    OA_CHECK(yard.on(kNews));
+    yard.go("WarRoom");
+    for (int round = 0; round < rounds; ++round) {
+        std::vector<Samples> shown;
+        OA_CHECK(yard.on(kWarRoom));
+        yard.click("People");
+        const Point person = yard.cell("PeopleList", "oa_check");
+        yard.click(person);
+        yard.click(person);
+        yard.step(8);
+        OA_CHECK(yard.on(kPlayer));
+        shown.push_back(yard.page());
+        yard.key(kEscape);
+        OA_CHECK(yard.on(kWarRoom));
+
+        yard.click("Gatherings");
+        yard.click(yard.cell("ChatRoomList", "Great Hall"), true);
+        yard.click("1");
+        yard.step(2);
+        OA_CHECK(yard.on(kGathering));
+        shown.push_back(yard.page());
+        yard.key(kEscape);
+
+        for (const char* tab : {"News", "Ladders", "Profile", "Help"}) {
+            yard.go(tab);
+            OA_CHECK(yard.on(std::string_view(tab) == "Help" ? kHelp : kNews));
+            shown.push_back(yard.page());
+        }
+        yard.go("WarRoom");
+        OA_CHECK(std::ranges::none_of(shown, &Samples::empty));
+        if (first.empty())
+            first = shown;
+        OA_CHECK(shown == first);
+    }
+}
+
 /// Every control of a console: what each leads to, and nothing for the rest.
 void check_controls(Yard& yard, std::string_view screen, bool crusades) {
     const std::string_view room = crusades ? kCrusadesRoom : kWarRoom;
@@ -352,6 +412,13 @@ int main() {
         yard.go("Help");
         OA_CHECK(yard.on(kHelp) && yard.help("WarRoom") == "Crusades War Room");
         check_controls(yard, kHelp, true);
+    }
+    // Fifty rounds in five visits: a replay answers 64 downloads, and a round
+    // makes three.
+    std::vector<Samples> pages;
+    for (int visit = 0; visit < 5; ++visit) {
+        Yard yard(files, install.c_str());
+        check_pages_after_boxes(yard, 10, pages);
     }
     // The lists have as many pages as they name: the ladders' are all remote.
     OA_CHECK(check_pages(files, "boneyards/Help/Help.def") == 35);

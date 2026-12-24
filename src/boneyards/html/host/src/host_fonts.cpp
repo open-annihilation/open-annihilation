@@ -22,10 +22,6 @@ constexpr int32_t k_weight_bold_face = 600;
 constexpr uint8_t k_first_printable = 0x20;
 constexpr uint8_t k_last_printable = 0x7e;
 
-struct HostContext {
-    platform::FontLibrary* library;
-};
-
 // The face the markup named, plus the shared chain for characters it lacks.
 struct HostFont {
     platform::Font* primary;
@@ -94,7 +90,7 @@ void* open(void* user, const FontRequest& request) {
         request.face,
         platform::FontRenderMode::mono,
     };
-    platform::Font* primary = platform::font_open(static_cast<HostContext*>(user)->library, host);
+    platform::Font* primary = platform::font_open(static_cast<platform::FontLibrary*>(user), host);
     if (primary == nullptr)
         return nullptr;
     auto* font = new (std::nothrow) HostFont{};
@@ -195,9 +191,7 @@ void render(
 FontService host_font_service(oa::platform::FontLibrary* library) {
     if (library == nullptr)
         return FontService{};
-    static HostContext context{};
-    context.library = library;
-    return FontService{&context, open, close, metrics, advance, render};
+    return FontService{library, open, close, metrics, advance, render};
 }
 
 } // namespace oa::boneyards::html

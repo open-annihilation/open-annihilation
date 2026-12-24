@@ -23,6 +23,9 @@ namespace oa::boneyards::html {
 /// character such as a carriage return or a tab, draws nothing and takes no
 /// room.
 ///
+/// The service keeps to the library it was made for. Pages with libraries of
+/// their own can be open together and closed in any order.
+///
 /// @param library font library to open faces from; must outlive every font
 ///     the service opens; null gives no service (every slot null)
 /// @return the service

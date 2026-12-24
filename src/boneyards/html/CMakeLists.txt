@@ -37,7 +37,7 @@ if(TARGET oa-boneyards-platform-fonts)
   if(BUILD_TESTING)
     add_executable(oa-boneyards-html-host-fonts-test host/tests/host_fonts_test.cpp)
     target_link_libraries(oa-boneyards-html-host-fonts-test
-      PRIVATE oa-boneyards-html-host-fonts oa-boneyards-platform-fonts oa-options)
+      PRIVATE oa-boneyards-html-host-fonts oa-boneyards-platform-fonts oa-test-support oa-options)
     target_compile_definitions(oa-boneyards-html-host-fonts-test PRIVATE
       OA_FONTS_DIR="${OA_FONTS_DIR}"
       OA_TEXT_FONTS_DIR="${OA_TEXT_FONTS_DIR}")

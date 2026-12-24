@@ -96,6 +96,13 @@ if(BUILD_TESTING)
     endif()
     if(test_id STREQUAL "boneyards-navigation")
       target_link_libraries(oa-boneyards-console-${test_id} PRIVATE oa-boneyards-screens-replies)
+      # Its pages are set in the faces shipped with the game, too.
+      if(NOT TARGET oa-boneyards-html-host-fonts)
+        message(FATAL_ERROR "the navigation check needs the page faces")
+      endif()
+      target_link_libraries(oa-boneyards-console-${test_id}
+        PRIVATE oa-boneyards-html-host-fonts oa-boneyards-platform-fonts)
+      target_compile_definitions(oa-boneyards-console-${test_id} PRIVATE "OA_FONTS_DIR=\"${OA_FONTS_DIR}\"")
     endif()
     # The war-map colour checks name the colour-vision mode. A private link on
     # the console library does not publish that header to this executable.
