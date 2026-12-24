@@ -98,7 +98,7 @@ def circle_frame(scene, setup, facts):
         if scene.endswith("-close"):
             display.update(view_unit=54 if won else 277)
             frame = ("0776d47a960c5df33f4a42d4547a723928e5d5d682ac9c999fe63e15a3cf8ded" if won else
-                     "207120d4cf551cfb9dc1fd6890f1efac6b2f10fee9e62da89ccac18dee637055")
+                     "bf0e17d3d4df32dd38ffb0973d70c39f2a67f7a0e67477fa656ee1934e796639")
         # The result is after the old yard. Keep the retreat inside the requested
         # match so the stop is the end of the wait under the word, not the clock.
         return ticks, 8000, display, frame, trace
