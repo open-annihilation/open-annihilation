@@ -25,6 +25,7 @@ void check_tables(const oa::AssetStore& files, data::defs_units::UnitSet set) {
     auto game = std::make_unique<KingdomsGame>();
     data::defs_units::UnitTable catalogue;
     OA_CHECK(data::defs_units::load_installed(files, set, &catalogue, nullptr, nullptr));
+    OA_CHECK(app::MatchTypes::mend(catalogue).empty());
     std::vector<KingdomsUnitDef> definitions;
     for (const auto& row : catalogue.units)
         definitions.push_back(row.def);
@@ -80,9 +81,41 @@ void check_tables(const oa::AssetStore& files, data::defs_units::UnitSet set) {
         OA_CHECK(std::memcmp(decoded.data(), &def, sizeof def) == 0);
     }
 }
+
+/// A unit keeps its good weapons, and loses one whose type the game does not have.
+void check_mended() {
+    data::defs_units::UnitTable table;
+    table.units.resize(4);
+    table.weapons.resize(3);
+    table.weapons[0].assets.kind = data::defs_units::BehaviorKind::ballistic;
+    table.weapons[0].weapon.velocity_step = 1;
+    table.weapons[0].weapon.velocity_divisor = 1;
+    table.weapons[2].assets.kind = data::defs_units::BehaviorKind::fire; // Its shots stand still.
+    auto& good = table.units[1].def;
+    auto& mixed = table.units[2].def;
+    auto& bad = table.units[3].def;
+    for (auto* def : {&good, &mixed, &bad}) {
+        def->max_damage = 50;
+        def->capability_flags = OA_KINGDOMS_CAP_WEAPON1;
+        def->trait_flags = OA_KINGDOMS_TRAIT_HAS_WEAPONS;
+    }
+    good.weapon_1 = 1;
+    mixed.weapon_1 = 2;
+    mixed.weapon_2 = 1;
+    bad.weapon_1 = 2;
+    bad.weapon_3 = 3;
+    bad.max_damage = 0;
+    OA_CHECK(app::MatchTypes::mend(table).size() == 2);
+    OA_CHECK(good.weapon_1 == 1 && good.capability_flags && good.trait_flags);
+    OA_CHECK(!mixed.weapon_1 && mixed.weapon_2 == 1);
+    OA_CHECK(!mixed.capability_flags && mixed.trait_flags);
+    OA_CHECK(!bad.weapon_1 && !bad.weapon_3 && !bad.trait_flags && bad.max_damage == 1);
+    OA_CHECK(app::MatchTypes::mend(table).empty());
+}
 } // namespace
 
 int main() {
+    check_mended();
     oa::AssetStore files(oa::test::require_kingdoms_game_directory("match types"));
     files.discover(oa::kingdoms_discovery_plan());
     check_tables(files, data::defs_units::UnitSet::standard);

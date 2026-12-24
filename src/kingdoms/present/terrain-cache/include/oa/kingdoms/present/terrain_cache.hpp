@@ -128,8 +128,11 @@ class SectionCache {
 
     /// Loads a section the view draws and holds it until the next view.
     ///
-    /// @param section its place in the list; one past it ends the program
-    /// @return its texture; a section without a picture ends the program
+    /// The first section of a map that is not there or has no picture is named
+    /// on the error stream.
+    ///
+    /// @param section its place in the list
+    /// @return its texture, or zero for a section that is not there
     oa_ref32 keep(uint32_t section);
 
     /// Loads a section to be read at once. A later call may drop it.
@@ -170,6 +173,7 @@ class SectionCache {
     uint64_t view_{1};
     uint32_t loads_{};
     uint32_t drops_{};
+    bool reported_{}; ///< a section without a picture was named
 };
 
 } // namespace oa::kingdoms::present::terrain_cache

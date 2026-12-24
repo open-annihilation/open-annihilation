@@ -502,8 +502,8 @@ CardResult MatchSoftware::draw_on_card(
     view.supersample = picture.supersample;
     // The record keeps its own camera. A turned view that failed is straightened
     // after the walk, which can move the match's.
-    view.camera_x = aim ? world.view.camera_x : game.view_x;
-    view.camera_y = aim ? world.view.camera_y : game.view_y;
+    view.camera_x = aim ? world.view.camera_x - aim->beside.x : game.view_x;
+    view.camera_y = aim ? world.view.camera_y - aim->beside.y : game.view_y;
     if (turned.drawn) {
         if (turned.counts.on_card)
             view.kept = &picture.choice->live;

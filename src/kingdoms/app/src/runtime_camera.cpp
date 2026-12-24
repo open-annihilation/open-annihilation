@@ -425,7 +425,7 @@ bool MatchCamera::screen_place(
         const auto scaled = [&](int32_t pixel) {
             return static_cast<int32_t>(std::lround(static_cast<float>(pixel) * zoom()));
         };
-        at = {scaled(above.x) + screen_.x1, scaled(above.y) + screen_.y1};
+        at = {scaled(above.x + beside_.x) + screen_.x1, scaled(above.y + beside_.y) + screen_.y1};
         return inside();
     }
     const auto pixels = [](int32_t fixed) {
@@ -467,7 +467,8 @@ std::optional<CardAim> MatchCamera::card_aim() const {
              reach.y1 - screen_.y1,
              reach.x2 - screen_.x1,
              reach.y2 - screen_.y1},
-        .size = {screen_.x2 - screen_.x1 + 1, screen_.y2 - screen_.y1 + 1}
+        .size = {screen_.x2 - screen_.x1 + 1, screen_.y2 - screen_.y1 + 1},
+        .beside = beside_
     };
 }
 
@@ -622,23 +623,51 @@ uint64_t MatchCamera::frame_time() {
 void MatchCamera::fit() {
     const float current = camera_.zoom();
     const bool now_turned = camera_.turned();
-    if (current == shown_zoom_ && now_turned == was_turned_)
+    auto& game = state_.game;
+    const auto map_columns = static_cast<int32_t>(game.screen_div_x);
+    const auto map_rows = static_cast<int32_t>(game.screen_div_y);
+    // A window can be a little taller than its map at the map's own scale.
+    const bool begins = !std::exchange(fitted_, true) && (screen_.x2 - screen_.x1 >= map_columns ||
+                                                          screen_.y2 - screen_.y1 >= map_rows);
+    if (current == shown_zoom_ && now_turned == was_turned_ && !begins)
         return;
     shown_zoom_ = current;
     was_turned_ = now_turned;
     const int32_t full_width = screen_.x2 - screen_.x1 + 1;
     const int32_t full_height = screen_.y2 - screen_.y1 + 1;
-    const int32_t columns =
+    const int32_t shown_columns =
         now_turned ? full_width : oa::app::visible_map_pixels(full_width, current);
-    const int32_t rows =
+    const int32_t shown_rows =
         now_turned ? full_height : oa::app::visible_map_pixels(full_height, current);
-    auto& game = state_.game;
+    // The battle's view never leaves the map, whose ground, plots, shroud and
+    // sounds are read for all of it. What the battlefield shows past the map's
+    // edges is black, as much on each side.
+    const int32_t columns = now_turned ? full_width : std::min(shown_columns, map_columns);
+    const int32_t rows = now_turned ? full_height : std::min(shown_rows, map_rows);
+    beside_ = {(shown_columns - columns) / 2, (shown_rows - rows) / 2};
+    const auto scaled = [current](int32_t pixels, int32_t most) {
+        return std::clamp(
+            static_cast<int32_t>(std::lround(static_cast<float>(pixels) * current)), 1, most
+        );
+    };
+    field_ = screen_;
+    if (columns < shown_columns) {
+        field_.x1 += static_cast<int32_t>(std::lround(static_cast<float>(beside_.x) * current));
+        field_.x2 = field_.x1 + scaled(columns, screen_.x2 - field_.x1 + 1) - 1;
+    }
+    if (rows < shown_rows) {
+        field_.y1 += static_cast<int32_t>(std::lround(static_cast<float>(beside_.y) * current));
+        field_.y2 = field_.y1 + scaled(rows, screen_.y2 - field_.y1 + 1) - 1;
+    }
     ui::hud::set_hud_bounds(
         game,
         state_.play_area,
         static_cast<uint32_t>(columns + panel_columns),
         static_cast<uint32_t>(rows + panel_rows)
     );
+    // A turned picture is as wide as the battlefield, and the view under it as the map.
+    game.map_x = std::bit_cast<float>(std::min(columns, map_columns));
+    game.map_y = std::bit_cast<float>(std::min(rows, map_rows));
     // A zoomed edge can cut a map section, which the lists must still hold.
     const auto whole = [&](int32_t pixels) {
         constexpr int32_t section = 32;
@@ -657,7 +686,7 @@ void MatchCamera::fit() {
 }
 
 bool MatchCamera::zoomed() const {
-    return !camera_.turned() && camera_.zoom() != 1.0F;
+    return !camera_.turned() && (camera_.zoom() != 1.0F || beside_.x != 0 || beside_.y != 0);
 }
 
 void MatchCamera::report_pose() {
@@ -928,10 +957,13 @@ bool MatchCamera::map_pointer() {
         return false;
     native_pointer_.emplace(x, y);
     const auto& area = state_.play_area;
+    // Beside the map the pointer is at the map's nearest edge.
+    const int32_t over_x = beside_.x != 0 ? std::clamp<int32_t>(x, field_.x1, field_.x2) : x;
+    const int32_t over_y = beside_.y != 0 ? std::clamp<int32_t>(y, field_.y1, field_.y2) : y;
     game.mouse_x =
-        area.x1 + (x - screen_.x1) * (area.x2 - area.x1 + 1) / (screen_.x2 - screen_.x1 + 1);
+        area.x1 + (over_x - field_.x1) * (area.x2 - area.x1 + 1) / (field_.x2 - field_.x1 + 1);
     game.mouse_y =
-        area.y1 + (y - screen_.y1) * (area.y2 - area.y1 + 1) / (screen_.y2 - screen_.y1 + 1);
+        area.y1 + (over_y - field_.y1) * (area.y2 - area.y1 + 1) / (field_.y2 - field_.y1 + 1);
     return true;
 }
 
@@ -967,7 +999,15 @@ void MatchCamera::finish_world() {
     auto& software = *state_.software;
     std::swap(software.frame, *world_);
     const auto& area = state_.play_area;
-    scale_world(*world_, area.x2 - area.x1 + 1, area.y2 - area.y1 + 1, software.frame, screen_);
+    if (beside_.x != 0 || beside_.y != 0)
+        for (int32_t y = screen_.y1; y <= screen_.y2; ++y)
+            std::fill_n(
+                software.frame.pixels() + static_cast<std::ptrdiff_t>(y) * software.frame.stride() +
+                    screen_.x1,
+                screen_.x2 - screen_.x1 + 1,
+                uint16_t{}
+            );
+    scale_world(*world_, area.x2 - area.x1 + 1, area.y2 - area.y1 + 1, software.frame, field_);
     auto& view = state_.battle;
     view.display.width = software.frame.width();
     view.display.height = software.frame.height();

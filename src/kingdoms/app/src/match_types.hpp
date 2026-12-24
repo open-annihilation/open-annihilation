@@ -8,6 +8,10 @@
 #include "oa/kingdoms/present/model/object_pictures.hpp"
 #include "oa/kingdoms/sim/script/binding.hpp"
 
+#include <span>
+#include <string>
+#include <vector>
+
 namespace oa::kingdoms::app {
 
 /// The active menus, masks and picture cache share the selected unit ids.
@@ -18,6 +22,14 @@ struct MatchTypes {
     present::model::ObjectPictures pictures{};
     std::vector<KingdomsDamageHeader> damage_headers{};
     std::vector<KingdomsDamageNode> damage_nodes{};
+
+    /// Mends definitions a battle cannot run: a weapon whose type is not one of
+    /// the game's, or whose shots stand still, is taken off its units, and a unit
+    /// without health gets a point.
+    /// The game's own files need neither.
+    /// @param[in,out] types every loaded unit and weapon
+    /// @return the names of the units changed
+    static std::vector<std::string> mend(data::defs_units::UnitTable& types);
 
     /// Rebuilds the match's one-based spell table with resolved category maps.
     /// @param spells definitions and their named damage categories

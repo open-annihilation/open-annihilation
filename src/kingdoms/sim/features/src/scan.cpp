@@ -81,10 +81,9 @@ void net_scan_feature_cells(FeatureObjects& objects, FeatureScan& scan) {
     const auto bottom = last_cell(game.view_y, game.map_y);
     for (int32_t z = bottom; z > top; --z) {
         const auto* start = map::map_plot_cell(game, objects.plots, left, z);
-        if (left >= right)
+        // A view larger than the map has rows off it, where nothing sounds.
+        if (left >= right || !start)
             continue;
-        if (!start)
-            not_implemented("feature sound row");
         auto index = static_cast<std::size_t>(start - objects.plots.data());
         for (int32_t x = left; x < right; ++x, ++index) {
             if (index >= objects.plots.size())

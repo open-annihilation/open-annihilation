@@ -125,7 +125,10 @@ oa::app::LiveStop draw_walked(Setup& state, GroundPicture& picture, std::string&
             return oa::app::LiveStop::none;
         // The corner the card scene draws from (MatchSoftware::draw_on_card).
         const auto& recorded = software.world.view;
-        const auto corner = software.aim ? std::pair(recorded.camera_x, recorded.camera_y)
+        const auto corner = software.aim ? std::pair(
+                                               recorded.camera_x - software.aim->beside.x,
+                                               recorded.camera_y - software.aim->beside.y
+                                           )
                                          : std::pair(state.game.view_x, state.game.view_y);
         above = state.camera->above(*live, *software.profile->terrain, corner);
         if (!above || !live->shades(live->context, software.world, types))

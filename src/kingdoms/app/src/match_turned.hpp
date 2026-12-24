@@ -27,6 +27,9 @@ struct CardAim {
     /// The part of the map it shows, in map pixels from the camera.
     present::core::PictureRect reach{};
     present::core::PicturePoint size{}; ///< the battlefield's size on the screen
+    /// The black before the map on each axis, in map pixels, where the
+    /// battlefield is larger than the map at this zoom.
+    present::core::PicturePoint beside{};
 };
 
 /// The battlefield as the live renderer shows it: turned, or from above where

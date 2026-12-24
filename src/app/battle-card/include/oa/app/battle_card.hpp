@@ -50,7 +50,9 @@ struct CardView {
     /// The samples along each axis of a pixel the Enhanced anti-aliasing row
     /// asks the card to draw the battlefield with: 1 for none.
     uint32_t supersample{1};
-    int32_t camera_x{}; ///< the map pixel at the battlefield's left edge
+    /// The map pixel at the battlefield's left edge, below 0 where black lies
+    /// before the map. The frame may have been recorded from another.
+    int32_t camera_x{};
     int32_t camera_y{}; ///< the map pixel at the battlefield's top edge
     /// The battlefield's picture where something else drew it, an opaque XRGB
     /// pixel for each of view_width by view_height: it is laid down as it is

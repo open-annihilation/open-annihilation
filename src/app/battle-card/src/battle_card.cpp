@@ -308,6 +308,18 @@ void BattleCard::Parts::draw(const CardView& view) {
     }
 
     const card::Rect battlefield{0, 0, view.view_width, view.view_height};
+    // The ground reaches past the map the view shows, where a view wider than
+    // the map has black.
+    card::Rect shown = battlefield;
+    if (view.frame->shown_map_width > 0 && view.frame->shown_map_height > 0) {
+        full::SceneView above{};
+        above.camera_x = view.camera_x;
+        above.camera_y = view.camera_y;
+        above.zoom = view.zoom;
+        shown = full::shown_map_scissor(
+            above, 0, 0, view.frame->shown_map_width, view.frame->shown_map_height, battlefield
+        );
+    }
     ft::TerrainView land{};
     land.camera_x = view.camera_x;
     land.camera_y = view.camera_y;
@@ -321,7 +333,7 @@ void BattleCard::Parts::draw(const CardView& view) {
                            : ft::plan_terrain_draw(view.zoom, false);
     counts = {};
     counts.supersample = through.factor;
-    const auto* const ground_scissor = fine ? nullptr : &battlefield;
+    const auto* const ground_scissor = fine ? nullptr : &shown;
     // A pack's picture of the map stands in for every tile.
     const bool pictured = materials.ensure_ground(
         executor, *view.profile->terrain, texture_limit, &Parts::fits, this
@@ -344,8 +356,12 @@ void BattleCard::Parts::draw(const CardView& view) {
     sprites.profile = view.profile;
     sprites.view.width = view.view_width;
     sprites.view.height = view.view_height;
-    sprites.view.camera_x = view.camera_x;
-    sprites.view.camera_y = view.camera_y;
+    // What the frame holds was placed from its own camera.
+    const auto& placed = view.frame->view;
+    sprites.view.camera_x = placed.camera_x;
+    sprites.view.camera_y = placed.camera_y;
+    sprites.view.offset.x = view.camera_x - placed.camera_x;
+    sprites.view.offset.y = view.camera_y - placed.camera_y;
     sprites.view.zoom = view.zoom;
     sprites.view.target = canvas;
     sprites.view.target_factor = through.factor;
@@ -374,7 +390,7 @@ void BattleCard::Parts::draw(const CardView& view) {
         reduce.target = target;
         reduce.destination = through.destination;
         reduce.scissored = true;
-        reduce.scissor = battlefield;
+        reduce.scissor = shown;
         frame.batches.push_back(reduce);
     }
 

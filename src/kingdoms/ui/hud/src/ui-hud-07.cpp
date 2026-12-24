@@ -115,7 +115,7 @@ uint32_t ring_colour(int16_t health, uint32_t maximum) {
     const uint32_t current = uint32_t(health);
     const uint32_t half = maximum >> 1;
     if (!half)
-        not_implemented("ring health range");
+        return green; // One point of health at most has no half to measure from.
     if (current < half)
         return (current * full / half | red) << green_shift;
     return ((maximum * full - current * full) / half << red_shift) | green;

@@ -658,7 +658,15 @@ int32_t order_handler(
         return construction_order(state, *unit, order, flags, ConstructionKind::building);
     if (handles("Reclaim"))
         return reclaim_order(state, *unit, order, flags);
-    records::not_implemented(state.labels.labels.at(order.kind).name);
+    // The unit gives this order up and goes on with its next.
+    constexpr int32_t order_dropped = 8;
+    if (!state.unwritten_orders.test(order.kind)) {
+        state.unwritten_orders.set(order.kind);
+        if (state.report)
+            *state.report << "Order " << state.labels.labels.at(order.kind).name
+                          << " is not implemented. Units given it do nothing.\n";
+    }
+    return order_dropped;
 }
 
 void bind_order_goals(Setup& setup) {

@@ -195,6 +195,8 @@ void a_missing_picture_is_not_kept() {
     Map map(2);
     map.missing = 3;
     OA_CHECK(map.cache.borrow(3) == 0 && map.cache.borrow(8) == 0);
+    // Drawing goes on without it, and past the end of the list.
+    OA_CHECK(map.cache.keep(3) == 0 && map.cache.keep(8) == 0);
     OA_CHECK(map.cache.loads() == 0 && map.cache.kept_bytes() == 0);
 }
 
@@ -223,12 +225,6 @@ void expect_abort(void (*call)()) {
     OA_CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT);
 }
 
-void draw_a_section_without_a_picture() {
-    Map map(2);
-    map.missing = 3;
-    (void)map.cache.keep(3);
-}
-
 void ask_for_a_platform_the_table_does_not_name() {
     (void)cache::budget_for(cache::Platform::count);
 }
@@ -246,7 +242,6 @@ int main() {
     a_missing_picture_is_not_kept();
     sections_loaded_with_the_map_count();
 #ifndef _WIN32
-    expect_abort(draw_a_section_without_a_picture);
     expect_abort(ask_for_a_platform_the_table_does_not_name);
 #endif
     return oa::test::check_exit_status();

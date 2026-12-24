@@ -1822,10 +1822,50 @@ void run(const ScanCase& row) {
     OA_CHECK(std::memcmp(game.get(), original.get(), sizeof(KingdomsGame)) == 0);
 }
 
+/// A view that reaches past the map's last row hears the rows the map has.
+void past_the_map() {
+    auto game = std::make_unique<KingdomsGame>();
+    game->map_tiles_x = 4;
+    game->map_tiles_y = 4;
+    constexpr int32_t whole = 4 * 16;
+    game->map_x = std::bit_cast<float>(whole);
+    game->players[0].los_pitch = 2;
+    game->players[0].los_rows = 2;
+    std::array<KingdomsFeature, 1> definitions{};
+    definitions[0].sound_delay = 1;
+    KingdomsMatchSettings settings{};
+    settings.los_on = 1;
+    const std::array<uint8_t, 4> seen{1, 1, 1, 1};
+    const auto heard = [&](int32_t height) {
+        game->map_y = std::bit_cast<float>(height);
+        std::array<map::MapPlot, 16> plots{};
+        for (auto& plot : plots)
+            plot.marks = 1; // Due at once.
+        int32_t count = 0;
+        uint32_t seed = 1;
+        FeatureScan scan{};
+        scan.settings = &settings;
+        scan.los_bytes = seen;
+        scan.random_state = &seed;
+        scan.context = &count;
+        scan.voices = [](void*, oa_ref32) { return int32_t{100}; };
+        scan.play = [](void* context, int32_t, const char*, int32_t, int32_t) {
+            ++*static_cast<int32_t*>(context);
+        };
+        FeatureObjects objects{*game, plots, definitions};
+        net_scan_feature_cells(objects, scan);
+        return count;
+    };
+    constexpr int32_t last_rows = 3 * 4; // The scan leaves out the view's first row.
+    OA_CHECK(heard(whole - 1) == last_rows);
+    OA_CHECK(heard(3 * whole) == last_rows);
+}
+
 } // namespace
 
 int main() {
     for (const auto& row : scan_cases)
         run(row);
+    past_the_map();
     return oa::test::check_exit_status();
 }

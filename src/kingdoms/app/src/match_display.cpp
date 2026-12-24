@@ -12,7 +12,9 @@
 #include "oa/base/geometry.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdint>
 #include <utility>
 
 namespace oa::kingdoms::app {
@@ -675,6 +677,16 @@ void MatchSoftware::bind_view(
         return present::core::SoftwareBackend::query_value(query);
     };
     ground.draw_textured = [](void* context, int32_t texture, const KingdomsDrawVertex* corners) {
+        if (texture == 0) {
+            // Ground without a picture is black.
+            constexpr uint32_t black = 0xff000000;
+            std::array<KingdomsDrawVertex, 4> bare;
+            std::copy_n(corners, bare.size(), bare.begin());
+            for (auto& corner : bare)
+                corner.colour = black;
+            draw_quad(screen(context), 0, bare.data(), QuadList::ground);
+            return;
+        }
         draw_quad(screen(context), static_cast<oa_ref32>(texture), corners, QuadList::ground);
     };
     ground.end_scene = [](void* context) {

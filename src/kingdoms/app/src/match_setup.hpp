@@ -211,6 +211,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bitset>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -977,6 +978,7 @@ struct Setup {
     std::filesystem::path trace_path{};
     std::ofstream trace{};
     std::ostream* report{};
+    std::bitset<256> unwritten_orders{}; ///< kinds the report has named, by their number
     std::size_t sampled{};
     std::size_t snapshot_tick{};
     /// Gives the scripted orders due after the ticks played so far. A bounded

@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <string_view>
+#include <utility>
 
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
@@ -141,8 +142,13 @@ void SectionCache::begin_view() noexcept {
 
 oa_ref32 SectionCache::keep(uint32_t section) {
     const auto texture = borrow(section);
-    if (!texture)
-        stop("not implemented: ground section");
+    if (!texture) {
+        if (!std::exchange(reported_, true))
+            std::fprintf(
+                stderr, "Ground section %u has no picture. Such ground stays black.\n", section
+            );
+        return 0;
+    }
     uses_[section].view = view_;
     return texture;
 }

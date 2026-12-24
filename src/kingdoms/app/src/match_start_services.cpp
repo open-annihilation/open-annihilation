@@ -73,6 +73,15 @@ void bind_weapon_explosions(Setup& setup) {
     }
 }
 
+/// Mends the match's definitions, and names the units that needed it.
+void report_mended(Setup& setup) {
+    for (const auto& name : MatchTypes::mend(setup.types)) {
+        if (setup.report)
+            *setup.report << "Unit " << name
+                          << " has no health or a weapon that cannot work. It plays without.\n";
+    }
+}
+
 void bind_services(Setup& setup) {
     auto& services = setup.load.services;
     services.context = &setup;
@@ -94,6 +103,7 @@ void bind_services(Setup& setup) {
         auto& active = match(owner);
         auto& catalogue = active.catalogue;
         auto& resources = active.active_types;
+        report_mended(active);
         data::defs_canbuild::MatchDefinitions tables{
             *catalogue.files,
             active.movement,

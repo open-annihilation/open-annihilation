@@ -4,6 +4,9 @@
 #include "match_types.hpp"
 
 #include <algorithm>
+#include <cstddef>
+#include <string>
+#include <vector>
 
 namespace oa::kingdoms::app {
 
@@ -22,6 +25,37 @@ link_damage(std::span<KingdomsDamageNode> nodes, oa_ref32 first, oa_ref32 end, o
     return middle;
 }
 } // namespace
+
+std::vector<std::string> MatchTypes::mend(data::defs_units::UnitTable& types) {
+    using Kind = data::defs_units::BehaviorKind;
+    const auto usable = [&](oa_ref32 number) {
+        const auto& [weapon, assets] = types.weapons.at(number - 1);
+        const auto speed = weapon.velocity_step * static_cast<uint32_t>(weapon.velocity_divisor);
+        return assets.kind == Kind::melee || (assets.kind != Kind::unset && speed != 0);
+    };
+    std::vector<std::string> changed;
+    for (std::size_t id = 1; id < types.units.size(); ++id) {
+        auto& def = types.units[id].def;
+        bool mended = false;
+        for (auto* weapon : {&def.weapon_1, &def.weapon_2, &def.weapon_3}) {
+            if (*weapon && !usable(*weapon)) {
+                *weapon = 0;
+                mended = true;
+            }
+        }
+        if (mended && !def.weapon_1)
+            def.capability_flags &= ~OA_KINGDOMS_CAP_WEAPON1;
+        if (mended && !def.weapon_1 && !def.weapon_2 && !def.weapon_3)
+            def.trait_flags &= ~OA_KINGDOMS_TRAIT_HAS_WEAPONS;
+        if (!def.max_damage) {
+            def.max_damage = 1;
+            mended = true;
+        }
+        if (mended)
+            changed.emplace_back(def.unitname);
+    }
+    return changed;
+}
 
 void MatchTypes::bind_spells(
     std::span<const data::defs_units::LoadedWeapon> spells, std::vector<KingdomsWeapon>& live

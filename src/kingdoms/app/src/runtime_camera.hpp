@@ -314,6 +314,10 @@ class MatchCamera {
 
     Setup& state_;
     present::core::PictureRect screen_{};
+    present::core::PictureRect field_{screen_}; ///< the part of screen_ that shows the map
+    /// The black before the map on each axis, in map pixels: none while the
+    /// map fills the battlefield.
+    present::core::PicturePoint beside_{};
     oa::app::BattleCamera camera_;
     oa::ui::key_bindings::Platform platform_{};
     oa::ui::engine_settings::EngineSettings settings_{};
@@ -343,6 +347,7 @@ class MatchCamera {
     bool turned_drawable_{};                               ///< a turned view can be drawn
     bool told_refusal_{}; ///< the report names the turn this battle cannot show
     bool was_turned_{};
+    bool fitted_{}; ///< fit() has seen the battlefield's first size
     uint64_t frames_{};
     bool focused_{true};
 };

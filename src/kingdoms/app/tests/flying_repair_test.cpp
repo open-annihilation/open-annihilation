@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// A flying builder's repair order, run by the match as its order queue runs it.
+// A flying builder's repair order, and the orders the game has no code for, run by the match as its
+// order queue runs them.
 
 #include "match_setup.hpp"
 #include "match_state.hpp"
@@ -10,6 +11,8 @@
 
 #include <filesystem>
 #include <memory>
+#include <sstream>
+#include <string>
 
 namespace {
 using namespace oa::kingdoms;
@@ -125,9 +128,41 @@ void test_a_refused_target_ends_the_order() {
     OA_CHECK(yard.match->slots[2].health == Yard::damaged);
 }
 
+/// An order the game has no code for is given up, and the report names each kind once.
+void test_an_unwritten_order_is_given_up() {
+    Yard yard;
+    std::ostringstream report;
+    yard.match->report = &report;
+    const int32_t over = 8, first = 0;
+    std::string expected;
+    for (const auto* name :
+         {"Standby_Mine",
+          "Attack_Kamikaze",
+          "AttackSpecial",
+          "Resurrect",
+          "ReclaimArea",
+          "VTOL_Landing",
+          "AirStrike",
+          "VTOL_Resurrect",
+          "VTOL_Reclaim",
+          "VTOL_ReclaimArea",
+          "VTOL_SeekGuard",
+          "VTOL_GetRepaired",
+          "BuildWeapon",
+          "SelfRepair"}) {
+        yard.order.kind = yard.match->labels.find(name);
+        OA_CHECK(yard.order.kind != 0);
+        OA_CHECK(yard.run(first) == over && yard.run(first) == over);
+        expected +=
+            std::string("Order ") + name + " is not implemented. Units given it do nothing.\n";
+    }
+    OA_CHECK(report.str() == expected);
+}
+
 } // namespace
 
 int main() {
+    test_an_unwritten_order_is_given_up();
     test_the_order_heals_its_target();
     test_a_refused_target_ends_the_order();
     return oa::test::check_exit_status();
