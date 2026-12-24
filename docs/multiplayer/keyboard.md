@@ -22,8 +22,11 @@ Up and Down stay inside a list. Left and Right stay in the chat line.
 
 A press on a button of the battle room gives it the keyboard and lights its
 edge, and the chat line's cursor goes, as in the original. Whatever is typed
-next still goes to the chat line, which takes the keyboard back. Return before
-that presses the button again, or opens the card of another player's row.
+next still goes to the chat line, which takes the keyboard back, and Backspace
+takes away its last character. A key moved onto a letter types there too.
+Return before that presses the button again, or opens the card of another
+player's row. A button or row that Next button, Previous button or the arrow
+keys come back to keeps the keyboard, and what is typed there goes nowhere.
 
 Next button and Previous button then move through the player's own Ready,
 side, colour and team, then the options down the column as it stands:

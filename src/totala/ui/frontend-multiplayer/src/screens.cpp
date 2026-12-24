@@ -3851,20 +3851,29 @@ Control* focused_text_box() noexcept {
     return control.type == ControlType::text_box ? &control : nullptr;
 }
 
+/// Tells whether a press gave the focus to the battle room's control that has it.
+///
+/// What is typed then goes to the chat line, so a player who presses a button
+/// can go on talking; a control the keys moved the focus to keeps it.
+///
+/// @return true while the control pressed last still has the focus
+bool pressed_control_focused() noexcept {
+    const int32_t focus = front().panel.focus;
+    return battle_room_keys() && focus != kNoControl && focus == ui().clicked_focus;
+}
+
 /// Returns the text box typed text goes to.
 ///
-/// That is the focused one. In the battle room a control a press gave the
-/// focus passes it back to the chat line once something is typed, so a player
-/// who presses a button can go on talking; a control the keys moved the focus
-/// to keeps it.
+/// That is the focused one, or the chat line, which takes the focus back from
+/// a control a press gave it to.
 ///
 /// @return the box; null when what is typed goes nowhere
 Control* typing_text_box() noexcept {
     if (Control* focused = focused_text_box())
         return focused;
-    auto& panel = front().panel;
-    if (!battle_room_keys() || panel.focus == kNoControl || panel.focus != ui().clicked_focus)
+    if (!pressed_control_focused())
         return nullptr;
+    auto& panel = front().panel;
     const auto chat = panel_find(panel, "MESSAGE");
     if (chat == kNoControl)
         return nullptr;
@@ -4004,12 +4013,16 @@ FocusOrder battle_room_focus_order(const Panel& panel, Lobby& lobby) noexcept {
 
 /// Moves the battle room's focus one place along its order, wrapping.
 ///
+/// The keys have the focus from then on, so a control pressed before keeps it
+/// when they come back to it.
+///
 /// @param[in,out] panel the battle room's panel; its focus moves
 /// @param forward true toward the chat line, false back toward the lists
 void move_battle_room_focus(Panel& panel, bool forward) noexcept {
     const FocusOrder order = battle_room_focus_order(panel, ui().lobby);
     if (order.count == 0)
         return;
+    ui().clicked_focus = kNoControl;
     int32_t place = -1;
     for (int32_t index = 0; index < order.count; ++index) {
         if (order.index[static_cast<std::size_t>(index)] == panel.focus) {
@@ -4237,7 +4250,8 @@ void move_along(Panel& panel, const int32_t* stops, int32_t count, bool forward)
 /// Moves the focus among the other players' rows, in slot order, wrapping.
 ///
 /// From anywhere else, forward lands on the first row and backward on the
-/// last. With no such row, the focus stays.
+/// last. With no such row, the focus stays. Otherwise the keys have the focus
+/// from then on, so a row pressed before keeps it when they come back to it.
 ///
 /// @param[in,out] panel the battle room's panel
 /// @param lobby the battle room
@@ -4261,6 +4275,7 @@ void move_remote_row(Panel& panel, Lobby& lobby, bool forward) noexcept {
     }
     if (count == 0)
         return;
+    ui().clicked_focus = kNoControl;
     int32_t place = -1;
     for (int32_t at = 0; at < count; ++at) {
         if (rows[static_cast<std::size_t>(at)] == panel.focus) {
@@ -4483,11 +4498,13 @@ int screen_event(ScreenContext* ctx, void*) {
         // reports, which is the ring the family is drawing. A letter typed
         // into a focused field is the field's, even when a layout binds it
         // to a focus command, so the screen asks only for the ring then, and
-        // the layer neither shows nor keeps the ring for it.
+        // the layer neither shows nor keeps the ring for it. After a press on
+        // a button of the battle room the letter is the chat line's.
         const bool character = key_types_character(input->key, input->modifiers);
         const bool typing =
             character && focus_valid &&
-            panel.controls[static_cast<std::size_t>(panel.focus)].type == ControlType::text_box;
+            (panel.controls[static_cast<std::size_t>(panel.focus)].type == ControlType::text_box ||
+             pressed_control_focused());
         char action[96]{};
         int ring_shown = 0;
         if (state.services != nullptr && state.services->bound_focus_action != nullptr)
@@ -4524,15 +4541,15 @@ int screen_event(ScreenContext* ctx, void*) {
         if (input->key == kSdlKeyBackspace && panel.focus > 0 && panel.focus < panel.count) {
             // Backspace takes the last character away from a text box: a
             // whole UTF-8 sequence of the chat line where game text holds
-            // UTF-8, else one byte. A focused player's row is not a text box.
-            auto& control = panel.controls[static_cast<std::size_t>(panel.focus)];
-            if (control.type == ControlType::text_box) {
-                std::string text(control_text(control));
-                if (takes_any_character(control) && oa::present::game_text_settings().utf8)
+            // UTF-8, else one byte. A player's row the keys moved to is not
+            // a text box.
+            if (Control* control = typing_text_box()) {
+                std::string text(control_text(*control));
+                if (takes_any_character(*control) && oa::present::game_text_settings().utf8)
                     std::ignore = oa::present::erase_last_character(text);
                 else if (!text.empty())
                     text.pop_back();
-                set_control_text(control, text);
+                set_control_text(*control, text);
             }
             return finish_key();
         }

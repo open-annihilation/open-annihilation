@@ -3894,6 +3894,23 @@ void check_room_drawn_as_original(Driver& d, const Art& art) {
         cursor_at(21 + static_cast<int32_t>(oa::formats::fnt::measure_text(art.screen.font, "hi"))),
         "the cursor stands after what is typed"
     );
+    // Backspace and a letter the layout binds to a focus command are the chat
+    // line's after a press too.
+    d.pointer_click(side->x + side->width / 2, side->y + side->height / 2);
+    d.key(0x08);
+    expect(
+        focused_name() == "MESSAGE" && mp::panel_text(panel, "MESSAGE") == "h",
+        "Backspace after a press takes the chat line's last character away"
+    );
+    d.pointer_click(side->x + side->width / 2, side->y + side->height / 2);
+    bind_focus(d.host, 'n', 0, "ui.menu-focus-next");
+    d.key('n');
+    d.text("n");
+    expect(
+        focused_name() == "MESSAGE" && mp::panel_text(panel, "MESSAGE") == "hn",
+        "a letter bound to Next button types in the chat line after a press"
+    );
+    d.host.focus_overrides.clear();
     mp::panel_set_text(panel, "MESSAGE", "");
     expect(tab_until_name(d, "SIDE0"), "Next button reaches the side");
     d.text("x");
@@ -3940,6 +3957,53 @@ void check_room_drawn_as_original(Driver& d, const Art& art) {
         named != nullptr && mp::panel_text(panel, "PLAYER2") == "RR" && named->quick_key == 0,
         "no row takes the letter the player's own Go? light holds"
     );
+}
+
+/// Presses a player's row, says no to the question that asks, leaves the row by
+/// the arrow keys and comes back, with and without the focus ring: the row then
+/// keeps the focus when something is typed, as a control the keys moved to does.
+void check_arrows_back_to_pressed_row(Driver& d) {
+    if (!host_battleroom(d, "Back", "Host"))
+        return;
+    auto& panel = mp::multiplayer_panel();
+    auto& lobby = mp::multiplayer_lobby();
+    const auto first = seat_remote(lobby, 0x711, "Ann", {});
+    const auto second = seat_remote(lobby, 0x712, "Ben", {});
+    expect(first > 0 && second > first, "two players join");
+    lobby.game->gui_flags |= 1U;
+    d.frame();
+    d.frame();
+    const std::string row = "PLAYER" + std::to_string(first);
+    const auto press_row = [&] {
+        const auto* control_pressed = control(row);
+        expect(control_pressed != nullptr, "the player has a row");
+        if (control_pressed == nullptr)
+            return;
+        d.pointer_click(
+            control_pressed->x + control_pressed->width / 2,
+            control_pressed->y + control_pressed->height / 2
+        );
+        expect(
+            mp::multiplayer_modal_kind() == mp::ModalKind::confirm && d.click("CHOICE2"),
+            "the host is asked whether to reject the player, and says no"
+        );
+    };
+    for (const bool ring : {false, true}) {
+        press_row();
+        expect(focused_name() == row, "a press on a player's row gives it the focus");
+        d.host.ring_shown = ring;
+        d.key(kKeyRight);
+        expect(focused_name() != row, "an arrow leaves the row pressed");
+        d.key(kKeyLeft);
+        expect(focused_name() == row, "the other arrow comes back to it");
+        d.text("x");
+        expect(
+            focused_name() == row && mp::panel_text(panel, "MESSAGE").empty(),
+            ring ? "with the ring, a row the arrows came back to keeps the focus"
+                 : "without the ring, a row the arrows came back to keeps the focus"
+        );
+        mp::panel_set_text(panel, "MESSAGE", "");
+    }
 }
 
 /// The client's Tab order leaves out the host's greyed controls, which stay
@@ -6023,6 +6087,7 @@ int main() {
     check_engine_banner(d);
     check_screen_size_shown(d);
     check_room_drawn_as_original(d, art);
+    check_arrows_back_to_pressed_row(d);
     check_pack_maps(d);
     check_pack_map_page(d);
     check_bound_base_maps(d);
