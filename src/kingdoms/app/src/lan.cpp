@@ -281,7 +281,10 @@ struct LanRoom::Room : MatchState {
     bool peers_gone{};                      ///< the last other player has left the session itself
     LanStage stage{LanStage::idle};
     using ListedGame = ui::frontend::messages::ListedGame;
-    std::array<ListedGame, session::max_game_entries> listed{};
+    using Descriptions = ui::frontend::messages::GameDescriptions;
+    Descriptions listed{};
+    std::array<wire::dplay::SessionEntry, std::tuple_size_v<Descriptions>> endpoints{};
+    bool list_changed{};
     std::size_t listed_count{}, chosen{};
     std::span<const std::string> maps{};
 
@@ -452,6 +455,14 @@ struct LanRoom::Room : MatchState {
                 connection, socket.engine, sock::host_session_backend(&socket)
             ))
             return false;
+        if (!hosting) {
+            socket.engine.browser_sessions = endpoints;
+            socket.engine.browser_context = this;
+            socket.engine.accept_session =
+                [](void* context, std::size_t slot, const wire::dplay::SessionEntry& answer) {
+                    return static_cast<Room*>(context)->accept_game(slot, answer);
+                };
+        }
         if (hosting && launched && launched_places() != 0)
             connection.max_players = static_cast<uint32_t>(launched_places());
         session::session_set_guaranteed(&connection, true);
@@ -494,45 +505,44 @@ struct LanRoom::Room : MatchState {
                row.session_name == std::string_view(full);
     }
 
-    /// Collects all compatible replies. The network keeps one entry per instance,
-    /// including when answers reach us over more than one interface.
+    /// The browser and the join endpoint share a slot. A malformed update
+    /// must leave both the previous row and its address alone.
+    bool accept_game(std::size_t slot, const wire::dplay::SessionEntry& answer) {
+        if (stage > LanStage::listed || wire::dplay::guid_is_zero(answer.instance))
+            return false;
+        ListedGame row{};
+        network.name_count = 0;
+        if (!lobby::net_on_enumerate_sessions(network, {&row, 1}, answer.desc, answer.name, 0))
+            return false;
+        // A game name finds its game whatever map the host has since chosen.
+        const bool another =
+            game_named
+                ? std::strncmp(row.game, game_title.c_str(), sizeof row.game) != 0
+                : map_named && std::strncmp(row.map, battle_map_name.c_str(), sizeof row.map) != 0;
+        if (another || row.description.version != connection.join_version_word ||
+            row.description.stored_mark != transport::net_player_data_size() || !complete_name(row))
+            return false;
+        if (slot >= listed_count || std::memcmp(&listed[slot], &row, sizeof row) != 0) {
+            listed[slot] = row;
+            list_changed = true;
+            out << "Kingdoms game " << row.session_name << std::endl;
+        }
+        return true;
+    }
+
+    /// Pumps replies and publishes the accepted descriptions in reply order.
     bool discover(bool wait, bool& changed) {
-        std::array<session::GameEntry, session::max_game_entries> entries{};
+        std::array<session::GameEntry, std::tuple_size_v<Descriptions>> entries{};
         const auto count =
             wait ? session::session_get_games(&connection, entries.data(), entries.size())
                  : session::session_list_games(&connection, entries.data(), entries.size());
         if (count < 0)
             return false;
-        network.name_count = 0;
-        std::array<ListedGame, session::max_game_entries> rows{};
-        std::size_t kept = 0;
-        for (int32_t i = 0; i < count; ++i) {
-            // The shared short game name leaves out the host and map.
-            const auto& found = socket.engine.sessions[i];
-            if (!lobby::net_on_enumerate_sessions(network, rows, found.desc, found.name, 0))
-                return false;
-            const auto& row = rows[i];
-            // A game name finds its game whatever map the host has since chosen.
-            const bool another =
-                game_named
-                    ? std::strncmp(row.game, game_title.c_str(), sizeof row.game) != 0
-                    : map_named &&
-                          std::strncmp(row.map, battle_map_name.c_str(), sizeof row.map) != 0;
-            if (another || row.description.version != connection.join_version_word ||
-                row.description.stored_mark != transport::net_player_data_size() ||
-                wire::dplay::guid_is_zero(found.instance) || !complete_name(row))
-                continue;
-            if (kept >= listed_count || std::memcmp(&listed[kept], &row, sizeof row) != 0) {
-                listed[kept] = row;
-                changed = true;
-                out << "Kingdoms game " << row.session_name << std::endl;
-            }
-            ++kept;
-        }
-        changed = changed || kept != listed_count;
-        listed_count = kept;
+        network.name_count = static_cast<uint32_t>(count);
+        changed = std::exchange(list_changed, false) || network.name_count != listed_count;
+        listed_count = network.name_count;
         chosen = 0;
-        stage = kept ? LanStage::listed : LanStage::idle;
+        stage = listed_count ? LanStage::listed : LanStage::idle;
         return true;
     }
 

@@ -473,6 +473,14 @@ struct RowList final : ScrollBar {
     [[nodiscard]] KingdomsWindow& row(int32_t index);
 };
 
+/// @param box the list control with its current visible rows
+/// @param x pointer column
+/// @param y pointer row
+/// @param rows rows to scroll, positive towards the end
+/// @return the new first row, or no value outside the list
+[[nodiscard]] std::optional<int32_t>
+wheel_row(const formats::gui::Widget& box, int x, int y, int rows);
+
 /// Scrolls the list under the pointer, leaving standalone sliders alone.
 ///
 /// @param[in,out] panel the current panel

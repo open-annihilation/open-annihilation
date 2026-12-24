@@ -844,20 +844,21 @@ void handle_control(Engine* e, const Message& m, const Address& source, uint32_t
         if (!guid_is_zero(e->enum_application) &&
             std::memcmp(m.desc.application_guid, e->enum_application.bytes, 16) != 0)
             return;
-        Guid instance{};
-        std::memcpy(instance.bytes, m.desc.instance_guid, 16);
-        SessionEntry* entry = nullptr;
-        for (uint32_t i = 0; i < e->session_count; ++i)
-            if (guid_equal(e->sessions[i].instance, instance))
-                entry = &e->sessions[i];
-        if (entry == nullptr && e->session_count < max_sessions)
-            entry = &e->sessions[e->session_count++];
-        if (entry == nullptr)
+        SessionEntry answer{};
+        std::memcpy(answer.instance.bytes, m.desc.instance_guid, sizeof answer.instance.bytes);
+        answer.desc = m.desc;
+        copy_name(answer.name, m.session_name, e->config.session_name_limit);
+        answer.host = sender_endpoint(m.reply_to, source);
+        const auto sessions = e->session_table();
+        std::size_t slot = 0;
+        while (slot < e->session_count && !guid_equal(sessions[slot].instance, answer.instance))
+            ++slot;
+        if (slot == sessions.size() ||
+            (e->accept_session && !e->accept_session(e->browser_context, slot, answer)))
             return;
-        entry->instance = instance;
-        entry->desc = m.desc;
-        copy_name(entry->name, m.session_name, e->config.session_name_limit);
-        entry->host = sender_endpoint(m.reply_to, source);
+        sessions[slot] = answer;
+        if (slot == e->session_count)
+            ++e->session_count;
         return;
     }
     case command::request_player_id:
@@ -1224,10 +1225,11 @@ uint32_t engine_enum_sessions(
 uint32_t engine_join(Engine* e, const Guid& instance, const char* password, uint32_t now) noexcept {
     if (e->state != EngineState::idle)
         return result::already_initialized;
+    const auto sessions = e->session_table();
     const SessionEntry* entry = nullptr;
     for (uint32_t i = 0; i < e->session_count; ++i)
-        if (guid_equal(e->sessions[i].instance, instance))
-            entry = &e->sessions[i];
+        if (guid_equal(sessions[i].instance, instance))
+            entry = &sessions[i];
     if (entry == nullptr)
         return result::no_sessions;
     for (auto& p : e->players)

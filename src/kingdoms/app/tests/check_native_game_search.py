@@ -11,6 +11,7 @@ import socket
 import struct
 import sys
 import tempfile
+import time
 from unittest.mock import patch
 
 from check_native_fark import DOWN, ESCAPE, Player, automation, connect, expect
@@ -53,31 +54,62 @@ def request(relay, hosts=()):
     return message, (guest, struct.unpack_from(">H", message, 6)[0])
 
 
-def check_replies(player, relay, sources, live):
-    """One session on two interfaces, wrong and incomplete answers, then a live game."""
-    reply = recorded_reply()
+def instance(reply, serial, wrong=False):
+    """A separate instance, optionally advertising an incompatible version."""
+    packet = bytearray(reply)
+    struct.pack_into("<I", packet, 36, serial)
+    if wrong:
+        packet[92] ^= 1
+    return packet
+
+
+def rows(player, count):
+    player.key(HOME)
+    names = []
+    for _ in range(count):
+        names.append(value(player, "Host"))
+        player.key(DOWN)
+    expect("last row", value(player, "Host"), names[-1])
+    return names
+
+
+def clear_answers(player):
+    player.game.take_output()
+    player.game.lines.clear()
+
+
+def check_replies(player, relay, sources, hosts, reply):
+    """Read the list after bad replies, one game on two addresses and two local hosts."""
+    clear_answers(player)
     player.click(*JOIN_BUTTONS[1])
     query, endpoint = request(relay)
-    instance, version = 36, 92
-    wrong = bytearray(reply)
-    wrong[instance] ^= 1
-    wrong[version] ^= 1
-    send_reply(sources[0], endpoint, wrong)
-    send_reply(sources[1], endpoint, reply[:-8])
-    # A complete message with a short map name is unusable too.
-    short = bytearray(reply.replace("15 abnar".encode("utf-16le"), "25 abnar".encode("utf-16le")))
-    short[instance] ^= 2
-    send_reply(sources[1], endpoint, short)
+    short = reply.replace("15 abnar".encode("utf-16le"), "25 abnar".encode("utf-16le"))
+    send_reply(sources[0], endpoint, instance(reply, 1, wrong=True))
+    send_reply(sources[1], endpoint, instance(reply, 2)[:-8])
+    send_reply(sources[1], endpoint, instance(short, 3))
     for source in sources:
         send_reply(source, endpoint, reply)
+    for address in hosts:
+        relay.sendto(query, (address, ENUM))
     player.reach("selectgame")
-    expect("game", value(player, "Game"), "Capture")
-    expect("host", value(player, "Host"), "Host")
-    # Ask the other machine only after the first game is already on screen.
+    # Let even the last answer arrive before examining the visible list.
+    time.sleep(1.6)
+    names = rows(player, 3)
+    print("Two local hosts, two addresses, wrong version, distinct cut and short replies:", names, flush=True)
+    expect("compatible hosts exactly once", sorted(names), ["Host", "hosta", "hostb"])
+
+    # Keep a populated list on screen while the advertised text changes.
+    clear_answers(player)
+    player.click(*JOIN_BUTTONS[1])
+    query, endpoint = request(relay)
+    send_reply(sources[0], endpoint, reply)
+    player.reach("selectgame")
+    expect("original title", value(player, "Game"), "Capture")
+    live = next(iter(hosts))
     relay.sendto(query, (live, ENUM))
     player.until("live reply", lambda _: listed(player, 2))
     player.key(DOWN)
-    expect("the duplicate took no row", value(player, "Host"), "hosta")
+    expect("late host", value(player, "Host"), "hosta")
     changed = reply.replace("Capture".encode("utf-16le"), "Another".encode("utf-16le"))
     send_reply(sources[0], endpoint, changed)
     player.until("new title", lambda _: listed(player, 3))
@@ -86,8 +118,18 @@ def check_replies(player, relay, sources, live):
     expect("changed game", value(player, "Game"), "Another")
     player.key(END)
     expect("last host", value(player, "Host"), "hosta")
-    print("Recorded and live games, duplicate addresses, wrong and cut replies, late and changed answers OK",
-          flush=True)
+    player.key(HOME)
+    expect("before Update", value(player, "Game"), "Another")
+    player.click(*JOIN_BUTTONS[1])
+    _, endpoint = request(relay)
+    send_reply(sources[1], endpoint, reply)
+    player.reach("selectgame")
+    expect("after Update", value(player, "Game"), "Capture")
+    print("Recorded and live games, late reply, title Capture -> Another -> Update -> Capture OK", flush=True)
+
+
+def wheel(player, x, y):
+    player.client.ask("input", events=[{"kind": "wheel", "dx": 0, "dy": -1, "x": x, "y": y}])
 
 
 def listed(player, count):
@@ -96,31 +138,67 @@ def listed(player, count):
     return sum(line.startswith("Kingdoms game ") for line in player.game.lines) >= count
 
 
-def visit(player, relay, hosts):
+def join(player, chosen, count):
+    expect("selected host", value(player, "Host"), chosen)
+    player.click(*JOIN_BUTTONS[2])
+    player.reach("battlemenumulti")
+    player.until(chosen, lambda _: any(c.get("text") == chosen for c in player.client.ask("controls")["controls"]))
+    print(f"Joined {chosen} of {count} games", flush=True)
+    player.click(77, 435)
+
+
+def check_capacity(player, relay, source, live, reply):
+    """Fill the browser up to the last slot and join the live host there."""
+    clear_answers(player)
+    player.click(*JOIN_BUTTONS[1])
+    query, endpoint = request(relay)
+    packets = []
+    for i in range(1, 256):
+        title = f"Game{i:03d}".encode("utf-16le")
+        packets.append(instance(reply.replace("Capture".encode("utf-16le"), title), i))
+    send_reply(source, endpoint, b"".join(packets))
+    player.until("255 recorded games", lambda _: listed(player, 255), seconds=5)
+    relay.sendto(query, (live, ENUM))
+    player.until("last live game", lambda _: listed(player, 256), seconds=5)
+    player.key(HOME)
+    expect("first game", value(player, "Game"), "Game001")
+    player.key(END)
+    join(player, "hosta", 256)
+    request(relay)
+    player.reach("selectgame")
+
+
+def visit(player, relay, hosts, source, reply):
     """Read all the rows, then join each by its host, even if answer order changes."""
     wanted = set(hosts.values())
     player.click(*JOIN_BUTTONS[1])
     while wanted:
-        player.game.take_output()
-        player.game.lines.clear()
-        request(relay, hosts)
+        clear_answers(player)
+        query, endpoint = request(relay)
+        mixed = reply and len(wanted) == 14
+        if mixed:
+            send_reply(source, endpoint, b"".join(instance(reply, i, wrong=True) for i in range(1, 4)))
+            player.screen()
+        for address in hosts:
+            relay.sendto(query, (address, ENUM))
         player.reach("selectgame")
-        player.until("all hosts", lambda _: listed(player, len(hosts)))
-        player.key(HOME)
-        names = []
-        for i in range(len(hosts)):
-            if i:
-                player.key(DOWN)
-            names.append(value(player, "Host"))
-        expect("listed hosts", set(names), set(hosts.values()))
-        player.key(DOWN)
-        expect("last row", value(player, "Host"), names[-1])
+        if mixed:
+            time.sleep(1.6)
+        else:
+            player.until("all hosts", lambda _: listed(player, len(hosts)))
+        names = rows(player, len(hosts))
+        if mixed:
+            print("After three wrong versions, listed:", names, flush=True)
+        expect("listed hosts", sorted(names), sorted(hosts.values()))
         player.key(HOME)
         if len(hosts) == 14:
+            wheel(player, 460, 200)
+            player.click(*FIRST)
+            expect("wheel outside list", value(player, "Host"), names[0])
             player.click(368, 265)
             player.click(*FIRST)
             expect("bar moved one row", value(player, "Host"), names[1])
-            player.client.ask("input", events=[{"kind": "wheel", "dx": 0, "dy": -1, "x": 110, "y": 200}])
+            wheel(player, 110, 200)
             player.click(*LAST)
             expect("wheel reached the bottom", value(player, "Host"), names[-1])
         chosen = next(name for name in reversed(names) if name in wanted)
@@ -128,13 +206,29 @@ def visit(player, relay, hosts):
             player.key(HOME)
             for _ in range(names.index(chosen)):
                 player.key(DOWN)
-        expect("selected host", value(player, "Host"), chosen)
-        player.click(*JOIN_BUTTONS[2])
-        player.reach("battlemenumulti")
-        player.until(chosen, lambda _: any(c.get("text") == chosen for c in player.client.ask("controls")["controls"]))
+        join(player, chosen, len(names))
         wanted.remove(chosen)
-        print(f"Joined {chosen} of {len(names)} games", flush=True)
-        player.click(77, 435)
+    clear_answers(player)
+    request(relay, hosts)
+    player.reach("selectgame")
+    player.until("repopulated list", lambda _: listed(player, len(hosts)))
+    expect("before departure", sorted(rows(player, len(hosts))), sorted(hosts.values()))
+
+
+def check_departure(player, relay, hosts, host, name):
+    stop(host)
+    time.sleep(1.6)
+    before = rows(player, 14)
+    expect("open list before Update", sorted(before), sorted(hosts.values()))
+    clear_answers(player)
+    player.click(*JOIN_BUTTONS[1])
+    request(relay, hosts)
+    player.reach("selectgame")
+    player.until("remaining hosts", lambda _: listed(player, 13))
+    after = rows(player, 13)
+    expect("closed host gone on Update", sorted(after), sorted(set(hosts.values()) - {name}))
+    print(f"Stopped {name} on populated list. Before Update {before}, after {after}", flush=True)
+    player.click(*JOIN_BUTTONS[1])
     request(relay)
     player.reach("selectgame")
     expect("no host left", value(player, "Host"), "")
@@ -161,11 +255,7 @@ def main(native, root):
             player.key(43)
             for letter in "guest":
                 player.key(ord(letter) - 93)
-            player.click(*JOIN_BUTTONS[1])
-            request(relay)
-            expect("input during search", player.screen()["screen"], "searchmessage")
-            player.key(ESCAPE)
-            player.reach("selectgame")
+            reply = recorded_reply() if os.environ.get("OA_KINGDOMS_CORPUS_DIR") else None
             hosts = {}
             for i, address in enumerate(sources[:14]):
                 name = "host" + chr(ord("a") + i)
@@ -173,23 +263,18 @@ def main(native, root):
                               root / name, address, name, "duel")
                 cleanup.callback(stop, host)
                 hosts[address] = name
-                if len(hosts) == 1 and os.environ.get("OA_KINGDOMS_CORPUS_DIR"):
-                    check_replies(player, relay, sources[-2:], address)
+                if len(hosts) == 2 and reply:
+                    check_replies(player, relay, sources[-2:], hosts, reply)
                 if len(hosts) in (2, 14):
-                    visit(player, relay, hosts)
-            stop(host)
-            player.game.take_output()
-            player.game.lines.clear()
+                    visit(player, relay, hosts, sources[-1], reply)
+            check_departure(player, relay, hosts, host, name)
+            if reply:
+                check_capacity(player, relay, sources[-1], sources[0], reply)
             player.click(*JOIN_BUTTONS[1])
-            request(relay, hosts)
+            request(relay)
+            expect("input during search", player.screen()["screen"], "searchmessage")
+            player.key(ESCAPE)
             player.reach("selectgame")
-            player.until("remaining hosts", lambda _: listed(player, 13))
-            remaining = set()
-            for _ in range(14):
-                remaining.add(value(player, "Host"))
-                player.key(DOWN)
-            expect("closed host gone on Update", remaining, set(hosts.values()) - {name})
-            print("Update removed the closed game and kept the other 13")
         except Exception:
             game.take_output()
             print("\n".join(game.lines[-35:]))

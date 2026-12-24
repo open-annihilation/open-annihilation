@@ -125,6 +125,9 @@ struct Session {
     /// Gives the online session's dialogue over the War Room. Null, or a null
     /// answer, has none.
     WarRoomDialogue* (*war_room_dialogue)(void*){};
+    /// Resolves a TCP/IP host name. Null uses the system resolver.
+    /// Runs on a helper thread and may outlive the screen.
+    bool (*resolve_host)(const char*, uint8_t ip[4]){};
     /// Lists sessions for a numeric address or the local subnet when empty.
     std::span<const frontend::messages::ListedGame> (*discover)(void*, std::string_view){};
     /// Registers the accepted hosting fields with the room.

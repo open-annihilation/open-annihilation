@@ -124,9 +124,10 @@ int32_t session_list_games(Session* s, GameEntry* entries, std::size_t capacity)
     if (!connected(s))
         return -1;
     pump(s, 0);
-    const Engine* e = s->backend.engine;
+    Engine* e = s->backend.engine;
+    const auto sessions = e->session_table();
     for (uint32_t i = 0; i < e->session_count && s->session_count < capacity; ++i) {
-        const SessionEntry& found = e->sessions[i];
+        const SessionEntry& found = sessions[i];
         GameEntry& out = entries[s->session_count++];
         out = GameEntry{};
         for (std::size_t u = 0; u < 4; ++u)

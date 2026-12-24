@@ -26,6 +26,7 @@
 #include "oa/netgame/transport/dplay/protocol.hpp"
 
 #include <cstdint>
+#include <span>
 
 namespace oa::netgame::dplay {
 
@@ -245,6 +246,17 @@ struct Engine {
 
     Guid enum_application{};
     SessionEntry sessions[max_sessions]{};
+    /// A caller with a larger browser supplies its own storage until close.
+    std::span<SessionEntry> browser_sessions{};
+    void* browser_context{};
+    /// Validates a proposed insertion or replacement before it takes a slot.
+    bool (*accept_session)(void*, std::size_t slot, const SessionEntry&){};
+
+    /// @return the same table for collecting, listing and joining games
+    std::span<SessionEntry> session_table() {
+        return browser_sessions.empty() ? std::span<SessionEntry>(sessions) : browser_sessions;
+    }
+
     uint32_t session_count{};
 
     // Outstanding id request (join's system player or a local player).

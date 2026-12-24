@@ -19,6 +19,7 @@
 #include "oa/test/scratch_directory.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <thread>
 #include <tuple>
@@ -1530,10 +1531,19 @@ void search_and_join(oa::AssetStore& store) {
             OA_CHECK(s.current() == "entertcpipaddress");
             OA_CHECK(s.key(27) == Action::none);
         } else {
-            OA_CHECK(s.key(13) == Action::search);
-            OA_CHECK(
-                s.value() == (target == "localhost"sv ? "127.0.0.1"sv : std::string_view(target))
-            );
+            if (target == "localhost"sv) {
+                OA_CHECK(s.key(13) == Action::none);
+                const auto end = std::chrono::steady_clock::now() + 5s;
+                while (s.current() == "entertcpipaddress" &&
+                       std::chrono::steady_clock::now() < end) {
+                    static_cast<void>(s.update());
+                    std::this_thread::sleep_for(1ms);
+                }
+                OA_CHECK(s.value() == "127.0.0.1");
+            } else {
+                OA_CHECK(s.key(13) == Action::search);
+                OA_CHECK(s.value() == target);
+            }
             OA_CHECK(s.current() == "searchmessage");
             s.discovered({});
             OA_CHECK(s.current() == "selectgame");
@@ -1543,6 +1553,48 @@ void search_and_join(oa::AssetStore& store) {
             OA_CHECK(s.key('Z') == Action::none);
             OA_CHECK(s.controls()[name].edit_text.text == "Ari");
         }
+    }
+    {
+        // Keep the name service waiting until the player has cancelled. A
+        // successful answer must not start a search in a later dialog.
+        static std::atomic<bool> entered{}, release{}, finished{};
+        auto slow = settings();
+        slow.resolve_host = [](const char*, uint8_t ip[4]) {
+            entered = true;
+            const auto end = std::chrono::steady_clock::now() + 5s;
+            while (!release && std::chrono::steady_clock::now() < end)
+                std::this_thread::sleep_for(1ms);
+            ip[0] = 127;
+            ip[3] = 1;
+            finished = true;
+            return true;
+        };
+        Screens s(store, slow);
+        OA_CHECK(tap(s, 128, 420) == Action::none);
+        type(s, "localhost");
+        OA_CHECK(s.key(13) == Action::none);
+        const auto end = std::chrono::steady_clock::now() + 5s;
+        while (!entered && std::chrono::steady_clock::now() < end)
+            std::this_thread::sleep_for(1ms);
+        OA_CHECK(entered && !finished);
+        OA_CHECK(s.current() == "entertcpipaddress");
+        static_cast<void>(s.update());
+        OA_CHECK(s.key(27) == Action::none);
+        OA_CHECK(s.current() == "selectgame" && !finished);
+        release = true;
+        while (!finished && std::chrono::steady_clock::now() < end)
+            std::this_thread::sleep_for(1ms);
+        OA_CHECK(finished);
+        for (int i = 0; i < 10; ++i) {
+            std::this_thread::sleep_for(1ms);
+            static_cast<void>(s.update());
+            OA_CHECK(s.current() == "selectgame");
+        }
+        OA_CHECK(tap(s, 128, 420) == Action::none);
+        static_cast<void>(s.update());
+        OA_CHECK(s.current() == "entertcpipaddress");
+        OA_CHECK(s.value().empty());
+        std::cout << "Escape during lookup and late answer checked\n";
     }
     front::messages::ListedGame games[3]{};
     games[0].description.version = 16;

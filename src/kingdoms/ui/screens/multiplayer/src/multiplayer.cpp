@@ -208,22 +208,6 @@ constexpr std::string_view small_font = "times new roman (100).gaf";
 /// The box of a page from another player.
 constexpr std::string_view page_message = "bypagemessagedialogue";
 
-/// Resolves the full name before it enters the 16-byte search field.
-bool resolve(std::string& text) {
-    if (text.empty() || formats::url::is_ipv4_literal(text))
-        return true;
-    if (text.find_first_not_of("0123456789.") == std::string::npos)
-        return false;
-    constexpr uint32_t wait_ms = 3000;
-    auto result = oa::netgame::http::lookup_ipv4(text, nullptr, nullptr, wait_ms);
-    if (result.failure != oa::netgame::http::Failure::none)
-        return false;
-    const auto& ip = result.ip;
-    text = std::to_string(ip[0]) + "." + std::to_string(ip[1]) + "." + std::to_string(ip[2]) + "." +
-           std::to_string(ip[3]);
-    return true;
-}
-
 /// Holds the records used during one dialog notification. Space covers the
 /// host's three edits, names, checkbox, notification source and room or notice.
 struct Form : gui::panel::Records {
@@ -327,6 +311,8 @@ struct Screens::State {
     std::string_view screen;
     std::vector<std::string_view> parents;
     bool hosting{};
+    oa::netgame::http::Lookup lookup;
+    std::string pending_host;
 
     bool on_info() const {
         return screen == information || screen == briefing || screen == settings_page;
@@ -336,6 +322,8 @@ struct Screens::State {
         if (parents.empty())
             return;
         stop_scrolling();
+        if (screen == address)
+            lookup.reset();
         const bool leaving_war_room = screen == online;
         if (on_info()) {
             battle_panels->close_info();
@@ -1545,8 +1533,13 @@ void Screens::State::form_click(std::string_view name, bool load) {
         auto& text = input("TCPIPAddress");
         if (!load && name == "Ok") {
             std::cout << "Kingdoms join " << (text.empty() ? "local" : text) << '\n';
-            if (!resolve(text)) {
-                notice(hooks.lookup(this, "TCPIP_ADDRESS_MALFORMED"), 1);
+            if (!text.empty() && !formats::url::is_ipv4_literal(text)) {
+                if (text.find_first_not_of("0123456789.") == std::string::npos)
+                    notice(hooks.lookup(this, "TCPIP_ADDRESS_MALFORMED"), 1);
+                else if (!lookup || pending_host != text) {
+                    pending_host = text;
+                    lookup = oa::netgame::http::start_lookup(text, session.resolve_host);
+                }
                 return;
             }
         }
@@ -1686,6 +1679,7 @@ Screens::~Screens() = default;
 bool Screens::open(std::string_view id) {
     auto& s = *state_;
     s.stop_scrolling();
+    s.lookup.reset();
     s.hint.reset();
     Widget root;
     const auto online_screen = std::ranges::find(session_screens, id, &OnlineScreen::id);
@@ -2091,6 +2085,25 @@ bool Screens::follow_dialogue() {
 
 bool Screens::update() {
     auto& s = *state_;
+    if (s.screen == address && s.lookup) {
+        auto& text = s.input("TCPIPAddress");
+        constexpr uint32_t wait_ms = 3000;
+        if (text != s.pending_host)
+            s.lookup.reset();
+        else if (auto answer = oa::netgame::http::poll_lookup(s.lookup, wait_ms)) {
+            s.lookup.reset();
+            if (answer->failure != oa::netgame::http::Failure::none) {
+                s.message = s.hooks.lookup(&s, "TCPIP_ADDRESS_MALFORMED");
+                return open(notice_page);
+            }
+            // Only a resolved address fits the session's 16-byte field.
+            const auto& ip = answer->ip;
+            text = std::to_string(ip[0]) + "." + std::to_string(ip[1]) + "." +
+                   std::to_string(ip[2]) + "." + std::to_string(ip[3]);
+            s.form_click("Ok", false);
+            return open(search);
+        }
+    }
     if (s.scrolling) {
         s.scrolling->pulse();
         s.scroll(*s.scrolling);
@@ -2696,10 +2709,10 @@ bool Screens::wheel(int x, int y, int rows) {
         return false;
     if (current() == connection) {
         const auto* box = find(s.active(), "GameList");
-        if (!box || x < box->x || y < box->y || x - box->x >= box->width ||
-            y - box->y >= box->height)
+        const auto first = box ? gui::panel::wheel_row(*box, x, y, rows) : std::nullopt;
+        if (!first)
             return false;
-        s.place_games(s.rows.first_visible + rows);
+        s.place_games(*first);
         return true;
     }
     return s.on_dialogue() && gui::panel::wheel(s.active(), x, y, rows);

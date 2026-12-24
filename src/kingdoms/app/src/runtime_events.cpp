@@ -966,6 +966,8 @@ bool receive_input(void* context) {
         }
         changed = runtime.opponents->update() || changed;
         if (runtime.opponents->current() != before) {
+            if (before == "entertcpipaddress" && runtime.opponents->current() == "searchmessage")
+                runtime.searching = runtime.opponents->value();
             runtime.pending.emplace_back(
                 "Multiplayer screen " + std::string(runtime.opponents->current())
             );

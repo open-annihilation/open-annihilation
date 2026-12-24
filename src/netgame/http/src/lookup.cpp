@@ -14,16 +14,18 @@
 #include <memory>
 
 namespace oa::netgame::http {
-namespace {
 
 /// The helper's copy of one lookup. The caller and the helper share it.
 struct LookupState {
+    std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
     std::string host;
     Resolver resolver = nullptr;
     std::atomic<bool> done{false};
     bool ok = false;
     uint8_t ip[4]{};
 };
+
+namespace {
 
 /// Runs one name lookup and publishes the address.
 ///
@@ -91,6 +93,35 @@ uint32_t elapsed_ms(std::chrono::steady_clock::time_point start) {
 
 } // namespace
 
+Lookup start_lookup(std::string host, Resolver resolver) {
+    const auto state = std::make_shared<LookupState>();
+    state->host = std::move(host);
+    state->resolver = resolver;
+    auto* holder = new Lookup(state);
+    if (!oa::base::threads::start_detached_thread(lookup_entry, holder)) {
+        delete holder;
+        state->done.store(true);
+    }
+    return state;
+}
+
+std::optional<LookupResult> poll_lookup(const Lookup& lookup, uint32_t wait_ms) {
+    LookupResult result;
+    if (lookup->done.load(std::memory_order_acquire)) {
+        if (lookup->ok)
+            std::memcpy(result.ip, lookup->ip, sizeof result.ip);
+        else {
+            result.failure = Failure::cannot_resolve;
+            result.detail = "the name could not be resolved";
+        }
+    } else if (elapsed_ms(lookup->started) >= wait_ms) {
+        result.failure = Failure::timed_out;
+        result.detail = "the time limit ran out before the name resolved";
+    } else
+        return std::nullopt;
+    return result;
+}
+
 LookupResult lookup_ipv4(
     std::string host, Resolver resolver, const std::atomic<bool>* cancel, uint32_t wait_ms
 ) {
@@ -113,40 +144,17 @@ LookupResult lookup_ipv4(
         return result;
     }
 
-    const auto state = std::make_shared<LookupState>();
-    state->host = std::move(host);
-    state->resolver = resolver;
-    auto* holder = new std::shared_ptr<LookupState>(state);
-    if (!oa::base::threads::start_detached_thread(lookup_entry, holder)) {
-        delete holder;
-        result.failure = Failure::cannot_resolve;
-        result.detail = "the name could not be resolved";
-        return result;
-    }
-
-    const auto started = std::chrono::steady_clock::now();
+    const auto state = start_lookup(std::move(host), resolver);
     while (true) {
-        if (state->done.load(std::memory_order_acquire)) {
-            if (!state->ok) {
-                result.failure = Failure::cannot_resolve;
-                result.detail = "the name could not be resolved";
-                return result;
-            }
-            std::memcpy(result.ip, state->ip, sizeof result.ip);
-            return result;
-        }
+        if (auto answer = poll_lookup(state, wait_ms))
+            return *answer;
         if (cancel != nullptr && cancel->load()) {
             result.failure = Failure::cancelled;
             result.detail = "the fetch was cancelled";
             return result;
         }
-        const uint32_t waited = elapsed_ms(started);
-        if (waited >= wait_ms) {
-            result.failure = Failure::timed_out;
-            result.detail = "the time limit ran out before the name resolved";
-            return result;
-        }
-        const uint32_t left = wait_ms - waited;
+        const uint32_t waited = elapsed_ms(state->started);
+        const uint32_t left = waited < wait_ms ? wait_ms - waited : 0;
         oa::base::threads::sleep_ms(left < 50 ? left : 50);
     }
 }

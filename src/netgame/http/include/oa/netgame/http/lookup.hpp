@@ -8,6 +8,8 @@
 
 #include <atomic>
 #include <cstdint>
+#include <memory>
+#include <optional>
 #include <string>
 
 namespace oa::netgame::http {
@@ -18,6 +20,21 @@ struct LookupResult {
     std::string detail;              ///< why it failed, for a log
     uint8_t ip[4]{};                 ///< the address, when the lookup worked
 };
+
+struct LookupState;
+/// A pending name lookup. Drop the handle to ignore its eventual answer.
+using Lookup = std::shared_ptr<LookupState>;
+
+/// Starts the detached resolver for a host name.
+/// @param host the full name, before the address field's length limit
+/// @param resolver null selects the system resolver
+/// @return a handle to poll without waiting
+[[nodiscard]] Lookup start_lookup(std::string host, Resolver resolver);
+
+/// @param lookup a handle returned by start_lookup
+/// @param wait_ms the total allowed time since starting
+/// @return the result, or no value while the resolver is still working
+[[nodiscard]] std::optional<LookupResult> poll_lookup(const Lookup& lookup, uint32_t wait_ms);
 
 /// Resolves a host to one IPv4 address.
 ///

@@ -799,17 +799,22 @@ void RowList::notify(oa_ref32 window, const WindowNotify& note) {
         ScrollBar::notify(window, note);
 }
 
+std::optional<int32_t> wheel_row(const Widget& box, int x, int y, int rows) {
+    if (box.kind != Kind::list_box || x < box.x || y < box.y || x - box.x >= box.width ||
+        y - box.y >= box.height)
+        return std::nullopt;
+    const int32_t page = box.last_row - box.first_row + 1;
+    const int32_t last = std::max(0, box.item_count - page);
+    return std::clamp(box.first_row + rows, 0, last);
+}
+
 bool wheel(Widget& panel, int x, int y, int rows) {
     for (std::size_t i = 0; i < panel.children.size(); ++i) {
-        const auto& w = panel.children[i];
-        if (w.kind != Kind::list_box || x < w.x || y < w.y || x - w.x >= w.width ||
-            y - w.y >= w.height)
+        const auto first = wheel_row(panel.children[i], x, y, rows);
+        if (!first)
             continue;
         RowList list(panel, i);
-        // The last row stays at the bottom of the list.
-        const int32_t page = list.list.last_visible - list.list.first_visible + 1;
-        const int32_t last = std::max(0, list.list.item_count - page);
-        list.show_from(std::clamp(list.list.first_visible + rows, 0, last));
+        list.show_from(*first);
         list.display();
         return true;
     }
