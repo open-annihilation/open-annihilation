@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""The player who is left in a match on fixed steps wins it, whoever hosted.
+"""Kingdoms players on fixed steps play on when another machine leaves.
 
 Four matches, each a host and a guest that enter one Kingdoms LAN battle from
 the installed menus. One of the two seats a computer player and goes before
@@ -24,7 +24,10 @@ The check requires, of each match:
 - both games end by themselves, without an error.
 
 A host with a computer player also goes silent. The guest waits for the
-countdown, removes both players and plays on to victory.
+countdown, removes both players and plays on to victory. With two guests,
+both must play on together after the same interruption. In rooms of three
+and eight the host leaves after 300 ticks. The survivors must agree on the
+new host, exchange updates and end with the same surviving monarchs.
 
 Two more matches, each lost by one of the two in the same way, are stopped
 100 ticks after the defeat, while the word still stands over the battle. Both
@@ -42,8 +45,10 @@ import time
 
 from check_native_lan_captures import DESTRUCT, MONARCH, with_ctrl
 from check_native_lan_failure import COUNT, COUNTDOWN, OPTIONS, SLACK, TIMEOUT, wait_for
-from kingdoms_lan import COMPUTER_ROWS, DRIVERS, HOST_BUTTONS, JOIN_BUTTONS, addresses, click, fail, play
-from kingdoms_lan import start, text_of, wait_for_host
+from check_native_lan_match import RECEIVED, SENT, UNIT, updates_at
+from check_native_lan_players import HOST, LOCAL, PLAY_ON
+from check_native_map_scripts import agreed, choose, chosen
+from kingdoms_lan import SEAT, fail, fixed_games, play, text_of
 
 # The English battle messages choose one of four notices.
 HOST_NOTICE = re.compile(r"^Chat Host (?:is no more|has fallen|has been defeated|has been vanquished)\.$", re.I | re.M)
@@ -58,6 +63,7 @@ UNDER = DEFEAT + 100  # a tick under the word
 TICKS = 2400  # the match would go on for as long as this
 GONE = 300  # the ticks a player plays who leaves with its units standing
 SOON = 60  # ticks from a player's last one to its drop
+FINISH = 700  # a common tick at least ten seconds of play after the drop
 NAMES = {"host": "Host", "join": "Join"}
 
 
@@ -110,50 +116,106 @@ def match(command, scratch, loser, way, pair):
     return left, int(results[1][0][1])
 
 
-def silent_host(command, scratch, pair):
+def handover_problem(text, heir, departed):
+    """What went wrong on one guest, or nothing if it saw the departure and agreed on the host."""
+    notices = HOST_NOTICE.findall(text)
+    if len(notices) != 1:
+        return f"saw host notices {notices}"
+    dropped = DROPPED.findall(text)
+    if sorted(name for name, _ in dropped) != sorted(departed):
+        return f"dropped {dropped} instead of {departed}"
+    # The departing computer can have the highest id until its own seat goes.
+    elected = HOST.findall(text)
+    local = LOCAL.search(text)[1]
+    if not elected or elected[-1][0] != heir or bool(elected[-1][1]) != (local == heir):
+        return f"named {elected} as host instead of {heir}"
+    return ""
+
+
+def continued(texts, logs, departed):
+    """Every surviving machine must still exchange updates and hold each guest's monarch."""
+    guests = texts[1:]
+    heir = str(max(int(LOCAL.search(text)[1]) for text in guests))
+    digest = agreed(guests, logs, "0", FINISH)
+    # Each guest owns one range of slots, the same on every machine.
+    survivors = [(int(first), int(last)) for text in guests
+                 for _, status, _, first, last, _ in SEAT.findall(text) if status == "local"]
+    if len(survivors) != len(guests) or len(set(survivors)) != len(guests):
+        fail(f"guests did not start with distinct slots: {survivors}", logs)
+    drops = []
+    for path, text in zip(logs[1:], guests, strict=True):
+        problem = handover_problem(text, heir, departed)
+        if problem:
+            fail(f"{path.stem} {problem}", logs)
+        last_drop = list(DROPPED.finditer(text))[-1]
+        drops.append(int(last_drop[2]))
+        if len(departed) == 1 and not GONE < drops[-1] <= GONE + SOON:
+            fail(f"{path.stem} dropped the host at tick {drops[-1]} after it left at {GONE}", logs)
+        if RESULT.search(text) or RAN.findall(text) != [str(FINISH)] or drops[-1] + PLAY_ON > FINISH:
+            fail(f"{path.stem} did not play on after tick {drops[-1]}", logs)
+        later = text[last_drop.end():]
+        sent = updates_at(SENT.findall(later), FINISH)
+        received = updates_at(RECEIVED.findall(later), FINISH)
+        if not sent or received != len(guests) - 1:
+            fail(f"{path.stem} updates at tick {FINISH}: sent {sent}, received {received}", logs)
+        slots = [int(slot) for slot, _ in UNIT.findall(text)]
+        if len(slots) != len(guests) or any(sum(a <= slot <= b for slot in slots) != 1 for a, b in survivors):
+            fail(f"{path.stem} held slots {slots} for survivors {survivors}", logs)
+    print(f"Kingdoms LAN, {len(texts)} machines: {HOST_NOTICE.search(guests[0])[0]} "
+          f"All guests dropped {departed} at ticks {drops}, elected {heir}, exchanged updates "
+          f"and agreed on {digest}")
+
+
+def host_leaves(command, scratch, pair, players):
+    """A host plays fewer fixed steps than its guests and leaves with its units standing."""
+    steps, name = choose(2, "Angvir's Maze") if players == 8 else ([], None)
+    def arguments(_folder, game):
+        return ["--seed", "7", "--match-ticks", str(GONE if game == "host" else FINISH)]
+
+    texts, logs = play(command, scratch, arguments, room=(steps, None), pair=pair, guests=players - 1)
+    if name:
+        chosen(texts, logs, name)
+    if RAN.findall(texts[0]) != [str(GONE)] or RESULT.search(texts[0]):
+        fail(f"the host did not leave at tick {GONE}", logs)
+    continued(texts, logs, ["Host"])
+
+
+def silent_host(command, scratch, pair, guests=1):
     """A fixed step must not end the match before the silent host's countdown finishes."""
-    address, guest_address = addresses(pair)
-    arguments = ["--seed", "7", "--match-ticks", str(TICKS)]
-    buttons = [*HOST_BUTTONS[:-1], click(*COMPUTER_ROWS["join"]), HOST_BUTTONS[-1]]
-    host, log, path = start(
-        command, scratch / "host", "host", buttons, arguments,
-        {**DRIVERS, "OA_KINGDOMS_BIND_ADDRESS": address}, options=OPTIONS,
-    )
-    log.close()
-    games = [host]
-    try:
-        wait_for_host(host, path)
-        guest, log, other = start(
-            command, scratch / "join", "join", JOIN_BUTTONS, arguments,
-            {**DRIVERS, "OA_KINGDOMS_BIND_ADDRESS": guest_address, "OA_KINGDOMS_JOIN_ADDRESS": address},
-            options=OPTIONS,
-        )
-        log.close()
-        games.append(guest)
+    ticks = TICKS if guests == 1 else FINISH
+    with fixed_games(
+        command, scratch, lambda _folder, _name: ["--seed", "7", "--match-ticks", str(ticks)],
+        computers=("host",), pair=pair, guests=guests, options=OPTIONS,
+    ) as (games, logs):
+        host = games[0]
         update = re.compile(r"^Kingdoms received frame [0-9a-f]{8}2c", re.M)
-        if not wait_for(lambda: update.search(text_of(other)), 90, guest):
-            fail("the host never played", [path, other])
+        if not wait_for(lambda: all(update.search(text_of(path)) for path in logs), 90, host):
+            fail("not every machine reached play", logs)
         host.kill()
         host.wait()
         began = time.monotonic()
         waited = TIMEOUT + COUNTDOWN
-        if not wait_for(lambda: DROPPED.search(text_of(other)), waited + 3 * SLACK, guest):
-            fail("the guest stopped or never dropped the silent host", [path, other])
+        if not wait_for(lambda: all(DROPPED.search(text_of(path)) for path in logs[1:]),
+                        waited + 3 * SLACK, games[1]):
+            fail("a guest stopped or never dropped the silent host", logs)
         elapsed = time.monotonic() - began
-        status = guest.wait(timeout=60)
-        text = text_of(other)
-        seats = SEATED.findall(text_of(path))
-        if abs(elapsed - waited) > SLACK or not COUNT.search(text):
-            fail(f"silent host: wrong countdown, dropped after {elapsed:.1f}s", [path, other])
-        if status or "Victory at tick " not in text or len(HOST_NOTICE.findall(text)) != 1:
-            fail(f"silent host: missing notice or victory, guest exited {status}", [path, other])
-        if len(seats) != 1 or sorted(name for name, _ in DROPPED.findall(text)) != sorted(["Host", *seats]):
-            fail("the guest did not remove the host and its computer", [path, other])
+        statuses = [guest.wait(timeout=90) for guest in games[1:]]
+        texts = [text_of(path) for path in logs]
+        if abs(elapsed - waited) > SLACK or not all(COUNT.search(text) for text in texts[1:]):
+            fail(f"silent host: wrong countdown, dropped after {elapsed:.1f}s", logs)
+        seats = SEATED.findall(texts[0])
+        if len(seats) != 1 or any(statuses):
+            fail(f"silent host: computers {seats}, guests exited {statuses}", logs)
+        if guests > 1:
+            print(f"Kingdoms LAN: {guests} guests waited {elapsed:.1f}s for the silent host")
+            continued(texts, logs, ["Host", *seats])
+            return
+        text = texts[1]
+        if "Victory at tick " not in text or len(HOST_NOTICE.findall(text)) != 1:
+            fail("silent host: missing notice or victory", logs)
+        if sorted(name for name, _ in DROPPED.findall(text)) != sorted(["Host", *seats]):
+            fail("the guest did not remove the host and its computer", logs)
         print(f"Kingdoms LAN match: {HOST_NOTICE.search(text)[0]} Computer gone, guest won after a {elapsed:.1f}s wait")
-    finally:
-        for game in games:
-            game.kill()
-            game.wait()
 
 
 def main():
@@ -168,18 +230,30 @@ def main():
     cases = list(product(NAMES, ("beaten", "gone")))
     # Only Linux gives each game an address of its own.
     with ThreadPoolExecutor(len(cases) + len(NAMES) + 1 if sys.platform.startswith("linux") else 1) as pool:
-        silent = pool.submit(silent_host, command, args.scratch / "silent", len(cases) + len(NAMES))
+        pair = len(cases) + len(NAMES)
+        silent = pool.submit(silent_host, command, args.scratch / "silent", pair)
+        interrupted = pool.submit(silent_host, command, args.scratch / "silent-three", pair + 1, 2)
         runs = [pool.submit(match, command, args.scratch / f"{loser}-{way}", loser, way, pair)
                 for pair, (loser, way) in enumerate(cases)]  # fmt: skip
         under = [pool.submit(agree, command, args.scratch / f"{loser}-under", loser, len(cases) + pair)
                  for pair, loser in enumerate(NAMES)]  # fmt: skip
+        # Three machines take two pairs of addresses, eight take four.
+        three = pool.submit(host_leaves, command, args.scratch / "three", pair + 3, 3)
+        eight = pool.submit(host_leaves, command, args.scratch / "eight", pair + 5, 8)
         for (loser, way), run in zip(cases, runs, strict=True):
             left, victory = run.result()
             print(f"Kingdoms LAN match, {loser} {way} at tick {left}: the other player won at tick {victory}")
         for loser, run in zip(NAMES, under, strict=True):
             print(f"Kingdoms LAN match, {loser} beaten: both games hold the same {run.result()} units at tick {UNDER}")
 
-        silent.result()
+        failures = []
+        for name, run in (("silent pair", silent), ("silent three", interrupted), ("three", three), ("eight", eight)):
+            try:
+                run.result()
+            except SystemExit as error:
+                failures.append(f"{name}: {error}")
+        if failures:
+            sys.exit("\n".join(failures))
 
 
 if __name__ == "__main__":

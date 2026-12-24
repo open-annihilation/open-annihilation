@@ -1,16 +1,17 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Two games, a host and a guest, entering one Kingdoms LAN battle from the menus.
+"""A host and its guests entering one Kingdoms LAN battle from the menus.
 
 Each game is a program of its own on the dummy drivers. It clicks through the
 installed menus into the battle room (Play an Opponent, then Host Game and
 Play, or Update, Join and Play). On Linux each game binds an address of its
 own in 127.0.0.0/8, so a check runs beside anything else on the machine;
-elsewhere both use 127.0.0.1. The native checks that need a menu-started
+elsewhere they use 127.0.0.1. The native checks that need a menu-started
 network match share this module.
 """
 
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -28,6 +29,11 @@ HOST_BUTTONS = [(518, 300), (495, 435), (560, 430)]  # Play an Opponent, Host Ga
 JOIN_BUTTONS = [(518, 300), (212, 389), (558, 430), (76, 72)]  # the same, Update, Join, the lamp
 SEAT = re.compile(r"^Seat (\d+) \((local|remote|computer), ([A-Z]+)\), slots (\d+)-(\d+): (\S+) ", re.M)
 DRIVERS = {"SDL_VIDEO_DRIVER": "dummy", "SDL_AUDIO_DRIVER": "dummy", "SDL_RENDER_DRIVER": "software"}
+
+
+HOLD = 900  # frames the first guest waits before it is ready, so the others can sit down
+SEATED = 3  # seconds for the first guest to sit down before the others start
+SPARE = HOLD + 400  # frames a ready guest has left while the others and the room are not
 
 
 def addresses(pair=0, count=2):
@@ -187,53 +193,67 @@ def wait_for_host(host, host_path):
         time.sleep(0.05)
 
 
-def play(command, scratch, arguments, battle=(None, None), computers=(), room=(None, None), pair=0):
-    """Plays one menu-started match between a host and a guest to its end.
+@contextmanager
+def fixed_games(command, scratch, arguments, battle=(None, None), computers=(), room=(None, None),
+                pair=0, *, guests=1, options=""):
+    """Starts a fixed-step battle and yields its processes and log paths, host first.
 
-    arguments(folder, name) gives each game's arguments after its menu clicks.
-    computers names the games, "host" and "join", that seat a computer player
-    before they press Play: the guest's takes the third row, and the host's the
-    fourth, or the third when the guest seats none.
-    battle holds the host's and the guest's battle steps. room holds what each does in
-    the battle room before its last button, one list of events for each frame. pair names
-    the addresses, for matches played side by side.
-    Returns the host's and the guest's output and their log paths; exits when
-    a game does not start, does not finish or exits with an error.
+    arguments(folder, name) gives each game's arguments. The two entries of
+    battle and room are the host's and the guests' steps during play and before
+    the last room button. computers names the games that seat a computer, the
+    host or the first guest ("join"). pair selects addresses for concurrent games.
     """
-    host_address, guest_address = addresses(pair)
-    host_folder = scratch / "host"
-    host_buttons, join_buttons = (
-        [
-            *(click(x, y) for x, y in buttons[:-1]),
-            *([click(*COMPUTER_ROWS[name if "join" in computers else "join"])] if name in computers else []),
-            *(steps or []),
-            click(*buttons[-1]),
-        ]
-        for name, buttons, steps in (("host", HOST_BUTTONS, room[0]), ("join", JOIN_BUTTONS, room[1]))
-    )
-    host, host_log, host_path = start(
-        command, host_folder, "host", host_buttons, arguments(host_folder, "host"),
-        {**DRIVERS, "OA_KINGDOMS_BIND_ADDRESS": host_address}, battle[0],
-    )  # fmt: skip
-    wait_for_host(host, host_path)
-    guest_folder = scratch / "join"
-    guest, guest_log, guest_path = start(
-        command, guest_folder, "join", join_buttons, arguments(guest_folder, "join"),
-        {**DRIVERS, "OA_KINGDOMS_BIND_ADDRESS": guest_address, "OA_KINGDOMS_JOIN_ADDRESS": host_address},
-        battle[1],
-    )  # fmt: skip
-    logs = [host_path, guest_path]
+    names = ["host", "join", *(f"guest{i}" for i in range(1, guests))]
+    places = addresses(pair, len(names))
+    games, logs = [], []
     try:
-        statuses = [process.wait(timeout=600) for process in (host, guest)]
-    except subprocess.TimeoutExpired:
-        for process in (host, guest):
-            process.kill()
-        fail("a game did not finish the match", logs)
-    host_log.close()
-    guest_log.close()
-    if statuses != [0, 0]:
-        fail(f"the games exited {statuses}", logs)
-    return [path.read_text(errors="replace") for path in logs], logs
+        for number, (name, place) in enumerate(zip(names, places, strict=True)):
+            guest = number != 0
+            buttons = JOIN_BUTTONS if guest else HOST_BUTTONS
+            presses = [click(*button) for button in buttons[:-1]]
+            if name in computers:
+                # The first computer takes row three. A second guest or its
+                # own computer there moves the host's computer to row four.
+                fourth = not guest and (guests == 2 or "join" in computers)
+                presses.append(click(*COMPUTER_ROWS["host" if fourth else "join"]))
+            presses.extend(room[guest] or [])
+            if number == 1 and guests > 1:
+                presses.extend([[]] * HOLD)
+            presses.append(click(*buttons[-1]))
+            environment = {**DRIVERS, "OA_KINGDOMS_BIND_ADDRESS": place}
+            if guest:
+                environment["OA_KINGDOMS_JOIN_ADDRESS"] = places[0]
+            folder = scratch / name
+            frames = len(presses) + (SPARE if guest and guests > 1 else 2)
+            process, log, path = start(
+                command, folder, name, presses, arguments(folder, name), environment,
+                battle[guest], frames=frames, options=options,
+            )
+            log.close()
+            games.append(process)
+            logs.append(path)
+            if not guest:
+                wait_for_host(process, path)
+            if number == 1 and guests > 1:
+                time.sleep(SEATED)
+        yield games, logs
+    finally:
+        for game in games:
+            if game.poll() is None:
+                game.kill()
+                game.wait()
+
+
+def play(command, scratch, arguments, battle=(None, None), computers=(), room=(None, None), pair=0, *, guests=1):
+    """Plays a fixed-step battle to its end and returns the games' output and log paths."""
+    with fixed_games(command, scratch, arguments, battle, computers, room, pair, guests=guests) as (games, logs):
+        try:
+            statuses = [game.wait(timeout=600) for game in games]
+        except subprocess.TimeoutExpired:
+            fail("a game did not finish the match", logs)
+        if any(statuses):
+            fail(f"the games exited {statuses}", logs)
+        return [text_of(path) for path in logs], logs
 
 
 def host_keys(player, title):

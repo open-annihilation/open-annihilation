@@ -63,6 +63,12 @@ PROGRESS = 3  # bytes of a loading progress record
 CLOCK = 9  # bytes of a clock record
 
 
+def updates_at(frames, tick):
+    """Counts frames with a unit update: 2C, a two-byte length and the four-byte tick."""
+    update = re.compile(f"2c[0-9a-f]{{4}}{tick.to_bytes(4, 'little').hex()}")
+    return sum(bool(update.search(frame, FRAME_HEADER)) for frame in frames)
+
+
 def watch(command, scratch, recordings, ticks):
     """Plays the recordings at the same time, each to its end; returns their output and logs."""
     watching = []
@@ -144,10 +150,8 @@ def main():
         if not ran or ran[-1] != (str(args.ticks), str(args.ticks)):
             fail(f"a game did not play {args.ticks} ticks", logs)
 
-    # An update is 2C, a two-byte length and the four-byte tick.
-    last_update = re.compile(f"2c[0-9a-f]{{4}}{args.ticks.to_bytes(4, 'little').hex()}")
     for text, name in zip(texts, ("host", "guest")):
-        if not any(last_update.search(frame, FRAME_HEADER) for frame in RECEIVED.findall(text)):
+        if not updates_at(RECEIVED.findall(text), args.ticks):
             fail(f"the {name} closed without the other game's update of tick {args.ticks}", logs)
 
     for text in texts:

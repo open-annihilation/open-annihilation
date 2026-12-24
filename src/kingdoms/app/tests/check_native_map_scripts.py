@@ -29,12 +29,10 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import re
 import shutil
-import subprocess
 import sys
-import time
 
 from check_native_lan_match import DIGEST, ENDED, TICKS, UNIT, watch
-from kingdoms_lan import DRIVERS, HOST_BUTTONS, JOIN_BUTTONS, SEAT, addresses, click, fail, key, start, text_of
+from kingdoms_lan import SEAT, click, fail, key, play as play_match
 
 RULES = re.compile(r"^Kingdoms battle rules (.+)$", re.M)
 SCRIPT = re.compile(r"^Map script: (.+)$", re.M)
@@ -48,9 +46,6 @@ ROOM_RULES = (
     "SlowGame 0 CrusadesBalance 0 units 150"
 )
 DOWN = (81, 1073741905)
-HOLD = 900  # frames the first guest waits before it is ready, so that a second can sit down
-SEATED = 3  # seconds for the first guest to sit down before the second starts
-SPARE = HOLD + 400  # frames a guest has left once it is ready, while the others and the room are not
 
 # Each player's units on King of the Hill after 30 seconds: the nine the map's script file lists for
 # every seat, and a swordsman in each fourth second.
@@ -65,45 +60,11 @@ def choose(rows, name):
 
 def play(command, scratch, pair, guests, steps, ticks, record=False):
     """Plays one match; returns each game's output and the logs."""
-    names = ["host", *(f"guest{number}" for number in range(guests))]
-    places = addresses(pair, len(names))
-    running, logs = [], []
-    try:
-        for number, (name, place) in enumerate(zip(names, places)):
-            buttons = [click(*button) for button in (JOIN_BUTTONS if number else HOST_BUTTONS)]
-            waits = steps if number == 0 else [[]] * HOLD if number == 1 and guests > 1 else []
-            environment = {**DRIVERS, "OA_KINGDOMS_BIND_ADDRESS": place}
-            if number:
-                environment["OA_KINGDOMS_JOIN_ADDRESS"] = places[0]
-            folder = scratch / name
-            presses = [*buttons[:-1], *waits, buttons[-1]]
-            process, log, path = start(
-                command, folder, name, presses,
-                ["--seed", "7", "--match-ticks", str(ticks),
-                 *(["--net-record", str(folder / "match.tkd")] if record else [])],
-                environment, frames=len(presses) + (SPARE if number else 2),
-            )  # fmt: skip
-            running.append((process, log))
-            logs.append(path)
-            deadline = time.monotonic() + 120
-            while number == 0 and "Kingdoms host listening" not in text_of(path):
-                if process.poll() is not None or time.monotonic() > deadline:
-                    fail("the host did not start listening", logs)
-                time.sleep(0.05)
-            if number == 1 and guests > 1:
-                time.sleep(SEATED)
-        statuses = [process.wait(timeout=300) for process, _log in running]
-    except subprocess.TimeoutExpired:
-        fail("a game did not finish the match", logs)
-    finally:
-        for process, log in running:
-            if process.poll() is None:
-                process.kill()
-                process.wait()
-            log.close()
-    if any(statuses):
-        fail(f"the games exited {statuses}", logs)
-    texts = [text_of(path) for path in logs]
+    def arguments(folder, _name):
+        return ["--seed", "7", "--match-ticks", str(ticks),
+                *(["--net-record", str(folder / "match.tkd")] if record else [])]
+
+    texts, logs = play_match(command, scratch, arguments, room=(steps, None), pair=pair, guests=guests)
     for text in texts:
         if TICKS.findall(text)[-1:] != [(str(ticks), str(ticks))]:
             fail(f"a game did not play {ticks} ticks", logs)

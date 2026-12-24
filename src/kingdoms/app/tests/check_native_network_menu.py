@@ -39,8 +39,8 @@ import shutil
 import sys
 
 import check_native_lan_captures as lan
-from check_native_lan_beaten import DROPPED, HOST_NOTICE, SEATED
-from check_native_lan_players import HOST, LOCAL, PLAY_ON
+from check_native_lan_beaten import DROPPED, SEATED, handover_problem
+from check_native_lan_players import LOCAL, PLAY_ON
 from kingdoms_lan import COMPUTER_ROWS, HOST_BUTTONS, JOIN_BUTTONS, SEAT, click, key, text_of, type_keys
 
 MENU, DIPLOMACY_KEY, ESCAPE = key((58, 1073741882)), key((7, 100)), key((41, 27))
@@ -235,16 +235,9 @@ def host_leaves(command, scratch, pair, players=2):
     heir = str(max(int(LOCAL.search(text_of(path))[1]) for path in paths[1:]))
     for path in paths[1:]:
         text = text_of(path)
-        if len(HOST_NOTICE.findall(text)) != 1:
-            return f"{path.stem} saw host notices {HOST_NOTICE.findall(text)}", paths
-        # The host's computer may have the highest id until its own seat goes
-        # in the same tick. Check who hosts once the whole machine has gone.
-        elected = HOST.findall(text)
-        local = LOCAL.search(text)[1]
-        if not elected or elected[-1][0] != heir or bool(elected[-1][1]) != (local == heir):
-            return f"{path.stem} named {elected} as host instead of {heir}", paths
-        if sorted(name for name, _ in DROPPED.findall(text)) != sorted(["host", *computers]):
-            return f"{path.stem} dropped {DROPPED.findall(text)}", paths
+        problem = handover_problem(text, heir, ["host", *computers])
+        if problem:
+            return f"{path.stem} {problem}", paths
         if left > 1 and re.search(r"^(Victory|Defeat) at tick ", text, re.M):
             return f"{path.stem} ended with an opponent still standing", paths
     return "", paths
