@@ -30,4 +30,4 @@ The saved-game checks load seven sight grids, check their digests, and compare e
 
 `kingdoms-data-persist-sections` checks the bank description, catalogue text, player accounts, unit bytes, short records and the shared radar image writer, including rows with a negative pitch.
 
-A saved game uses the original's accounts. It holds no Resume account. A file that still carries one, which an earlier engine build wrote, is refused: Load reports SAVED_GAME_CURRUPT and does not start the match.
+A saved game uses the original's accounts. It holds no Resume account. A file that still carries one, which an earlier engine build wrote, is refused: Load reports SAVED_GAME_CURRUPT and does not start the match. So is a file that asks for more units, orders, squads, players or moving features than a match holds. The game's own box says so over the screen or the battle the file was chosen in.

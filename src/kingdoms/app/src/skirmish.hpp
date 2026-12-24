@@ -273,7 +273,9 @@ match_menu_priority(const LiveBattle& battle, const char* builder, const char* p
 /// Reports whether a saved game can be resumed by this build.
 ///
 /// A file that does not open is refused. A file that holds a Resume account
-/// is refused. A save in the original layout has no such account.
+/// is refused. A save in the original layout has no such account. A file is
+/// also refused when it asks for more units, orders, squads, players or
+/// features than a match holds.
 ///
 /// @param path UTF-8 file selected in the saved game chooser
 /// @return false when the file must be shown as corrupt

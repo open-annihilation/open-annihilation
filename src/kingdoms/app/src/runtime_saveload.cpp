@@ -10,6 +10,7 @@
 #include "campaign_restore.hpp"
 #include "campaign_save.hpp"
 
+#include "oa/base/bytes.hpp"
 #include "oa/base/text.hpp"
 #include "oa/data/save_bank/bank.hpp"
 #include "oa/formats/hpi.hpp"
@@ -23,6 +24,7 @@
 #include "oa/kingdoms/sim/core/phases.hpp"
 #include "oa/kingdoms/sim/core/remote.hpp"
 #include "oa/kingdoms/sim/features/archive.hpp"
+#include "oa/kingdoms/sim/orders/squad_slots.hpp"
 #include "oa/kingdoms/ui/hud/playfield.hpp"
 #include "oa/kingdoms/ui/hud/radar_preview.hpp"
 
@@ -82,6 +84,44 @@ bool save_carries_resume(const oa::data::save_bank::Bank& bank) {
             return true;
     }
     return false;
+}
+
+/// True when every unit has a slot, a seat and a squad in the match, and the
+/// orders of all of them fit its store.
+bool saved_units_fit(oa::data::save_bank::Bank& bank) {
+    namespace sb = oa::data::save_bank;
+    using oa::base::bytes::load_le16;
+    using oa::base::bytes::load_le32;
+    KingdomsMatchSettings rules{};
+    rules.unit_modulus = OA_KINGDOMS_RELEASED_UNIT_MODULUS_MAX;
+    take_saved_rules(bank, rules);
+    const auto seats = saved_seat_modes(bank);
+    if (!sb::bank_open_account(&bank, "Players"))
+        return false;
+    const int32_t local = sb::bank_get_int(&bank, "Human Player", OA_KINGDOMS_PLAYER_COUNT);
+    if (local < 0 || local >= OA_KINGDOMS_PLAYER_COUNT || !seats[static_cast<std::size_t>(local)])
+        return false;
+    if (!sb::bank_open_account(&bank, "Units"))
+        return true;
+    const auto slots = pool_slots(rules.unit_modulus);
+    const int32_t count = sb::bank_get_int(&bank, "Number of Units", 0);
+    if (count > 0 && static_cast<std::size_t>(count) >= slots)
+        return false;
+    uint64_t orders = 0;
+    for (int32_t index = 0; index < count; ++index) {
+        if (!sb::bank_open_blob_id(&bank, index))
+            continue;
+        data::persist::SavedUnit unit{};
+        // An older, shorter record is not restored.
+        if (sb::bank_blob_read(&bank, &unit, sizeof unit) != sizeof unit)
+            continue;
+        orders += load_le32(unit.order_count);
+        if (unit.seat >= seats.size() || !seats[unit.seat] || load_le16(unit.slot) >= slots ||
+            static_cast<int32_t>(load_le32(unit.squad_index)) >= sim::orders::seat_squad_slots)
+            return false;
+    }
+    // The first order record is never used.
+    return orders < order_slots(rules.unit_modulus);
 }
 
 void restore_chapter(void* owner, oa_ref32 ref) {
@@ -175,6 +215,16 @@ void bind_resume(Setup& state) {
     state.load.script_hooks.saved_bank = chapter_bank;
 }
 
+SeatModes saved_seat_modes(oa::data::save_bank::Bank& bank) {
+    SeatModes modes{};
+    for (std::size_t seat = 0; seat < modes.size(); ++seat) {
+        const auto account = "Player" + std::to_string(seat);
+        if (bank_open_account(&bank, account.c_str()))
+            modes[seat] = bank_get_int(&bank, "Controller", 0);
+    }
+    return modes;
+}
+
 int32_t saved_seat_side(const KingdomsGame& game, oa::data::save_bank::Bank& bank, int seat) {
     // Seats are Player0 through Player9. The buffer fits any int so the
     // formatted name is never cut off.
@@ -255,9 +305,8 @@ bool resume_file_readable(const char* path) {
     auto bank = data::persist::save_open_kingdoms_saved_game(
         path, oa::data::save_bank::stdio_file_source()
     );
-    if (!bank)
-        return false;
-    return !save_carries_resume(*bank);
+    return bank && !save_carries_resume(*bank) && saved_units_fit(*bank) &&
+           sim::features::saved_features_fit(*bank);
 }
 
 std::optional<ChapterLocation> prepare_chapter_resume(

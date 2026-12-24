@@ -541,6 +541,10 @@ std::string check_match(
         .lava_map = metadata.lava_world == "1"
     };
     auto& types = setup->types;
+    // A saved match goes on with its own rules, whatever the room holds now. They choose the
+    // units that are loaded and the slots each seat has.
+    if (live && live->resume)
+        take_saved_rules(**live->resume, setup->rules);
     const auto set =
         setup->rules.crusades_balance ? defs::UnitSet::crusades : defs::UnitSet::standard;
     if (played_profile) {
@@ -582,11 +586,8 @@ std::string check_match(
     auto& env = setup->env;
     // No campaign, room or recording has chosen the players of such a battle.
     const bool own_players = !story && !battle && !lan && !watch;
-    // Each saved unit returns to its own slot, so the pool needs the seat windows of the
-    // match that was saved, whatever limit the room holds now.
-    if (live && live->resume)
-        take_saved_unit_limit(**live->resume, setup->rules);
-    open_pool(*setup, env, own_players, story != nullptr, seed);
+    auto* saved = live && live->resume ? live->resume->get() : nullptr;
+    open_pool(*setup, env, own_players, story != nullptr, seed, saved);
     if (own_players)
         seat_builtin_computers(
             *setup, sides && sides->both_computers ? "builtin,builtin" : brain_match
@@ -880,7 +881,8 @@ std::string check_match(
             const auto slot = live_type_slot(seat, setup->slots, id);
             if (i == game.local_seat)
                 local_slot = slot;
-            if (!slot)
+            // A player of a saved match may have lost its monarch before the save.
+            if (!slot && !setup->resume_loaded)
                 return "Missing live commander for seat " + std::to_string(i) + ".";
         }
     }

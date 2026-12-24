@@ -79,6 +79,13 @@ void net_list_feature_types(
     std::span<SavedFeatureName> names
 );
 
+/// Tells whether a match can hold the features of a saved battle.
+///
+/// @param[in,out] bank saved battle, whose blob positions are moved
+/// @return false when it lists more names or moving features than a match
+///     has, or a feature past the names it lists
+[[nodiscard]] bool saved_features_fit(oa::data::save_bank::Bank& bank);
+
 /// Resolves the saved definition order and places pictures before models.
 ///
 /// @param[in,out] bank saved battle with its blobs at the start

@@ -11,6 +11,7 @@
 #include <cstring>
 #include <memory>
 #include <string_view>
+#include <vector>
 
 namespace {
 using namespace oa::kingdoms;
@@ -2199,6 +2200,51 @@ void check_full_index_list() {
     OA_CHECK(indices[count - 1] == 0 && m.linked && !m.loaded);
 }
 
+/// A saved battle fits when its lists do: the names, the definitions its
+/// features point at, and the moving features of both kinds together.
+void check_fit() {
+    Bank bank{};
+    OA_CHECK(bank_reset(&bank));
+    OA_CHECK(saved_features_fit(bank));
+    const auto put = [&](const char* list, const char* count, const auto& rows) {
+        bank_open_account(&bank, "Features");
+        bank_set_int(&bank, count, static_cast<int32_t>(rows.size()));
+        bank_open_blob_name(&bank, list);
+        bank_blob_seek(&bank, 0);
+        const auto bytes = static_cast<uint32_t>(rows.size() * sizeof rows[0]);
+        OA_CHECK(bank_blob_write(&bank, rows.data(), bytes) == bytes);
+    };
+    const auto names = [&](size_t count) {
+        bank_open_account(&bank, "Features");
+        bank_open_blob_name(&bank, "Feature Type Names");
+        const std::vector<SavedFeatureName> texts(count);
+        const auto bytes = static_cast<uint32_t>(count * sizeof texts[0]);
+        OA_CHECK(bank_blob_write(&bank, texts.data(), bytes) == bytes);
+    };
+    names(2);
+    std::vector<SavedFeature> still(3);
+    still[2].definition = 1;
+    put("Normal Features", "Number of Normal Features", still);
+    OA_CHECK(saved_features_fit(bank));
+    still[2].definition = 2;
+    put("Normal Features", "Number of Normal Features", still);
+    OA_CHECK(!saved_features_fit(bank));
+    still[2].definition = 1;
+    put("Normal Features", "Number of Normal Features", still);
+    std::vector<SavedModel> models(1);
+    put("3D Features", "Number of 3D Features", models);
+    std::vector<SavedPicture> pictures(OA_KINGDOMS_FEATURE_ANIM_COUNT - 1);
+    put("Animating Features", "Number of Animating Features", pictures);
+    OA_CHECK(saved_features_fit(bank));
+    pictures.emplace_back();
+    put("Animating Features", "Number of Animating Features", pictures);
+    OA_CHECK(!saved_features_fit(bank));
+    // The count is what the load follows, whatever the list is long.
+    bank_set_int(&bank, "Number of Animating Features", 1);
+    OA_CHECK(saved_features_fit(bank));
+    bank_destroy(&bank);
+}
+
 #ifndef _WIN32
 /// Keep the backing arrays intact while restricting the lengths available
 /// to the match. The first saved battle has a model in slot one.
@@ -2259,5 +2305,6 @@ int main() {
     save();
     load();
     check_full_index_list();
+    check_fit();
     return oa::test::check_exit_status();
 }

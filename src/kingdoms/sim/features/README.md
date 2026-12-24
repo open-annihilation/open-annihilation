@@ -86,6 +86,7 @@ The placement target also publishes these headers under
   saved battle. Loading resolves saved indices, links replacements, then
   places static pictures, animating pictures and models in that order.
   The caller supplies the scratch arrays and the definition file lifetime.
+  `saved_features_fit` tells beforehand whether a match can hold the lists.
 
 Each header but `picture_cursor.hpp` has a matching test in this module; the
 tests of the units that play a picture cover that one. The tests check calls and

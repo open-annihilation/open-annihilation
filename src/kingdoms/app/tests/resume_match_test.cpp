@@ -3,7 +3,8 @@
 
 // A skirmish save uses the same accounts as a recorded skirmish, and Load
 // opens that file, including a side name written in another letter case.
-// A file that still carries a Resume account is refused.
+// A file that still carries a Resume account is refused, and so is one that asks
+// for more than a match holds. Two to eight players come back with their rules.
 #include "campaign.hpp"
 #include "input_script.hpp"
 #include "match_keys.hpp"
@@ -18,6 +19,7 @@
 #include "oa/kingdoms/data/persist/save-01.hpp"
 #include "oa/kingdoms/data/persist/save-02.hpp"
 #include "oa/kingdoms/present/surface.hpp"
+#include "oa/kingdoms/sim/features/archive.hpp"
 #include "oa/platform/preferences.hpp"
 #include "oa/sim/trace/stream.hpp"
 #include "oa/test/check.hpp"
@@ -26,6 +28,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -41,10 +44,16 @@ namespace {
 
 constexpr std::size_t saved_tick = 40;
 constexpr std::size_t later_ticks = 2;
+/// A battle of many players is saved after its computers have built and fought.
+constexpr int crowded_tick = 600;
+constexpr int crowded_later = 100;
 constexpr uint32_t match_seed = 7;
 /// Seed of the original game's traces. The computer player's name depends on it.
 constexpr uint32_t recorded_seed = 1;
 constexpr uint32_t resumed_seats = OA_KINGDOMS_PLAYER_COUNT;
+/// A map with starts for eight players and no script.
+constexpr const char* eight_starts = "Black Heart Jungle";
+constexpr std::string_view refusal_text = "The saved game file is corrupted.";
 constexpr const char* recorded_skirmish = "skirmish-aramon.tak";
 constexpr const char* recorded_creon = "skirmish-creon.tak";
 constexpr const char* recorded_chapter = "campaign-darien-1.tak";
@@ -485,6 +494,11 @@ std::string saved_battle_path(const oa::kingdoms::app::Runtime& run) {
     return {};
 }
 
+// The name column of the skirmish room.
+constexpr int first_seat_x = 86;
+constexpr int first_seat_y = 72;
+constexpr int seat_row = 22;
+
 struct MenuPlay {
     oa::kingdoms::app::Runtime run{};
     oa::app::GameHooks hooks{};
@@ -499,15 +513,25 @@ struct MenuPlay {
 
     bool start() { return open_room() && begin(); }
 
-    bool open_room() {
+    /// Opens the room with computers in every seat after the first two, up to
+    /// this many players. An empty map keeps the room's own.
+    bool open_room(uint16_t players = 2, const std::string& map = {}) {
         if (!hooks.create(&run))
             return false;
+        if (!map.empty())
+            run.setup_battle->map = map;
         click(121, 298);
         if (!run.in_setup)
             return false;
         // Start Locations off: each side takes its own marker.
         click(564, 137);
-        return run.setup_battle->rules.random_start_locations == 0;
+        for (int seat = 2; seat < players; ++seat)
+            click(first_seat_x, first_seat_y + seat_row * seat);
+        const auto seated =
+            std::ranges::count_if(run.setup_battle->game.players, [](const auto& seat) {
+                return seat.occupied != 0;
+            });
+        return run.setup_battle->rules.random_start_locations == 0 && seated == players;
     }
 
     bool begin() {
@@ -667,30 +691,38 @@ void resume_recorded_creon(oa::AssetStore& store, const std::filesystem::path& r
     OA_CHECK(players_hold(trace, resumed_seats));
 }
 
-/// Loads a skirmish save by name from the skirmish room and plays a tick.
-void load_from_room(
-    const std::filesystem::path& save, const std::string& name, const std::filesystem::path& trace
-) {
-    namespace menu_keys = oa::kingdoms::app::menu_keys;
-    const auto saves = oa::platform::preferences::default_user_folder() /
-                       std::string(oa::platform::kingdoms().id) /
-                       std::string(oa::platform::application().saves_folder);
+/// The folder the menus read saved skirmishes from.
+std::filesystem::path saves_folder() {
+    const auto folder = oa::platform::preferences::default_user_folder() /
+                        std::string(oa::platform::kingdoms().id) /
+                        std::string(oa::platform::application().saves_folder);
     std::error_code error;
-    std::filesystem::create_directories(saves, error);
-    SavedLeaf leaf{saves / name};
+    std::filesystem::create_directories(folder, error);
+    OA_CHECK(!error);
+    return folder;
+}
+
+/// Chooses a save, the only one in the player's folder, in an open skirmish room.
+void load_in_room(MenuPlay& play, const std::filesystem::path& save) {
+    const SavedLeaf leaf{saves_folder() / "chosen.tak"};
+    std::error_code error;
     std::filesystem::copy_file(
         save, leaf.path, std::filesystem::copy_options::overwrite_existing, error
     );
     OA_CHECK(!error);
+    play.click(143, 434);
+    OA_CHECK(play.run.chooser != nullptr);
+    if (play.run.chooser)
+        play.key(oa::kingdoms::app::menu_keys::enter);
+}
+
+/// Loads a recorded skirmish from the skirmish room and plays a tick.
+void load_from_room(const std::filesystem::path& save, const std::filesystem::path& trace) {
     MenuPlay play;
     play.run.trace_digest = trace;
     play.run.seed = recorded_seed;
     OA_CHECK(play.open_room());
-    play.click(143, 434);
-    OA_CHECK(play.run.chooser != nullptr);
-    if (!play.run.chooser)
-        return;
-    play.key(menu_keys::enter);
+    load_in_room(play, save);
     OA_CHECK(play.run.showing_battle);
     if (play.run.showing_battle)
         play.steps(1);
@@ -721,7 +753,7 @@ void recorded_players_go_on(const std::filesystem::path& root) {
     };
     for (const auto& expected : recorded) {
         const auto trace = root / (std::string(expected.file) + ".trace");
-        load_from_room(folder / expected.file, expected.file, trace);
+        load_from_room(folder / expected.file, trace);
         const auto players = first_players(trace);
         OA_CHECK(players.size() == 6);
         if (players.size() != 6)
@@ -978,6 +1010,9 @@ bool write_early_save(const std::filesystem::path& path) {
     bank::bank_open_account(&saved, "Players");
     if (!bank::bank_set_int(&saved, "Human Player", 0))
         return false;
+    bank::bank_open_account(&saved, "Player0");
+    if (!bank::bank_set_int(&saved, "Controller", 1))
+        return false;
     bank::bank_open_account(&saved, "Units");
     if (!bank::bank_set_int(&saved, "Number of Units", 1))
         return false;
@@ -996,22 +1031,25 @@ bool write_early_save(const std::filesystem::path& path) {
     );
 }
 
+/// The game's own box tells why the save was refused. OK closes it.
+void dismiss_refusal(MenuPlay& play) {
+    auto& run = play.run;
+    OA_CHECK(!run.chooser && run.requester != nullptr);
+    OA_CHECK(std::ranges::any_of(run.message_box.root.children, [](const auto& item) {
+        return item.name.text == "Message" && item.state >= 0 &&
+               item.texts.at(static_cast<std::size_t>(item.state)).text.text == refusal_text;
+    }));
+    play.key(oa::kingdoms::app::menu_keys::enter);
+    OA_CHECK(!run.requester && !run.paused);
+}
+
 /// Load of a file that still carries Resume reports the ordinary corrupt notice
 /// and leaves the battle that is already showing in place.
 void refuse_early_save() {
     using oa::kingdoms::app::battle_menu_open;
     using oa::kingdoms::app::battle_menu_shift;
     namespace menu_keys = oa::kingdoms::app::menu_keys;
-    const auto folder = oa::platform::preferences::default_user_folder() /
-                        std::string(oa::platform::kingdoms().id) /
-                        std::string(oa::platform::application().saves_folder);
-    std::error_code error;
-    std::filesystem::create_directories(folder, error);
-    OA_CHECK(!error);
-    if (error)
-        return;
-    SavedLeaf leaf;
-    leaf.path = folder / "early.tak";
+    const SavedLeaf leaf{saves_folder() / "early.tak"};
     OA_CHECK(write_early_save(leaf.path));
     auto opened = open_save(leaf.path);
     OA_CHECK(static_cast<bool>(opened));
@@ -1052,8 +1090,300 @@ void refuse_early_save() {
     OA_CHECK(reported(play.run, "SAVED_GAME_CURRUPT"));
     OA_CHECK(!reported(play.run, "Ready for play."));
     OA_CHECK(!reported(play.run, "Choose a saved skirmish."));
+    dismiss_refusal(play);
     OA_CHECK(play.run.showing_battle);
     OA_CHECK(play.run.battle.get() == live);
+    play.steps(2);
+}
+
+const oa::data::save_bank::BankAccount*
+find_account(const oa::data::save_bank::Bank& bank, std::string_view name) {
+    for (int32_t i = 0; bank.accounts != nullptr && i < bank.accounts->count; ++i)
+        if (name == bank.accounts->items[i].name)
+            return &bank.accounts->items[i];
+    return nullptr;
+}
+
+/// Every named number and text of an account, in the order they were written.
+std::vector<std::string> account_values(const oa::data::save_bank::BankAccount& account) {
+    std::vector<std::string> values;
+    for (int32_t i = 0; i < account.field_count; ++i) {
+        const auto& field = account.fields[i];
+        values.push_back(
+            std::string(field.name) + " = " +
+            (field.text ? std::string(field.text)
+                        : std::to_string(field.integer) + " " + std::to_string(field.real))
+        );
+    }
+    return values;
+}
+
+/// The units of a save, each with what the load must bring back: its type, seat
+/// and slot, its place and heading, its health, kills and experience.
+std::vector<std::string> saved_units(oa::data::save_bank::Bank& bank) {
+    namespace sb = oa::data::save_bank;
+    using oa::kingdoms::data::persist::SavedUnit;
+    std::vector<std::string> units;
+    OA_CHECK(sb::bank_open_account(&bank, "Units"));
+    const int32_t count = sb::bank_get_int(&bank, "Number of Units", 0);
+    for (int32_t index = 0; index < count; ++index) {
+        OA_CHECK(sb::bank_open_blob_id(&bank, index));
+        std::string bytes(sizeof(SavedUnit), '\0');
+        OA_CHECK(sb::bank_blob_read(&bank, bytes.data(), sizeof(SavedUnit)) == sizeof(SavedUnit));
+        units.push_back(
+            bytes.substr(0, offsetof(SavedUnit, order_count)) +
+            bytes.substr(
+                offsetof(SavedUnit, pos_x),
+                offsetof(SavedUnit, level_override) - offsetof(SavedUnit, pos_x)
+            )
+        );
+    }
+    return units;
+}
+
+/// The players, their mana, the rules, the clock and the units of two saves agree.
+void expect_same_battle(
+    const std::filesystem::path& before, const std::filesystem::path& after, uint16_t players
+) {
+    auto first = open_save(before);
+    auto second = open_save(after);
+    OA_CHECK(first && second);
+    if (!first || !second)
+        return;
+    expect_same(account_names(*second), account_names(*first), "accounts after the load");
+    for (const auto& name : account_names(*first)) {
+        // Units are compared one by one, without the orders they are given at the load.
+        const auto* left = find_account(*first, name);
+        const auto* right = find_account(*second, name);
+        if (name == "Units" || !left || !right)
+            continue;
+        const bool same = account_values(*left) == account_values(*right);
+        if (!same)
+            std::cerr << players << " players: " << name << " changed\n";
+        OA_CHECK(same);
+    }
+    const auto units = saved_units(*first);
+    OA_CHECK(units.size() >= players);
+    OA_CHECK(saved_units(*second) == units);
+}
+
+struct SavedRules {
+    int32_t monarch_death{};
+    uint8_t random_starts{};
+    uint8_t mapping{};
+    uint8_t sight{};
+    uint8_t crusades{};
+    int32_t units{};
+
+    void put(oa::kingdoms::KingdomsMatchSettings& rules) const {
+        rules.monarch_death = monarch_death;
+        rules.random_start_locations = random_starts;
+        rules.mapping_on = mapping;
+        rules.los_on = sight;
+        rules.crusades_balance = crusades;
+        rules.unit_modulus = units;
+    }
+
+    bool held_by(const oa::kingdoms::KingdomsMatchSettings& rules) const {
+        return rules.monarch_death == monarch_death &&
+               rules.random_start_locations == random_starts && rules.mapping_on == mapping &&
+               rules.los_on == sight && rules.crusades_balance == crusades &&
+               rules.unit_modulus == units;
+    }
+};
+
+constexpr SavedRules plain_rules{1, 0, 1, 1, 0, 150};
+constexpr SavedRules other_rules{0, 1, 0, 0, 1, 150};
+// The rooms the saves are loaded in, each with the other's rules and more units.
+constexpr SavedRules plain_room{1, 0, 1, 1, 0, 500};
+constexpr SavedRules other_room{0, 1, 0, 0, 1, 500};
+
+/// Plays a skirmish of this many players and saves it in mid-battle.
+void save_players(
+    const std::filesystem::path& save, uint16_t players, const SavedRules& rules, int ticks
+) {
+    MenuPlay play;
+    OA_CHECK(play.open_room(players, eight_starts));
+    rules.put(play.run.setup_battle->rules);
+    OA_CHECK(play.begin());
+    if (!play.run.battle)
+        return;
+    play.steps(ticks);
+    OA_CHECK(oa::kingdoms::app::save_match(*play.run.battle, save.string().c_str()));
+}
+
+/// The state digest of one tick in a trace, or nothing when it is not there.
+std::optional<uint32_t> state_at(const std::filesystem::path& trace, uint32_t tick) {
+    std::vector<TraceRecord> records;
+    OA_CHECK(read_trace(trace, records));
+    for (const auto& record : records)
+        if (record.word[0] == static_cast<uint32_t>(oa::sim::trace::RecordKind::section) &&
+            record.word[1] == tick &&
+            record.word[2] == static_cast<uint32_t>(oa::sim::trace::Section::total))
+            return record.word[3];
+    return std::nullopt;
+}
+
+struct Crowd {
+    uint16_t players{};
+    const SavedRules& rules;
+    const SavedRules& room;
+    uint32_t first{}; ///< the original's state at the first tick after it loads the save
+    uint32_t last{};  ///< the original's state a hundred ticks after the save
+};
+
+// Traced from the original game, which loaded the same eight saves with seed one.
+constexpr Crowd crowds[] = {
+    {2, plain_rules, other_room, 0xe6c7f7d1, 0xffb52308},
+    {3, plain_rules, other_room, 0x4c69e124, 0x802c93fd},
+    {4, plain_rules, other_room, 0x51717846, 0x4970996a},
+    {5, plain_rules, other_room, 0xbeecaff2, 0x212c4a7d},
+    {6, plain_rules, other_room, 0xa1aed4b8, 0x4e706de7},
+    {7, plain_rules, other_room, 0xf79b48f5, 0x41806cea},
+    {8, plain_rules, other_room, 0xb4051c1d, 0x47d5f0c1},
+    {3, other_rules, plain_room, 0xed24ee5d, 0x13d382d7},
+};
+
+/// Loads the crowd's save in a room with other rules, saves it again at once
+/// and plays on.
+void play_loaded(
+    const std::filesystem::path& save,
+    const std::filesystem::path& again,
+    const std::filesystem::path& trace,
+    const Crowd& crowd
+) {
+    MenuPlay play;
+    play.run.trace_digest = trace;
+    play.run.seed = recorded_seed;
+    OA_CHECK(play.open_room());
+    crowd.room.put(play.run.setup_battle->rules);
+    load_in_room(play, save);
+    OA_CHECK(play.run.showing_battle && play.run.battle);
+    if (!play.run.showing_battle || !play.run.battle)
+        return;
+    OA_CHECK(crowd.rules.held_by(play.run.battle->state->rules));
+    OA_CHECK(oa::kingdoms::app::save_match(*play.run.battle, again.string().c_str()));
+    play.steps(crowded_later);
+    OA_CHECK(play.run.showing_battle);
+}
+
+/// A battle of this many players comes back from its save with its players, its
+/// units and its rules, whatever the room holds. It plays on as the original
+/// game does from the same file.
+void players_come_back(const std::filesystem::path& root, const Crowd& crowd) {
+    const auto save = root / "players.tak";
+    const auto again = root / "players-again.tak";
+    const auto trace = root / "players.trace";
+    save_players(save, crowd.players, crowd.rules, crowded_tick);
+    play_loaded(save, again, trace, crowd);
+    expect_same_battle(save, again, crowd.players);
+    const auto first = state_at(trace, crowded_tick + 1);
+    const auto last = state_at(trace, crowded_tick + crowded_later);
+    if (first != crowd.first || last != crowd.last)
+        std::cerr << crowd.players << " players: state " << std::hex << first.value_or(0) << " and "
+                  << last.value_or(0) << std::dec << '\n';
+    OA_CHECK(first == crowd.first);
+    OA_CHECK(last == crowd.last);
+}
+
+/// Changes one saved unit's record.
+template <class Change>
+void change_unit(oa::data::save_bank::Bank& bank, Change change) {
+    namespace sb = oa::data::save_bank;
+    oa::kingdoms::data::persist::SavedUnit unit{};
+    OA_CHECK(sb::bank_open_account(&bank, "Units"));
+    OA_CHECK(sb::bank_open_blob_id(&bank, 0));
+    OA_CHECK(sb::bank_blob_read(&bank, &unit, sizeof unit) == sizeof unit);
+    change(unit);
+    sb::bank_blob_seek(&bank, 0);
+    OA_CHECK(sb::bank_blob_write(&bank, &unit, sizeof unit) == sizeof unit);
+}
+
+/// A save that asks for more than a match holds is not readable, and choosing
+/// one tells the player so over the room or the battle it was chosen in.
+void refuse_crowded_saves(const std::filesystem::path& root) {
+    namespace sb = oa::data::save_bank;
+    namespace persist = oa::kingdoms::data::persist;
+    using oa::base::bytes::store_le16;
+    using oa::base::bytes::store_le32;
+    using oa::kingdoms::app::resume_file_readable;
+    const auto whole = root / "whole.tak";
+    const auto edited = root / "crowded.tak";
+    save_players(whole, 3, plain_rules, static_cast<int>(saved_tick));
+    OA_CHECK(resume_file_readable(whole.string().c_str()));
+
+    struct Case {
+        const char* what{};
+        void (*change)(sb::Bank&){};
+    };
+
+    constexpr Case cases[] = {
+        {"units",
+         [](sb::Bank& bank) {
+             OA_CHECK(sb::bank_open_account(&bank, "Units"));
+             OA_CHECK(sb::bank_set_int(&bank, "Number of Units", 1 << 20));
+         }},
+        {"slot",
+         [](sb::Bank& bank) {
+             change_unit(bank, [](auto& unit) { store_le16(unit.slot, 0xffff); });
+         }},
+        {"seat", [](sb::Bank& bank) { change_unit(bank, [](auto& unit) { unit.seat = 10; }); }},
+        {"seat with no player",
+         [](sb::Bank& bank) { change_unit(bank, [](auto& unit) { unit.seat = 3; }); }},
+        {"squad",
+         [](sb::Bank& bank) {
+             change_unit(bank, [](auto& unit) { store_le32(unit.squad_index, 5000); });
+         }},
+        {"orders",
+         [](sb::Bank& bank) {
+             change_unit(bank, [](auto& unit) { store_le32(unit.order_count, 1u << 20); });
+         }},
+        {"local player",
+         [](sb::Bank& bank) {
+             OA_CHECK(sb::bank_open_account(&bank, "Players"));
+             OA_CHECK(sb::bank_set_int(&bank, "Human Player", 9));
+         }},
+        {"moving features", [](sb::Bank& bank) {
+             constexpr uint32_t count = OA_KINGDOMS_FEATURE_ANIM_COUNT + 1;
+             const std::vector<oa::kingdoms::sim::features::SavedPicture> rows(count);
+             OA_CHECK(sb::bank_open_account(&bank, "Features"));
+             OA_CHECK(sb::bank_set_int(&bank, "Number of Animating Features", count));
+             sb::bank_open_blob_name(&bank, "Animating Features");
+             sb::bank_blob_seek(&bank, 0);
+             const auto bytes = static_cast<uint32_t>(rows.size() * sizeof rows[0]);
+             OA_CHECK(sb::bank_blob_write(&bank, rows.data(), bytes) == bytes);
+         }},
+    };
+    for (const auto& entry : cases) {
+        auto bank = open_save(whole);
+        OA_CHECK(static_cast<bool>(bank));
+        if (!bank)
+            return;
+        entry.change(*bank);
+        const auto sink = sb::stdio_file_sink();
+        OA_CHECK(
+            sb::bank_write_file(
+                bank.get(),
+                edited.string().c_str(),
+                persist::savegame_description,
+                true,
+                false,
+                &sink,
+                persist::bank_layout
+            )
+        );
+        const bool readable = resume_file_readable(edited.string().c_str());
+        if (readable)
+            std::cerr << "too many or too large: " << entry.what << '\n';
+        OA_CHECK(!readable);
+    }
+    MenuPlay play;
+    OA_CHECK(play.open_room());
+    load_in_room(play, edited);
+    OA_CHECK(reported(play.run, "SAVED_GAME_CURRUPT"));
+    dismiss_refusal(play);
+    OA_CHECK(play.run.in_setup && play.run.skirmish && !play.run.battle);
+    OA_CHECK(play.begin());
 }
 
 } // namespace
@@ -1069,6 +1399,9 @@ int main() {
         prefs::LocationLayout::linux, {.config_home = root / "config", .home = root}
     );
     refuse_early_save();
+    for (const auto& crowd : crowds)
+        players_come_back(root, crowd);
+    refuse_crowded_saves(root);
     save_skirmish(store, root);
     const auto types = resume_other_side(store, root);
     resume_folded_side(store, root, types);

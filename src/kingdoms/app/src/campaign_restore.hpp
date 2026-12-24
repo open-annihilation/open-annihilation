@@ -27,14 +27,18 @@ struct SessionRestore {
     KingdomsMatchSettings& settings;
 };
 
-/// Takes the unit limit of a saved match, held to the limits a match can have.
+/// Takes the rules a saved match was played with.
 ///
-/// The accounts name units by their slot, so the pool that receives them needs
-/// the saved limit before it is opened.
+/// The unit limit is held to the limits a match can have and stays as it was
+/// when the save names none. The accounts name units by their slot, so the pool
+/// that receives them needs the saved limit before it is opened. A save with no
+/// UnitBalance account was played with the standard units. A skirmish also
+/// takes its four room rules, each of which is on when the save lacks it.
 ///
 /// @param[in,out] bank open saved game
-/// @param[in,out] settings the match's settings, unchanged when the save names no limit
-void take_saved_unit_limit(oa::data::save_bank::Bank& bank, KingdomsMatchSettings& settings);
+/// @param[in,out] settings the match's settings
+/// @quirk Start locations, mapping and line of sight are on only for the value one.
+void take_saved_rules(oa::data::save_bank::Bank& bank, KingdomsMatchSettings& settings);
 
 /// Restores a saved match up to and including its mission conditions.
 ///

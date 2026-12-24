@@ -44,12 +44,23 @@ struct Sections {
 };
 } // namespace
 
-void take_saved_unit_limit(Bank& bank, KingdomsMatchSettings& settings) {
+void take_saved_rules(Bank& bank, KingdomsMatchSettings& settings) {
     using namespace oa::data::save_bank;
-    if (bank_open_account(&bank, "Summary") && bank_has_field(&bank, "maxunits"))
-        platform::platform_favoriteunitsperplayer_near(
-            settings, bank_get_int(&bank, "maxunits", 0)
-        );
+    constexpr int32_t skirmish = 2;
+    if (bank_open_account(&bank, "Summary")) {
+        if (bank_has_field(&bank, "maxunits"))
+            platform::platform_favoriteunitsperplayer_near(
+                settings, bank_get_int(&bank, "maxunits", 0)
+            );
+        if (bank_get_int(&bank, "Gametype", 0) == skirmish) {
+            settings.monarch_death = bank_get_int(&bank, "CommanderDeath", 1);
+            settings.random_start_locations = bank_get_int(&bank, "Location", 1) == 1;
+            settings.mapping_on = bank_get_int(&bank, "Mapping", 1) == 1;
+            settings.los_on = bank_get_int(&bank, "LineOfSight", 1) == 1;
+        }
+    }
+    settings.crusades_balance =
+        bank_open_account(&bank, "UnitBalance") && bank_has_field(&bank, "V3Units");
 }
 
 uint32_t campaign_load_session_state(Bank& bank, SessionRestore& match) {

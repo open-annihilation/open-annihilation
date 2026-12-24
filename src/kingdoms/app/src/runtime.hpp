@@ -272,6 +272,8 @@ struct Runtime {
     std::unique_ptr<ui::screens_loadsave::Chooser> chooser{};
     const ui::screens_loadsave::SaveSession* saves{};
     ui::screens_loadsave::SaveMode pause_mode{};
+    /// Why the chosen save was refused, until the player is told. Empty when none was.
+    std::string refused_save{};
     bool dragging{};
     std::vector<std::pair<uint8_t, std::string>> playable_sides{};
     std::vector<std::string> maps{};

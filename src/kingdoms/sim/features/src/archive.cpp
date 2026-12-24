@@ -140,7 +140,43 @@ void restore_list(
         }
     }
 }
+
+/// Counts the complete entries of one list.
+/// @return the entries, or -1 when one names a definition past `limit`
+template <class Record>
+int64_t fitting_rows(Bank& bank, Section section, size_t limit) {
+    const int32_t count = bank_get_int(&bank, section.count, 0);
+    bank_open_blob_name(&bank, section.name);
+    bank_blob_seek(&bank, 0);
+    int64_t rows = 0;
+    Record row{};
+    for (; rows < count && bank_blob_read(&bank, &row, sizeof row) == sizeof row; ++rows) {
+        const SavedFeature* header{};
+        if constexpr (std::is_same_v<Record, SavedFeature>)
+            header = &row;
+        else
+            header = &row.feature;
+        if (header->definition >= limit)
+            return -1;
+    }
+    return rows;
+}
 } // namespace
+
+bool saved_features_fit(Bank& bank) {
+    if (!bank_open_account(&bank, account))
+        return true;
+    size_t names = OA_KINGDOMS_NO_FEATURE;
+    if (bank_open_blob_name(&bank, types))
+        names = static_cast<size_t>(bank_blob_size(&bank)) / sizeof(SavedFeatureName);
+    if (names > OA_KINGDOMS_NO_FEATURE)
+        return false;
+    const auto still = fitting_rows<SavedFeature>(bank, normal, names);
+    const auto moving = fitting_rows<SavedPicture>(bank, pictures, names);
+    const auto solid = fitting_rows<SavedModel>(bank, models, names);
+    return still >= 0 && moving >= 0 && solid >= 0 &&
+           moving + solid <= OA_KINGDOMS_FEATURE_ANIM_COUNT;
+}
 
 void net_list_feature_types(
     Bank& bank, const FeatureObjects& objects, std::span<SavedFeatureName> names

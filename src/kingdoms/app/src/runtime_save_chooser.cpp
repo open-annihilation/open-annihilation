@@ -10,9 +10,9 @@ namespace oa::kingdoms::app {
 
 namespace {
 
-/// Shows the game's own box for a Load that finds no saved games, over the
-/// screen or the battle it was pressed in.
-void tell_no_saves(Runtime& runtime, const std::string& message) {
+/// Shows the game's own box for a Load that finds no saved games, or a file it
+/// refuses, over the screen or the battle it was pressed in.
+void tell_in_box(Runtime& runtime, const std::string& message) {
     if (runtime.showing_battle) {
         runtime.paused = std::make_unique<PausedBattle>(runtime);
         runtime.menu = runtime.paused->menu;
@@ -43,7 +43,9 @@ void finish_chooser(Runtime& runtime) {
         !runtime.skirmish)
         close_panel(runtime);
     if (no_saves)
-        tell_no_saves(runtime, message);
+        tell_in_box(runtime, message);
+    else if (!runtime.refused_save.empty())
+        tell_in_box(runtime, std::exchange(runtime.refused_save, {}));
 }
 
 } // namespace
@@ -148,7 +150,8 @@ void open_chooser(Runtime& runtime, std::string_view button) {
         session.accept = [&runtime](const SaveRequest& request) {
             const auto path = oa::platform::path_to_utf8(request.path);
             if (request.loading && !resume_file_readable(path.c_str())) {
-                runtime.pending.emplace_back("SAVED_GAME_CURRUPT");
+                runtime.refused_save = "SAVED_GAME_CURRUPT";
+                runtime.pending.push_back(runtime.refused_save);
                 return;
             }
             if (runtime.story) {

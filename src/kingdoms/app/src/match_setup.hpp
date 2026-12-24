@@ -297,6 +297,18 @@ constexpr std::size_t pool_slots(int32_t seat_units) {
 // effects start past them, whatever the match's own limit is.
 constexpr std::size_t slot_count = pool_slots(max_seat_units);
 
+/// The unit limit the storage of a match is made for. A match at one of the original game's
+/// limits keeps the storage of its largest, so the references its saved games and traces hold
+/// keep their values.
+constexpr int32_t stored_seat_units(int32_t seat_units) {
+    return std::max(seat_units, OA_KINGDOMS_RELEASED_UNIT_MODULUS_MAX);
+}
+
+/// The order records of a match with this many units for each seat, the unused first one included.
+constexpr std::size_t order_slots(int32_t seat_units) {
+    return pool_slots(stored_seat_units(seat_units)) + 3;
+}
+
 namespace palettes = formats::palette_sets;
 
 /// A match keeps each palette's software ramp and its optional lookup tables
@@ -1374,14 +1386,22 @@ std::string take_room(Setup& setup, const ui::screens_skirmish::Battle& room);
 /// request, or one the shared parser refuses, leaves the seats just named.
 void seat_builtin_computers(Setup& setup, std::string_view brain_match);
 
-/// Opens the empty unit windows. A skirmish also seats its two players; a
-/// chapter's seats are named later, by its mission.
+/// Opens the empty unit windows. A skirmish also seats its players: the two of
+/// a new one, or those a saved one lists. A chapter's seats are named later, by
+/// its mission.
+/// @param setup match being prepared
+/// @param env unit storage the windows are opened in
+/// @param fixed_seats true when no room, network or recording chose the players
+/// @param chapter true for a campaign mission
+/// @param match_seed requested seed, which also draws the computers' names
+/// @param saved the save the match goes on from, or null for a new match
 void open_pool(
     Setup& setup,
     units::UnitEnv& env,
     bool fixed_seats,
     bool chapter,
-    std::optional<uint32_t> match_seed
+    std::optional<uint32_t> match_seed,
+    oa::data::save_bank::Bank* saved
 );
 
 /// Resolves the map starts through the same script interface as placement.
@@ -2298,6 +2318,12 @@ oa::data::save_bank::Bank& chapter_bank(void* owner, oa_ref32 ref);
 
 /// Binds how a resumed match reads its saved accounts.
 void bind_resume(Setup& state);
+
+/// Who plays each of the ten seats, zero for a seat with no player.
+using SeatModes = std::array<int32_t, OA_KINGDOMS_PLAYER_COUNT>;
+
+/// The players of a saved match, by seat. A seat the save has no account for has none.
+SeatModes saved_seat_modes(oa::data::save_bank::Bank& bank);
 
 /// The side stored for one numbered seat, or -1 when that seat has none.
 /// A missing account is created and then skipped: it has no side text yet.

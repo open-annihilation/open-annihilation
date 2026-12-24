@@ -296,9 +296,7 @@ void seat_builtin_computers(Setup& setup, std::string_view brain_match) {
 }
 
 void Setup::size_pool(int32_t seat_units) {
-    // A match at one of the original game's limits keeps the storage of its largest, so the
-    // references its saved games and traces hold keep their values.
-    const int32_t units = std::max(seat_units, OA_KINGDOMS_RELEASED_UNIT_MODULUS_MAX);
+    const int32_t units = stored_seat_units(seat_units);
     const std::size_t count = pool_slots(units);
     const auto make = [](auto& storage, std::size_t entries) {
         std::remove_reference_t<decltype(storage)>(entries).swap(storage);
@@ -334,7 +332,7 @@ void Setup::size_pool(int32_t seat_units) {
     member_capacity = std::bit_ceil(seat);
     make(member_slots, OA_KINGDOMS_PLAYER_COUNT * sim::orders::seat_squad_slots * member_capacity);
 
-    const std::size_t pieces_kept = count + 3;
+    const std::size_t pieces_kept = order_slots(seat_units);
     make(nodes, pieces_kept);
     make(used, pieces_kept);
     make(goal_bytes, pieces_kept * sim::orders::goal_slot_bytes);
@@ -348,7 +346,8 @@ void open_pool(
     units::UnitEnv& env,
     bool fixed_seats,
     bool chapter,
-    std::optional<uint32_t> match_seed
+    std::optional<uint32_t> match_seed,
+    oa::data::save_bank::Bank* saved
 ) {
     setup.size_pool(setup.rules.unit_modulus);
     setup.picture_seed = match_seed.value_or(setup.runtime_seed);
@@ -362,9 +361,14 @@ void open_pool(
         netgame::lobby::net_reset_player_roster(setup.game, 0, hooks);
     }
     if (fixed_seats) {
-        setup.game.player_count = occupied_seats;
-        // The computer takes the second shuffled name. The menu's own stream draws it, so
-        // the shared generator and the tick stream stay put.
+        const auto modes = saved ? saved_seat_modes(*saved)
+                                 : SeatModes{tick::seat_mode_local, tick::seat_mode_remote};
+        setup.game.player_count = static_cast<uint16_t>(
+            std::ranges::count_if(modes, [](int32_t mode) { return mode != 0; })
+        );
+        setup.markers.resize(setup.game.player_count);
+        // The second seat's computer takes the second shuffled name. The menu's own stream
+        // draws it, so the shared generator and the tick stream stay put.
         ui::screens_skirmish::ComputerNames names;
         const char* computer = nullptr;
         if (match_seed) {
@@ -375,11 +379,20 @@ void open_pool(
             if (second != first && *second)
                 computer = second;
         }
-        for (uint8_t index = 0; index < occupied_seats; ++index) {
-            const auto mode = index == 0 ? tick::seat_mode_local : tick::seat_mode_remote;
-            const auto side = index == 0 ? setup.rules.side : setup.rules.enemy_side;
-            const char* name = index == 0 ? nullptr : computer;
-            name_seat(setup, index, static_cast<int8_t>(mode), static_cast<int8_t>(side), name);
+        for (uint8_t index = 0; index < modes.size(); ++index) {
+            if (modes[index] == 0)
+                continue;
+            // A saved name is written over the seat's text and keeps what is longer. The
+            // seats after the second still hold the label an empty seat has in the room.
+            const char* name = index == 0   ? nullptr
+                               : index == 1 ? computer
+                                            : setup.game.players[index].name;
+            auto side = index == 0 ? setup.rules.side : setup.rules.enemy_side;
+            if (saved)
+                side = std::max(saved_seat_side(setup.game, *saved, index), 0);
+            name_seat(
+                setup, index, static_cast<int8_t>(modes[index]), static_cast<int8_t>(side), name
+            );
         }
         set_solo_balance(setup.info[0], setup.rules);
     }

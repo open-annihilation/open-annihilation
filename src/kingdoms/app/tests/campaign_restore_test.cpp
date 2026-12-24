@@ -355,14 +355,68 @@ void check_saved_limit() {
     OA_CHECK(sb::bank_reset(&bank));
     KingdomsMatchSettings settings{};
     settings.unit_modulus = 150;
-    app::take_saved_unit_limit(bank, settings);
+    app::take_saved_rules(bank, settings);
     OA_CHECK(settings.unit_modulus == 150);
-    sb::bank_open_account(&bank, "Summary");
     for (const int32_t saved : {OA_KINGDOMS_UNIT_MODULUS_MAX, 501, 500, 20}) {
+        sb::bank_open_account(&bank, "Summary");
         sb::bank_set_int(&bank, "maxunits", saved);
-        app::take_saved_unit_limit(bank, settings);
+        app::take_saved_rules(bank, settings);
         OA_CHECK(settings.unit_modulus == saved);
     }
+    sb::bank_destroy(&bank);
+}
+
+/// A saved skirmish brings its room rules back. Start locations, mapping and
+/// line of sight are on only for the value one, and a chapter has no such rules.
+void check_saved_rules() {
+    sb::Bank bank{};
+    OA_CHECK(sb::bank_reset(&bank));
+    const auto taken = [&](uint8_t before) {
+        KingdomsMatchSettings settings{};
+        settings.monarch_death = before;
+        settings.random_start_locations = settings.mapping_on = settings.los_on = before;
+        settings.crusades_balance = before;
+        app::take_saved_rules(bank, settings);
+        return std::array<int32_t, 5>{
+            settings.monarch_death,
+            settings.random_start_locations,
+            settings.mapping_on,
+            settings.los_on,
+            settings.crusades_balance
+        };
+    };
+    using Rules = std::array<int32_t, 5>;
+    sb::bank_open_account(&bank, "Summary");
+    sb::bank_set_int(&bank, "Gametype", 1);
+    sb::bank_set_int(&bank, "LineOfSight", 1);
+    OA_CHECK((taken(0) == Rules{0, 0, 0, 0, 0}));
+    sb::bank_open_account(&bank, "Summary");
+    sb::bank_set_int(&bank, "Gametype", 2);
+    OA_CHECK((taken(0) == Rules{1, 1, 1, 1, 0}));
+    // The unit set is the saved one, never the room's.
+    OA_CHECK((taken(1) == Rules{1, 1, 1, 1, 0}));
+    for (const int32_t saved : {0, 1, 2}) {
+        sb::bank_open_account(&bank, "Summary");
+        for (const char* rule : {"CommanderDeath", "Location", "Mapping", "LineOfSight"})
+            sb::bank_set_int(&bank, rule, saved);
+        const int32_t on = saved == 1;
+        OA_CHECK((taken(1) == Rules{saved, on, on, on, 0}));
+    }
+    // Each rule is read from its own name.
+    constexpr const char* rules[] = {"CommanderDeath", "Location", "Mapping", "LineOfSight"};
+    for (std::size_t off = 0; off < std::size(rules); ++off) {
+        sb::bank_open_account(&bank, "Summary");
+        for (std::size_t rule = 0; rule < std::size(rules); ++rule)
+            sb::bank_set_int(&bank, rules[rule], rule != off);
+        Rules expected{1, 1, 1, 1, 0};
+        expected[off] = 0;
+        OA_CHECK(taken(1) == expected);
+    }
+    sb::bank_open_account(&bank, "UnitBalance");
+    OA_CHECK(taken(1)[4] == 0);
+    sb::bank_open_account(&bank, "UnitBalance");
+    sb::bank_set_int(&bank, "V3Units", 0);
+    OA_CHECK(taken(0)[4] == 1);
     sb::bank_destroy(&bank);
 }
 } // namespace
@@ -370,6 +424,7 @@ void check_saved_limit() {
 int main() {
     check_limits();
     check_saved_limit();
+    check_saved_rules();
     for (const auto& sample : restore_cases)
         for (bool with_terrain : {false, true})
             std::make_unique<Load>()->run(sample, with_terrain);
