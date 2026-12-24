@@ -102,13 +102,17 @@ void paint_game_files(
 /// @param family the family the text is painted in: the sans family, DejaVu Sans, or in the
 ///     modern look the interface family, Barlow, a bold line in its SemiBold
 ///     (game_files_measure measures the same)
+/// @param setup_look buttons, panels and selected rows as the setup's steps draw them: the
+///     kit's control corners, a raised face on a plain button, the accent's edge on a
+///     selected row, and no accent on a button that takes no press
 void paint_game_files(
     paint::Canvas& canvas,
     const oa::ui::kit::DisplayList& parts,
     oa::platform::text_font::FontStack* fonts,
     float px_per_point,
     const oa::ui::frontend_renderer::RgbaPicture& icon,
-    oa::platform::text_font::Family family = oa::platform::text_font::Family::sans
+    oa::platform::text_font::Family family = oa::platform::text_font::Family::sans,
+    bool setup_look = false
 );
 
 /// Draws the screen's OA mark in a square centred in an area, as large as its shorter side,

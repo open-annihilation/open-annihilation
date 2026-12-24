@@ -609,6 +609,11 @@ namespace runtime_calls {
 bool present_pointer_cursor(Runtime& runtime, std::string_view sequence, int32_t frame) {
     if (!runtime.window)
         return true;
+    if (runtime.oa_screens->setup_goes_on()) {
+        runtime.system_pointer = runtime.window->show_default_cursor();
+        report_system_pointer(runtime);
+        return !runtime.system_pointer;
+    }
     const bool system = runtime.options_dialog ? runtime.options_dialog->hardware_cursor()
                                                : runtime.hardware_cursor;
     if (!system) {

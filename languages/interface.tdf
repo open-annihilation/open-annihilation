@@ -1981,22 +1981,6 @@
 	it=Uno scorrimento rapido sposta il puntatore più lontano.;
 	}
 
-[A random 128-bit number, made the first time you download from a registry, not when the game starts. Each registry that asks has its own. Core Prime asks for one. It is sent only when asking that registry for a download. Turning it off forgets it, and downloads from that registry stop. Built-in languages and files you open keep working.]
-	{
-	de=Eine zufällige 128-bit-Zahl, erzeugt beim ersten Herunterladen von einer Quelle, nicht beim Start des Spiels. Jede Quelle, die danach fragt, hat ihre eigene. Core Prime fragt nach einer. Sie wird nur gesendet, wenn du diese Quelle um einen Download bittest. Schaltest du sie aus, wird sie vergessen, und Downloads von dieser Quelle enden. Integrierte Sprachen und Dateien, die du öffnest, funktionieren weiter.;
-	fr=Un nombre aléatoire de 128 bits, créé la première fois que tu télécharges depuis une source, pas au démarrage du jeu. Chaque source qui le demande a le sien. Core Prime en demande un. Il n'est envoyé qu'en demandant un téléchargement à cette source. Le désactiver l'oublie, et les téléchargements depuis cette source s'arrêtent. Les langues intégrées et les fichiers que tu ouvres continuent de fonctionner.;
-	es=Un número aleatorio de 128 bits, creado la primera vez que descargas de una fuente, no al iniciar el juego. Cada fuente que lo pide tiene el suyo. Core Prime pide uno. Solo se envía al pedir una descarga a esa fuente. Al desactivarlo se olvida, y las descargas de esa fuente se detienen. Los idiomas integrados y los archivos que abres siguen funcionando.;
-	it=Un numero casuale di 128 bit, creato la prima volta che scarichi da una fonte, non all'avvio del gioco. Ogni fonte che lo chiede ha il proprio. Core Prime ne chiede uno. Viene inviato solo quando chiedi un download a quella fonte. Disattivarlo lo dimentica, e i download da quella fonte si fermano. Le lingue integrate e i file che apri continuano a funzionare.;
-	}
-
-[A random install ID, one per registry, is sent only when downloading from that registry.]
-	{
-	de=Eine zufällige Installationskennung, eine je Quelle, wird nur beim Herunterladen von dieser Quelle gesendet.;
-	fr=Un identifiant d'installation aléatoire, un par source, n'est envoyé qu'en téléchargeant depuis cette source.;
-	es=Un ID de instalación aleatorio, uno por fuente, solo se envía al descargar de esa fuente.;
-	it=Un ID di installazione casuale, uno per fonte, viene inviato solo scaricando da quella fonte.;
-	}
-
 [A random number that lets {name} stop automated downloads. Turned off, you can browse the Library, but downloads are off. Installed content keeps working.]
 	{
 	de=Eine Zufallszahl, mit der {name} automatische Downloads stoppen kann. Ausgeschaltet kannst du die Bibliothek durchsehen, aber Downloads sind aus. Installierte Inhalte funktionieren weiter.;
@@ -3277,22 +3261,6 @@
 	it=Cerca aggiornamenti dei contenuti;
 	}
 
-[Check for content updates is set to Never, and Core Prime's install ID is turned off.]
-	{
-	de=Die Suche nach Inhaltsupdates steht auf Nie, und die Installationskennung von Core Prime ist aus.;
-	fr=La recherche de mises à jour de contenu est sur Jamais, et l'identifiant d'installation de Core Prime est désactivé.;
-	es=La búsqueda de actualizaciones de contenido está en Nunca, y el ID de instalación de Core Prime está desactivado.;
-	it=La ricerca di aggiornamenti dei contenuti è su Mai, e l'ID di installazione di Core Prime è disattivato.;
-	}
-
-[Check for content updates stays at Automatically, and Core Prime's install ID stays on.]
-	{
-	de=Die Suche nach Inhaltsupdates bleibt auf Automatisch, und die Installationskennung von Core Prime bleibt an.;
-	fr=La recherche de mises à jour de contenu reste sur Automatiquement, et l'identifiant d'installation de Core Prime reste activé.;
-	es=La búsqueda de actualizaciones de contenido sigue en Automáticamente, y el ID de instalación de Core Prime sigue activado.;
-	it=La ricerca di aggiornamenti dei contenuti resta su Automaticamente, e l'ID di installazione di Core Prime resta attivo.;
-	}
-
 [Check for updates]
 	{
 	de=Nach Updates suchen;
@@ -4475,14 +4443,6 @@
 	fr=Télécharge, puis y passe.;
 	es=Descarga y luego cambia a ello.;
 	it=Scarica, poi passa a quello.;
-	}
-
-[Downloads, updates and a number only you hold]
-	{
-	de=Downloads, Updates und eine Zahl, die nur du hast;
-	fr=Téléchargements, mises à jour et un nombre que toi seul détiens;
-	es=Descargas, actualizaciones y un número que solo tú tienes;
-	it=Download, aggiornamenti e un numero che hai solo tu;
 	}
 
 [EFFECTS]
@@ -7811,14 +7771,6 @@
 	fr=Les lignes de murs 2x2 se construisent en double rangée.;
 	es=Las líneas de muros 2x2 se construyen como una doble fila.;
 	it=Le linee di muri 2x2 si costruiscono come una doppia fila.;
-	}
-
-[Lists of what is new are checked as the game starts and when the Library opens.]
-	{
-	de=Listen des Neuen werden geprüft, wenn das Spiel startet und wenn die Bibliothek öffnet.;
-	fr=Les listes des nouveautés sont vérifiées au démarrage du jeu et à l'ouverture de la Bibliothèque.;
-	es=Las listas de lo nuevo se comprueban al iniciar el juego y al abrir la Biblioteca.;
-	it=Gli elenchi delle novità si controllano all'avvio del gioco e all'apertura della Biblioteca.;
 	}
 
 [Load with the built-in player?]
@@ -34169,4 +34121,108 @@
 	fr=En attente de la vérification. Cela se met à jour tout seul.;
 	es=Esperando la comprobación. Esto se actualiza solo.;
 	it=In attesa della verifica. Si aggiorna da sé.;
+	}
+
+[A random number, made when you first download something. Each site you download from gets its own, and only when you download from it. Turn it off in Settings and OA forgets it, and downloads from that site stop.]
+	{
+	de=Eine zufällige Zahl, erzeugt, wenn du zum ersten Mal etwas herunterlädst. Jede Seite, von der du herunterlädst, bekommt ihre eigene, und nur beim Herunterladen. Schaltest du sie in den Einstellungen aus, vergisst OA sie, und Downloads von dieser Seite enden.;
+	fr=Un nombre aléatoire, créé la première fois que tu télécharges quelque chose. Chaque site a le sien, et ne le reçoit que quand tu y télécharges. Si tu le désactives dans les Réglages, OA l'oublie, et les téléchargements depuis ce site s'arrêtent.;
+	es=Un número aleatorio, creado la primera vez que descargas algo. Cada sitio recibe el suyo, y solo cuando descargas de él. Si lo desactivas en Ajustes, OA lo olvida, y las descargas de ese sitio se detienen.;
+	it=Un numero casuale, creato la prima volta che scarichi qualcosa. Ogni sito riceve il proprio, e solo quando scarichi da lì. Se lo disattivi nelle Impostazioni, OA lo dimentica, e i download da quel sito si fermano.;
+	}
+
+[Downloads and updates]
+	{
+	de=Downloads und Updates;
+	fr=Téléchargements et mises à jour;
+	es=Descargas y actualizaciones;
+	it=Download e aggiornamenti;
+	}
+
+[OA checks for updates by itself, and you can download from Core Prime.]
+	{
+	de=OA sucht von selbst nach Updates, und du kannst von Core Prime herunterladen.;
+	fr=OA cherche les mises à jour tout seul, et tu peux télécharger depuis Core Prime.;
+	es=OA busca actualizaciones por sí solo, y puedes descargar de Core Prime.;
+	it=OA cerca gli aggiornamenti da solo, e puoi scaricare da Core Prime.;
+	}
+
+[OA checks for updates when it starts and when the Library opens.]
+	{
+	de=OA sucht beim Start und beim Öffnen der Bibliothek nach Updates.;
+	fr=OA cherche les mises à jour au démarrage et à l'ouverture de la Bibliothèque.;
+	es=OA busca actualizaciones al iniciarse y al abrir la Biblioteca.;
+	it=OA cerca gli aggiornamenti all'avvio e quando si apre la Biblioteca.;
+	}
+
+[OA does not check for updates, and downloads from Core Prime are off. You can turn them on in Settings.]
+	{
+	de=OA sucht nicht nach Updates, und Downloads von Core Prime sind aus. Du kannst sie in den Einstellungen einschalten.;
+	fr=OA ne cherche pas de mises à jour, et les téléchargements depuis Core Prime sont désactivés. Tu peux les activer dans les Réglages.;
+	es=OA no busca actualizaciones, y las descargas de Core Prime están desactivadas. Puedes activarlas en Ajustes.;
+	it=OA non cerca aggiornamenti, e i download da Core Prime sono disattivati. Puoi attivarli nelle Impostazioni.;
+	}
+
+[Press Locate another… to find {game}.]
+	{
+	de=Drücke Anderen Ort suchen…, um {game} zu finden.;
+	fr=Appuie sur Chercher ailleurs… pour trouver {game}.;
+	es=Pulsa Buscar en otro sitio… para encontrar {game}.;
+	it=Premi Cerca altrove… per trovare {game}.;
+	}
+
+[Press Locate… to find {game}.]
+	{
+	de=Drücke Suchen…, um {game} zu finden.;
+	fr=Appuie sur Localiser… pour trouver {game}.;
+	es=Pulsa Localizar… para encontrar {game}.;
+	it=Premi Trova… per trovare {game}.;
+	}
+
+[Press Play the demo to get the demo of {game}.]
+	{
+	de=Drücke Die Demo spielen, um die Demo von {game} zu holen.;
+	fr=Appuie sur Jouer à la démo pour obtenir la démo de {game}.;
+	es=Pulsa Jugar a la demo para obtener la demo de {game}.;
+	it=Premi Gioca alla demo per ottenere la demo di {game}.;
+	}
+
+[The copy is starting.]
+	{
+	de=Die Kopie beginnt.;
+	fr=La copie commence.;
+	es=La copia está empezando.;
+	it=La copia sta iniziando.;
+	}
+
+[Tick a game to go on.]
+	{
+	de=Hake ein Spiel an, um fortzufahren.;
+	fr=Coche un jeu pour continuer.;
+	es=Marca un juego para continuar.;
+	it=Spunta un gioco per continuare.;
+	}
+
+[Wait for the check of the copy.]
+	{
+	de=Warte, bis die Kopie geprüft ist.;
+	fr=Attends la fin de la vérification.;
+	es=Espera a que se compruebe la copia.;
+	it=Attendi la verifica della copia.;
+	}
+
+[Wait for the demo of {game} to download.]
+	{
+	de=Warte, bis die Demo von {game} heruntergeladen ist.;
+	fr=Attends que la démo de {game} soit téléchargée.;
+	es=Espera a que se descargue la demo de {game}.;
+	it=Attendi che la demo di {game} sia scaricata.;
+	}
+
+[Wait for the language to download, or cancel it.]
+	{
+	de=Warte auf den Download der Sprache oder brich ihn ab.;
+	fr=Attends la langue, ou annule son téléchargement.;
+	es=Espera a que se descargue el idioma, o cancélalo.;
+	it=Attendi il download della lingua, o annullalo.;
 	}

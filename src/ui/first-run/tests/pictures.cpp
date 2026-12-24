@@ -8,9 +8,11 @@
 
 #include "oa/ui/first_run/first_run.hpp"
 
+#include "oa/data/languages.hpp"
+#include "oa/data/languages/interface_text.hpp"
 #include "oa/formats/png.hpp"
 #include "oa/platform/text_font.hpp"
-#include "oa/present/game_text.hpp"
+#include "oa/ui/engine_settings/challenge.hpp"
 #include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/canvas.hpp"
 #include "oa/ui/kit/components.hpp"
@@ -33,7 +35,6 @@ namespace {
 
 namespace paint = oa::ui::paint;
 namespace png = oa::formats::png;
-namespace present = oa::present;
 namespace renderer = oa::ui::frontend_renderer;
 namespace text_font = oa::platform::text_font;
 
@@ -59,6 +60,7 @@ struct Picture {
         canvas.smooth.painter = &painter;
         canvas.smooth.fonts = modern;
         canvas.smooth.scale_percent = std::max(scale, int32_t{100});
+        fonts.modern = modern;
         canvas.fonts = &fonts;
     }
 
@@ -80,6 +82,7 @@ struct Picture {
         canvas.smooth.painter = &painter;
         canvas.smooth.fonts = modern;
         canvas.smooth.scale_percent = std::max(frame.scale_percent, int32_t{100});
+        fonts.modern = modern;
         canvas.fonts = &fonts;
         // The pixels the frame leaves at the right and bottom are the window's face.
         painter.fill_rect({0, 0, width, height}, paint::Rgba{0x1b, 0x1e, 0x19, 255});
@@ -127,73 +130,6 @@ bool write_png(const Picture& picture, const std::filesystem::path& path) {
     );
     return static_cast<bool>(output);
 }
-
-/// The settings game text uses while the pictures measure. Outlines would
-/// make a line wider than the smooth text that draws it.
-present::TextSettings smooth_settings(void* /*context*/) {
-    present::TextSettings settings;
-    settings.style.modern_fonts = true;
-    settings.style.outline = false;
-    settings.style.shadow = false;
-    settings.style.background = false;
-    settings.style.size = present::game_font_text_size;
-    return settings;
-}
-
-/// Measures a line as the smooth canvas draws it: 12-point bold for the
-/// regular font, 10-point regular for the small one.
-std::shared_ptr<const present::TextMask> smooth_mask(
-    void* context, std::string_view text, present::TextFace face, int32_t scale, int32_t size
-) {
-    if (context == nullptr || text.empty())
-        return nullptr;
-    auto& stack = *static_cast<text_font::FontStack*>(context);
-    const bool small = face == present::TextFace::status;
-    int32_t pixel_size = (small ? 10 : 12) * std::max(scale, int32_t{1});
-    if (size > 0 && size != 100)
-        pixel_size = std::max(1, (pixel_size * size + 50) / 100);
-    pixel_size = std::clamp(pixel_size, 1, text_font::max_pixel_size);
-    text_font::Style style;
-    style.pixel_size = pixel_size;
-    style.weight =
-        face == present::TextFace::message ? text_font::Weight::bold : text_font::Weight::regular;
-    style.rendering = text_font::Rendering::antialiased;
-    const auto placements = stack.layout(text, style);
-    const auto characters = text_font::decode_utf8(text);
-    if (!placements || !characters)
-        return nullptr;
-    auto mask = std::make_shared<present::TextMask>();
-    std::size_t placed = 0;
-    int32_t pen = 0;
-    for (const char32_t character : *characters) {
-        if (!text_font::is_invisible(character) && placed < placements->size()) {
-            const auto& placement = (*placements)[placed++];
-            pen = placement.pen + placement.advance;
-        }
-        mask->character_ends.push_back(pen);
-    }
-    mask->advance = pen;
-    mask->width = std::max(pen, int32_t{0});
-    mask->height = std::max(pixel_size, 1);
-    mask->baseline = mask->height;
-    return mask;
-}
-
-/// Installs the measure for one run of the pictures, and takes it down after.
-struct MeasureHooks {
-    explicit MeasureHooks(text_font::FontStack* stack) {
-        present::GameTextHooks hooks;
-        hooks.context = stack;
-        hooks.settings = smooth_settings;
-        hooks.draw = smooth_mask;
-        present::set_game_text_hooks(hooks);
-    }
-
-    ~MeasureHooks() { present::set_game_text_hooks({}); }
-
-    MeasureHooks(const MeasureHooks&) = delete;
-    MeasureHooks& operator=(const MeasureHooks&) = delete;
-};
 
 /// An icon kept alive for the canvas that draws it.
 struct Icon {
@@ -463,6 +399,8 @@ oa::ui::first_run::Session language_session(bool offline) {
     oa::ui::first_run::bind(session);
     session.model.sample_own = "English";
     session.model.sample_english = "English";
+    session.model.sample_engine = {1, 0, 0};
+    session.model.sample_games.rows[0].version = "3.1c";
     return session;
 }
 
@@ -675,6 +613,17 @@ oa::ui::first_run::Session changed_session() {
     return session;
 }
 
+/// The check Core Prime asks for before it hands out a demo.
+///
+/// @return the question
+oa::ui::kit::Question person_check() {
+    oa::ui::engine_settings::ChallengeWindow window;
+    window.registry_name = "Core Prime";
+    window.code = "HXQ7-4KP2";
+    window.address = "downloads.example.net/verify";
+    return oa::ui::engine_settings::challenge_question(window);
+}
+
 void draw_step(
     Picture& picture,
     const oa::ui::first_run::Session& session,
@@ -683,6 +632,7 @@ void draw_step(
 ) {
     picture.canvas.icon = icon;
     picture.canvas.smooth.scale_percent = std::max(frame.scale_percent, int32_t{100});
+    picture.fonts.size_class = frame.size_class;
     const auto scene = oa::ui::first_run::lay_out(session, frame, &picture.fonts);
     oa::ui::first_run::draw(picture.canvas, scene, session);
 }
@@ -736,7 +686,7 @@ Icon visible_icon(const Icon& icon) {
 
 int main(int argc, char** argv) {
     if (argc < 2) {
-        std::cerr << "usage: oa-ui-first-run-pictures DIRECTORY\n";
+        std::cerr << "usage: oa-ui-first-run-pictures DIRECTORY [INTERFACE_TDF LANGUAGE]\n";
         return 2;
     }
     const std::filesystem::path directory(argv[1]);
@@ -746,12 +696,25 @@ int main(int argc, char** argv) {
         std::cerr << "could not make " << directory << '\n';
         return 1;
     }
+    // The engine's words in one of its languages, English without them.
+    oa::data::languages::InterfaceText catalogue;
+    if (argc > 3) {
+        std::ifstream words(argv[2], std::ios::binary);
+        const std::string text{
+            std::istreambuf_iterator<char>(words), std::istreambuf_iterator<char>()
+        };
+        const auto* language = oa::data::languages::find_by_tag(argv[3]);
+        if (language == nullptr || !catalogue.add(text)) {
+            std::cerr << "the words of " << argv[3] << " could not be read\n";
+            return 1;
+        }
+        oa::data::languages::set_interface_language(&catalogue, *language);
+    }
     auto fonts = text_font::FontStack::open(text_font::bundled_font_directory());
     if (fonts == nullptr) {
         std::cerr << "the bundled fonts could not be opened\n";
         return 1;
     }
-    const MeasureHooks measuring(fonts.get());
     Icon loaded_icon;
     const bool have_icon = decode_png(branding_file("open-annihilation-256.png"), &loaded_icon);
     if (!have_icon)
@@ -768,8 +731,7 @@ int main(int argc, char** argv) {
     };
 
     {
-        // The pre-game window has no game fonts yet. These three are that
-        // window's language step, with a fixture pack on the carousel: two
+        // These three are the window before the game's language step, with a fixture pack on the carousel: two
         // windows, and full screen at 1920 by 1080, with the mark and the name.
         const struct Size {
             const char* name;
@@ -785,7 +747,6 @@ int main(int argc, char** argv) {
         for (const Size& size : sizes) {
             const oa::ui::kit::Frame frame = window_frame(size.width, size.height, 1);
             Picture picture(fonts.get(), frame, size.width, size.height);
-            picture.canvas.fonts = nullptr;
             oa::ui::first_run::Session session = language_session(false);
             session.model.walk = oa::ui::first_run::Walk::setup;
             session.model.leave = oa::ui::first_run::Leave::quit;
@@ -916,6 +877,22 @@ int main(int argc, char** argv) {
     }
     {
         Picture picture = manual_picture();
+        auto checked = two_games_session();
+        for (auto& offer : checked.model.games) {
+            offer.sources.clear();
+            offer.folder.clear();
+            oa::ui::first_run::tick(offer, false);
+        }
+        oa::ui::first_run::choose_how(checked.model.games[0], oa::ui::first_run::How::demo);
+        checked.model.games[0].demo_downloading = true;
+        checked.model.games[0].demo_line = "41%";
+        checked.model.check = person_check();
+        draw_step(picture, in_window(checked), manual, icon);
+        if (!write_png(picture, directory / "person-check.png"))
+            return 1;
+    }
+    {
+        Picture picture = manual_picture();
         draw_step(picture, in_window(changed_session()), manual, icon);
         if (!write_png(picture, directory / "changed.png"))
             return 1;
@@ -933,6 +910,8 @@ int main(int argc, char** argv) {
         {1280, 720, 1, "1280x720"},
         {1344, 838, 1, "1344x838"},
         {1920, 1080, 1, "1920x1080"},
+        {2560, 1080, 1, "2560x1080"},
+        {852, 393, 1, "phone"},
         {640, 480, 2, "640x480-2x"},
         {1280, 720, 2, "1280x720-2x"},
         {1344, 838, 2, "1344x838-2x"},
@@ -970,6 +949,27 @@ int main(int argc, char** argv) {
         oa::ui::first_run::Session quit_online = skip_online;
         quit_online.model.walk = oa::ui::first_run::Walk::setup;
         quit_online.model.leave = oa::ui::first_run::Leave::quit;
+        // The game step while Next takes no press: nothing ticked, a game
+        // ticked with no folder, and a demo that is arriving.
+        oa::ui::first_run::Session unticked = two_games_session();
+        for (auto& offer : unticked.model.games) {
+            offer.sources.clear();
+            offer.folder.clear();
+            oa::ui::first_run::tick(offer, false);
+        }
+        oa::ui::first_run::Session unlocated = unticked;
+        oa::ui::first_run::tick(unlocated.model.games[0], true);
+        oa::ui::first_run::Session arriving = unlocated;
+        oa::ui::first_run::choose_how(arriving.model.games[0], oa::ui::first_run::How::demo);
+        arriving.model.games[0].demo_downloading = true;
+        arriving.model.games[0].demo_line = "41%";
+        if (!save(unticked, "games-unticked.png") || !save(unlocated, "games-unlocated.png") ||
+            !save(arriving, "games-demo.png") || !save(two_games_session(), "games.png"))
+            return 1;
+        oa::ui::first_run::Session checked = arriving;
+        checked.model.check = person_check();
+        if (!save(checked, "person-check.png"))
+            return 1;
         const MenuButtons placed = menu_buttons_for(frame.area.width, frame.area.height);
         oa::ui::first_run::Session buttons;
         buttons.model.step = oa::ui::first_run::Step::buttons;

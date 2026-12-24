@@ -223,15 +223,17 @@ class LayoutPainter {
     /// @param px_per_point canvas pixels per point
     /// @param icon the Open Annihilation icon; empty draws the OA mark
     /// @param family the family the text is drawn in
+    /// @param setup_look the setup's corners, faces and selection
     LayoutPainter(
         paint::Canvas& canvas,
         text_font::FontStack* fonts,
         float px_per_point,
         const renderer::RgbaPicture& icon,
-        text_font::Family family
+        text_font::Family family,
+        bool setup_look
     )
         : painter_(canvas), fonts_(fonts), scale_(std::max(px_per_point, 0.25F)), icon_(icon),
-          family_(family) {}
+          family_(family), setup_look_(setup_look) {}
 
     /// Paints the background and every part, in order.
     ///
@@ -274,6 +276,34 @@ class LayoutPainter {
     /// @return pixels
     [[nodiscard]] int whole_px(float points) const noexcept {
         return std::max(1, static_cast<int>(std::lround(px(points))));
+    }
+
+    /// Returns the corners of an item's box: the kit's for a control of its height in the
+    /// setup's look, else the screen's own.
+    ///
+    /// @param area the box
+    /// @return the radius, in pixels
+    [[nodiscard]] float corners(Area area) const noexcept {
+        if (!setup_look_)
+            return px(corner_points);
+        constexpr int32_t kLeastButton = 17;
+        const auto high = static_cast<int32_t>(std::lround(area.height / scale_));
+        return px(static_cast<float>(kit::control_radius_for(std::min(high, 2 * kLeastButton))));
+    }
+
+    /// Paints a selected row in the setup's look: the list's selected face, and the accent
+    /// for its edge.
+    ///
+    /// @param item the row
+    /// @param area its box
+    void paint_selected(const kit::Item& item, Area area) {
+        painter_.fill_rounded_rect(
+            area, corners(area), game_files_rgba(kit::colour::list_selected)
+        );
+        painter_.outline_rounded_rect(
+            area, corners(area), px(hairline_points), game_files_rgba(kit::colour::accent)
+        );
+        paint_pressed(item, area);
     }
 
     /// Limits painting to an item's clip, when it has one.
@@ -349,7 +379,10 @@ class LayoutPainter {
             paint_icon(item, area);
             return;
         case kit::Role::banner:
-            paint_banner(item, area);
+            if (setup_look_ && item.control != kit::no_control)
+                paint_selected(item, area);
+            else
+                paint_banner(item, area);
             return;
         case kit::Role::row:
             painter_.fill_rect(box_of(item.rect), game_files_rgba(gf::panel_colour));
@@ -559,10 +592,27 @@ class LayoutPainter {
     /// @param item the button
     /// @param area its box
     void paint_button(const kit::Item& item, Area area) {
-        const float corner = px(corner_points);
+        const float corner = corners(area);
         const float hairline = px(hairline_points);
         const float opacity = item.state.disabled ? disabled_opacity : 1.0F;
         Rgba label = game_files_rgba(item.colour);
+        if (setup_look_ && (item.state.disabled || item.role == kit::Role::button)) {
+            // As the kit's plain button: raised, or its edge alone while it takes no press.
+            const bool raised = !item.state.disabled;
+            if (raised)
+                painter_.fill_rounded_rect(area, corner, game_files_rgba(kit::colour::raised));
+            painter_.outline_rounded_rect(
+                area,
+                corner,
+                hairline,
+                game_files_rgba(raised ? kit::colour::raised_border : kit::colour::control_border)
+            );
+            paint_pressed(item, area);
+            paint_label(
+                item, game_files_rgba(raised ? kit::colour::text : kit::colour::switch_idle)
+            );
+            return;
+        }
         if (item.role == kit::Role::button_main) {
             painter_.fill_rounded_rect(
                 area, corner, paint::with_opacity(game_files_rgba(gf::green_colour), opacity)
@@ -705,6 +755,7 @@ class LayoutPainter {
     float scale_{1.0F};                 ///< canvas pixels per point
     const renderer::RgbaPicture& icon_; ///< the Open Annihilation icon; empty: the OA mark
     text_font::Family family_{};        ///< the family the text is drawn in
+    bool setup_look_{};                 ///< the setup's corners, faces and selection
 };
 
 /// Measures a line's width in the bundled fonts in a family (TextMeasureHooks::width).
@@ -811,7 +862,8 @@ void paint_game_files(
     text_font::FontStack* fonts,
     float px_per_point,
     const renderer::RgbaPicture& icon,
-    text_font::Family family
+    text_font::Family family,
+    bool setup_look
 ) {
     if (canvas.width <= 0 || canvas.height <= 0)
         return;
@@ -819,7 +871,7 @@ void paint_game_files(
     // titles in capitals, which the screens do not draw.
     const text_font::Family drawn =
         family == text_font::Family::sans ? family : text_font::Family::interface;
-    LayoutPainter(canvas, fonts, px_per_point, icon, drawn).paint(parts);
+    LayoutPainter(canvas, fonts, px_per_point, icon, drawn, setup_look).paint(parts);
 }
 
 void paint_game_files_oa_mark(Painter& painter, Area area, const renderer::RgbaPicture& icon) {

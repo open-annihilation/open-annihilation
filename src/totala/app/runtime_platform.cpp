@@ -100,6 +100,7 @@ bool Runtime::system_pointer_wanted() const {
     // focus loss dropped during a load, or a window that never had the focus,
     // leaves set.
     return !cursors_loaded_ || !application_active_ || system_pointer_screen_open_ ||
+           first_run_run_.system_pointer ||
            (sdl_.window != nullptr && !window_holds_pointer(SDL_GetWindowFlags(sdl_.window)));
 }
 

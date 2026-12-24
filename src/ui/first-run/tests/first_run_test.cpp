@@ -18,6 +18,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -449,23 +450,22 @@ void check_lookup() {
     Session setup;
     setup.model.walk = Walk::setup;
     setup.model.step = Step::language;
-    expect_line(oa::ui::first_run::lay_out(setup, frame, nullptr), "LANGUAGE · 1 OF 5", true);
+    expect_line(oa::ui::first_run::lay_out(setup, frame, nullptr), "LANGUAGE · 1 OF 4", true);
     setup.model.step = Step::game;
-    expect_line(oa::ui::first_run::lay_out(setup, frame, nullptr), "THE GAME · 2 OF 5", true);
+    expect_line(oa::ui::first_run::lay_out(setup, frame, nullptr), "THE GAME · 2 OF 4", true);
     setup.model.step = Step::copying;
-    expect_line(oa::ui::first_run::lay_out(setup, frame, nullptr), "COPYING · 3 OF 5", true);
+    expect_line(oa::ui::first_run::lay_out(setup, frame, nullptr), "COPYING · 2 OF 4", true);
     setup.model.step = Step::online;
-    expect_line(oa::ui::first_run::lay_out(setup, frame, nullptr), "ONLINE · 4 OF 5", true);
+    expect_line(oa::ui::first_run::lay_out(setup, frame, nullptr), "ONLINE · 3 OF 4", true);
     setup.model.step = Step::buttons;
     setup.model.library_button = {100, 16, 48, 48};
     setup.model.settings_button = {160, 16, 48, 48};
-    expect_line(oa::ui::first_run::lay_out(setup, frame, nullptr), "THE MAIN MENU · 5 OF 5", false);
+    expect_line(oa::ui::first_run::lay_out(setup, frame, nullptr), "THE MAIN MENU · 4 OF 4", false);
 
     Model english;
     const std::string plain = oa::ui::first_run::sample_words(english);
-    OA_CHECK(plain.find("Active\n") != std::string::npos);
-    OA_CHECK(plain.find("Unload mod\n") != std::string::npos);
-    OA_CHECK(plain.find("Built in\n") != std::string::npos);
+    OA_CHECK(plain.find("Games\n") != std::string::npos);
+    OA_CHECK(plain.find("Playing\n") != std::string::npos);
     OA_CHECK(plain.find("~") == std::string::npos);
     // The sample plays the game whose menu is behind it.
     OA_CHECK(plain.find("Total Annihilation\n") != std::string::npos);
@@ -474,6 +474,9 @@ void check_lookup() {
     const std::string other = oa::ui::first_run::sample_words(kingdoms);
     OA_CHECK(other.find("Total Annihilation: Kingdoms\n") != std::string::npos);
     OA_CHECK(other.find("Total Annihilation\n") == std::string::npos);
+    // The header shows the version that is running.
+    kingdoms.sample_engine = {0, 9, 10};
+    OA_CHECK(oa::ui::first_run::sample_words(kingdoms).find("v0.9.10\n") != std::string::npos);
 
     const char* catalogue_text = "[{step} · {index} OF {count}]\n"
                                  "{\n"
@@ -491,9 +494,9 @@ void check_lookup() {
                                  "{\n"
                                  "fr=~THE MAIN MENU~;\n"
                                  "}\n"
-                                 "[Active]\n"
+                                 "[Games]\n"
                                  "{\n"
-                                 "fr=~Active~;\n"
+                                 "fr=~Games~;\n"
                                  "}\n"
                                  "[Mods]\n"
                                  "{\n"
@@ -502,14 +505,6 @@ void check_lookup() {
                                  "[Playing]\n"
                                  "{\n"
                                  "fr=~Playing~;\n"
-                                 "}\n"
-                                 "[Unload mod]\n"
-                                 "{\n"
-                                 "fr=~Unload mod~;\n"
-                                 "}\n"
-                                 "[Built in]\n"
-                                 "{\n"
-                                 "fr=~Built in~;\n"
                                  "}\n";
     oa::data::languages::InterfaceText catalogue;
     OA_CHECK(catalogue.add(catalogue_text));
@@ -532,11 +527,9 @@ void check_lookup() {
         return oa::data::languages::interface_text(text);
     };
     const std::string marked = oa::ui::first_run::sample_words(english);
-    OA_CHECK(marked.find("~Active~\n") != std::string::npos);
+    OA_CHECK(marked.find("~Games~\n") != std::string::npos);
     OA_CHECK(marked.find("~Mods~\n") != std::string::npos);
     OA_CHECK(marked.find("~Playing~\n") != std::string::npos);
-    OA_CHECK(marked.find("~Unload mod~\n") != std::string::npos);
-    OA_CHECK(marked.find("~Built in~\n") != std::string::npos);
 
     oa::data::languages::set_interface_language(nullptr, oa::data::languages::english());
 }
@@ -1280,9 +1273,12 @@ void check_online_well() {
         int32_t kicker_x = -1;
         int32_t kicker_y = -1;
         int32_t kicker_w = -1;
+        int32_t bottom = band.y;
         for (const oa::ui::kit::Item& item : scene.list.items) {
             if (item.role == oa::ui::kit::Role::picture_well)
                 saw_well = true;
+            if (item.role != oa::ui::kit::Role::setup_chrome)
+                bottom = std::max(bottom, item.rect.y + item.rect.height);
             if (item.text == "ONLINE FEATURES") {
                 kicker_x = item.rect.x;
                 kicker_y = item.rect.y;
@@ -1293,7 +1289,10 @@ void check_online_well() {
         OA_CHECK((scene.well_inset.width > 0) == size.well);
         if (!size.well) {
             OA_CHECK(kicker_x == band.x);
-            OA_CHECK(kicker_y == band.y);
+            // The step stands in the middle of the page: as much room above as below.
+            const int32_t above = kicker_y - band.y;
+            const int32_t below = band.y + band.height - bottom;
+            OA_CHECK(above >= 0 && below >= 0 && std::abs(above - below) <= 12);
             OA_CHECK(kicker_w == band.width);
             OA_CHECK(!scene.sample);
         }
@@ -1504,8 +1503,9 @@ void check_brand() {
                     continue;
                 saw = true;
                 OA_CHECK(look->brand == !windowed);
-                OA_CHECK(!look->page.empty());
-                OA_CHECK(look->step_count == 5);
+                // One title and one count from the setup's start to its end.
+                OA_CHECK(look->page == "Setup");
+                OA_CHECK(look->step_count == 4);
             }
             OA_CHECK(saw);
         }
@@ -1926,9 +1926,9 @@ void check_two_games() {
     scene = first_run::lay_out(session, frame, nullptr);
     OA_CHECK(footer_of(scene).next_enabled && footer_of(scene).next == "Copy the game");
 
-    // Not now leaves a game out, as unticking it does.
-    const auto left_out = press(session, frame, first_run::way_control(0, How::not_now));
-    first_run::choose_how(first, left_out.how);
+    // Unticking a game is the one way to leave it out.
+    OA_CHECK(!has(scene, first_run::way_control(0, How::not_now)));
+    std::ignore = press(session, frame, first_run::tick_id);
     OA_CHECK(!first.ticked && first_run::games_ready(session.model));
 
     // The second game is copied from a place of its own, as the first is.
@@ -1939,6 +1939,250 @@ void check_two_games() {
     second.source = 0;
     scene = first_run::lay_out(session, frame, nullptr);
     OA_CHECK(footer_of(scene).next_enabled && footer_of(scene).next == "Copy the game");
+}
+
+/// Returns what the line beside Next says.
+///
+/// @param scene the layout
+/// @return the words; empty when the line is not there
+std::string missing_of(const oa::ui::first_run::Scene& scene) {
+    const auto* line = oa::ui::kit::control_of(scene.list, oa::ui::first_run::missing_id);
+    if (line == nullptr)
+        return {};
+    OA_CHECK(!line->enabled && !line->focusable);
+    // In the footer, between the quiet button and Back.
+    const auto* skip = oa::ui::kit::control_of(scene.list, oa::ui::first_run::skip_id);
+    const auto* back = oa::ui::kit::control_of(scene.list, oa::ui::first_run::back_id);
+    OA_CHECK(skip != nullptr && back != nullptr);
+    if (skip != nullptr && back != nullptr) {
+        OA_CHECK(line->rect.x > skip->rect.x + skip->rect.width);
+        OA_CHECK(line->rect.x + line->rect.width < back->rect.x);
+    }
+    return line->text;
+}
+
+/// Finds how a way to set a game up is drawn.
+///
+/// @param scene the layout
+/// @param id the way's control
+/// @return its radio; null when it is no radio
+const oa::ui::kit::RadioLook*
+way_radio(const oa::ui::first_run::Scene& scene, oa::ui::kit::ControlId id) {
+    for (const oa::ui::kit::Item& item : scene.list.items)
+        if (item.control == id)
+            return std::get_if<oa::ui::kit::RadioLook>(&item.look);
+    return nullptr;
+}
+
+/// Wherever Next takes no press, a line beside it says what to do; where it
+/// does, there is none. A ticked game's Locate… is not marked before a folder
+/// is found, and a game's tick is a square box.
+void check_next_says_why() {
+    namespace first_run = oa::ui::first_run;
+    using first_run::How;
+    Session session;
+    session.model.step = Step::game;
+    session.model.walk = Walk::setup;
+    session.model.leave = Leave::quit;
+    const char* names[] = {"Total Annihilation", "Total Annihilation: Kingdoms"};
+    for (std::size_t game = 0; game < session.model.games.size(); ++game) {
+        auto& offer = session.model.games[game];
+        offer.token = game == 0 ? "totala" : "kingdoms";
+        offer.name = names[game];
+        offer.offered = true;
+        offer.ways = true;
+        offer.demo_offered = true;
+    }
+    auto& first = session.model.games[0];
+    const auto frame = first_run::setup_frame(1920, 1080, 100, true);
+    const auto says = [&] {
+        const auto scene = first_run::lay_out(session, frame, nullptr);
+        const std::string line = missing_of(scene);
+        // The line and an enabled Next never stand together.
+        OA_CHECK(footer_of(scene).next_enabled == line.empty());
+        return line;
+    };
+    OA_CHECK(says() == "Tick a game to go on.");
+    auto scene = first_run::lay_out(session, frame, nullptr);
+    std::size_t boxes = 0;
+    for (const oa::ui::kit::Item& item : scene.list.items)
+        if (const auto* card = std::get_if<oa::ui::kit::ChoiceCardLook>(&item.look))
+            boxes += card->box ? 1U : 0U;
+    OA_CHECK(boxes == 2);
+
+    std::ignore = press(session, frame, first_run::tick_id);
+    OA_CHECK(says() == "Press Locate… to find Total Annihilation.");
+    const auto locate = first_run::way_control(0, How::locate);
+    scene = first_run::lay_out(session, frame, nullptr);
+    const auto* way = way_radio(scene, locate);
+    OA_CHECK(way != nullptr && !way->on);
+    first.folder = "/games/totala";
+    OA_CHECK(says().empty());
+    scene = first_run::lay_out(session, frame, nullptr);
+    way = way_radio(scene, locate);
+    OA_CHECK(way != nullptr && way->on);
+
+    first_run::choose_how(first, How::copy);
+    OA_CHECK(says() == "Press Locate another… to find Total Annihilation.");
+    first_run::choose_how(first, How::demo);
+    OA_CHECK(says() == "Press Play the demo to get the demo of Total Annihilation.");
+    // A demo that arrives has a plain button that cancels it, not a choice made.
+    first.demo_downloading = true;
+    OA_CHECK(says() == "Wait for the demo of Total Annihilation to download.");
+    scene = first_run::lay_out(session, frame, nullptr);
+    OA_CHECK(has(scene, first_run::way_control(0, How::demo)));
+    OA_CHECK(way_radio(scene, first_run::way_control(0, How::demo)) == nullptr);
+    first.demo_downloading = false;
+    first.demo_ready = true;
+    OA_CHECK(says().empty());
+
+    session.model.step = Step::copying;
+    OA_CHECK(says() == "The copy is starting.");
+    session.model.copy.hashing = true;
+    OA_CHECK(says() == "Wait for the check of the copy.");
+    session.model.copy.hashing = false;
+    session.model.copy.running = true;
+    OA_CHECK(says().empty());
+
+    session.model.step = Step::language;
+    Card pack = named_card("eo", "Esperanto");
+    pack.kind = CardKind::pack;
+    pack.pack = PackState::downloading;
+    session.model.cards.push_back(std::move(pack));
+    first_run::bind(session);
+    OA_CHECK(says() == "Wait for the language to download, or cancel it.");
+}
+
+/// The check a demo waits for stands over the game step: its buttons alone
+/// take a press, each answers by its place, Return presses the marked one,
+/// Escape cancels, and its code stands in a title's size.
+void check_person_check() {
+    namespace first_run = oa::ui::first_run;
+    namespace kit = oa::ui::kit;
+    Session session;
+    session.model.step = Step::game;
+    session.model.walk = Walk::setup;
+    session.model.leave = Leave::quit;
+    auto& offer = offer_one_game(session, "Locate Total Annihilation Game Files");
+    offer.ways = true;
+    offer.demo_offered = true;
+    offer.demo_downloading = true;
+    first_run::choose_how(offer, first_run::How::demo);
+    kit::Question question;
+    question.title = "Downloads";
+    kit::QuestionPart code;
+    code.kind = kit::PartKind::code;
+    code.text = "HXQ7-4KP2";
+    question.parts.push_back(code);
+    question.buttons.push_back({.caption = "Cancel", .id = "cancel"});
+    question.buttons.push_back({.caption = "Open the check", .accent = true, .id = "open"});
+    question.cancel_button = 0;
+    question.marked = 1;
+    session.model.check = question;
+    for (const auto& [width, height] : {std::pair{640, 480}, std::pair{1920, 1080}}) {
+        const auto frame = first_run::setup_frame(width, height, 100, true);
+        const auto scene = first_run::lay_out(session, frame, nullptr);
+        OA_CHECK(scene.code_text == "HXQ7-4KP2" && scene.code.width > 0);
+        OA_CHECK(!has(scene, first_run::next_id) && !has(scene, first_run::missing_id));
+        const auto* open = kit::control_of(scene.list, first_run::check_id + 1);
+        OA_CHECK(open != nullptr && open->name == "first-run.game.check.open");
+        const auto* text = kit::control_of(scene.list, first_run::check_code_id);
+        OA_CHECK(text != nullptr && !text->enabled && text->text == "HXQ7-4KP2");
+        OA_CHECK(
+            (scene.list.tab_order ==
+             std::vector<kit::ControlId>{first_run::check_id, first_run::check_id + 1})
+        );
+        const auto pressed = press(session, frame, first_run::check_id + 1);
+        OA_CHECK(pressed.ask == Ask::answer_check && pressed.index == 1);
+        session.focus_ready = false;
+        first_run::ensure_focus(session, scene.list);
+        const auto entered = first_run::key(session, scene, kit::Key::enter);
+        OA_CHECK(entered.ask == Ask::answer_check && entered.index == 1);
+        const auto escaped = first_run::key(session, scene, kit::Key::escape);
+        OA_CHECK(escaped.ask == Ask::answer_check && escaped.index == 0);
+    }
+    // Answered, the step is there again.
+    session.model.check.reset();
+    const auto frame = first_run::setup_frame(640, 480, 100, true);
+    const auto scene = first_run::lay_out(session, frame, nullptr);
+    OA_CHECK(has(scene, first_run::next_id) && scene.code_text.empty());
+}
+
+/// After a game played from its own folder the menu shows the setup's last
+/// two steps, under the setup's title and count, and nothing to go back to.
+void check_located_walk() {
+    namespace first_run = oa::ui::first_run;
+    const auto online = first_run::step_place(Step::online, Walk::located);
+    OA_CHECK(online.index == 3 && online.count == 4 && online.name == "ONLINE");
+    const auto buttons = first_run::step_place(Step::buttons, Walk::located);
+    OA_CHECK(buttons.index == 4 && buttons.count == 4);
+    OA_CHECK(!first_run::step_before(Step::online, Walk::located));
+    OA_CHECK(first_run::step_after(Step::online, Walk::located) == Step::buttons);
+    Session session;
+    session.model.step = Step::online;
+    session.model.walk = Walk::located;
+    const auto frame = first_run::setup_frame(1280, 720, 100, true);
+    const auto footer = footer_of(first_run::lay_out(session, frame, nullptr));
+    OA_CHECK(footer.page == "Setup" && !footer.back_enabled && footer.next_enabled);
+}
+
+/// On a phone the language step's lines end above the footer, and the cards
+/// beside the middle one show their names alone.
+void check_phone_language() {
+    namespace kit = oa::ui::kit;
+    Session session;
+    for (const char* tag : {"en", "de", "es", "fr", "it"})
+        session.model.cards.push_back(named_card(tag, tag));
+    oa::ui::first_run::bind(session);
+    const auto frame = oa::ui::first_run::setup_frame(852 * 3, 393 * 3, 300, true);
+    const auto scene = oa::ui::first_run::lay_out(session, frame, nullptr);
+    const int32_t footer_top =
+        frame.area.height - kit::compact_metrics.edge - kit::compact_metrics.footer_height - 1;
+    bool carousel = false;
+    for (const kit::Item& item : scene.list.items) {
+        if (const auto* look = std::get_if<kit::CarouselLook>(&item.look)) {
+            carousel = true;
+            OA_CHECK(look->side_names_only);
+        }
+        if (item.role == kit::Role::text)
+            OA_CHECK(item.rect.y + item.rect.height <= footer_top);
+    }
+    OA_CHECK(carousel);
+
+    // A pack that downloads adds its state, a bar and Cancel download under the
+    // cards, which then give up height.
+    Card pack = named_card("eo", "Esperanto");
+    pack.kind = CardKind::pack;
+    pack.pack = PackState::downloading;
+    pack.progress_done = 400;
+    pack.progress_whole = 1000;
+    pack.progress_done_text = "0.5 MB";
+    pack.progress_size_text = "1.2 MB";
+    Session busy = session;
+    busy.model.cards.push_back(std::move(pack));
+    oa::ui::first_run::bind(busy);
+    busy.carousel.selected = static_cast<int32_t>(busy.model.cards.size()) - 1;
+    kit::carousel_settle(busy.carousel);
+    const auto crowded = oa::ui::first_run::lay_out(busy, frame, nullptr);
+    const kit::Control* cancel = kit::control_of(crowded.list, oa::ui::first_run::cancel_id);
+    OA_CHECK(cancel != nullptr);
+    if (cancel != nullptr) {
+        OA_CHECK(cancel->rect.y >= crowded.carousel.y + crowded.carousel.height);
+        OA_CHECK(cancel->rect.y + cancel->rect.height <= footer_top);
+    }
+    const kit::Control* missing = kit::control_of(crowded.list, oa::ui::first_run::missing_id);
+    OA_CHECK(missing != nullptr);
+    for (const kit::Item& item : crowded.list.items)
+        if (item.role == kit::Role::text && missing != nullptr &&
+            !kit::wholly_in(item.rect, missing->rect))
+            OA_CHECK(item.rect.y + item.rect.height <= footer_top);
+
+    const auto wide = oa::ui::first_run::lay_out(
+        session, oa::ui::first_run::setup_frame(1920, 1080, 100, true), nullptr
+    );
+    for (const kit::Item& item : wide.list.items)
+        if (const auto* look = std::get_if<kit::CarouselLook>(&item.look))
+            OA_CHECK(!look->side_names_only);
 }
 
 /// An install counts two steps, has no Back on the first, and its Cancel and
@@ -2356,6 +2600,10 @@ int main() {
     check_copy_list_scrolls();
     check_one_game_ways();
     check_two_games();
+    check_next_says_why();
+    check_person_check();
+    check_located_walk();
+    check_phone_language();
     check_install_walk();
     check_welcome_walk();
     check_walk_order();

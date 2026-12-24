@@ -87,13 +87,17 @@ enum class Step : uint8_t {
 };
 
 /// Which walk the step line counts. The welcome is what a player who already
-/// has the game sees, and what SHOW AGAIN runs. The setup is the five steps
-/// a player walks the first time a game is set up. The install is the two
-/// steps that set up one more game from the Library.
+/// has the game sees, and what SHOW AGAIN runs. The setup is the steps a
+/// player walks the first time a game is set up, counted as four: the copy is
+/// part of the game step, for a game played from its own folder has none. The
+/// install is the two steps that set up one more game from the Library.
 enum class Walk : uint8_t {
     welcome, ///< language, online features, the OA buttons
     setup,   ///< language, the game, copying, online features, the OA buttons
     install, ///< the game and copying
+    /// The setup's last two steps, counted as the setup counts them, after a
+    /// game that needed no copy: it has no copying step to go back to.
+    located,
 };
 
 /// What the left footer button does on every step of one walk. The host sets
@@ -313,19 +317,25 @@ struct Model {
     /// and on the welcome a player who already has the game sees. The same
     /// word on every step of the walk.
     Leave leave{Leave::skip};
-    std::vector<Card> cards{};                    ///< the carousel, built-in languages then packs
-    std::array<GameOffer, most_games> games{};    ///< the games the game step offers
-    CopyView copy{};                              ///< the copying step
+    std::vector<Card> cards{};                 ///< the carousel, built-in languages then packs
+    std::array<GameOffer, most_games> games{}; ///< the games the game step offers
+    CopyView copy{};                           ///< the copying step
+    /// The check a registry asks for before it hands out a demo, over the
+    /// game step: the window the Library shows. Its buttons answer as
+    /// Ask::answer_check. None while no check waits.
+    std::optional<kit::Question> check{};
     bool controller{};                            ///< a controller is connected, so the hint shows
     bool online_on{true};                         ///< Turn on online features is chosen
     CatalogueNote catalogue{CatalogueNote::none}; ///< why packs stay offline
     kit::Rect library_button{};                   ///< the Library button, in the screen's points
     kit::Rect settings_button{};                  ///< the Settings button, in the screen's points
     int32_t library_count{};                      ///< the number the Library button shows
-    /// The game the sample Library plays: its name, its expansions and its colours.
+    /// The game the sample Library plays, whose menu is behind it.
     library::GameSlot sample_game{library::GameSlot::totala};
-    std::string sample_own{};     ///< the sample Library's language, in itself
-    std::string sample_english{}; ///< that language's English name
+    library::Games sample_games{};                 ///< the player's games, on its Games page
+    formats::oamod::EngineVersion sample_engine{}; ///< the version that is running, in its header
+    std::string sample_own{};                      ///< the sample Library's language, in itself
+    std::string sample_english{};                  ///< that language's English name
     /// How the sample Library looks its words up. The same hook the live
     /// Library uses: each pattern from the Library's texts, whole, then filled.
     /// Empty shows those words in English.
@@ -478,6 +488,7 @@ enum class Ask : uint8_t {
     tick_game,       ///< a game was ticked or unticked; the model already says which
     choose_how,      ///< a way to set a game up was pressed; the host applies it
     locate,          ///< Locate another…, for one game's places
+    answer_check,    ///< a button of the check was pressed; index is its place
     pause_copy,      ///< Pause, or continue a paused copy
     cancel_copy,     ///< Cancel the copy and return to the game step
     quit,            ///< Quit or Cancel, leaving the games as they are
@@ -485,8 +496,9 @@ enum class Ask : uint8_t {
 
 /// What a key, a pointer or a tick did.
 struct Outcome {
-    Ask ask{Ask::none};    ///< what the host should do
-    int32_t index{-1};     ///< the card when ask is pick; the game when it is about one
+    Ask ask{Ask::none}; ///< what the host should do
+    /// The card when ask is pick; the game when it is about one; the check's button.
+    int32_t index{-1};
     How how{How::not_now}; ///< the way pressed, when ask is choose_how
     bool redraw{};         ///< what the screen draws changed
     bool pass{};           ///< the screen did not take it
@@ -521,6 +533,8 @@ struct Scene {
     /// The question's parts, in points from its top left corner, drawn there
     /// over the dim.
     kit::DisplayList question_list{};
+    kit::Rect code{};        ///< the check's code, in the question's points; empty for none
+    std::string code_text{}; ///< its characters, drawn in a title's size
 };
 
 /// The left footer button: Skip, Quit or Cancel, as the host set Leave.
@@ -558,6 +572,9 @@ inline constexpr kit::ControlId language_cards_id = 15;
 inline constexpr kit::ControlId tick_id = 16;
 /// Locate another…, for the second game.
 inline constexpr kit::ControlId second_locate_id = 18;
+/// The line beside Next that says why it takes no press. It takes no press
+/// itself, and automation reads it.
+inline constexpr kit::ControlId missing_id = 19;
 /// The first language card. Card n is card_id + n.
 inline constexpr kit::ControlId card_id = 20;
 /// The first source row. Source n is source_id + n, counted over the places
@@ -565,6 +582,12 @@ inline constexpr kit::ControlId card_id = 20;
 inline constexpr kit::ControlId source_id = 40;
 /// The first game's first way. Way h of game n is way_id + n * ways_count + h.
 inline constexpr kit::ControlId way_id = 200;
+/// The check's first button. Button n is check_id + n.
+inline constexpr kit::ControlId check_id = 190;
+/// The check's text, which takes no press and which automation reads.
+inline constexpr kit::ControlId check_text_id = 194;
+/// The check's code, which takes no press and which automation reads.
+inline constexpr kit::ControlId check_code_id = 195;
 /// How many ways a game has, not_now among them.
 inline constexpr int32_t ways_count = 4;
 
@@ -737,8 +760,9 @@ enum class PointerKind : uint8_t {
 /// @return what the setup did
 [[nodiscard]] Outcome wheel(Session& session, const Scene& scene, float notches);
 
-/// Words the sample Library looks up through the model's text hook: the Active
-/// and Mods tabs, Playing, Unload mod and Built in, one a line.
+/// Words of the sample Library, one a line: the Games and Mods tabs and
+/// Playing, looked up through the model's text hook, then the game it plays
+/// and the version in its header.
 ///
 /// The picture well draws the same Library. A hook that marks each text
 /// changes these words; an empty hook leaves them in English.

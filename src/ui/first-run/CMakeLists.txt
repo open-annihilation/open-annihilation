@@ -36,7 +36,8 @@ if(BUILD_TESTING)
   # install asks over the copying step. Not a test: run it with a directory
   # and it writes the pictures there.
   add_executable(oa-ui-first-run-pictures tests/pictures.cpp)
-  target_link_libraries(oa-ui-first-run-pictures PRIVATE oa-ui-first-run oa-formats-png
+  target_link_libraries(oa-ui-first-run-pictures PRIVATE oa-ui-first-run oa-ui-engine-settings
+    oa-formats-png
     oa-platform-text-font oa-ui-paint)
   oa_copy_text_fonts(oa-ui-first-run-pictures "$<TARGET_FILE_DIR:oa-ui-first-run-pictures>")
 endif()

@@ -131,7 +131,8 @@ void setup_welcome_again() noexcept;
 
 /// The walk the menu welcome continues after this function's copy.
 ///
-/// @return setup when the five-step walk continues; welcome otherwise
+/// @return setup after a copy the copying step showed, located after a game
+/// that needed none, welcome when nothing was set up on this start
 [[nodiscard]] oa::ui::first_run::Walk setup_menu_walk() noexcept;
 
 /// The left button the menu's continuation of this walk shows.
@@ -141,6 +142,13 @@ void setup_welcome_again() noexcept;
 ///
 /// @return the word for every step of that continuation
 [[nodiscard]] oa::ui::first_run::Leave setup_menu_leave() noexcept;
+
+/// Tells, once, whether the setup on this start set a game up, so the welcome
+/// over that game's own menu goes on with the setup's last two steps.
+///
+/// @param game the game whose menu opens
+/// @return true the first time it is asked after the game was set up
+[[nodiscard]] bool setup_continues_in(GameId game) noexcept;
 
 /// Reports whether this start already copied on the copying step.
 ///

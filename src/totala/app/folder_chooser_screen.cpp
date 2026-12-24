@@ -26,6 +26,7 @@
 #include "oa/platform/preferences.hpp"
 #include "oa/platform/machine.hpp"
 #include "oa/platform/text_font.hpp"
+#include "oa/ui/first_run/first_run.hpp"
 #include "oa/ui/folder_chooser.hpp"
 #include "oa/ui/game_files.hpp"
 #include "oa/ui/kit/text.hpp"
@@ -1037,7 +1038,7 @@ class ChooserScreen {
         if (!shown.has_filename() && shown.has_relative_path())
             shown = shown.parent_path();
         browsed_ = shown;
-        model_.path = installs::path_under_home(home_, shown);
+        model_.path = path_to_utf8(shown);
         model_.has_parent = shown.has_relative_path() && shown.parent_path() != shown;
         model_.filter.clear();
         // Typing filters the folder just opened, without a press on Filter first.
@@ -1211,8 +1212,17 @@ class ChooserScreen {
             return chooser::entry_before(a.shown, b.shown);
         });
         // A folder may hold a package, or be an application, that only the game's own test knows.
-        folder_choosable_ =
-            ask_ != nullptr || describe(path_to_utf8(browsed_.filename()), 0, true, here).choosable;
+        const std::string shown_name = path_to_utf8(browsed_.filename());
+        const chooser::SourceAccount shown = describe(shown_name, 0, true, here);
+        folder_is_game_ =
+            shown.choosable || (ask_ != nullptr && !ask_->files && ask_->accepts(browsed_));
+        folder_choosable_ = ask_ != nullptr || folder_is_game_;
+        model_.here = {};
+        if (folder_is_game_) {
+            model_.here.title = shown.title.empty() ? shown_name : shown.title;
+            model_.here.account = shown.account;
+            model_.here.bundles = shown.bundles;
+        }
     }
 
     /// Says what a file or a folder is to the game asked for. The demo is played, never copied.
@@ -1245,8 +1255,11 @@ class ChooserScreen {
             model_.entries.push_back(row.shown);
             shown_paths_.push_back(row.path);
         }
-        model_.selected = model_.entries.empty() ? -1 : 0;
-        for (std::size_t index = 0; index < model_.entries.size(); ++index) {
+        // In the game's own folder nothing is selected, so the folder shown is what is
+        // used: a folder inside it, such as Data, holds files of the game too.
+        const bool inside = folder_is_game_ && model_.filter.empty();
+        model_.selected = inside || model_.entries.empty() ? -1 : 0;
+        for (std::size_t index = 0; !inside && index < model_.entries.size(); ++index) {
             if (model_.entries[index].choosable) {
                 model_.selected = static_cast<int32_t>(index);
                 break;
@@ -1287,6 +1300,16 @@ class ChooserScreen {
 
     /// Lays the chooser out from the model and the state now.
     void lay_out_now() {
+        // As large as the setup's steps, which it opens from.
+        constexpr double kWhole = 100.0;
+        const auto least =
+            static_cast<int32_t>(std::lround(static_cast<double>(viewport_.px_per_point) * kWhole));
+        model_.scale_percent = oa::ui::first_run::setup_scale_percent(
+            viewport_.width - viewport_.safe.left - viewport_.safe.right,
+            viewport_.height - viewport_.safe.top - viewport_.safe.bottom,
+            least,
+            true
+        );
         layout_ = chooser::lay_out(
             model_, ui_, viewport_, game_files_measure(fonts_.get(), text_family_)
         );
@@ -1315,11 +1338,12 @@ class ChooserScreen {
             canvas_ = paint::make_canvas(viewport_.width, viewport_.height);
         paint_game_files(
             canvas_,
-            layout_.paint,
+            layout_.paint.list,
             fonts_.get(),
-            viewport_.px_per_point,
+            layout_.px_per_type_point,
             game_files_icon(),
-            text_family_
+            text_family_,
+            true
         );
         dirty_ = false;
         painted_ = true;
@@ -1374,7 +1398,8 @@ class ChooserScreen {
     std::vector<fs::path> places_{};      ///< the sidebar, by Model::places
     std::vector<Listed> listed_{};        ///< every row of the folder, before the filter
     std::vector<fs::path> shown_paths_{}; ///< the rows on screen, by Model::entries
-    bool folder_choosable_{};             ///< the folder being shown is itself a game
+    bool folder_choosable_{};             ///< the folder being shown can be asked for
+    bool folder_is_game_{};               ///< the folder being shown is itself the game
     bool filter_focused_{};               ///< typed text goes into the filter
     /// Places the picture check shows instead of this machine's. Empty in ordinary play.
     std::optional<installs::LocatorFacts> staged_facts_{};
@@ -1511,6 +1536,16 @@ class ChooserScreen {
         if (!refused || !done_ || !fs::equivalent(place_, fixture, same)) {
             std::cerr << "open-annihilation: folder chooser check: the wrong place was taken to "
                          "copy from\n";
+            return false;
+        }
+        // Opened, the install itself is taken, not the Data folder inside it.
+        done_ = false;
+        place_.clear();
+        browse_to(fixture);
+        press_key(chooser::Key::choose);
+        if (!done_ || !fs::equivalent(place_, fixture, same)) {
+            std::cerr << "open-annihilation: folder chooser check: the open install was not "
+                         "taken\n";
             return false;
         }
         std::cout << "folder chooser check: passed\n";

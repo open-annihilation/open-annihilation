@@ -86,6 +86,9 @@ constexpr Window kWindows[] = {
     {2560, 1080, 1, "2560x1080 at 200%", 104, 34, 20, 200},
 };
 
+/// A phone, whose language step is the one it shows.
+constexpr Window kPhone{852, 393, 3, "852x393 at 3x", 52, 17, 10};
+
 /// Returns the frame the setup is laid out in on a window.
 ///
 /// @param window the window
@@ -395,6 +398,34 @@ first_run::Session two_games_session() {
     return session;
 }
 
+/// What Next waits for on the game step with both games.
+enum class Waiting : uint8_t {
+    nothing_ticked, ///< no game is ticked
+    not_located,    ///< the longer named game is ticked and has no folder
+    no_place,       ///< it is to be copied, and no place was found
+    demo,           ///< its demo is arriving
+};
+
+/// The game step with both games while Next takes no press.
+///
+/// @param waiting what is missing
+/// @return the session
+first_run::Session waiting_session(Waiting waiting) {
+    first_run::Session session = two_games_session();
+    first_run::tick(session.model.games[0], false);
+    first_run::GameOffer& game = session.model.games[1];
+    game.folder.clear();
+    first_run::tick(game, waiting != Waiting::nothing_ticked);
+    if (waiting == Waiting::no_place)
+        first_run::choose_how(game, first_run::How::copy);
+    if (waiting == Waiting::demo) {
+        first_run::choose_how(game, first_run::How::demo);
+        game.demo_downloading = true;
+        game.demo_line = "41%";
+    }
+    return session;
+}
+
 /// How far a full copy has got.
 enum class CopyStage : uint8_t {
     started,  ///< the first bundle copies
@@ -632,6 +663,21 @@ void check_step(
         );
     OA_CHECK(left_end + kit::compact_metrics.header_gap <= indicator);
 
+    // The line beside Next stands in the footer, two lines at the most.
+    const kit::Control* const missing = kit::control_of(scene.list, first_run::missing_id);
+    const auto in_missing = [missing](const kit::Rect& rect) {
+        return missing != nullptr && kit::wholly_in(rect, missing->rect);
+    };
+    OA_CHECK((missing == nullptr) == chrome->next_enabled);
+    if (missing != nullptr) {
+        const bool low = missing->rect.height > 2 * kit::compact_metrics.small_line;
+        if (low)
+            std::fprintf(
+                stderr, "%s: \"%s\" takes three lines\n", where.c_str(), missing->text.c_str()
+            );
+        OA_CHECK(!low);
+    }
+
     // What is on the step, and where each thing's words are drawn.
     std::vector<Box> boxes;
     const kit::Rect room{0, 0, frame.area.width, frame.area.height};
@@ -692,7 +738,8 @@ void check_step(
             std::fprintf(stderr, "%s: %s leaves the window\n", where.c_str(), box.what.c_str());
         OA_CHECK(inside);
         // Only the footer's buttons sit in the footer, and nothing in the header.
-        const bool footer_button = box.what.find(".skip") != std::string::npos ||
+        const bool footer_button = in_missing(box.rect) ||
+                                   box.what.find(".skip") != std::string::npos ||
                                    box.what.find(".back") != std::string::npos ||
                                    box.what.find(".next") != std::string::npos;
         if (!footer_button || box.what.find("next-card") != std::string::npos) {
@@ -751,7 +798,7 @@ void check_step(
         if (item.role == kit::Role::setup_chrome)
             continue;
         const kit::Rect shown = in_view(item.rect, item.clip);
-        if (!has_area(shown))
+        if (!has_area(shown) || in_missing(shown))
             continue;
         const bool inside = shown.y >= body.y && shown.y + shown.height <= body.y + body.height;
         if (!inside)
@@ -1218,6 +1265,7 @@ int main(int argc, char** argv) {
         if (found == nullptr)
             continue;
         languages::set_interface_language(language.words, *found);
+        check_step(fonts.get(), kPhone, language_session(language.tag), language.tag);
         for (const Window& window : kWindows) {
             check_buttons(fonts.get(), window, language.tag);
             for (const bool windowed : {true, false}) {
@@ -1234,6 +1282,10 @@ int main(int argc, char** argv) {
                     language_session(language.tag),
                     install_session(),
                     two_games_session(),
+                    waiting_session(Waiting::nothing_ticked),
+                    waiting_session(Waiting::not_located),
+                    waiting_session(Waiting::no_place),
+                    waiting_session(Waiting::demo),
                 };
                 // With a controller its hint takes the band's last line.
                 steps[7].model.controller = true;

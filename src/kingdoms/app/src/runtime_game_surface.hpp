@@ -235,6 +235,11 @@ class OaScreens {
     ///
     /// @return the step on screen; nothing while the tour is closed
     [[nodiscard]] std::optional<oa::ui::first_run::Step> tour_step() const;
+    /// Tells whether the tour is the last part of a setup that began before
+    /// the game was loaded, which keeps the system's pointer it began with.
+    ///
+    /// @return true while those steps show
+    [[nodiscard]] bool setup_goes_on() const;
 
     /// Consumes what the player answered in the tour since the last call.
     [[nodiscard]] TourAnswer take_tour_answer();

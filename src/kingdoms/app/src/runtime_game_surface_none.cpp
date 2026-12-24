@@ -114,6 +114,10 @@ void OaScreens::open_tour(const oa::platform::preferences::Values& /*stored*/) {
 void OaScreens::follow_online(const oa::platform::preferences::Values& /*stored*/) {
 }
 
+bool OaScreens::setup_goes_on() const {
+    return false;
+}
+
 std::optional<oa::ui::first_run::Step> OaScreens::tour_step() const {
     return std::nullopt;
 }

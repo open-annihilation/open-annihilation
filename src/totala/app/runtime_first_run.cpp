@@ -618,6 +618,12 @@ std::unique_ptr<FirstRunScreen> FirstRunHost::make_screen(Runtime& runtime, firs
         first_run::choose_how(offer, first_run::How::copy);
     } else
         opening.walk = setup_menu_walk();
+    // A setup begun before the game was loaded goes on with the system's
+    // pointer it began with.
+    runtime.first_run_run_.system_pointer = !runtime.options_.check_first_run &&
+                                            setup_menu_walk() != first_run::Walk::welcome &&
+                                            opening.walk != first_run::Walk::welcome;
+    runtime.apply_system_pointer(false);
     // The welcome, including Show again, has a menu to return to, so the
     // left button is Skip. A five-step walk keeps the word the pre-game
     // window chose, or Quit when this is the first start.
@@ -643,6 +649,8 @@ std::unique_ptr<FirstRunScreen> FirstRunHost::make_screen(Runtime& runtime, firs
     host.closed = [&runtime] {
         runtime.first_run_run_.opened_logged = false;
         runtime.first_run_run_.opened_step = -1;
+        runtime.first_run_run_.system_pointer = false;
+        runtime.apply_system_pointer(false);
     };
     return std::make_unique<FirstRunScreen>(
         runtime.oa_layer(), std::move(opening), std::move(host)

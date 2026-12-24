@@ -37,8 +37,9 @@ read out.
 - `lay_out` lays out the title, the line that says what qualifies, the
   sidebar (places, found installs, volumes, games), the folder's rows, the
   selection's panel and the footer. A window whose shorter side is under 600
-  points, or one too narrow for the panel, hides the panel. Every control is
-  at least 44 points high. The rows scroll; the sidebar, the panel and the
+  points, or one too narrow for the panel, hides the panel. Words, gaps and
+  marks are drawn at `Model::scale_percent`, the setup's scale, and every
+  control is still at least 44 of the window's own points high. The rows scroll; the sidebar, the panel and the
   buttons stay put. On a Steam Deck the rows are taller and the system picker
   is absent.
 - `key` moves the focus. The first key shows it. Enter activates the focused
@@ -62,8 +63,9 @@ the 1997 demo installer, a game folder, a demo folder, an expansion that
 cannot be played on its own, a plain file and an archive), the order of rows
 and the name filter, the desktop and Deck layouts (the system picker only on
 the desktop, pad hints on the Deck, the side panel hidden on a phone, the
-title and the qualifying line, a row's icon and size, every control at least
-44 points high, only the rows in the scroll group) and selection (Tab onto a
+title and the qualifying line, a row's icon and size, the setup's scale, the
+icon beside a place's name, the room round the footer's buttons, a long path
+shown whole, every control at least 44 points high, only the rows in the scroll group) and selection (Tab onto a
 row, the choose key, the filter key, Escape up or cancel, a press that
 activates a row, and the scroll's limits). Each of those layouts at the Steam
 Deck's size and at a phone's size keeps the digest `tests/layout-digests.txt`

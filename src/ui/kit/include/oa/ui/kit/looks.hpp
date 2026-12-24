@@ -601,6 +601,9 @@ struct CarouselLook {
     /// The chosen card, from 0: the one the ring marks once it faces the
     /// player. -1 marks the card nearest the centre.
     int32_t chosen{-1};
+    /// Every card but the centre one shows its badge and its own name alone.
+    /// On a small window the small words of a turned card cannot be read.
+    bool side_names_only{false};
 };
 
 /// A step indicator: a letter-spaced line, and one segment a step.
@@ -647,14 +650,17 @@ struct SetupChromeLook {
     bool brand{true};
 };
 
-/// A choice card: a radio row with a title and a hint.
+/// A choice card: a row with a mark, a title and a hint.
 struct ChoiceCardLook {
     std::string title{}; ///< the title, in the regular font
     std::string hint{};  ///< the line under it, in the small font
-    bool chosen{};       ///< the radio is filled and the border is the accent
+    bool chosen{};       ///< the mark is filled and the border is the accent
     bool hovered{};      ///< the pointer is over it
     bool held{};         ///< a press is held on it
     bool disabled{};     ///< it takes nothing, and shows no accent
+    /// The mark is a square box with a tick, for a card ticked by itself.
+    /// Off, it is a radio, for one card of several.
+    bool box{false};
 };
 
 /// A coach mark: a numbered card with an accent border. Its rectangle is the

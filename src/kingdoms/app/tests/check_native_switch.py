@@ -771,9 +771,9 @@ def setup_picture(path, what):
 
 
 SETUP_GAMES = "\nOA setup game "
-# The focus is on the first tick once a place is added. Copy the game is ten
+# The focus is on the first tick once a place is added. Copy the game is nine
 # stops on, and the copying step opens on Continue.
-SETUP_COPY_KEYS = tap("key", "tab") * 10 + tap("key", "accept") + tap("key", "accept")
+SETUP_COPY_KEYS = tap("key", "tab") * 9 + tap("key", "accept") + tap("key", "accept")
 
 
 def first_start(game):
@@ -785,9 +785,9 @@ def first_start(game):
     # step opens on the first game's tick, with its ways after it.
     language = tab * 2 + press
     locate = press + tab + press
-    both = dict(events=language + locate + tab * 4 + locate + tab * 6 + press,
+    both = dict(events=language + locate + tab * 3 + locate + tab * 5 + press,
                 locate=[folders["totala"], folders["kingdoms"]])
-    alone = dict(events=language + tab + locate + tab * 6 + press, locate=[folders["kingdoms"]])
+    alone = dict(events=language + tab + locate + tab * 5 + press, locate=[folders["kingdoms"]])
     # Named on the command line, Kingdoms is the only game offered, and Locate has the focus.
     named = dict(events=language + press + tab * 5 + press, locate=[folders["kingdoms"]])
     for what, setup in (("both", both), ("Kingdoms", alone), ("--game kingdoms", named)):
@@ -818,7 +818,7 @@ def first_start(game):
             saved = prefs.read_text(encoding="utf-8")
             if run.returncode:
                 sys.exit(f"First start, {what}: status {run.returncode}\n{report[-6000:]}")
-            facts = ["OA setup language 1 of 5\n", "OA setup game 2 of 5",
+            facts = ["OA setup language 1 of 4\n", "OA setup game 2 of 4",
                      SETUP_GAMES + "totala not-now", SETUP_GAMES + "kingdoms not-now"]
             if what == "both":
                 facts += [SETUP_GAMES + "totala locate ready", SETUP_GAMES + "kingdoms locate ready",
@@ -830,7 +830,7 @@ def first_start(game):
                           "OA screen " + GAMES, "OA screen mainmenu1"]
                 kept = [folders["kingdoms"], '"open-annihilation.last-game" "kingdoms"']
             if setup is named:
-                facts = ["OA setup language 1 of 5\n", "OA setup game 2 of 5",
+                facts = ["OA setup language 1 of 4\n", "OA setup game 2 of 4",
                          SETUP_GAMES + "kingdoms locate ready", "The main menu is ready.",
                          "Exit was clicked: the game ends."]
                 # The command line's game is not remembered as the last one played.
@@ -846,6 +846,32 @@ def first_start(game):
                                    "open-annihilation.first-run" in saved):
                 sys.exit(f"Setting up Kingdoms alone changed Total Annihilation's setup: {saved}")
 
+    # Over Kingdoms' main menu the setup goes on: its own title, nothing to go
+    # back to and the pointer it began with.
+    with tempfile.TemporaryDirectory() as home:
+        root, env, prefs = fresh_home(home)
+        for key in ("OA_GAME_DIR", "OA_KINGDOMS_GAME_DIR"):
+            env.pop(key, None)
+        env.update(OA_NOTE_LIBRARY="1", OA_KINGDOMS_POINTER_CURSOR="1")
+        script = root / "input.json"
+        script.write_text(json.dumps(dict(setup=alone, steps=[
+            dict(frame=6, events=[dict(kind="pointer_move", x=300, y=200)]),
+        ])), encoding="utf-8")
+        run = subprocess.run([game, "--skip-intro", "--mute", "--first-run", "--preferences-file",
+                              str(prefs), "--user-folder", str(root / "player"),
+                              "--input-events", str(script), "--frames", "10"],
+                             cwd=root, env=env, timeout=90, capture_output=True, text=True,
+                             encoding="utf-8", errors="replace")
+        report = run.stdout + run.stderr
+        if run.returncode:
+            sys.exit(f"The setup over Kingdoms' menu: status {run.returncode}\n{report[-6000:]}")
+        in_order(report, ["first-run: showing step online",
+                          "System pointer shown, the default cursor"],
+                 "The setup over Kingdoms' menu")
+        in_order(report, ["Dialog value first-run.online.skip Quit\n", "Dialog line Setup\n",
+                          "Dialog line ONLINE FEATURES\n"],
+                 "The setup over Kingdoms' menu")
+
     # Total Annihilation alone plays the folder that was located.
     with tempfile.TemporaryDirectory() as home:
         root, env, prefs = fresh_home(home)
@@ -853,7 +879,7 @@ def first_start(game):
             env.pop(key, None)
         script = root / "input.json"
         script.write_text(json.dumps(dict(setup=dict(
-            events=language + locate + tab * 7 + press, locate=[folders["totala"]]
+            events=language + locate + tab * 6 + press, locate=[folders["totala"]]
         ))), encoding="utf-8")
         command = [game, "--skip-intro", "--mute", "--resolution", "640x480", "--preferences-file",
                    str(prefs), "--user-folder", str(root / "player"), "--input-events", str(script)]
@@ -930,7 +956,7 @@ def copy_kingdoms_from(game, image):
             link_or_copy(image, chosen / image.name)
         # Next on the language; Kingdoms' tick; its second way; Locate another;
         # then Copy the game, and Continue once the copy is checked.
-        events = (tab * 2 + press + tab + press + tab * 2 + press + tab * 3 + press)
+        events = (tab * 2 + press + tab + press + tab * 2 + press + tab * 2 + press)
         script.write_text(json.dumps(dict(
             setup=dict(events=events + SETUP_COPY_KEYS, locate=[str(chosen)],
                        snapshot=str(root / "setup.png")),
@@ -944,8 +970,8 @@ def copy_kingdoms_from(game, image):
         report = run.stdout + run.stderr
         if run.returncode:
             sys.exit(f"First start, a copy: status {run.returncode}\n{report[-6000:]}")
-        in_order(report, ["OA setup game 2 of 5", SETUP_GAMES + "kingdoms copy",
-                          SETUP_GAMES + "kingdoms copy ready", "OA setup copying 3 of 5",
+        in_order(report, ["OA setup game 2 of 4", SETUP_GAMES + "kingdoms copy",
+                          SETUP_GAMES + "kingdoms copy ready", "OA setup copying 2 of 4",
                           "The main menu is ready.", "OA screen mainmenu1"], "First start, a copy")
         if "Game files" in report or "game-files" in report:
             sys.exit(f"First start, a copy: Game files opened\n{report[-6000:]}")

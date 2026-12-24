@@ -668,7 +668,9 @@ Controls are listed as `oa.first-run.<step>.<control>`:
 | Next | `oa.first-run.language.next`, `oa.first-run.online.next` |
 | Copy the game, or Next when no game is copied | `oa.first-run.game.next` |
 | A game's tick, with two games | `oa.first-run.game.<game>.tick`, `<game>` being `totala` or `kingdoms` |
-| A game's ways: Locate…, Copy from a disc or installer, Play the demo or Cancel download, Not now | `oa.first-run.game.<game>.locate`, `.copy`, `.demo`, `.not-now` |
+| A game's ways: Locate…, Copy from a disc or installer, Play the demo or Cancel download | `oa.first-run.game.<game>.locate`, `.copy`, `.demo` |
+| The line beside Next that says why it takes no press, which is only read | `oa.first-run.<step>.missing` |
+| The check a demo waits for: its buttons, its text and its code | `oa.first-run.game.check.open`, `.cancel` and `.try-again`, `oa.first-run.game.check.text`, `oa.first-run.game.check.code` |
 | A game's Locate another…, with two games | `oa.first-run.game.<game>.another` |
 | Pause, or Continue once the check has finished. A clear check counts down about three seconds on Continue, then goes on; a key, a press, the wheel or a gamepad stops that | `oa.first-run.copying.next` |
 | Locate another… | `oa.first-run.game.locate` |

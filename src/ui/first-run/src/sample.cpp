@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The picture well's sample: the Library's Active tab, drawn live from a fixed
-// Ridge model in the language the player chose. No picture file is shipped.
+// The picture well's sample: the Library's Games page, drawn live from the
+// player's own games in the language the player chose. No picture file is shipped.
 
 #include "oa/ui/first_run/first_run.hpp"
 
+#include "oa/formats/oamod/package_keys.hpp"
 #include "oa/ui/kit/canvas.hpp"
 #include "oa/ui/library/games.hpp"
 #include "oa/ui/library/library.hpp"
@@ -19,16 +20,19 @@
 namespace oa::ui::first_run {
 namespace {
 
-/// Fills the sample the picture well draws: Ridge playing, one map, and the language in use.
+/// Fills the sample the picture well draws: the player's own games, on the
+/// Library's Games page, in the version that is running.
 ///
-/// @param model the game, the language and how the Library looks its words up
-/// @return the Library, on the Active tab
-library::Library ridge_library(const Model& model) {
+/// @param model the games, the version, the language and how the Library looks its words up
+/// @return the Library, on the Games page
+library::Library games_library(const Model& model) {
     const auto slot = static_cast<std::size_t>(model.sample_game);
-    const std::vector<std::string> games{std::string(library::slot_game_id(slot))};
     library::Inputs inputs;
-    inputs.games.rows.at(slot).installed = true;
-    inputs.games.rows.at(slot).playing = true;
+    inputs.games = model.sample_games;
+    // The game whose menu is behind the picture is there, whatever the host said.
+    library::GameRow& played = inputs.games.rows.at(slot);
+    played.installed = true;
+    played.playing = true;
     library::Registry registry;
     registry.id = "coreprime";
     registry.name = "Core Prime";
@@ -38,34 +42,9 @@ library::Library ridge_library(const Model& model) {
     registry.on = true;
     inputs.registries.push_back(std::move(registry));
 
-    library::Installed playing;
-    playing.kind = library::Kind::mod;
-    playing.key = "ridge";
-    playing.name = "Ridge";
-    playing.version = "1.0";
-    playing.revision = 28;
-    playing.registry = "coreprime";
-    playing.release = 28;
-    playing.playing = true;
-    playing.author = "Open Annihilation";
-    playing.supported_games = games;
-    inputs.installed.push_back(std::move(playing));
-
-    library::MapLine valley;
-    valley.name = "Ridge Valley";
-    valley.players = 2;
-    valley.size = "16x16";
-    valley.stem = "ridge-valley";
-    library::InstalledMaps maps;
-    maps.name = "Ridge maps";
-    maps.key = "ridge-maps";
-    maps.registry = "coreprime";
-    maps.supported_games = games;
-    maps.maps.push_back(std::move(valley));
-    inputs.map_packs.push_back(std::move(maps));
-
-    inputs.engine = {0, 8, 0};
-    inputs.version_text = "0.8.0";
+    inputs.engine = model.sample_engine;
+    if (inputs.engine != formats::oamod::EngineVersion{})
+        inputs.version_text = "v" + formats::oamod::engine_version_text(inputs.engine);
     inputs.language.name = model.sample_own;
     if (model.sample_english != model.sample_own)
         inputs.language.english = model.sample_english;
@@ -73,25 +52,24 @@ library::Library ridge_library(const Model& model) {
     library::Library library;
     library.text = model.sample_text;
     library::refresh(library, std::move(inputs));
-    library::set_tab(library, library::Tab::active);
+    library::set_tab(library, library::Tab::games);
     return library;
 }
 
 } // namespace
 
 std::string sample_words(const Model& model) {
-    const library::Library sample = ridge_library(model);
+    const library::Library sample = games_library(model);
     std::string words;
     const auto add = [&](std::string_view text) {
         words.append(text);
         words.push_back('\n');
     };
-    add(library::tab_text(library::Tab::active, false, sample.text));
+    add(library::tab_text(library::Tab::games, false, sample.text));
     add(library::tab_text(library::Tab::mods, false, sample.text));
     add(library::state_text(library::State::playing, sample.text));
-    add(library::shown(sample.text, library::words::action_unload_mod));
-    add(library::shown(sample.text, library::words::registry_built_in));
     add(library::active_content(sample).name);
+    add(sample.inputs.version_text);
     return words;
 }
 
@@ -100,7 +78,7 @@ void draw_sample(
 ) {
     if (canvas.fonts == nullptr || inset.width < 8 || inset.height < 8)
         return;
-    library::Library library = ridge_library(model);
+    library::Library library = games_library(model);
     kit::Frame sample_frame;
     sample_frame.size_class = size_class;
     sample_frame.area = {0, 0, inset.width, inset.height};

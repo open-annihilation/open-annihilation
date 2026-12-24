@@ -74,6 +74,11 @@ class FirstRunScreen final : public LayerScreen {
     /// @return the step
     [[nodiscard]] oa::ui::first_run::Step step() const noexcept { return session_.model.step; }
 
+    /// Returns the walk its steps are counted on.
+    ///
+    /// @return the walk
+    [[nodiscard]] oa::ui::first_run::Walk walk() const noexcept { return session_.model.walk; }
+
     /// Returns the screen's name.
     ///
     /// @return first_run_screen_name

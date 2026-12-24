@@ -5,8 +5,9 @@
 // A header that says what to choose, a line that says what qualifies, then a
 // sidebar of places, the folder's rows (an icon, a name and a size) and the
 // selection's panel, then a footer of the standard buttons or, on a Steam
-// Deck, the pad hints with the buttons. The rows scroll. Every control is at
-// least 44 points high. Parts are drawn in the focus order: places, up, the
+// Deck, the pad hints with the buttons. The rows scroll. Words, gaps and marks
+// are sized in the setup's points, and every control is at least 44 of the
+// window's own points high. Parts are drawn in the focus order: places, up, the
 // filter, the rows, the system picker when it is offered, Cancel, then the
 // accent button.
 #include "folder_chooser_internal.hpp"
@@ -43,19 +44,23 @@ using detail::rows_area_group;
 /// A window whose shorter side is under this many points hides the side panel.
 constexpr float compact_short_side_points = 600.0f;
 /// The least width, in points, the rows keep before the side panel is dropped.
-constexpr float least_rows_points = 280.0f;
+constexpr float least_rows_points = 260.0f;
 /// The side panel's width, in points, when it is shown.
-constexpr float detail_points = 280.0f;
+constexpr float detail_points = 220.0f;
 /// The sidebar's width, in points.
-constexpr float sidebar_points = 196.0f;
-/// A row's least height. A Steam Deck uses the larger one.
-constexpr float row_points = 44.0f;
-/// A Steam Deck row's height, in points.
-constexpr float deck_row_points = 52.0f;
+constexpr float sidebar_points = 170.0f;
+/// A control's least height, in the window's own points, so a finger finds it.
+constexpr float touch_points = 44.0f;
+/// The same on a Steam Deck.
+constexpr float deck_touch_points = 52.0f;
+/// A row's least height, in the points of the words.
+constexpr float row_points = 26.0f;
+/// The room above and below the footer's buttons, in points.
+constexpr float footer_pad_points = 8.0f;
 /// Space between the columns, in points.
 constexpr float gap_points = 12.0f;
 /// The header bar's height, in points.
-constexpr float header_points = 56.0f;
+constexpr float header_points = 36.0f;
 
 /// Returns one of the locator's words in the installed language.
 ///
@@ -72,6 +77,18 @@ std::string tr(std::string_view english) {
 /// @return canvas pixels
 int32_t px(const kit::Typesetter& type, float points) {
     return std::max<int32_t>(0, kit::canvas_pixels(type, points));
+}
+
+/// Returns the height every row and button has: at least touch_points of the window's
+/// own points, and never less than a row of the words.
+///
+/// @param type the scale of the words
+/// @param density canvas pixels a point of the window
+/// @param deck a Steam Deck
+/// @return canvas pixels
+int32_t control_height(const kit::Typesetter& type, float density, bool deck) {
+    const float touch = (deck ? deck_touch_points : touch_points) * density;
+    return std::max(px(type, row_points), static_cast<int32_t>(std::ceil(touch)));
 }
 
 /// The heading a band of places is shown under. Empty for a band with no heading.
@@ -149,11 +166,11 @@ int32_t add_header(
     const kit::Rect& safe,
     std::string_view version
 ) {
-    const int32_t height = std::max(px(type, header_points), px(type, row_points));
+    const int32_t height = px(type, header_points);
     const kit::Rect bar{safe.x, safe.y, safe.width, height};
     kit::plain_part(parts, Role::header_bar, bar, gf::line_colour);
     const int32_t pad = px(type, 16.0f);
-    const int32_t badge = px(type, 26.0f);
+    const int32_t badge = px(type, 20.0f);
     const int32_t mid = bar.y + height / 2;
     kit::icon_part(
         parts, {bar.x + pad, mid - badge / 2, badge, badge}, Glyph::oa, gf::text_colour, false
@@ -210,6 +227,10 @@ void add_places(
     for (std::size_t index = 0; index < model.places.size(); ++index) {
         const Place& place = model.places[index];
         if (!any || place.group != previous) {
+            // A heading stands over at least one place.
+            const int32_t under = px(type, heading.points + 8.0f) + row_height;
+            if (y + under > area.y + area.height)
+                break;
             y += add_text(
                 parts,
                 type,
@@ -230,16 +251,29 @@ void add_places(
             {area.x, y, area.width, row_height},
             {TargetKind::place, static_cast<uint16_t>(index)},
             open,
-            Glyph::folder
+            Glyph::none
         );
+        const int32_t pad = px(type, 8.0f);
+        const int32_t icon = px(type, 18.0f);
+        const int32_t mid = y + row_height / 2;
+        kit::icon_part(
+            parts,
+            {area.x + pad, mid - icon / 2, icon, icon},
+            Glyph::folder,
+            open ? gf::green_colour : gf::text_colour,
+            false
+        );
+        const int32_t text_x = area.x + pad + icon + px(type, 6.0f);
         const Lettering label{13.0f, false, gf::text_colour, kit::TextStyle::row_title};
-        add_text(
+        kit::line_part(
             parts,
             type,
-            {area.x + px(type, 8.0f), y + row_height / 4},
-            area.width - px(type, 16.0f),
+            text_x,
+            mid,
+            std::max<int32_t>(0, area.x + area.width - pad - text_x),
             place.label,
-            label
+            label,
+            TextFit::tight_left
         );
         y += row_height;
     }
@@ -325,6 +359,8 @@ void add_detail(
     const Entry* entry = nullptr;
     if (model.selected >= 0 && static_cast<std::size_t>(model.selected) < model.entries.size())
         entry = &model.entries[static_cast<std::size_t>(model.selected)];
+    else if (!model.here.title.empty())
+        entry = &model.here;
     const Lettering title{16.0f, true, gf::text_colour, kit::TextStyle::title};
     const std::string heading =
         entry != nullptr ? entry->title : tr("Select a folder or an installer.");
@@ -426,7 +462,7 @@ int32_t add_footer(
     sizes.pad = 14.0f;
     sizes.least_main = 150.0f;
     sizes.gap = 8.0f;
-    sizes.height = model.deck ? deck_row_points : row_points;
+    sizes.height = static_cast<float>(button_height) / type.px_per_point;
     const int32_t height = kit::button_row(
         parts,
         type,
@@ -436,7 +472,6 @@ int32_t add_footer(
         std::span<const kit::ButtonSpec>(trailing),
         sizes
     );
-    static_cast<void>(button_height);
     return (y - area.y) + height;
 }
 
@@ -452,7 +487,9 @@ Layout lay_out(
     layout.paint.device = gf::device_class(viewport);
     const float scale = viewport.px_per_point > 0.0f ? viewport.px_per_point : 1.0f;
     layout.paint.px_per_point = scale;
-    const kit::Typesetter type{measure, scale};
+    layout.px_per_type_point =
+        model.scale_percent > 0 ? static_cast<float>(model.scale_percent) / 100.0f : scale;
+    const kit::Typesetter type{measure, layout.px_per_type_point};
     const kit::Rect safe{
         viewport.safe.left,
         viewport.safe.top,
@@ -494,15 +531,19 @@ Layout lay_out(
         top += height + px(type, 8.0f);
     }
     const int32_t margin = px(type, 16.0f);
-    const int32_t bottom_limit = safe.y + safe.height - margin;
-    const int32_t button_height = px(type, model.deck ? deck_row_points : row_points);
+    const int32_t row_height = control_height(type, scale, model.deck);
+    const int32_t button_height = row_height;
+    // The footer's band holds its buttons with the same room above and below.
+    const int32_t footer_pad = px(type, footer_pad_points);
     const int32_t footer_height = button_height + (model.deck ? px(type, 22.0f) : 0);
-    const int32_t content_bottom =
-        std::max(top + px(type, row_points), bottom_limit - footer_height - px(type, 8.0f));
-    const int32_t content_height = std::max<int32_t>(px(type, row_points), content_bottom - top);
+    const int32_t footer_top = std::max(
+        top + row_height + px(type, 8.0f), safe.y + safe.height - footer_height - 2 * footer_pad
+    );
+    const int32_t content_bottom = footer_top - px(type, 8.0f);
+    const int32_t content_height = std::max<int32_t>(row_height, content_bottom - top);
     const int32_t gap = px(type, gap_points);
     int32_t sidebar = std::min(px(type, sidebar_points), safe.width / 4);
-    sidebar = std::max(sidebar, px(type, row_points));
+    sidebar = std::max(sidebar, row_height);
     const int32_t rows_left = safe.x + margin + sidebar + gap;
     int32_t rows_width = safe.x + safe.width - margin - rows_left;
     int32_t detail = 0;
@@ -511,8 +552,7 @@ Layout lay_out(
         rows_width -= detail + gap;
     }
     const kit::Rect side{safe.x + margin, top, sidebar, content_height};
-    const int32_t row_height = px(type, model.deck ? deck_row_points : row_points);
-    add_places(parts, type, side, model, std::max(row_height, px(type, row_points)));
+    add_places(parts, type, side, model, row_height);
 
     // The list sits on a panel: the toolbar and the rows, not the sidebar. The
     // contents sit inside the outline.
@@ -526,20 +566,34 @@ Layout lay_out(
     const int32_t list_x = rows_left + list_pad;
     const int32_t list_w = std::max<int32_t>(0, rows_width - 2 * list_pad);
 
-    const int32_t tool = std::max(row_height, px(type, row_points));
+    const int32_t tool = row_height;
     kit::ButtonSpec up{};
     up.label = tr("Up");
     up.control = control_id({TargetKind::up, 0});
     up.enabled = model.has_parent;
+    // Wide enough for its word in every language.
     const int32_t up_width =
-        std::min(px(type, 88.0f), std::max<int32_t>(px(type, 44.0f), list_w / 4));
+        std::min(kit::button_span(type, up, 13.0f, 14.0f, 64.0f), std::max<int32_t>(list_w / 2, 0));
     kit::button_part(parts, type, {list_x, top + list_pad, up_width, tool}, up, 13.0f);
     const int32_t path_x = list_x + up_width + px(type, 8.0f);
     const int32_t path_room = std::max<int32_t>(0, list_w - up_width - px(type, 8.0f));
+    // The whole path: a long one takes a second line, broken after a separator.
     const Lettering path_look{12.0f, false, gf::dim_colour, kit::TextStyle::small};
-    add_text(
-        parts, type, {path_x, top + list_pad + px(type, 14.0f)}, path_room, model.path, path_look
+    const std::size_t path_part = parts.size();
+    const int32_t path_height = kit::text_part(
+        parts,
+        type,
+        Role::text,
+        {path_x, top + list_pad},
+        path_room,
+        model.path,
+        path_look,
+        TextFit::column,
+        2,
+        kit::path_break
     );
+    if (path_height > 0)
+        parts[path_part].rect.y += (tool - path_height) / 2;
 
     // The filter is a search field on its own line, the width of the list:
     // a filled well, a magnifier and the placeholder, not a button beside Up.
@@ -590,7 +644,7 @@ Layout lay_out(
             model.filter.empty() ? tr("No folders here.") : tr("No names match.");
         add_text(rows, type, {list_x, px(type, 8.0f)}, list_w, empty_words, empty);
     }
-    const int32_t entry_height = std::max(row_height, px(type, row_points));
+    const int32_t entry_height = row_height;
     for (std::size_t index = 0; index < model.entries.size(); ++index) {
         const bool marked = model.selected == static_cast<int32_t>(index);
         add_entry(
@@ -606,7 +660,13 @@ Layout lay_out(
                              ? px(type, 28.0f)
                              : static_cast<int32_t>(model.entries.size()) * entry_height;
     const kit::ScrollColumn placed = kit::scroll_column(
-        rows_area, 0, body, 0, 0, px(type, 48.0f), px(type, static_cast<float>(state.scroll_points))
+        rows_area,
+        0,
+        body,
+        0,
+        0,
+        px(type, 48.0f),
+        static_cast<int32_t>(std::lround(static_cast<float>(state.scroll_points) * scale))
     );
     kit::move_parts(parts, rows, placed.body, rows_area);
     layout.paint.rows = rows_area;
@@ -620,12 +680,13 @@ Layout lay_out(
         const kit::Rect panel{rows_left + rows_width + gap, top, detail, content_height};
         add_detail(parts, type, panel, model);
     }
-    const int32_t footer_top = content_bottom + px(type, 8.0f);
     const int32_t band_height = std::max<int32_t>(0, safe.y + safe.height - footer_top);
     kit::plain_part(
         parts, Role::footer_band, {safe.x, footer_top, safe.width, band_height}, gf::line_colour
     );
-    const kit::Rect footer{safe.x + margin, footer_top, safe.width - 2 * margin, footer_height};
+    const kit::Rect footer{
+        safe.x + margin, footer_top + footer_pad, safe.width - 2 * margin, footer_height
+    };
     add_footer(parts, type, footer, model, button_height);
 
     kit::list_part_controls(layout.paint.list);

@@ -97,6 +97,7 @@ std::span<const Step> steps_of(Walk walk) noexcept {
         Step::language, Step::game, Step::copying, Step::online, Step::buttons
     };
     static constexpr std::array install{Step::game, Step::copying};
+    static constexpr std::array located{Step::online, Step::buttons};
     switch (walk) {
     case Walk::welcome:
         return welcome;
@@ -104,6 +105,8 @@ std::span<const Step> steps_of(Walk walk) noexcept {
         return setup;
     case Walk::install:
         return install;
+    case Walk::located:
+        return located;
     }
     return welcome;
 }
@@ -143,17 +146,19 @@ StepPlace step_place(Step step, Walk walk) noexcept {
         return {1, 2, "THE GAME"};
     if (walk == Walk::install && step == Step::copying)
         return {2, 2, "COPYING"};
+    // The copy belongs to the game step: a game played from its own folder
+    // has none, and the count is the same either way.
     switch (step) {
     case Step::language:
-        return {1, 5, "LANGUAGE"};
+        return {1, 4, "LANGUAGE"};
     case Step::game:
-        return {2, 5, "THE GAME"};
+        return {2, 4, "THE GAME"};
     case Step::copying:
-        return {3, 5, "COPYING"};
+        return {2, 4, "COPYING"};
     case Step::online:
-        return {4, 5, "ONLINE"};
+        return {3, 4, "ONLINE"};
     case Step::buttons:
-        return {5, 5, "THE MAIN MENU"};
+        return {4, 4, "THE MAIN MENU"};
     }
     return {1, 3, "WELCOME"};
 }

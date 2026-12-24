@@ -13,6 +13,7 @@
 #include "device_events.hpp"
 #include "setup_script.hpp"
 #include "game_files_paint.hpp"
+#include "game_files_screen.hpp"
 #include "game_locate.hpp"
 #include "library_demo_download.hpp"
 #include "oa/app/shell/render_host.hpp"
@@ -31,6 +32,7 @@
 #include "oa/app/shell/game_files_hooks.hpp"
 #include "language_packs.hpp"
 #include "oa/app/shell/user_folder.hpp"
+#include "oa/app/shell/web_address.hpp"
 #include "oa/app/shell/window_icon.hpp"
 #include "oa/data/catalogue/catalogue.hpp"
 #include "oa/data/content_bundles.hpp"
@@ -44,6 +46,7 @@
 #include "oa/platform/system.hpp"
 #include "oa/platform/text_font.hpp"
 #include "oa/ui/engine_settings.hpp"
+#include "oa/ui/engine_settings/challenge.hpp"
 #include "oa/ui/engine_settings/dialog.hpp"
 #include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/canvas.hpp"
@@ -102,7 +105,9 @@ constexpr int32_t kMostSources = 4;
 /// What this start tells the menu welcome.
 struct Resume {
     bool continue_setup{false};                     ///< the five-step walk carries on at online
-    bool copied{false};                             ///< the copying step finished the copy
+    bool copied{false};                             ///< a copy or a demo was made
+    bool copy_shown{false};                         ///< the copying step showed that copy
+    std::array<bool, game_count> set_up{};          ///< the games whose menus have not opened since
     bool leave_set{false};                          ///< leave was chosen for the window that ran
     first_run::Leave leave{first_run::Leave::quit}; ///< that window's left button
 };
@@ -999,7 +1004,30 @@ class GameSetup {
                       before.demo_downloading != offer.demo_downloading ||
                       before.demo_ready != offer.demo_ready || !before.demo_offered;
         }
-        return changed;
+        return follow_check(rows) || changed;
+    }
+
+    /// Does what a button of the check asks: opens its page, asks for a new
+    /// code, or stops the demo that waits for it.
+    ///
+    /// @param button the button's place in the question
+    void answer_check(int32_t button) {
+        if (!model_.check || !check_ || button < 0 ||
+            static_cast<std::size_t>(button) >= model_.check->buttons.size())
+            return;
+        const std::string pressed = model_.check->buttons[static_cast<std::size_t>(button)].id;
+        if (pressed == settings::challenge_open_button) {
+            if (!open_web_address(check_->page.c_str()))
+                std::cerr << "open-annihilation: the check's page did not open\n";
+            return;
+        }
+        // A check that ran out has stopped its demo, and a press starts it again.
+        if (pressed == settings::challenge_try_again_button ||
+            check_->window.status == settings::ChallengeWindow::Status::waiting)
+            display_.demos->press(check_->demo);
+        if (pressed != settings::challenge_try_again_button)
+            check_->closed = true;
+        static_cast<void>(follow_demos());
     }
 
     /// Reports whether a demo is arriving.
@@ -1073,6 +1101,55 @@ class GameSetup {
         bool done{};        ///< it is set up
     };
 
+    /// The check a demo waits for, as its window shows it.
+    struct Check {
+        oa::ui::library::GameSlot demo{};
+        std::string page{};                 ///< the page its button opens
+        settings::ChallengeWindow window{}; ///< what the window shows
+        bool closed{};                      ///< the player cancelled it
+    };
+
+    /// Shows the check a demo waits for, and takes it away once the
+    /// registry has its answer.
+    ///
+    /// @param rows the Library's games
+    /// @return true when the step changed
+    bool follow_check(const oa::ui::library::Games& rows) {
+        std::optional<Check> found;
+        for (const GameId game : display_.games) {
+            const auto slot = game_row(game).demo;
+            const oa::ui::library::GameRow& row = rows.rows[static_cast<std::size_t>(slot)];
+            if (!row.check)
+                continue;
+            Check check{.demo = slot, .page = row.check->page};
+            check.window.registry_name = row.check->registry_name;
+            check.window.code = row.check->code;
+            check.window.status = row.check->expired ? settings::ChallengeWindow::Status::expired
+                                                     : settings::ChallengeWindow::Status::waiting;
+            check.window.can_open_browser = web_address_available();
+            check.window.address = row.verification.substr(0, row.verification.find(" · "));
+            // One that ran out no longer says its address.
+            if (check_ && check_->window.code == check.window.code) {
+                if (check.window.address.empty())
+                    check.window.address = check_->window.address;
+                check.closed = check_->closed;
+            }
+            found = std::move(check);
+            break;
+        }
+        const bool same =
+            found.has_value() == check_.has_value() &&
+            (!found || (found->window == check_->window && found->closed == check_->closed)) &&
+            (found && !found->closed) == model_.check.has_value();
+        check_ = std::move(found);
+        if (same)
+            return false;
+        model_.check.reset();
+        if (check_ && !check_->closed)
+            model_.check = settings::challenge_question(check_->window);
+        return true;
+    }
+
     first_run::GameOffer& offer_of(GameId game) {
         return model_.games[static_cast<std::size_t>(game)];
     }
@@ -1108,9 +1185,13 @@ class GameSetup {
     void settle(GameId game, bool copied) {
         const GameRow& row = game_row(game);
         copied_ = copied_ || copied;
+        resume_state().set_up[static_cast<std::size_t>(game)] =
+            display_.entry != SetupEntry::install;
         if (row.menu_steps) {
             resume_state().continue_setup = true;
             resume_state().copied = resume_state().copied || copied;
+            resume_state().copy_shown =
+                resume_state().copy_shown || offer_of(game).how == first_run::How::copy;
         }
         if (copied) {
             keep_folder(game, user_);
@@ -1157,6 +1238,7 @@ class GameSetup {
     first_run::Model& model_;
     std::array<Choice, game_count> choices_{};
     std::vector<GameId> copies_{}; ///< the copies not finished, in turn
+    std::optional<Check> check_{}; ///< the check a demo waits for
     bool copied_{};                ///< a copy or a demo was made
 };
 
@@ -2616,6 +2698,12 @@ SetupBefore run_setup_before_game(
                   << '\n';
     }
     oa::platform::log_files::note_timing_span("fonts", fonts_began);
+    // The modern look's setup is set in the type its later steps over the
+    // main menu use; the classic look keeps the bundled face.
+    kit::Fonts type{};
+    if (fonts && game_files_text_family(options.preferences_file) == text_font::Family::interface)
+        type.modern = fonts.get();
+    const kit::Fonts* const drawn_type = type.modern != nullptr ? &type : nullptr;
     RenderState render_state(display.renderer);
     WindowFrame frame(display.renderer, "the setup");
     oa::ui::game_files::Viewport viewport;
@@ -2648,7 +2736,8 @@ SetupBefore run_setup_before_game(
         return above_zero;
     }();
     const auto relayout = [&](const kit::Frame& placed) {
-        first_run::Scene laid = first_run::lay_out(session, placed, nullptr);
+        type.size_class = placed.size_class;
+        first_run::Scene laid = first_run::lay_out(session, placed, drawn_type);
         first_run::ensure_focus(session, laid.list, show_focus);
         return laid;
     };
@@ -2705,6 +2794,7 @@ SetupBefore run_setup_before_game(
         canvas.smooth.fonts = fonts.get();
         canvas.smooth.scale_percent = room.scale_percent;
         canvas.smooth.origin = {room.area.x, room.area.y};
+        canvas.fonts = drawn_type;
         canvas.icon = app_icon;
         first_run::draw(canvas, scene, session);
         // The game step stays up while the installer scan finishes. After a
@@ -2730,7 +2820,7 @@ SetupBefore run_setup_before_game(
             dialog.progress = -1;
             dialog.turn = eighth;
             dialog.size_class = room.size_class;
-            const kit::PlacedWorkDialog placed = kit::place_work_dialog(dialog, nullptr);
+            const kit::PlacedWorkDialog placed = kit::place_work_dialog(dialog, drawn_type);
             const int32_t box = kit::metrics_of(room.size_class).notice_width;
             const int32_t x = (room.area.width - box) / 2;
             const int32_t y = (room.area.height - placed.height) / 2;
@@ -2859,6 +2949,9 @@ SetupBefore run_setup_before_game(
             break;
         case first_run::Ask::choose_how:
             static_cast<void>(games.choose(static_cast<GameId>(outcome.index), outcome.how));
+            break;
+        case first_run::Ask::answer_check:
+            games.answer_check(outcome.index);
             break;
         case first_run::Ask::pause_copy:
             setup_set_paused(!session.model.copy.paused);
@@ -3092,13 +3185,19 @@ first_run::Step setup_menu_step() noexcept {
 
 first_run::Walk setup_menu_walk() noexcept {
     const Resume& state = resume_state();
-    return state.continue_setup && state.copied ? first_run::Walk::setup : first_run::Walk::welcome;
+    if (!state.continue_setup)
+        return first_run::Walk::welcome;
+    return state.copy_shown ? first_run::Walk::setup : first_run::Walk::located;
 }
 
 first_run::Leave setup_menu_leave() noexcept {
     if (resume_state().leave_set)
         return resume_state().leave;
     return first_run::Leave::quit;
+}
+
+bool setup_continues_in(GameId game) noexcept {
+    return std::exchange(resume_state().set_up[static_cast<std::size_t>(game)], false);
 }
 
 bool setup_copied_this_start() noexcept {

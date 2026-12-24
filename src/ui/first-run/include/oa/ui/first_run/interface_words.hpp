@@ -14,28 +14,27 @@ namespace oa::ui::first_run {
 /// (oa/data/languages/interface_text.hpp). oa-tool sorts the modules'
 /// lists together and keeps one of each text.
 inline constexpr std::string_view interface_words[] = {
-    "A random 128-bit number, made the first time you download from a registry, not when the game "
-    "starts. Each registry that asks has its own. Core Prime asks for one. It is sent only when "
-    "asking that registry for a download. Turning it off forgets it, and downloads from that "
-    "registry stop. Built-in languages and files you open keep working.",
-    "A random install ID, one per registry, is sent only when downloading from that registry.",
+    "A random number, made when you first download something. Each site you download from gets its "
+    "own, and only when you download from it. Turn it off in Settings and OA forgets it, and "
+    "downloads from that site stop.",
     "Active",
     "Back",
     "Built in",
     "Cancel download",
-    "Check for content updates is set to Never, and Core Prime's install ID is turned off.",
-    "Check for content updates stays at Automatically, and Core Prime's install ID stays on.",
     "Checking…",
     "Choose your language.",
     "Couldn't download",
     "Downloading",
     "Downloads are off, so language packs stay offline.",
-    "Downloads, updates and a number only you hold",
+    "Downloads and updates",
     "Get",
     "Get language packs, mods and map packs from Core Prime.",
     "Installed",
     "Library",
-    "Lists of what is new are checked as the game starts and when the Library opens.",
+    "OA checks for updates by itself, and you can download from Core Prime.",
+    "OA checks for updates when it starts and when the Library opens.",
+    "OA does not check for updates, and downloads from Core Prime are off. You can turn them on in "
+    "Settings.",
     "Next",
     "Not now",
     "ONLINE",
@@ -114,6 +113,14 @@ inline constexpr std::string_view interface_words[] = {
     "Library › Games can set it up later.",
     "Cancel",
     "Locate…",
+    "Press Locate another… to find {game}.",
+    "Press Locate… to find {game}.",
+    "Press Play the demo to get the demo of {game}.",
+    "The copy is starting.",
+    "Tick a game to go on.",
+    "Wait for the check of the copy.",
+    "Wait for the demo of {game} to download.",
+    "Wait for the language to download, or cancel it.",
 };
 
 } // namespace oa::ui::first_run

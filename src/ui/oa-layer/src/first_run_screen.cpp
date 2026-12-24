@@ -3,8 +3,10 @@
 
 #include "oa/ui/oa_layer/first_run_screen.hpp"
 
+#include "oa/app/content/updates.hpp"
 #include "oa/data/languages.hpp"
 #include "oa/data/languages/interface_text.hpp"
+#include "oa/ui/game_switch/game_switch.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -123,6 +125,8 @@ FirstRunScreen::FirstRunScreen(const OaLayer& layer, first_run::Model opening, H
     : layer_(layer), host_(std::move(host)), ticked_(now()) {
     session_.model = std::move(opening);
     session_.model.sample_text = oa::ui::library::TextHooks{nullptr, sample_word};
+    session_.model.sample_games = oa::ui::game_switch::current_games();
+    session_.model.sample_engine = oa::app::content::this_engine_rules().engine;
 }
 
 uint64_t FirstRunScreen::now() const {

@@ -87,6 +87,10 @@ bool Window::show_cursor(uint64_t, const oa::app::HardwareCursorPicture*) {
     return false;
 }
 
+bool Window::show_default_cursor() {
+    return false;
+}
+
 bool Window::holds_cursor(uint64_t) const {
     return false;
 }

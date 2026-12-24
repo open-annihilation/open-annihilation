@@ -654,6 +654,21 @@ int32_t setup_button_width(const Fonts* fonts, std::string_view caption) {
     return std::max(compact_metrics.button_width, text + 2 * compact_metrics.choice_text_inset);
 }
 
+/// The corners of a choice card's square box, in points.
+constexpr int32_t kBoxRadius = 2;
+
+/// Draws the tick in a choice card's square box: a short stroke down to the
+/// right, then a long one up.
+///
+/// @param canvas where it is drawn
+/// @param box the box, ten points on a side
+/// @param ink the colour
+void draw_tick(const Canvas& canvas, const Rect& box, Colour ink) {
+    constexpr int32_t kStrokes[][2] = {{2, 4}, {3, 5}, {4, 6}, {5, 5}, {6, 4}, {7, 3}};
+    for (const auto& [x, y] : kStrokes)
+        fill_rect(canvas, {box.x + x, box.y + y, 1, 2}, ink);
+}
+
 /// Holds a rectangle inside a room, shrinking it when it is larger.
 ///
 /// @param card the rectangle
@@ -1270,6 +1285,11 @@ void draw_carousel(const Canvas& canvas, const Rect& rect, const CarouselLook& l
         // read. The centre and the cards one step out keep theirs.
         if (slot.distance_milli < carousel_visible_side * 1000)
             card.pill = source.pill;
+        if (look.side_names_only && !slot.centre) {
+            card.english_name.clear();
+            card.facts.clear();
+            card.pill.clear();
+        }
         card.availability = source.availability;
         card.hovered = source.hovered;
         card.held = source.held;
@@ -1574,11 +1594,21 @@ void draw_choice_card(const Canvas& canvas, const Rect& rect, const ChoiceCardLo
     const int32_t disc_x = rect.x + 8;
     const int32_t disc_y = rect.y + std::max(rect.height - kDisc, int32_t{0}) / 2;
     const Rect disc{disc_x, disc_y, kDisc, kDisc};
-    const Colour radio = look.disabled ? colour::switch_idle : colour::accent;
-    if (look.chosen && !look.disabled)
-        fill_round_rect(canvas, disc, kDisc / 2, radio);
-    else
-        outline_round_rect(canvas, disc, kDisc / 2, look.disabled ? colour::switch_idle : border);
+    const Colour mark = look.disabled ? colour::switch_idle : colour::accent;
+    const Colour edge = look.disabled ? colour::switch_idle : border;
+    const bool filled = look.chosen && !look.disabled;
+    if (look.box) {
+        if (filled)
+            fill_corner_rect(canvas, disc, kBoxRadius, mark);
+        else
+            outline_corner_rect(canvas, disc, kBoxRadius, edge);
+        if (look.chosen)
+            draw_tick(canvas, disc, filled ? colour::on_accent : mark);
+    } else if (filled) {
+        fill_round_rect(canvas, disc, kDisc / 2, mark);
+    } else {
+        outline_round_rect(canvas, disc, kDisc / 2, edge);
+    }
 
     const Colour title = look.disabled ? colour::switch_idle : colour::text;
     const Colour hint = look.disabled ? colour::switch_idle : colour::hint;

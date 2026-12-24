@@ -261,6 +261,10 @@ class Window {
     ///     are not read when holds_cursor(identity) is true; null hides
     /// @return true when the system pointer shows the cursor
     bool show_cursor(uint64_t identity, const oa::app::HardwareCursorPicture* picture);
+    /// Shows the system's own arrow over the window.
+    ///
+    /// @return true when the system shows it
+    bool show_default_cursor();
     /// Tells whether the window already keeps a system cursor for an
     /// identity, so the caller need not draw that frame again.
     ///

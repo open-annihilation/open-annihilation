@@ -14,6 +14,7 @@
 #include <bit>
 #include <cstddef>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <map>
 #include <span>
@@ -257,6 +258,91 @@ void check_places_and_form() {
                 selected = true;
     }
     OA_CHECK(!selected);
+}
+
+/// The locator is as large as the setup's step it opens from, its folder icons stand clear of
+/// the names, its buttons keep room above and below in their band, and a long path shows whole.
+void check_setup_look() {
+    chooser::Viewport viewport;
+    viewport.width = 1920;
+    viewport.height = 1080;
+    chooser::Model model = sample(false);
+    model.path = "/home/commander/Games/A folder with a rather long name/Total Annihilation";
+    const chooser::Layout plain = chooser::lay_out(model, {}, viewport, {});
+    model.scale_percent = 200;
+    const chooser::Layout large = chooser::lay_out(model, {}, viewport, {});
+    check_control_size(large, viewport);
+    const auto title_size = [](const chooser::Layout& layout) {
+        for (const kit::Item& part : layout.paint.list.items)
+            if (part.style == kit::TextStyle::title)
+                return part.pixel_size;
+        return int32_t{0};
+    };
+    OA_CHECK(title_size(plain) > 0 && title_size(large) == 2 * title_size(plain));
+
+    for (const chooser::Layout* layout : {&plain, &large}) {
+        const auto& parts = layout->paint.list.items;
+        const kit::Item* band = nullptr;
+        std::string path;
+        for (const kit::Item& part : parts) {
+            if (part.role == kit::Role::footer_band)
+                band = &part;
+            // A space where a line ends is not drawn.
+            std::string joined;
+            for (const std::string& line : part.lines)
+                joined += (joined.empty() || joined.ends_with('/') ? "" : " ") + line;
+            if (joined.starts_with("/home/"))
+                path = joined;
+        }
+        OA_CHECK(path == model.path);
+        OA_CHECK(band != nullptr);
+        for (const chooser::TargetKind kind :
+             {chooser::TargetKind::cancel, chooser::TargetKind::choose}) {
+            const kit::Control* button = find(*layout, {kind, 0});
+            OA_CHECK(button != nullptr);
+            if (button == nullptr || band == nullptr)
+                continue;
+            const int32_t above = button->rect.y - band->rect.y;
+            const int32_t below =
+                band->rect.y + band->rect.height - button->rect.y - button->rect.height;
+            OA_CHECK(above >= 8 && std::abs(above - below) <= 1);
+        }
+        const kit::Control* place = find(*layout, {chooser::TargetKind::place, 0});
+        OA_CHECK(place != nullptr);
+        // The parts on the first place's row: its icon, then its name, side by side.
+        int32_t icon_end = 0;
+        int32_t name_start = 0;
+        for (const kit::Item& part : parts) {
+            if (place == nullptr || !kit::wholly_in(part.rect, place->rect))
+                continue;
+            // The row itself draws no icon, which would lie under the name.
+            if (part.control != kit::no_control)
+                OA_CHECK(part.glyph == kit::Glyph::none);
+            if (part.role == kit::Role::icon)
+                icon_end = part.rect.x + part.rect.width;
+            else if (part.role == kit::Role::text)
+                name_start = part.rect.x;
+        }
+        OA_CHECK(icon_end > 0 && name_start >= icon_end);
+    }
+}
+
+/// While no row is selected the side panel describes the folder shown, when it is the game.
+void check_folder_shown() {
+    chooser::Model model = sample(false);
+    model.selected = -1;
+    model.here.title = "The game's own folder";
+    const auto says = [&model] {
+        const chooser::Layout layout = chooser::lay_out(model, {}, desktop_viewport(), {});
+        bool found = false;
+        for (const kit::Item& part : layout.paint.list.items)
+            for (const std::string& line : part.lines)
+                found = found || line == "The game's own folder";
+        return found;
+    };
+    OA_CHECK(says());
+    model.selected = 0;
+    OA_CHECK(!says());
 }
 
 /// Keys and presses select a row and choose it. Escape goes up, or cancels.
@@ -978,6 +1064,8 @@ int main(int argc, char** argv) {
     check_digests(argc == 2 ? argv[1] : nullptr);
     check_recognition();
     check_places_and_form();
+    check_setup_look();
+    check_folder_shown();
     check_selection();
     check_order_and_filter();
     return oa::test::check_exit_status();

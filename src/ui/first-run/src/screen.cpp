@@ -540,17 +540,64 @@ int32_t chosen_row(const Model& model) noexcept {
     return -1;
 }
 
-/// The page word beside the title: Setup before the game is mounted, Welcome after.
+/// The page word beside the title: Setup from the first step of a setup to
+/// its last, Welcome on a walk that sets no game up.
 ///
 /// @param session the session
 /// @param language the language the language step is speaking; null otherwise
 /// @return the word
 std::string page_word(const Session& session, const oa::data::languages::Language* language) {
-    const bool setup_page =
-        session.model.walk != Walk::welcome &&
-        (session.model.step == Step::language || session.model.step == Step::game ||
-         session.model.step == Step::copying);
-    return show(setup_page ? "Setup" : "Welcome", language);
+    const Walk walk = session.model.walk;
+    const bool sets_up = walk == Walk::setup || walk == Walk::install || walk == Walk::located;
+    return show(sets_up ? "Setup" : "Welcome", language);
+}
+
+/// What one ticked game still needs before Next can be pressed.
+///
+/// @param offer the game, which is not ready
+/// @param arriving a demo is arriving, this game's or one before it
+/// @return the line, in the language in use
+std::string missing_for(const GameOffer& offer, bool arriving) {
+    switch (offer.how) {
+    case How::copy:
+        return filled("Press Locate another… to find {game}.", {{"game", offer.name}});
+    case How::demo:
+        if (arriving)
+            return filled("Wait for the demo of {game} to download.", {{"game", offer.name}});
+        return filled("Press Play the demo to get the demo of {game}.", {{"game", offer.name}});
+    case How::locate:
+    case How::not_now:
+        break;
+    }
+    return filled("Press Locate… to find {game}.", {{"game", offer.name}});
+}
+
+/// Says why Next takes no press on the step on screen, and what to do.
+///
+/// @param model the model
+/// @param language the language the language step is speaking; null on the other steps
+/// @return the line; empty while Next can be pressed
+std::string next_missing(const Model& model, const oa::data::languages::Language* language) {
+    if (model.step == Step::language)
+        return download_busy(model)
+                   ? show("Wait for the language to download, or cancel it.", language)
+                   : std::string{};
+    if (model.step == Step::game) {
+        if (games_ready(model))
+            return {};
+        const bool arriving = std::ranges::any_of(model.games, &GameOffer::demo_downloading);
+        for (const GameOffer& offer : model.games) {
+            if (offer.offered && offer.ticked && !offer_ready(offer))
+                return missing_for(offer, arriving);
+        }
+        return show("Tick a game to go on.");
+    }
+    if (model.step == Step::copying && !model.copy.running && !model.copy.paused &&
+        !model.copy.checked && !copy_failed(model.copy) && model.copy.changed.empty())
+        return show(
+            model.copy.hashing ? "Wait for the check of the copy." : "The copy is starting."
+        );
+    return {};
 }
 
 /// Fills the setup chrome's look for a step.
@@ -623,7 +670,54 @@ kit::SetupChromeLook chrome_look(
     return look;
 }
 
-/// Adds the chrome and its three buttons.
+/// Adds the line beside Next that says why it takes no press: two short
+/// lines at the most, right of the quiet button and up against Back.
+///
+/// @param[in,out] scene the scene
+/// @param buttons the footer's buttons
+/// @param line the words; empty adds nothing
+/// @param step the step, for the line's automation name
+/// @param fonts the fonts; null estimates
+void add_missing_line(
+    Scene& scene,
+    const kit::SetupButtons& buttons,
+    std::string line,
+    Step step,
+    const kit::Fonts* fonts
+) {
+    if (line.empty())
+        return;
+    const int32_t gap = kit::compact_metrics.padding;
+    const int32_t left = buttons.skip.x + buttons.skip.width + gap;
+    const int32_t width = std::max(buttons.back.x - gap - left, int32_t{1});
+    const int32_t high = paragraph_height(fonts, width, line, kit::FontRole::small);
+    const kit::Rect place{left, buttons.back.y + (buttons.back.height - high) / 2, width, high};
+    add_paragraph(
+        scene.list,
+        fonts,
+        place.x,
+        place.y,
+        place.width,
+        line,
+        kit::FontRole::small,
+        kit::colour::text,
+        kit::Align::right
+    );
+    // Automation and a screen reader read it; no press reaches it.
+    kit::Control control;
+    control.id = missing_id;
+    control.rect = place;
+    control.enabled = false;
+    control.name = control_name(step, "missing");
+    control.kind = kit::ControlKind::area;
+    control.focusable = false;
+    control.live = 1;
+    control.text = std::move(line);
+    scene.list.controls.push_back(std::move(control));
+}
+
+/// Adds the chrome and its three buttons, and says beside Next why it takes
+/// no press while it does not.
 ///
 /// @param[in,out] scene the scene
 /// @param[in,out] order Tab's order
@@ -633,6 +727,7 @@ kit::SetupChromeLook chrome_look(
 /// @param back_enabled Back takes a press
 /// @param next_enabled Next takes a press
 /// @param language the language the language step is speaking; null on the other steps
+/// @param fonts the fonts; null estimates
 void add_chrome(
     Scene& scene,
     std::vector<kit::ControlId>& order,
@@ -641,13 +736,16 @@ void add_chrome(
     int32_t height,
     bool back_enabled,
     bool next_enabled,
-    const oa::data::languages::Language* language
+    const oa::data::languages::Language* language,
+    const kit::Fonts* fonts
 ) {
     const kit::SetupChromeLook look =
         chrome_look(session, width, height, back_enabled, next_enabled, language);
     kit::add_setup_chrome(scene.list, {0, 0}, look);
     const kit::SetupButtons buttons = kit::setup_buttons(nullptr, look);
     const Step step = session.model.step;
+    if (!look.next_enabled)
+        add_missing_line(scene, buttons, next_missing(session.model, language), step, fonts);
     kit::add_setup_controls(
         scene.list,
         {0, 0},
@@ -817,6 +915,9 @@ kit::ControlId game_target(const Model& model) noexcept {
 kit::ControlId opening_target(const Session& session) noexcept {
     if (session.model.step == Step::language)
         return card_id + session.carousel.selected;
+    // A question's default is the button it marks.
+    if (session.model.step == Step::game && session.model.check)
+        return check_id + session.model.check->marked;
     if (session.model.step == Step::game)
         return game_target(session.model);
     if (session.model.step == Step::online)
@@ -858,7 +959,7 @@ void lay_language(
     const bool busy = download_busy(session.model);
     const oa::data::languages::Language* const preview = centred_language(session);
     std::vector<kit::ControlId> order;
-    add_chrome(scene, order, session, width, height, false, !busy, preview);
+    add_chrome(scene, order, session, width, height, false, !busy, preview, fonts);
 
     const Band band = content_band(width, height);
     const kit::Metrics& metrics = kit::metrics_of(frame.size_class);
@@ -921,9 +1022,21 @@ void lay_language(
     const int32_t footer_limit = height - kit::compact_metrics.edge -
                                  kit::compact_metrics.footer_height - 1 -
                                  kit::compact_metrics.padding;
-    const kit::CarouselGeometry geometry = kit::carousel_fit(width, metrics);
+    kit::CarouselGeometry geometry = kit::carousel_fit(width, metrics);
     constexpr int32_t kFloor = 48;
-    const int32_t band_height = geometry.card_height + kFloor;
+    constexpr int32_t kLeastFloor = 12;
+    // The cards take the room between the title and the lines under them: a
+    // low window gives up the floor round them first, then their size, so
+    // the note ends above the footer.
+    const int32_t card_room = footer_limit - under - kit::carousel_pager_band - row;
+    if (geometry.card_height + kLeastFloor > card_room) {
+        const int32_t high = std::max(card_room - kLeastFloor, int32_t{1});
+        geometry.card_width = std::max(geometry.card_width * high / geometry.card_height, 1);
+        geometry.step = std::max(geometry.step * high / geometry.card_height, 1);
+        geometry.card_height = high;
+    }
+    const int32_t band_height =
+        std::min(geometry.card_height + kFloor, std::max(card_room, geometry.card_height));
     const int32_t carousel_height = band_height + kit::carousel_pager_band;
     int32_t band_y = height / 2 - band_height / 2;
     if (band_y < row)
@@ -943,6 +1056,7 @@ void lay_language(
     carousel.centre_milli = kit::carousel_index_milli(session.carousel);
     carousel.reduced_motion = frame.reduced_motion;
     carousel.wrap = session.model.cards.size() > 1;
+    carousel.side_names_only = frame.size_class == kit::SizeClass::compact;
     // The chosen card alone is marked: the ring once it faces the player,
     // and the Active look while the step speaks its language, which is the
     // language in use or a built-in or installed language in the middle.
@@ -1141,30 +1255,28 @@ void lay_online(
     const int32_t width = frame.area.width;
     const int32_t height = frame.area.height;
     std::vector<kit::ControlId> order;
-    add_chrome(scene, order, session, width, height, true, true, nullptr);
+    // A setup without a copy goes on at this step, so it has no Back there.
+    const bool back_enabled = step_before(Step::online, session.model.walk).has_value();
+    add_chrome(scene, order, session, width, height, back_enabled, true, nullptr, fonts);
     const Band band = content_band(width, height);
 
-    const std::string heading = show("Downloads, updates and a number only you hold");
+    const std::string heading = show("Downloads and updates");
     const std::string feature_packs =
         show("Get language packs, mods and map packs from Core Prime.");
     const std::string feature_lists =
-        show("Lists of what is new are checked as the game starts and when the Library opens.");
-    const std::string feature_id = show(
-        "A random install ID, one per registry, is sent only when downloading from that registry."
-    );
+        show("OA checks for updates when it starts and when the Library opens.");
     const std::string panel_body = show(
-        "A random 128-bit number, made the first time you download from a registry, not when the "
-        "game starts. Each registry that asks has its own. Core Prime asks for one. It is sent "
-        "only when asking that registry for a download. Turning it off forgets it, and downloads "
-        "from that registry stop. Built-in languages and files you open keep working."
+        "A random number, made when you first download something. Each site you download from gets "
+        "its own, and only when you download from it. Turn it off in Settings and OA forgets it, "
+        "and downloads from that site stop."
     );
     const std::string on_title = show("Turn on online features");
-    const std::string on_hint = show(
-        "Check for content updates stays at Automatically, and Core Prime's install ID stays on."
-    );
+    const std::string on_hint =
+        show("OA checks for updates by itself, and you can download from Core Prime.");
     const std::string off_title = show("Not now");
     const std::string off_hint = show(
-        "Check for content updates is set to Never, and Core Prime's install ID is turned off."
+        "OA does not check for updates, and downloads from Core Prime are off. You can turn them "
+        "on in Settings."
     );
     const int32_t card_height = kit::choice_card_height();
     constexpr int32_t kGap = 16;
@@ -1175,7 +1287,6 @@ void lay_online(
         const int32_t heading_h = paragraph_height(fonts, room, heading, kit::FontRole::regular);
         const int32_t packs_h = paragraph_height(fonts, room, feature_packs, kit::FontRole::small);
         const int32_t lists_h = paragraph_height(fonts, room, feature_lists, kit::FontRole::small);
-        const int32_t id_h = paragraph_height(fonts, room, feature_id, kit::FontRole::small);
         const int32_t body_h = paragraph_height(
             fonts, std::max(column - 16, int32_t{1}), panel_body, kit::FontRole::small
         );
@@ -1186,9 +1297,8 @@ void lay_online(
             const int32_t tall = paragraph_height(fonts, hint_room, hint, kit::FontRole::small);
             return std::max(tall - kit::compact_metrics.small_line, int32_t{0});
         };
-        return kit::compact_metrics.small_line + 4 + heading_h + 6 + packs_h + 2 + lists_h + 2 +
-               id_h + 8 + panel_h + 8 + card_height * 2 + hint_extra(on_hint) +
-               hint_extra(off_hint) + 8;
+        return kit::compact_metrics.small_line + 4 + heading_h + 6 + packs_h + 2 + lists_h + 2 + 6 +
+               panel_h + 8 + card_height * 2 + hint_extra(on_hint) + hint_extra(off_hint) + 8;
     };
     const auto place_well = [&](const kit::Rect& well_rect, const SampleFit& fitted) {
         kit::PictureWellLook well;
@@ -1200,6 +1310,11 @@ void lay_online(
         scene.sample = fonts != nullptr && placed.inset.width > 8 && placed.inset.height > 8;
     };
 
+    // What the step holds stands in the middle of the band, as much room
+    // above it as below.
+    const auto centred_top = [&band](int32_t tall) {
+        return band.top + std::max((band.height - tall) / 2, int32_t{0});
+    };
     bool beside = false;
     SampleFit fitted{};
     int32_t text_left = band.left;
@@ -1220,7 +1335,8 @@ void lay_online(
         if (real_dialog && column >= 280 && well_h <= band.height &&
             column_height(column) <= band.height) {
             beside = true;
-            place_well({band.left, band.top, well_w, well_h}, fitted);
+            text_top = centred_top(std::max(well_h, column_height(column)));
+            place_well({band.left, text_top, well_w, well_h}, fitted);
             text_left = band.left + well_w + kGap;
             text_width = std::max(band.left + band.width - text_left, int32_t{1});
         }
@@ -1235,12 +1351,17 @@ void lay_online(
         const int32_t well_w = std::min(fitted.width + kChrome, std::max(band.width, int32_t{1}));
         const int32_t well_h = std::min(fitted.height + kChrome, std::max(room_h, int32_t{72}));
         const kit::Rect well_rect{
-            band.left + std::max((band.width - well_w) / 2, int32_t{0}), band.top, well_w, well_h
+            band.left + std::max((band.width - well_w) / 2, int32_t{0}),
+            centred_top(well_h + 8 + words),
+            well_w,
+            well_h
         };
         place_well(well_rect, fitted);
         text_top = well_rect.y + well_rect.height + 8;
         text_width = std::max(band.width, int32_t{1});
     }
+    if (!show_well)
+        text_top = centred_top(column_height(text_width));
 
     int32_t row = text_top;
     add_text(
@@ -1262,7 +1383,7 @@ void lay_online(
         kit::colour::text
     );
     row += 6;
-    const std::string features_text[] = {feature_packs, feature_lists, feature_id};
+    const std::string features_text[] = {feature_packs, feature_lists};
     for (const std::string& line : features_text) {
         row = add_paragraph(
             scene.list,
@@ -1636,7 +1757,7 @@ class GameRows {
             if (several)
                 rows.push_back(tick_row(game));
             if (offer.ways && (offer.ticked || !several))
-                rows.push_back(ways_row(game, several));
+                rows.push_back(ways_row(game));
             if (!lists_places(offer))
                 continue;
             for (std::size_t at = 0; at < offer.sources.size(); ++at)
@@ -1698,6 +1819,7 @@ class GameRows {
         card.title = offer.name;
         card.hint = way_line(offer);
         card.chosen = offer.ticked;
+        card.box = true;
         GameRow row;
         row.height = std::max(
             2 * kCardPad + kit::compact_metrics.regular_line + kit::compact_metrics.hint_gap +
@@ -1716,14 +1838,15 @@ class GameRows {
     }
 
     /// The ways to set a game up, side by side, wrapped where they do not fit.
-    [[nodiscard]] GameRow ways_row(std::size_t game, bool several) const {
+    /// The way in effect is marked once the game has what it needs, and
+    /// copying as soon as it is chosen, for its places show under it. A
+    /// demo that is arriving has a plain button that cancels it.
+    [[nodiscard]] GameRow ways_row(std::size_t game) const {
         const GameOffer& offer = session_.model.games[game];
         const int32_t high = kit::compact_metrics.button_height;
         std::vector<How> ways{How::locate, How::copy};
         if (offer.demo_offered)
             ways.push_back(How::demo);
-        if (several)
-            ways.push_back(How::not_now);
         std::vector<Spot> spots;
         for (const How how : ways) {
             std::string caption = way_caption(offer, how);
@@ -1743,12 +1866,29 @@ class GameRows {
         row.add = [this, game, ways, spots](int32_t top) {
             const GameOffer& shown = session_.model.games[game];
             for (std::size_t at = 0; at < ways.size(); ++at) {
+                const kit::Rect place{
+                    left_ + spots[at].x, top + spots[at].y, spots[at].width, high
+                };
+                if (ways[at] == How::demo && shown.demo_downloading) {
+                    std::vector<kit::ControlId> unused;
+                    add_button(
+                        scene_.list,
+                        unused,
+                        place,
+                        way_control(game, How::demo),
+                        offer_name(shown, way_word(How::demo)),
+                        spots[at].text,
+                        true,
+                        kit::ButtonStyle::plain
+                    );
+                    continue;
+                }
                 kit::RadioLook look;
                 look.caption = spots[at].text;
-                look.on = shown.how == ways[at];
+                look.on = shown.how == ways[at] && (ways[at] == How::copy || offer_ready(shown));
                 kit::add_radio(
                     scene_.list,
-                    {left_ + spots[at].x, top + spots[at].y, spots[at].width, high},
+                    place,
                     look,
                     way_control(game, ways[at]),
                     offer_name(shown, way_word(ways[at]))
@@ -1890,6 +2030,117 @@ std::string_view way_note(How how) noexcept {
     return "OA copies the game once. The installation is left as it is.";
 }
 
+/// One control of a question over a step: the question's own number for it,
+/// the step's number, and its automation word.
+struct QuestionPart {
+    kit::ControlId own{};
+    kit::ControlId id{};
+    std::string word{};
+};
+
+/// Lays a question over a step.
+///
+/// The step stays drawn under a dim. Only the question's buttons take the
+/// keys and the pointer: the step's own controls and its list are left out
+/// while it shows.
+///
+/// @param[in,out] scene the laid-out step
+/// @param step the step, for the automation names
+/// @param question the question
+/// @param controls its buttons, left to right, then the texts automation reads
+/// @param fonts the fonts
+void lay_question(
+    Scene& scene,
+    Step step,
+    kit::Question question,
+    const std::vector<QuestionPart>& controls,
+    const kit::Fonts* fonts
+) {
+    // The scene's focus ring marks the button the keys are on.
+    question.marked = kit::no_control;
+    const kit::PlacedQuestion placed = kit::place_question(question, fonts);
+    const kit::DisplayList box = kit::question_list(question, fonts);
+    const int32_t width = placed.width;
+    const kit::Point at{
+        std::max((scene.width - width) / 2, int32_t{0}),
+        std::max((scene.height - placed.height) / 2, int32_t{0}),
+    };
+    scene.question = {at.x, at.y, width, placed.height};
+    scene.list.controls.clear();
+    scene.list.tab_order.clear();
+    scene.list_scroll = {};
+    scene.over_from = scene.list.items.size();
+    kit::Item dim;
+    dim.role = kit::Role::blend;
+    dim.rect = {0, 0, scene.width, scene.height};
+    dim.colour = kit::colour::backdrop;
+    dim.opacity = kit::menu_backdrop_opacity;
+    scene.list.items.push_back(dim);
+    const auto part_of = [&controls](kit::ControlId own) {
+        const auto found = std::ranges::find(controls, own, &QuestionPart::own);
+        return found == controls.end() ? nullptr : &*found;
+    };
+    const auto moved = [&at](kit::Rect rect) {
+        if (rect.width > 0 && rect.height > 0)
+            rect = {rect.x + at.x, rect.y + at.y, rect.width, rect.height};
+        return rect;
+    };
+    // The question is drawn on a canvas placed at its corner, so its parts
+    // keep its own points. Its controls are moved into the window's.
+    scene.question_list.items = box.items;
+    for (kit::Item& item : scene.question_list.items) {
+        if (item.control != kit::no_control) {
+            const QuestionPart* part = part_of(item.control);
+            item.control = part != nullptr ? part->id : kit::no_control;
+        }
+    }
+    for (kit::Control control : box.controls) {
+        const QuestionPart* part = part_of(control.id);
+        if (part == nullptr)
+            continue;
+        control.id = part->id;
+        control.rect = moved(control.rect);
+        control.clip = moved(control.clip);
+        control.name = control_name(step, part->word);
+        if (control.focusable)
+            scene.list.tab_order.push_back(control.id);
+        scene.list.controls.push_back(std::move(control));
+    }
+}
+
+/// The check of the game step, a question the host gives: its code stands in
+/// a title's size, for the player reads it from here and types it elsewhere.
+///
+/// @param[in,out] scene the laid-out game step
+/// @param session the session, with a check
+/// @param frame the room
+/// @param fonts the fonts
+void lay_check(
+    Scene& scene, const Session& session, const kit::Frame& frame, const kit::Fonts* fonts
+) {
+    kit::Question question = *session.model.check;
+    question.size_class = frame.size_class;
+    std::vector<QuestionPart> controls;
+    for (std::size_t at = 0; at < question.buttons.size(); ++at)
+        controls.push_back(
+            {static_cast<kit::ControlId>(at),
+             check_id + static_cast<kit::ControlId>(at),
+             "check." + question.buttons[at].id}
+        );
+    controls.push_back({kit::notice_body, check_text_id, "check.text"});
+    controls.push_back({kit::question_code, check_code_id, "check.code"});
+    lay_question(scene, Step::game, std::move(question), controls, fonts);
+    std::vector<kit::Item>& items = scene.question_list.items;
+    const auto code = std::ranges::find(items, check_code_id, &kit::Item::control);
+    if (code == items.end())
+        return;
+    // Clear of the frame round it.
+    constexpr int32_t kClear = 4;
+    scene.code = kit::inset(code->rect, kit::Insets{kClear, kClear, kClear, kClear});
+    scene.code_text = std::move(code->text);
+    items.erase(code);
+}
+
 /// Lays the game step out: the games offered, how each is set up, and the
 /// places found to copy from.
 ///
@@ -1910,7 +2161,7 @@ void lay_game(
     const int32_t height = frame.area.height;
     const Model& model = session.model;
     std::vector<kit::ControlId> footer;
-    add_chrome(scene, footer, session, width, height, true, true, nullptr);
+    add_chrome(scene, footer, session, width, height, true, true, nullptr, fonts);
     const Band band = content_band(width, height);
     const kit::Metrics& metrics = kit::metrics_of(frame.size_class);
     int32_t column = std::min(band.width, metrics.dialog_width);
@@ -2030,78 +2281,8 @@ void lay_game(
         );
     }
     scene.list.tab_order = std::move(order);
-}
-
-/// Lays the question a changed install asks over the copying step.
-///
-/// The step stays drawn under a dim. Only the question's buttons take the
-/// keys and the pointer: the step's own controls and its list are left out
-/// while it shows.
-///
-/// @param[in,out] scene the laid-out copying step
-/// @param session the session
-/// @param frame the room
-/// @param fonts the fonts
-void lay_changed_question(
-    Scene& scene, const Session& session, const kit::Frame& frame, const kit::Fonts* fonts
-) {
-    kit::Question question = changed_question(session.model, frame.size_class);
-    // The scene's focus ring marks the button the keys are on.
-    question.marked = kit::no_control;
-    const kit::PlacedQuestion placed = kit::place_question(question, fonts);
-    const kit::DisplayList box = kit::question_list(question, fonts);
-    const int32_t width = placed.width;
-    const kit::Point at{
-        std::max((scene.width - width) / 2, int32_t{0}),
-        std::max((scene.height - placed.height) / 2, int32_t{0}),
-    };
-    scene.question = {at.x, at.y, width, placed.height};
-    scene.list.controls.clear();
-    scene.list.tab_order.clear();
-    scene.list_scroll = {};
-    scene.over_from = scene.list.items.size();
-    kit::Item dim;
-    dim.role = kit::Role::blend;
-    dim.rect = {0, 0, scene.width, scene.height};
-    dim.colour = kit::colour::backdrop;
-    dim.opacity = kit::menu_backdrop_opacity;
-    scene.list.items.push_back(dim);
-    const auto renumbered = [](kit::ControlId id) {
-        if (id == 0)
-            return changed_choose_id;
-        if (id == 1)
-            return changed_leave_id;
-        if (id == kit::notice_body)
-            return changed_text_id;
-        return kit::no_control;
-    };
-    const auto moved = [&at](kit::Rect rect) {
-        if (rect.width > 0 && rect.height > 0)
-            rect = {rect.x + at.x, rect.y + at.y, rect.width, rect.height};
-        return rect;
-    };
-    // The question is drawn on a canvas placed at its corner, so its parts
-    // keep its own points. Its controls are moved into the window's.
-    scene.question_list.items = box.items;
-    for (kit::Item& item : scene.question_list.items) {
-        if (item.control != kit::no_control)
-            item.control = renumbered(item.control);
-    }
-    for (kit::Control control : box.controls) {
-        control.id = renumbered(control.id);
-        if (control.id == kit::no_control)
-            continue;
-        control.rect = moved(control.rect);
-        control.clip = moved(control.clip);
-        control.name = control_name(
-            Step::copying,
-            control.id == changed_choose_id  ? "changed.choose"
-            : control.id == changed_leave_id ? "changed.leave"
-                                             : "changed.text"
-        );
-        scene.list.controls.push_back(std::move(control));
-    }
-    scene.list.tab_order = {changed_choose_id, changed_leave_id};
+    if (model.check)
+        lay_check(scene, session, frame, fonts);
 }
 
 /// The copy row the copying step's list follows: the bundle being copied;
@@ -2152,7 +2333,7 @@ void lay_copying(
     const int32_t width = frame.area.width;
     const int32_t height = frame.area.height;
     std::vector<kit::ControlId> order;
-    add_chrome(scene, order, session, width, height, false, true, nullptr);
+    add_chrome(scene, order, session, width, height, false, true, nullptr, fonts);
     const Band band = content_band(width, height);
     // The column is the game step's: Settings' width, centred in the band.
     const kit::Metrics& metrics = kit::metrics_of(frame.size_class);
@@ -2381,7 +2562,15 @@ void lay_copying(
     );
     scene.list.tab_order = std::move(order);
     if (!copy.changed.empty())
-        lay_changed_question(scene, session, frame, fonts);
+        lay_question(
+            scene,
+            Step::copying,
+            changed_question(session.model, frame.size_class),
+            {{0, changed_choose_id, "changed.choose"},
+             {1, changed_leave_id, "changed.leave"},
+             {kit::notice_body, changed_text_id, "changed.text"}},
+            fonts
+        );
 }
 
 /// How tall a coach card is for a body.
@@ -2759,6 +2948,12 @@ Outcome activate(Session& session, const Scene& scene, kit::ControlId id) {
         return outcome;
     case changed_leave_id:
         outcome.ask = leave_ask(session.model.leave);
+        return outcome;
+    case check_id:
+    case check_id + 1:
+    case check_id + 2:
+        outcome.ask = Ask::answer_check;
+        outcome.index = id - check_id;
         return outcome;
     case on_id:
         session.model.online_on = true;
@@ -3167,6 +3362,8 @@ Outcome key(Session& session, const Scene& scene, kit::Key pressed) {
             return outcome;
         }
     }
+    if (pressed == kit::Key::escape && session.model.step == Step::game && session.model.check)
+        return activate(session, scene, check_id + session.model.check->cancel_button);
     if (pressed == kit::Key::escape) {
         if (session.model.step == Step::copying && !session.model.copy.checked)
             outcome.ask = Ask::cancel_copy;
@@ -3332,8 +3529,12 @@ void draw(const kit::Canvas& canvas, const Scene& scene, const Session& session)
     if (scene.sample)
         draw_sample(canvas, scene.well_inset, session.model, scene.sample_class);
     kit::paint(canvas, over);
-    if (asking)
-        kit::paint(kit::placed_at(canvas, {scene.question.x, scene.question.y}), question);
+    if (!asking)
+        return;
+    const kit::Canvas box = kit::placed_at(canvas, {scene.question.x, scene.question.y});
+    kit::paint(box, question);
+    if (!scene.code_text.empty())
+        kit::draw_prominent_line(box, scene.code_text, scene.code, kit::colour::accent);
 }
 
 kit::Question changed_question(const Model& model, kit::SizeClass size_class) {

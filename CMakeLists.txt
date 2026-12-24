@@ -1779,7 +1779,8 @@ if(OA_BUILD_PLATFORM)
     PRIVATE oa-app-content oa-app-language-packs oa-app-automation-device-events
       oa-app-shell-render-host oa-app-render-pattern oa-app-shell-window-icon oa-app-shell-input
       oa-ui-game-switch oa-present-output oa-platform-game-installs oa-platform-locale oa-data-languages
-      oa-formats-png oa-options oa-app-shell-user-folder)
+      oa-formats-png oa-options oa-app-shell-user-folder oa-app-shell-web-address
+      oa-ui-engine-settings oa-ui-folder-chooser)
   # The render host calls the known pattern's picture. Its object goes into the
   # program itself: a linker that reads each archive once may pass the pattern's
   # archive before it reads the host's.

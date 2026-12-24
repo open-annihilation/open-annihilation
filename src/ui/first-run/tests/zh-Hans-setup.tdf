@@ -4,16 +4,6 @@
 // The setup's own words in Simplified Chinese, as the zh-Hans language
 // pack holds them, for the setup's size test. Keyed by the engine's English.
 
-[A random 128-bit number, made the first time you download from a registry, not when the game starts. Each registry that asks has its own. Core Prime asks for one. It is sent only when asking that registry for a download. Turning it off forgets it, and downloads from that registry stop. Built-in languages and files you open keep working.]
-	{
-	zh-Hans=一个128位的随机数，在你首次从某个内容源下载时生成，而不是在游戏启动时。每个要求它的内容源各有一个。Core Prime会要求一个。只在向该内容源请求下载时发送。关闭后即忘记它，来自该内容源的下载也会停止。内置语言和你打开的文件仍可使用。;
-	}
-
-[A random install ID, one per registry, is sent only when downloading from that registry.]
-	{
-	zh-Hans=每个内容源各有一个随机安装ID，仅在从该内容源下载时才会发送。;
-	}
-
 [Active]
 	{
 	zh-Hans=当前;
@@ -32,16 +22,6 @@
 [Cancel download]
 	{
 	zh-Hans=取消下载;
-	}
-
-[Check for content updates is set to Never, and Core Prime's install ID is turned off.]
-	{
-	zh-Hans=检查内容更新已设为从不，并且Core Prime的安装ID已关闭。;
-	}
-
-[Check for content updates stays at Automatically, and Core Prime's install ID stays on.]
-	{
-	zh-Hans=检查内容更新保持为自动，并且Core Prime的安装ID保持打开。;
 	}
 
 [Checking…]
@@ -69,11 +49,6 @@
 	zh-Hans=下载已关闭，因此语言包保持离线。;
 	}
 
-[Downloads, updates and a number only you hold]
-	{
-	zh-Hans=下载、更新，以及一个只有你持有的数字;
-	}
-
 [Get]
 	{
 	zh-Hans=获取;
@@ -97,11 +72,6 @@
 [Library]
 	{
 	zh-Hans=资源库;
-	}
-
-[Lists of what is new are checked as the game starts and when the Library opens.]
-	{
-	zh-Hans=游戏启动时以及打开资源库时，会检查有哪些新内容。;
 	}
 
 [Next]
@@ -352,4 +322,69 @@
 [{step} · {index} OF {count}]
 	{
 	zh-Hans={step} · 第{index}步，共{count}步;
+	}
+
+[A random number, made when you first download something. Each site you download from gets its own, and only when you download from it. Turn it off in Settings and OA forgets it, and downloads from that site stop.]
+	{
+	zh-Hans=一个随机数字，在你第一次下载时生成。每个下载站点都有各自的数字，并且只在你从该站点下载时发送。在设置中关闭后，OA 会忘掉它，也不再从该站点下载。;
+	}
+
+[Downloads and updates]
+	{
+	zh-Hans=下载与更新;
+	}
+
+[OA checks for updates by itself, and you can download from Core Prime.]
+	{
+	zh-Hans=OA 会自动检查更新，你也可以从 Core Prime 下载。;
+	}
+
+[OA checks for updates when it starts and when the Library opens.]
+	{
+	zh-Hans=OA 在启动和打开库时检查更新。;
+	}
+
+[OA does not check for updates, and downloads from Core Prime are off. You can turn them on in Settings.]
+	{
+	zh-Hans=OA 不检查更新，也不从 Core Prime 下载。可以在设置中开启。;
+	}
+
+[Press Locate another… to find {game}.]
+	{
+	zh-Hans=按“定位其他…”以查找 {game}。;
+	}
+
+[Press Locate… to find {game}.]
+	{
+	zh-Hans=按“定位…”以查找 {game}。;
+	}
+
+[Press Play the demo to get the demo of {game}.]
+	{
+	zh-Hans=按“玩试玩版”以获取 {game} 的试玩版。;
+	}
+
+[The copy is starting.]
+	{
+	zh-Hans=正在开始复制。;
+	}
+
+[Tick a game to go on.]
+	{
+	zh-Hans=勾选一个游戏以继续。;
+	}
+
+[Wait for the check of the copy.]
+	{
+	zh-Hans=请等待副本检查完成。;
+	}
+
+[Wait for the demo of {game} to download.]
+	{
+	zh-Hans=请等待 {game} 的试玩版下载完成。;
+	}
+
+[Wait for the language to download, or cancel it.]
+	{
+	zh-Hans=请等待语言下载完成，或取消下载。;
 	}

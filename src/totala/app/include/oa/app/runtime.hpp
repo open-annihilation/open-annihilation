@@ -1774,7 +1774,8 @@ class Runtime final : public menu::Host,
     /// It shows where the game draws no cursor of its own: without the game's
     /// cursors, while the application is inactive or its window does not hold
     /// the pointer (window_holds_pointer), and while a screen that the
-    /// system's pointer drives is open over the game (the Game files screen).
+    /// system's pointer drives is open over the game (the Game files screen,
+    /// and the last steps of a setup that began before the game was loaded).
     /// Everywhere else, in play and in the game's own menus, dialogs and
     /// message boxes, the game draws its cursor and the system's pointer is
     /// hidden.
@@ -24436,6 +24437,7 @@ class Runtime final : public menu::Host,
         std::string download_tag;        ///< the pack asked for, until it can be shown
         std::string pending_failure;     ///< a refusal, already looked up
         std::string pending_failure_tag; ///< the pack that refusal is about
+        bool system_pointer{};           ///< a setup begun before the game is on its last steps
     };
 
     FirstRunRun first_run_run_{};

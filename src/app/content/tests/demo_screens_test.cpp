@@ -70,6 +70,7 @@ struct Walk {
     Visit visit{Visit::install};
     fs::path folder;
     std::atomic<bool> progress_shown{false};
+    bool again{}; ///< the skipping player pressed the demo a second time
     Stage stage{Stage::offer};
     std::vector<PickKind> picks{};
     std::vector<fs::path> answers{}; ///< what each picker is answered with, else a cancel
@@ -248,7 +249,11 @@ struct Walk {
         }
         const auto way = [&](setup::How how) { click(scene, frame, setup::way_control(0, how)); };
         const auto* next = kit::control_of(scene.list, setup::next_id);
-        OA_CHECK(next && next->enabled == setup::games_ready(model));
+        // A check over the step leaves only its own buttons to press.
+        if (model.check)
+            OA_CHECK(next == nullptr);
+        else
+            OA_CHECK(next && next->enabled == setup::games_ready(model));
         if (visit != Visit::install && visit != Visit::skip && visit != Visit::escape) {
             refused(model, scene, frame, way);
             return;
@@ -267,11 +272,12 @@ struct Walk {
             if (line.find("HXQ7-4KP2") == std::string::npos)
                 return;
             OA_CHECK(progress_shown.load() && game.demo_downloading && !game.demo_ready);
-            if (visit == Visit::skip) {
-                stage = Stage::leave;
-                click(scene, frame, setup::skip_id);
+            // The check stands over the step, with its code and a button that opens its page.
+            OA_CHECK(model.check.has_value());
+            if (!model.check)
                 return;
-            }
+            OA_CHECK(scene.code_text == "HXQ7-4KP2");
+            OA_CHECK(kit::control_of(scene.list, setup::next_id) == nullptr);
             stage = Stage::cancelled;
             if (visit == Visit::escape) {
                 SDL_Event event{};
@@ -280,11 +286,29 @@ struct Walk {
                 event.key.down = true;
                 OA_CHECK(SDL_PushEvent(&event));
             } else
-                way(setup::How::demo);
+                click(scene, frame, setup::check_id + model.check->cancel_button);
             return;
         case Stage::cancelled: {
+            if (visit == Visit::skip && again && game.demo_downloading && !model.check) {
+                // Skip stops a demo that is arriving.
+                stage = Stage::leave;
+                click(scene, frame, setup::skip_id);
+                return;
+            }
+            if (visit == Visit::skip && model.check) {
+                click(scene, frame, setup::check_id + model.check->cancel_button);
+                again = false;
+                return;
+            }
             if (game.demo_downloading)
                 return;
+            OA_CHECK(!model.check);
+            if (visit == Visit::skip) {
+                if (!again)
+                    way(setup::How::demo);
+                again = true;
+                return;
+            }
             OA_CHECK(site.bodies(demo.path).empty() && !fs::exists(folder));
             if (visit == Visit::escape) {
                 stage = Stage::leave;
@@ -507,7 +531,7 @@ void visit_window(
             OA_CHECK(end == SetupBefore::located && walk.stage == Stage::play);
             OA_CHECK(!setup_copied_this_start() && !starts_with_setup(options));
             OA_CHECK(setup_menu_step() == setup::Step::online);
-            OA_CHECK(setup_menu_walk() == setup::Walk::welcome);
+            OA_CHECK(setup_menu_walk() == setup::Walk::located);
             // A window closed over the Library's setup closes the game under it.
             display.entry = SetupEntry::install;
             SDL_Event close{};

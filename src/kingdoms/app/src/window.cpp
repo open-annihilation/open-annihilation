@@ -543,6 +543,10 @@ bool Window::show_cursor(uint64_t identity, const oa::app::HardwareCursorPicture
     return oa::app::set_hardware_cursor(parts_->cursors, identity, picture);
 }
 
+bool Window::show_default_cursor() {
+    return SDL_SetCursor(SDL_GetDefaultCursor()) && SDL_ShowCursor();
+}
+
 bool Window::holds_cursor(uint64_t identity) const {
     return parts_->cursors.holds(identity);
 }

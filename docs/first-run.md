@@ -5,7 +5,10 @@ a folder, walks five steps before the menu: the language, where the game
 is, the copy and its check, online features, and the two buttons. The
 first three are drawn in Open Annihilation's own window, with its bundled
 fonts, and the language chosen at the first step is the language the later
-steps speak. A player who already has the game copied, or who named a
+steps speak. From the first step to the last the header says Setup and
+counts to four, the copy being part of the game step, and the type and the
+system's pointer stay the same: the game's own pointer takes over with its
+menu. Where **Next** takes no press, a line beside it says what to do. A player who already has the game copied, or who named a
 folder with `--game-dir`, sees only the welcome: the language, online
 features, and the two buttons, over the main menu, as 1 of 3, 2 of 3 and
 3 of 3. Total Annihilation: Kingdoms shows the last two of them over its
@@ -46,7 +49,7 @@ folder is removed once the copy finishes, so the game is not kept twice.
 On the welcome walk the page word is Welcome, the step is WELCOME, and the
 count is 1 of 3. The footer is **Skip**, **Back** and **Next**. On the
 five-step walk the page word is Setup, the step is LANGUAGE, and the count
-is 1 of 5. That footer's left button is **Quit** on a first start and
+is 1 of 4. That footer's left button is **Quit** on a first start and
 **Skip** on a re-run, and the same word stays through the game, the copy
 and online features. Full screen, the header shows Open Annihilation's
 app icon and its name before the page word. In a window, whose title bar
@@ -75,6 +78,9 @@ The language in use starts in the centre, in front of the cards beside it.
 A move eases to the next card over half a second, and the window draws
 every frame of that move. The place at a moment depends on how long the
 move has been running, not on how many times the window has been drawn.
+In a window too low for all of it, such as a phone's, the cards give up
+height, so the note under them ends above the footer. At Compact the cards
+beside the middle one show their badge and their own name alone.
 Cards one or two steps away stay readable. The two furthest from the
 centre show no pill, because a pill turned with those cards cannot be
 read. The centre card and the card one step to either side keep theirs.
@@ -127,7 +133,8 @@ either way, and the language stays as it was until a pack is installed.
 
 Under the carousel, a note says that other languages download from Core
 Prime and that the first download makes a random install ID, which the
-later step explains. **Next** is disabled while a download is running.
+later step explains. **Next** is disabled while a download is running, and
+the line beside it says "Wait for the language to download, or cancel it."
 Escape, and B on a controller, do nothing on this step.
 
 While the list of languages is being read, as on a first start, the line
@@ -155,7 +162,7 @@ Language comes first. A start that will show these steps does not ask for
 a folder before them: no system folder dialog, no folder locator, and no
 Game files screen.
 
-The page word is Setup, the step is THE GAME, and the count is 2 of 5.
+The page word is Setup, the step is THE GAME, and the count is 2 of 4.
 The title is "Locate Total Annihilation Game Files". The column is as wide as
 Settings. Each row is a place that was found: an installer or an
 installation, never a folder of loose files such as Downloads. When a
@@ -205,17 +212,42 @@ Over the rows are the ways to set the game up:
   from the Library, Escape is **Cancel**, which also leaves the setup.
   One demo downloads at a time; another waits for it.
 
+![The check over the game step: Check that you're a person, the page's address, the code in large letters, Cancel and Open the check.](images/first-run/person-check.png)
+
+Core Prime may ask for a check that you are a person before it hands out a
+demo. The Library's window for it then opens over the step: the page's
+address, the code to type there in large letters, **Open the check**, which
+opens the page, and **Cancel**, which stops the download, as Escape does.
+The window closes by itself once the check is passed, and the download goes
+on. A check that ran out offers **Try again**.
+
+A way is marked once it has what it needs: **Locate…** after a folder was
+found, the demo after it arrived. **Copy from a disc or installer** is marked
+as soon as it is chosen, for its places show under it.
+
 **Next** is available once every game to set up has its folder, its place
 to copy from or its demo. It says **Copy the game** while one is to be
-copied.
+copied. Until then the line beside it says what is missing: "Tick a game to
+go on.", "Press Locate… to find Total Annihilation.", "Press Locate
+another… to find …", "Press Play the demo to get the demo of …" or "Wait for
+the demo of … to download."
+
+### The folder locator
+
+![The built-in locator in a 1280 by 720 window: the places at the left, the folder's rows with the game's folder ringed, what it holds at the right, and Cancel and Use this folder in the footer.](images/folder-chooser/desktop.png)
+
+The built-in locator is drawn as large as the step it opens from, with the
+setup's buttons and its accent round the selected row. Every row and button
+is still at least 44 of the window's own points high. The folder shown is
+named by its whole path.
 
 ### The first start
 
 ![The game step of a first start: a card for each game, both ticked. Total Annihilation is copied from an installer found in Downloads, and Kingdoms plays from its own folder.](images/first-run/games.png)
 
 The title is "Choose Your Games". Total Annihilation and Total
-Annihilation: Kingdoms each have a card with a tick. Ticking one shows its
-ways under it, with **Not now** as a fourth, which unticks it. Neither is
+Annihilation: Kingdoms each have a card with a square box. Ticking one shows
+its ways under it, and unticking it leaves the game out. Neither is
 ticked to start with, and **Next** waits for one. **Next** then sets up
 each ticked game: a located folder is kept, and copies run one after the
 other. The language chosen on the first step is kept for both games.
@@ -246,7 +278,7 @@ has stayed as it was. Once the game is set up, the Library switches to it.
 
 ![Kingdoms after the check: every part says All files match.](images/first-run/kingdoms-check.png)
 
-The page word is Setup, the step is COPYING, and the count is 3 of 5. The
+The page word is Setup, the step is COPYING, and the count is still 2 of 4. The
 title is "Copying Total Annihilation", or "Copying Total Annihilation:
 Kingdoms". Under it, a line says where the
 bytes are read from. The column is the game step's, as wide as Settings.
@@ -263,7 +295,9 @@ source holds at another size than Total Annihilation 3.1c's: it is left
 out, the game plays without it, and the line names it with both sizes,
 such as "Data/2.zrb left out: 41000000 bytes, not 41229000". While the copy runs
 the footer's right-hand button is **Pause**, drawn plain. Once the check
-is done it is **Continue**, in the accent, and counts down.
+is done it is **Continue**, in the accent, and counts down. Before the copy
+runs, and while a finished copy is checked, the button takes no press and
+the line beside it says which it is.
 
 The panel ends above two centred lines at the foot of the page, "If OA
 stops, the copy carries on from here next time." and "To Documents › Open
@@ -333,23 +367,22 @@ about a changed install is Total Annihilation's alone.
 
 ## Online features
 
-![Online features: a picture of the Library's Active tab, the heading ONLINE FEATURES, three lines about downloads, the install ID panel, and the choices Turn on online features and Not now.](images/first-run/online.png)
+![Online features: a picture of the Library's Games page, the heading ONLINE FEATURES, two lines about downloads, the install ID panel, and the choices Turn on online features and Not now.](images/first-run/online.png)
 
-The page word is still Welcome. The step is ONLINE, 2 of 3. At Regular
-and Large a picture of the Library's Active tab sits beside the words, or
+On the welcome the page word is Welcome and the step is ONLINE, 2 of 3. After
+a setup it is Setup, 3 of 4. At Regular
+and Large a picture of the Library's Games page sits beside the words, or
 above them when the column is too narrow for both. It is drawn live in
-the language just chosen, from a fixed sample (the made-up mod Ridge). No
-picture of it is shipped with the game. At Compact that picture is left
-out, and the words use the whole column from the top of the page. The
-kicker is ONLINE FEATURES, then the heading "Downloads, updates and a
-number only you hold", three lines, and the install ID as
+the language just chosen, with the player's own games and the version that
+is running. No picture of it is shipped with the game. At Compact that
+picture is left out, and the words use the whole column. The step stands in
+the middle of the page, with as much room above it as below. The
+kicker is ONLINE FEATURES, then the heading "Downloads and updates", two
+lines, and what the install ID is, as
 [downloads.md](downloads.md#the-install-id) describes it:
 
 - Get language packs, mods and map packs from Core Prime.
-- Lists of what is new are checked as the game starts and when the Library
-  opens.
-- A random install ID, one per registry, is sent only when downloading from
-  that registry.
+- OA checks for updates when it starts and when the Library opens.
 
 **Turn on online features** is selected to start with. **Next** then leaves
 Check for content updates at Automatically, sets Check for updates to
@@ -361,7 +394,8 @@ language pack made on the first step. Built-in languages, and files you
 open yourself, keep working either way.
 
 **Back** returns to the language on the welcome, and to the copy on the
-five-step walk. Choosing again and pressing **Next**
+five-step walk. After a game played from its own folder, or its demo, there
+is no copy to go back to, and **Back** takes no press. Choosing again and pressing **Next**
 applies the new choice. The walk is not finished until the last step, or
 until **Skip**. **Quit** leaves it unfinished.
 
@@ -379,8 +413,8 @@ except a spotlight around both buttons. Two coach marks name them:
    interface's size, downloads and your files."
 
 On the welcome walk the panel says "THE MAIN MENU · 3 OF 3". On the
-five-step walk, after a copy on this start, it says "THE MAIN MENU · 5 OF
-5". Either way it says "Two buttons for everything Open Annihilation
+five-step walk, after a setup on this start, it says "THE MAIN MENU · 4 OF
+4". Either way it says "Two buttons for everything Open Annihilation
 adds", then: "The Library is where you get mods, map packs and languages.
 Settings is where you change how Open Annihilation looks and plays.
 Everything else on this menu is the game's own."
@@ -413,9 +447,12 @@ lists the built-in languages and the language packs those fonts can draw. A
 language chosen there is stored as the one chosen in
 [Settings](languages.md) is, and both games use it.
 
-After a setup before the game, which has asked for the language already, the
-welcome opens at online features, as 2 of 3, and **Back** returns to the
-language. **Back** is disabled on the language step, and Escape does nothing
+After a setup on this start that set up Kingdoms, that setup goes on over
+Kingdoms' menu with its last two steps, as 3 of 4 and 4 of 4, still titled
+Setup, with its **Quit**, the system's pointer and nothing to go **Back** to.
+After one that set up Total Annihilation alone, which has asked for the
+language already, the welcome opens at online features, as 2 of 3, and
+**Back** returns to the language. **Back** is disabled on the language step, and Escape does nothing
 there. **Skip**, or **Start playing** at the end, writes
 `open-annihilation.kingdoms.first-run` as `done`. Total Annihilation keeps
 its own mark, `open-annihilation.first-run`, so a player who has finished
@@ -471,8 +508,8 @@ with one of `done`, `headless check`, `preferences file`, `benchmark`,
 
 A program that presses the controls finds them as `oa.first-run.` and the
 step (`language`, `game`, `copying`, `online` or `buttons`) and the
-control. The game step's ways are `game.<game>.locate`, `.copy`, `.demo`,
-`.not-now` and, with two games, `.tick` and `.another`, where `<game>` is
+control. The game step's ways are `game.<game>.locate`, `.copy`, `.demo`
+and, with two games, `.tick` and `.another`, where `<game>` is
 `totala` or `kingdoms`. The language cards are `oa.first-run.language.card.` and the tag
 in lower case, with anything else a hyphen (`de`, `en-xa`). The rest are
 `skip`, `back`, `next`, `previous`, `next-card`, `cancel` and `retry` on

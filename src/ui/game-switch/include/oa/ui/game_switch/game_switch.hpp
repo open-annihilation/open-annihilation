@@ -239,6 +239,10 @@ struct SwitchHooks {
     /// Shows the shared words in a language a player has just chosen, before
     /// OK keeps it: "system" or a tag. Null leaves them until accept_settings.
     void (*show_language)(void*, std::string_view choice){};
+    /// Tells, once, that the setup which ran before the game was loaded set
+    /// this game up on this start, so its welcome counts on from there. Null
+    /// is no.
+    bool (*setup_continues)(){};
     /// Settings' Game Content. Without functions the page lists no files.
     GameContentHooks game_content{};
     /// The check for a new release and Settings' Updates.

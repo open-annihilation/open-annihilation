@@ -2920,8 +2920,16 @@ void OaScreens::open_tour(const prefs::Values& stored) {
     Runtime& runtime = parts.runtime;
     const auto asked = game_switch::switch_hooks().language_asked;
     first_run::Model opening;
-    opening.step =
-        asked != nullptr && asked() ? first_run::Step::online : first_run::Step::language;
+    // After a setup on this start its last two steps show here, counted and
+    // titled as the setup's others were.
+    const auto continues = game_switch::switch_hooks().setup_continues;
+    const bool goes_on = continues != nullptr && continues();
+    if (goes_on) {
+        opening.walk = first_run::Walk::located;
+        opening.leave = first_run::Leave::quit;
+    }
+    opening.step = goes_on || (asked != nullptr && asked()) ? first_run::Step::online
+                                                            : first_run::Step::language;
     opening.online_on = content::online_features_on(stored);
     parts.tour_stored = stored;
     // The packs come from the registries, which are asked as Total
@@ -2968,6 +2976,10 @@ void OaScreens::follow_online(const prefs::Values& stored) {
 
 std::optional<oa::ui::first_run::Step> OaScreens::tour_step() const {
     return parts_->tour != nullptr ? std::optional(parts_->tour->step()) : std::nullopt;
+}
+
+bool OaScreens::setup_goes_on() const {
+    return parts_->tour != nullptr && parts_->tour->walk() == first_run::Walk::located;
 }
 
 TourAnswer OaScreens::take_tour_answer() {
