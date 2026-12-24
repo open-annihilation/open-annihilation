@@ -11,9 +11,11 @@ multiplayer screens (`ShellDialogue`, a `WarRoomDialogue`).
 - The login console works over the shared login model
   (`oa/boneyards/screens/login.hpp`). The name and password are typed in the
   installed entries, the password shown as asterisks (`masked`). The server
-  list holds the master server baked into the build, by its name in the
-  build's own server list. The welcome names the Register button, which the
-  original's sentence leaves out. Okay logs in with what
+  list holds the session's own servers (`list_servers`), the selected one or
+  else the first chosen; a click on a row chooses another. A server that
+  answers may send a new list, so the list is read again when a login ends.
+  The welcome names the Register button, which the
+  original's sentence leaves out. Okay logs in to the chosen server with what
   was typed; the session's reports go to the status list, broken into rows as
   Kingdoms' own lists break them (`append_list_rows`). A refused password
   shows the original's lines and the reset address. The help line says why a

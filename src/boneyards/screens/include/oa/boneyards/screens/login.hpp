@@ -97,6 +97,8 @@ struct LoginDialog {
     bool closed;
     void* status_user{};
     void (*append_status)(void* user, const char* text){};
+    // Fills the server list again when an attempt ends; its user is `status_user`.
+    void (*refresh_servers)(void* user){};
     // 1 when REGISTER offers the in-game form beside the web page.
     int32_t registration_form{};
     // When set, REGISTER opens the registration console instead of naming it.
@@ -180,7 +182,8 @@ void login_on_result(LoginDialog* dialog, bool connected, bool cancelled);
 
 /// Returns the dialog to idle with LOGIN enabled, keeping the status lines.
 ///
-/// The client has already reported why the attempt ended.
+/// The client has already reported why the attempt ended. A server that was
+/// reached may have sent its own list, so the server list is read again.
 ///
 /// @param[in,out] dialog login dialog
 void login_on_reset(LoginDialog* dialog);

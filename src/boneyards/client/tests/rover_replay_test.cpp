@@ -121,6 +121,64 @@ fs::path scratch_directory() {
     return root;
 }
 
+// The first server the session lists, which a login screen chooses.
+std::string first_server(const BoneyardsService& service) {
+    std::string first;
+    service.list_servers(
+        service.user,
+        [](void* found, const char* location) {
+            auto& name = *static_cast<std::string*>(found);
+            if (name.empty())
+                name = location;
+        },
+        &first
+    );
+    CHECK(!first.empty());
+    return first;
+}
+
+// A login that names no server of the list reaches none, as with Rover, and
+// leaves the replay's answers for the next one.
+void test_unlisted_server() {
+    char error[0x200] = {};
+    CHECK(rover_replay_install(kAlphaReplay, error, sizeof error));
+    *rover_session() = RoverSession{};
+    BoneyardsService service = rover_session_service();
+    std::string said;
+    ServiceEvents events{};
+    events.user = &said;
+    events.login_status = [](void* user, const char* text) {
+        *static_cast<std::string*>(user) += std::string(text) + "\n";
+    };
+    service.set_events(service.user, &events);
+    CHECK(service.activate(service.user) == ActivationResult::ok);
+    const std::string listed = first_server(service);
+    LoginRequest request{};
+    request.user_name = "oa_check";
+    request.password = "secret";
+    ReplayLogin asked{};
+    for (const char* server : {"", "Nowhere"}) {
+        said.clear();
+        request.server_name = server;
+        CHECK(service.login(service.user, &request) == ServiceResult::pending);
+        pump(service, 4);
+        CHECK(said == "Server Not responding\nTry a different server or come back later\n");
+        CHECK(rover_replay_login(&asked) && std::strcmp(asked.server, server) == 0);
+        CHECK(rover_session()->record.level < SessionLevel::logged_in);
+    }
+    request.server_name = listed.c_str();
+    CHECK(service.login(service.user, &request) == ServiceResult::pending);
+    pump_until(service, [] {
+        return rover_session()->record.level == SessionLevel::dossier_loaded;
+    });
+    CHECK(rover_session()->record.level == SessionLevel::dossier_loaded);
+    CHECK(rover_replay_login(&asked) && asked.server == listed);
+    service.close(service.user);
+    pump(service, 2);
+    service.set_events(service.user, nullptr);
+    rover_replay_uninstall();
+}
+
 void test_alpha_login() {
     char error[0x200] = {};
     CHECK(rover_replay_install(kAlphaReplay, error, sizeof error));
@@ -137,6 +195,7 @@ void test_alpha_login() {
 
     screens::boneyards_open(nav, screens::ByScreen::login);
     std::snprintf(nav->login.name, sizeof nav->login.name, "guest");
+    std::snprintf(nav->login.server, sizeof nav->login.server, "%s", first_server(service).c_str());
     screens::login_on_control(&nav->login, screens::LoginControl::guest_radio);
     screens::login_on_control(&nav->login, screens::LoginControl::login_button);
     CHECK(nav->login.state == screens::LoginState::connecting);
@@ -563,6 +622,8 @@ void login(const BoneyardsService& service) {
     LoginRequest request{};
     request.user_name = "oa_check";
     request.password = "pw";
+    const std::string server = first_server(service);
+    request.server_name = server.c_str();
     CHECK(service.login(service.user, &request) == ServiceResult::pending);
 }
 
@@ -1408,6 +1469,7 @@ void test_malformed() {
 int main() {
     const fs::path root = scratch_directory();
     rover_session_configure(root.string().c_str(), "");
+    test_unlisted_server();
     test_alpha_login();
     test_alpha_planets();
     test_delay();

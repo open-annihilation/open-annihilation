@@ -199,6 +199,7 @@ void run_replay(const char* path, const char* account, int beta) {
     request.user_name = account;
     request.password = "";
     request.register_new = false;
+    request.server_name = rover_session_selected_server();
     CHECK(service.login(service.user, &request) == ServiceResult::pending);
     for (int i = 0;
          i < kLoginPumps && rover_session()->record.level != SessionLevel::dossier_loaded;

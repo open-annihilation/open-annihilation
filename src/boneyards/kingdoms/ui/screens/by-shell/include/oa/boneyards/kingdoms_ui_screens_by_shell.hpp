@@ -34,12 +34,6 @@ inline constexpr std::string_view kRegisterDeckScreen = "oa_by_register_deck";
 /// The registration form an account with BetaLoginUX can open in the game.
 inline constexpr std::string_view kRegisterFormScreen = "byregisterconsole";
 
-/// The master server baked into the build, by the name the server list gives
-/// it, which fits beside the list's scroll bar. The login goes to the entry the
-/// session's server list selects, which is this one unless the player names
-/// another list.
-inline constexpr const char* kMasterServerLabel = "CorePrime (Alpha)";
-
 /// What the Kingdoms update console's list says, in the order the lines appear.
 inline constexpr const char* kUpdatePassLines[screens::kUpdatePassLineCount] = {
     "Checking for updates...",
@@ -185,6 +179,7 @@ class ShellDialogue final : public oa::kingdoms::ui::screens_multiplayer::WarRoo
     void login_report(const char* text);
 
     /// Takes the end of a login attempt without a login: Okay logs in again.
+    /// The server list is read again, since the server may have sent its own.
     void login_ended();
 
     /// Adds kGrantedLine to the login list: the server let the player in,
@@ -219,7 +214,7 @@ class ShellDialogue final : public oa::kingdoms::ui::screens_multiplayer::WarRoo
     bool refresh(oa::formats::gui::Widget& panel, const oa::AssetStore& files) override;
 
     /// Acts on a control of the console showing. On the login console Okay
-    /// logs in with the name and password typed, Cancel leaves the War Room,
+    /// logs in to the chosen server with the name and password typed, Cancel leaves the War Room,
     /// and Register opens the web registration console. There Okay opens the
     /// page in the player's browser and InGame opens the form. The form's
     /// Okay checks what was typed and says why it cannot be sent, or that the
@@ -229,6 +224,14 @@ class ShellDialogue final : public oa::kingdoms::ui::screens_multiplayer::WarRoo
     /// @param panel the console's controls, with what the player typed
     /// @param control the control's name
     void press(oa::formats::gui::Widget& panel, std::string_view control) override;
+
+    /// Chooses the server the next login goes to. While a login is on its way
+    /// the choice stays.
+    ///
+    /// @param panel the console's controls
+    /// @param list the list box's name; only the login console's server list has a choice
+    /// @param row the row, from 0
+    void choose(oa::formats::gui::Widget& panel, std::string_view list, int32_t row) override;
 
     /// Keeps the control under the pointer, whose help line may change while
     /// the pointer rests on it.

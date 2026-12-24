@@ -104,7 +104,9 @@ void reach_login(WarRoomSession& session, uint32_t now = 0) {
 }
 
 /// Logs in as the player does: the update pass, then Okay with a name and a password.
-void login_via_console(WarRoomSession& session, uint32_t now = 0) {
+void login_via_console(
+    WarRoomSession& session, uint32_t now = 0, std::string_view server = "CorePrime (Alpha)"
+) {
     reach_login(session, now);
     auto panel = typed_login("oa_check", "secret");
     oa::boneyards::ReplayLogin asked{};
@@ -112,6 +114,7 @@ void login_via_console(WarRoomSession& session, uint32_t now = 0) {
     OA_CHECK(oa::boneyards::rover_replay_login(&asked));
     OA_CHECK(std::string_view(asked.name) == "oa_check");
     OA_CHECK(std::string_view(asked.password) == "secret");
+    OA_CHECK(std::string_view(asked.server) == server);
     // The answer comes later, so the console stays.
     OA_CHECK(session.dialogue().screen() == "byloginconsole");
 }

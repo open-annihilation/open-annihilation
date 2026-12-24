@@ -428,14 +428,9 @@ ServiceResult WarRoomSession::login(const LoginRequest& request) {
     logged_in_reported_ = false;
     dossier_reported_ = false;
     LoginRequest named = request;
-    // A null name is the list's selected entry. An empty name selects nothing,
-    // so a list given for this session is named before the login starts.
-    // A replay answers the login itself and keeps the name it was given.
-    if (named.server_name == nullptr && !status_.replay_installed && !config_.server_list.empty()) {
-        const char* selected = rover_session_selected_server();
-        if (selected != nullptr && selected[0] != '\0')
-            named.server_name = selected;
-    }
+    // A login that names no server reaches none, so it goes to the one the list selects.
+    if (named.server_name == nullptr || named.server_name[0] == '\0')
+        named.server_name = rover_session_selected_server();
     return service_.login(service_.user, &named);
 }
 

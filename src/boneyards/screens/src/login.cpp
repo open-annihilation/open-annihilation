@@ -144,6 +144,8 @@ void login_on_result(LoginDialog* d, bool connected, bool cancelled) {
 void login_on_reset(LoginDialog* d) {
     d->state = LoginState::idle;
     d->login_value = 2;
+    if (d->refresh_servers != nullptr)
+        d->refresh_servers(d->status_user);
 }
 
 } // namespace oa::boneyards::screens

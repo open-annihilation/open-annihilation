@@ -171,7 +171,8 @@ struct ShellState {
 
     std::vector<std::string> status_lines{};
     std::vector<shown::DialogueRow> update_rows{}, server_rows{}, status_rows{};
-    uint32_t status_revision{};
+    int32_t chosen_server{-1}; ///< the row of server_rows the login goes to; -1 for none
+    uint32_t server_revision{}, status_revision{};
     std::vector<shown::DialogueList> lists{};
 
     std::vector<uint16_t> bar{};
@@ -213,6 +214,34 @@ struct ShellState {
         lists = {checks};
     }
 
+    /// Reads the servers the session lists. The one it has selected is chosen,
+    /// else the first, as the shared login console chooses.
+    void read_servers() {
+        server_rows.clear();
+        chosen_server = -1;
+        const BoneyardsService* service = login.service;
+        if (service == nullptr || service->list_servers == nullptr)
+            return;
+        service->list_servers(
+            service->user,
+            [](void* rows, const char* location) {
+                if (location != nullptr && location[0] != '\0')
+                    static_cast<std::vector<shown::DialogueRow>*>(rows)->push_back({location});
+            },
+            &server_rows
+        );
+        if (server_rows.empty())
+            return;
+        const char* current =
+            service->current_server != nullptr ? service->current_server(service->user) : nullptr;
+        const auto selected = std::ranges::find_if(server_rows, [&](const auto& row) {
+            return current != nullptr && row.text == current;
+        });
+        chosen_server = selected == server_rows.end()
+                            ? 0
+                            : static_cast<int32_t>(selected - server_rows.begin());
+    }
+
     /// Shows the login console's two lists, while the login console shows.
     void show_login_lists() {
         if (console != Console::login)
@@ -222,7 +251,8 @@ struct ShellState {
         servers.control = kServerList;
         servers.shape = shown::DialogueRows::lines;
         servers.rows = server_rows;
-        servers.selected = 0;
+        servers.selected = chosen_server;
+        servers.revision = ++server_revision;
         lists = {servers, status_list(status_rows)};
     }
 
@@ -247,6 +277,7 @@ struct ShellState {
     /// Shows the login console with its opening lines.
     void show_login() {
         console = Console::login;
+        read_servers();
         status_lines.clear();
         if (saved_name.empty()) {
             for (const char* line : kFirstVisitPrompt)
@@ -367,10 +398,16 @@ struct ShellState {
         return changed;
     }
 
-    /// Logs in with the name and password typed, when both are there.
+    /// Logs in to the chosen server with the name and password typed, when both are there.
     void log_in(Widget& panel) {
         copy_field(login.name, sizeof login.name, panel::typed(panel, kNameEntry));
         copy_field(login.password, sizeof login.password, panel::typed(panel, kPasswordEntry));
+        copy_field(
+            login.server,
+            sizeof login.server,
+            chosen_server < 0 ? std::string_view{}
+                              : server_rows[static_cast<std::size_t>(chosen_server)].text
+        );
         screens::login_update_button(&login);
         if (login.login_value == 0 || login.service == nullptr || busy())
             return;
@@ -391,7 +428,6 @@ struct ShellState {
 using State = detail::ShellState;
 
 ShellDialogue::ShellDialogue() : state_(std::make_unique<State>()) {
-    state_->server_rows = {{kMasterServerLabel}};
 }
 
 ShellDialogue::~ShellDialogue() = default;
@@ -454,6 +490,9 @@ void ShellDialogue::login_report(const char* text) {
 void ShellDialogue::login_ended() {
     State& s = *state_;
     screens::login_on_reset(&s.login);
+    // The server's own list has taken the place of the one the login began with.
+    s.read_servers();
+    s.show_login_lists();
 }
 
 void ShellDialogue::login_granted() {
@@ -558,6 +597,16 @@ void ShellDialogue::press(Widget& panel, std::string_view control) {
         s.leave();
     else if (control == "Register")
         screens::login_on_control(&s.login, screens::LoginControl::register_button);
+}
+
+void ShellDialogue::choose(Widget& /*panel*/, std::string_view list, int32_t row) {
+    State& s = *state_;
+    if (s.console != Console::login || list != kServerList)
+        return;
+    if (!s.busy() && row >= 0 && static_cast<std::size_t>(row) < s.server_rows.size())
+        s.chosen_server = row;
+    // The list box has moved its choice already, so it is shown again either way.
+    s.show_login_lists();
 }
 
 void ShellDialogue::pointed(Widget& /*panel*/, std::string_view control) {

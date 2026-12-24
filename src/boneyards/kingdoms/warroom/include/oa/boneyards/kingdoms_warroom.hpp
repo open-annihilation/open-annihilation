@@ -105,7 +105,8 @@ class WarRoomSession {
 
     /// Submits a login request on an open session.
     ///
-    /// @param request account credentials and optional server location
+    /// @param request account credentials and the server's location; without one
+    ///     the login goes to the server the list selects
     /// @return service result; not_connected when the session is not open
     [[nodiscard]] oa::boneyards::ServiceResult login(const oa::boneyards::LoginRequest& request);
 

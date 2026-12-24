@@ -172,14 +172,13 @@ void report_socket_error(
     platform->lock_leave(link.lock);
 }
 
-/// Creates the link's socket and registers it with the select thread, clearing the link's error and
-/// send state.
+/// Creates the link's socket, clearing the link's error and send state.
 ///
 /// A failure is reported to the pump as a close.
 ///
 /// @param[in,out] state session block whose inbound queue receives notices
 /// @param[in,out] link link to connect
-/// @return true when the socket exists and is registered
+/// @return true when the socket exists
 bool begin_connection(RoverState& state, RoverConnection& link) {
     const RoverPlatform* platform = rover_platform();
     platform->lock_enter(link.lock);
@@ -189,18 +188,10 @@ bool begin_connection(RoverState& state, RoverConnection& link) {
     link.state = RoverLinkState::Connecting;
     link.connecting = true;
     link.connect_started_ms = platform->clock_ms();
-    bool started = false;
     link.socket = platform->tcp_create();
-    if (link.socket == OA_ROVER_SOCKET_INVALID) {
+    bool started = link.socket != OA_ROVER_SOCKET_INVALID;
+    if (!started)
         report_closed(state, link, platform->net_last_error());
-    } else if (rover_sockets_register(link.socket, link.socket_event, kLinkNetEvents) == -1) {
-        int32_t error = platform->net_last_error();
-        platform->tcp_close(link.socket);
-        link.socket = OA_ROVER_SOCKET_INVALID;
-        report_closed(state, link, error);
-    } else {
-        started = true;
-    }
     platform->lock_leave(link.lock);
     return started;
 }
@@ -220,7 +211,10 @@ bool open_socket(RoverState& state, RoverConnection& link) {
     uint32_t address = 0xffffffffu;
     platform->ipv4_parse(link.address, &address);
     bool opened = false;
-    if (!platform->tcp_connect_start(link.socket, address, link.port)) {
+    // Poll can report a hang-up on a socket that has not started connecting yet.
+    // Let the select thread see it only once the connect is under way.
+    if (!platform->tcp_connect_start(link.socket, address, link.port) ||
+        rover_sockets_register(link.socket, link.socket_event, kLinkNetEvents) == -1) {
         report_closed(state, link, platform->net_last_error());
     } else {
         link.send_counter = OA_ROVER_CIPHER_FIRST_COUNTER;

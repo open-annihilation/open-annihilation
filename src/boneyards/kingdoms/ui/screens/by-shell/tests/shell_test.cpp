@@ -76,6 +76,23 @@ void fake_cancel(void*) {
     ++asked.cancels;
 }
 
+/// The servers the test's service lists, and the one it has selected.
+struct Servers {
+    Rows listed{"CorePrime (Alpha)"};
+    std::string selected{"CorePrime (Alpha)"};
+};
+
+Servers servers;
+
+void list_servers(void*, void (*entry)(void*, const char*), void* context) {
+    for (const std::string& location : servers.listed)
+        entry(context, location.c_str());
+}
+
+const char* current_server(void*) {
+    return servers.selected.c_str();
+}
+
 oa::boneyards::BoneyardsService fake_service{};
 
 /// The rows one line takes.
@@ -728,7 +745,7 @@ void check_update_pass() {
                                                    "corner to register."
                                                })
     );
-    OA_CHECK(texts(list_of(dialogue, "ServerList")) == Rows{shell::kMasterServerLabel});
+    OA_CHECK(texts(list_of(dialogue, "ServerList")) == Rows{"CorePrime (Alpha)"});
     OA_CHECK(list_of(dialogue, "ServerList").selected == 0);
     // The login console stays as it is.
     dialogue.step();
@@ -812,8 +829,7 @@ void check_login(const oa::AssetStore& files) {
     dialogue.press(root, "Okay");
     OA_CHECK(asked.logins == 1);
     OA_CHECK(asked.name == "oa_check" && asked.password == "secret");
-    // The login goes to the entry the server list selects.
-    OA_CHECK(asked.server.empty());
+    OA_CHECK(asked.server == "CorePrime (Alpha)");
     OA_CHECK(logging_in(dialogue, files));
     // While the login is on its way Okay is greyed, and a press waits.
     OA_CHECK(dialogue.refresh(root, files) && panel::find(root, "Okay")->state == 0);
@@ -977,6 +993,65 @@ void check_logins_apart(const oa::AssetStore& files) {
     OA_CHECK(!dialogue.leaves());
     dialogue.close();
     OA_CHECK(dialogue.lists().empty() && dialogue.screen().empty());
+}
+
+/// The server list: the session's own servers, the selected one chosen when
+/// the console opens and the first without one, and the login goes to the
+/// row the player chose.
+void check_servers(const oa::AssetStore& files) {
+    asked = {};
+    const Rows both{"CorePrime (Alpha)", "Spare Yard"};
+    const auto log_in = [&](ShellDialogue& dialogue) {
+        Widget root = login_panel();
+        dialogue.opened(root, files);
+        type_in(root, "Password", "secret");
+        dialogue.press(root, "Okay");
+        return asked.server;
+    };
+    Widget panel = login_panel();
+    for (const char* selected : {"", "Spare Yard"}) {
+        servers = {both, selected};
+        ShellDialogue dialogue;
+        reach_login(dialogue, "oa_check");
+        OA_CHECK(texts(list_of(dialogue, "ServerList")) == both);
+        const int32_t opened = *selected != '\0' ? 1 : 0;
+        OA_CHECK(list_of(dialogue, "ServerList").selected == opened);
+        OA_CHECK(log_in(dialogue) == both[static_cast<std::size_t>(opened)]);
+        dialogue.login_ended();
+        // The player chooses the other one.
+        uint32_t revision = list_of(dialogue, "ServerList").revision;
+        dialogue.choose(panel, "ServerList", 1 - opened);
+        OA_CHECK(list_of(dialogue, "ServerList").selected == 1 - opened);
+        OA_CHECK(list_of(dialogue, "ServerList").revision != revision);
+        // Neither another list nor a row past the end changes the choice.
+        dialogue.choose(panel, "Status", opened);
+        dialogue.choose(panel, "ServerList", 2);
+        dialogue.choose(panel, "ServerList", -1);
+        OA_CHECK(list_of(dialogue, "ServerList").selected == 1 - opened);
+        OA_CHECK(log_in(dialogue) == both[static_cast<std::size_t>(1 - opened)]);
+        // A login on its way keeps its server, and the list is drawn so again.
+        revision = list_of(dialogue, "ServerList").revision;
+        dialogue.choose(panel, "ServerList", opened);
+        OA_CHECK(list_of(dialogue, "ServerList").selected == 1 - opened);
+        OA_CHECK(list_of(dialogue, "ServerList").revision != revision);
+    }
+    // The server that answers sends its own list, whose names the next login takes.
+    servers = {both, "Spare Yard"};
+    ShellDialogue renamed;
+    reach_login(renamed, "oa_check");
+    OA_CHECK(log_in(renamed) == "Spare Yard");
+    servers = {{"Alpha", "Spare", "Third"}, "Spare"};
+    renamed.login_report(kWrongPassword);
+    renamed.login_ended();
+    OA_CHECK((texts(list_of(renamed, "ServerList")) == Rows{"Alpha", "Spare", "Third"}));
+    OA_CHECK(list_of(renamed, "ServerList").selected == 1 && log_in(renamed) == "Spare");
+    // Without a server nothing is chosen.
+    servers = {{}, ""};
+    ShellDialogue none;
+    reach_login(none, "oa_check");
+    OA_CHECK(texts(list_of(none, "ServerList")).empty());
+    OA_CHECK(list_of(none, "ServerList").selected == -1 && log_in(none).empty());
+    servers = {};
 }
 
 // clang-format off
@@ -1714,7 +1789,7 @@ void check_login_console(oa::AssetStore& files) {
     OA_CHECK(stage.typed("Username") == "oa_check");
     OA_CHECK(stage.at("GuestLogin").state == 0);
     OA_CHECK(stage.at("Okay").state == 0);
-    OA_CHECK(stage.rows("ServerList") == Rows{shell::kMasterServerLabel});
+    OA_CHECK(stage.rows("ServerList") == Rows{"CorePrime (Alpha)"});
     OA_CHECK(
         (stage.rows("Status") == Rows{
                                      "Welcome to the Boneyards.",
@@ -1811,6 +1886,23 @@ void check_login_console(oa::AssetStore& files) {
     done.step(1);
     // With nothing under the consoles, the screens go back to the update console.
     OA_CHECK(done.on(shell::kUpdateScreen));
+
+    // A click on a row of the server list chooses the server Okay logs in to.
+    servers.listed = {"CorePrime (Alpha)", "Spare Yard"};
+    ShellDialogue spare;
+    spare.open(&fake_service, 0, "oa_check");
+    Stage picked(files, spare);
+    picked.step(screens::kUpdatePassFrames);
+    OA_CHECK(picked.rows("ServerList") == servers.listed);
+    OA_CHECK(list_of(spare, "ServerList").selected == 0);
+    picked.click(picked.row("ServerList", 1));
+    OA_CHECK(list_of(spare, "ServerList").selected == 1);
+    picked.click("Password");
+    picked.screens.type("secret");
+    (void)picked.screens.update();
+    picked.click("Okay");
+    OA_CHECK(asked.logins == 4 && asked.server == "Spare Yard");
+    servers = {};
 }
 
 /// Checks that the help line of the console in front shows its words whole.
@@ -2031,7 +2123,7 @@ void check_web_console_on_screens(oa::AssetStore& files) {
         stage.click("Cancel");
         OA_CHECK(stage.on(shell::kLoginScreen) && stage.typed("Username") == "oa_typed");
         OA_CHECK(stage.rows("Status").size() == std::size(shell::kFirstVisitPrompt));
-        OA_CHECK(stage.rows("ServerList") == Rows{shell::kMasterServerLabel});
+        OA_CHECK(stage.rows("ServerList") == Rows{"CorePrime (Alpha)"});
         stage.click("Register");
         stage.key(kEscape);
         OA_CHECK(stage.on(shell::kLoginScreen) && stage.typed("Username") == "oa_typed");
@@ -2179,6 +2271,8 @@ void check_form_on_screens(oa::AssetStore& files) {
 int main(int argc, char** argv) {
     fake_service.login = fake_login;
     fake_service.cancel_login = fake_cancel;
+    fake_service.list_servers = list_servers;
+    fake_service.current_server = current_server;
     const bool data = argc > 1 && std::string_view(argv[1]) == "--data";
     if (!data) {
         const auto home = oa::test::make_scratch_directory("oa-by-shell");
@@ -2191,6 +2285,7 @@ int main(int argc, char** argv) {
             check_update_pass();
             check_login(files);
             check_logins_apart(files);
+            check_servers(files);
             check_edges(files);
             check_web_console(files);
             check_deck_console(files);

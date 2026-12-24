@@ -6,6 +6,7 @@
 // request the game queues must reach the socket on the link thread's first
 // wake-up, woken by the queue's event and by nothing else.
 
+#include "../src/sockets.h"
 #include "../src/state.h"
 #include "oa/platform/files.hpp"
 #include "oa/platform/system.hpp"
@@ -359,6 +360,16 @@ int main() {
     oa::rover::test::scripted_server_install(
         g_fake, g_native, {kYardMasterPort, kBoneyardPort, answer, nullptr}
     );
+    // A poll before connect can report a hang-up on a newly created socket.
+    // Check the table at that instant for both legs of the login.
+    static const auto connect_start = g_fake.tcp_connect_start;
+    static std::atomic<bool> watched_before_connect{false};
+    g_fake.tcp_connect_start = [](RoverSocket socket, uint32_t address, uint16_t port) {
+        RoverNetEvents events{};
+        if (rover_sockets_collect(socket, &events) == 0)
+            watched_before_connect = true;
+        return connect_start(socket, address, port);
+    };
     g_fake.event_wait_any = counting_wait_any;
     g_fake.ipv4_lookup = lookup_numeric_only;
     rover_use_platform(&g_fake);
@@ -375,6 +386,7 @@ int main() {
         g_rover->detach();
     }
     rover_use_platform(nullptr);
+    check(!watched_before_connect, "only watch sockets once their connect has started");
 
     remove("http.log");
     remove("boneyards/serv_sav.byd");

@@ -383,6 +383,7 @@ void test_replay_dossier() {
         request.user_name = "SideCommander";
         request.password = "";
         request.register_new = false;
+        request.server_name = rover_session_selected_server();
         check(
             service.login(service.user, &request) == ServiceResult::pending,
             "the replay login is pending"

@@ -33,6 +33,10 @@
 // login's system alert callback for alerts and pages. Members, lines and
 // echoes reach only the entered room; room-list updates reach its area.
 //
+// A login goes to a server of Rover's list, by its location, as it does with
+// Rover. One that names no listed server reaches none: start_login reports
+// stage 4 failed, and no line of the file is used up.
+//
 // A replay file holds one entry per line; blank lines and lines starting
 // with '#' are ignored:
 //   delay N          pumps between a request and the replies on the lines
@@ -249,16 +253,17 @@ std::size_t rover_replay_sent_count();
 /// @return false past the last request
 bool rover_replay_sent(std::size_t index, ReplaySent* out);
 
-// The name and the password a login was asked for with. It is not one of the
+// The server, the name and the password a login was asked for with. It is not one of the
 // requests above, which a session sends once it is logged in.
 struct ReplayLogin {
+    char server[kReplaySentNameCapacity]{};
     char name[kReplaySentNameCapacity]{};
     char password[kReplaySentNameCapacity]{};
 };
 
 /// Returns the last login the installed replay was asked for.
 ///
-/// @param[out] out the login's name and password
+/// @param[out] out the login's server, name and password
 /// @return false before the first login since the replay was installed
 bool rover_replay_login(ReplayLogin* out);
 

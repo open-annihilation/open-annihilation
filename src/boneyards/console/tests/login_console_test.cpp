@@ -38,6 +38,7 @@ struct Fixture {
     oa::AssetStore assets{oa::boneyards_test::by_install()};
     oa::Palette palette{};
     const char* current{"CorePrime Alpha Test"};
+    const char* second{"CorePrime Alpha Test"};
     const char* saved{};
     int32_t rows{2};
     int32_t logins{};
@@ -61,7 +62,7 @@ void enumerate(void* context, void (*entry)(void*, const char*), void* user) {
     if (f->rows > 0)
         entry(user, "USA, West Coast");
     if (f->rows > 1)
-        entry(user, "CorePrime Alpha Test");
+        entry(user, f->second);
     entry(user, "");
 }
 
@@ -938,6 +939,35 @@ void test_login_keys(Fixture* f) {
     );
     boneyards_status_widget_destroy(widget);
 }
+
+// A server that refuses a login may have sent its own list first. The box then
+// shows that list, and the next LOGIN names the server as it stands there.
+void test_renamed_server(Fixture* f) {
+    f->rows = 2;
+    f->current = f->second;
+    StatusWidget* widget = open(f);
+    if (widget == nullptr)
+        return;
+    Window* view = widget->system.main_frame->active_screen;
+    auto* list = reinterpret_cast<screens::ByListBox*>(at(view, 0x6f, 0x96));
+    f->second = f->current = "CorePrime (Beta)";
+    {
+        ScopedServices scope(widget);
+        f->events.login_reset(f->events.user);
+        check(list->list.count == 2, "a login that ended lists each server once");
+        check(
+            std::strcmp(screens::by_list_selected_text(list), "CorePrime (Beta)") == 0,
+            "a login that ended selects the current server by its new name"
+        );
+        single_edit_set_text(reinterpret_cast<SingleEdit*>(at(view, 0x6f, 0x2c)), "test");
+        single_edit_set_text(reinterpret_cast<SingleEdit*>(at(view, 0x6f, 0x44)), "secret");
+    }
+    boneyards_status_widget_tick(widget);
+    click(widget, at(view, 0x6f, 0xf2));
+    check(std::strcmp(f->server, "CorePrime (Beta)") == 0, "the next LOGIN names that server");
+    boneyards_status_widget_destroy(widget);
+    f->second = f->current = "CorePrime Alpha Test";
+}
 } // namespace
 
 int main() {
@@ -953,6 +983,7 @@ int main() {
     test_update_pass(&fixture);
     test_login(&fixture);
     test_login_keys(&fixture);
+    test_renamed_server(&fixture);
     test_login_hints(&fixture);
     return failures == 0 ? 0 : 1;
 }

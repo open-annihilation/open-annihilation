@@ -925,6 +925,7 @@ struct Session {
         oa::boneyards::LoginRequest request{};
         request.user_name = "oa_check";
         request.password = "pw";
+        request.server_name = oa::boneyards::rover_session_selected_server();
         OA_CHECK(service.login(service.user, &request) == oa::boneyards::ServiceResult::pending);
         pump(8);
         OA_CHECK(ready);

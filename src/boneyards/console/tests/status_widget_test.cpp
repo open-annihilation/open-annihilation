@@ -1828,6 +1828,8 @@ void test_dossier_login_name(GameData* data) {
         return;
     }
 
+    screens::LoginDialog& login = widget->navigation->login;
+    std::snprintf(login.server, sizeof login.server, "%s", rover_session_selected_server());
     start_member_login(widget, "oa_check");
     for (int32_t i = 0;
          widget->system.connection_level != static_cast<int32_t>(SessionLevel::dossier_loaded) &&

@@ -64,6 +64,9 @@ constexpr int32_t kEnteredOk = 0;
 // The login progress report that confirms the login carries the user id.
 constexpr int32_t kLoginResultStage = 8;
 constexpr int32_t kLoginAccepted = 0;
+// The progress report of a server that was not reached.
+constexpr int32_t kLoginContactStage = 4;
+constexpr int32_t kLoginNotReached = 1;
 constexpr int32_t kAlertPage = 2;
 constexpr const char* kAlertCommand = "system_alert";
 constexpr const char* kUserIdKey = "user_id";
@@ -391,6 +394,7 @@ struct Script {
 
 enum class ReplyKind : uint8_t {
     progress,
+    unlisted_server,
     dossier,
     allegiances,
     census,
@@ -1618,6 +1622,10 @@ void deliver(const Reply& reply) {
             );
         break;
     }
+    case ReplyKind::unlisted_server:
+        if (g_progress != nullptr)
+            g_progress(kLoginContactStage, kLoginNotReached, 0, 0, nullptr);
+        break;
     case ReplyKind::dossier:
         deliver_dossier();
         break;
@@ -1763,10 +1771,29 @@ bool ROVER_CALL replay_reset_session() {
     return true;
 }
 
+// The server a login names, and whether Rover's list holds it.
+const char* g_named_server{};
+bool g_server_listed{};
+
+void ROVER_CALL note_listed_server(const char* location) {
+    if (location != nullptr && g_named_server != nullptr &&
+        std::strcmp(location, g_named_server) == 0)
+        g_server_listed = true;
+}
+
+bool server_listed(const char* server_name) {
+    g_named_server = server_name;
+    g_server_listed = false;
+    g_real->enumerate_areas(note_listed_server);
+    g_named_server = nullptr;
+    return g_server_listed;
+}
+
 // The login's progress reports, then the alerts no answer brings, each
-// after its delay.
+// after its delay. As with Rover, a login that names no server of the list
+// reaches none; the replay answers the next login in its place.
 bool ROVER_CALL replay_start_login(
-    const char*,
+    const char* server_name,
     const char* username,
     const char* password,
     RoverLoginProgressFn progress,
@@ -1775,9 +1802,14 @@ bool ROVER_CALL replay_start_login(
 ) {
     g_progress = progress;
     g_alert = system_alert;
+    copy_bounded(g_login.server, sizeof g_login.server, server_name);
     copy_bounded(g_login.name, sizeof g_login.name, username);
     copy_bounded(g_login.password, sizeof g_login.password, password);
     g_login_asked = true;
+    if (!server_listed(server_name)) {
+        queue(ReplyKind::unlisted_server, 0, kDefaultDelay);
+        return true;
+    }
     const int32_t login = g_next_login;
     if (g_next_login < g_script.last_login)
         ++g_next_login;

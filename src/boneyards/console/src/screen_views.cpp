@@ -363,6 +363,28 @@ void login_server_entry(void* context, const char* location) {
         );
 }
 
+/// Fills the server list with the session's servers and selects the current one, else the first.
+///
+/// @param context the LoginView
+void login_fill_servers(void* context) {
+    auto* view = static_cast<LoginView*>(context);
+    const auto& service = view->view.owner->config.service;
+    screens::by_list_box_clear(view->servers);
+    if (service.list_servers != nullptr)
+        service.list_servers(service.user, login_server_entry, view);
+    const char* current =
+        service.current_server != nullptr ? service.current_server(service.user) : nullptr;
+    for (int32_t i = 0; i < view->servers->list.count; ++i) {
+        Window* row = list_box_item(&view->servers->list, i);
+        if (i == 0)
+            view->servers->selected_item = row;
+        if (current != nullptr && std::strcmp(row->ops->state_text(row, -1), current) == 0) {
+            view->servers->selected_item = row;
+            break;
+        }
+    }
+}
+
 screens::ByListBox*
 login_list(ScreenView* view, int32_t x, int32_t y, int32_t width, int32_t height) {
     auto* list = screens::by_list_box_create(true, false);
@@ -394,6 +416,7 @@ void login_view_destroy(Window* self) {
     if (dialog.status_user == view) {
         dialog.status_user = nullptr;
         dialog.append_status = nullptr;
+        dialog.refresh_servers = nullptr;
     }
 }
 
@@ -468,20 +491,7 @@ void login_view_build(LoginView* view) {
     view->status = login_list(v, 0xd5, 0x96, 0xe5, 0x89);
     window_set_name(&view->servers->list.base, "Server List");
     window_set_name(&view->status->list.base, "Status");
-    const auto& service = v->owner->config.service;
-    if (service.list_servers != nullptr)
-        service.list_servers(service.user, login_server_entry, view);
-    const char* current =
-        service.current_server != nullptr ? service.current_server(service.user) : nullptr;
-    for (int32_t i = 0; i < view->servers->list.count; ++i) {
-        Window* row = list_box_item(&view->servers->list, i);
-        if (i == 0)
-            view->servers->selected_item = row;
-        if (current != nullptr && std::strcmp(row->ops->state_text(row, -1), current) == 0) {
-            view->servers->selected_item = row;
-            break;
-        }
-    }
+    login_fill_servers(view);
     for (int32_t i = 0; i < 3; ++i)
         view->logo[i] = image_load("Main_Console.gaf", "Login_Logo", i, screens::kWidgetKey);
     window_set_state_image(&v->base, 1, view->logo[0]);
@@ -497,6 +507,7 @@ void login_view_build(LoginView* view) {
     window_set_state(&view->password->base, dialog.password_field_value);
     dialog.status_user = view;
     dialog.append_status = login_append_status;
+    dialog.refresh_servers = login_fill_servers;
     dialog.open_registration = login_show_registration;
     dialog.registration_user = view;
     screens::login_set_status(&dialog, "Ready...");
