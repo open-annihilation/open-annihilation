@@ -13,6 +13,7 @@ import sys
 import tempfile
 
 from battle_steps import LADDER, UNSMOOTHED, check, click, key, leave_battle, scrolled, secondary
+from check_native_overlay import OK, Shown
 
 
 def fixed_start():
@@ -110,12 +111,23 @@ def controls(command):
                          preferences={r"InterfaceOptions\UseLeftClickIface": 0})
     # Open Settings from the F1 menu with the king selected, scroll down in Controls, turn
     # off Left-click orders and accept. Escape resumes the same battle.
-    # The order row stays on the shared Controls page, beside Save and Load.
+    # The first run reads where the row and OK are, so rows added or left out above do not matter.
+    settings = [key(1073741882, 58), click(76, 278),
+                click(412, 290)[:1] + [dict(kind="wheel", dx=0, dy=-9)]]
+    os.environ["OA_NOTE_LIBRARY"] = "1"
+    pictures = []
+    report = check(command, "order button's place", king + settings + [None], None,
+                   snapshot=True, pictures=pictures)
+    del os.environ["OA_NOTE_LIBRARY"]
+    shown = Shown("order button's place", report, pictures[0])
+
+    def middle(control):
+        x, y, width, height = shown.place(control)
+        return click(x + width // 2, y + height // 2)
+
     with tempfile.TemporaryDirectory() as folder:
         profile = Path(folder) / "preferences.conf"
-        scroll = click(412, 290)[:1] + [dict(kind="wheel", dx=0, dy=-9)]
-        change = [key(1073741882, 58), click(76, 278), scroll,
-                  click(518, 304), click(518, 377), key(27, 41)]
+        change = [*settings, middle("settings.left-click-orders.off"), middle(OK), key(27, 41)]
         check_secondary_move("change order button", change, preferences_file=profile)
         check_secondary_move("reload order button", [], preferences_file=profile)
 
