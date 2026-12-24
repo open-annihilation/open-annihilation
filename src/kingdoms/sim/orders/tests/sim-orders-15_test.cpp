@@ -15356,13 +15356,44 @@ void end_unset_script() {
     orders::order_construct(w.orders[3], 1, nullptr, nullptr, 0, 0, 0, 0, 0, 0, 0, 0, 0, w.env);
 }
 
+/// A player who queues without end fills the store. The newest order is refused, the queue keeps
+/// what it has, and an order a unit gives itself still finds a slot.
+void check_full_store() {
+    constexpr uint32_t ordinary = 100, spare = 4000, kept = 50;
+    constexpr uint32_t capacity = ordinary + spare;
+    static KingdomsOrder rows[capacity]{};
+    static uint8_t used[capacity]{};
+    orders::OrderStore store{rows, used, capacity, 0, spare, kept};
+    // Slot zero is never handed out. The ordinary slots go first, in order.
+    uint32_t queued = 0;
+    for (; orders::order_store_has_room(store); ++queued)
+        OA_CHECK(&orders::order_store_take(&store) == &rows[queued + 1]);
+    OA_CHECK(queued == capacity - 1 - kept);
+    for (uint32_t own = 0; own < kept; ++own)
+        OA_CHECK(used[&orders::order_store_take(&store) - rows] == 1);
+    OA_CHECK(!orders::order_store_has_room(store));
+    // A finished order gives its slot back, and a freed ordinary slot goes before a spare one.
+    for (uint32_t slot = 5; slot < 5 + kept + 1; ++slot)
+        used[slot] = 0;
+    OA_CHECK(orders::order_store_has_room(store));
+    OA_CHECK(&orders::order_store_take(&store) - rows < ordinary);
+
+    World& w = fresh_world();
+    w.store.capacity = 2;
+    w.in_use[1] = 1;
+    const auto head = w.units[0].node_list;
+    for (int32_t queue_mode : {0, 1})
+        orders::order_issue_built(
+            1, 1, w.units[0], nullptr, nullptr, 0, 0, queue_mode, 0, nullptr, nullptr, w.env
+        );
+    OA_CHECK(w.units[0].node_list == head && w.in_use[1] == 1);
+}
+
 void end_full_orders() {
     World& w = fresh_world();
     w.store.capacity = 2;
     w.in_use[1] = 1;
-    orders::order_issue_built(
-        1, 1, w.units[0], nullptr, nullptr, 0, 0, 1, 0, nullptr, nullptr, w.env
-    );
+    (void)orders::order_store_take(w.env);
 }
 
 void end_full_goals() {
@@ -16082,6 +16113,7 @@ void check_goal_marks() {
 } // namespace
 
 int main() {
+    check_full_store();
     check_build_types();
     check_saved_orders();
     check_restored_orders();

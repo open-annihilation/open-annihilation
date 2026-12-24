@@ -81,6 +81,26 @@ void init_flying_point(
     const movement::GoalHooks& links
 );
 
+/// Where a circling worker flies next, and the heading it holds there.
+struct CirclingPoint {
+    map::CellPoint point{};
+    uint16_t bearing{};
+};
+
+/// Picks a flying worker's next place on the circle around its work.
+/// Two draws spread the heading, then two spread the distance by up to seven units each way.
+/// @param[in,out] random_state match generator, drawn from four times
+/// @param from worker's position
+/// @param work point the worker circles, whose height the result keeps
+/// @param build_distance radius of the circle in world units
+/// @return the place to fly to and the heading that led there
+[[nodiscard]] CirclingPoint air_circling_point(
+    uint32_t& random_state,
+    const map::CellPoint& from,
+    const map::CellPoint& work,
+    uint16_t build_distance
+);
+
 /// Match tables for flying orders. A missing call ends the match and names it.
 struct FlyingGoalHooks {
     void* context{};

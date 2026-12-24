@@ -1,18 +1,17 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// A flying builder's repair order, and the orders the game has no code for, run by the match as its
-// order queue runs them.
+// The routines behind the orders a unit can be given, run by the match as its order queue runs them:
+// a flying builder's repair in full, the feature orders, and a routine for every order there is.
 
 #include "match_setup.hpp"
 #include "match_state.hpp"
 
 #include "oa/test/check.hpp"
 
+#include <cstdio>
 #include <filesystem>
 #include <memory>
-#include <sstream>
-#include <string>
 
 namespace {
 using namespace oa::kingdoms;
@@ -82,6 +81,7 @@ struct Yard {
         m.alerts.definition = [](void* owner, oa_ref32 id) -> const KingdomsUnitDef& {
             return static_cast<match_calls::Setup*>(owner)->definitions.at(id);
         };
+        m.order_queue.activity_hooks = &m.activity;
         m.order_queue.hooks.context = &m;
         m.order_queue.hooks.player_from_ref = [](void* owner, oa_ref32 ref) {
             return &static_cast<match_calls::Setup*>(owner)->game.players[ref - 1];
@@ -102,10 +102,12 @@ struct Yard {
     Yard(const Yard&) = delete;
     Yard& operator=(const Yard&) = delete;
 
-    int32_t run(uint8_t phase) {
+    int32_t run(uint8_t phase, uint32_t flags = 0) {
         order.state = phase;
         const auto* script = match->labels.script_at(order.kind);
-        return match_calls::order_handler(match.get(), script->handler, &match->slots[1], order, 0);
+        return match_calls::order_handler(
+            match.get(), script->handler, &match->slots[1], order, flags
+        );
     }
 };
 
@@ -119,6 +121,18 @@ void test_the_order_heals_its_target() {
     OA_CHECK(yard.pool.level < 999.0F && yard.pool.level > 998.0F);
 }
 
+/// A builder on foot goes after a target that walks off, and the repair is not over.
+void test_a_repair_follows_a_target_that_walks_off() {
+    Yard yard;
+    constexpr uint32_t walking = 4;
+    constexpr int32_t again = 4, repairing = 4, approaching = 1, tried = 3;
+    yard.order.kind = yard.match->labels.find("RepairUnit");
+    yard.match->slots[2].flags |= walking;
+    OA_CHECK(yard.run(repairing) == again);
+    OA_CHECK(yard.order.state == approaching && yard.order.extra == tried);
+    OA_CHECK(yard.match->slots[2].health == Yard::damaged);
+}
+
 /// The match's own rule decides whether the builder may repair this target at all.
 void test_a_refused_target_ends_the_order() {
     Yard yard;
@@ -128,42 +142,113 @@ void test_a_refused_target_ends_the_order() {
     OA_CHECK(yard.match->slots[2].health == Yard::damaged);
 }
 
-/// An order the game has no code for is given up, and the report names each kind once.
-void test_an_unwritten_order_is_given_up() {
+/// Every order the game registers has a routine behind it.
+void test_every_order_has_a_routine() {
+    ui::console::StatusTable labels{};
+    labels.register_orders();
+    constexpr uint8_t ready = 0; // The label of a unit without an order.
+    for (uint32_t kind = ready + 1; kind < labels.count; ++kind) {
+        const auto& row = labels.labels.at(kind);
+        if (!match_calls::order_routine(labels, row.script.handler)) {
+            std::fprintf(stderr, "The order %s has no routine.\n", row.name);
+            OA_CHECK(false);
+        }
+    }
+    constexpr uint32_t unknown = 1000;
+    OA_CHECK(!match_calls::order_routine(labels, unknown));
+}
+
+/// The game does nothing for these orders: a unit given one ends it and goes on.
+void test_orders_without_work_end_at_once() {
     Yard yard;
-    std::ostringstream report;
-    yard.match->report = &report;
-    const int32_t over = 8, first = 0;
-    std::string expected;
+    const int32_t cannot_run = 7, first = 0;
     for (const auto* name :
          {"Standby_Mine",
           "Attack_Kamikaze",
-          "AttackSpecial",
-          "Resurrect",
-          "ReclaimArea",
           "VTOL_Landing",
-          "AirStrike",
-          "VTOL_Resurrect",
-          "VTOL_Reclaim",
-          "VTOL_ReclaimArea",
-          "VTOL_SeekGuard",
           "VTOL_GetRepaired",
           "BuildWeapon",
           "SelfRepair"}) {
         yard.order.kind = yard.match->labels.find(name);
         OA_CHECK(yard.order.kind != 0);
-        OA_CHECK(yard.run(first) == over && yard.run(first) == over);
-        expected +=
-            std::string("Order ") + name + " is not implemented. Units given it do nothing.\n";
+        OA_CHECK(yard.run(first) == cannot_run);
     }
-    OA_CHECK(report.str() == expected);
+}
+
+/// The orders to clear or raise a feature run their own routine: each ends at once when it is
+/// cancelled, and an area order refuses a target.
+void test_the_feature_orders_run() {
+    constexpr uint32_t cancelled = 2;
+    constexpr int32_t over = 5, refused = 7;
+    for (const auto* name : {"Resurrect", "VTOL_Resurrect", "Reclaim", "VTOL_Reclaim"}) {
+        Yard yard;
+        yard.order.kind = yard.match->labels.find(name);
+        OA_CHECK(yard.run(0, cancelled) == over);
+    }
+    for (const auto* name : {"ReclaimArea", "VTOL_ReclaimArea"}) {
+        Yard yard;
+        yard.order.kind = yard.match->labels.find(name);
+        OA_CHECK(yard.run(0) == refused);
+    }
+}
+
+/// A player may queue more orders than the match has room for. The newest are refused, the ones
+/// before them stay, and the unit still carries its orders out.
+void test_a_full_queue_refuses_the_newest() {
+    Yard yard;
+    auto& m = *yard.match;
+    auto& queue = m.order_queue;
+    queue.game = &m.game;
+    constexpr oa_ref32 first_unit = 0x1000;
+    m.game.unit_array_begin = first_unit;
+    queue.units = m.slots.data();
+    queue.unit_count = 4;
+    queue.unit_defs = m.definitions.data();
+    queue.orders = &m.orders;
+    queue.hooks.script_at = [](void* owner, uint8_t kind) {
+        return static_cast<match_calls::Setup*>(owner)->labels.script_at(kind);
+    };
+    queue.hooks.motion_goal = [](void*, const KingdomsUnit&) { return uint32_t{0}; };
+    queue.hooks.signal_effect = [](void*, KingdomsUnit&, int32_t) {};
+    auto& flyer = m.slots[1];
+    const auto orders_of = [&] {
+        uint32_t count = 0;
+        for (auto slot = flyer.node_list; slot; slot = m.orders.orders[slot].next)
+            ++count;
+        return count;
+    };
+    const auto move = m.labels.find("VTOL_Move");
+    constexpr int32_t keep_others = 1, behind = 0;
+    const auto queue_move = [&](int32_t x) {
+        const int32_t point[] = {x, 0, 1};
+        sim::orders::order_issue_built(
+            move, keep_others, flyer, nullptr, point, 0, 0, behind, 0, nullptr, nullptr, queue
+        );
+    };
+    for (uint32_t i = 0; i < 2 * m.orders.capacity; ++i)
+        queue_move(static_cast<int32_t>(i + 1));
+    const auto held = orders_of();
+    constexpr uint32_t thousands = 5000;
+    OA_CHECK(held > thousands && held == m.orders.capacity - 1 - m.orders.kept);
+    OA_CHECK(sim::orders::order_store_take(queue).kind == 0);
+
+    // The first order is over, so there is room for another.
+    yard.order = m.orders.orders[flyer.node_list];
+    OA_CHECK(yard.order.kind == move && yard.order.pos_x == 1);
+    sim::orders::order_unlink_and_destroy(flyer, m.orders.orders[flyer.node_list], queue);
+    OA_CHECK(orders_of() == held - 1);
+    OA_CHECK(m.orders.orders[flyer.node_list].pos_x == 2);
 }
 
 } // namespace
 
 int main() {
-    test_an_unwritten_order_is_given_up();
+    test_the_feature_orders_run();
+    test_every_order_has_a_routine();
+    test_orders_without_work_end_at_once();
+    test_a_full_queue_refuses_the_newest();
     test_the_order_heals_its_target();
     test_a_refused_target_ends_the_order();
+    test_a_repair_follows_a_target_that_walks_off();
     return oa::test::check_exit_status();
 }

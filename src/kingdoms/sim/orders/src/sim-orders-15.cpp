@@ -10,6 +10,8 @@
 #include "oa/kingdoms/sim/movement/goals.hpp"
 
 #include "oa/base/bytes.hpp"
+#include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 #include "oa/data/save_orders.hpp"
 #include "oa/formats/tdf.hpp"
 #include "oa/sim/build_site.hpp"
@@ -109,27 +111,6 @@ T& must(T* table, const char* name) noexcept {
         not_implemented("script_at");
     }
     return *found;
-}
-
-KingdomsOrder& order_store_take(OrderQueueEnv& env) noexcept {
-    OrderStore* store = env.orders;
-    if (store == nullptr || store->orders == nullptr || store->in_use == nullptr ||
-        store->capacity < 2) {
-        list_full("order");
-    }
-    // Slots 1 up to capacity - 1, starting after the cursor and ending on it.
-    const uint32_t slots = store->capacity - 1u;
-    for (uint32_t step = 1; step <= slots; ++step) {
-        const uint32_t slot = (store->cursor + step - 1u) % slots + 1u;
-        if (store->in_use[slot] == 0) {
-            store->in_use[slot] = 1;
-            store->cursor = slot;
-            KingdomsOrder& order = store->orders[slot];
-            order = KingdomsOrder{};
-            return order;
-        }
-    }
-    list_full("order");
 }
 
 void order_store_release(OrderQueueEnv& env, const KingdomsOrder& order) noexcept {
@@ -610,6 +591,36 @@ StoredFlyingGoal air_goal_at_point(
     return slot;
 }
 
+CirclingPoint air_circling_point(
+    uint32_t& random_state,
+    const map::CellPoint& from,
+    const map::CellPoint& work,
+    uint16_t build_distance
+) {
+    namespace game_math = oa::base::game_math;
+    constexpr uint32_t heading_spread = 0x2492;
+    constexpr uint32_t distance_spread = 8;
+    constexpr uint32_t fixed_shift = 16;
+    const auto draw = [&](uint32_t bound) {
+        return game_math::random_bounded(random_state, bound);
+    };
+    uint32_t heading = game_math::direction(
+        game_math::wrap_sub(from.x, work.x), game_math::wrap_sub(from.z, work.z)
+    );
+    heading -= draw(heading_spread);
+    heading += draw(heading_spread);
+    const uint32_t nearer = draw(distance_spread);
+    const uint32_t farther = draw(distance_spread);
+    const auto distance = static_cast<int32_t>((build_distance - nearer + farther) << fixed_shift);
+    const auto bearing = static_cast<uint16_t>(heading);
+    return {
+        {game_math::wrap_add(work.x, game_math::sine_scaled(bearing, distance)),
+         work.y,
+         game_math::wrap_add(work.z, game_math::cosine_scaled(bearing, distance))},
+        bearing
+    };
+}
+
 void goal_store_release(GoalStore& store, uint32_t token) noexcept {
     if (token == 0 || store.in_use == nullptr || token > store.slot_count ||
         store.in_use[token - 1u] == 0) {
@@ -925,6 +936,8 @@ void order_issue_built(
         span_e = span_to[1];
         span_f = span_to[2];
     }
+    if (env.orders != nullptr && !order_store_has_room(*env.orders))
+        return;
     KingdomsOrder& order = order_store_take(env);
     order_construct(
         order,

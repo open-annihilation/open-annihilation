@@ -16,12 +16,8 @@
 #include "oa/kingdoms/sim/combat/announcements.hpp"
 #include "oa/kingdoms/sim/combat/hits.hpp"
 #include "oa/kingdoms/sim/combat/shots.hpp"
-#include "oa/kingdoms/sim/features/events.hpp"
-#include "oa/kingdoms/sim/features/objects.hpp"
-#include "oa/kingdoms/sim/features/pool.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
 #include "oa/kingdoms/sim/map/footprint.hpp"
-#include "oa/kingdoms/sim/map/terrain.hpp"
 #include "oa/kingdoms/sim/movement/class_motion.hpp"
 #include "oa/kingdoms/sim/movement/goals.hpp"
 #include "oa/kingdoms/sim/movement/grades.hpp"
@@ -39,7 +35,6 @@
 #include "oa/kingdoms/sim/orders/order_pieces.hpp"
 #include "oa/kingdoms/sim/orders/order_queue.hpp"
 #include "oa/kingdoms/sim/orders/order_text.hpp"
-#include "oa/kingdoms/sim/orders/reclaim_orders.hpp"
 #include "oa/kingdoms/sim/orders/seat_orders.hpp"
 #include "oa/kingdoms/sim/orders/squad_slots.hpp"
 
@@ -52,78 +47,6 @@
 namespace oa::kingdoms::app {
 
 namespace {
-
-/// The three words of an order's point.
-sim::map::CellPoint order_cell_point(const int32_t* point) {
-    sim::map::CellPoint where{};
-    std::memcpy(static_cast<void*>(&where), point, sizeof where);
-    return where;
-}
-
-/// Clears a feature: the unit turns to it, works it down and takes it off the map.
-int32_t
-reclaim_order(Setup& state, KingdomsUnit& unit, sim::orders::KingdomsOrder& order, uint32_t flags) {
-    namespace orders = sim::orders;
-    const auto& objects = state.feature_objects;
-    orders::ReclaimEnv env{};
-    env.random_state = state.env.draw_state;
-    env.queue = &state.order_queue;
-    env.features = objects.definitions.data();
-    env.feature_count = static_cast<uint32_t>(objects.definitions.size());
-    env.feature_anims = objects.animations.data();
-    env.feature_anim_count = static_cast<uint32_t>(objects.animations.size());
-    auto& hooks = env.hooks;
-    hooks.context = &state;
-    hooks.feature_at = [](void* owner, const int32_t* point, uint32_t* cell, uint32_t* footprint) {
-        const auto& active = match(owner).feature_objects;
-        return sim::features::sim_feature_at_point(
-            active.game, active.plots, active.definitions, order_cell_point(point), cell, footprint
-        );
-    };
-    hooks.plot_at = [](void* owner, const int32_t* point) {
-        const auto& active = match(owner).feature_objects;
-        return sim::map::map_plot_cell_at_world(active.game, active.plots, order_cell_point(point));
-    };
-    hooks.feature_ready = [](void* owner, const sim::map::MapPlot* plot) {
-        const auto& active = match(owner).feature_objects;
-        return static_cast<uint8_t>(orders::feature_low_byte_mark(
-            plot, active.game, active.definitions.data(), active.animations.data()
-        ));
-    };
-    hooks.ground_height = [](void* owner, const int32_t* point) {
-        const auto& active = match(owner).feature_objects;
-        return sim::map::map_ground_height(active.game, active.plots, order_cell_point(point));
-    };
-    hooks.start_script =
-        [](void* owner, uint32_t script, const char* name, int32_t callback, int32_t immediate) {
-            auto& calls = match(owner).activity;
-            calls.start_script(calls.context, script, name, callback, immediate);
-        };
-    hooks.unit_chatter = unit_chatter;
-    hooks.gate_order = [](void*, KingdomsUnit& actor, orders::KingdomsOrder& piece, uint32_t bits) {
-        return orders::sim_mark_unless_script_bit(actor, piece, bits);
-    };
-    hooks.clear_weapon_busy = [](void* owner, KingdomsUnit& actor, uint8_t slot) {
-        sim::combat::sim_clear_weapon_busy(actor, slot, {owner, clear_target});
-    };
-    hooks.motion_word = [](void* owner, uint32_t ref) {
-        return match(owner).motions.at(ref - 1).flags;
-    };
-    hooks.emit_burst = [](void* owner, uint32_t machine, int32_t direction, int32_t sequence) {
-        emit_build_effect(owner, machine, direction, sequence);
-    };
-    hooks.store_decompose_time = [](void*, sim::features::FeatureAnimation& anim, uint32_t time) {
-        anim.decompose_time = time;
-    };
-    hooks.send_feature = [](void* owner, KingdomsUnit& actor, const int32_t* point) {
-        (void)sim::features::net_send_map_tile_followup(
-            match(owner).feature_events, actor, order_cell_point(point)
-        );
-    };
-    return orders::sim_order_resurrect(
-        env, state.game, unit, *unit_definition(&state, unit), order, flags
-    );
-}
 
 /// The map addresses a unit by slot, the queue by its packed reference.
 int32_t sample_flight_goal(Setup& state, oa_ref32 token, sim::map::CellPoint& point) {
@@ -494,6 +417,173 @@ std::span<const oa_ref32> patrol_targets(
     return std::span(active.repair_units).first(count);
 }
 
+namespace {
+
+using sim::orders::KingdomsOrder;
+
+template <GroundAction Action>
+int32_t on_ground(Setup& state, KingdomsUnit& unit, KingdomsOrder& order, uint32_t flags) {
+    return ground_order(state, unit, order, flags, Action);
+}
+
+template <ConstructionKind Kind>
+int32_t on_site(Setup& state, KingdomsUnit& unit, KingdomsOrder& order, uint32_t flags) {
+    return construction_order(state, unit, order, flags, Kind);
+}
+
+template <FeatureAction Action>
+int32_t on_feature(Setup& state, KingdomsUnit& unit, KingdomsOrder& order, uint32_t flags) {
+    return feature_order(state, unit, order, flags, Action);
+}
+
+int32_t turn_to_heading(Setup& state, KingdomsUnit& unit, KingdomsOrder& order, uint32_t flags) {
+    sim::orders::SeatEnv turn{};
+    turn.hooks.context = &state;
+    turn.hooks.definition_of = state.sight.definition;
+    turn.hooks.motion_from = [](void* context, uint32_t ref) {
+        return &match(context).motions.at(ref - 1);
+    };
+    turn.hooks.set_heading = [](void* context, uint32_t ref, uint16_t heading) {
+        auto& active = match(context);
+        auto& motion = active.motions.at(ref - 1);
+        sim::movement::set_rest_heading(
+            motion, active.env.motion.local_navigator(motion.navigator), heading
+        );
+    };
+    turn.hooks.clear_heading = [](void* context, uint32_t ref) {
+        auto& active = match(context);
+        auto& motion = active.motions.at(ref - 1);
+        sim::movement::clear_rest_heading(
+            motion, active.env.motion.local_navigator(motion.navigator)
+        );
+    };
+    return sim::orders::sim_order_turn(unit, order, flags, state.game, turn);
+}
+
+template <bool Active>
+int32_t set_active(Setup& state, KingdomsUnit& unit, KingdomsOrder& order, uint32_t flags) {
+    namespace orders = sim::orders;
+    orders::OrderEnv activity{};
+    activity.hooks.context = &state;
+    activity.hooks.send_activity = send_order_activity;
+    // The order table names the on and off actions in this order.
+    const auto step = Active ? orders::sim_order_attack_no_move : orders::sim_order_activate;
+    return step(activity, unit, *unit_definition(&state, unit), order, flags);
+}
+
+template <bool Cloaked>
+int32_t set_cloak(Setup& state, KingdomsUnit& unit, KingdomsOrder& order, uint32_t flags) {
+    namespace orders = sim::orders;
+    orders::OrderEnv activity{};
+    activity.hooks.context = &state;
+    activity.hooks.start_script = [](void* owner, uint32_t ref, const char* name) {
+        auto& calls = match(owner).activity;
+        calls.start_script(calls.context, ref, name, 0, 0);
+    };
+    const auto step = Cloaked ? orders::sim_order_deactivate : orders::sim_order_cloak_on;
+    return step(activity, unit, *unit_definition(&state, unit), order, flags);
+}
+
+/// A factory keeps its rally orders for units completing production.
+int32_t rally(Setup& state, KingdomsUnit& unit, KingdomsOrder& order, uint32_t flags) {
+    return sim::combat::sim_order_weapon_wait(unit, order, flags, state.shot_env);
+}
+
+/// The game names a few orders and does nothing for them: a unit ends one at once.
+int32_t without_work(Setup&, KingdomsUnit&, KingdomsOrder&, uint32_t) {
+    constexpr int32_t cannot_run = 7;
+    return cannot_run;
+}
+
+struct NamedRoutine {
+    const char* name{};
+    OrderRoutine run{};
+};
+
+/// The routine of every order. Orders that share one are listed under the first name.
+constexpr NamedRoutine order_routines[] = {
+    {"Standing_MoveOrder", on_ground<GroundAction::standing_move>},
+    {"Standing_FireOrder", on_ground<GroundAction::standing_fire>},
+    {"Standing_UnitOrder", on_ground<GroundAction::stance>},
+    {"Stop", on_ground<GroundAction::stop>},
+    {"Paralyze", on_ground<GroundAction::paralyze>},
+    {"SelfDestruct", on_ground<GroundAction::self_destruct>},
+    {"VTOL_StepOut", on_ground<GroundAction::air_step_out>},
+    {"Move_Seek_Pickup", on_ground<GroundAction::seek_pickup>},
+    {"VTOL_Pickup", on_ground<GroundAction::air_pickup>},
+    {"VTOL_Unload", on_ground<GroundAction::air_unload>},
+    {"VTOL_Follow", on_ground<GroundAction::air_follow>},
+    {"AirToGround", on_ground<GroundAction::strafe>},
+    {"VTOL_Evade", on_ground<GroundAction::evade>},
+    {"VTOL_SeekAttack", on_ground<GroundAction::seek_attack>},
+    {"AirToAir", on_ground<GroundAction::air_strike>},
+    {"AirToGroundHover", on_ground<GroundAction::hover>},
+    {"VTOL_Patrol", on_ground<GroundAction::air_patrol>},
+    {"VTOL_LandIfCan", on_ground<GroundAction::air_land>},
+    {"VTOL_Standby", on_ground<GroundAction::air_standby>},
+    {"VTOL_Move_Formation", on_ground<GroundAction::air_formation>},
+    {"VTOL_Move", on_ground<GroundAction::fly>},
+    {"Move_Ground", on_ground<GroundAction::move>},
+    {"Follow_Ground", on_ground<GroundAction::follow>},
+    {"Guard_NoMove", on_ground<GroundAction::guard>},
+    {"Ground_Pickup", on_ground<GroundAction::pickup>},
+    {"Ground_Unload", on_ground<GroundAction::unload>},
+    {"BeCarried", on_ground<GroundAction::carried>},
+    {"GetBuilt", on_ground<GroundAction::construction>},
+    {"Park", on_ground<GroundAction::park>},
+    {"Patrol", on_ground<GroundAction::patrol>},
+    {"Move_Ground_Formation", on_ground<GroundAction::formation>},
+    {"Standby_Wander", on_ground<GroundAction::wander>},
+    {"Standby", on_ground<GroundAction::standby>},
+    {"MakeSelectable", on_ground<GroundAction::selectable>},
+    {"Wait", on_ground<GroundAction::wait>},
+    {"WaitForAttack", on_ground<GroundAction::watch>},
+    {"Attack_NoMove", on_ground<GroundAction::stationary_attack>},
+    {"Attack_Melee", on_ground<GroundAction::melee>},
+    {"Suppress", on_ground<GroundAction::suppress>},
+    {"Attack_Chase", on_ground<GroundAction::chase>},
+    {"AttackUType", on_ground<GroundAction::attack_type>},
+    {"VTOL_HelpBuild", on_site<ConstructionKind::flying_help>},
+    {"VTOL_MobileBuild", on_site<ConstructionKind::flying>},
+    {"VTOL_RepairUnit", on_site<ConstructionKind::flying_repair>},
+    {"MobileBuild", on_site<ConstructionKind::mobile>},
+    {"HelpBuild", on_site<ConstructionKind::help>},
+    {"RepairUnit", on_site<ConstructionKind::repair>},
+    {"QMove", rally},
+    {"BuildingBuild", on_site<ConstructionKind::building>},
+    {"Resurrect", on_site<ConstructionKind::resurrect>},
+    {"VTOL_Resurrect", on_site<ConstructionKind::flying_resurrect>},
+    {"Reclaim", on_feature<FeatureAction::reclaim>},
+    {"ReclaimArea", on_feature<FeatureAction::reclaim_area>},
+    {"VTOL_Reclaim", on_feature<FeatureAction::flying_reclaim>},
+    {"VTOL_ReclaimArea", on_feature<FeatureAction::flying_reclaim_area>},
+    {"FacingNoFormation", turn_to_heading},
+    {"Activate", set_active<true>},
+    {"Deactivate", set_active<false>},
+    {"Cloak_On", set_cloak<true>},
+    {"Cloak_Off", set_cloak<false>},
+    {"AttackSpecial", on_ground<GroundAction::special_attack>},
+    {"AirStrike", on_ground<GroundAction::bombing>},
+    {"VTOL_SeekGuard", on_ground<GroundAction::seek_guard>},
+    {"Standby_Mine", without_work},
+    {"Attack_Kamikaze", without_work},
+    {"BuildWeapon", without_work},
+    {"SelfRepair", without_work},
+    {"VTOL_Landing", without_work},
+    {"VTOL_GetRepaired", without_work},
+};
+
+} // namespace
+
+OrderRoutine order_routine(const ui::console::StatusTable& labels, uint32_t handler) noexcept {
+    for (const auto& row : order_routines) {
+        const auto* script = labels.script_at(labels.find(row.name));
+        if (script && script->handler == handler)
+            return row.run;
+    }
+    return nullptr;
+}
+
 int32_t order_handler(
     void* owner,
     uint32_t handler,
@@ -502,171 +592,12 @@ int32_t order_handler(
     uint32_t flags
 ) {
     auto& state = match(owner);
-    const auto handles = [&](const char* name) {
-        const auto* script = state.labels.script_at(state.labels.find(name));
-        return script && script->handler == handler;
-    };
     if (!unit)
         records::not_implemented("missing order unit");
-    const auto ground = [&](GroundAction action) {
-        return ground_order(state, *unit, order, flags, action);
-    };
-    if (handles("Standing_MoveOrder"))
-        return ground(GroundAction::standing_move);
-    if (handles("Standing_FireOrder"))
-        return ground(GroundAction::standing_fire);
-    if (handles("Standing_UnitOrder"))
-        return ground(GroundAction::stance);
-    if (handles("Stop"))
-        return ground(GroundAction::stop);
-    if (handles("Paralyze"))
-        return ground(GroundAction::paralyze);
-    if (handles("SelfDestruct"))
-        return ground(GroundAction::self_destruct);
-    if (handles("VTOL_StepOut") || handles("VTOL_StepOutStandby") ||
-        handles("VTOL_StepOutNoFormation"))
-        return ground(GroundAction::air_step_out);
-    if (handles("Move_Seek_Pickup"))
-        return ground(GroundAction::seek_pickup);
-    if (handles("VTOL_Pickup"))
-        return ground(GroundAction::air_pickup);
-    if (handles("VTOL_Unload"))
-        return ground(GroundAction::air_unload);
-    if (handles("VTOL_Follow"))
-        return ground(GroundAction::air_follow);
-    if (handles("AirToGround"))
-        return ground(GroundAction::strafe);
-    if (handles("VTOL_Evade"))
-        return ground(GroundAction::evade);
-    if (handles("VTOL_SeekAttack"))
-        return ground(GroundAction::seek_attack);
-    if (handles("AirToAir"))
-        return ground(GroundAction::air_strike);
-    if (handles("AirToGroundHover"))
-        return ground(GroundAction::hover);
-    if (handles("VTOL_Patrol"))
-        return ground(GroundAction::air_patrol);
-    if (handles("VTOL_LandIfCan"))
-        return ground(GroundAction::air_land);
-    if (handles("VTOL_Standby"))
-        return ground(GroundAction::air_standby);
-    if (handles("VTOL_Move_Formation"))
-        return ground(GroundAction::air_formation);
-    if (handles("VTOL_Move"))
-        return ground(GroundAction::fly);
-    if (handles("Move_Ground"))
-        return ground(GroundAction::move);
-    if (handles("Follow_Ground"))
-        return ground(GroundAction::follow);
-    if (handles("Guard_NoMove"))
-        return ground(GroundAction::guard);
-    if (handles("Ground_Pickup"))
-        return ground(GroundAction::pickup);
-    if (handles("Ground_Unload"))
-        return ground(GroundAction::unload);
-    if (handles("BeCarried"))
-        return ground(GroundAction::carried);
-    if (handles("GetBuilt"))
-        return ground(GroundAction::construction);
-    if (handles("Park"))
-        return ground(GroundAction::park);
-    if (handles("Patrol"))
-        return ground(GroundAction::patrol);
-    if (handles("Move_Ground_Formation"))
-        return ground(GroundAction::formation);
-    if (handles("Standby_Wander"))
-        return ground(GroundAction::wander);
-    if (handles("Standby"))
-        return ground(GroundAction::standby);
-    if (handles("MakeSelectable"))
-        return ground(GroundAction::selectable);
-    if (handles("Wait"))
-        return ground(GroundAction::wait);
-    if (handles("WaitForAttack"))
-        return ground(GroundAction::watch);
-    if (handles("Attack_NoMove"))
-        return ground(GroundAction::stationary_attack);
-    if (handles("Attack_Melee"))
-        return ground(GroundAction::melee);
-    if (handles("Suppress"))
-        return ground(GroundAction::suppress);
-    if (handles("Attack_Chase"))
-        return ground(GroundAction::chase);
-    if (handles("AttackUType"))
-        return ground(GroundAction::attack_type);
-    if (handles("FacingNoFormation")) {
-        sim::orders::SeatEnv turn{};
-        turn.hooks.context = &state;
-        turn.hooks.definition_of = state.sight.definition;
-        turn.hooks.motion_from = [](void* context, uint32_t ref) {
-            return &match(context).motions.at(ref - 1);
-        };
-        turn.hooks.set_heading = [](void* context, uint32_t ref, uint16_t heading) {
-            auto& active = match(context);
-            auto& motion = active.motions.at(ref - 1);
-            sim::movement::set_rest_heading(
-                motion, active.env.motion.local_navigator(motion.navigator), heading
-            );
-        };
-        turn.hooks.clear_heading = [](void* context, uint32_t ref) {
-            auto& active = match(context);
-            auto& motion = active.motions.at(ref - 1);
-            sim::movement::clear_rest_heading(
-                motion, active.env.motion.local_navigator(motion.navigator)
-            );
-        };
-        return sim::orders::sim_order_turn(*unit, order, flags, state.game, turn);
-    }
-    const bool activate = handles("Activate");
-    if (activate || handles("Deactivate")) {
-        namespace orders = sim::orders;
-        orders::OrderEnv activity{};
-        activity.hooks.context = &state;
-        activity.hooks.send_activity = send_order_activity;
-        // The order table names the on and off actions in this order.
-        const auto step = activate ? orders::sim_order_attack_no_move : orders::sim_order_activate;
-        return step(activity, *unit, *unit_definition(&state, *unit), order, flags);
-    }
-    const bool cloak = handles("Cloak_On");
-    if (cloak || handles("Cloak_Off")) {
-        namespace orders = sim::orders;
-        orders::OrderEnv activity{};
-        activity.hooks.context = &state;
-        activity.hooks.start_script = [](void* owner, uint32_t ref, const char* name) {
-            auto& calls = match(owner).activity;
-            calls.start_script(calls.context, ref, name, 0, 0);
-        };
-        const auto step = cloak ? orders::sim_order_deactivate : orders::sim_order_cloak_on;
-        return step(activity, *unit, *unit_definition(&state, *unit), order, flags);
-    }
-    if (handles("VTOL_HelpBuild"))
-        return construction_order(state, *unit, order, flags, ConstructionKind::flying_help);
-    if (handles("VTOL_MobileBuild"))
-        return construction_order(state, *unit, order, flags, ConstructionKind::flying);
-    if (handles("VTOL_RepairUnit"))
-        return construction_order(state, *unit, order, flags, ConstructionKind::flying_repair);
-    if (handles("MobileBuild"))
-        return construction_order(state, *unit, order, flags, ConstructionKind::mobile);
-    if (handles("HelpBuild"))
-        return construction_order(state, *unit, order, flags, ConstructionKind::help);
-    if (handles("RepairUnit"))
-        return construction_order(state, *unit, order, flags, ConstructionKind::repair);
-    // A factory keeps its rally orders for units completing production.
-    if (handles("QMove") || handles("QPatrol"))
-        return sim::combat::sim_order_weapon_wait(*unit, order, flags, state.shot_env);
-    if (handles("BuildingBuild"))
-        return construction_order(state, *unit, order, flags, ConstructionKind::building);
-    if (handles("Reclaim"))
-        return reclaim_order(state, *unit, order, flags);
-    // The unit gives this order up and goes on with its next.
-    constexpr int32_t order_dropped = 8;
-    if (!state.unwritten_orders.test(order.kind)) {
-        state.unwritten_orders.set(order.kind);
-        if (state.report)
-            *state.report << "Order " << state.labels.labels.at(order.kind).name
-                          << " is not implemented. Units given it do nothing.\n";
-    }
-    return order_dropped;
+    const auto routine = order_routine(state.labels, handler);
+    if (!routine)
+        records::not_implemented(state.labels.labels.at(order.kind).name);
+    return routine(state, *unit, order, flags);
 }
 
 void bind_order_goals(Setup& setup) {

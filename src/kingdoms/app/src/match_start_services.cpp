@@ -166,6 +166,9 @@ void bind_services(Setup& setup) {
             // The idle pass reads this byte as an order index. A name that is
             // not in the order table stays zero and queues nothing.
             def.mission = active.labels.find(assets.mission.c_str());
+            // The unit a corpse becomes when this type animates it.
+            def.animate_type =
+                assets.animate_type.empty() ? 0 : mission_type(owner, assets.animate_type.c_str());
             def.corpse = remains(assets.corpse);
             def.stone = remains(assets.stone);
             def.frozen = remains(assets.frozen);

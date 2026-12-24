@@ -145,22 +145,7 @@ void set_marks(KingdomsOrder& order, int32_t x, int32_t z) noexcept {
 }
 
 KingdomsOrder& take_slot(OrderEnv& env) noexcept {
-    OrderStore* store = env.orders;
-    if (store == nullptr || store->orders == nullptr || store->in_use == nullptr ||
-        store->capacity < 2)
-        list_full("order");
-    const uint32_t slots = store->capacity - 1u;
-    for (uint32_t step = 1; step <= slots; ++step) {
-        const uint32_t slot = (store->cursor + step - 1u) % slots + 1u;
-        if (store->in_use[slot] == 0) {
-            store->in_use[slot] = 1;
-            store->cursor = slot;
-            KingdomsOrder& made = store->orders[slot];
-            made = KingdomsOrder{};
-            return made;
-        }
-    }
-    list_full("order");
+    return order_store_take(env.orders);
 }
 
 KingdomsOrder& make_order(OrderEnv& env, const OrderSpec& spec) noexcept {

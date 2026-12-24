@@ -19,6 +19,7 @@ add_library(oa-kingdoms-sim-orders
   src/sim-orders-13.cpp
   src/sim-orders-14.cpp
   src/sim-orders-15.cpp
+  src/order_store.cpp
   src/sim-orders-16.cpp
   src/sim-orders-17.cpp
   src/flying_goal.cpp

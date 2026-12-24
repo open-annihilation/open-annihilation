@@ -32,6 +32,7 @@ target_sources(oa-kingdoms-app PRIVATE src/runtime_startup.cpp src/runtime_prese
 target_sources(oa-kingdoms-app PRIVATE src/match_setup.cpp src/match_story.cpp src/match_load.cpp
   src/match_unit_hooks.cpp src/match_models.cpp src/match_sound.cpp src/match_ground.cpp
   src/match_paths.cpp src/match_orders.cpp src/match_construction.cpp src/match_ground_order.cpp
+  src/match_feature_orders.cpp
   src/match_owner_stream.cpp src/match_death.cpp src/match_victory.cpp src/match_playback.cpp
   src/match_start.cpp src/match_start_world.cpp src/match_start_services.cpp
   src/match_start_terrain.cpp src/match_start_session.cpp

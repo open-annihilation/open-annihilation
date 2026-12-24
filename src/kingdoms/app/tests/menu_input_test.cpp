@@ -1714,6 +1714,20 @@ void the_input_file_is_read_step_by_step() {
         OA_CHECK(order[2].target == 31 && order[2].slot == 9 && !order[2].unload);
         OA_CHECK(order[3].unload && order[3].x == 6 && order[3].z == 7 && order[3].target == 0);
     }
+    const auto cleared = read_input_script(
+        R"({"steps":[],"moves":[{"tick":2,"slot":8,"x":4,"z":5,"clear":true},)"
+        R"({"tick":3,"slot":8,"x":4,"z":5,"to_x":9,"to_z":11,"clear":true},)"
+        R"({"tick":4,"slot":9,"target":31,"guard":true},)"
+        R"({"tick":5,"slot":9,"x":7,"z":8,"strike":true}]})"
+    );
+    OA_CHECK(cleared.problem.empty() && cleared.moves.size() == 4);
+    if (cleared.moves.size() == 4) {
+        const auto& order = cleared.moves;
+        OA_CHECK(order[0].clear && !order[0].area && order[0].x == 4 && order[0].z == 5);
+        OA_CHECK(order[1].clear && order[1].area && order[1].to_x == 9 && order[1].to_z == 11);
+        OA_CHECK(order[2].guard && order[2].target == 31 && !order[2].clear);
+        OA_CHECK(order[3].strike && order[3].x == 7 && order[3].z == 8 && !order[3].guard);
+    }
     const auto moves = read_input_script(
         R"({"steps":[],"moves":[{"tick":1,"slot":5,"x":42,"z":18},{"tick":29,"slot":7,"x":0,"z":4,"build":"ARAWALL"}]})"
     );
@@ -1755,6 +1769,15 @@ void the_input_file_is_read_step_by_step() {
           R"([{"tick":1,"slot":1,"target":0}])",
           R"([{"tick":1,"slot":1,"target":5,"x":4,"z":3}])",
           R"([{"tick":1,"slot":1,"unload":true}])",
+          R"([{"tick":1,"slot":1,"clear":true}])",
+          R"([{"tick":1,"slot":1,"x":4,"z":3,"clear":false}])",
+          R"([{"tick":1,"slot":1,"x":4,"z":3,"clear":true,"unload":true}])",
+          R"([{"tick":1,"slot":1,"x":4,"z":3,"to_x":5,"to_z":6}])",
+          R"([{"tick":1,"slot":1,"x":4,"z":3,"to_x":5,"clear":true}])",
+          R"([{"tick":1,"slot":1,"strike":true}])",
+          R"([{"tick":1,"slot":1,"x":4,"z":3,"strike":true,"clear":true}])",
+          R"([{"tick":1,"slot":1,"guard":true}])",
+          R"([{"tick":1,"slot":1,"target":2,"guard":1}])",
           R"([{"tick":1,"slot":1,"x":4,"z":3,"unload":true,"build":"VERAT"}])"})
         OA_CHECK(
             !read_input_script(std::string(R"({"steps":[],"moves":)") + bad + "}").problem.empty()

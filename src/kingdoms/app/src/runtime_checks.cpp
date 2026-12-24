@@ -173,6 +173,10 @@ bool issue_ground_order(
         out << "ATTACK";
     else if (command == unload_mode)
         out << "UNLOAD";
+    else if (command == reclaim_mode)
+        out << "CLEAR";
+    else if (command == guard_mode)
+        out << "GUARD";
     else
         out << "MOVE";
     out << " slot " << unit.slot_index << " " << state.labels.labels.at(kind).name;
@@ -182,6 +186,32 @@ bool issue_ground_order(
         out << " target XYZ " << position[0] << ',' << position[1] << ',' << position[2] << '\n';
     return true;
 }
+
+namespace {
+
+/// Gives a local unit the order to clear every feature between two cells.
+bool issue_area_order(
+    Setup& state, uint32_t slot, sim::map::CellPoint from, sim::map::CellPoint to, std::ostream& out
+) {
+    constexpr int32_t world_pixel = 1 << 16;
+    auto& unit = state.slots[slot];
+    const auto from_height = sim::map::map_ground_height(state.game, state.env.plots, from);
+    const auto to_height = sim::map::map_ground_height(state.game, state.env.plots, to);
+    if (unit.seat_byte != state.game.local_seat || from_height < 0 || to_height < 0)
+        return false;
+    from.y = from_height * world_pixel;
+    to.y = to_height * world_pixel;
+    const auto kind = choose_match_script(&state, reclaim_mode, unit, nullptr, nullptr, 0);
+    if (!kind)
+        return false;
+    constexpr int32_t with_area = 1;
+    issue_match_order(&state, kind, 0, unit, nullptr, nullptr, 0, 0, 0, with_area, &from, &to);
+    out << "CLEAR slot " << unit.slot_index << " " << state.labels.labels.at(kind).name << " from "
+        << from.x << ',' << from.z << " to " << to.x << ',' << to.z << '\n';
+    return true;
+}
+
+} // namespace
 
 bool issue_replay_move(Setup& state, uint32_t slot, std::ostream& out) {
     namespace orders = sim::orders;
@@ -241,9 +271,18 @@ std::string give_scripted_order(Setup& state, const MatchMove& move, std::ostrea
                                                          out,
                                                          {},
                                                          nullptr,
-                                                         attack_mode,
+                                                         move.guard ? guard_mode : attack_mode,
                                                          &target
                                                      );
+    } else if (move.area) {
+        constexpr int32_t cell = scale * (1 << 16);
+        issued = issue_area_order(
+            state,
+            move.slot,
+            {move.x * cell, 0, move.z * cell},
+            {move.to_x * cell, 0, move.to_z * cell},
+            out
+        );
     } else {
         constexpr int32_t cell = scale * (1 << 16);
         const char* unit_order = move.self_destruct ? "SelfDestruct"
@@ -257,7 +296,10 @@ std::string give_scripted_order(Setup& state, const MatchMove& move, std::ostrea
             out,
             move.build,
             unit_order,
-            move.unload ? unload_mode : sim::orders::k_move_command
+            move.unload   ? unload_mode
+            : move.clear  ? reclaim_mode
+            : move.strike ? attack_mode
+                          : sim::orders::k_move_command
         );
     }
     if (issued)
@@ -266,7 +308,10 @@ std::string give_scripted_order(Setup& state, const MatchMove& move, std::ostrea
                move.self_destruct   ? "Could not self-destruct local slot "
                : move.activate      ? "Could not activate local slot "
                : move.cloak         ? "Could not cloak local slot "
+               : move.guard         ? "Could not guard with local slot "
                : move.target        ? "Could not attack with local slot "
+               : move.clear         ? "Could not clear with local slot "
+               : move.strike        ? "Could not attack the ground with local slot "
                : move.unload        ? "Could not unload local slot "
                : move.build.empty() ? "Could not move local slot "
                                     : "Could not build with local slot "

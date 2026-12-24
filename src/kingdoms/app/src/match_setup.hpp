@@ -212,11 +212,11 @@
 
 #include <algorithm>
 #include <array>
-#include <bitset>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -225,6 +225,7 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <new>
 #include <optional>
 #include <ostream>
 #include <span>
@@ -232,6 +233,7 @@
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -305,10 +307,53 @@ constexpr int32_t stored_seat_units(int32_t seat_units) {
     return std::max(seat_units, OA_KINGDOMS_RELEASED_UNIT_MODULUS_MAX);
 }
 
+/// Order records beyond one for each unit. The original's queues have no limit; these hold what a
+/// player queues.
+constexpr uint32_t queued_orders = 8192;
+
+/// The last free order records, which only the orders units give themselves may take.
+constexpr uint32_t units_own_orders = 1024;
+
 /// The order records of a match with this many units for each seat, the unused first one included.
 constexpr std::size_t order_slots(int32_t seat_units) {
-    return pool_slots(stored_seat_units(seat_units)) + 3;
+    return pool_slots(stored_seat_units(seat_units)) + 3 + queued_orders;
 }
+
+/// Hands out memory that the system has already zeroed and leaves the new entries as they are,
+/// so the entries of a large list that no battle uses take no memory. For types whose empty value
+/// is all zero bytes.
+template <class T>
+struct ZeroedMemory {
+    static_assert(std::is_trivially_copyable_v<T>);
+    using value_type = T;
+
+    ZeroedMemory() = default;
+
+    /// Every one hands out the same memory, whatever type it serves.
+    template <class U>
+    explicit constexpr ZeroedMemory(const ZeroedMemory<U>&) noexcept {}
+
+    /// Takes zeroed memory for this many entries.
+    /// @throws std::bad_alloc when there is no memory left
+    [[nodiscard]] T* allocate(std::size_t entries) {
+        void* const memory = std::calloc(entries, sizeof(T));
+        if (memory == nullptr)
+            throw std::bad_alloc{};
+        return static_cast<T*>(memory);
+    }
+
+    /// Gives memory from allocate back.
+    void deallocate(T* memory, std::size_t) noexcept { std::free(memory); }
+
+    /// A new entry is empty already.
+    void construct(T*) noexcept {}
+
+    /// Memory from one can be given back to any other.
+    template <class U>
+    bool operator==(const ZeroedMemory<U>&) const noexcept {
+        return true;
+    }
+};
 
 namespace palettes = formats::palette_sets;
 
@@ -864,10 +909,10 @@ struct Setup {
 
     // A single active order per unit, two temporary entries and reserved slot zero, so
     // the orders and their goals follow the pool. The two stores are views of them.
-    std::vector<sim::orders::KingdomsOrder> nodes{};
+    std::vector<sim::orders::KingdomsOrder, ZeroedMemory<sim::orders::KingdomsOrder>> nodes{};
     std::vector<uint8_t> used{};
     sim::orders::OrderStore orders{};
-    std::vector<uint8_t> goal_bytes{};
+    std::vector<uint8_t, ZeroedMemory<uint8_t>> goal_bytes{};
     std::vector<uint8_t> goal_used{};
     sim::orders::GoalStore goal_store{};
 
@@ -1002,7 +1047,6 @@ struct Setup {
     std::filesystem::path trace_path{};
     std::ofstream trace{};
     std::ostream* report{};
-    std::bitset<256> unwritten_orders{}; ///< kinds the report has named, by their number
     std::size_t sampled{};
     std::size_t snapshot_tick{};
     /// Gives the scripted orders due after the ticks played so far. A bounded
@@ -1245,7 +1289,20 @@ struct MapPixel {
 /// fixed model slots, in the same byte order as the flying blocks.
 constexpr oa_ref32 flying_picture_base = 1 + Setup::model_count * sizeof(KingdomsModelObject);
 
-enum class ConstructionKind { mobile, flying, flying_help, flying_repair, help, building, repair };
+enum class ConstructionKind {
+    mobile,
+    flying,
+    flying_help,
+    flying_repair,
+    help,
+    building,
+    repair,
+    resurrect,
+    flying_resurrect
+};
+
+/// The orders that clear features off the map.
+enum class FeatureAction { reclaim, reclaim_area, flying_reclaim, flying_reclaim_area };
 
 /// Common queue services for standing orders, movement and mission patrols.
 enum class GroundAction {
@@ -1263,8 +1320,10 @@ enum class GroundAction {
     air_patrol,
     air_strike,
     strafe,
+    bombing,
     evade,
     seek_attack,
+    seek_guard,
     follow,
     hover,
     seek_pickup,
@@ -1286,6 +1345,7 @@ enum class GroundAction {
     wait,
     watch,
     attack_type,
+    special_attack,
     stationary_attack,
     melee,
     suppress,
@@ -1295,6 +1355,10 @@ enum class GroundAction {
 constexpr uint8_t attack_mode = 3;
 
 constexpr uint8_t unload_mode = 5;
+
+constexpr uint8_t guard_mode = 7;
+
+constexpr uint8_t reclaim_mode = 12;
 
 /// What the report says of a network player before the starts are assigned.
 struct NetworkSeat {
@@ -1816,6 +1880,16 @@ std::span<const oa_ref32> patrol_targets(
     int32_t radius
 );
 
+/// Runs one tick of one order and returns what the order queue does with it.
+using OrderRoutine = int32_t (*)(Setup&, KingdomsUnit&, sim::orders::KingdomsOrder&, uint32_t);
+
+/// Finds the routine of the orders with this handler.
+/// @param labels the registered orders
+/// @param handler handler of the order's script
+/// @return the routine, or null when no order with this handler has one
+[[nodiscard]] OrderRoutine
+order_routine(const ui::console::StatusTable& labels, uint32_t handler) noexcept;
+
 /// Runs one tick of an order by the handler its script names.
 int32_t order_handler(
     void* owner,
@@ -1838,6 +1912,18 @@ int32_t construction_order(
     sim::orders::KingdomsOrder& order,
     uint32_t flags,
     ConstructionKind kind
+);
+
+// Defined in match_feature_orders.cpp.
+
+/// Runs one tick of an order to clear a feature or an area of them, and returns
+/// what the order queue does with it.
+int32_t feature_order(
+    Setup& state,
+    KingdomsUnit& unit,
+    sim::orders::KingdomsOrder& order,
+    uint32_t flags,
+    FeatureAction action
 );
 
 // Defined in match_ground_order.cpp.

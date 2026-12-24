@@ -212,6 +212,27 @@ InputScript read_input_script(std::string_view text) {
             if (fire && (!fire->boolean().value_or(false) || destroy || activate || attack ||
                          unload || move.find("build") || move.find("slot")))
                 return refused("A fire takes a tick and a map cell.");
+            const auto flag = [&](const char* name) {
+                const auto* value = move.type() == JsonType::object ? move.find(name) : nullptr;
+                return value != nullptr;
+            };
+            const auto set = [&](const char* name) {
+                return flag(name) && move.find(name)->boolean().value_or(false);
+            };
+            const bool other = destroy || activate || unload || fire || flag("build");
+            const bool clear = flag("clear");
+            const bool area = flag("to_x") || flag("to_z");
+            const auto to_x = area ? field("to_x") : int64_t{0};
+            const auto to_z = area ? field("to_z") : int64_t{0};
+            if ((clear && (!set("clear") || other || attack)) || (area && !clear) || to_x < 0 ||
+                to_z < 0 || to_x > INT32_MAX || to_z > INT32_MAX)
+                return refused("A clearing order takes a tick, a local slot and one or two cells.");
+            const bool strike = flag("strike");
+            if (strike && (!set("strike") || other || attack || clear))
+                return refused("An attack on the ground takes a tick, a local slot and a cell.");
+            const bool guard = flag("guard");
+            if (guard && (!set("guard") || other || clear || !attack))
+                return refused("A guard order takes a tick, a local slot and a target slot.");
             const bool unit_only = destroy || activate || attack;
             const auto x = unit_only ? 0 : field("x");
             const auto z = unit_only ? 0 : field("z");
@@ -232,6 +253,12 @@ InputScript read_input_script(std::string_view text) {
             script.moves.back().target = static_cast<uint32_t>(target);
             script.moves.back().unload = unload != nullptr;
             script.moves.back().light = fire != nullptr;
+            script.moves.back().clear = clear;
+            script.moves.back().area = area;
+            script.moves.back().to_x = static_cast<int32_t>(to_x);
+            script.moves.back().to_z = static_cast<int32_t>(to_z);
+            script.moves.back().guard = guard;
+            script.moves.back().strike = strike;
             if (const auto* product = move.find("build")) {
                 const auto* name = product->string();
                 if (!name || name->empty() || name->find('\0') != std::string::npos)

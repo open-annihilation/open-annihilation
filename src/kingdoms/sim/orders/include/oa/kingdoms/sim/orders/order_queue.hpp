@@ -195,8 +195,14 @@ struct OrderStore {
     /// Nonzero for a slot that holds a live order; `capacity` bytes.
     uint8_t* in_use{};
     uint32_t capacity{};
-    /// Slot handed out last.
+    /// Slot handed out last, never a spare one.
     uint32_t cursor{};
+    /// Slots at the end that are handed out only when all the others hold an
+    /// order, as when a player queues thousands of them.
+    uint32_t spare{};
+    /// Free slots that only the orders units give themselves may take. The
+    /// newest order from a player, a computer or a mission is refused instead.
+    uint32_t kept{};
 };
 
 /// Caller-owned goal slots of goal_slot_bytes each, one used byte per slot.
@@ -481,7 +487,16 @@ struct OrderQueueEnv {
 ///
 /// @param env match owning the slots and their usage bytes
 /// @return the reserved order, or ends the program if the store is full
+[[nodiscard]] KingdomsOrder& order_store_take(OrderStore* store) noexcept;
+
+/// Takes a slot of the queue's own order store, as the call above does.
 [[nodiscard]] KingdomsOrder& order_store_take(OrderQueueEnv& env) noexcept;
+
+/// Whether another order may be queued. The slots the units need for the orders
+/// they give themselves do not count.
+/// @param store the match's order store
+/// @return false when only the kept slots are free
+[[nodiscard]] bool order_store_has_room(const OrderStore& store) noexcept;
 
 /// Returns a slot after its order has been destroyed. A second release is an error.
 ///
@@ -707,7 +722,9 @@ void order_queue_interrupt(KingdomsUnit& unit, KingdomsOrder* order, OrderQueueE
 
 /// Builds an order and queues it.
 ///
-/// A zero kind returns before any allocation. A zero rectangle stores zero
+/// A zero kind returns before any allocation, and so does a store with no room
+/// left for another queued order: the newest order is refused and the unit keeps
+/// those it has. A zero rectangle stores zero
 /// spans and a zero limit. A nonzero rectangle requires both span pointers.
 /// When `drop_gate` is 0 and the new marks omit bit 0x40, marked orders are
 /// dropped. Unless bit 0x20000 is set, primary orders with bit 0x2000 are

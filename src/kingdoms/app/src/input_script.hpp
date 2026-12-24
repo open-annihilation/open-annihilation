@@ -66,6 +66,17 @@ struct MatchMove {
     bool unload{};
     /// Sets fire to the feature anchored at the cell. No unit takes the order.
     bool light{};
+    /// Works the feature at the cell, as the Reclaim button does: the unit
+    /// raises it, animates it or takes it off the map.
+    bool clear{};
+    /// The other corner of the area to clear, when the order is for an area.
+    bool area{};
+    int32_t to_x{};
+    int32_t to_z{};
+    /// Attacks the ground at the cell, whoever stands there.
+    bool strike{};
+    /// The target slot is a friend to guard, not an enemy.
+    bool guard{};
 };
 
 /// Names from the installed side table, in seat order.

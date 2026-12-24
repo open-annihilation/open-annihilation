@@ -644,6 +644,9 @@ void bind_model_effects(Setup& setup) {
         if (side.build_sparkle)
             side.build_sparkle =
                 animation(setup, assets.build_sparkle.file, assets.build_sparkle.frame);
+        if (side.resurrect_sparkle)
+            side.resurrect_sparkle =
+                animation(setup, assets.resurrect.file, assets.resurrect.frame);
         if (side.nimbus)
             side.nimbus = animation(setup, assets.nimbus, assets.nimbus);
     }
@@ -655,10 +658,13 @@ void bind_model_effects(Setup& setup) {
             return state.build_slots.at(link - 1).links;
         return state.sparks.at(link - Setup::model_count - 1);
     };
-    // The model and its emitter hold the same one-based unit slot.
+    // The model and its emitter hold the same one-based unit slot. The model of a
+    // feature holds the unit that stands in for whichever feature was drawn last.
     store.units.context = &setup;
     store.units.resolve = [](void* owner, oa_ref32 ref) -> const KingdomsUnit& {
-        return match(owner).slots.at(ref - 1);
+        const auto& state = match(owner);
+        return ref == state.game.feature_unit ? state.map_features.feature_unit.unit
+                                              : state.slots.at(ref - 1);
     };
     store.pictures = setup.world_effects.pictures;
     setup.walk_state.energy = &store;

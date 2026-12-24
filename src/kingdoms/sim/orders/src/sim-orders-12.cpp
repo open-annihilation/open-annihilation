@@ -112,17 +112,7 @@ Fn* need(Fn* fn, const char* name) {
 /// Takes the first free order slot after the one handed out last, wrapping past the end. Slot 0
 /// is never handed out.
 KingdomsOrder& take_order(OrderQueueEnv& env) {
-    OrderStore& store = *env.orders;
-    const uint32_t slots = store.capacity - 1u;
-    for (uint32_t step = 1; step <= slots; ++step) {
-        const uint32_t slot = (store.cursor + step - 1u) % slots + 1u;
-        if (store.in_use[slot] == 0) {
-            store.in_use[slot] = 1;
-            store.cursor = slot;
-            return store.orders[slot];
-        }
-    }
-    list_full("order");
+    return order_store_take(env);
 }
 
 /// Releases an order that was never queued and gives its slot back.

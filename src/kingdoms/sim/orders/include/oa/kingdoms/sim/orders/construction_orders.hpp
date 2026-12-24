@@ -10,6 +10,7 @@
 #include "oa/kingdoms/core/unit.h"
 #include "oa/kingdoms/sim/features/pool.hpp"
 #include "oa/kingdoms/sim/map/footprint.hpp"
+#include "oa/kingdoms/sim/movement/goals.hpp"
 #include "oa/kingdoms/sim/orders/order_queue.hpp"
 
 #include <array>
@@ -474,6 +475,14 @@ struct ConstructionHooks {
     /// sim-orders-26 owns the real routine; its declared signature is a
     /// different record, so this stays a hook until that record is the order.
     void (*clear_piece)(void* context, KingdomsUnit& unit, KingdomsOrder& order){};
+
+    /// Takes a flying builder off the ground. The two trailing numbers are zero.
+    void (*begin_flight)(
+        void* context, KingdomsUnit& unit, KingdomsOrder& order, int32_t zero, int32_t zero_tail
+    ){};
+
+    /// Replaces the order's goal by the stored one `token` names, and tells the navigator.
+    void (*attach_goal)(void* context, KingdomsOrder& order, uint32_t token){};
 };
 
 /// Match tables, generator state, and calls for one construction step.
@@ -494,6 +503,9 @@ struct ConstructionEnv {
     map::FootprintHooks footprint{};
     const uint8_t* yard{};
     uint32_t* random_state{};
+    /// Goals of a flying builder, and the links a new goal starts with.
+    GoalStore* goals{};
+    movement::GoalHooks goal_links{};
     ConstructionHooks hooks{};
 };
 
@@ -649,6 +661,25 @@ struct FactoryHooks {
 /// @return 1 when a state repeats, 2 when it waits, 5 when it is cancelled or
 ///         done, 7 when it cannot run, 8 when it fails
 [[nodiscard]] int32_t sim_order_from_feature(
+    KingdomsUnit& unit, KingdomsOrder& order, uint32_t flags, ConstructionEnv& env
+);
+
+/// Raises or animates a feature from the air.
+///
+/// The choice, the type, the cost and the placing are those of
+/// sim_order_from_feature. The builder flies to within twice its build distance
+/// and starts its script. It then circles the feature: each pass takes one point
+/// of the circle, spends the pool once and flies on. A builder still moving
+/// waits a random number of ticks before it takes its next point.
+///
+/// @param[in,out] unit flying builder
+/// @param[in,out] order feature order
+/// @param flags command bits
+/// @param[in,out] env tables, generator, goal store and calls
+/// @return 1 when the state advances, 2 while the builder's script is not ready,
+///         4 when another state runs at once, 5 when it is cancelled or done,
+///         7 when it cannot run, 8 when it fails
+[[nodiscard]] int32_t sim_order_vtol_resurrect(
     KingdomsUnit& unit, KingdomsOrder& order, uint32_t flags, ConstructionEnv& env
 );
 

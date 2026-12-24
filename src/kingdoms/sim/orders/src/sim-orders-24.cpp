@@ -298,18 +298,28 @@ void keep_order(ConstructionEnv& env, KingdomsOrder& order) {
     sleep_order(env, order, wait_step);
 }
 
+uint16_t heading_to(ConstructionEnv& env, const KingdomsUnit& unit, const map::CellPoint& to) {
+    const map::CellPoint from{unit.pos_x, unit.pos_y, unit.pos_z};
+    return need(env.hooks.heading_between, "heading between")(env.hooks.context, from, to);
+}
+
+/// Starts the builder's work script toward a point, without turning the unit.
+void aim_work(
+    ConstructionEnv& env, KingdomsUnit& unit, KingdomsOrder& order, const map::CellPoint& to
+) {
+    const uint16_t aimed = heading_to(env, unit, to);
+    const auto delta = static_cast<uint32_t>(static_cast<uint16_t>(aimed - unit.heading));
+    need(env.hooks.start_building, "start building")(env.hooks.context, unit, order, delta);
+}
+
 bool face_target(
     ConstructionEnv& env, KingdomsUnit& unit, KingdomsOrder& order, const map::CellPoint& to
 ) {
-    const map::CellPoint from{unit.pos_x, unit.pos_y, unit.pos_z};
-    auto heading = need(env.hooks.heading_between, "heading between");
-    const uint16_t aimed = heading(env.hooks.context, from, to);
-    const auto delta = static_cast<uint32_t>(static_cast<uint16_t>(aimed - unit.heading));
-    need(env.hooks.start_building, "start building")(env.hooks.context, unit, order, delta);
+    aim_work(env, unit, order, to);
     const uint16_t step = turn_step(definition_of(env, unit), motion_word(env, unit));
     if (step == 0)
         return false;
-    const uint16_t again = heading(env.hooks.context, from, to);
+    const uint16_t again = heading_to(env, unit, to);
     KingdomsOrder* made =
         need(env.hooks.allocate_order, "allocate order")(env.hooks.context, build_order_bytes);
     if (made != nullptr) {
@@ -625,6 +635,22 @@ int32_t feature_state_0(
     return 1;
 }
 
+/// Frees the weapons and picks a height on the feature to work at.
+map::CellPoint feature_work_point(
+    ConstructionEnv& env,
+    KingdomsUnit& unit,
+    FeatureWords over,
+    FeatureWords out,
+    const KingdomsFeature& feature
+) {
+    clear_weapon(env, unit);
+    map::CellPoint point{snapped_axis(out.x, over.x), 0, snapped_axis(out.z, over.z)};
+    const uint32_t roll = draw(env, feature.height);
+    const auto height = map::map_ground_height(match_of(env), env.plots, point);
+    point.y = static_cast<int32_t>((static_cast<uint32_t>(height) + roll) << 16);
+    return point;
+}
+
 int32_t feature_state_1(
     ConstructionEnv& env,
     KingdomsUnit& unit,
@@ -636,12 +662,7 @@ int32_t feature_state_1(
 ) {
     if ((flags & command_reach) != 0)
         return 8;
-    clear_weapon(env, unit);
-    map::CellPoint point{snapped_axis(out.x, over.x), 0, snapped_axis(out.z, over.z)};
-    const uint32_t roll = draw(env, feature.height);
-    const auto height = map::map_ground_height(match_of(env), env.plots, point);
-    point.y = static_cast<int32_t>((static_cast<uint32_t>(height) + roll) << 16);
-    if (face_target(env, unit, order, point))
+    if (face_target(env, unit, order, feature_work_point(env, unit, over, out, feature)))
         order.state = 1;
     return 1;
 }
@@ -898,6 +919,55 @@ int32_t repair_state_4(
     sleep_order(env, order, wait_step);
     order.pieces |= pieces_working;
     return 2;
+}
+
+/// Keeps going, or ends the order with this result, before a feature step runs.
+constexpr int32_t feature_ready = 0;
+
+/// Finds the feature under the order and checks that the builder may still raise it.
+/// @return feature_ready, or the result that ends the order
+int32_t check_feature(
+    ConstructionEnv& env,
+    KingdomsUnit& unit,
+    KingdomsOrder& order,
+    FeatureWords& over,
+    FeatureWords& out,
+    const KingdomsFeature*& feature
+) {
+    feature = locate_feature(env, order, over, out);
+    if (feature == nullptr)
+        return chat_and_stop(env, unit, "UNITCHATTER_RESURRECTFAILED", 8);
+    return classify_feature(env, unit, order) ? feature_ready : 8;
+}
+
+/// Steps of a flying builder's feature order.
+enum FlyingFeature : uint8_t {
+    flying_start,
+    flying_approach,
+    flying_aim,
+    flying_mark,
+    flying_choose,
+    flying_circle,
+    flying_wait,
+    flying_raise,
+    flying_place,
+    flying_finish
+};
+
+/// Unit flags that keep a flying builder on its way to the next point of the circle.
+constexpr uint32_t flying_under_way = 0xc;
+
+/// One tick in this many a builder still under way turns to its next point.
+constexpr uint32_t flying_wait_roll = 0x32;
+
+/// Replaces the order's goal with a new flying one.
+void fly_to(ConstructionEnv& env, KingdomsOrder& order, const StoredFlyingGoal& made) {
+    need(env.hooks.attach_goal, "attach goal")(env.hooks.context, order, made.token);
+}
+
+StoredFlyingGoal
+flying_goal(ConstructionEnv& env, const KingdomsOrder& order, const map::CellPoint& point) {
+    return air_goal_at_point(*need(env.goals, "goal store"), order, point, env.goal_links);
 }
 
 } // namespace
@@ -1263,11 +1333,9 @@ int32_t sim_order_from_feature(
         return order.state == state_feature_last ? feature_state_6(env, unit, order) : 7;
     FeatureWords over{};
     FeatureWords out{};
-    const KingdomsFeature* feature = locate_feature(env, order, over, out);
-    if (feature == nullptr)
-        return chat_and_stop(env, unit, "UNITCHATTER_RESURRECTFAILED", 8);
-    if (!classify_feature(env, unit, order))
-        return 8;
+    const KingdomsFeature* feature{};
+    if (const auto ended = check_feature(env, unit, order, over, out, feature))
+        return ended;
     switch (order.state) {
     case 0:
         return feature_state_0(env, unit, order, over, out);
@@ -1283,6 +1351,72 @@ int32_t sim_order_from_feature(
         return feature_state_5(env, unit, order);
     default:
         return 7;
+    }
+}
+
+int32_t sim_order_vtol_resurrect(
+    KingdomsUnit& unit, KingdomsOrder& order, uint32_t flags, ConstructionEnv& env
+) {
+    if ((flags & command_cancel) != 0)
+        return stop_with_activity(env, unit, 5);
+    if (order.state >= flying_finish)
+        return order.state == flying_finish ? feature_state_6(env, unit, order) : 7;
+    FeatureWords over{};
+    FeatureWords out{};
+    const KingdomsFeature* feature{};
+    if (const auto ended = check_feature(env, unit, order, over, out, feature))
+        return ended;
+    const auto position = position_of(order);
+    switch (order.state) {
+    case flying_start:
+        if (unit.motion == 0 ||
+            (definition_of(env, unit).trait_flags & OA_KINGDOMS_TRAIT_CAN_FLY) == 0)
+            return 7;
+        run_script(env, unit, "MaybeBuilding");
+        need(env.hooks.begin_flight, "begin flight")(env.hooks.context, unit, order, 0, 0);
+        return 1;
+    case flying_approach: {
+        const auto made = flying_goal(env, order, position);
+        const uint32_t reach = definition_of(env, unit).build_distance * 2u;
+        air_goal_set_arrival_radius(made.goal, static_cast<int16_t>(reach));
+        fly_to(env, order, made);
+        order.pieces = pieces_site;
+        return 1;
+    }
+    case flying_aim:
+        if ((flags & command_reach) != 0)
+            return 8;
+        aim_work(env, unit, order, feature_work_point(env, unit, over, out, *feature));
+        return 1;
+    case flying_mark:
+        return mark_step(env, unit, order, pieces_mark_feature);
+    case flying_choose:
+        return feature_state_3(env, unit, order, *feature);
+    case flying_circle: {
+        const auto pass = air_circling_point(
+            *need(env.random_state, "random state"),
+            {unit.pos_x, unit.pos_y, unit.pos_z},
+            position,
+            definition_of(env, unit).build_distance
+        );
+        const auto made = flying_goal(env, order, pass.point);
+        air_goal_set_bearing(made.goal, pass.bearing);
+        fly_to(env, order, made);
+        order.state = flying_raise;
+        return 4;
+    }
+    case flying_wait:
+        if ((unit.flags & flying_under_way) != 0 && draw(env, flying_wait_roll) != 0)
+            return 1;
+        order.state = flying_circle;
+        return 4;
+    case flying_raise:
+        if (feature_state_4(env, unit, order, *feature) == 1)
+            return 1;
+        order.state = flying_wait;
+        return 4;
+    default:
+        return feature_state_5(env, unit, order);
     }
 }
 

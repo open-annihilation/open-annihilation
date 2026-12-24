@@ -12,6 +12,8 @@
 #include "oa/kingdoms/sim/ai/knowledge.hpp"
 #include "oa/kingdoms/sim/combat/hits.hpp"
 #include "oa/kingdoms/sim/core/units.hpp"
+#include "oa/kingdoms/sim/features/events.hpp"
+#include "oa/kingdoms/sim/features/objects.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
 #include "oa/kingdoms/sim/map/footprint.hpp"
 #include "oa/kingdoms/sim/movement/track.hpp"
@@ -22,9 +24,91 @@
 #include "oa/kingdoms/sim/orders/vtol_build.hpp"
 #include "oa/kingdoms/sim/script/calls.hpp"
 
+#include <bit>
 #include <cstdint>
 
 namespace oa::kingdoms::app {
+
+namespace {
+
+/// Raising a unit from a feature: the feature under the order, its remains and
+/// the unit that stands up in its place.
+void bind_feature_raising(Setup& state, sim::orders::ConstructionEnv& env) {
+    namespace orders = sim::orders;
+    namespace features = sim::features;
+    env.feature_anims = state.feature_objects.animations.data();
+    env.goals = &state.goal_store;
+    env.goal_links = point_links();
+    auto& calls = env.hooks;
+    calls.begin_flight = begin_order_flight;
+    calls.attach_goal = state.order_queue.hooks.replace_goal;
+    calls.side_of = [](void* owner, const KingdomsUnitDef& type) {
+        const auto& alerts = match(owner).alerts;
+        return &alerts.side(alerts.context, type.side);
+    };
+    calls.resurrect_kind = [](void* owner, const sim::map::MapPlot* plot) {
+        return static_cast<uint8_t>(match(owner).pieces.choice.feature_can_resurrect(owner, plot));
+    };
+    calls.animate_kind = [](void* owner, const sim::map::MapPlot* plot) {
+        return static_cast<uint8_t>(match(owner).pieces.choice.feature_can_animate(owner, plot));
+    };
+    calls.locate_feature = [](void* owner,
+                              const sim::map::CellPoint& position,
+                              orders::FeatureWords* over,
+                              orders::FeatureWords* out) -> uint32_t {
+        const auto& objects = match(owner).feature_objects;
+        uint32_t cell{};
+        uint32_t footprint{};
+        const auto index = features::sim_feature_at_point(
+            objects.game, objects.plots, objects.definitions, position, &cell, &footprint
+        );
+        *over = std::bit_cast<orders::FeatureWords>(cell);
+        *out = std::bit_cast<orders::FeatureWords>(footprint);
+        return index;
+    };
+    calls.definition_id = mission_type;
+    calls.anim_follow = [](void*, features::FeatureAnimation& remains) -> uint32_t {
+        return remains.model;
+    };
+    calls.store_decompose = [](void*, features::FeatureAnimation& remains, uint32_t time) {
+        remains.decompose_time = time;
+    };
+    calls.copy_anim_pose = [](void*, features::FeatureAnimation& remains, KingdomsUnit& raised) {
+        raised.bank = static_cast<uint16_t>(remains.angle_xy);
+        raised.heading = static_cast<uint16_t>(remains.angle_xz);
+        raised.pitch = static_cast<uint16_t>(remains.angle_yz);
+    };
+    calls.mark_cell = [](void* owner, const sim::map::MapPlot* plot, uint32_t force) {
+        auto& objects = match(owner).feature_objects;
+        auto* cell =
+            plot ? &objects.plots[static_cast<size_t>(plot - objects.plots.data())] : nullptr;
+        (void)features::net_test_feature_cell(objects, cell, force);
+    };
+    calls.mission_kind = [](void* owner, uint32_t mission) {
+        const auto& hooks = match(owner).hooks;
+        return static_cast<int32_t>(hooks.session_kind(owner, mission));
+    };
+    calls.send_note = [](void* owner, uint32_t seat, const orders::FeatureCellNote& note) {
+        const auto& events = match(owner).feature_events;
+        const features::FeatureEvent change{
+            note.code, static_cast<uint16_t>(note.cell_x), static_cast<uint16_t>(note.cell_z)
+        };
+        events.broadcast(events.context, seat, change);
+    };
+    calls.finish_spawn =
+        [](void* owner, KingdomsUnit& builder, KingdomsUnit& raised, uint32_t mode) {
+            complete_product(owner, &builder, &raised, static_cast<int32_t>(mode));
+        };
+    calls.bind_effect = [](void* owner, KingdomsUnit& raised, uint32_t art) {
+        auto& state = match(owner);
+        if (art)
+            start_animation(
+                state, match_model(owner, raised.script_machine).state->object.foreground, art, 0
+            );
+    };
+}
+
+} // namespace
 
 namespace match_calls {
 
@@ -204,6 +288,9 @@ int32_t construction_order(
         );
     }
     if (kind == ConstructionKind::repair) {
+        calls.clear_piece = [](void*, KingdomsUnit&, orders::KingdomsOrder& piece) {
+            (void)orders::sim_clear_piece_bit(0, piece);
+        };
         calls.advance_repair = [](void* owner,
                                   KingdomsUnit& builder,
                                   KingdomsUnit& target,
@@ -227,6 +314,12 @@ int32_t construction_order(
             active.env.calls.seat_type_limit(owner, seat, type, static_cast<int32_t>(count))
         );
     };
+    if (kind == ConstructionKind::resurrect || kind == ConstructionKind::flying_resurrect) {
+        bind_feature_raising(state, env);
+        return kind == ConstructionKind::resurrect
+                   ? orders::sim_order_from_feature(unit, order, flags, env)
+                   : orders::sim_order_vtol_resurrect(unit, order, flags, env);
+    }
     if (kind == ConstructionKind::flying || kind == ConstructionKind::flying_repair) {
         orders::SeatEnv flight{};
         flight.random_state = env.random_state;

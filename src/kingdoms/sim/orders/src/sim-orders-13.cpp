@@ -307,23 +307,7 @@ slot_weapon(const AirHooks& hooks, const KingdomsUnit& unit, uint32_t slot) {
 /// the order queue's own routines give it back, and `build_order` does when the
 /// script is missing.
 [[nodiscard]] KingdomsOrder& take_order(OrderQueueEnv& env) {
-    OrderStore* store = env.orders;
-    if (store == nullptr || store->orders == nullptr || store->in_use == nullptr ||
-        store->capacity < 2) {
-        end_named("order");
-    }
-    const uint32_t slots = store->capacity - 1u;
-    for (uint32_t step = 1; step <= slots; ++step) {
-        const uint32_t slot = (store->cursor + step - 1u) % slots + 1u;
-        if (store->in_use[slot] == 0) {
-            store->in_use[slot] = 1;
-            store->cursor = slot;
-            KingdomsOrder& order = store->orders[slot];
-            order = KingdomsOrder{};
-            return order;
-        }
-    }
-    end_named("order");
+    return order_store_take(env);
 }
 
 /// Gives an order's slot back to the store. The order queue's destroy leaves it

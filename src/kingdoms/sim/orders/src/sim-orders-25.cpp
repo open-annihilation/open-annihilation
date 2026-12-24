@@ -46,8 +46,6 @@ constexpr uint32_t k_map_margin = 0xff40;
 constexpr int32_t k_ceiling_reach = 0x03200000;
 constexpr int32_t k_tag_limit = 10000000;
 constexpr int32_t k_activity = 8;
-constexpr uint32_t k_orbit_spread = 0x2492;
-constexpr uint32_t k_orbit_radius = 8;
 constexpr uint32_t k_stay_draw = 0x32;
 constexpr uint32_t k_repair_stay = 5;
 constexpr uint32_t k_step_draw = 0x0f;
@@ -225,24 +223,6 @@ uint8_t script_of(SeatEnv& env, const char* name) {
     return need(env.hooks.script_id, "script_id")(env.hooks.context, name);
 }
 
-/// Finds the first unused slot after the cursor. Only orders reserve slot zero.
-uint32_t
-claim_slot(uint8_t* used, uint32_t& cursor, uint32_t first, uint32_t end, const char* list) {
-    if (!used)
-        list_full(list);
-    uint32_t slot = cursor;
-    for (uint32_t i = first; i < end; ++i) {
-        if (++slot >= end)
-            slot = first;
-        if (!used[slot]) {
-            used[slot] = 1;
-            cursor = slot;
-            return slot;
-        }
-    }
-    list_full(list);
-}
-
 void plant(
     SeatEnv& env,
     KingdomsOrder& order,
@@ -286,9 +266,7 @@ push_inside(KingdomsUnit& unit, KingdomsOrder& order, const KingdomsGame& game, 
 }
 
 int32_t step_out(KingdomsUnit& unit, KingdomsOrder& order, const KingdomsGame& game, SeatEnv& env) {
-    OrderStore& store = *need(env.queue.orders, "orders");
-    const uint32_t slot = claim_slot(store.in_use, store.cursor, 1, store.capacity, "order");
-    KingdomsOrder& made = need(store.orders, "order storage")[slot];
+    KingdomsOrder& made = order_store_take(env.queue);
     const int32_t sum =
         static_cast<int32_t>(draw(env, k_step_draw)) + static_cast<int32_t>(unit.footprint_x);
     const int32_t seed = static_cast<int32_t>(static_cast<uint32_t>(sum) << k_step_shift);
@@ -297,7 +275,7 @@ int32_t step_out(KingdomsUnit& unit, KingdomsOrder& order, const KingdomsGame& g
     );
     if (made.kind == 0) {
         order_destroy(made, env.queue);
-        store.in_use[slot] = 0;
+        order_store_release(env.queue, made);
         return 8;
     }
     order_queue_at_head(unit, &made, env.queue);
@@ -355,22 +333,15 @@ void begin_flight(
     );
 }
 
-uint32_t orbit_magnitude(SeatEnv& env, uint16_t build_distance) {
-    const uint32_t first = draw(env, k_orbit_radius);
-    const uint32_t second = draw(env, k_orbit_radius);
-    // The first draw subtracts whole units and the second adds them.
-    return (build_distance + second - first) << 16;
-}
-
-uint32_t orbit_heading(SeatEnv& env, int32_t from_x, int32_t from_z, int32_t to_x, int32_t to_z) {
-    uint32_t heading = game_math::direction(wrap_sub(from_x, to_x), wrap_sub(from_z, to_z));
-    heading = static_cast<uint32_t>(
-        static_cast<int32_t>(heading) - static_cast<int32_t>(draw(env, k_orbit_spread))
+/// Sends the worker on round its work, holding the heading of the pass.
+void circle(
+    SeatEnv& env, const KingdomsUnit& unit, KingdomsOrder& order, const map::CellPoint& work
+) {
+    const map::CellPoint from{unit.pos_x, unit.pos_y, unit.pos_z};
+    const auto pass = air_circling_point(
+        *need(env.random_state, "random_state"), from, work, definition_of(env, unit).build_distance
     );
-    heading = static_cast<uint32_t>(
-        static_cast<int32_t>(heading) + static_cast<int32_t>(draw(env, k_orbit_spread))
-    );
-    return heading;
+    plant(env, order, pass.point, false, pass.bearing);
 }
 
 int32_t
@@ -514,16 +485,7 @@ int32_t build_phase_4(KingdomsUnit& unit, KingdomsOrder& order, SeatEnv& env) {
     KingdomsUnit* target = unit_from(env, order.target);
     if (target == nullptr)
         missing("unit_from");
-    const uint32_t heading =
-        orbit_heading(env, unit.pos_x, unit.pos_z, target->pos_x, target->pos_z);
-    const uint32_t magnitude = orbit_magnitude(env, definition_of(env, unit).build_distance);
-    const auto word = static_cast<uint16_t>(heading);
-    const int32_t sine = game_math::sine_scaled(word, static_cast<int32_t>(magnitude));
-    const int32_t cosine = game_math::cosine_scaled(word, static_cast<int32_t>(magnitude));
-    const map::CellPoint pos{
-        wrap_add(target->pos_x, sine), target->pos_y, wrap_add(target->pos_z, cosine)
-    };
-    plant(env, order, pos, false, word);
+    circle(env, unit, order, {target->pos_x, target->pos_y, target->pos_z});
     order.state = 6;
     return 4;
 }
@@ -612,15 +574,7 @@ int32_t repair_phase_1(KingdomsUnit& unit, KingdomsOrder& order, SeatEnv& env) {
 }
 
 int32_t repair_phase_3(KingdomsUnit& unit, KingdomsOrder& order, SeatEnv& env) {
-    const uint32_t heading = orbit_heading(env, unit.pos_x, unit.pos_z, order.pos_x, order.pos_z);
-    const uint32_t magnitude = orbit_magnitude(env, definition_of(env, unit).build_distance);
-    const auto word = static_cast<uint16_t>(heading);
-    const int32_t sine = game_math::sine_scaled(word, static_cast<int32_t>(magnitude));
-    const int32_t cosine = game_math::cosine_scaled(word, static_cast<int32_t>(magnitude));
-    const map::CellPoint pos{
-        wrap_add(order.pos_x, sine), order.pos_y, wrap_add(order.pos_z, cosine)
-    };
-    plant(env, order, pos, false, word);
+    circle(env, unit, order, {order.pos_x, order.pos_y, order.pos_z});
     order.state = 5;
     return 4;
 }

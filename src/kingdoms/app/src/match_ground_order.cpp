@@ -79,6 +79,22 @@ struct FlightLink {
     }
 };
 
+/// Builds a goal that stays with a unit, in the slot the goal store gave.
+void follow_unit_goal(
+    Setup& active,
+    sim::orders::OrderTarget& goal,
+    const sim::orders::KingdomsOrder& piece,
+    KingdomsUnit& subject
+) {
+    FlightLink binding{active, reinterpret_cast<uint8_t*>(&goal)};
+    auto tables = sliding_links(active);
+    tables.selected_slot = chosen_spell;
+    tables.weapon = [](void* context, oa_ref32 ref) -> const KingdomsWeapon& {
+        return *match(context).pieces.choice.weapon_of(context, ref);
+    };
+    sim::orders::air_goal_follow_unit(goal, piece, subject, binding.hooks(), tables);
+}
+
 } // namespace
 
 namespace match_calls {
@@ -268,7 +284,9 @@ int32_t ground_order(
     case GroundAction::strafe:
     case GroundAction::evade:
     case GroundAction::seek_attack:
+    case GroundAction::seek_guard:
     case GroundAction::air_strike:
+    case GroundAction::bombing:
     case GroundAction::hover:
     case GroundAction::air_patrol:
     case GroundAction::air_land:
@@ -373,6 +391,7 @@ int32_t ground_order(
             evade.weapon_slot = [](void* owner, const KingdomsUnit& actor) {
                 return static_cast<uint8_t>(chosen_spell(owner, actor));
             };
+            evade.release_follow = leave_formation;
             evade.bind_area_goal = flight_seek;
             evade.aim_goal = [](void*, void* bytes, uint16_t heading) {
                 orders::seek_goal_set_heading(*static_cast<orders::SeekGoal*>(bytes), heading);
@@ -389,7 +408,7 @@ int32_t ground_order(
             );
         }
         if (action == GroundAction::hover || action == GroundAction::air_strike ||
-            action == GroundAction::strafe) {
+            action == GroundAction::strafe || action == GroundAction::bombing) {
             orders::AirHooks air{};
             air.context = &state;
             air.pick_nearby = hooks.find_subject;
@@ -441,7 +460,7 @@ int32_t ground_order(
                                 uint32_t slot) {
                 sim::combat::sim_aim_ground(match(owner).shot_env, actor, point, slot);
             };
-            if (action == GroundAction::strafe) {
+            if (action == GroundAction::strafe || action == GroundAction::bombing) {
                 orders::AirPatrolHooks pass{};
                 pass.context = &state;
                 pass.selected_weapon = air.selected_weapon;
@@ -468,6 +487,26 @@ int32_t ground_order(
                     orders::air_goal_set_arrival_radius(goal, static_cast<int16_t>(radius));
                 };
                 pass.replace_bound = flight.apply_move;
+                if (action == GroundAction::bombing) {
+                    pass.clear_weapon_target = [](void* owner, KingdomsUnit& actor, uint8_t slot) {
+                        clear_target(owner, actor, slot);
+                    };
+                    pass.goal_at_target = [](void* owner,
+                                             orders::AirPatrolGoal& goal,
+                                             orders::KingdomsOrder& piece,
+                                             KingdomsUnit& target) {
+                        follow_unit_goal(match(owner), goal, piece, target);
+                        return &goal;
+                    };
+                    pass.motion_pace = [](void* owner, const KingdomsUnit& actor) {
+                        constexpr uint32_t fraction_bits = 16;
+                        const auto speed = match(owner).motions.at(actor.motion - 1).speed;
+                        return static_cast<int16_t>(speed >> fraction_bits);
+                    };
+                    return orders::sim_order_vtol_patrol(
+                        unit, def, order, flags, *state.env.draw_state, queue, pass
+                    );
+                }
                 return orders::sim_order_air_to_air(
                     unit, def, order, flags, *state.env.draw_state, queue, pass
                 );
@@ -616,14 +655,8 @@ int32_t ground_order(
                                       orders::KingdomsOrder& piece,
                                       oa_ref32 target) {
                     auto& active = match(owner);
-                    FlightLink binding{active, reinterpret_cast<uint8_t*>(goal)};
-                    auto tables = sliding_links(active);
-                    tables.selected_slot = chosen_spell;
-                    tables.weapon = [](void* context, oa_ref32 ref) -> const KingdomsWeapon& {
-                        return *match(context).pieces.choice.weapon_of(context, ref);
-                    };
                     auto& subject = *active.pieces.hooks.unit_for_ref(owner, target);
-                    orders::air_goal_follow_unit(*goal, piece, subject, binding.hooks(), tables);
+                    follow_unit_goal(active, *goal, piece, subject);
                 };
                 patrol.motion_word = [](void* owner, oa_ref32 ref) {
                     return match(owner).motions.at(ref - 1).speed;
@@ -738,7 +771,8 @@ int32_t ground_order(
                 flight
             );
         }
-        if (action == GroundAction::air_follow || action == GroundAction::seek_attack) {
+        if (action == GroundAction::air_follow || action == GroundAction::seek_attack ||
+            action == GroundAction::seek_guard) {
             orders::FlightStore store{};
             store.squads = formation_slots(state, *unit_owner(&state, unit));
             store.withdrawal = &withdrawal;
@@ -780,6 +814,34 @@ int32_t ground_order(
             follow.weapon_from_ref = state.pieces.choice.weapon_of;
             follow.order_from_ref = state.ai_hooks.at(unit.seat_byte).orders.sites.order_at;
             follow.category_bit = flight.category_bit;
+            if (action == GroundAction::seek_guard) {
+                store.visited = state.candidates.data();
+                store.visit_capacity = static_cast<uint32_t>(state.candidates.size());
+                follow.visit_ground = [](void* owner,
+                                         const orders::FlightPos& center,
+                                         int32_t radius,
+                                         void (*visitor)(orders::GroundSearch&, KingdomsUnit&),
+                                         orders::GroundSearch& search) {
+                    struct Walk {
+                        void (*visitor)(orders::GroundSearch&, KingdomsUnit&);
+                        orders::GroundSearch& search;
+                    } walk{visitor, search};
+
+                    sim::map::sim_visit_area(
+                        center,
+                        radius,
+                        match(owner).env.map,
+                        [](void* data, KingdomsUnit& candidate) {
+                            auto& step = *static_cast<Walk*>(data);
+                            step.visitor(step.search, candidate);
+                        },
+                        &walk
+                    );
+                };
+                return orders::sim_order_vtol_seek_attack(
+                    unit, order, flags, state.game, *state.env.draw_state, store, follow
+                );
+            }
             if (action == GroundAction::seek_attack)
                 return orders::sim_order_vtol_evade(
                     unit, order, flags, state.game, *state.env.draw_state, store, follow
@@ -839,6 +901,11 @@ int32_t ground_order(
         return orders::sim_order_wait(env, unit, order, flags);
     case GroundAction::attack_type:
         return orders::sim_order_wait_for_attack(env, unit, def, order, flags);
+    case GroundAction::special_attack:
+        hooks.apply_kind = [](void* owner, orders::KingdomsOrder& piece, uint8_t kind) {
+            orders::order_set_kind(piece, kind, match(owner).order_queue);
+        };
+        return orders::sim_order_attack_kamikaze(env, unit, def, order, flags);
     case GroundAction::melee:
     case GroundAction::suppress:
     case GroundAction::chase: {
@@ -1026,6 +1093,11 @@ int32_t ground_order(
             standby.hooks.player_of = unit_owner;
             standby.hooks.credit_at = hooks.credit_at;
             standby.hooks.weapon_unit = state.announcements.calls.weapon_target;
+            // A guard under attack turns each free weapon on the attacker, unless the target it
+            // already has is within its range.
+            standby.hooks.weapon_blocked = hooks.reach_other;
+            standby.hooks.weapon_clear = hooks.reach_slot;
+            standby.hooks.weapon_note = state.builders.at(unit.seat_byte).squad.set_target;
             standby.hooks.motion_word = [](void* owner, uint32_t ref) {
                 return match(owner).motions.at(ref - 1).flags;
             };

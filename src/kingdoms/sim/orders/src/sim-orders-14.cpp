@@ -278,23 +278,7 @@ definition_of(const KingdomsUnit& unit, const VtolBuildHooks& hooks) {
 }
 
 [[nodiscard]] KingdomsOrder& take_order(OrderQueueEnv& env) noexcept {
-    OrderStore* store = env.orders;
-    if (store == nullptr || store->orders == nullptr || store->in_use == nullptr ||
-        store->capacity == 0)
-        list_full("order");
-    // Slot zero is reserved. A one-slot store has no candidates.
-    const uint32_t slots = store->capacity - 1u;
-    for (uint32_t step = 1; step <= slots; ++step) {
-        const uint32_t slot = (store->cursor + step - 1u) % slots + 1u;
-        if (store->in_use[slot] == 0) {
-            store->in_use[slot] = 1;
-            store->cursor = slot;
-            KingdomsOrder& order = store->orders[slot];
-            order = KingdomsOrder{};
-            return order;
-        }
-    }
-    list_full("order");
+    return order_store_take(env);
 }
 
 /// Gives back an order take_order handed out from the same store.

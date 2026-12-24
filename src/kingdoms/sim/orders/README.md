@@ -15,6 +15,14 @@ Unit 24 applies scaled repair and regeneration through the same hit path.
 The fractional health byte carries between steps. Paid repairs and
 construction share the seat's demand accounting and available mana limit.
 
+`order_store.cpp` hands out the match's order slots for every unit of this module. The
+original's queues have no limit. Here spare slots hold the thousands a player may queue; when
+only the slots kept for the units' own orders are left, `order_issue_built` refuses the newest.
+
+A flying builder raises a feature with `sim_order_vtol_resurrect`. It chooses, pays and
+places as the order on foot does, and circles as the other flying workers do:
+`air_circling_point` picks the next point of the circle for all of them.
+
 `air_goal_at_point` shares the order queue's bounded slots with build, repair and
 feature reclaim. Unit links on flying goals use the same list insertion as orders.
 

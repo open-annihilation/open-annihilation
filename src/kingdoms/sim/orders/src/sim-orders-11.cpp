@@ -248,21 +248,7 @@ bool withheld_unit(const KingdomsUnit& unit) noexcept {
 
 /// First free order after the cursor. Slot 0 is never handed out.
 KingdomsOrder& take_order(OrderQueueEnv& env) {
-    OrderStore* store = env.orders;
-    if (store == nullptr || store->orders == nullptr || store->in_use == nullptr ||
-        store->capacity < 2)
-        end_list_full("order");
-    const uint32_t slots = store->capacity - 1u;
-    for (uint32_t step = 1; step <= slots; ++step) {
-        const uint32_t slot = (store->cursor + step - 1u) % slots + 1u;
-        if (store->in_use[slot] == 0) {
-            store->in_use[slot] = 1;
-            store->cursor = slot;
-            store->orders[slot] = KingdomsOrder{};
-            return store->orders[slot];
-        }
-    }
-    end_list_full("order");
+    return order_store_take(env);
 }
 
 void release_order(OrderQueueEnv& env, KingdomsOrder& order) {

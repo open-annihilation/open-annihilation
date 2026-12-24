@@ -4,6 +4,7 @@
 // Build, mobile build, feature construction, and repair orders.
 
 #include "oa/kingdoms/sim/orders/construction_orders.hpp"
+#include "oa/kingdoms/sim/orders/flying_goal.hpp"
 
 #include "oa/base/game_math.hpp"
 #include "oa/test/check.hpp"
@@ -130,6 +131,12 @@ struct World {
     uint32_t bound_effect = 0;
     uint16_t copied_pose = 0;
     const MapPlot* classified_plot{};
+    /// Measures the heading between the two points instead of answering with a fixed one.
+    bool measured = false;
+    uint8_t goal_bytes[2 * orders::goal_slot_bytes]{};
+    uint8_t goal_used[2]{};
+    orders::GoalStore goals{goal_bytes, goal_used, 2, 0};
+    orders::OrderTarget flown{};
 
     void reset();
     void
@@ -200,6 +207,9 @@ void World::reset() {
     bound_effect = 0;
     copied_pose = 0;
     classified_plot = nullptr;
+    measured = false;
+    goal_used[0] = goal_used[1] = 0;
+    flown = {};
     order = {};
     unit = {};
     unit.motion = 1;
@@ -465,6 +475,8 @@ uint16_t hook_heading(void*, const CellPoint& from, const CellPoint& to) {
     OA_CHECK(from.x == active->unit.pos_x && from.z == active->unit.pos_z);
     active->aim = to;
     active->hit("heading");
+    if (active->measured)
+        return oa::base::game_math::direction(from.x - to.x, from.z - to.z);
     return active->heading_value;
 }
 
@@ -559,6 +571,19 @@ void hook_clear(void*, KingdomsUnit&, KingdomsOrder&) {
     active->hit("clear-piece");
 }
 
+void hook_begin_flight(
+    void*, KingdomsUnit& unit, KingdomsOrder& order, int32_t zero, int32_t zero_tail
+) {
+    OA_CHECK(&unit == &active->unit && &order == &active->order);
+    active->hit("begin-flight", static_cast<uint32_t>(zero), static_cast<uint32_t>(zero_tail));
+}
+
+void hook_attach_goal(void*, KingdomsOrder& order, uint32_t token) {
+    OA_CHECK(&order == &active->order);
+    active->flown = active->goals.read<orders::OrderTarget>(token);
+    active->hit("attach-goal");
+}
+
 void bind(World& world) {
     active = &world;
     auto& hooks = world.env.hooks;
@@ -608,6 +633,13 @@ void bind(World& world) {
     hooks.finish_spawn = hook_finish;
     hooks.bind_effect = hook_bind;
     hooks.clear_piece = hook_clear;
+    hooks.begin_flight = hook_begin_flight;
+    hooks.attach_goal = hook_attach_goal;
+    world.env.goals = &world.goals;
+    world.env.goal_links.link_make =
+        [](void*, oa::kingdoms::sim::movement::AirborneLink*, KingdomsUnit* unit, uint32_t) {
+            OA_CHECK(unit == nullptr);
+        };
 }
 
 void ready_pool(World& world, uint8_t index) {
@@ -1371,6 +1403,377 @@ inline constexpr RepairCall repair_calls[] = {
 };
 // End of reference cases qyzjngkgqn.
 
+// Reference cases, generated: set zgmhypwwmv, 29 cases. Do not edit by hand.
+enum FlyingFeatureBuffer : int8_t { flying_feature_unit, flying_feature_order, flying_feature_target, flying_feature_defs, flying_feature_game, flying_feature_player, flying_feature_pool, flying_feature_motion, flying_feature_side, flying_feature_features, flying_feature_plot, flying_feature_anims, flying_feature_choice, flying_feature_made };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct FlyingFeatureRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct FlyingFeatureCase {
+    const char* name{};
+    FlyingFeatureRef builder{};
+    FlyingFeatureRef current{};
+    uint32_t flags{};
+    int32_t unit_x{};
+    int32_t unit_z{};
+    uint32_t unit_quiet{};
+    uint8_t unit_bits{};
+    uint32_t unit_flags{};
+    uint8_t order_state{};
+    FlyingFeatureRef order_target{};
+    int32_t order_x{};
+    int32_t order_z{};
+    int16_t order_mark_x{};
+    int16_t order_mark_z{};
+    int32_t order_extra{};
+    int32_t order_limit{};
+    int32_t order_y{};
+    int32_t target_x{};
+    int32_t target_z{};
+    uint32_t target_cell{};
+    uint32_t target_size{};
+    /// Bit pattern.
+    uint32_t target_remaining{};
+    uint32_t target_flags{};
+    uint16_t defs_turn{};
+    int32_t defs_road{};
+    /// Bit pattern.
+    uint32_t defs_income{};
+    uint16_t defs_distance{};
+    uint32_t defs_caps{};
+    uint32_t defs_size{};
+    uint32_t defs_traits{};
+    uint32_t defs_flies{};
+    FlyingFeatureRef game_anims{};
+    int32_t game_n{};
+    /// Bit pattern.
+    uint32_t pool_ratio{};
+    uint16_t motion_mode{};
+    uint16_t plot_feature{};
+    uint16_t plot_slot{};
+    uint16_t plot_marks{};
+    FlyingFeatureRef match{};
+    FlyingFeatureRef copy_name{};
+    int32_t result{};
+    /// Index into flying_feature_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into flying_feature_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr FlyingFeatureCase flying_feature_cases[] = {
+    {"begin", {flying_feature_unit, 0}, {flying_feature_order, 0}, 0u, 0, 0, 0u, 0u, 16777216u, 0u, {-1, 0}, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0u, 0u, 0x3f800000u, 16777217u, 0u, 0, 0x00000000u, 0u, 536875008u, 0u, 0u, 2048u, {flying_feature_anims, 0}, 2, 0x3f800000u, 0u, 0u, 0u, 0u, {flying_feature_game, 0}, {-1, 8942352}, 1, 0, 1, 0, 5},
+    {"face", {flying_feature_unit, 0}, {flying_feature_order, 0}, 0u, 0, 0, 0u, 0u, 16777216u, 2u, {-1, 0}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0u, 0u, 0x3f800000u, 16777217u, 0u, 0, 0x00000000u, 0u, 536875008u, 0u, 0u, 2048u, {flying_feature_anims, 0}, 2, 0x3f800000u, 0u, 0u, 0u, 0u, {flying_feature_game, 0}, {-1, 8942352}, 1, 1, 0, 5, 7},
+    {"mark", {flying_feature_unit, 0}, {flying_feature_order, 0}, 0u, 0, 0, 0u, 0u, 16777216u, 3u, {-1, 0}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0u, 0u, 0x3f800000u, 16777217u, 0u, 0, 0x00000000u, 0u, 536875008u, 0u, 0u, 2048u, {flying_feature_anims, 0}, 2, 0x3f800000u, 0u, 0u, 0u, 0u, {flying_feature_game, 0}, {-1, 8942352}, 2, 1, 1, 12, 3},
+    {"animate", {flying_feature_unit, 0}, {flying_feature_order, 0}, 0u, 0, 0, 0u, 0u, 16777216u, 4u, {-1, 0}, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0u, 0u, 0x3f800000u, 16777217u, 0u, 0, 0x00000000u, 0u, 536875008u, 0u, 0u, 2048u, {flying_feature_anims, 0}, 2, 0x3f800000u, 0u, 0u, 0u, 0u, {flying_feature_game, 0}, {-1, 8942352}, 1, 2, 1, 15, 5},
+    {"spent", {flying_feature_unit, 0}, {flying_feature_order, 0}, 0u, 0, 0, 0u, 0u, 16777216u, 7u, {-1, 0}, 0, 0, 0, 0, 65536, 0, 0, 0, 0, 0u, 0u, 0x3f800000u, 16777217u, 0u, 0, 0x00000000u, 0u, 536875008u, 0u, 0u, 2048u, {flying_feature_anims, 0}, 2, 0x3f800000u, 0u, 0u, 0u, 0u, {flying_feature_game, 0}, {-1, 8942352}, 1, 3, 1, 20, 3},
+    {"sparkle", {flying_feature_unit, 0}, {flying_feature_order, 0}, 0u, 0, 0, 0u, 0u, 16777216u, 7u, {-1, 0}, 0, 0, 0, 0, 65537, 0, 0, 0, 0, 0u, 0u, 0x3f800000u, 16777217u, 0u, 0, 0x00000000u, 0u, 536875008u, 0u, 0u, 2048u, {flying_feature_anims, 0}, 2, 0x3f800000u, 0u, 1u, 257u, 2048u, {flying_feature_game, 0}, {-1, 8942352}, 4, 4, 6, 23, 7},
+    {"outside definitions", {flying_feature_unit, 0}, {flying_feature_order, 0}, 0u, 0, 0, 0u, 0u, 16777216u, 7u, {-1, 0}, 0, 0, 0, 0, 65537, 0, 0, 0, 0, 0u, 0u, 0x3f800000u, 16777217u, 0u, 0, 0x00000000u, 0u, 536875008u, 0u, 0u, 2048u, {flying_feature_anims, 0}, 2, 0x3f800000u, 0u, 2u, 0u, 2048u, {flying_feature_game, 0}, {-1, 8942352}, 4, 10, 5, 30, 6},
+    {"empty animation", {flying_feature_unit, 0}, {flying_feature_order, 0}, 0u, 0, 0, 0u, 0u, 16777216u, 7u, {-1, 0}, 0, 0, 0, 0, 65537, 0, 0, 0, 0, 0u, 0u, 0x3f800000u, 16777217u, 0u, 0, 0x00000000u, 0u, 536875008u, 0u, 0u, 2048u, {-1, 0}, 2, 0x3f800000u, 0u, 1u, 0u, 2048u, {flying_feature_game, 0}, {-1, 8942352}, 4, 15, 5, 36, 6},
+    {"wrap timer", {flying_feature_unit, 0}, {flying_feature_order, 0}, 0u, 0, 0, 0u, 0u, 16777216u, 7u, {-1, 0}, 0, 0, 0, 0, (-2147483647 - 1), 0, 0, 0, 0, 0u, 0u, 0x3f800000u, 16777217u, 0u, 0, 0x00000000u, 0u, 536875008u, 0u, 0u, 2048u, {flying_feature_anims, 0}, 2, 0x3f800000u, 0u, 0u, 0u, 0u, {flying_feature_game, 0}, {-1, 8942352}, 4, 20, 6, 42, 6},
+    {"raise", {flying_feature_unit, 0}, {flying_feature_order, 0}, 0u, 0, 0, 0u, 0u, 16777216u, 8u, {-1, 0}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0u, 0u, 0x3f800000u, 16777217u, 0u, 0, 0x00000000u, 0u, 536875008u, 0u, 0u, 2048u, {flying_feature_anims, 0}, 2, 0x3f800000u, 0u, 1u, 0u, 0u, {flying_feature_game, 0}, {-1, 8942352}, 1, 26, 3, 48, 12},
+    {"no room", {flying_feature_unit, 0}, {flying_feature_order, 0}, 0u, 0, 0, 0u, 0u, 16777216u, 8u, {-1, 0}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0u, 0u, 0x3f800000u, 16777217u, 0u, 0, 0x00000000u, 0u, 536875008u, 0u, 0u, 2048u, {flying_feature_anims, 0}, 2, 0x3f800000u, 0u, 0u, 0u, 0u, {flying_feature_game, 0}, {-1, 8942352}, 8, 29, 0, 60, 8},
+    {"assist", {flying_feature_unit, 0}, {flying_feature_order, 0}, 0u, 0, 0, 0u, 0u, 16777216u, 9u, {flying_feature_target, 0}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0u, 0u, 0x3f800000u, 16777217u, 0u, 0, 0x00000000u, 0u, 536875008u, 0u, 0u, 2048u, {flying_feature_anims, 0}, 2, 0x3f800000u, 0u, 0u, 0u, 0u, {flying_feature_game, 0}, {-1, 8942352}, 5, 29, 0, 68, 5},
+    {"unknown", {flying_feature_unit, 0}, {flying_feature_order, 0}, 0u, 0, 0, 0u, 0u, 16777216u, 10u, {flying_feature_target, 0}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0u, 0u, 0x3f800000u, 16777217u, 0u, 0, 0x00000000u, 0u, 536875008u, 0u, 0u, 2048u, {flying_feature_anims, 0}, 2, 0x3f800000u, 0u, 0u, 0u, 0u, {flying_feature_game, 0}, {-1, 8942352}, 7, 29, 0, 73, 0},
+    {"no abilities", {flying_feature_unit, 0}, {flying_feature_order, 0}, 0u, 0, 0, 0u, 0u, 16777216u, 0u, {-1, 0}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0u, 0u, 0x3f800000u, 16777217u, 0u, 0, 0x00000000u, 0u, 0u, 0u, 0u, 2048u, {flying_feature_anims, 0}, 2, 0x3f800000u, 0u, 0u, 0u, 0u, {flying_feature_game, 0}, {-1, 8942352}, 8, 29, 0, 73, 6},
+    {"animate only", {flying_feature_unit, 0}, {flying_feature_order, 0}, 0u, 0, 0, 0u, 0u, 16777216u, 0u, {-1, 0}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0u, 0u, 0x3f800000u, 16777217u, 0u, 0, 0x00000000u, 0u, 536870912u, 0u, 0u, 2048u, {flying_feature_anims, 0}, 2, 0x3f800000u, 0u, 0u, 0u, 0u, {flying_feature_game, 0}, {-1, 8942352}, 1, 29, 1, 79, 7},
+    {"name limit", {flying_feature_unit, 0}, {flying_feature_order, 0}, 0u, 0, 0, 0u, 0u, 16777216u, 4u, {-1, 0}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0u, 0u, 0x3f800000u, 16777217u, 0u, 0, 0x00000000u, 0u, 536875008u, 0u, 0u, 2048u, {flying_feature_anims, 0}, 2, 0x3f800000u, 0u, 0u, 0u, 0u, {flying_feature_game, 0}, {-1, 8942352}, 1, 30, 1, 86, 7},
+    {"name cut", {flying_feature_unit, 0}, {flying_feature_order, 0}, 0u, 0, 0, 0u, 0u, 16777216u, 4u, {-1, 0}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0u, 0u, 0x3f800000u, 16777217u, 0u, 0, 0x00000000u, 0u, 536875008u, 0u, 0u, 2048u, {flying_feature_anims, 0}, 2, 0x3f800000u, 0u, 0u, 0u, 0u, {flying_feature_game, 0}, {-1, 8942352}, 1, 31, 1, 93, 7},
+    {"reserved", {flying_feature_unit, 0}, {flying_feature_order, 0}, 0u, 0, 0, 0u, 0u, 16777216u, 7u, {-1, 0}, 0, 0, 0, 0, 65537, 0, 0, 0, 0, 0u, 0u, 0x3f800000u, 16777217u, 0u, 0, 0x00000000u, 0u, 536875008u, 0u, 0u, 2048u, {flying_feature_anims, 0}, 65531, 0x3f800000u, 0u, 65530u, 0u, 2048u, {flying_feature_game, 0}, {-1, 8942352}, 4, 32, 5, 100, 6},
+    {"reserved anchor", {flying_feature_unit, 0}, {flying_feature_order, 0}, 0u, 0, 0, 0u, 0u, 16777216u, 8u, {-1, 0}, 3145727, 0, 0, 0, 0, 0, 0, 0, 0, 0u, 0u, 0x3f800000u, 16777217u, 0u, 0, 0x00000000u, 0u, 536875008u, 0u, 0u, 2048u, {flying_feature_anims, 0}, 2, 0x3f800000u, 0u, 65530u, 0u, 0u, {flying_feature_game, 0}, {-1, 8942352}, 8, 37, 2, 106, 7},
+    {"on foot", {flying_feature_unit, 0}, {flying_feature_order, 0}, 0u, 0, 0, 0u, 0u, 16777216u, 0u, {-1, 0}, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0u, 0u, 0x3f800000u, 16777217u, 0u, 0, 0x00000000u, 0u, 536875008u, 0u, 0u, 0u, {flying_feature_anims, 0}, 2, 0x3f800000u, 0u, 0u, 0u, 0u, {flying_feature_game, 0}, {-1, 8942352}, 7, 39, 1, 113, 3},
+    {"cancelled", {flying_feature_unit, 0}, {flying_feature_order, 0}, 2u, 0, 0, 0u, 0u, 16777216u, 0u, {-1, 0}, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0u, 0u, 0x3f800000u, 16777217u, 0u, 0, 0x00000000u, 0u, 536875008u, 0u, 0u, 2048u, {flying_feature_anims, 0}, 2, 0x3f800000u, 0u, 0u, 0u, 0u, {flying_feature_game, 0}, {-1, 8942352}, 5, 40, 0, 116, 1},
+    {"no feature", {flying_feature_unit, 0}, {flying_feature_order, 0}, 0u, 0, 0, 0u, 0u, 16777216u, 0u, {-1, 0}, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0u, 0u, 0x3f800000u, 16777217u, 0u, 0, 0x00000000u, 0u, 536875008u, 0u, 0u, 2048u, {flying_feature_anims, 0}, 2, 0x3f800000u, 0u, 0u, 0u, 0u, {flying_feature_game, 0}, {-1, 8942352}, 8, 40, 0, 117, 3},
+    {"approach", {flying_feature_unit, 0}, {flying_feature_order, 0}, 0u, 0, 0, 0u, 0u, 16777216u, 1u, {-1, 0}, 2621440, 1572864, 0, 0, 0, 5, 458752, 0, 0, 0u, 0u, 0x3f800000u, 16777217u, 0u, 0, 0x00000000u, 150u, 536875008u, 0u, 0u, 2048u, {flying_feature_anims, 0}, 2, 0x3f800000u, 0u, 0u, 0u, 0u, {flying_feature_game, 0}, {-1, 8942352}, 1, 40, 18, 120, 5},
+    {"circle", {flying_feature_unit, 0}, {flying_feature_order, 0}, 0u, 19070976, 46465024, 0u, 0u, 16777216u, 5u, {-1, 0}, 2621440, 1572864, 0, 0, 0, 5, 458752, 0, 0, 0u, 0u, 0x3f800000u, 16777217u, 0u, 0, 0x00000000u, 150u, 536875008u, 0u, 0u, 2048u, {flying_feature_anims, 0}, 2, 0x3f800000u, 0u, 0u, 0u, 0u, {flying_feature_game, 0}, {-1, 8942352}, 4, 58, 21, 125, 9},
+    {"circle west", {flying_feature_unit, 0}, {flying_feature_order, 0}, 0u, -19070976, 589824, 0u, 0u, 16777216u, 5u, {-1, 0}, 2621440, 1572864, 0, 0, 0, 5, 458752, 0, 0, 0u, 0u, 0x3f800000u, 16777217u, 0u, 0, 0x00000000u, 40u, 536875008u, 0u, 0u, 2048u, {flying_feature_anims, 0}, 2, 0x3f800000u, 0u, 0u, 0u, 0u, {flying_feature_game, 0}, {-1, 8942352}, 4, 79, 20, 134, 9},
+    {"interrupted", {flying_feature_unit, 0}, {flying_feature_order, 0}, 512u, 0, 0, 0u, 0u, 16777216u, 2u, {-1, 0}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0u, 0u, 0x3f800000u, 16777217u, 0u, 0, 0x00000000u, 0u, 536875008u, 0u, 0u, 2048u, {flying_feature_anims, 0}, 2, 0x3f800000u, 0u, 0u, 0u, 0u, {flying_feature_game, 0}, {-1, 8942352}, 8, 99, 0, 143, 3},
+    {"arrived", {flying_feature_unit, 0}, {flying_feature_order, 0}, 0u, 0, 0, 0u, 0u, 16777216u, 6u, {-1, 0}, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0u, 0u, 0x3f800000u, 16777217u, 0u, 0, 0x00000000u, 0u, 536875008u, 0u, 0u, 2048u, {flying_feature_anims, 0}, 2, 0x3f800000u, 0u, 0u, 0u, 0u, {flying_feature_game, 0}, {-1, 8942352}, 4, 99, 1, 146, 3},
+    {"under way", {flying_feature_unit, 0}, {flying_feature_order, 0}, 0u, 0, 0, 0u, 0u, 16777220u, 6u, {-1, 0}, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0u, 0u, 0x3f800000u, 16777217u, 0u, 0, 0x00000000u, 0u, 536875008u, 0u, 0u, 2048u, {flying_feature_anims, 0}, 2, 0x3f800000u, 0u, 0u, 0u, 0u, {flying_feature_game, 0}, {-1, 8942352}, 1, 100, 0, 149, 4},
+    {"turn early", {flying_feature_unit, 0}, {flying_feature_order, 0}, 0u, 0, 0, 0u, 0u, 16777224u, 6u, {-1, 0}, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0u, 0u, 0x3f800000u, 16777217u, 0u, 0, 0x00000000u, 0u, 536875008u, 0u, 0u, 2048u, {flying_feature_anims, 0}, 2, 0x3f800000u, 0u, 0u, 0u, 0u, {flying_feature_game, 0}, {-1, 8942352}, 4, 100, 1, 153, 4},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct FlyingFeatureChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr FlyingFeatureChange flying_feature_changes[] = {
+    {flying_feature_order, 86, 0x00},
+    {flying_feature_order, 6, 0x06},
+    {flying_feature_order, 84, 0x0a},
+    {flying_feature_order, 84, 0x00},
+    {flying_feature_unit, 204, 0x14},
+    {flying_feature_unit, 205, 0x05},
+    {flying_feature_order, 5, 0x06},
+    {flying_feature_order, 6, 0x02},
+    {flying_feature_order, 84, 0x00},
+    {flying_feature_anims, 24732, 0x39},
+    {flying_feature_unit, 204, 0x14},
+    {flying_feature_unit, 205, 0x05},
+    {flying_feature_order, 5, 0x06},
+    {flying_feature_order, 6, 0x02},
+    {flying_feature_order, 84, 0x00},
+    {flying_feature_unit, 204, 0x14},
+    {flying_feature_unit, 205, 0x05},
+    {flying_feature_order, 5, 0x06},
+    {flying_feature_order, 6, 0x02},
+    {flying_feature_order, 84, 0x00},
+    {flying_feature_unit, 204, 0x14},
+    {flying_feature_unit, 205, 0x05},
+    {flying_feature_order, 5, 0x06},
+    {flying_feature_order, 6, 0x02},
+    {flying_feature_order, 84, 0xff},
+    {flying_feature_order, 85, 0x7f},
+    {flying_feature_order, 23, 0x13},
+    {flying_feature_order, 25, 0x38},
+    {flying_feature_target, 268, 0x0a},
+    {flying_feature_order, 86, 0x01},
+    {flying_feature_order, 84, 0x03},
+    {flying_feature_order, 84, 0x03},
+    {flying_feature_unit, 204, 0x14},
+    {flying_feature_unit, 205, 0x05},
+    {flying_feature_order, 5, 0x06},
+    {flying_feature_order, 6, 0x02},
+    {flying_feature_order, 84, 0x00},
+    {flying_feature_order, 23, 0x13},
+    {flying_feature_order, 25, 0x38},
+    {flying_feature_order, 86, 0x00},
+    {flying_feature_order, 6, 0x00},
+    {flying_feature_order, 7, 0x07},
+    {flying_feature_made, 0, 0x10},
+    {flying_feature_made, 1, 0xfb},
+    {flying_feature_made, 2, 0xba},
+    {flying_feature_made, 5, 0x12},
+    {flying_feature_made, 7, 0x38},
+    {flying_feature_made, 8, 0x30},
+    {flying_feature_made, 10, 0x2c},
+    {flying_feature_made, 11, 0x01},
+    {flying_feature_made, 16, 0xff},
+    {flying_feature_made, 17, 0xff},
+    {flying_feature_made, 22, 0x10},
+    {flying_feature_made, 23, 0x57},
+    {flying_feature_made, 24, 0xcd},
+    {flying_feature_made, 40, 0x28},
+    {flying_feature_made, 44, 0x07},
+    {flying_feature_made, 48, 0x18},
+    {flying_feature_order, 5, 0x07},
+    {flying_feature_made, 0, 0x10},
+    {flying_feature_made, 1, 0xfb},
+    {flying_feature_made, 2, 0xba},
+    {flying_feature_made, 5, 0x12},
+    {flying_feature_made, 7, 0x38},
+    {flying_feature_made, 8, 0x60},
+    {flying_feature_made, 14, 0xb3},
+    {flying_feature_made, 15, 0x04},
+    {flying_feature_made, 16, 0xff},
+    {flying_feature_made, 17, 0xff},
+    {flying_feature_made, 22, 0x10},
+    {flying_feature_made, 23, 0x57},
+    {flying_feature_made, 24, 0xcd},
+    {flying_feature_made, 38, 0x08},
+    {flying_feature_made, 39, 0xa5},
+    {flying_feature_made, 40, 0x38},
+    {flying_feature_made, 44, 0x07},
+    {flying_feature_made, 46, 0x10},
+    {flying_feature_made, 47, 0x14},
+    {flying_feature_made, 48, 0xae},
+    {flying_feature_order, 5, 0x07},
+    {flying_feature_made, 0, 0x10},
+    {flying_feature_made, 1, 0xfb},
+    {flying_feature_made, 2, 0xba},
+    {flying_feature_made, 5, 0x12},
+    {flying_feature_made, 7, 0x38},
+    {flying_feature_made, 8, 0x60},
+    {flying_feature_made, 14, 0x8c},
+    {flying_feature_made, 15, 0xb4},
+    {flying_feature_made, 16, 0xff},
+    {flying_feature_made, 17, 0xff},
+    {flying_feature_made, 22, 0x10},
+    {flying_feature_made, 23, 0x57},
+    {flying_feature_made, 24, 0xcd},
+    {flying_feature_made, 38, 0x20},
+    {flying_feature_made, 39, 0x9f},
+    {flying_feature_made, 44, 0x07},
+    {flying_feature_made, 46, 0x30},
+    {flying_feature_made, 47, 0x94},
+    {flying_feature_made, 48, 0x0c},
+    {flying_feature_order, 5, 0x05},
+    {flying_feature_order, 5, 0x05},
+};
+enum FlyingFeatureCalled : uint8_t { flying_feature_calls_activity, flying_feature_calls_chat, flying_feature_calls_script, flying_feature_calls_sleep, flying_feature_calls_emit, flying_feature_calls_roll, flying_feature_calls_weapon, flying_feature_calls_start, flying_feature_calls_place, flying_feature_calls_rebind, flying_feature_calls_locate, flying_feature_calls_plot, flying_feature_calls_raise_kind, flying_feature_calls_animate, flying_feature_calls_ground, flying_feature_calls_count, flying_feature_calls_allow, flying_feature_calls_anchor, flying_feature_calls_feature_id, flying_feature_calls_mark_cell, flying_feature_calls_mission, flying_feature_calls_finish, flying_feature_calls_bind, flying_feature_calls_choose, flying_feature_calls_alloc, flying_feature_calls_fill, flying_feature_calls_attach, flying_feature_calls_copy, flying_feature_calls_def_id, flying_feature_calls_begin_flight, flying_feature_calls_attach_goal };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct FlyingFeatureCall {
+    FlyingFeatureCalled called{};
+    uint8_t argument_count{};
+    FlyingFeatureRef arguments[13]{};
+    FlyingFeatureRef result{};
+};
+inline constexpr FlyingFeatureCall flying_feature_calls[] = {
+    {flying_feature_calls_locate, 3, {{flying_feature_order, 34}, {-2, 0}, {-2, 0}}, {-1, 65537}},
+    {flying_feature_calls_plot, 1, {{flying_feature_order, 34}}, {flying_feature_plot, 0}},
+    {flying_feature_calls_raise_kind, 1, {{flying_feature_plot, 0}}, {-1, 1}},
+    {flying_feature_calls_script, 4, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 1}}, {-1, 0}},
+    {flying_feature_calls_begin_flight, 4, {{flying_feature_unit, 0}, {flying_feature_order, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {flying_feature_calls_locate, 3, {{flying_feature_order, 34}, {-2, 0}, {-2, 0}}, {-1, 65537}},
+    {flying_feature_calls_plot, 1, {{flying_feature_order, 34}}, {flying_feature_plot, 0}},
+    {flying_feature_calls_raise_kind, 1, {{flying_feature_plot, 0}}, {-1, 1}},
+    {flying_feature_calls_weapon, 2, {{flying_feature_unit, 0}, {-1, 3}}, {-1, 0}},
+    {flying_feature_calls_roll, 1, {{-1, 4}}, {-1, 3}},
+    {flying_feature_calls_ground, 1, {{-2, 0}}, {-1, 0}},
+    {flying_feature_calls_start, 3, {{flying_feature_unit, 0}, {flying_feature_order, 0}, {-1, 4294942720}}, {-1, 0}},
+    {flying_feature_calls_locate, 3, {{flying_feature_order, 34}, {-2, 0}, {-2, 0}}, {-1, 65537}},
+    {flying_feature_calls_plot, 1, {{flying_feature_order, 34}}, {flying_feature_plot, 0}},
+    {flying_feature_calls_raise_kind, 1, {{flying_feature_plot, 0}}, {-1, 1}},
+    {flying_feature_calls_locate, 3, {{flying_feature_order, 34}, {-2, 0}, {-2, 0}}, {-1, 65537}},
+    {flying_feature_calls_plot, 1, {{flying_feature_order, 34}}, {flying_feature_plot, 0}},
+    {flying_feature_calls_animate, 1, {{flying_feature_plot, 0}}, {-1, 1}},
+    {flying_feature_calls_count, 2, {{-1, 4}, {-1, 1}}, {-1, 3}},
+    {flying_feature_calls_allow, 3, {{-1, 4}, {-1, 939524097}, {-1, 3}}, {-1, 1}},
+    {flying_feature_calls_locate, 3, {{flying_feature_order, 34}, {-2, 0}, {-2, 0}}, {-1, 65537}},
+    {flying_feature_calls_plot, 1, {{flying_feature_order, 34}}, {flying_feature_plot, 0}},
+    {flying_feature_calls_raise_kind, 1, {{flying_feature_plot, 0}}, {-1, 1}},
+    {flying_feature_calls_locate, 3, {{flying_feature_order, 34}, {-2, 0}, {-2, 0}}, {-1, 65537}},
+    {flying_feature_calls_plot, 1, {{flying_feature_order, 34}}, {flying_feature_plot, 0}},
+    {flying_feature_calls_raise_kind, 1, {{flying_feature_plot, 0}}, {-1, 1}},
+    {flying_feature_calls_plot, 1, {{flying_feature_order, 34}}, {flying_feature_plot, 0}},
+    {flying_feature_calls_emit, 3, {{-1, 12}, {-1, 0}, {-1, 42}}, {-1, 0}},
+    {flying_feature_calls_emit, 3, {{-1, 17}, {-1, 1}, {-1, 42}}, {-1, 0}},
+    {flying_feature_calls_sleep, 2, {{flying_feature_order, 0}, {-1, 1}}, {-1, 0}},
+    {flying_feature_calls_locate, 3, {{flying_feature_order, 34}, {-2, 0}, {-2, 0}}, {-1, 65537}},
+    {flying_feature_calls_plot, 1, {{flying_feature_order, 34}}, {flying_feature_plot, 0}},
+    {flying_feature_calls_raise_kind, 1, {{flying_feature_plot, 0}}, {-1, 1}},
+    {flying_feature_calls_plot, 1, {{flying_feature_order, 34}}, {flying_feature_plot, 0}},
+    {flying_feature_calls_emit, 3, {{-1, 12}, {-1, 0}, {-1, 42}}, {-1, 0}},
+    {flying_feature_calls_sleep, 2, {{flying_feature_order, 0}, {-1, 1}}, {-1, 0}},
+    {flying_feature_calls_locate, 3, {{flying_feature_order, 34}, {-2, 0}, {-2, 0}}, {-1, 65537}},
+    {flying_feature_calls_plot, 1, {{flying_feature_order, 34}}, {flying_feature_plot, 0}},
+    {flying_feature_calls_raise_kind, 1, {{flying_feature_plot, 0}}, {-1, 1}},
+    {flying_feature_calls_plot, 1, {{flying_feature_order, 34}}, {flying_feature_plot, 0}},
+    {flying_feature_calls_emit, 3, {{-1, 12}, {-1, 0}, {-1, 42}}, {-1, 0}},
+    {flying_feature_calls_sleep, 2, {{flying_feature_order, 0}, {-1, 1}}, {-1, 0}},
+    {flying_feature_calls_locate, 3, {{flying_feature_order, 34}, {-2, 0}, {-2, 0}}, {-1, 65537}},
+    {flying_feature_calls_plot, 1, {{flying_feature_order, 34}}, {flying_feature_plot, 0}},
+    {flying_feature_calls_raise_kind, 1, {{flying_feature_plot, 0}}, {-1, 1}},
+    {flying_feature_calls_plot, 1, {{flying_feature_order, 34}}, {flying_feature_plot, 0}},
+    {flying_feature_calls_emit, 3, {{-1, 12}, {-1, 0}, {-1, 42}}, {-1, 0}},
+    {flying_feature_calls_sleep, 2, {{flying_feature_order, 0}, {-1, 1}}, {-1, 0}},
+    {flying_feature_calls_locate, 3, {{flying_feature_order, 34}, {-2, 0}, {-2, 0}}, {-1, 65537}},
+    {flying_feature_calls_plot, 1, {{flying_feature_order, 34}}, {flying_feature_plot, 0}},
+    {flying_feature_calls_raise_kind, 1, {{flying_feature_plot, 0}}, {-1, 1}},
+    {flying_feature_calls_place, 10, {{-1, 4}, {-2, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}, {-1, 1}, {-1, 0}}, {flying_feature_target, 0}},
+    {flying_feature_calls_rebind, 2, {{flying_feature_order, 18}, {flying_feature_target, 0}}, {-1, 0}},
+    {flying_feature_calls_anchor, 1, {{flying_feature_order, 34}}, {flying_feature_plot, 0}},
+    {flying_feature_calls_feature_id, 1, {{flying_feature_plot, 0}}, {-1, 1}},
+    {flying_feature_calls_plot, 1, {{flying_feature_order, 34}}, {flying_feature_plot, 0}},
+    {flying_feature_calls_mark_cell, 2, {{flying_feature_plot, 0}, {-1, 0}}, {-1, 0}},
+    {flying_feature_calls_mission, 1, {{-1, 0}}, {-1, 0}},
+    {flying_feature_calls_finish, 3, {{flying_feature_unit, 0}, {flying_feature_target, 0}, {-1, 0}}, {-1, 0}},
+    {flying_feature_calls_bind, 3, {{-1, 421}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {flying_feature_calls_locate, 3, {{flying_feature_order, 34}, {-2, 0}, {-2, 0}}, {-1, 65537}},
+    {flying_feature_calls_plot, 1, {{flying_feature_order, 34}}, {flying_feature_plot, 0}},
+    {flying_feature_calls_raise_kind, 1, {{flying_feature_plot, 0}}, {-1, 1}},
+    {flying_feature_calls_place, 10, {{-1, 4}, {-2, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}, {-1, 1}, {-1, 0}}, {-1, 0}},
+    {flying_feature_calls_rebind, 2, {{flying_feature_order, 18}, {-1, 0}}, {-1, 0}},
+    {flying_feature_calls_count, 2, {{-1, 4}, {-1, 1}}, {-1, 3}},
+    {flying_feature_calls_allow, 3, {{-1, 4}, {-1, 1}, {-1, 3}}, {-1, 0}},
+    {flying_feature_calls_activity, 3, {{flying_feature_unit, 0}, {-1, 8}, {-1, 0}}, {-1, 0}},
+    {flying_feature_calls_choose, 6, {{-2, 0}, {-1, 8}, {flying_feature_unit, 0}, {flying_feature_target, 0}, {-1, 0}, {-1, 0}}, {flying_feature_choice, 0}},
+    {flying_feature_calls_alloc, 1, {{-1, 114}}, {flying_feature_made, 0}},
+    {flying_feature_calls_fill, 13, {{flying_feature_made, 0}, {-1, 960609798}, {flying_feature_target, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {flying_feature_made, 0}},
+    {flying_feature_calls_attach, 2, {{flying_feature_unit, 0}, {flying_feature_made, 0}}, {-1, 0}},
+    {flying_feature_calls_activity, 3, {{flying_feature_unit, 0}, {-1, 8}, {-1, 0}}, {-1, 0}},
+    {flying_feature_calls_locate, 3, {{flying_feature_order, 34}, {-2, 0}, {-2, 0}}, {-1, 65537}},
+    {flying_feature_calls_plot, 1, {{flying_feature_order, 34}}, {flying_feature_plot, 0}},
+    {flying_feature_calls_raise_kind, 1, {{flying_feature_plot, 0}}, {-1, 1}},
+    {flying_feature_calls_plot, 1, {{flying_feature_order, 34}}, {flying_feature_plot, 0}},
+    {flying_feature_calls_animate, 1, {{flying_feature_plot, 0}}, {-1, 1}},
+    {flying_feature_calls_activity, 3, {{flying_feature_unit, 0}, {-1, 8}, {-1, 0}}, {-1, 0}},
+    {flying_feature_calls_locate, 3, {{flying_feature_order, 34}, {-2, 0}, {-2, 0}}, {-1, 65537}},
+    {flying_feature_calls_plot, 1, {{flying_feature_order, 34}}, {flying_feature_plot, 0}},
+    {flying_feature_calls_raise_kind, 1, {{flying_feature_plot, 0}}, {-1, 1}},
+    {flying_feature_calls_plot, 1, {{flying_feature_order, 34}}, {flying_feature_plot, 0}},
+    {flying_feature_calls_animate, 1, {{flying_feature_plot, 0}}, {-1, 1}},
+    {flying_feature_calls_script, 4, {{-1, 11}, {-3, 0}, {-1, 0}, {-1, 1}}, {-1, 0}},
+    {flying_feature_calls_begin_flight, 4, {{flying_feature_unit, 0}, {flying_feature_order, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {flying_feature_calls_locate, 3, {{flying_feature_order, 34}, {-2, 0}, {-2, 0}}, {-1, 65537}},
+    {flying_feature_calls_plot, 1, {{flying_feature_order, 34}}, {flying_feature_plot, 0}},
+    {flying_feature_calls_raise_kind, 1, {{flying_feature_plot, 0}}, {-1, 1}},
+    {flying_feature_calls_copy, 3, {{-2, 0}, {flying_feature_features, 320}, {-1, 64}}, {-1, 0}},
+    {flying_feature_calls_def_id, 1, {{-2, 0}}, {-1, 1}},
+    {flying_feature_calls_count, 2, {{-1, 4}, {-1, 1}}, {-1, 3}},
+    {flying_feature_calls_allow, 3, {{-1, 4}, {-2, 0}, {-1, 3}}, {-1, 1}},
+    {flying_feature_calls_locate, 3, {{flying_feature_order, 34}, {-2, 0}, {-2, 0}}, {-1, 65537}},
+    {flying_feature_calls_plot, 1, {{flying_feature_order, 34}}, {flying_feature_plot, 0}},
+    {flying_feature_calls_raise_kind, 1, {{flying_feature_plot, 0}}, {-1, 1}},
+    {flying_feature_calls_copy, 3, {{-2, 0}, {flying_feature_features, 320}, {-1, 64}}, {-1, 0}},
+    {flying_feature_calls_def_id, 1, {{-2, 0}}, {-1, 1}},
+    {flying_feature_calls_count, 2, {{-1, 4}, {-1, 1}}, {-1, 3}},
+    {flying_feature_calls_allow, 3, {{-1, 4}, {-2, 0}, {-1, 3}}, {-1, 1}},
+    {flying_feature_calls_locate, 3, {{flying_feature_order, 34}, {-2, 0}, {-2, 0}}, {-1, 65537}},
+    {flying_feature_calls_plot, 1, {{flying_feature_order, 34}}, {flying_feature_plot, 0}},
+    {flying_feature_calls_raise_kind, 1, {{flying_feature_plot, 0}}, {-1, 1}},
+    {flying_feature_calls_plot, 1, {{flying_feature_order, 34}}, {flying_feature_plot, 0}},
+    {flying_feature_calls_emit, 3, {{-1, 12}, {-1, 0}, {-1, 42}}, {-1, 0}},
+    {flying_feature_calls_sleep, 2, {{flying_feature_order, 0}, {-1, 1}}, {-1, 0}},
+    {flying_feature_calls_locate, 3, {{flying_feature_order, 34}, {-2, 0}, {-2, 0}}, {-1, 65537}},
+    {flying_feature_calls_plot, 1, {{flying_feature_order, 34}}, {flying_feature_plot, 28}},
+    {flying_feature_calls_raise_kind, 1, {{flying_feature_plot, 28}}, {-1, 1}},
+    {flying_feature_calls_place, 10, {{-1, 4}, {-2, 0}, {-1, 3145727}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}, {-1, 1}, {-1, 0}}, {flying_feature_target, 0}},
+    {flying_feature_calls_rebind, 2, {{flying_feature_order, 18}, {flying_feature_target, 0}}, {-1, 0}},
+    {flying_feature_calls_anchor, 1, {{flying_feature_order, 34}}, {flying_feature_plot, 14}},
+    {flying_feature_calls_feature_id, 1, {{flying_feature_plot, 14}}, {-1, 65530}},
+    {flying_feature_calls_locate, 3, {{flying_feature_order, 34}, {-2, 0}, {-2, 0}}, {-1, 65537}},
+    {flying_feature_calls_plot, 1, {{flying_feature_order, 34}}, {flying_feature_plot, 0}},
+    {flying_feature_calls_raise_kind, 1, {{flying_feature_plot, 0}}, {-1, 1}},
+    {flying_feature_calls_activity, 3, {{flying_feature_unit, 0}, {-1, 8}, {-1, 0}}, {-1, 0}},
+    {flying_feature_calls_locate, 3, {{flying_feature_order, 34}, {-2, 0}, {-2, 0}}, {-1, 65535}},
+    {flying_feature_calls_chat, 2, {{flying_feature_unit, 0}, {-3, 0}}, {-1, 0}},
+    {flying_feature_calls_activity, 3, {{flying_feature_unit, 0}, {-1, 8}, {-1, 0}}, {-1, 0}},
+    {flying_feature_calls_locate, 3, {{flying_feature_order, 34}, {-2, 0}, {-2, 0}}, {-1, 65537}},
+    {flying_feature_calls_plot, 1, {{flying_feature_order, 34}}, {flying_feature_plot, 84}},
+    {flying_feature_calls_animate, 1, {{flying_feature_plot, 84}}, {-1, 1}},
+    {flying_feature_calls_alloc, 1, {{-1, 54}}, {flying_feature_made, 0}},
+    {flying_feature_calls_attach_goal, 2, {{flying_feature_order, 0}, {flying_feature_made, 0}}, {-1, 0}},
+    {flying_feature_calls_locate, 3, {{flying_feature_order, 34}, {-2, 0}, {-2, 0}}, {-1, 65537}},
+    {flying_feature_calls_plot, 1, {{flying_feature_order, 34}}, {flying_feature_plot, 84}},
+    {flying_feature_calls_animate, 1, {{flying_feature_plot, 84}}, {-1, 1}},
+    {flying_feature_calls_roll, 1, {{-1, 9362}}, {-1, 7445}},
+    {flying_feature_calls_roll, 1, {{-1, 9362}}, {-1, 4985}},
+    {flying_feature_calls_roll, 1, {{-1, 8}}, {-1, 1}},
+    {flying_feature_calls_roll, 1, {{-1, 8}}, {-1, 2}},
+    {flying_feature_calls_alloc, 1, {{-1, 54}}, {flying_feature_made, 0}},
+    {flying_feature_calls_attach_goal, 2, {{flying_feature_order, 0}, {flying_feature_made, 0}}, {-1, 0}},
+    {flying_feature_calls_locate, 3, {{flying_feature_order, 34}, {-2, 0}, {-2, 0}}, {-1, 65537}},
+    {flying_feature_calls_plot, 1, {{flying_feature_order, 34}}, {flying_feature_plot, 84}},
+    {flying_feature_calls_animate, 1, {{flying_feature_plot, 84}}, {-1, 1}},
+    {flying_feature_calls_roll, 1, {{-1, 9362}}, {-1, 7445}},
+    {flying_feature_calls_roll, 1, {{-1, 9362}}, {-1, 4985}},
+    {flying_feature_calls_roll, 1, {{-1, 8}}, {-1, 1}},
+    {flying_feature_calls_roll, 1, {{-1, 8}}, {-1, 2}},
+    {flying_feature_calls_alloc, 1, {{-1, 54}}, {flying_feature_made, 0}},
+    {flying_feature_calls_attach_goal, 2, {{flying_feature_order, 0}, {flying_feature_made, 0}}, {-1, 0}},
+    {flying_feature_calls_locate, 3, {{flying_feature_order, 34}, {-2, 0}, {-2, 0}}, {-1, 65537}},
+    {flying_feature_calls_plot, 1, {{flying_feature_order, 34}}, {flying_feature_plot, 0}},
+    {flying_feature_calls_raise_kind, 1, {{flying_feature_plot, 0}}, {-1, 1}},
+    {flying_feature_calls_locate, 3, {{flying_feature_order, 34}, {-2, 0}, {-2, 0}}, {-1, 65537}},
+    {flying_feature_calls_plot, 1, {{flying_feature_order, 34}}, {flying_feature_plot, 0}},
+    {flying_feature_calls_animate, 1, {{flying_feature_plot, 0}}, {-1, 1}},
+    {flying_feature_calls_locate, 3, {{flying_feature_order, 34}, {-2, 0}, {-2, 0}}, {-1, 65537}},
+    {flying_feature_calls_plot, 1, {{flying_feature_order, 34}}, {flying_feature_plot, 0}},
+    {flying_feature_calls_animate, 1, {{flying_feature_plot, 0}}, {-1, 1}},
+    {flying_feature_calls_roll, 1, {{-1, 50}}, {-1, 7}},
+    {flying_feature_calls_locate, 3, {{flying_feature_order, 34}, {-2, 0}, {-2, 0}}, {-1, 65537}},
+    {flying_feature_calls_plot, 1, {{flying_feature_order, 34}}, {flying_feature_plot, 0}},
+    {flying_feature_calls_animate, 1, {{flying_feature_plot, 0}}, {-1, 1}},
+    {flying_feature_calls_roll, 1, {{-1, 50}}, {-1, 0}},
+};
+// End of reference cases zgmhypwwmv.
+
 // clang-format on
 
 /// Compare a call in order, ignoring field accesses that are not separate calls.
@@ -1416,11 +1819,14 @@ void check_call(
             OA_CHECK(w.plots[0].feature == call.result.offset);
         return;
     }
+    if (name == "alloc" && a[0].offset == sizeof(orders::OrderTarget))
+        return;
     const auto take = [&](std::string_view expected) -> const Hit* {
         while (next < w.hit_n) {
             const auto& hit = w.hits[next++];
             const std::string_view actual(hit.name);
-            if (actual == "follow" || actual == "decompose" || actual == "pose")
+            if (actual == "follow" || actual == "decompose" || actual == "pose" ||
+                (actual == "heading" && w.measured))
                 continue;
             OA_CHECK(actual == expected);
             return &hit;
@@ -1433,7 +1839,7 @@ void check_call(
         OA_CHECK(a[4].offset == 0 && a[5].offset == 0);
         (void)take("help");
         const Hit* lookup = take("index");
-        OA_CHECK(lookup && lookup->text == "HELPBUILD");
+        OA_CHECK(lookup && lookup->text == (w.measured ? "VTOL_HELPBUILD" : "HELPBUILD"));
         return;
     }
     const auto* hit = take(name);
@@ -1454,7 +1860,10 @@ void check_call(
                 w.aim.x == w.target.pos_x && w.aim.y == w.target.pos_y && w.aim.z == w.target.pos_z
             );
         }
-    } else if (name == "start" || name == "finish") {
+    } else if (name == "start") {
+        // The angle is a word. The upper half of the argument is left over from the heading.
+        OA_CHECK(hit->u0 == static_cast<uint16_t>(a[2].offset));
+    } else if (name == "finish") {
         OA_CHECK(hit->u0 == a[2].offset);
     } else if (name == "advance" || name == "repair-step") {
         OA_CHECK(std::bit_cast<uint32_t>(hit->amount) == a[2].offset);
@@ -1495,6 +1904,8 @@ void check_call(
         OA_CHECK(hit->u0 == (a[1].buffer == build_made));
     } else if (name == "alloc" || name == "mission") {
         OA_CHECK(hit->u0 == a[0].offset);
+    } else if (name == "begin-flight") {
+        OA_CHECK(hit->u0 == a[2].offset && hit->u1 == a[3].offset);
     } else if (name == "script") {
         OA_CHECK(w.unit.script == a[0].offset && hit->text == "MaybeBuilding");
     } else if (name == "chat" || name == "index") {
@@ -1561,6 +1972,13 @@ void check_record(
     } else {
         w.game.feature_def_count = 2;
     }
+    if constexpr (requires { c.defs_flies; }) {
+        w.measured = true;
+        w.defs[0].trait_flags = c.defs_flies;
+        w.order.pos_y = c.order_y;
+        if (std::string_view(c.name) == "turn early")
+            w.random_state = 50; // Its first roll of fifty is zero.
+    }
     w.snap_to_cell = std::string_view(c.name) == "place";
     w.pool.ratio = std::bit_cast<float>(c.pool_ratio);
     w.motion_word = c.motion_mode;
@@ -1615,6 +2033,7 @@ void check_record(
     KingdomsOrder order = w.order;
     KingdomsUnit unit = w.unit;
     KingdomsUnit target = w.target;
+    orders::OrderTarget flown{};
     int slot = -1;
     uint32_t decompose = 0;
     // Map changed references back to the fixture's unit slot.
@@ -1635,6 +2054,8 @@ void check_record(
             reinterpret_cast<unsigned char*>(&unit)[offset] = change.value;
         else if (change.buffer == build_target)
             reinterpret_cast<unsigned char*>(&target)[offset] = change.value;
+        else if (change.buffer == build_made)
+            reinterpret_cast<unsigned char*>(&flown)[offset] = change.value;
         else {
             OA_CHECK(change.buffer == build_anims);
             slot = static_cast<int>(offset / sizeof(FeatureAnimation));
@@ -1644,8 +2065,17 @@ void check_record(
     }
     if (changed_link)
         order.target = linked ? 1u : 0u;
+    uint32_t random = w.random_state;
     const int32_t result = routine(w.unit, w.order, c.flags, w.env);
     OA_CHECK(result == c.result);
+    // The owner and the link are references, which the two stores number differently.
+    OA_CHECK(flown.flags == w.flown.flags && flown.arrival_radius == w.flown.arrival_radius);
+    OA_CHECK(flown.altitude == w.flown.altitude && flown.bearing == w.flown.bearing);
+    OA_CHECK(flown.query_point == w.flown.query_point && flown.stand_off == w.flown.stand_off);
+    OA_CHECK(
+        flown.position_x == w.flown.position_x && flown.position_y == w.flown.position_y &&
+        flown.position_z == w.flown.position_z
+    );
     if (std::string_view(c.name) == "name limit")
         OA_CHECK(w.seen_name == std::string(63, 'a'));
     if (std::string_view(c.name) == "name cut")
@@ -1654,7 +2084,6 @@ void check_record(
     OA_CHECK(std::memcmp(&unit, &w.unit, sizeof unit) == 0);
     OA_CHECK(std::memcmp(&target, &w.target, sizeof target) == 0);
     OA_CHECK(w.decompose_slot == slot && w.decompose_stored == decompose);
-    uint32_t random = 1;
     int next = 0;
     for (uint32_t i = 0; i < c.call_count; ++i) {
         const auto& call = calls[c.first_call + i];
@@ -1728,6 +2157,23 @@ void check_records(World& world) {
     for (const auto& c : feature_cases)
         check_record(
             world, c, feature_calls, feature_changes, feature_names, orders::sim_order_from_feature
+        );
+    constexpr const char* flying_feature_names[] = {
+        "activity",       "chat",         "script",  "sleep",  "emit",   "roll",
+        "weapon",         "start",        "place",   "rebind", "locate", "plot",
+        "resurrect-kind", "animate-kind", "ground",  "count",  "allow",  "anchor",
+        "feature_id",     "mark-cell",    "mission", "finish", "bind",   "choose",
+        "alloc",          "fill",         "attach",  "copy",   "def-id", "begin-flight",
+        "attach-goal"
+    };
+    for (const auto& c : flying_feature_cases)
+        check_record(
+            world,
+            c,
+            flying_feature_calls,
+            flying_feature_changes,
+            flying_feature_names,
+            orders::sim_order_vtol_resurrect
         );
     constexpr const char* repair_names[] = {
         "activity",

@@ -410,6 +410,11 @@ void bind_footprint(Setup& setup) {
     footprint.yard_bytes = [](void* owner, const KingdomsUnit& unit) -> const uint8_t* {
         return match(owner).types.units.at(unit.def).assets.yard.data();
     };
+    // A flyer that follows a unit aims at a piece of it, or at the unit itself.
+    footprint.aim_piece_point =
+        [](void* owner, sim::map::CellPoint& out, KingdomsUnit& unit, int16_t piece) {
+            (void)match(owner).walk.world.motion.piece_world_position(owner, &out, unit, piece);
+        };
     footprint.grow_footprint = [](void* owner, uint32_t origin, uint32_t extent) {
         sim::map::map_refresh_plot_heights(origin, extent, match(owner).env.map);
     };

@@ -338,7 +338,14 @@ void Setup::size_pool(int32_t seat_units) {
     make(used, pieces_kept);
     make(goal_bytes, pieces_kept * sim::orders::goal_slot_bytes);
     make(goal_used, pieces_kept);
-    orders = {nodes.data(), used.data(), static_cast<uint32_t>(nodes.size())};
+    orders = {
+        nodes.data(),
+        used.data(),
+        static_cast<uint32_t>(nodes.size()),
+        0,
+        queued_orders,
+        units_own_orders
+    };
     goal_store = {goal_bytes.data(), goal_used.data(), static_cast<uint32_t>(goal_used.size())};
 }
 

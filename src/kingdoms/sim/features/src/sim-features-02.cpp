@@ -392,10 +392,7 @@ constexpr uint32_t hold_ticks = 2;
 constexpr uint32_t quiet_ticks = 300;
 constexpr int32_t smoke_threshold = 15;
 constexpr double extra_time = 15.0;
-constexpr uint32_t heading_range = 0x2492;
-constexpr uint32_t distance_range = 8;
 constexpr uint32_t retry_range = 25;
-constexpr uint32_t fixed_shift = 16;
 constexpr uint16_t animation_mark = 0x800;
 constexpr int32_t advance = 1;
 constexpr int32_t repeat = 4;
@@ -527,22 +524,9 @@ int32_t sim_order_reclaim_feature(
         return advance;
     case aim: {
         const map::CellPoint from{unit.pos_x, unit.pos_y, unit.pos_z};
-        uint32_t angle = static_cast<uint32_t>(movement::sim_heading_between_points(from, target));
-        angle -= math::random_bounded(random_state, heading_range);
-        angle += math::random_bounded(random_state, heading_range);
-        const uint32_t nearer = math::random_bounded(random_state, distance_range);
-        const uint32_t farther = math::random_bounded(random_state, distance_range);
-        const auto distance =
-            static_cast<int32_t>((definition.build_distance - nearer + farther) << fixed_shift);
-        const auto heading = static_cast<uint16_t>(angle);
-        const auto dx = math::sine_scaled(heading, distance);
-        const auto dz = math::cosine_scaled(heading, distance);
-        const map::CellPoint point{
-            static_cast<int32_t>(static_cast<uint32_t>(target.x) + static_cast<uint32_t>(dx)),
-            target.y,
-            static_cast<int32_t>(static_cast<uint32_t>(target.z) + static_cast<uint32_t>(dz))
-        };
-        attach(env, order, point, heading, false);
+        const auto pass =
+            orders::air_circling_point(random_state, from, target, definition.build_distance);
+        attach(env, order, pass.point, pass.bearing, false);
         order.state = hold;
         return repeat;
     }
