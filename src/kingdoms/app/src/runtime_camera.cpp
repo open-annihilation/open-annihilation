@@ -11,6 +11,7 @@
 #include "match_terrain.hpp"
 #include "match_walk.hpp"
 #include "runtime_camera.hpp"
+#include "window.hpp"
 
 #include "oa/app/shell/battle_camera.hpp"
 #include "oa/app/shell/battle_camera_state.hpp"
@@ -145,6 +146,7 @@ CameraChoices read_camera_choices(
 #ifdef __APPLE__
     made.platform.primary_is_meta = true;
 #endif
+    made.keyboard = player_keyboard();
     oa::platform::preferences::Values values;
     if (preferences)
         values = oa::platform::preferences::load(*preferences);
@@ -328,7 +330,7 @@ void MatchCamera::choose(const CameraChoices& chosen) {
     // The match has no ground to draw past the map's edge.
     settings_.view_past_map_edge = choices::ViewPastMapEdge::off;
     camera_.configure(settings_);
-    state_.battle_keys.use(chosen.keys, chosen.platform, state_.keys);
+    state_.battle_keys.use(chosen.keys, chosen.platform, state_.keys, {}, chosen.keyboard);
     camera_.use_layout(state_.battle_keys.bindings(), chosen.platform);
     camera_.use_renderer(
         {.turned_drawable = false, .furthest_zoom = furthest_zoom(state_, screen_)}

@@ -33,6 +33,10 @@
 #include <string>
 #include <vector>
 
+namespace oa::ui::key_bindings {
+struct KeyboardMap;
+}
+
 namespace oa::ui::kit {
 struct DisplayList;
 }
@@ -132,6 +136,10 @@ struct RenderAdapter {
     std::string adapter{};                            ///< its name; empty where none was read
     oa::app::frame_pacing::FrameStatsMemory memory{}; ///< its memory, where it was read
 };
+
+/// Returns what the player's keys print, with Shift and without: a US keyboard
+/// in a build without the platform layer.
+[[nodiscard]] oa::ui::key_bindings::KeyboardMap player_keyboard();
 
 /// The game's window, its renderer and the texture its frame is drawn from.
 class Window {

@@ -49,6 +49,19 @@ struct BattleKeyboard {
     std::array<bool, 11> pressed{};
 };
 
+/// Returns the key the installed table numbers a press by.
+///
+/// The table numbers the characters a keyboard types, so on a US one Shift
+/// with 1 is the `!` row and not the `1` row. Control and Alt type nothing,
+/// and the table numbers their keys without Shift's symbol.
+///
+/// @param event the key, whose code is the one it carries without Shift
+/// @param keyboard what the player's keys print
+/// @return the symbol Shift types on the key, else the key's own code
+[[nodiscard]] int32_t table_key(
+    const oa::ui::key_bindings::InputEvent& event, const oa::ui::key_bindings::KeyboardMap& keyboard
+);
+
 /// One row of the installed key table, and the action a layout moves it by.
 struct TableRow {
     int32_t code{};                      ///< the key as the table numbers it
@@ -108,11 +121,14 @@ class BattleKeys {
     /// @param platform which key Primary means
     /// @param table the installed key table
     /// @param scheme which mouse button gives orders
-    void
-    use(oa::ui::key_bindings::LoadedKeys loaded,
+    /// @param keyboard what the player's keys print
+    void use(
+        oa::ui::key_bindings::LoadedKeys loaded,
         oa::ui::key_bindings::Platform platform,
         const ui::console::UnitKeys& table,
-        oa::ui::key_bindings::PointerScheme scheme = {});
+        oa::ui::key_bindings::PointerScheme scheme = {},
+        const oa::ui::key_bindings::KeyboardMap& keyboard = oa::ui::key_bindings::KeyboardMap::us()
+    );
 
     /// @return true once the keys were given
     [[nodiscard]] bool ready() const noexcept;
@@ -134,9 +150,9 @@ class BattleKeys {
 
     /// Finds the row of the installed table a key still runs.
     ///
-    /// The table's own numbering decides, so a modifier it does not look at
-    /// changes nothing: Shift with `=` is the `=` row. A chord of the player's
-    /// layout that matches such a looser press comes first.
+    /// The table's own numbering decides (table_key), so a modifier it does
+    /// not look at changes nothing: Alt with `=` is the `=` row. A chord of
+    /// the player's layout that matches such a looser press comes first.
     ///
     /// @param event the key
     /// @return the row, or null when no row has the key or a layout took it

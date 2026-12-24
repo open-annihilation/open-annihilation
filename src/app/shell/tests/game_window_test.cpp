@@ -338,12 +338,31 @@ void test_script_matches_poll(app::GameWindow& window) {
     OA_CHECK(from_click.chord.clicks == polled.chord.clicks);
 }
 
+/// SDL's dummy driver has a US keyboard, and the map read from it types what
+/// the built-in US one does.
+void test_keyboard_in_use() {
+    const auto read = app::keyboard_in_use();
+    const auto us = oa::ui::key_bindings::KeyboardMap::us();
+    int symbols = 0;
+    for (uint16_t scancode = SDL_SCANCODE_A; scancode <= SDL_SCANCODE_SLASH; ++scancode) {
+        // The key the US one leaves out, and those that print nothing.
+        if (us.printed(scancode) == 0)
+            continue;
+        OA_CHECK(read.event_key_code(scancode) == us.event_key_code(scancode));
+        OA_CHECK(read.printed(scancode) == us.printed(scancode));
+        OA_CHECK(read.shifted(scancode) == us.shifted(scancode));
+        symbols += read.shifted(scancode) != 0;
+    }
+    OA_CHECK(symbols == 21);
+}
+
 } // namespace
 
 int main() {
     OA_CHECK(SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0"));
     OA_CHECK(SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0"));
     OA_CHECK(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD));
+    test_keyboard_in_use();
     test_closed_poll_leaves_queue();
     test_smallest_window();
     app::GameWindow window;

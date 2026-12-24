@@ -8,7 +8,8 @@ Game Information opens from the battle menu's button and with F2, the
 installed briefing key, in a skirmish, a chapter and a network game. Tab fills
 the battlefield with the map, where a chosen unit still takes orders, and puts
 the map back. A battle that stands still says so in the middle of the
-battlefield.
+battlefield. In a network game the word stands on both sides, and a battle that
+ends behind Game Information leaves the next one's Options their own name.
 
 usage: check_native_battle_pages.py COMMAND...
        check_native_battle_pages.py --network COMMAND...
@@ -31,9 +32,13 @@ FULL_MAP = key(9, 43)           # Tab is fsr
 PAUSE = key(1073741896, 72)     # Pause is TogglePause
 MOVE = key(109, 16)             # M is UnitCommand Move
 ESCAPE = key(27, 41)
+CTRL = key(1073742048, 224)
 INFORMATION = click(172, 204)   # the battle menu's second button
 EXIT = click(256, 204)          # and its third
-SELECT_ALL = [key(1073742048, 224)[0], *key(97, 4), key(1073742048, 224)[1]]
+OPTIONS = click(88, 204)        # and its first
+SELECT_ALL = [CTRL[0], *key(97, 4), CTRL[1]]
+MONARCH = [CTRL[0], *key(109, 16), CTRL[1]]
+DESTRUCT = [CTRL[0], *key(100, 7), CTRL[1]]
 COMMANDER = click(256, 185)
 SETTINGS_PAGE = click(296, 111)
 # The rows and columns the word covers in a 512 by 432 battlefield.
@@ -158,6 +163,86 @@ def in_network(command):
             fail(f"the network battle stood still behind Game Information: ticks {ticks}", logs)
 
 
+def word_pixels(command):
+    """The place and the colour of every pixel the word changes in a battle played alone."""
+    pictures = []
+    for name, steps in (("playing", [None, None]), ("paused", [PAUSE, None])):
+        check([*command, "--headless-check", "--seed", "7"], f"{name} alone", fixed_start() + steps,
+              None, snapshot=True, pictures=pictures)
+    playing, word = (colours(picture, *WORD) for picture in pictures)
+    changed = {place: after for place, (before, after) in enumerate(zip(playing, word)) if before != after}
+    if len(changed) < 1000:
+        sys.exit(f"The word Paused changes {len(changed)} pixels")
+    return changed
+
+
+def paused_for(command, pair, side):
+    """The host's Pause puts the word on this side's screen, the host's own or the guest's.
+
+    That side takes its picture and leaves first, so nothing the other does
+    when a player leaves is in it.
+    """
+    word = word_pixels(command)
+    with tempfile.TemporaryDirectory(prefix="oa-kingdoms-pages-") as scratch:
+        picture = Path(scratch) / "paused.ppm"
+        lengths, arguments = [lan.MANY_FRAMES] * 2, [(), ()]
+        lengths[side], arguments[side] = lan.ACT + 600, ("--snapshot", str(picture))
+
+        def taken(_host=None, _guest=None):
+            return picture.is_file() and picture.stat().st_size > 640 * 480 * 3
+
+        problem, logs = lan.battle(command, Path(scratch), pair, taken, {lan.ACT: PAUSE},
+                                   lengths=lengths, arguments=arguments)
+        # The game leaves as soon as it has written the picture.
+        if not taken():
+            fail(problem, logs)
+        shown = colours(picture.read_bytes(), *WORD)
+        same = sum(shown[place] == colour for place, colour in word.items())
+        name = ("host", "guest")[side]
+        if same < len(word) * 9 // 10:
+            fail(f"the {name} shows {same} of the {len(word)} pixels of Paused", logs)
+        print(f"Paused on the {name}: {same} of {len(word)} pixels")
+
+
+def ended_behind_page(command, pair):
+    """The battle ends while the host reads Game Information; the next one's Options are Options."""
+    start = lan.ACT + 3000  # long after the monarch's countdown and the result
+    host = {lan.ACT: BRIEFING, start: ESCAPE}
+    host |= {start + 60 * at: step for at, step in enumerate(fixed_start(), 1) if step}
+    host |= {start + 1200: MENU, start + 1260: OPTIONS, start + 1320: ESCAPE}
+    facts = ("Game information page ", "Victory at tick ", "Multiplayer screen selectgame",
+             "Skirmish battle at tick ", "F2Menu at ", "Options page ")
+    closed = re.compile("^(Options cancelled|Game information closed)$", re.M)
+
+    def finished(log, _guest):
+        text = lan.text_of(log)
+        return closed.search(text, max(text.rfind("Options page "), 0))
+
+    with tempfile.TemporaryDirectory(prefix="oa-kingdoms-pages-") as scratch:
+        problem, logs = lan.battle(command, Path(scratch), pair, finished, host, {
+            lan.ACT + 60: MONARCH, lan.ACT + 120: DESTRUCT})
+        if problem:
+            fail(problem, logs)
+        text, place = lan.text_of(logs[0]), 0
+        for fact in facts:
+            found = text.find(fact, place)
+            if found < 0:
+                fail(f"the host's battles missed {fact!r}", logs)
+            place = found + len(fact)
+        ends = closed.findall(text)
+        if ends != ["Options cancelled"]:
+            fail(f"the next battle's Options ended with {ends}", logs)
+
+
+def network(command):
+    """The network scenes, side by side where each game has an address of its own."""
+    with ThreadPoolExecutor(4 if sys.platform.startswith("linux") else 1) as pool:
+        for done in [pool.submit(in_network, command), pool.submit(paused_for, command, 1, 0),
+                     pool.submit(paused_for, command, 2, 1),
+                     pool.submit(ended_behind_page, command, 3)]:
+            done.result()
+
+
 def main(command):
     with ThreadPoolExecutor(3) as pool:
         for done in [pool.submit(part) for part in (
@@ -169,6 +254,6 @@ def main(command):
 
 if __name__ == "__main__":
     if sys.argv[1] == "--network":
-        in_network(sys.argv[2:])
+        network(sys.argv[2:])
     else:
         main(sys.argv[1:])

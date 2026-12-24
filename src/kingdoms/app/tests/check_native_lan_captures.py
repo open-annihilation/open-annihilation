@@ -95,12 +95,17 @@ def linked_game(folder, *packages, without=()):
     return folder
 
 
-def battle(command, scratch, pair, finished, host_steps=None, guest_steps=None, games=(None, None)):
-    """Plays one battle until finished(host, guest) is true; returns a problem and the logs."""
+def battle(command, scratch, pair, finished, host_steps=None, guest_steps=None, games=(None, None),
+           lengths=(MANY_FRAMES, MANY_FRAMES), arguments=((), ())):
+    """Plays one battle until finished(host, guest) is true; returns a problem and the logs.
+
+    lengths, in frames, and arguments are the host's, then the guest's.
+    """
     host_address, guest_address = addresses(pair)
     running, paths = [], []
     try:
-        for name, steps, game in (("host", host_steps, games[0]), ("join", guest_steps, games[1])):
+        for name, steps, game, length, more in zip(
+                ("host", "join"), (host_steps, guest_steps), games, lengths, arguments):
             environment = {**DRIVERS, "OA_KINGDOMS_BIND_ADDRESS": host_address}
             if name == "join":
                 environment["OA_KINGDOMS_BIND_ADDRESS"] = guest_address
@@ -109,8 +114,8 @@ def battle(command, scratch, pair, finished, host_steps=None, guest_steps=None, 
                 environment["OA_KINGDOMS_GAME_DIR"] = str(game)
             process, log, path = start(
                 command, scratch / name, name,
-                live_steps(name == "host", ready=READY) | (steps or {}), [], environment,
-                frames=MANY_FRAMES,
+                live_steps(name == "host", ready=READY) | (steps or {}), more, environment,
+                frames=length,
             )  # fmt: skip
             running.append((process, log))
             paths.append(path)

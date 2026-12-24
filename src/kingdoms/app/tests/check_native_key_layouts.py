@@ -120,6 +120,11 @@ def no_layout(command):
         held(digit(1), CTRL), held(digit(1), ALT), digit(1)])
     expect(name, report, ["CreateSquad 1", "CreateSquad 1 formation", "RetrieveSquad 1"])
 
+    # Shift types a symbol on a digit, and the table has rows for ! # and * but not @.
+    name = "no layout, Shift with digits"
+    report = play(command, name, [held(digit(number), SHIFT) for number in (1, 2, 3, 8)])
+    expect(name, report, ["ToggleDamageBars"] * 3)
+
     name = "no layout, monarch"
     report = play(command, name, [held(letter("m"), CTRL)])
     expect(name, report, ["SelectUnits Monarch, TrackUnit"])

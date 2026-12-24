@@ -36,6 +36,8 @@ struct CameraChoices {
     oa::ui::engine_settings::EngineSettings settings{}; ///< the Controls settings
     oa::ui::key_bindings::LoadedKeys keys{};            ///< the key layouts in use
     oa::ui::key_bindings::Platform platform{};          ///< which key Primary means
+    /// What the player's keys print, with Shift and without.
+    oa::ui::key_bindings::KeyboardMap keyboard{oa::ui::key_bindings::KeyboardMap::us()};
 };
 
 /// Reads the player's camera settings and key layouts.

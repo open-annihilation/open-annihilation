@@ -273,6 +273,14 @@ bool BattleKeyboard::held(int32_t code) {
     );
 }
 
+int32_t table_key(const input::InputEvent& event, const input::KeyboardMap& keyboard) {
+    if (event.modifiers == input::Modifier::shift &&
+        keyboard.event_key_code(event.scancode) == event.key_code)
+        if (const char32_t symbol = keyboard.shifted(event.scancode))
+            return static_cast<int32_t>(symbol);
+    return static_cast<int32_t>(event.key_code);
+}
+
 std::vector<TableRow> table_rows(const ui::console::UnitKeys& table) {
     std::vector<TableRow> rows;
     rows.reserve(table.count);
@@ -326,13 +334,11 @@ void BattleKeys::use(
     input::LoadedKeys loaded,
     input::Platform platform,
     const ui::console::UnitKeys& table,
-    input::PointerScheme scheme
+    input::PointerScheme scheme,
+    const input::KeyboardMap& keyboard
 ) {
     rows_ = table_rows(table);
     resolver_.set_layouts(std::move(loaded));
-    // The window host gives no map of the player's keyboard: a letter follows
-    // the character its key sends, and a place is read on the US one.
-    const auto keyboard = input::KeyboardMap::us();
     input::ResolverFacts facts;
     facts.keyboard = &keyboard;
     facts.platform = platform;
@@ -376,7 +382,7 @@ const input::KeyboardMap& BattleKeys::keyboard() const {
 const TableRow* BattleKeys::row_for(const input::InputEvent& event) const {
     const auto held = [&](input::Modifier modifier) { return (event.modifiers & modifier) != 0; };
     const int32_t code = ui::screens_options::battle_binding_code(
-        static_cast<int32_t>(event.key_code),
+        table_key(event, keyboard()),
         held(input::Modifier::shift),
         held(input::Modifier::ctrl),
         held(input::Modifier::alt)

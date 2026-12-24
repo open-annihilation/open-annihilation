@@ -12,6 +12,7 @@
 #include "oa/kingdoms/ui/screens_options.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
+#include "oa/ui/key_bindings/input.hpp"
 #include "oa/ui/key_bindings/key_codes.hpp"
 
 #include <algorithm>
@@ -19,6 +20,7 @@
 #include <cstring>
 #include <initializer_list>
 #include <memory>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -29,6 +31,236 @@ namespace app = oa::kingdoms::app;
 namespace console = oa::kingdoms::ui::console;
 namespace keys = oa::ui::key_bindings;
 using keys::Modifier;
+
+// Reference cases, generated: set ykkrknqmqs, 24 cases. Do not edit by hand.
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct QueueKeyDownRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct QueueKeyDownCase {
+    const char* name{};
+    uint32_t key{};
+    uint32_t system{};
+    uint32_t key_state_slot{};
+    uint32_t result{};
+    bool key_state_slot_written{};
+    uint32_t key_state_slot_after{};
+    /// Index into queue_key_down_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr QueueKeyDownCase queue_key_down_cases[] = {
+    {"1", 49u, 0u, 13234960u, 0u, false, 0, 0, 3},
+    {"1 shift", 49u, 0u, 13234960u, 0u, false, 0, 3, 3},
+    {"1 ctrl", 49u, 0u, 13234960u, 1u, false, 0, 6, 4},
+    {"1 shift ctrl", 49u, 0u, 13234960u, 1u, false, 0, 10, 4},
+    {"1 alt", 49u, 0u, 13234960u, 1u, false, 0, 14, 4},
+    {"1 shift alt", 49u, 0u, 13234960u, 1u, false, 0, 18, 4},
+    {"2", 50u, 0u, 13234960u, 0u, false, 0, 22, 3},
+    {"2 shift", 50u, 0u, 13234960u, 0u, false, 0, 25, 3},
+    {"2 ctrl", 50u, 0u, 13234960u, 1u, false, 0, 28, 4},
+    {"2 shift ctrl", 50u, 0u, 13234960u, 1u, false, 0, 32, 4},
+    {"2 alt", 50u, 0u, 13234960u, 1u, false, 0, 36, 4},
+    {"2 shift alt", 50u, 0u, 13234960u, 1u, false, 0, 40, 4},
+    {"3", 51u, 0u, 13234960u, 0u, false, 0, 44, 3},
+    {"3 shift", 51u, 0u, 13234960u, 0u, false, 0, 47, 3},
+    {"3 ctrl", 51u, 0u, 13234960u, 1u, false, 0, 50, 4},
+    {"3 shift ctrl", 51u, 0u, 13234960u, 1u, false, 0, 54, 4},
+    {"3 alt", 51u, 0u, 13234960u, 1u, false, 0, 58, 4},
+    {"3 shift alt", 51u, 0u, 13234960u, 1u, false, 0, 62, 4},
+    {"8", 56u, 0u, 13234960u, 0u, false, 0, 66, 3},
+    {"8 shift", 56u, 0u, 13234960u, 0u, false, 0, 69, 3},
+    {"8 ctrl", 56u, 0u, 13234960u, 1u, false, 0, 72, 4},
+    {"8 shift ctrl", 56u, 0u, 13234960u, 1u, false, 0, 76, 4},
+    {"8 alt", 56u, 0u, 13234960u, 1u, false, 0, 80, 4},
+    {"8 shift alt", 56u, 0u, 13234960u, 1u, false, 0, 84, 4},
+};
+
+enum QueueKeyDownCalled : uint8_t {
+    queue_key_down_calls_key_state,
+    queue_key_down_calls_queue_key
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct QueueKeyDownCall {
+    QueueKeyDownCalled called{};
+    uint8_t argument_count{};
+    QueueKeyDownRef arguments[1]{};
+    QueueKeyDownRef result{};
+};
+
+inline constexpr QueueKeyDownCall queue_key_down_calls[] = {
+    {queue_key_down_calls_key_state, 1, {{-1, 18}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 17}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 16}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 18}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 17}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 16}}, {-1, 4294934528}},
+    {queue_key_down_calls_key_state, 1, {{-1, 18}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 17}}, {-1, 4294934528}},
+    {queue_key_down_calls_key_state, 1, {{-1, 16}}, {-1, 0}},
+    {queue_key_down_calls_queue_key, 1, {{-1, 358}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 18}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 17}}, {-1, 4294934528}},
+    {queue_key_down_calls_key_state, 1, {{-1, 16}}, {-1, 4294934528}},
+    {queue_key_down_calls_queue_key, 1, {{-1, 368}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 18}}, {-1, 4294934528}},
+    {queue_key_down_calls_key_state, 1, {{-1, 17}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 16}}, {-1, 0}},
+    {queue_key_down_calls_queue_key, 1, {{-1, 378}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 18}}, {-1, 4294934528}},
+    {queue_key_down_calls_key_state, 1, {{-1, 17}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 16}}, {-1, 4294934528}},
+    {queue_key_down_calls_queue_key, 1, {{-1, 388}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 18}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 17}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 16}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 18}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 17}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 16}}, {-1, 4294934528}},
+    {queue_key_down_calls_key_state, 1, {{-1, 18}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 17}}, {-1, 4294934528}},
+    {queue_key_down_calls_key_state, 1, {{-1, 16}}, {-1, 0}},
+    {queue_key_down_calls_queue_key, 1, {{-1, 359}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 18}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 17}}, {-1, 4294934528}},
+    {queue_key_down_calls_key_state, 1, {{-1, 16}}, {-1, 4294934528}},
+    {queue_key_down_calls_queue_key, 1, {{-1, 369}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 18}}, {-1, 4294934528}},
+    {queue_key_down_calls_key_state, 1, {{-1, 17}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 16}}, {-1, 0}},
+    {queue_key_down_calls_queue_key, 1, {{-1, 379}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 18}}, {-1, 4294934528}},
+    {queue_key_down_calls_key_state, 1, {{-1, 17}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 16}}, {-1, 4294934528}},
+    {queue_key_down_calls_queue_key, 1, {{-1, 389}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 18}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 17}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 16}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 18}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 17}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 16}}, {-1, 4294934528}},
+    {queue_key_down_calls_key_state, 1, {{-1, 18}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 17}}, {-1, 4294934528}},
+    {queue_key_down_calls_key_state, 1, {{-1, 16}}, {-1, 0}},
+    {queue_key_down_calls_queue_key, 1, {{-1, 360}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 18}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 17}}, {-1, 4294934528}},
+    {queue_key_down_calls_key_state, 1, {{-1, 16}}, {-1, 4294934528}},
+    {queue_key_down_calls_queue_key, 1, {{-1, 370}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 18}}, {-1, 4294934528}},
+    {queue_key_down_calls_key_state, 1, {{-1, 17}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 16}}, {-1, 0}},
+    {queue_key_down_calls_queue_key, 1, {{-1, 380}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 18}}, {-1, 4294934528}},
+    {queue_key_down_calls_key_state, 1, {{-1, 17}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 16}}, {-1, 4294934528}},
+    {queue_key_down_calls_queue_key, 1, {{-1, 390}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 18}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 17}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 16}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 18}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 17}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 16}}, {-1, 4294934528}},
+    {queue_key_down_calls_key_state, 1, {{-1, 18}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 17}}, {-1, 4294934528}},
+    {queue_key_down_calls_key_state, 1, {{-1, 16}}, {-1, 0}},
+    {queue_key_down_calls_queue_key, 1, {{-1, 365}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 18}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 17}}, {-1, 4294934528}},
+    {queue_key_down_calls_key_state, 1, {{-1, 16}}, {-1, 4294934528}},
+    {queue_key_down_calls_queue_key, 1, {{-1, 375}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 18}}, {-1, 4294934528}},
+    {queue_key_down_calls_key_state, 1, {{-1, 17}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 16}}, {-1, 0}},
+    {queue_key_down_calls_queue_key, 1, {{-1, 385}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 18}}, {-1, 4294934528}},
+    {queue_key_down_calls_key_state, 1, {{-1, 17}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 16}}, {-1, 4294934528}},
+    {queue_key_down_calls_queue_key, 1, {{-1, 395}}, {-1, 0}},
+};
+// End of reference cases ykkrknqmqs.
+
+// Reference cases, generated: set rjygzgvxtp, 8 cases. Do not edit by hand.
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct QueueCharacterRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct QueueCharacterCase {
+    const char* name{};
+    uint32_t window{};
+    uint32_t message{};
+    uint32_t character{};
+    uint32_t details{};
+    uint32_t key_state_slot{};
+    uint32_t result{};
+    bool key_state_slot_written{};
+    uint32_t key_state_slot_after{};
+    /// Index into queue_character_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr QueueCharacterCase queue_character_cases[] = {
+    {"1", 1u, 258u, 49u, 1u, 13234960u, 0u, false, 0, 0, 3},
+    {"2", 1u, 258u, 50u, 1u, 13234960u, 0u, false, 0, 3, 3},
+    {"3", 1u, 258u, 51u, 1u, 13234960u, 0u, false, 0, 6, 3},
+    {"8", 1u, 258u, 56u, 1u, 13234960u, 0u, false, 0, 9, 3},
+    {"!", 1u, 258u, 33u, 1u, 13234960u, 0u, false, 0, 12, 3},
+    {"@", 1u, 258u, 64u, 1u, 13234960u, 0u, false, 0, 15, 3},
+    {"#", 1u, 258u, 35u, 1u, 13234960u, 0u, false, 0, 18, 3},
+    {"*", 1u, 258u, 42u, 1u, 13234960u, 0u, false, 0, 21, 3},
+};
+
+enum QueueCharacterCalled : uint8_t {
+    queue_character_calls_key_state,
+    queue_character_calls_queue_key
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct QueueCharacterCall {
+    QueueCharacterCalled called{};
+    uint8_t argument_count{};
+    QueueCharacterRef arguments[1]{};
+    QueueCharacterRef result{};
+};
+
+inline constexpr QueueCharacterCall queue_character_calls[] = {
+    {queue_character_calls_key_state, 1, {{-1, 17}}, {-1, 0}},
+    {queue_character_calls_key_state, 1, {{-1, 18}}, {-1, 0}},
+    {queue_character_calls_queue_key, 1, {{-1, 49}}, {-1, 0}},
+    {queue_character_calls_key_state, 1, {{-1, 17}}, {-1, 0}},
+    {queue_character_calls_key_state, 1, {{-1, 18}}, {-1, 0}},
+    {queue_character_calls_queue_key, 1, {{-1, 50}}, {-1, 0}},
+    {queue_character_calls_key_state, 1, {{-1, 17}}, {-1, 0}},
+    {queue_character_calls_key_state, 1, {{-1, 18}}, {-1, 0}},
+    {queue_character_calls_queue_key, 1, {{-1, 51}}, {-1, 0}},
+    {queue_character_calls_key_state, 1, {{-1, 17}}, {-1, 0}},
+    {queue_character_calls_key_state, 1, {{-1, 18}}, {-1, 0}},
+    {queue_character_calls_queue_key, 1, {{-1, 56}}, {-1, 0}},
+    {queue_character_calls_key_state, 1, {{-1, 17}}, {-1, 0}},
+    {queue_character_calls_key_state, 1, {{-1, 18}}, {-1, 0}},
+    {queue_character_calls_queue_key, 1, {{-1, 33}}, {-1, 0}},
+    {queue_character_calls_key_state, 1, {{-1, 17}}, {-1, 0}},
+    {queue_character_calls_key_state, 1, {{-1, 18}}, {-1, 0}},
+    {queue_character_calls_queue_key, 1, {{-1, 64}}, {-1, 0}},
+    {queue_character_calls_key_state, 1, {{-1, 17}}, {-1, 0}},
+    {queue_character_calls_key_state, 1, {{-1, 18}}, {-1, 0}},
+    {queue_character_calls_queue_key, 1, {{-1, 35}}, {-1, 0}},
+    {queue_character_calls_key_state, 1, {{-1, 17}}, {-1, 0}},
+    {queue_character_calls_key_state, 1, {{-1, 18}}, {-1, 0}},
+    {queue_character_calls_queue_key, 1, {{-1, 42}}, {-1, 0}},
+};
+// End of reference cases rjygzgvxtp.
 
 constexpr uint64_t apart_ms = 5000; ///< far enough that two presses are not one gesture
 
@@ -82,9 +314,11 @@ struct Battle {
 
     /// @param table the key table
     /// @param bindings the chosen layout, or empty for none
+    /// @param keyboard what the keys print
     explicit Battle(
         const console::UnitKeys& table,
-        std::initializer_list<std::pair<const char*, const char*>> bindings = {}
+        std::initializer_list<std::pair<const char*, const char*>> bindings = {},
+        const keys::KeyboardMap& keyboard = keys::KeyboardMap::us()
     ) {
         keys::LoadedKeys loaded;
         if (bindings.size()) {
@@ -98,7 +332,7 @@ struct Battle {
             if (chord)
                 loaded.chosen->bindings.push_back({.action = action, .chords = {*chord}});
         }
-        battle->use(std::move(loaded), {}, table);
+        battle->use(std::move(loaded), {}, table, {}, keyboard);
     }
 
     static keys::InputEvent event(Key key, uint8_t modifiers) {
@@ -142,6 +376,9 @@ Key letter(char name) {
     return {static_cast<uint32_t>(name), static_cast<uint16_t>(4 + name - 'a')};
 }
 
+/// What Shift with 0 to 9 types on a US keyboard.
+constexpr std::string_view shifted_digits = ")!@#$%^&*(";
+
 constexpr Key equals{'=', 46}, minus{'-', 45}, one{'1', 30}, two{'2', 31};
 
 /// Every press runs the row its number has in the table, as with no layout
@@ -160,9 +397,13 @@ void every_press(const console::UnitKeys& table, bool whole) {
                 (shift ? Modifier::shift : 0) | (control ? Modifier::ctrl : 0) |
                 (alt ? Modifier::alt : 0)
             );
-            const int32_t code = oa::kingdoms::ui::screens_options::battle_binding_code(
-                static_cast<int32_t>(key.code), shift, control, alt
-            );
+            const bool digit = key.code >= '0' && key.code <= '9';
+            const bool types_symbol = digit && shift && !control && !alt;
+            const int32_t code = types_symbol
+                                     ? shifted_digits[key.code - '0']
+                                     : oa::kingdoms::ui::screens_options::battle_binding_code(
+                                           static_cast<int32_t>(key.code), shift, control, alt
+                                       );
             const std::string expected(table.find(code));
             const auto first = battle.down(key, held);
             const auto again = battle.down(key, held, true);
@@ -195,6 +436,91 @@ void every_press(const console::UnitKeys& table, bool whole) {
         }
     std::printf("%zu rows, %zu presses\n", reached.size(), ran);
     OA_CHECK(reached.size() == table.count);
+}
+
+/// Returns the number the original game looks a digit's press up by. A press it
+/// queues nothing for goes on as the character the keyboard types.
+///
+/// @param pressed the recorded press
+/// @param shift Shift is held
+/// @return the number, or 0 when none was recorded
+int32_t queued_number(const QueueKeyDownCase& pressed, bool shift) {
+    for (uint32_t i = 0; i < pressed.call_count; ++i) {
+        const auto& call = queue_key_down_calls[pressed.first_call + i];
+        if (call.called == queue_key_down_calls_queue_key)
+            return static_cast<int32_t>(call.arguments[0].offset);
+    }
+    const auto typed =
+        shift ? static_cast<uint32_t>(shifted_digits[pressed.key - '0']) : pressed.key;
+    for (const auto& character : queue_character_cases)
+        for (uint32_t i = 0; character.character == typed && i < character.call_count; ++i) {
+            const auto& call = queue_character_calls[character.first_call + i];
+            if (call.called == queue_character_calls_queue_key)
+                return static_cast<int32_t>(call.arguments[0].offset);
+        }
+    return 0;
+}
+
+/// A digit runs the row the original game looks its press up by, with every
+/// modifier: Shift with 1 is the `!` row.
+void digits_as_the_original() {
+    struct Press {
+        Key key{};
+        uint8_t held{};
+        int32_t number{};
+    };
+
+    std::vector<Press> presses;
+    std::set<int32_t> numbers;
+    for (const auto& recorded : queue_key_down_cases) {
+        const std::string_view name = recorded.name;
+        const auto has = [&](std::string_view word) { return name.find(word) != name.npos; };
+        const auto held = static_cast<uint8_t>(
+            (has("shift") ? Modifier::shift : 0) | (has("ctrl") ? Modifier::ctrl : 0) |
+            (has("alt") ? Modifier::alt : 0)
+        );
+        constexpr uint32_t place_1 = 30;
+        const Key key{recorded.key, static_cast<uint16_t>(place_1 + recorded.key - '1')};
+        const int32_t number = queued_number(recorded, has("shift"));
+        OA_CHECK(number != 0);
+        presses.push_back({key, held, number});
+        numbers.insert(number);
+    }
+    OA_CHECK(numbers.size() == presses.size());
+    const auto table = std::make_unique<console::UnitKeys>();
+    for (const int32_t number : numbers) {
+        auto& row = table->rows[table->count++];
+        row.code = number;
+        std::snprintf(row.command, sizeof(row.command), "Row %d", number);
+    }
+    Battle battle(*table);
+    for (const auto& press : presses)
+        OA_CHECK(battle.press(press.key, press.held) == "Row " + std::to_string(press.number));
+}
+
+/// Shift types what the player's own keyboard has on the key: on a German one
+/// `*` is over `+`, and Shift with 3 is a character the table has no row for.
+void symbols_of_another_keyboard() {
+    constexpr uint16_t place_3 = 32, place_plus = 48;
+    auto german = keys::KeyboardMap::us();
+    german.set(place_3, '3', U'3', U'\u00a7');
+    german.set(place_plus, '+', U'+', U'*');
+    const auto table = std::make_unique<console::UnitKeys>();
+    for (const auto& [code, command] : {
+             std::pair{'#', "ToggleDamageBars"},
+             std::pair{'*', "ToggleDamageBars"},
+             std::pair{'+', "IncreaseSpeed"},
+             std::pair{'3', "RetrieveSquad 3"},
+         }) {
+        auto& row = table->rows[table->count++];
+        row.code = code;
+        std::strcpy(row.command, command);
+    }
+    Battle battle(*table, {}, german);
+    OA_CHECK(battle.press({'3', place_3}) == "RetrieveSquad 3");
+    OA_CHECK(battle.press({'3', place_3}, Modifier::shift).empty());
+    OA_CHECK(battle.press({'+', place_plus}) == "IncreaseSpeed");
+    OA_CHECK(battle.press({'+', place_plus}, Modifier::shift) == "ToggleDamageBars");
 }
 
 /// A moved action leaves all its keys, and the rest of the table stays.
@@ -292,11 +618,13 @@ void add(console::UnitKeys& table, int32_t code, const char* command) {
 /// The rows the checks above press, numbered as the table numbers them.
 std::unique_ptr<console::UnitKeys> small_table() {
     auto table = std::make_unique<console::UnitKeys>();
+    add(*table, '+', "IncreaseSpeed");
     add(*table, '-', "DecreaseSpeed");
     add(*table, '1', "RetrieveSquad 1");
     add(*table, '=', "IncreaseSpeed");
     add(*table, 'N', "MoveToNextUnit");
     add(*table, 'S', "UnitCommand Stop");
+    add(*table, '_', "DecreaseSpeed");
     add(*table, 'm', "UnitCommand Move");
     add(*table, 'n', "MoveToNextUnit");
     add(*table, 's', "UnitCommand Stop");
@@ -321,6 +649,8 @@ int main(int argc, char** argv) {
         console::tdf_load_keys(*table, store);
         OA_CHECK(table->count == 152);
     } else {
+        digits_as_the_original();
+        symbols_of_another_keyboard();
         more_keys_than_an_action_keeps();
         actions_the_table_leaves_out(*table);
     }

@@ -161,6 +161,10 @@ policy::FullDrop card_drop(CardStop stop) {
 
 } // namespace
 
+oa::ui::key_bindings::KeyboardMap player_keyboard() {
+    return oa::app::keyboard_in_use();
+}
+
 Window::Window() : parts_(std::make_unique<Parts>()) {
 }
 

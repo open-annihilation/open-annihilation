@@ -6,11 +6,17 @@
 
 #include "window.hpp"
 
+#include "oa/ui/key_bindings/input.hpp"
+
 #include <stdexcept>
 
 namespace oa::kingdoms::app {
 
 struct Window::Parts {};
+
+oa::ui::key_bindings::KeyboardMap player_keyboard() {
+    return oa::ui::key_bindings::KeyboardMap::us();
+}
 
 Window::Window() : parts_(std::make_unique<Parts>()) {
 }

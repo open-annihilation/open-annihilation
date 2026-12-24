@@ -215,6 +215,13 @@ class GameWindow {
     std::map<SDL_JoystickID, std::unique_ptr<SDL_Gamepad, decltype(&SDL_CloseGamepad)>> pads_{};
 };
 
+/// The player's keyboard as SDL reads it now: what events carry, what each key
+/// prints, and the symbol Shift produces. It is a US keyboard until a window's
+/// video driver has read the system's own.
+///
+/// @return the map
+[[nodiscard]] oa::ui::key_bindings::KeyboardMap keyboard_in_use();
+
 /// The physical modifier bits an event's modifiers carry. Never `primary`.
 ///
 /// @param mods the SDL modifier bits

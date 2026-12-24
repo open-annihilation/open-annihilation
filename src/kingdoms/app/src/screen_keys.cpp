@@ -31,7 +31,8 @@ void ScreenKeys::reload() {
         std::move(choices.keys),
         choices.platform,
         *table,
-        left ? keys::PointerScheme::left_click : keys::PointerScheme::right_click
+        left ? keys::PointerScheme::left_click : keys::PointerScheme::right_click,
+        choices.keyboard
     );
 }
 

@@ -5,7 +5,10 @@
 // preview shows, and the installed Options and Key bindings dialogs with
 // their input.
 
+#include "match_keys.hpp"
 #include "runtime_calls.hpp"
+#include "runtime_camera.hpp"
+#include "window.hpp"
 
 #include "oa/kingdoms/ui/frontend/lobby.hpp"
 #include "oa/kingdoms/ui/frontend/profiles.hpp"
@@ -234,7 +237,13 @@ bool take_options_dialog(Runtime& runtime, const MenuEvent& event) {
     else if (key && (event.key == menu_keys::left || event.key == menu_keys::down))
         screen.arrow(false);
     else if (key)
-        screen.key(event.key, event.shift, event.primary, event.system);
+        // The key list takes a key as the battle will look it up.
+        screen.key(
+            table_key(match_calls::chord_event(runtime.keyboard, event), player_keyboard()),
+            event.shift,
+            event.primary,
+            event.system
+        );
     else if (pad && !event.released && event.key == static_cast<int32_t>(Button::b))
         screen.finish(true);
     else if (pad && !event.released && event.key == static_cast<int32_t>(Button::a))

@@ -87,58 +87,6 @@ std::string menu_stem_of(std::string_view path) {
     return gui_key_piece(stem);
 }
 
-/// The glyph Shift produces, when it is a symbol rather than a letter.
-///
-/// A key event keeps the unshifted code and records Shift separately, so the
-/// shortcut card's `?` is this glyph of the `/` key. A capital is the same
-/// chord as its letter and is left unset.
-///
-/// @param scancode the position
-/// @param printed the character the key prints with no modifier
-/// @return the glyph, or 0
-char32_t shifted_glyph(SDL_Scancode scancode, char32_t printed) {
-    const SDL_Keycode shifted_code = SDL_GetKeyFromScancode(scancode, SDL_KMOD_SHIFT, false);
-    if (shifted_code <= 0)
-        return 0;
-    const auto shifted_bits = static_cast<uint32_t>(shifted_code);
-    if ((shifted_bits & keys::position_key_code_bit) != 0 || shifted_bits > 0x10FFFF)
-        return 0;
-    const auto shifted = static_cast<char32_t>(shifted_bits);
-    if ((shifted >= U'A' && shifted <= U'Z') || (shifted >= U'a' && shifted <= U'z'))
-        return 0;
-    if (shifted == printed)
-        return 0;
-    return shifted;
-}
-
-/// The keyboard map SDL is using: what events carry, what keys print, and
-/// the symbol Shift produces.
-///
-/// @return the map
-keys::KeyboardMap keyboard_from_sdl() {
-    keys::KeyboardMap map;
-    const int limit =
-        std::min(static_cast<int>(SDL_SCANCODE_COUNT), static_cast<int>(keys::scancode_limit));
-    for (int index = 1; index < limit; ++index) {
-        const auto scancode = static_cast<SDL_Scancode>(index);
-        const SDL_Keycode event_code = SDL_GetKeyFromScancode(scancode, SDL_KMOD_NONE, true);
-        const SDL_Keycode printed_code = SDL_GetKeyFromScancode(scancode, SDL_KMOD_NONE, false);
-        char32_t printed = 0;
-        if (printed_code > 0) {
-            const auto printed_bits = static_cast<uint32_t>(printed_code);
-            if ((printed_bits & keys::position_key_code_bit) == 0)
-                printed = static_cast<char32_t>(printed_bits);
-        }
-        map.set(
-            static_cast<uint16_t>(index),
-            static_cast<uint32_t>(event_code),
-            printed,
-            shifted_glyph(scancode, printed)
-        );
-    }
-    return map;
-}
-
 /// Which key Primary means on this build.
 ///
 /// @return the platform
@@ -1302,7 +1250,7 @@ void Runtime::ensure_key_bindings(bool keymap_changed) {
     keys::ResolverFacts facts;
     keys::KeyboardMap loaded_map;
     if (keymap_changed || state.map_generation == 0) {
-        loaded_map = keyboard_from_sdl();
+        loaded_map = oa::app::keyboard_in_use();
         facts.keyboard = &loaded_map;
         state.platform = platform_here();
         ++state.map_generation;
