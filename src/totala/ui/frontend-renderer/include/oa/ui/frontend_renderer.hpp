@@ -83,7 +83,15 @@ struct ListPresentation {
     // A greyed row is shaded before the selection light, so a chosen grey
     // row stays highlighted.
     std::span<const uint8_t> grey{};
+    // The game's flags of the rows, one byte per item: a row flagged
+    // list_row_shaded alone is shaded as the game shades it, and no selection
+    // lights it. Empty flags none.
+    std::span<const uint8_t> flags{};
 };
+
+// The flags of a list's row, as the game keeps them.
+inline constexpr uint8_t list_row_shaded = 1;  // the row is shaded
+inline constexpr uint8_t list_row_crossed = 2; // the row's picture is crossed out
 
 struct ScreenResources {
     Image background;
@@ -356,11 +364,19 @@ struct DrawFault {
 
 /// Draws a screen: background, gadgets, list rows and captions.
 ///
+/// A list whose items are more than 6 pixels taller than the font's line
+/// height draws each item's text in lines, broken as a label's are at a
+/// '\r' and at the list's width, all of them within the item. A list with
+/// the cycle_frames attribute takes no selection and lights no row.
+///
 /// A button given a quick key in its presentation underlines it, as a
 /// centred caption does in 3.1c: the key's glyph is underlined on the row
 /// below the text (its top plus the font's text height, less one) in the GUI
 /// palette's entry 2, or entry 0 while the button is pressed, and not at all
-/// while it is grayed. Last, the focus marker's outline is lit round the
+/// while it is grayed. A label of one line underlines its quick key
+/// (LabelFields::quick_key) the same way, measured from its left edge. Text
+/// the modern fonts draw any part of underlines none. Last,
+/// the focus marker's outline is lit round the
 /// record whose presentation holds the focus, through the light table,
 /// inside the panel's root (the layout's first record); a label, a list or a
 /// text box holding the focus shows none.

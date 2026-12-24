@@ -2504,6 +2504,14 @@ void test_unit_sync_and_restrictions() {
     };
     mp::restrict_open(lobby, restrict, panel);
     expect(restrict.count == 3, "norestrict units are left out");
+    const auto* names_list = mp::panel_control(panel, "DESCLIST");
+    const auto* pictures_list = mp::panel_control(panel, "PICLIST");
+    expect(
+        names_list->items.size() == 3 && pictures_list->items.size() == 3 &&
+            names_list->list_item_height == 32 && pictures_list->list_item_height == 32 &&
+            names_list->items[2] == "Peewee\rARM 50M  1000E",
+        "a unit's name and cost are one row of 32 pixels, as its picture is"
+    );
     expect(
         mp::panel_control(panel, "SLIDER0")->notifies_panel &&
             mp::panel_control(panel, "SLIDER2")->notifies_panel,
@@ -2525,6 +2533,16 @@ void test_unit_sync_and_restrictions() {
             7 && restrict.pictures[2].width == 64 && restrict.pictures[2].load_state ==
             mp::kRestrictPictureLoaded,
         "missing pictures take the list width and 32 rows"
+    );
+    expect(
+        pictures_list->item_pictures == std::vector<oa::oa_ref32>{0, 0, 7},
+        "PICLIST shows each unit's picture in the unit's row"
+    );
+    expect(
+        names_list->item_flags == pictures_list->item_flags && names_list->item_flags.size() == 3 &&
+            (names_list->item_flags[1] & mp::kRestrictRowDisabled) != 0 &&
+            (names_list->item_flags[2] & mp::kRestrictRowDisabled) == 0,
+        "both lists hold the rows' flags: a unit limited to none is crossed out"
     );
     expect(
         std::strncmp(restrict.entries[0].text, "AK\rCORE 45M  900E", 20) == 0, "rows sorted by text"
@@ -2593,6 +2611,54 @@ void test_unit_sync_and_restrictions() {
     );
     mp::restrict_close(lobby, localized);
     oa::data::languages::set_unit_texts(nullptr, {});
+}
+
+// A panel's first draw gives its buttons and linked labels quick keys in the
+// order of the GUI file, each the first letter of its caption no other holds.
+void test_quick_keys_of_buttons_and_labels() {
+    namespace gui = oa::ui::gui_layout;
+    gui::Layout layout;
+    const auto add = [&](const char* name, gui::GadgetType type, auto fields, int32_t attributes) {
+        gui::Gadget gadget;
+        gadget.common.name = name;
+        gadget.common.type = type;
+        gadget.common.attributes = attributes;
+        gadget.common.active = 1;
+        gadget.fields = std::move(fields);
+        layout.gadgets.push_back(std::move(gadget));
+    };
+    const auto button = [&](const char* name, const char* text, char key, int16_t stages = 0) {
+        gui::ButtonFields fields;
+        fields.text = text;
+        fields.quick_key = static_cast<int8_t>(key);
+        fields.stages = stages;
+        add(name, gui::GadgetType::button, fields, 2);
+    };
+    add("ROOM.GUI", gui::GadgetType::panel, gui::PanelFields{}, 0);
+    button("MAP", "Select Map", 'e');
+    add("CAPTION", gui::GadgetType::label, gui::LabelFields{"", "Metal", "METAL"}, 1);
+    add("PLAIN", gui::GadgetType::label, gui::LabelFields{"", "Lines", ""}, 1);
+    button("RULE", "Off|On", 'L', 2);
+    add("LIMIT", gui::GadgetType::label, gui::LabelFields{"", "Max Lines", "RULE"}, 1);
+    button("SAVE", "Seal", 'S');
+    button("LAST", "Metal", 'x');
+    layout.gadgets.back().common.attributes |= static_cast<int32_t>(gui::attribute::no_quick_key);
+    mp::Panel panel;
+    mp::panel_load(panel, "guis/room.gui", layout);
+    mp::panel_bind_quick_keys(panel);
+    const auto key = [&](const char* name) { return mp::panel_control(panel, name)->quick_key; };
+    // S is SAVE's as MAP is bound, and SAVE gives it up only when its turn comes.
+    expect(key("MAP") == 'e', "a button passes over the letters other buttons hold");
+    expect(key("CAPTION") == 'M', "a label linked to a control takes a letter");
+    expect(key("PLAIN") == 0, "a label linked to none takes none");
+    expect(key("RULE") == 0, "a button with stages gives its key up");
+    expect(key("LIMIT") == 'a', "a label passes over the letters other labels hold");
+    expect(key("SAVE") == 'S', "a button may keep its own letter");
+    expect(key("LAST") == 'x', "a button that takes no quick key keeps the file's");
+    mp::panel_set_text(panel, "MAP", "View Map");
+    expect(key("MAP") == 'V', "a new caption gives the button a letter of its own");
+    mp::panel_set_text(panel, "CAPTION", "Energy");
+    expect(key("CAPTION") == 'E', "and a linked label one too");
 }
 
 // A client's table seeds its own types with the remote side clear and takes
@@ -7951,6 +8017,7 @@ void test_restrict_pictures_across_the_clock_turn() {
 int main(int argc, char** argv) {
     if (!oa::test::game_data_requested(argc, argv)) {
         test_unit_sync_and_restrictions();
+        test_quick_keys_of_buttons_and_labels();
         test_unit_sync_marks_units();
         test_map_memory();
         test_fit_map_picture();

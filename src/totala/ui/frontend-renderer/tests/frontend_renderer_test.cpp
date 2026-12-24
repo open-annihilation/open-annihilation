@@ -5,6 +5,7 @@
 #include "oa/ui/frontend_renderer/game_text.hpp"
 #include "oa/ui/frontend_renderer/scroll_bars.hpp"
 #include "oa/ui/gui_input.hpp"
+#include "oa/ui/gui_layout/gui_gadget.hpp"
 #include "oa/data/languages/translation.hpp"
 
 #include <algorithm>
@@ -1025,6 +1026,40 @@ void test_caption_shrinks_to_button() {
     draws.asked.clear();
     std::ignore = renderer::render_screen(resources, {});
     CHECK(!draws.asked.empty() && draws.asked.back() == std::make_pair(wide, 65));
+    // A caption or label with a letter past ASCII underlines its quick key
+    // where the game font holds every letter of it, and not where the modern
+    // fonts draw one: the underline is the key's own 3 pixels.
+    auto accented = resources;
+    glyph.pixels.assign(12, 8);
+    accented.font.glyphs[0xE9] = glyph; // the code page's \u00e9
+    const auto underlined = [&](const renderer::ScreenResources& screen, bool as_label) {
+        auto shown = screen;
+        auto key_state = state;
+        key_state.quick_key = 'B';
+        if (as_label) {
+            auto text = label;
+            text.common.width = 20;
+            text.fields = oa::ui::gui_layout::LabelFields{"", "\u00e9B", "", 'B'};
+            shown.layout.gadgets = {text};
+        } else {
+            auto caption = button("CAPTION", 5, 5, 30, 10);
+            caption.common.attributes = 2;
+            std::get<oa::ui::gui_layout::ButtonFields>(caption.fields).text = "\u00e9B";
+            shown.layout.gadgets = {caption};
+        }
+        const auto drawn_screen = renderer::render_screen(shown, {&key_state, 1});
+        std::vector<int32_t> columns;
+        for (uint32_t y = 0; y < drawn_screen.height; ++y)
+            for (uint32_t x = 0; x < drawn_screen.width; ++x)
+                if (red_at(drawn_screen, x, y) == 2)
+                    columns.push_back(static_cast<int32_t>(x));
+        return columns;
+    };
+    // The caption is 6 wide: it starts at 5 + (29 - 6) / 2 + 1, the key 3 on.
+    CHECK(underlined(accented, false) == (std::vector<int32_t>{20, 21, 22}));
+    CHECK(underlined(accented, true) == (std::vector<int32_t>{8, 9, 10}));
+    CHECK(underlined(resources, false).empty());
+    CHECK(underlined(resources, true).empty());
     oa::present::set_game_text_hooks({});
 }
 
@@ -1514,6 +1549,59 @@ int main() {
     CHECK(red_at(controls_rendered, 10, 4) == 42);
     // line_height is glyph-I height+2; default item spacing adds one.
     CHECK(red_at(controls_rendered, 10, 9) == 77); // selected row lit at level 0x1E
+
+    // Items more than 6 pixels taller than the line height hold lines of text:
+    // the second line, after the CR, a line height and 2 below the first, and
+    // the next item at its own top whatever the lines of the first.
+    auto tall_controls = controls;
+    auto& tall_list = tall_controls.layout.gadgets[1];
+    tall_list.common.height = 15;
+    tall_list.fields = oa::ui::gui_layout::ListBoxFields{11};
+    const std::vector<std::string> units{"A\rAA\rA", "A"};
+    oa::ui::frontend_renderer::ListPresentation unit_rows{"mapnames", units, 0, 1};
+    const auto tall_rendered =
+        oa::ui::frontend_renderer::render_screen(tall_controls, {}, {&unit_rows, 1});
+    CHECK(red_at(tall_rendered, 10, 4) == 42 && red_at(tall_rendered, 12, 4) == 99);
+    CHECK(red_at(tall_rendered, 10, 10) == 42 && red_at(tall_rendered, 12, 10) == 42);
+    CHECK(red_at(tall_rendered, 10, 13) == 99);
+    CHECK(red_at(tall_rendered, 10, 15) == 77);
+    // A list that takes no selection lights no row.
+    tall_list.common.attributes |=
+        static_cast<int32_t>(oa::ui::gui_layout::attribute::cycle_frames);
+    const auto unlit_rendered =
+        oa::ui::frontend_renderer::render_screen(tall_controls, {}, {&unit_rows, 1});
+    CHECK(red_at(unlit_rendered, 10, 15) == 42);
+    // A row flagged as shaded goes through four rows of the shade table, and
+    // one flagged as crossed out too does not.
+    tall_controls.background.palette = tall_controls.gui_palette;
+    tall_controls.shade_table.resize(32U * 256U);
+    for (std::size_t row = 0; row < 32; ++row)
+        for (std::size_t index = 0; index < 256; ++index)
+            tall_controls.shade_table[row * 256 + index] =
+                static_cast<uint8_t>(index > row ? index - row : 0);
+    std::vector<uint8_t> flags{oa::ui::frontend_renderer::list_row_shaded, 0};
+    unit_rows.flags = flags;
+    const auto shaded_rendered =
+        oa::ui::frontend_renderer::render_screen(tall_controls, {}, {&unit_rows, 1});
+    CHECK(red_at(shaded_rendered, 14, 4) == 99 - 13 - 12 - 11 - 10);
+    CHECK(red_at(shaded_rendered, 10, 15) == 42);
+    flags[0] =
+        oa::ui::frontend_renderer::list_row_shaded | oa::ui::frontend_renderer::list_row_crossed;
+    const auto both_rendered =
+        oa::ui::frontend_renderer::render_screen(tall_controls, {}, {&unit_rows, 1});
+    CHECK(red_at(both_rendered, 10, 4) == 42);
+
+    // A label underlines its quick key's first appearance on the row below its
+    // text, in the GUI palette's entry 2.
+    auto keyed_controls = controls;
+    auto& keyed_label = keyed_controls.layout.gadgets[0];
+    keyed_label.common.width = 6;
+    keyed_label.fields = oa::ui::gui_layout::LabelFields{"", "AIA", ""};
+    CHECK(red_at(oa::ui::frontend_renderer::render_screen(keyed_controls), 3, 4) == 99);
+    std::get<oa::ui::gui_layout::LabelFields>(keyed_label.fields).quick_key = 'I';
+    const auto keyed_rendered = oa::ui::frontend_renderer::render_screen(keyed_controls);
+    CHECK(red_at(keyed_rendered, 3, 4) == 2 && red_at(keyed_rendered, 4, 4) == 2);
+    CHECK(red_at(keyed_rendered, 2, 4) == 99 && red_at(keyed_rendered, 5, 4) == 99);
 
     // The list drawing stops when the remaining gadget height falls below one font
     // line, even if another row's top would still lie inside the rectangle.

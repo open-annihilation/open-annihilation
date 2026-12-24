@@ -33,6 +33,7 @@
 #include "oa/data/unit_definitions.hpp"
 #include "oa/present/model/mesh_raster.hpp"
 #include "oa/present/palette_tables.hpp"
+#include "oa/present/raster.hpp"
 #include "oa/present/surface.hpp"
 #include "oa/present/game_text.hpp"
 #include "oa/present/typed_text.hpp"
@@ -1188,6 +1189,7 @@ bool load(
         out.panel,
         renderer::scroll_art(own ? &out.screen.sprites : nullptr, out.screen.shared_sprites)
     );
+    panel_bind_quick_keys(out.panel);
     out.loaded = true;
     return true;
 }
@@ -1197,6 +1199,12 @@ bool load(
 // tiles around each list, under the rows the screen draws later.
 bool paint_plain_panel(const Resources& modal, Image& image);
 void paint_plain_list_frames(const Resources& modal, Image& image);
+
+/// Tells whether a panel is as large as the screen, as RESTRICT2 is.
+bool covers_screen(const Resources& res) noexcept {
+    const auto& root = res.panel.controls[0];
+    return root.width >= kCanvasWidth && root.height >= kCanvasHeight;
+}
 
 // Places a stacked panel. One with its own picture is centred over the screen
 // below. One that names no picture lays the common panel tiles in its
@@ -1218,7 +1226,7 @@ bool load_modal(
     const auto& root = panel.controls[0];
     const int32_t width = root.width;
     const int32_t height = root.height;
-    const bool full_screen = width >= kCanvasWidth && height >= kCanvasHeight;
+    const bool full_screen = covers_screen(state.modal);
     state.modal.offset_x = full_screen ? 0 : root.x;
     state.modal.offset_y = full_screen ? 0 : root.y;
     auto& image = state.modal.screen.background;
@@ -1963,6 +1971,9 @@ renderer::ButtonPresentation button_presentation(
     // The screen's own focus marker, lit round a focused button. A label, a
     // list and the chat line show none, so a room with no focused row is unchanged.
     presentation.focused = index == res.panel.focus;
+    // A grayed button underlines no key. One that is grayed once it is drawn
+    // is presented as an enabled one, so its key is left out here.
+    presentation.quick_key = control.grayed ? '\0' : static_cast<char>(control.quick_key);
     // A button shows itself held only while the pointer that pressed it is over it.
     const bool held = index == res.pressed && res.pressed == res.hovered;
     if (control.grayed)
@@ -2164,12 +2175,12 @@ void compose_layout(
             button->text = text;
         } else if (auto* label = std::get_if<ui::gui_layout::LabelFields>(&gadget.fields)) {
             label->text = text;
-        } else if (
-            auto* list = std::get_if<ui::gui_layout::ListBoxFields>(&gadget.fields);
-            list != nullptr && control.list_item_height != 0
-        ) {
+            label->quick_key = control.quick_key;
+        } else if (auto* list = std::get_if<ui::gui_layout::ListBoxFields>(&gadget.fields)) {
             // A list is drawn at the pitch its rows are picked and scrolled by.
-            list->item_height = control.list_item_height;
+            if (control.list_item_height != 0)
+                list->item_height = control.list_item_height;
+            gadget.common.attributes = static_cast<int32_t>(control.attributes);
         }
         if (index > 0 && control.type == ControlType::button && control.active != 0) {
             buttons.push_back(
@@ -2190,6 +2201,8 @@ void compose_layout(
             };
             if (control.item_grey.size() == control.items.size())
                 presented.grey = control.item_grey;
+            if (control.item_flags.size() == control.items.size())
+                presented.flags = control.item_flags;
             lists.push_back(presented);
         }
         layout.gadgets.push_back(std::move(gadget));
@@ -2666,6 +2679,8 @@ renderer::Surface render(Resources& res) {
 
 // A hot surface without art or a picture is filled with this GUI palette colour.
 constexpr size_t kBlankPictureColor = 7;
+// The cross over the picture of a list's row is drawn in this one.
+constexpr size_t kCrossedRowColor = 12;
 // Bytes from a texture's first pixel that the quad sampler may read.
 constexpr size_t kPictureTextureWindowBytes = 0x10000;
 
@@ -2681,7 +2696,14 @@ bool hot_surface_has_art(const Resources& res, const Control& control) {
            find_sequence(res.screen.sprites, source) != nullptr;
 }
 
-/// Draws a picture over its hot surface's rectangle, one texel in from its edges, as 3.1c does.
+/// A picture as palette indices, rows of `width` from the top.
+struct IndexedPicture {
+    int32_t width{};
+    int32_t height{};
+    std::span<const uint8_t> pixels{};
+};
+
+/// Draws a picture over a rectangle, one texel in from its edges, as 3.1c does.
 ///
 /// The picture is stretched from texel (1, 1) to its far edges over every
 /// pixel of the rectangle but its last column and row, which keep what was
@@ -2689,31 +2711,32 @@ bool hot_surface_has_art(const Resources& res, const Control& control) {
 ///
 /// @param[in,out] surface the drawn screen
 /// @param palette the palette the picture's indices select from
-/// @param control the hot surface and its picture
-/// @param x the rectangle's left column on the screen
-/// @param y the rectangle's top row on the screen
+/// @param picture the picture; one without a whole table of pixels draws nothing
+/// @param rect the rectangle on the screen
+/// @param clip the part of the screen drawn on
+/// @param cross the palette entry a cross is drawn over the picture in, as
+///        3.1c crosses out a list's row; none draws no cross
 void draw_picture(
     renderer::Surface& surface,
     const PaletteBytes& palette,
-    const Control& control,
-    int32_t x,
-    int32_t y
+    const IndexedPicture& picture,
+    const renderer::SourceRect& rect,
+    const renderer::SourceRect& clip,
+    std::optional<uint8_t> cross = std::nullopt
 ) {
-    const int32_t width = control.width;
-    const int32_t height = control.height;
-    const int32_t picture_width = control.picture_width;
-    const int32_t picture_height = control.picture_height;
-    if (width < 2 || height < 2 || picture_width < 2 || picture_height < 2 ||
-        picture_width > std::numeric_limits<uint16_t>::max() ||
-        picture_height > std::numeric_limits<uint16_t>::max() ||
-        control.picture.size() / static_cast<size_t>(picture_width) <
-            static_cast<size_t>(picture_height))
+    const int32_t width = rect.width;
+    const int32_t height = rect.height;
+    if (width < 2 || height < 2 || picture.width < 2 || picture.height < 2 ||
+        picture.width > std::numeric_limits<uint16_t>::max() ||
+        picture.height > std::numeric_limits<uint16_t>::max() ||
+        picture.pixels.size() / static_cast<size_t>(picture.width) <
+            static_cast<size_t>(picture.height))
         return;
-    std::vector<uint8_t> texels(std::max(control.picture.size(), kPictureTextureWindowBytes), 0);
-    std::copy(control.picture.begin(), control.picture.end(), texels.begin());
+    std::vector<uint8_t> texels(std::max(picture.pixels.size(), kPictureTextureWindowBytes), 0);
+    std::copy(picture.pixels.begin(), picture.pixels.end(), texels.begin());
     oa::Sprite texture{};
-    texture.width = static_cast<uint16_t>(picture_width);
-    texture.height = static_cast<uint16_t>(picture_height);
+    texture.width = static_cast<uint16_t>(picture.width);
+    texture.height = static_cast<uint16_t>(picture.height);
     texture.encoding = OA_SPRITE_RAW;
     texture.data = texels.data();
     auto face = present::create_surface(width, height);
@@ -2722,17 +2745,28 @@ void draw_picture(
     };
     const present::model::TexturePoint uv[4] = {
         {1, 1},
-        {picture_width - 1, 1},
-        {picture_width - 1, picture_height - 1},
-        {1, picture_height - 1}
+        {picture.width - 1, 1},
+        {picture.width - 1, picture.height - 1},
+        {1, picture.height - 1}
     };
     present::model::texture_quad(&face.surface, &texture, quad, uv);
+    if (cross) {
+        // Two lines a diagonal, inside the picture's edge.
+        const auto line = [&](int32_t x1, int32_t y1, int32_t x2, int32_t y2) {
+            std::ignore = present::draw_clipped_line(&face.surface, x1, y1, x2, y2, *cross);
+        };
+        line(1, height - 2, width - 3, 1);
+        line(2, height - 2, width - 2, 1);
+        line(1, 2, width - 2, height - 3);
+        line(2, 2, width - 3, height - 3);
+    }
+    const int32_t right = std::min(clip.x + clip.width, static_cast<int32_t>(surface.width));
+    const int32_t bottom = std::min(clip.y + clip.height, static_cast<int32_t>(surface.height));
     for (int32_t row = 0; row < height - 1; ++row)
         for (int32_t column = 0; column < width - 1; ++column) {
-            const int32_t px = x + column;
-            const int32_t py = y + row;
-            if (px < 0 || py < 0 || px >= static_cast<int32_t>(surface.width) ||
-                py >= static_cast<int32_t>(surface.height))
+            const int32_t px = rect.x + column;
+            const int32_t py = rect.y + row;
+            if (px < std::max(clip.x, 0) || py < std::max(clip.y, 0) || px >= right || py >= bottom)
                 continue;
             const auto index = face.pixels
                                    [static_cast<size_t>(row) * static_cast<size_t>(width) +
@@ -2746,28 +2780,104 @@ void draw_picture(
         }
 }
 
-/// Draws the hot surfaces that have no art, as 3.1c draws them.
+/// Draws the pictures of a list that shows one a row, as 3.1c draws them.
 ///
-/// One with a picture shows it (draw_picture); one without is filled with
+/// Each is stretched over its row, two pixels in from the list's left and top
+/// edges, as tall as the rows are, and within the list: a picture ends before
+/// the list's last column and row, as it does before its own. A row flagged as
+/// shaded is darkened; else one flagged as crossed out has its picture crossed.
+///
+/// @param[in,out] surface the drawn screen
+/// @param[in,out] res screen resources; keeps the gray table
+/// @param palette the palette the pictures' indices select from
+/// @param list the list
+void draw_row_pictures(
+    renderer::Surface& surface, Resources& res, const PaletteBytes& palette, const Control& list
+) {
+    const int32_t pitch = list.list_item_height;
+    if (pitch <= 0)
+        return;
+    constexpr int32_t inset = 2;
+    const renderer::SourceRect bounds{
+        list.x + res.offset_x, list.y + res.offset_y, list.width, list.height
+    };
+    const uint8_t cross = remap_palette(res.screen.gui_palette, palette)[kCrossedRowColor];
+    // The shade a grayed control takes, without its graying.
+    auto shade = grayed_paint(res);
+    std::array<uint8_t, kPaletteEntries> ungrayed{};
+    for (std::size_t entry = 0; entry < ungrayed.size(); ++entry)
+        ungrayed[entry] = static_cast<uint8_t>(entry);
+    shade.gray = ungrayed;
+    const auto& pictures = ui().pictures;
+    auto row = static_cast<std::size_t>(std::max<int16_t>(0, list.list_first));
+    for (int32_t y = bounds.y + inset;
+         y < bounds.y + bounds.height && row < list.item_pictures.size();
+         y += pitch, ++row) {
+        const auto handle = list.item_pictures[row];
+        if (handle == 0 || handle > pictures.size() || pictures[handle - 1] == nullptr)
+            continue;
+        const auto& image = *pictures[handle - 1];
+        const uint8_t flags = row < list.item_flags.size() ? list.item_flags[row] : 0;
+        const bool shaded = (flags & renderer::list_row_shaded) != 0;
+        const bool crossed = !shaded && (flags & renderer::list_row_crossed) != 0;
+        const renderer::SourceRect place{bounds.x + inset, y, bounds.width - inset, pitch};
+        draw_picture(
+            surface,
+            palette,
+            {static_cast<int32_t>(image.width), static_cast<int32_t>(image.height), image.indices},
+            place,
+            {bounds.x, bounds.y, bounds.width - 1, bounds.height - 1},
+            crossed ? std::optional<uint8_t>(cross) : std::nullopt
+        );
+        if (shaded && shade.shade_palette != nullptr)
+            renderer::gray_and_shade(
+                surface,
+                shade,
+                renderer::read_indices(
+                    surface,
+                    *shade.shade_palette,
+                    place.x,
+                    place.y,
+                    place.width,
+                    std::min(place.height, bounds.y + bounds.height - y)
+                )
+            );
+    }
+}
+
+/// Draws the hot surfaces that have no art, and the lists of pictures, as 3.1c draws them.
+///
+/// A hot surface with a picture shows it (draw_picture); one without is filled with
 /// the GUI palette's colour 7, matched to the screen's palette. MAPPIC is the
 /// only such surface in the multiplayer screens.
 ///
 /// @param[in,out] surface the drawn screen
-/// @param res screen resources
-void draw_pictures(renderer::Surface& surface, const Resources& res) {
+/// @param[in,out] res screen resources; keeps the gray table
+void draw_pictures(renderer::Surface& surface, Resources& res) {
     const auto& screen = res.screen;
     const auto& palette =
         screen.background.palette.has_value() ? *screen.background.palette : screen.gui_palette;
     const auto& panel = res.panel;
     for (int32_t index = 1; index < panel.count; ++index) {
         const auto& control = panel.controls[static_cast<size_t>(index)];
+        if (control.type == ControlType::list_box && control.active != 0 &&
+            !control.item_pictures.empty()) {
+            draw_row_pictures(surface, res, palette, control);
+            continue;
+        }
         if (control.type != ControlType::hot_surface || control.active == 0 || control.width <= 0 ||
             control.height <= 0 || hot_surface_has_art(res, control))
             continue;
         const int32_t x = control.x + res.offset_x;
         const int32_t y = control.y + res.offset_y;
         if (!control.picture.empty()) {
-            draw_picture(surface, palette, control, x, y);
+            draw_picture(
+                surface,
+                palette,
+                {control.picture_width, control.picture_height, control.picture},
+                {x, y, control.width, control.height},
+                {0, 0, static_cast<int32_t>(surface.width), static_cast<int32_t>(surface.height)}
+            );
             continue;
         }
         const auto blank = remap_palette(screen.gui_palette, palette)[kBlankPictureColor];
@@ -2918,12 +3028,24 @@ void list_changed(Resources& res, int32_t index) {
     }
 }
 
+/// Brings a screen in line with a list that was scrolled by rows.
+///
+/// RESTRICT2's count sliders take the units its lists now show.
+///
+/// @param[in,out] res the front screen's resources
+void list_scrolled(Resources& res) {
+    auto& state = ui();
+    if (&res == &state.modal && state.modal_kind == ModalKind::restrict)
+        restrict_update_sliders(state.lobby, state.restrict, res.panel);
+}
+
 /// Scrolls a list a row for a notch of the mouse wheel over it, its scroll bar or an arrow.
 ///
 /// 3.1c reads no wheel. A list whose group follows it scrolls within its
-/// pages and its knob follows. Otherwise a list's scroll bar steps its knob
-/// once, as its arrow would, and its handler runs, which keeps RESTRICT2's
-/// count sliders on the rows it shows. The wheel moves no other slider.
+/// pages and its knob follows. A scroll bar that notifies its panel, and one
+/// of a list without a pitch, steps its knob once instead, as its arrow
+/// would, and its handler runs, which keeps RESTRICT2's count sliders on the
+/// rows it shows. The wheel moves no other slider.
 ///
 /// @param ctx screen context of the running frontend
 /// @param[in,out] res the front screen's resources
@@ -2940,11 +3062,13 @@ void wheel_list(ScreenContext* ctx, Resources& res, int32_t hit, bool back) {
                           : panel_group_member(panel, index, ControlType::list_box);
     if (list == kNoControl)
         return;
-    if (panel_scroll_list(panel, list, back ? -1 : 1) ||
-        panel.controls[static_cast<std::size_t>(list)].list_item_height != 0)
-        return;
     const auto bar =
         type == ControlType::slider ? index : panel_group_member(panel, list, ControlType::slider);
+    const bool notifies =
+        bar != kNoControl && panel.controls[static_cast<std::size_t>(bar)].notifies_panel;
+    if (!notifies && (panel_scroll_list(panel, list, back ? -1 : 1) ||
+                      panel.controls[static_cast<std::size_t>(list)].list_item_height != 0))
+        return;
     if (bar == kNoControl)
         return;
     auto& slider = slider_bar(panel.controls[static_cast<std::size_t>(bar)]);
@@ -4323,6 +4447,12 @@ int screen_event(ScreenContext* ctx, void*) {
         if ((travel_up || travel_down) && focus_valid) {
             const auto& focused = panel.controls[static_cast<std::size_t>(panel.focus)];
             if (focused.type == ControlType::list_box && focused.list_item_height != 0) {
+                // A list that takes no selection scrolls a row instead.
+                if ((focused.attributes & ui::gui_layout::attribute::cycle_frames) != 0) {
+                    if (panel_scroll_list(panel, panel.focus, travel_down ? 1 : -1))
+                        list_scrolled(res);
+                    return finish_key();
+                }
                 panel_step_list(panel, panel.focus, travel_down);
                 list_changed(res, panel.focus);
                 return finish_key();
@@ -4468,7 +4598,8 @@ void screen_draw(ScreenContext* ctx, void*) {
         draw_player_versions(surface, res, state.lobby);
         draw_presence_badges(surface, res, state.lobby);
     }
-    if (&res != &state.base)
+    // The screen below shows round a dialog, but not through one that covers it.
+    if (&res != &state.base && !covers_screen(res))
         draw_text_boxes(surface, state.base);
     draw_text_boxes(surface, res);
     draw_message(surface, res);
@@ -4795,7 +4926,10 @@ bool multiplayer_scroll_list_page(int32_t x, int32_t y) noexcept {
     auto& panel = front().panel;
     const auto& rows = panel.controls[static_cast<std::size_t>(arrow.list)];
     const int32_t page = list_shown_rows(rows, panel.line_height);
-    return panel_scroll_list(panel, arrow.list, arrow.toward_end ? page : -page);
+    if (!panel_scroll_list(panel, arrow.list, arrow.toward_end ? page : -page))
+        return false;
+    list_scrolled(front());
+    return true;
 }
 
 bool multiplayer_offer_map(const char* name) noexcept {

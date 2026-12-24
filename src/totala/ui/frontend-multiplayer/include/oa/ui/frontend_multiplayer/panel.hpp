@@ -8,6 +8,7 @@
 // screen layer copies them back into the layout it renders.
 #pragma once
 
+#include "oa/core/types.h"
 #include "oa/ui/gui_input/scroll_bar.hpp"
 #include "oa/ui/gui_layout.hpp"
 
@@ -58,9 +59,12 @@ struct Control {
     uint8_t stages = 0;  // staged-button caption count
     int16_t value = 0;   // group value
     bool grayed = false; // per-type grayed state
-    /// A button's quick key: the GUI's quickkey, then the letter its caption
-    /// takes when panel_set_text sets one; 0 for none.
+    /// The quick key of a button, or of a label linked to a control: a button's
+    /// GUI quickkey, then the letter its caption takes when panel_bind_quick_keys
+    /// binds the panel or panel_set_text sets a caption; 0 for none.
     int8_t quick_key{};
+    /// A label whose GUI file links it to the control it names, which its quick key presses.
+    bool linked_label{};
     /// A hot surface takes clicks only while this is set; loaded from the GUI's hotornot.
     bool hot{};
     /// Drawn as the GUI draws it, but takes no pointer and no press: the
@@ -96,6 +100,12 @@ struct Control {
     std::vector<std::string> item_keys;
     /// One byte per `items` entry: non-zero greys that row. Empty greys none.
     std::vector<uint8_t> item_grey;
+    /// 3.1c's flags of a list's rows, one byte per `items` entry: 1 shades the
+    /// row and 2 crosses its picture out. Empty flags none.
+    std::vector<uint8_t> item_flags;
+    /// The pictures of a list that shows one a row, one LobbyServices picture
+    /// per `items` entry, 0 for a row without one; empty for a list of text.
+    std::vector<oa_ref32> item_pictures;
     /// The picture a hot surface without art shows, as palette indices in
     /// rows of picture_width; empty when it has none, and the surface then
     /// shows a blank. MAPPIC holds the selected map's minimap fitted to its size.
@@ -222,13 +232,22 @@ void panel_set_active(Panel& panel, std::string_view name, bool active) noexcept
 /// @param grayed True to gray the control out.
 void panel_set_grayed(Panel& panel, std::string_view name, bool grayed) noexcept;
 
+/// Gives the panel's buttons and linked labels the quick keys their captions
+/// give them, in the order of the GUI file, as 3.1c's first draw of a panel does.
+///
+/// Each takes the key panel_set_text would give it with the caption it has.
+///
+/// @param[in,out] panel Panel whose keys are assigned.
+void panel_bind_quick_keys(Panel& panel) noexcept;
+
 /// Replaces the text of a named control and marks the panel dirty.
 ///
 /// A button then takes the quick key its new caption gives it, as the gadget
 /// engine assigns one (ui::gui_input::caption_quick_key): none for a button
 /// with stages, the key it had with the no_quick_key attribute or an empty
-/// caption, else the first caption letter no other button's key takes
-/// (ui::gui_input::free_quick_key).
+/// caption, else the first caption letter no other button's or linked
+/// label's key takes (ui::gui_input::free_quick_key). A linked label takes
+/// one the same way.
 ///
 /// @param[in,out] panel Panel holding the control; a missing control is ignored.
 /// @param name Control name or link.

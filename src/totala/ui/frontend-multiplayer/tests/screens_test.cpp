@@ -951,6 +951,202 @@ int32_t knob_column(const mp::Control& bar) {
     return std::min(bar.scroll.knob + bar.x + 3, bar.x + bar.width - 1 - 10 - 2);
 }
 
+/// A quick key's underline on the 640x480 screen: its first and last columns and its row.
+struct Underline {
+    int32_t left{}, right{}, row{};
+};
+
+/// The underlines 3.1c draws on SELGAME with no game listed, read from its own screen.
+constexpr Underline kGameListUnderlines[] = {
+    {498, 505, 342}, // New
+    {490, 497, 368}, // Update
+    {463, 469, 449}, // Previous Menu
+};
+/// The underlines 3.1c draws in the host's battle room, read from its own
+/// screen: Previous Menu has none, and only the first UNUSED row has one,
+/// as the letters of the others are taken.
+constexpr Underline kBattleRoomUnderlines[] = {
+    {510, 516, 23},  // Metal
+    {510, 514, 57},  // Energy
+    {313, 319, 84},  // 640x480
+    {510, 515, 91},  // Dead Commander
+    {510, 514, 131}, // Location
+    {535, 538, 171}, // Mapping Mode, its i
+    {519, 524, 212}, // Line of Sight, its n
+    {510, 515, 252}, // Cheat Codes
+    {510, 517, 292}, // Watching
+    {351, 358, 321}, // Select Map
+    {517, 522, 373}, // Max Units, its a
+    {514, 520, 411}, // Build Restrictions
+};
+/// The underlines 3.1c draws on RESTRICT2, read from its own screen.
+constexpr Underline kRestrictUnderlines[] = {
+    {509, 514, 217}, // Load List
+    {508, 515, 269}, // Save List
+    {506, 512, 321}, // Reset List
+    {532, 539, 396}, // OK
+    {518, 525, 438}, // Cancel
+};
+
+/// Tells whether each quick key's underline is drawn where 3.1c draws it, from end to end.
+///
+/// @param d the driver, its frame drawn
+/// @param art the screen's art, whose palette the GUI palette's entry 2 is matched to
+/// @param underlines the underlines
+/// @return true when every one is there and no longer than it should be
+bool shows_underlines(const Driver& d, const Art& art, std::span<const Underline> underlines) {
+    const auto ink =
+        static_cast<std::size_t>(oa::remap_palette(art.screen.gui_palette, art.palette)[2]) * 4U;
+    const auto inked = [&](int32_t x, int32_t y) {
+        const auto at =
+            (static_cast<std::size_t>(y) * d.surface.width + static_cast<std::size_t>(x)) * 3U;
+        return at + 2 < d.surface.rgb.size() && d.surface.rgb[at] == art.palette[ink] &&
+               d.surface.rgb[at + 1] == art.palette[ink + 1] &&
+               d.surface.rgb[at + 2] == art.palette[ink + 2];
+    };
+    bool all = true;
+    for (const auto& line : underlines) {
+        bool whole = !inked(line.left - 1, line.row) && !inked(line.right + 1, line.row);
+        for (int32_t x = line.left; x <= line.right; ++x)
+            whole = whole && inked(x, line.row);
+        if (!whole)
+            std::fprintf(
+                stderr,
+                "no underline at %d to %d, row %d\n",
+                static_cast<int>(line.left),
+                static_cast<int>(line.right),
+                static_cast<int>(line.row)
+            );
+        all = all && whole;
+    }
+    return all;
+}
+
+/// Tells whether a unit's picture is the one drawn in PICLIST's column at a row's top.
+///
+/// The picture is stretched over the 33 columns from 41 on and 31 rows, one
+/// texel in from its edges, so each pixel shows a texel at most one from its
+/// place in the picture.
+///
+/// @param d the driver, its frame drawn
+/// @param palette the screen's palette, which the picture's indices select from
+/// @param picture the unit's picture
+/// @param top the row's top on the screen
+/// @param bottom the first row past PICLIST
+/// @return true when every pixel does
+bool shows_unit_picture(
+    const Driver& d,
+    const oa::PaletteBytes& palette,
+    const oa::Image& picture,
+    int32_t top,
+    int32_t bottom
+) {
+    constexpr int32_t left = 41;
+    constexpr int32_t columns = 33;
+    constexpr int32_t rows = 31;
+    const auto width = static_cast<int32_t>(picture.width);
+    const auto height = static_cast<int32_t>(picture.height);
+    if (width < 2 || height < 2 || picture.indices.empty())
+        return false;
+    for (int32_t row = 0; row < rows && top + row < bottom; ++row)
+        for (int32_t column = 0; column < columns; ++column) {
+            const auto* drawn = &d.surface.rgb
+                                     [(static_cast<std::size_t>(top + row) * d.surface.width +
+                                       static_cast<std::size_t>(left + column)) *
+                                      3U];
+            const int32_t u = 1 + column * (width - 2) / columns;
+            const int32_t v = 1 + row * (height - 2) / rows;
+            bool found = false;
+            for (int32_t y = std::max(0, v - 1); y <= std::min(height - 1, v + 1) && !found; ++y)
+                for (int32_t x = std::max(0, u - 1); x <= std::min(width - 1, u + 1) && !found; ++x)
+                    found = std::memcmp(
+                                drawn,
+                                &palette
+                                    [static_cast<std::size_t>(
+                                         picture.indices[static_cast<std::size_t>(y * width + x)]
+                                     ) *
+                                     4U],
+                                3
+                            ) == 0;
+            if (!found)
+                return false;
+        }
+    return true;
+}
+
+/// Checks that each row RESTRICT2 shows belongs to one unit.
+///
+/// The name and cost DESCLIST holds for the row, the unit's own picture in
+/// PICLIST's column and the count slider are all within the row's 32 pixels,
+/// and the line that parts two rows runs through no text.
+///
+/// @param d the driver
+/// @param art RESTRICT2's art
+/// @param where the scroll position, for a failure
+void check_restriction_rows(Driver& d, const Art& art, const char* where) {
+    d.frame();
+    const auto* modal = mp::multiplayer_modal();
+    const auto& restrict = mp::multiplayer_restrict();
+    const auto& lobby = mp::multiplayer_lobby();
+    const auto* names = modal != nullptr ? mp::panel_control(*modal, "DESCLIST") : nullptr;
+    const auto* pictures = modal != nullptr ? mp::panel_control(*modal, "PICLIST") : nullptr;
+    const auto fail = [&](const char* what, int32_t slider) {
+        std::fprintf(
+            stderr, "%s, row %d of the screen: %s\n", where, static_cast<int>(slider), what
+        );
+        expect(false, "a row of RESTRICT2 belongs to one unit");
+    };
+    if (names == nullptr || pictures == nullptr || names->list_item_height != 32 ||
+        pictures->list_item_height != 32 || names->list_first != restrict.first_visible ||
+        pictures->list_first != restrict.first_visible) {
+        fail("the lists show the units the sliders are bound to, 32 pixels each", 0);
+        return;
+    }
+    for (int32_t slider = 0; slider < mp::kRestrictSliders; ++slider) {
+        const int32_t row = restrict.first_visible + slider;
+        const int32_t top = names->y + 2 + slider * 32;
+        if (row >= restrict.count) {
+            fail("no unit", slider);
+            return;
+        }
+        const auto& entry = restrict.entries[row];
+        const auto& unit = lobby.units[entry.unit];
+        const std::string text = std::string(unit.name) + "\r" + unit.side + " ";
+        if (static_cast<std::size_t>(row) >= names->items.size() ||
+            names->items[static_cast<std::size_t>(row)].rfind(text, 0) != 0)
+            fail("its text is another unit's", slider);
+        const auto* bar = mp::panel_control(*modal, "SLIDER" + std::to_string(slider));
+        if (bar == nullptr || bar->active == 0 || bar->y + bar->height / 2 < top ||
+            bar->y + bar->height / 2 >= top + 32)
+            fail("its slider is beside another unit", slider);
+        try {
+            const auto decoded = oa::decode_pcx(
+                d.assets.read("unitpics/" + std::string(unit.unit_name) + ".pcx").bytes
+            );
+            if (!decoded.ok() || !shows_unit_picture(d, art.palette, *decoded.value, top, 440))
+                fail("its picture is not the unit's", slider);
+        } catch (const std::exception&) {
+            fail("the unit has no picture", slider);
+        }
+        // Both lines of text are drawn between the row's top and the line below it.
+        const auto differs = [&](int32_t from, int32_t to) {
+            for (int32_t y = from; y < to; ++y)
+                if (std::memcmp(
+                        &d.surface.rgb[(static_cast<std::size_t>(y) * d.surface.width + 82U) * 3U],
+                        &art.screen.background
+                             .rgb[(static_cast<std::size_t>(y) * d.surface.width + 82U) * 3U],
+                        200U * 3U
+                    ) != 0)
+                    return true;
+            return false;
+        };
+        if (!differs(top, top + 13) || !differs(top + 15, top + 28))
+            fail("its name or its cost is missing", slider);
+        if (differs(top + 29, std::min(top + 32, 441)))
+            fail("text runs over the line below it", slider);
+    }
+}
+
 /// SLIDERS frames of a vertical bar in the shared art: its knob's first
 /// frame and its up and down arrows.
 constexpr std::size_t kVerticalKnobFrame = 3;
@@ -3980,6 +4176,14 @@ int main() {
     expect(mp::panel_control(mp::multiplayer_panel(), "GAMENAME")->items.empty(), "no games yet");
     d.frame();
     expect(d.drawn(), "SELGAME drawn");
+    expect(
+        shows_underlines(
+            d,
+            load_art(d.assets, "guis/selgame.gui", "bitmaps/selectgame2x.pcx", "anims/selgame.gaf"),
+            kGameListUnderlines
+        ),
+        "SELGAME's buttons underline their quick keys where 3.1c does"
+    );
     d.snapshot("selgame");
     expect(d.click("STARTNEW"), "STARTNEW clicked");
     if (!d.follow(mp::kScreenNewGame, "STARTNEW opens NEWMULTI"))
@@ -4024,6 +4228,18 @@ int main() {
     // The host's row: a dark Go? light, the colour square with the version on
     // it, the CD icon; START behind its closed doors.
     const Art art = load_art(d.assets);
+    expect(
+        shows_underlines(d, art, kBattleRoomUnderlines),
+        "the battle room underlines its buttons' and labels' quick keys where 3.1c does"
+    );
+    const auto key_of = [](const char* name) {
+        const auto* found = control(name);
+        return found != nullptr ? static_cast<int>(found->quick_key) : -1;
+    };
+    expect(
+        key_of("PLAYER1") == 'U' && key_of("PLAYER2") == 0 && key_of("PLAYER9") == 0,
+        "the first UNUSED row takes the one letter left of the word, as in 3.1c"
+    );
     const auto* checkbox = sequence(art.screen.shared_sprites, "CHECKBOX");
     const auto* disc = sequence(art.screen.sprites, "CDx");
     const auto* doors = sequence(art.screen.sprites, "battlestart");
@@ -4436,7 +4652,7 @@ int main() {
             scroll != nullptr &&
                 scroll->scroll.knob == 2 && restrict.first_visible ==
                     shown_row(2) && restrict.first_visible >= 1 &&
-                descriptions != nullptr && descriptions->list_first == 2 * restrict.first_visible &&
+                descriptions != nullptr && descriptions->list_first == restrict.first_visible &&
                 mp::panel_text(*modal, "COUNT0") == row_text(restrict.first_visible),
             "two down-arrow steps show the units from (units - 12) * 2 / (range - 1) on"
         );
@@ -4445,7 +4661,7 @@ int main() {
         expect(
             scroll != nullptr &&
                 scroll->scroll.knob == 3 && restrict.first_visible == shown_row(3) &&
-                descriptions->list_first == 2 * restrict.first_visible &&
+                descriptions->list_first == restrict.first_visible &&
                 mp::panel_text(*modal, "COUNT0") == row_text(restrict.first_visible),
             "a wheel notch over DESCLIST steps SCROLLSLIDER and the count sliders follow"
         );
@@ -4457,6 +4673,96 @@ int main() {
                 ),
                 "SCROLLSLIDER's knob is drawn at its step"
             );
+        // The panel loads a picture every two ticks: here all of them at once.
+        // At the first units, some in the middle and the last ones each row's
+        // name, cost, picture and slider belong to one unit.
+        for (int32_t row = 0; row < units; ++row)
+            mp::restrict_load_next_picture(lobby, restrict, *modal);
+        const auto drag_scroll = [&](int32_t from, int32_t to) {
+            d.pointer(oa::app::ScreenInputKind::pointer_move, 455, from);
+            d.pointer(oa::app::ScreenInputKind::pointer_down, 455, from);
+            d.pointer(oa::app::ScreenInputKind::pointer_move, 455, to);
+            d.frame();
+            d.pointer(oa::app::ScreenInputKind::pointer_up, 455, to);
+        };
+        drag_scroll(70, 40);
+        expect(restrict.first_visible == 0, "dragged up, SCROLLSLIDER shows the first unit");
+        // The first unit back at No Limit, as the panel opened.
+        d.pointer_click(378, 74);
+        d.pointer(oa::app::ScreenInputKind::pointer_move, 560, 470);
+        check_restriction_rows(d, restrict_art, "the first units");
+        expect(
+            shows_underlines(d, restrict_art, kRestrictUnderlines),
+            "RESTRICT2's buttons underline their quick keys where 3.1c does"
+        );
+        const auto chat_line = static_cast<std::size_t>(458) * 640U * 3U;
+        expect(
+            std::equal(
+                d.surface.rgb.begin() + static_cast<std::ptrdiff_t>(chat_line),
+                d.surface.rgb.begin() + static_cast<std::ptrdiff_t>(chat_line + 400U * 3U),
+                restrict_art.screen.background.rgb.begin() + static_cast<std::ptrdiff_t>(chat_line)
+            ),
+            "the battle room's chat line does not show through RESTRICT2"
+        );
+        d.snapshot("restrict-first");
+        drag_scroll(72, 250);
+        expect(
+            restrict.first_visible > 12 && restrict.first_visible < units - 24,
+            "dragged half way, it shows units in the middle"
+        );
+        d.pointer(oa::app::ScreenInputKind::pointer_move, 560, 470);
+        check_restriction_rows(d, restrict_art, "the middle units");
+        d.snapshot("restrict-middle");
+        drag_scroll(250, 460);
+        expect(
+            restrict.first_visible == units - mp::kRestrictSliders,
+            "dragged down, it shows the last unit beside the last slider"
+        );
+        d.pointer(oa::app::ScreenInputKind::pointer_move, 560, 470);
+        check_restriction_rows(d, restrict_art, "the last units");
+        d.snapshot("restrict-last");
+        // A page asked of the lists themselves takes the sliders along too.
+        expect(
+            mp::multiplayer_scroll_list_page(455, 55) && restrict.first_visible ==
+                units - 2 * mp::kRestrictSliders,
+            "a page back shows the twelve units before"
+        );
+        check_restriction_rows(d, restrict_art, "a page back");
+        // A unit limited to none has its picture crossed out, in the GUI
+        // palette's entry 12, from corner to corner of its row.
+        drag_scroll(static_cast<int32_t>(scroll->y + scroll->scroll.knob + 8), 40);
+        for (int32_t step = 0; step < 101; ++step)
+            d.pointer_click(297, 74);
+        d.pointer(oa::app::ScreenInputKind::pointer_move, 560, 470);
+        d.frame();
+        expect(
+            restrict.first_visible == 0 && restrict.entries[0].limit ==
+                0 && restrict.entries[1].limit != 0,
+            "SLIDER0's back arrow takes the first unit down to none"
+        );
+        const auto crossed = [&](int32_t x, int32_t y) {
+            const auto entry =
+                static_cast<std::size_t>(
+                    oa::remap_palette(restrict_art.screen.gui_palette, restrict_art.palette)[12]
+                ) *
+                4U;
+            return std::memcmp(
+                       &d.surface.rgb
+                            [(static_cast<std::size_t>(y) * d.surface.width +
+                              static_cast<std::size_t>(x)) *
+                             3U],
+                       &restrict_art.palette[entry],
+                       3
+                   ) == 0;
+        };
+        expect(
+            crossed(42, 61) && crossed(73, 60) && crossed(58, 74) && crossed(42, 89) &&
+                crossed(73, 88) && !crossed(42, 93) && !crossed(58, 106),
+            "the first unit's picture is crossed out, and not the second's"
+        );
+        d.snapshot("restrict-crossed");
+        for (int32_t step = 0; step < 101; ++step)
+            d.pointer_click(378, 74);
     }
     const auto expected_units = restrictable_units(d.assets);
     expect(expected_units > 100, "installed data has restrictable units");
@@ -4468,8 +4774,8 @@ int main() {
                      ? mp::panel_control(*mp::multiplayer_modal(), "DESCLIST")
                      : nullptr;
     expect(
-        list != nullptr && static_cast<int32_t>(list->items.size()) == expected_units * 2,
-        "DESCLIST filled, two lines per unit"
+        list != nullptr && static_cast<int32_t>(list->items.size()) == expected_units,
+        "DESCLIST filled, one row a unit"
     );
     d.frame();
     expect(d.drawn(), "RESTRICT2 drawn");
@@ -4902,7 +5208,11 @@ int main() {
     if (!d.follow(mp::kScreenBattleroom, "join opens the battleroom"))
         return 1;
     expect((mp::local_info(lobby).role & mp::kRoleHost) == 0, "client role");
-    expect(mp::panel_text(mp::multiplayer_panel(), "MAP") == "View Map", "client map button");
+    expect(
+        mp::panel_text(mp::multiplayer_panel(), "MAP") == "View Map" &&
+            control("MAP")->quick_key == 'V',
+        "client map button, with its new caption's quick key"
+    );
     expect(
         mp::panel_control(mp::multiplayer_panel(), "COMMANDER")->grayed, "client options grayed"
     );

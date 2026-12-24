@@ -6,6 +6,7 @@
 #include "oa/base/text/line_break.hpp"
 #include "oa/data/defs/layout.hpp"
 #include "oa/data/languages/unit_texts.hpp"
+#include "oa/ui/gui_layout/gui_gadget.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -25,8 +26,8 @@ namespace {
 constexpr std::size_t kRestrictRowBytes = 0x200;
 
 constexpr uint32_t kPictureInterval = 2;
-constexpr std::size_t kRestrictLinesPerRow = 2;
-// A unit's row in PICLIST and DESCLIST is this many pixels tall, as in 3.1c.
+// A unit's row in PICLIST and DESCLIST is this many pixels tall, as in 3.1c:
+// as tall as the count slider beside it.
 constexpr int32_t kRestrictRowHeight = 32;
 
 bool hosting(Lobby& lobby) noexcept {
@@ -92,31 +93,46 @@ void bind_scroll_bar(const RestrictPanel& restrict, Panel& panel) noexcept {
     bar->scroll.range = static_cast<int16_t>(bar->height - bar->scroll.knob_size);
 }
 
-/// Returns the first unit row SCROLLSLIDER's knob shows:
-/// (units - 12) * knob / (range - 1), truncated, or 0 with fewer than two steps.
-int32_t scrolled_row(const RestrictPanel& restrict, const Control& bar) noexcept {
-    if (bar.scroll.range < 2)
-        return 0;
-    const double row = static_cast<double>(restrict.count - kRestrictSliders) *
-                       static_cast<double>(bar.scroll.knob) /
-                       static_cast<double>(bar.scroll.range - 1);
-    return std::max(0, static_cast<int32_t>(row));
+/// Gives a list one row a unit, as tall as a count slider's, that no press highlights.
+///
+/// @param[in,out] panel RESTRICT2.GUI's panel
+/// @param name the list; a missing one is ignored
+/// @param rows the rows' texts, one a unit
+void set_unit_rows(Panel& panel, std::string_view name, std::vector<std::string> rows) {
+    auto* list = panel_control(panel, name);
+    if (list == nullptr)
+        return;
+    const auto units = static_cast<int32_t>(rows.size());
+    panel_set_items(panel, name, std::move(rows));
+    list->attributes |= oa::ui::gui_layout::attribute::cycle_frames;
+    list->list_item_height = kRestrictRowHeight;
+    list->list_first = 0;
+    list->list_last_first = static_cast<int16_t>(std::max(0, units - kRestrictSliders));
+    list->item_flags.clear();
+    list->item_pictures.clear();
 }
 
-// Each entry is two list lines split at its '\r' (the list item height is
-// set to two text lines).
+/// Fills DESCLIST with the units' names and costs, two lines split at '\r' in
+/// one row, and PICLIST with a row for each of their pictures.
 void list_rows(RestrictPanel& restrict, Panel& panel) {
+    const auto units = static_cast<std::size_t>(restrict.count);
     std::vector<std::string> rows;
-    rows.reserve(static_cast<std::size_t>(restrict.count) * kRestrictLinesPerRow);
-    for (int32_t row = 0; row < restrict.count; ++row) {
-        const std::string text(
+    rows.reserve(units);
+    for (int32_t row = 0; row < restrict.count; ++row)
+        rows.emplace_back(
             restrict.entries[row].text, ::strnlen(restrict.entries[row].text, kRestrictTextBytes)
         );
-        const auto split = text.find('\r');
-        rows.push_back(text.substr(0, split));
-        rows.push_back(split == std::string::npos ? std::string() : text.substr(split + 1));
-    }
-    panel_set_items(panel, "DESCLIST", std::move(rows));
+    set_unit_rows(panel, "DESCLIST", std::move(rows));
+    set_unit_rows(panel, "PICLIST", std::vector<std::string>(units));
+    if (auto* pictures = panel_control(panel, "PICLIST"))
+        pictures->item_pictures.assign(units, 0);
+}
+
+/// Shows the rows' flags in both lists, which 3.1c gives one table of them.
+void show_row_flags(const RestrictPanel& restrict, Panel& panel) {
+    for (const char* name : {"DESCLIST", "PICLIST"})
+        if (auto* list = panel_control(panel, name))
+            list->item_flags.assign(restrict.flags, restrict.flags + restrict.count);
 }
 
 } // namespace
@@ -220,13 +236,14 @@ void restrict_on_count_slider(
     entry.limit = value;
     unit_sync_set_limit(lobby, unit_key(lobby, entry), value);
     set_row_flags(restrict, row);
+    show_row_flags(restrict, panel);
     std::snprintf(name, sizeof(name), "COUNT%d", static_cast<int>(slider));
     panel_set_text(panel, name, text);
 }
 
 void restrict_update_sliders(Lobby& lobby, RestrictPanel& restrict, Panel& panel) noexcept {
     if (const auto* list = panel_control(panel, "DESCLIST"))
-        restrict.first_visible = list->list_first / static_cast<int32_t>(kRestrictLinesPerRow);
+        restrict.first_visible = list->list_first;
     const bool host = hosting(lobby);
     for (int32_t slider = 0; slider < kRestrictSliders; ++slider) {
         char name[kControlNameBytes];
@@ -283,6 +300,9 @@ void restrict_load_next_picture(Lobby& lobby, RestrictPanel& restrict, Panel& pa
         picture.height = static_cast<uint16_t>(height);
         picture.load_state = kRestrictPictureLoaded;
     }
+    if (auto* list = panel_control(panel, "PICLIST");
+        list != nullptr && static_cast<std::size_t>(row) < list->item_pictures.size())
+        list->item_pictures[static_cast<std::size_t>(row)] = image;
     panel.dirty = true;
 }
 
@@ -319,6 +339,7 @@ void restrict_tick(Lobby& lobby, RestrictPanel& restrict, Panel& panel) noexcept
         }
     }
     if (updates != 0) {
+        show_row_flags(restrict, panel);
         restrict_update_sliders(lobby, restrict, panel);
         panel.dirty = true;
     }
@@ -326,8 +347,7 @@ void restrict_tick(Lobby& lobby, RestrictPanel& restrict, Panel& panel) noexcept
 
 void restrict_update_totals(Lobby& lobby, RestrictPanel& restrict, Panel& panel) noexcept {
     const auto* list = panel_control(panel, "DESCLIST");
-    const auto row =
-        list != nullptr ? list->list_selection / static_cast<int32_t>(kRestrictLinesPerRow) : 0;
+    const int32_t row = list != nullptr ? list->list_selection : 0;
     float energy = 0;
     float metal = 0;
     if (row >= 0 && row < restrict.count) {
@@ -388,10 +408,8 @@ RestrictAction restrict_handle_event(Lobby& lobby, RestrictPanel& restrict, Pane
         const auto& control = panel.controls[static_cast<std::size_t>(panel.selected)];
         const auto name = control_name(control);
         if (name == "SCROLLSLIDER") {
-            if (auto* list = panel_control(panel, "DESCLIST"))
-                list->list_first = static_cast<int16_t>(
-                    scrolled_row(restrict, control) * static_cast<int32_t>(kRestrictLinesPerRow)
-                );
+            // Both lists show the same first unit, and the count sliders follow them.
+            panel_sync_group(panel, panel.selected);
             restrict_update_sliders(lobby, restrict, panel);
         } else if (name.rfind("SLIDER", 0) == 0) {
             restrict_on_count_slider(

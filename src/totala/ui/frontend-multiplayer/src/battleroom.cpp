@@ -3056,7 +3056,7 @@ void lobby_update_status(Lobby& lobby, Panel& panel) noexcept {
             char text[64] = "";
             if (present)
                 std::snprintf(text, sizeof(text), "%dx%d", info.screen_width, info.screen_height);
-            set_control_text(*res, text);
+            panel_set_text(panel, control_name(*res), text);
             if (occupied_by(player, kSlotLocal))
                 res->grayed = my_ready != 0;
             else
@@ -3296,7 +3296,7 @@ void lobby_enter_battleroom(Lobby& lobby, Panel& panel) noexcept {
     if (!host_seat || lobby_launch_locked(lobby)) {
         if (auto* map = panel_control(panel, "MAP")) {
             map->attributes = 2;
-            set_control_text(*map, lobby_translated(lobby, "View Map"));
+            panel_set_text(panel, "MAP", lobby_translated(lobby, "View Map"));
         }
     }
     if (!host || lobby_options_locked(lobby))

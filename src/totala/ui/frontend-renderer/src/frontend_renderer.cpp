@@ -62,6 +62,14 @@ constexpr std::size_t grayed_shade_row = 0x20 - 0x14;
 constexpr std::size_t shade_table_rows = 32;
 // A button's caption shows no wider than its record less this many pixels.
 constexpr int32_t caption_margin = 6;
+// A list whose items are taller than the line height and this many pixels
+// draws an item's text in lines.
+constexpr int32_t list_wrap_margin = 6;
+// A list row flagged list_row_shaded is darkened through these rows of the
+// shade table, one after another.
+constexpr std::array<std::size_t, 4> flagged_row_shades = {
+    0x20 - 0x13, 0x20 - 0x14, 0x20 - 0x15, 0x20 - 0x16
+};
 
 struct Rectangle {
     int left = 0;
@@ -405,6 +413,34 @@ std::string_view fitted_caption(
     return text;
 }
 
+// Underlines the first appearance of a quick key in a line of text drawn from
+// a pen, on one row, over the key's own width. Text the modern fonts draw any
+// part of leaves its key unmarked.
+void underline_quick_key(
+    Surface& surface,
+    const formats::fnt::Font& font,
+    std::string_view text,
+    char quick_key,
+    int x,
+    int row,
+    const std::array<uint8_t, 3>& color,
+    bool game_text
+) {
+    const auto key = quick_key_offset(text, quick_key);
+    if (key == std::string_view::npos)
+        return;
+    if (needs_text_runs(text, game_text)) {
+        const auto runs = split_game_text(text, fnt_font_characters(font), game_text);
+        if (std::any_of(runs.begin(), runs.end(), [](const present::TextRun& run) {
+                return run.modern;
+            }))
+            return;
+    }
+    const int left = x + measure_fnt_game_text(font, text.substr(0, key), game_text);
+    const int right = left + measure_fnt_game_text(font, text.substr(key, 1), game_text) - 1;
+    horizontal_line(surface, left, right, row, color);
+}
+
 // Draws a button's caption, and the underline under its quick key when the
 // caption is centred and the button is not grayed. A caption wider than the
 // record less caption_margin first draws its modern text smaller, down to
@@ -468,9 +504,23 @@ void draw_button_text(
     }
     const int y =
         gadget.common.y + (rectangle_span_y - static_cast<int>(text_height)) / 2 + depressed_offset;
+    const bool centred =
+        (attributes & (align_left | align_right)) == 0 && (attributes & align_center) != 0;
+    const auto mark_key = [&] {
+        if (centred && condition != ButtonCondition::disabled)
+            underline_quick_key(
+                surface,
+                selected_font,
+                text,
+                quick_key,
+                x,
+                y + static_cast<int>(text_height) - 1,
+                underline,
+                game_text
+            );
+    };
     // Game text, or text with characters past ASCII, goes through the game
-    // text's runs, the modern fonts' letters in the font's own colour; its
-    // caption has no quick key underlined.
+    // text's runs, the modern fonts' letters in the font's own colour.
     if (needs_text_runs(text, game_text)) {
         std::ignore = draw_fnt_game_text(
             surface,
@@ -487,6 +537,7 @@ void draw_button_text(
             game_text,
             most_size
         );
+        mark_key();
         return;
     }
 
@@ -499,18 +550,7 @@ void draw_button_text(
         active_palette,
         {0, 0, static_cast<int32_t>(surface.width) - 1, static_cast<int32_t>(surface.height) - 1}
     );
-    const bool centred =
-        (attributes & (align_left | align_right)) == 0 && (attributes & align_center) != 0;
-    if (!centred || condition == ButtonCondition::disabled)
-        return;
-    const auto key = quick_key_offset(text, quick_key);
-    if (key == std::string_view::npos)
-        return;
-    const int left =
-        x + static_cast<int>(formats::fnt::measure_text(selected_font, text.substr(0, key)));
-    const int right =
-        left + static_cast<int>(formats::fnt::measure_text(selected_font, text.substr(key, 1))) - 1;
-    horizontal_line(surface, left, right, y + static_cast<int>(text_height) - 1, underline);
+    mark_key();
 }
 
 // Lights the focus marker's outline round a record, each ring's edges in
@@ -825,6 +865,24 @@ class GrayedShade {
     return memory.table;
 }
 
+// The palette entries a flagged list row's entries become under every shade
+// but its last, which a GrayedShade over this table applies; empty without a
+// whole shade table. Entries from 0x80 up read the row before, as there.
+[[nodiscard]] std::vector<uint8_t> flagged_row_table(std::span<const uint8_t> shade_table) {
+    if (shade_table.size() != shade_table_rows * palette_color_count)
+        return {};
+    std::vector<uint8_t> table(palette_color_count);
+    for (std::size_t index = 0; index < table.size(); ++index) {
+        std::size_t entry = index;
+        for (std::size_t shade = 0; shade + 1 < flagged_row_shades.size(); ++shade) {
+            const auto row = flagged_row_shades[shade] - (entry >= 0x80 ? 1U : 0U);
+            entry = shade_table[row * palette_color_count + entry];
+        }
+        table[index] = static_cast<uint8_t>(entry);
+    }
+    return table;
+}
+
 // Darkens a rectangle's colours through a grayed-out button's shade.
 void shade_rectangle(Surface& surface, const Rectangle& rectangle, GrayedShade& shade) {
     if (!shade.usable())
@@ -930,12 +988,59 @@ void blit_grayed(
     return resources.label_font.glyphs['I'] ? resources.label_font : resources.font;
 }
 
+// Draws text in lines from a pen, each two pixels and a line height below the
+// one before, while a line starts no lower than `last_y`. A CR ends a line.
+// Each line is measured as it is drawn, the modern fonts' letters at their own
+// widths, and breaks where the line breaker lets it (oa::base::text::first_row):
+// at a space, or between Chinese or Japanese characters; a word wider than
+// `room` breaks before the character that does not fit.
+void draw_text_lines(
+    Surface& surface,
+    const formats::fnt::Font& selected_font,
+    std::string_view text,
+    int x,
+    int y,
+    int32_t room,
+    int last_y,
+    const Rectangle& clip,
+    const PaletteBytes& active_palette,
+    const uint8_t* light_row = nullptr,
+    bool game_text = false
+) {
+    const int line_height = formats::fnt::line_height(selected_font);
+    const auto fits = [&](std::string_view start) {
+        return measure_fnt_game_text(selected_font, start, game_text) <= room;
+    };
+    std::size_t start = 0;
+    while (start < text.size() && y <= last_y) {
+        const auto paragraph =
+            text.substr(start, std::min(text.find('\r', start), text.size()) - start);
+        const auto row = oa::base::text::first_row(paragraph, fits);
+        draw_clipped_text(
+            surface,
+            selected_font,
+            paragraph.substr(0, row.bytes),
+            x,
+            y,
+            clip,
+            active_palette,
+            light_row,
+            game_text
+        );
+        start += row.next;
+        while (start < text.size() && (text[start] == ' ' || text[start] == '\r'))
+            ++start;
+        y += line_height + 2;
+    }
+}
+
 void draw_label(
     Surface& surface,
     const ui::gui_layout::Gadget& gadget,
     const formats::fnt::Font& selected_font,
     const PaletteBytes& active_palette,
-    std::span<const uint8_t> light_table
+    std::span<const uint8_t> light_table,
+    const std::array<uint8_t, 3>& underline
 ) {
     const auto* fields = std::get_if<ui::gui_layout::LabelFields>(&gadget.fields);
     if (fields == nullptr || fields->text.empty())
@@ -976,40 +1081,32 @@ void draw_label(
             false,
             most_size
         );
-        return;
-    }
-    // A CR ends a line. Each line is measured as it is drawn, the modern
-    // fonts' letters at their own widths, and breaks where the line breaker
-    // lets it (oa::base::text::first_row): at a space, or between Chinese or
-    // Japanese characters; a word wider than the label breaks before the
-    // character that does not fit.
-    const std::string_view text = fields->text;
-    const int32_t room = std::max(0, static_cast<int>(gadget.common.width));
-    const auto fits = [&](std::string_view start) {
-        return measure_fnt_game_text(selected_font, start, false) <= room;
-    };
-    std::size_t start = 0;
-    int y = gadget.common.y;
-    const int fixed_x = aligned_text_x(gadget, fields->text, selected_font, 0, 0);
-    while (start < text.size() && y <= clip.bottom) {
-        const auto paragraph =
-            text.substr(start, std::min(text.find('\r', start), text.size()) - start);
-        const auto row = oa::base::text::first_row(paragraph, fits);
-        draw_clipped_text(
+        // The key is measured from the label's left edge whatever its
+        // alignment, as in 3.1c.
+        underline_quick_key(
             surface,
             selected_font,
-            paragraph.substr(0, row.bytes),
-            fixed_x,
-            y,
-            clip,
-            active_palette,
-            light_row
+            fields->text,
+            static_cast<char>(fields->quick_key),
+            gadget.common.x,
+            gadget.common.y + line_height - 1,
+            underline,
+            false
         );
-        start += row.next;
-        while (start < text.size() && (text[start] == ' ' || text[start] == '\r'))
-            ++start;
-        y += line_height + 2;
+        return;
     }
+    draw_text_lines(
+        surface,
+        selected_font,
+        fields->text,
+        aligned_text_x(gadget, fields->text, selected_font, 0, 0),
+        gadget.common.y,
+        std::max(0, static_cast<int>(gadget.common.width)),
+        clip.bottom,
+        clip,
+        active_palette,
+        light_row
+    );
 }
 
 void draw_list_box(
@@ -1019,7 +1116,8 @@ void draw_list_box(
     const formats::fnt::Font& selected_font,
     const PaletteBytes& active_palette,
     std::span<const uint8_t> light_table,
-    GrayedShade* shade
+    GrayedShade* shade,
+    GrayedShade* flagged
 ) {
     const auto* fields = std::get_if<ui::gui_layout::ListBoxFields>(&gadget.fields);
     if (fields == nullptr)
@@ -1035,6 +1133,9 @@ void draw_list_box(
         gadget.common.x + gadget.common.width - 1,
         gadget.common.y + gadget.common.height - 1
     };
+    const bool in_lines = item_height > font_line_height + list_wrap_margin;
+    const bool lights_selection = (static_cast<uint32_t>(gadget.common.attributes) &
+                                   ui::gui_layout::attribute::cycle_frames) == 0;
     int y = gadget.common.y + 2;
     int remaining_height = gadget.common.height;
     for (std::size_t index = list.first_visible;
@@ -1043,16 +1144,44 @@ void draw_list_box(
         const auto& text = list.items[index];
         const int x = aligned_text_x(gadget, text, selected_font, 2, 2, list.game_text);
         const Rectangle row_clip{clip.left, y, clip.right, std::min(clip.bottom, y + item_height)};
-        draw_clipped_text(
-            surface, selected_font, text, x, y, row_clip, active_palette, nullptr, list.game_text
-        );
+        if (in_lines)
+            draw_text_lines(
+                surface,
+                selected_font,
+                text,
+                x,
+                y,
+                clip.right - x + 1,
+                y + item_height - font_line_height,
+                row_clip,
+                active_palette,
+                nullptr,
+                list.game_text
+            );
+        else
+            draw_clipped_text(
+                surface,
+                selected_font,
+                text,
+                x,
+                y,
+                row_clip,
+                active_palette,
+                nullptr,
+                list.game_text
+            );
         // A greyed row is shaded after its text and before the selection
         // light, so choosing it still highlights the row.
         if (shade != nullptr && index < list.grey.size() && list.grey[index] != 0)
             shade_rectangle(surface, row_clip, *shade);
+        if (index < list.flags.size() && list.flags[index] == list_row_shaded) {
+            if (flagged != nullptr)
+                shade_rectangle(surface, row_clip, *flagged);
+            continue;
+        }
         // A text list lights the whole selected row at light level 0x1E after
         // drawing it.
-        if (list.selected && *list.selected == index)
+        if (lights_selection && list.selected && *list.selected == index)
             light_rectangle(surface, row_clip, active_palette, light_table, 0x1e);
     }
 }
@@ -1904,7 +2033,12 @@ void render_screen_into(
         const auto* state = presentation_for(gadget.common.name, presentation);
         if (gadget.common.type == ui::gui_layout::GadgetType::label) {
             draw_label(
-                result, gadget, label_font_of(resources), active_palette, resources.light_table
+                result,
+                gadget,
+                label_font_of(resources),
+                active_palette,
+                resources.light_table,
+                gui_color(palette_underline)
             );
             continue;
         }
@@ -1924,6 +2058,20 @@ void render_screen_into(
                         resources.shade_table,
                         grayed_shade_row
                     );
+                // The table the shade reads lives as long as the shade does.
+                std::vector<uint8_t> flagged_table;
+                std::optional<GrayedShade> flagged_shade;
+                if (shade_palette != nullptr &&
+                    std::find(list->flags.begin(), list->flags.end(), list_row_shaded) !=
+                        list->flags.end()) {
+                    flagged_table = flagged_row_table(resources.shade_table);
+                    flagged_shade.emplace(
+                        *shade_palette,
+                        flagged_table,
+                        resources.shade_table,
+                        flagged_row_shades.back()
+                    );
+                }
                 draw_list_box(
                     result,
                     gadget,
@@ -1931,7 +2079,8 @@ void render_screen_into(
                     resources.font,
                     active_palette,
                     resources.light_table,
-                    grey_row && grayed_shade ? &*grayed_shade : nullptr
+                    grey_row && grayed_shade ? &*grayed_shade : nullptr,
+                    flagged_shade ? &*flagged_shade : nullptr
                 );
             }
             continue;

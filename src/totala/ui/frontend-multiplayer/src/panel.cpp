@@ -46,6 +46,41 @@ std::string_view view(const std::array<char, N>& text) noexcept {
     return {text.data(), ::strnlen(text.data(), N)};
 }
 
+/// Tells whether a control holds a quick key: a button, or a label linked to a control.
+bool holds_quick_key(const Control& control) noexcept {
+    return control.type == ControlType::button ||
+           (control.type == ControlType::label && control.linked_label);
+}
+
+/// Gives a button or linked label the quick key its caption gives it.
+///
+/// @param[in,out] panel the panel, whose other keys are taken
+/// @param[in,out] control one of the panel's controls; any other kind is left as it is
+void take_quick_key(Panel& panel, Control& control) noexcept {
+    using oa::ui::gui_input::CaptionQuickKey;
+    if (!holds_quick_key(control))
+        return;
+    const auto caption = view(control.text);
+    const auto rule =
+        control.type == ControlType::label
+            ? CaptionQuickKey::assign
+            : oa::ui::gui_input::caption_quick_key(control.attributes, control.stages, caption);
+    if (rule == CaptionQuickKey::keep)
+        return;
+    control.quick_key = 0;
+    if (rule == CaptionQuickKey::none)
+        return;
+    std::array<int8_t, kPanelControls> taken{};
+    const auto count = static_cast<std::size_t>(
+        std::clamp<int32_t>(panel.count, 0, static_cast<int32_t>(kPanelControls))
+    );
+    for (std::size_t index = 0; index < count; ++index)
+        if (holds_quick_key(panel.controls[index]))
+            taken[index] = panel.controls[index].quick_key;
+    control.quick_key =
+        static_cast<int8_t>(oa::ui::gui_input::free_quick_key(caption, {taken.data(), count}));
+}
+
 } // namespace
 
 std::string_view control_name(const Control& control) noexcept {
@@ -99,6 +134,7 @@ void panel_load(Panel& panel, std::string_view name, const ui::gui_layout::Layou
             set_control_text(control, box->text);
         } else if (const auto* label = std::get_if<ui::gui_layout::LabelFields>(&gadget.fields)) {
             set_control_text(control, label->text);
+            control.linked_label = !label->link.empty();
         } else if (const auto* list = std::get_if<ui::gui_layout::ListBoxFields>(&gadget.fields)) {
             control.list_item_height = list->item_height;
         } else if (gadget.common.type == ui::gui_layout::GadgetType::scroll_bar) {
@@ -181,25 +217,13 @@ void panel_set_text(Panel& panel, std::string_view name, std::string_view text) 
         return;
     set_control_text(*control, text);
     panel.dirty = true;
-    if (control->type != ControlType::button)
-        return;
-    const auto caption = control_text(*control);
-    const auto rule =
-        oa::ui::gui_input::caption_quick_key(control->attributes, control->stages, caption);
-    if (rule == oa::ui::gui_input::CaptionQuickKey::keep)
-        return;
-    control->quick_key = 0;
-    if (rule == oa::ui::gui_input::CaptionQuickKey::none)
-        return;
-    std::array<int8_t, kPanelControls> taken{};
-    const auto count = static_cast<std::size_t>(
-        std::clamp<int32_t>(panel.count, 0, static_cast<int32_t>(kPanelControls))
-    );
-    for (std::size_t index = 0; index < count; ++index)
-        if (panel.controls[index].type == ControlType::button)
-            taken[index] = panel.controls[index].quick_key;
-    control->quick_key =
-        static_cast<int8_t>(oa::ui::gui_input::free_quick_key(caption, {taken.data(), count}));
+    take_quick_key(panel, *control);
+}
+
+void panel_bind_quick_keys(Panel& panel) noexcept {
+    for (int32_t index = 1; index < panel.count; ++index)
+        take_quick_key(panel, panel.controls[static_cast<std::size_t>(index)]);
+    panel.dirty = true;
 }
 
 std::string_view panel_text(const Panel& panel, std::string_view name) noexcept {
