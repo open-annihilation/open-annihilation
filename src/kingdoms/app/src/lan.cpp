@@ -2143,6 +2143,17 @@ struct LanRoom::Room : MatchState {
         if (to_all && connection.recv_to != local_id && own_player(connection.recv_to))
             return true;
         if (connection.recv_from == wire::system_message_sender_id) {
+            // A machine admitted before Play can finish registering a player
+            // after the seats are fixed. Only the host answers the new id.
+            wire::dplay::CreatePlayerView created{};
+            if (stage >= LanStage::starting &&
+                wire::dplay::decode_create_player_image(packet.data(), size, &created)) {
+                if (hosting && seat_of(created.id) == seat_limit) {
+                    records::net_send_reject(match, created.id, OA_KINGDOMS_NET_SETUP_REJECT);
+                    return flush();
+                }
+                return true;
+            }
             // On fixed steps the other machine leaves once it has played its
             // ticks. Its units stay as its last update left them. A live match
             // drops a player who leaves at once, and a fixed one only when the
@@ -2211,7 +2222,7 @@ struct LanRoom::Room : MatchState {
             );
             return true;
         }
-        if (stage == LanStage::placed && seat_of(connection.recv_from) == seat_limit)
+        if (stage >= LanStage::starting && seat_of(connection.recv_from) == seat_limit)
             return true;
         // Settings can still be on their way to a computer player that just left.
         if (open_room && !own_player(connection.recv_to))
@@ -2651,6 +2662,16 @@ bool LanRoom::select_game(const ui::frontend::messages::ListedGame& game) {
         return false;
     for (std::size_t i = 0; i < room->listed_count; ++i) {
         if (std::memcmp(&game.instance, &room->listed[i].instance, sizeof game.instance) == 0) {
+            // Ask the host while the search screen can still report a failed
+            // join and refresh its list. The room may have started since Update.
+            session::Guid instance{};
+            std::memcpy(instance.bytes, &game.instance, sizeof instance);
+            if (!session::session_join_game(&room->connection, instance))
+                return false;
+            if (room->socket.engine.desc.flags & wire::session_flag_join_disabled) {
+                session::session_quit_game(&room->connection);
+                return false;
+            }
             room->chosen = i;
             return true;
         }
@@ -2736,8 +2757,12 @@ bool LanRoom::name_player(std::string_view player) {
     auto& r = *room;
     // The session's short name carries the engine mark before the name.
     if (stage() > LanStage::listed ||
-        identity::engine_name_mark.size() + player.size() >= session::player_name_bytes)
+        identity::engine_name_mark.size() + player.size() >= session::player_name_bytes) {
+        if (stage() == LanStage::listed &&
+            r.socket.engine.state == wire::dplay::EngineState::open_client)
+            session::session_quit_game(&r.connection);
         return false;
+    }
     if (!player.empty())
         r.player_name = player;
     return true;
@@ -2916,13 +2941,9 @@ std::string LanRoom::connect(std::span<const std::string> maps) {
             room->script_follows_map();
         if (!room->open() || !room->advertise())
             return "Could not advertise the Kingdoms game.";
-    } else {
+    } else if (room->socket.engine.state != wire::dplay::EngineState::open_client) {
         const auto* row = selection();
-        session::Guid instance{};
-        if (!row)
-            return "Could not join the Kingdoms game.";
-        std::memcpy(instance.bytes, &row->instance, sizeof instance);
-        if (!session::session_join_game(&room->connection, instance))
+        if (!row || !select_game(*row))
             return "Could not join the Kingdoms game.";
     }
     if (!room->add_local())
@@ -3309,6 +3330,11 @@ std::string LanRoom::start_loading() {
     if (r.hosting)
         records::net_send_player_setup(r.match);
     each_own([](uint8_t, uint8_t flags) { return lobby::net_entering_session_flags(flags); });
+    if (r.hosting) {
+        r.connection.desc.flags |= wire::session_flag_join_disabled;
+        if (r.connected && !r.advertise_map())
+            return "Could not close the Kingdoms game to new players.";
+    }
     records::net_send_player_setup(r.match);
     if (!r.flush())
         return "Could not send the mission settings.";
