@@ -38,7 +38,7 @@ if(BUILD_TESTING)
   add_executable(oa-kingdoms-ui-screens-skirmish-map-side-test tests/map_picker_test.cpp)
   target_link_libraries(oa-kingdoms-ui-screens-skirmish-map-side-test PRIVATE
     oa-kingdoms-ui-screens-skirmish oa-data-limits oa-formats-tnt oa-test-support oa-test-game-data
-    oa-options)
+    oa-options oa-kingdoms-ui-language)
   add_test(NAME kingdoms-ui-screens-skirmish-map-side
     COMMAND oa-kingdoms-ui-screens-skirmish-map-side-test)
   oa_kingdoms_game_data_tests(kingdoms-ui-screens-skirmish-map-side)

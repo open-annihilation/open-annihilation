@@ -126,6 +126,18 @@ bool multiple_books(const AssetStore& store, bool suppressed) {
 
 } // namespace
 
+/// Prefers a nonempty language-specific file beside the base mission asset.
+std::string mission_asset(
+    const AssetStore& store, const char* language, const std::string& stem, const char* suffix
+) {
+    if (*language) {
+        const auto local = stem + "_" + language + suffix;
+        if (store.file_size(local))
+            return local;
+    }
+    return stem + suffix;
+}
+
 /// Uses the shared campaign reader with the mission's briefing path.
 std::string read_briefing(const AssetStore& store, const std::string& path) {
     namespace files = oa::data::campaign_file;

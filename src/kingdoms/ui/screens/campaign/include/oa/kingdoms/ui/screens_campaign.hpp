@@ -42,6 +42,16 @@ struct BookOptions {
 /// @return true when the expansion can be offered
 [[nodiscard]] bool expansion_installed(const oa::AssetStore& store, bool suppressed);
 
+/// Finds a mission or map asset in the requested language.
+/// @param store installation or selected map package
+/// @param language language word, empty for the plain file
+/// @param stem path without a language or extension
+/// @param suffix file extension including the dot
+/// @return the localized path if nonempty, otherwise the plain path
+[[nodiscard]] std::string mission_asset(
+    const oa::AssetStore& store, const char* language, const std::string& stem, const char* suffix
+);
+
 /// Reads one mission briefing. A language pack's copy of the file wins.
 /// @param store mounted game files
 /// @param path the briefing's path in the installation

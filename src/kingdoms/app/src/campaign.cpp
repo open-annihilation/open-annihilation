@@ -16,6 +16,7 @@
 namespace oa::kingdoms::app {
 namespace {
 using formats::gui::Widget;
+using ui::screens_campaign::mission_asset;
 namespace languages = data::languages;
 constexpr std::string_view darien = "book of darien.tdf";
 constexpr std::string_view iron = "the iron plague.tdf";
@@ -24,18 +25,6 @@ constexpr std::string_view alternate = "ipalt.tdf";
 /// Returns the file as a bounded text span.
 std::string_view contents(const AssetData& data) {
     return {reinterpret_cast<const char*>(data.bytes.data()), data.bytes.size()};
-}
-
-/// Prefers a nonempty language-specific file beside the base mission asset.
-std::string mission_asset(
-    const AssetStore& store, const char* language, const std::string& stem, const char* suffix
-) {
-    if (*language) {
-        const auto local = stem + "_" + language + suffix;
-        if (store.file_size(local))
-            return local;
-    }
-    return stem + suffix;
 }
 
 /// The table names the mission definition. The numbered paths hold the

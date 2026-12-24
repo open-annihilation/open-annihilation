@@ -202,6 +202,10 @@ class Setup {
     /// @return true if the controls were loaded and bound
     [[nodiscard]] bool open(Page page, std::string_view current = {});
 
+    /// Refreshes an open View Map dialog even when the new map is missing.
+    /// @param name map selected by the host
+    void update_viewed_map(std::string_view name);
+
     /// Notes that a battle starts from this room, so that the next room opened over the
     /// same startup records looks as this one does now.
     void start_battle();

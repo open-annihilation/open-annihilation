@@ -455,8 +455,13 @@ bool prepare_captions(Runtime& runtime);
 /// Shows the selected instance using the list row and labels from the installed screen.
 void show_listing(Runtime& runtime);
 
-/// Opens the network room's map box over the room: the host chooses a map in it, and a guest
-/// looks at the host's.
+/// Tells a guest once when the host chooses a missing map. The guest can still
+/// ready and receive the map when the match loads.
+/// @param[in,out] runtime the run with the room or View Map open
+/// @return false when the message cannot be shown
+bool report_missing_map(Runtime& runtime);
+
+/// Opens the room's map box or refreshes the guest's open viewer.
 ///
 /// @param runtime the run, with the room open
 /// @return false when the box cannot be opened

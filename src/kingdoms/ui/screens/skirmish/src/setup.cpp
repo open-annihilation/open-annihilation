@@ -116,8 +116,8 @@ std::string map_briefing(
     const AssetStore& store, const std::string& name, const std::filesystem::path& downloads
 ) {
     const auto read = [](const AssetStore& files, const std::string& base) {
-        const auto local = base + "_" + language::active_word() + ".txt";
-        const auto path = files.file_size(local) ? local : base + ".txt";
+        const auto path =
+            screens_campaign::mission_asset(files, language::active_word(), base, ".txt");
         return screens_campaign::read_briefing(files, path);
     };
     const auto path = network_package(store, name, downloads);
@@ -804,6 +804,16 @@ bool Setup::open(Page page, std::string_view current) {
     return true;
 }
 
+void Setup::update_viewed_map(std::string_view name) {
+    auto& s = *state_;
+    if (s.page != Page::view_map || s.maps.empty())
+        return;
+    s.clear_focus();
+    s.maps[s.selected] = name;
+    s.select(s.selected);
+    s.refresh();
+}
+
 Page Setup::page() const {
     return state_->page;
 }
@@ -816,7 +826,7 @@ std::string Setup::selection() const {
     const auto& s = *state_;
     if (s.page == Page::players)
         return s.dialogs.player();
-    if (s.page == Page::choose_map || s.page == Page::view_map)
+    if (s.page == Page::choose_map)
         return s.dialogs.map();
     return s.maps.empty() ? std::string{} : s.maps[s.selected];
 }

@@ -652,16 +652,6 @@ bool drive_war_room_launch(Runtime& runtime) {
     return true;
 }
 
-} // namespace runtime_calls
-
-namespace {
-
-/// Tells a guest, once for each map the host chooses, that it does not have
-/// the map. The guest can be ready all the same: the host sends the map as the
-/// match loads.
-///
-/// @param[in,out] runtime the run, with the room's panel open
-/// @return false when the message cannot be shown
 bool report_missing_map(Runtime& runtime) {
     auto& lan = *runtime.lan;
     const std::string map = lan.host_info().map_name;
@@ -685,6 +675,10 @@ bool report_missing_map(Runtime& runtime) {
     return compose_menu(runtime) &&
            show_message(runtime, {"ok", std::move(text), runtime.options.language()});
 }
+
+} // namespace runtime_calls
+
+namespace {
 
 /// Everything the room's rows show, to tell when they must be drawn anew.
 ///
@@ -1064,21 +1058,18 @@ bool poll_room(Runtime& runtime) {
     runtime.room_stale = runtime.room_stale || (settled && before != lan.stage()) ||
                          runtime.room_rows != room_rows(lan) ||
                          before_map != lan.host_info().map_name;
-    // So does the map box, which shows a guest the map the host has now.
+    // Wait for a message to be answered before changing the panel beneath it.
+    if (runtime.requester && runtime.behind_dialog)
+        return false;
+    // View Map follows the host even when the guest has no files for the new map.
+    // The missing-map message covers the updated viewer until the guest answers.
     if (runtime.skirmish) {
-        const auto* map = lan.host_info().map_name;
-        if (lan.may_choose_map() || before_map == map)
+        if (host || runtime.room_map == lan.host_info().map_name)
             return false;
-        if (setup::network_map_present(*runtime.store, map, runtime.user_folder))
-            return open_room_map(runtime);
-        close_room_map(runtime);
-        return open_room(runtime) && report_missing_map(runtime);
+        return open_room_map(runtime);
     }
-    // A message over the room stays until it is answered; the room under it is then drawn anew.
-    // So does the unit slider while the host holds it, and any control between its press and
-    // its release: a new panel in between would lose the click.
-    if ((runtime.requester && runtime.behind_dialog) || runtime.slider_held ||
-        (runtime.room_open() && runtime.menu->pressing()))
+    // Keep a held slider and any other control between its press and release.
+    if (runtime.slider_held || (runtime.room_open() && runtime.menu->pressing()))
         return false;
     if (!runtime.room_stale)
         return show_pings(runtime);

@@ -1283,9 +1283,43 @@ void network_room(const fs::path& folder, bool hosting, bool war_room = false) {
     OA_CHECK(game.skirmish->selection() == (hosting ? game.room_maps.back() : "Varro Passage"));
     send({Kind::key, 0, 0, menu_keys::home});
     OA_CHECK(game.skirmish->selection() == (hosting ? game.room_maps.front() : "Varro Passage"));
+    if (!hosting) {
+        // The host changes maps while View Map is up. Acknowledging the warning
+        // uncovers the new name and an empty briefing, still over the room.
+        game.match_ticks.reset();
+        auto& info = LoadProbe::info(room, 1);
+        oa::base::text::copy_terminated(info.map_name, "lost island");
+        OA_CHECK(runtime_calls::open_room_map(game));
+        OA_CHECK(game.requester && game.behind_dialog);
+        OA_CHECK(std::ranges::any_of(game.message_box.root.children, [&](const auto& field) {
+            return field.name.text == "Message" &&
+                   reads(field) == "The map, lost island, doesn't exist.";
+        }));
+        if (!game.requester)
+            return;
+        click(500, 308);
+        OA_CHECK(!game.requester && game.behind_dialog && game.message_box.choice == 1);
+        OA_CHECK(game.oa_screens->screen_id() == "viewmap" && game.skirmish);
+        if (!game.skirmish)
+            return;
+        const auto& shown = game.skirmish->panel().children;
+        OA_CHECK(std::ranges::any_of(shown, [&](const auto& field) {
+            return field.name.text == "MapName" && reads(field) == "Lost Island";
+        }));
+        OA_CHECK(std::ranges::none_of(shown, [](const auto& field) {
+            return field.name.text == "TextLine";
+        }));
+    }
     send({Kind::key, 0, 0, escape});
     OA_CHECK(game.oa_screens->screen_id() == "battlemenumulti");
     OA_CHECK(!game.skirmish && !game.behind_dialog);
+    if (!hosting) {
+        namespace face = oa::kingdoms::ui::gui::toolkit_ops::face;
+        const auto view = fields("ViewMap");
+        OA_CHECK(view.size() == 1 && view.front()->state == face::disabled);
+        click(136, 420);
+        OA_CHECK(game.room_open() && !game.requester && !game.skirmish);
+    }
     OA_CHECK(game.problem.empty());
 }
 

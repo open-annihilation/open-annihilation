@@ -80,6 +80,7 @@ bool show_message(Runtime& runtime, const ui::screens_dialogs::Request& request)
         MenuEvent::Kind::move, runtime.menu->pointer_x(), runtime.menu->pointer_y()
     };
     runtime.requester = std::move(runtime.menu);
+    runtime.requester_background = std::move(runtime.behind_dialog);
     runtime.behind_dialog = std::move(runtime.composed);
     runtime.menu = std::make_unique<MenuInput>(dialog, runtime.requester.get());
     runtime.menu->arrive(pointer.x, pointer.y);
@@ -95,7 +96,7 @@ void drop_message(Runtime& runtime) {
     // The message's menu goes first: it gives the focus back as it goes.
     runtime.menu = std::move(runtime.requester);
     runtime.composed = std::move(runtime.behind_dialog);
-    runtime.behind_dialog.reset();
+    runtime.behind_dialog = std::exchange(runtime.requester_background, std::nullopt);
     if (runtime.room_open() && !runtime.skirmish) {
         runtime.menu->wake_caret();
         (void)compose_menu(runtime);

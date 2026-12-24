@@ -6,6 +6,7 @@
 
 #include "oa/data/limits.hpp"
 #include "oa/formats/tnt.hpp"
+#include "oa/kingdoms/ui/language.hpp"
 #include "oa/kingdoms/ui/screens_skirmish.hpp"
 #include "oa/kingdoms/ui/screens_skirmish/dialogs.hpp"
 #include "oa/kingdoms/ui/screens_skirmish/room.hpp"
@@ -156,6 +157,15 @@ void check_installed_chooser() {
         "[GlobalHeader]{MissionName=Ghost;MissionDescription=Short;}"
     );
     write_text(scratch / "maps" / "ghost.txt", "Marked");
+    write_text(scratch / "maps" / "ghost_english.txt", "");
+    write_text(scratch / "maps" / "ghost_french.txt", "Marque");
+    const oa::HpiWriteFile package[] = {
+        {"kmap/isle.ota", {1}},
+        {"kmap/isle.txt", {'I', 's', 'l', 'e'}},
+        {"kmap/isle_english.txt", {}},
+        {"kmap/isle_french.txt", {'I', 'l', 'e'}},
+    };
+    write_file(scratch / "maps" / "island.kmp", oa::write_hpi(package));
     oa::AssetStore store(std::vector<fs::path>{scratch, game});
     store.discover(oa::kingdoms_discovery_plan());
     namespace screens = oa::kingdoms::ui::screens_skirmish;
@@ -163,23 +173,31 @@ void check_installed_chooser() {
     screens::PlayerProfiles profiles;
     oa::kingdoms::platform::Options options;
     screens::Setup setup(store, battle, profiles, options);
-    const bool opened = setup.open(screens::Page::choose_map, "Ghost");
-    OA_CHECK(opened);
-    if (!opened) {
-        fs::remove_all(scratch);
-        return;
-    }
-    OA_CHECK(setup.selection() == "Ghost");
-    const auto& children = setup.panel().children;
-    const auto line = std::find_if(children.begin(), children.end(), [](const auto& item) {
-        return item.name.text == "TextLine";
-    });
-    OA_CHECK(line != children.end());
-    if (line != children.end()) {
-        const auto state = static_cast<std::size_t>(line->state);
-        OA_CHECK(state < line->texts.size());
-        if (state < line->texts.size())
-            OA_CHECK(line->texts[state].text.text == "Marked");
+    const auto check = [&](screens::Page page, const char* name, std::string_view expected) {
+        const bool opened = setup.open(page, name);
+        OA_CHECK(opened);
+        if (!opened)
+            return;
+        OA_CHECK(setup.selection() == name);
+        const auto& children = setup.panel().children;
+        const auto line = std::find_if(children.begin(), children.end(), [](const auto& item) {
+            return item.name.text == "TextLine";
+        });
+        OA_CHECK(line != children.end());
+        if (line != children.end()) {
+            const auto state = static_cast<std::size_t>(line->state);
+            OA_CHECK(state < line->texts.size());
+            if (state < line->texts.size())
+                OA_CHECK(line->texts[state].text.text == expected);
+        }
+    };
+    for (const auto page : {screens::Page::choose_map, screens::Page::view_map}) {
+        oa::kingdoms::ui::language::bind_word("french");
+        check(page, "Ghost", "Marque");
+        check(page, "Island", "Ile");
+        oa::kingdoms::ui::language::bind_word("english");
+        check(page, "Ghost", "Marked");
+        check(page, "Island", "Isle");
     }
     fs::remove_all(scratch);
 }

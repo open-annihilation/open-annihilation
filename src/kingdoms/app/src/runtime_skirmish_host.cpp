@@ -254,29 +254,27 @@ void show_listing(Runtime& runtime) {
 }
 
 bool open_room_map(Runtime& runtime) {
+    const auto* map = runtime.lan->host_info().map_name;
+    if (runtime.skirmish) {
+        runtime.skirmish->update_viewed_map(map);
+        bind_setup(runtime);
+        return report_missing_map(runtime);
+    }
     const bool chooses = runtime.lan->may_choose_map();
     const char* name = chooses ? "choosemap" : "viewmap";
     if (runtime.menu && runtime.menu->chatting())
         runtime.room_typed = runtime.menu->edit_text();
-    // The host can change the map while a guest looks at it, over the same room.
-    const bool opens = !runtime.behind_dialog;
-    if (opens) {
-        if (!rest_screen(runtime))
-            return false;
-        runtime.behind_dialog = runtime.composed;
-        runtime.map_box_pointer = {runtime.menu->pointer_x(), runtime.menu->pointer_y()};
-    }
+    if (!rest_screen(runtime))
+        return false;
+    runtime.behind_dialog = runtime.composed;
+    runtime.map_box_pointer = {runtime.menu->pointer_x(), runtime.menu->pointer_y()};
     make_setup(runtime);
-    if (!runtime.skirmish->open(
-            chooses ? setup::Page::choose_map : setup::Page::view_map,
-            runtime.lan->host_info().map_name
-        )) {
+    if (!runtime.skirmish->open(chooses ? setup::Page::choose_map : setup::Page::view_map, map)) {
         fail(runtime, "Could not open " + std::string(name) + ".");
         return false;
     }
     bind_setup(runtime);
-    if (opens)
-        runtime.menu->arrive(runtime.menu->pointer_x(), runtime.menu->pointer_y());
+    runtime.menu->arrive(runtime.menu->pointer_x(), runtime.menu->pointer_y());
     runtime.pending.push_back(std::string("Multiplayer screen ") + name);
     runtime.oa_screens->open_menu(name);
     return true;
