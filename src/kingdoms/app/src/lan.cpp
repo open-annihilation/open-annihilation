@@ -2138,8 +2138,6 @@ struct LanRoom::Room : MatchState {
         return true;
     }
 
-    /// A group reply can share a frame with settings. Advance every satisfied
-    /// transition before waiting for another packet.
     /// Measures the way to the other players while the room is open.
     ///
     /// The display clock starts with loading, so the room counts its own time.
@@ -2156,6 +2154,8 @@ struct LanRoom::Room : MatchState {
         game.ping_stamp = stamp;
     }
 
+    /// A group reply can share a frame with settings. Advance every satisfied
+    /// transition before waiting for another packet.
     bool advance() {
         if (stage == LanStage::waiting) {
             if (!admit())

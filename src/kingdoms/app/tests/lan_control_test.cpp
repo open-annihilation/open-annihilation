@@ -1923,8 +1923,6 @@ void test_fixed_steps_wait_for_the_owner(
     OA_CHECK(sent() == before);
 }
 
-/// Real 2-room loopback: changes to map features, damage to them and a unit given to a player
-/// of the other machine all reach the other machine's battle.
 /// Players in the battle room measure the way to each other before any match.
 void test_loopback_room_pings() {
     constexpr std::array<const char*, 2> names{"Host", "Join"};
@@ -1947,6 +1945,8 @@ void test_loopback_room_pings() {
     OA_CHECK(other(0).clock_delta >= 0 && other(1).clock_delta >= 0);
 }
 
+/// Real 2-room loopback: changes to map features, damage to them and a unit given to a player
+/// of the other machine all reach the other machine's battle.
 void test_loopback_map_changes_over_wire(
     const oa::AssetStore* artwork, const languages::TranslationTable* labels
 ) {

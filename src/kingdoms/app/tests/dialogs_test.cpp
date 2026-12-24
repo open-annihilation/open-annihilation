@@ -1161,6 +1161,14 @@ void network_room(const fs::path& folder, bool hosting) {
         OA_CHECK(logo(*logos[row]).frame == (row == 0 ? 5 : 7));
         OA_CHECK(!logos[row]->hittable && !pings[row]->hittable);
         OA_CHECK(reads(*pings[row]) == (row == 0 ? "0" : "137"));
+        // The number is on the screen, not only in the cell.
+        oa::formats::gui::Widget alone;
+        alone.children.push_back(*pings[row]);
+        alone.children.front().frames.clear();
+        oa::kingdoms::present::surface::Frame drawn(game.frame->width(), game.frame->height());
+        const std::vector clear(drawn.pixels(), drawn.pixels() + drawn.pixel_count());
+        OA_CHECK(draw_controls(*game.store, alone, drawn, game.pictures).problem.empty());
+        OA_CHECK(!std::equal(clear.begin(), clear.end(), drawn.pixels()));
     }
 
     // The host chooses a map and the guest views it. Both see its overview.

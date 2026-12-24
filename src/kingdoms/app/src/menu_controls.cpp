@@ -833,7 +833,7 @@ std::string draw_control(
     const bool seat =
         (control.kind == gui::Kind::button || control.kind == gui::Kind::stage_button) &&
         (same_name(control.name.text, "PlayerName") || same_name(control.name.text, "PlayerSide") ||
-         same_name(control.name.text, "PlayerTeam"));
+         same_name(control.name.text, "PlayerTeam") || same_name(control.name.text, "PlayerPing"));
     if ((is_static || seat) && !text.empty()) {
         if (control.font.name.text.empty()) {
             cache.problem = "The control " + control.name.text + " has text and no font.";
