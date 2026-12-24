@@ -10,6 +10,7 @@
 #include "engine_settings_state.hpp"
 #include "oa/app/app.hpp"
 #include "oa/app/shell/live_picture.hpp"
+#include "oa/base/fnv1a.hpp"
 #include "oa/platform/system.hpp"
 
 #include <SDL3/SDL.h>
@@ -32,12 +33,7 @@ namespace {
 
 /// @return a picture's digest, which any changed pixel changes
 uint64_t digest_of(std::span<const uint8_t> samples) {
-    uint64_t digest = 0xcbf29ce484222325ULL;
-    for (const uint8_t sample : samples) {
-        digest ^= sample;
-        digest *= 0x100000001b3ULL;
-    }
-    return digest;
+    return base::fnv1a::bytes64(base::fnv1a::basis64, samples);
 }
 
 } // namespace

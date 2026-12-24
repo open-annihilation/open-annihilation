@@ -7,6 +7,7 @@
 #include "match_turned.hpp"
 #include "match_setup.hpp"
 
+#include "oa/base/fnv1a.hpp"
 #include "oa/kingdoms/data/defs_units/categories.hpp"
 #include "oa/kingdoms/present/live.hpp"
 #include "oa/present/shader_packs/unit_shading.hpp"
@@ -314,9 +315,10 @@ std::string draw_full_turn(Setup& state, GroundPicture& picture, float zoom, std
             for (int resting = 0; resting < oa::app::camera_stop_rests; ++resting)
                 if (!draw_at(yaw, pitch))
                     return "The view did not turn.";
-            uint64_t digest = 0xcbf29ce484222325ULL;
+            uint64_t digest = oa::base::fnv1a::basis64;
             for (const uint32_t pixel : picture.turned.pixels)
-                digest = (digest ^ pixel) * 0x100000001b3ULL;
+                for (int shift = 0; shift < 32; shift += 8)
+                    digest = oa::base::fnv1a::fold64(digest, static_cast<uint8_t>(pixel >> shift));
             out << "Camera stop " << stop << ": " << repacks - moved << " repacks, picture "
                 << std::hex << digest << std::dec << ".\n";
         }

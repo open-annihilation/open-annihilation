@@ -109,7 +109,7 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-platform-screen-reader oa-app-sh
   oa-netgame-socket oa-netgame-recorder-commands oa-kingdoms-netgame-transport oa-kingdoms-session-recording
   oa-kingdoms-session-recorder oa-data-replays
   oa-kingdoms-core-net oa-kingdoms-sim-ai
-  oa::data::mission_bind oa-base-sha256 oa-base-bytes oa-sim-trace-stream
+  oa::data::mission_bind oa-base-fnv1a oa-base-sha256 oa-base-bytes oa-sim-trace-stream
   oa-kingdoms-sim-features-placement oa-kingdoms-present-core oa-sim-occupancy-shared oa-sim-sight oa-sim-feature-lists oa-kingdoms-sim-visibility
   oa-kingdoms-sim-spells
   oa-data-limits
