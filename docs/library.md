@@ -1726,7 +1726,8 @@ the registries." The list stays usable however old it is.
 
 When many downloads come from one address in a short time, as at a LAN
 party, Core Prime's registry may ask for a check before more downloads,
-and OA shows it on the main menu, over the Library or the settings:
+and OA shows it over the menu the download started from: the Library, the
+mutators, the maps, a battle room or a game's setup, in both games:
 
 > **Downloads** · Check that you're a person
 >
@@ -1749,7 +1750,7 @@ itself and the download goes on; your install ID is then trusted for a
 day. A check left too long says "The check ran out. Try again for a new
 code.", and **Try again** asks for a new one. **Cancel** cancels that
 download and the others waiting for that registry. A check that comes
-during a game waits for the main menu. What a check keeps is under
+during a game waits for the next menu. What a check keeps is under
 [privacy](downloads.md#what-core-prime-records).
 
 ## Where packages go

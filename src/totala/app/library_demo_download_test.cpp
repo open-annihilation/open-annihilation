@@ -86,12 +86,44 @@ void demo_rows() {
     }));
     OA_CHECK(first.verification == "downloads.example.net/verify · HXQ7-4KP2");
     OA_CHECK(first.status == "Enter this code on the verification page.");
+    // The window of the check has the registry, the code and the whole page.
+    OA_CHECK(first.check.has_value() && !second.check);
+    OA_CHECK(
+        (first.check ==
+         oa::ui::library::GameCheck{
+             "Ridge", "HXQ7-4KP2", "https://downloads.example.net/verify?c=HXQ7-4KP2", false
+         })
+    );
     worker.press(Slot::totala_demo);
     OA_CHECK(until([&] {
         worker.update(games);
         return !first.installing;
     }));
     OA_CHECK(first.verification.empty() && first.status.empty() && site.bodies(ta.path).empty());
+    OA_CHECK(!first.check);
+
+    // A check that ran out keeps its window, until another press asks again.
+    site.server.override_next(
+        "/api/v1/downloads",
+        json(
+            428,
+            R"({"error":"challenge_required","message":"confirm you are a person",)"
+            R"("challenge":{"code":"MNP3-8QR1","verify":"https://downloads.example.net/verify?c=MNP3-8QR1",)"
+            R"("expires":"2026-02-01T00:00:00Z","poll":1}})"
+        )
+    );
+    site.server.handle("GET", "/api/v1/challenges/MNP3-8QR1", [](const auto&) {
+        return json(
+            200, R"({"code":"MNP3-8QR1","state":"expired","expires":"2026-02-01T00:00:00Z"})"
+        );
+    });
+    worker.press(Slot::totala_demo);
+    OA_CHECK(until([&] {
+        worker.update(games);
+        return !first.installing;
+    }));
+    OA_CHECK(first.error == "Verification expired. Try again.");
+    OA_CHECK(first.check && first.check->expired && first.check->code == "MNP3-8QR1");
 
     fixture::Reply damaged;
     damaged.body = ta.installer;

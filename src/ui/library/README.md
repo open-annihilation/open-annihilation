@@ -428,7 +428,9 @@ app removes the folder (`Runtime::library_uninstall`,
   and with it the copy Roll back keeps." when a copy is kept, then "Get
   installs it again." for a package a registry lists, or "No registry
   lists it, so the Library cannot get it again."; Cancel (`cancel`) marked
-  and answering Escape, B and N, and Uninstall (`uninstall`) primary. Its
+  and answering Escape, B and N, and Uninstall (`uninstall`) primary.
+  Uninstall is the accent button of a package a registry lists. For one the
+  Library cannot get again Cancel is, and Uninstall has the danger look. Its
   word is the kit's default, so automation lists `oa.prompt.cancel` and
   `oa.prompt.uninstall`. `uninstall_question(library, entry, folder)` is
   the same question, and for a mutator other installed mutators need it

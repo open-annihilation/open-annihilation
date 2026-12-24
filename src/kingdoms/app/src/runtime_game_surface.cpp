@@ -31,13 +31,13 @@
 #include "oa/platform/preferences/identity.hpp"
 #include "oa/platform/screen_reader.hpp"
 #include "oa/platform/trash.hpp"
-#include "oa/ui/engine_settings/challenge.hpp"
 #include "oa/ui/oa_layer.hpp"
 #include "oa/ui/library/prerequisites.hpp"
 #include "oa/ui/library/replays.hpp"
 #include "oa/ui/library/text.hpp"
 #include "oa/ui/library/update_question.hpp"
 #include "oa/ui/library/use_question.hpp"
+#include "oa/ui/oa_layer/challenge_screen.hpp"
 #include "oa/ui/oa_layer/first_run_screen.hpp"
 #include "oa/ui/oa_layer/key_editor_screen.hpp"
 #include "oa/ui/oa_layer/key_file_dialog.hpp"
@@ -315,7 +315,7 @@ struct OaScreens::Parts {
     settings::KingdomsPages pages{};
     oa_layer::LibraryHost library_host{};
     LibraryOffers offers{};
-    std::string challenge_told{}; ///< the code of the check the player was last shown
+    oa_layer::ChallengeWatch challenges{}; ///< the checks downloads wait for
     /// The mod folder the Library's last Play now chose, empty after Switch
     /// off. None until either is pressed: the run's own mod is the one in use.
     std::optional<std::filesystem::path> chosen_mod{};
@@ -1787,7 +1787,6 @@ void OaScreens::Parts::pump_offers() {
     const bool arrived = !playing && oa::app::package_install::package_files_waiting();
     if (arrived || (moved && (shown || main_marks_shown())))
         read_library();
-    show_challenge();
 }
 
 bool OaScreens::Parts::queue_download(
@@ -1955,56 +1954,22 @@ bool OaScreens::Parts::act_on_offers(const library::ScreenResult& result) {
 }
 
 void OaScreens::Parts::show_challenge() {
-    const auto waiting = offers.challenged();
-    if (!waiting) {
-        challenge_told.clear();
-        return;
+    auto& games = library_host.model.inputs.games;
+    oa_layer::ChallengeQueue queue;
+    if (offers.running()) {
+        auto& downloads = offers.session().downloads();
+        queue.generation = [&downloads] { return downloads.generation(); };
+        queue.items = [&downloads] { return downloads.view(); };
+        queue.cancel = [&downloads](uint64_t item) { downloads.cancel(item); };
+        queue.retry = [&downloads](uint64_t item) { downloads.retry(item); };
     }
-    // It waits for the menus, and shows once for each code.
-    if (in_match() || waiting->challenge->code == challenge_told)
-        return;
-    challenge_told = waiting->challenge->code;
-    graphics::ChallengeWindow window;
-    window.registry_name = waiting->target.registry_name;
-    window.code = waiting->challenge->code;
-    window.address = waiting->challenge->address;
-    window.can_open_browser = oa::app::web_address_available();
-    auto words = graphics::challenge_text(window);
-    kit::Question asked;
-    asked.title = std::move(words.title);
-    asked.lead = std::move(words.heading);
-    asked.paragraphs = {
-        {std::move(words.body), false},
-        {std::move(words.code), true},
-        {std::move(words.status), false}
+    queue.press_demo = [&games](library::GameSlot demo) {
+        (void)game_switch::press_game(demo, false, games);
     };
-    for (std::size_t at = 0; at < words.buttons.size(); ++at)
-        asked.buttons.push_back(
-            {std::move(words.buttons[at].caption), at != 0, at == 0 ? "cancel" : "open"}
-        );
-    asked.primary_button = asked.marked = static_cast<int32_t>(asked.buttons.size()) - 1;
-    oa_layer::QuestionScreen::Host host;
-    host.answer =
-        [this, item = waiting->item, page = waiting->challenge->verify_url](int32_t button) {
-            if (button != 0) {
-                // It stays up with its code until the registry has the answer.
-                (void)oa::app::open_web_address(page.c_str());
-                return false;
-            }
-            offers.session().downloads().cancel(item);
-            return true;
-        };
-    host.tick = [this, item = waiting->item, code = challenge_told] {
-        const auto now = offers.challenged();
-        return !now || now->item != item || now->challenge->code != code;
-    };
-    auto screen = std::make_unique<oa_layer::QuestionScreen>(
-        *layer, layer->view().game_screen, std::move(asked), std::move(host)
-    );
-    screen->show_on_any_menu();
-    screen->show_focus();
-    boxes.push_back({screen.get(), library_id});
-    layer->push(std::move(screen));
+    queue.open = [](const std::string& page) { (void)oa::app::open_web_address(page.c_str()); };
+    queue.can_open = oa::app::web_address_available();
+    if (const auto* opened = challenges.follow(*layer, std::move(queue), games, in_match()))
+        boxes.push_back({opened, library_id});
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -2666,16 +2631,24 @@ bool OaScreens::open_recordings(const std::filesystem::path& watched, std::strin
 bool OaScreens::update() {
     Parts& parts = *parts_;
     ++parts.library_host.tick;
-    if (parts.layer->find(oa_layer::library_screen_name) != nullptr) {
-        // A download or a copy of a game moves on while its row shows.
+    const bool library_shown = parts.layer->find(oa_layer::library_screen_name) != nullptr;
+    // A download or a copy of a game moves on while its row shows, and a
+    // download goes on once the Library has closed.
+    if (library_shown ||
+        std::ranges::any_of(
+            parts.library_host.model.inputs.games.rows, &library::GameRow::installing
+        )) {
         auto games = game_switch::current_games();
         games.only_section = parts.library_host.model.inputs.games.only_section;
         if (games != parts.library_host.model.inputs.games)
             parts.read_library();
+    }
+    if (library_shown) {
         (void)parts.pump_recordings();
         parts.take_recording();
     }
     parts.pump_offers();
+    parts.show_challenge();
     parts.layer->tick();
     parts.follow_requests();
     if (const bool shown = parts.overlay_shown(); shown != parts.overlay_noted) {

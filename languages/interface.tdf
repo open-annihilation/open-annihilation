@@ -33746,3 +33746,99 @@
 	es=Tienes una copia de otro sitio. Desinstálala y vuelve a intentarlo.;
 	it=Hai una copia che viene da altrove. Disinstallala, poi riprova.;
 	}
+
+[Add mirror]
+	{
+	de=Spiegel hinzufügen;
+	fr=Ajouter un miroir;
+	es=Añadir espejo;
+	it=Aggiungi mirror;
+	}
+
+[Add registry]
+	{
+	de=Quelle hinzufügen;
+	fr=Ajouter une source;
+	es=Añadir fuente;
+	it=Aggiungi fonte;
+	}
+
+[Address]
+	{
+	de=Adresse;
+	fr=Adresse;
+	es=Dirección;
+	it=Indirizzo;
+	}
+
+[Before more downloads, {registry} needs to check this isn't an automated program. Go to {address} on another device and enter:]
+	{
+	de=Vor weiteren Downloads muss {registry} prüfen, dass hier kein automatisches Programm am Werk ist. Öffne {address} auf einem anderen Gerät und gib ein:;
+	fr=Avant d'autres téléchargements, {registry} doit vérifier qu'il ne s'agit pas d'un programme automatique. Ouvre {address} sur un autre appareil et saisis :;
+	es=Antes de más descargas, {registry} tiene que comprobar que esto no es un programa automático. Abre {address} en otro dispositivo e introduce:;
+	it=Prima di altri download, {registry} deve verificare che questo non sia un programma automatico. Apri {address} su un altro dispositivo e inserisci:;
+	}
+
+[Before more downloads, {registry} needs to check this isn't an automated program. Open the check on this computer, or go to {address} on any device and enter:]
+	{
+	de=Vor weiteren Downloads muss {registry} prüfen, dass hier kein automatisches Programm am Werk ist. Öffne die Prüfung auf diesem Computer oder {address} auf einem beliebigen Gerät und gib ein:;
+	fr=Avant d'autres téléchargements, {registry} doit vérifier qu'il ne s'agit pas d'un programme automatique. Ouvre la vérification sur cet ordinateur, ou {address} sur n'importe quel appareil, et saisis :;
+	es=Antes de más descargas, {registry} tiene que comprobar que esto no es un programa automático. Abre la comprobación en este ordenador, o {address} en cualquier dispositivo, e introduce:;
+	it=Prima di altri download, {registry} deve verificare che questo non sia un programma automatico. Apri la verifica su questo computer, oppure {address} su qualsiasi dispositivo, e inserisci:;
+	}
+
+[Check]
+	{
+	de=Prüfen;
+	fr=Vérifier;
+	es=Comprobar;
+	it=Verifica;
+	}
+
+[Check that you're a person]
+	{
+	de=Prüfung, dass du ein Mensch bist;
+	fr=Vérifier que tu es une personne;
+	es=Comprobar que eres una persona;
+	it=Verifica che sei una persona;
+	}
+
+[Not reviewed by the OA team. Only add registries you trust. OA checks every package it downloads.]
+	{
+	de=Nicht vom OA-Team geprüft. Füge nur Quellen hinzu, denen du vertraust. OA prüft jedes Paket, das es herunterlädt.;
+	fr=Non vérifiée par l'équipe d'OA. N'ajoute que des sources de confiance. OA vérifie chaque paquet qu'il télécharge.;
+	es=No revisada por el equipo de OA. Añade solo fuentes en las que confíes. OA comprueba cada paquete que descarga.;
+	it=Non esaminata dal team di OA. Aggiungi solo fonti di cui ti fidi. OA verifica ogni pacchetto che scarica.;
+	}
+
+[Open the check]
+	{
+	de=Prüfung öffnen;
+	fr=Ouvrir la vérification;
+	es=Abrir la comprobación;
+	it=Apri la verifica;
+	}
+
+[Packages]
+	{
+	de=Pakete;
+	fr=Paquets;
+	es=Paquetes;
+	it=Pacchetti;
+	}
+
+[Unsigned · accepted in Developer mode only]
+	{
+	de=Nicht signiert · nur im Entwicklermodus erlaubt;
+	fr=Non signée · acceptée en mode Développeur seulement;
+	es=Sin firmar · solo se acepta en modo Desarrollador;
+	it=Non firmata · accettata solo in modalità Sviluppatore;
+	}
+
+[Waiting for the check. This updates by itself.]
+	{
+	de=Warten auf die Prüfung. Das aktualisiert sich von selbst.;
+	fr=En attente de la vérification. Cela se met à jour tout seul.;
+	es=Esperando la comprobación. Esto se actualiza solo.;
+	it=In attesa della verifica. Si aggiorna da sé.;
+	}

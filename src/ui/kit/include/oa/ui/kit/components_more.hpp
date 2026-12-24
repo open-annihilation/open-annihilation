@@ -47,6 +47,11 @@ inline constexpr ControlId notice_open = 1;
 /// A notice's or a question's text as a control that takes no press, which
 /// automation reads: past every button's number.
 inline constexpr ControlId notice_body = 3;
+/// A question's code (PartKind::code) as a control that takes no press, which
+/// automation reads: past the text's number.
+inline constexpr ControlId question_code = 4;
+/// The points between two characters of a question's code.
+inline constexpr int32_t question_code_tracking = 2;
 
 /// The word a notice is named by unless it gives its own (Notice::word).
 inline constexpr std::string_view notice_word = "notice";
@@ -176,13 +181,14 @@ enum class PartKind : uint8_t {
     text,    ///< a paragraph in the small font, in the secondary text colour
     callout, ///< a tinted box with its tone's mark and the text
     boxes,   ///< one box across the question, or two side by side
+    code,    ///< a code to type somewhere else, in a title's size, framed in the accent
 };
 
 /// One part of a question's text, under its paragraphs and items, in the
 /// order given.
 struct QuestionPart {
     PartKind kind{PartKind::text};     ///< what it is
-    std::string text{};                ///< a paragraph's or a callout's words, as given
+    std::string text{};                ///< a paragraph's, a callout's or a code's words, as given
     CalloutTone tone{CalloutTone::ok}; ///< a callout's colour and mark
     std::vector<QuestionBox> boxes{};  ///< the boxes: one, or two side by side; more are left out
 };
@@ -416,6 +422,34 @@ question_button_rects(const Question& question, int32_t height, const Fonts* fon
 [[nodiscard]] PlacedQuestion
 place_question(const Question& question, const Measure& regular, const Measure& small);
 
+/// Returns the row a question's content starts at, under its header.
+///
+/// @param size_class the question's class
+/// @return the row, in points from the question's top
+[[nodiscard]] int32_t question_content_top(SizeClass size_class) noexcept;
+
+/// Places a question's window round content its screen draws itself, such as
+/// text fields: the class's notice width, the title, the footer and the
+/// buttons, as a question has them. Its lines, items and parts are not placed.
+///
+/// @param question the title, the buttons and the size class
+/// @param content_bottom the row under the content
+/// @param fonts the fonts it is drawn in; null to estimate widths
+/// @return the placed window
+[[nodiscard]] PlacedQuestion
+place_question_window(const Question& question, int32_t content_bottom, const Fonts* fonts);
+
+/// Appends a question's window without its content: the face, the header and
+/// the footer. The screen appends the content, the buttons and the edge.
+///
+/// @param[in,out] list the display list
+/// @param question the title and the size class
+/// @param placed its window (place_question_window)
+/// @param fonts the fonts it is drawn in; null to estimate widths
+void add_question_window(
+    DisplayList& list, const Question& question, const PlacedQuestion& placed, const Fonts* fonts
+);
+
 /// Places a question in its fonts, or at estimated widths without them.
 ///
 /// @param question the question
@@ -461,14 +495,15 @@ notice_list(const Notice& notice, const Fonts* fonts, const LookUp& look_up = {}
 /// Returns a question's display list: its face, its header with the title
 /// and the second word, its lines, its items' badges and text, its parts (a
 /// callout's tinted box and its mark as an icon, a box's face, its heading,
-/// each line's mark as an icon and its text), its footer band and the band's
+/// each line's mark as an icon and its text, a code's frame and its text), its footer band and the band's
 /// fill under its whole footer, its progress bar,
 /// each button left to right followed by the focus ring when the keys mark
 /// it, and its edge, in that order. Its controls are its buttons, numbered,
 /// tested and in Tab order left to right, each named <word>.<id> (its sound
 /// word, question_word_of), or <word>.button-1 to <word>.button-3 by its
 /// place from the left when its id is empty or not a word of a-z, 0-9 and
-/// hyphens; then its text, as a notice's is (notice_list), named <word>.body.
+/// hyphens; then its text, as a notice's is (notice_list), named <word>.body;
+/// then its code, when it has one, named <word>.code, which takes no press.
 /// That text starts with the title, the second word after it, and the lead
 /// before the paragraphs. It lists each item's name and aside, one line, after the paragraphs,
 /// then each part's lines, a box's heading first, and the failure last. With

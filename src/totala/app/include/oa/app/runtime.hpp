@@ -10070,11 +10070,11 @@ class Runtime final : public menu::Host,
         void* context
     );
 
-    /// Shows the download check over the main menu when a download is waiting
-    /// on one, refreshes that window when the download changes, and closes it
-    /// when the check passes, the download is cancelled, or the main menu is
-    /// left. Called once a frame beside tell_mod_installs. A check that
-    /// arrives during a game waits until the main menu.
+    /// Shows the download check over the menu that is open when a download is
+    /// waiting on one, refreshes that window when the download changes, and
+    /// closes it when the check passes, the download is cancelled, or a game
+    /// loads. Called once a frame beside tell_mod_installs. A check that
+    /// arrives during a game waits until the next menu.
     void tell_challenges();
 
     /// Shows a made-up download check over the main menu, opens its page,

@@ -3895,6 +3895,16 @@ if(OA_BUILD_PLATFORM)
           --game-dir "${OA_GAME_DIR}")
         set_tests_properties(native-library-registry PROPERTIES
           TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
+        # A registry that asks for the check that the player is a person, and
+        # is itself the one that says it was passed: the window over the
+        # skirmish's, the campaign's and a battle room's mutators, the map
+        # browser, the Library and a demo in it, each a game of its own at once.
+        add_test(NAME native-person-check COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_person_check.py"
+          --native $<TARGET_FILE:oa-game> --tool $<TARGET_FILE:oa-tool>
+          --game-dir "${OA_GAME_DIR}")
+        set_tests_properties(native-person-check PROPERTIES
+          TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT} PROCESSORS 6)
         # Core Prime's replay list, from a loopback feed and key server. The
         # list fills and the next page follows, a planet narrows it, a download
         # asks for an oademo key and writes the file, Watch plays it, a release

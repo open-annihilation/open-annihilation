@@ -3596,7 +3596,7 @@ void Runtime::tick_library() {
     }
     // Keep a download moving while the Library is closed, too.
     const auto& rows = host.model.inputs.games.rows;
-    if (screen_ == Screen::main_menu &&
+    if (screen_ != Screen::match && screen_ != Screen::loading &&
         std::any_of(rows.begin(), rows.end(), [](const auto& row) { return row.installing; })) {
         auto games = oa::ui::game_switch::current_games();
         if (host.model.inputs.games != games) {

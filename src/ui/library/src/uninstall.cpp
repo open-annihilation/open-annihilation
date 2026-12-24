@@ -88,6 +88,7 @@ oa::ui::kit::Question
 uninstall_question(const Entry& entry, std::string_view folder, const TextHooks& text) {
     const std::string name(entry_name(entry));
     const bool kept = entry.installed != nullptr && entry.installed->kept.has_value();
+    const bool returns = entry.listing != nullptr; // the Library can get it again
     oa::ui::kit::Question question;
     question.title = filled(text, words::uninstall_title, {{"name", name}});
     question.paragraphs.push_back(
@@ -99,18 +100,21 @@ uninstall_question(const Entry& entry, std::string_view folder, const TextHooks&
          false}
     );
     question.paragraphs.push_back(
-        {std::string(
-             shown(text, entry.listing != nullptr ? words::uninstall_listed : words::uninstall_own)
-         ),
-         false}
+        {std::string(shown(text, returns ? words::uninstall_listed : words::uninstall_own)), false}
     );
+    // What the Library cannot bring back is kept by the bright button, and
+    // Uninstall takes the look of an answer that undoes something.
     question.buttons.push_back(
         {std::string(shown(text, words::action_cancel)),
-         false,
+         !returns,
          std::string(uninstall_cancel_button_id)}
     );
     question.buttons.push_back(
-        {std::string(shown(text, words::action_uninstall)), true, std::string(uninstall_button_id)}
+        {std::string(shown(text, words::action_uninstall)),
+         returns,
+         std::string(uninstall_button_id),
+         false,
+         !returns}
     );
     question.cancel_button = 0;
     question.primary_button = 1;

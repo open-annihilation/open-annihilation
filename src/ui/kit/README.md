@@ -504,7 +504,8 @@ contract from version 15 (`src/totala/app/include/oa/app/extension.hpp`).
   `progress` and its one control is `<progress>.body`, the same kind of
   area. The spinner is drawn directly and is not a role of the display list.
   A question's `parts` (`QuestionPart`) follow its paragraphs and items in
-  order: a paragraph in the small font in the secondary colour, a callout
+  order: a paragraph in the small font in the secondary colour, a code in a
+  title's size and a frame, both in the accent (`<word>.code`), a callout
   tinted in its tone (`CalloutTone`: ok, caution, danger, information)
   with its mark, or one box across or two side by side (`QuestionBox`), a
   heading over lines each marked done, failed, a bullet or nothing

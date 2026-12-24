@@ -12,6 +12,7 @@
 #include "oa/ui/kit/input.hpp"
 #include "oa/ui/kit/layout.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -133,7 +134,6 @@ void window_inside(const AddRegistry& window) {
     const kit::Rect whole{
         0, 0, settings::add_registry_width(window.size_class), settings::add_registry_height(window)
     };
-    OA_CHECK(whole.height >= kit::metrics_of(window.size_class).least_notice_height);
     OA_CHECK(whole.height <= kit::metrics_of(window.size_class).greatest_notice_height);
     for (const kit::Item& item : list.items) {
         if (item.role == kit::Role::mark)
@@ -213,6 +213,31 @@ void the_window_shows_each_mode_and_phase() {
     OA_CHECK(list.tab_order[1] == settings::add_registry_key_field_control);
     OA_CHECK(list.tab_order[2] == settings::add_registry_cancel_control);
     OA_CHECK(list.tab_order[3] == settings::add_registry_check_control);
+
+    // Each field has its label over it, and is as tall as the Library's.
+    for (const auto size_class :
+         {kit::SizeClass::compact, kit::SizeClass::regular, kit::SizeClass::large}) {
+        editing.size_class = size_class;
+        list = settings::add_registry_list(editing);
+        const kit::Metrics& sized = kit::metrics_of(size_class);
+        for (const auto& [label, name] :
+             {std::pair{"Address", "add-registry.url"},
+              std::pair{"Signing key", "add-registry.key-field"}}) {
+            const kit::Rect field = named(list, name)->rect;
+            OA_CHECK(field.height == sized.text_field_height);
+            const auto over = std::find_if(
+                list.items.begin(), list.items.end(), [label = label](const kit::Item& item) {
+                    return item.text == label;
+                }
+            );
+            OA_CHECK(over != list.items.end());
+            OA_CHECK(over->rect.x == field.x);
+            OA_CHECK(over->rect.y + over->rect.height <= field.y);
+            OA_CHECK(field.y - (over->rect.y + over->rect.height) < over->rect.height);
+        }
+        for (const char* name : {"add-registry.cancel", "add-registry.check"})
+            OA_CHECK(named(list, name)->rect.height == sized.control_height);
+    }
 
     // Checking: the address, and CANCEL alone.
     AddRegistry checking = window_of(AddRegistry::Mode::by_url, AddRegistry::Phase::checking);

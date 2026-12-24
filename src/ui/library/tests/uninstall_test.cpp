@@ -413,6 +413,13 @@ void test_question() {
                 "No registry lists it, so the Library cannot get it again."
             );
         }
+        // Nothing can bring it back, so Cancel is the bright button.
+        OA_CHECK(asked.buttons.size() == 2);
+        if (asked.buttons.size() == 2) {
+            OA_CHECK(asked.buttons[0].accent && !asked.buttons[0].danger);
+            OA_CHECK(!asked.buttons[1].accent && asked.buttons[1].danger);
+        }
+        OA_CHECK(asked.cancel_button == 0 && asked.primary_button == 1 && asked.marked == 0);
     }
 }
 

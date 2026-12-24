@@ -408,19 +408,19 @@ latched the closing key and drew a backdrop.
   `oa.gallery.drop-down.1`) and `oa.gallery.close`
   ([src/ui/kit](../../ui/kit/README.md#gallery)).
 - **The download check.** `Runtime::tell_challenges`, once a frame beside
-  `tell_mod_installs`, reads the download queue when its generation moves.
-  While the main menu shows, including under the Library or Settings, one
-  window named `challenge` shows the registry's name, the page and the code
-  (`draw_challenge`). It joins at once, or with `show_when_free` while a
-  notice or a question is the top screen. OPEN THE CHECK calls
+  `tell_mod_installs`, hands the download queue and the Library's demos to
+  the layer's `ChallengeWatch`
+  ([src/ui/oa-layer](../../ui/oa-layer/README.md#entry-points)), as Kingdoms
+  does. One question named `challenge` shows the registry's name, the page
+  and the code over whichever menu is open. OPEN THE CHECK calls
   `open_web_link` with the page the queue gave and leaves the window
   waiting; that button is absent when `web_address_available` is false. TRY
   AGAIN asks the queue to start that download again. CANCEL cancels that
   download and the same registry's downloads that are still waiting, then
   closes the window. A passed check, or a download cancelled somewhere
-  else, closes it. A check that arrives during a game waits until the main
-  menu, and leaving the main menu hides the window without cancelling the
-  download. A new code refreshes the same window.
+  else, closes it. A check that arrives while a game loads or runs waits
+  until the next menu, and a game that starts hides the window without
+  cancelling the download. A new code refreshes the same window.
 - **Registries.** `runtime_registries.cpp` hosts the Add registry window,
   a screen named `add-registry` (`Runtime::AddRegistryScreen`, modal, over
   a backdrop, centred over the front end at the view's size class, nowhere
@@ -6367,6 +6367,9 @@ The download check asks `web_address_available` before it offers OPEN THE
 CHECK, and opens the page with `open_web_link` only when that button is
 pressed. `native-challenge` checks the window, the recorded page, the
 retry, the cancel and a check that waits out a skirmish.
+`native-person-check` starts a download from the skirmish setup, the campaign
+setup, a battle room, the map browser and the Library against a registry of
+its own that asks for the check.
 Neither is a hook, and no extension fills them.
 
 An extension calls `modern_text_chain`, `modern_text_layout` and

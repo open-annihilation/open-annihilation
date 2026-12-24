@@ -2170,11 +2170,14 @@ void Runtime::check_library_install() {
                     shown.paragraphs[1].text == second,
                 std::string(title) + " does not say what it removes"
             );
+            // The bright button is CANCEL where the Library cannot get it again.
+            const bool returns = second == library::words::uninstall_listed;
             require(
                 shown.buttons.size() == 2 &&
                     shown.buttons[0].id == library::uninstall_cancel_button_id &&
                     shown.buttons[1].id == library::uninstall_button_id &&
-                    shown.buttons[1].accent && shown.marked == 0,
+                    shown.buttons[0].accent == !returns && shown.buttons[1].accent == returns &&
+                    shown.marked == 0,
                 std::string(title) + " is not CANCEL, marked, then UNINSTALL, primary"
             );
             frame();

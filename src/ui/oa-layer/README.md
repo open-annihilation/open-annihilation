@@ -76,6 +76,14 @@ Annihilation, is in [src/totala/app](../../totala/app/README.md#the-oa-layer).
   [`oa::ui::replay_shelf`](../replay-shelf/README.md) makes the shelf, fills
   it and frees it. With `match_tabs` set, as Kingdoms sets it, the Library
   opened over a match keeps every tab, at Settings' place and size.
+- `oa/ui/oa_layer/challenge_screen.hpp`: `ChallengeWatch`, the check that the
+  player is a person, for either game. A game hands it once a frame its
+  download queue (`ChallengeQueue`) and the Library's games, whose demos
+  download on their own. It opens one question
+  (`engine_settings::challenge_question`) over whichever menu is open,
+  refreshes it, and closes it once the registry has the answer. It opens over
+  a question that only shows a download's progress, since that download may be
+  the one that waits, and behind a notice or a question that asks something.
 - `oa/ui/oa_layer/setup_pickers.hpp`: `open_mutator_picker` and
   `open_brain_picker`, which push the two pickers over the game's screen, and
   `keep_setup_pickers`, which `OaLayer::tick` calls to keep a kit button at

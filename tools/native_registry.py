@@ -21,6 +21,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 KEY_FILE = "ridge.key"
 PASSPHRASE_FILE = "pass.txt"
 PASSPHRASE = "r12-local-pass"
+# The page a check names. No check opens it, and nothing answers there.
+CHECK_PAGE = "https://downloads.example.net/verify"
+CHECK_ENDS = "2027-06-01T00:00:00Z"
 
 
 def run(command, cwd):
@@ -137,6 +140,29 @@ class RegistryState:
         self.lock = threading.Lock()
         self.next_id = 1
         self.stopped = False
+        # The code of the check a download must pass first, once a check asks
+        # for one, and what the registry says of it: pending, solved or expired.
+        self.code = None
+        self.code_state = "pending"
+        self.code_after = 0.0
+        self.looks = None
+        self.fetched = []  # the packages sent whole
+
+    def ask_for_check(self, code, after=0.0, looks=None):
+        """Asks for the check that the player is a person before every download from now on.
+
+        The registry takes `after` seconds to ask, as a distant one does. It
+        says the check was passed at the game's look of that number, or when
+        answer_check says so.
+        """
+        with self.lock:
+            self.looks = looks
+            self.code, self.code_state, self.code_after = code, "pending", after
+
+    def answer_check(self, state="solved"):
+        """Says the check has been passed, or has run out. Only this registry's own is ever answered."""
+        with self.lock:
+            self.code_state = state
 
 
 def make_handler(state):
@@ -176,6 +202,16 @@ def make_handler(state):
                 return
             if self._refuse_if_stopped():
                 return
+            if path.startswith("/api/v1/challenges/"):
+                with state.lock:
+                    known = path.rsplit("/", 1)[1] == state.code
+                    if known and state.looks is not None:
+                        state.looks -= 1
+                        if state.looks <= 0:
+                            state.code_state = "solved"
+                    body = json.dumps({"code": state.code, "state": state.code_state, "expires": CHECK_ENDS})
+                self._send(200 if known else 404, body, "application/json")
+                return
             relative = path.lstrip("/")
             target = (state.directory / relative).resolve()
             root = state.directory.resolve()
@@ -189,6 +225,9 @@ def make_handler(state):
             if relative.startswith("v1/p/"):
                 time.sleep(0.4)
             self._send(200, target.read_bytes(), kind)
+            if relative.startswith("v1/p/"):
+                with state.lock:
+                    state.fetched.append(target.name)
 
         def do_POST(self):
             if self._refuse_if_stopped():
@@ -204,8 +243,17 @@ def make_handler(state):
                 return
             with state.lock:
                 state.posts.append(body.decode("utf-8", errors="replace"))
+                code = state.code if state.code_state != "solved" else None
                 download_id = f"d{state.next_id}"
                 state.next_id += 1
+            if code is not None:
+                time.sleep(state.code_after)
+                page = f"{CHECK_PAGE}?c={code}"
+                self._send(428, json.dumps({
+                    "error": "challenge_required", "message": "confirm you are a person",
+                    "challenge": {"code": code, "verify": page, "expires": CHECK_ENDS, "poll": 1},
+                }), "application/json")
+                return
             try:
                 payload = json.loads(body.decode("utf-8"))
             except json.JSONDecodeError:

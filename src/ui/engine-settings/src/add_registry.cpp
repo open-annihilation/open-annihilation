@@ -3,10 +3,10 @@
 
 // The Add registry window's words, its placement at each size class, and
 // what a pointer, a finger, a key and typed text do to it. The window is a
-// notice's chrome: the class's notice width and height limits, and the
-// Compact metrics for the text, the field, the buttons and the footer, as a
-// notice uses them. Its buttons' places hang on its height alone, so a
-// press lands where a button is drawn.
+// question's (kit::place_question_window): its header, its footer and its
+// buttons are those of the Library's questions, and its text takes the same
+// lines. A label stands over each field. A press lands where a button is
+// drawn, because both are placed in the fonts the window is drawn in.
 
 #include "oa/ui/engine_settings/add_registry.hpp"
 
@@ -38,14 +38,18 @@ namespace {
 namespace kit = oa::ui::kit;
 namespace library = oa::ui::library;
 
-/// The Compact metrics the text, the field, the buttons and the footer are
-/// placed by. The width and the height limits come from the size class.
+/// The Compact metrics the text is placed by, as a question's is. The window
+/// and its fields take their sizes from the size class.
 constexpr const kit::Metrics& metrics = kit::compact_metrics;
 
 /// The columns a fact's label keeps before its value, when the label is short.
 constexpr int32_t kLabelWidth = 76;
 /// The rows between the name and the facts under it.
 constexpr int32_t kNameGap = 4;
+/// The rows between a field's label and the field.
+constexpr int32_t kLabelGap = 3;
+
+using oa::data::languages::interface_text;
 
 /// The window's words, in English.
 constexpr std::string_view kAddTitle = "Add registry";
@@ -108,9 +112,12 @@ struct Placed {
     std::vector<PlacedButton> buttons;    ///< the footer's buttons, left to right
 };
 
-/// Where the address field and, for an address add, the signing-key field sit.
+/// Where the address field and, for an address add, the signing-key field
+/// sit, each under its label.
 struct FieldGeometry {
+    int32_t label{};                    ///< the "Address" line
     int32_t row{};                      ///< the address field's top
+    int32_t height{};                   ///< a field's height
     int32_t width{};                    ///< the window's width
     int32_t line_width{};               ///< the text width inside the padding
     std::optional<int32_t> key_label{}; ///< the "Signing key" line, for an address add
@@ -125,15 +132,15 @@ FieldGeometry field_geometry(const AddRegistry& window) noexcept {
     FieldGeometry geometry;
     geometry.width = add_registry_width(window.size_class);
     geometry.line_width = geometry.width - 2 * metrics.padding;
-    int32_t row = metrics.text_top;
+    geometry.height = kit::metrics_of(window.size_class).text_field_height;
+    int32_t row = kit::question_content_top(window.size_class);
     if (window.mode == AddRegistry::Mode::mirror)
         row += metrics.small_line + metrics.paragraph_gap;
-    geometry.row = row;
+    geometry.label = row;
+    geometry.row = row + metrics.small_line + kLabelGap;
     if (window.mode == AddRegistry::Mode::by_url) {
-        row += metrics.field_height + metrics.paragraph_gap;
-        geometry.key_label = row;
-        row += metrics.small_line;
-        geometry.key_field = row;
+        geometry.key_label = geometry.row + geometry.height + metrics.paragraph_gap;
+        geometry.key_field = *geometry.key_label + metrics.small_line + kLabelGap;
     }
     return geometry;
 }
@@ -167,9 +174,9 @@ int32_t fact_column(const kit::Fonts* fonts, std::string_view label) {
 /// @param text the text, in English
 /// @param place the place's name
 /// @param value its value
-/// @return the text
+/// @return the text, in the language shown
 std::string filled(std::string_view text, std::string_view place, std::string_view value) {
-    std::string out(text);
+    std::string out(interface_text(text));
     const std::string marker = "{" + std::string(place) + "}";
     const std::size_t at = out.find(marker);
     if (at != std::string::npos)
@@ -182,7 +189,9 @@ std::string filled(std::string_view text, std::string_view place, std::string_vi
 /// @param window the window
 /// @return "Add registry", or "Add mirror" for a mirror
 std::string title_of(const AddRegistry& window) {
-    return std::string(window.mode == AddRegistry::Mode::mirror ? kMirrorTitle : kAddTitle);
+    return std::string(
+        interface_text(window.mode == AddRegistry::Mode::mirror ? kMirrorTitle : kAddTitle)
+    );
 }
 
 /// Returns the Packages line's value: the count, and the kinds joined.
@@ -215,22 +224,6 @@ std::vector<std::string> fingerprint_lines(const std::vector<std::string>& finge
     return lines;
 }
 
-/// Returns the row of the line over the footer.
-///
-/// @param height the window's height
-/// @return the row
-int32_t footer_rule_of(int32_t height) noexcept {
-    return height - metrics.edge - metrics.footer_height - 1;
-}
-
-/// Returns the top row of the footer's buttons.
-///
-/// @param height the window's height
-/// @return the row
-int32_t button_top_of(int32_t height) noexcept {
-    return footer_rule_of(height) + 1 + (metrics.footer_height - metrics.button_height) / 2;
-}
-
 /// Tells whether a rectangle sits above the footer with the gap the text keeps.
 ///
 /// @param rect the rectangle
@@ -247,18 +240,26 @@ bool fits_over(const kit::Rect& rect, int32_t footer_rule) noexcept {
 std::vector<PlacedButton> buttons_of(const AddRegistry& window) {
     std::vector<PlacedButton> buttons;
     buttons.push_back(
-        {add_registry_cancel_control, std::string(kCancelCaption), "add-registry.cancel", false, {}}
+        {add_registry_cancel_control,
+         std::string(interface_text(kCancelCaption)),
+         "add-registry.cancel",
+         false,
+         {}}
     );
     if (add_registry_editable(window))
         buttons.push_back(
-            {add_registry_check_control, std::string(kCheckCaption), "add-registry.check", true, {}}
+            {add_registry_check_control,
+             std::string(interface_text(kCheckCaption)),
+             "add-registry.check",
+             true,
+             {}}
         );
     else if (window.phase == AddRegistry::Phase::ready)
         buttons.push_back(
             {add_registry_add_control,
-             std::string(
+             std::string(interface_text(
                  window.mode == AddRegistry::Mode::mirror ? kAddMirrorCaption : kAddCaption
-             ),
+             )),
              "add-registry.add",
              true,
              {}}
@@ -266,8 +267,21 @@ std::vector<PlacedButton> buttons_of(const AddRegistry& window) {
     return buttons;
 }
 
+/// Returns the question whose window this one is: its title and its buttons.
+///
+/// @param window the window
+/// @return the question
+kit::Question frame_of(const AddRegistry& window) {
+    kit::Question frame;
+    frame.title = title_of(window);
+    frame.size_class = window.size_class;
+    for (PlacedButton& button : buttons_of(window))
+        frame.buttons.push_back({std::move(button.caption), button.accent});
+    return frame;
+}
+
 /// Places the window: its text from the top, its height from that, and its
-/// buttons right-aligned in the footer.
+/// buttons where a question has them.
 ///
 /// @param window the window
 /// @param fonts the fonts; null estimates each character
@@ -277,7 +291,7 @@ Placed place(const AddRegistry& window, const kit::Fonts* fonts) {
     placed.width = add_registry_width(window.size_class);
     const int32_t line_width = placed.width - 2 * metrics.padding;
     const kit::Measure small = measure_of(fonts, kit::FontRole::small);
-    int32_t row = metrics.text_top;
+    int32_t row = kit::question_content_top(window.size_class);
     std::vector<LabelledLine> lines;
 
     const auto text_line = [&](std::string text, kit::Colour colour, Label label) {
@@ -330,9 +344,10 @@ Placed place(const AddRegistry& window, const kit::Fonts* fonts) {
     if (window.mode == AddRegistry::Mode::from_file) {
         text_line(filled("From {file}", "file", window.file_name), kit::colour::text, Label::none);
     } else {
-        placed.field =
-            kit::Rect{metrics.padding, fields.row, fields.line_width, metrics.field_height};
-        row = fields.row + metrics.field_height;
+        row = fields.label;
+        text_line(std::string(interface_text("Address")), kit::colour::hint, Label::none);
+        placed.field = kit::Rect{metrics.padding, fields.row, fields.line_width, fields.height};
+        row = fields.row + fields.height;
     }
     if (fields.key_label && fields.key_field) {
         row = *fields.key_label;
@@ -342,10 +357,11 @@ Placed place(const AddRegistry& window, const kit::Fonts* fonts) {
             Label::none
         );
         placed.key_field =
-            kit::Rect{metrics.padding, *fields.key_field, fields.line_width, metrics.field_height};
-        row = *fields.key_field + metrics.field_height;
+            kit::Rect{metrics.padding, *fields.key_field, fields.line_width, fields.height};
+        row = *fields.key_field + fields.height;
     }
-    row += metrics.paragraph_gap;
+    if (window.phase != AddRegistry::Phase::editing)
+        row += metrics.paragraph_gap;
 
     switch (window.phase) {
     case AddRegistry::Phase::editing:
@@ -384,7 +400,10 @@ Placed place(const AddRegistry& window, const kit::Fonts* fonts) {
                       );
             column = fact_column(fonts, key_label);
         }
-        fact("Address", shown.address, Label::address);
+        // Every label's column is as wide as the widest of them.
+        for (const std::string_view label : {"Address", "Packages", "Downloads"})
+            column = std::max(column, fact_column(fonts, interface_text(label)));
+        fact(interface_text("Address"), shown.address, Label::address);
         if (mirror) {
             row += metrics.paragraph_gap;
             wrapped(
@@ -396,7 +415,7 @@ Placed place(const AddRegistry& window, const kit::Fonts* fonts) {
                 text_line(key, kit::colour::text, Label::key);
             break;
         }
-        fact("Packages", packages_value(shown), Label::none);
+        fact(interface_text("Packages"), packages_value(shown), Label::none);
         if (shown.is_signed) {
             const std::vector<std::string> keys = fingerprint_lines(shown.fingerprints);
             for (std::size_t index = 0; index < keys.size(); ++index)
@@ -406,11 +425,11 @@ Placed place(const AddRegistry& window, const kit::Fonts* fonts) {
                     Label::key
                 );
         } else {
-            text_line(std::string(kUnsignedText), kit::colour::lock, Label::key);
+            text_line(std::string(interface_text(kUnsignedText)), kit::colour::lock, Label::key);
         }
-        fact("Downloads", shown.downloads, Label::none);
+        fact(interface_text("Downloads"), shown.downloads, Label::none);
         row += metrics.paragraph_gap;
-        wrapped(kWarningText, kit::colour::lock, Label::none);
+        wrapped(interface_text(kWarningText), kit::colour::lock, Label::none);
         break;
     }
     case AddRegistry::Phase::refused:
@@ -418,13 +437,9 @@ Placed place(const AddRegistry& window, const kit::Fonts* fonts) {
         break;
     }
 
-    const kit::Metrics& sized = kit::metrics_of(window.size_class);
-    placed.height = std::clamp(
-        row + metrics.text_bottom_gap + 1 + metrics.footer_height + metrics.edge,
-        sized.least_notice_height,
-        sized.greatest_notice_height
-    );
-    placed.footer_rule = footer_rule_of(placed.height);
+    const kit::PlacedQuestion framed = kit::place_question_window(frame_of(window), row, fonts);
+    placed.height = framed.height;
+    placed.footer_rule = framed.footer_rule;
     for (LabelledLine& line : lines)
         if (fits_over(line.line.rect, placed.footer_rule))
             placed.lines.push_back(std::move(line));
@@ -434,16 +449,8 @@ Placed place(const AddRegistry& window, const kit::Fonts* fonts) {
         placed.key_field.reset();
 
     placed.buttons = buttons_of(window);
-    int32_t right = placed.width - metrics.padding;
-    for (std::size_t index = placed.buttons.size(); index-- > 0;) {
-        PlacedButton& button = placed.buttons[index];
-        const int32_t width = std::max(
-            metrics.button_width,
-            kit::estimated_width(button.caption) + metrics.prompt_button_padding
-        );
-        button.rect = {right - width, button_top_of(placed.height), width, metrics.button_height};
-        right -= width + metrics.button_gap;
-    }
+    for (std::size_t index = 0; index < placed.buttons.size(); ++index)
+        placed.buttons[index].rect = framed.buttons[index];
     return placed;
 }
 
@@ -583,39 +590,21 @@ std::optional<kit::Rect> add_registry_field(const AddRegistry& window) noexcept 
         return std::nullopt;
     const FieldGeometry fields = field_geometry(window);
     if (window.interaction.focused == add_registry_key_field_control && fields.key_field)
-        return kit::Rect{
-            metrics.padding, *fields.key_field, fields.line_width, metrics.field_height
-        };
+        return kit::Rect{metrics.padding, *fields.key_field, fields.line_width, fields.height};
     if (window.interaction.focused == add_registry_url_control &&
         window.mode != AddRegistry::Mode::from_file)
-        return kit::Rect{metrics.padding, fields.row, fields.line_width, metrics.field_height};
+        return kit::Rect{metrics.padding, fields.row, fields.line_width, fields.height};
     return std::nullopt;
 }
 
 kit::DisplayList add_registry_list(const AddRegistry& window, const kit::Fonts* fonts) {
     const Placed placed = place(window, fonts);
-    const int32_t inner_width = placed.width - 2 * metrics.edge;
     kit::DisplayList list;
-
-    kit::Item face;
-    face.role = kit::Role::fill;
-    face.rect = {0, 0, placed.width, placed.height};
-    face.colour = kit::colour::panel;
-    list.items.push_back(std::move(face));
-
-    const std::string title = title_of(window);
-    kit::HeaderLook header{};
-    header.width = placed.width;
-    header.title = title;
-    header.title_width = placed.width - metrics.padding -
-                         (kit::notice_mark.x + kit::notice_mark.width + metrics.header_gap);
-    header.tracking = metrics.heading_tracking;
-    kit::Item header_item;
-    header_item.role = kit::Role::header;
-    header_item.rect = {metrics.edge, metrics.edge, inner_width, metrics.header_height};
-    header_item.text = title;
-    header_item.look = header;
-    list.items.push_back(std::move(header_item));
+    kit::PlacedQuestion framed;
+    framed.width = placed.width;
+    framed.height = placed.height;
+    framed.footer_rule = placed.footer_rule;
+    kit::add_question_window(list, frame_of(window), framed, fonts);
 
     const kit::Interaction& interaction = window.interaction;
     const bool editable = add_registry_editable(window);
@@ -707,12 +696,6 @@ kit::DisplayList add_registry_list(const AddRegistry& window, const kit::Fonts* 
         }
     }
 
-    kit::Item footer;
-    footer.role = kit::Role::footer_band;
-    footer.rect = {metrics.edge, placed.footer_rule, inner_width, 1 + metrics.footer_height};
-    footer.look = kit::FooterBandLook{placed.width, placed.footer_rule};
-    list.items.push_back(std::move(footer));
-
     for (const PlacedButton& button : placed.buttons) {
         const bool marked =
             kit::focus_ring_visible(interaction) && interaction.focused == button.id;
@@ -724,6 +707,8 @@ kit::DisplayList add_registry_list(const AddRegistry& window, const kit::Fonts* 
         look.hovered = hovered;
         look.held = held;
         look.enabled = true;
+        // A question's buttons read in the regular font.
+        look.font = kit::FontRole::regular;
         kit::Item item;
         item.role = kit::Role::button;
         item.rect = button.rect;

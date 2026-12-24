@@ -336,11 +336,13 @@ struct Runtime::AddRegistryScreen final : LayerScreen {
             return {};
         settings::AddRegistry sized = model_;
         sized.size_class = placed_on.frame.size_class;
-        return centred_placement(
+        LayerPlacement placed = centred_placement(
             placed_on,
             settings::add_registry_width(sized.size_class),
             settings::add_registry_height(sized, fonts)
         );
+        placed.corner_radius = kit::metrics_of(sized.size_class).dialog_radius;
+        return placed;
     }
 
     /// Lays the window out at the view's size class.

@@ -848,6 +848,22 @@ inline constexpr std::string_view interface_words[] = {
     "·",
     "‹ DOWNLOADS",
     "Remove…",
+    "Add mirror",
+    "Add registry",
+    "Address",
+    "Before more downloads, {registry} needs to check this isn't an automated program. Go to "
+    "{address} on another device and enter:",
+    "Before more downloads, {registry} needs to check this isn't an automated program. Open the "
+    "check on this computer, or go to {address} on any device and enter:",
+    "Check",
+    "Check that you're a person",
+    "Not reviewed by the OA team. Only add registries you trust. OA checks every package it "
+    "downloads.",
+    "Open the check",
+    "Packages",
+    "The check ran out. Try again for a new code.",
+    "Unsigned · accepted in Developer mode only",
+    "Waiting for the check. This updates by itself.",
 };
 
 } // namespace oa::ui::engine_settings

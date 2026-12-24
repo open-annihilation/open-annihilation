@@ -23,15 +23,21 @@ GET installs a mod too, and Settings offers it beside one the player placed in
 Kingdoms' own Mods folder. The map pack the registry lists is for Kingdoms,
 which cannot play it, so no run names it and the Maps tab says why.
 
+A registry that asks for the check that the player is a person has it shown
+over the Library, for a package and for the Total Annihilation demo in Games.
+Cancel gives the package up. Once the registry has its answer the window goes
+and the download goes on, with nothing pressed.
+
 An unsigned registry on this machine offers its pack only while Enable
 Developer Mode is on in Kingdoms' own Settings.
 
-The four parts, the graphics pack, the battle room, the mod and the unsigned
-registry, run at once, each with a player and a registry of its own.
+The five parts, the graphics pack, the battle room, the mod, the check and the
+unsigned registry, run at once, each with a player and a registry of its own.
 """
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -67,6 +73,12 @@ DEVELOPER_KEY = '"open-annihilation.kingdoms.developer-mode"'
 OTHERS_KEY = '"open-annihilation.developer-mode"'
 MAPS, MAPS_NAME = "ridge-isles", "Ridge Isles"
 NO_MAPS = "Dialog line Map packs cannot be played in Kingdoms yet."
+CODE = "HXQ7-4KP2"
+SHOWN_CODE = f"Dialog value challenge.code {CODE}"
+CANCEL_CHECK = "challenge.cancel"
+DEMO = "library.games.totala-demo"
+# Frames enough for the few seconds the game takes to look for a registry's answer.
+WAITING = [None] * 2500
 PROFILE = """oamod: 1
 id: {id}
 name: {name}
@@ -88,6 +100,7 @@ class Shelf:
         # named; Kingdoms keeps its saves in another one.
         self.user = self.player.home / "Open Annihilation"
         self.user.mkdir()
+        self.chosen = ("--game", "kingdoms")
 
     def walk(self, what, opening, *controls):
         """Presses controls one after another from the main menu, and returns what showed last.
@@ -98,13 +111,16 @@ class Shelf:
         steps = [opening, None]
         shown = self.play(what, steps)
         for control in controls:
-            steps += [shown.press(control) if isinstance(control, str) else control, None]
+            if control is WAITING:
+                steps += control
+            else:
+                steps += [shown.press(control) if isinstance(control, str) else control, None]
             shown = self.play(what, steps)
         return shown
 
     def play(self, what, steps):
         """Plays the steps and leaves two frames for what the last one began."""
-        shown = self.player.play(what, [*steps, None, None])
+        shown = self.player.play(what, [*steps, None, None], game=self.chosen)
         for word in OTHER:
             if word in shown.report:
                 shown.fail(f"the other game's pack is named: {word}")
@@ -196,6 +212,38 @@ def check_room(shelf, _):
             f"the match played {found}, not {MUTATOR}")
 
 
+def check_person(shelf, registry):
+    """Shows the registry's check over the Library, gives it up, and has it passed."""
+    row = f"library.row.{packs.REGISTRY}.{MUTATOR}"
+    steps = (BOOKS, REFRESH, "library.tab.mutators", row, GET)
+    folder = shelf.user / "Mutators" / MUTATOR
+    registry.state.ask_for_check(CODE)
+    asked = shelf.walk("asked", *steps)
+    require(asked, SHOWN_CODE in asked.last and offers(asked, CANCEL_CHECK),
+            "the check does not show over the Library")
+    # The download is kept, so the next run asks as soon as the Library opens.
+    given_up = shelf.walk("given up", BOOKS, CANCEL_CHECK, *steps[1:-1])
+    require(given_up, not offers(given_up, CANCEL_CHECK) and offers(given_up, GET),
+            "Cancel did not give the download up")
+    require(given_up, not registry.state.fetched and not folder.exists(),
+            "the package came without the check")
+    registry.state.ask_for_check(CODE, looks=2)
+    passed = shelf.walk("passed", *steps, WAITING)
+    require(passed, SHOWN_CODE in passed.report and not offers(passed, CANCEL_CHECK),
+            "the check did not close by itself")
+    require(passed, folder.is_dir(), "the download did not go on")
+
+    # The demo's registry is inside a game built with its tests, and answers by
+    # itself. Games is locked for a run whose command line names the game.
+    shelf.player = Player(shelf.player.game, shelf.player.home / "demo", shelf.player.keep, "library demo",
+                          '"open-annihilation.last-game" "kingdoms"')
+    shelf.chosen = ()
+    shown = shelf.walk("demo", BOOKS, "library.tab.games", f"{DEMO}.install", WAITING)
+    require(shown, SHOWN_CODE in shown.report, "the demo's check does not show")
+    require(shown, not offers(shown, CANCEL_CHECK) and offers(shown, f"{DEMO}.play"),
+            "the demo did not go on")
+
+
 def check_packs(shelf, registry):
     """Takes one player through the graphics pack's life."""
     found = shelf.library("found")
@@ -272,14 +320,17 @@ def main():
     options = reader.parse_args()
     if options.keep:
         options.keep.mkdir(parents=True, exist_ok=True)
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    os.environ["OA_LIBRARY_DEMO_FIXTURE"] = "check"
+    with ThreadPoolExecutor(max_workers=5) as pool:
         parts = [pool.submit(check, part, options.game, options.tool, options.keep)
-                 for part in (check_packs, check_room, check_mods, check_unsigned)]
+                 for part in (check_packs, check_room, check_mods, check_person,
+                              check_unsigned)]
     failures = [part.exception() for part in parts if part.exception()]
     if failures:
         sys.exit("\n".join(str(failure) for failure in failures))
     print("Kingdoms' Library installed, updated and removed the registry's pack, and a battle played its "
-          "mutator and brain, and Settings offered its mod; an unsigned registry needed Developer Mode")
+          "mutator and brain, Settings offered its mod, its check showed over the Library, and an "
+          "unsigned registry needed Developer Mode")
 
 
 if __name__ == "__main__":

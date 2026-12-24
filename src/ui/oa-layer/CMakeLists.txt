@@ -9,6 +9,7 @@
 if(OA_BUILD_PLATFORM)
   add_library(oa-ui-oa-layer
     src/arrange.cpp
+    src/challenge_screen.cpp
     src/family_ring.cpp
     src/first_run_screen.cpp
     src/front_buttons.cpp

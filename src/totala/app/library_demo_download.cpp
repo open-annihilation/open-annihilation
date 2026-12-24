@@ -18,6 +18,7 @@
 
 #include <array>
 #include <exception>
+#include <optional>
 #include <utility>
 
 namespace oa::app {
@@ -76,6 +77,7 @@ struct LibraryDemoDownload::State {
 #endif
     std::array<fs::path, 4> folders{};
     std::array<std::string_view, 4> errors{};
+    std::array<std::optional<ui::library::GameCheck>, 4> checks{}; ///< each row's check
     Slot slot{};
     bool changed{};
     bool started{};
@@ -100,13 +102,22 @@ struct LibraryDemoDownload::State {
         content::ServiceOptions catalogues;
         fs::path profile;
 #if defined(OA_LIBRARY_DEMO_FIXTURE)
-        if (!local && options.check_library &&
-            platform::environment_value("OA_LIBRARY_DEMO_FIXTURE") == "1") {
+        // "check" has the registry ask for the check that the player is a
+        // person, in a run of either game. "1" sends the file slowly.
+        const auto fixture = platform::environment_value("OA_LIBRARY_DEMO_FIXTURE").value_or("");
+        const bool asks = fixture == "check";
+        if (!local && (asks || (options.check_library && fixture == "1"))) {
             example = std::make_unique<DemoSite>();
             local = &example->source;
         }
         if (example) {
-            example->site.issue_slow(slot == Slot::totala_demo ? example->ta : example->kingdoms);
+            const Demo& chosen = slot == Slot::totala_demo ? example->ta : example->kingdoms;
+            if (asks) {
+                example->site.issue(chosen);
+                example->site.ask_for_check();
+            } else {
+                example->site.issue_slow(chosen);
+            }
             catalogues = example->site.options;
             profile = example->site.preferences;
         } else
@@ -163,6 +174,18 @@ struct LibraryDemoDownload::State {
         if (!demo || !demo->poll())
             return;
         changed = true;
+        auto& check = checks[static_cast<std::size_t>(slot)];
+        const auto& item = demo->transfer();
+        if (item.challenge)
+            check = {
+                item.target.registry_name, item.challenge->code, item.challenge->verify_url, false
+            };
+        // The window keeps the code of a check that ran out, and offers another.
+        if (check)
+            check->expired = item.state == content::DownloadState::failed &&
+                             item.failure == content::DownloadFailure::challenge_expired;
+        if (check && !item.challenge && !check->expired)
+            check.reset();
         if (demo->busy())
             return;
         const auto index = static_cast<std::size_t>(slot);
@@ -207,6 +230,7 @@ void LibraryDemoDownload::press(Slot slot) {
         return;
     state.slot = slot;
     state.errors[index] = {};
+    state.checks[index].reset();
     state.changed = true;
     try {
         state.begin();
@@ -229,6 +253,7 @@ bool LibraryDemoDownload::update(ui::library::Games& games) {
         row.percent = -1;
         row.status.clear();
         row.verification.clear();
+        row.check = state.checks[index];
         if (!row.installing)
             continue;
         const auto& item = state.demo->transfer();

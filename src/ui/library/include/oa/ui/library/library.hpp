@@ -870,16 +870,28 @@ enum class ReplayPick : uint8_t {
 /// The four choices on Games, in display order.
 enum class GameSlot : uint8_t { totala, totala_demo, kingdoms, kingdoms_demo };
 
+/// The check a registry asks for before it hands out a game's demo.
+struct GameCheck {
+    std::string registry_name{}; ///< the registry's name
+    std::string code{};          ///< the code the player enters
+    std::string page{};          ///< the page to open
+    bool expired{};              ///< it ran out, and the download stopped
+
+    /// Compares what the check's window shows.
+    bool operator==(const GameCheck&) const = default;
+};
+
 /// The files for one game and any installation in progress.
 struct GameRow {
     bool installed{};
     bool playing{};
     std::string version{}; ///< empty when the release is unknown
     bool installing{};
-    int percent{-1};            ///< 0 through 100, negative while the size is unknown
-    std::string status{};       ///< short progress message in the player's language
-    std::string error{};        ///< why installation failed, in the player's language
-    std::string verification{}; ///< address and code for the verification page
+    int percent{-1};                  ///< 0 through 100, negative while the size is unknown
+    std::string status{};             ///< short progress message in the player's language
+    std::string error{};              ///< why installation failed, in the player's language
+    std::string verification{};       ///< address and code for the verification page
+    std::optional<GameCheck> check{}; ///< the same check, for the window that shows it
 
     /// Compares the fields that determine the Games screen.
     bool operator==(const GameRow&) const = default;

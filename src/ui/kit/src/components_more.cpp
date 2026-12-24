@@ -1063,6 +1063,7 @@ Rect mark_place(const renderer::Mark& bits, int32_t left, int32_t line_top) noex
 /// @param first_row the row the first part starts on
 /// @param width the question's width
 /// @param small a text's width in the small font
+/// @param size_class the question's class, whose controls' height a code takes
 /// @param[out] bottom the row under the last part
 /// @return each part, placed
 std::vector<PlacedPart> place_parts(
@@ -1070,6 +1071,7 @@ std::vector<PlacedPart> place_parts(
     int32_t first_row,
     int32_t width,
     const Measure& small,
+    SizeClass size_class,
     int32_t& bottom
 ) {
     const int32_t line_width = line_width_in(width);
@@ -1176,6 +1178,17 @@ std::vector<PlacedPart> place_parts(
             row = top + tallest;
             break;
         }
+        case PartKind::code: {
+            const Metrics& sized = metrics_of(size_class);
+            out.rect = {text_left, row, line_width, sized.control_height + sized.space};
+            PlacedPartLine placed_line;
+            placed_line.text = part.text;
+            placed_line.rect = out.rect;
+            placed_line.colour = colour::accent;
+            out.lines.push_back(std::move(placed_line));
+            row += out.rect.height;
+            break;
+        }
         }
         placed.push_back(std::move(out));
     }
@@ -1188,6 +1201,20 @@ std::vector<PlacedPart> place_parts(
 /// @param canvas where it is drawn
 /// @param part the part
 void draw_part(const Canvas& canvas, const PlacedPart& part) {
+    if (part.kind == PartKind::code) {
+        outline_corner_rect(canvas, part.rect, kBoxRadius, colour::accent);
+        for (const PlacedPartLine& line : part.lines)
+            box_text(
+                canvas,
+                TextLevel::title,
+                line.text,
+                line.rect,
+                Align::centre,
+                line.colour,
+                question_code_tracking
+            );
+        return;
+    }
     if (part.kind == PartKind::callout) {
         fill_corner_rect(canvas, part.rect, kBoxRadius, tone_tint(part.tone));
         if (part.mark.width > 0)
@@ -1228,6 +1255,13 @@ void add_part(DisplayList& list, const PlacedPart& part) {
         icon.colour = ink;
         list.items.push_back(std::move(icon));
     };
+    if (part.kind == PartKind::code) {
+        Item frame;
+        frame.role = Role::outline;
+        frame.rect = part.rect;
+        frame.colour = colour::accent;
+        list.items.push_back(std::move(frame));
+    }
     if (part.kind == PartKind::callout) {
         Item ground;
         ground.role = Role::fill;
@@ -1264,9 +1298,13 @@ void add_part(DisplayList& list, const PlacedPart& part) {
         text.role = Role::text;
         text.rect = line.rect;
         text.text = line.text;
-        text.font = FontRole::small;
-        text.align = Align::left;
+        text.font = part.kind == PartKind::code ? FontRole::regular : FontRole::small;
+        text.align = part.kind == PartKind::code ? Align::centre : Align::left;
         text.colour = line.colour;
+        if (part.kind == PartKind::code) {
+            text.tracking = question_code_tracking;
+            text.control = question_code;
+        }
         list.items.push_back(std::move(text));
     }
 }
@@ -1629,7 +1667,7 @@ place_question(const Question& question, const Measure& regular, const Measure& 
     if (!question.parts.empty()) {
         if (paragraphs || !question.items.empty())
             row += metrics.paragraph_gap;
-        placed.parts = place_parts(question.parts, row, width, small, row);
+        placed.parts = place_parts(question.parts, row, width, small, question.size_class, row);
     }
     if (!question.failure.empty()) {
         if (paragraphs || !question.items.empty() || !question.parts.empty())
@@ -1679,6 +1717,37 @@ PlacedQuestion place_question(const Question& question, const Fonts* fonts) {
     return place_question(
         question, measure_in(fonts, FontRole::regular), measure_in(fonts, FontRole::small)
     );
+}
+
+int32_t question_content_top(SizeClass size_class) noexcept {
+    return question_text_top(size_class);
+}
+
+PlacedQuestion
+place_question_window(const Question& question, int32_t content_bottom, const Fonts* fonts) {
+    PlacedQuestion placed{};
+    placed.width = box_width(question.size_class);
+    placed.title = title_rect(placed.width, question_header_height(question.size_class));
+    placed.height = question_height_for(content_bottom, question.size_class);
+    placed.footer_rule = question_footer_rule(placed.height, question.size_class);
+    placed.buttons = place_question_buttons(
+        question, placed.height, placed.width, measure_in(fonts, FontRole::regular)
+    );
+    return placed;
+}
+
+void add_question_window(
+    DisplayList& list, const Question& question, const PlacedQuestion& placed, const Fonts* fonts
+) {
+    const QuestionHeader header = question_header_words(question, placed.width, fonts);
+    add_face_and_header(
+        list,
+        placed.height,
+        placed.width,
+        question_header(header, placed.width, fonts),
+        header.header_height
+    );
+    add_question_footer(list, placed.footer_rule, placed.width, placed.height);
 }
 
 std::string_view notice_word_of(const Notice& notice) noexcept {
@@ -1829,6 +1898,19 @@ DisplayList question_list(const Question& question, const Fonts* fonts) {
         question_body(question, title, paragraphs),
         item_rects
     );
+    for (const PlacedPart& part : placed.parts) {
+        if (part.kind != PartKind::code || part.lines.empty())
+            continue;
+        Control code;
+        code.id = question_code;
+        code.rect = part.rect;
+        code.enabled = false;
+        code.name = named(question_word_of(question), "code");
+        code.kind = ControlKind::area;
+        code.focusable = false;
+        code.text = part.lines.front().text;
+        list.controls.push_back(std::move(code));
+    }
     add_face_and_header(
         list, placed.height, width, question_header(header, width, fonts), header.header_height
     );

@@ -1413,17 +1413,19 @@ its primary one; Left, Up and Shift+Tab mark the one before, Right, Down
 and Tab the one after; a finger's press takes the nearest button within
 reach (`prompt_pointer_*`, `prompt_finger_down`, `prompt_key`).
 
-`add_registry.hpp` is the Add registry window in the same look, over
-Settings or the main menu. At Compact, Regular and Large it is that
-class's notice wide and as tall as its words from the class's least notice
-height to its greatest. A registry comes to it by its address
+`add_registry.hpp` is the Add registry window, over the Library or the main
+menu. Its header, its footer and its buttons are a question's
+(`kit::place_question_window`). At Compact, Regular and Large it is that
+class's notice wide and as tall as its words, at most the class's greatest
+notice height, and its fields are the class's text fields, each under its
+label. Its words are looked up in the language the interface shows. A registry comes to it by its address
 (`AddRegistry::Mode::by_url`), from an `.oareg` file (`from_file`) or as a
 mirror of a registry the player added (`mirror`), and it stands in one of
 four phases. The host makes `ProbeView`, plain strings, from what the
 content service found, and the window shows:
 
 - editing: the title Add registry (Add mirror and the heading "Mirror of
-  {name}" for a mirror), the address field (`add-registry.url`,
+  {name}" for a mirror), the address field under Address (`add-registry.url`,
   "http://…" while it is empty; a file shows "From {file}" in its place),
   and, for an address add only, a Signing key field under it
   (`add-registry.key-field`, "ed25519:…" while it is empty, at most 128
@@ -1464,25 +1466,20 @@ goes back to editing (`add_registry_list`, `add_registry_settle`,
 `add_registry_field`, `add_registry_text`, `add_registry_key`,
 `add_registry_pointer_*`, `add_registry_finger_down`, `draw_add_registry`).
 
-`challenge.hpp` is the download check in the same look. At Compact, Regular
-and Large it is that class's notice wide, 400, 520 or 600 points, and as
-tall as its text from that class's least notice height to its greatest.
-The title is Downloads and the heading is "Check that you're a person".
-The text names the registry and the page, without the page's scheme or
-query. The code sits centred in a framed field in the accent colour, in
-the largest font, with two extra columns after each glyph but the last.
-Under it the window says the check updates by itself, or, once the check
-has run out, that it ran out. CANCEL is always there. OPEN THE CHECK is
-there while the check waits and this computer can open a page; TRY AGAIN
-is there once the check has run out. Focus starts on OPEN THE CHECK, or
-TRY AGAIN, or CANCEL. Enter presses the marked button and Escape is
-CANCEL; a pad's A and B arrive as those keys. A finger within the kit's
-reach holds the nearest button (`challenge_text`, `challenge_height`,
-`challenge_list`, `challenge_settle`, `challenge_key`,
-`challenge_pointer_move`, `challenge_pointer_down`, `challenge_pointer_up`,
-`challenge_finger_down`, `draw_challenge`). The parts automation lists are
-`challenge.code`, `challenge.status`, `challenge.open`,
-`challenge.try-again` and `challenge.cancel`.
+`challenge.hpp` is the download check: `challenge_question` returns a
+question (`prompt.hpp`) for a registry's name, its code and its page, so the
+check has the look, the size and the keys of the Library's questions. The
+title is Downloads and the lead is "Check that you're a person". The text
+names the registry and the page, without the page's scheme or query. The code
+follows in a frame of its own, in a title's size and the accent
+(`kit::PartKind::code`), then the line that says the check updates by itself
+or, once the check has run out, that it ran out. CANCEL is always there. OPEN
+THE CHECK is there while the check waits and this computer can open a page;
+TRY AGAIN is there once the check has run out. The last button is the marked
+one, and Escape is CANCEL. The words are looked up in the language the
+interface shows. The parts automation lists are `challenge.body`,
+`challenge.code`, `challenge.open`, `challenge.try-again` and
+`challenge.cancel`.
 
 ## Dependencies
 
@@ -1493,12 +1490,11 @@ from its display list.
 
 ## Tests
 
-`ui-engine-settings-challenge` checks the words for a check that waits, one
-that has passed and one that has run out, with and without a page that can
-be opened here, the buttons and the starting focus, Enter, Escape, Left
-then Enter, a pointer release and a finger within reach, and that every
-part, including the focus ring, lies inside the window at Compact, Regular
-and Large, with each control named once.
+`ui-engine-settings-challenge` checks the words for a check that waits and
+one that has run out, with and without a page that can be opened here, the
+buttons, the marked one and the one Escape answers, and at Compact, Regular
+and Large that every control lies inside the window, the code in its frame
+and the buttons as tall as the Library's, with each control named once.
 
 `ui-engine-settings-registries` holds the Add registry window: its words,
 fields and buttons in every mode and phase, the Signing key field present
