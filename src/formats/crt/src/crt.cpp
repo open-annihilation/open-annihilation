@@ -126,18 +126,14 @@ read_clauses(Cursor& cursor, std::size_t count, std::vector<Clause>& out, std::s
         auto& rules = scenario.players[player_index].rules;
         rules.resize(rule_count);
         for (std::size_t rule_index = 0; rule_index < rule_count; ++rule_index) {
-            if (auto error = cursor.need(sizeof(uint32_t) * 2, at, "truncated scenario rule"))
-                return *error;
-            const auto conditions = static_cast<std::size_t>(load_le32(cursor.bytes.data() + at));
-            const auto actions =
-                static_cast<std::size_t>(load_le32(cursor.bytes.data() + at + sizeof(uint32_t)));
-            if (auto error =
-                    read_clauses(cursor, conditions, rules[rule_index].conditions, clauses_left);
-                error)
-                return error;
-            if (auto error = read_clauses(cursor, actions, rules[rule_index].actions, clauses_left);
-                error)
-                return error;
+            // Each list has its own count in front of it.
+            for (auto* list : {&rules[rule_index].conditions, &rules[rule_index].actions}) {
+                if (auto error = cursor.need(sizeof(uint32_t), at, "truncated scenario rule"))
+                    return *error;
+                const auto count = static_cast<std::size_t>(load_le32(cursor.bytes.data() + at));
+                if (auto error = read_clauses(cursor, count, *list, clauses_left); error)
+                    return error;
+            }
         }
     }
     if (auto error = cursor.need(sizeof(uint32_t), at, "truncated scenario trigger count"))
@@ -251,7 +247,7 @@ ParseResult parse(std::span<const uint8_t> bytes) {
     if (auto error = read_tail(cursor, scenario)) {
         scenario.players.clear();
         scenario.triggers.clear();
-        (void)error;
+        scenario.rules_unread = true;
     }
     return {std::move(scenario), std::nullopt};
 }

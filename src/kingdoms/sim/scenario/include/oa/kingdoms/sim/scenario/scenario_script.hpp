@@ -90,6 +90,36 @@ struct RulePackingStore {
 /// @param kept the two lists of clauses from the map
 void sim_pack_rule(void* context, map::PackedPair* out, const map::KeptPair* kept) noexcept;
 
+/// What a condition of a map rule asks. Codes 20 and above 26 ask nothing and fail.
+enum class ConditionCode : int32_t {
+    starting = 0,
+    after_time = 1,
+    before_time = 2,
+    counter_above = 3,
+    counter_below = 4,
+    kills_above = 5,
+    kills_below = 6,
+    most_kills = 7,
+    fewest_kills = 8,
+    losses_above = 9,
+    losses_below = 10,
+    most_losses = 11,
+    fewest_losses = 12,
+    most_in_area = 13,
+    fewest_in_area = 14,
+    area_above = 15,
+    area_below = 16,
+    variable_above = 17,
+    variable_below = 18,
+    always = 19,
+    enemies_below = 21,
+    enemies_above = 22,
+    chance = 23,
+    mana_below = 24,
+    mana_above = 25,
+    side = 26
+};
+
 #pragma pack(push, 1)
 
 /// Percentages and veteran level shared by units of this type.

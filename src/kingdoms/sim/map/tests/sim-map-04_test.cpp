@@ -71,9 +71,9 @@ using oa::kingdoms::sim::map::stamp_sight_disk;
 
 constexpr int32_t kept_pair_cap = 32;
 constexpr int32_t area_cap = 32;
-constexpr int32_t entry_cap = 8;
+constexpr int32_t entry_cap = 16;
 constexpr int32_t seat_cap = 10;
-constexpr int32_t note_cap = 4;
+constexpr int32_t note_cap = 256;
 constexpr int32_t name_cap = 256;
 constexpr int32_t slot_cap = 10;
 

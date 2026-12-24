@@ -168,7 +168,8 @@ int32_t MatchWalk::level(const KingdomsUnit& unit) const {
 
 void MatchWalk::present_unit(KingdomsUnit& unit) const {
     namespace scenario = sim::scenario;
-    if (map_script.kind == scenario::MapScriptKind::plain)
+    if (map_script.kind == scenario::MapScriptKind::plain ||
+        map_script.kind == scenario::MapScriptKind::scenario)
         return;
     if (map_script.kind != scenario::MapScriptKind::cob || !events)
         not_implemented("scripted map unit event");

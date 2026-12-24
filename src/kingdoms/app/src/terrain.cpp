@@ -13,6 +13,7 @@
 #include "oa/formats/hpi.hpp"
 #include "oa/formats/ota.hpp"
 #include "oa/formats/palette_sets.hpp"
+#include "oa/formats/tdf.hpp"
 #include "oa/formats/tnt.hpp"
 #include "oa/kingdoms/present/blit.hpp"
 #include "oa/kingdoms/present/output.hpp"
@@ -228,6 +229,14 @@ std::string map_stem(std::string_view path) {
             name.remove_suffix(4);
     }
     return std::string(name);
+}
+
+bool map_has_script(
+    const AssetStore& store, std::string_view name, const std::filesystem::path& downloads
+) {
+    MapFiles files;
+    return files.open(store, std::string(name), nullptr, true, downloads).empty() &&
+           formats::tdf::parse_int(files.parsed.metadata->has_scenario.c_str()) != 0;
 }
 
 std::string measure_map(

@@ -434,6 +434,20 @@ struct ChapterLoad {
     std::optional<sim::script::program::ScriptOwner> owner{};
 };
 
+/// The scenario file of a network match and the room its rules need.
+struct ScenarioLoad {
+    std::vector<uint8_t> file{};
+    std::size_t at{}; ///< where the next read starts
+    std::vector<sim::scenario::ScenarioType> types{};
+    std::vector<sim::scenario::ScenarioUnit> units{};
+    std::vector<sim::map::AreaLoadRecord> areas{};
+    std::vector<sim::scenario::ScenarioCount> counts{};
+    std::vector<sim::map::PackedRule> conditions{};
+    std::vector<sim::map::TypedField> actions{};
+    sim::scenario::RulePackingStore packing{};
+    sim::map::CellHeightHooks heights{};
+};
+
 /// A model's wake uses one node per reserved vertex plus a sentinel.
 /// Slot zero terminates the free list. All three passes use the same ring.
 struct ModelWake {
@@ -1006,6 +1020,7 @@ struct Setup {
     std::vector<scenario::ScenarioMarker> markers =
         std::vector<scenario::ScenarioMarker>(occupied_seats);
     scenario::ActiveMapScript script{};
+    std::optional<ScenarioLoad> scenario{};
     goals::Controller objectives{};
     outcome::EndState end{};
     outcome::EndHooks end_hooks{};
@@ -1457,8 +1472,38 @@ int32_t spell_damage(void* owner, const KingdomsWeapon& spell, const KingdomsUni
 /// The unit type a mission script's name stands for, zero for none.
 uint16_t mission_type(void* owner, const char* name);
 
+/// The size of an installed file a mission names, zero for a missing one.
+int32_t mission_file_length(void* owner, const char* path);
+
+/// The definition of the unit a mission names, null for none.
+const KingdomsUnitDef* find_mission_definition(void* owner, const char* name);
+
+/// The heights of the ground under a structure a mission places.
+sim::map::CellHeightHooks footprint_heights(Setup& setup);
+
 /// Binds the mission's program and both placement passes to the live match.
 void bind_story(Setup& setup);
+
+// Defined in match_scenario.cpp.
+
+/// Prepares the scenario of a network match's map, when the room uses it.
+///
+/// A map without a scenario, or a room that turned map scripts off, leaves the
+/// match with its plain starts.
+///
+/// @param[in,out] setup match whose rules, map and unit types are chosen
+/// @param[out] out line naming the script
+/// @return empty on success, otherwise why the script cannot be played
+std::string bind_scenario(Setup& setup, std::ostream& out);
+
+/// Places the scenario's units for this machine's seats and runs its first rules.
+void start_scenario(Setup& setup);
+
+/// Runs the scenario's rules when a new second of the match has begun.
+void run_scenario(Setup& setup);
+
+/// Gives a placed unit the strength and level the scenario sets for its type.
+void scale_scenario_unit(Setup& setup, KingdomsUnit& unit);
 
 // Defined in match_load.cpp.
 
@@ -2479,6 +2524,9 @@ void word(sha::Hasher& hash, uint32_t value);
 void hash_pool(sha::Hasher& hash, const Setup& setup);
 
 // Defined in runtime_checks.cpp.
+
+/// The slot of the seat's first living unit, zero for none.
+uint32_t first_live_slot(const KingdomsPlayer& seat, std::span<const KingdomsUnit> slots) noexcept;
 
 /// The slot of the seat's first living unit of a type, zero for none.
 uint32_t live_type_slot(

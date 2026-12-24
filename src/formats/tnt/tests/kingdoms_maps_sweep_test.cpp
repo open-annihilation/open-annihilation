@@ -119,6 +119,10 @@ void parse_entry(
         note_failure(counts, path, parsed.error ? parsed.error->message : "scenario");
         return;
     }
+    if (parsed.scenario->rules_unread) {
+        note_failure(counts, path, "the scenario's rules were not read");
+        return;
+    }
     ++counts.crt;
 }
 

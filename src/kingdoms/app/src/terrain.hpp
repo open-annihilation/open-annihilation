@@ -197,6 +197,15 @@ struct MapMeasure {
     std::size_t starts{}; ///< players it has a start for, zero for a chapter's map
 };
 
+/// Tells whether a map a network room can play has a script of its own.
+///
+/// @param store the installation with its archives mounted
+/// @param name the map's name, without folder or extension
+/// @param downloads the folder of fetched maps
+[[nodiscard]] bool map_has_script(
+    const AssetStore& store, std::string_view name, const std::filesystem::path& downloads
+);
+
 /// Reads the size of an installed map and the players it has room for.
 ///
 /// @param store the installation with its archives mounted

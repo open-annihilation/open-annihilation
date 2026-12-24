@@ -69,6 +69,23 @@ void note_castle_picture(Setup& state) {
     }
 }
 
+/// Finds the seat's first living unit that `wanted` accepts, or zero.
+template <class Wanted>
+uint32_t find_live_slot(
+    const KingdomsPlayer& seat, std::span<const KingdomsUnit> slots, Wanted wanted
+) noexcept {
+    if (!seat.occupied || !seat.units_begin || seat.units_begin > seat.units_end ||
+        seat.units_end >= slots.size())
+        return 0;
+    for (size_t i = seat.units_begin; i <= seat.units_end; ++i) {
+        const auto& unit = slots[i];
+        if ((unit.flags & OA_KINGDOMS_UNIT_ALIVE) && unit.slot_index == i &&
+            unit.seat_byte == seat.index && unit.health > 0 && wanted(unit))
+            return unit.slot_index;
+    }
+    return 0;
+}
+
 } // namespace
 
 namespace match_calls {
@@ -76,16 +93,15 @@ namespace match_calls {
 uint32_t live_type_slot(
     const KingdomsPlayer& seat, std::span<const KingdomsUnit> slots, uint32_t type
 ) noexcept {
-    if (!seat.occupied || !type || !seat.units_begin || seat.units_begin > seat.units_end ||
-        seat.units_end >= slots.size())
+    if (!type)
         return 0;
-    for (size_t i = seat.units_begin; i <= seat.units_end; ++i) {
-        const auto& unit = slots[i];
-        if ((unit.flags & OA_KINGDOMS_UNIT_ALIVE) && unit.slot_index == i &&
-            unit.seat_byte == seat.index && unit.type_index == type && unit.health > 0)
-            return unit.slot_index;
-    }
-    return 0;
+    return find_live_slot(seat, slots, [type](const KingdomsUnit& unit) {
+        return unit.type_index == type;
+    });
+}
+
+uint32_t first_live_slot(const KingdomsPlayer& seat, std::span<const KingdomsUnit> slots) noexcept {
+    return find_live_slot(seat, slots, [](const KingdomsUnit&) { return true; });
 }
 
 bool issue_ground_order(

@@ -357,8 +357,6 @@ std::string check_match(
     if (battle && (battle->rules.unit_modulus < OA_KINGDOMS_UNIT_MODULUS_MIN ||
                    battle->rules.unit_modulus > max_seat_units))
         return "Invalid unit limit.";
-    if (!story && !metadata.has_scenario.empty() && metadata.has_scenario != "0")
-        return "A scripted map cannot use fixed skirmish starts.";
     auto state = lan ? nullptr : std::make_unique<MatchState>();
     auto setup = std::make_unique<Setup>(store, lan ? lan->state() : *state);
     setup->owned_state = std::move(state);
@@ -805,6 +803,10 @@ std::string check_match(
     out << "Play area: " << area.x2 - area.x1 + 1 << 'x' << area.y2 - area.y1 + 1 << " pixels.\n";
     if (story)
         bind_story(*setup);
+    else if (lan || watch) {
+        if (auto error = bind_scenario(*setup, out); !error.empty())
+            return error;
+    }
     uint32_t local_slot = 0;
     const auto pending = ui_start_match_loading(*setup, out);
     if (setup->resume_loaded && !setup->load_failure.empty())
@@ -814,6 +816,12 @@ std::string check_match(
             return "The network match did not finish loading." + pending;
         if (auto error = report_network_starts(*setup, lan_seats, out); !error.empty())
             return error;
+    }
+    const bool scripted = setup->script.kind == scenario::MapScriptKind::scenario;
+    if (lan && scripted) {
+        if (auto error = lan->enter_scripted_battle(); !error.empty())
+            return error;
+    } else if (lan) {
         // Each other player's monarch is the commander of that player's side.
         const auto& script = setup->load.script_hooks.owner;
         std::array<uint16_t, OA_KINGDOMS_PLAYER_COUNT> commanders{};
@@ -886,6 +894,12 @@ std::string check_match(
             // Match start names every seat. A seat with no player has no commander.
             if (!seat.occupied || seat.status == 0)
                 continue;
+            // A map's script starts a player with any units, or with none yet.
+            if (scripted) {
+                if (i == game.local_seat)
+                    local_slot = first_live_slot(seat, setup->slots);
+                continue;
+            }
             const auto side = script.player_info(script.context, seat)->side;
             const auto id = script.type_id(script.context, game.sides[side].commander);
             if (lan && !lan->own_seat(static_cast<uint8_t>(i))) {

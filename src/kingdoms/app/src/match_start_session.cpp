@@ -221,13 +221,16 @@ void bind_session(Setup& setup) {
             [](void* context) { return display_clock(match(context)); }
         );
     };
-    env.calls.notify_placed = [](void* owner, KingdomsUnit&) {
+    env.calls.notify_placed = [](void* owner, KingdomsUnit& unit) {
         // Plain and COB maps do nothing at placement. The unit walk sends
         // UnitCreated after the unit script runs, even for reinforcements
         // spawned by a map command that is still on the script stack.
-        const auto kind = match(owner).script.kind;
-        if (kind != scenario::MapScriptKind::plain && kind != scenario::MapScriptKind::cob)
-            records::not_implemented("scenario unit placement");
+        auto& state = match(owner);
+        const auto kind = state.script.kind;
+        if (kind == scenario::MapScriptKind::scenario)
+            scale_scenario_unit(state, unit);
+        else if (kind != scenario::MapScriptKind::plain && kind != scenario::MapScriptKind::cob)
+            records::not_implemented("scripted map unit placement");
     };
     env.calls.notify_removed = [](void* owner, KingdomsUnit& unit) {
         auto& state = match(owner);
@@ -237,6 +240,8 @@ void bind_session(Setup& setup) {
             map_script::sim_script_unit_destroyed(
                 state.script.holder, unit, state.load.script_hooks.owner
             );
+        else if (state.script.kind == scenario::MapScriptKind::scenario)
+            scenario::sim_count_scenario_unit(state.script.cart, unit);
         else if (state.script.kind != scenario::MapScriptKind::plain)
             records::not_implemented("scripted map unit removal");
     };
@@ -548,7 +553,9 @@ void bind_session(Setup& setup) {
         auto* machine =
             state.chapter && state.chapter->owner ? &state.chapter->owner->machine : nullptr;
         state.script.holder.script.create_height = 0;
-        if (!tick_skirmish_map(state.script, machine)) {
+        if (state.script.kind == scenario::MapScriptKind::scenario)
+            run_scenario(state);
+        else if (!tick_skirmish_map(state.script, machine)) {
             if (state.chapter && state.chapter->command_error)
                 records::not_implemented(state.chapter->command_error);
             records::not_implemented("scripted map tick");

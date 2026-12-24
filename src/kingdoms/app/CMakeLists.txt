@@ -30,7 +30,7 @@ target_sources(oa-kingdoms-app PRIVATE src/runtime_startup.cpp src/runtime_prese
   src/runtime_map_side_check.cpp)
 # The battle's own jobs: match_*.cpp binds the simulation, and each runtime_*.cpp
 # does the job of the other game's file of that name.
-target_sources(oa-kingdoms-app PRIVATE src/match_setup.cpp src/match_story.cpp src/match_load.cpp
+target_sources(oa-kingdoms-app PRIVATE src/match_setup.cpp src/match_story.cpp src/match_scenario.cpp src/match_load.cpp
   src/match_unit_hooks.cpp src/match_models.cpp src/match_sound.cpp src/match_ground.cpp
   src/match_paths.cpp src/match_orders.cpp src/match_construction.cpp src/match_ground_order.cpp
   src/match_feature_orders.cpp
@@ -74,7 +74,7 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-platform-screen-reader oa-app-sh
   oa-kingdoms-ui-screens-multiplayer oa-kingdoms-ui-multiplayer oa-app-shell-user-folder
   oa-app-shell-web-address oa-app-shell-window-icon oa-platform-game-installs
   oa-app-shell-settings-store oa-app-shell-graphics-packs oa-app-shell-render-policy
-  oa-kingdoms-ui-frontend oa-kingdoms-netgame-lobby oa-kingdoms-ui-text oa-formats-ota oa-formats-tnt oa::formats::tdf
+  oa-kingdoms-ui-frontend oa-kingdoms-netgame-lobby oa-kingdoms-ui-text oa-formats-ota oa-formats-crt oa-formats-tnt oa::formats::tdf
   oa-kingdoms-ui-screens-loadsave
   oa-kingdoms-platform oa-kingdoms-data-campaign oa-kingdoms-data-languages
   oa-kingdoms-data-mods
@@ -1238,6 +1238,16 @@ if(BUILD_TESTING)
     if(TEST native-kingdoms-room-rules)
       set_tests_properties(native-kingdoms-room-rules PROPERTIES TIMEOUT 300)
     endif()
+    # Three games play a map whose script gives each player an army and more men as time goes
+    # by, and end with the same units. The box that turns the script off works, and it stays
+    # clear on a map without one.
+    oa_add_kingdoms_native_check(native-kingdoms-map-scripts ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_map_scripts.py"
+      --scratch "${oa_kingdoms_checks}/map-scripts"
+      -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --headless-check)
+    if(TEST native-kingdoms-map-scripts)
+      set_tests_properties(native-kingdoms-map-scripts PROPERTIES TIMEOUT 300)
+    endif()
     # The host of a room of three puts one guest out and plays the other. The guest who was
     # put out is told so and comes back to the list of games.
     oa_add_kingdoms_native_check(native-kingdoms-room-reject ${Python3_EXECUTABLE}
@@ -1331,7 +1341,7 @@ if(BUILD_TESTING)
       set_tests_properties(native-kingdoms-headless-click PROPERTIES TIMEOUT 600)
     endif()
     oa_kingdoms_hosting_checks(native-kingdoms-lan-match native-kingdoms-lan-computers
-      native-kingdoms-lan-beaten
+      native-kingdoms-lan-beaten native-kingdoms-map-scripts
       native-kingdoms-lan-failure native-kingdoms-lan-players native-kingdoms-lan-captures
       native-kingdoms-headless-click native-kingdoms-network-menu)
 

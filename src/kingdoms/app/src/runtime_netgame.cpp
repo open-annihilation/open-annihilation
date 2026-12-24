@@ -419,6 +419,7 @@ bool connect_room(
         return ask_password(runtime, *lan.selection());
     if (!list_room_maps(runtime))
         return false;
+    bind_map_scripts(runtime, lan);
     if (records_network_games(runtime))
         lan.listen();
     runtime.recording_name.clear();
@@ -572,6 +573,7 @@ bool drive_war_room_launch(Runtime& runtime) {
     room->read_drop_rule(runtime.options);
     if (!list_room_maps(runtime))
         return launch_failed(runtime, "The installed maps could not be listed.");
+    bind_map_scripts(runtime, *room);
     const auto bind = oa::platform::environment_value("OA_KINGDOMS_BIND_ADDRESS");
     const std::string local = bind.value_or("");
     std::string target, advertised;

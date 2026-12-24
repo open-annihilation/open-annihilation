@@ -326,8 +326,8 @@ typedef struct KingdomsPlayer {
     uint8_t share_with[OA_KINGDOMS_PLAYER_COUNT];  /* ? nonzero: this seat shares with that seat */
     uint8_t team_seat[OA_KINGDOMS_PLAYER_COUNT];   /* ? one byte per seat on the same team */
     uint8_t team_follow[OA_KINGDOMS_PLAYER_COUNT]; /* second row of team marks */
-    uint8_t block_after_team_seat[1];              /* carried with the seat */
-    oa_ref32 float_object;                         /* KingdomsPlayerPool */
+    uint8_t defeated;      /* set once a map script has defeated the seat; its rules then rest */
+    oa_ref32 float_object; /* KingdomsPlayerPool */
 } KingdomsPlayer;
 
 /* Samples taken around the simulation step. Embedded in the match state.
@@ -776,7 +776,7 @@ OA_ASSERT_OFFSET(KingdomsPlayer, roster_flag, 0xec);
 OA_ASSERT_OFFSET(KingdomsPlayer, share_with, 0xed);
 OA_ASSERT_OFFSET(KingdomsPlayer, team_seat, 0xf7);
 OA_ASSERT_OFFSET(KingdomsPlayer, team_follow, 0x101);
-OA_ASSERT_OFFSET(KingdomsPlayer, block_after_team_seat, 0x10b);
+OA_ASSERT_OFFSET(KingdomsPlayer, defeated, 0x10b);
 OA_ASSERT_OFFSET(KingdomsPlayer, float_object, 0x10c);
 
 OA_ASSERT_SIZE(KingdomsPhaseTimer, 0x1f0c);

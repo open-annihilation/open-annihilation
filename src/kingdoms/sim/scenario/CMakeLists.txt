@@ -10,7 +10,8 @@ add_library(oa-kingdoms-sim-scenario
   src/sim-mission-04.cpp
   src/sim-mission-05.cpp
   src/sim-mission-07.cpp
-  src/sim-mission-08.cpp)
+  src/sim-mission-08.cpp
+  src/scenario_rules.cpp)
 add_library(oa::kingdoms::sim::scenario ALIAS oa-kingdoms-sim-scenario)
 target_include_directories(oa-kingdoms-sim-scenario PUBLIC include)
 target_link_libraries(oa-kingdoms-sim-scenario
@@ -73,4 +74,9 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-sim-scenario-units-test
     PRIVATE oa-kingdoms-sim-scenario oa-test-support oa-options)
   add_test(NAME kingdoms-sim-scenario-units COMMAND oa-kingdoms-sim-scenario-units-test)
+
+  add_executable(oa-kingdoms-sim-scenario-rules-test tests/scenario_rules_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-scenario-rules-test
+    PRIVATE oa-kingdoms-sim-scenario oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-scenario-rules COMMAND oa-kingdoms-sim-scenario-rules-test)
 endif()

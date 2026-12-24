@@ -111,7 +111,7 @@ void net_init_named_seat(
         seat.team_seat[slot] = remote::team_mark_set;
         seat.team_follow[slot] = remote::team_mark_set;
     }
-    std::memset(seat.block_after_team_seat, 0, sizeof seat.block_after_team_seat);
+    seat.defeated = 0;
 
     required(hooks.set_status, "set_status")(hooks.context, seat, controller);
     seat.index = slot;

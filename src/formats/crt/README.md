@@ -7,7 +7,9 @@ Zero or less reads none. Placed units follow as a signed count of 0x238-byte
 records, with two 256-byte texts, a signed cell at offset 512, a signed cell
 at offset 520, and the fourteen words that begin at offset 512. Zero or less
 reads no units. Bytes after the units are player rules and named trigger
-regions when that tail fits. A tail that does not fit is left unread. A
+regions when that tail fits. A rule is a count of conditions, the conditions,
+a count of actions and the actions. A tail that does not fit is left unread,
+and `rules_unread` says so. A
 56-byte multiplayer stub (no units, nine players with no rules, no triggers)
 parses.
 

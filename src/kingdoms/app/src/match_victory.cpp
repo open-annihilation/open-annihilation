@@ -293,6 +293,9 @@ void bind_player_status(Setup& setup) {
     status.finish.clock.seconds = elapsed;
     status.finish.victory = [](void* owner, int32_t) { report_result(match(owner), "Victory"); };
     status.finish.defeat = [](void* owner, int32_t) { report_result(match(owner), "Defeat"); };
+    status.finish.store_defeat = [](void*, KingdomsPlayer& player, uint8_t defeated) {
+        player.defeated = defeated;
+    };
     status.finish.sweep_enabled = [](void* owner) -> uint8_t {
         return skirmish_map_sweep(match(owner).script);
     };

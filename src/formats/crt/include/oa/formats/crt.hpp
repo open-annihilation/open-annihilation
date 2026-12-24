@@ -94,8 +94,10 @@ struct Scenario {
     uint32_t leading_count{};
     std::vector<NameRecord> names;
     std::vector<Unit> units;
+    /// Rules of every player first, then of each player alone.
     std::vector<Player> players;
     std::vector<Trigger> triggers;
+    bool rules_unread{}; ///< bytes follow the units, and they are not whole rules and triggers
 };
 
 enum class ErrorCode {
@@ -126,9 +128,10 @@ struct ParseResult {
 /// signed name-record count: a positive count reads that many records, and
 /// zero or less reads none. The unit count is signed the same way. Units are
 /// 0x238 bytes each. Bytes after the units are player rules and trigger
-/// regions when that tail fits. A tail that does not fit is left unread and
-/// does not fail the parse. A file that ends on the unit list has neither
-/// rules nor triggers.
+/// regions when that tail fits. A rule is a count of conditions, the
+/// conditions, a count of actions and the actions. A tail that does not fit is
+/// left unread, which the scenario says, and does not fail the parse. A file
+/// that ends on the unit list has neither rules nor triggers.
 ///
 /// @param bytes the whole file
 /// @return the scenario, or the first error and its offset

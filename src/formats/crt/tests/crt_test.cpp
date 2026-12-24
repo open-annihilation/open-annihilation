@@ -9,6 +9,7 @@
 #include "oa/test/check.hpp"
 
 #include <cstdint>
+#include <initializer_list>
 #include <string>
 #include <vector>
 
@@ -186,8 +187,57 @@ void test_refusals() {
 
 } // namespace
 
+/// A rule states the count of each of its lists right in front of that list.
+void test_rules() {
+    auto bytes = signature();
+    append32(bytes, 0);
+    append32(bytes, 0);
+    append32(bytes, 1);
+    append32(bytes, 1);
+    const auto add_clauses = [&bytes](std::initializer_list<uint32_t> opcodes) {
+        append32(bytes, static_cast<uint32_t>(opcodes.size()));
+        for (const auto opcode : opcodes) {
+            const auto at = bytes.size();
+            bytes.resize(at + layout::clause_bytes);
+            put32(bytes, at, opcode);
+            bytes[at + 4] = '7';
+        }
+    };
+    add_clauses({16, 21});
+    add_clauses({6});
+    append32(bytes, 1);
+    const auto area_at = bytes.size();
+    bytes.resize(area_at + layout::trigger_bytes);
+    bytes[area_at] = 'A';
+    put32(bytes, area_at + layout::unit_name_bytes + 12, 40);
+    const auto result = oa::formats::crt::parse(bytes);
+    OA_CHECK(result.ok());
+    if (!result.ok())
+        return;
+    const auto& scenario = *result.scenario;
+    OA_CHECK(!scenario.rules_unread);
+    OA_CHECK(scenario.players.size() == 1 && scenario.triggers.size() == 1);
+    if (scenario.players.size() != 1 || scenario.triggers.size() != 1)
+        return;
+    OA_CHECK(scenario.triggers[0].name == "A" && scenario.triggers[0].bottom == 40);
+    const auto& rules = scenario.players[0].rules;
+    OA_CHECK(rules.size() == 1);
+    if (rules.size() != 1)
+        return;
+    OA_CHECK(rules[0].conditions.size() == 2 && rules[0].actions.size() == 1);
+    if (rules[0].conditions.size() != 2 || rules[0].actions.size() != 1)
+        return;
+    OA_CHECK(rules[0].conditions[0].opcode == 16 && rules[0].conditions[1].opcode == 21);
+    OA_CHECK(rules[0].actions[0].opcode == 6 && rules[0].actions[0].arguments[0][0] == '7');
+
+    bytes.pop_back();
+    const auto cut = oa::formats::crt::parse(bytes);
+    OA_CHECK(cut.ok() && cut.scenario->rules_unread && cut.scenario->players.empty());
+}
+
 int main() {
     test_stub();
+    test_rules();
     test_one_unit();
     test_name_records();
     test_negative_counts();

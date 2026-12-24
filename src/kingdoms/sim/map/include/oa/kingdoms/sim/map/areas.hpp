@@ -50,10 +50,10 @@ inline constexpr int32_t area_pair_limit = 32;
 
 /// How many 324-byte entries one side of a kept pair holds.
 ///
-/// Nothing in the program caps a run of entries. The largest run recorded
-/// for this load is 4. The store holds 8, a margin of 4. Shipped scenario
-/// archives were not unpacked.
-inline constexpr int32_t area_entry_limit = 8;
+/// Nothing in the program caps a run of entries. The longest run in a shipped
+/// scenario is the 11 actions of one rule of Frey River Plain. The store holds
+/// 16, a margin of 5.
+inline constexpr int32_t area_entry_limit = 16;
 
 /// How many load records one caller holds.
 ///
@@ -64,9 +64,17 @@ inline constexpr int32_t seat_record_limit = 10;
 
 /// How many five-byte notes one load record holds.
 ///
-/// Nothing in the program caps the note list. This routine appends one note.
-/// The store holds 4, a margin of 3 over that one note.
-inline constexpr int32_t seat_note_limit = 4;
+/// Nothing in the program caps the note list. The load appends one note, and a
+/// rule adds one only for a code the list does not hold. A code is one byte, so
+/// the store holds one note for each.
+inline constexpr int32_t seat_note_limit = 256;
+
+/// How many nine-byte counters one load record holds.
+///
+/// Nothing in the program caps the counter list. A rule adds a counter only for
+/// a number the list does not hold, and each action names one number, so the
+/// store holds one counter for each action a seat can keep.
+inline constexpr int32_t seat_counter_limit = area_pair_limit * area_entry_limit;
 
 /// Slots of two lists built with the load record. The setup walks ten.
 inline constexpr int32_t member_slot_count = 10;
@@ -179,7 +187,8 @@ OA_ASSERT_SIZE(MemberSlot, 0x20);
 /// The 392-byte load record: a seat, four lists, and ten slots of two lists.
 struct AreaLoadHeader {
     int32_t seat{};
-    uint8_t pad_after_seat[4]{};
+    uint8_t starting{}; ///< set while the rules run for the first time
+    uint8_t pad_after_starting[3]{};
     ListHeader areas{};
     ListHeader pairs{};
     ListHeader nines{};
@@ -197,11 +206,22 @@ struct SeatNote {
 
 OA_ASSERT_SIZE(SeatNote, 5);
 
+/// A numbered counter the rules set. It moves by one each second.
+struct SeatCounter {
+    int32_t number{};
+    uint8_t counts_up{}; ///< zero counts down
+    int32_t value{};
+};
+
+OA_ASSERT_SIZE(SeatCounter, 9);
+OA_ASSERT_OFFSET(SeatCounter, counts_up, 4);
+OA_ASSERT_OFFSET(SeatCounter, value, 5);
+
 #pragma pack(pop)
 
 /// One load record. The 392-byte header is the record the program appends.
-/// The areas, packed pairs and notes it appends to sit in the stores after
-/// that header. The nine-byte list and the ten slots are headers only.
+/// The areas, packed pairs, notes and counters it appends to sit in the stores
+/// after that header. The ten slots are headers only.
 struct AreaLoadRecord {
     AreaLoadHeader head{};
     AreaRecord areas[area_record_limit]{};
@@ -210,6 +230,8 @@ struct AreaLoadRecord {
     int32_t packed_count{};
     SeatNote notes[seat_note_limit]{};
     int32_t note_count{};
+    SeatCounter counters[seat_counter_limit]{};
+    int32_t counter_count{};
 };
 
 OA_ASSERT_OFFSET(AreaLoadRecord, areas, 0x188);

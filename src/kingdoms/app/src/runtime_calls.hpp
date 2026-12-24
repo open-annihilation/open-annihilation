@@ -465,6 +465,9 @@ bool open_room_map(Runtime& runtime);
 /// name, then the packages by file name, with those other players have sent.
 bool list_room_maps(Runtime& runtime);
 
+/// Lets a room ask which of those maps have a script.
+void bind_map_scripts(Runtime& runtime, LanRoom& room);
+
 /// Fills the seats and the match rules of the network room. The screen gives their positions in panel
 /// coordinates, even inside a group or the map list.
 bool prepare_setup(Runtime& runtime);

@@ -5,6 +5,7 @@
 
 #include "oa/kingdoms/sim/scenario.hpp"
 
+#include "scattered_point.hpp"
 #include "oa/base/game_math.hpp"
 #include "oa/base/game_math/wrap.hpp"
 #include "oa/base/rand15.hpp"
@@ -35,12 +36,6 @@ using map_script::ViewOrigin;
 using map::CellPoint;
 using map_script::mission_skip;
 using map_script::trigger_slot_count;
-
-/// Inset from the map edge before a random multiplayer start is drawn.
-constexpr uint32_t start_inset = 0xa0;
-
-/// Added to a random start draw before it is shifted into 16.16.
-constexpr uint32_t start_margin = 0x50;
 
 /// Multiplayer finish arguments.
 constexpr int32_t finish_first = 6;
@@ -159,18 +154,6 @@ void place_commander(
     return require(hooks.marker_point, "start marker")(hooks.context, game, point, index) != 0;
 }
 
-void scatter_start(KingdomsGame& game, uint32_t& minstd_state, CellPoint& point) {
-    const uint32_t across = oa::base::game_math::random_bounded(
-        minstd_state, static_cast<uint32_t>(game.map_pixels_x) - start_inset
-    );
-    const uint32_t down = oa::base::game_math::random_bounded(
-        minstd_state, static_cast<uint32_t>(game.map_pixels_y) - start_inset
-    );
-    point.x = static_cast<int32_t>((across + start_margin) << 16);
-    point.y = 0;
-    point.z = static_cast<int32_t>((down + start_margin) << 16);
-}
-
 [[nodiscard]] bool skirmish_seat(const KingdomsPlayer& player) {
     if (player.occupied == 0)
         return false;
@@ -213,7 +196,7 @@ void place_multiplayer(
             continue;
         CellPoint point{};
         if (!marker_or_missing(hooks, game, point, player.roster_flag))
-            scatter_start(game, minstd_state, point);
+            point = scattered_point(game, minstd_state);
         if (player.occupied != 0 && player.status == 1)
             remembered = point;
         const uint16_t type = commander_type(game, hooks, player);

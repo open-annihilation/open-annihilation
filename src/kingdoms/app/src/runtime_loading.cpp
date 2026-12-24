@@ -218,8 +218,11 @@ std::string ui_start_match_loading(Setup& setup, std::ostream& out) {
         if (!setup.load_failure.empty())
             return " " + std::string(setup.load_failure);
         break;
+    case scenario::MapScriptKind::scenario:
+        start_scenario(setup);
+        break;
     default:
-        return " scenario_map_start";
+        return " map_start";
     }
     return {};
 }

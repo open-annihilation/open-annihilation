@@ -287,6 +287,12 @@ bool list_room_maps(Runtime& runtime) {
     return true;
 }
 
+void bind_map_scripts(Runtime& runtime, LanRoom& room) {
+    room.bind_map_scripts([&runtime](std::string_view map) {
+        return map_has_script(*runtime.store, map, runtime.user_folder);
+    });
+}
+
 /// Shows a network room in the panel just read.
 ///
 /// The network room and the War Room's room have the same rows and settings,
@@ -559,9 +565,12 @@ bool take_setup_input(Runtime& runtime, const MenuEvent& event) {
 } // namespace runtime_calls
 
 uint8_t skirmish_map_sweep(const sim::scenario::ActiveMapScript& script) noexcept {
+    // Only a scenario's own rules end its match, and a seat they defeat loses its units.
+    if (script.kind == scenario::MapScriptKind::scenario)
+        return 1;
     if (script.kind != scenario::MapScriptKind::plain &&
         script.kind != scenario::MapScriptKind::cob)
-        records::not_implemented("scenario map defeat");
+        records::not_implemented("map defeat");
     return 0;
 }
 

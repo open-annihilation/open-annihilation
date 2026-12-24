@@ -123,7 +123,7 @@ struct BattleKeyboard;
 class LanRoom;
 class GameSound;
 
-/// Returns the map script's defeat sweep policy for plain and COB maps.
+/// Tells whether a seat the map script defeats loses its units: only a scenario's does.
 [[nodiscard]] uint8_t skirmish_map_sweep(const sim::scenario::ActiveMapScript& script) noexcept;
 
 /// Restores the local interface defaults before snapping the game clock.

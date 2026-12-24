@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <iosfwd>
 #include <memory>
 #include <span>
@@ -276,12 +277,17 @@ class LanRoom {
     ///        second and list the answers already here, without waiting
     /// @return an error or an empty string after a successful search
     [[nodiscard]] std::string search(bool wait = true);
+    /// Tells the room which installed maps have a script, before it opens.
+    /// Without this no map has one.
+    /// @param has_script answers for a map's name as the room writes it
+    void bind_map_scripts(std::function<bool(std::string_view)> has_script);
     /// Opens the advertised game or joins the instance selected by search.
     /// @param maps installed names for the life of the room, empty for the opening exchange
     /// @return empty on success, otherwise a description of the problem
     [[nodiscard]] std::string connect(std::span<const std::string> maps = {});
     /// Publishes the host's selection and waits for the guest to return the same name.
-    /// Players who search for games from then on see the new map.
+    /// Players who search for games from then on see the new map. The map's script is
+    /// used when it has one.
     /// @param name installed map from the battle room list
     /// @return empty on success or the reason the change failed
     [[nodiscard]] std::string choose_map(std::string_view name);
@@ -317,7 +323,9 @@ class LanRoom {
     /// @param units units per player
     /// @return empty on success or the reason the change failed
     [[nodiscard]] std::string choose_units(int32_t units);
-    /// Publishes a change of one of the host's settings.
+    /// Publishes a change of one of the host's settings. The map's script can be used
+    /// only on a map that has one. While it is, the monarch, start, map and sight
+    /// settings stay as they are.
     /// @param name the setting's box in the room's panel
     /// @param ticked whether the box is ticked now
     /// @return empty on success or the reason the change failed
@@ -486,6 +494,9 @@ class LanRoom {
         sim::orders::ConstructionEnv& build,
         const std::array<uint16_t, OA_KINGDOMS_PLAYER_COUNT>& types
     );
+    /// Ends the loading of a battle whose map's script places the players' units.
+    /// @return empty once the battle can run, otherwise why it cannot
+    [[nodiscard]] std::string enter_scripted_battle();
     /// Flushes the room's active channels at the network step.
     /// @param now current scaled display time
     /// @param force send even when a channel is not due

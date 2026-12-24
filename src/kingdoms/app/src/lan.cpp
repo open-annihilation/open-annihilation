@@ -68,6 +68,7 @@
 #include <chrono>
 #include <vector>
 #include <cstring>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <ostream>
@@ -366,6 +367,10 @@ struct LanRoom::Room : MatchState {
     bool game_named{};
     bool map_named{}; ///< a launch named the map
     bool launched{};  ///< a launch named the rules
+    /// The battle still sends on the loading stream, until the others have begun it too.
+    bool opening_stream{};
+    /// Tells whether an installed map has a script. Without it none has.
+    std::function<bool(std::string_view)> has_script;
     /// A search that does not wait asks again this long after its last request.
     static constexpr uint32_t request_interval_ms = 1000;
     std::optional<uint32_t> asked{};
@@ -1835,10 +1840,13 @@ struct LanRoom::Room : MatchState {
             // A player can append its commander records to its last loaded
             // announcement. They wait until placement is bound, and so does
             // everything that player sends after them; the others' records
-            // go on arriving meanwhile.
+            // go on arriving meanwhile. A map's script can also speak or
+            // decide the match before it places a unit.
+            const bool opens = data[0] == placement ||
+                               (scripted() && (data[0] == chat || data[0] == match_finish));
             if (from < seat_limit &&
                 (!set_aside[from].empty() ||
-                 (stage == LanStage::loading && game.loaded_ack[from] && data[0] == placement))) {
+                 (stage == LanStage::loading && game.loaded_ack[from] && opens))) {
                 set_aside[from].emplace_back(data, data + length);
                 continue;
             }
@@ -1854,6 +1862,68 @@ struct LanRoom::Room : MatchState {
         received += " " + hex_bytes({data, 1});
         std::memcpy(bytes.data(), data, length);
         return length;
+    }
+
+    /// @return true when the host's battle runs its map's script
+    bool scripted() const {
+        return !(info[hosting ? local : host_seat].flags & OA_KINGDOMS_INFO_NO_MAP_SCRIPT);
+    }
+
+    /// Turns the map's script on for a map that has one, and off for any other.
+    void script_follows_map() {
+        auto& own = info[local];
+        const bool script = has_script && has_script(own.map_name);
+        own.flags = static_cast<uint8_t>(
+            script ? own.flags & ~OA_KINGDOMS_INFO_NO_MAP_SCRIPT
+                   : own.flags | OA_KINGDOMS_INFO_NO_MAP_SCRIPT
+        );
+    }
+
+    /// Applies the completed units other machines report: before the battle only each
+    /// player's commander, then whatever the battle builds.
+    void bind_completions() {
+        match.hooks.builder =
+            [](void* owner, KingdomsUnit* source, KingdomsUnit& unit, int32_t mode) {
+                auto& peer = *static_cast<Room*>(owner);
+                // A completion names a unit of the machine that sent it.
+                const auto from = peer.seat_of(peer.sender);
+                if (peer.events) {
+                    const auto& calls = peer.events->hooks;
+                    if (!peer.speaks_for(from, unit.seat_byte) ||
+                        (source && !peer.speaks_for(from, source->seat_byte)))
+                        peer.failed = true;
+                    else
+                        calls.builder(calls.context, source, unit, mode);
+                    return;
+                }
+                if (!peer.construction || !peer.other_player(from) || peer.commander_built[from] ||
+                    source != &unit || unit.slot_index != peer.commander_slots[from] ||
+                    unit.type_index != peer.commander_types[from]) {
+                    peer.failed = true;
+                    return;
+                }
+                sim::orders::sim_finish_construction(source, &unit, mode, *peer.construction);
+                // Completion clears the build fraction. Only the owner's state stream
+                // supplies current health for a remote unit.
+                if (unit.seat_byte != from || !(unit.flags & OA_KINGDOMS_UNIT_ALIVE) ||
+                    (unit.flags & OA_KINGDOMS_UNIT_DYING) || unit.build_remaining != 0.0f) {
+                    peer.failed = true;
+                    return;
+                }
+                peer.commander_built[from] = true;
+                if (std::ranges::all_of(peer.commander_built, [](bool built) { return built; }))
+                    peer.stage = LanStage::placed;
+            };
+    }
+
+    /// Sends the last loading records on the stream, then lets the battle's own go as
+    /// datagrams.
+    /// @return empty on success, otherwise the network error
+    std::string leave_loading() {
+        if (!flush())
+            return "The last loading records could not be sent.";
+        session::session_set_guaranteed(&connection, false);
+        return {};
     }
 
     /// @return true once the players' commander records can be applied
@@ -2776,9 +2846,16 @@ std::string LanRoom::take_recording_note() {
     return std::exchange(room->recording_note, {});
 }
 
+void LanRoom::bind_map_scripts(std::function<bool(std::string_view)> has_script) {
+    room->has_script = std::move(has_script);
+}
+
 std::string LanRoom::connect(std::span<const std::string> maps) {
     room->maps = maps;
     if (room->hosting) {
+        // A launch can ask for a script the map does not have.
+        if (!room->has_script || !room->has_script(room->info[Room::local].map_name))
+            room->script_follows_map();
         if (!room->open() || !room->advertise())
             return "Could not advertise the Kingdoms game.";
     } else if (!selection() || !session::session_join_game(&room->connection, room->instance))
@@ -2818,6 +2895,7 @@ std::string LanRoom::choose_map(std::string_view name) {
         return {};
     std::memset(current, 0, sizeof current);
     std::ranges::copy(room_map_name(name), current);
+    r.script_follows_map();
     if (r.stage == LanStage::ready)
         r.stage = LanStage::seated;
     r.began = sock::host_now_ms(&r.socket);
@@ -2873,10 +2951,18 @@ std::string LanRoom::choose_rule(std::string_view name, bool ticked) {
     auto rules = host_settings(own);
     if (!may_choose_rules() || !r.rows_open())
         return "Only the host can change the settings before play.";
+    // A map's script sets these itself, and their boxes are out of use beside it.
+    constexpr std::array<std::string_view, 4> scripted_rules{
+        "MonarchDeath", "StartLocations", "Mapping", "LineOfSight"
+    };
+    const auto named = [name](std::string_view rule) { return same_name(rule, name); };
+    if (r.scripted() && std::ranges::any_of(scripted_rules, named))
+        return {};
+    // Only a map with a script lets its box be ticked.
+    if (named("MapScript") && ticked && !(r.has_script && r.has_script(own.map_name)))
+        return {};
     if (!ui::screens_skirmish::change_rule(rules, name, ticked))
         return "The room has no such setting.";
-    // No map's script runs in a network battle yet, so the room does not promise one.
-    rules.disable_map_script = 1;
     store_settings(own, rules);
     if (!r.publish())
         return "Could not send the changed setting.";
@@ -3695,7 +3781,11 @@ bool LanRoom::dispatch(
         };
     if (pace == LanPace::locked)
         r.drop_left_early();
-    const bool ok = alone || (pace == LanPace::live ? r.catch_up() : r.keep_step());
+    bool ok = alone || (pace == LanPace::live ? r.catch_up() : r.keep_step());
+    if (ok && r.opening_stream && !r.entering_play()) {
+        r.opening_stream = false;
+        ok = r.leave_loading().empty();
+    }
     r.events = nullptr;
     r.match.scripts = {};
     r.match.death = nullptr;
@@ -3722,38 +3812,7 @@ std::string LanRoom::exchange_commanders(
     }
     r.commander_built[Room::local] = true;
     r.construction = &build;
-    r.match.hooks.builder =
-        [](void* owner, KingdomsUnit* source, KingdomsUnit& unit, int32_t mode) {
-            auto& peer = *static_cast<Room*>(owner);
-            // A completion names a unit of the machine that sent it.
-            const auto from = peer.seat_of(peer.sender);
-            if (peer.events) {
-                const auto& calls = peer.events->hooks;
-                if (!peer.speaks_for(from, unit.seat_byte) ||
-                    (source && !peer.speaks_for(from, source->seat_byte)))
-                    peer.failed = true;
-                else
-                    calls.builder(calls.context, source, unit, mode);
-                return;
-            }
-            if (!peer.construction || !peer.other_player(from) || peer.commander_built[from] ||
-                source != &unit || unit.slot_index != peer.commander_slots[from] ||
-                unit.type_index != peer.commander_types[from]) {
-                peer.failed = true;
-                return;
-            }
-            sim::orders::sim_finish_construction(source, &unit, mode, *peer.construction);
-            // Completion clears the build fraction. Only the owner's state stream
-            // supplies current health for a remote unit.
-            if (unit.seat_byte != from || !(unit.flags & OA_KINGDOMS_UNIT_ALIVE) ||
-                (unit.flags & OA_KINGDOMS_UNIT_DYING) || unit.build_remaining != 0.0f) {
-                peer.failed = true;
-                return;
-            }
-            peer.commander_built[from] = true;
-            if (std::ranges::all_of(peer.commander_built, [](bool built) { return built; }))
-                peer.stage = LanStage::placed;
-        };
+    r.bind_completions();
     r.began = sock::host_now_ms(&r.socket);
     while (stage() != LanStage::placed) {
         if (r.expired() || !r.flush() || !r.receive()) {
@@ -3762,11 +3821,19 @@ std::string LanRoom::exchange_commanders(
         }
     }
     r.construction = nullptr;
-    // Deliver the last loading records on the stream before switching to
-    // datagrams for live owner updates and placement reports.
-    if (!r.flush())
-        return "The last loading records could not be sent.";
-    session::session_set_guaranteed(&r.connection, false);
+    return r.leave_loading();
+}
+
+std::string LanRoom::enter_scripted_battle() {
+    auto& r = *room;
+    if (stage() != LanStage::loaded)
+        return "The network match did not finish loading.";
+    // A script gives each player any number of units, or none yet, so no one placement
+    // ends the loading. What the others sent waits for the battle's first tick. Updates
+    // sent as datagrams could overtake the placements on a machine that still loads.
+    r.bind_completions();
+    r.stage = LanStage::placed;
+    r.opening_stream = true;
     return {};
 }
 

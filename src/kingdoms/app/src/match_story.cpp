@@ -260,6 +260,30 @@ uint16_t mission_type(void* owner, const char* name) {
     return static_cast<uint16_t>(match(owner).load.script_hooks.owner.type_id(owner, name));
 }
 
+int32_t mission_file_length(void* owner, const char* path) {
+    if (!path)
+        return 0;
+    const auto length = match(owner).catalogue.files->file_size(path);
+    return length <= INT32_MAX ? static_cast<int32_t>(length) : 0;
+}
+
+const KingdomsUnitDef* find_mission_definition(void* owner, const char* name) {
+    auto& state = match(owner);
+    const auto id = state.load.script_hooks.owner.type_id(owner, name);
+    return id && id < static_cast<uint32_t>(state.env.def_count) ? &state.env.defs[id] : nullptr;
+}
+
+sim::map::CellHeightHooks footprint_heights(Setup& setup) {
+    sim::map::CellHeightHooks heights{};
+    heights.context = &setup;
+    heights.footprint_height = [](void* owner, const KingdomsUnitDef* def, uint32_t cell) {
+        auto& state = match(owner);
+        const auto& yard = state.types.units.at(def->id).assets.yard;
+        return sim::map::map_footprint_base_height(*def, yard.data(), cell, state.env.map);
+    };
+    return heights;
+}
+
 void bind_story(Setup& setup) {
     auto& hooks = setup.load.script_hooks;
     hooks.context = &setup;
@@ -275,12 +299,7 @@ void bind_story(Setup& setup) {
             for (int32_t i = 0; i < words.count; ++i)
                 words.words[static_cast<size_t>(i)] = ui::console::console_get_token(text, i, "");
         };
-    script.find_def = [](void* owner, const char* name) -> const KingdomsUnitDef* {
-        auto& state = match(owner);
-        const auto id = state.load.script_hooks.owner.type_id(owner, name);
-        return id && id < static_cast<uint32_t>(state.env.def_count) ? &state.env.defs[id]
-                                                                     : nullptr;
-    };
+    script.find_def = find_mission_definition;
     script.unit_seat = [](void* owner, const KingdomsUnit& unit) -> KingdomsPlayer* {
         if (!unit.seat || unit.seat > OA_KINGDOMS_PLAYER_RECORD_COUNT)
             return nullptr;
@@ -306,12 +325,7 @@ void bind_story(Setup& setup) {
     script.order_text = &commands;
     script.deaths = &setup.announcements.death;
     auto& heights = setup.chapter->heights;
-    heights.context = &setup;
-    heights.footprint_height = [](void* owner, const KingdomsUnitDef* def, uint32_t cell) {
-        auto& state = match(owner);
-        const auto& yard = state.types.units.at(def->id).assets.yard;
-        return sim::map::map_footprint_base_height(*def, yard.data(), cell, state.env.map);
-    };
+    heights = footprint_heights(setup);
     script.heights = &heights;
     setup.hooks.camera_start = [](void* owner) {
         auto& state = match(owner);
@@ -340,12 +354,7 @@ void bind_story(Setup& setup) {
         );
         std::swap(state.runtime_seed, state.load_seed);
     };
-    hooks.file_length = [](void* owner, const char* path) -> int32_t {
-        if (!path)
-            return 0;
-        const auto length = match(owner).catalogue.files->file_size(path);
-        return length <= INT32_MAX ? static_cast<int32_t>(length) : 0;
-    };
+    hooks.file_length = mission_file_length;
     hooks.file_bytes = setup.scripts.hooks.read;
     hooks.register_image = [](void* owner,
                               formats::cob::CobProgram&& image) -> formats::cob::CobProgram& {

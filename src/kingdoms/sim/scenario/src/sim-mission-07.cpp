@@ -6,8 +6,8 @@
 #include "oa/kingdoms/sim/scenario/scenario_script.hpp"
 
 #include "oa/kingdoms/sim/scenario.hpp"
+#include "scattered_point.hpp"
 #include "oa/base/bytes.hpp"
-#include "oa/base/game_math.hpp"
 #include "oa/data/mission_bind.hpp"
 #include "oa/formats/tdf.hpp"
 #include "oa/kingdoms/sim/core/phases.hpp"
@@ -206,33 +206,6 @@ void sim_count_scenario_unit(ScenarioScript& cart, const KingdomsUnit& unit) noe
 
 namespace {
 
-enum class ConditionCode : int32_t {
-    after_time = 1,
-    before_time = 2,
-    counter_above = 3,
-    counter_below = 4,
-    kills_above = 5,
-    kills_below = 6,
-    most_kills = 7,
-    fewest_kills = 8,
-    losses_above = 9,
-    losses_below = 10,
-    most_losses = 11,
-    fewest_losses = 12,
-    most_in_area = 13,
-    fewest_in_area = 14,
-    area_above = 15,
-    area_below = 16,
-    mark_above = 17,
-    mark_below = 18,
-    players_below = 21,
-    players_above = 22,
-    chance = 23,
-    value_below = 24,
-    value_above = 25,
-    side = 26
-};
-
 /// Stops a map load when a rule would exceed the seat's storage.
 [[noreturn]] void rule_list_full(const char* list) noexcept {
     std::fprintf(stderr, "scenario %s list full\n", list);
@@ -276,11 +249,11 @@ PackedCondition sim_pack_condition(
     switch (static_cast<ConditionCode>(entry.head)) {
     case ConditionCode::after_time:
     case ConditionCode::before_time:
-    case ConditionCode::players_below:
-    case ConditionCode::players_above:
+    case ConditionCode::enemies_below:
+    case ConditionCode::enemies_above:
     case ConditionCode::chance:
-    case ConditionCode::value_below:
-    case ConditionCode::value_above:
+    case ConditionCode::mana_below:
+    case ConditionCode::mana_above:
     case ConditionCode::side:
         condition.first = oa::formats::tdf::parse_int(text(0));
         break;
@@ -313,8 +286,8 @@ PackedCondition sim_pack_condition(
         condition.unit_type = unit_type(text(1));
         condition.region = region(text(2));
         break;
-    case ConditionCode::mark_above:
-    case ConditionCode::mark_below:
+    case ConditionCode::variable_above:
+    case ConditionCode::variable_below:
         condition.mark = entry.parts[0][0];
         condition.first = oa::formats::tdf::parse_int(text(1));
         break;
@@ -370,8 +343,6 @@ constexpr int32_t scenario_multiplayer = 3;
 constexpr uint8_t local_status = 1;
 constexpr uint8_t remote_status = 2;
 constexpr uint8_t reserve_status = 3;
-constexpr uint32_t scenario_inset = 160;
-constexpr uint32_t scenario_margin = 80;
 constexpr int32_t scenario_fraction_bits = 16;
 constexpr int32_t scenario_finish_first = 6;
 constexpr int32_t scenario_finish_second = 3;
@@ -415,13 +386,6 @@ void assign_scenario_starts(KingdomsGame& game, int32_t preferred) {
         }
         ++next;
     }
-}
-
-/// Draws one coordinate inset from both edges, in 16.16 world units.
-int32_t scattered_coordinate(uint32_t& state, int32_t pixels) {
-    const auto draw =
-        oa::base::game_math::random_bounded(state, static_cast<uint32_t>(pixels) - scenario_inset);
-    return static_cast<int32_t>((draw + scenario_margin) << scenario_fraction_bits);
 }
 
 /// Snaps one placement, then applies its name, veteran level and percentages.
@@ -488,10 +452,8 @@ void sim_start_scenario(
             continue;
         const auto& player = game.players[i];
         map::CellPoint point{};
-        if (sim_marker_point(hooks.markers, point, player.roster_flag) == 0) {
-            point.x = scattered_coordinate(minstd_state, game.map_pixels_x);
-            point.z = scattered_coordinate(minstd_state, game.map_pixels_y);
-        }
+        if (sim_marker_point(hooks.markers, point, player.roster_flag) == 0)
+            point = scattered_point(game, minstd_state);
         if (player.status == local_status)
             remembered = point;
         for (auto& type : cart.types.first(cart.type_count))
