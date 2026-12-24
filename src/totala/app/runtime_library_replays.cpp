@@ -530,22 +530,6 @@ std::string index_pass_content_stamp(Runtime& runtime);
 
 namespace {
 
-/// Tells the player what became of a replay opened from outside.
-///
-/// @param layer the OA layer
-/// @param paragraph the sentence
-void show_replay_notice(OaLayer& layer, std::string paragraph) {
-    kit::Notice told;
-    told.title = std::string(oa::data::languages::interface_text("REPLAYS"));
-    told.paragraphs.push_back({std::move(paragraph), false});
-    told.word = "replay-import";
-    layer.push(
-        std::make_unique<NoticeScreen>(
-            layer, Screen::main_menu, std::move(told), NoticeScreen::Host{}
-        )
-    );
-}
-
 /// Says on a replay's card that it cannot be watched, and in the log why.
 ///
 /// @param model the Library's model
@@ -609,13 +593,13 @@ void Runtime::apply_opened_replay(
     }
     if (!result.ok) {
         replay_shelf::log("a replay was not imported: " + result.error);
-        show_replay_notice(oa_layer(), replay_shelf::import_sentence(result));
+        oa_layer().show_replay_notice(replay_shelf::import_sentence(result));
         return;
     }
     library_host().replay_shelf().land_path = result.path;
     open_library(library::Tab::replays);
     if (result.copied)
-        show_replay_notice(oa_layer(), replay_shelf::import_sentence(result));
+        oa_layer().show_replay_notice(replay_shelf::import_sentence(result));
     replay_shelf::log(
         std::string(result.copied ? "imported " : "selected ") + result.path + " (" + result.title +
         ")"
@@ -5869,12 +5853,11 @@ void Runtime::take_opened_replays() {
         return;
     const BroughtFile brought = bring_opened_file(*source);
     if (!brought.brought) {
-        show_replay_notice(oa_layer(), brought.why);
+        oa_layer().show_replay_notice(brought.why);
         return;
     }
     if (user_folder_.empty()) {
-        show_replay_notice(
-            oa_layer(),
+        oa_layer().show_replay_notice(
             std::string(oa::data::languages::interface_text(replay_data::file_unreadable))
         );
         release_brought_file(*source, brought.readable);

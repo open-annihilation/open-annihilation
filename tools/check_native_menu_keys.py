@@ -291,6 +291,21 @@ def try_silent(menus, title, steps, letters):
     """Checks letters that stay on this menu, including those that type."""
     menus.open(steps)
     before, was = menus.controls(), menus.place()
+    # With the online entry present, B asks about services. Cancel explicitly
+    # so every other letter still reaches the menu.
+    if title == "main menu" and "EnterBYBtn" in before:
+        letters = letters.replace("b", "")
+        menus.send(key_events("b"))
+        automation.wait_dialogs(menus.client, ["oa.expansion-services"])
+        menus.send(key_events("n"))
+        screen = menus.client.request("screen")
+        if screen.get("focused") != "oa.expansion-services.turn-on":
+            return "Main menu: N changed the services question"
+        menus.send(key_events("Tab"))
+        if menus.client.request("screen").get("focused") != "oa.expansion-services.cancel":
+            return "Main menu: Tab did not reach Cancel"
+        menus.send(key_events("Enter"))
+        automation.wait_dialogs(menus.client, [])
     for letter in letters:
         menus.send(key_events(letter))
     time.sleep(QUIET_WAIT)

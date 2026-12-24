@@ -787,6 +787,11 @@ class OaLayer {
     /// @param screen the screen; null is ignored
     void push(std::unique_ptr<LayerScreen> screen);
 
+    /// Tells the player what became of a replay opened from outside.
+    ///
+    /// @param paragraph the sentence
+    void show_replay_notice(std::string paragraph);
+
     /// Shows a screen nobody asked for at this moment, such as a notice or an
     /// install's question, once the layer is free: the screens wait first in,
     /// first out, and the first is pushed while no modal screen shows, no

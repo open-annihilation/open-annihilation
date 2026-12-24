@@ -39,7 +39,7 @@ enum class Visit {
     ordinary_check,
     located
 };
-enum class Stage { offer, challenge, cancelled, corrupt, retry, play, local, leave };
+enum class Stage { offer, challenge, after_escape, cancelled, corrupt, retry, play, local, leave };
 
 /// Pushes a mouse click at the centre of a setup control.
 void click(const setup::Scene& scene, const kit::Frame& frame, kit::ControlId id) {
@@ -246,9 +246,19 @@ struct Walk {
                 game.demo_line.c_str()
             );
             OA_CHECK(false);
-            click(scene, frame, setup::skip_id);
+            // A question covers the step's Quit button.
+            SDL_Event quit{};
+            quit.type = SDL_EVENT_QUIT;
+            OA_CHECK(SDL_PushEvent(&quit));
             return;
         }
+        const auto press = [](SDL_Keycode key) {
+            SDL_Event event{};
+            event.type = SDL_EVENT_KEY_DOWN;
+            event.key.key = key;
+            event.key.down = true;
+            OA_CHECK(SDL_PushEvent(&event));
+        };
         const auto way = [&](setup::How how) { click(scene, frame, setup::way_control(0, how)); };
         const auto* next = kit::control_of(scene.list, setup::next_id);
         // A check over the step leaves only its own buttons to press.
@@ -280,15 +290,20 @@ struct Walk {
                 return;
             OA_CHECK(scene.code_text == "HXQ7-4KP2");
             OA_CHECK(kit::control_of(scene.list, setup::next_id) == nullptr);
-            stage = Stage::cancelled;
             if (visit == Visit::escape) {
-                SDL_Event event{};
-                event.type = SDL_EVENT_KEY_DOWN;
-                event.key.key = SDLK_ESCAPE;
-                event.key.down = true;
-                OA_CHECK(SDL_PushEvent(&event));
-            } else
+                stage = Stage::after_escape;
+                press(SDLK_ESCAPE);
+            } else {
+                stage = Stage::cancelled;
                 click(scene, frame, setup::check_id + model.check->cancel_button);
+            }
+            return;
+        case Stage::after_escape:
+            // Escape leaves the check open. Space presses the marked Cancel.
+            OA_CHECK(model.check && game.demo_downloading && scene.code_text == "HXQ7-4KP2");
+            stage = Stage::cancelled;
+            if (model.check)
+                press(SDLK_SPACE);
             return;
         case Stage::cancelled: {
             if (visit == Visit::skip && again && game.demo_downloading && !model.check) {

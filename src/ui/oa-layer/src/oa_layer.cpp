@@ -2772,6 +2772,16 @@ void OaLayer::push(std::unique_ptr<LayerScreen> screen) {
     sync_text_input();
 }
 
+void OaLayer::show_replay_notice(std::string paragraph) {
+    kit::Notice told;
+    told.title = std::string(oa::data::languages::interface_text("REPLAYS"));
+    told.paragraphs.push_back({std::move(paragraph), false});
+    told.word = "replay-import";
+    push(
+        std::make_unique<NoticeScreen>(*this, game_screen(), std::move(told), NoticeScreen::Host{})
+    );
+}
+
 void OaLayer::show_when_free(std::unique_ptr<LayerScreen> screen) {
     if (!screen)
         return;

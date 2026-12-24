@@ -2206,10 +2206,10 @@ void OaScreens::Parts::show_imported(const oa::data::replays::ImportResult& resu
         scan_recordings();
         land_on_watched();
     }
-    if (std::string told = replay_shelf::import_sentence(result); !told.empty())
-        show(
-            notice_of(std::string(interface_text("REPLAYS")), std::move(told)), "replay-import", {}
-        );
+    if (std::string told = replay_shelf::import_sentence(result); !told.empty()) {
+        layer->show_replay_notice(std::move(told));
+        boxes.push_back({layer->top(), "replay-import"});
+    }
 }
 
 bool OaScreens::Parts::act_on_recordings(const library::ScreenResult& result) {
