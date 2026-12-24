@@ -50,7 +50,8 @@ constexpr float dot_gap_points = 4.0F;      ///< between page dots
 constexpr float hint_glyph_points = 16.0F;  ///< a button's glyph in the pad's hints and chips
 constexpr float hint_gap_points = 4.0F;     ///< between a glyph and its words
 constexpr float hint_piece_points = 6.0F;   ///< between a hint's pieces
-constexpr float least_text_points = 7.0F;   ///< the smallest a hint's words shrink to
+constexpr float least_text_points = 7.0F;   ///< the smallest a label or a hint shrinks to
+constexpr float small_text_points = 8.0F;   ///< a label smaller than this goes on two lines first
 constexpr float badge_points = 14.0F;       ///< a control's badge glyphs
 constexpr float badge_inset_points = 2.0F;  ///< a badge from its control's corner
 constexpr float ring_hint_points = 26.0F;   ///< a ring's hint pill
@@ -215,6 +216,119 @@ void text_centred(
         return;
     const float width = static_cast<float>(paint::text_width(*context.fonts, fitted, size, true));
     text_from(context, fitted, centre_x - width * 0.5F, middle, size_points, colour, max_width + 1);
+}
+
+/// Returns the largest size a line of text is drawn whole at.
+///
+/// @param context the painting
+/// @param text the text
+/// @param size_points the size it has when there is room
+/// @param max_width the widest it may be, layer pixels
+/// @return the size in points, from size_points down to least_text_points, which a text too
+///         wide at every size gets
+float whole_points(
+    const PaintContext& context, std::string_view text, float size_points, float max_width
+) {
+    float points = size_points;
+    while (points > least_text_points && text_width(context, text, points) > max_width)
+        points = std::max(least_text_points, points - 0.5F);
+    return points;
+}
+
+/// Returns the size a button's words are drawn at: whole_points where the game has its labels
+/// fitted, the size they were given where it does not.
+///
+/// @param context the painting
+/// @param text the words
+/// @param size_points the size they have when there is room
+/// @param max_width the widest they may be, layer pixels
+/// @return the size in points
+float fitting_points(
+    const PaintContext& context, std::string_view text, float size_points, float max_width
+) {
+    return context.fit_labels ? whole_points(context, text, size_points, max_width) : size_points;
+}
+
+/// A label as its button has room for it.
+struct FittedLabel {
+    std::string_view first{};  ///< the label, or its first line
+    std::string_view second{}; ///< its second line; empty for a label on one line
+    float points{};            ///< both lines' size
+};
+
+/// Fits a label in a button: smaller when it is too wide, and on two lines, parted at a space,
+/// before it gets hard to read. A game without fit_labels keeps it on one line at its size.
+///
+/// @param context the painting
+/// @param label the label, kept by the result
+/// @param size_points the size it has when there is room
+/// @param max_width the widest a line may be, layer pixels
+/// @return the lines and their size
+FittedLabel
+fit_label(const PaintContext& context, std::string_view label, float size_points, float max_width) {
+    FittedLabel fitted{label, {}, fitting_points(context, label, size_points, max_width)};
+    if (!context.fit_labels)
+        return fitted;
+    const bool whole = text_width(context, label, fitted.points) <= max_width;
+    if (whole && fitted.points >= std::min(size_points, small_text_points))
+        return fitted;
+    float best = whole ? fitted.points : 0.0F;
+    float narrowest = 0.0F;
+    for (auto space = label.find(' '); space != std::string_view::npos;
+         space = label.find(' ', space + 1)) {
+        const auto first = label.substr(0, space);
+        const auto second = label.substr(space + 1);
+        if (first.empty() || second.empty())
+            continue;
+        const float points = std::min(
+            fitting_points(context, first, size_points, max_width),
+            fitting_points(context, second, size_points, max_width)
+        );
+        const float wide =
+            std::max(text_width(context, first, points), text_width(context, second, points));
+        if (wide > max_width || points < best || (points == best && wide >= narrowest))
+            continue;
+        best = points;
+        narrowest = wide;
+        fitted = {first, second, points};
+    }
+    return fitted;
+}
+
+/// Returns how high a fitted label's capitals stand, the space between two lines included.
+///
+/// @param context the painting
+/// @param label the label
+/// @return layer pixels
+float label_height(const PaintContext& context, const FittedLabel& label) {
+    const float cap = cap_share * static_cast<float>(font_px(context, label.points));
+    return label.second.empty() ? cap : 2.0F * cap + px(context, stack_gap_points);
+}
+
+/// Draws a fitted label centred on a point.
+///
+/// @param context the painting
+/// @param label the label
+/// @param centre_x the column its middle lies on, layer pixels
+/// @param middle the row its middle lies on, layer pixels
+/// @param colour its colour
+/// @param max_width the widest a line may be, layer pixels
+void label_centred(
+    const PaintContext& context,
+    const FittedLabel& label,
+    float centre_x,
+    float middle,
+    paint::Rgba colour,
+    float max_width
+) {
+    if (label.second.empty()) {
+        text_centred(context, label.first, centre_x, middle, label.points, colour, max_width);
+        return;
+    }
+    const float cap = cap_share * static_cast<float>(font_px(context, label.points));
+    const float apart = (cap + px(context, stack_gap_points)) * 0.5F;
+    text_centred(context, label.first, centre_x, middle - apart, label.points, colour, max_width);
+    text_centred(context, label.second, centre_x, middle + apart, label.points, colour, max_width);
 }
 
 /// Returns the icon an order shows on the rail, the radial and the MORE sheet.
@@ -659,16 +773,17 @@ void paint_content(
         return;
     }
     case Arrangement::text_only: {
-        const float size = text_points > 0.0F ? text_points : row_label_points;
+        const auto fitted =
+            fit_label(context, label, text_points > 0.0F ? text_points : row_label_points, room);
         if (sub_label.empty()) {
-            text_centred(context, label, centre_x, centre_y, size, colour, room);
+            label_centred(context, fitted, centre_x, centre_y, colour, room);
             return;
         }
-        const float cap = cap_share * static_cast<float>(font_px(context, size));
+        const float cap = label_height(context, fitted);
         const float sub_cap = cap_share * static_cast<float>(font_px(context, sub_label_points));
         const float gap = px(context, stack_gap_points);
         const float top = centre_y - (cap + gap + sub_cap) * 0.5F;
-        text_centred(context, label, centre_x, top + cap * 0.5F, size, colour, room);
+        label_centred(context, fitted, centre_x, top + cap * 0.5F, colour, room);
         text_centred(
             context,
             sub_label,
@@ -683,21 +798,43 @@ void paint_content(
     case Arrangement::row: {
         const float side = px(context, row_icon_points);
         const float gap = px(context, row_gap_points);
-        const float size = text_points > 0.0F ? text_points : row_label_points;
-        const float width = std::min(text_width(context, label, size), room - side - gap);
+        const auto fitted = fit_label(
+            context, label, text_points > 0.0F ? text_points : row_label_points, room - side - gap
+        );
+        const float width = std::min(
+            std::max(
+                text_width(context, fitted.first, fitted.points),
+                text_width(context, fitted.second, fitted.points)
+            ),
+            room - side - gap
+        );
         const float left = centre_x - (side + gap + width) * 0.5F;
         context.painter.draw_icon(
             icon, paint::Area{left, centre_y - side * 0.5F, side, side}, colour
         );
-        text_from(context, label, left + side + gap, centre_y, size, colour, width + 1.0F);
+        if (fitted.second.empty())
+            text_from(
+                context, label, left + side + gap, centre_y, fitted.points, colour, width + 1.0F
+            );
+        else
+            label_centred(
+                context, fitted, left + side + gap + width * 0.5F, centre_y, colour, width + 1.0F
+            );
         return;
     }
     case Arrangement::stacked: {
         const bool tall = height_points >= tall_button_points;
         const float side = px(context, tall ? large_icon_points : small_icon_points);
-        const float size =
-            text_points > 0.0F ? text_points : (tall ? label_points : small_label_points);
-        const float cap = cap_share * static_cast<float>(font_px(context, size));
+        const auto fitted = fit_label(
+            context,
+            label,
+            text_points > 0.0F ? text_points : (tall ? label_points : small_label_points),
+            room
+        );
+        // Two lines leave no room for a third.
+        if (!fitted.second.empty())
+            sub_label = {};
+        const float cap = label_height(context, fitted);
         const float sub_cap =
             sub_label.empty() ? 0.0F
                               : cap_share * static_cast<float>(font_px(context, sub_label_points));
@@ -707,7 +844,7 @@ void paint_content(
         context.painter.draw_icon(
             icon, paint::Area{centre_x - side * 0.5F, top, side, side}, colour
         );
-        text_centred(context, label, centre_x, top + side + gap + cap * 0.5F, size, colour, room);
+        label_centred(context, fitted, centre_x, top + side + gap + cap * 0.5F, colour, room);
         if (!sub_label.empty())
             text_centred(
                 context,
@@ -942,10 +1079,11 @@ void paint_pad_chip(
         chord ? pad_glyphs::chord_width(*chord, pad_look.glyphs, glyph) : 0.0F;
     const float gap = chord ? px(context, row_gap_points) : 0.0F;
     const float room = area.width - 2.0F * pad_px - glyph_width - gap;
-    const float label_width = std::min(text_width(context, label, row_label_points), room);
+    const float size = fitting_points(context, label, row_label_points, room);
+    const float label_width = std::min(text_width(context, label, size), room);
     const float left = area.x + (area.width - label_width - gap - glyph_width) * 0.5F;
     const float middle = area.y + area.height * 0.5F;
-    text_from(context, label, left, middle, row_label_points, colour, label_width + 1.0F);
+    text_from(context, label, left, middle, size, colour, label_width + 1.0F);
     if (chord)
         pad_glyphs::draw_chord(
             context.painter,
@@ -1032,7 +1170,7 @@ void paint_group_chip(
         count,
         centre_x,
         top + cap + gap + sub_cap * 0.5F,
-        sub_label_points + 1.0F,
+        fitting_points(context, count, sub_label_points + 1.0F, room),
         look.lit_edge ? context.tones.label : colour,
         room
     );
@@ -1217,12 +1355,13 @@ void paint_title_and_hint(
     const float title_width = std::min(text_width(context, title, title_points), room);
     const float hint_room = room - title_width - (title.empty() ? 0.0F : gap);
     float hint_width = 0.0F;
+    const float hint_size = fitting_points(context, hint, hint_points, hint_room);
     std::string fitted_hint;
     if (!hint.empty() && hint_room > px(context, 24.0F) && context.fonts != nullptr) {
         fitted_hint = paint::fit_text(
-            *context.fonts, hint, font_px(context, hint_points), true, static_cast<int>(hint_room)
+            *context.fonts, hint, font_px(context, hint_size), true, static_cast<int>(hint_room)
         );
-        hint_width = text_width(context, fitted_hint, hint_points);
+        hint_width = text_width(context, fitted_hint, hint_size);
     }
     const float total =
         title_width + (fitted_hint.empty() || title.empty() ? 0.0F : gap) + hint_width;
@@ -1235,7 +1374,7 @@ void paint_title_and_hint(
     }
     if (!fitted_hint.empty())
         text_from(
-            context, fitted_hint, pen, middle, hint_points, context.tones.lit, hint_width + 1.0F
+            context, fitted_hint, pen, middle, hint_size, context.tones.lit, hint_width + 1.0F
         );
 }
 
@@ -1643,7 +1782,6 @@ void paint_radial_body(const PaintContext& context) {
     // accent's own ink.
     const float side = px(context, 16.0F);
     const float size_points = 8.5F;
-    const float least_points = sub_label_points;
     const float cap = cap_share * static_cast<float>(font_px(context, size_points));
     const float gap = px(context, 3.0F);
     // Where a row of a wedge's caption may run: from the label's column
@@ -1701,14 +1839,14 @@ void paint_radial_body(const PaintContext& context) {
             x + std::min(row_reach(middle, x, upper, 1.0F), row_reach(middle, x, lower, 1.0F));
         const float room = right - left;
         const std::string caption = context.translate(radial_label(wedge.item, state));
-        float fitted_points = size_points;
-        while (fitted_points > least_points && context.fonts != nullptr &&
-               static_cast<float>(
-                   paint::text_width(*context.fonts, caption, font_px(context, fitted_points), true)
-               ) > room)
-            fitted_points -= 0.5F;
         text_centred(
-            context, caption, (left + right) * 0.5F, caption_middle, fitted_points, colour, room
+            context,
+            caption,
+            (left + right) * 0.5F,
+            caption_middle,
+            whole_points(context, caption, size_points, room),
+            colour,
+            room
         );
     }
     // The hub: QUEUE for the next pick, lit once tapped.
@@ -1730,12 +1868,13 @@ void paint_radial_body(const PaintContext& context) {
         paint::Area{centre.x - hub_side * 0.5F, hub_top, hub_side, hub_side},
         hub_colour
     );
+    const std::string queue = context.translate("QUEUE");
     text_centred(
         context,
-        context.translate("QUEUE"),
+        queue,
         centre.x,
         hub_top + hub_side + gap + cap * 0.5F,
-        size_points,
+        fitting_points(context, queue, size_points, hub * 1.8F),
         hub_colour,
         hub * 1.8F
     );
@@ -1888,14 +2027,16 @@ void paint_build_ring(const PaintContext& context) {
             label = std::to_string(wedge.queued);
         const auto lookup =
             hud::control_label_lookup(Control::build_wedge, static_cast<uint8_t>(slot), state);
+        const std::string shown = hud::shown_label(label, lookup, context.translate);
+        const float room = (outer - inner) * 1.1F;
         text_centred(
             context,
-            hud::shown_label(label, lookup, context.translate),
+            shown,
             box.x + box.width * 0.5F,
             top + side + gap + cap * 0.5F,
-            size_points,
+            fitting_points(context, shown, size_points, room),
             colour,
-            (outer - inner) * 1.1F
+            room
         );
     }
     // The hub closes the ring: nothing is given there.

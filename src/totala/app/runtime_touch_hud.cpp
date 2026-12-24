@@ -194,7 +194,8 @@ bool TouchDrawAccess::refresh_layer(Runtime& runtime) {
         tones,
         state.hud.build_ring ? &rgb : nullptr,
         state.hud.build_ring ? &pictures : nullptr,
-        runtime.order_wheel_mouse_aim()
+        runtime.order_wheel_mouse_aim(),
+        true
     };
     if (controls)
         hud::paint_controls(context);

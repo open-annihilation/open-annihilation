@@ -66,13 +66,16 @@ float over it:
   drawer (**ORDERS** for a unit that builds nothing); **QUEUE** and
   **ADD**; **CLEAR** and **SELECT ▾**; zoom **−** and **+**.
 - **Top**: a compact resource strip, and under it a status pill that says
-  what a tap would do now ("TAP: MOVE · ENEMY: ATTACK"); **PAUSE** and
-  **MENU** at the top right.
+  what a tap would do now ("TAP: MOVE · ENEMY: ATTACK"), which goes while
+  the in-game menu is open; **PAUSE** and **MENU** at the top right.
 - **Order rail**, down the right edge: the orders the selection can take,
   as many as fit (six on most phones), in the order MOVE, ATTACK, PATROL,
   GUARD, STOP, REPAIR, RECLAIM, CAPTURE, LOAD, UNLOAD, D-GUN, and **MORE**
   last. The armed order is lit.
 - **Group chips** along the bottom for the stored groups, and **+**.
+
+The in-game menu, Save Game and Load Game show whole on the screen, made
+smaller where it is lower than they are.
 
 **MENU** opens a small menu: Game menu (the in-game menu), Slower, Faster,
 Chat and Photo mode. At the larger Control sizes the items take two

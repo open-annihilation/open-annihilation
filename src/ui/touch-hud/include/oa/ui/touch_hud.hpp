@@ -633,10 +633,12 @@ struct PadLook {
 /// the drawing reads it and redraws its layer when `revision` or the frame changes. lay_out
 /// reads only the fields marked (layout); every other field changes looks, not rectangles.
 struct HudState {
-    uint32_t revision{};      ///< bumped on every change
-    bool in_match{};          ///< (layout) the match screen shows
-    bool paused{};            ///< the console pause bit is set (Pause key, PAUSE): PAUSE lit
-    bool menu_open{};         ///< the in-game menu or another match panel holds the match
+    uint32_t revision{}; ///< bumped on every change
+    bool in_match{};     ///< (layout) the match screen shows
+    bool paused{};       ///< the console pause bit is set (Pause key, PAUSE): PAUSE lit
+    /// (layout) the in-game menu or another match panel holds the match: a phone's status pill
+    /// and banner, which it opens over, are left out.
+    bool menu_open{};
     bool watching{};          ///< (layout) a watcher: no speed control
     bool shared_game{};       ///< (layout) multiplayer: CHAT shown
     bool following{};         ///< the camera follows a unit: FOLLOW lit
@@ -685,7 +687,7 @@ struct Frame {
     Rect minimap{};   ///< phone: where the minimap region goes (104 pt square)
     Rect resources{}; ///< phone: the resource strip
     /// The status pill: the phone's, or the pad HUD's at the battlefield's top; empty on a tablet
-    /// with touch controls (the 3.1c bottom bar says it).
+    /// with touch controls (the 3.1c bottom bar says it), and on a phone with the menu open.
     Rect status{};
     Rect banner{};                                     ///< empty when no banner
     Rect tip{};                                        ///< empty when no tip

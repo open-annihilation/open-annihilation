@@ -1834,7 +1834,7 @@ struct TouchCheckAccess {
 
         constexpr std::array<Titles, 3> languages{{
             {"en", "Place Metal Extractor", "PATROL armed"},
-            {"de", "Metallextraktor platzieren", "PATROUILLIEREN bereit"},
+            {"de", "Metallextraktor platzieren", "PATROUILLE bereit"},
             {"zh-Hans", "放置金属采集器", "巡逻已启用"},
         }};
 
@@ -3024,6 +3024,11 @@ struct TouchCheckAccess {
             Lane::dispatch,
             "HudState::menu_open does not follow the menu"
         );
+        require(
+            !run.phone || !has_area(touch(runtime).frame.status),
+            Lane::touch_ui,
+            "the in-game menu lies over the phone's status pill"
+        );
         SDL_Event foreground{};
         foreground.type = SDL_EVENT_DID_ENTER_FOREGROUND;
         foreground.common.timestamp = SDL_GetTicksNS();
@@ -3060,6 +3065,11 @@ struct TouchCheckAccess {
         );
         require(
             !touch(runtime).hud.menu_open, Lane::dispatch, "HudState::menu_open stayed after Resume"
+        );
+        require(
+            !run.phone || has_area(touch(runtime).frame.status),
+            Lane::touch_ui,
+            "the phone's status pill did not come back after Resume"
         );
     }
 

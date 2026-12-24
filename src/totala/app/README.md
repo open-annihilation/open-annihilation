@@ -3331,7 +3331,10 @@ prompts, Settings › Updates and the headers name one state with one size.
   centres it on purpose), as many times their size as the match's side panel
   is: they are drawn and hit-tested on a frame of the panel's own pixels,
   which is then enlarged onto the match's picture (`panel_scale`,
-  `to_panel_frame`, `enlarge_panel_frame`);
+  `to_panel_frame`, `enlarge_panel_frame`). The phone layout has no side
+  panel, so there they take the place of the in-game menu's sheet, as large
+  as fits it (`phone_sheet`); where that is smaller than their own pixels,
+  each pixel shows the mean of those it stands for;
   at the end of a mission the save dialog keeps its place from the GUI
   file, as in 3.1c (`enter_load_game`, `runtime_load_game.cpp`). The
   dialogs' buttons are clicked as the frontend's own are: a press holds the

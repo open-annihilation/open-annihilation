@@ -1129,10 +1129,13 @@ void lay_out_phone(
         pill_width,
         builder.px(pill_height)
     };
-    if (state.banner.shown)
-        add_banner(builder, {pill.x, pill.y, pill_width, builder.px(banner_height)});
-    else
-        builder.frame.status = pill;
+    // The in-game menu opens over their place, so neither shows while it holds the match.
+    if (!state.menu_open) {
+        if (state.banner.shown)
+            add_banner(builder, {pill.x, pill.y, pill_width, builder.px(banner_height)});
+        else
+            builder.frame.status = pill;
+    }
 
     const int chip_gap = builder.px(phone_gap);
     int chip_width = 0;

@@ -14339,6 +14339,14 @@ class Runtime final : public menu::Host,
     /// load the dialog is taken away again, and only the message shows.
     void enter_load_game();
 
+    /// Returns where the phone layout shows a panel of a size: the in-game menu's sheet,
+    /// inside the safe area.
+    ///
+    /// @param width the panel's width in its own pixels
+    /// @param height its height
+    /// @return the canvas rectangle, with the panel whole in it
+    [[nodiscard]] oa::ui::display_layout::Rect phone_sheet(int32_t width, int32_t height);
+
     /// Drops the frame the load-game dialog was drawn over.
     void leave_load_game();
 
@@ -14372,7 +14380,8 @@ class Runtime final : public menu::Host,
     /// Returns how much larger than its own pixels the panel over another screen is drawn.
     ///
     /// The load and save dialogs over a match are drawn at the scale of the
-    /// match's side panel, so that the two are equally large. They and the
+    /// match's side panel, so that the two are equally large; on the phone
+    /// layout, which has none, at the largest that fits its sheet. They and the
     /// message boxes over them are laid out, drawn and hit-tested in panel
     /// pixels, on a frame that many times smaller than the canvas.
     ///
@@ -25331,6 +25340,8 @@ class Runtime final : public menu::Host,
     // pixel, that frame reduced to panel pixels, and the same with the dialog
     // and the windows over it drawn on it (panel_scale).
     double load_game_scale_ = 1.0;
+    // The match below shows the phone layout, whose sheet the dialog fits.
+    bool load_game_on_phone_ = false;
     renderer::Surface load_game_reduced_;
     // Load Game was pressed with no save to load (load_game_message_only).
     bool load_game_message_only_ = false;

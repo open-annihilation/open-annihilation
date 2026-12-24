@@ -29,6 +29,7 @@
 #include "match_fault.hpp"
 #include "oa_layer.hpp"
 #include "panel_first_draw.hpp"
+#include "touch_state.hpp"
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <cmath>
@@ -371,6 +372,10 @@ constexpr int kLargeWindowHeight = 960;
 // A window much wider than it is tall, the side column at twice its size.
 constexpr int kWideWindowWidth = 2560;
 constexpr int kWideWindowHeight = 1080;
+// A phone held sideways, in points, and what its notch and home bar take.
+constexpr int kPhoneWindowWidth = 852;
+constexpr int kPhoneWindowHeight = 393;
+constexpr oa::ui::display_layout::Insets kPhoneInsets{59, 0, 59, 21};
 // The name the save dialog's name field holds while the check presses it.
 constexpr const char* kCheckPressedName = "LSPRESS";
 // A save the check writes and then deletes by Return with the ring on DELETE.
@@ -3684,6 +3689,84 @@ void Runtime::check_load_save() {
         std::cout << "load/save check: both dialogs centred at " << match_layout_.scale
                   << " times their size on the " << size << " window\n";
     }
+
+    // On a phone, whose screen is lower than the dialogs are, both show whole
+    // inside the safe area, use its height, and take a tap where they are
+    // drawn; the message that there is no save keeps its size.
+    leave_match();
+    touch_state().dispatch.forced = true;
+    if (!SDL_SetWindowSize(sdl_.window, kPhoneWindowWidth, kPhoneWindowHeight) ||
+        !SDL_SyncWindow(sdl_.window))
+        throw std::runtime_error(std::string("SDL_SetWindowSize: ") + SDL_GetError());
+    for (const auto& insets : {oa::ui::display_layout::Insets{}, kPhoneInsets}) {
+        touch_state().safe_override = insets;
+        load(Screen::main_menu);
+        start_benchmark_skirmish();
+        apply_output_mode();
+        if (!oa::ui::display_layout::placed_mode(match_layout_))
+            throw std::runtime_error("load/save check: 852x393 with touch controls is not a phone");
+        show_match_pause_menu();
+        const Rect safe{
+            insets.left,
+            insets.top,
+            kPhoneWindowWidth - insets.left - insets.right,
+            kPhoneWindowHeight - insets.top - insets.bottom
+        };
+        const auto require_whole = [&](const Rect& shown, const std::string& what) {
+            if (shown.x < safe.x || shown.y < safe.y ||
+                shown.x + shown.width > safe.x + safe.width ||
+                shown.y + shown.height > safe.y + safe.height)
+                throw std::runtime_error(
+                    "load/save check: on a phone the " + what +
+                    " is cut: " + std::to_string(shown.width) + 'x' + std::to_string(shown.height) +
+                    " at " + std::to_string(shown.x) + ',' + std::to_string(shown.y)
+                );
+        };
+        const std::string place = insets.left != 0 ? "phone-safe" : "phone";
+        for (const auto& [gadget, save] :
+             {std::pair{"SAVEGAME", true}, std::pair{"LOADGAME", false}}) {
+            const std::string role = save ? "save dialog" : "load dialog";
+            const auto over = open_over_match(gadget, save);
+            present(over, role.c_str());
+            write_ppm(
+                report_directory /
+                    ("native-loadsave-" + std::string(save ? "save-" : "load-") + place + ".ppm"),
+                surface_
+            );
+            const auto& root = resources_.layout.gadgets.front().common;
+            const auto shown = on_canvas({root.x, root.y, root.width, root.height});
+            require_whole(shown, role);
+            if (shown.height * 10 < safe.height * 9)
+                throw std::runtime_error(
+                    "load/save check: on a phone the " + role + " is only " +
+                    std::to_string(shown.height) + " pixels high"
+                );
+            click_record("CANCEL");
+            if (screen_ != Screen::match || !match_paused_ || save_dialog_open())
+                throw std::runtime_error(
+                    "load/save check: on a phone a click on CANCEL did not close the " + role
+                );
+        }
+        const HeldSaves held(check_roots);
+        const auto alone = open_over_match("LOADGAME", false);
+        present(alone, "no-saves message");
+        write_ppm(report_directory / ("native-loadsave-none-" + place + ".ppm"), surface_);
+        const auto message = message_area("on a phone");
+        require_whole(message, "no-saves message");
+        if (message.width != dialogs::dialog_resources()->layout.gadgets.front().common.width)
+            throw std::runtime_error(
+                "load/save check: a phone changes the no-saves message's size"
+            );
+        close_no_saves_message(false, "on a phone");
+        if (screen_ != Screen::match || !match_paused_)
+            throw std::runtime_error(
+                "load/save check: on a phone the no-saves message did not go back to the match"
+            );
+        leave_match();
+    }
+    touch_state().safe_override.reset();
+    touch_state().dispatch.forced = false;
+    std::cout << "load/save check: both dialogs whole on a phone\n";
 }
 
 void Runtime::check_end_panel_load_cancel() {

@@ -67,6 +67,9 @@ struct PaintContext {
     const RgbLayer* hud_layer{};
     const std::array<WedgeArt, build_ring_slot_count>* pictures{};
     std::optional<std::size_t> mouse_aim{};
+    /// A label too wide for its button is drawn smaller or on two lines. Off cuts it with an
+    /// ellipsis, as Kingdoms draws its labels.
+    bool fit_labels{};
 };
 
 /// Paints every control the frame lays out.

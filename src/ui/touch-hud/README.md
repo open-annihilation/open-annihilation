@@ -146,6 +146,9 @@ against it; the drawing reads both. The gamepad dispatcher writes
   battlefield and, when that would cover MENU or the rail of a narrow
   window, moves left of the rail (narrowing if it must); the rail's buttons
   shrink to 44 pt on a short window so the rail ends above the bottom line.
+- While the in-game menu holds the match (`HudState::menu_open`) a phone's
+  frame has no status pill and no banner, since the menu opens over them;
+  nothing else moves.
 - An open sheet keeps its button's neighbours where they are. Controls a
   sheet's panel or the radial covers are left out of the frame while it is
   open (they cannot be touched under it); the phone's drawer moves the
@@ -215,10 +218,20 @@ clamp and scale, the group ring's place, the hints, badges, help lines
 and button names through each map, and the texts the two-meaning labels
 are looked up by.
 
+`ui-touch-hud-labels` (`tests/labels_test.cpp`) paints the phone and the
+tablet, their menus and the MORE sheet in the bundled fonts, in English and
+in each language of `languages/interface.tdf`, and requires that every
+button shows its whole word.
+
 ## Limitations
 
 The drawer shows one page of cells at a time and only as many rows of
 84 pt cells as fit the safe height (three on an 852x393 phone); the MORE
 sheet leaves out cells that do not fit from the end. The drawer and MORE
 are laid out only on a phone. Texts are English; the drawing translates
-them.
+them. With `PaintContext::fit_labels`, which Total Annihilation sets, a label
+too wide for its button is drawn smaller, down to 7 pt, and on two lines,
+parted at a space, before it gets smaller than 8 pt; a single word that is
+still too wide is cut, so a translation of a label has to be short (about
+eight capitals for QUEUE, ADD, CLEAR and SELECT on a phone). Kingdoms leaves
+it off: its labels keep their size and the wide ones are cut.

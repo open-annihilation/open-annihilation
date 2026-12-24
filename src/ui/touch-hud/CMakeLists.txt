@@ -22,4 +22,15 @@ if(BUILD_TESTING)
   add_executable(oa-ui-touch-hud-test tests/touch_hud_test.cpp)
   target_link_libraries(oa-ui-touch-hud-test PRIVATE oa-ui-touch-hud oa-test-support oa-options)
   add_test(NAME ui-touch-hud COMMAND oa-ui-touch-hud-test)
+
+  # Every button's word whole on the phone and the tablet, in every language
+  # of the engine's own words, painted in the bundled fonts.
+  add_executable(oa-ui-touch-hud-labels-test tests/labels_test.cpp)
+  target_link_libraries(oa-ui-touch-hud-labels-test PRIVATE oa-ui-touch-hud oa-data-languages
+    oa-platform-text-font oa-test-support oa-options)
+  oa_copy_text_fonts(oa-ui-touch-hud-labels-test
+    "$<TARGET_FILE_DIR:oa-ui-touch-hud-labels-test>")
+  add_test(NAME ui-touch-hud-labels COMMAND oa-ui-touch-hud-labels-test
+    "${PROJECT_SOURCE_DIR}/languages/interface.tdf")
+  set_tests_properties(ui-touch-hud-labels PROPERTIES TIMEOUT 120)
 endif()

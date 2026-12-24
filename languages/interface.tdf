@@ -2047,7 +2047,7 @@
 
 [A tapped QUEUE, ADD or x5 stays on until it is tapped again.]
 	{
-	de=Ein angetipptes WARTESCHLANGE, HINZUFÜGEN oder x5 bleibt an bis es erneut angetippt wird.;
+	de=Ein angetipptes REIHE, DAZU oder x5 bleibt an bis es erneut angetippt wird.;
 	fr=Une pression sur FILE, AJOUTER ou x5 reste active jusqu'à ce qu'il soit touché à nouveau.;
 	es=Un toque en COLA, AÑADIR o x5 permanece activo hasta que se toque de nuevo.;
 	it=Un tocco su CODA, AGGIUNGI o x5 resta attivo finché non viene toccato di nuovo.;
@@ -2055,7 +2055,7 @@
 
 [A tapped QUEUE, ADD or x5 turns off after the next order or selection.]
 	{
-	de=Ein angetipptes WARTESCHLANGE, HINZUFÜGEN oder x5 geht aus nach dem nächsten Befehl oder der nächsten Auswahl.;
+	de=Ein angetipptes REIHE, DAZU oder x5 geht aus nach dem nächsten Befehl oder der nächsten Auswahl.;
 	fr=Une pression sur FILE, AJOUTER ou x5 s'éteint après le prochain ordre ou la prochaine sélection.;
 	es=Un toque en COLA, AÑADIR o x5 se apaga después de la siguiente orden o selección.;
 	it=Un tocco su CODA, AGGIUNGI o x5 si spegne dopo l'ordine o la selezione successiva.;
@@ -2079,7 +2079,7 @@
 
 [ADD]
 	{
-	de=HINZUFÜGEN;
+	de=DAZU;
 	fr=AJOUTER;
 	es=AÑADIR;
 	it=AGGIUNGI;
@@ -2087,7 +2087,7 @@
 
 [ADD: Shift for selecting, so taps, boxes and groups add to the selection. Tap to latch, hold for one.]
 	{
-	de=HINZUFÜGEN: Umschalt zum Auswählen, damit Tippen, Rahmen und Gruppen zur Auswahl hinzukommen. Tippen rastet es ein, Halten gilt einmal.;
+	de=DAZU: Umschalt zum Auswählen, damit Tippen, Rahmen und Gruppen zur Auswahl hinzukommen. Tippen rastet es ein, Halten gilt einmal.;
 	fr=AJOUTER : Maj pour sélectionner, afin que les touches, les cadres et les groupes s'ajoutent à la sélection. Touche pour le verrouiller, maintiens pour une fois.;
 	es=AÑADIR: Mayús para seleccionar, de modo que toques, marcos y grupos se suman a la selección. Toca para fijarlo, mantén para una vez.;
 	it=AGGIUNGI: Maiusc per selezionare, così tocchi, riquadri e gruppi si aggiungono alla selezione. Tocca per bloccarlo, tieni premuto per una volta.;
@@ -4047,7 +4047,7 @@
 
 [DOUBLE TAP OR HOLD TO BUILD · QUEUE ON]
 	{
-	de=DOPPELT TIPPEN ODER HALTEN ZUM BAUEN · WARTESCHLANGE AN;
+	de=DOPPELT TIPPEN ODER HALTEN ZUM BAUEN · REIHE AN;
 	fr=DOUBLE TOUCHE OU MAINTIEN POUR CONSTRUIRE · FILE ACTIVE;
 	es=DOBLE TOQUE O MANTENER PARA CONSTRUIR · COLA ACTIVA;
 	it=DOPPIO TOCCO O TIENI PREMUTO PER COSTRUIRE · CODA ATTIVA;
@@ -10079,7 +10079,7 @@
 
 [PATROL]
 	{
-	de=PATROUILLIEREN;
+	de=PATROUILLE;
 	fr=PATROUILLER;
 	es=PATRULLAR;
 	it=PATTUGLIA;
@@ -10087,7 +10087,7 @@
 
 [PATROL: tap to arm it, then tap the points to patrol between.]
 	{
-	de=PATROUILLIEREN: tippe, um ihn zu wählen, dann tippe die Punkte, zwischen denen patrouilliert wird.;
+	de=PATROUILLE: tippe, um ihn zu wählen, dann tippe die Punkte, zwischen denen patrouilliert wird.;
 	fr=PATROUILLER : touche pour l'armer, puis touche les points à patrouiller.;
 	es=PATRULLAR: toca para armarla, luego toca los puntos entre los que patrullar.;
 	it=PATTUGLIA: tocca per armarlo, poi tocca i punti da pattugliare.;
@@ -10095,7 +10095,7 @@
 
 [PATROL: the selection patrols to the held point.]
 	{
-	de=PATROUILLIEREN: die Auswahl patrouilliert zum gehaltenen Punkt.;
+	de=PATROUILLE: die Auswahl patrouilliert zum gehaltenen Punkt.;
 	fr=PATROUILLER : la sélection patrouille vers le point maintenu.;
 	es=PATRULLAR: la selección patrulla hasta el punto mantenido.;
 	it=PATTUGLIA: la selezione pattuglia verso il punto tenuto.;
@@ -10431,7 +10431,7 @@
 
 [QUEUE]
 	{
-	de=WARTESCHLANGE;
+	de=REIHE;
 	fr=FILE;
 	es=COLA;
 	it=CODA;
@@ -10439,7 +10439,7 @@
 
 [QUEUE and ADD]
 	{
-	de=WARTESCHLANGE und HINZUFÜGEN;
+	de=REIHE und DAZU;
 	fr=FILE et AJOUTER;
 	es=COLA y AÑADIR;
 	it=CODA e AGGIUNGI;
@@ -10447,7 +10447,7 @@
 
 [QUEUE: Shift for orders, building and placement. Tap to latch, hold for one.]
 	{
-	de=WARTESCHLANGE: Umschalt für Befehle, Bauen und Platzieren. Tippen rastet es ein, Halten gilt einmal.;
+	de=REIHE: Umschalt für Befehle, Bauen und Platzieren. Tippen rastet es ein, Halten gilt einmal.;
 	fr=FILE : Maj pour les ordres, la construction et le placement. Touche pour le verrouiller, maintiens pour une fois.;
 	es=COLA: Mayús para órdenes, construcción y colocación. Toca para fijarlo, mantén para una vez.;
 	it=CODA: Maiusc per ordini, costruzione e posizionamento. Tocca per bloccarlo, tieni premuto per una volta.;
@@ -10455,7 +10455,7 @@
 
 [QUEUE: the next order picked is queued after the selection's orders.]
 	{
-	de=WARTESCHLANGE: der nächste gewählte Befehl reiht sich hinter die Befehle der Auswahl.;
+	de=REIHE: der nächste gewählte Befehl reiht sich hinter die Befehle der Auswahl.;
 	fr=FILE : le prochain ordre choisi est mis en file après les ordres de la sélection.;
 	es=COLA: la siguiente orden elegida se encola tras las órdenes de la selección.;
 	it=CODA: l'ordine scelto dopo viene messo in coda agli ordini della selezione.;
@@ -11095,18 +11095,18 @@
 
 [SELECT]
 	{
-	de=AUSWÄHLEN;
-	fr=SÉLECTIONNER;
-	es=SELECCIONAR;
-	it=SELEZIONA;
+	de=WÄHLEN;
+	fr=CHOISIR;
+	es=ELEGIR;
+	it=SCEGLI;
 	}
 
 [SELECT: selects all units, builders, factories, aircraft, the units on screen, the commander or the same type.]
 	{
-	de=AUSWÄHLEN: wählt alle Einheiten, Bauer, Fabriken, Luftfahrzeuge, die Einheiten auf dem Bildschirm, den Kommandanten oder den gleichen Typ.;
-	fr=SÉLECTIONNER : sélectionne toutes les unités, les bâtisseurs, les usines, les aéronefs, les unités à l'écran, le commandant ou le même type.;
-	es=SELECCIONAR: selecciona todas las unidades, constructores, fábricas, aeronaves, las unidades en pantalla, el comandante o el mismo tipo.;
-	it=SELEZIONA: seleziona tutte le unità, i costruttori, le fabbriche, gli aerei, le unità sullo schermo, il comandante o lo stesso tipo.;
+	de=WÄHLEN: wählt alle Einheiten, Bauer, Fabriken, Luftfahrzeuge, die Einheiten auf dem Bildschirm, den Kommandanten oder den gleichen Typ.;
+	fr=CHOISIR : sélectionne toutes les unités, les bâtisseurs, les usines, les aéronefs, les unités à l'écran, le commandant ou le même type.;
+	es=ELEGIR: selecciona todas las unidades, constructores, fábricas, aeronaves, las unidades en pantalla, el comandante o el mismo tipo.;
+	it=SCEGLI: seleziona tutte le unità, i costruttori, le fabbriche, gli aerei, le unità sullo schermo, il comandante o lo stesso tipo.;
 	}
 
 [SELECTED]
@@ -12183,7 +12183,7 @@
 
 [TAP POINTS · QUEUE KEEPS ADDING]
 	{
-	de=PUNKTE ANTIPPEN · WARTESCHLANGE FÜGT WEITER HINZU;
+	de=PUNKTE ANTIPPEN · REIHE FÜGT WEITER HINZU;
 	fr=TOUCHER DES POINTS · FILE CONTINUE D'AJOUTER;
 	es=TOCA PUNTOS · COLA SIGUE AÑADIENDO;
 	it=TOCCA PUNTI · CODA CONTINUA AD AGGIUNGERE;

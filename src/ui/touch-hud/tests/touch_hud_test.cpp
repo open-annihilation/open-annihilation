@@ -619,6 +619,26 @@ void phone_clear_area_avoids_the_controls() {
     OA_CHECK(all_inside_safe(frame, viewport));
 }
 
+/// Checks that a phone's pill and banner go while the in-game menu, which opens over them, is
+/// up, that nothing else moves, and that a tablet's banner stays.
+void phone_pill_goes_under_the_menu() {
+    for (const bool armed : {false, true}) {
+        hud::HudState state = match_state();
+        state.rail_count = 6;
+        state.banner.shown = armed;
+        const hud::Frame before = hud::lay_out(phone_852(), state);
+        OA_CHECK(empty(armed ? before.status : before.banner));
+        OA_CHECK(!empty(armed ? before.banner : before.status));
+        state.menu_open = true;
+        const hud::Frame open = hud::lay_out(phone_852(), state);
+        OA_CHECK(empty(open.status) && empty(open.banner));
+        OA_CHECK(count_of(open, Control::banner_cancel) == 0);
+        OA_CHECK(same(open.resources, before.resources) && same(open.clear, before.clear));
+        OA_CHECK(open.control_count == before.control_count - (armed ? 1 : 0));
+        OA_CHECK(empty(hud::lay_out(tablet_viewport(), state).banner) != armed);
+    }
+}
+
 /// Checks the phone's drawer: its cells, header and how it moves the strip.
 void phone_drawer_lays_out_its_cells() {
     const hud::Viewport viewport = phone_852();
@@ -841,7 +861,6 @@ void looks_never_move_rectangles() {
             hud::HudState other = state;
             other.revision = 99;
             other.paused = true;
-            other.menu_open = true;
             other.following = true;
             other.chat_open = true;
             other.has_selection = true;
@@ -2405,6 +2424,7 @@ int main() {
     phone_layout_is_pinned();
     phone_rail_fits_the_height();
     phone_clear_area_avoids_the_controls();
+    phone_pill_goes_under_the_menu();
     phone_drawer_lays_out_its_cells();
     phone_more_sheet_lays_out_its_cells();
     phone_menus_open_beside_their_buttons();

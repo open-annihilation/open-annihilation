@@ -7,12 +7,17 @@
 // with its top panel darkened, and the in-game briefing over the paused match.
 // Over a match the load and save dialogs are as large as its side panel: they
 // are laid out, drawn and hit-tested on a frame counted in the panel's pixels
-// (panel_frame_), which is enlarged onto the match's picture.
+// (panel_frame_), which is enlarged onto the match's picture. On the phone
+// layout they take the place of the in-game menu's sheet, whole inside the
+// safe area, reduced where the screen is smaller than they are.
 #include "oa/app/runtime.hpp"
 
 #include "oa/ui/gui_input/gadget_panel.hpp"
+#include "oa/ui/touch_hud.hpp"
+#include "phone_hud.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -95,6 +100,44 @@ renderer::Surface reduce_to_panel(const renderer::Surface& frame, double scale) 
     return reduced;
 }
 
+/// Returns the colour a canvas pixel shows of a frame drawn smaller than its
+/// own pixels: the mean of the panel pixels it stands for, so that no line of
+/// a letter is lost.
+///
+/// @param frame the panel frame
+/// @param x canvas column
+/// @param y canvas row
+/// @param scale canvas pixels per panel pixel, above 0 and below 1
+/// @return red, green and blue
+std::array<uint8_t, 3>
+mean_of_panel(const renderer::Surface& frame, int32_t x, int32_t y, double scale) {
+    const double left = x / scale;
+    const double top = y / scale;
+    const double right = std::min((x + 1) / scale, static_cast<double>(frame.width));
+    const double bottom = std::min((y + 1) / scale, static_cast<double>(frame.height));
+    std::array<double, 3> sum{};
+    double weight = 0.0;
+    for (auto row = static_cast<int32_t>(top); row < bottom; ++row) {
+        const double rows = std::min(bottom, row + 1.0) - std::max(top, static_cast<double>(row));
+        for (auto column = static_cast<int32_t>(left); column < right; ++column) {
+            const double part = rows * (std::min(right, column + 1.0) -
+                                        std::max(left, static_cast<double>(column)));
+            const auto* pixel = &frame.rgb
+                                     [(static_cast<std::size_t>(row) * frame.width +
+                                       static_cast<std::size_t>(column)) *
+                                      3U];
+            for (std::size_t channel = 0; channel < sum.size(); ++channel)
+                sum[channel] += part * pixel[channel];
+            weight += part;
+        }
+    }
+    std::array<uint8_t, 3> mean{};
+    if (weight > 0.0)
+        for (std::size_t channel = 0; channel < mean.size(); ++channel)
+            mean[channel] = static_cast<uint8_t>(std::lround(sum[channel] / weight));
+    return mean;
+}
+
 } // namespace
 
 void Runtime::capture_load_game_parent() {
@@ -103,9 +146,12 @@ void Runtime::capture_load_game_parent() {
     load_game_scale_ = 1.0;
     load_game_reduced_ = {};
     panel_frame_ = {};
+    load_game_on_phone_ = false;
     if (screen_ == Screen::match) {
-        // The phone layout has no side panel to take a scale from.
-        if (match_layout_.scale > 0.0 && !oa::ui::display_layout::placed_mode(match_layout_))
+        // The phone layout has no side panel to take a scale from: the
+        // dialog's own size gives it one as it opens (enter_load_game).
+        load_game_on_phone_ = oa::ui::display_layout::placed_mode(match_layout_);
+        if (match_layout_.scale > 0.0 && !load_game_on_phone_)
             load_game_scale_ = match_layout_.scale;
         compose_shown_match(frame);
         load_game_palette_ = match_palette_;
@@ -145,12 +191,27 @@ void Runtime::capture_load_game_parent() {
 
 void Runtime::enter_load_game() {
     const bool below = frame_valid(load_game_parent_);
-    const auto& frame = frame_valid(load_game_reduced_) ? load_game_reduced_ : load_game_parent_;
     if (below)
         show_background_in(load_game_palette_);
     if (resources_.layout.gadgets.empty())
         return;
     auto& root = resources_.layout.gadgets.front().common;
+    load_game_message_only_ = !save_dialog_open() && !any_saved_game();
+    oa::ui::display_layout::Rect sheet{};
+    if (below && load_game_on_phone_) {
+        // The message alone is small enough for a phone at a point a pixel.
+        sheet = phone_sheet(root.width, root.height);
+        load_game_scale_ = match_layout_.px_per_point > 0.0 ? match_layout_.px_per_point : 1.0;
+        if (!load_game_message_only_ && sheet.width > 0 && sheet.height > 0)
+            load_game_scale_ = std::min(
+                static_cast<double>(sheet.width) / root.width,
+                static_cast<double>(sheet.height) / root.height
+            );
+        load_game_reduced_ = load_game_scale_ != 1.0
+                                 ? reduce_to_panel(load_game_parent_, load_game_scale_)
+                                 : renderer::Surface{};
+    }
+    const auto& frame = frame_valid(load_game_reduced_) ? load_game_reduced_ : load_game_parent_;
     const bool authored = save_dialog_open() && options_parent_ != Screen::match;
     const auto flags = (authored ? kSaveDialogFlags : kLoadDialogFlags) | panel_flag::first_draw;
     oa::ui::gui_input::place_root(
@@ -163,7 +224,11 @@ void Runtime::enter_load_game() {
         below ? static_cast<int32_t>(frame.height) : kCanvasHeight,
         oa::ui::gui_input::hud_strip_width
     );
-    load_game_message_only_ = !save_dialog_open() && !any_saved_game();
+    if (sheet.width > 0 && sheet.height > 0) {
+        // The safe area's middle, which a phone's insets take off the screen's.
+        root.x = static_cast<int16_t>(panel_pixel_at(sheet.x, load_game_scale_));
+        root.y = static_cast<int16_t>(panel_pixel_at(sheet.y, load_game_scale_));
+    }
     if (load_game_message_only_) {
         // As in 3.1c, no dialog opens with no save to load: only the message
         // that says so does, over the darkened screen below. The panel keeps
@@ -173,6 +238,12 @@ void Runtime::enter_load_game() {
         resources_.layout.gadgets.resize(1);
         frontend_scrolls_layout_ = nullptr;
     }
+}
+
+oa::ui::display_layout::Rect Runtime::phone_sheet(int32_t width, int32_t height) {
+    oa::ui::touch_hud::HudState hud{};
+    const auto frame = PhoneHudAccess::touch_frame(*this, hud);
+    return PhoneHudAccess::sheet_area(*this, frame, width, height);
 }
 
 bool Runtime::load_game_message_only() const {
@@ -193,6 +264,7 @@ renderer::Surface Runtime::frame_without_cursor() {
 
 void Runtime::leave_load_game() {
     load_game_message_only_ = false;
+    load_game_on_phone_ = false;
     load_game_parent_ = {};
     load_game_reduced_ = {};
     load_game_scale_ = 1.0;
@@ -291,9 +363,18 @@ void Runtime::enlarge_panel_frame() {
         if (!any)
             continue;
         auto* out = &surface_.rgb[static_cast<std::size_t>(y) * surface_.width * 3U];
-        for (uint32_t x = 0; x < surface_.width; ++x)
-            if (drawn[columns[x]] != 0)
+        for (uint32_t x = 0; x < surface_.width; ++x) {
+            if (drawn[columns[x]] == 0)
+                continue;
+            if (scale < 1.0) {
+                const auto mean = mean_of_panel(
+                    panel_frame_, static_cast<int32_t>(x), static_cast<int32_t>(y), scale
+                );
+                std::memcpy(out + x * 3U, mean.data(), mean.size());
+            } else {
                 std::memcpy(out + x * 3U, &panel_frame_.rgb[start + columns[x] * 3U], 3);
+            }
+        }
     }
 }
 
