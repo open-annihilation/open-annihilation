@@ -326,10 +326,7 @@ class MatchPrompt final : public LayerScreen {
     )
         : layer_(layer), question_(std::move(asked)), answer_(std::move(answer)),
           close_when_(std::move(close_when)) {
-        // The caller’s marked button stays the default. Return answers it
-        // while the ring is hidden. The ring waits for a key, unless the
-        // preference asks for it.
-        question_.focus_shown = layer_.always_show_focus();
+        question_.focus_shown = true;
     }
 
     /// Returns "key-editor-prompt".

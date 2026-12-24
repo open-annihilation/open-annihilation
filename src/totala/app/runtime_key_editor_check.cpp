@@ -715,8 +715,20 @@ void Runtime::check_key_editor() {
     open_over_settings();
     click_named("oa.key-editor.nav.groups");
     click_named("oa.key-editor.number-keys.off");
-    click_named("oa.key-editor.cancel");
-    click_named("oa.key-editor.leave.save");
+    PadAccess::send_key(*this, SDLK_ESCAPE);
+    const auto marked = [&](std::string_view name) {
+        const auto button = named(name);
+        require(
+            button && button->focused && button->focus_shown, "no mark on " + std::string(name)
+        );
+    };
+    marked("oa.key-editor.leave.save");
+    PadAccess::send_key(*this, SDLK_Q);
+    PadAccess::send_key(*this, SDLK_DOWN);
+    marked("oa.key-editor.leave.discard");
+    PadAccess::send_key(*this, SDLK_LEFT);
+    marked("oa.key-editor.leave.save");
+    PadAccess::send_key(*this, SDLK_RETURN);
     require(oa_layer().find(editor::screen_name) == nullptr, "Save did not close the editor");
     require(!engine_settings().switch_alt, "Save did not write the switch");
     std::cout << "key editor check: Save from the close question\n";

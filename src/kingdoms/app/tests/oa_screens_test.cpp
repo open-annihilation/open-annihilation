@@ -792,7 +792,25 @@ void edit_keys_changes_the_players_layout() {
     OA_CHECK(probe.key(key_j));
     OA_CHECK(probe.press("key-editor.capture.ok"));
     OA_CHECK(run.control("key-editor.detail.chord.1").text == "J");
-    OA_CHECK(probe.press("key-editor.save"));
+    // Leave the details page and then the editor. No pointer event comes
+    // between the opening Escape and the keys that answer the question.
+    OA_CHECK(probe.key(keys::escape));
+    OA_CHECK(probe.key(keys::escape));
+    const auto marked = [&](std::string_view name) {
+        std::vector<oa::app::AutomationControl> controls;
+        run.screens.list_controls(controls);
+        return std::ranges::any_of(controls, [&](const auto& control) {
+            return control.name == name && control.focused && control.focus_shown;
+        });
+    };
+    OA_CHECK(marked("oa.key-editor.leave.save"));
+    OA_CHECK(probe.key('q'));
+    OA_CHECK(marked("oa.key-editor.leave.save"));
+    OA_CHECK(probe.key(keys::tab));
+    OA_CHECK(marked("oa.key-editor.leave.discard"));
+    OA_CHECK(probe.key(keys::up));
+    OA_CHECK(marked("oa.key-editor.leave.save"));
+    OA_CHECK(probe.key(' '));
 
     // A save closes the editor. Settings stayed open under it, and counts the change.
     OA_CHECK(run.shows("oa_settings"));
@@ -924,14 +942,6 @@ void the_library_uses_a_layout() {
         OA_CHECK(probe.press("prompt.use"));
         OA_CHECK(probe.shows("Using Ridge keys for every game."));
     };
-    const auto answer = [&](std::string_view word) {
-        for (const auto& control : probe.list().controls)
-            if (control.name.ends_with(word)) {
-                OA_CHECK(probe.press(control.name));
-                return;
-            }
-        OA_CHECK(false);
-    };
     // Escape leaves the layout's page first, then the Library.
     const auto leave_library = [&] {
         for (int step = 0; step < 2 && run.shows("oa_library"); ++step)
@@ -943,13 +953,14 @@ void the_library_uses_a_layout() {
 
     use();
     OA_CHECK(shell.values()[choice] == "ridge-keys");
-    answer(".undo");
+    OA_CHECK(probe.key(keys::tab));
+    OA_CHECK(probe.key(keys::enter)); // Undo
     OA_CHECK(!shell.values().contains(choice));
     OA_CHECK(!shell.read.current.sticky_modifiers);
     OA_CHECK(leave_library() && probe.shows("OA default"));
 
     use();
-    answer(".ok");
+    OA_CHECK(probe.key(' ')); // OK
     OA_CHECK(shell.read.current.sticky_modifiers);
     OA_CHECK(probe.press("library.action.edit-keys"));
     OA_CHECK(run.shows("oa_key-editor"));
@@ -964,7 +975,9 @@ void the_library_uses_a_layout() {
     OA_CHECK(probe.press("settings.key-layout.change"));
     OA_CHECK(probe.press("library.row.ridge-keys"));
     OA_CHECK(probe.press("library.action.uninstall"));
-    answer(".uninstall");
+    OA_CHECK(probe.key('q'));
+    OA_CHECK(probe.key(keys::right));
+    OA_CHECK(probe.key(' ')); // Uninstall
     OA_CHECK(!fs::exists(folder) && !shell.values().contains(choice));
     OA_CHECK(leave_library() && probe.shows("OA default"));
     // Cancel does not take the layout's helpers back.
@@ -1172,8 +1185,8 @@ void uninstall_asks_first() {
         open(run);
         OA_CHECK(run.probe.shows("Switch it off first"));
         OA_CHECK(button(run, ".ok") && !button(run, ".uninstall"));
-        OA_CHECK(run.probe.key(keys::enter));
-        OA_CHECK(playing.calls == 0);
+        OA_CHECK(run.probe.key(' '));
+        OA_CHECK(playing.calls == 0 && button(run, "library.action.uninstall"));
     }
     Shelf idle;
     idle.refuse = true;

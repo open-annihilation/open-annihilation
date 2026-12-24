@@ -2819,13 +2819,10 @@ class QuestionScreen final : public LayerScreen {
     /// @return the question
     [[nodiscard]] const oa::ui::kit::Question& question() const noexcept { return question_; }
 
-    /// Tells the screen its host changed the question: it keeps the size
-    /// class the layer lays it out at, and the ring state the screen holds,
-    /// whatever the host put in its place.
+    /// Keeps the size class and shows the new question's marked answer.
     void changed() noexcept {
         question_.size_class = size_class_;
-        question_.focus_shown = focus_shown_;
-        question_.pointer_hid_ring = pointer_hid_ring_;
+        question_.focus_shown = true;
         ++revision_;
     }
 
@@ -2844,11 +2841,6 @@ class QuestionScreen final : public LayerScreen {
 
     /// Shows the question over the match too, as photo mode asks there.
     void show_over_match() noexcept { over_match_ = true; }
-
-    /// Shows the focus ring as the question opens, on its marked button, so
-    /// that the first arrow moves it. Without this the first arrow only
-    /// shows the ring.
-    void show_focus() noexcept { question_.focus_shown = focus_shown_ = true; }
 
     /// Returns the question's word (kit::question_word_of): "prompt" unless
     /// it gives its own.
@@ -2985,11 +2977,6 @@ class QuestionScreen final : public LayerScreen {
     uint64_t revision_{};            ///< counts the changes to its look
     /// The size class the layer lays the question out at (lay_out).
     oa::ui::kit::SizeClass size_class_{oa::ui::kit::SizeClass::compact};
-    /// The ring state, kept across a host replacing the question. A key that
-    /// showed the ring keeps it; an untouched prompt stays without one.
-    bool focus_shown_{};
-    /// The pointer hid the ring, kept across a host replacing the question.
-    bool pointer_hid_ring_{};
     bool any_menu_{};   ///< shows on any menu
     bool menu_scale_{}; ///< laid out in the view's menu_frame
     bool over_match_{}; ///< shows over the match as well

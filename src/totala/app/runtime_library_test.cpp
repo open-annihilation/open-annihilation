@@ -1741,7 +1741,8 @@ void Runtime::check_library() {
                 "USE did not offer Undo" + on
             );
             if (keep) {
-                click_named("oa.prompt.undo");
+                tap(SDLK_TAB);
+                tap(SDLK_RETURN);
                 run_frame(running);
                 require(running, "a frame ended the run");
                 const auto undone = preference_values_.find("open-annihilation.keys.layout");
@@ -1759,7 +1760,8 @@ void Runtime::check_library() {
                 );
                 std::cout << "library check: Undo after USE puts Grid Test back" << on << '\n';
             } else {
-                click_named("oa.prompt.ok");
+                tap(SDLK_SPACE);
+                require(!named("oa.prompt.ok"), "Space did not accept the layout" + on);
                 run_frame(running);
                 require(running, "a frame ended the run");
             }

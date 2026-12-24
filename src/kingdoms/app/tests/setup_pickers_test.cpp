@@ -336,7 +336,18 @@ void keys_reach_the_buttons(World& world) {
     OA_CHECK(focus() == "oa.brain.1");
     world.press(Kind::pad, oa::ui::pad_controls::gamepad_left_shoulder);
     OA_CHECK(focus() == "oa.mutators");
+    // The top edge of the ring above Mutators lights up and clears again
+    // when Tab moves to the next seat.
+    const auto ring_shown = [&] {
+        app::Frame drawn(640, 480);
+        std::fill_n(drawn.pixels(), drawn.pixel_count(), uint16_t{});
+        OA_CHECK(calls::draw_room_buttons(runtime, drawn).empty());
+        constexpr int32_t centre = 514;
+        return drawn.pixels()[centre] != 0 || drawn.pixels()[drawn.stride() + centre] != 0;
+    };
+    OA_CHECK(ring_shown());
     world.press(Kind::key, app::menu_keys::tab);
+    OA_CHECK(!ring_shown());
     OA_CHECK(focus() == "oa.brain.1");
     OA_CHECK(runtime.pad_focus && runtime.pad_focus->x == 2 && runtime.pad_focus->y == 84);
 

@@ -2589,6 +2589,14 @@ editor_key(Editor& editor, ScreenState& state, const kit::DisplayList& list, kit
                 return {};
             }
         }
+        // The answers form a single row. Both axes wrap in the same
+        // order as Tab, including when a clash leaves Save out.
+        if (state.prompt == Prompt::leave) {
+            if (pressed == kit::Key::up || pressed == kit::Key::left)
+                pressed = kit::Key::back_tab;
+            else if (pressed == kit::Key::down || pressed == kit::Key::right)
+                pressed = kit::Key::tab;
+        }
         const kit::KeyOutcome outcome = kit::key(state.interaction, list, pressed);
         if (outcome.result == kit::KeyResult::redraw)
             return redrawn();

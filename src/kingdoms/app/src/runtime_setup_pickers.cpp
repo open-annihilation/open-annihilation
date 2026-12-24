@@ -15,6 +15,7 @@
 #include "oa/data/brain_library/library.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/ui/library/text.hpp"
+#include "oa/ui/oa_layer/family_ring.hpp"
 #include "oa/ui/oa_layer/picker_lists.hpp"
 #include "oa/ui/oa_layer/setup_pickers.hpp"
 
@@ -184,6 +185,15 @@ std::string draw_room_buttons(Runtime& runtime, Frame& frame) {
     Widget buttons;
     for (const auto& place : runtime.setup_stops) {
         const bool mutators = place.name == "oa." + std::string(layer::setup_mutators_control);
+        if (runtime.pad_focus && runtime.pad_focus->name == place.name &&
+            shown_room(runtime) != BattleRoom::none && !runtime.oa_screens->modal()) {
+            const oa::ui::kit::Colour ink = oa::ui::kit::colour::focus;
+            for (const auto& pixel :
+                 layer::family_ring_pixels(place.x, place.y, place.width, place.height, 100)) {
+                const int32_t opacity = std::min<int32_t>(pixel.coverage, 255);
+                fill_brush(frame, pixel.x, pixel.y, 1, 1, {ink.r, ink.g, ink.b, opacity});
+            }
+        }
         const int32_t inset = mutators ? margin : brain_margin;
         Widget ground;
         ground.kind = Kind::framed_window;

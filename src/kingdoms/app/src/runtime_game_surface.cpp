@@ -1359,8 +1359,13 @@ oa::app::EngineServices OaScreens::Parts::engine_services() {
     };
     engine.screen_action_for_key = [](void* context, uint32_t key, uint16_t modifiers) {
         Parts& parts = of(context);
+        // Editor prompts suspend the dispatcher. Resolve this key against
+        // the layout without replaying the action that opened the prompt.
+        auto events = parts.screen_keys.events();
+        if (oa_layer::key_editor_capturing(*parts.layer))
+            events = {};
         return oa_layer::screen_action_for_key(
-            parts.screen_keys.current().resolver(), parts.screen_keys.events(), key, modifiers
+            parts.screen_keys.current().resolver(), events, key, modifiers
         );
     };
     engine.action_events = [](void* context) { return of(context).screen_keys.events(); };
@@ -2319,8 +2324,6 @@ void OaScreens::Parts::show(
     );
     screen->show_on_any_menu();
     screen->show_over_match();
-    // One arrow and Enter choose the other button.
-    screen->show_focus();
     boxes.push_back({screen.get(), id});
     layer->push(std::move(screen));
 }
@@ -2835,9 +2838,6 @@ void OaScreens::notice(
             (void)Parts::of(user).open_folder(Parts::of(user).runtime.folder);
     };
     auto* screen = parts.layer->requested(parts.layer->queue_prompt(request));
-    // One arrow and Enter choose the other button.
-    if (auto* question = dynamic_cast<oa_layer::QuestionScreen*>(screen))
-        question->show_focus();
     parts.boxes.push_back({screen, id});
 }
 

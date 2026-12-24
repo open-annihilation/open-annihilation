@@ -233,7 +233,6 @@ LayerScreen* ChallengeWatch::follow(
         layer, layer.view().game_screen, settings::challenge_question(shown_), std::move(host)
     );
     screen->show_on_any_menu();
-    screen->show_focus();
     LayerScreen* made = screen.get();
     if (waits_behind(layer))
         layer.show_when_free(std::move(screen));

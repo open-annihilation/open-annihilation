@@ -2128,7 +2128,7 @@ void Runtime::check_library_install() {
             ),
             "UNINSTALL of the mod being played did not say to switch it off first"
         );
-        tap(SDLK_RETURN);
+        tap(SDLK_SPACE);
         require(
             top_is(library_screen_name) && revision_in(mods / std::string(kLattice)) == 1,
             "the notice for the mod being played did not close, or the mod changed"
@@ -2217,7 +2217,9 @@ void Runtime::check_library_install() {
             "CANCEL on the Uninstall question changed Basalt"
         );
         press_action("uninstall");
-        click_named("oa.prompt.uninstall");
+        tap(SDLK_Q);
+        tap(SDLK_RIGHT);
+        tap(SDLK_SPACE);
         require(
             top_is(library_screen_name) && !fs::exists(fs::symlink_status(basalt)),
             "UNINSTALL did not remove Basalt's folder"

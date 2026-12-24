@@ -922,8 +922,8 @@ void Runtime::check_mod_install() {
         until_prompt("the update's outcome");
         require(state.prompt == replaced, "the update replaced the question's screen");
         require(
-            state.prompt != nullptr && !state.prompt->question().focus_shown,
-            "the replaced question drew its ring before a key"
+            state.prompt != nullptr && state.prompt->question().focus_shown,
+            "the replaced question did not show its mark"
         );
         if (state.prompt != nullptr) {
             const oa::ui::kit::DisplayList shown = state.prompt->display_list();
@@ -931,9 +931,9 @@ void Runtime::check_mod_install() {
             for (const oa::ui::kit::Item& item : shown.items)
                 if (item.role == oa::ui::kit::Role::focus_ring)
                     ring = true;
-            require(!ring, "the replaced question drew a focus ring");
+            require(ring, "the replaced question drew no focus ring");
         }
-        std::cout << "mod install check: a replaced question keeps its ring hidden\n";
+        std::cout << "mod install check: a replaced question marks its answer\n";
         require(titled("MOD UPDATED"), "the update was not told");
         require(
             revision_in(folder) == 2 && revision_in(kept) == 1,

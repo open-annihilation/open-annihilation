@@ -769,6 +769,45 @@ void send(Session& session, kit::Key pressed) {
     session.take(editor::editor_key(session.model, session.state, session.list, pressed));
 }
 
+/// The close question starts on Save. Both arrow axes cycle through the
+/// buttons, and only the one carrying the ring takes Enter or Space.
+void leave_by_keyboard() {
+    for (const auto& frame : walked_frames()) {
+        Session session(frame);
+        OA_CHECK(session.model.remove_chord("order.attack", 0));
+        const auto press = [&](kit::Key key) {
+            return session.take(editor::editor_key(session.model, session.state, session.list, key))
+                .action;
+        };
+        const auto mark = [&](std::string_view name) {
+            OA_CHECK(focused_name(session) == name && focus_seen(session));
+        };
+        press(kit::Key::escape);
+        mark("key-editor.leave.save");
+        press(kit::Key::down);
+        mark("key-editor.leave.discard");
+        press(kit::Key::tab);
+        mark("key-editor.leave.keep-editing");
+        press(kit::Key::info);
+        mark("key-editor.leave.keep-editing");
+        OA_CHECK(press(kit::Key::space) == editor::EditorAction::none);
+        OA_CHECK(session.state.prompt == editor::Prompt::none && session.model.unsaved() == 1);
+        press(kit::Key::escape);
+        press(kit::Key::left);
+        mark("key-editor.leave.keep-editing");
+        press(kit::Key::right);
+        mark("key-editor.leave.save");
+        press(kit::Key::tab);
+        press(kit::Key::up);
+        mark("key-editor.leave.save");
+        OA_CHECK(press(kit::Key::enter) == editor::EditorAction::save);
+        press(kit::Key::escape);
+        press(kit::Key::right);
+        mark("key-editor.leave.discard");
+        OA_CHECK(press(kit::Key::space) == editor::EditorAction::cancel);
+    }
+}
+
 /// Tab goes through every control of the details in order, down to Reset, and
 /// Shift+Tab from Undo goes back up from Reset. The details scroll so the
 /// focused one shows whole with its ring. Every number of keys is tried, with
@@ -1351,6 +1390,7 @@ int main() {
     return_in_the_search_keeps_the_typing();
     search_and_escape();
     leave_and_save();
+    leave_by_keyboard();
     clone_from_more();
     arrows_move_the_row();
     nav_and_pills_are_one_stop();

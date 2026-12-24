@@ -15,16 +15,26 @@
 #include "oa/test/check.hpp"
 #include "oa/ui/brain_picker/model.hpp"
 #include "oa/ui/brain_picker/screen.hpp"
+#include "oa/ui/engine_settings/challenge.hpp"
 #include "oa/ui/kit/layout.hpp"
 #include "oa/ui/kit/looks.hpp"
+#include "oa/ui/library/mod_questions.hpp"
+#include "oa/ui/library/prerequisites.hpp"
+#include "oa/ui/library/replays.hpp"
+#include "oa/ui/library/uninstall.hpp"
+#include "oa/ui/library/update_question.hpp"
 #include "oa/ui/mutator_picker/model.hpp"
+#include "oa/ui/mutator_picker/prompts.hpp"
 #include "oa/ui/mutator_picker/screen.hpp"
 #include "oa/ui/oa_layer.hpp"
+#include "oa/ui/oa_layer/key_use.hpp"
 #include "oa/ui/oa_layer/setup_pickers.hpp"
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
 #include <cstdint>
+#include <memory>
 #include <cstdio>
 #include <optional>
 #include <string>
@@ -210,6 +220,117 @@ bool click(OaLayer& layer, std::string_view name) {
     return true;
 }
 
+/// Opens a question on the layer and checks the actual ring and the button
+/// delivered to the host, both immediately and after a walk.
+void check_answers(OaLayer& layer, const kit::Question& question, int32_t first, int32_t next) {
+    using oa::ui::oa_layer::QuestionScreen;
+    const auto press = [&](uint32_t code) {
+        ScreenInput input;
+        input.key = code;
+        input.kind = ScreenInputKind::key_down;
+        OA_CHECK(layer.take_input(input));
+        input.kind = ScreenInputKind::key_up;
+        std::ignore = layer.take_input(input);
+    };
+    for (const bool walk : {false, true}) {
+        int32_t answered = -1;
+        QuestionScreen::Host host;
+        host.answer = [&](int32_t button) {
+            answered = button;
+            return true;
+        };
+        layer.push(
+            std::make_unique<QuestionScreen>(
+                layer, layer.view().game_screen, question, std::move(host)
+            )
+        );
+        const auto marked = [&](int32_t button) {
+            const auto* screen = layer.top();
+            if (screen == nullptr || answered != -1)
+                return false;
+            const auto shown = screen->display_list();
+            const auto* control = kit::control_of(shown, button);
+            return control && screen->interaction().focused == button &&
+                   std::ranges::any_of(shown.items, [&](const kit::Item& item) {
+                       return item.role == kit::Role::focus_ring &&
+                              item.rect.x == control->rect.x && item.rect.y == control->rect.y;
+                   });
+        };
+        OA_CHECK(marked(first));
+        if (walk) {
+            press(SDLK_Q);
+            OA_CHECK(marked(first));
+            press(SDLK_TAB);
+            OA_CHECK(marked(next));
+            press(SDLK_LEFT);
+            OA_CHECK(marked(first));
+            press(SDLK_RIGHT);
+            OA_CHECK(marked(next));
+            press(SDLK_UP);
+            OA_CHECK(marked(first));
+            press(SDLK_DOWN);
+            OA_CHECK(marked(next));
+        }
+        press(walk ? SDLK_RETURN : SDLK_SPACE);
+        OA_CHECK(answered == (walk ? next : first));
+        OA_CHECK(layer.top() == nullptr);
+        if (layer.top() != nullptr)
+            layer.close(layer.top());
+    }
+}
+
+/// The shared questions of the Library, the pickers and Downloads, with
+/// each game's colours. Only the layer's screen handles the keys.
+void check_questions() {
+    namespace library = oa::ui::library;
+    namespace settings = oa::ui::engine_settings;
+    World world;
+    fill(world);
+    world.setup = false;
+    library::Library shelf;
+    library::Entry entry;
+    entry.id.key = "ridge";
+    entry.shown_name = "Ridge";
+    library::KeyUseResult used;
+    used.layout.key = "ridge-keys";
+    mutators::Picker picker;
+    picker.asking = mutators::TurnOff{"far-shot", {"long-range"}};
+    const mutators::Failed failed[]{{"Far shot", "Missing"}};
+    const std::string names[]{"Far shot"};
+    const mutators::Differs differs[]{{"Guest", "Far shot", "1", "2", ""}};
+    for (const auto tones : {kit::ToneSet::total_annihilation, kit::ToneSet::kingdoms}) {
+        const kit::ToneSetGuard guard(tones);
+        OaLayer layer(game_of(world), engine_of(world));
+        check_answers(layer, library::uninstall_question(entry, "Mods/ridge"), 0, 1);
+        check_answers(
+            layer, library::uninstall_notice(entry, library::UninstallStep::switch_off_first), 0, 0
+        );
+        check_answers(
+            layer, library::uninstall_notice(entry, library::UninstallStep::language_first), 0, 0
+        );
+        check_answers(
+            layer, library::uninstall_failed_notice("Ridge", library::UninstallProblem::busy), 0, 0
+        );
+        check_answers(layer, oa::ui::oa_layer::key_use_notice(shelf, used), 0, 1);
+        check_answers(layer, library::get_with_question(shelf, entry), 0, 1);
+        check_answers(layer, library::delete_replays_question(shelf, true), 0, 1);
+        check_answers(layer, library::update_prompt({.title = "Update Ridge"}), 0, 1);
+        check_answers(layer, library::switch_off_question(), 0, 1);
+        check_answers(layer, library::switch_refused_note("Folder in use"), 0, 0);
+        check_answers(layer, library::expansion_off_question(shelf), 0, 1);
+        check_answers(layer, library::roll_back_question("Ridge", "2", "1", true), 0, 1);
+        check_answers(layer, mutators::turn_off_question(picker), 0, 1);
+        check_answers(layer, mutators::start_without_question(failed), 1, 0);
+        check_answers(layer, mutators::forget_set_question(names), 1, 0);
+        check_answers(layer, mutators::get_mutators_question({"Far shot", 1, 1, 500, ""}), 0, 0);
+        check_answers(
+            layer, mutators::get_mutators_question({"Far shot", 1, 1, 0, "Stopped"}), 1, 0
+        );
+        check_answers(layer, mutators::did_not_start_question(differs), 0, 0);
+        check_answers(layer, settings::challenge_question({}), 1, 0);
+    }
+}
+
 /// The Mutators button stands where the game put it, opens the mutator
 /// picker on the setup's set, and USE THESE hands the set to the game.
 void check_mutators_button() {
@@ -381,6 +502,7 @@ void check_no_feed() {
 int main() {
     if (!SDL_Init(SDL_INIT_VIDEO))
         std::fprintf(stderr, "no video: %s\n", SDL_GetError());
+    check_questions();
     check_mutators_button();
     check_brain_button();
     check_no_button();

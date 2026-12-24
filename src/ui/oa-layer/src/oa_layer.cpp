@@ -1939,12 +1939,7 @@ QuestionScreen::QuestionScreen(
     OaLayer& layer, GameScreen shown_over, kit::Question asked, Host answers
 )
     : layer_(layer), over_(shown_over), question_(std::move(asked)), host_(std::move(answers)) {
-    // The caller’s marked button stays the default. Return answers it while
-    // the ring is hidden. The ring waits for a key, unless the preference
-    // asks for it. The screen keeps that choice when a host replaces the
-    // question (changed).
-    focus_shown_ = layer_.always_show_focus();
-    question_.focus_shown = focus_shown_;
+    question_.focus_shown = true;
 }
 
 const kit::Fonts* QuestionScreen::drawing_fonts() const {
@@ -2024,9 +2019,6 @@ QuestionScreen::pointer(ScreenInputKind kind, uint8_t button, kit::Point at, int
     default:
         break;
     }
-    // Capture the ring before an answer replaces the question.
-    focus_shown_ = question_.focus_shown;
-    pointer_hid_ring_ = question_.pointer_hid_ring;
     const LayerAnswer answer = take(outcome, 0);
     return with_moved_look(answer, pointed_look(question_) != before, revision_);
 }
@@ -2034,9 +2026,8 @@ QuestionScreen::pointer(ScreenInputKind kind, uint8_t button, kit::Point at, int
 LayerAnswer QuestionScreen::key(kit::Key pressed, uint32_t sdl_key) {
     const auto before = pointed_look(question_);
     const kit::QuestionAnswer outcome = kit::question_model_key(question_, pressed);
-    // Capture the ring before an answer replaces the question.
-    focus_shown_ = question_.focus_shown;
-    pointer_hid_ring_ = question_.pointer_hid_ring;
+    // Enter may leave the same question open, for example during a download.
+    question_.focus_shown = true;
     const LayerAnswer answer = take(outcome, sdl_key);
     return with_moved_look(answer, pointed_look(question_) != before, revision_);
 }

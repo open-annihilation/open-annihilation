@@ -3862,6 +3862,8 @@ kit::DisplayList prompt_layout(
             look.hovered = hot(state, button.id);
             look.held = held(state, button.id);
             kit::add_button(list, rect, look, button.id, button.name);
+            if (button.enabled && focused_on(state, button.id))
+                kit::add_focus_ring(list, rect, true);
             if (!list.controls.empty() && !button.enabled)
                 list.controls.back().focusable = false;
             else if (button.enabled)
