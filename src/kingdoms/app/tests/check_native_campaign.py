@@ -309,7 +309,11 @@ def main(command):
         if (not emen or f"Selected slot {emen[1]}\n" not in chapter or
                 f"MOVE slot {emen[1]} Move_Ground target XYZ 81002496,5242880,179044352" not in chapter):
             sys.exit(f"The live campaign did not select and move Emen\n{chapter}")
-    ticks = check([*command, "--match-ticks", "306", "--seed", "7"], "return", darien + [start, key(27, 41), back], "95c219ffb51da277f49795e8fed98cb3d485a7284f78af43c2d324bea1aab8cc", "OA screen mainmenu1",
+    # Previous leaves the pointer over Exit. The help line stays empty until
+    # the pointer moves on the main menu, as it does in "play and abandon".
+    ticks = check([*command, "--match-ticks", "306", "--seed", "7"], "return",
+          darien + [start, key(27, 41), back],
+          "a1bb70ad4ee0ecbb92553d9971640f5a79ebb01b4ce3a05dd2ead3baa38b87a8", "OA screen mainmenu1",
           "Requested match seed: 7", "Mission started. Live units: 62.", "Ticks run: 306 of 306.")
     checks = re.search(r"Map ticks: 306, trigger hits: (\d+), victory checks: (\d+), defeat checks: (\d+)\.", ticks)
     if not checks or min(map(int, checks.groups())) <= 1:
