@@ -11,19 +11,25 @@
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 #include "oa/kingdoms/ui/gui/window_record.hpp"
 #include "oa/kingdoms/ui/language.hpp"
+#include "oa/kingdoms/ui/screens_dialogs.hpp"
 
 #include <sstream>
+#include <stdexcept>
 
 namespace oa::kingdoms::app {
 namespace {
 namespace gui = ui::gui;
 namespace menus = ui::ingame_menus;
+namespace dialogs = ui::screens_dialogs;
 using formats::gui::Kind;
 using formats::gui::Widget;
 
 /// A check box's resting states: clear and ticked. Greyed is 0.
 constexpr int32_t box_clear = 3;
 constexpr int32_t box_ticked = 4;
+/// The numbers of a message box's buttons, which also name its form.
+constexpr int32_t choice_ok = 1;
+constexpr int32_t choice_yes = 4;
 } // namespace
 
 void centre_in_battlefield(Widget& root, int32_t width, int32_t height) {
@@ -51,13 +57,30 @@ std::string read_network_box(
     return {};
 }
 
+struct NetworkBox::Message {
+    dialogs::Display display{};
+    dialogs::Screen screen{display};
+    std::unique_ptr<MenuInput> input{};
+    bool asks{};
+};
+
+NetworkBox::NetworkBox(std::string_view title, const PlayerInfoSource& players)
+    : title_(title), players_(players) {
+}
+
 NetworkBox::~NetworkBox() = default;
+
+void NetworkBox::answered(int32_t) {
+}
 
 std::string NetworkBox::load(
     const AssetStore& store, const char* file, int32_t width, int32_t height, uint32_t record_bytes
 ) {
     if (auto problem = read_network_box(store, file, width, height, root_); !problem.empty())
         return problem;
+    store_ = &store;
+    width_ = width;
+    height_ = height;
     desk_ = std::make_unique<WidgetDesk>(root_, width, height, record_bytes);
     desk_->resolve_outside(this, [](void* context, oa_ref32 ref) -> uint8_t* {
         const auto& players = static_cast<NetworkBox*>(context)->players_;
@@ -75,6 +98,17 @@ std::string NetworkBox::load(
     screen_.set_caption = [](void* context, KingdomsWindow& w, const char* text, int32_t flags) {
         const auto desk = static_cast<NetworkBox*>(context)->desk_->records();
         gui::gui_set_state_text(desk, w, w.state_index, text, flags);
+    };
+    dialogs_.context = this;
+    dialogs_.lookup = [](void*, const char* id) { return ui::language::wording(nullptr, id); };
+    // A message is a screen of its own. The routine that opens it supplies its words.
+    dialogs_.prepare_box = [](void*, ui::frontend::KingdomsMesgBox*, int32_t, int32_t, int32_t) {};
+    dialogs_.fill_box = [](void* context,
+                           ui::frontend::KingdomsMesgBox*,
+                           const char* text,
+                           int32_t kind,
+                           void (*on_result)(int32_t)) {
+        static_cast<NetworkBox*>(context)->show_message(text, kind, on_result != nullptr);
     };
     return {};
 }
@@ -100,8 +134,24 @@ menus::ActionHooks NetworkBox::action_hooks(void* context) {
 std::string NetworkBox::draw(
     AssetStore& store, present::surface::Frame& frame, PictureCache& cache, const Dim& dim
 ) {
-    dim();
-    return draw_box(store, frame, cache);
+    if (messages_.empty())
+        dim();
+    if (auto problem = draw_box(store, frame, cache); !problem.empty())
+        return problem;
+    for (const auto& message : messages_) {
+        if (message == messages_.back())
+            dim();
+        auto shown = message->screen.root;
+        const auto& input = *message->input;
+        for (size_t index = 0; index < shown.children.size(); ++index)
+            shown.children[index].state = input.state(index);
+        input.apply_help(shown, input.help_text());
+        if (auto problem = draw_panel(store, shown, frame, cache); !problem.empty())
+            return problem;
+        if (auto drawn = draw_controls(store, shown, frame, cache); !drawn.problem.empty())
+            return drawn.problem;
+    }
+    return {};
 }
 
 std::string
@@ -114,7 +164,52 @@ NetworkBox::draw_box(AssetStore& store, present::surface::Frame& frame, PictureC
     return draw_controls(store, shown, frame, cache).problem;
 }
 
+void NetworkBox::show_message(const char* text, int32_t kind, bool asks) {
+    constexpr int32_t in_battle = 3;
+    auto message = std::make_unique<Message>();
+    message->asks = asks;
+    dialogs::Request request{kind == choice_ok ? "ok" : "yesno", text, ui::language::active_word()};
+    request.phase = in_battle;
+    if (auto problem = message->screen.open(*store_, request, width_, height_); !problem.empty())
+        throw std::runtime_error(problem);
+    message->input = std::make_unique<MenuInput>(message->screen);
+    (void)message->input->handle({MenuEvent::Kind::move, pointer_x_, pointer_y_});
+    messages_.push_back(std::move(message));
+}
+
+std::string NetworkBox::answer(const MenuEvent& event) {
+    if (event.right)
+        return {};
+    auto& front = *messages_.back();
+    (void)front.input->handle(event);
+    if (!front.input->closed())
+        return {};
+    const int32_t choice = front.screen.choice;
+    const bool asks = front.asks;
+    messages_.pop_back();
+    if (asks)
+        answered(choice);
+    desk_->apply();
+    return choice == choice_ok ? "OK" : choice == choice_yes ? "Yes" : "No";
+}
+
+bool NetworkBox::follow_players() {
+    const auto open = messages_.size();
+    check_players();
+    if (messages_.size() == open)
+        return false;
+    desk_->apply();
+    return true;
+}
+
 std::string NetworkBox::take(const MenuEvent& event) {
+    if (event.kind == MenuEvent::Kind::move || event.kind == MenuEvent::Kind::press ||
+        event.kind == MenuEvent::Kind::release) {
+        pointer_x_ = event.x;
+        pointer_y_ = event.y;
+    }
+    if (!messages_.empty())
+        return answer(event);
     if (event.kind == MenuEvent::Kind::press && !event.right)
         return press(event.x, event.y);
     if (event.kind == MenuEvent::Kind::key && event.key == menu_keys::escape && !event.repeat)
@@ -183,6 +278,20 @@ std::string NetworkBox::describe() const {
                 line << ' ' << child.texts[static_cast<size_t>(child.state)].text.text;
         }
         line << ']';
+    }
+    if (messages_.empty())
+        return line.str();
+    const auto& front = *messages_.back();
+    for (const auto& child : front.screen.root.children) {
+        if (child.kind == Kind::button)
+            line << ' ' << child.name.text << '@' << child.x + child.width / 2 << ','
+                 << child.y + child.height / 2;
+        else if (
+            child.name.text == "Message" && child.state >= 0 &&
+            static_cast<size_t>(child.state) < child.texts.size()
+        )
+            line << (front.asks ? " asks \"" : " says \"")
+                 << child.texts[static_cast<size_t>(child.state)].text.text << '"';
     }
     return line.str();
 }

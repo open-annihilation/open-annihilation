@@ -13,6 +13,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace oa::kingdoms::app {
 
@@ -49,7 +50,8 @@ struct PlayerInfoSource {
 
 /// An installed screen over the battlefield whose check boxes and buttons take presses.
 ///
-/// The battle goes on under it. What the buttons do belongs to the screen.
+/// The battle goes on under it. What the buttons do belongs to the screen. The
+/// message boxes it opens stand in front of it, the newest in front of the others.
 class NetworkBox {
   public:
 
@@ -61,21 +63,28 @@ class NetworkBox {
     /// Darkens the picture drawn so far.
     using Dim = std::function<void()>;
 
-    /// Draws the box over the frame.
+    /// Draws the box over the frame, and the open messages over it. Only the front one stays bright.
     /// @param store the installation's files
     /// @param[in,out] frame destination
     /// @param[in,out] cache picture and font cache
     /// @param dim called once, before the box in front of all the others is drawn
     /// @return empty on success or what could not be drawn
-    [[nodiscard]] virtual std::string
+    [[nodiscard]] std::string
     draw(AssetStore& store, present::surface::Frame& frame, PictureCache& cache, const Dim& dim);
 
     /// Takes one event of the pointer or the keyboard. A press acts on the
     /// control under it: a check box changes, a button runs. Escape presses the
-    /// button the screen's help text names for it.
+    /// button the screen's help text names for it. An open message has all of
+    /// them until it is answered.
     /// @param event the event, in the frame's coordinates
-    /// @return the control's name, empty when the event pressed none
-    virtual std::string take(const MenuEvent& event);
+    /// @return the control's name, "OK", "Yes" or "No" for an answer, or empty when
+    /// the event pressed none
+    std::string take(const MenuEvent& event);
+
+    /// Fills the rows again when a player has come or gone since the last fill.
+    /// Called on every frame of the battle, after its records are read.
+    /// @return whether the rows were filled again
+    bool follow_players();
 
     /// @return whether a button closed the box
     [[nodiscard]] bool closed();
@@ -86,17 +95,18 @@ class NetworkBox {
     /// @return the word the battle's log lines begin with
     [[nodiscard]] std::string_view title() const noexcept { return title_; }
 
-    /// One line naming the box's place, its buttons and each shown row's boxes.
-    [[nodiscard]] virtual std::string describe() const;
+    /// One line naming the box's place, its buttons and each shown row's boxes,
+    /// with the words and buttons of the message in front.
+    [[nodiscard]] std::string describe() const;
 
   protected:
 
     /// @param title the word the battle's log lines begin with
     /// @param players the match's player information
-    NetworkBox(std::string_view title, const PlayerInfoSource& players)
-        : title_(title), players_(players) {}
+    NetworkBox(std::string_view title, const PlayerInfoSource& players);
 
     /// Reads the screen and builds its records.
+    /// @param store the installation's files, which outlive the box
     /// @param record_bytes size of the root's record, which begins with its window
     /// @return empty on success or why the screen could not be read
     [[nodiscard]] std::string load(
@@ -109,6 +119,12 @@ class NetworkBox {
 
     /// Runs the handler of an activated button.
     virtual void run_button(oa_ref32 button) = 0;
+    /// Runs the screen's check of the number of players, which fills the rows
+    /// again and opens a notice when it has changed.
+    virtual void check_players() = 0;
+    /// Takes the answer to a question, once its message has closed.
+    /// @param choice the button's number: Yes 4, No 8
+    virtual void answered(int32_t choice);
 
     /// @return the root's record as the screen's own type
     template <class Record>
@@ -129,14 +145,26 @@ class NetworkBox {
     ui::gui::ToolkitHooks toolkit_{};
     ui::frontend::screens::ScreenHooks screen_{};
     ui::frontend::screens::ScreenMenuState state_{};
+    /// Words and message boxes. Its context is the NetworkBox.
     ui::frontend::DialogHooks dialogs_{};
-
-    /// Draws the box alone.
-    [[nodiscard]] std::string
-    draw_box(AssetStore& store, present::surface::Frame& frame, PictureCache& cache);
 
   private:
 
+    /// A message box in front of the screen.
+    struct Message;
+
+    /// Opens a message in front of the box and of the messages already open.
+    /// @param text the message, or the word it is looked up by
+    /// @param kind the box's buttons: OK 1, Yes and No 4
+    /// @param asks whether the answer goes to answered()
+    void show_message(const char* text, int32_t kind, bool asks);
+    /// Gives an event to the message in front.
+    /// @param event the event, in the frame's coordinates
+    /// @return the pressed button's name, or empty while the message stays open
+    std::string answer(const MenuEvent& event);
+    /// Draws the box alone.
+    [[nodiscard]] std::string
+    draw_box(AssetStore& store, present::surface::Frame& frame, PictureCache& cache);
     /// Presses the control under a point.
     /// @param x column in the frame
     /// @param y row in the frame
@@ -145,6 +173,13 @@ class NetworkBox {
     /// Presses the button the screen names for Escape.
     /// @return the button's name, or empty when the screen names none
     std::string escape();
+
+    const AssetStore* store_{};
+    int32_t width_{};
+    int32_t height_{};
+    int32_t pointer_x_{};
+    int32_t pointer_y_{};
+    std::vector<std::unique_ptr<Message>> messages_;
 };
 
 } // namespace oa::kingdoms::app

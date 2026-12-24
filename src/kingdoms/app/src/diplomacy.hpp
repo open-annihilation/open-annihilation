@@ -27,7 +27,7 @@ class DiplomacyScreen final : public NetworkBox {
   public:
 
     /// Reads the installed screen, centres it in the battlefield and fills its rows.
-    /// @param store the installation's files
+    /// @param store the installation's files, which outlive the dialog
     /// @param width display width
     /// @param height display height
     /// @param[in,out] game seats, sides and the local player, with the mana shares Ok sets
@@ -50,6 +50,8 @@ class DiplomacyScreen final : public NetworkBox {
     /// Passes an activated button to the dialog's handler.
     /// @param button the button's window
     void run_button(oa_ref32 button) override;
+    /// Fills the rows again, with a notice, when the number of players has changed.
+    void check_players() override;
 
   private:
 

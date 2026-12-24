@@ -356,6 +356,11 @@ std::string step_battle(
         report_move(state, movement);
         messages.push_back(movement.str());
     }
+    // A player may have left in this frame's records. The next press on an open
+    // box must find the rows of those who are still here.
+    if (auto* box = state.network_box(); box && box->follow_players())
+        *state.report << box->title() << " filled again at tick " << game.sim_tick << ". "
+                      << box->describe() << '\n';
     const bool finished = !decided && game.finish_clock >= 0;
     if (first || finished)
         messages.push_back(

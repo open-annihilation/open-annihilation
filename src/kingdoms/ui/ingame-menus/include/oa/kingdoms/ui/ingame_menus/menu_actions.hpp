@@ -233,6 +233,53 @@ void ui_bind_watcher_row(
     const AllianceHooks& hooks
 );
 
+/// Fills the diplomacy rows again when the number of listed players has changed, and says so.
+///
+/// The notice is a message box with an OK button. It gets the word
+/// DIPLOMACY_RESET_AFTER_PLAYER_NUM_CHANGE, which the box looks up. An unchanged
+/// count leaves everything as it is.
+/// @param[in,out] dialog open dialog, with the count of its last fill
+/// @param game seats, sides and the local player
+/// @param console chat recipients
+/// @param records the dialog's windows, and the store the notice is made in
+/// @param screen text lock and caption services
+/// @param hooks player information and pictures
+/// @param notices message box services
+void ui_reset_diplomacy_for_players(
+    Diplomacy& dialog,
+    const KingdomsGame& game,
+    const console::ConsoleDialog& console,
+    const gui::DesktopRecords& records,
+    const frontend::screens::ScreenHooks& screen,
+    const AllianceHooks& hooks,
+    const frontend::DialogHooks& notices
+);
+
+/// Fills the Control rows again when the number of listed players has changed, and says so.
+///
+/// The notice is a message box with an OK button. It gets the word
+/// CONTROL_RESET_AFTER_PLAYER_NUM_CHANGE, which the box looks up. An unchanged
+/// count leaves everything as it is.
+/// @param[in,out] dialog open dialog, with the count of its last fill
+/// @param game seats, sides and the local player
+/// @param[in,out] queue the players Ok will ask about, emptied by a fill
+/// @param records the dialog's windows, and the store the notice is made in
+/// @param screen text lock and caption services
+/// @param hooks player information and pictures
+/// @param notices message box services
+/// @quirk A lamp stays lit in its place, so after a fill it is the lamp of the player now in that row.
+/// @quirk The count leaves out a player whose setup is marked open, who has a row all the same.
+/// When such a player leaves, the rows stay as they were.
+void ui_reset_control_for_players(
+    ControlDialog& dialog,
+    const KingdomsGame& game,
+    BootQueue& queue,
+    const gui::DesktopRecords& records,
+    const frontend::screens::ScreenHooks& screen,
+    const AllianceHooks& hooks,
+    const frontend::DialogHooks& notices
+);
+
 /// Handles a diplomacy button and commits the displayed choices on Ok.
 /// @param[in,out] menu dialog receiving the click
 /// @param note notification with the sending control

@@ -18,6 +18,10 @@ Each scene is a host and a guest who meet through the installed menus.
   of games on both sides, and Host Game there still opens a room.
 - Lost: the guest's monarch destroys itself. Both see the statistics, and the
   recording is named after the map as the room shows it.
+- Gone: three guests, and one leaves while the host has Control open and
+  another guest has Diplomacy open. Both boxes fill their rows again and say
+  so. The host lights a lamp and is asked about the player beside it. That
+  player leaves too, and the host's Yes puts nobody else out.
 """
 
 import argparse
@@ -28,7 +32,7 @@ import shutil
 import sys
 
 import check_native_lan_captures as lan
-from kingdoms_lan import HOST_BUTTONS, click, key, text_of
+from kingdoms_lan import HOST_BUTTONS, JOIN_BUTTONS, click, key, text_of, type_keys
 
 MENU, DIPLOMACY_KEY, ESCAPE = key((58, 1073741882)), key((7, 100)), key((41, 27))
 # The battle menu's buttons, with the menu in the middle of a 512 by 432 battlefield.
@@ -36,9 +40,16 @@ EXIT, DIPLOMACY, CONTROL = click(256, 205), click(340, 205), click(424, 205)
 LEAVE = click(301, 201)  # Main Menu, in the middle of the exit menu
 BOOT, OK, YES = click(323, 112), click(336, 350), click(438, 284)
 PROCEED = click(552, 432)
+NOTICE_OK = click(437, 284)
+SECOND_BOOT = click(323, 135)  # the lamp of the second row
 HOST_GAME = click(*HOST_BUTTONS[1])
 VICTORY, DEFEAT = "^Opened guis/Victory[A-Z]*.gui", "^Opened guis/Defeat.gui"  # each side has its own victory
 LIST = "Multiplayer screen selectgame"
+NAME_FRAME, JOIN_FRAME = 30, 60  # when a guest types its name and presses Join
+REFILLED = {
+    "Control": "The Control menu has been reset because the player count has changed.",
+    "Diplomacy": "The Diplomacy menu has been reset because the player count has changed.",
+}
 AFTER = 3600  # frames from the battle's end to the press on Proceed, for the result to stand
 
 
@@ -144,6 +155,71 @@ def lost(command, scratch, pair):
                  ((f"^{LIST}[^$]*{LIST}",), ()))  # fmt: skip
 
 
+def gone(command, scratch, pair):
+    """Two of three guests leave, one after the other, while boxes list them."""
+    names = "anna", "bert", "cora"
+    # They join two seconds apart, so the rows have them in this order.
+    join = click(*JOIN_BUTTONS[2])
+    named = [{NAME_FRAME: type_keys("\t" + name), JOIN_FRAME: [], JOIN_FRAME + 120 * turn: join}
+             for turn, name in enumerate(names)]  # fmt: skip
+    host = at(lan.ACT, MENU, CONTROL) | at(lan.ACT + 700, NOTICE_OK, SECOND_BOOT, OK)
+    host |= at(lan.ACT + 1700, NOTICE_OK, YES, ESCAPE)
+    anna = at(lan.ACT + 120, MENU, EXIT, LEAVE)
+    bert = at(lan.ACT, DIPLOMACY_KEY) | at(lan.ACT + 700, NOTICE_OK, ESCAPE)
+    cora = at(lan.ACT + 1100, MENU, EXIT, LEAVE)
+    dropped = re.compile(r"^Kingdoms dropped player (\w+) at tick (\d+)\.$", re.M)
+
+    def lists(*players):
+        """The rows a box shows, each beginning with its number and its player's name."""
+        return r"[^[\n]*" + "".join(rf"\[{row} {name} [^]]*\][^[\n]*" for row, name in enumerate(players))
+
+    def says(title):
+        return f'says "{re.escape(REFILLED[title])}" Ok@437,284$'
+
+    host_facts = (
+        f"^Control opened at tick {lists(*names)}$",
+        f"^Control filled again at tick {lists('bert', 'cora')}{says('Control')}",
+        "^Control OK at ",
+        r"^Control BootPlayer at .*\[1 cora BootPlayer@\d+,\d+=4\]$",
+        '^Control Ok at .* asks "[^"]*cora[^"]*" Yes@',
+        f"^Control filled again at tick {lists('bert')}{says('Control')}",
+        '^Control OK at .* asks "[^"]*cora[^"]*" Yes@',
+        "^Control Yes at ",
+        "^Control closed at ",
+    )
+    bert_facts = (
+        f"^Diplomacy opened at tick {lists('host', 'anna', 'cora')}$",
+        f"^Diplomacy filled again at tick {lists('host', 'cora')}{says('Diplomacy')}",
+        "^Diplomacy OK at ",
+        "^Diplomacy closed at ",
+    )
+
+    def played_on(path):
+        """Whether a game has gone on for a while after the second player left."""
+        text = text_of(path)
+        gone, ticks = dropped.findall(text), lan.TICK.findall(text)
+        return len(gone) == 2 and bool(ticks) and int(ticks[-1]) - int(gone[1][1]) >= 300
+
+    def finished(first, _anna, second, _cora):
+        return not ordered(first, host_facts) and all(map(played_on, (first, second)))
+
+    problem, paths = lan.battle(
+        command, scratch, pair, finished, host, named[0] | anna,
+        more_guests=(named[1] | bert, named[2] | cora),
+    )  # fmt: skip
+    for path, facts in ((paths[0], host_facts), (paths[2], bert_facts)) if len(paths) == 4 else ():
+        if missing := ordered(path, facts):
+            return f"{path.stem} is missing {missing!r}", paths
+    if problem:
+        return problem, paths
+    for path in (paths[0], paths[2]):
+        if [name for name, _tick in dropped.findall(text_of(path))] != ["anna", "cora"]:
+            return f"{path.stem} dropped {dropped.findall(text_of(path))}", paths
+        if re.search("^(Victory|Defeat) at tick ", text_of(path), re.M):
+            return f"the battle ended for {path.stem}", paths
+    return "", paths
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--scratch", type=Path, required=True)
@@ -153,7 +229,8 @@ def main():
     if not command:
         sys.exit("give the game after --")
     shutil.rmtree(args.scratch, ignore_errors=True)
-    scenes = {"menu": menu, "control": control, "leave": leave, "lost": lost, "three": three}
+    scenes = {"menu": menu, "control": control, "leave": leave, "lost": lost, "three": three,
+              "gone": gone}  # fmt: skip
     # Only Linux gives each game an address of its own.
     with ThreadPoolExecutor(len(scenes) if sys.platform.startswith("linux") else 1) as pool:
         runs = {name: pool.submit(part, command, args.scratch / name, pair)

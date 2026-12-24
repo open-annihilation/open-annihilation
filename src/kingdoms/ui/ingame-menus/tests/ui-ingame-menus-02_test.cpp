@@ -3393,6 +3393,365 @@ inline constexpr WatchersCall watchers_calls[] = {
 };
 
 // End of reference cases rqqxhmzkqj.
+
+// Reference cases, generated: set ktxshtvvjj, 6 cases. Do not edit by hand.
+enum ControlResetBuffer : int8_t {
+    control_reset_panel,
+    control_reset_game,
+    control_reset_info,
+    control_reset_notice
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ControlResetRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct ControlResetCase {
+    const char* name{};
+    ControlResetRef self{};
+    int32_t panel_listed{};
+    ControlResetRef game_info0{};
+    ControlResetRef game_info1{};
+    ControlResetRef game_info2{};
+    ControlResetRef game_info3{};
+    ControlResetRef game_info4{};
+    ControlResetRef game_info5{};
+    ControlResetRef game_info6{};
+    ControlResetRef game_info7{};
+    ControlResetRef game_info8{};
+    ControlResetRef game_info9{};
+    ControlResetRef match_ref{};
+    /// Index into control_reset_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr ControlResetCase control_reset_cases[] = {
+    {"nobody left",
+     {control_reset_panel, 0},
+     4,
+     {control_reset_info, 0},
+     {control_reset_info, 160},
+     {control_reset_info, 320},
+     {control_reset_info, 480},
+     {control_reset_info, 640},
+     {control_reset_info, 800},
+     {control_reset_info, 960},
+     {control_reset_info, 1120},
+     {control_reset_info, 1280},
+     {control_reset_info, 1440},
+     {control_reset_game, 0},
+     0,
+     0},
+    {"one left",
+     {control_reset_panel, 0},
+     4,
+     {control_reset_info, 0},
+     {control_reset_info, 160},
+     {control_reset_info, 320},
+     {control_reset_info, 480},
+     {control_reset_info, 640},
+     {control_reset_info, 800},
+     {control_reset_info, 960},
+     {control_reset_info, 1120},
+     {control_reset_info, 1280},
+     {control_reset_info, 1440},
+     {control_reset_game, 0},
+     0,
+     3},
+    {"one watches",
+     {control_reset_panel, 0},
+     4,
+     {control_reset_info, 0},
+     {control_reset_info, 160},
+     {control_reset_info, 320},
+     {control_reset_info, 480},
+     {control_reset_info, 640},
+     {control_reset_info, 800},
+     {control_reset_info, 960},
+     {control_reset_info, 1120},
+     {control_reset_info, 1280},
+     {control_reset_info, 1440},
+     {control_reset_game, 0},
+     3,
+     3},
+    {"one beaten",
+     {control_reset_panel, 0},
+     4,
+     {control_reset_info, 0},
+     {control_reset_info, 160},
+     {control_reset_info, 320},
+     {control_reset_info, 480},
+     {control_reset_info, 640},
+     {control_reset_info, 800},
+     {control_reset_info, 960},
+     {control_reset_info, 1120},
+     {control_reset_info, 1280},
+     {control_reset_info, 1440},
+     {control_reset_game, 0},
+     6,
+     3},
+    {"more than before",
+     {control_reset_panel, 0},
+     2,
+     {control_reset_info, 0},
+     {control_reset_info, 160},
+     {control_reset_info, 320},
+     {control_reset_info, 480},
+     {control_reset_info, 640},
+     {control_reset_info, 800},
+     {control_reset_info, 960},
+     {control_reset_info, 1120},
+     {control_reset_info, 1280},
+     {control_reset_info, 1440},
+     {control_reset_game, 0},
+     9,
+     3},
+    {"no room for the notice",
+     {control_reset_panel, 0},
+     4,
+     {control_reset_info, 0},
+     {control_reset_info, 160},
+     {control_reset_info, 320},
+     {control_reset_info, 480},
+     {control_reset_info, 640},
+     {control_reset_info, 800},
+     {control_reset_info, 960},
+     {control_reset_info, 1120},
+     {control_reset_info, 1280},
+     {control_reset_info, 1440},
+     {control_reset_game, 0},
+     12,
+     2},
+};
+
+enum ControlResetCalled : uint8_t {
+    control_reset_calls_rows,
+    control_reset_calls_allocate,
+    control_reset_calls_message
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct ControlResetCall {
+    ControlResetCalled called{};
+    uint8_t argument_count{};
+    ControlResetRef arguments[4]{};
+    ControlResetRef result{};
+};
+
+inline constexpr ControlResetCall control_reset_calls[] = {
+    {control_reset_calls_rows, 1, {{control_reset_panel, 0}}, {-1, 0}},
+    {control_reset_calls_allocate, 1, {{-1, 171}}, {control_reset_notice, 0}},
+    {control_reset_calls_message,
+     4,
+     {{control_reset_notice, 0}, {-3, 0}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {control_reset_calls_rows, 1, {{control_reset_panel, 0}}, {-1, 0}},
+    {control_reset_calls_allocate, 1, {{-1, 171}}, {control_reset_notice, 0}},
+    {control_reset_calls_message,
+     4,
+     {{control_reset_notice, 0}, {-3, 0}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {control_reset_calls_rows, 1, {{control_reset_panel, 0}}, {-1, 0}},
+    {control_reset_calls_allocate, 1, {{-1, 171}}, {control_reset_notice, 0}},
+    {control_reset_calls_message,
+     4,
+     {{control_reset_notice, 0}, {-3, 0}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {control_reset_calls_rows, 1, {{control_reset_panel, 0}}, {-1, 0}},
+    {control_reset_calls_allocate, 1, {{-1, 171}}, {control_reset_notice, 0}},
+    {control_reset_calls_message,
+     4,
+     {{control_reset_notice, 0}, {-3, 0}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {control_reset_calls_rows, 1, {{control_reset_panel, 0}}, {-1, 0}},
+    {control_reset_calls_allocate, 1, {{-1, 171}}, {-1, 0}},
+};
+// End of reference cases ktxshtvvjj.
+
+// Reference cases, generated: set pwnkhwkjpq, 6 cases. Do not edit by hand.
+enum DiplomacyResetBuffer : int8_t {
+    diplomacy_reset_panel,
+    diplomacy_reset_game,
+    diplomacy_reset_info,
+    diplomacy_reset_notice
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct DiplomacyResetRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct DiplomacyResetCase {
+    const char* name{};
+    DiplomacyResetRef self{};
+    int32_t panel_listed{};
+    DiplomacyResetRef game_info0{};
+    DiplomacyResetRef game_info1{};
+    DiplomacyResetRef game_info2{};
+    DiplomacyResetRef game_info3{};
+    DiplomacyResetRef game_info4{};
+    DiplomacyResetRef game_info5{};
+    DiplomacyResetRef game_info6{};
+    DiplomacyResetRef game_info7{};
+    DiplomacyResetRef game_info8{};
+    DiplomacyResetRef game_info9{};
+    DiplomacyResetRef match_ref{};
+    /// Index into diplomacy_reset_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr DiplomacyResetCase diplomacy_reset_cases[] = {
+    {"nobody left",
+     {diplomacy_reset_panel, 0},
+     4,
+     {diplomacy_reset_info, 0},
+     {diplomacy_reset_info, 160},
+     {diplomacy_reset_info, 320},
+     {diplomacy_reset_info, 480},
+     {diplomacy_reset_info, 640},
+     {diplomacy_reset_info, 800},
+     {diplomacy_reset_info, 960},
+     {diplomacy_reset_info, 1120},
+     {diplomacy_reset_info, 1280},
+     {diplomacy_reset_info, 1440},
+     {diplomacy_reset_game, 0},
+     0,
+     0},
+    {"one left",
+     {diplomacy_reset_panel, 0},
+     4,
+     {diplomacy_reset_info, 0},
+     {diplomacy_reset_info, 160},
+     {diplomacy_reset_info, 320},
+     {diplomacy_reset_info, 480},
+     {diplomacy_reset_info, 640},
+     {diplomacy_reset_info, 800},
+     {diplomacy_reset_info, 960},
+     {diplomacy_reset_info, 1120},
+     {diplomacy_reset_info, 1280},
+     {diplomacy_reset_info, 1440},
+     {diplomacy_reset_game, 0},
+     0,
+     3},
+    {"one watches",
+     {diplomacy_reset_panel, 0},
+     4,
+     {diplomacy_reset_info, 0},
+     {diplomacy_reset_info, 160},
+     {diplomacy_reset_info, 320},
+     {diplomacy_reset_info, 480},
+     {diplomacy_reset_info, 640},
+     {diplomacy_reset_info, 800},
+     {diplomacy_reset_info, 960},
+     {diplomacy_reset_info, 1120},
+     {diplomacy_reset_info, 1280},
+     {diplomacy_reset_info, 1440},
+     {diplomacy_reset_game, 0},
+     3,
+     3},
+    {"one beaten",
+     {diplomacy_reset_panel, 0},
+     4,
+     {diplomacy_reset_info, 0},
+     {diplomacy_reset_info, 160},
+     {diplomacy_reset_info, 320},
+     {diplomacy_reset_info, 480},
+     {diplomacy_reset_info, 640},
+     {diplomacy_reset_info, 800},
+     {diplomacy_reset_info, 960},
+     {diplomacy_reset_info, 1120},
+     {diplomacy_reset_info, 1280},
+     {diplomacy_reset_info, 1440},
+     {diplomacy_reset_game, 0},
+     6,
+     3},
+    {"more than before",
+     {diplomacy_reset_panel, 0},
+     2,
+     {diplomacy_reset_info, 0},
+     {diplomacy_reset_info, 160},
+     {diplomacy_reset_info, 320},
+     {diplomacy_reset_info, 480},
+     {diplomacy_reset_info, 640},
+     {diplomacy_reset_info, 800},
+     {diplomacy_reset_info, 960},
+     {diplomacy_reset_info, 1120},
+     {diplomacy_reset_info, 1280},
+     {diplomacy_reset_info, 1440},
+     {diplomacy_reset_game, 0},
+     9,
+     3},
+    {"no room for the notice",
+     {diplomacy_reset_panel, 0},
+     4,
+     {diplomacy_reset_info, 0},
+     {diplomacy_reset_info, 160},
+     {diplomacy_reset_info, 320},
+     {diplomacy_reset_info, 480},
+     {diplomacy_reset_info, 640},
+     {diplomacy_reset_info, 800},
+     {diplomacy_reset_info, 960},
+     {diplomacy_reset_info, 1120},
+     {diplomacy_reset_info, 1280},
+     {diplomacy_reset_info, 1440},
+     {diplomacy_reset_game, 0},
+     12,
+     2},
+};
+
+enum DiplomacyResetCalled : uint8_t {
+    diplomacy_reset_calls_rows,
+    diplomacy_reset_calls_allocate,
+    diplomacy_reset_calls_message
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct DiplomacyResetCall {
+    DiplomacyResetCalled called{};
+    uint8_t argument_count{};
+    DiplomacyResetRef arguments[4]{};
+    DiplomacyResetRef result{};
+};
+
+inline constexpr DiplomacyResetCall diplomacy_reset_calls[] = {
+    {diplomacy_reset_calls_rows, 1, {{diplomacy_reset_panel, 0}}, {-1, 0}},
+    {diplomacy_reset_calls_allocate, 1, {{-1, 171}}, {diplomacy_reset_notice, 0}},
+    {diplomacy_reset_calls_message,
+     4,
+     {{diplomacy_reset_notice, 0}, {-3, 0}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {diplomacy_reset_calls_rows, 1, {{diplomacy_reset_panel, 0}}, {-1, 0}},
+    {diplomacy_reset_calls_allocate, 1, {{-1, 171}}, {diplomacy_reset_notice, 0}},
+    {diplomacy_reset_calls_message,
+     4,
+     {{diplomacy_reset_notice, 0}, {-3, 0}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {diplomacy_reset_calls_rows, 1, {{diplomacy_reset_panel, 0}}, {-1, 0}},
+    {diplomacy_reset_calls_allocate, 1, {{-1, 171}}, {diplomacy_reset_notice, 0}},
+    {diplomacy_reset_calls_message,
+     4,
+     {{diplomacy_reset_notice, 0}, {-3, 0}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {diplomacy_reset_calls_rows, 1, {{diplomacy_reset_panel, 0}}, {-1, 0}},
+    {diplomacy_reset_calls_allocate, 1, {{-1, 171}}, {diplomacy_reset_notice, 0}},
+    {diplomacy_reset_calls_message,
+     4,
+     {{diplomacy_reset_notice, 0}, {-3, 0}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {diplomacy_reset_calls_rows, 1, {{diplomacy_reset_panel, 0}}, {-1, 0}},
+    {diplomacy_reset_calls_allocate, 1, {{-1, 171}}, {-1, 0}},
+};
+
+// End of reference cases pwnkhwkjpq.
 template <class Case, class Changes, class T>
 T changed(const Case& c, const Changes& changes, int buffer, T before) {
     auto* data = reinterpret_cast<uint8_t*>(&before);
@@ -4168,6 +4527,123 @@ void check_buttons() {
     }
 }
 
+/// The four seats of a case about a changed number of players: the local player and three guests.
+std::array<ControlSeat, 4> reset_seats(std::string_view name) {
+    constexpr uint8_t here = 1, guest = 3;
+    std::array<ControlSeat, 4> seats{{
+        {1, here, 0, 0, 40},
+        {1, guest, 1, 0, 40},
+        {1, guest, 2, 0, 40},
+        {1, guest, 3, 0, 40},
+    }};
+    if (name == "one left" || name == "no room for the notice")
+        seats[1] = {0, 0, 1, 0, 40};
+    if (name == "one watches")
+        seats[3].flags_hi = OA_KINGDOMS_INFO_HI_OPEN;
+    if (name == "one beaten")
+        seats[1] = {1, guest, 1, 5, 0};
+    return seats;
+}
+
+/// Runs a box's check of the players over recorded cases: whether it fills the
+/// rows, and the notice it opens after that.
+template <class Case, class Calls, class Run>
+void check_reset(std::span<const Case> cases, const Calls& calls, std::string_view word, Run run) {
+    // The calls' numbers, the same in both sets of cases.
+    static constexpr int64_t rows = 0, allocate = 1, message = 2;
+    for (const auto& c : cases) {
+        Fixture f;
+        const auto seats = reset_seats(c.name);
+        for (size_t i = 0; i < OA_KINGDOMS_PLAYER_COUNT; ++i) {
+            auto& p = f.game->players[i];
+            p.player_info = f.bind(&f.info[i]);
+            if (i >= seats.size())
+                continue;
+            p.occupied = seats[i].occupied;
+            p.status = seats[i].status;
+            p.index = seats[i].index;
+            p.units_built = seats[i].units_built;
+            p.unit_limit = seats[i].unit_limit;
+            f.info[i].flags_hi = seats[i].flags_hi;
+        }
+        Events expected;
+        for (const auto& call : calls_for(c, calls)) {
+            const auto& args = call.arguments;
+            if (call.called == rows)
+                expected.push_back({rows});
+            else if (call.called == allocate) {
+                f.create = call.result.offset == 0 && call.result.buffer >= 0;
+                expected.push_back({allocate, args[0].offset});
+            } else
+                expected.push_back({message, args[2].offset, args[3].offset});
+        }
+        // Filling the rows takes the text lock once.
+        f.screens.text_acquire = [](void* p, oa_ref32) {
+            ++Fixture::get(p).depth;
+            Fixture::get(p).events.push_back({rows});
+        };
+        f.widgets.store.allocate = [](void* p, uint32_t size) -> oa_ref32 {
+            auto& at = Fixture::get(p);
+            OA_CHECK(at.depth == 0);
+            at.events.push_back({allocate, size});
+            return at.create ? at.bind(&at.prompt) : 0;
+        };
+        f.dialogs.prepare_box = [](void*, front::KingdomsMesgBox*, int32_t, int32_t, int32_t) {};
+        f.dialogs.fill_box = [](void* p,
+                                front::KingdomsMesgBox* box,
+                                const char* text,
+                                int32_t kind,
+                                void (*answer)(int32_t)) {
+            auto& at = Fixture::get(p);
+            OA_CHECK(box == &at.prompt);
+            at.question = text;
+            at.events.push_back({message, kind, answer != nullptr});
+        };
+        menus::AllianceHooks hooks{};
+        hooks.context = &f;
+        hooks.info = [](void* p, oa_ref32 ref) -> const KingdomsPlayerInfo& {
+            return *reinterpret_cast<KingdomsPlayerInfo*>(Fixture::get(p).addresses.at(ref));
+        };
+        run(f, c.panel_listed, hooks, !expected.empty());
+        OA_CHECK(f.depth == 0);
+        OA_CHECK(f.events == expected);
+        OA_CHECK(f.question == (f.create ? word : std::string_view{}));
+    }
+}
+
+void check_resets() {
+    check_reset(
+        std::span<const ControlResetCase>(control_reset_cases),
+        control_reset_calls,
+        "CONTROL_RESET_AFTER_PLAYER_NUM_CHANGE",
+        [](Fixture& f, int32_t listed, const menus::AllianceHooks& hooks, bool filled) {
+            menus::ControlDialog dialog{};
+            f.bind(&dialog.dialog.help.window);
+            std::memcpy(dialog.watcher + 1, &listed, sizeof listed);
+            menus::BootQueue queue{"R2"};
+            const gui::DesktopRecords records{f.widgets.store, f.toolkit, 0};
+            menus::ui_reset_control_for_players(
+                dialog, *f.game, queue, records, f.screens, hooks, f.dialogs
+            );
+            OA_CHECK(queue.seats == (filled ? ""sv : "R2"sv));
+        }
+    );
+    check_reset(
+        std::span<const DiplomacyResetCase>(diplomacy_reset_cases),
+        diplomacy_reset_calls,
+        "DIPLOMACY_RESET_AFTER_PLAYER_NUM_CHANGE",
+        [](Fixture& f, int32_t listed, const menus::AllianceHooks& hooks, bool) {
+            menus::Diplomacy dialog{};
+            f.bind(&dialog.dialog.help.window);
+            dialog.listed = listed;
+            const gui::DesktopRecords records{f.widgets.store, f.toolkit, 0};
+            menus::ui_reset_diplomacy_for_players(
+                dialog, *f.game, f.console, records, f.screens, hooks, f.dialogs
+            );
+        }
+    );
+}
+
 void check_control() {
     for (const auto& c : control_cases) {
         Fixture f;
@@ -4676,6 +5152,7 @@ int main() {
     check_dialogs();
     check_boots();
     check_control_rows();
+    check_resets();
     check_buttons();
     check_control();
     check_watch();

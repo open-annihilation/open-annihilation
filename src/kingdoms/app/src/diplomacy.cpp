@@ -48,4 +48,16 @@ void DiplomacyScreen::run_button(oa_ref32 button) {
     );
 }
 
+void DiplomacyScreen::check_players() {
+    menus::ui_reset_diplomacy_for_players(
+        record<menus::Diplomacy>(),
+        game_,
+        console_,
+        desk_->records(),
+        screen_,
+        row_hooks(),
+        dialogs_
+    );
+}
+
 } // namespace oa::kingdoms::app

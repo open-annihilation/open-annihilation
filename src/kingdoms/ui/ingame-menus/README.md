@@ -36,7 +36,10 @@ open, which also greys ShareUnits. `ui_count_listed_players` gives the count
 the dialog keeps. `AllianceHooks` supplies player information and pictures.
 
 `ui_bind_watcher_row` fills the host's Control box in the same way, one group
-per seated player who is not a host, with an empty boot queue. The application
+per seated player who is not a host, with an empty boot queue.
+`ui_reset_diplomacy_for_players` and `ui_reset_control_for_players` run on every
+pass while their box is open. When the number of listed players has changed they
+fill the rows again and open a notice that says so. The application
 shows Diplomacy, Control and Game Information itself: `MenuHooks::open_diplomacy`,
 `open_control` and `open_information` take the button's place, and a null hook
 opens the box here.

@@ -115,6 +115,19 @@ void hide_rows(
             group->enabled = 0;
     }
 }
+
+/// Tells the player that the rows were filled again. Without room for the box nothing is shown.
+void announce_fill(
+    const char* word, const gui::DesktopRecords& records, const frontend::DialogHooks& notices
+) {
+    constexpr int32_t ok_only = 1;
+    const gui::ToolkitAccess access(records.store, records.hooks, records.desktop);
+    const auto block = need(records.store.allocate, "allocate")(
+        records.store.context, static_cast<uint32_t>(sizeof(frontend::KingdomsMesgBox))
+    );
+    if (auto* notice = access.resolve<frontend::KingdomsMesgBox>(block))
+        frontend::ui_construct_message_box(*notice, word, ok_only, nullptr, notices);
+}
 } // namespace
 
 int32_t ui_count_listed_players(const KingdomsGame& game, const AllianceHooks& hooks) {
@@ -219,6 +232,38 @@ void ui_bind_watcher_row(
     hide_rows(root, name, row, records);
     std::fill_n(queue.seats, queued_seats, '\0');
     need(screen.text_release, "text release")(screen.context, lock);
+}
+
+void ui_reset_diplomacy_for_players(
+    Diplomacy& d,
+    const KingdomsGame& game,
+    const console::ConsoleDialog& console,
+    const gui::DesktopRecords& records,
+    const frontend::screens::ScreenHooks& screen,
+    const AllianceHooks& hooks,
+    const frontend::DialogHooks& notices
+) {
+    if (d.listed == ui_count_listed_players(game, hooks))
+        return;
+    ui_bind_alliance_toggles(d, game, console, records, screen, hooks);
+    announce_fill("DIPLOMACY_RESET_AFTER_PLAYER_NUM_CHANGE", records, notices);
+}
+
+void ui_reset_control_for_players(
+    ControlDialog& d,
+    const KingdomsGame& game,
+    BootQueue& queue,
+    const gui::DesktopRecords& records,
+    const frontend::screens::ScreenHooks& screen,
+    const AllianceHooks& hooks,
+    const frontend::DialogHooks& notices
+) {
+    int32_t listed{};
+    std::memcpy(&listed, d.watcher + 1, sizeof listed);
+    if (listed == ui_count_listed_players(game, hooks))
+        return;
+    ui_bind_watcher_row(d, game, queue, records, screen, hooks);
+    announce_fill("CONTROL_RESET_AFTER_PLAYER_NUM_CHANGE", records, notices);
 }
 
 } // namespace oa::kingdoms::ui::ingame_menus
