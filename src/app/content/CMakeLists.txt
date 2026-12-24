@@ -123,10 +123,11 @@ if(BUILD_TESTING)
     endif()
 
     # What each game's row tells the start-up: which demo a start plays, and
-    # what the game files screen leaves out.
+    # what the game files screen leaves out. Kingdoms' places, copied and
+    # checked through its row, and what the language step says of its list.
     add_executable(oa-app-game-rows-test tests/game_rows_test.cpp)
     target_link_libraries(oa-app-game-rows-test PRIVATE oa-app-startup-windows
-      oa-platform-shims oa-test-support SDL3::SDL3)
+      oa-app-content oa-platform-shims oa-test-support SDL3::SDL3)
     add_test(NAME app-game-rows COMMAND oa-app-game-rows-test)
     if(WIN32)
       add_custom_command(TARGET oa-app-game-rows-test POST_BUILD

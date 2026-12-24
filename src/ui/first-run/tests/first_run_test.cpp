@@ -1885,7 +1885,6 @@ void check_two_games() {
     }
     auto& first = session.model.games[0];
     auto& second = session.model.games[1];
-    second.copy_asks = true;
     const auto frame = first_run::setup_frame(1920, 1080, 100, true);
     auto scene = first_run::lay_out(session, frame, nullptr);
     OA_CHECK(scene.title_text == "Choose Your Games");
@@ -1932,10 +1931,13 @@ void check_two_games() {
     first_run::choose_how(first, left_out.how);
     OA_CHECK(!first.ticked && first_run::games_ready(session.model));
 
-    // A copy that asks for its own place lists none and needs none.
+    // The second game is copied from a place of its own, as the first is.
     first_run::choose_how(second, How::copy);
     scene = first_run::lay_out(session, frame, nullptr);
-    OA_CHECK(!has(scene, first_run::second_locate_id));
+    OA_CHECK(has(scene, first_run::second_locate_id) && !footer_of(scene).next_enabled);
+    second.sources.resize(1);
+    second.source = 0;
+    scene = first_run::lay_out(session, frame, nullptr);
     OA_CHECK(footer_of(scene).next_enabled && footer_of(scene).next == "Copy the game");
 }
 
@@ -2235,6 +2237,93 @@ void check_changed_question() {
     OA_CHECK(oa::ui::kit::control_of(scene.list, oa::ui::first_run::next_id) != nullptr);
 }
 
+namespace {
+
+/// While the list of languages is read, the line under the cards says so. It
+/// says that the list could not be read only once that is known.
+void check_catalogue_note() {
+    namespace first_run = oa::ui::first_run;
+    OA_CHECK(first_run::catalogue_note(true, false, true) == CatalogueNote::reading);
+    OA_CHECK(first_run::catalogue_note(true, false, false) == CatalogueNote::unread);
+    OA_CHECK(first_run::catalogue_note(true, true, true) == CatalogueNote::none);
+    OA_CHECK(first_run::catalogue_note(false, false, true) == CatalogueNote::downloads_off);
+    OA_CHECK(!first_run::packs_offline(CatalogueNote::none));
+    OA_CHECK(!first_run::packs_offline(CatalogueNote::reading));
+    OA_CHECK(first_run::packs_offline(CatalogueNote::unread));
+    OA_CHECK(first_run::packs_offline(CatalogueNote::downloads_off));
+
+    Session session;
+    session.model.step = Step::language;
+    const auto frame = first_run::setup_frame(1280, 720, 100, true);
+    constexpr std::string_view unread =
+        "The catalogue could not be read, so language packs stay offline.";
+    constexpr std::string_view reading = "Reading the list of languages…";
+    session.model.catalogue = CatalogueNote::reading;
+    auto scene = first_run::lay_out(session, frame, nullptr);
+    OA_CHECK(shows_line(scene, reading) && !shows_line(scene, unread));
+    session.model.catalogue = CatalogueNote::unread;
+    scene = first_run::lay_out(session, frame, nullptr);
+    OA_CHECK(!shows_line(scene, reading) && shows_line(scene, unread));
+}
+
+/// The copying step names the game copied and where it goes, and a copy that
+/// could not be made says why and leads back to the places.
+void check_copy_of_a_game() {
+    namespace first_run = oa::ui::first_run;
+    Session session;
+    session.model.step = Step::copying;
+    session.model.walk = Walk::setup;
+    const auto frame = first_run::setup_frame(1280, 720, 100, true);
+    OA_CHECK(
+        first_run::lay_out(session, frame, nullptr).title_text == "Copying Total Annihilation"
+    );
+    auto& copy = session.model.copy;
+    copy.title = "Copying Total Annihilation: Kingdoms";
+    copy.destination = "To Documents › Open Annihilation › Kingdoms";
+    copy.from = "total_annihilation_kingdoms_2.0.0.4.dmg";
+    copy.running = true;
+    auto scene = first_run::lay_out(session, frame, nullptr);
+    OA_CHECK(scene.title_text == "Copying Total Annihilation: Kingdoms");
+    OA_CHECK(shows_line(scene, "To Documents › Open Annihilation › Kingdoms"));
+    OA_CHECK(!first_run::copy_failed(copy) && footer_of(scene).next == "Pause");
+
+    copy.running = false;
+    copy.verdict = "This is not the recognised GOG release of Kingdoms.";
+    OA_CHECK(first_run::copy_failed(copy));
+    scene = first_run::lay_out(session, frame, nullptr);
+    OA_CHECK(shows_line(scene, copy.verdict));
+    OA_CHECK(footer_of(scene).next == "Choose another place" && footer_of(scene).next_enabled);
+    OA_CHECK(press(session, frame, first_run::next_id).ask == first_run::Ask::cancel_copy);
+    copy.checked = true;
+    OA_CHECK(!first_run::copy_failed(copy));
+}
+
+/// A place's row says what it is: a disk image is not a folder.
+void check_place_names() {
+    namespace first_run = oa::ui::first_run;
+    Session session;
+    session.model.step = Step::game;
+    session.model.walk = Walk::install;
+    auto& offer = offer_one_game(session, "Locate Total Annihilation: Kingdoms Game Files");
+    offer.sources.resize(1);
+    offer.source = 0;
+    first_run::choose_how(offer, first_run::How::copy);
+    const auto frame = first_run::setup_frame(1280, 720, 100, true);
+    const auto hint = [&](first_run::SourceMark mark) {
+        offer.sources[0].mark = mark;
+        const auto scene = first_run::lay_out(session, frame, nullptr);
+        for (const auto& item : scene.list.items)
+            if (const auto* card = std::get_if<oa::ui::kit::ChoiceCardLook>(&item.look))
+                return card->hint;
+        return std::string{};
+    };
+    OA_CHECK(hint(first_run::SourceMark::folder) == "FOLDER");
+    OA_CHECK(hint(first_run::SourceMark::disc) == "DISK IMAGE");
+    OA_CHECK(hint(first_run::SourceMark::app) == "APPLICATION");
+}
+
+} // namespace
+
 int main() {
     check_gate();
     check_coaches(oa::ui::kit::SizeClass::compact, 800, 500, false);
@@ -2265,5 +2354,8 @@ int main() {
     check_canvas_frame();
     check_source_list_scrolls();
     check_changed_question();
+    check_catalogue_note();
+    check_copy_of_a_game();
+    check_place_names();
     return oa::test::check_exit_status();
 }

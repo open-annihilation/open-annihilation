@@ -189,8 +189,7 @@ bool offer_ready(const GameOffer& offer) noexcept {
     case How::locate:
         return !offer.folder.empty();
     case How::copy:
-        return offer.copy_asks ||
-               (offer.source >= 0 && offer.source < static_cast<int32_t>(offer.sources.size()));
+        return offer.source >= 0 && offer.source < static_cast<int32_t>(offer.sources.size());
     case How::demo:
         return offer.demo_ready;
     case How::not_now:
@@ -209,6 +208,23 @@ bool games_ready(const Model& model) noexcept {
         any = true;
     }
     return any;
+}
+
+bool copy_failed(const CopyView& copy) noexcept {
+    return !copy.running && !copy.paused && !copy.checked && copy.changed.empty() &&
+           !copy.verdict.empty();
+}
+
+CatalogueNote catalogue_note(bool online, bool readable, bool reading) noexcept {
+    if (!online)
+        return CatalogueNote::downloads_off;
+    if (readable)
+        return CatalogueNote::none;
+    return reading ? CatalogueNote::reading : CatalogueNote::unread;
+}
+
+bool packs_offline(CatalogueNote note) noexcept {
+    return note == CatalogueNote::unread || note == CatalogueNote::downloads_off;
 }
 
 bool download_busy(const Model& model) noexcept {

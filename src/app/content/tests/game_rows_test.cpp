@@ -5,12 +5,22 @@
 // the game files screen leaves out.
 #include "game_locate.hpp"
 #include "startup_stand_ins.hpp"
+#include "oa/app/content/service.hpp"
+#include "oa/app/setup_before_game.hpp"
 
+#include "oa/platform/files.hpp"
 #include "oa/test/scratch_directory.hpp"
 
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <utility>
+#include <vector>
 
 namespace {
 
@@ -110,6 +120,123 @@ void a_folder_chosen_in_settings() {
     OA_CHECK(!game_row(GameId::totala).restarts_on_folder);
 }
 
+/// Writes a file, making the folders above it.
+void write_file(const fs::path& path, std::string_view text) {
+    fs::create_directories(path.parent_path());
+    const std::vector<uint8_t> bytes(text.begin(), text.end());
+    OA_CHECK(oa::platform::replace_file(path, bytes, nullptr));
+}
+
+/// Waits for the copying step's copy to end.
+oa::ui::first_run::CopyView finished_copy() {
+    oa::ui::first_run::CopyView view;
+    const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+    do {
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        static_cast<void>(setup_pull_copy(view));
+    } while (view.running && std::chrono::steady_clock::now() < limit);
+    return view;
+}
+
+/// Kingdoms' places are rows of the game step and its copy fills the copying
+/// step, as Total Annihilation's do.
+void kingdoms_is_copied_on_the_setup_steps() {
+    namespace first_run = oa::ui::first_run;
+    constexpr std::string_view archive("HAPI\0\0\2\0", 8);
+    const fs::path root = oa::test::make_scratch_directory("game-rows-copy");
+    const fs::path game = root / "disc" / "Total Annihilation Kingdoms";
+    const fs::path player = root / "player";
+    for (const char* name : {"data.hpi", "maps.hpi", "IPData.hpi", "IPMissions.hpi"})
+        write_file(game / name, archive);
+    write_file(game / "Movies" / "own.bik", "a film");
+
+    const GameRow& row = game_row(GameId::kingdoms);
+    first_run::GameOffer offer;
+    offer_game(GameId::kingdoms, offer);
+    first_run::choose_how(offer, first_run::How::copy);
+    OA_CHECK(!first_run::offer_ready(offer));
+    Gathered gathered;
+    row.gather({.player = player, .chosen = {root / "disc"}}, offer, gathered);
+    OA_CHECK(offer.sources.empty());
+    row.gather({.player = player, .chosen = {game}}, offer, gathered);
+    OA_CHECK(offer.sources.size() == 1 && first_run::offer_ready(offer));
+    if (offer.sources.size() != 1)
+        return;
+    const first_run::GameSource& place = offer.sources.front();
+    OA_CHECK(place.title == "Total Annihilation Kingdoms");
+    OA_CHECK(place.mark == first_run::SourceMark::folder && place.footnote == "38 B");
+    std::vector<std::string> parts;
+    for (const first_run::SourceChip& chip : place.chips)
+        parts.push_back(chip.name);
+    OA_CHECK(
+        parts == std::vector<std::string>({"Total Annihilation: Kingdoms", "Iron Plague", "Movies"})
+    );
+    // The same place again is the same row.
+    row.gather({.player = player, .chosen = {game}}, offer, gathered);
+    OA_CHECK(offer.sources.size() == 1);
+
+    OA_CHECK(row.copy({.player = player, .offer = &offer}));
+    first_run::CopyView view = finished_copy();
+    OA_CHECK(view.checked && !view.running);
+    OA_CHECK(view.title == "Copying Total Annihilation: Kingdoms");
+    OA_CHECK(view.destination == "To Documents › Open Annihilation › Kingdoms");
+    // One file of the five matches: the film.
+    OA_CHECK(view.from == "Total Annihilation Kingdoms" && view.overall == "1 of 5 · 20%");
+    OA_CHECK(view.done == 200 && view.whole == 1000);
+    OA_CHECK(view.bundles.size() == 3);
+    if (view.bundles.size() == 3) {
+        OA_CHECK(view.bundles[0].name == "Total Annihilation: Kingdoms");
+        // These archives are not Kingdoms' own, and the film has none to compare with.
+        OA_CHECK(view.bundles[0].phase == first_run::CopyPhase::differ);
+        OA_CHECK(view.bundles[2].name == "Movies" && view.bundles[2].done == 1000);
+        OA_CHECK(view.bundles[2].phase == first_run::CopyPhase::done);
+    }
+    const fs::path copied = player / "Kingdoms";
+    OA_CHECK(row.present(copied) && fs::exists(copied / "Movies" / "own.bik"));
+
+    // The player's own copy is no place to copy from.
+    first_run::GameOffer own;
+    offer_game(GameId::kingdoms, own);
+    row.gather({.player = player, .chosen = {copied}}, own, gathered);
+    OA_CHECK(own.sources.empty());
+
+    // A place that cannot be read says why, and copies nothing.
+    fs::remove(game / "data.hpi");
+    OA_CHECK(row.copy({.player = root / "second", .offer = &offer}));
+    view = finished_copy();
+    OA_CHECK(first_run::copy_failed(view));
+    OA_CHECK(view.verdict == "This folder does not hold a Kingdoms installation.");
+    OA_CHECK(!fs::exists(root / "second" / "Kingdoms"));
+    setup_stop_join();
+    fs::remove_all(root);
+}
+
+/// The registry whose packs the language step offers, in the state given.
+oa::app::content::Snapshot core_prime(bool fetched, bool refreshing, std::string error) {
+    oa::app::content::RegistryView view;
+    view.registry.descriptor.id = "coreprime";
+    if (fetched)
+        view.catalogue = std::make_shared<const oa::data::catalogue::Catalogue>();
+    view.refreshing = refreshing;
+    view.last_error = std::move(error);
+    oa::app::content::Snapshot snapshot;
+    snapshot.registries.push_back(std::move(view));
+    return snapshot;
+}
+
+/// A first start with no catalogue is still reading one, until the fetch ends.
+void the_language_step_waits_for_its_catalogue() {
+    using oa::ui::first_run::CatalogueNote;
+    const auto note = [](const oa::app::content::Snapshot& snapshot) {
+        return setup_catalogue_note(&snapshot, true, false);
+    };
+    OA_CHECK(note(core_prime(false, true, "")) == CatalogueNote::reading);
+    OA_CHECK(note(core_prime(false, false, "no answer")) == CatalogueNote::unread);
+    OA_CHECK(note(core_prime(false, true, "no answer")) == CatalogueNote::reading);
+    OA_CHECK(note(core_prime(true, true, "")) == CatalogueNote::none);
+    OA_CHECK(setup_catalogue_note(nullptr, true, false) == CatalogueNote::unread);
+}
+
 } // namespace
 
 int main() {
@@ -119,5 +246,7 @@ int main() {
     the_game_files_screen_leaves_out_only_that_game();
     a_choice_names_its_game();
     a_folder_chosen_in_settings();
+    kingdoms_is_copied_on_the_setup_steps();
+    the_language_step_waits_for_its_catalogue();
     return oa::test::check_exit_status();
 }

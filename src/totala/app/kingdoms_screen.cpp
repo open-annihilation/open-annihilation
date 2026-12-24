@@ -269,6 +269,7 @@ view::Outcome KingdomsScreen::picked(
     const bool mac =
         same_game_file_name(extension, ".dmg") || same_game_file_name(extension, ".app");
     model.demo = false;
+    model.package = mac;
     if (!mac && kind == PickKind::demo_installer && kingdoms_demo_candidate(folder, demo_)) {
         model.demo = true;
         source_ = folder;
@@ -295,6 +296,7 @@ view::Outcome KingdomsScreen::picked(
     if (windows) {
         source_ = folder;
         mac_source_ = std::move(windows);
+        model.package = true;
     } else if (kind == PickKind::demo_installer) {
         problem(Problem::not_demo_installer, {});
         return {};
@@ -471,6 +473,7 @@ view::Outcome KingdomsScreen::handle(Outcome outcome) {
     case Command::back:
         release();
         model.demo = false;
+        model.package = false;
         model.choosing_install = false;
         model.found_install = false;
         model.nested.clear();

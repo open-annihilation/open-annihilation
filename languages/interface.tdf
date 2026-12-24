@@ -19021,6 +19021,14 @@
 	it=Copia di Total Annihilation;
 	}
 
+[Copying Total Annihilation: Kingdoms]
+	{
+	de=Total Annihilation: Kingdoms wird kopiert;
+	fr=Copie de Total Annihilation: Kingdoms;
+	es=Copiando Total Annihilation: Kingdoms;
+	it=Copia di Total Annihilation: Kingdoms;
+	}
+
 [Nothing is installed and your files are not changed.]
 	{
 	de=Es wird nichts installiert und deine Dateien bleiben unverändert.;
@@ -19043,6 +19051,14 @@
 	fr=Les copies vont dans Documents › Open Annihilation;
 	es=Las copias van a Documents › Open Annihilation;
 	it=Le copie vanno in Documents › Open Annihilation;
+	}
+
+[To Documents › Open Annihilation › Kingdoms]
+	{
+	de=Nach Documents › Open Annihilation › Kingdoms;
+	fr=Vers Documents › Open Annihilation › Kingdoms;
+	es=A Documents › Open Annihilation › Kingdoms;
+	it=In Documents › Open Annihilation › Kingdoms;
 	}
 
 [To Documents › Open Annihilation › Games and Expansions]
@@ -33051,12 +33067,12 @@
 	it=Si gioca da {folder};
 	}
 
-[The next step asks where to copy it from.]
+[Reading the list of languages…]
 	{
-	de=Der nächste Schritt fragt, woher es kopiert werden soll.;
-	fr=L'étape suivante demande d'où le copier.;
-	es=El siguiente paso pregunta de dónde copiarlo.;
-	it=Il passo successivo chiede da dove copiarlo.;
+	de=Die Liste der Sprachen wird gelesen…;
+	fr=Lecture de la liste des langues…;
+	es=Leyendo la lista de idiomas…;
+	it=Lettura dell'elenco delle lingue…;
 	}
 
 [The demo is ready to play.]

@@ -777,6 +777,9 @@ def setup_picture(path, what):
 
 
 SETUP_GAMES = "\nOA setup game "
+# The focus is on the first tick once a place is added. Copy the game is ten
+# stops on, and the copying step opens on Continue.
+SETUP_COPY_KEYS = tap("key", "tab") * 10 + tap("key", "accept") + tap("key", "accept")
 
 
 def first_start(game):
@@ -853,6 +856,166 @@ def first_start(game):
             if f'"{item}" "{folders["totala"]}"' not in saved:
                 sys.exit(f"First start, Total Annihilation: {item} was not kept in {saved}")
     print("The first start sets up both games, or one alone")
+
+
+def link_or_copy(file, place):
+    """The file at another place, without its bytes where the volume allows."""
+    try:
+        os.link(file, place)
+    except OSError:
+        shutil.copyfile(file, place)
+
+
+def small_kingdoms(root):
+    """A Kingdoms install without its films and music, so a copy of it is quick."""
+    installed = Path(os.environ["OA_KINGDOMS_GAME_DIR"])
+    small = root / "Total Annihilation Kingdoms"
+    small.mkdir()
+    for file in installed.iterdir():
+        if file.is_file() and not file.is_symlink():
+            link_or_copy(file, small / file.name)
+    return small
+
+
+def was_copied(report, player, source, what, place="Total Annihilation Kingdoms"):
+    """The copying step showed each part, all matched, and the copy holds the game's files."""
+    in_order(report, [f"OA setup copied {place}: All files match",
+                      "OA setup part kingdoms: All files match",
+                      "OA setup part iron-plague: All files match",
+                      "OA setup part kingdoms-online: All files match"], what)
+    copied = {file.name for file in (player / "Kingdoms").iterdir()}
+    for name in ("data.hpi", "terrain.hpi", "IPData.hpi", "boneyards.hpi"):
+        if name not in copied or ((player / "Kingdoms" / name).stat().st_size !=
+                                  (source / name).stat().st_size):
+            sys.exit(f"{what}: {name} was not copied whole")
+    if "KINGDOMS.icd" in copied or "Kingdoms.exe" in copied:
+        sys.exit(f"{what}: a program was copied")
+    if (player / "Kingdoms.incoming").exists():
+        sys.exit(f"{what}: the copy left its own folder behind")
+
+
+def copy_kingdoms(game):
+    """Kingdoms is copied and checked on the setup's own steps, from a folder.
+
+    With OA_KINGDOMS_DISK_IMAGE, from GOG's disk image too.
+    """
+    copy_kingdoms_from(game, None)
+    image = os.environ.get("OA_KINGDOMS_DISK_IMAGE")
+    if image:
+        copy_kingdoms_from(game, Path(image))
+    print("Kingdoms is copied and checked on the setup's own steps")
+
+
+def copy_kingdoms_from(game, image):
+    """A first start that copies Kingdoms from a folder, or from the disk image in one."""
+    tab, press = tap("key", "tab"), tap("key", "accept")
+    with tempfile.TemporaryDirectory(dir=os.getcwd()) as home:
+        root, env, prefs = fresh_home(home)
+        for key in ("OA_GAME_DIR", "OA_KINGDOMS_GAME_DIR"):
+            env.pop(key, None)
+        source, player, script = small_kingdoms(root), root / "player", root / "input.json"
+        chosen = source
+        if image:
+            chosen = root / "disc"
+            chosen.mkdir()
+            link_or_copy(image, chosen / image.name)
+        # Next on the language; Kingdoms' tick; its second way; Locate another;
+        # then Copy the game, and Continue once the copy is checked.
+        events = (tab * 2 + press + tab + press + tab * 2 + press + tab * 3 + press)
+        script.write_text(json.dumps(dict(
+            setup=dict(events=events + SETUP_COPY_KEYS, locate=[str(chosen)],
+                       snapshot=str(root / "setup.png")),
+            steps=[dict(frame=2, events=tap("touch", "accept", (544, 36))),
+                   dict(frame=3, events=tap("key", "cancel"))]
+        )), encoding="utf-8")
+        run = subprocess.run([game, "--skip-intro", "--mute", "--preferences-file", str(prefs),
+                              "--user-folder", str(player), "--input-events", str(script),
+                              "--frames", "5"], cwd=root, env=env, timeout=120,
+                             capture_output=True, text=True, encoding="utf-8", errors="replace")
+        report = run.stdout + run.stderr
+        if run.returncode:
+            sys.exit(f"First start, a copy: status {run.returncode}\n{report[-6000:]}")
+        in_order(report, ["OA setup game 2 of 5", SETUP_GAMES + "kingdoms copy",
+                          SETUP_GAMES + "kingdoms copy ready", "OA setup copying 3 of 5",
+                          "The main menu is ready.", "OA screen mainmenu1"], "First start, a copy")
+        if "Game files" in report or "game-files" in report:
+            sys.exit(f"First start, a copy: Game files opened\n{report[-6000:]}")
+        was_copied(report, player, source, "First start, a copy",
+                   image.name if image else chosen.name)
+        setup_picture(root / "setup.png", "First start, a copy")
+
+
+def install_copies(game):
+    """Install copies either game over the other, on the same two steps."""
+    import time
+
+    import check_native_automation as automation
+    import check_native_automation_settings as ta_settings
+
+    tab, press = tap("key", "tab"), tap("key", "accept")
+    # The second way; Locate another, two stops on; then, from the place, Copy the game.
+    copies = tab + press + tab * 2 + press + tab * 4 + press
+
+    # Kingdoms over Total Annihilation. The copying step opens on Cancel, which
+    # Tab comes round to again; it goes back to the game once the copy is made.
+    with tempfile.TemporaryDirectory(dir=os.getcwd()) as home:
+        root, env, prefs = fresh_home(home)
+        env.pop("OA_KINGDOMS_GAME_DIR", None)
+        with prefs.open("a", encoding="utf-8") as stored:
+            stored.write('"open-annihilation.last-game" "totala"\n'
+                         f'"open-annihilation.game-directory" "{env["OA_GAME_DIR"]}"\n'
+                         f'"open-annihilation.setup-folder" "{env["OA_GAME_DIR"]}"\n')
+        source, player, script = small_kingdoms(root), root / "player", root / "input.json"
+        script.write_text(json.dumps(dict(setup=dict(
+            events=copies + tab * 3 + press, locate=[str(source)], snapshot=str(root / "setup.png")
+        ))), encoding="utf-8")
+        command = [game, "--skip-intro", "--mute", "--resolution", "640x480",
+                   "--preferences-file", str(prefs), "--user-folder", str(player),
+                   "--input-events", str(script)]
+        with driven_run(command, root, env, "Install copies Kingdoms") as (client, lines):
+            ta_settings.click(client, "oa.button")
+            ta_settings.wait_control(client, "oa.library.games.kingdoms.locate")
+            ta_settings.click(client, "oa.library.games.kingdoms.locate")
+            ta_settings.wait_control(client, "oa.library.games.totala.state")
+            deadline = time.monotonic() + 10
+            while "OA setup copied" not in "".join(lines) and time.monotonic() < deadline:
+                time.sleep(0.05)
+            in_order("".join(lines), ["OA setup game 1 of 2", SETUP_GAMES + "kingdoms copy ready",
+                                      "OA setup copying 2 of 2"], "Install copies Kingdoms")
+            was_copied("".join(lines), player, source, "Install copies Kingdoms")
+            ta_settings.click(client, "oa.library.close")
+            ta_settings.back_on_main_menu(client)
+        setup_picture(root / "setup.png", "Install copies Kingdoms")
+
+    # Total Annihilation over Kingdoms, which then plays the copy.
+    with tempfile.TemporaryDirectory(dir=os.getcwd()) as home:
+        root, env, prefs = fresh_home(home)
+        installed = Path(env.pop("OA_GAME_DIR"))
+        source, player, script = root / "Total Annihilation", root / "player", root / "input.json"
+        source.mkdir()
+        for name in ("totala1.hpi", "totala2.hpi", "rev31.gp3"):
+            link_or_copy(installed / name, source / name)
+        (source / "Data").mkdir()
+        for film in (installed / "Data").iterdir():
+            if film.name.lower() in ("1.zrb", "2.zrb", "5.zrb"):
+                link_or_copy(film, source / "Data" / film.name)
+        with prefs.open("a", encoding="utf-8") as stored:
+            stored.write('"open-annihilation.last-game" "kingdoms"\n')
+        script.write_text(json.dumps(dict(
+            setup=dict(events=copies + press, locate=[str(source)]),
+            steps=[dict(frame=2, events=tap("touch", "accept", (544, 36))),
+                   dict(frame=3, events=tap("touch", "accept", (505, 150)))]
+        )), encoding="utf-8")
+        command = [game, "--game-dir", env["OA_KINGDOMS_GAME_DIR"], "--skip-intro", "--mute",
+                   "--resolution", "640x480", "--preferences-file", str(prefs),
+                   "--user-folder", str(player), "--input-events", str(script)]
+        with driven_run(command, root, env, "Install copies Total Annihilation") as (_, lines):
+            in_order("".join(lines), ["OA setup game 1 of 2", SETUP_GAMES + "totala copy ready",
+                                      "OA setup copying 2 of 2", "OA setup copied Total Annihilation: All files match",
+                                      "OA setup part totala: All files match"], "Install copies Total Annihilation")
+            if not (player / "Games" / "totala" / "totala1.hpi").is_file():
+                sys.exit("Install copies Total Annihilation: the game was not copied")
+    print("Install copies either game over the other on the same steps")
 
 
 def install_from_switcher(game):
@@ -962,6 +1125,8 @@ def main():
         kingdoms_keys(sys.argv[1])
     else:
         first_start(sys.argv[1])
+        copy_kingdoms(sys.argv[1])
+        install_copies(sys.argv[1])
         install_from_switcher(sys.argv[1])
         shared_choices(sys.argv[1])
     demo = os.environ.get("OA_KINGDOMS_DEMO_DIR")

@@ -26,6 +26,7 @@
 #include <limits>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -514,10 +515,89 @@ oa::ui::first_run::Session two_games_session() {
     second.name = "Total Annihilation: Kingdoms";
     second.offered = true;
     second.ways = true;
-    second.copy_asks = true;
     second.demo_offered = true;
     second.folder = "~/Games/Total Annihilation Kingdoms";
     oa::ui::first_run::choose_how(second, oa::ui::first_run::How::locate);
+    return session;
+}
+
+/// The parts of Kingdoms' disk image, in the order they are copied.
+constexpr const char* kKingdomsParts[] = {
+    "Total Annihilation: Kingdoms",
+    "Iron Plague",
+    "The Boneyards and the Darien Crusades",
+    "Movies",
+    "Music",
+    "Extra maps",
+    "Atlas of Darien",
+};
+
+/// The game step of the Library's Install of Kingdoms, with its disk image found.
+///
+/// @return the session
+oa::ui::first_run::Session kingdoms_game_session() {
+    oa::ui::first_run::Session session;
+    session.model.step = oa::ui::first_run::Step::game;
+    session.model.walk = oa::ui::first_run::Walk::install;
+    session.model.leave = oa::ui::first_run::Leave::cancel;
+    oa::ui::first_run::GameOffer& offer = session.model.games[1];
+    offer.token = "kingdoms";
+    offer.name = "Total Annihilation: Kingdoms";
+    offer.title = "Locate Total Annihilation: Kingdoms Game Files";
+    offer.offered = true;
+    offer.ways = true;
+    offer.demo_offered = true;
+    oa::ui::first_run::GameSource image;
+    image.title = "total_annihilation_kingdoms_2.0.0.4.dmg";
+    image.detail = "~/Downloads";
+    image.mark = oa::ui::first_run::SourceMark::disc;
+    image.footnote = "1.0 GB";
+    for (const char* part : kKingdomsParts)
+        image.chips.push_back({.name = part});
+    offer.sources.push_back(std::move(image));
+    offer.source = 0;
+    oa::ui::first_run::choose_how(offer, oa::ui::first_run::How::copy);
+    return session;
+}
+
+/// The copying step from Kingdoms' disk image: its films copy after three
+/// finished parts, or every part has been checked.
+///
+/// @param checked the copy has been checked
+/// @return the session
+oa::ui::first_run::Session kingdoms_copying_session(bool checked) {
+    oa::ui::first_run::Session session = kingdoms_game_session();
+    session.model.step = oa::ui::first_run::Step::copying;
+    oa::ui::first_run::CopyView& copy = session.model.copy;
+    copy.title = "Copying Total Annihilation: Kingdoms";
+    copy.destination = "To Documents › Open Annihilation › Kingdoms";
+    copy.from = "total_annihilation_kingdoms_2.0.0.4.dmg";
+    copy.done = checked ? 1000 : 520;
+    copy.whole = 1000;
+    copy.running = !checked;
+    copy.checked = checked;
+    copy.overall = checked ? "371 of 371 · 100%" : "82 of 371 · 22%";
+    if (checked)
+        copy.verdict = "All files match";
+    else
+        copy.remaining = "about 9 seconds left";
+    constexpr std::size_t kCopying = 3;
+    for (std::size_t at = 0; at < std::size(kKingdomsParts); ++at) {
+        oa::ui::first_run::CopyBundle part;
+        part.name = kKingdomsParts[at];
+        part.whole = 1000;
+        if (checked || at < kCopying) {
+            part.phase = oa::ui::first_run::CopyPhase::done;
+            part.done = 1000;
+            part.amount = checked ? "All files match" : "";
+        } else if (at == kCopying) {
+            part.phase = oa::ui::first_run::CopyPhase::copying;
+            part.done = 520;
+            part.file = "Movies/takmission12_mt.bik";
+            part.amount = "541.2 MB";
+        }
+        copy.bundles.push_back(std::move(part));
+    }
     return session;
 }
 
@@ -822,6 +902,19 @@ int main(int argc, char** argv) {
             return 1;
     }
     {
+        const std::pair<const char*, oa::ui::first_run::Session> kingdoms[] = {
+            {"kingdoms-game.png", kingdoms_game_session()},
+            {"kingdoms-copying.png", kingdoms_copying_session(false)},
+            {"kingdoms-check.png", kingdoms_copying_session(true)},
+        };
+        for (const auto& [name, session] : kingdoms) {
+            Picture picture = manual_picture();
+            draw_step(picture, in_window(session), manual, icon);
+            if (!write_png(picture, directory / name))
+                return 1;
+        }
+    }
+    {
         Picture picture = manual_picture();
         draw_step(picture, in_window(changed_session()), manual, icon);
         if (!write_png(picture, directory / "changed.png"))
@@ -888,7 +981,8 @@ int main(int argc, char** argv) {
             !save(skip_game, "skip-game.png") || !save(quit_copy, "quit-copying.png") ||
             !save(skip_copy, "skip-copying.png") || !save(quit_checked, "quit-checked.png") ||
             !save(skip_online, "skip-online.png") || !save(quit_online, "quit-online.png") ||
-            !save(buttons, "buttons.png"))
+            !save(buttons, "buttons.png") || !save(kingdoms_game_session(), "kingdoms-game.png") ||
+            !save(kingdoms_copying_session(false), "kingdoms-copying.png"))
             return 1;
     }
     return 0;

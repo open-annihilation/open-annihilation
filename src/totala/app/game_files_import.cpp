@@ -22,6 +22,7 @@
 #include <algorithm>
 #include <array>
 #include <limits>
+#include <optional>
 #include <span>
 #include <system_error>
 #include <type_traits>
@@ -1119,6 +1120,19 @@ namespace {
     return KingdomsPart::base;
 }
 
+/// Returns the part a copy takes a file for.
+///
+/// @param relative the file's path below the game folder
+/// @param bytes its size
+/// @return the part; nothing for a file a copy leaves out
+[[nodiscard]] std::optional<KingdomsPart>
+kingdoms_copied_part(std::string_view relative, uint64_t bytes) noexcept {
+    if ((kingdoms_module_file(relative) && !kingdoms_keeps_module()) ||
+        left_out(relative, bytes, true))
+        return std::nullopt;
+    return kingdoms_part_of(relative);
+}
+
 /// Tells whether a map file is a map package.
 ///
 /// @param relative the file's path below the game folder
@@ -1185,13 +1199,10 @@ bool visit_kingdoms_files(const fs::path& source, Visitor&& visit, std::string& 
 void note_kingdoms_file(KingdomsReport& report, std::string_view relative, uint64_t bytes) {
     if (kingdoms_module_file(relative))
         report.module_in_folder = true;
-    if ((kingdoms_module_file(relative) && !kingdoms_keeps_module()) ||
-        left_out(relative, bytes, true))
+    const auto part = kingdoms_copied_part(relative, bytes);
+    if (!part || (*part == KingdomsPart::maps && !kingdoms_map_package(relative)))
         return;
-    const auto part = kingdoms_part_of(relative);
-    if (part == KingdomsPart::maps && !kingdoms_map_package(relative))
-        return;
-    auto& row = report.parts[static_cast<std::size_t>(part)];
+    auto& row = report.parts[static_cast<std::size_t>(*part)];
     row.present = true;
     ++row.files;
     row.bytes += bytes;
@@ -1274,11 +1285,10 @@ bool copy_kingdoms_files(
     const bool kept = visit_kingdoms_files(
         source,
         [&](std::string_view relative, uint64_t bytes, auto& from) {
-            if (kingdoms_module_file(relative) && !kingdoms_keeps_module())
+            const auto taken = kingdoms_copied_part(relative, bytes);
+            if (!taken)
                 return true;
-            if (left_out(relative, bytes, true).has_value())
-                return true;
-            const auto part = kingdoms_part_of(relative);
+            const auto part = *taken;
             if (kingdoms_part_optional(part) && !switches.copy[static_cast<std::size_t>(part)])
                 return true;
             if (!kingdoms_copy_fits(copied, bytes)) {
@@ -1343,6 +1353,304 @@ bool copy_kingdoms_source(
     if (!source.disk_root().empty())
         return copy_kingdoms_folder(source.disk_root(), destination, switches, error);
     return copy_kingdoms_files(source, destination, switches, error);
+}
+
+namespace {
+
+/// A part's id in the setup's rows and its catalogue name.
+struct KingdomsPartWords {
+    std::string_view id{};
+    std::string_view name{};
+};
+
+/// By KingdomsPart. The base and the Iron Plague carry the ids of their bundles.
+constexpr std::array<KingdomsPartWords, kingdoms_part_count> kingdoms_part_words{{
+    {oa::platform::kingdoms().id, oa::platform::kingdoms().name},
+    {"iron-plague", "Iron Plague"},
+    {"kingdoms-online", "The Boneyards and the Darien Crusades"},
+    {"kingdoms-movies", "Movies"},
+    {"kingdoms-music", "Music"},
+    {"kingdoms-maps", "Extra maps"},
+    {"kingdoms-atlas", "Atlas of Darien"},
+}};
+
+/// Where a copy gathers its files, beside the folder they end in.
+constexpr std::string_view kingdoms_incoming_name = "Kingdoms.incoming";
+/// What a copy that found the disk full tells the player.
+constexpr std::string_view kingdoms_no_space =
+    "There is not enough free space to copy the game into Open Annihilation. Free some space and "
+    "start the game again.";
+
+/// The free bytes of a folder's volume, as the request reads them.
+///
+/// @param request the copy
+/// @param folder a folder that exists
+/// @return the free space, unknown when it cannot be read
+[[nodiscard]] FreeSpace kingdoms_free_space(const CopyRequest& request, const fs::path& folder) {
+    if (request.free_space != nullptr)
+        return request.free_space(request.free_space_context, folder);
+    std::error_code failure;
+    const auto info = fs::space(folder, failure);
+    if (failure)
+        return {};
+    return {static_cast<uint64_t>(info.available), true};
+}
+
+/// Removes files an earlier copy from another place left among the ones gathered.
+///
+/// @param staging where the files are gathered
+/// @param copied the files this copy wrote
+/// @return false when one could not be removed
+[[nodiscard]] bool
+drop_other_files(const fs::path& staging, std::span<const KingdomsCopiedFile> copied) {
+    std::unordered_set<std::string> wanted;
+    for (const auto& file : copied)
+        wanted.insert(file.path);
+    std::vector<fs::path> others;
+    std::error_code failure;
+    for (fs::recursive_directory_iterator entry{staging, failure}, end; !failure && entry != end;
+         entry.increment(failure)) {
+        if (entry->is_directory(failure) && !entry->is_symlink(failure))
+            continue;
+        if (!wanted.contains(path_to_generic_utf8(entry->path().lexically_relative(staging))))
+            others.push_back(entry->path());
+    }
+    for (const auto& path : others) {
+        if (!failure)
+            fs::remove(path, failure);
+    }
+    return !failure;
+}
+
+/// Moves the gathered files into the game folder. Its other files stay.
+///
+/// The base's archives go last, so a move cut short leaves a folder the game does not accept.
+///
+/// @param staging where the files are gathered
+/// @param destination the game folder
+/// @param copied the files
+/// @param[out] error why a file could not be moved
+/// @return true when every file is in place
+[[nodiscard]] bool move_into_place(
+    const fs::path& staging,
+    const fs::path& destination,
+    std::span<const KingdomsCopiedFile> copied,
+    std::string& error
+) {
+    std::error_code failure;
+    for (const bool base : {false, true}) {
+        for (const auto& file : copied) {
+            if ((file.part == KingdomsPart::base) != base)
+                continue;
+            const fs::path relative = path_from_utf8(file.path);
+            const fs::path target = destination / relative;
+            if (passes_through_link(destination.parent_path(), target)) {
+                error = file.path + ": the folder holds a link";
+                return false;
+            }
+            fs::create_directories(target.parent_path(), failure);
+            if (!failure)
+                fs::rename(staging / relative, target, failure);
+            if (failure) {
+                error = file.path + ": " + failure.message();
+                return false;
+            }
+        }
+    }
+    fs::remove_all(staging, failure);
+    return true;
+}
+
+/// Tells whether a copied file has the bytes Kingdoms has under its name.
+///
+/// @param file the file
+/// @return false when the content table names it with other bytes; true when it does not name it
+[[nodiscard]] bool kingdoms_bytes_known(const KingdomsCopiedFile& file) {
+    for (const auto& bundle : oa::data::content_bundles::bundles()) {
+        if (!oa::data::content_bundles::bundle_of_game(bundle, oa::platform::kingdoms().id, false))
+            continue;
+        for (const auto& known : bundle.files) {
+            if (same_folded(known.copy_name, file.path))
+                return known.size == file.size &&
+                       oa::data::content_bundles::known_hash(known, file.digest);
+        }
+    }
+    return true;
+}
+
+/// What a chunk's report needs of the file being copied.
+struct KingdomsChunk {
+    const CopyRequest* request{};
+    CopyProgress* progress{};
+    uint64_t before{}; ///< bytes finished before this file
+};
+
+/// Reports the bytes of the file being copied.
+void report_kingdoms_chunk(void* context, uint64_t written) {
+    const auto& chunk = *static_cast<KingdomsChunk*>(context);
+    chunk.progress->bytes_done = chunk.before + written;
+    chunk.request->on_progress(chunk.request->progress_context, *chunk.progress);
+}
+
+} // namespace
+
+std::string_view kingdoms_part_id(KingdomsPart part) noexcept {
+    return kingdoms_part_words.at(static_cast<std::size_t>(part)).id;
+}
+
+std::string_view kingdoms_part_name(std::string_view id) noexcept {
+    for (const auto& part : kingdoms_part_words) {
+        if (part.id == id)
+            return part.name;
+    }
+    return {};
+}
+
+CopyResult copy_kingdoms_to_player(
+    ContentSource& source, const CopyRequest& request, std::vector<KingdomsCopiedFile>& copied
+) {
+    copied.clear();
+    CopyResult result;
+    const auto fail = [&result](std::string why) {
+        result.status = CopyStatus::failed;
+        result.error = std::move(why);
+        return result;
+    };
+    const fs::path destination = kingdoms_copy_folder(request.user_folder);
+    const fs::path staging = request.user_folder / std::string(kingdoms_incoming_name);
+    if (oa::inspect_kingdoms_install(destination).present)
+        return fail("The Kingdoms folder already holds a game.");
+
+    std::string error;
+    std::vector<ContentSourceFile> files;
+    if (!source.list(files, &error))
+        return fail(std::move(error));
+    CopyProgress progress;
+    // Part by part, so each row of the setup fills once, from the top.
+    std::vector<KingdomsCopiedFile> planned;
+    for (std::size_t part = 0; part < kingdoms_part_count; ++part) {
+        for (const auto& file : files) {
+            const auto taken = kingdoms_copied_part(file.name, file.size);
+            if (!taken || static_cast<std::size_t>(*taken) != part)
+                continue;
+            if (!kingdoms_copy_fits(progress.bytes_total, file.size))
+                return fail("the folder is far larger than an installation");
+            progress.bytes_total += file.size;
+            planned.push_back({.path = file.name, .part = *taken, .size = file.size});
+        }
+    }
+    progress.files_total = static_cast<uint32_t>(planned.size());
+
+    std::error_code failure;
+    fs::create_directories(request.user_folder, failure);
+    if (failure)
+        return fail(failure.message());
+    if (passes_through_link(request.user_folder, staging))
+        return fail("The incoming game folder is a link.");
+    const uint64_t staged = staged_bytes(staging);
+    const uint64_t left = progress.bytes_total - std::min(progress.bytes_total, staged);
+    const FreeSpace free = kingdoms_free_space(request, request.user_folder);
+    if (!room_is_enough(free.bytes, free.known, bytes_to_make_room_for(left, false))) {
+        result.status = CopyStatus::no_space;
+        result.error = kingdoms_no_space;
+        return result;
+    }
+
+    KingdomsChunk chunk{&request, &progress};
+    for (auto& file : planned) {
+        progress.bundle_id = kingdoms_part_id(file.part);
+        progress.copy_name = file.path;
+        progress.file_finished = false;
+        chunk.before = progress.bytes_done;
+        const fs::path target = staging / path_from_utf8(file.path);
+        if (passes_through_link(request.user_folder, target))
+            return fail(file.path + ": the folder holds a link");
+        fs::create_directories(target.parent_path(), failure);
+        if (failure)
+            return fail(file.path + ": " + failure.message());
+        StreamRequest stream;
+        stream.name = file.path;
+        stream.destination = target;
+        stream.chunk_bytes = request.chunk_bytes;
+        stream.stop = request.stop;
+        if (request.on_progress != nullptr) {
+            stream.on_chunk = report_kingdoms_chunk;
+            stream.chunk_context = &chunk;
+        }
+        StreamResult streamed;
+        if (!source.stream_file(stream, streamed, &error)) {
+            if (!streamed.no_space)
+                return fail(file.path + ": " + error);
+            result.status = CopyStatus::no_space;
+            result.error = kingdoms_no_space;
+            return result;
+        }
+        if (streamed.stopped || (request.stop != nullptr && request.stop->load())) {
+            result.status = CopyStatus::stopped;
+            return result;
+        }
+        file.digest = streamed.digest;
+        progress.bytes_done = chunk.before + file.size;
+        ++progress.files_done;
+        progress.file_finished = true;
+        ++result.files_copied;
+        result.bytes_copied += file.size;
+        if (request.on_progress != nullptr)
+            request.on_progress(request.progress_context, progress);
+    }
+    if (!drop_other_files(staging, planned))
+        return fail("The incoming game folder could not be cleared.");
+    if (!oa::inspect_kingdoms_install(staging).present)
+        return fail("This folder does not hold a Kingdoms installation.");
+    if (!move_into_place(staging, destination, planned, error))
+        return fail(std::move(error));
+    copied = std::move(planned);
+    return result;
+}
+
+ContentCheck check_kingdoms_copy(
+    const fs::path& folder,
+    std::span<const KingdomsCopiedFile> copied,
+    ContentCheckProgress on_progress,
+    void* context,
+    const std::atomic<bool>* stop
+) {
+    ContentCheck check;
+    const auto total = static_cast<uint32_t>(copied.size());
+    const auto told = [&] {
+        return on_progress == nullptr || on_progress(check.files_hashed, total, context);
+    };
+    if (!told())
+        return check;
+    for (std::size_t part = 0; part < kingdoms_part_count; ++part) {
+        ContentBundleCheck row;
+        row.id = kingdoms_part_words.at(part).id;
+        row.english_name = kingdoms_part_words.at(part).name;
+        for (const auto& file : copied) {
+            if (static_cast<std::size_t>(file.part) != part)
+                continue;
+            if (stop != nullptr && stop->load())
+                return check;
+            ++row.file_count;
+            oa::base::sha256::Digest digest{};
+            uint64_t size = 0;
+            int64_t modified = 0;
+            const bool read =
+                hash_whole_file(folder / path_from_utf8(file.path), digest, size, modified, stop);
+            if (!read && stop != nullptr && stop->load())
+                return check;
+            if (!read || digest != file.digest || !kingdoms_bytes_known(file)) {
+                ++row.files_differ;
+                row.differing.push_back({file.path});
+            }
+            ++check.files_hashed;
+            if (!told())
+                return check;
+        }
+        if (row.file_count > 0)
+            check.bundles.push_back(std::move(row));
+    }
+    return check;
 }
 
 bool kingdoms_known_file(std::string_view source_name, uint64_t size) noexcept {

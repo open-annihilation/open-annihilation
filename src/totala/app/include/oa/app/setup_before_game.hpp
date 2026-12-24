@@ -28,7 +28,8 @@ struct SetupScript;
 
 namespace content {
 struct DemoSource;
-}
+struct Snapshot;
+} // namespace content
 
 /// Input and local sources for a walk through the setup window.
 struct SetupCheckHooks {
@@ -149,6 +150,16 @@ void setup_install_check_source(
     const std::filesystem::path& user_folder, const oa::ui::first_run::GameOffer& offer
 );
 
+/// Starts the copy of Kingdoms' chosen source on a side thread, into the
+/// player's Kingdoms folder. The copying step shows it as setup_begin_copy's.
+///
+/// @param user_folder the player's folder
+/// @param offer the game, with a source chosen
+/// @return false when nothing was chosen or the source is not Kingdoms'
+[[nodiscard]] bool setup_begin_kingdoms_copy(
+    const std::filesystem::path& user_folder, const oa::ui::first_run::GameOffer& offer
+);
+
 /// Pauses the copy, or lets it continue.
 ///
 /// @param paused true to pause
@@ -181,6 +192,26 @@ void setup_stop_join();
 void setup_gather_totala(
     const GatherRequest& request, oa::ui::first_run::GameOffer& offer, Gathered& gathered
 );
+
+/// Lists the places Kingdoms can be copied from, as setup_gather_totala does
+/// for Total Annihilation: folders of the game, GOG's application, its disk
+/// image and its offline installer. No package is hashed until it is copied.
+///
+/// @param request where to look
+/// @param[in,out] offer the game, which takes the rows
+/// @param[in,out] gathered takes how the copy opens each row
+void setup_gather_kingdoms(
+    const GatherRequest& request, oa::ui::first_run::GameOffer& offer, Gathered& gathered
+);
+
+/// Says what the language step tells of the catalogue its packs come from.
+///
+/// @param catalogues the snapshot; null when no catalogue can be opened
+/// @param online downloads are on
+/// @param check_registry the registry of --check-first-run counts too
+/// @return none once a catalogue was read, reading while one is fetched
+[[nodiscard]] oa::ui::first_run::CatalogueNote
+setup_catalogue_note(const content::Snapshot* catalogues, bool online, bool check_registry);
 
 /// Ends access a system picker gave, after a copy no longer reads the place.
 void setup_release_located();

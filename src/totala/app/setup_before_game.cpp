@@ -25,6 +25,7 @@
 #include "oa/app/content_copy.hpp"
 #include "oa/app/long_work.hpp"
 #include "oa/app/disk_image_source.hpp"
+#include "oa/app/game_files_import.hpp"
 #include "oa/app/game_directory.hpp"
 #include "oa/app/shell/game_files_hooks.hpp"
 #include "language_packs.hpp"
@@ -60,6 +61,7 @@
 #include <cstdint>
 #include <exception>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <iterator>
 #include <memory>
@@ -298,22 +300,34 @@ std::string bundle_name(std::span<const bundles::Bundle> table, std::string_view
     return std::string(id);
 }
 
-/// Makes a place's row: its name, its size and a chip for each bundle it holds.
+/// What a row says a place holds.
+struct Holdings {
+    std::vector<first_run::SourceChip> chips{}; ///< in the copy's order
+    uint64_t bytes{};                           ///< what a copy takes
+};
+
+/// What a described place holds, a chip a bundle.
+Holdings holdings_of(const SourceDescription& described, std::span<const bundles::Bundle> table) {
+    Holdings held{.bytes = described.bytes_to_copy};
+    for (const std::string& id : described.bundles)
+        held.chips.push_back({.name = bundle_name(table, id), .held = true, .id = id});
+    return held;
+}
+
+/// Makes a place's row: its name, its size and a chip for each part it holds.
 ///
 /// @param token the path the row is known by
 /// @param path the place
 /// @param detail the line under the title
 /// @param mark the badge
-/// @param described what the place holds
-/// @param table the table the description was made from
+/// @param held what the place holds
 /// @return the row
 first_run::GameSource source_row(
     const std::string& token,
     const fs::path& path,
     std::string detail,
     first_run::SourceMark mark,
-    const SourceDescription& described,
-    std::span<const bundles::Bundle> table
+    Holdings held
 ) {
     first_run::GameSource row;
     row.token = token;
@@ -321,14 +335,8 @@ first_run::GameSource source_row(
         path.filename().empty() ? std::string("Total Annihilation") : path_to_utf8(path.filename());
     row.detail = std::move(detail);
     row.mark = mark;
-    row.footnote = bytes_text(described.bytes_to_copy);
-    for (const std::string& id : described.bundles) {
-        first_run::SourceChip chip;
-        chip.name = bundle_name(table, id);
-        chip.held = true;
-        chip.id = id;
-        row.chips.push_back(std::move(chip));
-    }
+    row.footnote = bytes_text(held.bytes);
+    row.chips = std::move(held.chips);
     return row;
 }
 
@@ -363,7 +371,9 @@ bool add_described(
             return false;
     }
     memory.push_back(CopyPlace{token, kind, path});
-    offer.sources.push_back(source_row(token, path, std::move(detail), mark, described, table));
+    offer.sources.push_back(
+        source_row(token, path, std::move(detail), mark, holdings_of(described, table))
+    );
     return true;
 }
 
@@ -517,8 +527,9 @@ void gather_installer(
     if (!describe_published_installer(file, described, &error) || described.bundles.empty())
         return;
     HeldSource held;
-    held.row =
-        source_row(token, file, shortened_path(home, file.parent_path()), mark, described, table);
+    held.row = source_row(
+        token, file, shortened_path(home, file.parent_path()), mark, holdings_of(described, table)
+    );
     held.remembered = CopyPlace{token, kind, file};
     held.facts = rank_facts(token, installs::SetupPlace::installer, described, table);
     found.push_back(std::move(held));
@@ -556,7 +567,11 @@ void gather_folder(
         return;
     HeldSource held;
     held.row = source_row(
-        token, folder, shortened_path(home, folder), first_run::SourceMark::folder, described, table
+        token,
+        folder,
+        shortened_path(home, folder),
+        first_run::SourceMark::folder,
+        holdings_of(described, table)
     );
     held.row.status = std::move(status);
     held.remembered = CopyPlace{token, PlaceKind::folder, folder};
@@ -592,6 +607,132 @@ void gather_path(
         gather_installer(found, installer, user_folder, home);
     if (offer.folder_offered)
         gather_folder(found, path, user_folder, std::move(status), home);
+}
+
+/// The folders a player's downloads land in.
+std::vector<fs::path> download_folders(const fs::path& home) {
+    std::vector<fs::path> folders;
+    if (!home.empty())
+        folders.push_back(home / "Downloads");
+    try {
+        const fs::path documents = preferences::documents_directory();
+        if (!documents.empty())
+            folders.push_back(documents.parent_path() / "Downloads");
+    } catch (const std::exception&) {
+    }
+    return folders;
+}
+
+/// Builds a row for a place Kingdoms can be copied from. Any other place is left out.
+///
+/// @param[in,out] found the gathered places
+/// @param path the folder, the application, the disk image or the installer
+/// @param user_folder the player's folder, whose own Kingdoms is never a source
+/// @param status where it was found; empty when that is not known
+/// @param home the home folder, for the shortened path
+void gather_kingdoms_place(
+    std::vector<HeldSource>& found,
+    const fs::path& path,
+    const fs::path& user_folder,
+    std::string status,
+    const fs::path& home
+) {
+    const std::string token = source_token(path);
+    if (token == source_token(game_files::kingdoms_copy_folder(user_folder)))
+        return;
+    if (already_gathered(found, token)) {
+        note_status(found, token, status);
+        return;
+    }
+    game_files::KingdomsReport report;
+    const game_files::KingdomsPlace place = game_files::describe_kingdoms_place(path, report);
+    first_run::SourceMark mark = first_run::SourceMark::folder;
+    switch (place) {
+    case game_files::KingdomsPlace::none:
+        return;
+    case game_files::KingdomsPlace::folder:
+        break;
+    case game_files::KingdomsPlace::application:
+        mark = first_run::SourceMark::app;
+        break;
+    case game_files::KingdomsPlace::disk_image:
+        mark = first_run::SourceMark::disc;
+        break;
+    case game_files::KingdomsPlace::installer:
+        mark = first_run::SourceMark::gog;
+        break;
+    }
+    Holdings holds;
+    for (std::size_t at = 0; at < report.parts.size(); ++at) {
+        const game_files::KingdomsPartReport& part = report.parts[at];
+        if (!part.present || part.files == 0)
+            continue;
+        const std::string_view id =
+            game_files::kingdoms_part_id(static_cast<game_files::KingdomsPart>(at));
+        holds.chips.push_back(
+            {.name = std::string(languages::interface_text(game_files::kingdoms_part_name(id))),
+             .held = true,
+             .id = std::string(id)}
+        );
+        holds.bytes += part.bytes;
+    }
+    const bool folder = place == game_files::KingdomsPlace::folder;
+    HeldSource held;
+    held.facts.token = token;
+    held.facts.place =
+        folder ? installs::SetupPlace::installation : installs::SetupPlace::installer;
+    held.facts.bundle_count = static_cast<int>(holds.chips.size());
+    held.facts.base_rank = 2;
+    held.row = source_row(
+        token,
+        path,
+        shortened_path(home, folder ? path : path.parent_path()),
+        mark,
+        std::move(holds)
+    );
+    held.row.status = std::move(status);
+    held.remembered =
+        CopyPlace{.token = token, .kind = PlaceKind::kingdoms, .path = path, .kingdoms = place};
+    found.push_back(std::move(held));
+}
+
+/// Tells whether a file or an application in a searched folder may be Kingdoms':
+/// its name says so, or it is as large as GOG's disk image.
+bool kingdoms_package_name(const fs::directory_entry& entry) {
+    std::string name = path_to_utf8(entry.path().filename());
+    for (char& letter : name)
+        if (letter >= 'A' && letter <= 'Z')
+            letter = static_cast<char>(letter - 'A' + 'a');
+    const auto ends = [&name](std::string_view suffix) { return name.ends_with(suffix); };
+    if (!ends(".dmg") && !ends(".exe") && !ends(".app"))
+        return false;
+    if (name.find("kingdoms") != std::string::npos)
+        return true;
+    std::error_code failure;
+    return ends(".dmg") &&
+           entry.file_size(failure) == game_files::kingdoms_mac_package.size_bytes && !failure;
+}
+
+/// Gathers the rows a path contributes for Kingdoms: the packages directly
+/// inside a folder, then the folder when it is the game.
+void gather_kingdoms_path(
+    std::vector<HeldSource>& found,
+    const fs::path& path,
+    const fs::path& user_folder,
+    std::string status,
+    const fs::path& home
+) {
+    std::error_code failure;
+    if (fs::is_directory(path, failure) &&
+        !game_files::same_game_file_name(path_to_utf8(path.extension()), ".app")) {
+        std::size_t left = installs::prefix_entries_limit;
+        for (fs::directory_iterator entry(path, failure), end; !failure && entry != end && left > 0;
+             entry.increment(failure), --left) {
+            if (kingdoms_package_name(*entry))
+                gather_kingdoms_place(found, entry->path(), user_folder, {}, home);
+        }
+    }
+    gather_kingdoms_place(found, path, user_folder, std::move(status), home);
 }
 
 /// Appends gathered places, fullest first, up to the step's limit.
@@ -670,7 +811,6 @@ struct SourceScan {
     std::atomic<bool> done{false};
     std::vector<GameId> games{};                           ///< the games searched for
     std::array<first_run::GameOffer, game_count> offers{}; ///< the places found, by game
-    std::array<fs::path, game_count> folders{};            ///< a folder found, by game
     std::vector<CopyPlace> places{};                       ///< how the copy opens each place
     std::exception_ptr failure{};
     uint32_t began_ms = 0;
@@ -697,11 +837,10 @@ void start_source_scan(
         try {
             for (const GameId game : scan.games) {
                 const auto at = static_cast<std::size_t>(game);
-                Gathered found{&scan.places, {}};
+                Gathered found{&scan.places};
                 game_row(game).gather(
                     {.player = user_folder, .found = found_install}, scan.offers[at], found
                 );
-                scan.folders[at] = std::move(found.folder);
             }
         } catch (...) {
             scan.failure = std::current_exception();
@@ -767,8 +906,6 @@ class GameSetup {
             Choice& choice = choices_[at];
             offer.sources = std::move(scan.offers[at].sources);
             offer.source = scan.offers[at].source;
-            if (choice.folder.empty() && !scan.folders[at].empty())
-                keep_folder(game, std::move(scan.folders[at]));
             if (offer.ticked && !choice.made)
                 first_run::tick(offer, true);
         }
@@ -796,7 +933,16 @@ class GameSetup {
     ///
     /// @param game the game
     /// @return true when a place was added
-    bool add_place(GameId game) { return locate_game(game, LocateFor::copy, request(game)).added; }
+    bool add_place(GameId game) {
+        const Located found = locate_game(game, LocateFor::copy, request(game));
+        if (found.folder.empty())
+            return found.added;
+        // The game's own screen, where no folder dialog opens, has set it up.
+        keep_folder(game, found.folder);
+        first_run::choose_how(offer_of(game), first_run::How::locate);
+        choices_[static_cast<std::size_t>(game)].made = true;
+        return true;
+    }
 
     /// Takes the way pressed. Locate asks for the folder; the demo starts
     /// arriving, and the same press cancels it.
@@ -982,24 +1128,13 @@ class GameSetup {
     }
 
     Onward copy_next() {
-        while (!copies_.empty()) {
-            const GameId game = copies_.front();
-            const CopyStart start = game_row(game).copy(
-                {.options = &options_,
-                 .window = display_.window,
-                 .player = user_,
-                 .offer = &offer_of(game)}
-            );
-            if (start == CopyStart::running)
-                return Onward::copying;
-            if (start == CopyStart::failed) {
-                copies_.clear();
-                return Onward::stay;
-            }
-            settle(game, true);
-            copies_.erase(copies_.begin());
-        }
-        return Onward::finished;
+        if (copies_.empty())
+            return Onward::finished;
+        const GameId game = copies_.front();
+        if (game_row(game).copy({.player = user_, .offer = &offer_of(game)}))
+            return Onward::copying;
+        copies_.clear();
+        return Onward::stay;
     }
 
     /// Fills the demo's line of an offer from its Library row.
@@ -1246,25 +1381,6 @@ bool downloads_on(const content::Snapshot& catalogues, const preferences::Values
     return true;
 }
 
-/// Tells whether a catalogue the setup reads can be read.
-///
-/// @param catalogues the snapshot
-/// @param check_registry true while `--check-first-run` may read its own registry
-/// @return true when the snapshot lists one with a catalogue and no error
-bool catalogue_readable(const content::Snapshot& catalogues, bool check_registry) {
-    bool check_catalogue = false;
-    for (const content::RegistryView& listed : catalogues.registries) {
-        const bool readable = listed.catalogue != nullptr && listed.last_error.empty();
-        if (!readable)
-            continue;
-        if (listed.registry.descriptor.id == kCorePrime)
-            return true;
-        if (check_registry && listed.registry.descriptor.id == kCheckRegistry)
-            check_catalogue = true;
-    }
-    return check_catalogue;
-}
-
 /// The English name a catalogue gives a language, or the tag.
 ///
 /// @param tag the language's tag
@@ -1396,12 +1512,8 @@ bool refresh_language_cards(
     const std::shared_ptr<const content::Snapshot> catalogues =
         offers.service ? offers.service->snapshot() : nullptr;
     const bool online = catalogues ? downloads_on(*catalogues, offers.values) : true;
-    const bool readable = catalogues && catalogue_readable(*catalogues, check_registry);
-    first_run::CatalogueNote note = first_run::CatalogueNote::none;
-    if (!online)
-        note = first_run::CatalogueNote::downloads_off;
-    else if (!readable)
-        note = first_run::CatalogueNote::unread;
+    const first_run::CatalogueNote note =
+        setup_catalogue_note(catalogues.get(), online, check_registry);
 
     std::string kept;
     if (session.carousel.selected >= 0 &&
@@ -1461,7 +1573,7 @@ bool refresh_language_cards(
             card.kind = first_run::CardKind::pack;
             card.current = same_language_tag(card.tag, shown);
             card.size_text = settings::download_size_text(package.size);
-            if (note != first_run::CatalogueNote::none) {
+            if (first_run::packs_offline(note)) {
                 card.pack = first_run::PackState::offline;
             } else {
                 content::DownloadView item;
@@ -1738,29 +1850,34 @@ bool on_copy_check(uint32_t done, uint32_t total, void* context) {
     return !job->stop.load();
 }
 
-/// One row for each bundle this source holds. A bundle with no matched file
-/// is left off, so the list does not show a bar for it.
+/// What a game does on the copy's thread, and what the step says of it.
+struct CopyWork {
+    /// Copies the place. The request holds the folder, the progress and the stop.
+    std::function<CopyResult(const CopyRequest& request)> copy{};
+    /// Checks what was copied.
+    std::function<ContentCheck(CopyJob& job)> check{};
+    /// Names a part by its id, in the language shown.
+    std::string (*part_name)(std::string_view id){};
+    std::string_view title{};       ///< the step's title; empty for Total Annihilation's
+    std::string_view destination{}; ///< where the copies go; empty for Total Annihilation's
+};
+
+/// One row for each part the chosen place holds, in the order it is copied.
+/// A part with no file is left off, so the list does not show a bar for it.
 void prime_bundles(
-    CopyJob& job,
-    std::span<const bundles::Bundle> table,
-    std::span<const first_run::SourceChip> chips
+    CopyJob& job, std::span<const first_run::SourceChip> chips, const CopyWork& work
 ) {
     job.view.bundles.clear();
     job.bundle_ids.clear();
-    for (const bundles::Bundle& bundle : table) {
-        bool held = false;
-        for (const first_run::SourceChip& chip : chips) {
-            if (chip.held && chip.id == bundle.id)
-                held = true;
-        }
-        if (!held)
+    for (const first_run::SourceChip& chip : chips) {
+        if (!chip.held)
             continue;
         first_run::CopyBundle row;
-        row.name = bundle_name(table, bundle.id);
-        row.id = std::string(bundle.id);
+        row.name = work.part_name(chip.id);
+        row.id = chip.id;
         row.whole = 1000;
         row.phase = first_run::CopyPhase::waiting;
-        job.bundle_ids.emplace_back(bundle.id);
+        job.bundle_ids.push_back(chip.id);
         job.view.bundles.push_back(std::move(row));
     }
 }
@@ -1864,8 +1981,46 @@ std::unique_ptr<ContentSource> open_source(const CopyPlace& remembered) {
         return std::make_unique<DiskImageContentSource>(
             remembered.path, table, DiskImageOptions{true}
         );
+    case PlaceKind::kingdoms:
+        break;
     }
     return nullptr;
+}
+
+/// The table a place is matched against: the check's small install has its own.
+std::span<const bundles::Bundle> table_of(const CopyPlace& place) {
+    return place.kind == PlaceKind::fixture ? copy_check_bundles() : bundles::bundles();
+}
+
+/// Checks Total Annihilation's managed copy, and keeps the answer for this start.
+ContentCheck check_totala_copy(CopyJob& job, const CopyPlace& place, const fs::path& user_folder) {
+    ContentCheck check =
+        check_managed_content(user_folder, table_of(place), on_copy_check, &job, &job.stop);
+    if (job.stop.load())
+        return check;
+    // Only bundles this copy reported. One already in the folder, and not
+    // part of this copy, is checked again when the menu opens.
+    ContentCheck for_start;
+    const std::lock_guard<std::mutex> lock(job.mutex);
+    for (const ContentBundleCheck& bundle : check.bundles) {
+        if (std::ranges::find(job.copied_bundle_ids, bundle.id) != job.copied_bundle_ids.end())
+            for_start.bundles.push_back(bundle);
+    }
+    keep_this_run_copy_check(std::move(for_start));
+    return check;
+}
+
+/// The place the step chose; null when none is.
+const CopyPlace* chosen_place(const first_run::GameOffer& offer) {
+    if (offer.source < 0 || static_cast<std::size_t>(offer.source) >= offer.sources.size())
+        return nullptr;
+    const std::string& token = offer.sources[static_cast<std::size_t>(offer.source)].token;
+    const CopyPlace* chosen = nullptr;
+    for (const CopyPlace& remembered : remembered_sources()) {
+        if (remembered.token == token)
+            chosen = &remembered;
+    }
+    return chosen;
 }
 
 /// Ends access a system picker gave, after the copy no longer reads the place.
@@ -2524,6 +2679,11 @@ class ScriptedWalk {
                         std::string(ways[static_cast<std::size_t>(offer.how)]) +
                         (first_run::offer_ready(offer) ? " ready" : "");
             }
+        }
+        if (model.step == first_run::Step::copying && model.copy.checked) {
+            text += "\nOA setup copied " + model.copy.from + ": " + model.copy.verdict;
+            for (const first_run::CopyBundle& part : model.copy.bundles)
+                text += "\nOA setup part " + part.id + ": " + part.amount;
         }
         if (text != reported_) {
             reported_ = text;
@@ -3228,17 +3388,20 @@ void setup_install_check_source(const fs::path& user_folder, first_run::Model& m
     }
 }
 
-bool setup_begin_copy(const fs::path& user_folder, const first_run::GameOffer& offer) {
-    if (offer.source < 0 || static_cast<std::size_t>(offer.source) >= offer.sources.size())
-        return false;
-    const std::string token = offer.sources[static_cast<std::size_t>(offer.source)].token;
-    const CopyPlace* chosen = nullptr;
-    for (const CopyPlace& remembered : remembered_sources()) {
-        if (remembered.token == token)
-            chosen = &remembered;
-    }
-    if (chosen == nullptr || user_folder.empty())
-        return false;
+namespace {
+
+/// Starts a game's copy and check on the side thread.
+///
+/// @param user_folder the player's folder
+/// @param offer the game, with a source chosen
+/// @param place the source
+/// @param work what the game does there
+void begin_copy(
+    const fs::path& user_folder,
+    const first_run::GameOffer& offer,
+    const CopyPlace& place,
+    CopyWork work
+) {
     setup_stop_join();
     CopyJob& job = copy_job();
     job.stop.store(false);
@@ -3247,10 +3410,13 @@ bool setup_begin_copy(const fs::path& user_folder, const first_run::GameOffer& o
     job.started = std::chrono::steady_clock::now();
     job.bundle_ids.clear();
     job.view = {};
-    job.view.from = path_to_utf8(chosen->path.filename());
+    if (!work.title.empty())
+        job.view.title = work.title;
+    if (!work.destination.empty())
+        job.view.destination = work.destination;
+    job.view.from = path_to_utf8(place.path.filename());
     job.view.running = true;
     job.view.whole = 1000;
-    const bool fixture = chosen->kind == PlaceKind::fixture;
     job.needs_check = false;
     job.pending_check = {};
     job.copied_bundle_ids.clear();
@@ -3261,29 +3427,18 @@ bool setup_begin_copy(const fs::path& user_folder, const first_run::GameOffer& o
     job.bytes_total = 0;
     job.files_done = 0;
     job.files_total = 0;
-    const std::span<const bundles::Bundle> table =
-        fixture ? copy_check_bundles() : bundles::bundles();
-    const first_run::GameSource& chosen_row = offer.sources[static_cast<std::size_t>(offer.source)];
-    prime_bundles(job, table, chosen_row.chips);
-    const CopyPlace copy = *chosen;
-    job.worker = std::thread([copy, user_folder] {
+    prime_bundles(job, offer.sources[static_cast<std::size_t>(offer.source)].chips, work);
+    job.worker = std::thread([work = std::move(work), user_folder] {
         CopyJob& held = copy_job();
         CopyResult result;
         try {
-            const std::unique_ptr<ContentSource> source = open_source(copy);
-            if (!source) {
-                result.status = CopyStatus::failed;
-            } else {
-                CopyRequest request;
-                request.user_folder = user_folder;
-                request.bundles =
-                    copy.kind == PlaceKind::fixture ? copy_check_bundles() : bundles::bundles();
-                request.stop = &held.stop;
-                request.on_progress = on_copy_progress;
-                request.progress_context = &held;
-                request.news = &std::cerr;
-                result = copy_content(*source, request);
-            }
+            CopyRequest request;
+            request.user_folder = user_folder;
+            request.stop = &held.stop;
+            request.on_progress = on_copy_progress;
+            request.progress_context = &held;
+            request.news = &std::cerr;
+            result = work.copy(request);
         } catch (const std::exception& error) {
             result.status = CopyStatus::failed;
             result.error = error.what();
@@ -3302,16 +3457,13 @@ bool setup_begin_copy(const fs::path& user_folder, const first_run::GameOffer& o
             // English, what each belongs to; the step shows that name in the
             // language in use.
             if (result.status == CopyStatus::changed) {
-                const std::span<const bundles::Bundle> table =
-                    copy.kind == PlaceKind::fixture ? copy_check_bundles() : bundles::bundles();
                 for (const ChangedContentFile& changed : result.changed) {
-                    std::string owner = changed.bundle_id;
-                    for (const bundles::Bundle& bundle : table) {
-                        if (bundle.id == changed.bundle_id)
-                            owner = std::string(bundle.english_name);
-                    }
+                    const bundles::Bundle* owner = bundles::find_bundle(changed.bundle_id);
                     held.view.changed.push_back(
-                        {changed.copy_name, std::move(owner), changed.source_size, changed.size}
+                        {changed.copy_name,
+                         owner != nullptr ? std::string(owner->english_name) : changed.bundle_id,
+                         changed.source_size,
+                         changed.size}
                     );
                 }
                 held.changed = true;
@@ -3340,9 +3492,7 @@ bool setup_begin_copy(const fs::path& user_folder, const first_run::GameOffer& o
         std::string failure;
         bool threw = false;
         try {
-            const std::span<const bundles::Bundle> checked =
-                copy.kind == PlaceKind::fixture ? copy_check_bundles() : bundles::bundles();
-            check = check_managed_content(user_folder, checked, on_copy_check, &held, &held.stop);
+            check = work.check(held);
         } catch (const std::exception& caught) {
             threw = true;
             failure = caught.what();
@@ -3356,24 +3506,64 @@ bool setup_begin_copy(const fs::path& user_folder, const first_run::GameOffer& o
             held.view.checked = false;
             held.view.verdict = std::move(failure);
         } else if (!stopped) {
-            ContentCheck for_start;
-            for (const ContentBundleCheck& bundle : check.bundles) {
-                bool copied = false;
-                for (const std::string& id : held.copied_bundle_ids) {
-                    if (id == bundle.id)
-                        copied = true;
-                }
-                if (copied)
-                    for_start.bundles.push_back(bundle);
-            }
-            // Only bundles this copy reported. One already in the folder, and
-            // not part of this copy, is checked again when the menu opens.
-            keep_this_run_copy_check(std::move(for_start));
             held.pending_check = std::move(check);
             held.needs_check = true;
         }
         held.changed = true;
     });
+}
+
+} // namespace
+
+bool setup_begin_copy(const fs::path& user_folder, const first_run::GameOffer& offer) {
+    const CopyPlace* chosen = chosen_place(offer);
+    if (chosen == nullptr || user_folder.empty())
+        return false;
+    CopyWork work;
+    work.part_name = [](std::string_view id) { return bundle_name(bundles::bundles(), id); };
+    work.copy = [place = *chosen](const CopyRequest& asked) {
+        CopyResult result;
+        const std::unique_ptr<ContentSource> source = open_source(place);
+        if (!source) {
+            result.status = CopyStatus::failed;
+            return result;
+        }
+        CopyRequest request = asked;
+        request.bundles = table_of(place);
+        return copy_content(*source, request);
+    };
+    work.check = [place = *chosen, user_folder](CopyJob& job) {
+        return check_totala_copy(job, place, user_folder);
+    };
+    begin_copy(user_folder, offer, *chosen, std::move(work));
+    return true;
+}
+
+bool setup_begin_kingdoms_copy(const fs::path& user_folder, const first_run::GameOffer& offer) {
+    const CopyPlace* chosen = chosen_place(offer);
+    if (chosen == nullptr || chosen->kind != PlaceKind::kingdoms || user_folder.empty())
+        return false;
+    CopyWork work;
+    work.title = "Copying Total Annihilation: Kingdoms";
+    work.destination = "To Documents › Open Annihilation › Kingdoms";
+    work.part_name = [](std::string_view id) {
+        return std::string(languages::interface_text(game_files::kingdoms_part_name(id)));
+    };
+    const auto copied = std::make_shared<std::vector<game_files::KingdomsCopiedFile>>();
+    work.copy = [place = *chosen, copied](const CopyRequest& request) {
+        CopyResult result;
+        const std::unique_ptr<ContentSource> source =
+            game_files::open_kingdoms_place(place.path, place.kingdoms, result.error);
+        if (!source) {
+            result.status = CopyStatus::failed;
+            return result;
+        }
+        return game_files::copy_kingdoms_to_player(*source, request, *copied);
+    };
+    work.check = [copied, folder = game_files::kingdoms_copy_folder(user_folder)](CopyJob& job) {
+        return game_files::check_kingdoms_copy(folder, *copied, on_copy_check, &job, &job.stop);
+    };
+    begin_copy(user_folder, offer, *chosen, std::move(work));
     return true;
 }
 
@@ -3470,18 +3660,45 @@ void setup_gather_totala(
             home
         );
     }
-    std::vector<fs::path> downloads;
-    if (!home.empty())
-        downloads.push_back(home / "Downloads");
-    try {
-        const fs::path documents = preferences::documents_directory();
-        if (!documents.empty())
-            downloads.push_back(documents.parent_path() / "Downloads");
-    } catch (const std::exception&) {
-    }
-    for (const fs::path& folder : downloads)
+    for (const fs::path& folder : download_folders(home))
         gather_path(found, folder, request.player, {}, home);
     std::ignore = append_ranked(offer, memory, std::move(found), true);
+}
+
+void setup_gather_kingdoms(
+    const GatherRequest& request, first_run::GameOffer& offer, Gathered& gathered
+) {
+    std::vector<CopyPlace>& memory =
+        gathered.places != nullptr ? *gathered.places : remembered_sources();
+    const fs::path home = installs::home_folder();
+    std::vector<HeldSource> found;
+    for (const fs::path& path : request.chosen)
+        gather_kingdoms_path(found, path, request.player, {}, home);
+    if (request.chosen.empty()) {
+        for (const game_files::LocatedInstall& place : game_files::locate_game_folders_here()) {
+            if (place.game_id == oa::platform::kingdoms().id)
+                gather_kingdoms_place(found, place.folder, request.player, place.where, home);
+        }
+        for (const fs::path& folder : download_folders(home))
+            gather_kingdoms_path(found, folder, request.player, {}, home);
+    }
+    std::ignore = append_ranked(offer, memory, std::move(found), true);
+}
+
+first_run::CatalogueNote
+setup_catalogue_note(const content::Snapshot* catalogues, bool online, bool check_registry) {
+    bool readable = false;
+    bool reading = false;
+    if (catalogues != nullptr) {
+        for (const content::RegistryView& listed : catalogues->registries) {
+            const std::string& id = listed.registry.descriptor.id;
+            if (id != kCorePrime && !(check_registry && id == kCheckRegistry))
+                continue;
+            readable = readable || (listed.catalogue != nullptr && listed.last_error.empty());
+            reading = reading || listed.refreshing;
+        }
+    }
+    return first_run::catalogue_note(online, readable, reading);
 }
 
 void setup_release_located() {

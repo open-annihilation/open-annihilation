@@ -1334,7 +1334,7 @@ Column looking_column(const Form& form, int x, int room) {
         column.top,
         x,
         room,
-        model.demo ? tr("Looking at the file") : tr("Looking at the folder"),
+        model.demo || model.package ? tr("Looking at the file") : tr("Looking at the folder"),
         model.location
     );
     Block inner;
@@ -1714,7 +1714,7 @@ Column ready_to_copy_column(const Form& form, int x, int room) {
     }
     y += kit::canvas_pixels(form.type, metrics.block_gap / 2.0f);
     Action other{};
-    if (model.demo) {
+    if (model.demo || model.package) {
         other.label = tr("Choose another file");
         other.control = {ControlKind::choose_installer};
         other.command = Command::pick_installer;

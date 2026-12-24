@@ -243,8 +243,11 @@ class FolderContentSource final : public ContentSource {
     ///
     /// @param folder the folder the player named
     /// @param bundles the bundles a file of the right name and size belongs to
+    /// @param search false takes the named folder itself as the game's, and lists every file in it
     FolderContentSource(
-        std::filesystem::path folder, std::span<const oa::data::content_bundles::Bundle> bundles
+        std::filesystem::path folder,
+        std::span<const oa::data::content_bundles::Bundle> bundles,
+        bool search = true
     );
 
     /// The folder the player named, as the copy's record keeps it.
@@ -267,6 +270,7 @@ class FolderContentSource final : public ContentSource {
     std::filesystem::path folder_;
     std::filesystem::path root_;
     std::span<const oa::data::content_bundles::Bundle> bundles_{};
+    bool search_{};
     bool opened_{};
 };
 
@@ -1108,6 +1112,23 @@ using ContentCheckProgress =
     ContentCheckProgress on_progress = nullptr,
     void* progress_context = nullptr,
     const std::atomic<bool>* stop = nullptr
+);
+
+/// Hashes every byte of a regular file. A file that cannot be read fails,
+/// and the outs are left unset.
+///
+/// @param path the file
+/// @param[out] digest its SHA-256
+/// @param[out] size how many bytes were hashed
+/// @param[out] modified its modification time, seconds since 1970
+/// @param stop when not null and set, hashing stops between chunks
+/// @return true when the file was hashed; false when it could not be read or was stopped
+[[nodiscard]] bool hash_whole_file(
+    const std::filesystem::path& path,
+    oa::base::sha256::Digest& digest,
+    uint64_t& size,
+    int64_t& modified,
+    const std::atomic<bool>* stop
 );
 
 /// Remembers bundles this run's copy already checked.

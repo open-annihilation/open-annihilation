@@ -210,32 +210,14 @@ fs::path choose_kingdoms(const LocateRequest& request) {
     return selected.folder;
 }
 
-/// Finds a Kingdoms folder on this machine. Its copy asks for the place itself.
-void gather_kingdoms(const GatherRequest&, first_run::GameOffer&, Gathered& found) {
-    for (const game_files::LocatedInstall& place : game_files::locate_game_folders_here()) {
-        if (place.game_id == "kingdoms" && kingdoms_present(place.folder)) {
-            found.folder = place.folder;
-            return;
-        }
-    }
-}
-
-/// Copies Kingdoms through Game files, which finds its discs and installers.
-CopyStart copy_kingdoms(const GameCopy& request) {
-    const LocateRequest where{
-        .options = request.options, .window = request.window, .player = request.player
-    };
-    const fs::path folder = choose_kingdoms(where);
-    if (folder.empty() || !kingdoms_present(folder))
-        return CopyStart::failed;
-    remember_located(GameId::kingdoms, *request.options, folder, false);
-    return CopyStart::done;
+/// Copies Kingdoms' parts while the copying step shows them.
+bool copy_kingdoms(const GameCopy& request) {
+    return setup_begin_kingdoms_copy(request.player, *request.offer);
 }
 
 /// Copies Total Annihilation's bundles while the copying step shows them.
-CopyStart copy_totala(const GameCopy& request) {
-    return setup_begin_copy(request.player, *request.offer) ? CopyStart::running
-                                                            : CopyStart::failed;
+bool copy_totala(const GameCopy& request) {
+    return setup_begin_copy(request.player, *request.offer);
 }
 
 } // namespace
@@ -263,7 +245,6 @@ const GameRow& game_row(GameId game) noexcept {
             .demo = Slot::totala_demo,
             .demo_files = &demo_1997,
             .searching = "Checking your copy of Total Annihilation",
-            .copy_asks = false,
             .restarts_on_folder = false,
             .menu_steps = true,
             .present = totala_present,
@@ -292,12 +273,11 @@ const GameRow& game_row(GameId game) noexcept {
             .demo = Slot::kingdoms_demo,
             .demo_files = &kingdoms_demo,
             .searching = "Checking…",
-            .copy_asks = true,
             .restarts_on_folder = true,
             .menu_steps = false,
             .present = kingdoms_present,
             .choose = choose_kingdoms,
-            .gather = gather_kingdoms,
+            .gather = setup_gather_kingdoms,
             .copy = copy_kingdoms,
         },
     };
@@ -390,6 +370,12 @@ Located locate_game(GameId game, LocateFor why, const LocateRequest& request) {
     if (!playing) {
         if (request.offer == nullptr)
             return found;
+        // Kingdoms' own screen copies the game where no folder dialog opens.
+        if (row.scope == prefs::GameScope::kingdoms &&
+            picked.front() == game_files::kingdoms_copy_folder(request.player)) {
+            found.folder = std::move(picked.front());
+            return found;
+        }
         const std::size_t before = request.offer->sources.size();
         Gathered gathered;
         row.gather(
@@ -444,7 +430,6 @@ void offer_game(GameId game, first_run::GameOffer& offer) {
     offer.token = row.token;
     name_game(game, offer);
     offer.offered = true;
-    offer.copy_asks = row.copy_asks;
 }
 
 std::optional<fs::path> data_folder_of(const Options& options) {

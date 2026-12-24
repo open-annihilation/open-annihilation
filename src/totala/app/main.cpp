@@ -841,45 +841,6 @@ void arm_icloud_wait(const Options& options) {
     set_evicted_archive_hold(hold_icloud_archive_read, nullptr);
 }
 
-/// Opens the window for the Kingdoms folder chooser and Game files.
-///
-/// @param options the start's options
-/// @param paths the copy's destination
-/// @param[out] selection the game and folder Play starts
-/// @return true when the player chose Play
-[[nodiscard]] bool choose_kingdoms_files(
-    const Options& options,
-    const game_files::ImportPaths& paths,
-    game_files::LocatedInstall& selection
-) {
-    GameFilesScreenCheckHooks check;
-    if constexpr (self_checks_built) {
-        if (options.check_game_files) {
-            set_game_files_hooks(
-                kingdoms_check().install(path_to_utf8(fs::absolute(options.game_files_source)))
-            );
-            check = {&kingdoms_check(), KingdomsCheck::pass<GameFilesScreen>};
-        }
-    }
-    select_tone_set(&oa::platform::kingdoms());
-    HostDisplay display;
-    display.initialize(options);
-    const GameFilesScreenRequest request{
-        .window = display.window,
-        .renderer = display.renderer_host.renderer(),
-        .host = &display.renderer_host,
-        .paths = game_files::import_paths(
-            paths.game_folder, data_folder_of(options).value_or(fs::path{})
-        ),
-        .version = game_files_version_text(),
-        .preferences_file = options.preferences_file,
-        .user_folder = paths.documents,
-        .selection = &selection,
-        .check = check,
-    };
-    return run_game_files_screen(request) == GameFilesEnd::play;
-}
-
 /// Runs the Game files screen until the game folder resolves: the window
 /// opens first, once, and stays for the game. Each PLAY resolves the folder
 /// again; a refused folder opens the screen again with the reason.
@@ -3743,8 +3704,68 @@ struct StartedBattle {
     LiveBattle live;
 };
 
-/// Starts Kingdoms through the start table, with Game files first when it
-/// has no folder. Game files may choose Total Annihilation in its place.
+/// Sets Kingdoms up for a start that has no folder for it: in the setup's own
+/// window, as Total Annihilation is, or on a device's Game files screen.
+///
+/// @param options the start's options
+/// @param download brings its demo in
+/// @param paths the copy's destination
+/// @param[out] selection the game and folder Play starts
+/// @return true when the player chose Play
+[[nodiscard]] bool choose_kingdoms_files(
+    const Options& options,
+    LibraryDemoDownload& download,
+    const game_files::ImportPaths& paths,
+    game_files::LocatedInstall& selection
+) {
+    if (!options.check_game_files && !game_files_import_offered(game_files_hooks())) {
+        HostDisplay host;
+        host.initialize(options);
+        SetupDisplay setup{host.window, host.renderer_host.renderer(), &host.renderer_host};
+        setup.entry = SetupEntry::first_start;
+        setup.games = {GameId::kingdoms};
+        setup.demos = &download;
+        const SetupBefore end = run_setup_before_game(options, setup, true, {});
+        if (end != SetupBefore::copied && end != SetupBefore::located)
+            return false;
+        const GameRow& row = game_row(GameId::kingdoms);
+        const GameFolders found = installed_games(
+            options, oa::platform::preferences::load(preference_file(options.preferences_file))
+        );
+        selection.folder = found[found[row.full].empty() ? row.demo : row.full];
+        selection.game_id = row.token;
+        return !selection.folder.empty();
+    }
+    GameFilesScreenCheckHooks check;
+    if constexpr (self_checks_built) {
+        if (options.check_game_files) {
+            set_game_files_hooks(
+                kingdoms_check().install(path_to_utf8(fs::absolute(options.game_files_source)))
+            );
+            check = {&kingdoms_check(), KingdomsCheck::pass<GameFilesScreen>};
+        }
+    }
+    select_tone_set(&oa::platform::kingdoms());
+    HostDisplay display;
+    display.initialize(options);
+    const GameFilesScreenRequest request{
+        .window = display.window,
+        .renderer = display.renderer_host.renderer(),
+        .host = &display.renderer_host,
+        .paths = game_files::import_paths(
+            paths.game_folder, data_folder_of(options).value_or(fs::path{})
+        ),
+        .version = game_files_version_text(),
+        .preferences_file = options.preferences_file,
+        .user_folder = paths.documents,
+        .selection = &selection,
+        .check = check,
+    };
+    return run_game_files_screen(request) == GameFilesEnd::play;
+}
+
+/// Starts Kingdoms through the start table, with the setup first when it has no
+/// folder. A device's Game files may choose Total Annihilation in its place.
 TurnEnd start_kingdoms(GameTurn& turn) {
     const RunLoop& loop = turn.loop;
     GameLibrary& games = loop.games;
@@ -3774,7 +3795,7 @@ TurnEnd start_kingdoms(GameTurn& turn) {
         [&](const Options& start,
             const game_files::ImportPaths& paths,
             game_files::LocatedInstall& selected) {
-            cancelled = !choose_kingdoms_files(start, paths, selected);
+            cancelled = !choose_kingdoms_files(start, games.download, paths, selected);
             if (!cancelled && selected.game_id == row.token) {
                 const DemoRelease& demo = *row.demo_files;
                 games.playing =

@@ -1,5 +1,13 @@
 # Game files
 
+On a desktop either game is copied by [the setup](first-run.md), which shows
+the same steps for both:
+
+![Copying Kingdoms on a desktop, in the setup: the overall bar and one for each part.](images/first-run/kingdoms-copying.png)
+
+The rest of this page is about the screen of a phone or a tablet, and about
+the files both keep.
+
 On a phone or a tablet (see [the installation guide](installation/ios.md)),
 Open Annihilation keeps its own copy of your Total Annihilation files, in
 its own storage. When it starts without a game folder it can play, it opens
@@ -135,10 +143,10 @@ games: Total Annihilation by its own marker, Kingdoms by `data.hpi` and
 folder in `steamapps/common` that has no app number), GOG Galaxy's registry
 and library, Heroic, Lutris, Bottles, and, under the home folder, CrossOver
 and Whisky bottles. A folder that only carries a game's name is not
-offered. On a desktop, start with `--game kingdoms` without a game folder
-or an environment override. The chooser names each game, its location and
-whether it can play. A single playable result opens **Game folder found**.
-The game plays from the chosen folder and remembers it. On iPhone and iPad,
+offered. On a desktop, `--game kingdoms` without a game folder or an
+environment override opens [the setup](first-run.md#the-game) for Kingdoms
+alone. **Locate…** plays the chosen folder where it is and remembers it;
+**Copy from a disc or installer** copies it. On iPhone and iPad,
 **Choose folder** copies the selected parts into **Open Annihilation ›
 Kingdoms** in Files. **I have copied it** checks that folder in place.
 
@@ -151,8 +159,8 @@ the network word is fixed and is not read from the installed module. The
 copy lands in `Kingdoms` inside the player's Open Annihilation folder. A
 copy of the whole install, movies included, is about 1 GB. Every start
 accepts the folder when `data.hpi` is a version-2 archive, the same check
-the copy has to pass. A disk image, a package, an offline installer and the
-demo's installer are named and refused until a later reader fills them.
+the copy has to pass. While a disk image, an application or an installer is
+checked, the screen says **Looking at the file**, not the folder.
 
 The native check `native-kingdoms-game-files` uses a new home and a scripted
 folder pick. It checks the seven rows and the Iron Plague label, taps Copy

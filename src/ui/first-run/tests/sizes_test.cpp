@@ -358,7 +358,6 @@ first_run::Session two_games_session() {
     second.name = "Total Annihilation: Kingdoms";
     second.offered = true;
     second.ways = true;
-    second.copy_asks = true;
     second.demo_offered = true;
     second.folder =
         "/Users/commander/Library/Application Support/Games/Total Annihilation Kingdoms";

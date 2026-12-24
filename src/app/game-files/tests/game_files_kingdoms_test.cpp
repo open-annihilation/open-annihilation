@@ -15,10 +15,12 @@
 #include "oa/test/game_data.hpp"
 #include "oa/test/scratch_directory.hpp"
 
+#include <atomic>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <iterator>
 #include <optional>
 #include <span>
 #include <string>
@@ -580,6 +582,170 @@ void reference_copy(const fs::path& install, const fs::path& root) {
     }
 }
 
+/// Reads a file's text.
+std::string text_of(const fs::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+/// What a copy reported, and when it is told to stop.
+struct Reports {
+    std::vector<std::string> parts{}; ///< each part once, in the order reported
+    uint64_t bytes{};
+    uint64_t total{};
+    uint32_t files{};
+    uint32_t files_total{};
+    std::atomic<bool> stop{};
+    std::string stop_at{}; ///< stops while this file is copied
+};
+
+void report_copy(void* context, const oa::app::CopyProgress& progress) {
+    auto& reports = *static_cast<Reports*>(context);
+    if (reports.parts.empty() || reports.parts.back() != progress.bundle_id)
+        reports.parts.emplace_back(progress.bundle_id);
+    OA_CHECK(progress.bytes_done >= reports.bytes);
+    reports.bytes = progress.bytes_done;
+    reports.total = progress.bytes_total;
+    reports.files = progress.files_done;
+    reports.files_total = progress.files_total;
+    if (progress.copy_name == reports.stop_at)
+        reports.stop.store(true);
+}
+
+/// Copies a folder into a player's folder as the setup does.
+oa::app::CopyResult copy_place(
+    const fs::path& source,
+    const fs::path& player,
+    Reports& reports,
+    std::vector<KingdomsCopiedFile>& copied
+) {
+    std::string error;
+    const auto open = open_kingdoms_place(source, KingdomsPlace::folder, error);
+    OA_CHECK(open != nullptr);
+    if (!open)
+        return {};
+    oa::app::CopyRequest request;
+    request.user_folder = player;
+    request.chunk_bytes = 4;
+    request.on_progress = report_copy;
+    request.progress_context = &reports;
+    request.stop = &reports.stop;
+    return copy_kingdoms_to_player(*open, request, copied);
+}
+
+/// The setup's copy: each part in turn, stopped and gone on with, beside the
+/// player's own files, then read back and compared.
+///
+/// @param root a folder this check owns
+void setup_copy(const fs::path& root) {
+    const fs::path source = root / "Total Annihilation Kingdoms";
+    write_bytes(source / "data.hpi", version_two);
+    write_bytes(source / "maps.hpi", version_two);
+    write_bytes(source / "IPData.hpi", version_two);
+    write_bytes(source / "IPMissions.hpi", version_two);
+    write_text(source / "Movies" / "own.bik", "a film");
+    write_text(source / "Maps" / "Own Map.kmp", "a map");
+    write_text(source / "Kingdoms.exe", "a program");
+    write_text(source / "KINGDOMS.icd", "a module");
+
+    KingdomsReport report;
+    OA_CHECK(describe_kingdoms_place(source, report) == KingdomsPlace::folder);
+    OA_CHECK(part_of(report, KingdomsPart::base).files == 2);
+    OA_CHECK(part_of(report, KingdomsPart::movies).bytes == 6);
+    OA_CHECK(describe_kingdoms_place(root, report) == KingdomsPlace::none);
+    OA_CHECK(describe_kingdoms_place(source / "Kingdoms.exe", report) == KingdomsPlace::none);
+
+    // Kingdoms keeps saved games in the folder the copy goes into.
+    const fs::path player = root / "player";
+    const fs::path game = kingdoms_copy_folder(player);
+    write_text(game / "SavedGames" / "mine.sav", "a saved game");
+
+    // Stopped in the films: nothing is in the game's folder yet.
+    Reports stopped;
+    stopped.stop_at = "Movies/own.bik";
+    std::vector<KingdomsCopiedFile> copied;
+    OA_CHECK(copy_place(source, player, stopped, copied).status == oa::app::CopyStatus::stopped);
+    OA_CHECK(copied.empty() && !fs::exists(game / "data.hpi"));
+    OA_CHECK(fs::exists(player / "Kingdoms.incoming" / "data.hpi"));
+    // A file another place left there is not part of this copy.
+    write_text(player / "Kingdoms.incoming" / "other.hpi", "from another place");
+
+    Reports reports;
+    const auto done = copy_place(source, player, reports, copied);
+    OA_CHECK(done.status == oa::app::CopyStatus::finished && done.error.empty());
+    OA_CHECK(
+        reports.parts ==
+        std::vector<std::string>({"kingdoms", "iron-plague", "kingdoms-movies", "kingdoms-maps"})
+    );
+    OA_CHECK(reports.total == 43 && reports.bytes == 43);
+    OA_CHECK(reports.files == 6 && reports.files_total == 6 && copied.size() == 6);
+    OA_CHECK(oa::inspect_kingdoms_install(game).iron_plague);
+    OA_CHECK(text_of(game / "Movies" / "own.bik") == "a film");
+    OA_CHECK(text_of(game / "Maps" / "Own Map.kmp") == "a map");
+    OA_CHECK(text_of(game / "SavedGames" / "mine.sav") == "a saved game");
+    OA_CHECK(!fs::exists(game / "Kingdoms.exe") && !fs::exists(game / "KINGDOMS.icd"));
+    OA_CHECK(!fs::exists(game / "other.hpi") && !fs::exists(player / "Kingdoms.incoming"));
+    OA_CHECK(text_of(source / "Movies" / "own.bik") == "a film");
+
+    // Kingdoms' own archives have known bytes, which these are not. The
+    // player's own map and film have none to compare with but the source's.
+    const auto check = check_kingdoms_copy(game, copied);
+    OA_CHECK(check.bundles.size() == 4 && check.files_hashed == 6);
+    if (check.bundles.size() == 4) {
+        OA_CHECK(check.bundles[0].id == "kingdoms" && check.bundles[0].file_count == 2);
+        OA_CHECK(check.bundles[0].files_differ == 2);
+        OA_CHECK(check.bundles[1].files_differ == 2);
+        OA_CHECK(check.bundles[2].files_differ == 0 && check.bundles[3].files_differ == 0);
+    }
+    // A copy whose bytes changed on the disk differs from its source.
+    write_text(game / "Maps" / "Own Map.kmp", "a mop");
+    const auto damaged = check_kingdoms_copy(game, copied);
+    OA_CHECK(damaged.bundles.size() == 4 && damaged.bundles.back().files_differ == 1);
+    if (damaged.bundles.size() == 4 && !damaged.bundles.back().differing.empty())
+        OA_CHECK(damaged.bundles.back().differing.front().copy_name == "Maps/Own Map.kmp");
+
+    // A game that is already there is never written over.
+    Reports again;
+    OA_CHECK(copy_place(source, player, again, copied).status == oa::app::CopyStatus::failed);
+    OA_CHECK(again.parts.empty() && text_of(game / "Maps" / "Own Map.kmp") == "a mop");
+}
+
+/// The setup's copy of a disk with no room says so and writes nothing.
+void setup_copy_needs_room(const fs::path& root) {
+    write_bytes(root / "game" / "data.hpi", version_two);
+    std::string error;
+    const auto open = open_kingdoms_place(root / "game", KingdomsPlace::folder, error);
+    OA_CHECK(open != nullptr);
+    oa::app::CopyRequest request;
+    request.user_folder = root / "player";
+    request.free_space = [](void*, const fs::path&) { return oa::app::FreeSpace{7, true}; };
+    std::vector<KingdomsCopiedFile> copied;
+    const auto result = copy_kingdoms_to_player(*open, request, copied);
+    OA_CHECK(result.status == oa::app::CopyStatus::no_space && !result.error.empty());
+    OA_CHECK(!fs::exists(root / "player" / "Kingdoms.incoming"));
+    OA_CHECK(!open_kingdoms_place(root, KingdomsPlace::folder, error) && !error.empty());
+}
+
+/// The reference install's parts match their known bytes after the setup's copy.
+void reference_setup_copy(const fs::path& install, const fs::path& player) {
+    Reports reports;
+    std::vector<KingdomsCopiedFile> copied;
+    std::string error;
+    const auto open = open_kingdoms_place(install, KingdomsPlace::folder, error);
+    OA_CHECK(open != nullptr);
+    oa::app::CopyRequest request;
+    request.user_folder = player;
+    request.on_progress = report_copy;
+    request.progress_context = &reports;
+    OA_CHECK(
+        copy_kingdoms_to_player(*open, request, copied).status == oa::app::CopyStatus::finished
+    );
+    const auto check = check_kingdoms_copy(kingdoms_copy_folder(player), copied);
+    OA_CHECK(check.bundles.size() == 7);
+    for (const auto& part : check.bundles)
+        OA_CHECK(part.files_differ == 0);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -598,11 +764,14 @@ int main(int argc, char** argv) {
     bottle_bound(scratch / "bound");
     candidate_cap(scratch / "cap");
     search_here(scratch / "here");
+    setup_copy(scratch / "setup");
+    setup_copy_needs_room(scratch / "room");
     if (data) {
         const bool keep = argc == 4 && std::string_view(argv[2]) == "--copy-to" && *argv[3];
         OA_CHECK(argc == 2 || keep);
         const auto root = keep ? oa::platform::path_from_utf8(argv[3]) : scratch / "reference";
         reference_copy(install, root);
+        reference_setup_copy(install, scratch / "setup-reference");
     }
     std::error_code error;
     fs::remove_all(scratch, error);

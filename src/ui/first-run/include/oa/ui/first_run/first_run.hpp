@@ -166,6 +166,7 @@ enum class PackState : uint8_t {
 /// Why catalogue packs are not offered as downloads.
 enum class CatalogueNote : uint8_t {
     none,          ///< packs that are listed can be downloaded
+    reading,       ///< the catalogue is still being read
     unread,        ///< the catalogue could not be read
     downloads_off, ///< downloads are off
 };
@@ -193,6 +194,7 @@ enum class SourceMark : uint8_t {
     package, ///< a package
     demo,    ///< the demo installer
     disc,    ///< a disk image
+    app,     ///< a macOS application
 };
 
 /// One bundle a source holds or lacks, drawn as a pill.
@@ -233,7 +235,6 @@ struct GameOffer {
     std::string folder{};    ///< the folder it was located in, as the player reads it
     std::string problem{};   ///< why the folder the player located was refused, or empty
     bool ways{};             ///< the step asks how; false leaves only the places to copy from
-    bool copy_asks{};        ///< the copy asks for its place itself, so the step lists none
     bool demo_offered{};     ///< a demo of it can be played
     bool demo_downloading{}; ///< the demo is arriving, so its button cancels
     bool demo_ready{};       ///< the demo is here
@@ -283,6 +284,10 @@ struct ChangedFile {
 
 /// The copying step's progress. The host keeps it current.
 struct CopyView {
+    /// The step's title, a catalogue text that names the game copied.
+    std::string title{"Copying Total Annihilation"};
+    /// Where the copies go, a catalogue text.
+    std::string destination{"To Documents › Open Annihilation › Games and Expansions"};
     std::string from{};                ///< where the bytes are read from
     std::string overall{};             ///< how far the whole copy has got
     std::string remaining{};           ///< about how long is left, or empty
@@ -606,6 +611,27 @@ inline constexpr std::size_t changed_files_shown = 6;
 /// @param size_class the class the question is laid out at
 /// @return the question; its buttons are Choose another place, then the walk's leave word
 [[nodiscard]] kit::Question changed_question(const Model& model, kit::SizeClass size_class);
+
+/// Tells whether a copy ended without being made, and its verdict says why.
+/// The step then offers to choose another place.
+///
+/// @param copy the copying step's progress
+/// @return true when the copy failed
+[[nodiscard]] bool copy_failed(const CopyView& copy) noexcept;
+
+/// Says why catalogue packs are not offered, or that they are.
+///
+/// @param online downloads are on
+/// @param readable a catalogue has been read
+/// @param reading a catalogue is still being read, so nothing is known to be wrong
+/// @return the note the language step shows
+[[nodiscard]] CatalogueNote catalogue_note(bool online, bool readable, bool reading) noexcept;
+
+/// Tells whether the note keeps the packs from being downloaded.
+///
+/// @param note the note
+/// @return true when the packs' cards say Offline
+[[nodiscard]] bool packs_offline(CatalogueNote note) noexcept;
 
 /// Tells whether a download is running, so Next stays disabled.
 ///

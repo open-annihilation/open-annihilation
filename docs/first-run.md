@@ -130,6 +130,10 @@ Prime and that the first download makes a random install ID, which the
 later step explains. **Next** is disabled while a download is running.
 Escape, and B on a controller, do nothing on this step.
 
+While the list of languages is being read, as on a first start, the line
+under the note says "Reading the list of languages…". The packs join the
+carousel when it has been read.
+
 ## When the packs cannot be fetched
 
 ![The same welcome step with the catalogue unread: the language packs say Offline, and a line says the catalogue could not be read.](images/first-run/welcome-offline.png)
@@ -142,6 +146,8 @@ so language packs stay offline." The built-in languages still switch.
 ## The game
 
 ![The game: Locate Total Annihilation Game Files, two installer rows with the fuller one selected, Locate another, and Copy the game.](images/first-run/game.png)
+
+![The same step for Kingdoms, from the Library's Install: Locate Total Annihilation: Kingdoms Game Files, the disk image found in Downloads with its seven parts, Locate another, and Copy the game.](images/first-run/kingdoms-game.png)
 
 This step is on the five-step walk, where it is the second step, and on
 the Library's **Install**, where it is the first of two.
@@ -170,6 +176,9 @@ folder. **Copy the game** is available
 once a row is chosen. **Back** returns to the language. The left button
 is the walk's **Quit** or **Skip**.
 
+A row says what its place is: **FOLDER**, **DISK IMAGE**, **APPLICATION**,
+**GOG** for a GOG installer and **PKG** for a macOS package.
+
 The line under the rows says the copies go to Documents › Open
 Annihilation, and that the installation is left as it is.
 
@@ -181,9 +190,10 @@ Over the rows are the ways to set the game up:
   dialog changes nothing. The located folder is kept, and the setup does
   not ask again while it is the folder in use and still holds the game.
 - **Copy from a disc or installer** copies the game into Documents › Open
-  Annihilation. Total Annihilation lists the places found, as above. For
-  Kingdoms, **Next** opens [Game files](game-files.md), which finds its
-  discs and installers.
+  Annihilation, and lists the places found, as above, for either game.
+  Kingdoms is copied from a folder of the game, on this machine or on a
+  disc, from GOG's macOS application or disk image, and from GOG's offline
+  installer for Windows.
 - **Play the demo** downloads the game's demo. The line under the ways
   shows its size, how far it has come, or why it could not be downloaded.
   The same button then says **Cancel download**, and Escape cancels it too;
@@ -195,6 +205,8 @@ to copy from or its demo. It says **Copy the game** while one is to be
 copied.
 
 ### The first start
+
+![The game step of a first start: a card for each game, both ticked. Total Annihilation is copied from an installer found in Downloads, and Kingdoms plays from its own folder.](images/first-run/games.png)
 
 The title is "Choose Your Games". Total Annihilation and Total
 Annihilation: Kingdoms each have a card with a tick. Ticking one shows its
@@ -225,8 +237,13 @@ has stayed as it was. Once the game is set up, the Library switches to it.
 
 ![The same step after the check: 100 percent, All files match with the overall bar, the panel scrolled to Music's tracks note, and Continue counting down.](images/first-run/check.png)
 
+![Copying Kingdoms from its disk image: the same bars, with its seven parts.](images/first-run/kingdoms-copying.png)
+
+![Kingdoms after the check: every part says All files match.](images/first-run/kingdoms-check.png)
+
 The page word is Setup, the step is COPYING, and the count is 3 of 5. The
-title is "Copying Total Annihilation". Under it, a line says where the
+title is "Copying Total Annihilation", or "Copying Total Annihilation:
+Kingdoms". Under it, a line says where the
 bytes are read from. The column is the game step's, as wide as Settings.
 The overall count is the files this copy takes from
 this source. A file the source does not hold is not in that count, so a
@@ -287,6 +304,25 @@ a copy from the same place goes on from the files already copied. The
 setup does not open once the base game's
 copy names every one of its files. A start that then cannot play the copy
 says why and stops ([a copy that does not finish](troubleshooting.md#the-copy-of-the-game-does-not-finish)).
+
+A copy that cannot be made says why under the bar, and the right-hand
+button is **Choose another place**, which returns to the game step.
+
+### Copying Kingdoms
+
+Kingdoms' parts are the base game, Iron Plague, the Boneyards and the Darien
+Crusades, the movies, the music, extra maps and the Atlas of Darien. All that
+the place holds are copied, into Documents › Open Annihilation › Kingdoms,
+where Kingdoms also keeps its saved games; those stay as they are. Windows
+programs, help files and uninstallers are left out. The files are gathered in
+`Kingdoms.incoming` beside that folder and moved into it once they are all
+there. A copy that stopped goes on from them.
+
+GOG's disk image, application and installer are first checked to be the
+release Open Annihilation knows. The check then reads every copied file back.
+A file differs when its bytes are not the source's, or when it has the name of
+one of Kingdoms' own files and other bytes, as a mod leaves it. The question
+about a changed install is Total Annihilation's alone.
 
 ## Online features
 
@@ -350,6 +386,10 @@ the walk will not return, and before the menu can be used. They do not play
 between the steps. A switch that skips the movies skips them on this start
 too. A start that does not show the setup plays the movies first, before
 the menu, as it always has.
+
+Total Annihilation's intro opens with two seconds of black, while its sound
+begins. They are the first 60 frames of the film itself, so the menu's films
+seem to pause there after the logo. The game adds no wait between the two.
 
 ## In Kingdoms
 

@@ -440,8 +440,17 @@ find_game_root(const fs::path& folder, std::span<const bundles::Bundle> table) {
     return name;
 }
 
-[[nodiscard]] bool
-list_tree(const fs::path& root, std::vector<ContentSourceFile>& files, std::string* error) {
+/// Lists the files below a folder.
+///
+/// @param root the folder
+/// @param whole true for a folder known to be the game's: every folder in it is
+///        read, whatever its name, and one too large to read whole is refused
+/// @param[out] files the files, replaced
+/// @param[out] error why they could not be listed; may be null
+/// @return true when `files` is the listing
+[[nodiscard]] bool list_tree(
+    const fs::path& root, bool whole, std::vector<ContentSourceFile>& files, std::string* error
+) {
     files.clear();
     std::vector<Level> pending;
     pending.push_back(Level{root, 0});
@@ -475,7 +484,7 @@ list_tree(const fs::path& root, std::vector<ContentSourceFile>& files, std::stri
                 continue;
             }
             if (fs::is_directory(status)) {
-                if (current.depth + 1 < k_search_depth && !folder_is_not_searched(child))
+                if (whole || (current.depth + 1 < k_search_depth && !folder_is_not_searched(child)))
                     pending.push_back(Level{child, current.depth + 1});
             } else if (fs::is_regular_file(status)) {
                 ContentSourceFile listed;
@@ -496,6 +505,10 @@ list_tree(const fs::path& root, std::vector<ContentSourceFile>& files, std::stri
             if (failure)
                 break;
         }
+    }
+    if (whole && (cursor < pending.size() || files.size() >= k_file_limit)) {
+        set_error(error, "the folder holds more files than an installation");
+        return false;
     }
     return true;
 }
@@ -649,16 +662,9 @@ struct TailRequest {
     return true;
 }
 
-/// Hashes every byte of a regular file. A file that cannot be read fails,
-/// and the outs are left unset.
-///
-/// @param path the file
-/// @param[out] digest its SHA-256
-/// @param[out] size how many bytes were hashed
-/// @param[out] modified its modification time, seconds since 1970
-/// @param stop when not null and set, hashing stops between chunks
-/// @return true when the file was hashed; false when it could not be read or was stopped
-[[nodiscard]] bool hash_whole_file(
+} // namespace
+
+bool hash_whole_file(
     const fs::path& path,
     oa::base::sha256::Digest& digest,
     uint64_t& size,
@@ -698,6 +704,8 @@ struct TailRequest {
     modified = oa::platform::file_seconds_since_1970(stamp);
     return true;
 }
+
+namespace {
 
 [[nodiscard]] std::size_t recorded_index(const ContentRecord& record, std::string_view copy_name) {
     for (std::size_t index = 0; index < record.files.size(); ++index) {
@@ -1236,8 +1244,10 @@ bool archive_copy_name(std::string_view copy_name) noexcept {
     return false;
 }
 
-FolderContentSource::FolderContentSource(fs::path folder, std::span<const bundles::Bundle> table)
-    : folder_(std::move(folder)), bundles_(table) {
+FolderContentSource::FolderContentSource(
+    fs::path folder, std::span<const bundles::Bundle> table, bool search
+)
+    : folder_(std::move(folder)), bundles_(table), search_(search) {
 }
 
 std::string FolderContentSource::origin() const {
@@ -1252,7 +1262,7 @@ bool FolderContentSource::open(std::string* error) {
         set_error(error, "the folder could not be read");
         return false;
     }
-    root_ = find_game_root(folder_, bundles_);
+    root_ = search_ ? find_game_root(folder_, bundles_) : folder_;
     opened_ = true;
     return true;
 }
@@ -1260,7 +1270,7 @@ bool FolderContentSource::open(std::string* error) {
 bool FolderContentSource::list(std::vector<ContentSourceFile>& files, std::string* error) {
     if (!open(error))
         return false;
-    return list_tree(root_, files, error);
+    return list_tree(root_, !search_, files, error);
 }
 
 bool FolderContentSource::locate(std::string_view name, fs::path& resolved, std::string* error) {

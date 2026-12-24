@@ -41,6 +41,8 @@ constexpr std::size_t kFileReadBytes = 1U << 20;
 constexpr uint64_t kFnvOffsetBasis = 0xcbf29ce484222325ULL;
 constexpr uint64_t kFnvPrime = 0x100000001b3ULL;
 constexpr std::size_t kWordBytes = 8;
+/// The brightest a colour of a black frame is.
+constexpr uint8_t kBlackShade = 12;
 
 /// What decoding one movie of the 3.1c release gives.
 struct KnownMovie {
@@ -50,6 +52,7 @@ struct KnownMovie {
     uint64_t audio_bytes{};         ///< bytes of 16-bit samples
     std::string_view frames_digest; ///< SHA-256 of the frame checksums
     std::string_view audio_digest;  ///< SHA-256 of the samples
+    uint32_t black_opening{};       ///< frames shown black before the first picture
 };
 
 constexpr std::array<KnownMovie, kInstalledMovieCount> kKnownMovies = {{
@@ -58,31 +61,36 @@ constexpr std::array<KnownMovie, kInstalledMovieCount> kKnownMovies = {{
      569,
      1760824,
      "0e05902882445b664ac13335d3f50e3a40650060f1b14c8aaae39f00c3931eb7",
-     "c39bd7445bf17e111a5d7dda1ba3b52f8a10fd04413b8f5b3df7d129c9352107"},
+     "c39bd7445bf17e111a5d7dda1ba3b52f8a10fd04413b8f5b3df7d129c9352107",
+     2},
     {"523a5dbfeb9f775881ff12bd7f0fe240d0ace1f69dfe3c17d1c7a7d2c3f2d14f",
      4058,
      4028,
      11929316,
      "74ecb12770b1d6191a5a7adb4ea404aec77736eff21ac5504d7baf52bfe17dda",
-     "b41c245b8d46164b80fbc39f5b534b9814757d95d9725346fcfd7f8f0aa21a58"},
+     "b41c245b8d46164b80fbc39f5b534b9814757d95d9725346fcfd7f8f0aa21a58",
+     60},
     {"2f641407c59b566d21d57922f368b012807ad4e4c6718843409ef7a2c41cdcb1",
      889,
      859,
      2613368,
      "5dc7392cebff7273ac3ba6bc3f09aa794edf3aa37aca5de3e9a6221e86b4e1fa",
-     "2150a800554900cb80b7725dc871e8528f048230d936efbcd0ef42dfa837efba"},
+     "2150a800554900cb80b7725dc871e8528f048230d936efbcd0ef42dfa837efba",
+     0},
     {"4fa980819dc933ab9635256a8ba627625dbef91df75d2486aa130f7ede37ceab",
      1841,
      1811,
      5411952,
      "52ed365ce0b837494276e52a621b37ce8b22f66e85fea49d17e7ddd88209dad3",
-     "e2fa9d0e9fb0cc33cfd8de77bb23274de2e06616314f05326b31c5dfd476d2f7"},
+     "e2fa9d0e9fb0cc33cfd8de77bb23274de2e06616314f05326b31c5dfd476d2f7",
+     0},
     {"d1363691fe62e85f5f2b7047392a37dbd9b20b673fd52cd5834bcc730ad99458",
      4020,
      3990,
      11817564,
      "5c73a1eedff9fba41c5cf84cbd627441e975611fed272244460a9e680f63fbf7",
-     "6cbd8e4c51f78dc9bf9b47b224b5c438a801a7bb5800400d6d9dcd0cb7c7f25a"},
+     "6cbd8e4c51f78dc9bf9b47b224b5c438a801a7bb5800400d6d9dcd0cb7c7f25a",
+     6},
 }};
 
 int failures = 0;
@@ -172,6 +180,7 @@ struct Decoded {
     uint64_t audio_bytes{};
     std::string frames_digest;
     std::string audio_digest;
+    uint32_t black_opening{};
 };
 
 /// Decodes every frame of a movie and digests its pictures and samples.
@@ -255,6 +264,9 @@ std::optional<Decoded> decode_movie(const std::filesystem::path& path, const std
                 &palette[static_cast<std::size_t>(pixels[pixel]) * kRgbBytesPerPixel],
                 kRgbBytesPerPixel
             );
+        if (decoded.black_opening == index &&
+            std::ranges::all_of(rgb, [](uint8_t shade) { return shade <= kBlackShade; }))
+            ++decoded.black_opening;
         const auto checksum = frame_checksum(rgb);
         std::array<uint8_t, kWordBytes> checksum_bytes{};
         for (std::size_t byte = 0; byte < kWordBytes; ++byte)
@@ -306,6 +318,11 @@ void check_installed_movies(const std::filesystem::path& root) {
         check(
             decoded->frames_digest == known->frames_digest,
             name + ": frames digest " + decoded->frames_digest
+        );
+        // The intro, movie 2, is black for its first two seconds, at 30 frames a second.
+        check(
+            decoded->black_opening == known->black_opening,
+            name + ": black opening " + std::to_string(decoded->black_opening)
         );
         check(
             decoded->audio_digest == known->audio_digest,

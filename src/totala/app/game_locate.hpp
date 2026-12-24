@@ -8,6 +8,7 @@
 #pragma once
 
 #include "oa/app/demo_installer.hpp"
+#include "oa/app/game_files_import.hpp"
 #include "oa/app/game_switch.hpp"
 #include "oa/platform/preferences.hpp"
 #include "oa/ui/first_run/first_run.hpp"
@@ -59,18 +60,21 @@ struct LocateRequest {
 
 /// What the locator found.
 struct Located {
-    std::filesystem::path folder{}; ///< for `play`, the game's folder, checked; empty for none
-    bool added{};                   ///< for `copy`, a place was added to the offer
-    std::string problem{};          ///< why the folder was refused, in the player's language
+    /// For `play`, the game's folder, checked. For `copy`, the folder a game's own screen
+    /// already set it up in. Empty for none.
+    std::filesystem::path folder{};
+    bool added{};          ///< for `copy`, a place was added to the offer
+    std::string problem{}; ///< why the folder was refused, in the player's language
 };
 
 /// Which reader a place to copy from uses.
 enum class PlaceKind : uint8_t {
-    folder,  ///< a folder of game files
-    windows, ///< the Windows installer
-    macos,   ///< the macOS package
-    disc,    ///< the disk image
-    fixture, ///< the check's small install
+    folder,   ///< a folder of game files
+    windows,  ///< the Windows installer
+    macos,    ///< the macOS package
+    disc,     ///< the disk image
+    fixture,  ///< the check's small install
+    kingdoms, ///< a place of Kingdoms, which `CopyPlace::kingdoms` names
 };
 
 /// A place the game step offered, so the copy can open it again.
@@ -78,6 +82,8 @@ struct CopyPlace {
     std::string token{}; ///< the path, as the row keeps it
     PlaceKind kind{PlaceKind::folder};
     std::filesystem::path path{};
+    /// For PlaceKind::kingdoms, which of its places it is.
+    game_files::KingdomsPlace kingdoms{game_files::KingdomsPlace::none};
 };
 
 /// What a search for a game's files looks through.
@@ -90,22 +96,12 @@ struct GatherRequest {
 /// What a search found, beside the sources it added to the offer.
 struct Gathered {
     std::vector<CopyPlace>* places{}; ///< takes how the copy opens each source
-    std::filesystem::path folder{};   ///< a folder the game can be played from; empty for none
 };
 
 /// What copying a game needs.
 struct GameCopy {
-    const Options* options{};                ///< the parsed command line
-    SDL_Window* window{};                    ///< the game's window
     std::filesystem::path player{};          ///< the player's own folder
     const ui::first_run::GameOffer* offer{}; ///< the game, with its chosen place
-};
-
-/// How a copy began.
-enum class CopyStart : uint8_t {
-    failed,  ///< nothing was copied
-    running, ///< the copying step shows it until it is checked
-    done,    ///< the game is there
 };
 
 /// How a game's full installation was come by.
@@ -190,7 +186,6 @@ struct GameRow {
     ui::library::GameSlot demo{};    ///< the Library's row of its demo
     const DemoRelease* demo_files{}; ///< what its demo's installer holds
     std::string_view searching{};    ///< what a slow search for it says, a catalogue text
-    bool copy_asks{};                ///< its copy asks for the place itself
     /// A folder chosen for it in Settings is played at once: the shell
     /// starts it again from there. Otherwise the folder waits for its next start.
     bool restarts_on_folder{};
@@ -204,8 +199,9 @@ struct GameRow {
     void (*gather)(
         const GatherRequest& request, ui::first_run::GameOffer& offer, Gathered& found
     ){};
-    /// Copies it into the player's folder.
-    CopyStart (*copy)(const GameCopy& request){};
+    /// Starts its copy into the player's folder, which the copying step shows until it is
+    /// checked. False when nothing is copied.
+    bool (*copy)(const GameCopy& request){};
 };
 
 /// Returns a game's row.

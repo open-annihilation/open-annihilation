@@ -142,9 +142,6 @@ class FirstRunHost {
     /// Tells whether Core Prime's downloads are on.
     static bool downloads_on(Runtime& runtime);
 
-    /// Tells whether Core Prime's catalogue can be read, or the check's while it runs.
-    static bool catalogue_readable(Runtime& runtime);
-
     /// Remembers a language so the startup notice does not ask about it.
     static void dismiss_notice(Runtime& runtime, std::string_view tag);
 
@@ -262,33 +259,6 @@ bool FirstRunHost::downloads_on(Runtime& runtime) {
         return true;
     }
     return true;
-}
-
-/// Tells whether a catalogue the setup reads can be read.
-///
-/// Core Prime's catalogue counts. While `--check-first-run` is on, the
-/// check's own registry counts too: its catalogue cannot be signed as Core
-/// Prime.
-///
-/// @param runtime the runtime
-/// @return true when the snapshot lists one with a catalogue and no error
-bool FirstRunHost::catalogue_readable(Runtime& runtime) {
-    if (!runtime.content_)
-        return false;
-    const std::shared_ptr<const content::Snapshot> snapshot = runtime.content_service().snapshot();
-    if (!snapshot)
-        return false;
-    bool check_catalogue = false;
-    for (const content::RegistryView& listed : snapshot->registries) {
-        const bool readable = listed.catalogue != nullptr && listed.last_error.empty();
-        if (!readable)
-            continue;
-        if (listed.registry.descriptor.id == kCorePrime)
-            return true;
-        if (runtime.options_.check_first_run && listed.registry.descriptor.id == kCheckRegistry)
-            check_catalogue = true;
-    }
-    return check_catalogue;
 }
 
 /// Remembers a language so the startup notice does not ask about it.
@@ -580,12 +550,10 @@ class FirstRunHost::Pages {
         }
 
         const bool online = FirstRunHost::downloads_on(runtime_);
-        const bool readable = FirstRunHost::catalogue_readable(runtime_);
-        first_run::CatalogueNote note = first_run::CatalogueNote::none;
-        if (!online)
-            note = first_run::CatalogueNote::downloads_off;
-        else if (!readable)
-            note = first_run::CatalogueNote::unread;
+        const std::shared_ptr<const content::Snapshot> catalogues =
+            runtime_.content_ ? runtime_.content_service().snapshot() : nullptr;
+        const first_run::CatalogueNote note =
+            setup_catalogue_note(catalogues.get(), online, runtime_.options_.check_first_run);
 
         if (runtime_.language_ != nullptr) {
             for (const Runtime::CatalogueLanguage& pack : runtime_.language_->available) {
@@ -611,7 +579,7 @@ class FirstRunHost::Pages {
                 card.kind = first_run::CardKind::pack;
                 card.current = same_tag(card.tag, shown_tag);
                 card.size_text = settings::download_size_text(pack.bytes);
-                if (note != first_run::CatalogueNote::none) {
+                if (first_run::packs_offline(note)) {
                     card.pack = first_run::PackState::offline;
                 } else {
                     content::DownloadView item;

@@ -223,6 +223,14 @@ std::string write_filled(const fs::path& path, std::size_t size, uint8_t fill) {
     return hex_of(bytes);
 }
 
+/// Tells whether the screen draws a line of text.
+bool shows(const view::Model& model, std::string_view line) {
+    const auto laid = view::lay_out(model, {1440, 1000}, {});
+    return std::ranges::any_of(laid.list.items, [&](const auto& item) {
+        return std::ranges::find(item.lines, line) != item.lines.end();
+    });
+}
+
 void copy(const fs::path& source, const fs::path& player, bool real, bool movies) {
     const auto destination = kingdoms_copy_folder(player);
     view::Model model;
@@ -238,6 +246,8 @@ void copy(const fs::path& source, const fs::path& player, bool real, bool movies
     OA_CHECK(model.step == view::Step::looking && screen.busy());
     // The name is published when the package is picked. The copy offer sets it again later.
     OA_CHECK(model.location == oa::platform::path_to_utf8(source.filename()));
+    // A disk image or an application is not called a folder.
+    OA_CHECK(shows(model, "Looking at the file") && !shows(model, "Looking at the folder"));
     wait_screen(screen);
     OA_CHECK(!screen.busy());
     if (screen.busy())
@@ -440,6 +450,54 @@ void replace_held_image(const fs::path& root, const fs::path& second) {
     OA_CHECK(fs::remove(disk));
 }
 
+/// The setup lists a package from its names, and copies it only once its
+/// module is the release's.
+void setup_place(const fs::path& path, KingdomsPlace expected, const fs::path& player) {
+    KingdomsReport report;
+    OA_CHECK(describe_kingdoms_place(path, report) == expected);
+    OA_CHECK(report.parts[0].files == 2 && report.parts[1].present && report.parts[3].bytes == 5);
+    std::string error;
+    OA_CHECK(!open_kingdoms_place(path, expected, error));
+    OA_CHECK(error == "This is not the recognised GOG release of Kingdoms.");
+    error.clear();
+    const auto source = open_kingdoms_place(path, expected, error, small_module);
+    OA_CHECK(source != nullptr);
+    if (!source)
+        return;
+    oa::app::CopyRequest request;
+    request.user_folder = player;
+    std::vector<KingdomsCopiedFile> copied;
+    OA_CHECK(
+        copy_kingdoms_to_player(*source, request, copied).status == oa::app::CopyStatus::finished
+    );
+    const auto folder = kingdoms_copy_folder(player);
+    OA_CHECK(copied.size() == 5 && oa::inspect_kingdoms_install(folder).iron_plague);
+    std::string film;
+    std::ifstream(folder / "Movies/intro.bik") >> film;
+    OA_CHECK(film == "movie" && !fs::exists(folder / "module.icd"));
+}
+
+/// GOG's disk image through the setup: all seven parts, every file of them known.
+void published_setup_copy(const fs::path& image, const fs::path& player) {
+    KingdomsReport report;
+    OA_CHECK(describe_kingdoms_place(image, report) == KingdomsPlace::disk_image);
+    std::string error;
+    const auto source = open_kingdoms_place(image, KingdomsPlace::disk_image, error);
+    OA_CHECK(source != nullptr);
+    if (!source)
+        return;
+    oa::app::CopyRequest request;
+    request.user_folder = player;
+    std::vector<KingdomsCopiedFile> copied;
+    OA_CHECK(
+        copy_kingdoms_to_player(*source, request, copied).status == oa::app::CopyStatus::finished
+    );
+    const auto check = check_kingdoms_copy(kingdoms_copy_folder(player), copied);
+    OA_CHECK(check.bundles.size() == kingdoms_part_count);
+    for (const auto& part : check.bundles)
+        OA_CHECK(part.files_differ == 0);
+}
+
 void synthetic(const fs::path& root) {
     const auto disk = root / "game.DMG";
     image(disk);
@@ -453,6 +511,7 @@ void synthetic(const fs::path& root) {
     OA_CHECK(checked && checked->disk_root().empty());
     checked.reset();
     copy(disk, root / "disk", false, true);
+    setup_place(disk, KingdomsPlace::disk_image, root / "setup-disk");
     copy(disk, root / "quiet", false, false);
     image(disk, "drive_d");
     refused(disk, small_module);
@@ -468,6 +527,7 @@ void synthetic(const fs::path& root) {
     checked.reset();
     const auto app = root / application;
     const auto folder = wrapper(app);
+    setup_place(app, KingdomsPlace::application, root / "setup-application");
     replace_held_image(root, app);
     replace_held_image(root, root / "first.dmg");
     abandon_package(root, disk, folder);
@@ -629,9 +689,10 @@ int main(int argc, char** argv) {
     if (data && (!image_path || image_path->empty()))
         oa::test::skip_test("the Kingdoms disk image", "OA_KINGDOMS_DISK_IMAGE is not set");
     const auto root = oa::test::make_scratch_directory("kingdoms-image");
-    if (data)
+    if (data) {
         copy(path_from_utf8(*image_path), root / "published", true, true);
-    else
+        published_setup_copy(path_from_utf8(*image_path), root / "setup");
+    } else
         synthetic(root);
     fs::remove_all(root);
     return oa::test::check_exit_status();

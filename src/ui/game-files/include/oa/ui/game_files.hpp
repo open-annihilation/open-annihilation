@@ -231,6 +231,7 @@ struct Model {
     bool space_short{};                   ///< not enough space
     std::vector<PartKind> fitting_off{};  ///< parts whose switch would make it fit
     bool demo{};                          ///< the demo route: its single row, and S2 names a file
+    bool package{};                       ///< a disk image, an installer or an application is read
     Progress progress{};                  ///< S4
     std::string ready_summary{}; ///< S5 "Total Annihilation 3.1c with …" (texts.cpp builds it)
     std::array<bool, 11>

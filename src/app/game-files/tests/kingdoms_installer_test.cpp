@@ -455,6 +455,13 @@ void synthetic(const fs::path& root) {
     OA_CHECK(report.parts[0].present && report.parts[1].present && report.parts[3].present);
     OA_CHECK(opened && opened->disk_root().empty());
     opened.reset();
+    // The setup names it an installer from its list, before its module is read.
+    KingdomsReport named;
+    OA_CHECK(describe_kingdoms_place(exe, named) == KingdomsPlace::installer);
+    OA_CHECK(named.parts[0].present && named.parts[1].present && named.parts[3].present);
+    OA_CHECK(!open_kingdoms_place(exe, KingdomsPlace::installer, error));
+    OA_CHECK(error == "This is not the recognised GOG release of Kingdoms.");
+    OA_CHECK(open_kingdoms_place(exe, KingdomsPlace::installer, error, small_module) != nullptr);
     copy_screen(exe, root / "copied", small_module, true);
     const auto destination = kingdoms_copy_folder(root / "copied");
     OA_CHECK(oa::inspect_kingdoms_install(destination).present);

@@ -483,7 +483,7 @@ bool copies_a_game(const Model& model) noexcept {
 /// @param offer the game
 /// @return true when its places and Locate another… show
 bool lists_places(const GameOffer& offer) noexcept {
-    return offer.offered && offer.how == How::copy && !offer.copy_asks;
+    return offer.offered && offer.how == How::copy;
 }
 
 /// The place a source row stands for.
@@ -601,7 +601,11 @@ kit::SetupChromeLook chrome_look(
             look.next_style = kit::ButtonStyle::plain;
     } else if (step == Step::copying) {
         look.back_enabled = false;
-        if (session.model.copy.checked || session.model.copy.paused) {
+        if (copy_failed(session.model.copy)) {
+            look.next = show("Choose another place", language);
+            look.next_style = kit::ButtonStyle::accent;
+            look.next_enabled = true;
+        } else if (session.model.copy.checked || session.model.copy.paused) {
             look.next = show("Continue", language);
             look.next_style = kit::ButtonStyle::accent;
             if (session.model.copy.checked && session.copy_continue_ms > 0) {
@@ -892,12 +896,18 @@ void lay_language(
             action_cancel || (chosen.kind == CardKind::pack && chosen.pack == PackState::failed);
     }
     std::string hint;
-    if (session.model.catalogue == CatalogueNote::unread ||
-        session.model.catalogue == CatalogueNote::downloads_off) {
-        hint =
-            session.model.catalogue == CatalogueNote::downloads_off
-                ? show("Downloads are off, so language packs stay offline.", preview)
-                : show("The catalogue could not be read, so language packs stay offline.", preview);
+    switch (session.model.catalogue) {
+    case CatalogueNote::none:
+        break;
+    case CatalogueNote::reading:
+        hint = show("Reading the list of languages…", preview);
+        break;
+    case CatalogueNote::unread:
+        hint = show("The catalogue could not be read, so language packs stay offline.", preview);
+        break;
+    case CatalogueNote::downloads_off:
+        hint = show("Downloads are off, so language packs stay offline.", preview);
+        break;
     }
     int32_t under = 8 + note_height;
     if (!status.empty())
@@ -1349,7 +1359,9 @@ std::string_view source_badge(SourceMark mark) noexcept {
     case SourceMark::demo:
         return "DEMO";
     case SourceMark::disc:
-        return "DISC";
+        return "DISK IMAGE";
+    case SourceMark::app:
+        return "APPLICATION";
     case SourceMark::folder:
         return "FOLDER";
     }
@@ -1565,10 +1577,7 @@ std::string way_line(const GameOffer& offer) {
             return show("Choose the folder the game is installed in.");
         return filled("Plays from {folder}", {{"folder", offer.folder}});
     case How::copy:
-        return show(
-            offer.copy_asks ? "The next step asks where to copy it from."
-                            : "Copies go to Documents › Open Annihilation"
-        );
+        return show("Copies go to Documents › Open Annihilation");
     case How::demo:
         if (!offer.demo_line.empty())
             return offer.demo_line;
@@ -2165,7 +2174,7 @@ void lay_copying(
     } else {
         subtitle = show("Nothing is installed and your files are not changed.");
     }
-    int32_t row = add_title(scene, fonts, band, show("Copying Total Annihilation"), subtitle);
+    int32_t row = add_title(scene, fonts, band, show(copy.title), subtitle);
     row += 8;
     if (!copy.overall.empty()) {
         add_text(
@@ -2190,7 +2199,7 @@ void lay_copying(
     row += 4;
     kit::add_progress(scene.list, {left, row, column, 8}, copy.done, copy.whole);
     row += 12;
-    if (copy.checked && !copy.verdict.empty()) {
+    if ((copy.checked || copy_failed(copy)) && !copy.verdict.empty()) {
         add_text(
             scene.list,
             {left, row, column, kit::compact_metrics.regular_line},
@@ -2205,7 +2214,7 @@ void lay_copying(
     // The foot of the band, from the bottom up: the controller's hint, where
     // the copies go, and the note.
     const std::string note = show("If OA stops, the copy carries on from here next time.");
-    const std::string destination = show("To Documents › Open Annihilation › Games and Expansions");
+    const std::string destination = show(copy.destination);
     const int32_t hint_top = band.top + band.height - kit::compact_metrics.small_line;
     const int32_t destination_top =
         hint_top - paragraph_height(fonts, column, destination, kit::FontRole::small);
@@ -2734,6 +2743,8 @@ Outcome activate(Session& session, const Scene& scene, kit::ControlId id) {
         if (session.model.step == Step::copying && session.model.copy.running &&
             !session.model.copy.checked)
             outcome.ask = Ask::pause_copy;
+        else if (session.model.step == Step::copying && copy_failed(session.model.copy))
+            outcome.ask = Ask::cancel_copy;
         else
             outcome.ask = Ask::advance;
         return outcome;

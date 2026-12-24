@@ -13,6 +13,7 @@
 // are content_copy.hpp.
 #pragma once
 
+#include "oa/app/content_copy.hpp"
 #include "oa/app/game_directory.hpp"
 #include "oa/app/shell/game_files_hooks.hpp"
 #include "oa/base/sha256.hpp"
@@ -1000,6 +1001,94 @@ kingdoms_mac_parts(std::span<const ContentSourceFile> files, bool iron_plague);
     const fs::path& destination,
     const KingdomsSwitches& switches,
     std::string* error
+);
+
+/// Returns the id the setup's rows and a copy's progress know a part by.
+///
+/// @param part the part
+/// @return the base game's and the Iron Plague's bundle ids, else "kingdoms-" and the part
+[[nodiscard]] std::string_view kingdoms_part_id(KingdomsPart part) noexcept;
+
+/// Returns a part's name, as the catalogue holds it.
+///
+/// @param id the part's id, as kingdoms_part_id gives it
+/// @return the name in English; empty for any other id
+[[nodiscard]] std::string_view kingdoms_part_name(std::string_view id) noexcept;
+
+/// What a place Kingdoms can be copied from is.
+enum class KingdomsPlace : uint8_t {
+    none,        ///< Kingdoms cannot be copied from it
+    folder,      ///< a folder of game files
+    application, ///< GOG's application
+    disk_image,  ///< GOG's disk image
+    installer,   ///< GOG's offline installer
+};
+
+/// Tells what a place is and which parts it holds, from names and sizes alone.
+///
+/// The files of a package are not hashed, so a listing is ready at once. open_kingdoms_place
+/// checks the package before it is read.
+///
+/// @param path the folder, the application, the disk image or the installer
+/// @param[out] report the parts it holds; unchanged for `none`
+/// @return what it is; `none` when it does not hold a playable Kingdoms
+[[nodiscard]] KingdomsPlace describe_kingdoms_place(const fs::path& path, KingdomsReport& report);
+
+/// Opens a place Kingdoms is copied from, checking a package's module and release first.
+///
+/// @param path the place
+/// @param place what describe_kingdoms_place said it is
+/// @param[out] error why it was refused
+/// @param module the release a package must hold
+/// @return the open source, or null on failure
+[[nodiscard]] std::unique_ptr<ContentSource> open_kingdoms_place(
+    const fs::path& path,
+    KingdomsPlace place,
+    std::string& error,
+    const oa::platform::HashedFile& module = kingdoms_mac_module
+);
+
+/// One file a Kingdoms copy wrote.
+struct KingdomsCopiedFile {
+    std::string path{};                ///< relative to the game folder, '/'-separated
+    KingdomsPart part{};               ///< the part it belongs to
+    uint64_t size{};                   ///< its size in bytes
+    oa::base::sha256::Digest digest{}; ///< SHA-256 of the bytes the source gave
+};
+
+/// Copies every part of a place into the player's Kingdoms folder.
+///
+/// The files are gathered in `Kingdoms.incoming` beside it and moved into place once they are
+/// all there and the game accepts them. A copy that stopped leaves them, and the next one goes
+/// on from the bytes already written that match its source. Anything else the Kingdoms folder
+/// holds, such as saved games, stays. A folder that already holds a playable Kingdoms is left
+/// as it is and the copy fails. The source is only read.
+///
+/// @param source the open place
+/// @param request the player's folder, the progress and the stop flag; its table is not used
+/// @param[out] copied the files written, part by part
+/// @return how the copy ended
+[[nodiscard]] CopyResult copy_kingdoms_to_player(
+    ContentSource& source, const CopyRequest& request, std::vector<KingdomsCopiedFile>& copied
+);
+
+/// Reads a finished copy back and compares it with its source.
+///
+/// A file differs when its bytes are not those the source gave, or when Kingdoms has a file of
+/// that name and these are not its bytes.
+///
+/// @param folder the player's Kingdoms folder
+/// @param copied the files the copy wrote
+/// @param on_progress told after each file; may be null
+/// @param context passed to `on_progress`
+/// @param stop ends the check early; may be null
+/// @return one row a part copied, in the parts' order
+[[nodiscard]] ContentCheck check_kingdoms_copy(
+    const fs::path& folder,
+    std::span<const KingdomsCopiedFile> copied,
+    ContentCheckProgress on_progress = nullptr,
+    void* context = nullptr,
+    const std::atomic<bool>* stop = nullptr
 );
 
 /// Tells whether a file's name and size are a known file of Kingdoms or the Iron Plague.

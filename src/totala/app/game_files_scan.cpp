@@ -998,6 +998,31 @@ enum class ReleaseFile : uint8_t {
     return true;
 }
 
+/// Opens a disk image without hashing it.
+[[nodiscard]] std::unique_ptr<DiskImageContentSource> kingdoms_image(const fs::path& path) {
+    return std::make_unique<DiskImageContentSource>(
+        path,
+        oa::data::content_bundles::bundles(),
+        DiskImageOptions{.require_known_installer = false, .kingdoms_wrapper = true}
+    );
+}
+
+/// The game folder inside GOG's application; empty when it holds none.
+[[nodiscard]] fs::path kingdoms_application_folder(const fs::path& application) {
+    installs::SearchRoots roots;
+    roots.gog_roots = {application};
+    installs::InstallDescriptor game{};
+    game.marker_files = kingdoms_markers;
+    game.gog_game_id = "1207658912";
+    std::error_code failure;
+    const auto root = fs::canonical(application, failure);
+    for (const auto& found : installs::find_candidates(roots, game)) {
+        if (!passes_through_link(root, found.folder))
+            return found.folder;
+    }
+    return {};
+}
+
 } // namespace
 
 std::unique_ptr<ContentSource> open_kingdoms_mac_source(
@@ -1023,28 +1048,14 @@ std::unique_ptr<ContentSource> open_kingdoms_mac_source(
             }
             package_file = true;
         }
-        auto disk = std::make_unique<DiskImageContentSource>(
-            path,
-            oa::data::content_bundles::bundles(),
-            DiskImageOptions{.require_known_installer = false, .kingdoms_wrapper = true}
-        );
+        auto disk = kingdoms_image(path);
         image = disk.get();
         source = std::move(disk);
     } else if (fs::is_directory(status)) {
-        installs::SearchRoots roots;
-        roots.gog_roots = {path};
-        installs::InstallDescriptor game{};
-        game.marker_files = kingdoms_markers;
-        game.gog_game_id = "1207658912";
-        const auto root = fs::canonical(path, failure);
-        for (const auto& found : installs::find_candidates(roots, game)) {
-            if (!passes_through_link(root, found.folder)) {
-                source = std::make_unique<FolderContentSource>(
-                    found.folder, oa::data::content_bundles::bundles()
-                );
-                break;
-            }
-        }
+        if (const auto folder = kingdoms_application_folder(path); !folder.empty())
+            source = std::make_unique<FolderContentSource>(
+                folder, oa::data::content_bundles::bundles(), false
+            );
     }
     if (!source) {
         error = "Choose the GOG Kingdoms application or disk image.";
@@ -1190,6 +1201,82 @@ std::unique_ptr<ContentSource> open_kingdoms_windows_source(
         return {};
     report = kingdoms_mac_parts(files, plague_data == 1 && plague_missions == 1);
     return installer;
+}
+
+namespace {
+
+/// Tells whether a listing names a file at the game folder's top.
+[[nodiscard]] bool lists_file(std::span<const ContentSourceFile> files, std::string_view name) {
+    return std::ranges::any_of(files, [&](const ContentSourceFile& file) {
+        return same_game_file_name(file.name, name);
+    });
+}
+
+} // namespace
+
+KingdomsPlace describe_kingdoms_place(const fs::path& path, KingdomsReport& report) {
+    std::error_code failure;
+    const auto extension = path_to_utf8(path.extension());
+    if (fs::is_directory(path, failure)) {
+        const bool application = same_game_file_name(extension, ".app");
+        const fs::path folder = application ? kingdoms_application_folder(path) : path;
+        if (folder.empty() || !oa::inspect_kingdoms_install(folder).present)
+            return KingdomsPlace::none;
+        report = kingdoms_presence(folder);
+        return application ? KingdomsPlace::application : KingdomsPlace::folder;
+    }
+    if (!fs::is_regular_file(path, failure))
+        return KingdomsPlace::none;
+    std::vector<ContentSourceFile> files;
+    std::string ignored;
+    if (same_game_file_name(extension, ".dmg")) {
+        const auto image = kingdoms_image(path);
+        if (!image->list(files, &ignored) || !image->kingdoms_archive("data.hpi"))
+            return KingdomsPlace::none;
+        report = kingdoms_mac_parts(
+            files,
+            image->kingdoms_archive("IPData.hpi") && image->kingdoms_archive("IPMissions.hpi")
+        );
+        return KingdomsPlace::disk_image;
+    }
+    if (!same_game_file_name(extension, ".exe"))
+        return KingdomsPlace::none;
+    WindowsInstallerSource installer(
+        path, oa::data::content_bundles::bundles(), InstallerCheck{.known_hash = false}
+    );
+    if (!installer.list(files, &ignored) || !lists_file(files, "data.hpi") ||
+        !lists_file(files, "maps.hpi"))
+        return KingdomsPlace::none;
+    report = kingdoms_mac_parts(
+        files, lists_file(files, "IPData.hpi") && lists_file(files, "IPMissions.hpi")
+    );
+    return KingdomsPlace::installer;
+}
+
+std::unique_ptr<ContentSource> open_kingdoms_place(
+    const fs::path& path,
+    KingdomsPlace place,
+    std::string& error,
+    const oa::platform::HashedFile& module
+) {
+    KingdomsReport report;
+    switch (place) {
+    case KingdomsPlace::folder:
+        if (oa::inspect_kingdoms_install(path).present)
+            return std::make_unique<FolderContentSource>(
+                path, oa::data::content_bundles::bundles(), false
+            );
+        break;
+    case KingdomsPlace::application:
+    case KingdomsPlace::disk_image:
+        return open_kingdoms_mac_source(path, module, report, error);
+    case KingdomsPlace::installer:
+        return open_kingdoms_windows_source(path, module, report, error);
+    case KingdomsPlace::none:
+        break;
+    }
+    error = "This folder does not hold a Kingdoms installation.";
+    return {};
 }
 
 std::vector<LocatedInstall> locate_game_folders(const InstallSearchPlaces& places) {
