@@ -181,9 +181,9 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         const MenuEvent pointer{
             MenuEvent::Kind::move, runtime.menu->pointer_x(), runtime.menu->pointer_y()
         };
-        runtime.menu = std::move(runtime.requester);
-        runtime.composed = std::move(runtime.behind_dialog);
-        runtime.behind_dialog.reset();
+        drop_message(runtime);
+        if (runtime.showing_battle)
+            return true;
         return runtime.menu->handle(pointer);
     }
     // A held Escape takes back one thing, and never closes the menu it opened.
@@ -522,8 +522,11 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     const bool changed = runtime.menu->handle(event);
     if (runtime.menu->take_information()) {
         runtime.information = true;
-        runtime.options_dialog = std::make_unique<options::Screen>(
-            *runtime.store, preview_settings(runtime), runtime.options.language()
+        show_options(
+            runtime,
+            std::make_unique<options::Screen>(
+                *runtime.store, preview_settings(runtime), runtime.options.language()
+            )
         );
         runtime.pending.emplace_back("Game information preview page gamesettings");
         return true;

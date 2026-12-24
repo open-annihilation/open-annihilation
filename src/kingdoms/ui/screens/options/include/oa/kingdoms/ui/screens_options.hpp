@@ -9,6 +9,7 @@
 #include "oa/platform/display_modes.hpp"
 
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -82,6 +83,11 @@ class Screen {
     Screen(const AssetStore& store, std::filesystem::path player_keys, const std::string& language);
     /// Releases the screen and any edits still pending.
     ~Screen();
+
+    /// Gives the screen the host's player for the sounds its controls name.
+    /// Without one the screen is silent.
+    /// @param play called with the sound's name as the installed screen spells it
+    void on_sound(std::function<void(const std::string&)> play);
 
     /// The resource taking input, without its directory or extension.
     [[nodiscard]] std::string_view page() const;

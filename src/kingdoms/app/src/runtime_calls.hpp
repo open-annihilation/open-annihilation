@@ -707,6 +707,12 @@ std::vector<options::Row> preview_settings(const Runtime& runtime);
 /// Whether this installation has its own options dialog.
 bool has_installed_options(const Runtime& runtime);
 
+/// Plays a sound a screen names, when the session has a sound device.
+void play_menu_sound(Runtime& runtime, const std::string& name);
+
+/// Shows one of the options screens, heard through the session's device.
+void show_options(Runtime& runtime, std::unique_ptr<options::Screen> screen);
+
 /// Opens the installed options dialog on its first page, over the main menu
 /// or over a battle's own menu.
 void open_installed_options(Runtime& runtime);

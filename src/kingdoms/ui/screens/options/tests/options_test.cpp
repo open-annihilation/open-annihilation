@@ -908,6 +908,59 @@ void music_controls() {
     }
 }
 
+/// Each control makes the sound its installed screen names, once, as it is pressed.
+void control_sounds(const AssetStore& store) {
+    Options prefs;
+    std::vector<std::string> heard;
+    const auto listen = [&](Screen& s) {
+        s.on_sound([&](const std::string& name) {
+            if (name != "Default") // the installed screens' word for no sound
+                heard.push_back(name);
+        });
+    };
+    const auto one = [&](std::string_view name) {
+        OA_CHECK(heard == std::vector<std::string>{std::string(name)});
+        heard.clear();
+    };
+    Screen s(store, prefs, {});
+    listen(s);
+    tab(s, "Music", "musicoptions");
+    one("menubutton.wav");
+    click(s, "SetDefaults");
+    one("reset.wav");
+    click(s, "decbutton", Kind::scroll_button);
+    one("scrolldown.wav");
+    click(s, "incbutton", Kind::scroll_button);
+    one("scrollup.wav");
+    click(s, "MusicOn", Kind::check_box);
+    OA_CHECK(heard.empty());
+    tab(s, "Sound", "soundoptions");
+    one("menubutton.wav");
+    tab(s, "Visual", "visualoptions");
+    one("menubutton.wav");
+    tab(s, "Interface", "interfaceoptions");
+    one("menubutton.wav");
+    // The page already shown stays pressed and says nothing.
+    click(s, "Interface", Kind::radio_button);
+    OA_CHECK(heard.empty());
+    const auto cancel = control(s, "Cancel", Kind::button);
+    s.press(cancel.x + 1, cancel.y + 1);
+    one("cancel.wav");
+    s.release(cancel.x + 1, cancel.y + 1);
+    OA_CHECK(s.closed() && heard.empty());
+
+    for (const bool escape : {false, true}) {
+        Screen keyed(store, prefs, {});
+        listen(keyed);
+        keyed.finish(escape);
+        OA_CHECK(keyed.closed() && keyed.accepted() == !escape);
+        one(escape ? "cancel.wav" : "ok.wav");
+    }
+    // Without a player the screen is silent and still works.
+    Screen silent(store, prefs, {});
+    tab(silent, "Music", "musicoptions");
+}
+
 void audio(const AssetStore& store) {
     static_assert(std::size(music_captions) == std::size(music_refresh_cases));
     for (size_t i = 0; i < std::size(music_refresh_cases); ++i) {
@@ -5037,6 +5090,7 @@ int main(int argc, char** argv) {
         AssetStore store(oa::test::require_kingdoms_game_directory("Kingdoms Options"));
         (void)store.discover(oa::kingdoms_discovery_plan());
         audio(store);
+        control_sounds(store);
         navigate(store);
         slider_input(store);
         visual(store);

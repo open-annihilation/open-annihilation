@@ -22,7 +22,7 @@ and battle room content belong to their respective screens.
 The desktop binds its children to the screen's live `KingdomsMesgBox`.
 OK returns 1, Cancel 2, Yes 4 and No 8. Neither label answers the question.
 Enter and Escape press and release the named button at its top left.
-The desktop notes the same sounds as a pointer click without playing them.
+They sound as a pointer click does, through the device of the menu under the box.
 Letter shortcuts use the first character returned by the catalogue.
 The English table has `MESG_BOX_No`, but the box asks for `MESG_BOX_NO`.
 The lookup returns the identifier itself, so M selects No.

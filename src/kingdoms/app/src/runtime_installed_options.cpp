@@ -121,16 +121,32 @@ bool draw_options(Runtime& runtime, Frame& frame) {
     return controls.problem.empty() && runtime.problem.empty();
 }
 
+void play_menu_sound(Runtime& runtime, const std::string& name) {
+    if (runtime.sound)
+        runtime.sound->button(name.c_str());
+}
+
+void show_options(Runtime& runtime, std::unique_ptr<options::Screen> screen) {
+    screen->on_sound([&runtime](const std::string& name) { play_menu_sound(runtime, name); });
+    runtime.options_dialog = std::move(screen);
+}
+
 void open_installed_options(Runtime& runtime) {
-    runtime.options_dialog = std::make_unique<options::Screen>(
-        *runtime.store, runtime.options, offered_sizes(runtime), runtime.custom_keys
+    show_options(
+        runtime,
+        std::make_unique<options::Screen>(
+            *runtime.store, runtime.options, offered_sizes(runtime), runtime.custom_keys
+        )
     );
     runtime.pending.push_back("Options page " + std::string(runtime.options_dialog->page()));
 }
 
 void open_key_bindings(Runtime& runtime) {
-    runtime.options_dialog = std::make_unique<options::Screen>(
-        *runtime.store, runtime.custom_keys, runtime.options.language()
+    show_options(
+        runtime,
+        std::make_unique<options::Screen>(
+            *runtime.store, runtime.custom_keys, runtime.options.language()
+        )
     );
     runtime.pending.push_back("Options page " + std::string(runtime.options_dialog->page()));
     if (auto note = runtime.options_dialog->take_note(); !note.empty())

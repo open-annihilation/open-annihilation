@@ -589,6 +589,11 @@ struct Screen::Impl {
     };
 
     std::vector<Control> controls{};
+    /// The handle of a control that makes no sound at one of its moments.
+    static constexpr int32_t no_sound = -1;
+    /// Sounds the controls name. A handle in a control's row counts from zero here.
+    std::vector<std::string> sound_names{};
+    std::function<void(const std::string&)> play{};
     std::string file{};
     std::string_view stream{};
 
@@ -661,6 +666,17 @@ struct Screen::Impl {
         }
     }
 
+    /// Returns the handle a control's sound row holds for a named sound.
+    int32_t sound_handle(const std::string& name) {
+        if (name.empty())
+            return no_sound;
+        const auto known = std::ranges::find(sound_names, name);
+        const auto handle = static_cast<int32_t>(known - sound_names.begin());
+        if (known == sound_names.end())
+            sound_names.push_back(name);
+        return handle;
+    }
+
     Ref add(Widget item, Ref parent, int dx, int dy, Ref id = 0) {
         constexpr int extent_limit = 8192;
         if (item.x < -extent_limit || item.x > extent_limit || item.y < -extent_limit ||
@@ -700,9 +716,13 @@ struct Screen::Impl {
             bar.track_start = item.track_start;
             bar.track_end = item.track_end;
         } else {
-            constexpr size_t sound_slots = 3;
-            w.sound_begin = pool.take(sound_slots * sizeof(int32_t));
-            w.sound_end = w.sound_cap = w.sound_begin + sound_slots * sizeof(int32_t);
+            using Sounds = std::array<int32_t, ops::face::button_count>;
+            w.sound_begin = pool.make<Sounds>();
+            w.sound_end = w.sound_cap = w.sound_begin + sizeof(Sounds);
+            auto& sounds = pool.get<Sounds>(w.sound_begin);
+            sounds.fill(no_sound);
+            for (size_t slot = 0; slot < std::min(sounds.size(), item.sounds.size()); ++slot)
+                sounds[slot] = sound_handle(item.sounds[slot].name.text);
         }
         auto children = std::exchange(item.children, {});
         show_widget_text(item);
@@ -767,8 +787,11 @@ struct Screen::Impl {
             else if (self.widget(target).kind == Kind::radio_button)
                 ops::radio_on_notify(&self.win(target), note, rules::controls, self.access());
         };
-        // Menu audio is muted by the host.
-        desk.hooks.play_sound = [](void*, int32_t) {};
+        desk.hooks.play_sound = [](void* c, int32_t handle) {
+            const auto& self = owner(c);
+            if (handle != no_sound && self.play)
+                self.play(self.sound_names.at(static_cast<size_t>(handle)));
+        };
     }
 
     void preferences_io(bool save) {
@@ -1833,6 +1856,15 @@ struct Screen::Impl {
         return test(shell());
     }
 
+    /// Presses and releases a button for a key, with the sounds of a click.
+    void click(Ref id) {
+        auto& w = win(id);
+        (void)gui::press_button(desk, w);
+        (void)gui::release_button(desk, w, {gui::window_codes().left_up, 0, w.left, w.top});
+        if (pending)
+            activate(std::exchange(pending, 0));
+    }
+
     /// Repeats a held arrow or track until the pointer leaves it or is released.
     bool pulse() {
         auto* w = access().captured();
@@ -1988,6 +2020,10 @@ Screen::Screen(
 
 Screen::~Screen() = default;
 
+void Screen::on_sound(std::function<void(const std::string&)> play) {
+    impl_->play = std::move(play);
+}
+
 std::string_view Screen::page() const {
     return impl_->question ? "okcancel" : impl_->page_name;
 }
@@ -2055,7 +2091,7 @@ void Screen::key(int32_t code, bool shift, bool control, bool alt) {
     }
     constexpr auto keys = rules::keys();
     if (code == keys.enter || code == keys.escape)
-        s.activate(
+        s.click(
             s.require(s.shell(), !s.list_slider && code == keys.escape ? "Cancel" : "Ok", "Button")
         );
 }

@@ -51,8 +51,10 @@ Widget panel_with_slider() {
     root.children.push_back(control(Kind::scroll_button, "decbutton", 346, 23));
     root.children.push_back(control(Kind::scroll_button, "sbutton", 147, 22));
     root.children.push_back(control(Kind::static_widget, "Help", 400, 20));
+    // One sound for each moment: refused, pressed, let go.
     for (std::size_t i = 2; i < 5; ++i)
-        root.children[i].sounds.emplace_back().name.text = root.children[i].name.text + ".wav";
+        for (const auto* moment : {"-off.wav", ".wav", "-up.wav"})
+            root.children[i].sounds.emplace_back().name.text = root.children[i].name.text + moment;
     return root;
 }
 
@@ -369,7 +371,7 @@ void check_button() {
     Held held;
     held.bar.press(2, 367, 356);
     OA_CHECK(held.row() == 1 && held.state(2) == pressed && held.state(0) == raised);
-    OA_CHECK(held.sounds == std::vector<std::string>{"decbutton.wav"});
+    OA_CHECK(held.sounds == std::vector<std::string>({"decbutton.wav", "decbutton-up.wav"}));
     for (int i = 0; i < 30; ++i)
         held.bar.pulse();
     OA_CHECK(held.row() == 1);

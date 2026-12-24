@@ -50,8 +50,8 @@ in the `MapView` of the network room's two map dialogs.
   Options screen.
 * Load Game asks the application for the shared saved-game chooser in
   skirmish mode. It uses the active profile and delivers a validated
-  selection to the session receiver. An empty list reports
-  `NO_SAVED_GAMES`. Dismissing either dialog preserves the roster, map
+  selection to the session receiver. With no saved games it
+  says so in the game's own message box. Dismissing either dialog preserves the roster, map
   and rules. Resuming the simulation belongs to the match owner.
 * The multiplayer room supplies Map for the host and View Map for a guest.
   A double click accepts a choice. Cancel restores the previous map.

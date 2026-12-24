@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <chrono>
 #include <thread>
+#include <tuple>
 #include <utility>
 #include <cstdio>
 #include <cstring>
@@ -1554,6 +1555,50 @@ void panel_rows(oa::AssetStore& assets) {
     }
 }
 
+/// A button of the game list sounds as it goes down, and once.
+void list_sounds(oa::AssetStore& store) {
+    auto session = settings();
+    std::vector<std::string> heard;
+    session.context = &heard;
+    session.sound = [](void* context, std::string_view name) {
+        if (name != "Default") // the installed screens' word for no sound
+            static_cast<std::vector<std::string>*>(context)->emplace_back(name);
+    };
+    Screens s(store, session);
+    const auto one = [&](std::string_view name) {
+        OA_CHECK(heard == std::vector<std::string>{std::string(name)});
+        heard.clear();
+    };
+    const auto press = [&](std::string_view name) {
+        const auto& w = s.controls()[index_of(s, name)];
+        const int x = w.x + w.width / 2, y = w.y + w.height / 2;
+        OA_CHECK(s.pointer(x, y, true) == Action::none);
+        return std::pair{x, y};
+    };
+    auto [x, y] = press("Boneyards");
+    one("menubutton.wav");
+    // Letting go beside the button does nothing.
+    OA_CHECK(s.pointer(1, 1, false) == Action::none && heard.empty());
+    std::tie(x, y) = press("Recordings");
+    one("menubutton.wav");
+    s.pointer(x, y, false);
+    OA_CHECK(heard.empty());
+    std::tie(x, y) = press("HostGame");
+    one("menubutton.wav");
+    s.pointer(x, y, false);
+    OA_CHECK(s.current() == "hostgame" && heard.empty());
+    s.key(27);
+    OA_CHECK(s.current() == "selectgame");
+    one("cancel.wav");
+    std::tie(x, y) = press("MainMenu");
+    one("cancel.wav");
+    s.pointer(x, y, false);
+    OA_CHECK(heard.empty());
+    Screens keyed(store, session);
+    keyed.key(27);
+    one("cancel.wav");
+}
+
 /// A custom layout can give a slider's button a sound; the installed ones are silent.
 void slider_button_sound(oa::AssetStore& installed) {
     namespace fs = std::filesystem;
@@ -1567,8 +1612,8 @@ void slider_button_sound(oa::AssetStore& installed) {
         return;
     const auto change = [&](auto& visit, layout::Widget& w) -> void {
         if (w.name.text == "decbutton") {
-            w.sounds.resize(1);
-            w.sounds.front().name = {8, "step.wav"};
+            w.sounds.assign(3, {});
+            w.sounds[1].name = {8, "step.wav"};
         }
         for (auto& child : w.children)
             visit(visit, child);
@@ -3378,7 +3423,7 @@ void recordings(oa::AssetStore& store) {
     s.draw(over);
     OA_CHECK(s.controls()[index_of(s, "HelpText")].texts.at(1).text.text == "Watch a Recording");
     const auto& badge = s.controls()[index_of(s, "Recordings")];
-    OA_CHECK(badge.state_count == 3 && badge.sounds.at(0).name.text == "menubutton.wav");
+    OA_CHECK(badge.state_count == 3 && badge.sounds.at(1).name.text == "menubutton.wav");
     OA_CHECK(s.pointer(514, 33, true) == Action::none);
     s.draw(pressed);
     // The eye on the scroll has matching left and right tips.
@@ -4183,6 +4228,7 @@ int main(int argc, char** argv) {
         panel_storage(store);
         panel_rows(store);
         loose_layouts(store);
+        list_sounds(store);
         slider_button_sound(store);
         room_choices(store);
         cheat_choices(store);

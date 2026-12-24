@@ -457,7 +457,21 @@ void room_after_wait(RoomChoice choice) {
         std::filesystem::remove_all(session.folder);
         return;
     }
-    OA_CHECK(!run.chooser && reported("NO_SAVED_GAMES") && !accepted);
+    // The game says so in its own box, and the room waits under it.
+    const auto dismiss = [&] {
+        OA_CHECK(!run.chooser && run.requester && run.message_box.choice == 0);
+        OA_CHECK(std::ranges::any_of(run.message_box.root.children, [](const auto& w) {
+            return w.name.text == "Message" && w.state >= 0 &&
+                   w.texts.at(static_cast<size_t>(w.state)).text.text ==
+                       "There are no saved games.";
+        }));
+        run.cinema.input.push_back({MenuEvent::Kind::key, 0, 0, menu_keys::enter});
+        OA_CHECK(hooks.receive_input(&run));
+        OA_CHECK(!run.requester && !run.paused && run.menu);
+    };
+    OA_CHECK(reported("NO_SAVED_GAMES") && !accepted);
+    dismiss();
+    OA_CHECK(run.in_setup && run.room);
     saves::test::write_bank(
         session.folder / "one.tak", "Aramon", "Terrace", "Abnar's Terrace.ota", 1
     );
@@ -480,8 +494,18 @@ void room_after_wait(RoomChoice choice) {
     run.cinema.input.push_back({MenuEvent::Kind::key, 0, 0, 1073741882});
     OA_CHECK(hooks.receive_input(&run));
     OA_CHECK(battle_menu_open(*run.battle));
+    // Load Game with nothing saved says so over the battle, which then goes on in its menu.
+    run.saves = &session;
+    click(340, 204);
+    OA_CHECK(run.battle && !run.showing_battle);
+    dismiss();
+    OA_CHECK(run.battle && run.showing_battle && battle_menu_open(*run.battle));
+    OA_CHECK(hooks.step(&run));
+    run.saves = nullptr;
+    // Exit, then Main Menu, leaves at once. Only leaving the game asks first.
     click(256, 204);
     click(256, 200);
+    OA_CHECK(!run.requester && !run.paused);
     OA_CHECK(!run.room && !run.showing_battle && !run.battle && !run.in_setup);
     OA_CHECK(run.oa_screens->screen_id() == "mainmenu1");
     click(518, 300);

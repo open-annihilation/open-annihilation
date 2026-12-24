@@ -416,8 +416,11 @@ ScrollBar::ScrollBar(std::span<Widget> items, std::size_t size) : form(size), wi
     };
     h.play_sound = [](void* p, int32_t id) {
         const auto& b = *static_cast<ScrollBar*>(p);
-        if (id > 0 && b.sound)
-            b.sound(b.sound_context, b.widgets[id].sounds.front().name.text);
+        if (id <= 0 || !b.sound)
+            return;
+        const auto handle = static_cast<std::size_t>(id);
+        const auto& sounds = b.widgets[handle / ops::face::button_count].sounds;
+        b.sound(b.sound_context, sounds[handle % ops::face::button_count].name.text);
     };
     auto& window = slider.window;
     std::array<oa_ref32, parts - 1> buttons{};
@@ -425,13 +428,14 @@ ScrollBar::ScrollBar(std::span<Widget> items, std::size_t size) : form(size), wi
         const auto ref = form.button(items[i + 1].name.text);
         auto& button = form.get<KingdomsWindow>(ref);
         button.parent = bar;
+        // A handle names the control and the moment. Zero is no sound.
         const auto& sounds = items[i + 1].sounds;
-        if (!sounds.empty() && !sounds.front().name.text.empty()) {
-            std::array<int32_t, ops::face::button_count> handles{};
-            handles[ops::face::activate_sound] = static_cast<int32_t>(i + 1);
-            button.sound_begin = Records::allocate(&form, sizeof handles);
-            std::memcpy(Records::at(&form, button.sound_begin), handles.data(), sizeof handles);
-        }
+        std::array<int32_t, ops::face::button_count> handles{};
+        for (std::size_t slot = 0; slot < std::min(handles.size(), sounds.size()); ++slot)
+            if (!sounds[slot].name.text.empty())
+                handles[slot] = static_cast<int32_t>((i + 1) * handles.size() + slot);
+        button.sound_begin = Records::allocate(&form, sizeof handles);
+        std::memcpy(Records::at(&form, button.sound_begin), handles.data(), sizeof handles);
         buttons[i] = ref;
     }
     const auto begin = Records::allocate(&form, sizeof buttons);

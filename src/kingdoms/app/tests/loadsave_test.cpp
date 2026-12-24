@@ -158,7 +158,8 @@ void room_requests(const fs::path& installed) {
         OA_CHECK(output.find("Opened battlemenusingle.") != std::string::npos);
         OA_CHECK(output.find(notice) != std::string::npos);
         OA_CHECK(
-            (output.find("OA screen loadgame") == std::string::npos) == (notice == "NO_SAVED_GAMES")
+            (output.find("OA screen loadgame") == std::string::npos) ==
+            (output.find("NO_SAVED_GAMES") != std::string::npos)
         );
         OA_CHECK(output.find("The preview has no battle") == std::string::npos);
         OA_CHECK(session.mode == SaveMode::campaign);
@@ -166,15 +167,17 @@ void room_requests(const fs::path& installed) {
         OA_CHECK(picture.good());
         return std::string(std::istreambuf_iterator<char>(picture), {});
     };
-    const auto room = visit("", "NO_SAVED_GAMES");
+    constexpr auto enter = R"({"kind":"key_down","scancode":40,"keycode":13})";
+    const auto room = visit(enter, "NO_SAVED_GAMES");
     OA_CHECK(received.empty() && !fs::exists(session.folder));
     fs::create_directory(session.folder);
     for (const auto* file : {"Highwater.tak", "hIgHwAtErExPBook.TaK", "other.sav"})
         std::ofstream(session.folder / file) << "reserved";
-    OA_CHECK(visit("", "NO_SAVED_GAMES") == room && received.empty());
+    OA_CHECK(visit(enter, "NO_SAVED_GAMES") == room && received.empty());
+    // Until it is answered the game's message box covers the room.
+    OA_CHECK(visit("", "Message box ok") != room && received.empty());
     const auto game = session.folder / "Sea Fort.tak";
     std::ofstream(game) << "truncated";
-    constexpr auto enter = R"({"kind":"key_down","scancode":40,"keycode":13})";
     constexpr auto cancel = R"({"kind":"key_down","scancode":41,"keycode":27})";
     OA_CHECK(visit(enter, "SAVED_GAME_CURRUPT") == room && received.empty());
     test::write_bank(game, "Aramon", "Terrace", "Abnar's Terrace.ota", 1);
@@ -247,10 +250,10 @@ void requests(const fs::path& installed) {
     };
     const auto cancel = play(442, R"({"kind":"key_down","scancode":41,"keycode":27})");
     OA_CHECK(received.empty() && !fs::exists(session.folder));
-    // An empty Load closes on opening and reports the notice over the pause menu.
+    // An empty Load closes on opening. Its message box is answered over the pause menu.
     (void)play(
         358,
-        R"({"kind":"pointer_move","x":442,"y":139},{"kind":"button_down"},{"kind":"button_up"})",
+        R"({"kind":"key_down","scancode":40,"keycode":13},{"kind":"pointer_move","x":442,"y":139},{"kind":"button_down"},{"kind":"button_up"})",
         true
     );
     OA_CHECK(received.empty() && output.find("OA screen savegame") != std::string::npos);

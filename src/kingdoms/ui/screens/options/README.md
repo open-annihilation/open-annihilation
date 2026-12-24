@@ -19,6 +19,9 @@ display modes and any size chosen by dragging a window edge.
   Enter leaves it open. Escape cancels the change.
 - OK saves the working settings. Cancel discards them. Each Defaults button
   resets its own page. The host draws the returned controls in menu coordinates.
+- A button, a tab or a slider's arrow makes the sounds its installed control
+  names, also when Enter or Escape presses it. The host gives `on_sound` its
+  player. A check box makes no sound.
 - The F2 Game Information preview shows the profile's Game Settings in
   the interface language. It has no active match, map title or briefing.
   The battle menu supplies live match settings. The campaign supplies the

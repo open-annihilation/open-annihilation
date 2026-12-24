@@ -192,6 +192,11 @@ bool is_entry(const Widget& w) {
     return w.kind == Kind::single_edit || w.kind == Kind::edit_box;
 }
 
+/// Tells whether a control makes a button's sounds.
+bool clicks(const Widget& w) {
+    return w.kind == Kind::button || w.kind == Kind::radio_button || w.kind == Kind::stage_button;
+}
+
 /// The longest time between the two presses of a double click.
 constexpr auto double_click = 500ms;
 /// The farthest the pointer moves between them, in columns and in rows.
@@ -1104,6 +1109,23 @@ struct Screens::State {
         b.display();
     }
 
+    /// Plays the sound a control names for one of its moments.
+    void sound(const Widget& w, std::size_t moment) const {
+        if (session.sound && moment < w.sounds.size() && !w.sounds[moment].name.text.empty())
+            session.sound(session.context, w.sounds[moment].name.text);
+    }
+
+    /// Plays what a control sounds like when it is pressed. A disabled one has
+    /// its own sound, and a check box that takes the press has none.
+    void press_sound(const Widget& w) const {
+        if (!clicks(w) && w.kind != Kind::check_box)
+            return;
+        if (w.state == ops::face::disabled)
+            sound(w, ops::face::disabled_sound);
+        else if (clicks(w) && w.state != ops::face::pressed)
+            sound(w, ops::face::press_sound);
+    }
+
     /// Begins capture on a slider or one of its own buttons.
     bool press_slider(std::size_t hit, int x, int y) {
         if ((screen != connection && screen != battle && !on_dialogue()) || hit == absent)
@@ -1593,7 +1615,7 @@ bool Screens::open(std::string_view id) {
             return false;
         for (std::size_t i = 0; i < controls().size(); ++i) {
             if (controls()[i].name.text == (id == briefing ? "Briefing" : "GameSettings")) {
-                activate(i);
+                choose(i);
                 return s.screen == id;
             }
         }
@@ -1649,8 +1671,8 @@ bool Screens::open(std::string_view id) {
                 button->frames.clear();
                 button->state_count = 3;
                 button->state = 2;
-                button->sounds.resize(1);
-                button->sounds.front().name = {14, "menubutton.wav"};
+                button->sounds.assign(ops::face::button_count, {});
+                button->sounds[ops::face::press_sound].name = {14, "menubutton.wav"};
                 button->help.text = {17, "Watch a Recording"};
             }
             if (!find(root, "Name"))
@@ -2007,6 +2029,12 @@ void Screens::discovered(std::span<const messages::ListedGame> games) {
 }
 
 Action Screens::activate(std::size_t index, bool twice) {
+    if (index < controls().size())
+        state_->press_sound(controls()[index]);
+    return choose(index, twice);
+}
+
+Action Screens::choose(std::size_t index, bool twice) {
     auto& s = *state_;
     if (s.layers.empty() || index >= controls().size())
         return Action::none;
@@ -2025,11 +2053,8 @@ Action Screens::activate(std::size_t index, bool twice) {
          (w.kind == Kind::button || w.kind == Kind::radio_button)))
         return Action::none;
     s.message.clear();
-    // Some panels leave the first sound of a button empty.
-    const auto sound =
-        std::ranges::find_if(w.sounds, [](const auto& one) { return !one.name.text.empty(); });
-    if (s.session.sound && sound != w.sounds.end())
-        s.session.sound(s.session.context, sound->name.text);
+    if (clicks(w))
+        s.sound(w, ops::face::activate_sound);
     if (modal) {
         const bool yes = name == "Yes";
         const bool agreed =
@@ -2289,6 +2314,8 @@ Action Screens::pointer(int x, int y, bool down, bool secondary) {
         s.last_off.reset();
         s.held = hit;
         s.held_secondary = secondary;
+        if (hit != absent && !secondary)
+            s.press_sound(controls()[hit]);
         return Action::none;
     }
     if (std::exchange(s.held, absent) != hit || hit == absent || s.held_secondary != secondary)
@@ -2312,10 +2339,10 @@ Action Screens::pointer(int x, int y, bool down, bool secondary) {
             s.last_row = item;
             s.clicked = now;
             s.select_game(item);
-            return activate(hit, twice);
+            return choose(hit, twice);
         }
     }
-    return activate(hit);
+    return choose(hit);
 }
 
 Action Screens::key(int32_t code) {

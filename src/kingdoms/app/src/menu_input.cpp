@@ -1869,8 +1869,10 @@ MenuInput::MenuInput(ui::screens_dialogs::Screen& screen, MenuInput* requester)
     records_->bind();
     records_->build(screen.root);
     records_->requester = requester;
-    if (requester)
+    if (requester) {
+        records_->playback = requester->records_->playback;
         requester->set_focus(0);
+    }
     set_focus(records_->panel);
     screen.display.focus = focus();
 }

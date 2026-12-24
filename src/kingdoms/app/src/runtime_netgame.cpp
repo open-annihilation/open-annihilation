@@ -385,6 +385,9 @@ void bind_lan(Runtime& runtime) {
     const bool unwatched = runtime.launch == nullptr || runtime.launch->headless;
     runtime.web_links.opener = Window::install_web_links(unwatched, runtime.web_links.requests);
     runtime.session.context = &runtime;
+    runtime.session.sound = [](void* p, std::string_view name) {
+        play_menu_sound(*static_cast<Runtime*>(p), std::string(name));
+    };
     runtime.session.connected = [](void* p) {
         return war_room_network_available(static_cast<Runtime*>(p)->online_table);
     };

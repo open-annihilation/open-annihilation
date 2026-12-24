@@ -83,6 +83,11 @@ void drop_message(Runtime& runtime) {
     runtime.menu = std::move(runtime.requester);
     runtime.composed = std::move(runtime.behind_dialog);
     runtime.behind_dialog.reset();
+    // A message straight over a battle kept the battle's own menu.
+    if (runtime.paused && runtime.paused->menu == runtime.menu) {
+        const auto paused = std::move(runtime.paused);
+        paused->restore(runtime);
+    }
 }
 
 bool iron_plague_installed(const Runtime& runtime) {

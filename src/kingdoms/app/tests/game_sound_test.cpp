@@ -359,6 +359,65 @@ void playing(app::GameSound& sound) {
     OA_CHECK(audio::sdl_music_device_position(device) > 0);
 }
 
+/// The option pages, the game list and the game's message box are heard as
+/// the main menu is: each press plays its control's sound once.
+void menu_screens(const std::filesystem::path& folder, const std::filesystem::path& scratch) {
+    Requests heard;
+    app::Runtime run;
+    oa::kingdoms::ui::screens_loadsave::SaveSession session;
+    session.folder = scratch / "no-saves";
+    session.accept = [](const auto&) {};
+    run.saves = &session;
+    run.folder = folder;
+    run.headless = true;
+    run.skip_intro = true;
+    run.frame_limit = 100;
+    run.preferences_file = scratch / "menus.conf";
+    app::bind_lan(run);
+    auto hooks = run.game_hooks();
+    if (!hooks.create(&run) || !run.sound || !run.sound->mixer.device_open) {
+        OA_CHECK(false);
+        return;
+    }
+    heard.listen(run.sound->mixer);
+    // These clicks come faster than their sounds end. Let the oldest give way,
+    // so each request reaches the device.
+    run.sound->mixer.voice_rules.drop_unless_lower_priority = false;
+    const auto click = [&](int32_t x, int32_t y, const char* expected) {
+        heard.requests.clear();
+        for (auto kind : {Kind::move, Kind::press, Kind::release})
+            run.cinema.input.push_back({kind, x, y});
+        OA_CHECK(hooks.receive_input(&run));
+        OA_CHECK(hooks.step(&run));
+        hooks.produce_frame(&run);
+        if (expected) {
+            OA_CHECK(heard.requests.size() == 1);
+            OA_CHECK(!heard.requests.empty() && heard.requests.front().file == expected);
+        }
+    };
+    constexpr auto button = "sounds\\menubutton.wav", cancel = "sounds\\cancel.wav";
+    click(553, 434, nullptr);
+    OA_CHECK(run.options_dialog);
+    for (const int x : {284, 361, 434, 207})
+        click(x, 138, button);
+    click(140, 374, cancel);
+    OA_CHECK(!run.options_dialog);
+    click(500, 250, nullptr);
+    OA_CHECK(run.oa_screens->screen_id() == "selectgame");
+    click(76, 432, cancel);
+    OA_CHECK(run.oa_screens->screen_id() == "mainmenu1");
+    click(121, 298, nullptr);
+    click(132, 420, nullptr);
+    OA_CHECK(run.requester);
+    for (const auto& w : run.message_box.root.children)
+        if (w.name.text == "Ok") {
+            click(w.x + w.width / 2, w.y + w.height / 2, "sounds\\ok.wav");
+            break;
+        }
+    OA_CHECK(!run.requester);
+    hooks.shutdown(&run);
+}
+
 /// Make the same sound adjustments on a running menu and on a muted start.
 void sound_controls(const auto& click, const auto& key, int32_t raise_effects) {
     click(604, 36);
@@ -964,6 +1023,7 @@ int main() {
     soundtrack(folder, file, output);
     OA_CHECK(output.mixer.stream_count() == 0);
     audio::set_sound_output(nullptr);
+    menu_screens(folder, scratch);
     for (const auto& test : acknowledgement_cases)
         play(folder, file, test);
     levels(folder, file);

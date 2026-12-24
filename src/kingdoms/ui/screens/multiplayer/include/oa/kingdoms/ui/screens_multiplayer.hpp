@@ -253,7 +253,7 @@ class Screens {
     /// @param x horizontal position
     /// @param y vertical position
     void hover(int x, int y);
-    /// Activates one control.
+    /// Activates one control, with the sounds of a click.
     /// @param index control in file order
     /// @param twice true for a double click
     /// @return the work for the session or another screen family
@@ -296,6 +296,12 @@ class Screens {
     ) const;
 
   private:
+
+    /// Does what a pressed control stands for, with the sound of letting it go.
+    /// @param index control in file order
+    /// @param twice true for a double click
+    /// @return the work for the session or another screen family
+    Action choose(std::size_t index, bool twice = false);
 
     /// Opens, refreshes and closes the panels of the War Room's dialogue and
     /// shows what it has to say.

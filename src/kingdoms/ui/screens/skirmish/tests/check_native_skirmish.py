@@ -80,8 +80,8 @@ with tempfile.TemporaryDirectory() as scratch:
          ["Terrain: Alkhest Quadrille, 322x328 cells",
           "Unit pool: 1521 slots, 152 per seat, one spare", "Players: 2",
           "Player 0: Player, colour 0, team 0", "Player 1: AI Ruffus, colour 1, team 4"])
-    solo(root, [click(132, 420), click(78, 420), click(121, 298)],
-         ["NO_SAVED_GAMES", "Returned to the main menu.", "Opened battlemenusingle."])
+    solo(root, [click(132, 420), key(13), click(78, 420), click(121, 298)],
+         ["NO_SAVED_GAMES", "Message box ok", "Returned to the main menu.", "Opened battlemenusingle."])
     # The host's map dialog, inside the border. Check the list, highlighted row,
     # terrain, description, labels and buttons together in display colours.
     frame = run(root, "choosemap", [], ["Opened choosemap."])

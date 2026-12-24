@@ -10,14 +10,28 @@ namespace oa::kingdoms::app {
 
 namespace {
 
+/// Shows the game's own box for a Load that finds no saved games, over the
+/// screen or the battle it was pressed in.
+void tell_no_saves(Runtime& runtime, const std::string& message) {
+    if (runtime.showing_battle) {
+        runtime.paused = std::make_unique<PausedBattle>(runtime);
+        runtime.menu = runtime.paused->menu;
+        runtime.menu->point(runtime.battle_x, runtime.battle_y);
+        runtime.composed = runtime.paused->background;
+    } else if (!compose_menu(runtime))
+        return;
+    (void)show_message(runtime, {"ok", message, runtime.options.language()});
+}
+
 /// Dismiss the chooser while retaining the underlying battle hold.
 void finish_chooser(Runtime& runtime) {
     const auto action = runtime.chooser->action();
     if (action == Chooser::Action::none)
         return;
-    const auto& message = runtime.chooser->notice();
+    const std::string message = runtime.chooser->notice();
+    const bool no_saves = message == "NO_SAVED_GAMES";
     if (!message.empty()) {
-        if (runtime.story && !runtime.battle) {
+        if (runtime.story && !runtime.battle && !no_saves) {
             runtime.story->show_notice(message);
             runtime.pending.push_back(runtime.story->notice);
         } else
@@ -28,6 +42,8 @@ void finish_chooser(Runtime& runtime) {
     if (action == Chooser::Action::corrupt && !runtime.battle && !runtime.story &&
         !runtime.skirmish)
         close_panel(runtime);
+    if (no_saves)
+        tell_no_saves(runtime, message);
 }
 
 } // namespace
