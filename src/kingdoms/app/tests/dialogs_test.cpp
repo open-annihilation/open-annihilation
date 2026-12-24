@@ -18,12 +18,21 @@
 #include "oa/ui/settings/settings.hpp"
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <memory>
 #include <sstream>
 #include <string>
+#include <thread>
+#include <vector>
+
+#if defined(__linux__)
+#include <unistd.h>
+#endif
 
 namespace {
 using namespace oa::kingdoms::app;
@@ -958,6 +967,82 @@ void connection_screens(const fs::path& folder) {
     OA_CHECK(game.session.unit_ceiling == 1500);
 }
 
+#if defined(__linux__)
+/// A guest's open room shows each new round trip to its host, and keeps its rows for it.
+void room_pings(const fs::path& folder) {
+    const auto pid = static_cast<unsigned>(::getpid());
+    const auto address = [&](int network) {
+        return "127." + std::to_string(network) + '.' + std::to_string((pid >> 8) & 255) + '.' +
+               std::to_string(pid & 255);
+    };
+    std::ostringstream host_log, log;
+    LanRoom host(true, host_log);
+    OA_CHECK(host.name("Host", "Pings") && host.addresses(address(115), ""));
+    OA_CHECK(host.connect().empty());
+    std::atomic<bool> done{};
+    std::thread peer([&] {
+        while (!done && host.poll(true).empty())
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    });
+    const auto visit = [&] {
+        Runtime game;
+        game.folder = folder;
+        game.headless = game.skip_intro = game.cinema.muted = true;
+        auto hooks = game.game_hooks();
+        if (!hooks.create(hooks.context) || !game.frame)
+            return false;
+        const auto send = [&](const MenuEvent& event) {
+            game.cinema.input.push_back(event);
+            return hooks.receive_input(hooks.context);
+        };
+        // The main menu's way to the connection screen.
+        for (const auto kind : {Kind::move, Kind::press, Kind::release})
+            if (!send({kind, 518, 300}))
+                return false;
+        game.lan = std::make_unique<LanRoom>(false, log);
+        auto& room = *game.lan;
+        if (!room.name("Join", "Pings") || !room.addresses(address(116), address(115)))
+            return false;
+        for (int attempt = 0; attempt < 20 && !room.selection(); ++attempt)
+            if (!room.search().empty())
+                return false;
+        if (!room.selection() || !room.connect().empty())
+            return false;
+        game.in_room = true;
+        const auto shown = [&] {
+            std::vector<std::string> numbers;
+            for (const auto& field : game.panel_root.children)
+                if (field.name.text == "PlayerPing")
+                    numbers.push_back(field.texts.at(static_cast<size_t>(field.state)).text.text);
+            return numbers;
+        };
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        while (shown().size() < 2 && std::chrono::steady_clock::now() < deadline)
+            if (!send({Kind::move, 333, 222}))
+                return false;
+        // The host's answer can come in at any time, so the number is compared
+        // with the one the room holds.
+        OA_CHECK(game.oa_screens->screen_id() == "battlemenumulti");
+        const auto* rows = game.panel_root.children.data();
+        for (const int32_t trip : {250, 1375}) {
+            auto& measured = LoadProbe::game(room).players[1].clock_delta;
+            measured = trip;
+            if (!send({Kind::move, 333, 223}))
+                return false;
+            const auto numbers = shown();
+            OA_CHECK(numbers.size() == 2);
+            if (numbers.size() == 2)
+                OA_CHECK(numbers[0] == "0" && numbers[1] == std::to_string(measured));
+        }
+        OA_CHECK(game.panel_root.children.data() == rows);
+        return true;
+    };
+    OA_CHECK(visit());
+    done = true;
+    peer.join();
+}
+#endif
+
 /// The network room's two rows and its map dialog, for a host and for a guest.
 /// Leaving a dialog and opening one both keep the pointer where it was.
 void network_room(const fs::path& folder, bool hosting) {
@@ -1000,6 +1085,9 @@ void network_room(const fs::path& folder, bool hosting) {
         std::copy(map.begin(), map.end(), info.map_name);
     }
     LoadProbe::info(room, 1).session_flags |= ready;
+    LoadProbe::info(room, 0).colour = 3;
+    LoadProbe::info(room, 1).colour = 5;
+    LoadProbe::game(room).players[1].clock_delta = 137;
     game.in_room = true;
     game.lan_background = game.composed;
     send({Kind::move, 333, 222});
@@ -1059,8 +1147,21 @@ void network_room(const fs::path& folder, bool hosting) {
     constexpr int32_t no_team = 6;
     OA_CHECK(teams[0]->state == no_team && teams[1]->state == no_team);
     OA_CHECK(teams[0]->hittable && !teams[1]->hittable);
-    // The rows show nothing the room has no value for.
-    OA_CHECK(fields("PlayerColor").empty());
+    // Each row shows the player's logo and the way to them, as numbers only.
+    const auto logos = fields("PlayerColor"), pings = fields("PlayerPing");
+    OA_CHECK(logos.size() == 2 && pings.size() == 2);
+    if (logos.size() != 2 || pings.size() != 2)
+        return;
+    const auto logo = [](const oa::formats::gui::Widget& cell) {
+        return cell.frames.at(static_cast<size_t>(cell.state));
+    };
+    for (size_t row = 0; row < logos.size(); ++row) {
+        OA_CHECK(logo(*logos[row]).gaf.text == "teamlogos.gaf");
+        OA_CHECK(logo(*logos[row]).sequence.text == (row == 0 ? "ARAteam" : "TARteam"));
+        OA_CHECK(logo(*logos[row]).frame == (row == 0 ? 5 : 7));
+        OA_CHECK(!logos[row]->hittable && !pings[row]->hittable);
+        OA_CHECK(reads(*pings[row]) == (row == 0 ? "0" : "137"));
+    }
 
     // The host chooses a map and the guest views it. Both see its overview.
     OA_CHECK(!game.map_picture);
@@ -1351,6 +1452,9 @@ int main(int argc, char** argv) {
     network_units(folder, true, 200, false, 200);
     network_units(folder, false, 0, true, 0);
     connection_screens(folder);
+#if defined(__linux__)
+    room_pings(folder);
+#endif
     network_room(folder, true);
     network_room(folder, false);
     room(folder, argc == 3 && std::string_view(argv[1]) == "--capture" ? argv[2] : "");

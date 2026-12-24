@@ -43,6 +43,8 @@ constexpr int32_t kScaleBelow = 22;
 /// The menus a territory's press opens, by the number of their lines.
 constexpr std::string_view kMenuScreens[] = {"rc1line", "rc2line", "rc3line"};
 constexpr int32_t kTicked = 4;
+/// The leave box's tick, which has words in its own faces.
+constexpr std::string_view kLeaveTick = "DontShow";
 /// The map's clock: ticks in a second, and the most one frame makes up for.
 constexpr uint32_t kTicksPerSecond = 30;
 constexpr uint32_t kMostTicks = 5;
@@ -481,9 +483,20 @@ struct MetaConsole::State {
         }
     }
 
+    /// Shows the words of the leave box's tick.
+    static void prepare_leave(Widget& panel) {
+        const Widget* found = panels::find(panel, kLeaveTick);
+        if (found == nullptr)
+            return;
+        const Widget tick = *found;
+        const auto face = static_cast<std::size_t>(std::max(tick.state, 0));
+        if (face < tick.texts.size())
+            panels::label_tick(panel, tick, "DontShowCaption", tick.texts[face].text.text);
+    }
+
     /// Leaves for the public War Room, remembering the leave box's tick.
     void leave_now(Widget& panel) {
-        if (Widget* tick = panels::find(panel, "DontShow");
+        if (Widget* tick = panels::find(panel, kLeaveTick);
             tick != nullptr && tick->state == kTicked && actions.remember_dont_show != nullptr)
             actions.remember_dont_show(actions.user);
         if (actions.leave != nullptr)
@@ -570,6 +583,8 @@ void MetaConsole::opened(Widget& panel, const oa::AssetStore& /*files*/) {
     State& s = *state_;
     if (s.open && s.view == View::menu)
         s.prepare_menu(panel);
+    else if (s.open && s.view == View::leave)
+        State::prepare_leave(panel);
     else if (s.open && s.view == View::meta)
         (void)s.show_meta(panel);
 }

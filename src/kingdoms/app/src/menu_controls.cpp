@@ -1046,6 +1046,29 @@ int32_t PictureCache::text_width(
     return width;
 }
 
+int32_t PictureCache::text_height(
+    AssetStore& store, Frame& frame, const std::string& font, std::string text, int32_t width
+) {
+    Drawing drawing(store, frame, *parts);
+    const auto slot = font_slot(*parts, font);
+    if (!parts->problem.empty() || slot < 0)
+        return 0;
+    int32_t lines{}, line_height{}, spacing{};
+    if (needs_other_script(*parts, text)) {
+        const OtherScript script(*parts, font, slot);
+        lines = oa::present::drawing::wrap_caption_in_place(script, width, text.data());
+        line_height = script.line_height();
+        spacing = script.wrapped_line_spacing();
+    } else {
+        lines = fonts::text_wrap_font_line(parts->handler, parts->host, width, text.data(), slot);
+        line_height = fonts::font_height(parts->handler, slot);
+        spacing =
+            fonts::font_words(parts->handler).slots.at(static_cast<size_t>(slot)).extra_spacing;
+    }
+    // The block is placed as if every line had the space under it.
+    return lines > 1 ? lines * spacing : line_height;
+}
+
 void fill_rectangle(
     Frame& frame,
     int32_t x,

@@ -21,7 +21,10 @@ The War Room's dialogues open over its first console. `Session::war_room_dialogu
 supplies the one in front (`oa/kingdoms/ui/screens_multiplayer/war_room_dialogue.hpp`). The screens
 load its panels, the installed ones or a panel of its own (`WarRoomDialogue::layout`), pass it presses and typed text, move its page slider and draw
 its pictures. They show its notices and questions in the installed message
-boxes. A password is drawn as asterisks. A dialogue can also give the rows of
+boxes. A box grows into the paper around it when `Session::text_height` says its
+words need more room, and takes the menus' small font when that is not enough.
+The strip at the top of a console turns through the installed `BYAdBanners`
+pictures, one every 30 seconds, since no server supplies others. A password is drawn as asterisks. A dialogue can also give the rows of
 its list boxes, name an installed window that stands on its panel, and end the
 visit. A row can have its own font, colour, pictures and shades. A press on a
 row tells the dialogue its place, the button and whether it is the second of a

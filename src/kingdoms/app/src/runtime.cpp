@@ -298,6 +298,11 @@ int started(const Launch& launch, const RunningExtensions* active_extensions) {
         present::surface::Frame frame(1, 1);
         return runtime.pictures.text_width(*runtime.store, frame, font, text);
     };
+    runtime.session.text_height =
+        [&runtime](const char* font, const std::string& text, int32_t width) {
+            present::surface::Frame frame(1, 1);
+            return runtime.pictures.text_height(*runtime.store, frame, font, text, width);
+        };
     runtime.session.picture_frames = [&runtime](const multiplayer::DialogueIcon& icon) {
         formats::gui::Frame named;
         named.gaf.text = icon.file;

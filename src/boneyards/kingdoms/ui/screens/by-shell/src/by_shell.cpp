@@ -478,7 +478,8 @@ void ShellDialogue::opened(Widget& panel, const oa::AssetStore& files) {
     if (registers(s.console)) {
         (void)panel::recaption(panel, "Address", s.web.host);
         if (Widget* okay = panel::find(panel, "Okay")) {
-            const std::string help = "Open " + std::string(s.web.host) + " in your browser";
+            // The address stands above it: the line has no room for both.
+            const std::string help = "Open this page in your browser";
             okay->help.text = {static_cast<int32_t>(help.size()), help};
         }
         if (s.web.in_game_route == 0) {

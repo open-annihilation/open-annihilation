@@ -164,6 +164,22 @@ struct PictureCache {
         std::string text
     );
 
+    /// Measures the room a label's words take, broken into lines.
+    ///
+    /// @param store mounted files
+    /// @param[in,out] frame active screen
+    /// @param font font file from the menu
+    /// @param text installed text or UTF-8
+    /// @param width the label's width in pixels
+    /// @return height in pixels that shows every line, zero when the font is unavailable
+    [[nodiscard]] int32_t text_height(
+        oa::AssetStore& store,
+        present::surface::Frame& frame,
+        const std::string& font,
+        std::string text,
+        int32_t width
+    );
+
     struct Parts;
     std::unique_ptr<Parts> parts;
 };

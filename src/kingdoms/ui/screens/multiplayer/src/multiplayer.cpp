@@ -204,6 +204,10 @@ constexpr int double_click_reach = 2;
 
 /// The alignment of a sentence that wraps and stands in the middle of its box.
 constexpr int32_t wrapped = 0x10;
+/// The menus' small font, for words that need more room than their box has.
+constexpr std::string_view small_font = "times new roman (100).gaf";
+/// The box of a page from another player.
+constexpr std::string_view page_message = "bypagemessagedialogue";
 
 /// Resolves the full name before it enters the 16-byte search field.
 bool resolve(std::string& text) {
@@ -546,6 +550,57 @@ struct Screens::State {
         return measure ? entry_view(text, at, entry.width - caret_room, measure)
                        : EntryView{std::move(text)};
     }
+
+    /// Makes room for all of a message box's words.
+    ///
+    /// The box grows both ways into the paper around it. Words that need still
+    /// more room get the smaller of the menus' fonts.
+    ///
+    /// @param[in,out] root the panel with a control named Message
+    void fit_message(Widget& root) const {
+        // The paper's edge in the message boxes' own picture.
+        constexpr int32_t paper_top = 26;
+        auto* box = find(root, "Message");
+        if (!box || !session.text_height || box->state < 0 ||
+            static_cast<std::size_t>(box->state) >= box->texts.size())
+            return;
+        const auto& words = box->texts[static_cast<std::size_t>(box->state)].text.text;
+        const auto needed = [&] {
+            return session.text_height(box->font.name.text.c_str(), words, box->width);
+        };
+        if (needed() <= box->height)
+            return;
+        if (const int32_t more = box->y - root.y - paper_top; more > 0) {
+            box->y -= more;
+            box->height += more * 2;
+        }
+        if (needed() > box->height)
+            box->font.name.text = small_font;
+    }
+
+    /// Fits and paints what the War Room's own panels share.
+    ///
+    /// @return true when a panel changed
+    bool dress_panels() {
+        if (screen == page_message)
+            fit_message(active());
+        if (!session.picture_frames)
+            return false;
+        bool changed = false;
+        const auto pictures = session.picture_frames(
+            {std::string(gui::panel::AdBanner::file), std::string(gui::panel::AdBanner::sequence)}
+        );
+        using namespace std::chrono;
+        const auto clock_ms = static_cast<uint32_t>(
+            duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count()
+        );
+        for (auto& layer : layers)
+            changed = banner.show(layer, pictures, clock_ms) || changed;
+        return changed;
+    }
+
+    /// The turn of the pictures at the top of the consoles.
+    gui::panel::AdBanner banner{};
 
     void label(std::string_view name, std::string_view text) {
         if (auto* w = find(layers.front(), name))
@@ -1701,6 +1756,7 @@ bool Screens::open(std::string_view id) {
         if (text->font.name.text.empty())
             text->font.name.text = "times new roman (100).gaf";
         caption(*text, s.message, wrapped);
+        s.fit_message(root);
         s.saved_focus = s.focus;
     }
     if (id == address || file == password || modal) {
@@ -1931,6 +1987,8 @@ bool Screens::follow_dialogue() {
     if (s.on_dialogue() && s.show_window(shown->window()))
         changed = true;
     if (s.show_lists(*shown))
+        changed = true;
+    if (s.dress_panels())
         changed = true;
     if (const auto notice = shown->take_notice(); !notice.text.empty()) {
         s.notice(s.translated(notice.text).c_str(), 0);

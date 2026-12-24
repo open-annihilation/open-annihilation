@@ -489,6 +489,17 @@ bool prepare_setup(Runtime& runtime) {
                 child.hittable = room->own_seat(slot);
                 const uint8_t clamped = std::min(room->seat_team(slot), ui::multiplayer::no_team);
                 child.state = ui::multiplayer::team_stage_base + static_cast<int32_t>(clamped);
+            } else if (row && same_name(child.name.text, "PlayerPing")) {
+                child.hittable = false;
+                ui::gui::panel::caption_existing(
+                    child, std::to_string(room->game().players[slot].clock_delta)
+                );
+            } else if (row && same_name(child.name.text, "PlayerColor")) {
+                const auto& info = room->info(slot);
+                if (info.side >= sides.count)
+                    continue;
+                child.hittable = false;
+                ui::gui::panel::show_logo(child, sides.sides[info.side].nameprefix, info.colour);
             } else if (same_name(child.name.text, "NumberOfUnits"))
                 ui::gui::panel::caption_existing(child, std::to_string(rules.unit_modulus));
             else if (same_name(child.name.text, "MaxUnits")) {

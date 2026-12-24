@@ -603,6 +603,35 @@ std::string room_rows(const LanRoom& lan) {
     return rows;
 }
 
+/// Shows each player's latest round trip in the room's rows.
+///
+/// The rows are not built again for it, which would take the chat line's text.
+///
+/// @param[in,out] runtime the run
+/// @return whether a number changed
+bool show_pings(Runtime& runtime) {
+    const auto& players = runtime.lan->game().players;
+    auto* const end = std::end(players);
+    auto* player = std::begin(players);
+    bool changed = false;
+    // The rows stand in the order of the seats, and an empty one has no number.
+    for (auto& cell : runtime.panel_root.children) {
+        if (!same_name(cell.name.text, "PlayerPing"))
+            continue;
+        player = std::find_if(player, end, [](const auto& seat) { return seat.occupied != 0; });
+        if (player == end)
+            break;
+        const auto shown = std::to_string(player->clock_delta);
+        ++player;
+        const auto face = static_cast<std::size_t>(std::max(cell.state, 0));
+        if (face >= cell.texts.size() || cell.texts[face].text.text == shown)
+            continue;
+        ui::gui::panel::caption_existing(cell, shown);
+        changed = true;
+    }
+    return changed;
+}
+
 } // namespace
 
 namespace {
@@ -842,8 +871,10 @@ bool poll_room(Runtime& runtime) {
         before_map != lan.host_info().map_name || before_units != lan.settings().unit_modulus;
     // A message over the room stays until it is answered; the room under it is then drawn anew.
     // So does the unit slider while the host holds it.
-    if (!runtime.room_stale || (runtime.requester && runtime.behind_dialog) || runtime.slider_held)
+    if ((runtime.requester && runtime.behind_dialog) || runtime.slider_held)
         return false;
+    if (!runtime.room_stale)
+        return show_pings(runtime);
     runtime.room_stale = false;
     runtime.room_rows = room_rows(lan);
     runtime.opponents.reset();

@@ -14,7 +14,10 @@
 #include "oa/formats/gui.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/kingdoms/app/multiplayer_fixture.hpp"
+#include "oa/kingdoms/data/languages.hpp"
+#include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "oa/kingdoms/ui/screens_multiplayer.hpp"
+#include "oa/kingdoms/ui/screens_skirmish.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
@@ -113,6 +116,14 @@ void check_arrival(Yard& yard) {
     OA_CHECK(yard.on(kMessage));
     OA_CHECK(yard.text("Message") == "Page from Kirenna: will you join us?");
     OA_CHECK(yard.text("GatheringName") == "War Room: great hall");
+    // The strip at the top shows the first of the installed pictures.
+    const Widget& strip = yard.at("AdBanner");
+    const auto face = static_cast<std::size_t>(strip.state);
+    OA_CHECK(face < strip.frames.size());
+    if (face < strip.frames.size())
+        OA_CHECK(
+            strip.frames[face].sequence.text == "BYAdBanners" && strip.frames[face].frame == 0
+        );
     OA_CHECK(!yard.screens.takes_text());
     (void)yard.screens.pointer(yard.centre("Ok").x, yard.centre("Ok").y, true);
     OA_CHECK(yard.text("HelpText") == "OK");
@@ -1489,6 +1500,84 @@ void check_refused(oa::AssetStore& store) {
     OA_CHECK(yard.on("selectgame"));
 }
 
+/// Every installed panel of the War Room and the Crusades says all of its own words.
+/// Three need their console for it, whose own tests read them once it has opened them.
+void check_installed_words(oa::AssetStore& files) {
+    constexpr std::string_view panels[] = {
+        "byloginconsole",
+        "byviewprofiledialogue",
+        "byprofileeditdialogue",
+        "byeditregistrationdialogue",
+        "byeditaffiliationdialogue",
+        "bywarconsole",
+        "bywarplayerpagedialogue",
+        "bypagemessagedialogue",
+        "rc1line",
+        "rc2line",
+        "rc3line",
+        "rc4line",
+        "bygatheringcreatedialogue",
+        "byviewgatheringdialogue",
+        "entergamepassword",
+        "bylocatordialogue",
+        "bymetamovie",
+        "bymovieviewerdialogue",
+        "bybattlehostdialogue",
+        "bymetabattlehostdialogue",
+        "bybattleformingdialogue",
+        "bybattleinprogressdialogue",
+        "choosemap",
+        "bymetaconsole",
+        "bymetaleave",
+        "bymetawarconsole",
+        "bymetawarpeoplewindow",
+        "bymetawargatheringwindow",
+        "bymetawarbattleswindow",
+        "bymetawarfinderwindow",
+        "bynniconsole",
+        "byhelpconsole",
+        "byladdersearchdialogue",
+        "byhouseconsole_honor",
+        "byhouseconsole_terror",
+        "byhousenonmember",
+        "byacceptorrejectalldialogue",
+        "byhcrestdialogue",
+        "byhcreate1dialogue",
+        "byhcreate2dialogue",
+    };
+
+    struct Worded {
+        std::string_view panel{};
+        std::string_view control{};
+    };
+
+    constexpr Worded worded_by_console[] = {
+        {"bypagemessagedialogue", "Message"},
+        {"bymetaleave", "DontShow"},
+        {"byhousenonmember", "Message"},
+    };
+    oa::kingdoms::app::fixture::CutWords reader(files);
+    namespace languages = oa::kingdoms::data::languages;
+    languages::TranslationTable words{};
+    OA_CHECK(languages::load_translation_table(&words, files, ""));
+    const auto wording = [&](const char* id) { return languages::translate(&words, id); };
+    for (const auto panel : panels) {
+        Widget shown;
+        OA_CHECK(oa::kingdoms::ui::screens_skirmish::load_screen(files, panel, shown));
+        oa::kingdoms::ui::gui::panel::flatten(shown);
+        oa::kingdoms::ui::gui::panel::word_captions(shown, wording);
+        const auto worded = std::ranges::find(worded_by_console, panel, &Worded::panel);
+        const auto unread = reader.find(shown);
+        const bool expected = worded == std::end(worded_by_console)
+                                  ? unread.empty()
+                                  : unread.starts_with(worded->control);
+        if (!expected)
+            std::fprintf(stderr, "%s: %s\n", std::string(panel).c_str(), unread.c_str());
+        OA_CHECK(expected);
+    }
+    languages::translation_table_free(&words);
+}
+
 } // namespace
 
 int main() {
@@ -1496,6 +1585,7 @@ int main() {
     oa::AssetStore store(folder);
     store.discover(oa::kingdoms_discovery_plan());
     check_damaged(folder);
+    check_installed_words(store);
     check_reports(store);
     check_houses_button(store);
     check_found_crusader(store);

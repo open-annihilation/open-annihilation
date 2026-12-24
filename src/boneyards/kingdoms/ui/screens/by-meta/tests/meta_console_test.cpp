@@ -377,6 +377,7 @@ void check_visits(Yard& yard, bool returning) {
     // Every control of the leave box. Cancel stays; the tick only ticks.
     click_on(yard, "TName", "WarRoom");
     OA_CHECK(yard.on("bymetaleave") && yard.text("Message") == kLeaveText);
+    OA_CHECK(yard.text("DontShowCaption") == "Don't show me this again.");
     const Way leave_ways[] = {{"Ok", "bywarconsole"}, {"Cancel", "bymetaconsole"}};
     walk(yard, "bymetaleave", kLeaveControls, leave_ways, [&](std::string_view name) {
         if (name == "Ok") {

@@ -165,8 +165,8 @@ void fill_menu(Widget& root, int32_t x, int32_t y, std::span<const std::string> 
         if (line == nullptr)
             continue;
         line->frames.clear();
-        line->sounds.resize(1);
-        line->sounds.front().name.text = "menubutton.wav";
+        line->sounds.assign(ops::face::button_count, {});
+        line->sounds[ops::face::press_sound].name.text = "menubutton.wav";
         Widget text;
         text.kind = Kind::static_widget;
         text.name.text = words;
@@ -311,6 +311,57 @@ bool WayOut::show(Widget& root, bool waiting, uint32_t clock_ms) const {
     const int32_t frame =
         waiting ? first_turn + static_cast<int32_t>(clock_ms / turn_ms % turns) : rest_;
     return std::exchange(*picture, frame) != frame;
+}
+
+bool AdBanner::show(Widget& root, int32_t pictures, uint32_t clock_ms) {
+    // The original counts 900 ticks of a 30 Hz clock for each picture, and
+    // takes turns among the first four.
+    constexpr uint32_t turn_ms = 30'000;
+    constexpr int32_t most_pictures = 4;
+    Widget* strip = find(root, "AdBanner");
+    if (strip == nullptr || pictures <= 0 || strip->state < 0)
+        return false;
+    if (!began_)
+        began_ = clock_ms;
+    const uint32_t turn = (clock_ms - *began_) / turn_ms;
+    const auto shown = static_cast<uint32_t>(std::min(pictures, most_pictures));
+    const auto picture = static_cast<int32_t>(turn == 0 ? 0 : (turn - 1) % shown);
+    const auto face = static_cast<std::size_t>(strip->state);
+    if (strip->frames.size() <= face)
+        strip->frames.resize(face + 1);
+    auto& frame = strip->frames[face];
+    if (frame.gaf.text == file && frame.frame == picture)
+        return false;
+    frame.gaf = {static_cast<int32_t>(file.size()), std::string(file)};
+    frame.sequence = {static_cast<int32_t>(sequence.size()), std::string(sequence)};
+    frame.frame = picture;
+    return true;
+}
+
+void label_tick(Widget& root, const Widget& tick, std::string_view name, std::string_view words) {
+    constexpr int32_t gap = 19, left = 1;
+    Widget label;
+    label.kind = Kind::static_widget;
+    label.name.text = name;
+    label.x = tick.x + gap;
+    label.y = tick.y;
+    label.width = tick.width;
+    label.height = tick.height;
+    label.font.name.text = tick.font.name.text;
+    caption(label, words, left);
+    root.children.push_back(std::move(label));
+}
+
+void show_logo(Widget& cell, std::string_view side, int32_t colour) {
+    constexpr int32_t colours = 10;
+    // Each state shows the logo of its own number. The first two are no player's.
+    constexpr int32_t first = 2;
+    cell.state = first + (colour >= 0 && colour < colours ? colour : 0);
+    cell.frames.resize(first + colours);
+    auto& frame = cell.frames[static_cast<std::size_t>(cell.state)];
+    frame.gaf.text = "teamlogos.gaf";
+    frame.sequence.text = std::string(side) + "team";
+    frame.frame = cell.state;
 }
 
 Widget* control_at(Widget& root, int32_t x, int32_t y) {

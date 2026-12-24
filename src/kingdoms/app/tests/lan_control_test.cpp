@@ -1925,6 +1925,28 @@ void test_fixed_steps_wait_for_the_owner(
 
 /// Real 2-room loopback: changes to map features, damage to them and a unit given to a player
 /// of the other machine all reach the other machine's battle.
+/// Players in the battle room measure the way to each other before any match.
+void test_loopback_room_pings() {
+    constexpr std::array<const char*, 2> names{"Host", "Join"};
+    std::vector<std::unique_ptr<LoopbackNode>> nodes;
+    OA_CHECK(settle_loopback_rooms(nodes, names, "RoomPings2", 113));
+    if (nodes.size() != 2)
+        return;
+    // No round trip takes less than no time, so a changed value is a measured one.
+    constexpr int32_t unmeasured = -1;
+    const auto other = [&](std::size_t node) -> KingdomsPlayer& {
+        auto& room = *nodes[node]->room;
+        return app::LoadProbe::game(room).players[seat_named(room, names[1 - node])];
+    };
+    other(0).clock_delta = other(1).clock_delta = unmeasured;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (std::chrono::steady_clock::now() < deadline &&
+           (other(0).clock_delta == unmeasured || other(1).clock_delta == unmeasured))
+        for (auto& node : nodes)
+            OA_CHECK(node->room->poll(true).empty());
+    OA_CHECK(other(0).clock_delta >= 0 && other(1).clock_delta >= 0);
+}
+
 void test_loopback_map_changes_over_wire(
     const oa::AssetStore* artwork, const languages::TranslationTable* labels
 ) {
@@ -2498,6 +2520,7 @@ int main(int argc, char** argv) {
     test_loopback_three_rooms_stall_drop(artwork, labels);
     test_loopback_three_rooms_socket_close(artwork, labels);
     test_loopback_map_download_over_wire();
+    test_loopback_room_pings();
     test_loopback_integrity_record_over_wire(artwork, labels);
     test_loopback_map_changes_over_wire(artwork, labels);
     test_play_that_overtakes_the_loading(artwork, labels);

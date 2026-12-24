@@ -99,6 +99,8 @@ constexpr int32_t kTicked = 4;
 
 /// Captions: at the left, centred between top and bottom.
 constexpr int32_t kLeft = 1;
+/// Captions: broken into lines, centred both ways.
+constexpr int32_t kWrapped = 0x10;
 
 constexpr int32_t kNameLimit = 15;
 constexpr int32_t kMessageLimit = 255;
@@ -166,19 +168,6 @@ shown::DialogueIcon person_picture(const screens::ChatPlayer& player, bool crusa
     const auto pictures = kingdoms_ui_screens_by_battles::rank_pictures(ranked);
     const int32_t last = (ranked ? kCrusadesRankPictures : kRankPictures) - 1;
     return {pictures.file, pictures.name, std::min(number, last)};
-}
-
-/// Makes a caption that takes no press.
-Widget label(std::string_view name, const Widget& place, std::string_view font) {
-    Widget w;
-    w.kind = Kind::static_widget;
-    w.name.text = name;
-    w.x = place.x;
-    w.y = place.y;
-    w.width = place.width;
-    w.height = place.height;
-    w.font.name.text = font;
-    return w;
 }
 
 /// Puts a text in an entry.
@@ -907,11 +896,7 @@ struct WarConsole::State {
         if (tick == nullptr)
             return;
         reply = *tick;
-        constexpr int32_t caption_gap = 19;
-        Widget words = label(kReplyCaption, reply, reply.font.name.text);
-        words.x += caption_gap;
-        panels::caption(words, "", kLeft);
-        panel.children.push_back(std::move(words));
+        panels::label_tick(panel, reply, kReplyCaption, "");
         messages.front().fresh = true;
     }
 
@@ -919,7 +904,8 @@ struct WarConsole::State {
         MessageBox& box = messages.front();
         if (!std::exchange(box.fresh, false))
             return false;
-        panels::recaption(panel, "Message", box.text);
+        if (Widget* message = panels::find(panel, "Message"))
+            panels::caption(*message, box.text, kWrapped);
         panels::recaption(panel, kReplyCaption, box.sender != 0 ? reply.help.text.text : "");
         if (Widget* tick = panels::find(panel, "Reply")) {
             *tick = reply;

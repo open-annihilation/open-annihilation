@@ -53,6 +53,7 @@ struct Stage {
     bool changed{}; ///< the last frame is to be drawn
     /// Returns the dialogue in front now; empty when it is always `dialogue`.
     std::function<mp::WarRoomDialogue*()> live_dialogue{};
+    mutable oa::kingdoms::app::fixture::CutWords reader;
     mp::Screens screens;
 
     /// Opens the multiplayer screens and presses their way into the Boneyards.
@@ -67,7 +68,7 @@ struct Stage {
         std::function<void(uint32_t)> frame,
         std::function<mp::WarRoomDialogue*()> live = nullptr
     )
-        : dialogue(shown), feed(std::move(frame)), live_dialogue(std::move(live)),
+        : dialogue(shown), feed(std::move(frame)), live_dialogue(std::move(live)), reader(files),
           screens(files, settings(files)) {
         (void)screens.activate(place("Boneyards"));
         OA_CHECK(screens.current() == "byupdateconsole");
@@ -104,6 +105,7 @@ struct Stage {
     }
 
     /// Tells whether a screen is the one in front, and prints both when not.
+    /// All of the screen's words must be there to read.
     ///
     /// @param screen the screen's name
     [[nodiscard]] bool on(std::string_view screen) const {
@@ -114,7 +116,19 @@ struct Stage {
                 std::string(screens.current()).c_str(),
                 std::string(screen).c_str()
             );
+        const auto unread = cut();
+        if (!unread.empty())
+            std::fprintf(stderr, "on %s: %s\n", std::string(screen).c_str(), unread.c_str());
+        OA_CHECK(unread.empty());
         return screens.current() == screen;
+    }
+
+    /// Returns the first words on the screen that are cut or missing; empty when all can be read.
+    [[nodiscard]] std::string cut() const {
+        for (const Widget& panel : screens.panels())
+            if (auto unread = reader.find(panel); !unread.empty())
+                return unread;
+        return {};
     }
 
     /// Finds a control of the panels on the screen, the front one first.

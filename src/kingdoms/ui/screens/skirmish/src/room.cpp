@@ -46,7 +46,6 @@ constexpr uint8_t computer = 2;
 constexpr uint8_t remote = 3;
 constexpr uint8_t no_colour = 255;
 constexpr uint8_t ready = 0x20;
-constexpr int32_t stage_base = 2;
 constexpr int32_t unchecked = 3;
 constexpr int32_t checked = 4;
 constexpr int32_t regular_limit = 200;
@@ -327,13 +326,7 @@ struct Room::State {
                 label[i] = static_cast<char>(label[i] + ('a' - 'A'));
         set_caption(side, label.c_str());
         team.state = multiplayer::team_stage_base + info_alliance_mark(player).mark;
-        colour.state = stage_base + player.colour;
-        colour.frames.resize(stage_base + OA_KINGDOMS_PLAYER_COUNT);
-        auto& frame = colour.frames[static_cast<size_t>(colour.state)];
-        frame.gaf.text = "teamlogos.gaf";
-        frame.sequence.text = std::string(faction.nameprefix) + "team";
-        // Each state shows the logo of its own number. The first two are no player's.
-        frame.frame = colour.state;
+        gui::panel::show_logo(colour, faction.nameprefix, player.colour);
     }
 
     enum Rule : size_t {

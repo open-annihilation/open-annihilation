@@ -148,6 +148,9 @@ struct Session {
     /// Measures a line in a font file as a label draws it, in any script. Null
     /// leaves the War Room's names and entries uncut.
     std::function<int32_t(const char* font, const std::string& text)> text_width{};
+    /// Measures the height a label of this width needs to show every line of a
+    /// text. Null leaves the message boxes as their files have them.
+    std::function<int32_t(const char* font, const std::string& text, int32_t width)> text_height{};
     /// Counts the pictures of an installed file's sequence. Null shows no
     /// pictures in the War Room's lists.
     std::function<int32_t(const DialogueIcon&)> picture_frames{};

@@ -270,6 +270,66 @@ void check_way_out() {
     OA_CHECK(!way_out.show(other, true, 0));
 }
 
+/// The strip starts with the first picture, keeps it for two turns, and then
+/// goes round the first four.
+void check_ad_banner() {
+    constexpr unsigned turn_ms = 30'000, began = 5'000;
+    Widget root;
+    root.children.push_back(control(Kind::static_widget, "AdBanner", 0, 26));
+    panel::AdBanner banner;
+    OA_CHECK(!banner.show(root, 0, began) && root.children[0].frames.empty());
+    const auto shown = [&] {
+        const auto& strip = root.children[0];
+        return strip.frames.at(static_cast<std::size_t>(strip.state));
+    };
+    OA_CHECK(banner.show(root, 4, began));
+    OA_CHECK(shown().gaf.text == "png banners/BYAdBanners.tsf");
+    OA_CHECK(shown().sequence.text == "BYAdBanners" && shown().frame == 0);
+    const int pictures[] = {0, 0, 1, 2, 3, 0, 1};
+    for (unsigned turn = 1; turn < std::size(pictures); ++turn) {
+        const bool changes = pictures[turn] != pictures[turn - 1];
+        OA_CHECK(!banner.show(root, 4, began + turn * turn_ms - 1));
+        OA_CHECK(banner.show(root, 4, began + turn * turn_ms) == changes);
+        OA_CHECK(shown().frame == pictures[turn]);
+    }
+    // Another console shows the picture whose turn it is.
+    Widget next;
+    next.children.push_back(control(Kind::static_widget, "AdBanner", 0, 26));
+    OA_CHECK(banner.show(next, 4, began + 3 * turn_ms));
+    OA_CHECK(next.children[0].frames.at(raised).frame == 2);
+    Widget other = panel_with_slider();
+    OA_CHECK(!banner.show(other, 4, began));
+}
+
+/// A tick's words stand beside it, and a press on the tick still finds the tick.
+void check_tick_label() {
+    Widget root;
+    Widget tick = control(Kind::check_box, "DontShow", 171, 171);
+    tick.width = 215;
+    tick.height = 20;
+    tick.font.name.text = "lombardic (cd).gaf";
+    root.children.push_back(tick);
+    panel::label_tick(root, tick, "Words", "Don't show me this again.");
+    const Widget& words = root.children.at(1);
+    OA_CHECK(words.kind == Kind::static_widget && words.name.text == "Words");
+    OA_CHECK(words.x == tick.x + 19 && words.y == 171 && words.width == 215 && words.height == 20);
+    OA_CHECK(words.font.name.text == "lombardic (cd).gaf");
+    OA_CHECK(words.texts.at(0).text.text == "Don't show me this again.");
+    OA_CHECK(words.texts.at(0).alignment == 1);
+}
+
+/// A row's logo is its side's, in the player's colour. Without a colour it is the first.
+void check_logo() {
+    Widget cell = control(Kind::stage_button, "PlayerColor", 290, 61);
+    const int states[][2] = {{0, 2}, {9, 11}, {10, 2}, {255, 2}};
+    for (const auto& [colour, state] : states) {
+        panel::show_logo(cell, "tar", colour);
+        const auto& frame = cell.frames.at(static_cast<std::size_t>(state));
+        OA_CHECK(cell.state == state && frame.frame == state);
+        OA_CHECK(frame.gaf.text == "teamlogos.gaf" && frame.sequence.text == "tarteam");
+    }
+}
+
 /// Reference 0 names nothing, a text has a byte before it and a zero after it, and every byte
 /// can be used.
 void check_records() {
@@ -789,6 +849,9 @@ int main() {
     check_point();
     check_faces();
     check_way_out();
+    check_ad_banner();
+    check_tick_label();
+    check_logo();
     check_records();
     check_slider_lookup();
     check_placing();

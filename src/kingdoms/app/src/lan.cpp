@@ -313,6 +313,7 @@ struct LanRoom::Room : MatchState {
     std::string problem{};
     uint32_t began{};
     uint32_t load_stamp{};
+    std::optional<uint32_t> room_pinged{}; ///< when the open room last measured the way
     const media::video::DisplayTables* load_display{};
     media::video::ClockHooks load_clock{};
     std::vector<std::vector<uint8_t>> sent_records;
@@ -2139,6 +2140,22 @@ struct LanRoom::Room : MatchState {
 
     /// A group reply can share a frame with settings. Advance every satisfied
     /// transition before waiting for another packet.
+    /// Measures the way to the other players while the room is open.
+    ///
+    /// The display clock starts with loading, so the room counts its own time.
+    void ping_room() {
+        constexpr uint32_t milliseconds = 1000, pulses = 30;
+        constexpr uint32_t between = OA_KINGDOMS_NET_PING_STEP * milliseconds / pulses;
+        const auto now = sock::host_now_ms(&socket);
+        if (!remote_id || (room_pinged && now - *room_pinged < between))
+            return;
+        room_pinged = now;
+        const auto stamp = game.ping_stamp;
+        game.ping_stamp = scaled_clock() - OA_KINGDOMS_NET_PING_STEP - 1;
+        records::net_send_ping(match);
+        game.ping_stamp = stamp;
+    }
+
     bool advance() {
         if (stage == LanStage::waiting) {
             if (!admit())
@@ -2558,6 +2575,8 @@ std::string LanRoom::poll(bool interactive) {
     if (!room->advance())
         return room->problem.empty() ? "The players could not agree on the Kingdoms battle room."
                                      : room->problem;
+    if (stage() >= LanStage::seated && stage() < LanStage::starting)
+        room->ping_room();
     return {};
 }
 

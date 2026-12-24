@@ -1296,10 +1296,7 @@ void check_web_console(const oa::AssetStore& files) {
         OA_CHECK(words(web, "Address").empty());
         dialogue.opened(web, files);
         OA_CHECK(words(web, "Address") == kPageHost);
-        OA_CHECK(
-            panel::find(web, "Okay")->help.text.text ==
-            "Open register.coreprime.net in your browser"
-        );
+        OA_CHECK(panel::find(web, "Okay")->help.text.text == "Open this page in your browser");
         OA_CHECK(!dialogue.refresh(web, files) && panel::find(web, "Okay")->state == 2);
         for (const char* part : {"InGame", "InGameEdge", "InGameFace", "InGameLabel"})
             OA_CHECK((panel::find(web, part)->width > 0) == (beta != 0));
@@ -1893,7 +1890,7 @@ void check_web_console_on_screens(oa::AssetStore& files) {
         OA_CHECK(Browser::opened.empty());
         const room::Point okay = stage.centre("Okay");
         stage.screens.hover(okay.x, okay.y);
-        OA_CHECK(stage.text("HelpText") == "Open register.coreprime.net in your browser");
+        OA_CHECK(stage.text("HelpText") == "Open this page in your browser");
         stage.click("Okay");
         OA_CHECK(Browser::opened == Rows{std::string(kPage)} && stage.on(shell::kRegisterScreen));
         stage.key(room::kEnter);

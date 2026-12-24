@@ -196,6 +196,52 @@ class WayOut {
     int32_t rest_{}; ///< the picture while nothing is awaited
 };
 
+/// The strip at the top of an online console, whose installed pictures take turns.
+///
+/// The service no longer has advertisements to show. The strip shows the
+/// game's own pictures, as Total Annihilation's does without a list of them.
+class AdBanner {
+  public:
+
+    /// The installed picture list and its sequence.
+    static constexpr std::string_view file = "png banners/BYAdBanners.tsf";
+    static constexpr std::string_view sequence = "BYAdBanners";
+
+    /// Shows the picture whose turn it is.
+    ///
+    /// @quirk The first picture stays for two turns when the strip starts.
+    ///
+    /// @param[in,out] root the console's panel; nothing happens when it has no strip
+    /// @param pictures how many pictures are installed; none leaves the strip as it is
+    /// @param clock_ms a running clock, in milliseconds
+    /// @return true when the strip shows another picture
+    bool show(formats::gui::Widget& root, int32_t pictures, uint32_t clock_ms);
+
+  private:
+
+    std::optional<uint32_t> began_{}; ///< the clock when the strip first showed
+};
+
+/// Puts the words of a check box beside its tick, as a caption of their own.
+///
+/// @param[in,out] root the panel, which gets the caption after its other controls
+/// @param tick the check box, whose place and font the words take
+/// @param name the caption's name
+/// @param words what it says
+void label_tick(
+    formats::gui::Widget& root,
+    const formats::gui::Widget& tick,
+    std::string_view name,
+    std::string_view words
+);
+
+/// Shows a player's logo in the colour cell of a battle room's row.
+///
+/// @param[in,out] cell the row's PlayerColor control
+/// @param side the start of the side's file names, such as "ara"
+/// @param colour the player's colour; one not given yet shows the first
+void show_logo(formats::gui::Widget& cell, std::string_view side, int32_t colour);
+
 /// Finds the control under a point as the toolkit does: the last one of the
 /// panel that is shown and holds it, its far edges included.
 ///
