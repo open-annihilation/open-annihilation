@@ -282,6 +282,9 @@ void Runtime::check_profile_texts() {
         ending_shown = ending_shown || eliminated.ends_with(std::string(" ") + ending);
     }
     require(ending_shown, "the elimination line reads \"" + eliminated + '"');
+    // A tick's error is for the game's log, not for the player.
+    report_match_tick_error("an error the profile text check makes up");
+    require(last_line() == eliminated, "a tick's error is shown as \"" + last_line() + '"');
     // The question a request to close the window asks, answered No.
     request_match_close();
     std::string title;

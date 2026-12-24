@@ -824,10 +824,9 @@ struct Extension {
     /// bit of Game.sim_run_flags is set, nor while the in-game menu, or the
     /// preferences it opens, hold a match played on this machine alone; they
     /// hold no shared match (extension_state::shared_match), which goes on
-    /// beneath them (Runtime::match_running). Its error is reported: as a
-    /// simulation error on standard error (the game's log when it plays) and
-    /// on the console; the frame's remaining steps are dropped and the match
-    /// runs on.
+    /// beneath them (Runtime::match_running). Its error is reported as a
+    /// simulation error on standard error (the game's log when it plays); the
+    /// frame's remaining steps are dropped and the match runs on.
     ///
     /// @param context Extension::context
     /// @param[in,out] runtime the running app
@@ -916,8 +915,8 @@ struct Extension {
     ///
     /// Called each time the engine builds the message log's hooks, after it
     /// fills its own: to post to the running match's message log (console
-    /// lines, chat, unit reports, simulation errors, an elimination during
-    /// a tick), to cycle the reported units or to change the game speed.
+    /// lines, chat, unit reports, an elimination during a tick), to cycle the
+    /// reported units or to change the game speed.
     /// Their context is the runtime. Its error is reported (file header),
     /// on standard error alone, and the line is posted with the engine's own
     /// hooks: what the hook set before it threw is dropped for that call.

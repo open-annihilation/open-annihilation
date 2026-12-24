@@ -6,6 +6,7 @@
 // paralyzer hit stops a unit firing and taking orders for the clamped
 // duration while it keeps steering along a route it already had.
 #include "combat_fixture.hpp"
+#include "oa/sim/match_runtime/construction_orders.hpp"
 #include "oa/sim/weapon_execution/weapon_launch.hpp"
 
 #include <cstdint>
@@ -274,6 +275,43 @@ void dead_unit_leaves_an_empty_slot() {
     std::cout << "dead unit leaves an empty slot passed\n";
 }
 
+// A guard attacks whoever last hit the unit it guards. When that attacker has
+// died before the guard gets to it, the guard has nobody to attack: it goes on
+// guarding, it does not fire at the empty slot, and the match has no error to
+// report.
+void guard_lets_a_dead_attacker_be() {
+    for (const bool dies : {false, true}) {
+        Fixture f;
+        auto& guarded = f.spawn(0, 64, 64);
+        auto& guard = f.spawn(0, 96, 64);
+        auto& attacker = f.spawn(1, 160, 64);
+        auto& killer = f.spawn(0, 64, 200);
+        // The guarded unit holds its fire, and so does the killer.
+        guarded.record.flags &= ~OA_UNIT_FLAG_FIRE_ORDER_MASK;
+        killer.record.flags &= ~OA_UNIT_FLAG_FIRE_ORDER_MASK;
+        (void)f.match->issue_guard(guard.unit_index, guarded.unit_index, false);
+        f.run(2);
+        CHECK(head_is(guard, sim::match_runtime::follow_ground_kind));
+        const auto shots = f.shots_from(guard);
+        f.match->apply_damage_event(guarded, &attacker, 1, weapon_hit, 0);
+        CHECK(guarded.record.last_attacker_id == attacker.unit_index);
+        if (dies)
+            kill(f, attacker, killer);
+        f.run(1);
+        if (!dies) {
+            CHECK(head_is(guard, attack_chase_order));
+            continue;
+        }
+        CHECK(guarded.record.last_attacker_id == attacker.unit_index);
+        CHECK(head_is(guard, sim::match_runtime::follow_ground_kind));
+        CHECK(guard.unit->primary->next == nullptr);
+        f.run(60);
+        CHECK(head_is(guard, sim::match_runtime::follow_ground_kind));
+        CHECK(f.shots_from(guard) == shots);
+    }
+    std::cout << "guard lets a dead attacker be passed\n";
+}
+
 } // namespace
 
 int main() {
@@ -287,6 +325,7 @@ int main() {
         direct_hit_marks_the_shooter();
         last_unit_death_is_reported();
         dead_unit_leaves_an_empty_slot();
+        guard_lets_a_dead_attacker_be();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

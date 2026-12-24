@@ -2393,16 +2393,10 @@ void Runtime::report_match_tick_error(std::string_view message) {
     const auto line =
         status_ + (tick_error_repeats_ > 1 ? " (x" + std::to_string(tick_error_repeats_) + ")"
                                            : std::string());
+    // It says nothing to a player, so it stays out of the messages over the
+    // battlefield.
     std::cerr << "simulation error: " << line << '\n';
-    // The error takes as many lines of the match's log as it needs: one line
-    // holds 63 characters, too few for the unit, script and code word an
-    // error names.
-    const auto shown = "Simulation error: " + line;
-    if (match_)
-        oa::sim::messages::post_wrapped(
-            match_->state(), shown.c_str(), oa::sim::messages::kind_status, message_hooks()
-        );
-    status_ = shown;
+    status_ = "Simulation error: " + line;
 }
 
 void Runtime::report_data_fault(const std::string& line) {

@@ -280,6 +280,9 @@ class TargetHost final : public sim::combat_state::IntelligenceHost,
         const sim::combat_state::TargetUnit* target,
         const std::array<uint32_t, 3>*
     ) override {
+        // No order is given on a dead unit, whose slot has no type left to read.
+        if (target && !(slot(target->identity).unit->flags & OA_UNIT_FLAG_LIVE))
+            return 0;
         auto& from = slot(source.identity);
         const auto& definition = *match.fields(from).definition;
         const auto& weapons = match.weapons_[from.unit_index];

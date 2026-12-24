@@ -1964,9 +1964,10 @@ class Runtime final : public menu::Host,
 
     /// Reports a failed match tick; the tick is skipped rather than stopping the match.
     ///
-    /// The message goes to the status line, standard error (the game's log
-    /// when it plays) and the match message log. Repeats of the same message are counted and reported
-    /// only when the count reaches a power of two.
+    /// The message goes to the status line and standard error (the game's log
+    /// when it plays), and never to the messages over the battlefield. Repeats
+    /// of the same message are counted and reported only when the count
+    /// reaches a power of two.
     ///
     /// @param message the tick's error
     void report_match_tick_error(std::string_view message);
@@ -21821,8 +21822,8 @@ class Runtime final : public menu::Host,
     /// The kills board's new-leader line and an elimination line posted to
     /// the log, and the question a request to close the window asks, are the
     /// profile's strings.message texts where they differ from 3.1c's, else
-    /// the engine's own in English. The question is answered No. Throws
-    /// std::runtime_error on a failure.
+    /// the engine's own in English. The question is answered No. A tick's
+    /// error adds no line to the log. Throws std::runtime_error on a failure.
     void check_profile_texts();
 
     /// Types every cheat 3.1c registers through the chat line and checks what
