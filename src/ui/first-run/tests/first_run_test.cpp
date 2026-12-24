@@ -621,11 +621,14 @@ void check_centred_language() {
         "de=~de-next~;\n"
         "fr=~fr-next~;\n"
         "}\n"
-        "[Other languages download from Core Prime. The first download makes a random install "
-        "ID, which a later step explains.]\n"
+        "[Other languages download from Core Prime.]\n"
         "{\n"
         "de=~de-note~;\n"
         "fr=~fr-note~;\n"
+        "}\n"
+        "[The first download makes a random install ID, which a later step explains.]\n"
+        "{\n"
+        "fr=~fr-install~;\n"
         "}\n";
     oa::data::languages::InterfaceText catalogue;
     OA_CHECK(catalogue.add(catalogue_text));
@@ -672,7 +675,7 @@ void check_centred_language() {
     oa::ui::first_run::bind(session);
     const auto waiting = oa::ui::first_run::lay_out(session, frame, nullptr);
     OA_CHECK(next_caption(waiting) == "~fr-next~");
-    OA_CHECK(shows_line(waiting, "~fr-note~"));
+    OA_CHECK(shows_line(waiting, "~fr-note~ ~fr-install~"));
     OA_CHECK(!shows_line(waiting, "~de-note~"));
     OA_CHECK(&oa::data::languages::interface_language() == french);
 
@@ -801,7 +804,7 @@ void check_game_column() {
         fuller.title = "setup-full.exe";
         fuller.detail = "~/Downloads";
         fuller.mark = SourceMark::gog;
-        fuller.footnote = "1.0 GB";
+        fuller.bytes = 1'040'000'000;
         fuller.chips = {
             SourceChip{"Total Annihilation 3.1c", true},
             SourceChip{"Campaign", true},
@@ -813,7 +816,7 @@ void check_game_column() {
         thinner.title = "setup-thin.exe";
         thinner.detail = "~/Downloads";
         thinner.mark = SourceMark::gog;
-        thinner.footnote = "1.0 GB";
+        thinner.bytes = 303'000'000;
         thinner.chips = {
             SourceChip{"Total Annihilation 3.1c", true},
             SourceChip{"Music", true},
@@ -842,28 +845,9 @@ void check_game_column() {
         OA_CHECK(second->rect.y == first->rect.y + first->rect.height + metrics.padding);
         OA_CHECK(first->rect.height > oa::ui::kit::choice_card_height());
         OA_CHECK(!meets(first->rect, second->rect));
-        for (const oa::ui::kit::Item& item : scene.list.items) {
-            if (item.role != oa::ui::kit::Role::pill)
-                continue;
-            OA_CHECK(item.text.find("no ") == std::string::npos);
-            const bool in_first =
-                item.rect.x >= first->rect.x && item.rect.y >= first->rect.y &&
-                item.rect.x + item.rect.width <= first->rect.x + first->rect.width &&
-                item.rect.y + item.rect.height <= first->rect.y + first->rect.height;
-            const bool in_second =
-                item.rect.x >= second->rect.x && item.rect.y >= second->rect.y &&
-                item.rect.x + item.rect.width <= second->rect.x + second->rect.width &&
-                item.rect.y + item.rect.height <= second->rect.y + second->rect.height;
-            OA_CHECK(in_first || in_second);
-            const auto* pill = std::get_if<oa::ui::kit::PillLook>(&item.look);
-            OA_CHECK(pill != nullptr);
-            if (pill == nullptr)
-                continue;
-            if (in_first)
-                OA_CHECK(pill->state == oa::ui::kit::PillState::active);
-            if (in_second)
-                OA_CHECK(pill->state == oa::ui::kit::PillState::neutral);
-        }
+        // What a place holds is plain text, not something to press.
+        for (const oa::ui::kit::Item& item : scene.list.items)
+            OA_CHECK(item.role != oa::ui::kit::Role::pill);
         const oa::ui::kit::Control* locate =
             oa::ui::kit::control_of(scene.list, oa::ui::first_run::locate_id);
         OA_CHECK(locate != nullptr);
@@ -900,16 +884,8 @@ oa::ui::kit::ButtonStyle next_style(const oa::ui::first_run::Scene& scene) {
     return oa::ui::kit::ButtonStyle::plain;
 }
 
-/// The y of the first item whose text is `words`, or -1.
-int32_t line_y(const oa::ui::first_run::Scene& scene, std::string_view words) {
-    for (const oa::ui::kit::Item& item : scene.list.items) {
-        if (item.text == words)
-            return item.rect.y;
-    }
-    return -1;
-}
-
-/// A finished copy reads 100%, lists only the bundles it holds, and counts down.
+/// A finished copy says so, with its size and that it was checked, names what
+/// is not a plain match, and counts down.
 void check_copying_layout() {
     oa::ui::kit::Frame frame;
     frame.area = {0, 0, 1280, 720};
@@ -920,7 +896,7 @@ void check_copying_layout() {
     session.model.leave = Leave::quit;
     session.model.step = Step::copying;
     session.model.copy.from = "GOG";
-    session.model.copy.overall = "38 of 38 · 100%";
+    session.model.copy.overall = "303 MB copied";
     session.model.copy.done = 1000;
     session.model.copy.whole = 1000;
     session.model.copy.checked = true;
@@ -928,16 +904,16 @@ void check_copying_layout() {
     session.copy_continue_ms = 3000;
 
     oa::ui::first_run::CopyBundle base;
-    base.name = "Total Annihilation";
-    base.file = "rev31.gp3";
+    base.name = "Total Annihilation 3.1c";
     base.amount = "All files match";
+    base.bytes = base.bytes_done = 219'000'000;
     base.done = 1000;
     base.whole = 1000;
     base.phase = oa::ui::first_run::CopyPhase::done;
     oa::ui::first_run::CopyBundle music;
     music.name = "Music";
-    music.file = "music/9.mp3";
     music.amount = "17 of 18 tracks";
+    music.bytes = music.bytes_done = 84'000'000;
     music.done = 1000;
     music.whole = 1000;
     music.phase = oa::ui::first_run::CopyPhase::done;
@@ -948,17 +924,16 @@ void check_copying_layout() {
     const auto finished = oa::ui::first_run::lay_out(session, frame, nullptr);
     OA_CHECK(next_caption(finished) == "Continue · 3");
     OA_CHECK(next_style(finished) == oa::ui::kit::ButtonStyle::accent);
-    OA_CHECK(shows_line(finished, "38 of 38 · 100%"));
-    OA_CHECK(shows_line(finished, "All files match"));
+    OA_CHECK(finished.title_text == "Total Annihilation is ready");
+    OA_CHECK(shows_line(finished, "303 MB copied"));
+    OA_CHECK(shows_line(finished, "Every file was checked."));
+    // One line for all that match; each part keeps its own size.
+    OA_CHECK(!shows_line(finished, "All files match"));
+    OA_CHECK(shows_line(finished, "219 MB") && shows_line(finished, "84 MB"));
     OA_CHECK(shows_line(finished, "17 of 18 tracks"));
-    OA_CHECK(!shows_line(finished, "music/9.mp3"));
-    OA_CHECK(!shows_line(finished, "rev31.gp3"));
-    OA_CHECK(!shows_line(finished, "Total Annihilation demo"));
-    const int32_t overall_y = line_y(finished, "38 of 38 · 100%");
-    const int32_t verdict_y = line_y(finished, "All files match");
-    OA_CHECK(overall_y >= 0 && verdict_y > overall_y);
+    // What a stopped copy does is not said of one that has ended.
+    OA_CHECK(!shows_line(finished, "If OA stops, the copy carries on from here next time."));
     bool panel = false;
-    bool rule = false;
     int32_t panel_width = 0;
     for (const oa::ui::kit::Item& item : finished.list.items) {
         if (item.role == oa::ui::kit::Role::fill && item.colour == oa::ui::kit::colour::list) {
@@ -967,11 +942,8 @@ void check_copying_layout() {
         }
         if (item.role == oa::ui::kit::Role::bevel && item.colour == oa::ui::kit::colour::edge_light)
             OA_CHECK(item.rect.width == panel_width || panel_width == 0);
-        if (item.role == oa::ui::kit::Role::rule)
-            rule = true;
     }
     OA_CHECK(panel);
-    OA_CHECK(rule);
     bool inner_bar = false;
     for (const oa::ui::kit::Item& item : finished.list.items) {
         if (item.role != oa::ui::kit::Role::progress || item.rect.height != 6)
@@ -990,14 +962,14 @@ void check_copying_layout() {
     session.model.copy.running = true;
     session.model.copy.verdict.clear();
     session.copy_continue_ms = -1;
-    session.model.copy.overall = "12 of 38 · 31%";
+    session.model.copy.overall = "94.9 MB of 303 MB · 31%";
     session.model.copy.bundles.front().phase = oa::ui::first_run::CopyPhase::copying;
-    session.model.copy.bundles.front().file = "rev31.gp3";
+    session.model.copy.bundles.front().bytes_done = 94'900'000;
     const auto running = oa::ui::first_run::lay_out(session, frame, nullptr);
     OA_CHECK(next_caption(running) == "Pause");
     OA_CHECK(next_style(running) == oa::ui::kit::ButtonStyle::plain);
-    OA_CHECK(shows_line(running, "rev31.gp3"));
-    OA_CHECK(!shows_line(running, "music/9.mp3"));
+    OA_CHECK(running.title_text == "Copying Total Annihilation");
+    OA_CHECK(shows_line(running, "94.9 MB of 219 MB"));
 
     session.model.copy.checked = true;
     session.model.copy.running = false;
@@ -1069,57 +1041,138 @@ void check_copying_layout() {
     OA_CHECK(!meets(skip->rect, next->rect));
 }
 
-/// A bundle's row stays the same height when its file line becomes the result.
-void bundle_row_keeps_its_height() {
-    oa::ui::kit::Frame frame;
-    frame.area = {0, 0, 1280, 720};
-    frame.size_class = oa::ui::kit::SizeClass::large;
+/// Where the parts of a copying step stand.
+///
+/// @param scene the layout
+/// @return the tops of its title, the whole copy's bar, the list and the names
+/// in it, and the line that says where the copies go
+std::vector<int32_t> standing(const oa::ui::first_run::Scene& scene) {
+    std::vector<int32_t> tops{scene.title.y};
+    for (const oa::ui::kit::Item& item : scene.list.items) {
+        if ((item.role == oa::ui::kit::Role::progress && item.rect.height == 8 &&
+             item.rect.width > 400) ||
+            item.role == oa::ui::kit::Role::bevel || item.text == "Total Annihilation 3.1c" ||
+            item.text == "Music" || item.text.starts_with("To Games"))
+            tops.push_back(item.rect.y);
+    }
+    return tops;
+}
 
+/// Nothing moves from the press of Copy the game to the check's end: each
+/// line has its place while it is empty, and a row its height in any phase.
+/// Each phase says what goes on, and only a copy takes Pause.
+void the_copy_stands_still() {
+    namespace first_run = oa::ui::first_run;
+    for (const auto& [wide, high] : {std::pair{640, 480}, std::pair{960, 540}}) {
+        const auto frame = first_run::setup_frame(wide, high, 100, true);
+        Session session;
+        session.model.walk = Walk::setup;
+        session.model.leave = Leave::quit;
+        session.model.step = Step::copying;
+        auto& copy = session.model.copy;
+        copy.from = "totala.dmg";
+        copy.running = true;
+        copy.opening = true;
+        copy.whole = 1000;
+        first_run::CopyBundle base;
+        base.name = "Total Annihilation 3.1c";
+        base.bytes = 219'000'000;
+        base.whole = 1000;
+        first_run::CopyBundle music = base;
+        music.name = "Music";
+        music.bytes = 84'000'000;
+        copy.bundles = {base, music};
+
+        // While the place opens: a word, a bar that moves, and Pause.
+        const auto opening = first_run::lay_out(session, frame, nullptr);
+        OA_CHECK(shows_line(opening, "Opening totala.dmg…"));
+        OA_CHECK(shows_line(opening, "219 MB") && shows_line(opening, "84 MB"));
+        OA_CHECK(first_run::moves_by_itself(session));
+        const auto moving_part = [](const first_run::Scene& scene) {
+            for (const oa::ui::kit::Item& item : scene.list.items) {
+                const auto* bar = std::get_if<oa::ui::kit::ProgressLook>(&item.look);
+                if (bar != nullptr && item.rect.height == 8 && bar->done > 0)
+                    return item.rect.x;
+            }
+            return int32_t{-1};
+        };
+        session.pulse_ms = 500;
+        const int32_t early = moving_part(first_run::lay_out(session, frame, nullptr));
+        session.pulse_ms = 900;
+        const int32_t late = moving_part(first_run::lay_out(session, frame, nullptr));
+        OA_CHECK(early >= 0 && late > early);
+
+        copy.opening = false;
+        copy.overall = "94.9 MB of 303 MB · 31%";
+        copy.done = 313;
+        copy.bundles[0].phase = first_run::CopyPhase::copying;
+        copy.bundles[0].bytes_done = 94'900'000;
+        copy.bundles[0].done = 433;
+        const auto unsaid = first_run::lay_out(session, frame, nullptr);
+        copy.remaining = "a few seconds left";
+        const auto said = first_run::lay_out(session, frame, nullptr);
+        OA_CHECK(shows_line(said, "a few seconds left"));
+        OA_CHECK(!first_run::moves_by_itself(session));
+
+        copy.paused = true;
+        const auto paused = first_run::lay_out(session, frame, nullptr);
+        OA_CHECK(shows_line(paused, "Paused") && !shows_line(paused, "a few seconds left"));
+        copy.paused = false;
+
+        copy.hashing = true;
+        copy.overall = "Checking the files… 40%";
+        const auto checking = first_run::lay_out(session, frame, nullptr);
+        OA_CHECK(shows_line(checking, "Checking the files… 40%"));
+        OA_CHECK(!shows_line(checking, "a few seconds left"));
+
+        copy.hashing = copy.running = false;
+        copy.checked = true;
+        copy.verdict = "All files match";
+        copy.overall = "303 MB copied";
+        copy.bundles[0].phase = copy.bundles[1].phase = first_run::CopyPhase::done;
+        copy.bundles[0].amount = "All files match";
+        copy.bundles[1].amount = "17 of 18 tracks";
+        copy.bundles[1].note = true;
+        const auto ended = first_run::lay_out(session, frame, nullptr);
+
+        const std::vector<int32_t> places = standing(opening);
+        OA_CHECK(places.size() == 6);
+        for (const auto* later : {&unsaid, &said, &paused, &checking, &ended})
+            OA_CHECK(standing(*later) == places);
+    }
+}
+
+/// Two copies one after the other: the step says which of the two this is,
+/// and, once it is checked, which game comes next.
+void a_copy_says_which_of_two_it_is() {
+    namespace first_run = oa::ui::first_run;
+    const auto frame = first_run::setup_frame(640, 480, 100, true);
     Session session;
     session.model.walk = Walk::setup;
-    session.model.leave = Leave::quit;
     session.model.step = Step::copying;
-    session.model.copy.running = true;
-    session.model.copy.checked = false;
-    oa::ui::first_run::CopyBundle base;
-    base.name = "Total Annihilation";
-    base.file = "rev31.gp3";
-    base.amount = "31%";
-    base.done = 300;
-    base.whole = 1000;
-    base.phase = oa::ui::first_run::CopyPhase::copying;
-    oa::ui::first_run::CopyBundle music;
-    music.name = "Music";
-    music.amount = "17 of 18 tracks";
-    music.done = 1000;
-    music.whole = 1000;
-    music.phase = oa::ui::first_run::CopyPhase::done;
-    music.note = true;
-    session.model.copy.bundles.push_back(std::move(base));
-    session.model.copy.bundles.push_back(std::move(music));
-
-    const auto copying = oa::ui::first_run::lay_out(session, frame, nullptr);
-    session.model.copy.bundles.front().phase = oa::ui::first_run::CopyPhase::done;
-    session.model.copy.bundles.front().amount = "All files match";
-    session.model.copy.bundles.front().file = "rev31.gp3";
-    const auto done = oa::ui::first_run::lay_out(session, frame, nullptr);
-
-    const int32_t copying_base = line_y(copying, "Total Annihilation");
-    const int32_t copying_music = line_y(copying, "Music");
-    const int32_t done_base = line_y(done, "Total Annihilation");
-    const int32_t done_music = line_y(done, "Music");
-    OA_CHECK(copying_base >= 0 && done_base >= 0);
-    OA_CHECK(copying_music - copying_base == done_music - done_base);
-    OA_CHECK(
-        line_y(copying, "rev31.gp3") == copying_base + oa::ui::kit::compact_metrics.regular_line
-    );
-    OA_CHECK(
-        line_y(done, "All files match") == done_base + oa::ui::kit::compact_metrics.regular_line
-    );
-    OA_CHECK(shows_line(copying, "31%"));
-    OA_CHECK(shows_line(done, "All files match"));
-    OA_CHECK(!shows_line(done, "rev31.gp3"));
-    OA_CHECK(!shows_line(done, "31%"));
+    auto& copy = session.model.copy;
+    copy.running = true;
+    OA_CHECK(!shows_line(first_run::lay_out(session, frame, nullptr), "Game 1 of 1"));
+    copy.games = 2;
+    copy.next_game = "Total Annihilation: Kingdoms";
+    auto scene = first_run::lay_out(session, frame, nullptr);
+    OA_CHECK(shows_line(scene, "Game 1 of 2"));
+    OA_CHECK(!shows_line(scene, "Every file was checked. Total Annihilation: Kingdoms is next."));
+    copy.running = false;
+    copy.checked = true;
+    copy.verdict = "All files match";
+    scene = first_run::lay_out(session, frame, nullptr);
+    OA_CHECK(shows_line(scene, "Every file was checked. Total Annihilation: Kingdoms is next."));
+    copy.game = 2;
+    copy.next_game.clear();
+    scene = first_run::lay_out(session, frame, nullptr);
+    OA_CHECK(shows_line(scene, "Game 2 of 2") && shows_line(scene, "Every file was checked."));
+    copy.verdict = "1 file differs";
+    copy.bundles.resize(1);
+    copy.bundles[0].phase = first_run::CopyPhase::differ;
+    scene = first_run::lay_out(session, frame, nullptr);
+    OA_CHECK(shows_line(scene, "1 file differs"));
+    OA_CHECK(!shows_line(scene, "Every file was checked."));
 }
 
 /// The band the step's words share, matching the screen's own band.
@@ -1149,8 +1202,9 @@ oa::ui::kit::Colour expected_floor() {
     };
 }
 
-/// The language step's floor is half a rule at every size, and the note says
-/// a later step explains the install ID.
+/// The language step's floor is half a rule at every size and leaves the
+/// window's own edge whole. The install ID is mentioned only while a language
+/// that would be downloaded is chosen, and nothing moves for it.
 void check_language_floor_and_note() {
     const oa::ui::kit::Colour floor = expected_floor();
     OA_CHECK(floor != oa::ui::kit::colour::rule);
@@ -1164,6 +1218,11 @@ void check_language_floor_and_note() {
         session.model.walk = Walk::setup;
         session.model.leave = Leave::quit;
         session.model.step = Step::language;
+        session.model.cards.push_back(named_card("en", "English"));
+        Card pack = named_card("eo", "Esperanto");
+        pack.kind = CardKind::pack;
+        session.model.cards.push_back(std::move(pack));
+        oa::ui::first_run::bind(session);
         const auto scene = oa::ui::first_run::lay_out(session, frame, nullptr);
         int rules = 0;
         std::string words;
@@ -1171,6 +1230,10 @@ void check_language_floor_and_note() {
             if (item.role == oa::ui::kit::Role::rule) {
                 ++rules;
                 OA_CHECK(item.colour == floor);
+                OA_CHECK(item.rect.x >= oa::ui::kit::compact_metrics.edge);
+                OA_CHECK(
+                    item.rect.x + item.rect.width <= size[0] - oa::ui::kit::compact_metrics.edge
+                );
             }
             if (!item.text.empty()) {
                 if (!words.empty())
@@ -1178,10 +1241,48 @@ void check_language_floor_and_note() {
                 words += item.text;
             }
         }
-        OA_CHECK(rules == 6 + 13);
-        OA_CHECK(words.find("next step") == std::string::npos);
-        OA_CHECK(words.find("later step") != std::string::npos);
+        OA_CHECK(rules == 6 + 11);
+        OA_CHECK(words.find("Other languages download from Core Prime.") != std::string::npos);
+        OA_CHECK(words.find("install ID") == std::string::npos);
+        Session chosen = session;
+        chosen.carousel.selected = 1;
+        const auto offered = oa::ui::first_run::lay_out(chosen, frame, nullptr);
+        std::string told;
+        for (const oa::ui::kit::Item& item : offered.list.items)
+            told += item.text + " ";
+        OA_CHECK(told.find("install ID") != std::string::npos);
+        OA_CHECK(told.find("later step") != std::string::npos);
+        OA_CHECK(offered.carousel.y == scene.carousel.y);
+        OA_CHECK(offered.carousel.height == scene.carousel.height);
     }
+}
+
+/// Each card names its language once and shows the same parts, and the two
+/// ways Chinese is written have a mark each.
+void the_language_cards_agree() {
+    const auto frame = oa::ui::first_run::setup_frame(1920, 1080, 100, true);
+    Session session;
+    session.model.walk = Walk::setup;
+    session.model.step = Step::language;
+    for (const char* tag : {"en", "de", "zh-Hans", "zh-Hant", "eo"}) {
+        Card card = named_card(tag, tag);
+        card.english_name = std::string(tag) == "en" ? "en" : "in English";
+        session.model.cards.push_back(std::move(card));
+    }
+    oa::ui::first_run::bind(session);
+    const auto scene = oa::ui::first_run::lay_out(session, frame, nullptr);
+    const oa::ui::kit::CarouselLook* look = nullptr;
+    for (const oa::ui::kit::Item& item : scene.list.items)
+        if (const auto* found = std::get_if<oa::ui::kit::CarouselLook>(&item.look))
+            look = found;
+    OA_CHECK(look != nullptr && look->cards.size() == 5);
+    if (look == nullptr || look->cards.size() != 5)
+        return;
+    OA_CHECK(look->cards[0].own_name == "en" && look->cards[0].english_name.empty());
+    OA_CHECK(look->cards[1].english_name == "in English");
+    OA_CHECK(look->cards[1].letters == "DE");
+    OA_CHECK(look->cards[2].letters == "SC" && look->cards[3].letters == "TC");
+    OA_CHECK(look->far_pills);
 }
 
 /// Compact leaves the picture well out. Regular and Large keep it.
@@ -1517,7 +1618,7 @@ Session seven_bundle_copy(int32_t copying) {
     session.model.leave = Leave::quit;
     session.model.step = Step::copying;
     session.model.copy.from = "setup_total_annihilation.exe";
-    session.model.copy.overall = "12 of 47 · 25%";
+    session.model.copy.overall = "260 MB of 1.04 GB · 25%";
     session.model.copy.done = 250;
     session.model.copy.whole = 1000;
     session.model.copy.running = true;
@@ -1534,14 +1635,14 @@ Session seven_bundle_copy(int32_t copying) {
         oa::ui::first_run::CopyBundle row;
         row.name = names[index];
         row.whole = 1000;
+        row.bytes = 100'000'000;
         if (index < copying) {
             row.phase = oa::ui::first_run::CopyPhase::done;
             row.done = 1000;
             row.amount = "All files match";
         } else if (index == copying) {
             row.phase = oa::ui::first_run::CopyPhase::copying;
-            row.file = "totala2.hpi";
-            row.amount = "31%";
+            row.bytes_done = 31'000'000;
             row.done = 310;
         }
         session.model.copy.bundles.push_back(std::move(row));
@@ -1549,13 +1650,31 @@ Session seven_bundle_copy(int32_t copying) {
     return session;
 }
 
-/// The copying step's list scrolls inside its panel, above the two lines
-/// under it, follows the bundle being copied, and stays where the player
-/// scrolls it until the step opens again.
+/// Finds the first row of the copying step's list that its panel cuts.
+///
+/// @param scene the layout
+/// @return the row's name; empty when every row shows whole or not at all
+std::string cut_row(const oa::ui::first_run::Scene& scene) {
+    for (const oa::ui::kit::Item& item : scene.list.items) {
+        const bool above = item.rect.y + item.rect.height <= item.clip.y;
+        const bool below = item.rect.y >= item.clip.y + item.clip.height;
+        if (item.role == oa::ui::kit::Role::text && item.clip.height > 0 && !shows_whole(item) &&
+            !above && !below)
+            return item.text;
+    }
+    return {};
+}
+
+/// The copying step's list scrolls inside its panel by whole rows, above the
+/// two lines under it, follows the bundle being copied, and stays where the
+/// player scrolls it until the step opens again.
 void check_copy_list_scrolls() {
     namespace kit = oa::ui::kit;
     namespace first_run = oa::ui::first_run;
-    const kit::Frame frame = first_run::setup_frame(640, 480, 100, true);
+    // Lower than a window can be, for seven rows fit the lowest.
+    kit::Frame frame = first_run::setup_frame(640, 480, 100, true);
+    OA_CHECK(first_run::lay_out(seven_bundle_copy(0), frame, nullptr).list_scroll.limit == 0);
+    frame.area.height = 400;
     Session session = seven_bundle_copy(0);
     first_run::Scene scene = first_run::lay_out(session, frame, nullptr);
     const kit::ScrollArea first = scene.list_scroll;
@@ -1564,7 +1683,7 @@ void check_copy_list_scrolls() {
     const kit::Item* note =
         text_item(scene, "If OA stops, the copy carries on from here next time.");
     const kit::Item* destination =
-        text_item(scene, "To Documents › Open Annihilation › Games and Expansions");
+        text_item(scene, "To Games and Expansions in Documents › Open Annihilation");
     OA_CHECK(note != nullptr && destination != nullptr);
     if (note == nullptr || destination == nullptr)
         return;
@@ -1590,8 +1709,17 @@ void check_copy_list_scrolls() {
     OA_CHECK(scene.list_scroll.offset > 0);
     const kit::Item* units = text_item(scene, "Units from the developer");
     OA_CHECK(units != nullptr && shows_whole(*units));
-    const kit::Item* file = text_item(scene, "totala2.hpi");
-    OA_CHECK(file != nullptr && shows_whole(*file));
+    const kit::Item* size = text_item(scene, "31 MB of 100 MB");
+    OA_CHECK(size != nullptr && shows_whole(*size));
+    OA_CHECK(cut_row(scene).empty());
+    // One row to the next.
+    const kit::Item* tactics = text_item(scene, "Battle Tactics");
+    const kit::Item* tunes = text_item(scene, "Music");
+    OA_CHECK(tactics != nullptr && tunes != nullptr);
+    if (tactics == nullptr || tunes == nullptr)
+        return;
+    const int32_t row = tunes->rect.y - tactics->rect.y;
+    OA_CHECK(scene.list_scroll.offset % row == 0);
 
     // The wheel scrolls it, and it stays there as the copy moves on.
     const int32_t followed = scene.list_scroll.offset;
@@ -1601,7 +1729,8 @@ void check_copy_list_scrolls() {
     session.model.copy.bundles[5].phase = oa::ui::first_run::CopyPhase::done;
     session.model.copy.bundles[6].phase = oa::ui::first_run::CopyPhase::copying;
     scene = first_run::lay_out(session, frame, nullptr);
-    OA_CHECK(scene.list_scroll.offset == followed - first_run::list_step);
+    OA_CHECK(scene.list_scroll.offset == followed - row);
+    OA_CHECK(cut_row(scene).empty());
 
     // Home, End, Page Down, Up and Down.
     std::ignore = first_run::key(session, scene, kit::Key::end);
@@ -1612,26 +1741,29 @@ void check_copy_list_scrolls() {
     OA_CHECK(scene.list_scroll.offset == 0);
     std::ignore = first_run::key(session, scene, kit::Key::page_down);
     scene = first_run::lay_out(session, frame, nullptr);
-    OA_CHECK(scene.list_scroll.offset == scene.list_scroll.page_step);
+    const int32_t paged = scene.list_scroll.offset;
+    OA_CHECK(paged > 0 && cut_row(scene).empty());
     std::ignore = first_run::key(session, scene, kit::Key::up);
     scene = first_run::lay_out(session, frame, nullptr);
-    OA_CHECK(scene.list_scroll.offset == scene.list_scroll.page_step - first_run::list_step);
+    OA_CHECK(scene.list_scroll.offset == paged - row);
     std::ignore = first_run::key(session, scene, kit::Key::down);
     scene = first_run::lay_out(session, frame, nullptr);
-    OA_CHECK(scene.list_scroll.offset == scene.list_scroll.page_step);
+    OA_CHECK(scene.list_scroll.offset == paged);
 
     // Dragging the list moves it with the pointer.
     const kit::Point inside{
         scene.list_scroll.view.x + 40, scene.list_scroll.view.y + scene.list_scroll.view.height / 2
     };
-    const int32_t before_drag = scene.list_scroll.offset;
+    std::ignore = first_run::key(session, scene, kit::Key::home);
+    scene = first_run::lay_out(session, frame, nullptr);
     std::ignore = first_run::pointer(session, scene, first_run::PointerKind::down, inside, 0, 1);
     OA_CHECK(session.copy_list.dragging && !session.copy_list.by_bar);
     std::ignore = first_run::pointer(
         session, scene, first_run::PointerKind::move, {inside.x, inside.y - 20}, 0, 1
     );
     scene = first_run::lay_out(session, frame, nullptr);
-    OA_CHECK(scene.list_scroll.offset == before_drag + 20);
+    OA_CHECK(session.copy_list.offset == 20);
+    OA_CHECK(scene.list_scroll.offset == row);
     std::ignore = first_run::pointer(
         session, scene, first_run::PointerKind::up, {inside.x, inside.y - 20}, 0, 1
     );
@@ -1644,12 +1776,13 @@ void check_copy_list_scrolls() {
     std::ignore = first_run::pointer(session, scene, first_run::PointerKind::down, grip, 0, 1);
     OA_CHECK(session.copy_list.dragging && session.copy_list.by_bar);
     std::ignore = first_run::pointer(
-        session, scene, first_run::PointerKind::move, {grip.x, grip.y + 10}, 0, 1
+        session, scene, first_run::PointerKind::move, {grip.x, grip.y + 60}, 0, 1
     );
     scene = first_run::lay_out(session, frame, nullptr);
-    OA_CHECK(scene.list_scroll.offset > before_thumb + 10);
+    OA_CHECK(session.copy_list.offset > before_thumb && cut_row(scene).empty());
+    OA_CHECK(scene.list_scroll.offset > before_thumb);
     std::ignore =
-        first_run::pointer(session, scene, first_run::PointerKind::up, {grip.x, grip.y + 10}, 0, 1);
+        first_run::pointer(session, scene, first_run::PointerKind::up, {grip.x, grip.y + 60}, 0, 1);
     OA_CHECK(!session.copy_list.dragging);
 
     // The step opening again follows the copy again.
@@ -1727,6 +1860,21 @@ bool has(const oa::ui::first_run::Scene& scene, oa::ui::kit::ControlId id) {
     return oa::ui::kit::control_of(scene.list, id) != nullptr;
 }
 
+/// Counts the texts on a layout that begin with some words, on a card's lines too.
+///
+/// @param scene the layout
+/// @param words the words
+/// @return how many
+int count_lines(const oa::ui::first_run::Scene& scene, std::string_view words) {
+    int count = 0;
+    for (const oa::ui::kit::Item& item : scene.list.items) {
+        count += item.text.starts_with(words) ? 1 : 0;
+        if (const auto* card = std::get_if<oa::ui::kit::ChoiceCardLook>(&item.look))
+            count += card->hint.starts_with(words) ? 1 : 0;
+    }
+    return count;
+}
+
 /// One game's ways: pressing one asks the host for it, and Next waits until
 /// the way has what it needs.
 void check_one_game_ways() {
@@ -1744,11 +1892,39 @@ void check_one_game_ways() {
     OA_CHECK(!has(scene, first_run::tick_id));
     OA_CHECK(!has(scene, first_run::way_control(0, How::not_now)));
     OA_CHECK(has(scene, first_run::locate_id));
-    OA_CHECK(shows_line(scene, "Copies go to Documents › Open Annihilation"));
+    // Nothing is found yet, so the button asks for a place, not another one,
+    // and the line says what a place can be.
+    const auto* asks = oa::ui::kit::control_of(scene.list, first_run::locate_id);
+    OA_CHECK(asks != nullptr && asks->text == "Choose where to copy from…");
+    OA_CHECK(shows_line(scene, "Choose the disc, the installer or the folder to copy it from."));
+    OA_CHECK(!shows_line(scene, "Copies go to Documents › Open Annihilation"));
+    // The ways stand in the middle, as the rest of the step does.
+    const auto wide =
+        first_run::lay_out(session, first_run::setup_frame(1920, 1080, 100, true), nullptr);
+    const auto* leftmost =
+        oa::ui::kit::control_of(wide.list, first_run::way_control(0, How::locate));
+    const auto* rightmost =
+        oa::ui::kit::control_of(wide.list, first_run::way_control(0, How::demo));
+    OA_CHECK(leftmost != nullptr && rightmost != nullptr);
+    if (leftmost != nullptr && rightmost != nullptr) {
+        OA_CHECK(leftmost->rect.y == rightmost->rect.y);
+        const int32_t before = leftmost->rect.x;
+        const int32_t after = wide.width - rightmost->rect.x - rightmost->rect.width;
+        OA_CHECK(before - after >= -1 && before - after <= 1);
+    }
     OA_CHECK(!footer_of(scene).next_enabled);
-    // With no place to copy from, Return is Locate another….
+    // With no place to copy from, Return is the button that asks for one.
     const auto entered = first_run::key(session, scene, oa::ui::kit::Key::enter);
     OA_CHECK(entered.ask == first_run::Ask::locate && entered.index == 0);
+
+    // Once there is one, the button adds another, and the line says where the copy goes.
+    Session placed = session;
+    placed.model.games[0].sources.resize(1);
+    placed.model.games[0].source = 0;
+    const auto found = first_run::lay_out(placed, frame, nullptr);
+    const auto* adds = oa::ui::kit::control_of(found.list, first_run::locate_id);
+    OA_CHECK(adds != nullptr && adds->text == "Add another…");
+    OA_CHECK(count_lines(found, "Copies go to Documents › Open Annihilation") == 1);
 
     // The way pressed is the host's to apply, so a cancelled dialog changes nothing.
     const auto located = press(session, frame, first_run::way_control(0, How::locate));
@@ -1821,6 +1997,9 @@ void check_two_games() {
     OA_CHECK(has(scene, first_run::tick_id) && has(scene, first_run::tick_id + 1));
     OA_CHECK(!has(scene, first_run::way_control(0, How::locate)));
     OA_CHECK(!footer_of(scene).next_enabled);
+    OA_CHECK(footer_of(scene).step_name == "THE GAMES");
+    // Nothing is copied yet, so nothing says where copies go.
+    OA_CHECK(count_lines(scene, "Copies go to") == 0);
 
     // A press on the second game's card ticks it alone.
     const auto ticked = press(session, frame, first_run::tick_id + 1);
@@ -1838,6 +2017,7 @@ void check_two_games() {
     second.folder = "/games/kingdoms";
     scene = first_run::lay_out(session, frame, nullptr);
     OA_CHECK(footer_of(scene).next_enabled && footer_of(scene).next == "Next");
+    OA_CHECK(count_lines(scene, "Copies go to") == 0);
     std::ignore = press(session, frame, first_run::tick_id);
     scene = first_run::lay_out(session, frame, nullptr);
     OA_CHECK(first.ticked && !footer_of(scene).next_enabled);
@@ -1867,8 +2047,24 @@ void check_two_games() {
     OA_CHECK(has(scene, first_run::second_locate_id) && !footer_of(scene).next_enabled);
     second.sources.resize(1);
     second.source = 0;
+    second.sources[0].bytes = 1'000'000'000;
     scene = first_run::lay_out(session, frame, nullptr);
     OA_CHECK(footer_of(scene).next_enabled && footer_of(scene).next == "Copy the game");
+    OA_CHECK(count_lines(scene, "Copies go to") == 1);
+
+    // The button on a game's card asks for a place, and leaves the game ticked.
+    const auto more = press(session, frame, first_run::second_locate_id);
+    OA_CHECK(more.ask == first_run::Ask::locate && more.index == 1);
+    OA_CHECK(second.ticked);
+
+    // Two copies are named as two, with their whole size once.
+    first_run::choose_how(first, How::copy);
+    first.source = 1;
+    first.sources[1].bytes = 1'040'000'000;
+    scene = first_run::lay_out(session, frame, nullptr);
+    OA_CHECK(footer_of(scene).next_enabled && footer_of(scene).next == "Copy the games");
+    OA_CHECK(count_lines(scene, "Copies go to") == 1);
+    OA_CHECK(shows_line(scene, "Copies go to Documents › Open Annihilation · 2.04 GB in all"));
 }
 
 /// Returns what the line beside Next says.
@@ -1953,7 +2149,7 @@ void check_next_says_why() {
     OA_CHECK(way != nullptr && way->on);
 
     first_run::choose_how(first, How::copy);
-    OA_CHECK(says() == "Press Locate another… to find Total Annihilation.");
+    OA_CHECK(says() == "Press Choose where to copy from… to find Total Annihilation.");
     first_run::choose_how(first, How::demo);
     OA_CHECK(says() == "Press Play the demo to get the demo of Total Annihilation.");
     // A demo that arrives has a plain button that cancels it, not a choice made.
@@ -1970,8 +2166,10 @@ void check_next_says_why() {
     OA_CHECK(says() == "The copy is starting.");
     session.model.copy.hashing = true;
     OA_CHECK(says() == "Wait for the check of the copy.");
-    session.model.copy.hashing = false;
+    // The check cannot be paused, so Pause takes no press while it runs.
     session.model.copy.running = true;
+    OA_CHECK(says() == "Wait for the check of the copy.");
+    session.model.copy.hashing = false;
     OA_CHECK(says().empty());
 
     session.model.step = Step::language;
@@ -2196,7 +2394,7 @@ void check_canvas_frame() {
     OA_CHECK(inset.area.width == 1180 && inset.area.height == 680);
 }
 
-/// The game step's places scroll between the title and Locate another…, and
+/// The game step's places scroll between the title and the button under them, and
 /// follow the place chosen or focused.
 void check_source_list_scrolls() {
     namespace kit = oa::ui::kit;
@@ -2212,7 +2410,7 @@ void check_source_list_scrolls() {
         source.title = "setup_total_annihilation_" + std::to_string(index) + ".exe";
         source.detail = "~/Downloads";
         source.mark = oa::ui::first_run::SourceMark::gog;
-        source.footnote = "1.0 GB";
+        source.bytes = 1'040'000'000;
         source.chips = {{"Total Annihilation 3.1c", true}, {"Campaign", true}, {"Music", true}};
         offer.sources.push_back(std::move(source));
     }
@@ -2707,6 +2905,12 @@ void check_copy_of_a_game() {
     OA_CHECK(scene.title_text == "Copying Total Annihilation: Kingdoms");
     OA_CHECK(shows_line(scene, "To Documents › Open Annihilation › Kingdoms"));
     OA_CHECK(!first_run::copy_failed(copy) && footer_of(scene).next == "Pause");
+    // The game is copied, so the step does not say that nothing is installed.
+    OA_CHECK(shows_line(
+        scene,
+        "From total_annihilation_kingdoms_2.0.0.4.dmg… OA copies the game once. The installation "
+        "is left as it is."
+    ));
 
     copy.running = false;
     copy.verdict = "This is not the recognised GOG release of Kingdoms.";
@@ -2733,7 +2937,8 @@ void check_copy_of_a_game() {
     OA_CHECK(!first_run::copy_failed(copy));
 }
 
-/// A place's row says what it is: a disk image is not a folder.
+/// A place's row says what it is, with its size and each part's: a disk image
+/// is not a folder, and a folder is named by its path.
 void check_place_names() {
     namespace first_run = oa::ui::first_run;
     Session session;
@@ -2752,9 +2957,33 @@ void check_place_names() {
                 return card->hint;
         return std::string{};
     };
-    OA_CHECK(hint(first_run::SourceMark::folder) == "FOLDER");
-    OA_CHECK(hint(first_run::SourceMark::disc) == "DISK IMAGE");
-    OA_CHECK(hint(first_run::SourceMark::app) == "APPLICATION");
+    OA_CHECK(hint(first_run::SourceMark::folder) == "Folder");
+    OA_CHECK(hint(first_run::SourceMark::app) == "Application");
+    offer.sources[0].title = "kingdoms.dmg";
+    offer.sources[0].detail = "~/Downloads";
+    offer.sources[0].bytes = 1'000'000'000;
+    offer.sources[0].chips = {
+        {.name = "Movies", .bytes = 390'000'000}, {.name = "Music", .bytes = 80'000'000}
+    };
+    OA_CHECK(hint(first_run::SourceMark::disc) == "Disk image · ~/Downloads · 1 GB");
+    OA_CHECK(
+        shows_line(first_run::lay_out(session, frame, nullptr), "Movies 390 MB · Music 80 MB")
+    );
+    OA_CHECK(hint(first_run::SourceMark::folder) == "Folder · 1 GB");
+    OA_CHECK(shows_line(first_run::lay_out(session, frame, nullptr), "~/Downloads"));
+    // More parts than a line holds go on under it, each beside its size.
+    offer.sources[0].chips.assign(12, {.name = "Battle Tactics", .bytes = 195'000'000});
+    int32_t lines = 0;
+    const auto crowded = first_run::lay_out(session, frame, nullptr);
+    for (const oa::ui::kit::Item& item : crowded.list.items) {
+        if (item.text.find("Battle") == std::string::npos &&
+            item.text.find("195") == std::string::npos)
+            continue;
+        ++lines;
+        OA_CHECK(item.text.starts_with("Battle Tactics 195 MB"));
+        OA_CHECK(item.text.ends_with("Battle Tactics 195 MB"));
+    }
+    OA_CHECK(lines > 1);
 }
 
 } // namespace
@@ -2775,10 +3004,12 @@ int main() {
     check_lookup();
     check_leave_word();
     check_copying_layout();
-    bundle_row_keeps_its_height();
+    the_copy_stands_still();
+    a_copy_says_which_of_two_it_is();
     check_centred_language();
     check_game_column();
     check_language_floor_and_note();
+    the_language_cards_agree();
     check_online_well();
     check_box_follows_choice();
     check_brand();

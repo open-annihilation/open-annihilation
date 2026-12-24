@@ -504,8 +504,9 @@ void paint_copy(
             continue;
         row.copying = true;
         row.warn = false;
-        row.bar_done = bundle.done;
-        row.bar_whole = bundle.whole > 0 ? bundle.whole : 1;
+        // The bar counts what the line over it counts, the whole copy.
+        row.bar_done = view.done;
+        row.bar_whole = view.whole > 0 ? view.whole : 1;
         row.check = view.overall.empty() ? setup_copy_line(0, 0) : view.overall;
     }
 }

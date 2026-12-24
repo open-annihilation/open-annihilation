@@ -674,9 +674,9 @@ Controls are listed as `oa.first-run.<step>.<control>`:
 | A game's ways: Locate…, Copy from a disc or installer, Play the demo or Cancel download | `oa.first-run.game.<game>.locate`, `.copy`, `.demo` |
 | The line beside Next that says why it takes no press, which is only read | `oa.first-run.<step>.missing` |
 | The check a demo waits for: its buttons, its text and its code | `oa.first-run.game.check.open`, `.cancel` and `.try-again`, `oa.first-run.game.check.text`, `oa.first-run.game.check.code` |
-| A game's Locate another…, with two games | `oa.first-run.game.<game>.another` |
+| A game's Choose where to copy from… or Add another…, with two games | `oa.first-run.game.<game>.another` |
 | Pause, or Continue once the check has finished. A clear check counts down about three seconds on Continue, then goes on; a key, a press, the wheel or a gamepad stops that | `oa.first-run.copying.next` |
-| Locate another… | `oa.first-run.game.locate` |
+| Choose where to copy from… or Add another… | `oa.first-run.game.locate` |
 | A source row | `oa.first-run.game.source.<index>`, from 0 |
 | A language card | `oa.first-run.language.card.<tag>`, the tag in lower case and anything else a hyphen (`de`, `en-xa`) |
 | The carousel's arrows | `oa.first-run.language.previous`, `oa.first-run.language.next-card` |

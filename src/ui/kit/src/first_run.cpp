@@ -1281,9 +1281,10 @@ void draw_carousel(const Canvas& canvas, const Rect& rect, const CarouselLook& l
         card.own_name = source.own_name;
         card.english_name = source.english_name;
         card.facts = source.facts;
-        // Two steps out the pill is copied through the turn and cannot be
-        // read. The centre and the cards one step out keep theirs.
-        if (slot.distance_milli < carousel_visible_side * 1000)
+        // Two steps out the turn leaves the pill's words small, so a carousel
+        // shows it there only when it asks to. The centre and the cards one
+        // step out keep theirs.
+        if (look.far_pills || slot.distance_milli < carousel_visible_side * 1000)
             card.pill = source.pill;
         if (look.side_names_only && !slot.centre) {
             card.english_name.clear();

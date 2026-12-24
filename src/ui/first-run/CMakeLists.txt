@@ -7,7 +7,8 @@ add_library(oa-ui-first-run src/gate.cpp src/coaches.cpp src/screen.cpp src/samp
 add_library(oa::ui::first_run ALIAS oa-ui-first-run)
 target_include_directories(oa-ui-first-run PUBLIC include)
 target_compile_features(oa-ui-first-run PUBLIC cxx_std_20)
-target_link_libraries(oa-ui-first-run PUBLIC oa-ui-kit oa-data-languages oa-ui-library)
+target_link_libraries(oa-ui-first-run PUBLIC oa-ui-kit oa-data-languages oa-ui-library
+  PRIVATE oa-ui-game-files)
 
 if(BUILD_TESTING)
   # The gate's order, and the coach marks at Compact, Regular and Large.
@@ -19,7 +20,7 @@ if(BUILD_TESTING)
   # The setup on windows of 640x480, 1280x720, 1920x1080 and 1920x1117 at 2x:
   # the footer's buttons and the body text at least their stated sizes,
   # nothing overlapping in English, German and Chinese, the header without
-  # the mark and the name in a window, Locate another... holding its words
+  # the mark and the name in a window, the button that asks for a place holding its words
   # in every language, and the question a changed install asks fitting,
   # uncut, in every language. Drawn in the bundled fonts.
   add_executable(oa-ui-first-run-sizes-test tests/sizes_test.cpp)

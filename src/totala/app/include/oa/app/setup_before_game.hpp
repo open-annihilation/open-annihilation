@@ -94,11 +94,11 @@ void apply_stored_interface_language(const Options& options);
 /// @param choice a tag, or the operating system's choice
 void apply_interface_language(std::string_view choice);
 
-/// Returns how far a copy has come, in the language the interface shows:
-/// "{done} of {total} · N%".
+/// Returns how far a copy has come, in the language the interface shows, such
+/// as "363 MB of 1.04 GB · 34%".
 ///
-/// @param done what is copied
-/// @param total what is to be copied
+/// @param done the bytes copied
+/// @param total the bytes to copy
 /// @return the line
 [[nodiscard]] std::string setup_copy_line(uint64_t done, uint64_t total);
 

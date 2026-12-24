@@ -8,9 +8,12 @@
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/ui/engine_settings.hpp"
 #include "oa/ui/engine_settings/dialog.hpp"
+#include "oa/ui/kit/components_more.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <iterator>
 #include <optional>
 #include <utility>
 
@@ -39,13 +42,25 @@ bool reads_registry(std::string_view id, std::string_view check_registry) noexce
     return id == online_features_registry || (!check_registry.empty() && id == check_registry);
 }
 
+/// The packs a catalogue names in another form than the engine's own
+/// languages, which put the way a language is written behind its name.
+struct WrittenForm {
+    std::string_view tag{};
+    std::string_view english_name{};
+};
+
+constexpr WrittenForm written_forms[]{
+    {"zh-Hans", "Chinese (Simplified)"},
+    {"zh-Hant", "Chinese (Traditional)"},
+};
+
 /// Fills one card from a language the engine knows.
 first_run::Card
 card_from(const languages::Language& language, first_run::CardKind kind, std::string_view shown) {
     first_run::Card card;
     card.tag = std::string(language.tag);
     card.own_name = std::string(language.endonym);
-    card.english_name = std::string(language.english_name);
+    card.english_name = language_english_name(language.tag, language.english_name);
     card.kind = kind;
     card.current = same_tag(card.tag, shown);
     return card;
@@ -103,6 +118,10 @@ std::optional<DownloadView> centred_download(
 } // namespace
 
 std::string language_english_name(std::string_view tag, std::string_view named) {
+    for (const WrittenForm& form : written_forms) {
+        if (same_tag(tag, form.tag))
+            return std::string(form.english_name);
+    }
     if (!named.empty())
         return std::string(named);
     const languages::Language* known = languages::find_by_tag(tag);
@@ -238,6 +257,41 @@ const first_run::Card* centred_language(const first_run::Session& session) noexc
                : nullptr;
 }
 
+std::vector<first_run::Card> cards_in_place(
+    std::span<const first_run::Card> shown, int32_t middle, std::vector<first_run::Card> cards
+) {
+    if (shown.empty())
+        return cards;
+    std::vector<first_run::Card> placed;
+    placed.reserve(cards.size());
+    const auto take = [&](std::string_view tag) {
+        const auto found = std::ranges::find_if(cards, [&tag](const first_run::Card& card) {
+            return same_tag(card.tag, tag);
+        });
+        if (found == cards.end())
+            return;
+        placed.push_back(std::move(*found));
+        cards.erase(found);
+    };
+    // The cards the step draws on the middle one's right stay on its right,
+    // and the new ones begin after them.
+    const auto count = static_cast<int32_t>(shown.size());
+    const int32_t right = std::min(ui::kit::carousel_visible_side, count / 2);
+    const int32_t last = (std::clamp(middle, int32_t{0}, count - 1) + right) % count;
+    std::size_t join = 0;
+    for (int32_t at = 0; at < count; ++at) {
+        take(shown[static_cast<std::size_t>(at)].tag);
+        if (at == last)
+            join = placed.size();
+    }
+    placed.insert(
+        placed.begin() + static_cast<std::ptrdiff_t>(join),
+        std::make_move_iterator(cards.begin()),
+        std::make_move_iterator(cards.end())
+    );
+    return placed;
+}
+
 const first_run::Card*
 language_to_store(const first_run::Session& session, const platform::preferences::Values& values) {
     const auto& cards = session.model.cards;
@@ -258,6 +312,8 @@ bool show_language_cards(
     first_run::CatalogueNote note,
     bool first
 ) {
+    if (!first)
+        cards = cards_in_place(session.model.cards, session.carousel.selected, std::move(cards));
     if (!first && note == session.model.catalogue &&
         same_language_cards(cards, session.model.cards))
         return false;

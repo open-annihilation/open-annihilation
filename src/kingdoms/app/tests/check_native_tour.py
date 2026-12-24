@@ -38,6 +38,7 @@ import native_pack_registry as packs
 
 ENTER = key(13, 40)
 ESCAPE = key(27, 41)
+RIGHT = key(0x4000004F, 79)
 # The main menu's OA icons, on its own 640x480 canvas.
 GEAR = click(604, 36)
 BOOKS = click(544, 36)
@@ -402,17 +403,21 @@ def check_pack(command, keep, tool):
                             TOTALA, "\n")))
 
         try:
-            opened = run("pack: offered")
-            if PACK_CARD not in opened.controls:
-                opened.fail("the pack is not offered")
-            # A press turns to the card, and a press in the middle takes it.
-            turned = run("pack: turned to", opened.press(PACK_CARD), [])
+            # The cards on screen when the catalogue arrives keep their places,
+            # and the pack joins behind them.
+            shown = run("pack: behind the shown cards")
+            if PACK_CARD in shown.controls:
+                shown.fail("the pack took the place of a card on screen")
+            # The Right key chooses the next card at once, however far the row of
+            # cards has turned on screen, and Return takes the chosen one.
+            walk = [RIGHT, RIGHT, RIGHT]
+            turned = run("pack: turned to", *walk)
+            if PACK_CARD not in turned.controls:
+                turned.fail("the pack is not offered")
             require_marks(turned, absent=[PACK_STORED])
-            get = turned.press(PACK_CARD)
-            walk = [opened.press(PACK_CARD), []]
             # Next in the frame that asks for the pack comes before a byte of it, and
             # is not taken. The game then changes with nothing more pressed.
-            asked = [*walk, get + turned.press(CHOSEN), []]
+            asked = [*walk, ENTER + turned.press(CHOSEN), []]
             waited = run("pack: next while it downloads", *asked)
             waited.require(tour=[LANGUAGE])
             require_marks(waited, PACK_STORED)

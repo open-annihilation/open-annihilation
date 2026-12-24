@@ -35,6 +35,7 @@
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <exception>
 #include <iostream>
@@ -408,7 +409,11 @@ class FirstRunHost::Pages {
             .failure = run.pending_failure,
             .offline = first_run::packs_offline(note),
         };
-        std::vector<first_run::Card> cards = content::language_cards(facts);
+        const first_run::Card* const middle = content::centred_language(session);
+        const std::string middle_tag = middle != nullptr ? middle->tag : std::string();
+        std::vector<first_run::Card> cards = content::cards_in_place(
+            session.model.cards, session.carousel.selected, content::language_cards(facts)
+        );
 
         int32_t library_count = 0;
         const kit::OaButtonMark mark = Runtime::EngineSettingsMenuHost::library_mark(runtime_);
@@ -444,7 +449,16 @@ class FirstRunHost::Pages {
             // The language in use starts in the middle. A later move eases.
             kit::carousel_settle(session.carousel);
         } else {
+            // Cards that joined before the middle one move its number, not its place.
+            const auto kept =
+                std::ranges::find(session.model.cards, middle_tag, &first_run::Card::tag);
+            const auto at = static_cast<int32_t>(kept - session.model.cards.begin());
+            const bool moved = kept != session.model.cards.end() && at != selected_before;
+            if (moved)
+                session.carousel.selected = at;
             first_run::bind(session);
+            if (moved)
+                kit::carousel_settle(session.carousel);
         }
         return changed || session.carousel.selected != selected_before;
     }

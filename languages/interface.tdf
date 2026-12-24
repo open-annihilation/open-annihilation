@@ -9981,14 +9981,6 @@
 	it=Ordini;
 	}
 
-[Other languages download from Core Prime. The first download makes a random install ID, which a later step explains.]
-	{
-	de=Andere Sprachen kommen von Core Prime. Der erste Download erzeugt eine zufällige Installationskennung, die ein späterer Schritt erklärt.;
-	fr=Les autres langues se téléchargent depuis Core Prime. Le premier téléchargement crée un identifiant d'installation aléatoire, qu'une étape ultérieure explique.;
-	es=Otros idiomas se descargan de Core Prime. La primera descarga crea un ID de instalación aleatorio, que explica un paso posterior.;
-	it=Le altre lingue si scaricano da Core Prime. Il primo download crea un ID di installazione casuale, che un passo più avanti spiega.;
-	}
-
 [Out to 1/16 of normal size, or the whole map. Graphics' Zoomed out units says how units look.]
 	{
 	de=Heraus bis auf 1/16 der normalen Größe oder die ganze Karte. Unter Grafik sagt Herausgezoomte Einheiten, wie Einheiten aussehen.;
@@ -19381,14 +19373,6 @@
 	it=Continua;
 	}
 
-[Locate another…]
-	{
-	de=Anderen Ort suchen…;
-	fr=Chercher ailleurs…;
-	es=Buscar en otro sitio…;
-	it=Cerca altrove…;
-	}
-
 [Locate Total Annihilation Game Files]
 	{
 	de=Spieldateien von Total Annihilation suchen;
@@ -19451,14 +19435,6 @@
 	fr=Vers Documents › Open Annihilation › Kingdoms;
 	es=A Documents › Open Annihilation › Kingdoms;
 	it=In Documents › Open Annihilation › Kingdoms;
-	}
-
-[To Documents › Open Annihilation › Games and Expansions]
-	{
-	de=Nach Documents › Open Annihilation › Games und Expansions;
-	fr=Vers Documents › Open Annihilation › Games et Expansions;
-	es=A Documents › Open Annihilation › Games y Expansions;
-	it=In Documents › Open Annihilation › Games ed Expansions;
 	}
 
 [A continues. B goes back.]
@@ -19595,14 +19571,6 @@
 	fr={done} sur {total} · {percent} %;
 	es={done} de {total} · {percent} %;
 	it={done} di {total} · {percent} %;
-	}
-
-[about {seconds} seconds left]
-	{
-	de=noch etwa {seconds} Sekunden;
-	fr=encore environ {seconds} secondes;
-	es=quedan unos {seconds} segundos;
-	it=circa {seconds} secondi;
 	}
 
 [From {place}…]
@@ -33766,7 +33734,7 @@
 [Copy from a disc or installer]
 	{
 	de=Von Disc oder Installer kopieren;
-	fr=Copier depuis un disque ou un installeur;
+	fr=Copier d'un disque ou installeur;
 	es=Copiar de un disco o instalador;
 	it=Copia da un disco o un installer;
 	}
@@ -34227,14 +34195,6 @@
 	it=OA non cerca aggiornamenti, e i download da Core Prime sono disattivati. Puoi attivarli nelle Impostazioni.;
 	}
 
-[Press Locate another… to find {game}.]
-	{
-	de=Drücke Anderen Ort suchen…, um {game} zu finden.;
-	fr=Appuie sur Chercher ailleurs… pour trouver {game}.;
-	es=Pulsa Buscar en otro sitio… para encontrar {game}.;
-	it=Premi Cerca altrove… per trovare {game}.;
-	}
-
 [Press Locate… to find {game}.]
 	{
 	de=Drücke Suchen…, um {game} zu finden.;
@@ -34289,4 +34249,196 @@
 	fr=Attends la langue, ou annule son téléchargement.;
 	es=Espera a que se descargue el idioma, o cancélalo.;
 	it=Attendi il download della lingua, o annullalo.;
+	}
+
+[Add another…]
+	{
+	de=Weitere Quelle…;
+	fr=Ajouter une source…;
+	es=Añadir otro…;
+	it=Aggiungi un'altra…;
+	}
+
+[Application]
+	{
+	de=Programm;
+	fr=Application;
+	es=Aplicación;
+	it=Applicazione;
+	}
+
+[Checking the files… {percent}%]
+	{
+	de=Dateien werden geprüft… {percent} %;
+	fr=Vérification des fichiers… {percent} %;
+	es=Comprobando los archivos… {percent} %;
+	it=Verifica dei file… {percent}%;
+	}
+
+[Choose the disc, the installer or the folder to copy it from.]
+	{
+	de=Wähle die Disc, das Installationsprogramm oder den Ordner, aus dem kopiert wird.;
+	fr=Choisis le disque, l'installateur ou le dossier d'où le copier.;
+	es=Elige el disco, el instalador o la carpeta desde donde copiarlo.;
+	it=Scegli il disco, l'installer o la cartella da cui copiarlo.;
+	}
+
+[Choose where to copy from…]
+	{
+	de=Quelle wählen…;
+	fr=Choisir la source…;
+	es=Elegir el origen…;
+	it=Scegli l'origine…;
+	}
+
+[Copies go to Documents › Open Annihilation · {size} in all]
+	{
+	de=Kopiert nach Documents › Open Annihilation · zusammen {size};
+	fr=Les copies vont dans Documents › Open Annihilation · {size} en tout;
+	es=Las copias van a Documents › Open Annihilation · {size} en total;
+	it=Le copie vanno in Documents › Open Annihilation · {size} in tutto;
+	}
+
+[Copy the games]
+	{
+	de=Spiele kopieren;
+	fr=Copier les jeux;
+	es=Copiar los juegos;
+	it=Copia i giochi;
+	}
+
+[Demo installer]
+	{
+	de=Demo-Installationsprogramm;
+	fr=Installateur de la démo;
+	es=Instalador de la demo;
+	it=Installer della demo;
+	}
+
+[Disk image]
+	{
+	de=Disk-Image;
+	fr=Image disque;
+	es=Imagen de disco;
+	it=Immagine disco;
+	}
+
+[Every file was checked.]
+	{
+	de=Jede Datei wurde geprüft.;
+	fr=Chaque fichier a été vérifié.;
+	es=Se ha comprobado cada archivo.;
+	it=Ogni file è stato verificato.;
+	}
+
+[Folder]
+	{
+	de=Ordner;
+	fr=Dossier;
+	es=Carpeta;
+	it=Cartella;
+	}
+
+[Game {n} of {count}]
+	{
+	de=Spiel {n} von {count};
+	fr=Jeu {n} sur {count};
+	es=Juego {n} de {count};
+	it=Gioco {n} di {count};
+	}
+
+[GOG installer]
+	{
+	de=GOG-Installationsprogramm;
+	fr=Installateur GOG;
+	es=Instalador de GOG;
+	it=Installer GOG;
+	}
+
+[Installer]
+	{
+	de=Installationsprogramm;
+	fr=Installateur;
+	es=Instalador;
+	it=Installer;
+	}
+
+[Opening {place}…]
+	{
+	de={place} wird geöffnet…;
+	fr=Ouverture de {place}…;
+	es=Abriendo {place}…;
+	it=Apertura di {place}…;
+	}
+
+[Other languages download from Core Prime.]
+	{
+	de=Andere Sprachen kommen von Core Prime.;
+	fr=Les autres langues se téléchargent depuis Core Prime.;
+	es=Otros idiomas se descargan de Core Prime.;
+	it=Le altre lingue si scaricano da Core Prime.;
+	}
+
+[Press {button} to find {game}.]
+	{
+	de=Drücke {button}, um {game} zu finden.;
+	fr=Appuie sur {button} pour trouver {game}.;
+	es=Pulsa {button} para encontrar {game}.;
+	it=Premi {button} per trovare {game}.;
+	}
+
+[THE GAMES]
+	{
+	de=DIE SPIELE;
+	fr=LES JEUX;
+	es=LOS JUEGOS;
+	it=I GIOCHI;
+	}
+
+[The first download makes a random install ID, which a later step explains.]
+	{
+	de=Der erste Download erzeugt eine zufällige Installationskennung, die ein späterer Schritt erklärt.;
+	fr=Le premier téléchargement crée un identifiant d'installation aléatoire, qu'une étape ultérieure explique.;
+	es=La primera descarga crea un ID de instalación aleatorio, que explica un paso posterior.;
+	it=Il primo download crea un ID di installazione casuale, che un passo più avanti spiega.;
+	}
+
+[To Games and Expansions in Documents › Open Annihilation]
+	{
+	de=Nach Games und Expansions in Documents › Open Annihilation;
+	fr=Vers Games et Expansions dans Documents › Open Annihilation;
+	es=A Games y Expansions en Documents › Open Annihilation;
+	it=In Games ed Expansions dentro Documents › Open Annihilation;
+	}
+
+[Total Annihilation is ready]
+	{
+	de=Total Annihilation ist bereit;
+	fr=Total Annihilation est prêt;
+	es=Total Annihilation está listo;
+	it=Total Annihilation è pronto;
+	}
+
+[Total Annihilation: Kingdoms is ready]
+	{
+	de=Total Annihilation: Kingdoms ist bereit;
+	fr=Total Annihilation: Kingdoms est prêt;
+	es=Total Annihilation: Kingdoms está listo;
+	it=Total Annihilation: Kingdoms è pronto;
+	}
+
+[{game} is next.]
+	{
+	de=Danach kommt {game}.;
+	fr={game} vient ensuite.;
+	es=Después viene {game}.;
+	it=Poi viene {game}.;
+	}
+
+[{size} copied]
+	{
+	de={size} kopiert;
+	fr={size} copiés;
+	es={size} copiados;
+	it={size} copiati;
 	}

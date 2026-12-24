@@ -134,14 +134,16 @@ with the reason under the card, and **Retry**. **Next** stays available
 either way, and the language stays as it was until a pack is installed.
 
 Under the carousel, a note says that other languages download from Core
-Prime and that the first download makes a random install ID, which the
-later step explains. **Next** is disabled while a download is running, and
+Prime. While a language that is not installed is in the middle it adds that
+the first download makes a random install ID, which a later step explains.
+**Next** is disabled while a download is running, and
 the line beside it says "Wait for the language to download, or cancel it."
 Escape, and B on a controller, do nothing on this step.
 
 While the list of languages is being read, as on a first start, the line
 under the note says "Reading the list of languages…". The packs join the
-carousel when it has been read.
+carousel when it has been read, behind the cards on screen, which keep
+their places.
 
 ## When the packs cannot be fetched
 
@@ -154,9 +156,9 @@ so language packs stay offline." The built-in languages still switch.
 
 ## The game
 
-![The game: Locate Total Annihilation Game Files, two installer rows with the fuller one selected, Locate another, and Copy the game.](images/first-run/game.png)
+![The game: Locate Total Annihilation Game Files, two installer rows with the fuller one selected, Add another, and Copy the game.](images/first-run/game.png)
 
-![The same step for Kingdoms, from the Library's Install: Locate Total Annihilation: Kingdoms Game Files, the disk image found in Downloads with its seven parts, Locate another, and Copy the game.](images/first-run/kingdoms-game.png)
+![The same step for Kingdoms, from the Library's Install: Locate Total Annihilation: Kingdoms Game Files, the disk image found in Downloads with its seven parts and their sizes, Add another, and Copy the game.](images/first-run/kingdoms-game.png)
 
 This step is on the five-step walk, where it is the second step, and on
 the Library's **Install**, where it is the first of two.
@@ -164,21 +166,23 @@ Language comes first. A start that will show these steps does not ask for
 a folder before them: no system folder dialog, no folder locator, and no
 Game files screen.
 
-The page word is Setup, the step is THE GAME, and the count is 2 of 4.
+The page word is Setup, the step is THE GAME, or THE GAMES where both are
+offered, and the count is 2 of 4.
 The title is "Locate Total Annihilation Game Files". The column is as wide as
 Settings. Each row is a place that was found: an installer or an
 installation, never a folder of loose files such as Downloads. When a
 folder was only searched for installers, those installers are the rows.
-The fullest place is selected. A row names the file or the folder, the
-path shortened under the home folder, and the bundles that place holds.
-It does not name a bundle the place lacks. The selected row's bundles
-are accent pills, and every other row's are quiet pills. The list is
+The fullest place is selected. A row names the file or the folder. Under it
+are what the place is, the path shortened under the home folder and how much
+is copied from it, then the parts that place holds, each with its size.
+It does not name a part the place lacks. The list is
 ready when the step opens. Copying still checks each file as it reads
-it. When the rows do not fit above **Locate another…**, they scroll
+it. When the rows do not fit above the button under them, they scroll
 between the title and it, with a scroll bar at their right. The list
 keeps the focused or chosen row in view; the wheel, Page Up, Page Down,
 Home and End, or dragging the bar, scroll it, and choosing a row brings
-the list back to it. **Locate another…** is centred under the rows, at the footer
+the list back to it. The button is **Choose where to copy from…** while no
+place is listed, and **Add another…** once one is. It is centred under the rows, at the footer
 buttons' height, as wide as the footer makes a button of the same words,
 with the same room either side of them, in every language. It opens the
 built-in locator in the window, on every desktop and in Steam's Game Mode.
@@ -192,11 +196,12 @@ in. Game Mode has no such button.
 once a row is chosen. **Back** returns to the language. The left button
 is the walk's **Quit** or **Skip**.
 
-A row says what its place is: **FOLDER**, **DISK IMAGE**, **APPLICATION**,
-**GOG** for a GOG installer and **PKG** for a macOS package.
+A place is a folder, a disk image, an application, a GOG installer, an
+installer or a demo installer.
 
-The line under the rows says the copies go to Documents › Open
-Annihilation, and that the installation is left as it is.
+Once there is a place to copy from, the line under the rows says the copies
+go to Documents › Open Annihilation. With two games to copy it adds the size
+of both together.
 
 Over the rows are the ways to set the game up:
 
@@ -233,9 +238,9 @@ as soon as it is chosen, for its places show under it.
 
 **Next** is available once every game to set up has its folder, its place
 to copy from or its demo. It says **Copy the game** while one is to be
-copied. Until then the line beside it says what is missing: "Tick a game to
-go on.", "Press Locate… to find Total Annihilation.", "Press Locate
-another… to find …", "Press Play the demo to get the demo of …" or "Wait for
+copied, and **Copy the games** while both are. Until then the line beside it says what is missing: "Tick a game to
+go on.", "Press Locate… to find Total Annihilation.", "Press Choose where
+to copy from… to find …", "Press Play the demo to get the demo of …" or "Wait for
 the demo of … to download."
 
 ### The folder locator
@@ -253,7 +258,8 @@ named by its whole path.
 
 The title is "Choose Your Games". Total Annihilation and Total
 Annihilation: Kingdoms each have a card with a square box. Ticking one shows
-its ways under it, and unticking it leaves the game out. Neither is
+its ways under it, and unticking it leaves the game out. While a game is to
+be copied, the button that asks for a place stands at the right of its card. Neither is
 ticked to start with, and **Next** waits for one. **Next** then sets up
 each ticked game: a located folder is kept, and copies run one after the
 other. The language chosen on the first step is kept for both games.
@@ -276,26 +282,41 @@ has stayed as it was. Once the game is set up, the Library switches to it.
 
 ## Copying
 
-![Copying: the overall bar, the five bundles this source holds in a panel that scrolls, two done and one copying, and Pause.](images/first-run/copying.png)
+![Copying: how much of the whole is copied with one bar, the five parts this source holds, two done and one copying, each with its size and its own bar, and Pause.](images/first-run/copying.png)
 
-![The same step after the check: 100 percent, All files match with the overall bar, the panel scrolled to Music's tracks note, and Continue counting down.](images/first-run/check.png)
+![The same step after the check: Total Annihilation is ready, 970 MB copied, Every file was checked, Music's tracks note, and Continue counting down.](images/first-run/check.png)
 
 ![Copying Kingdoms from its disk image: the same bars, with its seven parts.](images/first-run/kingdoms-copying.png)
 
-![Kingdoms after the check: every part says All files match.](images/first-run/kingdoms-check.png)
+![Kingdoms after the check: every part has its tick and its size.](images/first-run/kingdoms-check.png)
 
 The page word is Setup, the step is COPYING, and the count is still 2 of 4. The
 title is "Copying Total Annihilation", or "Copying Total Annihilation:
 Kingdoms". Under it, a line says where the
 bytes are read from. The column is the game step's, as wide as Settings.
-The overall count is the files this copy takes from
-this source. A file the source does not hold is not in that count, so a
-finished copy reads 100%. The bundles the source holds sit in a panel
-under the bar. A bundle the source does not hold is not listed. While a
-file is being copied its name is the line under the bundle's name. Once
-that bundle is complete the file's name goes, and that same line says
-the result, such as "All files match" or "17 of 18 tracks". The row
-keeps its height, so the bundles under it stay put. A track the music
+
+The line over the bar and the bar count the same thing, the bytes copied of
+the bytes this copy takes: "94.9 MB of 303 MB · 31%". With two games to copy
+the end of that line says which this is, "Game 1 of 2". The line under it
+says how long is left. For the first seconds it says "working out the time
+left"; then it goes by the speed of the last ten seconds, in minutes, and
+under a minute it says "a few seconds left".
+
+While the place opens, before the first byte, the line says "Opening" and
+its name, and a part of the bar moves along it. After the copy the files are
+checked: the line says "Checking the files…" with how far that is, and the
+bar fills again with it. Then the title says that the game is ready, the
+line says how much was copied, and the one under the bar that every file was
+checked, and which game is next when there is one.
+
+The parts the place holds sit in a panel under the bar, each with its size
+and a bar of its own that fills over that size. A part the place does not
+hold is not listed. Every line of the step has its place from the first
+moment to the last, and is left empty while it has nothing to say, so
+nothing moves while a game is copied.
+
+After the check a part says only what is not a plain match, such as "17 of 18
+tracks". A track the music
 bundle never held is a note, and is not a failure. So is a movie the
 source holds at another size than Total Annihilation 3.1c's: it is left
 out, the game plays without it, and the line names it with both sizes,
@@ -306,10 +327,10 @@ runs, and while a finished copy is checked, the button takes no press and
 the line beside it says which it is.
 
 The panel ends above two centred lines at the foot of the page, "If OA
-stops, the copy carries on from here next time." and "To Documents › Open
-Annihilation › Games and Expansions", which keep their places at every
-window size. When the bundles do not fit, they scroll inside the panel,
-with a scroll bar at its right. The panel follows the bundle being copied;
+stops, the copy carries on from here next time." and "To Games and Expansions
+in Documents › Open Annihilation", which keep their places at every
+window size. The first goes once the copy has ended. When the parts do not
+fit, they scroll inside the panel by whole rows, with a scroll bar at its right. The panel follows the bundle being copied;
 after the check it shows the first bundle that differs, else the first
 with a note. The wheel, the Up and Down arrows, Page Up, Page Down, Home
 and End, or dragging the list or its bar, scroll it, and it stays where

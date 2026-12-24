@@ -298,17 +298,17 @@ first_run::Session game_session() {
     fuller.title = "setup_total_annihilation.exe";
     fuller.detail = "~/Downloads";
     fuller.mark = first_run::SourceMark::gog;
-    fuller.footnote = "1.0 GB";
+    fuller.bytes = 970'000'000;
     fuller.chips = {
-        {"Total Annihilation 3.1c", true},
-        {"Campaign", true},
-        {"Core Contingency", true},
-        {"Battle Tactics", true},
-        {"Music", true},
+        {.name = "Total Annihilation 3.1c", .bytes = 218'800'000},
+        {.name = "Campaign", .bytes = 174'500'000},
+        {.name = "Core Contingency", .bytes = 297'000'000},
+        {.name = "Battle Tactics", .bytes = 195'000'000},
+        {.name = "Music", .bytes = 84'000'000},
     };
     first_run::GameSource thinner = fuller;
     thinner.title = "setup_total_annihilation_2.exe";
-    thinner.chips = {{"Total Annihilation 3.1c", true}, {"Music", true}};
+    thinner.chips = {fuller.chips.front(), fuller.chips.back()};
     first_run::GameOffer& offer = session.model.games[0];
     offer.token = "totala";
     offer.name = "Total Annihilation";
@@ -354,10 +354,10 @@ first_run::Session crowded_game_session() {
         first_run::GameSource source = fuller;
         source.title = place.title;
         source.mark = place.mark;
-        source.footnote = "1.0 GB · 40 GB free";
+        source.status = "GOG Galaxy";
         source.chips.clear();
         for (std::size_t at = 0; at < place.held; ++at)
-            source.chips.push_back({bundles[at], true});
+            source.chips.push_back({.name = bundles[at], .bytes = 218'800'000});
         offer.sources.push_back(std::move(source));
     }
     offer.source = static_cast<int32_t>(offer.sources.size()) - 1;
@@ -397,6 +397,39 @@ first_run::Session two_games_session() {
     second.folder =
         "/Users/commander/Library/Application Support/Games/Total Annihilation Kingdoms";
     first_run::choose_how(second, first_run::How::locate);
+    return session;
+}
+
+/// The game step with both games ticked, each copied from the fullest place
+/// there is for it: GOG's installer, and Kingdoms' disk image.
+///
+/// @return the session
+first_run::Session two_copies_session() {
+    first_run::Session session = two_games_session();
+    first_run::GameOffer& first = session.model.games[0];
+    first.sources.resize(1);
+    first.sources[0].bytes = 1'040'000'000;
+    first.sources[0].chips.push_back({.name = "Units from the developer", .bytes = 200'000});
+    first.sources[0].chips.push_back({.name = "Tilesets from the developer", .bytes = 70'000'000});
+    first_run::GameOffer& second = session.model.games[1];
+    second.folder.clear();
+    first_run::GameSource image;
+    image.title = "total_annihilation_kingdoms_2.0.0.4.dmg";
+    image.detail = "~/Downloads";
+    image.mark = first_run::SourceMark::disc;
+    image.bytes = 1'040'000'000;
+    image.chips = {
+        {.name = "Total Annihilation: Kingdoms", .bytes = 372'000'000},
+        {.name = "Iron Plague", .bytes = 153'000'000},
+        {.name = "The Boneyards and the Darien Crusades", .bytes = 16'000'000},
+        {.name = "Movies", .bytes = 389'000'000},
+        {.name = "Music", .bytes = 81'000'000},
+        {.name = "Extra maps", .bytes = 14'000'000},
+        {.name = "Atlas of Darien", .bytes = 9'000'000},
+    };
+    second.sources = {std::move(image)};
+    second.source = 0;
+    first_run::choose_how(second, first_run::How::copy);
     return session;
 }
 
@@ -468,21 +501,22 @@ first_run::Session full_copy_session(CopyStage stage) {
             row.amount = row.note ? "17 of 18 tracks" : "All files match";
         } else if (index == copying) {
             row.phase = first_run::CopyPhase::copying;
-            row.file = "totala2.hpi";
-            row.amount = "94.9 MB";
-            row.done = 130;
+            row.bytes_done = 94'900'000;
+            row.done = 430;
         }
+        row.bytes = 218'800'000;
         copy.bundles.push_back(std::move(row));
     }
     if (stage == CopyStage::checked) {
-        copy.overall = "47 of 47 · 100%";
+        copy.overall = "1.04 GB copied";
         copy.done = 1000;
         copy.checked = true;
         copy.verdict = "All files match";
         session.copy_continue_ms = 3000;
     } else {
-        copy.overall = stage == CopyStage::started ? "2 of 47 · 4%" : "39 of 47 · 83%";
-        copy.remaining = "about 30 seconds left";
+        copy.overall =
+            stage == CopyStage::started ? "41.6 MB of 1.04 GB · 4%" : "863 MB of 1.04 GB · 83%";
+        copy.remaining = "working out the time left";
         copy.done = stage == CopyStage::started ? 40 : 830;
         copy.running = true;
     }
@@ -497,16 +531,18 @@ first_run::Session copying_session() {
     session.model.step = first_run::Step::copying;
     first_run::CopyView& copy = session.model.copy;
     copy.from = "setup_total_annihilation.exe";
-    copy.overall = "12 of 38 · 31%";
-    copy.remaining = "about 40 seconds left";
+    copy.overall = "94.9 MB of 303 MB · 31%";
+    copy.remaining = "about 2 minutes left";
+    copy.games = 2;
+    copy.next_game = "Total Annihilation: Kingdoms";
     copy.done = 310;
     copy.whole = 1000;
     copy.running = true;
     first_run::CopyBundle bundle;
     bundle.name = "Total Annihilation";
-    bundle.file = "totala1.hpi";
-    bundle.amount = "31%";
-    bundle.done = 310;
+    bundle.bytes = 218'800'000;
+    bundle.bytes_done = 94'900'000;
+    bundle.done = 433;
     bundle.whole = 1000;
     bundle.phase = first_run::CopyPhase::copying;
     first_run::CopyBundle music;
@@ -784,17 +820,27 @@ void check_step(
 
     // Nothing the step draws reaches under the header or past the footer's
     // top: a list that does not fit is clipped above the lines under it.
-    // A game played from its own folder is not copied, so its line says so.
-    const bool located = first_run::offered_games(session.model) == 1 &&
-                         session.model.games[0].how == first_run::How::locate;
-    const std::string destination = std::string(
+    // A game played from its own folder is not copied, so its line says so,
+    // and with two games there is a line only while one is copied.
+    const auto& offers = session.model.games;
+    const bool single = first_run::offered_games(session.model) == 1;
+    const auto copied =
+        std::ranges::count(offers, first_run::How::copy, &first_run::GameOffer::how);
+    std::string destination(
         languages::interface_text(
             session.model.step == first_run::Step::copying
-                ? "To Documents › Open Annihilation › Games and Expansions"
-            : located ? "Choose the folder the game is installed in."
-                      : "Copies go to Documents › Open Annihilation"
+                ? "To Games and Expansions in Documents › Open Annihilation"
+            : single && copied == 0 ? "Choose the folder the game is installed in."
+                                    : "Copies go to Documents › Open Annihilation"
         )
     );
+    if (session.model.step == first_run::Step::game && copied == 2) {
+        destination =
+            languages::interface_text("Copies go to Documents › Open Annihilation · {size} in all");
+        const std::string size =
+            first_run::size_words(offers[0].sources[0].bytes + offers[1].sources[0].bytes);
+        destination.replace(destination.find("{size}"), 6, size);
+    }
     std::vector<kit::Rect> lines;
     for (const kit::Item& item : scene.list.items) {
         if (item.role == kit::Role::setup_chrome)
@@ -836,7 +882,7 @@ void check_step(
     }
     // The line that says where the copies go meets nothing else it draws.
     const bool says_where = session.model.step == first_run::Step::copying ||
-                            session.model.step == first_run::Step::game;
+                            (session.model.step == first_run::Step::game && (single || copied > 0));
     if (says_where) {
         if (lines.empty())
             std::fprintf(stderr, "%s: the line under the step is missing\n", where.c_str());
@@ -876,7 +922,6 @@ first_run::Session changed_session(bool many) {
     copy.done = 0;
     for (first_run::CopyBundle& row : copy.bundles) {
         row.phase = first_run::CopyPhase::waiting;
-        row.file.clear();
         row.amount.clear();
         row.done = 0;
     }
@@ -1073,7 +1118,34 @@ void check_header(text_font::FontStack* fonts) {
     }
 }
 
-/// The game step's title, and Locate another… with its words inside it, in
+/// Both games fit the game step with nothing out of sight, each copied from
+/// its fullest place, in every room as high as the lowest window. Twice the
+/// size leaves less than that on a window of 1280 by 720.
+///
+/// @param fonts the bundled fonts
+/// @param window the window
+/// @param language the language's tag, for the log
+void check_two_copies(text_font::FontStack* fonts, const Window& window, const char* language) {
+    const kit::Frame frame = frame_in(window);
+    kit::Fonts drawn_in;
+    drawn_in.modern = fonts;
+    const first_run::Session session = two_copies_session();
+    const first_run::Scene scene = first_run::lay_out(session, frame, &drawn_in);
+    if (frame.area.height < 480)
+        return;
+    if (scene.list_scroll.limit > 0)
+        std::fprintf(
+            stderr,
+            "%s %s: both games are %d points higher than their room\n",
+            language,
+            window.name,
+            scene.list_scroll.limit
+        );
+    OA_CHECK(scene.list_scroll.limit == 0);
+    OA_CHECK(kit::control_of(scene.list, first_run::source_id + 1) != nullptr);
+}
+
+/// The game step's title, and its button with its words inside it, in
 /// every language, on every window.
 ///
 /// @param fonts the bundled fonts
@@ -1130,7 +1202,7 @@ void check_locate(
             Drawing drawing(fonts, window, frame);
             const std::string where = std::string(language.tag) + " " + window.name + " Locate";
             expect_words_inside(drawing.canvas, locate->rect, locate->text, where.c_str());
-            OA_CHECK(locate->text != "Locate another\xe2\x80\xa6" || language.words == nullptr);
+            OA_CHECK(locate->text != "Add another\xe2\x80\xa6" || language.words == nullptr);
         }
     }
     languages::set_interface_language(nullptr, languages::english());
@@ -1300,6 +1372,7 @@ int main(int argc, char** argv) {
         check_step(fonts.get(), kPhone, language_session(language.tag), language.tag);
         for (const Window& window : kWindows) {
             check_buttons(fonts.get(), window, language.tag);
+            check_two_copies(fonts.get(), window, language.tag);
             for (const bool windowed : {true, false}) {
                 first_run::Session steps[] = {
                     language_session(language.tag),
@@ -1318,6 +1391,7 @@ int main(int argc, char** argv) {
                     waiting_session(Waiting::not_located),
                     waiting_session(Waiting::no_place),
                     waiting_session(Waiting::demo),
+                    two_copies_session(),
                 };
                 // With a controller its hint takes the band's last line.
                 steps[7].model.controller = true;

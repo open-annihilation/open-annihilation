@@ -604,6 +604,9 @@ struct CarouselLook {
     /// Every card but the centre one shows its badge and its own name alone.
     /// On a small window the small words of a turned card cannot be read.
     bool side_names_only{false};
+    /// The cards two steps from the centre show their pill, as the others do.
+    /// Off, they leave it out.
+    bool far_pills{false};
 };
 
 /// A step indicator: a letter-spaced line, and one segment a step.

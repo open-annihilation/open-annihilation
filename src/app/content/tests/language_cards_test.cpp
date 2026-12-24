@@ -208,7 +208,8 @@ void the_card_in_the_middle_stays() {
     const std::vector offered{pack("xa", "Plain", true), pack("xb", "Modern", false)};
     facts.offered = offered;
     OA_CHECK(show(false) && middle() == "fr");
-    session.carousel.selected = static_cast<int32_t>(session.model.cards.size()) - 1;
+    const auto modern = std::ranges::find(session.model.cards, "xb", &first_run::Card::tag);
+    session.carousel.selected = static_cast<int32_t>(modern - session.model.cards.begin());
     OA_CHECK(middle() == "xb");
     const std::vector fewer{pack("xb", "Modern", false)};
     facts.offered = fewer;
@@ -218,6 +219,49 @@ void the_card_in_the_middle_stays() {
     OA_CHECK(show(false) && middle() == "fr");
 }
 
+/// When the catalogue arrives the cards on screen stay where they are, two on
+/// each side of the middle one, and the new ones join behind them.
+void the_shown_cards_keep_their_places() {
+    for (const char* shown : {"en", "de", "it"}) {
+        first_run::Session session;
+        content::LanguageCardFacts facts{.shown = shown};
+        const auto show = [&](bool first) {
+            return content::show_language_cards(
+                session, content::language_cards(facts), CatalogueNote::none, first
+            );
+        };
+        OA_CHECK(show(true));
+        const auto around = [&session] {
+            std::vector<std::string> tags;
+            const auto count = static_cast<int32_t>(session.model.cards.size());
+            for (int32_t at = -2; at <= 2; ++at) {
+                const int32_t card = (session.carousel.selected + at + count) % count;
+                tags.push_back(session.model.cards[static_cast<std::size_t>(card)].tag);
+            }
+            return tags;
+        };
+        const std::vector<std::string> before = around();
+        const std::vector offered{
+            pack("xa", "One", true), pack("xb", "Two", true), pack("xc", "Three", true)
+        };
+        facts.offered = offered;
+        OA_CHECK(show(false));
+        OA_CHECK(session.model.cards.size() == 8);
+        OA_CHECK(around() == before);
+        // The next answer of the catalogue changes nothing.
+        OA_CHECK(!show(false));
+    }
+}
+
+/// Both ways Chinese is written are named alike, whatever a catalogue says.
+void chinese_is_named_one_way() {
+    OA_CHECK(content::language_english_name("zh-Hans", "") == "Chinese (Simplified)");
+    OA_CHECK(
+        content::language_english_name("zh-Hant", "Traditional Chinese") == "Chinese (Traditional)"
+    );
+    OA_CHECK(content::language_english_name("nl", "Dutch") == "Dutch");
+}
+
 } // namespace
 
 int main() {
@@ -225,6 +269,8 @@ int main() {
     a_game_is_offered_what_it_can_draw();
     a_card_follows_its_download();
     the_card_in_the_middle_stays();
+    the_shown_cards_keep_their_places();
+    chinese_is_named_one_way();
     next_stores_a_language_that_was_chosen();
     return oa::test::check_exit_status();
 }

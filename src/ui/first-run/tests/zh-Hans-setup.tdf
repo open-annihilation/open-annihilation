@@ -109,11 +109,6 @@
 	zh-Hans=Open Annihilation自身的设置：操作、图形、界面尺寸、下载和你的文件。;
 	}
 
-[Other languages download from Core Prime. The first download makes a random install ID, which a later step explains.]
-	{
-	zh-Hans=其他语言从 Core Prime 下载。首次下载会生成一个随机安装 ID，后面的步骤会说明。;
-	}
-
 [Previous]
 	{
 	zh-Hans=上一个;
@@ -239,11 +234,6 @@
 	zh-Hans=定位 Total Annihilation 游戏文件;
 	}
 
-[Locate another…]
-	{
-	zh-Hans=另找一个……;
-	}
-
 [Nothing is installed and your files are not changed.]
 	{
 	zh-Hans=不会安装任何内容，你的文件也不会更改。;
@@ -284,11 +274,6 @@
 	zh-Hans=游戏;
 	}
 
-[To Documents › Open Annihilation › Games and Expansions]
-	{
-	zh-Hans=到Documents › Open Annihilation › Games and Expansions;
-	}
-
 [Welcome to Open Annihilation]
 	{
 	zh-Hans=欢迎来到Open Annihilation;
@@ -297,11 +282,6 @@
 [Your install ID]
 	{
 	zh-Hans=你的安装ID;
-	}
-
-[about {seconds} seconds left]
-	{
-	zh-Hans=大约还剩{seconds}秒;
 	}
 
 [not added]
@@ -349,11 +329,6 @@
 	zh-Hans=OA 不检查更新，也不从 Core Prime 下载。可以在设置中开启。;
 	}
 
-[Press Locate another… to find {game}.]
-	{
-	zh-Hans=按“定位其他…”以查找 {game}。;
-	}
-
 [Press Locate… to find {game}.]
 	{
 	zh-Hans=按“定位…”以查找 {game}。;
@@ -387,4 +362,124 @@
 [Wait for the language to download, or cancel it.]
 	{
 	zh-Hans=请等待语言下载完成，或取消下载。;
+	}
+
+[Add another…]
+	{
+	zh-Hans=再添加一个…;
+	}
+
+[Application]
+	{
+	zh-Hans=应用程序;
+	}
+
+[Checking the files… {percent}%]
+	{
+	zh-Hans=正在检查文件…{percent}%;
+	}
+
+[Choose the disc, the installer or the folder to copy it from.]
+	{
+	zh-Hans=选择要从中复制的光盘、安装程序或文件夹。;
+	}
+
+[Choose where to copy from…]
+	{
+	zh-Hans=选择复制来源…;
+	}
+
+[Copies go to Documents › Open Annihilation · {size} in all]
+	{
+	zh-Hans=副本存放在 Documents › Open Annihilation · 共 {size};
+	}
+
+[Copy the games]
+	{
+	zh-Hans=复制游戏;
+	}
+
+[Demo installer]
+	{
+	zh-Hans=演示版安装程序;
+	}
+
+[Disk image]
+	{
+	zh-Hans=磁盘映像;
+	}
+
+[Every file was checked.]
+	{
+	zh-Hans=每个文件都已检查。;
+	}
+
+[Folder]
+	{
+	zh-Hans=文件夹;
+	}
+
+[Game {n} of {count}]
+	{
+	zh-Hans=第 {n} 个游戏，共 {count} 个;
+	}
+
+[GOG installer]
+	{
+	zh-Hans=GOG 安装程序;
+	}
+
+[Installer]
+	{
+	zh-Hans=安装程序;
+	}
+
+[Opening {place}…]
+	{
+	zh-Hans=正在打开 {place}…;
+	}
+
+[Other languages download from Core Prime.]
+	{
+	zh-Hans=其他语言从 Core Prime 下载。;
+	}
+
+[Press {button} to find {game}.]
+	{
+	zh-Hans=按“{button}”查找 {game}。;
+	}
+
+[THE GAMES]
+	{
+	zh-Hans=游戏;
+	}
+
+[The first download makes a random install ID, which a later step explains.]
+	{
+	zh-Hans=首次下载会生成一个随机安装 ID，后面的步骤会说明。;
+	}
+
+[To Games and Expansions in Documents › Open Annihilation]
+	{
+	zh-Hans=到 Documents › Open Annihilation 中的 Games 和 Expansions;
+	}
+
+[Total Annihilation is ready]
+	{
+	zh-Hans=Total Annihilation 已就绪;
+	}
+
+[Total Annihilation: Kingdoms is ready]
+	{
+	zh-Hans=Total Annihilation: Kingdoms 已就绪;
+	}
+
+[{game} is next.]
+	{
+	zh-Hans=接下来是 {game}。;
+	}
+
+[{size} copied]
+	{
+	zh-Hans=已复制 {size};
 	}

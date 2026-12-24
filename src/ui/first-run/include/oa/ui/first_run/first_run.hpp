@@ -198,21 +198,22 @@ enum class SourceMark : uint8_t {
     app,     ///< a macOS application
 };
 
-/// One bundle a source holds or lacks, drawn as a pill.
+/// One bundle a source holds or lacks, named with its size on the place's card.
 struct SourceChip {
     std::string name{}; ///< the bundle's name, already the words to show
     bool held{true};    ///< the source holds it
     std::string id{};   ///< the bundle's id, which the host matches it by; never shown
+    uint64_t bytes{};   ///< how much of it is copied; 0 names no size
 };
 
 /// One place the game can be copied from. The host fills it.
 struct GameSource {
     std::string token{};                 ///< the host's name for this place
-    std::string title{};                 ///< the row's title
-    std::string detail{};                ///< the line under the title
-    SourceMark mark{SourceMark::folder}; ///< the badge
+    std::string title{};                 ///< the place's own name; a folder shows its path instead
+    std::string detail{};                ///< the folder it is in, or a folder's own path
+    SourceMark mark{SourceMark::folder}; ///< which kind of place it is
     std::string status{};                ///< a short line such as a match, or empty
-    std::string footnote{};              ///< the size and the free space, or how the source is read
+    uint64_t bytes{};                    ///< what a copy from it takes; 0 names no size
     std::vector<SourceChip> chips{};     ///< what the source holds
 };
 
@@ -259,9 +260,10 @@ enum class CopyPhase : uint8_t {
 struct CopyBundle {
     std::string name{};                  ///< the bundle's name, in the language shown
     std::string id{};                    ///< the bundle's id, which the host matches it by
-    std::string file{};                  ///< the file being copied, or empty
-    std::string amount{};                ///< how much, as the player reads it
-    int32_t done{};                      ///< the bar's filled part
+    std::string amount{};                ///< what the check said of it, or empty before it
+    uint64_t bytes_done{};               ///< how much of the bundle has been copied
+    uint64_t bytes{};                    ///< the bundle's own size
+    int32_t done{};                      ///< the bar's filled part, of this bundle alone
     int32_t whole{1};                    ///< the bar's whole
     CopyPhase phase{CopyPhase::waiting}; ///< where this bundle is
     /// The amount is a note, such as tracks the source did not hold. It is
@@ -287,15 +289,21 @@ struct ChangedFile {
 struct CopyView {
     /// The step's title, a catalogue text that names the game copied.
     std::string title{"Copying Total Annihilation"};
+    /// The step's title once the copy is checked, a catalogue text.
+    std::string ready_title{"Total Annihilation is ready"};
     /// Where the copies go, a catalogue text.
-    std::string destination{"To Documents › Open Annihilation › Games and Expansions"};
-    std::string from{};                ///< where the bytes are read from
-    std::string overall{};             ///< how far the whole copy has got
-    std::string remaining{};           ///< about how long is left, or empty
-    int32_t done{};                    ///< the overall bar's filled part
-    int32_t whole{1};                  ///< the overall bar's whole
+    std::string destination{"To Games and Expansions in Documents › Open Annihilation"};
+    int32_t game{1};         ///< which of the games copied one after the other this is, from 1
+    int32_t games{1};        ///< how many games are copied
+    std::string next_game{}; ///< the game copied after this one, already looked up; empty for none
+    std::string from{};      ///< where the bytes are read from
+    std::string overall{};   ///< how far the whole copy, or its check, has got
+    std::string remaining{}; ///< about how long is left, or empty
+    int32_t done{};          ///< the overall bar's filled part, as `overall` counts it
+    int32_t whole{1};        ///< the overall bar's whole
     std::vector<CopyBundle> bundles{}; ///< one row a bundle
     bool running{};                    ///< a copy is under way
+    bool opening{};                    ///< it is still opening the place, so nothing is counted
     bool paused{};                     ///< the copy is paused
     bool checked{};                    ///< the copy has finished and been checked
     std::string verdict{};             ///< what the check said, when it has
@@ -429,7 +437,7 @@ struct Session {
     kit::CarouselModel carousel{};  ///< which card is selected, and the move
     kit::CarouselDrag drag{};       ///< a press on the carousel
     kit::Interaction interaction{}; ///< the pointer and the focus
-    uint32_t pulse_ms{};            ///< how long Start playing has been pulsing
+    uint32_t pulse_ms{};            ///< how long Start playing, or a bar that waits, has moved
     bool focus_ready{};             ///< the focus has been placed for this step
     /// The player's last press was a key, so the next step opens with its ring.
     bool by_keys{};
@@ -492,7 +500,7 @@ enum class Ask : uint8_t {
     choose_off,      ///< Not now
     tick_game,       ///< a game was ticked or unticked; the model already says which
     choose_how,      ///< a way to set a game up was pressed; the host applies it
-    locate,          ///< Locate another…, for one game's places
+    locate,          ///< a place to copy from was asked for, for one game
     answer_check,    ///< a button of the check was pressed; index is its place
     pause_copy,      ///< Pause, or continue a paused copy
     cancel_copy,     ///< Cancel the copy and return to the game step
@@ -562,7 +570,8 @@ inline constexpr kit::ControlId on_id = 8;
 inline constexpr kit::ControlId off_id = 9;
 /// Start playing.
 inline constexpr kit::ControlId start_id = 10;
-/// Locate another…, for the first game. `another_id` numbers each game's.
+/// The button that asks for a place to copy the first game from. `another_id`
+/// numbers each game's.
 inline constexpr kit::ControlId locate_id = 11;
 /// Choose another place, on the question a changed install asks.
 inline constexpr kit::ControlId changed_choose_id = 12;
@@ -575,7 +584,7 @@ inline constexpr kit::ControlId changed_text_id = 14;
 inline constexpr kit::ControlId language_cards_id = 15;
 /// The first game's tick. Game n's is tick_id + n.
 inline constexpr kit::ControlId tick_id = 16;
-/// Locate another…, for the second game.
+/// The button that asks for a place to copy the second game from.
 inline constexpr kit::ControlId second_locate_id = 18;
 /// The line beside Next that says why it takes no press. It takes no press
 /// itself, and automation reads it.
@@ -596,7 +605,7 @@ inline constexpr kit::ControlId check_code_id = 195;
 /// How many ways a game has, not_now among them.
 inline constexpr int32_t ways_count = 4;
 
-/// Returns the number of a game's Locate another… button.
+/// Returns the number of the button that asks for a place to copy a game from.
 ///
 /// @param game the game's index in the model
 /// @return the control's number
@@ -677,6 +686,19 @@ void bind(Session& session) noexcept;
 /// @return the scene
 [[nodiscard]] Scene
 lay_out(const Session& session, const kit::Frame& frame, const kit::Fonts* fonts);
+
+/// Writes a size as every step does, in three digits, such as "174 MB".
+///
+/// @param bytes the size
+/// @return the words, in the language in use
+[[nodiscard]] std::string size_words(uint64_t bytes);
+
+/// Tells whether the step on screen moves with nothing pressed, as the bar
+/// does while a copy opens its place. The host then draws it each frame.
+///
+/// @param session the session
+/// @return true while it moves
+[[nodiscard]] bool moves_by_itself(const Session& session) noexcept;
 
 /// Advances the carousel's move, Start playing's pulse, and the copying
 /// step's countdown.

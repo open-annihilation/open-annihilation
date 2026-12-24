@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // What each game's row tells the start-up: which demo a start plays, and what
-// the game files screen leaves out.
+// the game files screen leaves out. How a copy is counted on the setup's steps.
+#include "copy_progress.hpp"
 #include "game_locate.hpp"
 #include "startup_stand_ins.hpp"
 #include "oa/app/content/service.hpp"
@@ -17,6 +18,7 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -165,10 +167,15 @@ void kingdoms_is_copied_on_the_setup_steps() {
         return;
     const first_run::GameSource& place = offer.sources.front();
     OA_CHECK(place.title == "Total Annihilation Kingdoms");
-    OA_CHECK(place.mark == first_run::SourceMark::folder && place.footnote == "38 B");
+    OA_CHECK(place.mark == first_run::SourceMark::folder && place.bytes == 38);
     std::vector<std::string> parts;
-    for (const first_run::SourceChip& chip : place.chips)
+    std::vector<uint64_t> sizes;
+    for (const first_run::SourceChip& chip : place.chips) {
         parts.push_back(chip.name);
+        sizes.push_back(chip.bytes);
+    }
+    // Two archives, two more, and the film.
+    OA_CHECK(sizes == std::vector<uint64_t>({16, 16, 6}));
     OA_CHECK(
         parts == std::vector<std::string>({"Total Annihilation: Kingdoms", "Iron Plague", "Movies"})
     );
@@ -181,15 +188,17 @@ void kingdoms_is_copied_on_the_setup_steps() {
     OA_CHECK(view.checked && !view.running);
     OA_CHECK(view.title == "Copying Total Annihilation: Kingdoms");
     OA_CHECK(view.destination == "To Documents › Open Annihilation › Kingdoms");
-    // One file of the five matches: the film.
-    OA_CHECK(view.from == "Total Annihilation Kingdoms" && view.overall == "1 of 5 · 20%");
-    OA_CHECK(view.done == 200 && view.whole == 1000);
+    OA_CHECK(view.ready_title == "Total Annihilation: Kingdoms is ready");
+    // The bytes are all there; what the check found is the rows' to say.
+    OA_CHECK(view.from == "Total Annihilation Kingdoms" && view.overall == "38 bytes copied");
+    OA_CHECK(view.done == view.whole && view.whole == 1000);
     OA_CHECK(view.bundles.size() == 3);
     if (view.bundles.size() == 3) {
         OA_CHECK(view.bundles[0].name == "Total Annihilation: Kingdoms");
         // These archives are not Kingdoms' own, and the film has none to compare with.
         OA_CHECK(view.bundles[0].phase == first_run::CopyPhase::differ);
         OA_CHECK(view.bundles[2].name == "Movies" && view.bundles[2].done == 1000);
+        OA_CHECK(view.bundles[0].bytes_done == 16 && view.bundles[2].bytes_done == 6);
         OA_CHECK(view.bundles[2].phase == first_run::CopyPhase::done);
     }
     const fs::path copied = player / "Kingdoms";
@@ -219,6 +228,72 @@ void kingdoms_is_copied_on_the_setup_steps() {
     OA_CHECK(!fs::exists(root / "second" / "Kingdoms"));
     setup_stop_join();
     fs::remove_all(root);
+}
+
+/// A copy as the copying step counts it: the number and the bar count the
+/// same bytes, each part fills its own bar over its own size, and a place that
+/// gives the parts' files in turn mixes neither.
+void a_copy_counts_each_part_by_itself() {
+    namespace first_run = oa::ui::first_run;
+    first_run::CopyView view;
+    view.whole = 1000;
+    view.opening = true;
+    first_run::CopyBundle base{.name = "Base", .id = "base", .bytes = 200, .whole = 1000};
+    first_run::CopyBundle music{.name = "Music", .id = "music", .bytes = 50, .whole = 1000};
+    view.bundles = {base, music};
+    uint64_t done = 0;
+    const auto copied = [&](uint64_t now, std::string_view part) {
+        oa::app::CopyProgress progress;
+        progress.bytes_done = now;
+        progress.bytes_total = 250;
+        progress.bundle_id = part;
+        oa::app::count_copied(view, progress, done);
+        done = now;
+    };
+    copied(100, "base");
+    OA_CHECK(!view.opening && view.done == 400);
+    OA_CHECK(view.bundles[0].bytes_done == 100 && view.bundles[0].done == 500);
+    OA_CHECK(view.bundles[0].phase == first_run::CopyPhase::copying);
+    OA_CHECK(view.bundles[1].phase == first_run::CopyPhase::waiting);
+    copied(125, "music");
+    OA_CHECK(view.done == 500);
+    OA_CHECK(view.bundles[1].bytes_done == 25 && view.bundles[1].done == 500);
+    OA_CHECK(view.bundles[0].done == 500);
+    OA_CHECK(view.bundles[0].phase == first_run::CopyPhase::copying);
+    copied(225, "base");
+    OA_CHECK(view.bundles[0].bytes_done == 200 && view.bundles[0].done == 1000);
+    copied(250, "music");
+    OA_CHECK(view.bundles[0].phase == first_run::CopyPhase::done);
+    OA_CHECK(view.done == 1000 && view.bundles[1].done == 1000);
+    OA_CHECK(oa::app::setup_copy_line(94'900'000, 303'000'000) == "94.9 MB of 303 MB · 31%");
+    OA_CHECK(oa::app::setup_copy_line(0, 1'040'000'000) == "0 bytes of 1.04 GB · 0%");
+}
+
+/// The time left is not said before the speed is steady, follows the last ten
+/// seconds, and starts again after a pause.
+void the_time_left_waits_for_a_steady_speed() {
+    constexpr uint64_t second = 1'000'000'000;
+    oa::app::CopyRate rate;
+    rate.start();
+    // The place takes ten seconds to open, which says nothing of the speed.
+    for (uint64_t at = 0; at < 10; ++at) {
+        rate.note(at * second, 0);
+        OA_CHECK(!rate.seconds_left(at * second, 10'000));
+    }
+    // Slow for a second, then a hundred bytes a second.
+    for (uint64_t at = 0; at <= 4; ++at)
+        rate.note((10 + at) * second, at == 0 ? 0 : 1 + (at - 1) * 100);
+    OA_CHECK(!rate.seconds_left(14 * second, 10'000));
+    for (uint64_t at = 5; at <= 14; ++at)
+        rate.note((10 + at) * second, 1 + (at - 1) * 100);
+    const std::optional<uint32_t> left = rate.seconds_left(24 * second, 2'301);
+    OA_CHECK(left && *left == 10);
+    rate.start();
+    rate.note(100 * second, 1'301);
+    rate.note(101 * second, 1'401);
+    OA_CHECK(!rate.seconds_left(101 * second, 2'301));
+    // A copy of more than it was to copy says nothing.
+    OA_CHECK(!rate.seconds_left(120 * second, 1'000));
 }
 
 /// The place the chooser in the game's window is told to answer with.
@@ -330,6 +405,8 @@ int main() {
     a_choice_names_its_game();
     a_folder_chosen_in_settings();
     kingdoms_is_copied_on_the_setup_steps();
+    a_copy_counts_each_part_by_itself();
+    the_time_left_waits_for_a_steady_speed();
     another_place_is_located_in_the_window();
     return oa::test::check_exit_status();
 }

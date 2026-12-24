@@ -454,7 +454,7 @@ oa::ui::first_run::Session game_session() {
     source.title = "setup_total_annihilation.exe";
     source.detail = "~/Downloads";
     source.mark = oa::ui::first_run::SourceMark::gog;
-    source.footnote = "1.0 GB";
+    source.bytes = 1'000'000'000;
     source.chips = {
         {"Total Annihilation 3.1c", true},
         {"Campaign", true},
@@ -536,7 +536,7 @@ void test_setup(text_font::FontStack* fonts, const kit::Frame& once, const kit::
     if (next == nullptr || locate == nullptr)
         return;
     CHECK(next->rect.width > kit::compact_metrics.button_width);
-    // Locate another… holds its estimated words with the footer's insets.
+    // The button that asks for a place holds its estimated words with the footer's insets.
     CHECK(
         locate->rect.width ==
         std::max(

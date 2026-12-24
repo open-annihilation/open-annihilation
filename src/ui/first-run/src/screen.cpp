@@ -9,6 +9,7 @@
 #include "oa/ui/first_run/first_run.hpp"
 
 #include "oa/data/languages/interface_text.hpp"
+#include "oa/ui/game_files.hpp"
 #include "oa/ui/kit/canvas.hpp"
 #include "oa/ui/kit/components.hpp"
 #include "oa/ui/kit/components_more.hpp"
@@ -163,6 +164,18 @@ kit::Measure measure_of(const kit::Fonts* fonts, kit::FontRole font) {
             return kit::estimated_width(words);
         return measured;
     };
+}
+
+/// The room a line of the regular font needs so that its letters, as they are
+/// drawn, are inside it. The estimate made without fonts is for lighter
+/// letters than these, and a measure can be a part of a point short.
+///
+/// @param fonts the fonts; null estimates
+/// @param words the line
+/// @return the width, in points
+int32_t room_for(const kit::Fonts* fonts, std::string_view words) {
+    const int32_t measured = measure_of(fonts, kit::FontRole::regular)(words);
+    return measured + (fonts == nullptr ? measured / 8 : 0) + (words.empty() ? 0 : 2);
 }
 
 /// Breaks a paragraph into lines and adds them. Returns the row under the last line.
@@ -340,23 +353,24 @@ std::string tag_word(std::string_view tag) {
     return word;
 }
 
-/// The badge's letters: the tag's first two, in capitals.
+/// The badge's letters: the tag's first two, in capitals. The two ways Chinese
+/// is written share their first two, so each has the letters it is known by.
 ///
 /// @param tag the language's tag
 /// @return one or two letters
 std::string badge_letters(std::string_view tag) {
+    const std::string word = tag_word(tag);
+    if (word.starts_with("zh-hans"))
+        return "SC";
+    if (word.starts_with("zh-hant"))
+        return "TC";
     std::string letters;
-    for (const char letter : tag) {
-        const auto unit = static_cast<unsigned char>(letter);
-        if (unit >= 'a' && unit <= 'z')
-            letters.push_back(static_cast<char>(unit - 'a' + 'A'));
-        else if (unit >= 'A' && unit <= 'Z')
-            letters.push_back(static_cast<char>(unit));
+    for (const char letter : word) {
+        if (letter >= 'a' && letter <= 'z')
+            letters.push_back(static_cast<char>(letter - 'a' + 'A'));
         if (letters.size() == 2)
             break;
     }
-    if (letters.empty())
-        letters = "EN";
     return letters;
 }
 
@@ -466,22 +480,20 @@ Ask leave_ask(Leave leave) noexcept {
     return leave == Leave::skip ? Ask::skip : Ask::quit;
 }
 
-/// Tells whether a ticked game is to be copied.
+/// Counts the ticked games that are to be copied.
 ///
 /// @param model the model
-/// @return true when the copying step follows the game step
-bool copies_a_game(const Model& model) noexcept {
-    for (const GameOffer& offer : model.games) {
-        if (offer.offered && offer.how == How::copy)
-            return true;
-    }
-    return false;
+/// @return how many; the copying step follows the game step when there is one
+std::size_t copied_games(const Model& model) noexcept {
+    return static_cast<std::size_t>(std::ranges::count_if(model.games, [](const GameOffer& offer) {
+        return offer.offered && offer.how == How::copy;
+    }));
 }
 
 /// Tells whether the game step lists the places a game can be copied from.
 ///
 /// @param offer the game
-/// @return true when its places and Locate another… show
+/// @return true when its places show, and the button that asks for one
 bool lists_places(const GameOffer& offer) noexcept {
     return offer.offered && offer.how == How::copy;
 }
@@ -552,6 +564,14 @@ std::string page_word(const Session& session, const oa::data::languages::Languag
     return show(sets_up ? "Setup" : "Welcome", language);
 }
 
+/// The words of the button that asks for a place to copy a game from.
+///
+/// @param offer the game
+/// @return the words, in the language in use
+std::string place_caption(const GameOffer& offer) {
+    return show(offer.sources.empty() ? "Choose where to copy from…" : "Add another…");
+}
+
 /// What one ticked game still needs before Next can be pressed.
 ///
 /// @param offer the game, which is not ready
@@ -560,7 +580,10 @@ std::string page_word(const Session& session, const oa::data::languages::Languag
 std::string missing_for(const GameOffer& offer, bool arriving) {
     switch (offer.how) {
     case How::copy:
-        return filled("Press Locate another… to find {game}.", {{"game", offer.name}});
+        return filled(
+            "Press {button} to find {game}.",
+            {{"button", place_caption(offer)}, {"game", offer.name}}
+        );
     case How::demo:
         if (arriving)
             return filled("Wait for the demo of {game} to download.", {{"game", offer.name}});
@@ -592,11 +615,10 @@ std::string next_missing(const Model& model, const oa::data::languages::Language
         }
         return show("Tick a game to go on.");
     }
-    if (model.step == Step::copying && !model.copy.running && !model.copy.paused &&
-        !model.copy.checked && !copy_failed(model.copy) && model.copy.changed.empty())
-        return show(
-            model.copy.hashing ? "Wait for the check of the copy." : "The copy is starting."
-        );
+    const CopyView& copy = model.copy;
+    if (model.step == Step::copying && !copy.checked && !copy_failed(copy) &&
+        copy.changed.empty() && (copy.hashing || (!copy.running && !copy.paused)))
+        return show(copy.hashing ? "Wait for the check of the copy." : "The copy is starting.");
     return {};
 }
 
@@ -624,7 +646,8 @@ kit::SetupChromeLook chrome_look(
     // In a window the title bar already names the game.
     look.brand = !session.model.windowed;
     const StepPlace place = step_place(session.model.step, session.model.walk);
-    look.step_name = show(place.name, language);
+    const bool several = session.model.step == Step::game && offered_games(session.model) > 1;
+    look.step_name = show(several ? "THE GAMES" : place.name, language);
     look.step_pattern = language != nullptr ? show(kit::step_line_pattern, language)
                                             : std::string(interface_text(kit::step_line_pattern));
     look.step_index = place.index;
@@ -641,7 +664,13 @@ kit::SetupChromeLook chrome_look(
     if (step == Step::game) {
         // An install has no step before this one.
         look.back_enabled = step_before(step, session.model.walk).has_value();
-        look.next = show(copies_a_game(session.model) ? "Copy the game" : "Next", language);
+        const std::size_t copied = copied_games(session.model);
+        look.next = show(
+            copied == 0   ? "Next"
+            : copied == 1 ? "Copy the game"
+                          : "Copy the games",
+            language
+        );
         look.next_enabled = games_ready(session.model);
         // The accent's look does not say that a button takes no press.
         if (!look.next_enabled)
@@ -652,7 +681,9 @@ kit::SetupChromeLook chrome_look(
             look.next = show("Choose another place", language);
             look.next_style = kit::ButtonStyle::accent;
             look.next_enabled = true;
-        } else if (session.model.copy.checked || session.model.copy.paused) {
+        } else if (
+            session.model.copy.checked || (session.model.copy.paused && !session.model.copy.hashing)
+        ) {
             look.next = show("Continue", language);
             look.next_style = kit::ButtonStyle::accent;
             if (session.model.copy.checked && session.copy_continue_ms > 0) {
@@ -664,7 +695,8 @@ kit::SetupChromeLook chrome_look(
         } else {
             look.next = show("Pause", language);
             look.next_style = kit::ButtonStyle::plain;
-            look.next_enabled = session.model.copy.running;
+            // The check of the copy cannot be paused.
+            look.next_enabled = session.model.copy.running && !session.model.copy.hashing;
         }
     }
     return look;
@@ -794,14 +826,16 @@ kit::Colour floor_ink() noexcept {
 /// Draws the floor the language cards stand on: a grid, denser toward its top.
 ///
 /// The lines are half a rule over the window face, at every size, so they
-/// do not read as the edges of a table under the cards.
+/// do not read as the edges of a table under the cards. They end inside the
+/// window's own edge, which stays one whole line.
 ///
 /// @param[in,out] list the display list
 /// @param width the window's width
 /// @param top the grid's top
 /// @param bottom the grid's bottom
 void add_floor(kit::DisplayList& list, int32_t width, int32_t top, int32_t bottom) {
-    if (width <= 0 || bottom - top < 8)
+    constexpr int32_t kEdge = kit::compact_metrics.edge;
+    if (width <= 2 * kEdge || bottom - top < 8)
         return;
     const kit::Colour ink = floor_ink();
     constexpr int32_t kRows = 5;
@@ -809,12 +843,12 @@ void add_floor(kit::DisplayList& list, int32_t width, int32_t top, int32_t botto
         const int32_t y = top + (bottom - top) * row * row / (kRows * kRows);
         kit::Item rule;
         rule.role = kit::Role::rule;
-        rule.rect = {0, y, width, 1};
+        rule.rect = {kEdge, y, width - 2 * kEdge, 1};
         rule.colour = ink;
         list.items.push_back(std::move(rule));
     }
     constexpr int32_t kColumns = 12;
-    for (int32_t column = 0; column <= kColumns; ++column) {
+    for (int32_t column = 1; column < kColumns; ++column) {
         const int32_t x = width * column / kColumns;
         kit::Item rule;
         rule.role = kit::Role::rule;
@@ -1014,13 +1048,17 @@ void lay_language(
     row += 8;
 
     constexpr int32_t kArrow = 28;
-    const std::string note = show(
-        "Other languages download from Core Prime. The first download makes a random install ID, "
-        "which a later step explains.",
-        preview
-    );
+    // What the first download makes is said while a language that would be
+    // downloaded is chosen. Its room is kept, so nothing moves when it comes.
+    std::string note = show("Other languages download from Core Prime.", preview);
+    const std::string longer =
+        note + " " +
+        show("The first download makes a random install ID, which a later step explains.", preview);
     const int32_t note_width = std::max(band.width, int32_t{1});
-    const int32_t note_height = paragraph_height(fonts, note_width, note, kit::FontRole::small);
+    const int32_t note_height = std::max(
+        paragraph_height(fonts, note_width, note, kit::FontRole::small),
+        paragraph_height(fonts, note_width, longer, kit::FontRole::small)
+    );
     std::string status;
     bool show_bar = false;
     bool show_action = false;
@@ -1029,6 +1067,8 @@ void lay_language(
         static_cast<std::size_t>(session.carousel.selected) < session.model.cards.size()) {
         const Card& chosen =
             session.model.cards[static_cast<std::size_t>(session.carousel.selected)];
+        if (chosen.kind == CardKind::pack)
+            note = longer;
         status = facts_text(chosen, preview);
         show_bar = chosen.kind == CardKind::pack && chosen.pack == PackState::downloading &&
                    chosen.progress_whole > 0;
@@ -1098,6 +1138,7 @@ void lay_language(
     carousel.reduced_motion = frame.reduced_motion;
     carousel.wrap = session.model.cards.size() > 1;
     carousel.side_names_only = frame.size_class == kit::SizeClass::compact;
+    carousel.far_pills = true;
     // The chosen card alone is marked: the ring once it faces the player,
     // and the Active look while the step speaks its language, which is the
     // language in use or a built-in or installed language in the middle.
@@ -1114,7 +1155,8 @@ void lay_language(
         kit::CarouselCard face;
         face.letters = badge_letters(card.tag);
         face.own_name = card.own_name;
-        face.english_name = card.english_name;
+        if (card.english_name != card.own_name)
+            face.english_name = card.english_name;
         face.facts = facts_text(card, preview);
         face.pill = pill_text(card, active, preview);
         face.availability = availability_of(card, active);
@@ -1257,7 +1299,7 @@ void lay_language(
         );
         row_under += kit::compact_metrics.button_height + 4;
     }
-    const int32_t note_top = add_paragraph(
+    std::ignore = add_paragraph(
         scene.list,
         fonts,
         band.left,
@@ -1273,7 +1315,7 @@ void lay_language(
             scene.list,
             fonts,
             band.left,
-            note_top + 4,
+            row_under + note_height + 4,
             band.width,
             hint,
             kit::FontRole::small,
@@ -1506,26 +1548,26 @@ void lay_online(
     scene.list.tab_order = std::move(order);
 }
 
-/// The short badge a source row shows.
+/// The kind of place a source row names.
 ///
 /// @param mark the kind of place
-/// @return the badge
-std::string_view source_badge(SourceMark mark) noexcept {
+/// @return the kind, a catalogue text
+std::string_view source_kind(SourceMark mark) noexcept {
     switch (mark) {
     case SourceMark::gog:
-        return "GOG";
+        return "GOG installer";
     case SourceMark::package:
-        return "PKG";
+        return "Installer";
     case SourceMark::demo:
-        return "DEMO";
+        return "Demo installer";
     case SourceMark::disc:
-        return "DISK IMAGE";
+        return "Disk image";
     case SourceMark::app:
-        return "APPLICATION";
+        return "Application";
     case SourceMark::folder:
-        return "FOLDER";
+        break;
     }
-    return "FOLDER";
+    return "Folder";
 }
 
 /// The points between a list and its scroll bar, and between the copying
@@ -1621,31 +1663,14 @@ int32_t footer_button_width(const kit::Fonts* fonts, std::string_view caption) {
     );
 }
 
-/// A chip's width: the pill's own measure, or the estimate when the fonts are not there.
-///
-/// @param fonts the fonts; null estimates
-/// @param text the chip's words
-/// @param room the widest a chip may be
-/// @return the width, in points
-int32_t chip_width(const kit::Fonts* fonts, std::string_view text, int32_t room) {
-    int32_t measured = 0;
-    if (fonts != nullptr) {
-        kit::PillLook look;
-        look.text = std::string(text);
-        measured = kit::pill_width(*fonts, look);
-    }
-    if (measured <= 0)
-        measured = std::max(static_cast<int32_t>(text.size()) * 7 + 16, int32_t{48});
-    return std::min(measured, std::max(room, int32_t{48}));
-}
-
 /// One row of the game step's column.
 struct GameRow {
-    int32_t height{};                   ///< how tall it is, in points
-    int32_t gap{};                      ///< the room under it before the next row
-    kit::ControlId first{};             ///< its first control
-    int32_t controls{1};                ///< how many follow on from it, by number
-    std::function<void(int32_t)> add{}; ///< adds it to the scene with its top there
+    int32_t height{};                       ///< how tall it is, in points
+    int32_t gap{};                          ///< the room under it before the next row
+    kit::ControlId first{};                 ///< its first control
+    int32_t controls{1};                    ///< how many follow on from it, by number
+    kit::ControlId button{kit::no_control}; ///< one more control in it, of another number
+    std::function<void(int32_t)> add{};     ///< adds it to the scene with its top there
 };
 
 /// One label laid out on a row that wraps.
@@ -1737,7 +1762,9 @@ std::string way_line(const GameOffer& offer) {
             return show("Choose the folder the game is installed in.");
         return filled("Plays from {folder}", {{"folder", offer.folder}});
     case How::copy:
-        return show("Copies go to Documents › Open Annihilation");
+        return offer.sources.empty()
+                   ? show("Choose the disc, the installer or the folder to copy it from.")
+                   : std::string{};
     case How::demo:
         if (!offer.demo_line.empty())
             return offer.demo_line;
@@ -1746,6 +1773,30 @@ std::string way_line(const GameOffer& offer) {
         break;
     }
     return show("Library › Games can set it up later.");
+}
+
+/// The line that says where the copies go, and with several their whole size.
+///
+/// @param model the model
+/// @return the line, in the language in use; empty when no game is copied
+std::string copies_line(const Model& model) {
+    const std::size_t copied = copied_games(model);
+    if (copied == 0)
+        return {};
+    uint64_t bytes = 0;
+    std::size_t sized = 0;
+    for (const GameOffer& offer : model.games) {
+        if (!lists_places(offer) || offer.source < 0 ||
+            offer.source >= static_cast<int32_t>(offer.sources.size()))
+            continue;
+        bytes += offer.sources[static_cast<std::size_t>(offer.source)].bytes;
+        ++sized;
+    }
+    if (copied < 2 || sized < copied || bytes == 0)
+        return show("Copies go to Documents › Open Annihilation");
+    return filled(
+        "Copies go to Documents › Open Annihilation · {size} in all", {{"size", size_words(bytes)}}
+    );
 }
 
 /// A game's name in the automation names of its own controls.
@@ -1782,8 +1833,9 @@ class GameRows {
           column_(column) {}
 
     /// Builds the rows of every game offered, in order. With two games each
-    /// has a card that ticks it, and Locate another… is a row under its
-    /// places; with one, Locate another… is the caller's.
+    /// has a card that ticks it, and the button that asks for a place stands
+    /// on that card, or under the places of a game with no ways to choose;
+    /// with one, that button is the caller's.
     ///
     /// @return the rows, top to bottom
     [[nodiscard]] std::vector<GameRow> all() const {
@@ -1803,13 +1855,13 @@ class GameRows {
                 continue;
             for (std::size_t at = 0; at < offer.sources.size(); ++at)
                 rows.push_back(source_row(offer, at, place++));
-            if (several)
+            if (several && !offer.ways)
                 rows.push_back(another_row(game));
         }
         return rows;
     }
 
-    /// Builds the row of a game's Locate another….
+    /// Builds the row of the button that asks for a place to copy a game from.
     ///
     /// @param game the game, by its index in the model
     /// @return the row
@@ -1819,23 +1871,13 @@ class GameRows {
         row.gap = metrics_.padding;
         row.first = another_id(game);
         row.add = [this, game](int32_t top) {
-            const GameOffer& offer = session_.model.games[game];
-            const std::string caption = show("Locate another…");
-            const int32_t width =
-                std::min(footer_button_width(fonts_, caption), std::max(column_, int32_t{1}));
-            std::vector<kit::ControlId> unused;
-            add_button(
-                scene_.list,
-                unused,
+            const int32_t width = another_width(game);
+            add_another(
+                game,
                 {left_ + std::max((column_ - width) / 2, int32_t{0}),
                  top,
                  width,
-                 kit::compact_metrics.button_height},
-                another_id(game),
-                game == 0 ? control_name(Step::game, "locate") : offer_name(offer, "another"),
-                caption,
-                true,
-                kit::ButtonStyle::plain
+                 kit::compact_metrics.button_height}
             );
         };
         return row;
@@ -1847,10 +1889,32 @@ class GameRows {
     static constexpr int32_t kTextInset = 24;
     static constexpr int32_t kTextEnd = 6;
     static constexpr int32_t kCardPad = 6;
-    static constexpr int32_t kChipGap = 6;
+    static constexpr int32_t kWayGap = 6;
 
     [[nodiscard]] int32_t words_width() const noexcept {
         return std::max(column_ - kTextInset - kTextEnd, int32_t{1});
+    }
+
+    [[nodiscard]] int32_t another_width(std::size_t game) const {
+        return std::min(
+            footer_button_width(fonts_, place_caption(session_.model.games[game])),
+            std::max(column_, int32_t{1})
+        );
+    }
+
+    void add_another(std::size_t game, const kit::Rect& rect) const {
+        const GameOffer& offer = session_.model.games[game];
+        std::vector<kit::ControlId> unused;
+        add_button(
+            scene_.list,
+            unused,
+            rect,
+            another_id(game),
+            game == 0 ? control_name(Step::game, "locate") : offer_name(offer, "another"),
+            place_caption(offer),
+            true,
+            kit::ButtonStyle::plain
+        );
     }
 
     /// The card that ticks a game: its name, and what its chosen way does.
@@ -1862,14 +1926,19 @@ class GameRows {
         card.chosen = offer.ticked;
         card.box = true;
         GameRow row;
-        row.height = std::max(
-            2 * kCardPad + kit::compact_metrics.regular_line + kit::compact_metrics.hint_gap +
-                paragraph_height(fonts_, words_width(), card.hint, kit::FontRole::small),
-            kit::choice_card_height()
-        );
+        // A game whose place is chosen says the rest on that place's card.
+        row.height = 2 * kCardPad + kit::compact_metrics.regular_line;
+        if (!card.hint.empty())
+            row.height = std::max(
+                row.height + kit::compact_metrics.hint_gap +
+                    paragraph_height(fonts_, words_width(), card.hint, kit::FontRole::small),
+                kit::choice_card_height()
+            );
         // A ticked game's ways sit close under its card.
-        row.gap = offer.ticked && offer.ways ? kChipGap : metrics_.padding;
+        row.gap = offer.ticked && offer.ways ? kWayGap : metrics_.padding;
         row.first = tick_id + static_cast<int32_t>(game);
+        if (offer.ways && lists_places(offer))
+            row.button = another_id(game);
         row.add = [this, card, id = row.first, high = row.height, name = offer_name(offer, "tick")](
                       int32_t top
                   ) {
@@ -1881,7 +1950,10 @@ class GameRows {
     /// The ways to set a game up, side by side, wrapped where they do not fit.
     /// The way in effect is marked once the game has what it needs, and
     /// copying as soon as it is chosen, for its places show under it. A
-    /// demo that is arriving has a plain button that cancels it.
+    /// demo that is arriving has a plain button that cancels it. With one
+    /// game the row is centred, as the rest of the step is. With two, the
+    /// button that asks for a place to copy from comes after the ways, and
+    /// stands on the game's card over them, at the end of its name's line.
     [[nodiscard]] GameRow ways_row(std::size_t game) const {
         const GameOffer& offer = session_.model.games[game];
         const int32_t high = kit::compact_metrics.button_height;
@@ -1892,19 +1964,24 @@ class GameRows {
         for (const How how : ways) {
             std::string caption = way_caption(offer, how);
             // The mark takes a square of the row's height before the words.
-            // The estimate made without fonts is for lighter letters than these.
-            const int32_t measured = measure_of(fonts_, kit::FontRole::regular)(caption);
-            const int32_t words = measured + measured / 8;
-            const int32_t width =
-                std::min(words + high + 2 * kit::compact_metrics.choice_text_inset, column_);
-            add_spot(spots, std::move(caption), width, column_, high + kChipGap, kChipGap);
+            const int32_t width = std::min(
+                room_for(fonts_, caption) + high + 2 * kit::compact_metrics.choice_text_inset,
+                column_
+            );
+            add_spot(spots, std::move(caption), width, column_, high + kWayGap, kWayGap);
         }
+        const bool several = offered_games(session_.model) > 1;
+        const bool asks = several && lists_places(offer);
+        if (!several)
+            centre(spots);
         GameRow row;
         row.height = spots.back().y + high;
-        row.gap = metrics_.padding;
+        // A ticked game's places sit close under its ways.
+        row.gap = asks && !offer.sources.empty() ? kWayGap : metrics_.padding;
         row.first = way_control(game, How::locate);
         row.controls = ways_count;
-        row.add = [this, game, ways, spots](int32_t top) {
+        const int32_t name_up = tick_row(game).height + kWayGap - kCardPad;
+        row.add = [this, game, ways, spots, asks, name_up](int32_t top) {
             const GameOffer& shown = session_.model.games[game];
             for (std::size_t at = 0; at < ways.size(); ++at) {
                 const kit::Rect place{
@@ -1935,64 +2012,88 @@ class GameRows {
                     offer_name(shown, way_word(ways[at]))
                 );
             }
+            if (asks) {
+                const int32_t width = another_width(game);
+                const int32_t button_left = left_ + column_ - kCardPad - width;
+                // The first control under a press takes it, so the card's
+                // ends where the button on it begins.
+                for (kit::Control& control : scene_.list.controls)
+                    if (control.id == tick_id + static_cast<int32_t>(game))
+                        control.rect.width = button_left - kWayGap - control.rect.x;
+                add_another(game, {button_left, top - name_up, width, high});
+            }
         };
         return row;
     }
 
-    /// One place a game can be copied from: its path, and the bundles it has.
+    /// Moves each line of a wrapped row to the middle of the column.
+    void centre(std::vector<Spot>& spots) const {
+        for (auto first = spots.begin(); first != spots.end();) {
+            const auto last = std::find_if(first, spots.end(), [y = first->y](const Spot& spot) {
+                return spot.y != y;
+            });
+            const int32_t wide = std::prev(last)->x + std::prev(last)->width;
+            for (; first != last; ++first)
+                first->x += std::max((column_ - wide) / 2, int32_t{0});
+        }
+    }
+
+    /// The parts a place holds, each with its size, in lines that never part
+    /// a size from its name.
+    [[nodiscard]] std::vector<std::string>
+    part_lines(const GameSource& source, int32_t width) const {
+        const kit::Measure measure = measure_of(fonts_, kit::FontRole::small);
+        std::vector<std::string> lines;
+        for (const SourceChip& chip : source.chips) {
+            if (!chip.held || chip.name.empty())
+                continue;
+            std::string part = chip.name;
+            if (chip.bytes > 0)
+                part += " " + size_words(chip.bytes);
+            if (!lines.empty()) {
+                const std::string longer = lines.back() + " · " + part;
+                if (measure(longer) <= width) {
+                    lines.back() = longer;
+                    continue;
+                }
+            }
+            lines.push_back(std::move(part));
+        }
+        return lines;
+    }
+
+    /// One place a game can be copied from: what it is, how much a copy of it
+    /// takes, and what it holds with each part's own size.
     [[nodiscard]] GameRow source_row(const GameOffer& offer, std::size_t at, int32_t place) const {
         const GameSource& source = offer.sources[at];
         const int32_t text_w = words_width();
-        const int32_t chip_h = kit::pill_height();
+        const bool folder = source.mark == SourceMark::folder && !source.detail.empty();
         kit::ChoiceCardLook card;
-        card.title = source.title;
+        card.title = folder ? source.detail : source.title;
         card.chosen = offer.source == static_cast<int32_t>(at);
-        card.hint = std::string(source_badge(source.mark));
-        for (const std::string& part : {source.detail, source.status}) {
+        card.hint = show(source_kind(source.mark));
+        for (const std::string& part :
+             {folder ? std::string{} : source.detail,
+              source.bytes > 0 ? size_words(source.bytes) : std::string{},
+              source.status}) {
             if (part.empty())
                 continue;
             card.hint += " · ";
             card.hint += part;
         }
-        std::vector<Spot> spots;
-        for (const SourceChip& chip : source.chips) {
-            if (chip.held && !chip.name.empty())
-                add_spot(
-                    spots,
-                    chip.name,
-                    chip_width(fonts_, chip.name, text_w),
-                    text_w,
-                    chip_h + kChipGap,
-                    kChipGap
-                );
-        }
-        const int32_t chip_block = spots.empty() ? 0 : spots.back().y + chip_h;
-        const int32_t chips_down =
-            kCardPad + metrics_.regular_line + metrics_.hint_gap +
-            std::max(
-                paragraph_height(fonts_, text_w, card.hint, kit::FontRole::small),
-                metrics_.small_line
-            ) +
-            metrics_.hint_gap;
-        const int32_t note_down = chips_down + (spots.empty() ? 0 : chip_block + metrics_.hint_gap);
-        int32_t high = note_down - metrics_.hint_gap;
-        if (!source.footnote.empty())
-            high += metrics_.hint_gap +
-                    paragraph_height(fonts_, text_w, source.footnote, kit::FontRole::small);
+        const std::vector<std::string> parts = part_lines(source, text_w);
+        const int32_t parts_down =
+            kCardPad + kit::compact_metrics.regular_line + kit::compact_metrics.hint_gap +
+            paragraph_height(fonts_, text_w, card.hint, kit::FontRole::small) +
+            kit::compact_metrics.hint_gap;
+        int32_t parts_high = 0;
+        for (const std::string& line : parts)
+            parts_high += paragraph_height(fonts_, text_w, line, kit::FontRole::small);
         GameRow row;
-        row.height = std::max(high + kCardPad, kit::choice_card_height());
+        row.height = std::max(parts_down + parts_high + kCardPad, kit::choice_card_height());
         row.gap = metrics_.padding;
         row.first = source_id + place;
-        row.add = [this,
-                   card,
-                   spots,
-                   chips_down,
-                   note_down,
-                   text_w,
-                   place,
-                   note = source.footnote,
-                   tall = row.height](int32_t top) {
-            const int32_t text_left = left_ + kTextInset;
+        row.add = [this, card, parts, parts_down, text_w, place, tall = row.height](int32_t top) {
             kit::add_choice_card(
                 scene_.list,
                 {left_, top, column_, tall},
@@ -2000,26 +2101,15 @@ class GameRows {
                 source_id + place,
                 control_name(Step::game, "source." + std::to_string(place))
             );
-            for (const Spot& spot : spots) {
-                kit::PillLook pill;
-                pill.text = spot.text;
-                pill.state = card.chosen ? kit::PillState::active : kit::PillState::neutral;
-                kit::add_pill(
-                    scene_.list,
-                    {text_left + spot.x, top + chips_down + spot.y, spot.width, chip_h},
-                    pill,
-                    kit::no_control,
-                    {}
-                );
-            }
-            if (!note.empty())
-                add_paragraph(
+            int32_t line_top = top + parts_down;
+            for (const std::string& line : parts)
+                line_top = add_paragraph(
                     scene_.list,
                     fonts_,
-                    text_left,
-                    top + note_down,
+                    left_ + kTextInset,
+                    line_top,
                     text_w,
-                    note,
+                    line,
                     kit::FontRole::small,
                     kit::colour::quiet
                 );
@@ -2046,8 +2136,9 @@ int32_t followed_row(const Session& session, const std::vector<GameRow>& rows) n
     for (const kit::ControlId wanted :
          {session.interaction.focused, chosen < 0 ? kit::no_control : source_id + chosen}) {
         for (std::size_t at = 0; at < rows.size(); ++at) {
-            if (wanted != kit::no_control && wanted >= rows[at].first &&
-                wanted < rows[at].first + rows[at].controls)
+            if (wanted != kit::no_control &&
+                (wanted == rows[at].button ||
+                 (wanted >= rows[at].first && wanted < rows[at].first + rows[at].controls)))
                 return static_cast<int32_t>(at);
         }
     }
@@ -2187,9 +2278,10 @@ void lay_check(
 ///
 /// The column is as wide as Settings' panel, and its rows are separated by
 /// the panel's padding. With one game the step is about that game: its ways,
-/// its places, and Locate another… under them. With two, each has a card that
-/// ticks it, and its ways and places show while it is ticked. Rows that do not
-/// fit above the lines under them scroll, with a scroll bar right of them.
+/// its places, and the button that asks for a place under them. With two, each
+/// has a card that ticks it, and its ways and places show while it is ticked.
+/// Rows that do not fit above the lines under them scroll, with a scroll bar
+/// right of them.
 ///
 /// @param[in,out] scene the scene
 /// @param session the session
@@ -2224,11 +2316,13 @@ void lay_game(
         ) +
         metrics.padding;
 
-    // Under the rows: one game's Locate another…, a line, and with a
+    // Under the rows: the button that asks for one game's place, a line, whose
+    // room is kept while no game is copied, and with a
     // controller the band's last line, which its hint takes.
     const bool another = !several && lists_places(single);
-    const std::string line =
-        several ? show("Copies go to Documents › Open Annihilation") : way_line(single);
+    const std::string line = several || (lists_places(single) && !single.sources.empty())
+                                 ? copies_line(model)
+                                 : way_line(single);
     const int32_t button_height = kit::compact_metrics.button_height;
     const int32_t under_rows = metrics.padding + (another ? button_height + 8 : 0) +
                                paragraph_height(fonts, column, line, kit::FontRole::small) +
@@ -2357,12 +2451,230 @@ int32_t followed_bundle(const CopyView& copy) noexcept {
     return found;
 }
 
-/// Lays the copying step out: the overall bar, one row a bundle, and the check.
+/// The lines the copying step says beside its bar.
+struct CopyLines {
+    std::string overall{}; ///< how far the copy has got
+    std::string turn{};    ///< which game of several this is; empty for one
+    std::string status{};  ///< how long is left, or what the check found
+};
+
+/// Writes the lines beside the copying step's bar.
 ///
-/// The two lines at the band's foot keep their places: the note that a copy
-/// carries on, then where the copies go, over the line the controller's hint
-/// takes. The bundles' panel ends above them, and rows that do not fit
-/// scroll inside it, with a scroll bar at its right.
+/// @param copy the copy
+/// @return the lines, in the language in use
+CopyLines copy_lines(const CopyView& copy) {
+    CopyLines lines;
+    lines.overall =
+        copy.opening ? filled("Opening {place}…", {{"place", copy.from}}) : copy.overall;
+    if (copy.games > 1)
+        lines.turn = filled(
+            "Game {n} of {count}",
+            {{"n", std::to_string(copy.game)}, {"count", std::to_string(copy.games)}}
+        );
+    if (copy_failed(copy))
+        return lines;
+    if (!copy.checked) {
+        if (!copy.hashing)
+            lines.status = copy.paused ? show("Paused") : copy.remaining;
+        return lines;
+    }
+    const bool matches = std::ranges::none_of(copy.bundles, [](const CopyBundle& bundle) {
+        return bundle.phase == CopyPhase::differ;
+    });
+    lines.status = matches ? show("Every file was checked.") : copy.verdict;
+    if (!copy.next_game.empty())
+        lines.status += " " + filled("{game} is next.", {{"game", copy.next_game}});
+    return lines;
+}
+
+/// Draws a bar with nothing to count yet: a short part of it goes along the
+/// track and comes in again at its start.
+///
+/// @param[in,out] list the display list
+/// @param bar the bar
+/// @param time_ms how long it has moved
+/// @param reduced_motion the part stands still in the middle
+void add_waiting_bar(
+    kit::DisplayList& list, const kit::Rect& bar, uint32_t time_ms, bool reduced_motion
+) {
+    constexpr uint32_t kPeriodMs = 1600;
+    kit::add_progress(list, bar, 0, 1);
+    const int32_t part = bar.width / 5;
+    const auto gone = static_cast<int32_t>(
+        static_cast<int64_t>(bar.width + part) * (time_ms % kPeriodMs) / kPeriodMs
+    );
+    const int32_t left = reduced_motion ? (bar.width - part) / 2 : gone - part;
+    const int32_t from = std::max(left, int32_t{0});
+    const int32_t to = std::min(left + part, bar.width);
+    if (to > from)
+        kit::add_progress(list, {bar.x + from, bar.y, to - from, bar.height}, 1, 1);
+}
+
+/// What a bundle's row of the copying step says at its right: how much of it
+/// is copied while it copies, else its own size.
+///
+/// @param bundle the bundle
+/// @return the words, in the language in use; empty when its size is not known
+std::string bundle_size(const CopyBundle& bundle) {
+    if (bundle.bytes == 0)
+        return {};
+    if (bundle.phase != CopyPhase::copying || bundle.bytes_done >= bundle.bytes)
+        return size_words(bundle.bytes);
+    return filled(
+        "{done} of {total}",
+        {{"done", size_words(bundle.bytes_done)}, {"total", size_words(bundle.bytes)}}
+    );
+}
+
+/// The rows of the copying step's list, in points: the name's line with the
+/// size at its right, and the bar under it.
+constexpr int32_t kCopyBarDown = kit::compact_metrics.regular_line + 3;
+constexpr int32_t kCopyBarHeight = 6;
+constexpr int32_t kCopyRowLeast = kCopyBarDown + kCopyBarHeight + 3;
+constexpr int32_t kCopyRowMost = kCopyRowLeast + 12;
+/// The room between the list's edge and its rows.
+constexpr int32_t kCopyPad = 6;
+
+/// Adds one bundle's row. Its height is the same in every phase. A bundle
+/// whose result is more than a match says it where its bar was.
+///
+/// @param[in,out] list the display list
+/// @param fonts the fonts; null estimates
+/// @param bundle the bundle
+/// @param rect the row
+/// @param paused the copy is paused
+void add_copy_row(
+    kit::DisplayList& list,
+    const kit::Fonts* fonts,
+    const CopyBundle& bundle,
+    const kit::Rect& rect,
+    bool paused
+) {
+    constexpr int32_t kGap = 8;
+    const kit::Metrics& metrics = kit::compact_metrics;
+    std::string size = bundle_size(bundle);
+    const int32_t size_width =
+        size.empty() ? 0
+                     : std::min(measure_of(fonts, kit::FontRole::small)(size) + 2, rect.width / 2);
+    add_text(
+        list,
+        {rect.x, rect.y, rect.width - size_width - kGap, metrics.regular_line},
+        bundle.name,
+        kit::FontRole::regular,
+        kit::colour::text
+    );
+    add_text(
+        list,
+        {rect.x + rect.width - size_width,
+         rect.y + metrics.regular_line - metrics.small_line - 1,
+         size_width,
+         metrics.small_line},
+        std::move(size),
+        kit::FontRole::small,
+        kit::colour::quiet,
+        kit::Align::right
+    );
+    const bool differs = bundle.phase == CopyPhase::differ;
+    if (!bundle.amount.empty() && (differs || bundle.note)) {
+        add_text(
+            list,
+            {rect.x, rect.y + metrics.regular_line, rect.width, metrics.small_line},
+            bundle.amount,
+            kit::FontRole::small,
+            differs ? kit::colour::lock : kit::colour::hint
+        );
+        return;
+    }
+    kit::add_progress(
+        list,
+        {rect.x, rect.y + kCopyBarDown, rect.width, kCopyBarHeight},
+        bundle.done,
+        bundle.whole,
+        paused && bundle.phase == CopyPhase::copying
+    );
+}
+
+/// Lays the copying step's list in the room it has. Rows that do not fit
+/// scroll by whole rows, so none is cut.
+///
+/// @param[in,out] scene the scene
+/// @param session the session
+/// @param fonts the fonts; null estimates
+/// @param place the column, as high as the room for the list
+void lay_copy_list(
+    Scene& scene, const Session& session, const kit::Fonts* fonts, const kit::Rect& place
+) {
+    const CopyView& copy = session.model.copy;
+    const auto count = static_cast<int32_t>(copy.bundles.size());
+    const int32_t room = std::max(place.height - 2 * kCopyPad, int32_t{0});
+    const int32_t fit = std::max(room / kCopyRowLeast, int32_t{1});
+    const int32_t shown = std::min(count, fit);
+    const int32_t step = std::clamp(room / shown, kCopyRowLeast, kCopyRowMost);
+    const kit::Rect panel_rect{place.x, place.y, place.width, shown * step + 2 * kCopyPad};
+    kit::Item panel;
+    panel.role = kit::Role::fill;
+    panel.rect = panel_rect;
+    panel.colour = kit::colour::list;
+    scene.list.items.push_back(panel);
+    kit::Item edge;
+    edge.role = kit::Role::bevel;
+    edge.rect = panel_rect;
+    edge.colour = kit::colour::edge_light;
+    scene.list.items.push_back(edge);
+
+    const int32_t inner_left = place.x + kit::compact_metrics.padding;
+    int32_t inner_width = std::max(place.width - 2 * kit::compact_metrics.padding, int32_t{1});
+    kit::ScrollArea area;
+    const bool scrolls = shown < count;
+    if (scrolls) {
+        const kit::Rect well{
+            place.x + place.width - 1 - kBarGap - kWellWidth,
+            place.y + 1 + kBarGap,
+            kWellWidth,
+            std::max(panel_rect.height - 2 - 2 * kBarGap, int32_t{0})
+        };
+        inner_width = std::max(well.x - kBarGap - inner_left, int32_t{1});
+        const int32_t followed = followed_bundle(copy);
+        area = list_area(
+            panel_rect,
+            well,
+            count * step + 2 * kCopyPad,
+            session.copy_list,
+            place.y + kCopyPad + followed * step,
+            followed < 0 ? 0 : step,
+            followed == count - 1
+        );
+        area.offset = std::min((area.offset + step / 2) / step * step, area.limit);
+        scene.list_scroll = area;
+    }
+    const std::size_t rows_from = scene.list.items.size();
+    // The room a row does not need stands half over it and half under it.
+    const int32_t first_top = place.y + kCopyPad + (step - kCopyRowLeast) / 2 - area.offset;
+    for (int32_t index = 0; index < count; ++index)
+        add_copy_row(
+            scene.list,
+            fonts,
+            copy.bundles[static_cast<std::size_t>(index)],
+            {inner_left, first_top + index * step, inner_width, kCopyRowLeast},
+            copy.paused
+        );
+    if (scrolls) {
+        clip_since(
+            scene.list,
+            rows_from,
+            scene.list.controls.size(),
+            {place.x + 1, place.y + kCopyPad, place.width - 2, shown * step}
+        );
+        add_list_bar(scene.list, area, session.copy_list);
+    }
+}
+
+/// Lays the copying step out: how far the copy has come over its bar, one row
+/// a bundle, and where the copies go.
+///
+/// Every line has its place from the start, and keeps it while the line is
+/// empty, so nothing moves while the copy runs. Only the reason a copy failed
+/// takes more room than that, once the copy has ended.
 ///
 /// @param[in,out] scene the scene
 /// @param session the session
@@ -2381,61 +2693,62 @@ void lay_copying(
     const int32_t column = std::min(band.width, metrics.dialog_width);
     const int32_t left = band.left + std::max((band.width - column) / 2, int32_t{0});
     const CopyView& copy = session.model.copy;
+    const bool failed = copy_failed(copy);
 
     std::string subtitle;
-    if (!copy.from.empty()) {
-        subtitle = show("From {place}…");
-        const std::string token = "{place}";
-        const auto at = subtitle.find(token);
-        if (at != std::string::npos)
-            subtitle.replace(at, token.size(), copy.from);
-        subtitle += " ";
-        subtitle += show("Nothing is installed and your files are not changed.");
-    } else {
-        subtitle = show("Nothing is installed and your files are not changed.");
-    }
-    int32_t row = add_title(scene, fonts, band, show(copy.title), subtitle);
+    if (!copy.from.empty())
+        subtitle = filled("From {place}…", {{"place", copy.from}}) + " ";
+    subtitle += show("OA copies the game once. The installation is left as it is.");
+    int32_t row =
+        add_title(scene, fonts, band, show(copy.checked ? copy.ready_title : copy.title), subtitle);
     row += 8;
-    if (!copy.overall.empty()) {
-        add_text(
-            scene.list,
-            {left, row, column, kit::compact_metrics.regular_line},
-            copy.overall,
-            kit::FontRole::regular,
-            kit::colour::text
-        );
-        row += kit::compact_metrics.regular_line;
-    }
-    if (!copy.remaining.empty()) {
-        add_text(
-            scene.list,
-            {left, row, column, kit::compact_metrics.small_line},
-            copy.remaining,
-            kit::FontRole::small,
-            kit::colour::quiet
-        );
-        row += kit::compact_metrics.small_line;
-    }
-    row += 4;
-    kit::add_progress(scene.list, {left, row, column, 8}, copy.done, copy.whole);
-    row += 12;
-    if ((copy.checked || copy_failed(copy)) && !copy.verdict.empty()) {
-        // Why a copy failed can take more than one line.
+    const CopyLines lines = copy_lines(copy);
+    const int32_t turn_width = std::min(room_for(fonts, lines.turn), column / 2);
+    add_text(
+        scene.list,
+        {left, row, column - turn_width, kit::compact_metrics.regular_line},
+        lines.overall,
+        kit::FontRole::regular,
+        kit::colour::text
+    );
+    add_text(
+        scene.list,
+        {left + column - turn_width, row, turn_width, kit::compact_metrics.regular_line},
+        lines.turn,
+        kit::FontRole::regular,
+        kit::colour::text,
+        kit::Align::right
+    );
+    row += kit::compact_metrics.regular_line;
+    add_text(
+        scene.list,
+        {left, row, column, kit::compact_metrics.small_line},
+        lines.status,
+        kit::FontRole::small,
+        kit::colour::quiet
+    );
+    row += kit::compact_metrics.small_line + 4;
+    const kit::Rect bar{left, row, column, 8};
+    if (copy.opening)
+        add_waiting_bar(scene.list, bar, session.pulse_ms, frame.reduced_motion);
+    else
+        kit::add_progress(scene.list, bar, copy.done, copy.whole, copy.paused);
+    row += bar.height + 8;
+    if (failed)
         row = add_paragraph(
-            scene.list,
-            fonts,
-            left,
-            row,
-            column,
-            copy.verdict,
-            kit::FontRole::regular,
-            kit::colour::text
-        );
-    }
-    row += 8;
+                  scene.list,
+                  fonts,
+                  left,
+                  row,
+                  column,
+                  copy.verdict,
+                  kit::FontRole::regular,
+                  kit::colour::text
+              ) +
+              8;
 
     // The foot of the band, from the bottom up: the controller's hint, where
-    // the copies go, and the note.
+    // the copies go, and the note, whose room is kept once the copy has ended.
     const std::string note = show("If OA stops, the copy carries on from here next time.");
     const std::string destination = show(copy.destination);
     const int32_t hint_top = band.top + band.height - kit::compact_metrics.small_line;
@@ -2444,163 +2757,27 @@ void lay_copying(
     const int32_t note_top =
         destination_top - paragraph_height(fonts, column, note, kit::FontRole::small);
 
-    if (!copy.bundles.empty()) {
-        const int32_t pad = kit::compact_metrics.padding;
-        // A row: the name, the file or the result, the bar, and the amount.
-        constexpr int32_t kBarGapAbove = 4;
-        constexpr int32_t kBarStep = 10;
-        constexpr int32_t kRuleAbove = 8;
-        constexpr int32_t kRuleStep = 9;
-        const int32_t row_height = kit::compact_metrics.regular_line +
-                                   kit::compact_metrics.small_line + kBarGapAbove + kBarStep +
-                                   kit::compact_metrics.small_line;
-        const auto count = static_cast<int32_t>(copy.bundles.size());
-        const int32_t content_height =
-            pad + count * row_height + (count - 1) * (kRuleAbove + kRuleStep) + pad;
-        const int32_t room = std::max(note_top - 8 - row, int32_t{0});
-        const bool scrolls = content_height > room;
-        const int32_t panel_height = scrolls ? room : content_height;
-        const kit::Rect panel_rect{left, row, column, panel_height};
-        kit::Item panel;
-        panel.role = kit::Role::fill;
-        panel.rect = panel_rect;
-        panel.colour = kit::colour::list;
-        scene.list.items.push_back(panel);
-        kit::Item edge;
-        edge.role = kit::Role::bevel;
-        edge.rect = panel_rect;
-        edge.colour = kit::colour::edge_light;
-        scene.list.items.push_back(edge);
+    if (!copy.bundles.empty())
+        lay_copy_list(scene, session, fonts, {left, row, column, note_top - 8 - row});
 
-        const int32_t inner_left = left + pad;
-        int32_t inner_width = std::max(column - 2 * pad, int32_t{1});
-        kit::ScrollArea area;
-        // Inside the panel's raised edge.
-        const kit::Rect clip{left + 1, row + 1, column - 2, std::max(panel_height - 2, int32_t{1})};
-        if (scrolls) {
-            const kit::Rect well{
-                left + column - 1 - kBarGap - kWellWidth,
-                row + 1 + kBarGap,
-                kWellWidth,
-                std::max(panel_height - 2 - 2 * kBarGap, int32_t{0})
-            };
-            inner_width = std::max(well.x - kBarGap - inner_left, int32_t{1});
-            const int32_t followed = followed_bundle(copy);
-            const int32_t follow_top =
-                row + pad + followed * (row_height + kRuleAbove + kRuleStep) - kRuleAbove;
-            area = list_area(
-                panel_rect,
-                well,
-                content_height,
-                session.copy_list,
-                follow_top,
-                followed < 0 ? 0 : row_height + 2 * kRuleAbove,
-                followed == count - 1
-            );
-            scene.list_scroll = area;
-        }
-        const std::size_t rows_from = scene.list.items.size();
-
-        int32_t y = row + pad - area.offset;
-        for (int32_t index = 0; index < count; ++index) {
-            const CopyBundle& bundle = copy.bundles[static_cast<std::size_t>(index)];
-            add_text(
-                scene.list,
-                {inner_left, y, inner_width, kit::compact_metrics.regular_line},
-                bundle.name,
-                kit::FontRole::regular,
-                kit::colour::text
-            );
-            y += kit::compact_metrics.regular_line;
-            // The line under the name stays for the whole copy, so a bundle
-            // that finishes does not pull the rows under it up. While the
-            // bundle copies it is the file's name. Once the bundle is done
-            // it is the result, and the file's name is not shown again.
-            const bool copying_file = bundle.phase == CopyPhase::copying;
-            const std::string& detail = copying_file ? bundle.file : bundle.amount;
-            const kit::Colour detail_ink = copying_file                        ? kit::colour::hint
-                                           : bundle.phase == CopyPhase::differ ? kit::colour::lock
-                                           : bundle.note                       ? kit::colour::hint
-                                                                               : kit::colour::quiet;
-            if (!detail.empty()) {
-                add_text(
-                    scene.list,
-                    {inner_left, y, inner_width, kit::compact_metrics.small_line},
-                    detail,
-                    kit::FontRole::small,
-                    detail_ink
-                );
-            }
-            y += kit::compact_metrics.small_line;
-            y += kBarGapAbove;
-            kit::add_progress(
-                scene.list, {inner_left, y, inner_width, 6}, bundle.done, bundle.whole
-            );
-            y += kBarStep;
-            // The amount under the bar is the live count while the file
-            // copies. The same height stays once the result has moved up,
-            // so the row does not change height.
-            if (copying_file && !bundle.amount.empty()) {
-                add_text(
-                    scene.list,
-                    {inner_left, y, inner_width, kit::compact_metrics.small_line},
-                    bundle.amount,
-                    kit::FontRole::small,
-                    bundle.note ? kit::colour::hint : kit::colour::quiet
-                );
-            }
-            y += kit::compact_metrics.small_line;
-            if (index + 1 < count) {
-                y += kRuleAbove;
-                kit::Item rule;
-                rule.role = kit::Role::rule;
-                rule.rect = {inner_left, y, inner_width, 1};
-                rule.colour = kit::colour::rule;
-                scene.list.items.push_back(std::move(rule));
-                y += kRuleStep;
-            }
-        }
-        if (scrolls) {
-            clip_since(scene.list, rows_from, scene.list.controls.size(), clip);
-            add_list_bar(scene.list, area, session.copy_list);
-        }
-    }
-
-    add_paragraph(
-        scene.list,
-        fonts,
-        left,
-        note_top,
-        column,
-        note,
-        kit::FontRole::small,
-        kit::colour::quiet,
-        kit::Align::centre
-    );
-    if (session.model.controller) {
-        add_paragraph(
+    const auto add_foot = [&](int32_t top, std::string_view words, kit::Colour ink) {
+        std::ignore = add_paragraph(
             scene.list,
             fonts,
             left,
-            hint_top,
+            top,
             column,
-            show("A continues. B goes back."),
+            words,
             kit::FontRole::small,
-            kit::colour::hint,
+            ink,
             kit::Align::centre
         );
-    }
-    add_paragraph(
-        scene.list,
-        fonts,
-        left,
-        destination_top,
-        column,
-        destination,
-        kit::FontRole::small,
-        kit::colour::quiet,
-        kit::Align::centre
-    );
+    };
+    if (!copy.checked && !failed)
+        add_foot(note_top, note, kit::colour::quiet);
+    add_foot(destination_top, destination, kit::colour::quiet);
+    if (session.model.controller)
+        add_foot(hint_top, show("A continues. B goes back."), kit::colour::hint);
     scene.list.tab_order = std::move(order);
     if (!copy.changed.empty())
         lay_question(
@@ -3350,6 +3527,14 @@ kit::Frame setup_frame(const kit::Viewport& canvas, int32_t interface_percent) n
         return kit::frame_of(room);
     const bool fractional = interface_percent == kit::auto_with_fraction_percent;
     return setup_frame(room.width, room.height, layer, fractional);
+}
+
+std::string size_words(uint64_t bytes) {
+    return game_files::size_text(bytes, true);
+}
+
+bool moves_by_itself(const Session& session) noexcept {
+    return session.model.step == Step::copying && session.model.copy.opening;
 }
 
 void tick(Session& session, uint32_t dt_ms) noexcept {

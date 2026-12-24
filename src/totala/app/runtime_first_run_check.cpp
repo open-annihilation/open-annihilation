@@ -729,7 +729,7 @@ void Runtime::check_first_run() {
     require(shows_words("Beenden"), "the copying step's left button is not Quit");
     {
         const auto deadline = std::chrono::steady_clock::now() + kWait;
-        while (!shows_words("Alle Dateien stimmen überein")) {
+        while (!shows_words("Jede Datei wurde geprüft.")) {
             require(!deadline_passed(deadline), "the copy was not checked");
             pump();
         }

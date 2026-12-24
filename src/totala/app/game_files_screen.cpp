@@ -9,6 +9,7 @@
 // Language dialog.
 #include "game_files_screen.hpp"
 
+#include "copy_progress.hpp"
 #include "oa/app/kingdoms_screen.hpp"
 #include "game_files_paint.hpp"
 #include "oa/app/shell/render_host.hpp"
@@ -27,7 +28,6 @@
 
 #include <algorithm>
 #include <array>
-#include <deque>
 #include <exception>
 #include <iostream>
 #include <memory>
@@ -66,12 +66,6 @@ constexpr int32_t picker_wait_ms = 100;
 constexpr int32_t check_wait_ms = 16;
 /// The shortest time between two repaints for progress alone, in nanoseconds.
 constexpr uint64_t progress_repaint_ns = 250'000'000;
-/// The copy's time left is shown once it has run this long, in nanoseconds.
-constexpr uint64_t time_left_after_ns = 5'000'000'000;
-/// The time left comes from the rate over this window, in nanoseconds.
-constexpr uint64_t rate_window_ns = 10'000'000'000;
-/// Nanoseconds in a second.
-constexpr double ns_per_second = 1.0e9;
 
 /// Writes one line about the import to the game's log (standard error, which the log holds).
 ///
@@ -429,8 +423,7 @@ struct GameFilesScreen::State {
     bool came_back_{}; ///< the game came back to the screen; take_return has yet to run
     bool source_failed_check_{};
     std::string source_problem_{};
-    std::deque<std::pair<uint64_t, uint64_t>> rate_{};
-    uint64_t copy_started_ns_{};
+    CopyRate rate_{};
     uint32_t wake_event_{};
 };
 
@@ -1023,25 +1016,9 @@ void GameFilesScreen::State::update_progress(const game_files::RunSnapshot& snap
     progress.total_bytes = snapshot.bytes_total;
     progress.current = snapshot.current;
     progress.downloading = snapshot.current_remote;
-    if (rate_.empty() || rate_.back().second != snapshot.bytes_done)
-        rate_.emplace_back(now, snapshot.bytes_done);
-    while (rate_.size() > 2 && now - rate_.front().first > rate_window_ns)
-        rate_.pop_front();
-    // The time left: after 5 s, from the rate over the last 10 s; none while a download
-    // is waited on with nothing moving.
-    std::optional<uint32_t> left;
-    if (now - copy_started_ns_ >= time_left_after_ns && rate_.size() >= 2) {
-        const auto& [first_ns, first_bytes] = rate_.front();
-        const double seconds = static_cast<double>(now - first_ns) / ns_per_second;
-        const double rate =
-            seconds > 0.0 ? static_cast<double>(snapshot.bytes_done - first_bytes) / seconds : 0.0;
-        const bool waiting_on_download =
-            snapshot.current_remote && snapshot.bytes_done == first_bytes;
-        if (rate > 0.0 && !waiting_on_download && snapshot.bytes_total >= snapshot.bytes_done)
-            left = static_cast<uint32_t>(std::min(
-                static_cast<double>(snapshot.bytes_total - snapshot.bytes_done) / rate, 359999.0
-            ));
-    }
+    // The time left; none while a download is waited on with nothing moving.
+    rate_.note(now, snapshot.bytes_done);
+    const std::optional<uint32_t> left = rate_.seconds_left(now, snapshot.bytes_total);
     if (left != progress.seconds_left) {
         progress.seconds_left = left;
         progress_dirty_ = true;
@@ -1413,8 +1390,7 @@ bool GameFilesScreen::State::start_run() {
     run_taken_ = false;
     stop_keep_ = false;
     expired_ = false;
-    rate_.clear();
-    copy_started_ns_ = SDL_GetTicksNS();
+    rate_.start();
     model.progress = {};
     // A copy that continues starts from what is already staged; the space's copy bytes
     // leave the staged files out.

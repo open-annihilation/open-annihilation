@@ -10,6 +10,7 @@
 
 #include "oa/app/setup_before_game.hpp"
 
+#include "copy_progress.hpp"
 #include "device_events.hpp"
 #include "setup_script.hpp"
 #include "game_files_paint.hpp"
@@ -48,6 +49,7 @@
 #include "oa/ui/engine_settings.hpp"
 #include "oa/ui/engine_settings/challenge.hpp"
 #include "oa/ui/engine_settings/dialog.hpp"
+#include "oa/ui/game_files.hpp"
 #include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/canvas.hpp"
 #include "oa/ui/kit/components_more.hpp"
@@ -133,13 +135,9 @@ struct CopyJob {
     bool changed{false};
     first_run::CopyView view{};
     std::thread worker{};
-    std::chrono::steady_clock::time_point started{};
-    /// Bundle ids in the same order as `view.bundles`. The progress report names an id.
-    std::vector<std::string> bundle_ids{};
-    uint64_t bytes_done{};  ///< bytes finished, for the line the window's thread writes
+    CopyRate rate{};       ///< how fast it goes, which the window's thread reads the time left from
+    uint64_t bytes_done{}; ///< bytes finished, for the line the window's thread writes
     uint64_t bytes_total{}; ///< bytes of every matched file
-    uint32_t files_done{};  ///< files finished
-    uint32_t files_total{}; ///< matched files
     bool needs_check{
         false
     }; ///< the copy's thread checked it; the window's thread has not applied it
@@ -277,23 +275,6 @@ bool inside_managed(const fs::path& path, const fs::path& user_folder) {
     return false;
 }
 
-/// A size as the player reads it, in the same steps the downloads page uses.
-///
-/// @param bytes the size
-/// @return the text
-std::string bytes_text(uint64_t bytes) {
-    if (bytes < 1000)
-        return std::to_string(bytes) + " B";
-    if (bytes < 1000ULL * 1000ULL)
-        return std::to_string(bytes / 1000ULL) + " kB";
-    if (bytes < 1000ULL * 1000ULL * 1000ULL) {
-        const uint64_t tenths = bytes / 100000ULL;
-        return std::to_string(tenths / 10ULL) + "." + std::to_string(tenths % 10ULL) + " MB";
-    }
-    const uint64_t tenths = bytes / 100000000ULL;
-    return std::to_string(tenths / 10ULL) + "." + std::to_string(tenths % 10ULL) + " GB";
-}
-
 /// The bundle's name, in the language shown.
 ///
 /// @param table the table
@@ -316,8 +297,16 @@ struct Holdings {
 /// What a described place holds, a chip a bundle.
 Holdings holdings_of(const SourceDescription& described, std::span<const bundles::Bundle> table) {
     Holdings held{.bytes = described.bytes_to_copy};
-    for (const std::string& id : described.bundles)
-        held.chips.push_back({.name = bundle_name(table, id), .held = true, .id = id});
+    for (const std::string& id : described.bundles) {
+        uint64_t bytes = 0;
+        for (const auto& file : described.matched) {
+            if (file.bundle_id == id)
+                bytes += file.size;
+        }
+        held.chips.push_back(
+            {.name = bundle_name(table, id), .held = true, .id = id, .bytes = bytes}
+        );
+    }
     return held;
 }
 
@@ -342,7 +331,7 @@ first_run::GameSource source_row(
         path.filename().empty() ? std::string("Total Annihilation") : path_to_utf8(path.filename());
     row.detail = std::move(detail);
     row.mark = mark;
-    row.footnote = bytes_text(held.bytes);
+    row.bytes = held.bytes;
     row.chips = std::move(held.chips);
     return row;
 }
@@ -679,7 +668,8 @@ void gather_kingdoms_place(
         holds.chips.push_back(
             {.name = std::string(languages::interface_text(game_files::kingdoms_part_name(id))),
              .held = true,
-             .id = std::string(id)}
+             .id = std::string(id),
+             .bytes = part.bytes}
         );
         holds.bytes += part.bytes;
     }
@@ -1071,6 +1061,7 @@ class GameSetup {
                 remember_located(game, options_, choice.folder, true);
             settle(game, offer.how != first_run::How::locate);
         }
+        to_copy_ = copies_.size();
         return copy_next();
     }
 
@@ -1205,8 +1196,16 @@ class GameSetup {
         if (copies_.empty())
             return Onward::finished;
         const GameId game = copies_.front();
-        if (game_row(game).copy({.player = user_, .offer = &offer_of(game)}))
+        if (game_row(game).copy({.player = user_, .offer = &offer_of(game)})) {
+            CopyJob& job = copy_job();
+            const std::lock_guard<std::mutex> lock(job.mutex);
+            job.view.games = static_cast<int32_t>(to_copy_);
+            job.view.game = static_cast<int32_t>(to_copy_ - copies_.size()) + 1;
+            if (copies_.size() > 1)
+                job.view.next_game = offer_of(copies_[1]).name;
+            job.changed = true;
             return Onward::copying;
+        }
         copies_.clear();
         return Onward::stay;
     }
@@ -1223,7 +1222,7 @@ class GameSetup {
         else if (!row.error.empty())
             offer.demo_line = row.error;
         else if (!row.installing)
-            offer.demo_line = "Core Prime · " + bytes_text(files.installer_size);
+            offer.demo_line = "Core Prime · " + first_run::size_words(files.installer_size);
         else if (!row.status.empty())
             offer.demo_line =
                 row.verification.empty() ? row.status : row.status + " " + row.verification;
@@ -1239,6 +1238,7 @@ class GameSetup {
     first_run::Model& model_;
     std::array<Choice, game_count> choices_{};
     std::vector<GameId> copies_{}; ///< the copies not finished, in turn
+    std::size_t to_copy_{};        ///< how many copies this setup makes
     std::optional<Check> check_{}; ///< the check a demo waits for
     bool copied_{};                ///< a copy or a demo was made
 };
@@ -1590,37 +1590,14 @@ void replace_token(std::string& text, std::string_view token, std::string_view v
         text.replace(at, token.size(), value);
 }
 
-/// About how long is left, or empty when it cannot be said.
-std::string remaining_line(const CopyJob& job, uint64_t done, uint64_t total) {
-    if (done == 0 || total <= done)
-        return {};
-    const auto elapsed = std::chrono::steady_clock::now() - job.started;
-    const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(elapsed).count();
-    if (seconds < 1)
-        return {};
-    const uint64_t left = ((total - done) * static_cast<uint64_t>(seconds)) / done;
-    std::string text{languages::interface_text("about {seconds} seconds left")};
-    replace_token(text, "{seconds}", std::to_string(left));
-    return text;
-}
-
 /// Copies one progress report into the view. The report's views die with it.
 /// A paused copy waits here, so the bytes stop between chunks.
 void note_progress(CopyJob& job, const CopyProgress& progress) {
     std::unique_lock<std::mutex> lock(job.mutex);
     job.wake.wait(lock, [&job] { return !job.paused || job.stop.load(); });
-    first_run::CopyView& view = job.view;
-    view.whole = 1000;
-    if (progress.bytes_total == 0)
-        view.done = 0;
-    else {
-        const uint64_t scaled = (progress.bytes_done * 1000ULL) / progress.bytes_total;
-        view.done = static_cast<int32_t>(std::min<uint64_t>(scaled, 1000ULL));
-    }
+    count_copied(job.view, progress, job.bytes_done);
     job.bytes_done = progress.bytes_done;
     job.bytes_total = progress.bytes_total;
-    job.files_done = progress.files_done;
-    job.files_total = progress.files_total;
     if (!progress.bundle_id.empty()) {
         bool seen = false;
         for (const std::string& id : job.copied_bundle_ids) {
@@ -1630,28 +1607,7 @@ void note_progress(CopyJob& job, const CopyProgress& progress) {
         if (!seen)
             job.copied_bundle_ids.emplace_back(progress.bundle_id);
     }
-    view.running = true;
-    int32_t current = -1;
-    const auto rows = static_cast<int32_t>(job.bundle_ids.size());
-    for (int32_t index = 0; index < rows; ++index) {
-        if (job.bundle_ids[static_cast<std::size_t>(index)] == progress.bundle_id)
-            current = index;
-    }
-    if (current >= 0) {
-        for (int32_t index = 0; index < current; ++index) {
-            first_run::CopyBundle& earlier = view.bundles[static_cast<std::size_t>(index)];
-            if (earlier.phase == first_run::CopyPhase::differ)
-                continue;
-            earlier.phase = first_run::CopyPhase::done;
-            earlier.done = earlier.whole;
-            earlier.file.clear();
-        }
-        first_run::CopyBundle& row = view.bundles[static_cast<std::size_t>(current)];
-        row.phase = first_run::CopyPhase::copying;
-        row.file = std::string(progress.copy_name);
-        row.done = view.done;
-        row.amount = bytes_text(progress.bytes_done);
-    }
+    job.view.running = true;
     job.changed = true;
 }
 
@@ -1685,6 +1641,7 @@ struct CopyWork {
     /// Names a part by its id, in the language shown.
     std::string (*part_name)(std::string_view id){};
     std::string_view title{};       ///< the step's title; empty for Total Annihilation's
+    std::string_view ready_title{}; ///< its title once the copy is checked; empty as above
     std::string_view destination{}; ///< where the copies go; empty for Total Annihilation's
 };
 
@@ -1694,48 +1651,29 @@ void prime_bundles(
     CopyJob& job, std::span<const first_run::SourceChip> chips, const CopyWork& work
 ) {
     job.view.bundles.clear();
-    job.bundle_ids.clear();
     for (const first_run::SourceChip& chip : chips) {
         if (!chip.held)
             continue;
         first_run::CopyBundle row;
         row.name = work.part_name(chip.id);
         row.id = chip.id;
+        row.bytes = chip.bytes;
         row.whole = 1000;
         row.phase = first_run::CopyPhase::waiting;
-        job.bundle_ids.push_back(chip.id);
         job.view.bundles.push_back(std::move(row));
     }
 }
 
-/// Adds two counts, stopping at the greatest uint32_t.
-uint32_t add_count(uint32_t left, uint32_t right) noexcept {
-    constexpr uint32_t kLimit = 0xffffffffu;
-    if (left > kLimit - right)
-        return kLimit;
-    return left + right;
-}
-
 /// Marks every listed row from the check and sets the verdict.
 ///
-/// The overall count is the files those rows take. A file the source does
-/// not hold is not one of them. A music bundle that only lacks a track, and
-/// a bundle whose only gap is a file left out for its size, is a note, not a
-/// difference.
+/// A music bundle that only lacks a track, and a bundle whose only gap is a
+/// file left out for its size, is a note, not a difference.
 void apply_check(first_run::CopyView& view, const ContentCheck& check, bool finished) {
     uint32_t differ = 0;
-    uint32_t taken = 0;
-    uint32_t done_files = 0;
-    CopyJob& job = copy_job();
-    const auto rows = static_cast<int32_t>(view.bundles.size());
-    for (int32_t index = 0; index < rows; ++index) {
-        first_run::CopyBundle& row = view.bundles[static_cast<std::size_t>(index)];
+    for (first_run::CopyBundle& row : view.bundles) {
         const ContentBundleCheck* found = nullptr;
-        const std::string id = index < static_cast<int32_t>(job.bundle_ids.size())
-                                   ? job.bundle_ids[static_cast<std::size_t>(index)]
-                                   : std::string{};
         for (const ContentBundleCheck& bundle : check.bundles) {
-            if (bundle.id == id || bundle.id == row.id)
+            if (bundle.id == row.id)
                 found = &bundle;
         }
         if (found == nullptr)
@@ -1747,15 +1685,6 @@ void apply_check(first_run::CopyView& view, const ContentCheck& check, bool fini
             found->files_differ == 0 && ((found->id == "music" && found->files_not_in_source > 0 &&
                                           found->files_not_in_source <= found->file_count) ||
                                          !found->left_out.empty());
-        const uint32_t absent = found->files_not_in_source > found->file_count
-                                    ? found->file_count
-                                    : found->files_not_in_source;
-        const uint32_t row_taken = found->file_count - absent;
-        const uint32_t row_differ =
-            found->files_differ > row_taken ? row_taken : found->files_differ;
-        taken = add_count(taken, row_taken);
-        done_files = add_count(done_files, row_taken - row_differ);
-        row.file.clear();
         if (found->files_differ == 0) {
             row.phase = first_run::CopyPhase::done;
             row.done = row.whole;
@@ -1775,20 +1704,7 @@ void apply_check(first_run::CopyView& view, const ContentCheck& check, bool fini
     }
     view.verdict = content_match_line(differ);
     view.checked = true;
-    if (taken > 0) {
-        const CopyFileCount tally = copy_file_count(done_files, taken, 0);
-        job.files_done = tally.done;
-        job.files_total = tally.total;
-        if (differ == 0 || view.whole <= 0)
-            view.done = view.whole;
-        else
-            view.done = static_cast<int32_t>(
-                (static_cast<uint64_t>(tally.done) * static_cast<uint64_t>(view.whole)) /
-                tally.total
-            );
-    } else {
-        view.done = view.whole;
-    }
+    view.done = view.whole;
 }
 
 /// Opens the chosen place.
@@ -2328,7 +2244,7 @@ void drive_setup_window_check(
             "Wenn OA anhält, geht die Kopie beim nächsten Mal von hier weiter."
         );
         german("Copying Total Annihilation", "Total Annihilation wird kopiert");
-        german("All files match", "Alle Dateien stimmen überein");
+        german("Every file was checked.", "Jede Datei wurde geprüft.");
         german("Not now", "Nicht jetzt");
         german("Quit", "Beenden");
         setup_check_expect(shows("Beenden"), "the language step's left button is not Quit");
@@ -2355,11 +2271,16 @@ void drive_setup_window_check(
         setup_check_expect(
             session.model.step == first_run::Step::copying, "the copying step did not show"
         );
+        // The check's install is small, so its copy may already have ended.
         setup_check_expect(
-            scene.title_text == "Total Annihilation wird kopiert",
+            scene.title_text == (session.model.copy.checked ? "Total Annihilation ist bereit"
+                                                            : "Total Annihilation wird kopiert"),
             "the copying step's title is not German"
         );
-        setup_check_expect(shows("Wenn OA anhält"), "the copying step is not in German");
+        setup_check_expect(
+            shows("Wenn OA anhält") == !session.model.copy.checked,
+            "the copying step does not say in German that a copy carries on, while it runs"
+        );
         setup_check_expect(shows("Beenden"), "the copying step's left button is not Quit");
         drive.phase = SetupWindowDrive::Phase::wait;
         return;
@@ -2367,7 +2288,7 @@ void drive_setup_window_check(
         setup_check_expect(
             session.model.step == first_run::Step::copying, "the copying step closed early"
         );
-        if (shows("Alle Dateien stimmen überein"))
+        if (shows("Jede Datei wurde geprüft."))
             drive.phase = SetupWindowDrive::Phase::records;
         return;
     case SetupWindowDrive::Phase::records: {
@@ -2558,8 +2479,8 @@ void apply_stored_interface_language(const Options& options) {
 std::string setup_copy_line(uint64_t done, uint64_t total) {
     std::string text{languages::interface_text("{done} of {total} · {percent}%")};
     const uint64_t percent = total == 0 ? 0 : (done * 100ULL) / total;
-    replace_token(text, "{done}", std::to_string(done));
-    replace_token(text, "{total}", std::to_string(total));
+    replace_token(text, "{done}", first_run::size_words(done));
+    replace_token(text, "{total}", first_run::size_words(total));
     replace_token(text, "{percent}", std::to_string(percent));
     return text;
 }
@@ -3119,7 +3040,7 @@ SetupBefore run_setup_before_game(
             std::cerr << "open-annihilation: progress dialog: closed\n";
             oa::platform::log_files::note_timing("progress dialog closed");
         }
-        if (session.copy_continue_ms != continue_before)
+        if (session.copy_continue_ms != continue_before || first_run::moves_by_itself(session))
             dirty = true;
         if (session.model.step == first_run::Step::copying && session.copy_continue_ms == 0) {
             session.copy_continue_ms = -1;
@@ -3269,15 +3190,16 @@ void begin_copy(
     job.stop.store(false);
     job.paused = false;
     job.changed = true;
-    job.started = std::chrono::steady_clock::now();
-    job.bundle_ids.clear();
     job.view = {};
     if (!work.title.empty())
         job.view.title = work.title;
+    if (!work.ready_title.empty())
+        job.view.ready_title = work.ready_title;
     if (!work.destination.empty())
         job.view.destination = work.destination;
     job.view.from = path_to_utf8(place.path.filename());
     job.view.running = true;
+    job.view.opening = true;
     job.view.whole = 1000;
     job.needs_check = false;
     job.pending_check = {};
@@ -3285,10 +3207,9 @@ void begin_copy(
     // A copy that does not finish must not leave an earlier result for the
     // start-up check. A finished copy replaces this before the menu opens.
     keep_this_run_copy_check({});
+    job.rate.start();
     job.bytes_done = 0;
     job.bytes_total = 0;
-    job.files_done = 0;
-    job.files_total = 0;
     prime_bundles(job, offer.sources[static_cast<std::size_t>(offer.source)].chips, work);
     job.worker = std::thread([work = std::move(work), user_folder] {
         CopyJob& held = copy_job();
@@ -3312,6 +3233,7 @@ void begin_copy(
             const std::lock_guard<std::mutex> lock(held.mutex);
             held.view.running = false;
             held.view.paused = false;
+            held.view.opening = false;
             held.view.hashing = false;
             held.view.bytes_landed = bytes_done;
             // A changed install copies nothing. The step asks where to copy
@@ -3341,11 +3263,10 @@ void begin_copy(
         }
         {
             const std::lock_guard<std::mutex> lock(held.mutex);
+            fill_copied(held.view);
             held.view.bytes_landed = true;
             held.view.hashing = true;
             held.view.running = true;
-            for (first_run::CopyBundle& row : held.view.bundles)
-                row.file.clear();
             held.view.check_done = 0;
             held.view.check_total = 0;
             held.changed = true;
@@ -3448,6 +3369,7 @@ bool setup_begin_kingdoms_copy(const fs::path& user_folder, const first_run::Gam
         return false;
     CopyWork work;
     work.title = "Copying Total Annihilation: Kingdoms";
+    work.ready_title = "Total Annihilation: Kingdoms is ready";
     work.destination = "To Documents › Open Annihilation › Kingdoms";
     work.part_name = [](std::string_view id) {
         return std::string(languages::interface_text(game_files::kingdoms_part_name(id)));
@@ -3471,6 +3393,8 @@ void setup_set_paused(bool paused) {
         const std::lock_guard<std::mutex> lock(job.mutex);
         job.paused = paused;
         job.view.paused = paused;
+        // The time a pause takes does not slow the copy down.
+        job.rate.start();
         job.changed = true;
     }
     job.wake.notify_all();
@@ -3488,6 +3412,40 @@ void setup_request_cancel() {
 }
 
 namespace {
+
+/// Writes how far a copy has come, and how long is left while its bytes move.
+///
+/// @param[in,out] job the copy, held by the caller
+/// @param[in,out] view the copying step's progress
+void write_copy_lines(CopyJob& job, first_run::CopyView& view) {
+    uint64_t total = job.bytes_total;
+    // A copy that was in place already reports no bytes, and its parts say how big it is.
+    if (total == 0) {
+        for (const first_run::CopyBundle& row : view.bundles)
+            total += row.bytes;
+    }
+    if (view.checked) {
+        view.overall = languages::interface_text("{size} copied");
+        replace_token(view.overall, "{size}", first_run::size_words(total));
+        return;
+    }
+    if (view.hashing) {
+        const uint64_t percent =
+            view.check_total == 0 ? 0 : uint64_t{view.check_done} * 100U / view.check_total;
+        view.overall = languages::interface_text("Checking the files… {percent}%");
+        replace_token(view.overall, "{percent}", std::to_string(percent));
+        view.done = static_cast<int32_t>(view.check_done);
+        view.whole = static_cast<int32_t>(std::max(view.check_total, uint32_t{1}));
+        return;
+    }
+    if (job.bytes_total > 0)
+        view.overall = setup_copy_line(job.bytes_done, job.bytes_total);
+    if (!view.running || view.paused || view.opening)
+        return;
+    const uint64_t now = SDL_GetTicksNS();
+    job.rate.note(now, job.bytes_done);
+    view.remaining = oa::ui::game_files::time_left_text(job.rate.seconds_left(now, total));
+}
 
 /// Puts why a copy failed into the language the interface shows. A reason may follow the
 /// file it is about, and a copy of Total Annihilation puts it at the end of a sentence.
@@ -3534,10 +3492,7 @@ bool setup_pull_copy(first_run::CopyView& view) {
     }
     const std::lock_guard<std::mutex> lock(job.mutex);
     view = job.view;
-    if (job.files_total > 0)
-        view.overall = setup_copy_line(job.files_done, job.files_total);
-    if (view.running && !view.paused && !view.hashing)
-        view.remaining = remaining_line(job, job.bytes_done, job.bytes_total);
+    write_copy_lines(job, view);
     if (first_run::copy_failed(view))
         view.verdict = shown_copy_failure(view.verdict);
     const bool changed = job.changed;

@@ -36,7 +36,8 @@ struct OfferedLanguage {
 };
 
 /// Returns the English name a catalogue gives a language, or the one the
-/// engine knows, or the tag.
+/// engine knows, or the tag. A language written in two ways has the way
+/// behind its name whatever the catalogue says, as in "Chinese (Simplified)".
 ///
 /// @param tag the language's tag
 /// @param named the catalogue's English name; empty when it names none
@@ -99,7 +100,24 @@ language_download(const LanguageCardFacts& facts, std::string_view tag);
 /// @return the cards, in order
 [[nodiscard]] std::vector<ui::first_run::Card> language_cards(const LanguageCardFacts& facts);
 
-/// Gives the setup new cards and a new note.
+/// Puts new cards in the places the cards on screen have.
+///
+/// A card that is shown keeps its place beside the ones round it. The others
+/// join the ring past the cards the step draws, on the far side from the
+/// middle, so none changes under a player about to press it.
+///
+/// @param shown the cards on screen; none keeps the new cards' own order
+/// @param middle the card in the middle, by its index in them
+/// @param cards the new cards
+/// @return the new cards, in their places
+[[nodiscard]] std::vector<ui::first_run::Card> cards_in_place(
+    std::span<const ui::first_run::Card> shown,
+    int32_t middle,
+    std::vector<ui::first_run::Card> cards
+);
+
+/// Gives the setup new cards and a new note. The cards it shows keep their
+/// places (cards_in_place).
 ///
 /// The card in the middle stays the one the player was on. The first cards,
 /// and a list whose shape changed, put it there with no move; without such a

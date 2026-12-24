@@ -345,8 +345,19 @@ MenuButtons menu_buttons_for(int32_t width, int32_t height) {
 /// @param width the window's width, in its points
 /// @param height the window's height, in its points
 /// @param density the window's pixels a point
+/// @param interface_percent the Interface size setting, in percent; 0 is the
+/// size it starts with
 /// @return the frame
-oa::ui::kit::Frame window_frame(int32_t width, int32_t height, int32_t density) {
+oa::ui::kit::Frame
+window_frame(int32_t width, int32_t height, int32_t density, int32_t interface_percent = 0) {
+    if (interface_percent > 0) {
+        oa::ui::kit::Viewport canvas;
+        canvas.width = width * density;
+        canvas.height = height * density;
+        return oa::ui::first_run::setup_frame(
+            oa::ui::kit::layer_viewport(canvas, interface_percent), interface_percent
+        );
+    }
     return oa::ui::first_run::setup_frame(width * density, height * density, density * 100, true);
 }
 
@@ -414,20 +425,20 @@ oa::ui::first_run::Session game_session() {
     fuller.title = "setup_total_annihilation.exe";
     fuller.detail = "~/Downloads";
     fuller.mark = oa::ui::first_run::SourceMark::gog;
-    fuller.footnote = "1.0 GB";
-    fuller.chips.push_back({"Total Annihilation 3.1c", true});
-    fuller.chips.push_back({"Campaign", true});
-    fuller.chips.push_back({"Core Contingency", true});
-    fuller.chips.push_back({"Battle Tactics", true});
-    fuller.chips.push_back({"Music", true});
+    fuller.bytes = 970'000'000;
+    fuller.chips.push_back({.name = "Total Annihilation 3.1c", .bytes = 219'000'000});
+    fuller.chips.push_back({.name = "Campaign", .bytes = 175'000'000});
+    fuller.chips.push_back({.name = "Core Contingency", .bytes = 297'000'000});
+    fuller.chips.push_back({.name = "Battle Tactics", .bytes = 195'000'000});
+    fuller.chips.push_back({.name = "Music", .bytes = 84'000'000});
     oa::ui::first_run::GameSource thinner;
     thinner.token = "thin";
     thinner.title = "setup_total_annihilation_2.exe";
     thinner.detail = "~/Downloads";
     thinner.mark = oa::ui::first_run::SourceMark::gog;
-    thinner.footnote = "1.0 GB";
-    thinner.chips.push_back({"Total Annihilation 3.1c", true});
-    thinner.chips.push_back({"Music", true});
+    thinner.bytes = 303'000'000;
+    thinner.chips.push_back({.name = "Total Annihilation 3.1c", .bytes = 219'000'000});
+    thinner.chips.push_back({.name = "Music", .bytes = 84'000'000});
     oa::ui::first_run::GameOffer& offer = session.model.games[0];
     offer.token = "totala";
     offer.name = "Total Annihilation";
@@ -459,16 +470,55 @@ oa::ui::first_run::Session two_games_session() {
     return session;
 }
 
-/// The parts of Kingdoms' disk image, in the order they are copied.
-constexpr const char* kKingdomsParts[] = {
-    "Total Annihilation: Kingdoms",
-    "Iron Plague",
-    "The Boneyards and the Darien Crusades",
-    "Movies",
-    "Music",
-    "Extra maps",
-    "Atlas of Darien",
+/// A part of a game, with its size.
+struct PartSize {
+    const char* name{};
+    uint64_t bytes{};
 };
+
+/// The parts of Kingdoms' disk image, in the order they are copied.
+constexpr PartSize kKingdomsParts[] = {
+    {"Total Annihilation: Kingdoms", 372'000'000},
+    {"Iron Plague", 153'000'000},
+    {"The Boneyards and the Darien Crusades", 16'000'000},
+    {"Movies", 389'000'000},
+    {"Music", 81'000'000},
+    {"Extra maps", 14'000'000},
+    {"Atlas of Darien", 9'000'000},
+};
+
+/// Kingdoms' disk image with all its parts, as a place to copy from.
+///
+/// @return the place
+oa::ui::first_run::GameSource kingdoms_image() {
+    oa::ui::first_run::GameSource image;
+    image.title = "total_annihilation_kingdoms_2.0.0.4.dmg";
+    image.detail = "~/Downloads";
+    image.mark = oa::ui::first_run::SourceMark::disc;
+    image.bytes = 1'034'000'000;
+    for (const PartSize& part : kKingdomsParts)
+        image.chips.push_back({.name = part.name, .bytes = part.bytes});
+    return image;
+}
+
+/// The game step of a first start with both games copied, each from the
+/// fullest place there is for it.
+///
+/// @return the session
+oa::ui::first_run::Session two_copies_session() {
+    oa::ui::first_run::Session session = two_games_session();
+    oa::ui::first_run::GameOffer& first = session.model.games[0];
+    first.sources.resize(1);
+    first.sources[0].bytes = 1'040'000'000;
+    first.sources[0].chips.push_back({.name = "Units from the developer", .bytes = 200'000});
+    first.sources[0].chips.push_back({.name = "Tilesets from the developer", .bytes = 70'000'000});
+    oa::ui::first_run::GameOffer& second = session.model.games[1];
+    second.folder.clear();
+    second.sources.push_back(kingdoms_image());
+    second.source = 0;
+    oa::ui::first_run::choose_how(second, oa::ui::first_run::How::copy);
+    return session;
+}
 
 /// The game step of the Library's Install of Kingdoms, with its disk image found.
 ///
@@ -485,14 +535,7 @@ oa::ui::first_run::Session kingdoms_game_session() {
     offer.offered = true;
     offer.ways = true;
     offer.demo_offered = true;
-    oa::ui::first_run::GameSource image;
-    image.title = "total_annihilation_kingdoms_2.0.0.4.dmg";
-    image.detail = "~/Downloads";
-    image.mark = oa::ui::first_run::SourceMark::disc;
-    image.footnote = "1.0 GB";
-    for (const char* part : kKingdomsParts)
-        image.chips.push_back({.name = part});
-    offer.sources.push_back(std::move(image));
+    offer.sources.push_back(kingdoms_image());
     offer.source = 0;
     oa::ui::first_run::choose_how(offer, oa::ui::first_run::How::copy);
     return session;
@@ -510,78 +553,77 @@ oa::ui::first_run::Session kingdoms_copying_session(bool checked) {
     copy.title = "Copying Total Annihilation: Kingdoms";
     copy.destination = "To Documents › Open Annihilation › Kingdoms";
     copy.from = "total_annihilation_kingdoms_2.0.0.4.dmg";
-    copy.done = checked ? 1000 : 520;
+    copy.ready_title = "Total Annihilation: Kingdoms is ready";
+    copy.done = checked ? 1000 : 712;
     copy.whole = 1000;
     copy.running = !checked;
     copy.checked = checked;
-    copy.overall = checked ? "371 of 371 · 100%" : "82 of 371 · 22%";
+    copy.overall = checked ? "1.03 GB copied" : "736 MB of 1.03 GB · 71%";
     if (checked)
         copy.verdict = "All files match";
     else
-        copy.remaining = "about 9 seconds left";
+        copy.remaining = "a few seconds left";
     constexpr std::size_t kCopying = 3;
     for (std::size_t at = 0; at < std::size(kKingdomsParts); ++at) {
         oa::ui::first_run::CopyBundle part;
-        part.name = kKingdomsParts[at];
+        part.name = kKingdomsParts[at].name;
+        part.bytes = kKingdomsParts[at].bytes;
         part.whole = 1000;
         if (checked || at < kCopying) {
             part.phase = oa::ui::first_run::CopyPhase::done;
             part.done = 1000;
-            part.amount = checked ? "All files match" : "";
         } else if (at == kCopying) {
             part.phase = oa::ui::first_run::CopyPhase::copying;
-            part.done = 520;
-            part.file = "Movies/takmission12_mt.bik";
-            part.amount = "541.2 MB";
+            part.bytes_done = 195'000'000;
+            part.done = 501;
         }
         copy.bundles.push_back(std::move(part));
     }
     return session;
 }
 
-/// The copying step from the fuller installer the game step chose: its five
-/// bundles, more than the panel holds, so the panel scrolls. While it copies,
-/// two bundles are done beside the one copying, so the rows can be compared,
-/// and the list follows the one copying. Once the check is done every row
-/// shows a result, and the list shows Music's tracks note.
+/// The copying step from the fuller installer the game step chose, with its
+/// five bundles. While it copies, two bundles are done beside the one copying.
+/// Once the check is done Music's row says which tracks the installer held.
 ///
 /// @param checked the copy has been checked
 /// @return the session
 oa::ui::first_run::Session copying_session(bool checked) {
     oa::ui::first_run::Session session = game_session();
     session.model.step = oa::ui::first_run::Step::copying;
-    session.model.copy.from = "setup_total_annihilation.exe";
-    session.model.copy.done = checked ? 1000 : 310;
-    session.model.copy.whole = 1000;
-    session.model.copy.running = !checked;
-    session.model.copy.checked = checked;
-    session.model.copy.overall = checked ? "38 of 38 · 100%" : "12 of 38 · 31%";
+    oa::ui::first_run::CopyView& copy = session.model.copy;
+    copy.from = "setup_total_annihilation.exe";
+    copy.ready_title = "Total Annihilation is ready";
+    copy.done = checked ? 1000 : 505;
+    copy.whole = 1000;
+    copy.running = !checked;
+    copy.checked = checked;
+    copy.overall = checked ? "970 MB copied" : "490 MB of 970 MB · 50%";
     if (!checked)
-        session.model.copy.remaining = "about 40 seconds left";
-    const char* names[] = {
-        "Total Annihilation 3.1c", "Campaign", "Core Contingency", "Battle Tactics", "Music"
-    };
+        copy.remaining = "about a minute left";
     constexpr std::size_t kCopying = 2;
     constexpr std::size_t kMusic = 4;
-    for (std::size_t at = 0; at < std::size(names); ++at) {
+    const std::vector<oa::ui::first_run::SourceChip> parts =
+        session.model.games[0].sources.front().chips;
+    for (std::size_t at = 0; at < parts.size(); ++at) {
         oa::ui::first_run::CopyBundle bundle;
-        bundle.name = names[at];
+        bundle.name = parts[at].name;
+        bundle.bytes = parts[at].bytes;
         bundle.whole = 1000;
         if (checked || at < kCopying) {
             bundle.phase = oa::ui::first_run::CopyPhase::done;
             bundle.done = 1000;
-            bundle.note = at == kMusic;
-            bundle.amount = bundle.note ? "17 of 18 tracks" : "All files match";
+            bundle.note = checked && at == kMusic;
+            bundle.amount = bundle.note ? "17 of 18 tracks" : "";
         } else if (at == kCopying) {
             bundle.phase = oa::ui::first_run::CopyPhase::copying;
-            bundle.file = "ccdata.ccx";
-            bundle.amount = "31%";
-            bundle.done = 310;
+            bundle.bytes_done = 96'000'000;
+            bundle.done = 323;
         }
-        session.model.copy.bundles.push_back(std::move(bundle));
+        copy.bundles.push_back(std::move(bundle));
     }
     if (checked) {
-        session.model.copy.verdict = "All files match";
+        copy.verdict = "All files match";
         session.copy_continue_ms = 3000;
     }
     return session;
@@ -602,7 +644,6 @@ oa::ui::first_run::Session changed_session() {
     copy.done = 0;
     for (oa::ui::first_run::CopyBundle& bundle : copy.bundles) {
         bundle.phase = oa::ui::first_run::CopyPhase::waiting;
-        bundle.file.clear();
         bundle.amount.clear();
         bundle.done = 0;
     }
@@ -905,6 +946,8 @@ int main(int argc, char** argv) {
         int32_t height;
         int32_t density;
         const char* folder;
+        /// The Interface size setting, in percent; 0 is the size it starts with.
+        int32_t interface_percent{};
     } sizes[] = {
         {640, 480, 1, "640x480"},
         {1280, 720, 1, "1280x720"},
@@ -915,6 +958,12 @@ int main(int argc, char** argv) {
         {640, 480, 2, "640x480-2x"},
         {1280, 720, 2, "1280x720-2x"},
         {1344, 838, 2, "1344x838-2x"},
+        {640, 480, 1, "640x480-at-100", 100},
+        {1920, 1080, 1, "1920x1080-at-100", 100},
+        {2560, 1080, 1, "2560x1080-at-100", 100},
+        {640, 480, 1, "640x480-at-200", 200},
+        {1920, 1080, 1, "1920x1080-at-200", 200},
+        {2560, 1080, 1, "2560x1080-at-200", 200},
     };
 
     for (const Size& size : sizes) {
@@ -922,7 +971,8 @@ int main(int argc, char** argv) {
         std::filesystem::create_directories(folder, error);
         if (error)
             return 1;
-        const oa::ui::kit::Frame frame = window_frame(size.width, size.height, size.density);
+        const oa::ui::kit::Frame frame =
+            window_frame(size.width, size.height, size.density, size.interface_percent);
         const auto save = [&](oa::ui::first_run::Session session, const char* name) {
             session.model.windowed = true;
             Picture picture(
@@ -969,6 +1019,44 @@ int main(int argc, char** argv) {
         oa::ui::first_run::Session checked = arriving;
         checked.model.check = person_check();
         if (!save(checked, "person-check.png"))
+            return 1;
+        // The copy of the first of two games, from its place opening to its
+        // end, and the second.
+        oa::ui::first_run::Session opening = kingdoms_copying_session(false);
+        opening.model.copy.opening = true;
+        opening.model.copy.done = 0;
+        opening.model.copy.remaining.clear();
+        opening.pulse_ms = 700;
+        for (auto& part : opening.model.copy.bundles) {
+            part.phase = oa::ui::first_run::CopyPhase::waiting;
+            part.done = 0;
+            part.bytes_done = 0;
+        }
+        oa::ui::first_run::Session first_copy = copying_session(false);
+        first_copy.model.copy.games = 2;
+        first_copy.model.copy.next_game = "Total Annihilation: Kingdoms";
+        first_copy.model.copy.remaining = "working out the time left";
+        oa::ui::first_run::Session checking = copying_session(true);
+        checking.copy_continue_ms = 0;
+        checking.model.copy.games = 2;
+        checking.model.copy.checked = false;
+        checking.model.copy.running = checking.model.copy.hashing = true;
+        checking.model.copy.verdict.clear();
+        checking.model.copy.overall = "Checking the files… 40%";
+        checking.model.copy.done = 400;
+        checking.model.copy.bundles.back().note = false;
+        checking.model.copy.bundles.back().amount.clear();
+        oa::ui::first_run::Session first_done = copying_session(true);
+        first_done.model.copy.games = 2;
+        first_done.model.copy.next_game = "Total Annihilation: Kingdoms";
+        oa::ui::first_run::Session second_copy = kingdoms_copying_session(false);
+        second_copy.model.walk = oa::ui::first_run::Walk::setup;
+        second_copy.model.leave = oa::ui::first_run::Leave::quit;
+        second_copy.model.copy.game = second_copy.model.copy.games = 2;
+        if (!save(two_copies_session(), "games-copied.png") ||
+            !save(opening, "copy-1-opening.png") || !save(first_copy, "copy-2-first.png") ||
+            !save(checking, "copy-3-checking.png") || !save(first_done, "copy-4-ready.png") ||
+            !save(second_copy, "copy-5-second.png"))
             return 1;
         const MenuButtons placed = menu_buttons_for(frame.area.width, frame.area.height);
         oa::ui::first_run::Session buttons;

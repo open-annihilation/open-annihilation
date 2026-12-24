@@ -946,7 +946,7 @@ def copy_kingdoms_from(game, image):
             chosen = root / "disc"
             chosen.mkdir()
             link_or_copy(image, chosen / image.name)
-        # The language in use; Kingdoms' tick; its second way; Locate another;
+        # The language in use; Kingdoms' tick; its second way; Choose where to copy from;
         # then Copy the game, and Continue once the copy is checked.
         events = (press + tab + press + tab * 2 + press + tab * 2 + press)
         script.write_text(json.dumps(dict(
@@ -980,7 +980,7 @@ def install_copies(game):
     import check_native_automation_settings as ta_settings
 
     tab, press = tap("key", "tab"), tap("key", "accept")
-    # The second way; Locate another, two stops on; then, from the place, Copy the game.
+    # The second way; the button that asks for a place, two stops on; then, from the place, Copy the game.
     # A press of the pointer opened the setup, so the first Tab only shows the focus. Back
     # takes no press here, and Tab passes over it.
     copies = tab * 2 + press + tab * 2 + press + tab * 3 + press

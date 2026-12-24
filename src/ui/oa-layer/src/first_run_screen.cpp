@@ -274,7 +274,8 @@ LayerAnswer FirstRunScreen::tick() {
         return take(pressed);
     }
     bool changed = session_.carousel.elapsed_ms != slide_before ||
-                   session_.copy_continue_ms != continue_before;
+                   session_.copy_continue_ms != continue_before ||
+                   first_run::moves_by_itself(session_);
     changed |= refill(layer_.view());
     changed |=
         step() == first_run::Step::buttons && elapsed > 0 && waited_ms_ >= host_.pulse_frame_ms;
