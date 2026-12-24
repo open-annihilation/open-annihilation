@@ -400,6 +400,30 @@ void draw_boxed_text(
     int32_t tracking = 0
 );
 
+/// Draws a text in a box in one type of the modern look, its capitals centred
+/// on the box's height: a line larger than the type scale's steps.
+///
+/// @param[in,out] target the surface
+/// @param placement where the picture lands
+/// @param fonts the fonts, in the modern look (modern_look)
+/// @param type the type
+/// @param shown the text to draw, in UTF-8
+/// @param box the box, in points
+/// @param align where the text sits along the box's width
+/// @param colour the text's colour, red, green and blue
+/// @param tracking extra points after each character but the last
+void draw_boxed_text(
+    artless::Surface& target,
+    const artless::Placement& placement,
+    const Fonts& fonts,
+    const ModernType& type,
+    std::string_view shown,
+    const artless::SourceRect& box,
+    Align align,
+    std::array<uint8_t, 3> colour,
+    int32_t tracking = 0
+);
+
 /// Returns the bytes of the UTF-8 character a text starts with.
 ///
 /// A well-formed sequence of two to four bytes returns its length. Anything

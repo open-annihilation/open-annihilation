@@ -314,8 +314,33 @@ oa::ui::paint::Box smooth_pixels(const Canvas& canvas, const Rect& box) noexcept
     return {drawn.x, drawn.y, drawn.width, drawn.height};
 }
 
+/// Draws a line its large size is too wide for: at the regular font's own
+/// size, wrapped, and centred in the box.
+///
+/// @param canvas where it is drawn
+/// @param text the text
+/// @param box the box, in points
+/// @param ink the colour
+void draw_wrapped_line(const Canvas& canvas, std::string_view text, const Rect& box, Colour ink) {
+    const Measure measure = [&](std::string_view words) {
+        const int32_t measured = measure_text(canvas, FontRole::regular, words);
+        return measured > 0 ? measured : estimated_width(words);
+    };
+    std::vector<std::string> lines = wrap(text, std::max(box.width, int32_t{1}), measure);
+    if (lines.empty())
+        lines.emplace_back(text);
+    const int32_t step = compact_metrics.regular_line;
+    const int32_t block = step * static_cast<int32_t>(lines.size());
+    int32_t y = box.y + std::max((box.height - block) / 2, int32_t{0});
+    for (const std::string& line : lines) {
+        const Rect row{box.x, y, box.width, step};
+        box_text(canvas, FontRole::regular, line, row, Align::centre, ink, 0);
+        y += step;
+    }
+}
+
 /// Draws a centred line in the modern fonts at the size asked for. A line
-/// wider than the box is recorded and still drawn at that size.
+/// wider than the box wraps at the regular font's own size.
 ///
 /// @param canvas the canvas, smooth, with fonts
 /// @param text the text
@@ -358,28 +383,7 @@ void draw_modern_line(
     // A line the large size cannot fit wraps at the font's own size. The
     // point box is the one the caller laid out.
     if (line.coverage.advance > pixels.width) {
-        const Measure measure = [&](std::string_view words) {
-            const int32_t measured = measure_text(canvas, FontRole::regular, words);
-            return measured > 0 ? measured : estimated_width(words);
-        };
-        std::vector<std::string> lines = wrap(text, std::max(box.width, int32_t{1}), measure);
-        if (lines.empty())
-            lines.emplace_back(text);
-        const int32_t step = compact_metrics.regular_line;
-        const int32_t block = step * static_cast<int32_t>(lines.size());
-        int32_t y = box.y + std::max((box.height - block) / 2, int32_t{0});
-        for (const std::string& wrapped : lines) {
-            box_text(
-                canvas,
-                FontRole::regular,
-                wrapped,
-                {box.x, y, box.width, step},
-                Align::centre,
-                ink,
-                0
-            );
-            y += step;
-        }
+        draw_wrapped_line(canvas, text, box, ink);
         return;
     }
     note_text_fit(
@@ -394,17 +398,42 @@ void draw_modern_line(
     );
 }
 
-/// Draws a centred line in a game font, grown to the box's height. A line
-/// wider than the box is recorded and still drawn at that height.
+/// Draws a centred line of the modern look at the size asked for, its letters
+/// drawn at that size and never enlarged. A line wider than the box wraps at
+/// the regular font's own size.
 ///
-/// @param canvas the canvas, crisp
-/// @param role which font
+/// @param canvas the canvas, crisp, in the modern look
 /// @param text the text
 /// @param box the box, in points
 /// @param ink the colour
-void draw_bitmap_line(
-    const Canvas& canvas, FontRole role, std::string_view text, const Rect& box, Colour ink
+/// @param points the size, in points
+void draw_crisp_line(
+    const Canvas& canvas, std::string_view text, const Rect& box, Colour ink, int32_t points
 ) {
+    if (canvas.surface == nullptr || text.empty() || box.width <= 0 || box.height <= 0)
+        return;
+    const ModernType type{
+        std::max(points, int32_t{1}), text_font::Weight::bold, text_font::Family::interface
+    };
+    if (modern_width(*canvas.fonts->modern, text, type, 0) > box.width) {
+        draw_wrapped_line(canvas, text, box, ink);
+        return;
+    }
+    draw_boxed_text(
+        *canvas.surface, canvas.placement, *canvas.fonts, type, text, box, Align::centre, rgb(ink)
+    );
+}
+
+/// Draws a centred line in the game's regular font, grown to the box's
+/// height with room for the letters' tails. A line wider than the box wraps
+/// at the font's own size.
+///
+/// @param canvas the canvas, crisp
+/// @param text the text
+/// @param box the box, in points
+/// @param ink the colour
+void draw_bitmap_line(const Canvas& canvas, std::string_view text, const Rect& box, Colour ink) {
+    constexpr FontRole role = FontRole::regular;
     if (canvas.surface == nullptr || canvas.fonts == nullptr || text.empty() || box.width <= 0 ||
         box.height <= 0)
         return;
@@ -417,7 +446,8 @@ void draw_bitmap_line(
     int32_t src_w = full;
     if (src_w > kMostSource)
         return;
-    const int32_t src_h = rows + 2;
+    // A row over the capitals, and a third of their height for the tails.
+    const int32_t src_h = 1 + rows + rows / 3 + 1;
     renderer::Surface source;
     source.width = static_cast<uint32_t>(src_w);
     source.height = static_cast<uint32_t>(src_h);
@@ -426,13 +456,11 @@ void draw_bitmap_line(
     );
     renderer::Placement place;
     place.scale = 1;
-    const int32_t pen_row = (src_h - rows) / 2 - 1;
+    constexpr int32_t pen_row = 0;
     draw_text(source, place, *canvas.fonts, role, shown, 0, pen_row, rgb(ink));
 
     int32_t left = src_w;
-    int32_t top = src_h;
     int32_t right = 0;
-    int32_t bottom = 0;
     for (int32_t y = 0; y < src_h; ++y) {
         for (int32_t x = 0; x < src_w; ++x) {
             const std::size_t at = (static_cast<std::size_t>(y) * static_cast<std::size_t>(src_w) +
@@ -442,25 +470,22 @@ void draw_bitmap_line(
                 continue;
             if (x < left)
                 left = x;
-            if (y < top)
-                top = y;
             if (x + 1 > right)
                 right = x + 1;
-            if (y + 1 > bottom)
-                bottom = y + 1;
         }
     }
-    if (right <= left || bottom <= top)
+    if (right <= left)
         return;
     const int32_t crop_w = right - left;
-    const int32_t crop_h = bottom - top;
+    // Every line keeps the same rows, so words with and without tails grow alike.
+    const int32_t crop_h = src_h;
     std::vector<uint8_t> pixels(
         static_cast<std::size_t>(crop_w) * static_cast<std::size_t>(crop_h) * 4, uint8_t{0}
     );
     for (int32_t y = 0; y < crop_h; ++y) {
         for (int32_t x = 0; x < crop_w; ++x) {
             const std::size_t from =
-                (static_cast<std::size_t>(top + y) * static_cast<std::size_t>(src_w) +
+                (static_cast<std::size_t>(y) * static_cast<std::size_t>(src_w) +
                  static_cast<std::size_t>(left + x)) *
                 3;
             if ((source.rgb[from] | source.rgb[from + 1] | source.rgb[from + 2]) == 0)
@@ -480,20 +505,7 @@ void draw_bitmap_line(
     int32_t dest_h = std::max(box.height, int32_t{1});
     int32_t dest_w = std::max(crop_w * dest_h / std::max(crop_h, int32_t{1}), int32_t{1});
     if (dest_w > box.width) {
-        const Measure measure = [&](std::string_view words) {
-            return text_width(*canvas.fonts, role, words);
-        };
-        std::vector<std::string> lines = wrap(shown, std::max(box.width, int32_t{1}), measure);
-        if (lines.empty())
-            lines.emplace_back(shown);
-        const int32_t step =
-            role == FontRole::regular ? compact_metrics.regular_line : compact_metrics.small_line;
-        const int32_t block = step * static_cast<int32_t>(lines.size());
-        int32_t y = box.y + std::max((box.height - block) / 2, int32_t{0});
-        for (const std::string& line : lines) {
-            box_text(canvas, role, line, {box.x, y, box.width, step}, Align::centre, ink, 0);
-            y += step;
-        }
+        draw_wrapped_line(canvas, text, box, ink);
         return;
     }
     const int32_t scale = std::max(canvas.placement.scale, int32_t{1});
@@ -546,27 +558,25 @@ void draw_bitmap_line(
 }
 
 /// Draws a centred line: large in the modern fonts when they are open, and
-/// in a game font otherwise. A line wider than the box keeps its size.
+/// in the game's regular font otherwise. A line wider than the box wraps.
 ///
 /// @param canvas where it is drawn
-/// @param role the game font, when the modern fonts are not open
 /// @param text the text
 /// @param box the box
 /// @param ink the colour
-/// @param modern_points the modern size to start from, in points
+/// @param modern_points the modern size, in points
 void draw_fitted(
-    const Canvas& canvas,
-    FontRole role,
-    std::string_view text,
-    const Rect& box,
-    Colour ink,
-    int32_t modern_points
+    const Canvas& canvas, std::string_view text, const Rect& box, Colour ink, int32_t modern_points
 ) {
     if (canvas.smooth.painter != nullptr && canvas.smooth.fonts != nullptr) {
         draw_modern_line(canvas, text, box, ink, modern_points);
         return;
     }
-    draw_bitmap_line(canvas, role, text, box, ink);
+    if (canvas.fonts != nullptr && modern_look(*canvas.fonts)) {
+        draw_crisp_line(canvas, text, box, ink, modern_points);
+        return;
+    }
+    draw_bitmap_line(canvas, text, box, ink);
 }
 
 /// Writes one place of a step line, or leaves a place this line does not use.
@@ -1055,7 +1065,7 @@ LanguageCardLayout language_card_layout(Point at, const Metrics& metrics, bool p
 }
 
 void draw_prominent_line(const Canvas& canvas, std::string_view text, const Rect& box, Colour ink) {
-    draw_fitted(canvas, FontRole::regular, text, box, ink, 32);
+    draw_fitted(canvas, text, box, ink, 32);
 }
 
 void draw_language_card(const Canvas& canvas, const Rect& rect, const LanguageCardLook& look) {
@@ -1111,7 +1121,6 @@ void draw_language_card(const Canvas& canvas, const Rect& rect, const LanguageCa
             };
             draw_fitted(
                 local,
-                FontRole::regular,
                 look.letters,
                 letter_box,
                 active && !look.disabled ? colour::on_accent : colour::text,
@@ -1129,7 +1138,6 @@ void draw_language_card(const Canvas& canvas, const Rect& rect, const LanguageCa
     if (text_y + name_h <= pill_top && content_w > 0) {
         draw_fitted(
             local,
-            FontRole::regular,
             look.own_name,
             {measures.pad_side, text_y, content_w, name_h},
             ink,
@@ -1392,15 +1400,16 @@ void draw_setup_chrome(const Canvas& canvas, const SetupChromeLook& look) {
     const int32_t segments =
         step.count <= 0 ? 0 : step.count * 14 + (std::max(step.count, int32_t{0}) - 1) * 3;
     int32_t step_w = 0;
-    if (!modern_only && canvas.fonts != nullptr)
-        step_w = step_indicator_width(*canvas.fonts, step);
-    else if (smooth)
+    if (modern_only && smooth)
         step_w = std::max(
             smooth_tracked(
                 canvas, FontRole::small, step_line(step), compact_metrics.heading_tracking
             ),
             segments
         );
+    else if (canvas.fonts != nullptr)
+        // Without a game font the modern look measures the line, as it draws it.
+        step_w = step_indicator_width(*canvas.fonts, step);
     HeaderLook header;
     header.width = look.width;
     header.mark = look.brand;

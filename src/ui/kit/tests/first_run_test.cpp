@@ -1113,6 +1113,136 @@ void smooth_pill_keeps_its_words(text_font::FontStack* modern) {
     expect(built_in > active, "Built in is not wider than Active");
 }
 
+/// A font whose capitals are eight rows and whose small "p" hangs two more.
+kit::Fonts tailed_fonts() {
+    renderer::TextFont font;
+    font.font.nominal_height = 10;
+    constexpr uint8_t ink_index = 1;
+    for (int byte = 0; byte < 256; ++byte) {
+        const uint16_t height = byte == 'p' ? 10 : 8;
+        const auto count = static_cast<std::size_t>(4) * height;
+        std::vector<uint8_t> coverage(count, 1);
+        for (std::size_t y = 0; y < height; ++y)
+            coverage[y * 4 + 3] = 0;
+        font.font.glyphs[static_cast<std::size_t>(byte)] = oa::formats::fnt::Glyph{
+            4, height, 0, 0, std::vector<uint8_t>(count, ink_index), std::move(coverage)
+        };
+    }
+    font.ink[ink_index] = static_cast<uint16_t>(renderer::blend_opaque);
+    return {font, font, {}, {}};
+}
+
+/// Returns the lowest row with ink, or -1.
+int32_t lowest_ink(const renderer::Surface& surface) {
+    for (auto y = static_cast<int32_t>(surface.height) - 1; y >= 0; --y)
+        for (int32_t x = 0; x < static_cast<int32_t>(surface.width); ++x)
+            if (!pixel_is(surface, x, y, 0, 0, 0))
+                return y;
+    return -1;
+}
+
+/// Counts the pixels that differ from the ones on both their sides. A letter
+/// enlarged from a smaller drawing has none: each of its pixels is a block.
+int single_pixels(const renderer::Surface& surface) {
+    const auto shade = [&](uint32_t x, uint32_t y) {
+        return surface.rgb[(static_cast<std::size_t>(y) * surface.width + x) * 3];
+    };
+    int singles = 0;
+    for (uint32_t y = 0; y < surface.height; ++y)
+        for (uint32_t x = 1; x + 1 < surface.width; ++x)
+            if (shade(x, y) != shade(x - 1, y) && shade(x, y) != shade(x + 1, y))
+                ++singles;
+    return singles;
+}
+
+/// Checks that a large line on a whole-number scale, as at 1920x1080, is
+/// drawn at its own size in the modern look, and keeps its letters' tails in
+/// both looks.
+void large_lines_are_whole_on_a_crisp_canvas(text_font::FontStack* modern) {
+    const kit::Fonts tailed = tailed_fonts();
+    kit::Fonts barlow;
+    barlow.modern = modern;
+    for (const int32_t scale : {1, 2, 3}) {
+        for (const kit::Fonts* look : {&tailed, static_cast<const kit::Fonts*>(&barlow)}) {
+            const auto drawn = [&](std::string_view words) {
+                auto surface = black(500 * scale, 60 * scale);
+                kit::Canvas canvas{&surface, {0, 0, scale, {}}, look, {}};
+                kit::draw_prominent_line(canvas, words, {10, 10, 480, 36}, kWhite);
+                return surface;
+            };
+            const auto capitals = drawn("WELCOME");
+            const auto tails = drawn("WELCOpE");
+            expect(ink_of(capitals) > 0, "a large line drew nothing");
+            expect(
+                lowest_ink(tails) >= lowest_ink(capitals) + 4 * scale,
+                "a large line's tails are cut off"
+            );
+            if (look == &barlow)
+                expect(single_pixels(capitals) > 40, "a large line is a small one enlarged");
+        }
+    }
+}
+
+/// Checks that a flat copy of the same size takes every pixel as it is in
+/// the modern look, and that a smaller one keeps thin strokes.
+void a_crisp_copy_keeps_modern_letters(text_font::FontStack* modern) {
+    kit::Fonts barlow;
+    barlow.modern = modern;
+    const auto stripes = [](const kit::Canvas& off) {
+        for (int32_t x = 0; x < 40; x += 4)
+            kit::fill_rect(off, {x, 0, 1, 20}, kWhite);
+    };
+    auto direct = black(40, 20);
+    stripes(kit::Canvas{&direct, {0, 0, 1, {}}, &barlow, {}});
+    auto same = black(40, 20);
+    kit::Canvas flat{&same, {0, 0, 1, {}}, &barlow, {}};
+    kit::perspective_blit(flat, {0, 0, 40, 20}, {0, 0, 40, 20}, {}, stripes);
+    expect(same.rgb == direct.rgb, "a flat copy of the same size changed a pixel");
+    auto narrow = black(20, 20);
+    kit::Canvas half{&narrow, {0, 0, 1, {}}, &barlow, {}};
+    kit::perspective_blit(half, {0, 0, 40, 20}, {0, 0, 20, 20}, {}, stripes);
+    int kept = 0;
+    for (int32_t x = 0; x < 20; ++x)
+        if (column_ink(narrow, x) > 0)
+            ++kept;
+    expect(kept >= 10, "a smaller copy lost a stroke");
+}
+
+/// Checks that the setup header shows its step on a crisp canvas whose game
+/// font has no letters, as Kingdoms draws it.
+void the_step_counter_needs_no_game_font(text_font::FontStack* modern) {
+    kit::Fonts barlow;
+    barlow.modern = modern;
+    const auto header_ink = [&](int32_t count) {
+        auto surface = black(960, 540);
+        kit::Canvas canvas{&surface, {0, 0, 1, {}}, &barlow, {}};
+        kit::SetupChromeLook look;
+        look.width = 960;
+        look.height = 540;
+        look.step_name = "LANGUAGE";
+        look.step_index = 1;
+        look.step_count = count;
+        kit::draw_setup_chrome(canvas, look);
+        // The header's right end, under its edge.
+        std::vector<uint8_t> end;
+        for (std::size_t y = 4; y < 36; ++y)
+            for (std::size_t x = 780; x < 956; ++x)
+                end.push_back(surface.rgb[(y * 960 + x) * 3]);
+        return end;
+    };
+    const auto distinct = [](const std::vector<uint8_t>& shades) {
+        std::array<bool, 256> seen{};
+        for (const uint8_t shade : shades)
+            seen[shade] = true;
+        int count = 0;
+        for (const bool found : seen)
+            count += found ? 1 : 0;
+        return count;
+    };
+    expect(distinct(header_ink(3)) > 8, "the setup header has no step counter");
+    expect(header_ink(3) != header_ink(2), "the step counter does not show how many steps");
+}
+
 int main() {
     perspective_keeps_edges_opacity_and_clip();
     carousel_place_is_a_function_of_time();
@@ -1125,6 +1255,11 @@ int main() {
     // exercise a smooth canvas, or the filter is never checked.
     smooth_copy_is_filtered(modern.get());
     smooth_pill_keeps_its_words(modern.get());
+    if (modern) {
+        large_lines_are_whole_on_a_crisp_canvas(modern.get());
+        a_crisp_copy_keeps_modern_letters(modern.get());
+        the_step_counter_needs_no_game_font(modern.get());
+    }
     outer_cards_leave_the_pill_off();
     every_component_at_every_class_and_scale(modern.get());
     return oa::test::check_exit_status();

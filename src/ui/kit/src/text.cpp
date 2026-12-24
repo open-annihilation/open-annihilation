@@ -696,7 +696,30 @@ void draw_boxed_text(
         );
         return;
     }
-    const ModernType type = modern_type(level, fonts.size_class);
+    draw_boxed_text(
+        target,
+        placement,
+        fonts,
+        modern_type(level, fonts.size_class),
+        shown,
+        box,
+        align,
+        colour,
+        tracking
+    );
+}
+
+void draw_boxed_text(
+    renderer::Surface& target,
+    const renderer::Placement& placement,
+    const Fonts& fonts,
+    const ModernType& type,
+    std::string_view shown,
+    const renderer::SourceRect& box,
+    Align align,
+    std::array<uint8_t, 3> colour,
+    int32_t tracking
+) {
     const int32_t width = modern_width(*fonts.modern, shown, type, tracking);
     const int32_t capital_rows = modern_capitals(*fonts.modern, type, 100);
     const BoxedPen placed = place_boxed_text(placement, shown, width, capital_rows, box, align);

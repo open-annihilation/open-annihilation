@@ -1488,7 +1488,22 @@ int32_t mix_thousandths(int32_t from, int32_t to, int32_t fraction) noexcept {
     return (from * (1000 - fraction) + to * fraction) / 1000;
 }
 
-/// Where a sample lies along one side of the smooth buffer.
+/// Returns a crisp pixel, clamped into the buffer. Every one is covered.
+///
+/// @param source the buffer, at least a pixel across and down
+/// @param column the column
+/// @param row the row
+/// @return the pixel
+Sampled crisp_at(const renderer::Surface& source, int column, int row) noexcept {
+    const int last_column = static_cast<int>(source.width) - 1;
+    const int last_row = static_cast<int>(source.height) - 1;
+    const auto index = (static_cast<std::size_t>(std::clamp(row, 0, last_row)) * source.width +
+                        static_cast<std::size_t>(std::clamp(column, 0, last_column))) *
+                       3U;
+    return {source.rgb[index], source.rgb[index + 1], source.rgb[index + 2], 255};
+}
+
+/// Where a sample lies along one side of a buffer.
 struct FilterAxis {
     int index{};    ///< the pixel at or before the sample
     int fraction{}; ///< how far it lies towards the next pixel, in thousandths
@@ -1517,18 +1532,42 @@ FilterAxis filter_axis(int32_t thousandths, int limit) noexcept {
     return {static_cast<int>(position / 1000), static_cast<int>(position % 1000)};
 }
 
-/// Samples the smooth buffer by blending the source pixels around the
-/// sample: a position between two pixels mixes them by the distance.
+/// Returns where a crisp sample lies along one side of its buffer: the first
+/// destination pixel on the first source pixel and the last on the last, so
+/// a copy of the same size takes each pixel as it is.
 ///
-/// @param source the buffer, at least a pixel across and down
-/// @param across where the sample lies across (filter_axis)
+/// @param at the destination pixel along the side, from 0
+/// @param count the destination side's pixels
+/// @param limit the buffer side's pixels
+/// @return the pixel at or before the sample and the fraction past it
+FilterAxis crisp_axis(int32_t at, int32_t count, int32_t limit) noexcept {
+    if (count <= 1 || limit <= 1)
+        return {};
+    const int64_t position = static_cast<int64_t>(at) * (limit - 1) * 1000 / (count - 1);
+    return {static_cast<int>(position / 1000), static_cast<int>(position % 1000)};
+}
+
+/// Returns the pixel nearest a crisp sample.
+///
+/// @param axis where the sample lies (crisp_axis)
+/// @return the pixel, from 0
+int nearest_pixel(FilterAxis axis) noexcept {
+    return axis.index + (axis.fraction >= 500 ? 1 : 0);
+}
+
+/// Samples a buffer by blending the source pixels around the sample: a
+/// position between two pixels mixes them by the distance.
+///
+/// @param pixel_at returns the buffer's pixel at a column and a row, clamped
+/// @param across where the sample lies across
 /// @param down where it lies down
 /// @return the sampled pixel
-Sampled sample_filtered(const paint::Canvas& source, FilterAxis across, FilterAxis down) noexcept {
-    const Sampled top_left = smooth_at(source, across.index, down.index);
-    const Sampled top_right = smooth_at(source, across.index + 1, down.index);
-    const Sampled bottom_left = smooth_at(source, across.index, down.index + 1);
-    const Sampled bottom_right = smooth_at(source, across.index + 1, down.index + 1);
+template <typename PixelAt>
+Sampled sample_filtered(const PixelAt& pixel_at, FilterAxis across, FilterAxis down) noexcept {
+    const Sampled top_left = pixel_at(across.index, down.index);
+    const Sampled top_right = pixel_at(across.index + 1, down.index);
+    const Sampled bottom_left = pixel_at(across.index, down.index + 1);
+    const Sampled bottom_right = pixel_at(across.index + 1, down.index + 1);
     const auto channel = [&](uint8_t a, uint8_t b, uint8_t c, uint8_t d) {
         return static_cast<uint8_t>(mix_thousandths(
             mix_thousandths(a, b, across.fraction),
@@ -1579,26 +1618,13 @@ int32_t share_of(float opacity) noexcept {
     return static_cast<int32_t>(std::lround(static_cast<double>(clamped) * 256.0));
 }
 
-/// Returns the crisp buffer's pixel a sample copies: the one it lies in, the
-/// last for a sample at the far edge.
-///
-/// @param thousandths thousandths along a side of the buffer
-/// @param limit the side's pixels, at least 1
-/// @return the pixel, from 0
-int32_t nearest_pixel(int32_t thousandths, int32_t limit) noexcept {
-    const auto pixel = static_cast<int32_t>((static_cast<int64_t>(thousandths) * limit) / 1000);
-    return std::clamp(pixel, int32_t{0}, limit - 1);
-}
-
 /// One column of a trapezoid: where it samples the buffer across, and its
-/// rows, the same for every row.
+/// rows.
 struct WarpColumn {
-    bool shown{};          ///< its pixels lie in the clip and on the destination
-    int32_t across{};      ///< thousandths across the source
-    int32_t edge{};        ///< its rows
-    int32_t top{};         ///< its first row
-    FilterAxis filtered{}; ///< the smooth form's sample across
-    int32_t nearest{};     ///< the crisp form's source column
+    bool shown{};        ///< its pixels lie in the clip and on the destination
+    int32_t edge{};      ///< its rows
+    int32_t top{};       ///< its first row
+    FilterAxis sample{}; ///< where it samples the buffer across
 };
 
 } // namespace
@@ -1658,6 +1684,8 @@ void warp_offscreen(
     if (share <= 0)
         return;
     const bool filtered = is_smooth(dest);
+    // The game's fonts keep whole pixels. Smooth letters would lose strokes.
+    const bool blended = modern_canvas(dest);
     int32_t pixel_width = 0;
     int32_t pixel_height = 0;
     int32_t origin_x = 0;
@@ -1729,18 +1757,16 @@ void warp_offscreen(
             at.shown =
                 at.shown &&
                 lies_in(place.x + column / dest.placement.scale, point_clip.x, point_clip.width);
-        at.across =
+        const int32_t across =
             pixel_width <= 1
                 ? 0
                 : static_cast<int32_t>((static_cast<int64_t>(column) * 1000) / (pixel_width - 1));
         at.edge =
             left_edge +
-            static_cast<int32_t>((static_cast<int64_t>(right_edge - left_edge) * at.across) / 1000);
+            static_cast<int32_t>((static_cast<int64_t>(right_edge - left_edge) * across) / 1000);
         at.top = (pixel_height - at.edge) / 2;
-        if (filtered)
-            at.filtered = filter_axis(at.across, held.smooth.width);
-        else
-            at.nearest = nearest_pixel(at.across, source_columns);
+        at.sample = filtered ? filter_axis(across, held.smooth.width)
+                             : crisp_axis(column, pixel_width, source_columns);
     }
     for (int32_t row = 0; row < pixel_height; ++row) {
         const int32_t dest_y = origin_y + row;
@@ -1755,17 +1781,21 @@ void warp_offscreen(
             const WarpColumn& at = columns[static_cast<std::size_t>(column)];
             if (!at.shown || row < at.top || row >= at.top + at.edge)
                 continue;
-            const int32_t down =
-                at.edge <= 1 ? 0
-                             : static_cast<int32_t>(
-                                   (static_cast<int64_t>(row - at.top) * 1000) / (at.edge - 1)
-                               );
             const auto dest_index =
                 static_cast<std::size_t>(dest_y) * static_cast<std::size_t>(dest_width) +
                 static_cast<std::size_t>(origin_x + column);
             if (filtered) {
+                const int32_t down =
+                    at.edge <= 1 ? 0
+                                 : static_cast<int32_t>(
+                                       (static_cast<int64_t>(row - at.top) * 1000) / (at.edge - 1)
+                                   );
                 const Sampled sampled = sample_filtered(
-                    held.smooth, at.filtered, filter_axis(down, held.smooth.height)
+                    [&held](int from_column, int from_row) {
+                        return smooth_at(held.smooth, from_column, from_row);
+                    },
+                    at.sample,
+                    filter_axis(down, held.smooth.height)
                 );
                 if (sampled.a == 0)
                     continue;
@@ -1779,16 +1809,14 @@ void warp_offscreen(
                 );
                 continue;
             }
-            const auto index = (static_cast<std::size_t>(nearest_pixel(down, source_rows)) *
-                                    static_cast<std::size_t>(source_columns) +
-                                static_cast<std::size_t>(at.nearest)) *
-                               3U;
+            const FilterAxis down = crisp_axis(row - at.top, at.edge, source_rows);
+            const auto crisp = [&held](int from_column, int from_row) {
+                return crisp_at(held.crisp, from_column, from_row);
+            };
+            const Sampled copied = blended ? sample_filtered(crisp, at.sample, down)
+                                           : crisp(nearest_pixel(at.sample), nearest_pixel(down));
             blend_crisp(
-                dest.surface->rgb.data() + dest_index * 3U,
-                held.crisp.rgb[index],
-                held.crisp.rgb[index + 1],
-                held.crisp.rgb[index + 2],
-                share
+                dest.surface->rgb.data() + dest_index * 3U, copied.r, copied.g, copied.b, share
             );
         }
     }
