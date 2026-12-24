@@ -2619,7 +2619,9 @@ when it is a native check: its command is the game or a
 `tools/check_native_*.py` script. A test of Kingdoms starts with `kingdoms-`
 or `native-kingdoms-`, and one that reads both games with `games-` or
 `native-games-`. `ctest-names` checks these against the
-[naming rule](conventions.md#naming). Tests that span modules live
+[naming rule](conventions.md#naming). ctest does not say what a test runs until
+its program is built, so in a partial build `ctest-names` leaves those tests'
+commands unchecked and says how many there are. Tests that span modules live
 under `tests/` at the root: `tests/content` for the installed-content sweep
 and the installed TDF readers, and `tests/extension` for the extension
 boundary.

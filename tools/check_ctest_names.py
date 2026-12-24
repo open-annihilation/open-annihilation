@@ -40,6 +40,10 @@ that:
              registered as a game-data test, whose skip return code is
              --skip-code (cmake/OaGameData.cmake).
 
+ctest lists no command for a test whose program is not built. What such a
+test runs is unknown, so its name is not checked against its command; the
+check says how many there were, and a complete build checks every name.
+
 What a name starts with is otherwise left to review. Exit status is 1 when a
 name breaks the rule and 2 when the tests cannot be read. --self-test checks
 a built-in list of tests.
@@ -168,9 +172,11 @@ def findings_of(tests, data_skip_code):
             findings.append((name, "test-word", "holds the word test; a check's test of itself ends in -selftest"))
         elif SELF_TEST_WORD in words[:-1]:
             findings.append((name, "test-word", "holds selftest before its end"))
+        # ctest leaves the command out until the test's program is built.
+        listed = "command" in test
         command = test.get("command", [])
         native = native_check(command)
-        if name.startswith(NATIVE_PREFIX) and not native:
+        if listed and name.startswith(NATIVE_PREFIX) and not native:
             findings.append((name, "native", "starts with native- but is not a native check"))
         elif native and not name.startswith(NATIVE_PREFIX):
             findings.append((name, "native", "is a native check but does not start with native-"))
@@ -188,7 +194,7 @@ def findings_of(tests, data_skip_code):
             findings.append((name, "game", "reads both games but is not named games- or native-games-"))
         elif reads_kingdoms and not reads_totala and not kingdoms_name and not command_only:
             findings.append((name, "game", "reads only Kingdoms but is not named kingdoms- or native-kingdoms-"))
-        elif kingdoms_name and reads_totala and not reads_kingdoms:
+        elif listed and kingdoms_name and reads_totala and not reads_kingdoms:
             findings.append((name, "game", "is named for Kingdoms but only reads Total Annihilation"))
         if name.endswith(DATA_SUFFIX) and skip_code(test) != data_skip_code:
             findings.append((name, "data", "ends in -data but is not registered as a game-data test"))
@@ -281,6 +287,13 @@ SELF_TEST_TESTS = [
     {"name": "kingdoms-only-ta", "command": ["/b/x"], "properties": [
         {"name": "ENVIRONMENT", "value": ["OA_GAME_DIR=/t"]}]},
     {"name": "menu-kingdoms", "command": ["/b/oa-menu-test", "--game", "kingdoms"]},
+    {"name": "native-games-unbuilt", "properties": [
+        {"name": "ENVIRONMENT", "value": ["OA_GAME_DIR=/t", "OA_KINGDOMS_GAME_DIR=/k"]}]},
+    {"name": "native-kingdoms-unbuilt", "properties": [
+        {"name": "ENVIRONMENT", "value": ["OA_GAME_DIR=/t"]}]},
+    {"name": "native-unbuilt-both", "properties": [
+        {"name": "ENVIRONMENT", "value": ["OA_GAME_DIR=/t", "OA_KINGDOMS_GAME_DIR=/k"]}]},
+    {"name": "native-unbuilt-data"},
     {"name": "sim-empty-env", "command": ["/b/x"], "properties": [
         {"name": "ENVIRONMENT", "value": "OA_KINGDOMS_GAME_DIR="}]},
 ]
@@ -302,6 +315,8 @@ SELF_TEST_EXPECTED = [
     ("kingdoms-shared", "game"),
     ("kingdoms-only-ta", "game"),
     ("menu-kingdoms", "game"),
+    ("native-unbuilt-both", "game"),
+    ("native-unbuilt-data", "data"),
 ]
 
 
@@ -349,6 +364,10 @@ def main(argv=None):
     findings = findings_of(tests, args.skip_code)
     for name, rule, message in findings:
         print(f"{name}: {rule}: {message}")
+    unbuilt = sum("command" not in test for test in tests)
+    if unbuilt:
+        print(f"check_ctest_names: {unbuilt} tests are not built, so their names were not checked "
+              "against their commands")
     if findings:
         print(f"check_ctest_names: {len(findings)} of {len(tests)} test names break the naming rule "
               "(docs/development/conventions.md, Naming)", file=sys.stderr)
